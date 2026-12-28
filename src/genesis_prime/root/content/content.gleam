@@ -70,8 +70,9 @@
 //// - **Every refusal is collected.** One bad row shows its neighbours: all are
 ////   logged, then the start stops, as a client table that fails to load does.
 //// - **The built dungeons** (genesis_prime/root/content/dungeon) are put first, from the
-////   records in code, and the load reads its own `tables` as ones that name `key`, so each
-////   reader of a dungeon takes it from the load.
+////   dungeon tables, and the load reads its own `tables` as ones that name `key`, so each
+////   reader of a dungeon takes it from the load. A dungeon row the client's rows or the
+////   other rows deny is refused.
 //// - **The terms** are put once under `key`, one for each table and world; the worlds of
 ////   the client's World table with nothing in them share one empty term for each table,
 ////   so a world that was not put is a bug and crashes its reader.
@@ -161,6 +162,7 @@ import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/world/combatant
+import genesis_prime/data/world/dungeon_rows
 import genesis_prime/data/world/game_number
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id
@@ -261,7 +263,8 @@ pub fn pool_probe(db db: pog.Connection) -> readiness.Probe {
 /// sequence above gives: waits for the database as `ask` says, compares the
 /// migrations with `migrations`, checks every row against the client's `tables`,
 /// logs every refusal and puts the terms only when there is none (but for the built dungeons'
-/// two, which the judging reads and which are put before it). `pool` is the
+/// two, which the judging reads and which are put before it, empty when a dungeon row is
+/// refused). `pool` is the
 /// configuration of the load's own pool, which it makes one connection. `probe`
 /// asks that pool whether the database answers (`pool_probe`). `terrain` reads each
 /// asset's ground files (`content_terrain.folder_reader`). `language_file` is the client's text
@@ -518,6 +521,13 @@ fn read(
   )
   use harvest_rows <- result.try(harvest_queried(db))
   use event_rows <- result.try(events_queried(db))
+  use dungeon_row_sets <- result.try(
+    content_dungeon.rows(db:, failed: fn(table) {
+      fn(error) {
+        QueryFailed(table:, reason: worker.describe_query_error(error))
+      }
+    }),
+  )
   use store_rows <- result.try(
     content_store_catalog.rows(db:, failed: fn(table) {
       fn(error) {
@@ -527,8 +537,14 @@ fn read(
   )
   // The first term put, before any reader below: the selections, the placement and the
   // judging of the spawns read the dungeons through these tables. A query that fails stops
-  // the load with no term put; a row refused below leaves these two, which nothing reads.
-  content_dungeon.put(key:)
+  // the load with no term put; a row refused below leaves these two, which nothing reads. A
+  // refused dungeon row leaves every dungeon out of the rest of the load, so the other
+  // tables' bad rows are named with it.
+  let dungeons = dungeon_rows.select(rows: dungeon_row_sets, tables:)
+  content_dungeon.put(
+    key:,
+    selected: result.unwrap(dungeons, or: dungeon_rows.none),
+  )
   let tables = store.with_content(tables:, key:)
   let classes = class_resource.select(rows: class_rows, tables:)
   let class_refusals = case classes {
@@ -748,6 +764,7 @@ fn read(
       bag_refusals,
       harvest_refusals,
       event_refusals,
+      result.unwrap_error(dungeons, or: []),
       shop_refusals,
     ])
   // The worlds are judged and put one at a time (`judge_spawns`), so the spawns of every world are

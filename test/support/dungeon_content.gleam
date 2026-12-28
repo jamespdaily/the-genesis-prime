@@ -17,6 +17,7 @@ import genesis_prime/data/world/dungeon_event.{
 import genesis_prime/data/world/dungeon_rows.{type Selected, Selected}
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place
+import genesis_prime/root/content/dungeon as content_dungeon
 import gleam/option.{None, Some}
 import support/database_support
 import support/owned_key
@@ -36,19 +37,7 @@ pub fn records() -> Selected {
 /// Puts the records' dungeons and events under the key, once, as the content load puts the
 /// rows'.
 pub fn put(key key: store.Key) -> Nil {
-  let Selected(dungeons:, pads:, events:) = records()
-  store.put_content(
-    key:,
-    table: dungeon.content_table,
-    id: 0,
-    value: dungeon.indexed(records: dungeons, pads:),
-  )
-  store.put_content(
-    key:,
-    table: dungeon_event.content_table,
-    id: 0,
-    value: dungeon_event.indexed(records: events),
-  )
+  content_dungeon.put(key:, selected: records())
 }
 
 /// `tables` naming a key that holds the built dungeons and their events, as a load's tables name

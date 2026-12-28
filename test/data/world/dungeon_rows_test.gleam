@@ -14,7 +14,6 @@ import genesis_prime/data/world/dungeon_rows.{
   EntranceRow, EventRow, GoalRow, PadRow, PartRow, Rows, Selected, WalkRow,
   WindowRow,
 }
-import genesis_prime/root/content/dungeon as content_dungeon
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -419,10 +418,6 @@ pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
       [
         #("dungeon_event", "PublicEvent 999999 is no event of World 3180"),
         #(
-          "dungeon_event",
-          "PublicEventObjective 3202 is no objective of PublicEvent 999999",
-        ),
-        #(
           "dungeon_goal",
           "PublicEventObjective 445 is no objective of PublicEvent 999999",
         ),
@@ -536,12 +531,8 @@ fn sorted(items: List(item)) -> List(item) {
 pub fn the_stored_dungeons_are_the_records_the_rule_tests_walk_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
-  let assert Ok(stored) =
-    content_dungeon.load(
-      db: content_support.connect(database:),
-      tables: fixture_tables.shared(),
-    )
-    as "the stored rows load"
+  let stored =
+    content_support.dungeon_records(database:, tables: fixture_tables.shared())
   let records = dungeon_content.records()
   // The first event with two of its steps in the other order.
   let swapped =

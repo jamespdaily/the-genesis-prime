@@ -25,7 +25,6 @@ import genesis_prime/data/message/public_event_objective_status.{
 import genesis_prime/data/table/id.{
   Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, UnitRaceId,
 }
-import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -509,21 +508,6 @@ pub fn a_door_opens_when_every_goal_of_its_step_is_done_test() -> Nil {
   let skullcano = news_of.run(skullcano, [#(3000, Dead(dead))]).0
   assert doors(skullcano) == [Ok(DoorOpen), Ok(DoorOpen), Ok(DoorOpen)]
 
-  // One creature has one rule.
-  assert dungeon_event.door_refusal(
-      dungeon_event.all(tables: fixture_tables.shared()),
-    )
-    == Ok(Nil)
-  let assert [record, ..] = dungeon_event.all(tables: fixture_tables.shared())
-  let twice =
-    dungeon_event.DungeonEvent(..record, doors: [
-      dungeon_event.Door(Creature2Id(32_778), opened_by: []),
-      ..record.doors
-    ])
-  assert dungeon_event.door_refusal([twice])
-    == Error(dungeon_event.TwoDoorRules(Creature2Id(32_778)))
-    as "a creature with two rules is refused"
-
   // Infestation's three doors are one creature (22494), each at its own prop: the airlock
   // opens on 228, the hallway on 1007 and the Medical Bay's at the use of the panel 22662.
   let airlock = 1_070_889
@@ -568,28 +552,4 @@ pub fn a_door_opens_when_every_goal_of_its_step_is_done_test() -> Nil {
     list.map([0, 1, 2, 3, 4, 5], fn(i) { use_of(11 + i, breach, i) })
   let #(state, _) = news_of.run(state, breaches)
   assert stands(state) == [Ok(DoorOpen), Ok(DoorOpen), Ok(DoorClosed)]
-
-  let assert Ok(record) =
-    dungeon_event.of_event(
-      tables: fixture_tables.shared(),
-      event_id: PublicEventId(95),
-    )
-  let refused = fn(doors) {
-    dungeon_event.door_refusal([dungeon_event.DungeonEvent(..record, doors:)])
-  }
-  let other =
-    dungeon_event.PropDoor(
-      Creature2Id(22_494),
-      prop: airlock,
-      opens: dungeon_event.AfterGoals([]),
-    )
-  assert refused([other, ..record.doors])
-    == Error(dungeon_event.TwoDoorRules(Creature2Id(22_494)))
-    as "one prop with two rules is refused"
-  assert refused([
-      dungeon_event.Door(Creature2Id(22_494), opened_by: []),
-      ..record.doors
-    ])
-    == Error(dungeon_event.PropBesideNone(Creature2Id(22_494)))
-    as "a rule with a prop beside one without is refused"
 }

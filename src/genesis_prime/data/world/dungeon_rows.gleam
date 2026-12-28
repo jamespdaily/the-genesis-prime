@@ -5,12 +5,31 @@
 //// rows ─▶ each row against the client's rows and the other rows ─▶ all refusals, or
 ////                                                                  the records
 //// ```
+////
+//// The schema refuses what a row alone, or a key, settles (migration 0158). A row is refused
+//// here for what takes the client's rows or several rows to see.
 
 import genesis_prime/data/content/refusal.{type Refusal}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
+  type PublicEventObjectiveId, Creature2Id, Faction2Id, MatchingGameMapId,
+  PublicEventId, PublicEventObjectiveId, WorldLocation2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/dungeon.{type Dungeon, type Pad}
-import genesis_prime/data/world/dungeon_event.{type DungeonEvent}
-import gleam/option.{type Option}
+import genesis_prime/data/table/matching_game_map
+import genesis_prime/data/table/public_event
+import genesis_prime/data/table/public_event_objective
+import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/dungeon.{type Dungeon, type Pad, Dungeon}
+import genesis_prime/data/world/dungeon_event.{
+  type DungeonEvent, type Goal, type Mark, DungeonEvent,
+}
+import genesis_prime/data/world/public_event as event_rows
+import genesis_prime/data/world/start_place
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// A row of `dungeon`.
 pub type DungeonRow {
@@ -156,10 +175,621 @@ pub type Selected {
   Selected(dungeons: List(Dungeon), pads: List(Pad), events: List(DungeonEvent))
 }
 
-/// The records the rows make, or every refusal of every row.
+/// No dungeons, which a load with a refused dungeon row goes on with.
+pub const none = Selected(dungeons: [], pads: [], events: [])
+
+/// The records the rows make, or every refused row, each named with the first rule it breaks.
 pub fn select(
-  rows _rows: Rows,
-  tables _tables: table_store.Tables,
+  rows rows: Rows,
+  tables tables: table_store.Tables,
 ) -> Result(Selected, List(Refusal)) {
-  Error([])
+  let refusals =
+    list.flatten([
+      refused("dungeon", rows.dungeons, fn(row) { row.world_id }, dungeon_rule(
+        rows,
+        tables,
+        _,
+      )),
+      refused(
+        "dungeon_entrance",
+        rows.entrances,
+        fn(row) { row.creature_id },
+        entrance_rule(tables, _),
+      ),
+      refused(
+        "dungeon_event",
+        rows.events,
+        fn(row) { row.event_id },
+        event_rule(rows, tables, _),
+      ),
+      refused(
+        "dungeon_goal",
+        rows.goals,
+        fn(row) { row.objective_id },
+        goal_rule(rows, tables, _),
+      ),
+      refused("dungeon_pad", rows.pads, fn(row) { row.creature_id }, pad_rule(
+        rows,
+        tables,
+        _,
+      )),
+      refused(
+        "dungeon_door",
+        rows.doors,
+        fn(row) { row.creature_id },
+        door_rule(rows, tables, _),
+      ),
+      refused("dungeon_walk", rows.walks, fn(row) { row.creature_id }, fn(row) {
+        creature(tables, row.creature_id)
+      }),
+      refused(
+        "dungeon_walk_part",
+        rows.parts,
+        fn(row) { row.creature_id },
+        part_rule(rows, tables, _),
+      ),
+      refused(
+        "dungeon_walk_ambush",
+        rows.ambushes,
+        fn(row) { row.creature_id },
+        ambush_rule(rows, tables, _),
+      ),
+      refused(
+        "dungeon_window",
+        rows.windows,
+        fn(row) { row.creature_id },
+        fn(row) { creature(tables, row.creature_id) },
+      ),
+    ])
+  case refusals {
+    [] -> Ok(records(rows))
+    _ -> Error(refusals)
+  }
+}
+
+fn refused(
+  table: String,
+  rows: List(row),
+  id_of: fn(row) -> Int,
+  check: fn(row) -> Result(Nil, String),
+) -> List(Refusal) {
+  refusal.of_rows(table:, rows:, id_of:, rule: fn(row) {
+    case check(row) {
+      Ok(Nil) -> Error(Nil)
+      Error(broken) -> Ok(broken)
+    }
+  })
+}
+
+fn holds(held: Bool, broken: String) -> Result(Nil, String) {
+  case held {
+    True -> Ok(Nil)
+    False -> Error(broken)
+  }
+}
+
+fn creature(
+  tables: table_store.Tables,
+  creature_id: Int,
+) -> Result(Nil, String) {
+  holds(
+    result.is_ok(creature2.get(tables:, id: Creature2Id(creature_id))),
+    "Creature2 " <> int.to_string(creature_id) <> " has no row",
+  )
+}
+
+fn creatures(
+  tables: table_store.Tables,
+  creature_ids: List(Int),
+) -> Result(Nil, String) {
+  list.try_each(creature_ids, creature(tables, _))
+}
+
+/// A WorldLocation2 row a player can be put at (`start_place.place_of_row`).
+fn place(tables: table_store.Tables, location_id: Int) -> Result(Nil, String) {
+  holds(
+    result.is_ok(start_place.place_of_row(tables:, location_id:)),
+    "WorldLocation2 " <> int.to_string(location_id) <> " has no row",
+  )
+}
+
+/// A WorldLocation2 row of the world.
+fn place_in(
+  tables: table_store.Tables,
+  world_id: Int,
+  location_id: Int,
+) -> Result(Nil, String) {
+  use Nil <- result.try(place(tables, location_id))
+  holds(
+    case world_location2.get(tables:, id: WorldLocation2Id(location_id)) {
+      Ok(row) -> row.world_id == world_id
+      Error(Nil) -> False
+    },
+    "WorldLocation2 "
+      <> int.to_string(location_id)
+      <> " is not in World "
+      <> int.to_string(world_id),
+  )
+}
+
+/// The World of the event's dungeon.
+fn world_of(rows: Rows, event_id: Int) -> Int {
+  let assert Ok(event) =
+    list.find(rows.events, fn(event) { event.event_id == event_id })
+    as "the schema's foreign keys give each row of an event its event"
+  event.world_id
+}
+
+/// An objective of the event.
+fn objective(
+  tables: table_store.Tables,
+  objective_id: Int,
+  event_id: Int,
+) -> Result(Nil, String) {
+  holds(
+    case
+      public_event_objective.get(
+        tables:,
+        id: PublicEventObjectiveId(objective_id),
+      )
+    {
+      Ok(row) -> row.public_event_id == event_id
+      Error(Nil) -> False
+    },
+    "PublicEventObjective "
+      <> int.to_string(objective_id)
+      <> " is no objective of PublicEvent "
+      <> int.to_string(event_id),
+  )
+}
+
+fn dungeon_rule(
+  rows: Rows,
+  tables: table_store.Tables,
+  row: DungeonRow,
+) -> Result(Nil, String) {
+  use Nil <- result.try(creature(tables, row.exit_creature_id))
+  use Nil <- result.try(place_in(tables, row.world_id, row.start_location_id))
+  use Nil <- result.try(case row.finder_map_id {
+    None -> Ok(Nil)
+    Some(map_id) ->
+      holds(
+        case matching_game_map.get(tables:, id: MatchingGameMapId(map_id)) {
+          Ok(map) -> map.world_id == row.world_id
+          Error(Nil) -> False
+        },
+        "MatchingGameMap "
+          <> int.to_string(map_id)
+          <> " is no row of World "
+          <> int.to_string(row.world_id),
+      )
+  })
+  use faction <- list.try_each([start_place.exile, start_place.dominion])
+  holds(
+    list.any(rows.entrances, fn(entrance) {
+      entrance.world_id == row.world_id
+      && { entrance.faction_id == None || entrance.faction_id == Some(faction) }
+    }),
+    "faction " <> int.to_string(faction) <> " has no entrance",
+  )
+}
+
+fn entrance_rule(
+  tables: table_store.Tables,
+  row: EntranceRow,
+) -> Result(Nil, String) {
+  use Nil <- result.try(creature(tables, row.creature_id))
+  place(tables, row.return_location_id)
+}
+
+fn event_rule(
+  rows: Rows,
+  tables: table_store.Tables,
+  row: EventRow,
+) -> Result(Nil, String) {
+  use Nil <- result.try(holds(
+    case public_event.get(tables:, id: PublicEventId(row.event_id)) {
+      Ok(event) -> event.world_id == row.world_id
+      Error(Nil) -> False
+    },
+    "PublicEvent "
+      <> int.to_string(row.event_id)
+      <> " is no event of World "
+      <> int.to_string(row.world_id),
+  ))
+  use Nil <- result.try(objective(tables, row.timer_objective_id, row.event_id))
+  holds(
+    list.any(rows.goals, fn(goal) {
+      goal.event_id == row.event_id && goal.step != None
+    }),
+    "the event has no step",
+  )
+}
+
+fn goal_rule(
+  rows: Rows,
+  tables: table_store.Tables,
+  row: GoalRow,
+) -> Result(Nil, String) {
+  use Nil <- result.try(objective(tables, row.objective_id, row.event_id))
+  use Nil <- result.try(creatures(tables, row.creature_ids))
+  use Nil <- result.try(case row.kind {
+    "arrived" -> arrival_place(rows, tables, row)
+    _ -> Ok(Nil)
+  })
+  use Nil <- result.try(case row.walk_mark, row.walker_id {
+    Some("pause"), Some(walker) ->
+      holds(
+        list.any(rows.parts, fn(part) {
+          part.event_id == row.event_id
+          && part.creature_id == walker
+          && part.pause_ms != None
+        }),
+        "the walk of Creature2 " <> int.to_string(walker) <> " has no pause",
+      )
+    _, _ -> Ok(Nil)
+  })
+  // Bonus goals are judged in their order, so one waits only for one judged before it.
+  let waited = option.or(row.opens_with_id, row.opens_after_id)
+  holds(
+    !list.any(rows.goals, fn(other) {
+      row.step == None
+      && other.step == None
+      && other.event_id == row.event_id
+      && waited == Some(other.objective_id)
+      && other.position >= row.position
+    }),
+    "it waits for a bonus goal that is judged after it",
+  )
+}
+
+/// The circle of an arrival is the row's place, else its objective row's.
+fn arrival_place(
+  rows: Rows,
+  tables: table_store.Tables,
+  row: GoalRow,
+) -> Result(Nil, String) {
+  use objective <- result.try(
+    public_event_objective.get(
+      tables:,
+      id: PublicEventObjectiveId(row.objective_id),
+    )
+    |> result.replace_error("an arrival with no place"),
+  )
+  let location =
+    dungeon_event.arrival_location(
+      row: objective,
+      place: option.map(row.location_id, WorldLocation2Id),
+    )
+  case location.value {
+    0 -> Error("an arrival with no place")
+    location_id -> place_in(tables, world_of(rows, row.event_id), location_id)
+  }
+}
+
+fn pad_rule(
+  rows: Rows,
+  tables: table_store.Tables,
+  row: PadRow,
+) -> Result(Nil, String) {
+  use Nil <- result.try(creature(tables, row.creature_id))
+  use Nil <- result.try(place_in(tables, row.world_id, row.landing_location_id))
+  holds(
+    !list.any(rows.goals, fn(goal) {
+      row.after_goal_id == Some(goal.objective_id)
+      && world_of(rows, goal.event_id) != row.world_id
+    }),
+    "it waits for a goal of another dungeon",
+  )
+}
+
+fn door_rule(
+  rows: Rows,
+  tables: table_store.Tables,
+  row: DoorRow,
+) -> Result(Nil, String) {
+  use Nil <- result.try(creature(tables, row.creature_id))
+  use Nil <- result.try(case row.used_creature_id {
+    None -> Ok(Nil)
+    Some(used) -> {
+      use Nil <- result.try(creature(tables, used))
+      holds(door_goals(rows, row) == [], "it opens by goals and by a use")
+    }
+  })
+  holds(
+    row.prop == 0
+      || !list.any(rows.doors, fn(other) {
+      other.event_id == row.event_id
+      && other.creature_id == row.creature_id
+      && other.prop == 0
+    }),
+    "its creature has a rule with a prop beside one without",
+  )
+}
+
+fn door_goals(rows: Rows, door: DoorRow) -> List(PublicEventObjectiveId) {
+  use goal <- list.filter_map(rows.door_goals)
+  case
+    goal.event_id == door.event_id
+    && goal.creature_id == door.creature_id
+    && goal.prop == door.prop
+  {
+    True -> Ok(PublicEventObjectiveId(goal.objective_id))
+    False -> Error(Nil)
+  }
+}
+
+fn part_rule(
+  rows: Rows,
+  tables: table_store.Tables,
+  row: PartRow,
+) -> Result(Nil, String) {
+  case row.location_id {
+    Some(location_id) ->
+      place_in(tables, world_of(rows, row.event_id), location_id)
+    None -> Ok(Nil)
+  }
+}
+
+fn ambush_rule(
+  rows: Rows,
+  tables: table_store.Tables,
+  row: AmbushRow,
+) -> Result(Nil, String) {
+  use Nil <- result.try(holds(
+    list.any(rows.parts, fn(part) {
+      part.event_id == row.event_id
+      && part.creature_id == row.creature_id
+      && part.position == row.position
+      && part.spline_id != None
+    }),
+    "its part is no spline",
+  ))
+  use Nil <- result.try(creatures(tables, row.ambusher_ids))
+  // An ambusher of two ambushes of an event would stand at the first.
+  let earlier =
+    list.take_while(rows.ambushes, fn(other) { other != row })
+    |> list.filter(fn(other) { other.event_id == row.event_id })
+    |> list.flat_map(fn(other) { other.ambusher_ids })
+  list.try_fold(row.ambusher_ids, earlier, fn(taken, ambusher) {
+    case list.contains(taken, ambusher) {
+      True ->
+        Error(
+          "Creature2 " <> int.to_string(ambusher) <> " lies in two ambushes",
+        )
+      False -> Ok([ambusher, ..taken])
+    }
+  })
+  |> result.replace(Nil)
+}
+
+/// The records of rows that no rule refuses.
+fn records(rows: Rows) -> Selected {
+  Selected(
+    dungeons: list.map(rows.dungeons, dungeon_of(rows, _)),
+    pads: list.map(rows.pads, fn(row) {
+      dungeon.Pad(
+        creature_id: row.creature_id,
+        landing_location_id: row.landing_location_id,
+        after: option.map(row.after_goal_id, PublicEventObjectiveId),
+      )
+    }),
+    events: list.map(rows.events, event_of(rows, _)),
+  )
+}
+
+fn dungeon_of(rows: Rows, row: DungeonRow) -> Dungeon {
+  Dungeon(
+    world_id: row.world_id,
+    entrances: rows.entrances
+      |> list.filter(fn(entrance) { entrance.world_id == row.world_id })
+      |> list.sort(fn(first, second) {
+        int.compare(first.position, second.position)
+      })
+      |> list.map(fn(entrance) {
+        dungeon.Entrance(
+          creature_id: entrance.creature_id,
+          return_location_id: entrance.return_location_id,
+          faction: option.map(entrance.faction_id, Faction2Id),
+        )
+      }),
+    exit_creature_id: row.exit_creature_id,
+    start_location_id: row.start_location_id,
+    entry: case row.clicked {
+      True -> dungeon.Clicked(reach: dungeon.clicked_reach)
+      False ->
+        dungeon.WalkedInto(case row.circle_x, row.circle_z, row.circle_radius {
+          Some(x), Some(z), Some(radius) ->
+            Some(event_rows.Circle(x:, z:, radius:))
+          _, _, _ -> None
+        })
+    },
+    fall_height: row.fall_height,
+    finder_map_id: row.finder_map_id,
+  )
+}
+
+fn event_of(rows: Rows, row: EventRow) -> DungeonEvent {
+  let goals =
+    rows.goals
+    |> list.filter(fn(goal) { goal.event_id == row.event_id })
+    |> list.sort(fn(first, second) {
+      int.compare(first.position, second.position)
+    })
+  let steps =
+    goals
+    |> list.filter_map(fn(goal) {
+      option.to_result(goal.step, Nil)
+      |> result.map(fn(step) { #(step, goal) })
+    })
+    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+    |> list.chunk(fn(entry) { entry.0 })
+    |> list.map(list.map(_, fn(entry) { goal_of(entry.1) }))
+  DungeonEvent(
+    event_id: PublicEventId(row.event_id),
+    steps:,
+    bonus: list.filter_map(goals, fn(goal) {
+      case goal.step {
+        Some(_) -> Error(Nil)
+        None ->
+          Ok(
+            dungeon_event.Bonus(
+              goal_of(goal),
+              case goal.opens_with_id, goal.opens_after_id {
+                Some(with), _ ->
+                  dungeon_event.WithGoal(PublicEventObjectiveId(with))
+                None, Some(after) ->
+                  dungeon_event.AfterGoal(PublicEventObjectiveId(after))
+                None, None -> dungeon_event.WithEvent
+              },
+            ),
+          )
+      }
+    }),
+    timer: dungeon_event.TimerBonus(
+      PublicEventObjectiveId(row.timer_objective_id),
+      within_ms: row.timer_within_ms,
+    ),
+    medals: case row.medal_bronze, row.medal_silver, row.medal_gold {
+      Some(bronze), Some(silver), Some(gold) ->
+        Some(dungeon_event.Medals(bronze:, silver:, gold:))
+      _, _, _ -> None
+    },
+    held: list.filter_map(goals, fn(goal) {
+      case goal.held {
+        True -> Ok(PublicEventObjectiveId(goal.objective_id))
+        False -> Error(Nil)
+      }
+    }),
+    doors: rows.doors
+      |> list.filter(fn(door) { door.event_id == row.event_id })
+      |> list.map(door_of(rows, _)),
+    walks: rows.walks
+      |> list.filter(fn(walk) { walk.event_id == row.event_id })
+      |> list.map(walk_of(rows, _)),
+    windows: rows.windows
+      |> list.filter(fn(window) { window.event_id == row.event_id })
+      |> list.map(fn(window) {
+        dungeon_event.Window(
+          creature: Creature2Id(window.creature_id),
+          from: option.map(window.from_goal_id, PublicEventObjectiveId),
+          until: option.map(window.until_goal_id, PublicEventObjectiveId),
+        )
+      }),
+    // A walked goal's mark is what finishes it; any other goal's mark is what it waits for.
+    waits: list.filter_map(goals, fn(goal) {
+      case goal.kind, goal.walker_id, goal.walk_mark {
+        "walked", _, _ -> Error(Nil)
+        _, Some(walker), Some(mark) ->
+          Ok(dungeon_event.Wait(
+            PublicEventObjectiveId(goal.objective_id),
+            creature: Creature2Id(walker),
+            mark: mark_of(mark),
+          ))
+        _, _, _ -> Error(Nil)
+      }
+    }),
+  )
+}
+
+/// The schema's checks give each kind its columns and name each kind and mark, so any other
+/// row is a bug.
+fn goal_of(row: GoalRow) -> Goal {
+  let objective = PublicEventObjectiveId(row.objective_id)
+  let creatures = list.map(row.creature_ids, Creature2Id)
+  case row.kind, row.walker_id, row.walk_mark {
+    "counted", _, _ -> dungeon_event.Counted(objective)
+    "named", _, _ -> dungeon_event.Named(objective, creatures:)
+    "used_of", _, _ ->
+      dungeon_event.UsedOf(objective, creatures:, spent: row.spent)
+    "used", _, _ -> dungeon_event.Used(objective)
+    "arrived", _, _ ->
+      dungeon_event.Arrived(
+        objective,
+        place: option.map(row.location_id, WorldLocation2Id),
+      )
+    "walked", Some(walker), Some(mark) ->
+      dungeon_event.Walked(
+        objective,
+        creature: Creature2Id(walker),
+        mark: mark_of(mark),
+      )
+    _, _, _ -> panic as "the schema's checks allow no other goal row"
+  }
+}
+
+fn mark_of(mark: String) -> Mark {
+  case mark {
+    "pause" -> dungeon_event.AtPause
+    "end" -> dungeon_event.AtEnd
+    _ -> panic as "the schema's checks allow no other mark"
+  }
+}
+
+fn door_of(rows: Rows, row: DoorRow) -> dungeon_event.Door {
+  let creature = Creature2Id(row.creature_id)
+  case row.prop, row.used_creature_id {
+    0, _ -> dungeon_event.Door(creature, opened_by: door_goals(rows, row))
+    prop, Some(used) ->
+      dungeon_event.PropDoor(
+        creature,
+        prop:,
+        opens: dungeon_event.AfterUse(used: Creature2Id(used)),
+      )
+    prop, None ->
+      dungeon_event.PropDoor(
+        creature,
+        prop:,
+        opens: dungeon_event.AfterGoals(door_goals(rows, row)),
+      )
+  }
+}
+
+fn walk_of(rows: Rows, row: WalkRow) -> dungeon_event.Walk {
+  let parts =
+    rows.parts
+    |> list.filter(fn(part) {
+      part.event_id == row.event_id && part.creature_id == row.creature_id
+    })
+    |> list.sort(fn(first, second) {
+      int.compare(first.position, second.position)
+    })
+  dungeon_event.Walk(
+    creature: Creature2Id(row.creature_id),
+    opens: PublicEventObjectiveId(row.opens_goal_id),
+    company: case row.with_group {
+      True -> dungeon_event.WithTheGroup
+      False -> dungeon_event.Alone
+    },
+    parts: list.map(parts, part_of(rows, _)),
+  )
+}
+
+fn part_of(rows: Rows, row: PartRow) -> dungeon_event.Part {
+  case row.spline_id, row.location_id, row.pause_ms {
+    Some(id), _, _ ->
+      dungeon_event.Spline(
+        id:,
+        ambushes: rows.ambushes
+          |> list.filter(fn(ambush) {
+            ambush.event_id == row.event_id
+            && ambush.creature_id == row.creature_id
+            && ambush.position == row.position
+          })
+          |> list.sort(fn(first, second) {
+            int.compare(first.node_event_id, second.node_event_id)
+          })
+          |> list.map(fn(ambush) {
+            dungeon_event.Ambush(
+              event_id: ambush.node_event_id,
+              creatures: list.map(ambush.ambusher_ids, Creature2Id),
+              at_most_ms: ambush.at_most_ms,
+            )
+          }),
+      )
+    None, Some(location_id), _ ->
+      dungeon_event.Straight(to: WorldLocation2Id(location_id))
+    None, None, Some(ms) -> dungeon_event.Pause(ms)
+    None, None, None -> panic as "the schema's check makes a part one thing"
+  }
 }

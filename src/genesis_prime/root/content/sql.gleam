@@ -568,6 +568,586 @@ order by creature_id, order_index;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_dungeon_door_goals` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeon_door_goals.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonDoorGoalsRow {
+  LoadDungeonDoorGoalsRow(
+    event_id: Int,
+    creature_id: Int,
+    prop: Int,
+    objective_id: Int,
+  )
+}
+
+/// Every goal a door waits for.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeon_door_goals(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonDoorGoalsRow), pog.QueryError) {
+  let decoder = {
+    use event_id <- decode.field(0, decode.int)
+    use creature_id <- decode.field(1, decode.int)
+    use prop <- decode.field(2, decode.int)
+    use objective_id <- decode.field(3, decode.int)
+    decode.success(LoadDungeonDoorGoalsRow(
+      event_id:,
+      creature_id:,
+      prop:,
+      objective_id:,
+    ))
+  }
+
+  "-- Every goal a door waits for.
+select event_id, creature_id, prop, objective_id
+from content.dungeon_door_goal
+order by event_id, creature_id, prop, objective_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_dungeon_doors` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeon_doors.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonDoorsRow {
+  LoadDungeonDoorsRow(
+    event_id: Int,
+    creature_id: Int,
+    prop: Int,
+    used_creature_id: Option(Int),
+  )
+}
+
+/// Every door rule of the dungeon events.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeon_doors(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonDoorsRow), pog.QueryError) {
+  let decoder = {
+    use event_id <- decode.field(0, decode.int)
+    use creature_id <- decode.field(1, decode.int)
+    use prop <- decode.field(2, decode.int)
+    use used_creature_id <- decode.field(3, decode.optional(decode.int))
+    decode.success(LoadDungeonDoorsRow(
+      event_id:,
+      creature_id:,
+      prop:,
+      used_creature_id:,
+    ))
+  }
+
+  "-- Every door rule of the dungeon events.
+select event_id, creature_id, prop, used_creature_id
+from content.dungeon_door
+order by event_id, creature_id, prop;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_dungeon_entrances` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeon_entrances.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonEntrancesRow {
+  LoadDungeonEntrancesRow(
+    creature_id: Int,
+    world_id: Int,
+    position: Int,
+    return_location_id: Int,
+    faction_id: Option(Int),
+  )
+}
+
+/// Every entrance, in the order of its dungeon's entrances.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeon_entrances(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonEntrancesRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    use world_id <- decode.field(1, decode.int)
+    use position <- decode.field(2, decode.int)
+    use return_location_id <- decode.field(3, decode.int)
+    use faction_id <- decode.field(4, decode.optional(decode.int))
+    decode.success(LoadDungeonEntrancesRow(
+      creature_id:,
+      world_id:,
+      position:,
+      return_location_id:,
+      faction_id:,
+    ))
+  }
+
+  "-- Every entrance, in the order of its dungeon's entrances.
+select creature_id, world_id, position, return_location_id, faction_id
+from content.dungeon_entrance
+order by world_id, position;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_dungeon_events` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeon_events.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonEventsRow {
+  LoadDungeonEventsRow(
+    event_id: Int,
+    world_id: Int,
+    timer_objective_id: Int,
+    timer_within_ms: Int,
+    medal_bronze: Option(Int),
+    medal_silver: Option(Int),
+    medal_gold: Option(Int),
+  )
+}
+
+/// Every dungeon event, in event order.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeon_events(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonEventsRow), pog.QueryError) {
+  let decoder = {
+    use event_id <- decode.field(0, decode.int)
+    use world_id <- decode.field(1, decode.int)
+    use timer_objective_id <- decode.field(2, decode.int)
+    use timer_within_ms <- decode.field(3, decode.int)
+    use medal_bronze <- decode.field(4, decode.optional(decode.int))
+    use medal_silver <- decode.field(5, decode.optional(decode.int))
+    use medal_gold <- decode.field(6, decode.optional(decode.int))
+    decode.success(LoadDungeonEventsRow(
+      event_id:,
+      world_id:,
+      timer_objective_id:,
+      timer_within_ms:,
+      medal_bronze:,
+      medal_silver:,
+      medal_gold:,
+    ))
+  }
+
+  "-- Every dungeon event, in event order.
+select
+  event_id, world_id, timer_objective_id, timer_within_ms, medal_bronze, medal_silver,
+  medal_gold
+from content.dungeon_event
+order by event_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_dungeon_goals` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeon_goals.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonGoalsRow {
+  LoadDungeonGoalsRow(
+    objective_id: Int,
+    event_id: Int,
+    step: Option(Int),
+    position: Int,
+    kind: String,
+    creature_ids: List(Int),
+    location_id: Option(Int),
+    spent: Bool,
+    held: Bool,
+    walker_id: Option(Int),
+    walk_mark: Option(String),
+    opens_with_id: Option(Int),
+    opens_after_id: Option(Int),
+  )
+}
+
+/// Every goal of the dungeon events, by event and then in the order of its step or of the bonus
+/// goals.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeon_goals(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonGoalsRow), pog.QueryError) {
+  let decoder = {
+    use objective_id <- decode.field(0, decode.int)
+    use event_id <- decode.field(1, decode.int)
+    use step <- decode.field(2, decode.optional(decode.int))
+    use position <- decode.field(3, decode.int)
+    use kind <- decode.field(4, decode.string)
+    use creature_ids <- decode.field(5, decode.list(decode.int))
+    use location_id <- decode.field(6, decode.optional(decode.int))
+    use spent <- decode.field(7, decode.bool)
+    use held <- decode.field(8, decode.bool)
+    use walker_id <- decode.field(9, decode.optional(decode.int))
+    use walk_mark <- decode.field(10, decode.optional(decode.string))
+    use opens_with_id <- decode.field(11, decode.optional(decode.int))
+    use opens_after_id <- decode.field(12, decode.optional(decode.int))
+    decode.success(LoadDungeonGoalsRow(
+      objective_id:,
+      event_id:,
+      step:,
+      position:,
+      kind:,
+      creature_ids:,
+      location_id:,
+      spent:,
+      held:,
+      walker_id:,
+      walk_mark:,
+      opens_with_id:,
+      opens_after_id:,
+    ))
+  }
+
+  "-- Every goal of the dungeon events, by event and then in the order of its step or of the bonus
+-- goals.
+select
+  objective_id, event_id, step, position, kind, creature_ids, location_id, spent, held,
+  walker_id, walk_mark, opens_with_id, opens_after_id
+from content.dungeon_goal
+order by event_id, step, position;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_dungeon_pads` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeon_pads.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonPadsRow {
+  LoadDungeonPadsRow(
+    creature_id: Int,
+    world_id: Int,
+    landing_location_id: Int,
+    after_goal_id: Option(Int),
+  )
+}
+
+/// Every teleport pad and lift.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeon_pads(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonPadsRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    use world_id <- decode.field(1, decode.int)
+    use landing_location_id <- decode.field(2, decode.int)
+    use after_goal_id <- decode.field(3, decode.optional(decode.int))
+    decode.success(LoadDungeonPadsRow(
+      creature_id:,
+      world_id:,
+      landing_location_id:,
+      after_goal_id:,
+    ))
+  }
+
+  "-- Every teleport pad and lift.
+select creature_id, world_id, landing_location_id, after_goal_id
+from content.dungeon_pad
+order by creature_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_dungeon_walk_ambushes` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeon_walk_ambushes.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonWalkAmbushesRow {
+  LoadDungeonWalkAmbushesRow(
+    event_id: Int,
+    creature_id: Int,
+    position: Int,
+    node_event_id: Int,
+    ambusher_ids: List(Int),
+    at_most_ms: Int,
+  )
+}
+
+/// Every ambush of the walks, in the order of its part's nodes.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeon_walk_ambushes(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonWalkAmbushesRow), pog.QueryError) {
+  let decoder = {
+    use event_id <- decode.field(0, decode.int)
+    use creature_id <- decode.field(1, decode.int)
+    use position <- decode.field(2, decode.int)
+    use node_event_id <- decode.field(3, decode.int)
+    use ambusher_ids <- decode.field(4, decode.list(decode.int))
+    use at_most_ms <- decode.field(5, decode.int)
+    decode.success(LoadDungeonWalkAmbushesRow(
+      event_id:,
+      creature_id:,
+      position:,
+      node_event_id:,
+      ambusher_ids:,
+      at_most_ms:,
+    ))
+  }
+
+  "-- Every ambush of the walks, in the order of its part's nodes.
+select event_id, creature_id, position, node_event_id, ambusher_ids, at_most_ms
+from content.dungeon_walk_ambush
+order by event_id, creature_id, position, node_event_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_dungeon_walk_parts` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeon_walk_parts.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonWalkPartsRow {
+  LoadDungeonWalkPartsRow(
+    event_id: Int,
+    creature_id: Int,
+    position: Int,
+    spline_id: Option(Int),
+    location_id: Option(Int),
+    pause_ms: Option(Int),
+  )
+}
+
+/// Every part of the walks, in the order of its walk.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeon_walk_parts(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonWalkPartsRow), pog.QueryError) {
+  let decoder = {
+    use event_id <- decode.field(0, decode.int)
+    use creature_id <- decode.field(1, decode.int)
+    use position <- decode.field(2, decode.int)
+    use spline_id <- decode.field(3, decode.optional(decode.int))
+    use location_id <- decode.field(4, decode.optional(decode.int))
+    use pause_ms <- decode.field(5, decode.optional(decode.int))
+    decode.success(LoadDungeonWalkPartsRow(
+      event_id:,
+      creature_id:,
+      position:,
+      spline_id:,
+      location_id:,
+      pause_ms:,
+    ))
+  }
+
+  "-- Every part of the walks, in the order of its walk.
+select event_id, creature_id, position, spline_id, location_id, pause_ms
+from content.dungeon_walk_part
+order by event_id, creature_id, position;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_dungeon_walks` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeon_walks.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonWalksRow {
+  LoadDungeonWalksRow(
+    event_id: Int,
+    creature_id: Int,
+    opens_goal_id: Int,
+    with_group: Bool,
+  )
+}
+
+/// Every walk of the dungeon events.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeon_walks(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonWalksRow), pog.QueryError) {
+  let decoder = {
+    use event_id <- decode.field(0, decode.int)
+    use creature_id <- decode.field(1, decode.int)
+    use opens_goal_id <- decode.field(2, decode.int)
+    use with_group <- decode.field(3, decode.bool)
+    decode.success(LoadDungeonWalksRow(
+      event_id:,
+      creature_id:,
+      opens_goal_id:,
+      with_group:,
+    ))
+  }
+
+  "-- Every walk of the dungeon events.
+select event_id, creature_id, opens_goal_id, with_group
+from content.dungeon_walk
+order by event_id, creature_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_dungeon_windows` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeon_windows.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonWindowsRow {
+  LoadDungeonWindowsRow(
+    event_id: Int,
+    creature_id: Int,
+    from_goal_id: Option(Int),
+    until_goal_id: Option(Int),
+  )
+}
+
+/// Every creature of a dungeon event that stands for a time only.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeon_windows(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonWindowsRow), pog.QueryError) {
+  let decoder = {
+    use event_id <- decode.field(0, decode.int)
+    use creature_id <- decode.field(1, decode.int)
+    use from_goal_id <- decode.field(2, decode.optional(decode.int))
+    use until_goal_id <- decode.field(3, decode.optional(decode.int))
+    decode.success(LoadDungeonWindowsRow(
+      event_id:,
+      creature_id:,
+      from_goal_id:,
+      until_goal_id:,
+    ))
+  }
+
+  "-- Every creature of a dungeon event that stands for a time only.
+select event_id, creature_id, from_goal_id, until_goal_id
+from content.dungeon_window
+order by event_id, creature_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_dungeons` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeons.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonsRow {
+  LoadDungeonsRow(
+    world_id: Int,
+    start_location_id: Int,
+    exit_creature_id: Int,
+    clicked: Bool,
+    circle_x: Option(Float),
+    circle_z: Option(Float),
+    circle_radius: Option(Float),
+    fall_height: Option(Float),
+    finder_map_id: Option(Int),
+  )
+}
+
+/// Every dungeon, in world order.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeons(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonsRow), pog.QueryError) {
+  let decoder = {
+    use world_id <- decode.field(0, decode.int)
+    use start_location_id <- decode.field(1, decode.int)
+    use exit_creature_id <- decode.field(2, decode.int)
+    use clicked <- decode.field(3, decode.bool)
+    use circle_x <- decode.field(4, decode.optional(decode.float))
+    use circle_z <- decode.field(5, decode.optional(decode.float))
+    use circle_radius <- decode.field(6, decode.optional(decode.float))
+    use fall_height <- decode.field(7, decode.optional(decode.float))
+    use finder_map_id <- decode.field(8, decode.optional(decode.int))
+    decode.success(LoadDungeonsRow(
+      world_id:,
+      start_location_id:,
+      exit_creature_id:,
+      clicked:,
+      circle_x:,
+      circle_z:,
+      circle_radius:,
+      fall_height:,
+      finder_map_id:,
+    ))
+  }
+
+  "-- Every dungeon, in world order.
+select
+  world_id, start_location_id, exit_creature_id, clicked, circle_x, circle_z, circle_radius,
+  fall_height, finder_map_id
+from content.dungeon
+order by world_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_game_numbers` query
 /// defined in `./src/genesis_prime/root/content/sql/load_game_numbers.sql`.
 ///

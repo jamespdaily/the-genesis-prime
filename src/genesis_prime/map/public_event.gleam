@@ -498,8 +498,8 @@ fn shown_as(objective: Objective) -> Shows {
 /// A dungeon's event runs when, for each goal of its steps of kills and uses, at least as many
 /// stored spawns count as the goal needs: a dungeon's dead do not come back. A bonus goal with
 /// too few is left out of the run, which goes on without it. A row its
-/// record names that the event lacks crashes the map's start; `dungeon_event.requirements`
-/// refuses such tables at load.
+/// record names that the event lacks crashes the map's start; the content load refuses such a
+/// row (`dungeon_rows.select`).
 fn dungeon_rules(
   tables tables: table_store.Tables,
   event event: Event,

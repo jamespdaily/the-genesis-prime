@@ -6,8 +6,10 @@ import genesis_prime
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon_rows
 import genesis_prime/platform/readiness
 import genesis_prime/root/content/content
+import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
@@ -410,4 +412,22 @@ pub fn creatures_counted_in(line line: String) -> Int {
   let assert Ok(count) = int.parse(creatures)
     as { "the creatures are a number: " <> line }
   count
+}
+
+/// The records of the database's dungeon rows, read as the content load reads them.
+pub fn dungeon_records(
+  database database: String,
+  tables tables: table_store.Tables,
+) -> dungeon_rows.Selected {
+  let assert Ok(records) = content_dungeon.load(db: connect(database:), tables:)
+    as "the stored dungeon rows load"
+  records
+}
+
+/// `tables` holding the dungeons of the database's dungeon rows.
+pub fn with_stored_dungeons(
+  database database: String,
+  tables tables: table_store.Tables,
+) -> table_store.Tables {
+  content_dungeon.beside(tables:, selected: dungeon_records(database:, tables:))
 }

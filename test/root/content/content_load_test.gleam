@@ -111,6 +111,21 @@ fn bad_row(row row: Int, creature creature: Int) -> String {
   row_in(world: 3460, row:, creature:)
 }
 
+/// The dungeons and events of the database's dungeon rows, as a load puts them.
+fn stored_dungeons(
+  database: String,
+) -> #(dungeon.Dungeons, dungeon_event.Events) {
+  let records =
+    content_support.dungeon_records(
+      database:,
+      tables: character_tables.shared(),
+    )
+  #(
+    dungeon.indexed(records: records.dungeons, pads: records.pads),
+    dungeon_event.indexed(records: records.events),
+  )
+}
+
 /// A stored spawn row of a creature, as the world database's row `row`, in the world.
 fn row_in(world world: Int, row row: Int, creature creature: Int) -> String {
   row_showing(world:, row:, creature:, display: 26_565)
@@ -440,11 +455,12 @@ pub fn the_load_puts_every_term_the_game_listener_reads_at_start_test() -> Nil {
   let _clicks = objective_set.read(key:, table: click_objective.table)
   let _tools = objective_set.read(key:, table: tool_objective.table)
   // The built dungeons and their events, which the tables' readers take under this key.
+  let #(dungeons, events) = stored_dungeons(database)
   assert table_store.content(key:, table: dungeon.content_table, id: 0)
-    == dungeon.built()
+    == dungeons
     as "the load puts the built dungeons"
   assert table_store.content(key:, table: dungeon_event.content_table, id: 0)
-    == dungeon_event.built()
+    == events
     as "the load puts their events"
 }
 
@@ -517,15 +533,16 @@ pub fn the_servers_settings_run_over_a_real_load_test() -> Nil {
   // the load did not put crashes here, naming it.
   let settings = login_support.servers_settings_over(spawns: key)
   let tables = settings.game.settings().tables
+  let #(dungeons, events) = stored_dungeons(database)
   assert table_store.content_of(tables:, table: dungeon.content_table, id: 0)
-    == dungeon.built()
+    == dungeons
     as "the settings' tables read the built dungeons"
   assert table_store.content_of(
       tables:,
       table: dungeon_event.content_table,
       id: 0,
     )
-    == dungeon_event.built()
+    == events
     as "the settings' tables read the built dungeons' events"
   assert tables
     == table_store.with_content(tables: character_tables.shared(), key:)

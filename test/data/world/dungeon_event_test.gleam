@@ -555,9 +555,13 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let database = database_support.new_database(on: database_support.shared())
   let rows = content_support.stored_spawns(database:)
-  let tables = character_tables.shared()
-  let built = [382, 1232, 1263, 1271, 1336, 3180]
-  list.each(built, fn(world_id) {
+  let tables =
+    content_support.with_stored_dungeons(
+      database:,
+      tables: character_tables.shared(),
+    )
+  assert dungeon.worlds(tables) != [] as "a dungeon is stored"
+  list.each(dungeon.worlds(tables), fn(world_id) {
     let units =
       list.filter(rows, fn(row) {
         row.world_id == world_id
@@ -587,7 +591,6 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
       )
     assert !event_rule.is_empty(state) as int.to_string(world_id)
   })
-  assert list.sort(dungeon.worlds(tables), int.compare) == built
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil) as "the content loads"
   infestation_has_what_its_goals_need(rows, key)

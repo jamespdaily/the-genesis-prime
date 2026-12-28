@@ -1,0 +1,7 @@
+-- Every goal of the dungeon events, by event and then in the order of its step or of the bonus
+-- goals.
+select
+  objective_id, event_id, step, position, kind, creature_ids, location_id, spent, held,
+  walker_id, walk_mark, opens_with_id, opens_after_id
+from content.dungeon_goal
+order by event_id, step, position;
