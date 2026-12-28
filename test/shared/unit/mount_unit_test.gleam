@@ -4,6 +4,7 @@
 //// bits), 0x86f (`0x140097990`), 0x8c7 (`0x14007a040`) and 0x01AF, which has no field
 //// (`0x14039e400`).
 
+import bots/game_client
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/leave_ride_request.{LeaveRideRequest}
 import genesis_prime/data/message/unit_create_mount.{UnitCreateMount}
@@ -13,6 +14,7 @@ import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/spell/ride
 import genesis_prime/shared/unit/mount_unit
+import gleam/dict
 import gleam/list
 import support/client_tables
 import support/place_support
@@ -97,4 +99,20 @@ pub fn the_seat_messages_have_the_clients_layout_test() -> Nil {
   assert fields(left.body, [32, 32]).0 == [mount, owner]
   assert leave_ride_request.message_id == 0x01AF
   assert leave_ride_request.decode(<<>>) == Ok(LeaveRideRequest)
+}
+
+/// The bots crash on a 0x262 their reader does not know, and the tutorial puts each on a board.
+pub fn the_scripted_client_holds_a_created_mount_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let create = hoverboard_create()
+  assert case game_client.created_unit(body: create.body) {
+    Ok(game_client.MountCreated(unit:)) -> unit.unit_id == mount
+    _ -> False
+  }
+    as "the client's reader of 0x262 names it a mount with its unit id"
+  let others = game_client.observe(others: dict.new(), frame: create)
+  assert dict.keys(others) == [mount] as "observe holds the mount"
+  assert game_client.life_created_in(frame: create) == Ok(#(mount, False))
+    as "a mount with health is not created dead"
 }
