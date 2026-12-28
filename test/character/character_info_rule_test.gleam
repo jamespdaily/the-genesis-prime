@@ -400,7 +400,8 @@ pub fn informing_ask_outcomes_table_test() -> Nil {
   ]
   list.each(lost, fn(row) {
     let #(name, outcome, cause) = row
-    let assert character_ask.Lost(text:) = character_ask.next(kind:, outcome:)
+    let assert character_ask.Ended(character_ask.Lost(text:)) =
+      character_ask.next(kind:, outcome:)
       as { name <> " is lost" }
     assert string.contains(text, cause)
       as { name <> ": the line says what went wrong" }
@@ -421,12 +422,13 @@ pub fn informing_ask_outcomes_table_test() -> Nil {
   ]
   list.each(not_asked, fn(row) {
     let #(name, outcome) = row
-    let assert character_ask.NotAsked(..) = character_ask.next(kind:, outcome:)
+    let assert character_ask.Ended(character_ask.NotAsked(..)) =
+      character_ask.next(kind:, outcome:)
       as { name <> " is none the lookup asked for" }
   })
   // The server stopping ends the wait with no end of the connection by the ask.
   assert character_ask.next(kind:, outcome: character_ask.StoppedWaiting)
-    == character_ask.Stopped
+    == character_ask.Ended(character_ask.Stopped)
     as "a stop ends the wait"
   assert character_ask.end_saves(kind:)
     as "the end of the connection saves the place while the lookup is out"

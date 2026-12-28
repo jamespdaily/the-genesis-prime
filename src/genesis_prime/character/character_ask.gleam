@@ -1291,6 +1291,12 @@ pub type Next {
   /// to say whether the same request is asked again, and `saved` what a warning says of the place
   /// when it is not.
   SaveUnanswered(outcome: save_retry.Outcome, saved: Saved)
+  /// The ask ended with nothing for a feature to read.
+  Ended(ending: Ending)
+}
+
+/// How an ask of any feature ends when there is no answer for the feature to read.
+pub type Ending {
   /// The connection ends with reason 8 and the ask's pending work is discarded. The end saves
   /// the player's place, unless the ask's own request did (a turn-in's: a later save would carry
   /// the log from before it, and the store may be committing it).
@@ -1515,7 +1521,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
 fn next_of_the_trades(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case outcome {
     Readied(delivery:) -> ReadStore(reading: ForTrade(ReadTrades(delivery:)))
-    StoppedWaiting -> Stopped
+    StoppedWaiting -> Ended(Stopped)
     NotRunning | EndedBeforeAnswer | NoAnswerInTime ->
       ReadStore(
         reading: ForTrade(ReadTrades(trades_rule.Answered(trades_rule.Unknown))),
@@ -1535,7 +1541,7 @@ fn next_of_the_guilds(
   paying paying: Option(List(store.DurabilityChange)),
   outcome outcome: Outcome,
 ) -> Next {
-  let lost = fn(why) { Lost(text: what(kind:) <> ": " <> why) }
+  let lost = fn(why) { Ended(Lost(text: what(kind:) <> ": " <> why)) }
   let refused = fn(result) {
     case paying {
       Some(worn) ->
@@ -1581,7 +1587,7 @@ fn next_of_the_guilds(
     NotRunning -> refused(guild_result.UnableToProcess)
     EndedBeforeAnswer -> lost("the guilds service ended before it answered")
     NoAnswerInTime -> lost("the guilds service gave no answer in time")
-    StoppedWaiting -> Stopped
+    StoppedWaiting -> Ended(Stopped)
     Banked(..) | Readied(..) | Answered(..) | Mapped(..) | Misdirected ->
       not_asked(kind:)
   }
@@ -1601,7 +1607,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
       case saved_then(kind:) {
         Some(_) ->
           SaveUnanswered(outcome: save_retry.StoppedWaiting, saved: NotSaved)
-        None -> Stopped
+        None -> Ended(Stopped)
       }
     Mapped(..) | Readied(..) | Banked(..) -> not_asked(kind:)
     Answered(answer:) ->
@@ -2092,11 +2098,11 @@ fn next_of_the_map_or_entry(
     let text = who <> " " <> why
     case ask {
       Summon -> NotAnswered(text:)
-      Load | Join | Leave -> Unanswered(text:)
+      Load | Join | Leave -> Ended(Unanswered(text:))
     }
   }
   case outcome {
-    StoppedWaiting -> Stopped
+    StoppedWaiting -> Ended(Stopped)
     NotRunning ->
       case ask {
         Leave -> NoMapHolds
@@ -2113,7 +2119,7 @@ fn next_of_the_map_or_entry(
       case ask, answer {
         Load, store.ForWorld(answer:) -> ReadWorld(answer:)
         Load, store.Unavailable | Join, store.Unavailable ->
-          Unanswered(text: "the store is unavailable")
+          Ended(Unanswered(text: "the store is unavailable"))
         Summon, _ | Leave, _ | Load, _ | Join, _ -> not_asked(kind:)
       }
     Readied(..) | Banked(..) -> not_asked(kind:)
@@ -2139,7 +2145,7 @@ fn next_of_the_copy(
   gone gone: map_message.Outgoing,
 ) -> Next {
   case kind, outcome {
-    _, StoppedWaiting -> Stopped
+    _, StoppedWaiting -> Ended(Stopped)
     _, NotRunning -> ReadMap(answer: gone)
     _, EndedBeforeAnswer | _, NoAnswerInTime -> ReadMap(answer: unheard)
     Visiting(..), Mapped(answer: map_message.CopyUse(..) as answer)
@@ -2403,7 +2409,7 @@ fn without_answer(
     ExpectsMarket(asking:, intent:, ..) -> {
       let text = what(kind:) <> ": " <> why
       case commodity.changes(asking:) {
-        True -> Lost(text:)
+        True -> Ended(Lost(text:))
         False ->
           ReadStore(
             reading: ForMarket(MarketUnanswered(asking:, intent:, text:)),
@@ -2414,7 +2420,7 @@ fn without_answer(
     ExpectsAuction(asking:, intent:, ..) -> {
       let text = what(kind:) <> ": " <> why
       case auction.changes(asking:) {
-        True -> Lost(text:)
+        True -> Ended(Lost(text:))
         False ->
           ReadStore(
             reading: ForMarket(AuctionUnanswered(asking:, intent:, text:)),
@@ -2460,7 +2466,7 @@ fn without_answer(
       )
       case saved_then(kind:) {
         Some(_) -> SaveUnanswered(outcome:, saved:)
-        None -> Lost(text:)
+        None -> Ended(Lost(text:))
       }
     }
   }
@@ -2470,11 +2476,13 @@ fn without_answer(
 fn not_asked(kind kind: Kind) -> Next {
   case kind {
     SavingPlace(..) ->
-      NotAsked(
+      Ended(NotAsked(
         text: "the answer is none a save of the player's place asked for",
-      )
+      ))
     TurningIn(..) ->
-      NotAsked(text: what(kind:) <> ": the answer is none a turn-in asked for")
+      Ended(NotAsked(
+        text: what(kind:) <> ": the answer is none a turn-in asked for",
+      ))
     ResettingAmps(..) -> asked_for(kind:, asked: "an AMP reset")
     MovingItem(..) -> asked_for(kind:, asked: "an item change")
     MovingSatchel(..) -> asked_for(kind:, asked: "a move of crafting material")
@@ -2558,19 +2566,20 @@ fn not_asked(kind kind: Kind) -> Next {
     FindingNeighbour(..) ->
       asked_for(kind:, asked: "a find of a player to be neighbours with")
     Neighbouring(..) -> asked_for(kind:, asked: "a write of a neighbour link")
-    Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
+    Summoning(..) ->
+      Ended(NotAsked(text: "the answer is none a summon asked for"))
     LeavingMap(..) ->
-      NotAsked(text: "the answer is none the leave of the map asked for")
+      Ended(NotAsked(text: "the answer is none the leave of the map asked for"))
     Loading | Joining ->
-      NotAsked(text: "the answer is none world entry asked for")
+      Ended(NotAsked(text: "the answer is none world entry asked for"))
     Visiting(..) | Resetting(..) -> asked_for(kind:, asked: "a dungeon copy")
   }
 }
 
 fn asked_for(kind kind: Kind, asked asked: String) -> Next {
-  NotAsked(
+  Ended(NotAsked(
     text: what(kind:) <> ": the answer is none " <> asked <> " asked for",
-  )
+  ))
 }
 
 /// What the store's answer to a save says, for the game connection's rule to

@@ -719,10 +719,7 @@ fn answered(
             outcome:,
             saved:,
           )
-        character_ask.Lost(..) as next
-        | character_ask.Unanswered(..) as next
-        | character_ask.Stopped as next
-        | character_ask.NotAsked(..) as next -> {
+        character_ask.Ended(ending:) -> {
           let state = vendor_step.unsure_repair(state:, kind:)
           case
             character_ask.saved_then(kind:),
@@ -730,13 +727,13 @@ fn answered(
           {
             Some(_), _ -> #(
               State(..state, retry: None),
-              ended_without_a_save(kind:, next:),
+              ended_without_a_save(kind:, ending:),
             )
             // Another ask failing while an end's or a camp's save waits for its retry ends
             // nothing, so its line is logged and a stop of its wait leaves nothing: the held save
             // is the one the end or the leave waits for, and its retry ends it.
-            None, True -> #(state, failed_while_a_save_is_held(next:))
-            None, False -> #(state, ended_without_a_save(kind:, next:))
+            None, True -> #(state, failed_while_a_save_is_held(ending:))
+            None, False -> #(state, ended_without_a_save(kind:, ending:))
           }
         }
       }
@@ -946,31 +943,26 @@ fn read_map(
 
 /// What an ask of another kind that ended with no answer leaves while an end's or a camp's save
 /// is held: its line, and no end, for the held save's retry ends it. A stop of its wait
-/// leaves nothing, for the held save's wait goes on. It reads the same four answers as
+/// leaves nothing, for the held save's wait goes on. It reads the same endings as
 /// `ended_without_a_save`, which ends the connection with them.
-fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
-  case next {
+fn failed_while_a_save_is_held(
+  ending ending: character_ask.Ending,
+) -> List(Out) {
+  case ending {
     character_ask.Lost(text:) | character_ask.NotAsked(text:) -> [
       Log(level: LogError, text:),
     ]
     character_ask.Unanswered(text:) -> [Log(level: LogWarning, text:)]
     character_ask.Stopped -> []
-    character_ask.SaveUnanswered(..)
-    | character_ask.ReadStore(..)
-    | character_ask.ReadWorld(..)
-    | character_ask.ReadMap(..)
-    | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..) ->
-      panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
 
 /// What an ask that ended with no answer for its own rule to read leaves for the host.
 fn ended_without_a_save(
   kind kind: character_ask.Kind,
-  next next: character_ask.Next,
+  ending ending: character_ask.Ending,
 ) -> List(Out) {
-  case next {
+  case ending {
     character_ask.Stopped -> [StopsWaiting]
     character_ask.Lost(text:) -> [Ends(level: LogError, text:)]
     character_ask.Unanswered(text:) -> [Ends(level: LogWarning, text:)]
@@ -988,13 +980,6 @@ fn ended_without_a_save(
           }
         None -> [Ends(level: LogError, text:)]
       }
-    character_ask.SaveUnanswered(..)
-    | character_ask.ReadStore(..)
-    | character_ask.ReadWorld(..)
-    | character_ask.ReadMap(..)
-    | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..) ->
-      panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
 

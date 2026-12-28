@@ -10,7 +10,7 @@
 ////   the same no-answer as one that was not running.
 
 import genesis_prime/character/character_ask.{
-  Answered, EndedBeforeAnswer, ForTitle, Lost, Mapped, Misdirected,
+  Answered, Ended, EndedBeforeAnswer, ForTitle, Lost, Mapped, Misdirected,
   NoAnswerInTime, NotAsked, NotRunning, ReadSavingShownTitle, ReadStore,
   SavingShownTitle, StoppedWaiting,
 }
@@ -42,7 +42,7 @@ pub fn the_ask_for_the_shown_title_save_is_lost_when_no_answer_comes_test() -> N
   ]
   list.each(lost, fn(row) {
     let #(name, outcome, cause) = row
-    let assert Lost(text:) = character_ask.next(kind:, outcome:)
+    let assert Ended(Lost(text:)) = character_ask.next(kind:, outcome:)
       as { name <> ": is lost" }
     assert string.contains(text, cause)
       as { name <> ": the line says what went wrong" }
@@ -68,7 +68,7 @@ pub fn the_ask_for_the_shown_title_save_is_lost_when_no_answer_comes_test() -> N
   ]
   list.each(not_asked, fn(row) {
     let #(name, outcome) = row
-    let assert NotAsked(text:) = character_ask.next(kind:, outcome:)
+    let assert Ended(NotAsked(text:)) = character_ask.next(kind:, outcome:)
       as { name <> ": is none the ask asked for" }
     assert string.contains(text, "a shown title save")
       as { name <> ": and the line names the ask" }
@@ -94,7 +94,7 @@ pub fn the_ask_for_the_shown_title_save_is_lost_when_no_answer_comes_test() -> N
   })
   // The server stopping ends the wait, with no end of the connection by the ask.
   assert character_ask.next(kind:, outcome: StoppedWaiting)
-    == character_ask.Stopped
+    == character_ask.Ended(character_ask.Stopped)
     as "a stop ends the wait"
   // An end of the connection while the ask is out saves the player's place: the player is in
   // the world and the ask's own request does not hold the place.

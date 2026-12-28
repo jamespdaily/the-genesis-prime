@@ -11,7 +11,7 @@
 ////   (`mail_time_rule_test`), as a settle can be repeated.
 
 import genesis_prime/character/character_ask.{
-  Answered, EndedBeforeAnswer, Lost, Mapped, Misdirected, NoAnswerInTime,
+  Answered, Ended, EndedBeforeAnswer, Lost, Mapped, Misdirected, NoAnswerInTime,
   NotAsked, NotRunning, ReadStore, StoppedWaiting,
 }
 import genesis_prime/character/mail/mail
@@ -139,7 +139,7 @@ pub fn character_ask_mail_lost_test() -> Nil {
     list.each(lost, fn(row) {
       let #(name, outcome, cause) = row
       let as_well = which <> ", " <> name
-      let assert Lost(text:) = character_ask.next(kind:, outcome:)
+      let assert Ended(Lost(text:)) = character_ask.next(kind:, outcome:)
         as { as_well <> ": is lost" }
       assert string.contains(text, cause)
         as { as_well <> ": the line says what went wrong" }
@@ -170,7 +170,7 @@ pub fn character_ask_mail_lost_test() -> Nil {
     ]
     list.each(not_asked, fn(row) {
       let #(name, outcome) = row
-      let assert NotAsked(..) = character_ask.next(kind:, outcome:)
+      let assert Ended(NotAsked(..)) = character_ask.next(kind:, outcome:)
         as { which <> ", " <> name <> ": is none the ask asked for" }
       Nil
     })
@@ -181,7 +181,7 @@ pub fn character_ask_mail_lost_test() -> Nil {
     assert read == reading
       as { which <> ": the reading holds the kind's data and the answer" }
     assert character_ask.next(kind:, outcome: StoppedWaiting)
-      == character_ask.Stopped
+      == character_ask.Ended(character_ask.Stopped)
       as { which <> ": a stop ends the wait" }
     assert character_ask.end_saves(kind:)
       as { which <> ": the end of the connection saves the place" }

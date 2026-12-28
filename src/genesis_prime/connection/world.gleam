@@ -1382,7 +1382,7 @@ fn entry_not_answered(
       outcome: connection_character.ask_outcome(outcome:),
     )
   {
-    character_ask.Unanswered(text:) ->
+    character_ask.Ended(character_ask.Unanswered(text:)) ->
       connection_state.told(
         session:,
         now:,
@@ -1390,7 +1390,7 @@ fn entry_not_answered(
         level: LogWarning,
         text:,
       )
-    character_ask.NotAsked(text:) ->
+    character_ask.Ended(character_ask.NotAsked(text:)) ->
       connection_state.told(
         session:,
         now:,
@@ -1398,14 +1398,15 @@ fn entry_not_answered(
         level: step.LogError,
         text:,
       )
-    character_ask.Stopped -> connection_state.stopped(session, now)
+    character_ask.Ended(character_ask.Stopped) ->
+      connection_state.stopped(session, now)
     character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.SaveUnanswered(..)
-    | character_ask.Lost(..) ->
+    | character_ask.Ended(character_ask.Lost(..)) ->
       panic as "world entry's ask has no other ending in the table"
   }
 }

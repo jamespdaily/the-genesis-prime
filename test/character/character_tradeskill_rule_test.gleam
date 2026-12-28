@@ -503,9 +503,9 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
   let tradeskilling =
     Tradeskilling(changes:, facts: facts_support.none(), seq: Some(3))
   let not_its_own =
-    character_ask.NotAsked(
+    character_ask.Ended(character_ask.NotAsked(
       text: "the save of the tradeskills 1: the answer is none a tradeskill save asked for",
-    )
+    ))
   // The new kind meeting the answer of every other family of the store.
   list.each(
     [
@@ -592,7 +592,7 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
           kind:,
           outcome: Answered(ForTradeskills(TradeskillsSaved)),
         )
-        == character_ask.NotAsked(text:)
+        == character_ask.Ended(character_ask.NotAsked(text:))
         as { "a kind that asked for none of the tradeskills: " <> text }
     },
   )

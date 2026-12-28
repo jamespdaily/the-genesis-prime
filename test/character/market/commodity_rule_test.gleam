@@ -926,7 +926,7 @@ pub fn a_lost_market_answer_ends_the_connection_test() -> Nil {
     ],
     fn(asking) {
       list.each([NoAnswerInTime, EndedBeforeAnswer], fn(outcome) {
-        let assert character_ask.Lost(..) =
+        let assert character_ask.Ended(character_ask.Lost(..)) =
           character_ask.next(kind: kind(asking, Some(1)), outcome:)
         Nil
       })
