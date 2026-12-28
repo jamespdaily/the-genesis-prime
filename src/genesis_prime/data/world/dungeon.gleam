@@ -1,9 +1,12 @@
 //// The dungeons and built expeditions: which worlds keep a copy, and each built one's
 //// entrances, exit, start and the places it returns a player to.
 ////
+//// The content load puts the dungeons under its key (genesis_prime/root/content/dungeon), and
+//// each reader takes them from the tables it holds.
+////
 //// ```
 //// entrance creature ─▶ by_entrance ─▶ start          (unit/movement/portal)
-//// exit creature     ─▶ by_exit     ─▶ return_place   (unit/player/objective)
+//// the player's world ─▶ by_world   ─▶ exit creature, return_place (unit/player/objective)
 //// pad or lift       ─▶ pad_place, of the goals done  (unit/player/objective)
 //// place in the pit  ─▶ fall_landing ─▶ start         (unit/movement/movement_step)
 //// ```
@@ -69,6 +72,7 @@ import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/world
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place.{type Place}
+import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
@@ -208,17 +212,46 @@ const dungeons: List(Dungeon) = [
   ),
 ]
 
-/// The built dungeons as their readers take them.
+/// The built dungeons and pads, each by what a reader knows of one: the one value the content
+/// load puts (genesis_prime/root/content/dungeon), which every reader takes from the tables.
 pub opaque type Dungeons {
-  Dungeons(records: List(Dungeon))
+  Dungeons(
+    /// The dungeons' worlds, in the records' order.
+    worlds: List(Int),
+    by_world: Dict(Int, Dungeon),
+    by_entrance: Dict(Int, Dungeon),
+    by_finder_map: Dict(Int, Dungeon),
+    pads: Dict(Int, Pad),
+  )
 }
 
-/// The content table the load puts them in, by this name.
+/// The content table of the value.
 pub const content_table = "dungeon"
 
-/// The dungeons of these records.
+/// The dungeons of these records, with the pads.
 pub fn indexed(records records: List(Dungeon)) -> Dungeons {
-  Dungeons(records:)
+  Dungeons(
+    worlds: list.map(records, fn(dungeon) { dungeon.world_id }),
+    by_world: records
+      |> list.map(fn(dungeon) { #(dungeon.world_id, dungeon) })
+      |> dict.from_list,
+    by_entrance: records
+      |> list.flat_map(fn(dungeon) {
+        list.map(dungeon.entrances, fn(entrance) {
+          #(entrance.creature_id, dungeon)
+        })
+      })
+      |> dict.from_list,
+    by_finder_map: records
+      |> list.filter_map(fn(dungeon) {
+        use map_id <- result.map(option.to_result(dungeon.finder_map_id, Nil))
+        #(map_id, dungeon)
+      })
+      |> dict.from_list,
+    pads: pads
+      |> list.map(fn(pad) { #(pad.creature_id, pad) })
+      |> dict.from_list,
+  )
 }
 
 /// The built dungeons (the module doc), which the content load puts.
@@ -226,58 +259,55 @@ pub fn built() -> Dungeons {
   indexed(records: dungeons)
 }
 
+/// The dungeons of the load the tables are read with.
+fn read(tables: table_store.Tables) -> Dungeons {
+  table_store.content_of(tables:, table: content_table, id: 0)
+}
+
 /// Whether the world keeps a copy for a group: a dungeon, or a built expedition.
 pub fn is_dungeon(
   tables tables: table_store.Tables,
   world_id world_id: Int,
 ) -> Bool {
-  result.is_ok(by_world(world_id:))
+  result.is_ok(by_world(tables:, world_id:))
   || case world.get(tables:, id: WorldId(world_id)) {
     Ok(row) -> world_kind.kind_of(row.type_) == world_kind.Dungeon
     Error(Nil) -> False
   }
 }
 
-/// The worlds of the dungeons that are built.
-pub fn worlds() -> List(Int) {
-  list.map(dungeons, fn(dungeon) { dungeon.world_id })
+/// The worlds of the dungeons that are built, in the records' order.
+pub fn worlds(tables tables: table_store.Tables) -> List(Int) {
+  read(tables).worlds
 }
 
 /// The built dungeon that is the world, or `Error(Nil)` for any other.
-pub fn by_world(world_id world_id: Int) -> Result(Dungeon, Nil) {
-  list.find(dungeons, fn(dungeon) { dungeon.world_id == world_id })
+pub fn by_world(
+  tables tables: table_store.Tables,
+  world_id world_id: Int,
+) -> Result(Dungeon, Nil) {
+  dict.get(read(tables).by_world, world_id)
 }
 
 /// The dungeon the group finder queues for by this MatchingGameMap row.
-pub fn by_finder_map(map_id map_id: Int) -> Result(Dungeon, Nil) {
-  list.find(dungeons, fn(dungeon) { dungeon.finder_map_id == Some(map_id) })
+pub fn by_finder_map(
+  tables tables: table_store.Tables,
+  map_id map_id: Int,
+) -> Result(Dungeon, Nil) {
+  dict.get(read(tables).by_finder_map, map_id)
 }
 
 /// The MatchingGameMap rows the group finder queues for, lowest first.
-pub fn finder_maps() -> List(Int) {
-  dungeons
-  |> list.filter_map(fn(dungeon) {
-    option.to_result(dungeon.finder_map_id, Nil)
-  })
-  |> list.sort(int.compare)
+pub fn finder_maps(tables tables: table_store.Tables) -> List(Int) {
+  dict.keys(read(tables).by_finder_map) |> list.sort(int.compare)
 }
 
 /// The dungeon the portal of this Creature2 row leads into.
 pub fn by_entrance(
+  tables tables: table_store.Tables,
   creature_id creature_id: Creature2Id,
 ) -> Result(Dungeon, Nil) {
-  list.find(dungeons, fn(dungeon) {
-    list.any(dungeon.entrances, fn(entrance) {
-      entrance.creature_id == creature_id.value
-    })
-  })
-}
-
-/// The dungeon the portal of this Creature2 row leads out of.
-pub fn by_exit(creature_id creature_id: Creature2Id) -> Result(Dungeon, Nil) {
-  list.find(dungeons, fn(dungeon) {
-    dungeon.exit_creature_id == creature_id.value
-  })
+  dict.get(read(tables).by_entrance, creature_id.value)
 }
 
 /// The place a player enters the dungeon at. `Error(Nil)` for tables without the row,
@@ -344,9 +374,7 @@ pub fn pad_place(
   creature_id creature_id: Creature2Id,
   done done: Set(PublicEventObjectiveId),
 ) -> Result(Place, Nil) {
-  use pad <- result.try(
-    list.find(pads, fn(pad) { pad.creature_id == creature_id.value }),
-  )
+  use pad <- result.try(dict.get(read(tables).pads, creature_id.value))
   let open = case pad.after {
     Some(objective) -> set.contains(done, objective)
     None -> True
@@ -359,8 +387,12 @@ pub fn pad_place(
 }
 
 /// Whether a lift waits for the objective.
-pub fn awaited(objective objective: PublicEventObjectiveId) -> Bool {
-  list.any(pads, fn(pad) { pad.after == Some(objective) })
+pub fn awaited(
+  tables tables: table_store.Tables,
+  objective objective: PublicEventObjectiveId,
+) -> Bool {
+  dict.values(read(tables).pads)
+  |> list.any(fn(pad) { pad.after == Some(objective) })
 }
 
 /// Where a player standing at `place` is moved for having fallen, `Error(Nil)` for a place
@@ -369,7 +401,10 @@ pub fn fall_landing(
   tables tables: table_store.Tables,
   place place: Place,
 ) -> Result(Place, Nil) {
-  use built <- result.try(by_world(world_id: start_place.world_id(place)))
+  use built <- result.try(by_world(
+    tables:,
+    world_id: start_place.world_id(place),
+  ))
   let y = start_place.y(place)
   case built.fall_height {
     Some(height) if y <. height -> start(tables:, dungeon: built)

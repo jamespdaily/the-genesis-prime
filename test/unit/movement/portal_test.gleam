@@ -77,6 +77,7 @@ import gleam/option.{None, Some}
 import gleam/pair
 import gleam/result
 import root/unit_take_support
+import support/dungeon_scene_support
 import support/fixture_tables
 import support/message_support
 import support/portal_support
@@ -423,8 +424,15 @@ fn right_clicked(
 
 /// The player's right-click of the exit portal, whose cast lasts 2,000 ms.
 fn pressed_exit() -> #(unit_state.State, TimerId, Int) {
+  // Inside Kel Voreth: the exit is found by the player's world.
+  let unit = portal_support.player(level: 22)
+  let inside =
+    movement.placed(
+      state: unit.movement,
+      place: dungeon_scene_support.deep_inside(),
+    )
   pressed(
-    unit: portal_support.player(level: 22),
+    unit: unit_state.State(..unit, movement: inside),
     creature: exit_creature,
     cast_ms: 2000,
   )

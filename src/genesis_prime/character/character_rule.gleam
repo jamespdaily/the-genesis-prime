@@ -1618,6 +1618,7 @@ fn taken(
           connection: rules.connection,
           card: group_player(state:, rules:, own_realm:).card,
           map:,
+          stand: residence_map.stand(tables: rules.tables, map:),
         ),
       )
     character_message.EntranceAsked(
@@ -1663,6 +1664,7 @@ fn taken(
           card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
           addressed:,
           may_play: finder.may_play(rules.tables, state.loaded.level, _),
+          world_of: finder.world_of(rules.tables, _),
         ),
       )
     character_message.ChannelsEntered ->
@@ -1953,7 +1955,10 @@ fn way_out(
   let back = {
     use map <- result.try(option.to_result(state.group.stands, Nil))
     use back <- result.try(group.way_back_from(group: state.group, map:))
-    use built <- result.try(dungeon.by_world(world_id: map.world_id))
+    use built <- result.try(dungeon.by_world(
+      tables: rules.tables,
+      world_id: map.world_id,
+    ))
     use entrance <- result.try(dungeon.return_place(
       tables: rules.tables,
       dungeon: built,
@@ -5411,6 +5416,7 @@ fn instance_taken(
   let settled = fn(frames) { ToLink(link_message.Settled(seq:, frames:)) }
   let decision =
     instance.take(
+      tables: rules.tables,
       asked:,
       life: facts.life,
       stands: state.group.stands,
@@ -5439,7 +5445,7 @@ fn instance_taken(
       reset_next(
         state:,
         asker: character_ask.ByCommand(seq:),
-        worlds: dungeon.worlds(),
+        worlds: dungeon.worlds(rules.tables),
         kept: False,
       )
     instance.NotTheLeader -> #(state, [
@@ -5514,14 +5520,21 @@ fn synced_to(
   copy copy: MapId,
 ) -> #(State, List(Out)) {
   let start = {
-    use built <- result.try(dungeon.by_world(world_id: copy.world_id))
+    use built <- result.try(dungeon.by_world(
+      tables: rules.tables,
+      world_id: copy.world_id,
+    ))
     dungeon.start(tables: rules.tables, dungeon: built)
   }
   case state.paused, state.leaving, start {
     False, None, Ok(place) -> {
       let state = way_back_held(state:, rules:, facts:, copy:)
+      let stand = residence_map.stand(tables: rules.tables, map: copy)
       let #(state, departed) =
-        group_decided(state:, decided: group.syncs(group: state.group, copy:))
+        group_decided(
+          state:,
+          decided: group.syncs(group: state.group, copy:, stand:),
+        )
       let #(state, moved) =
         map_change_taken(
           state:,

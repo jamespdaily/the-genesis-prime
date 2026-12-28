@@ -43,12 +43,14 @@ import genesis_prime/data/table/map_zone_world_join
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn.{GoalCreatureStored}
 import genesis_prime/platform/digest
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_names
+import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
@@ -124,6 +126,7 @@ pub type Context {
     call_only: Set(Int),
     grounds: fn(List(Int)) -> Dict(Int, Ground),
     load: fn(pog.Connection) -> Result(Load, Failure),
+    built_worlds: List(Int),
   )
 }
 
@@ -195,6 +198,9 @@ pub fn read_context(
   language_file language_path: String,
   folder folder: String,
 ) -> Result(Context, ContextFailure) {
+  // The tool runs no content load, and its placement reads the built dungeons, so they are put
+  // under a key of this run's own.
+  let tables = content_dungeon.beside(tables:)
   use is_folder <- result.try(
     simplifile.is_directory(folder)
     |> result.map_error(fn(error) {
@@ -277,6 +283,7 @@ pub fn read_context(
     ),
     grounds: grounds_of(tables:, folder:),
     load: load_of(tables:, names:),
+    built_worlds: dungeon.worlds(tables),
   )
 }
 
@@ -508,6 +515,7 @@ pub fn planned(
       call_only: context.call_only,
       unstarted: set.new(),
       circled: set.new(),
+      built_worlds: context.built_worlds,
     )
   let grounds = context.grounds(retail_giver_spawn.worlds(inputs: bare))
   retail_giver_spawn.plan_with_standing_circles(

@@ -96,6 +96,7 @@ import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/target_group
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -376,7 +377,7 @@ const doors_key: table_store.DerivedKey(Nil) =
 /// Fails the load for records whose door rules `door_refusal` refuses.
 pub fn derivation() -> table_store.Derivation {
   use _tables <- table_store.derivation(key: doors_key)
-  door_refusal(all())
+  door_refusal(records())
   |> result.map_error(fn(refusal) {
     case refusal {
       TwoDoorRules(creature:) ->
@@ -923,21 +924,30 @@ const fragment_zero =
     ],
   )
 
-/// The events of the built dungeons as their readers take them.
+/// The events of the built dungeons and expeditions as the content load puts them
+/// (genesis_prime/root/content/dungeon), which every reader takes from the tables.
 pub opaque type Events {
-  Events(records: List(DungeonEvent))
+  Events(
+    records: List(DungeonEvent),
+    by_event: Dict(PublicEventId, DungeonEvent),
+  )
 }
 
-/// The content table the load puts them in, by this name.
+/// The content table of the value.
 pub const content_table = "dungeon_event"
 
-/// The events of the built dungeons, which the content load puts.
+/// The events of the dungeons and expeditions the server runs, which the content load puts.
 pub fn built() -> Events {
-  Events(records: all())
+  Events(
+    records: records(),
+    by_event: records()
+      |> list.map(fn(record) { #(record.event_id, record) })
+      |> dict.from_list,
+  )
 }
 
-/// The events of the dungeons and expeditions the server runs.
-pub fn all() -> List(DungeonEvent) {
+/// The records in code, which `built` and the table load's checks read.
+fn records() -> List(DungeonEvent) {
   [
     kel_voreth,
     stormtalons_lair,
@@ -948,14 +958,30 @@ pub fn all() -> List(DungeonEvent) {
   ]
 }
 
+/// The events of the load the tables are read with.
+fn read(tables: table_store.Tables) -> Events {
+  table_store.content_of(tables:, table: content_table, id: 0)
+}
+
+/// The events of the dungeons and expeditions the server runs.
+pub fn all(tables tables: table_store.Tables) -> List(DungeonEvent) {
+  read(tables).records
+}
+
 /// The record of the event, `Error(Nil)` for an event that has none.
-pub fn of_event(event_id: PublicEventId) -> Result(DungeonEvent, Nil) {
-  list.find(all(), fn(record) { record.event_id == event_id })
+pub fn of_event(
+  tables tables: table_store.Tables,
+  event_id event_id: PublicEventId,
+) -> Result(DungeonEvent, Nil) {
+  dict.get(read(tables).by_event, event_id)
 }
 
 /// The points of the event's medals, each 0 for an event with no record or no points.
-pub fn medals(event_id: PublicEventId) -> Medals {
-  of_event(event_id)
+pub fn medals(
+  tables tables: table_store.Tables,
+  event_id event_id: PublicEventId,
+) -> Medals {
+  of_event(tables:, event_id:)
   |> result.map(fn(record) { record.medals })
   |> result.unwrap(None)
   |> option.unwrap(Medals(bronze: 0, silver: 0, gold: 0))
@@ -1020,7 +1046,7 @@ pub fn requirements() -> List(table_store.Requirement) {
       column: "Creature2 id of a goal, a door or a walk",
       to_table: "Creature2",
       missing: fn(tables) {
-        list.flat_map(all(), creatures_named)
+        list.flat_map(records(), creatures_named)
         |> list.filter(fn(id) { result.is_error(creature2.get(tables:, id:)) })
         |> list.map(fn(id) { id.value })
       },
@@ -1030,7 +1056,7 @@ pub fn requirements() -> List(table_store.Requirement) {
       column: "PublicEventObjective id of the event",
       to_table: "PublicEventObjective",
       missing: fn(tables) {
-        use record <- list.flat_map(all())
+        use record <- list.flat_map(records())
         named(record)
         |> list.filter(fn(id) {
           case public_event_objective.get(tables:, id:) {
@@ -1046,8 +1072,8 @@ pub fn requirements() -> List(table_store.Requirement) {
       column: "WorldLocation2 id of an arrival goal or a walk",
       to_table: "WorldLocation2",
       missing: fn(tables) {
-        list.flat_map(all(), arrival_locations(tables:, record: _))
-        |> list.append(list.flat_map(all(), walk_locations))
+        list.flat_map(records(), arrival_locations(tables:, record: _))
+        |> list.append(list.flat_map(records(), walk_locations))
         |> list.filter(fn(id) {
           result.is_error(world_location2.get(tables:, id:))
         })
@@ -1070,7 +1096,7 @@ pub fn goals(record: DungeonEvent) -> List(Goal) {
 pub fn goal_creatures(
   tables tables: table_store.Tables,
 ) -> List(#(Int, List(Int))) {
-  use record <- list.flat_map(all())
+  use record <- list.flat_map(all(tables:))
   use goal <- list.filter_map(goals(record))
   use event <- result.try(public_event.get(tables:, id: record.event_id))
   use row <- result.map(public_event_objective.get(tables:, id: goal.objective))
@@ -1085,7 +1111,7 @@ pub fn goal_creatures(
 /// goals of uses and talks name or whose TargetGroups list them, and the creatures of their
 /// walks.
 pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
-  list.flat_map(all(), fn(record) {
+  list.flat_map(all(tables:), fn(record) {
     let used =
       list.flat_map(goals(record), fn(goal) {
         case goal {
@@ -1141,7 +1167,7 @@ fn named(record: DungeonEvent) -> List(PublicEventObjectiveId) {
 
 /// What the dungeons' events do not do.
 pub fn gaps() -> List(gap.Entry) {
-  list.flat_map(all(), fn(record) {
+  list.flat_map(records(), fn(record) {
     let medals = case record.medals {
       None -> []
       Some(_) -> [

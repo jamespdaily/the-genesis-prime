@@ -1045,6 +1045,11 @@ pub fn with_world_data_added(
       game: server.Served(..settings.game, settings: fn() {
         connection_state.Settings(
           ..settings.game.settings(),
+          // The dungeons of this load, not of the key the settings were made over.
+          tables: table_store.with_content(
+            tables: settings.game.settings().tables,
+            key:,
+          ),
           visibility: content_spawn.visibility(key:),
           reused_unit_objectives: content_spawn.reused_unit_objectives(key:),
           loaded_spawns: content_spawn.loaded_spawns(key:),

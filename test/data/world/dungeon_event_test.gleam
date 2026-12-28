@@ -95,8 +95,8 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  let assert [_, ..] = dungeon_event.all() as "a dungeon's event is run"
-  list.each(dungeon_event.all(), fn(record) {
+  let assert [_, ..] = dungeon_event.all(tables:) as "a dungeon's event is run"
+  list.each(dungeon_event.all(tables:), fn(record) {
     let rows = list.map(rows_of(record), fn(row) { row.id })
     let named = [
       record.timer.objective.value,
@@ -131,7 +131,7 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
 /// other, and let them stand at the first.
 pub fn every_mark_is_on_a_walk_of_its_record_and_an_ambusher_lies_in_one_ambush_test() -> Nil {
   use <- owned_test.run(5000)
-  use record <- list.each(dungeon_event.all())
+  use record <- list.each(dungeon_event.all(tables: fixture_tables.shared()))
   let marks =
     list.filter_map(dungeon_event.goals(record), fn(goal) {
       case goal {
@@ -202,7 +202,11 @@ pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_c
     fn(expected) {
       let #(event_id, not_run) = expected
       let why = "PublicEvent " <> int.to_string(event_id)
-      let assert Ok(record) = dungeon_event.of_event(PublicEventId(event_id))
+      let assert Ok(record) =
+        dungeon_event.of_event(
+          tables: client_tables.shared(),
+          event_id: PublicEventId(event_id),
+        )
         as why
       let steps = list.map(dungeon_event.goals(record), goal_objective)
       let unrun = list.map(record.unrun, fn(objective) { objective.value })
@@ -554,7 +558,7 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
     })
   // Each door is matched in the world its own event runs in (PublicEvent.worldId).
   let ruled =
-    list.flat_map(dungeon_event.all(), fn(record) {
+    list.flat_map(dungeon_event.all(tables:), fn(record) {
       let assert Ok(event) = public_event.get(tables:, id: record.event_id)
         as "the record's event is a row"
       list.map(record.doors, fn(door) { #(event.world_id, door.creature.value) })
@@ -562,7 +566,7 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
   let placed = list.map(stored, fn(row) { #(row.world_id, row.creature_id) })
   assert set.from_list(placed) == set.from_list(ruled)
     as "each stored door has a rule of its own dungeon's event, and each rule a stored door"
-  list.each(dungeon_event.all(), fn(record) {
+  list.each(dungeon_event.all(tables:), fn(record) {
     let steps =
       list.map(record.steps, fn(step) {
         list.map(step, fn(goal) { goal.objective })
@@ -590,7 +594,7 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
   assert list.map(scanned, fn(prop) { prop.0 })
     |> list.unique
     |> list.sort(int.compare)
-    == list.sort(dungeon.worlds(), int.compare)
+    == list.sort(dungeon.worlds(tables), int.compare)
   let found = set.from_list(list.map(scanned, fn(prop) { prop.2 }))
   assert set.to_list(found) |> list.sort(string.compare)
     == list.map(models, fn(model) { model.0 }) |> list.sort(string.compare)
@@ -708,7 +712,7 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
       )
     assert !event_rule.is_empty(state) as int.to_string(world_id)
   })
-  assert list.sort(dungeon.worlds(), int.compare) == built
+  assert list.sort(dungeon.worlds(tables), int.compare) == built
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil) as "the content loads"
   infestation_has_what_its_goals_need(rows, key)
@@ -864,7 +868,11 @@ fn infestation_has_what_its_goals_need(
   rows: List(spawn.Row),
   key: store.Key,
 ) -> Nil {
-  let assert Ok(record) = dungeon_event.of_event(PublicEventId(95))
+  let assert Ok(record) =
+    dungeon_event.of_event(
+      tables: client_tables.shared(),
+      event_id: PublicEventId(95),
+    )
     as "Infestation has a record"
   let creatures =
     list.filter(rows, fn(row) { row.world_id == 1232 })

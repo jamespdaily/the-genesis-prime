@@ -213,6 +213,7 @@ pub fn delivered(
   character_id character_id: Int,
   stands stands: Option(MapId),
   may_play may_play: fn(Int) -> Bool,
+  world_of world_of: fn(Int) -> Result(Int, Nil),
 ) -> #(State, Option(finder_rule.Ask), List(Effect)) {
   case notice {
     finder_rule.Queued(maps:, roles:, random:, as_party:, average_wait_ms:) ->
@@ -324,6 +325,7 @@ pub fn delivered(
         character_id:,
         stands:,
         start: Some(entering),
+        world_of:,
       ))
     }
     finder_rule.MatchShown(matching_game_map_id:) ->
@@ -333,6 +335,7 @@ pub fn delivered(
         character_id:,
         stands:,
         start: None,
+        world_of:,
       ))
     finder_rule.MatchLeft ->
       unasked(#(Nowhere, [match_left(), state_frame(Nowhere)]))
@@ -436,6 +439,15 @@ pub fn leaves_by_panel(state state: State, map map: MapId) -> Bool {
     Matched(match) -> match.leaving && match.copy == map
     Nowhere | RoleChecking(..) | Queued | Checking -> False
   }
+}
+
+/// The World of the built dungeon the group finder queues for by the MatchingGameMap row.
+pub fn world_of(
+  tables tables: table_store.Tables,
+  map map: Int,
+) -> Result(Int, Nil) {
+  dungeon.by_finder_map(tables:, map_id: map)
+  |> result.map(fn(built) { built.world_id })
 }
 
 /// The server's gaps in the group finder, for the coverage measure.
@@ -609,7 +621,9 @@ fn allowed(
     Error(result_by_place(state)),
   )
   let built =
-    list.all(wanted.maps, fn(map) { result.is_ok(dungeon.by_finder_map(map)) })
+    list.all(wanted.maps, fn(map) {
+      result.is_ok(dungeon.by_finder_map(tables: player.tables, map_id: map))
+    })
   use <- bool.guard(
     !built
       || wanted.queue_flags != 0
@@ -619,7 +633,7 @@ fn allowed(
   )
   let maps = case wanted.random {
     True ->
-      list.filter(dungeon.finder_maps(), may_play(
+      list.filter(dungeon.finder_maps(player.tables), may_play(
         player.tables,
         player.level,
         _,
@@ -818,14 +832,15 @@ fn match_shown(
   character_id character_id: Int,
   stands stands: Option(MapId),
   start start: Option(Entering),
+  world_of world_of: fn(Int) -> Result(Int, Nil),
 ) -> #(State, List(Effect)) {
-  case dungeon.by_finder_map(map) {
+  case world_of(map) {
     Error(Nil) -> #(Nowhere, [
       Log(LogWarning, "a match of a map with no dungeon was dropped"),
     ])
-    Ok(built) -> {
+    Ok(world_id) -> {
       let instance = residence_map.instance_of(number: character_id, group_id:)
-      let copy = MapId(world_id: built.world_id, instance:)
+      let copy = MapId(world_id:, instance:)
       let inside = stands == Some(copy)
       let match =
         Match(

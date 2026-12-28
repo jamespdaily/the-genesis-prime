@@ -7,7 +7,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon
 import genesis_prime/unit/unit_settings.{UnitSettings}
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import support/dungeon_scene_support as scene
 import support/owned_key
 import support/quest_plan_support
@@ -54,14 +54,14 @@ pub fn an_exit_two_dungeons_share_leaves_the_players_own_test() -> Nil {
         place: quest_plan_support.place_of(location_id: inside),
         dead: False,
       )
-    let #(_, outs) =
+    let #(leaving, _) =
       scene.used_object_over(
         unit:,
         unit_settings: settings,
         creature_id: shared_exit,
       )
-    assert list.map(scene.moves_asked(outs:), fn(move) { move.place })
-      == [quest_plan_support.place_of(location_id: outside)]
-      as "the move is to the return place of the dungeon the player is in"
+    assert leaving.departing
+      == Some(quest_plan_support.place_of(location_id: outside))
+      as "the player leaves for the return place of the dungeon it is in"
   })
 }

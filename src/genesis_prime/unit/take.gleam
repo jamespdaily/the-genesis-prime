@@ -669,7 +669,7 @@ fn intended(
       [],
     )
     intent_unit.PortalReset(choice:) ->
-      portal.reset_chosen(entered: state, choice:)
+      portal.reset_chosen(entered: state, tables: unit_settings.tables, choice:)
     intent_unit.CircuitFinishing(press:) ->
       connection_casting.circuit_finish_message(
         entered: state,

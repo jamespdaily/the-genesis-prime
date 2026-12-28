@@ -64,6 +64,7 @@ import simplifile
 import support/already_there
 import support/character_tables
 import support/client_tables
+import support/dungeon_content
 import support/fixture_tables
 import support/fresh_node
 import support/literal_area
@@ -447,7 +448,10 @@ pub fn the_words_a_stored_load_takes_copied_whole_do_not_depend_on_its_tables() 
   assert list.length(spell4.all(committed))
     > list.length(localized_text.all(small))
     as "the fixture holds far more rows than the one small table, so the two sizes below differ only by what the tables hold"
-  assert literal_area.flat_size(committed) == literal_area.flat_size(small)
+  // The committed tables name a content key (`dungeon_content`), so the small ones name the
+  // same: the key is beside the tables, and no content value is in either.
+  assert literal_area.flat_size(committed)
+    == literal_area.flat_size(dungeon_content.named(small))
     as "a stored load is the key and the digest: a copy of it, to another heap or into ETS, takes the same words whatever the tables hold"
 }
 

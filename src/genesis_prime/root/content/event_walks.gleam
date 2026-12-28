@@ -288,7 +288,7 @@ pub fn added(
   spawns spawns: WorldSpawns,
 ) -> Result(WorldSpawns, List(Refusal)) {
   let walks =
-    dungeon_event.all()
+    dungeon_event.all(tables:)
     |> list.filter(fn(record) {
       public_event.get(tables:, id: record.event_id)
       |> result.map(fn(row) { row.world_id == world_id })

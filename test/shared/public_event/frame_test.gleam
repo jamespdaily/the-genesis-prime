@@ -37,6 +37,7 @@ import genesis_prime/shared/public_event/news.{
 }
 import gleam/list
 import gleam/option.{None, Some}
+import support/fixture_tables
 import tools/owned_test
 
 /// 1 of 25 as a 32-bit float's bits.
@@ -86,6 +87,7 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
   }
   let sent =
     public_event_frame.of(
+      fixture_tables.shared(),
       Joined(Snapshot(
         event_id: PublicEventId(401),
         team_id: 1,
@@ -121,6 +123,7 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
   // Kel Voreth's event carries its medals' points.
   let sent =
     public_event_frame.of(
+      fixture_tables.shared(),
       Joined(
         Snapshot(
           event_id: PublicEventId(161),
@@ -148,6 +151,7 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
   assert sent == Frame(message_id: public_event_join.message_id, body:)
   let ended =
     public_event_frame.of(
+      fixture_tables.shared(),
       Ended(End(
         event_id: PublicEventId(161),
         won: True,
@@ -166,6 +170,7 @@ pub fn an_objective_update_carries_the_ratio_pool_three_and_no_dynamic_count_tes
   use <- owned_test.run(5000)
   let sent =
     public_event_frame.of(
+      fixture_tables.shared(),
       ObjectiveChanged(ObjectiveNews(
         id: PublicEventObjectiveId(1665),
         status: Succeeded,
@@ -201,6 +206,7 @@ pub fn an_end_frame_and_a_leave_frame_carry_their_reasons_test() -> Nil {
   use <- owned_test.run(5000)
   let ended =
     public_event_frame.of(
+      fixture_tables.shared(),
       Ended(End(
         event_id: PublicEventId(401),
         won: True,
@@ -235,6 +241,7 @@ pub fn an_end_frame_and_a_leave_frame_carry_their_reasons_test() -> Nil {
     )
   let left =
     public_event_frame.of(
+      fixture_tables.shared(),
       Left(event_id: PublicEventId(401), reason: LeftArea, done: []),
     )
   assert left.message_id == public_event_leave.message_id
@@ -245,6 +252,7 @@ pub fn an_end_frame_and_a_leave_frame_carry_their_reasons_test() -> Nil {
   // A failed event's end has the other reason.
   let failed =
     public_event_frame.of(
+      fixture_tables.shared(),
       Ended(End(
         event_id: PublicEventId(401),
         won: False,
@@ -271,6 +279,7 @@ pub fn an_end_frame_carries_the_results_test() -> Nil {
   }
   let ended =
     public_event_frame.of(
+      fixture_tables.shared(),
       Ended(End(
         event_id: PublicEventId(262),
         won: True,
@@ -317,6 +326,7 @@ pub fn unit_marks_match_the_clients_reader_test() -> Nil {
   use <- owned_test.run(5000)
   let sent =
     public_event_frame.of(
+      fixture_tables.shared(),
       Marked(unit_id: 77, event_id: PublicEventId(262), objectives: [
         PublicEventObjectiveId(1020),
       ]),

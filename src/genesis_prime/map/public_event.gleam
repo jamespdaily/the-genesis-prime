@@ -367,8 +367,13 @@ type Progress {
 
 /// Whether the events read the world's stored creatures: only a dungeon's event is checked
 /// against them.
-pub fn reads_stored(events: List(Event)) -> Bool {
-  list.any(events, fn(event) { result.is_ok(dungeon_event.of_event(event.id)) })
+pub fn reads_stored(
+  tables tables: table_store.Tables,
+  events events: List(Event),
+) -> Bool {
+  list.any(events, fn(event) {
+    result.is_ok(dungeon_event.of_event(tables:, event_id: event.id))
+  })
 }
 
 /// The state of a map whose world has these events. An open-world event runs when it has a
@@ -413,7 +418,7 @@ fn rules_of(
   stored stored: List(Stored),
   found found: Set(#(PublicEventId, Int)),
 ) -> Result(Rules, Nil) {
-  case dungeon_event.of_event(event.id) {
+  case dungeon_event.of_event(tables:, event_id: event.id) {
     Ok(record) -> dungeon_rules(tables:, event:, record:, stored:)
     Error(Nil) -> {
       use record <- result.try(
