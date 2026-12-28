@@ -973,6 +973,14 @@ pub fn family_rows() -> List(Row) {
     Row(
       module: connection,
       type_name: "GameAsk",
+      variants: ["AskGuilds"],
+      cover: Owner(
+        "platform/guilds/guilds_service_test.guild_service_answers_no_one_twice_after_its_restart_test",
+      ),
+    ),
+    Row(
+      module: connection,
+      type_name: "GameAsk",
       variants: ["AskPresence"],
       cover: Independent(
         "the directory only reads whether a name is in the registry's group: it changes nothing and sends nothing to a unit, the connection holds every other input while the ask is out, and the answer is the registry as it is when the directory reads it",
@@ -1080,6 +1088,7 @@ pub fn family_rows() -> List(Row) {
         "channel_retry_timer",
         "who_resend_timer",
         "friend_round_timer",
+        "account_round_timer",
         "connection_world.deadline_due",
       ],
       cover: Independent(not_a_relation_fact),

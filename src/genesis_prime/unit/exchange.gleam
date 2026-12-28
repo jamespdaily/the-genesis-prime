@@ -72,10 +72,10 @@ pub type GameAsk {
   /// (genesis_prime/character/friendship/friend_status `presence_online`). The directory answers
   /// it at once, with no process asked.
   AskPresence(folded_name: String, read_as: Option(ReadAs))
-  /// Ask for the who table's rows of the friends `character_ids`
-  /// (genesis_prime/platform/who_table `look_up`): the character's read of its friends' status.
-  /// The directory answers it at once, in the asker's own process.
-  AskFriends(asker: Int, character_ids: List(Int))
+  /// Ask for the who table's rows of the characters or the accounts `named`
+  /// (genesis_prime/platform/who_table `look_up`, `look_up_accounts`): the character's read of
+  /// its friends' status. The directory answers it at once, in the asker's own process.
+  AskFriends(asker: Int, named: who_table.Named)
   /// What a `Tell` effect sends the run of a map: one of the map's tells (genesis_prime/map/message
   /// `Told`), which holds no join, leave, summon or look, so no ask can be built from it. The map
   /// admits it by its own checks and relays it in the order the unit told it. Never asked: the
@@ -123,6 +123,11 @@ pub type GameAsk {
   /// Not a re-wrap: a tell to the service waits for nothing, while this one is asked, and the
   /// connection takes no other input until it is answered.
   AskTrades(message: trades_rule.Message)
+  /// Asks the guilds service what it answers (`BankMoney`), never told to a map.
+  ///
+  /// Not a re-wrap: a tell to the service waits for nothing, while this one is asked, and the
+  /// connection takes no other input until it is answered.
+  AskGuilds(message: guilds_rule.Message)
   /// What a `Tell` effect sends the unit of another player about a trade
   /// (genesis_prime/shared/trade/trade_tell); the unit hands it to its connection with the facts
   /// of the player. Never asked, and never told to a map.
@@ -186,6 +191,9 @@ pub type GameAnswer {
   /// Not a re-wrap: it ends the connection's ask, while what the service tells on its own
   /// (`SentByTrades`) may arrive with no ask open.
   FromTrades(delivery: trades_rule.Delivery)
+  /// The guilds service's answer to an `AskGuilds`; what it tells on its own is
+  /// `SentByGuilds`.
+  FromGuilds(delivery: guilds_rule.Delivery)
 }
 
 /// What another process sends a connection rule, by the process that sent

@@ -18,6 +18,7 @@
 //// keeps one `Limiter` for each asker in the asker's connection.
 
 import genesis_prime/data/gap
+import genesis_prime/data/message/friendship_presence.{type FriendshipPresence}
 import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/who_term.{
   type WhoTerm, Class, Faction, Guild, Level, Path, Player, Race, Word, Zone,
@@ -53,6 +54,13 @@ pub type WhoPlayer {
     faction_id: Int,
     path: Int,
     world_zone_id: Int,
+    /// What the player's account friends are shown, which a /who is not: the account, the
+    /// nickname and the public note (both empty for none) and the state. New fields go at the
+    /// end, since the select's conditions name a field by its place.
+    account_id: Int,
+    nickname: String,
+    public_note: String,
+    presence: FriendshipPresence,
   )
 }
 

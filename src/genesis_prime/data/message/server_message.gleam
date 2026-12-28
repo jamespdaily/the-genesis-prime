@@ -22,15 +22,31 @@ import genesis_prime/data/message/account_entitlement_changed.{
   type AccountEntitlementChanged,
 }
 import genesis_prime/data/message/account_entitlements.{type AccountEntitlements}
+import genesis_prime/data/message/account_friend_character_offline.{
+  type AccountFriendCharacterOffline,
+}
+import genesis_prime/data/message/account_friend_characters_online.{
+  type AccountFriendCharactersOnline,
+}
 import genesis_prime/data/message/account_friend_invite_removed.{
   type AccountFriendInviteRemoved,
 }
 import genesis_prime/data/message/account_friend_invites_received.{
   type AccountFriendInvitesReceived,
 }
+import genesis_prime/data/message/account_friend_last_online.{
+  type AccountFriendLastOnline,
+}
+import genesis_prime/data/message/account_friend_level_changed.{
+  type AccountFriendLevelChanged,
+}
+import genesis_prime/data/message/account_friend_private_note.{
+  type AccountFriendPrivateNote,
+}
 import genesis_prime/data/message/account_friend_removed.{
   type AccountFriendRemoved,
 }
+import genesis_prime/data/message/account_friend_zones.{type AccountFriendZones}
 import genesis_prime/data/message/account_friends_received.{
   type AccountFriendsReceived,
 }
@@ -190,10 +206,12 @@ import genesis_prime/data/message/group_operation_result.{
 }
 import genesis_prime/data/message/group_remove.{type GroupRemove}
 import genesis_prime/data/message/group_request_result.{type GroupRequestResult}
+import genesis_prime/data/message/guild_funds.{type GuildFunds}
 import genesis_prime/data/message/guild_info_message.{type GuildInfoMessage}
 import genesis_prime/data/message/guild_invite.{type GuildInvite}
 import genesis_prime/data/message/guild_joined.{type GuildJoined}
 import genesis_prime/data/message/guild_list.{type GuildList}
+import genesis_prime/data/message/guild_log.{type GuildLog}
 import genesis_prime/data/message/guild_member_change.{type GuildMemberChange}
 import genesis_prime/data/message/guild_member_removed.{type GuildMemberRemoved}
 import genesis_prime/data/message/guild_message_of_the_day.{
@@ -202,6 +220,7 @@ import genesis_prime/data/message/guild_message_of_the_day.{
 import genesis_prime/data/message/guild_nameplate_change.{
   type GuildNameplateChange,
 }
+import genesis_prime/data/message/guild_own_bank_state.{type GuildOwnBankState}
 import genesis_prime/data/message/guild_ranks.{type GuildRanks}
 import genesis_prime/data/message/guild_removed.{type GuildRemoved}
 import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
@@ -669,10 +688,16 @@ pub type ServerMessage {
   HousingDecorUnit(message: HousingDecorUnit)
   HousingResult(message: HousingResult)
   NeighbourList(message: NeighbourList)
+  AccountFriendCharactersOnline(message: AccountFriendCharactersOnline)
+  AccountFriendCharacterOffline(message: AccountFriendCharacterOffline)
   AccountFriendInvitesReceived(message: AccountFriendInvitesReceived)
   AccountFriendInviteRemoved(message: AccountFriendInviteRemoved)
   AccountFriendsReceived(message: AccountFriendsReceived)
+  AccountFriendZones(message: AccountFriendZones)
+  AccountFriendPrivateNote(message: AccountFriendPrivateNote)
   AccountFriendRemoved(message: AccountFriendRemoved)
+  AccountFriendLastOnline(message: AccountFriendLastOnline)
+  AccountFriendLevelChanged(message: AccountFriendLevelChanged)
   NeighbourInvited(message: NeighbourInvited)
   NeighbourChanged(message: NeighbourChanged)
   RandomHomes(message: RandomHomes)
@@ -761,6 +786,9 @@ pub type ServerMessage {
   StorePurchaseHistory(message: StorePurchaseHistory)
   ItemRunesChanged(message: ItemRunesChanged)
   RuneResult(message: RuneResult)
+  GuildFunds(message: GuildFunds)
+  GuildOwnBankState(message: GuildOwnBankState)
+  GuildLog(message: GuildLog)
 }
 
 /// Why a body is not a message the server sends.
@@ -1389,6 +1417,20 @@ pub fn decode(
       decoded(body, message_id, housing_decor_unit.decode, HousingDecorUnit)
     0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
     0x0507 -> decoded(body, message_id, neighbour_list.decode, NeighbourList)
+    0x0399 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_characters_online.decode,
+        AccountFriendCharactersOnline,
+      )
+    0x039A ->
+      decoded(
+        body,
+        message_id,
+        account_friend_character_offline.decode,
+        AccountFriendCharacterOffline,
+      )
     0x039F ->
       decoded(
         body,
@@ -1410,12 +1452,35 @@ pub fn decode(
         account_friends_received.decode,
         AccountFriendsReceived,
       )
+    0x03A4 ->
+      decoded(body, message_id, account_friend_zones.decode, AccountFriendZones)
+    0x03AE ->
+      decoded(
+        body,
+        message_id,
+        account_friend_private_note.decode,
+        AccountFriendPrivateNote,
+      )
     0x03B0 ->
       decoded(
         body,
         message_id,
         account_friend_removed.decode,
         AccountFriendRemoved,
+      )
+    0x03B1 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_last_online.decode,
+        AccountFriendLastOnline,
+      )
+    0x03B2 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_level_changed.decode,
+        AccountFriendLevelChanged,
       )
     0x0514 ->
       decoded(body, message_id, neighbour_invited.decode, NeighbourInvited)
@@ -1676,6 +1741,10 @@ pub fn decode(
     0x056D ->
       decoded(body, message_id, item_runes_changed.decode, ItemRunesChanged)
     0x085D -> decoded(body, message_id, rune_result.decode, RuneResult)
+    0x048D -> decoded(body, message_id, guild_funds.decode, GuildFunds)
+    0x04A1 ->
+      decoded(body, message_id, guild_own_bank_state.decode, GuildOwnBankState)
+    0x0489 -> decoded(body, message_id, guild_log.decode, GuildLog)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1889,10 +1958,16 @@ pub fn name(message: ServerMessage) -> String {
     HousingDecorUnit(..) -> "housing_decor_unit"
     HousingResult(..) -> "housing_result"
     NeighbourList(..) -> "neighbour_list"
+    AccountFriendCharactersOnline(..) -> "account_friend_characters_online"
+    AccountFriendCharacterOffline(..) -> "account_friend_character_offline"
     AccountFriendInvitesReceived(..) -> "account_friend_invites_received"
     AccountFriendInviteRemoved(..) -> "account_friend_invite_removed"
     AccountFriendsReceived(..) -> "account_friends_received"
+    AccountFriendZones(..) -> "account_friend_zones"
+    AccountFriendPrivateNote(..) -> "account_friend_private_note"
     AccountFriendRemoved(..) -> "account_friend_removed"
+    AccountFriendLastOnline(..) -> "account_friend_last_online"
+    AccountFriendLevelChanged(..) -> "account_friend_level_changed"
     NeighbourInvited(..) -> "neighbour_invited"
     NeighbourChanged(..) -> "neighbour_changed"
     RandomHomes(..) -> "random_homes"
@@ -1981,6 +2056,9 @@ pub fn name(message: ServerMessage) -> String {
     StorePurchaseHistory(..) -> "store_purchase_history"
     ItemRunesChanged(..) -> "item_runes_changed"
     RuneResult(..) -> "rune_result"
+    GuildFunds(..) -> "guild_funds"
+    GuildOwnBankState(..) -> "guild_own_bank_state"
+    GuildLog(..) -> "guild_log"
   }
 }
 

@@ -21,6 +21,9 @@ import genesis_prime/data/message/account_friend_invite_by_friend.{
 import genesis_prime/data/message/account_friend_invite_seen.{
   type AccountFriendInviteSeen,
 }
+import genesis_prime/data/message/account_friend_private_note_set.{
+  type AccountFriendPrivateNoteSet,
+}
 import genesis_prime/data/message/account_friend_remove.{
   type AccountFriendRemove,
 }
@@ -197,6 +200,9 @@ import genesis_prime/data/message/group_leave.{type GroupLeave}
 import genesis_prime/data/message/group_promote.{type GroupPromote}
 import genesis_prime/data/message/group_request_answer.{type GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{type GroupRequestJoin}
+import genesis_prime/data/message/guild_bank_money_request.{
+  type GuildBankMoneyRequest,
+}
 import genesis_prime/data/message/guild_invite_response.{
   type GuildInviteResponse,
 }
@@ -558,6 +564,7 @@ pub type ClientMessage {
   AccountFriendInviteAnswer(message: AccountFriendInviteAnswer)
   AccountFriendInviteSeen(message: AccountFriendInviteSeen)
   AccountFriendRemove(message: AccountFriendRemove)
+  AccountFriendPrivateNoteSet(message: AccountFriendPrivateNoteSet)
   NeighbourInviteRequest(message: NeighbourInviteRequest)
   NeighbourInviteAnswer(message: NeighbourInviteAnswer)
   NeighbourEvictRequest(message: NeighbourEvictRequest)
@@ -621,6 +628,7 @@ pub type ClientMessage {
   StorePurchaseForCharacter(message: StorePurchaseForCharacter)
   StoreHistoryRequest(message: StoreHistoryRequest)
   RuneInstallRequest(message: RuneInstallRequest)
+  GuildBankMoneyRequest(message: GuildBankMoneyRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -1171,6 +1179,13 @@ pub fn decode(
         account_friend_remove.decode,
         AccountFriendRemove,
       )
+    0x039D ->
+      decoded(
+        body,
+        message_id,
+        account_friend_private_note_set.decode,
+        AccountFriendPrivateNoteSet,
+      )
     0x0512 ->
       decoded(
         body,
@@ -1411,6 +1426,13 @@ pub fn decode(
       )
     0x085B ->
       decoded(body, message_id, rune_install_request.decode, RuneInstallRequest)
+    0x04A8 ->
+      decoded(
+        body,
+        message_id,
+        guild_bank_money_request.decode,
+        GuildBankMoneyRequest,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1606,6 +1628,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     AccountFriendInviteSeen(message:) ->
       account_friend_invite_seen.encode(message)
     AccountFriendRemove(message:) -> account_friend_remove.encode(message)
+    AccountFriendPrivateNoteSet(message:) ->
+      account_friend_private_note_set.encode(message)
     NeighbourInviteRequest(message:) -> neighbour_invite_request.encode(message)
     NeighbourInviteAnswer(message:) -> neighbour_invite_answer.encode(message)
     NeighbourEvictRequest(message:) -> neighbour_evict_request.encode(message)
@@ -1677,6 +1701,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       store_purchase_for_character.encode(message)
     StoreHistoryRequest(message:) -> store_history_request.encode(message)
     RuneInstallRequest(message:) -> rune_install_request.encode(message)
+    GuildBankMoneyRequest(message:) -> guild_bank_money_request.encode(message)
   }
 }
 
@@ -1845,6 +1870,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     AccountFriendInviteAnswer(..) -> account_friend_invite_answer.message_id
     AccountFriendInviteSeen(..) -> account_friend_invite_seen.message_id
     AccountFriendRemove(..) -> account_friend_remove.message_id
+    AccountFriendPrivateNoteSet(..) -> account_friend_private_note_set.message_id
     NeighbourInviteRequest(..) -> neighbour_invite_request.message_id
     NeighbourInviteAnswer(..) -> neighbour_invite_answer.message_id
     NeighbourEvictRequest(..) -> neighbour_evict_request.message_id
@@ -1908,6 +1934,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     StorePurchaseForCharacter(..) -> store_purchase_for_character.message_id
     StoreHistoryRequest(..) -> store_history_request.message_id
     RuneInstallRequest(..) -> rune_install_request.message_id
+    GuildBankMoneyRequest(..) -> guild_bank_money_request.message_id
   }
 }
 
@@ -2076,6 +2103,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | AccountFriendInviteAnswer(..)
     | AccountFriendInviteSeen(..)
     | AccountFriendRemove(..)
+    | AccountFriendPrivateNoteSet(..)
     | NeighbourInviteRequest(..)
     | NeighbourInviteAnswer(..)
     | NeighbourEvictRequest(..)
@@ -2138,7 +2166,8 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | StorePurchase(..)
     | StorePurchaseForCharacter(..)
     | StoreHistoryRequest(..)
-    | RuneInstallRequest(..) -> None
+    | RuneInstallRequest(..)
+    | GuildBankMoneyRequest(..) -> None
   }
 }
 
@@ -2307,6 +2336,7 @@ pub fn name(message: ClientMessage) -> String {
     AccountFriendInviteAnswer(..) -> "account_friend_invite_answer"
     AccountFriendInviteSeen(..) -> "account_friend_invite_seen"
     AccountFriendRemove(..) -> "account_friend_remove"
+    AccountFriendPrivateNoteSet(..) -> "account_friend_private_note_set"
     NeighbourInviteRequest(..) -> "neighbour_invite_request"
     NeighbourInviteAnswer(..) -> "neighbour_invite_answer"
     NeighbourEvictRequest(..) -> "neighbour_evict_request"
@@ -2370,6 +2400,7 @@ pub fn name(message: ClientMessage) -> String {
     StorePurchaseForCharacter(..) -> "store_purchase_for_character"
     StoreHistoryRequest(..) -> "store_history_request"
     RuneInstallRequest(..) -> "rune_install_request"
+    GuildBankMoneyRequest(..) -> "guild_bank_money_request"
   }
 }
 

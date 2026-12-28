@@ -362,7 +362,8 @@ pub fn guild_left(
       case effect {
         guild.Shell(effect:) -> Ok(guild_effect(effect:))
         // `left` only asks the shell.
-        guild.Send(..) | guild.Log(..) | guild.Shows(..) -> Error(Nil)
+        guild.Send(..) | guild.Log(..) | guild.Shows(..) | guild.Mailed ->
+          Error(Nil)
       }
     })
   #(
@@ -576,6 +577,8 @@ pub fn ask_outcome(
       character_ask.Mapped(answer:)
     step.Answer(connection_exchange.FromGame(exchange.FromTrades(delivery:))) ->
       character_ask.Readied(delivery:)
+    step.Answer(connection_exchange.FromGame(exchange.FromGuilds(delivery:))) ->
+      character_ask.Banked(delivery:)
     step.Answer(connection_exchange.FromGame(exchange.FromPresence(..)))
     | step.Answer(connection_exchange.FromGame(exchange.FromFriends(..)))
     | step.Answer(connection_exchange.FromHandOff(..))
@@ -696,6 +699,37 @@ fn asked_store(
         character:,
         entered:,
         request:,
+        before: written,
+        within_ms:,
+      ))
+    }
+  }
+}
+
+/// The character's ask of a service (the trades', the guilds'), which `ask` builds from the
+/// character and the monotonic time the connection stops waiting at. It ends the step: nothing
+/// may follow it in `rest`.
+fn asked_service(
+  session session: Session,
+  now now: Now,
+  rest rest: List(character_rule.Out),
+  written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
+  else_panic text: String,
+  ask ask: fn(store.CharacterId, Int) -> exchange.GameAsk,
+) -> connection_chat.Taken {
+  case rest {
+    [_, ..] -> panic as "the character decided outputs after its ask"
+    [] -> {
+      let #(holder, character, entered) =
+        held_player(session:, else_panic: text)
+      let within_ms = connection_state.ask_deadline_ms(session:, now:)
+      connection_chat.Taken(connection_state.asking_service(
+        session:,
+        now:,
+        holder:,
+        character:,
+        entered:,
+        ask: ask(character.character_id, now.monotonic_ms + within_ms),
         before: written,
         within_ms:,
       ))
@@ -871,34 +905,54 @@ fn carried_out(
         written: list.append(written, connection_state.stay_timers_cancelled()),
       )
     [character_rule.AsksReady(connection:, invite:, attempt:, trader:), ..rest] ->
-      case rest {
-        [_, ..] -> panic as "the character decided outputs after its ask"
-        [] -> {
-          let #(holder, character, entered) =
-            held_player(
-              session:,
-              else_panic: "the character asks the trades service with the player held",
-            )
-          let within_ms = connection_state.ask_deadline_ms(session:, now:)
+      asked_service(
+        session:,
+        now:,
+        rest:,
+        written:,
+        else_panic: "the character asks the trades service with the player held",
+        ask: fn(_, answer_by_ms) {
           let ready =
-            trades_rule.Ready(
-              invite:,
-              attempt:,
-              trader:,
-              answer_by_ms: now.monotonic_ms + within_ms,
+            trades_rule.Ready(invite:, attempt:, trader:, answer_by_ms:)
+          exchange.AskTrades(trades_rule.Message(connection:, command: ready))
+        },
+      )
+    [
+      character_rule.AsksGuildBank(
+        connection:,
+        guild:,
+        amount:,
+        held:,
+        cap:,
+        account_id:,
+        session_epoch:,
+      ),
+      ..rest
+    ] ->
+      asked_service(
+        session:,
+        now:,
+        rest:,
+        written:,
+        else_panic: "the character asks the guilds service with the player held",
+        ask: fn(character, answer_by_ms) {
+          let move =
+            guilds_rule.BankMoney(
+              guild:,
+              amount:,
+              held:,
+              cap:,
+              account_id:,
+              session_epoch:,
+              answer_by_ms:,
             )
-          connection_chat.Taken(connection_state.asking_trades(
-            session:,
-            now:,
-            holder:,
+          exchange.AskGuilds(guilds_rule.FromCharacter(
+            connection:,
             character:,
-            entered:,
-            message: trades_rule.Message(connection:, command: ready),
-            before: written,
-            within_ms:,
+            command: move,
           ))
-        }
-      }
+        },
+      )
     [character_rule.AskBy(request:, by_ms:, ..), ..rest] ->
       asked_store(
         session:,
@@ -1003,11 +1057,11 @@ fn carried_out(
         rest:,
         written:,
       )
-    [character_rule.ReadFriends(character_ids:, reading:), ..rest] ->
+    [character_rule.ReadFriends(named:, reading:), ..rest] ->
       looked_up(
         session:,
         now:,
-        what: connection_state.FriendRows(character_ids:, reading:),
+        what: connection_state.FriendRows(named:, reading:),
         rest:,
         written:,
       )
@@ -1020,6 +1074,19 @@ fn carried_out(
         written: list.append(written, [
           OwnEffect(StartTimer(
             timer: connection_state.friend_round_timer,
+            after_ms:,
+          )),
+        ]),
+      )
+    [character_rule.StartsAccountRound(after_ms:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(StartTimer(
+            timer: connection_state.account_round_timer,
             after_ms:,
           )),
         ]),

@@ -756,6 +756,7 @@ fn character_intent(
     | intent_character.AccountItemTake(..)
     | intent_character.ChairSit(..)
     | intent_character.GuildRegister(..)
+    | intent_character.GuildBank(..)
     | intent_character.Mail(..)
     | intent_character.Trade(..)
     | intent_character.Market(..)
@@ -1114,6 +1115,12 @@ fn timer_due(
         session:,
         now:,
         message: character_message.Timer(character_message.FriendRoundTimer),
+      )
+    _ if timer == connection_state.account_round_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.AccountRoundTimer),
       )
     _ if timer == connection_state.who_resend_timer ->
       connection_character.taken(

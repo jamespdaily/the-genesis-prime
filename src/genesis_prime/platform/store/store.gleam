@@ -1205,6 +1205,9 @@ pub type GuildsRequest {
   ReadGuildRoster(guild_id: GuildId)
   /// How many members the guild has. Answered by `ForGuilds` with `GuildMembersCounted`.
   CountGuildMembers(guild_id: GuildId)
+  /// The newest lines of the guild's bank log `log` (0 to 4 a tab, 10 money, 11 repairs), but
+  /// for those of a deleted character. Answered by `ForGuilds` with `GuildBankLogRead`.
+  ReadGuildBankLog(guild_id: GuildId, log: Int)
   /// Founds a guild with its ranks and its founder as the member of rank 0, and takes `cost` of
   /// the currency from the founder, all or none, while the login is the character's current
   /// one, the character holds `held` and is in no guild, and no guild has the name. Answered by
@@ -1222,8 +1225,8 @@ pub type GuildsRequest {
   )
   /// One change of a guild that the guilds service asks for the character under its
   /// current login, in one transaction that writes nothing once a settle raised the writer's
-  /// epoch past `epoch`. Answered by `ForGuilds` with `GuildChanged`, `GuildChangeRefused` or
-  /// `StaleWriter`.
+  /// epoch past `epoch`. Answered by `ForGuilds` with `GuildChanged`, `GuildChangeRefused`,
+  /// `GuildPurseNotHeld` or `StaleWriter`.
   ChangeGuild(
     epoch: Int,
     account_id: AccountId,
@@ -1263,6 +1266,19 @@ pub type GuildChange {
   SetInfo(guild: GuildId, text: String)
   /// The character sets its own note.
   SetNote(guild: GuildId, note: String)
+  /// The character moves credits between its purse and the bank: a negative `amount` puts in,
+  /// a positive one takes out (`opcode.0x4a8`). `held` is what the connection holds and `cap`
+  /// the most its purse takes.
+  MoveMoney(guild: GuildId, amount: Int, held: Int, cap: Int)
+  /// The character sets one of the bank values of the rank in the slot.
+  SetRankBank(guild: GuildId, rank_index: Int, value: BankValue)
+}
+
+/// The bank value of a rank that a change sets.
+pub type BankValue {
+  TabRights(rights: Int)
+  MoneyLimit(limit: Int)
+  RepairLimit(limit: Int)
 }
 
 /// What a change wrote. `member_count` is the guild's after it.
@@ -1270,7 +1286,8 @@ pub type GuildChangeDone {
   MemberJoined(standing: GuildStanding)
   MemberLeft(member: GuildMemberRow, member_count: Int)
   MemberKicked(member: GuildMemberRow, member_count: Int)
-  Disbanded
+  /// The guild is gone. `mailed` when the leader was mailed the money of its bank.
+  Disbanded(mailed: Bool)
   /// The guild's ranks after the change.
   RanksChanged(ranks: List(GuildRank))
   /// The records of the members a promote, a demote, a new leader or a note changed: the one
@@ -1280,11 +1297,62 @@ pub type GuildChangeDone {
   MessageWritten(text: String)
   /// The guild's information is now `text`.
   InfoWritten(text: String)
+  /// The character's purse holds `purse` and the bank `bank_money`; `own_use` is what the
+  /// character has taken from the bank today.
+  MoneyMoved(purse: Int, bank_money: Int, own_use: BankUse)
 }
 
 /// One rank of a guild: its place (0 the leader's), its name and its permission bits.
 pub type GuildRank {
-  GuildRank(rank_index: Int, name: String, permissions: Int)
+  GuildRank(rank_index: Int, name: String, permissions: Int, bank: RankBank)
+}
+
+/// A rank's rights on the bank: the rights on its tabs, six bits a tab, and the most credits it
+/// takes out and spends on repairs in a day, 2^63 - 1 for no limit.
+pub type RankBank {
+  RankBank(tab_rights: Int, money_limit: Int, repair_limit: Int)
+}
+
+/// What a member has taken from the bank today.
+pub type BankUse {
+  BankUse(money_taken: Int, repair_spent: Int)
+}
+
+/// Nothing taken today.
+pub const no_bank_use = BankUse(money_taken: 0, repair_spent: 0)
+
+/// Which way a line of a bank log moved what it names.
+pub type BankMove {
+  PutIn
+  TakenOut
+}
+
+/// What a line of a bank log did, from its `guild_bank_log.kind`.
+pub fn bank_move(number number: Int) -> BankMove {
+  case number {
+    0 -> PutIn
+    1 -> TakenOut
+    _ -> panic as "a bank log's line is of money put in or taken out"
+  }
+}
+
+/// The `guild_bank_log.kind` of a line (migration 0153).
+pub fn bank_move_number(move move: BankMove) -> Int {
+  case move {
+    PutIn -> 0
+    TakenOut -> 1
+  }
+}
+
+/// One line of a bank log.
+pub type BankLogEntry {
+  BankLogEntry(
+    entry_id: Int,
+    kind: BankMove,
+    character_id: CharacterId,
+    amount: Int,
+    at_ms: Int,
+  )
 }
 
 /// One member of a guild as the store holds it, with what its character's row says of it.
@@ -1316,6 +1384,10 @@ pub type GuildStanding {
     ranks: List(GuildRank),
     member_count: Int,
     member: GuildMemberRow,
+    /// The credits in the bank.
+    bank_money: Int,
+    /// What the character has taken from the bank today.
+    bank_use: BankUse,
   )
 }
 
@@ -1330,6 +1402,7 @@ pub type GuildsAnswer {
   GuildsSettled(epoch: Int, standings: List(CharacterStanding))
   GuildRosterRead(members: List(GuildMemberRow))
   GuildMembersCounted(member_count: Int)
+  GuildBankLogRead(entries: List(BankLogEntry))
   GuildFounded(guild_id: GuildId)
   /// The founder is in a guild already: nothing was changed.
   FounderInGuild
@@ -1346,6 +1419,9 @@ pub type GuildsAnswer {
   GuildChanged(done: GuildChangeDone)
   /// The change is one the guild's rules refuse: nothing was changed.
   GuildChangeRefused(result: GuildResult)
+  /// The character does not hold the credits the change names: nothing was changed. The
+  /// connection held other credits than the table, which is a fault of the server's.
+  GuildPurseNotHeld
   /// A settle raised the writer's epoch before the change ran: nothing was changed.
   StaleWriter
 }
@@ -1772,7 +1848,16 @@ pub type MailKind {
   Payment
   Exchange(letter: order_book.LetterKind)
   Auctioned(letter: auction.LetterKind)
+  /// The money of a disbanded guild's bank, sent to its leader.
+  GuildBankDisbanded
 }
+
+/// The `character_mail.kind` of the letter of a disbanded guild (migration 0153).
+pub const guild_bank_letter_kind = 13
+
+/// The number of a guild's money log among its bank's logs: 0 to 4 are its tabs' and 11 its
+/// repairs' (`0x14057f020`).
+pub const guild_money_log = 10
 
 /// What a mail is, from its `character_mail.kind`.
 pub fn mail_kind(number number: Int) -> MailKind {
@@ -1790,7 +1875,8 @@ pub fn mail_kind(number number: Int) -> MailKind {
     10 -> Auctioned(letter: auction.Outbid)
     11 -> Auctioned(letter: auction.Expired)
     12 -> Auctioned(letter: auction.Cancelled)
-    _ -> panic as "the mail's kind check allows 0 to 12"
+    13 -> GuildBankDisbanded
+    _ -> panic as "the mail's kind check allows 0 to 13"
   }
 }
 
@@ -2036,6 +2122,9 @@ pub type AccountFriendsRequest {
   /// Answered with `AccountFriendRemoved`, or `AccountFriendMissing` when the actor's account
   /// holds no row with that id.
   RemoveAccountFriend(actor: AcceptParty, friendship_id: Int, friend: AccountId)
+  /// Keeps `note` as the private note of the actor's own row of the friendship. Answered with
+  /// `AccountFriendNoted` or, when the account has no such row, `AccountFriendMissing`.
+  SetAccountFriendNote(actor: AcceptParty, friendship_id: Int, note: String)
 }
 
 /// How an invite names the invited account.
@@ -2084,6 +2173,8 @@ pub type AccountFriend {
     name: String,
     public_note: String,
     last_played_unix_ms: Option(Int),
+    /// The note only the account that reads the row sees.
+    private_note: String,
   )
 }
 
@@ -2119,6 +2210,8 @@ pub type AccountFriendsAnswer {
   AccountInviteSeen
   AccountFriendRemoved(other_names: List(String))
   AccountFriendMissing
+  /// The private note now stored.
+  AccountFriendNoted(note: String)
   AccountFriendsNotHeld
 }
 

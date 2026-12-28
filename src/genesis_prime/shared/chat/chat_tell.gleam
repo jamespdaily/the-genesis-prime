@@ -42,9 +42,10 @@ pub type Speaker {
 }
 
 /// The line an away or busy player answers a whisper with by itself: who it is from, as the
-/// target speaks, and the text in UTF-16 units.
+/// target speaks, the text in UTF-16 units and the channel the target was shown the whisper on,
+/// which the answer takes too.
 pub type AutoReply {
-  AutoReply(speaker: Speaker, text: List(Int))
+  AutoReply(speaker: Speaker, text: List(Int), channel_type: ChannelType)
 }
 
 /// A line as the speaker's client sent it and the rule accepted it: the channel

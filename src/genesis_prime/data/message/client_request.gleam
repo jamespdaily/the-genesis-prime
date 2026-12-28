@@ -135,6 +135,7 @@ import genesis_prime/data/message/group_leave.{type GroupLeave}
 import genesis_prime/data/message/group_promote.{type GroupPromote}
 import genesis_prime/data/message/group_request_answer.{type GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{type GroupRequestJoin}
+import genesis_prime/data/message/guild_bank_asked.{type GuildBankAsked}
 import genesis_prime/data/message/guild_invite_response.{
   type GuildInviteResponse,
 }
@@ -283,6 +284,7 @@ pub type ClientRequest {
   Finder(asked: FinderAsked)
   ItemStore(asked: ItemStoreAsked)
   RuneSlots(asked: RuneSlotsAsked)
+  GuildBank(asked: GuildBankAsked)
   Ping(message: Ping)
   Pong(message: Pong)
   CloseNotice(message: CloseNotice)
@@ -510,6 +512,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       FriendWindow(friend_window_asked.AccountFriendInviteSeen(message:))
     client_message.AccountFriendRemove(message:) ->
       FriendWindow(friend_window_asked.AccountFriendRemove(message:))
+    client_message.AccountFriendPrivateNoteSet(message:) ->
+      FriendWindow(friend_window_asked.AccountFriendPrivateNoteSet(message:))
     client_message.NeighbourInviteRequest(message:) ->
       FriendWindow(friend_window_asked.NeighbourInviteRequest(message:))
     client_message.NeighbourInviteAnswer(message:) ->
@@ -582,6 +586,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       ItemStore(item_store_asked.StoreHistoryRequest(message:))
     client_message.RuneInstallRequest(message:) ->
       RuneSlots(rune_slots_asked.RuneInstallRequest(message:))
+    client_message.GuildBankMoneyRequest(message:) ->
+      GuildBank(guild_bank_asked.GuildBankMoneyRequest(message:))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)
