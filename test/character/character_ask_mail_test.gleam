@@ -58,42 +58,62 @@ fn kinds() -> List(
       "the find of the recipient",
       character_ask.FindingMailRecipient(draft:, facts:, seq: 1),
       store.ForFriendships(answer: friendships),
-      character_ask.ReadMailRecipient(
+      character_ask.ForMail(character_ask.ReadMailRecipient(
         draft:,
         facts:,
         seq: 1,
         answer: friendships,
-      ),
+      )),
     ),
     #(
       "the send",
       character_ask.SendingMail(parcel:, facts:, seq: 1),
       store.ForMail(answer: mail_answer),
-      character_ask.ReadMailSent(parcel:, facts:, seq: 1, answer: mail_answer),
+      character_ask.ForMail(character_ask.ReadMailSent(
+        parcel:,
+        facts:,
+        seq: 1,
+        answer: mail_answer,
+      )),
     ),
     #(
       "the take",
       character_ask.TakingMail(take:, facts:, seq: 1),
       store.ForMail(answer: mail_answer),
-      character_ask.ReadMailTaken(take:, facts:, seq: 1, answer: mail_answer),
+      character_ask.ForMail(character_ask.ReadMailTaken(
+        take:,
+        facts:,
+        seq: 1,
+        answer: mail_answer,
+      )),
     ),
     #(
       "the inbox read at entry",
       character_ask.ListingMail(listing:),
       store.ForMail(answer: mail_answer),
-      character_ask.ReadMailListed(listing:, answer: mail_answer),
+      character_ask.ForMail(character_ask.ReadMailListed(
+        listing:,
+        answer: mail_answer,
+      )),
     ),
     #(
       "the open",
       character_ask.OpeningMail(seq: 1),
       store.ForMail(answer: mail_answer),
-      character_ask.ReadMailOpened(seq: 1, answer: mail_answer),
+      character_ask.ForMail(character_ask.ReadMailOpened(
+        seq: 1,
+        answer: mail_answer,
+      )),
     ),
     #(
       "the delete",
       character_ask.DeletingMail(mail_ids: [7], seq: 1),
       store.ForMail(answer: mail_answer),
-      character_ask.ReadMailDeleted(mail_ids: [7], seq: 1, answer: mail_answer),
+      character_ask.ForMail(character_ask.ReadMailDeleted(
+        mail_ids: [7],
+        seq: 1,
+        answer: mail_answer,
+      )),
     ),
   ]
 }

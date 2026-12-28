@@ -57,7 +57,6 @@ import genesis_prime/character/keys/keys
 import genesis_prime/character/keys/keys_step
 import genesis_prime/character/loot_bag_step
 import genesis_prime/character/loot_step
-import genesis_prime/character/mail/mail
 import genesis_prime/character/mail/mail_step
 import genesis_prime/character/market/market_step
 import genesis_prime/character/message as character_message
@@ -740,8 +739,6 @@ fn answered(
         character_ask.NoMapHolds -> travel_step.left_answered(state:, rules:)
         character_ask.NotAnswered(text:) ->
           travel_step.not_summoned(state:, text:)
-        character_ask.MailUnlisted(text:) ->
-          mail_step.mail_told(state:, effects: mail.unlisted(text:))
         character_ask.AccountFriendsUnlisted(text:) -> #(
           State(
             ..state,
@@ -1120,18 +1117,8 @@ fn read_store(
       friendship_step.friendship_found(state:, rules:, then:, answer:)
     character_ask.ReadListing(change:, answer:) ->
       friendship_step.friendship_listed(state:, change:, answer:)
-    character_ask.ReadMailRecipient(draft:, facts:, seq:, answer:) ->
-      mail_step.mail_found(state:, rules:, draft:, facts:, seq:, answer:)
-    character_ask.ReadMailSent(parcel:, facts:, seq:, answer:) ->
-      mail_step.mail_sent(state:, rules:, now:, parcel:, facts:, seq:, answer:)
-    character_ask.ReadMailTaken(take:, facts:, seq:, answer:) ->
-      mail_step.mail_taken(state:, rules:, now:, take:, facts:, seq:, answer:)
-    character_ask.ReadMailListed(listing:, answer:) ->
-      mail_step.mail_listed(state:, rules:, listing:, answer:)
-    character_ask.ReadMailOpened(seq:, answer:) ->
-      mail_step.mail_opened(state:, seq:, answer:)
-    character_ask.ReadMailDeleted(mail_ids:, seq:, answer:) ->
-      mail_step.mail_deleted(state:, mail_ids:, seq:, answer:)
+    character_ask.ForMail(reading:) ->
+      mail_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadMarket(asking:, intent:, answer:) ->
       market_step.market_answered(
         state:,
@@ -1387,7 +1374,6 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.MailUnlisted(..)
     | character_ask.AccountFriendsUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
@@ -1430,7 +1416,6 @@ fn ended_without_a_save(
     | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.MailUnlisted(..)
     | character_ask.AccountFriendsUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)

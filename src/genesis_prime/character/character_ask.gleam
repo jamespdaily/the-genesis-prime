@@ -964,33 +964,8 @@ pub type Reading {
   ReadFound(then: friendship.Then, answer: store.FriendshipsAnswer)
   /// The answer of the write of a friend, ignore or rival entry.
   ReadListing(change: friendship.Change, answer: store.FriendshipsAnswer)
-  /// The answer of the find of the recipient of a mail.
-  ReadMailRecipient(
-    draft: mail.Draft,
-    facts: unit_facts.Facts,
-    seq: Int,
-    answer: store.FriendshipsAnswer,
-  )
-  /// The answer of the save of a mail.
-  ReadMailSent(
-    parcel: mail.Parcel,
-    facts: unit_facts.Facts,
-    seq: Int,
-    answer: store.MailAnswer,
-  )
-  /// The answer of a take from a mail.
-  ReadMailTaken(
-    take: mail.Take,
-    facts: unit_facts.Facts,
-    seq: Int,
-    answer: store.MailAnswer,
-  )
-  /// The answer of the list of the mails due.
-  ReadMailListed(listing: mail.Listing, answer: store.MailAnswer)
-  /// The answer of the mark of mails read.
-  ReadMailOpened(seq: Int, answer: store.MailAnswer)
-  /// The answer of the removal of mails.
-  ReadMailDeleted(mail_ids: List(Int), seq: Int, answer: store.MailAnswer)
+  /// What an ask of the mail's is answered with.
+  ForMail(reading: MailReading)
   /// The answer of an auction house ask.
   ReadAuction(
     asking: auction.Asking,
@@ -1077,6 +1052,41 @@ pub type Reading {
   )
 }
 
+/// What an ask of the mail's is answered with.
+pub type MailReading {
+  /// The answer of the find of the recipient of a mail.
+  ReadMailRecipient(
+    draft: mail.Draft,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.FriendshipsAnswer,
+  )
+  /// The answer of the save of a mail.
+  ReadMailSent(
+    parcel: mail.Parcel,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.MailAnswer,
+  )
+  /// The answer of a take from a mail.
+  ReadMailTaken(
+    take: mail.Take,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.MailAnswer,
+  )
+  /// The answer of the list of the mails due.
+  ReadMailListed(listing: mail.Listing, answer: store.MailAnswer)
+  /// The answer of the mark of mails read.
+  ReadMailOpened(seq: Int, answer: store.MailAnswer)
+  /// The answer of the removal of mails.
+  ReadMailDeleted(mail_ids: List(Int), seq: Int, answer: store.MailAnswer)
+  /// The listing of the mail after the entry's (`mail.MailCame`) got no answer: the player plays
+  /// on and the mail timer asks again. A settle can be repeated, and nothing of the player's bags
+  /// or purse waits on its answer.
+  MailUnlisted(text: String)
+}
+
 /// What an ended ask does next.
 pub type Next {
   /// The store's answer, the ask's own: the rule of the kind reads it.
@@ -1116,10 +1126,6 @@ pub type Next {
   /// ends with reason 8, logged as a warning, since a process that is slow or gone is not by
   /// itself a bug of the server. Nothing is saved: nothing is held, or the place was.
   Unanswered(text: String)
-  /// The listing of the mail after the entry's (`mail.MailCame`) got no answer: the player plays
-  /// on and the mail timer asks again. A settle can be repeated, and nothing of the player's bags
-  /// or purse waits on its answer.
-  MailUnlisted(text: String)
   /// The read of the account's friends got no answer: the player plays on with the list held,
   /// and the next entry, tell or write of its own reads it again.
   AccountFriendsUnlisted(text: String)
@@ -1711,18 +1717,24 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsFriendships(fn(answer) { ReadListing(change:, answer:) })
     FindingMailRecipient(draft:, facts:, seq:) ->
       ExpectsFriendships(fn(answer) {
-        ReadMailRecipient(draft:, facts:, seq:, answer:)
+        ForMail(ReadMailRecipient(draft:, facts:, seq:, answer:))
       })
     SendingMail(parcel:, facts:, seq:) ->
-      ExpectsMail(fn(answer) { ReadMailSent(parcel:, facts:, seq:, answer:) })
+      ExpectsMail(fn(answer) {
+        ForMail(ReadMailSent(parcel:, facts:, seq:, answer:))
+      })
     TakingMail(take:, facts:, seq:) ->
-      ExpectsMail(fn(answer) { ReadMailTaken(take:, facts:, seq:, answer:) })
+      ExpectsMail(fn(answer) {
+        ForMail(ReadMailTaken(take:, facts:, seq:, answer:))
+      })
     ListingMail(listing:) ->
-      ExpectsMail(fn(answer) { ReadMailListed(listing:, answer:) })
+      ExpectsMail(fn(answer) { ForMail(ReadMailListed(listing:, answer:)) })
     OpeningMail(seq:) ->
-      ExpectsMail(fn(answer) { ReadMailOpened(seq:, answer:) })
+      ExpectsMail(fn(answer) { ForMail(ReadMailOpened(seq:, answer:)) })
     DeletingMail(mail_ids:, seq:) ->
-      ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, seq:, answer:) })
+      ExpectsMail(fn(answer) {
+        ForMail(ReadMailDeleted(mail_ids:, seq:, answer:))
+      })
     Marketing(asking:, intent:) ->
       ExpectsMarket(asking:, intent:, read: fn(answer) {
         ReadMarket(asking:, intent:, answer:)
@@ -2176,7 +2188,7 @@ fn without_answer(
       let text = what(kind:) <> ": " <> why
       use <- bool.guard(
         kind == ListingMail(listing: mail.MailCame),
-        MailUnlisted(text:),
+        ReadStore(reading: ForMail(MailUnlisted(text:))),
       )
       use <- bool.guard(
         kind == ListingAccountFriends,
