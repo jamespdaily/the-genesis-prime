@@ -1002,6 +1002,12 @@ fn tables_of_no_content() -> store.Tables {
   tables
 }
 
+/// Some dungeons, as a load puts them.
+fn stored_dungeons() -> dungeon.Dungeons {
+  let records = dungeon_content.records()
+  dungeon.indexed(records: records.dungeons, pads: records.pads)
+}
+
 pub fn tables_keep_the_content_they_are_read_with_test() -> Nil {
   use <- owned_test.run(60_000)
   let key = owned_key.new_fixture_key()
@@ -1009,7 +1015,7 @@ pub fn tables_keep_the_content_they_are_read_with_test() -> Nil {
     key:,
     table: dungeon.content_table,
     id: 0,
-    value: dungeon.built(),
+    value: stored_dungeons(),
   )
   let read = store.with_content(tables: character_tables.shared(), key:)
   let assert Ok(edited) =
@@ -1036,7 +1042,7 @@ pub fn tables_keep_the_content_they_are_read_with_test() -> Nil {
     fn(row) {
       let #(name, tables) = row
       assert store.content_of(tables:, table: dungeon.content_table, id: 0)
-        == dungeon.built()
+        == stored_dungeons()
         as name
     },
   )

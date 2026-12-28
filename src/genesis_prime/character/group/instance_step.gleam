@@ -207,7 +207,7 @@ pub fn entrance_asked(
   })
   // A clicked transport's place is kept, to return the player to it. A dialog closed without
   // entering leaves it, and the next click or recall replaces it. An entrance walked into names
-  // no row, and the load refuses a dungeon whose return row is missing (dungeon.requirements).
+  // no row, and the load refuses a dungeon whose return row is missing (dungeon_rows.select).
   let kept =
     return_location_id
     |> option.to_result(Nil)

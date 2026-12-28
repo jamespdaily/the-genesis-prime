@@ -35,6 +35,9 @@
 //// ally area that reaches nobody, and
 //// which are left out, with the sentence that says what the server does not build.
 ////
+//// It then counts, for each dungeon event the play database's dungeon rows store, the
+//// objective rows that are not run (tools/coverage/dungeon_unrun).
+////
 //// It then lists what the server leaves undone that no other part prints, grouped by area, each
 //// module's own entries (`tools/coverage/gaps`); an entry with no area or sentence, a
 //// sentence with a change-log word, and an entry listed twice are breaches.
@@ -116,6 +119,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell_level
 import genesis_prime/data/world/combatant
+import genesis_prime/data/world/dungeon_rows
 import genesis_prime/platform/store/worker
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_faction as content_creature_faction
@@ -156,6 +160,7 @@ import tools/coverage/boss_fight
 import tools/coverage/checklist
 import tools/coverage/collect_class
 import tools/coverage/creature_set_reach
+import tools/coverage/dungeon_unrun
 import tools/coverage/engine
 import tools/coverage/gaps
 import tools/coverage/giver_class
@@ -194,18 +199,23 @@ pub fn main() -> Nil {
       dev_exit.halt(1)
     }
     Ok(tables) -> {
+      // One pool for every section that reads the play database: each pool holds
+      // its connections open for as long as the run lives, so a pool for each
+      // section went past Postgres's connection limit.
+      let pool = dev_database.connect()
       // The measure runs no content load, and the spawns it selects read the built dungeons,
-      // so they are put under a key of this run's own.
-      let tables = content_dungeon.beside(tables:)
+      // so the dungeon rows are read and put under a key of this run's own.
+      let dungeons = dungeon_records(tables:, pool:)
+      let tables =
+        content_dungeon.beside(
+          tables:,
+          selected: result.unwrap(dungeons, or: dungeon_rows.none),
+        )
       let measurements =
         list.map(engine.all(), fn(declared) {
           measurement.measure(declared, tables)
         })
       let left_out = left_out_report(tables:)
-      // One pool for every section that reads the play database: each pool holds
-      // its connections open for as long as the run lives, so a pool for each
-      // section went past Postgres's connection limit.
-      let pool = dev_database.connect()
       io.println(play_database_line(pool:))
       io.println("")
       let named = named_by_tooltips(tables:, pool:)
@@ -234,6 +244,15 @@ pub fn main() -> Nil {
       io.println(tier_abilities_report(tables:))
       io.println("")
       io.println(standing_root.report_of(tables:))
+      io.println("")
+      io.println(case dungeons {
+        Ok(records) ->
+          dungeon_unrun.report(counts: dungeon_unrun.counts(
+            events: records.events,
+            tables:,
+          ))
+        Error(why) -> describe_no_dungeons(why)
+      })
       io.println("")
       io.println(gaps.report())
       io.println("")
@@ -278,6 +297,10 @@ pub fn main() -> Nil {
         Error(why) ->
           list.append(breaches(measurements), [describe_named_failure(why)])
       }
+      let found = case dungeons {
+        Ok(_) -> found
+        Error(why) -> list.append(found, [describe_no_dungeons(why)])
+      }
       let found = list.append(found, gaps.breaches(entries: gaps.registry()))
       case found {
         [] -> Nil
@@ -287,6 +310,32 @@ pub fn main() -> Nil {
         }
       }
     }
+  }
+}
+
+/// Why the measure has no dungeons.
+type NoDungeons {
+  NoDatabase(failure: dev_database.Failure)
+  NotLoaded(failure: content_dungeon.LoadFailure)
+}
+
+/// The dungeons of the play database's dungeon rows.
+fn dungeon_records(
+  tables tables: store.Tables,
+  pool pool: play_row.Pool,
+) -> Result(dungeon_rows.Selected, NoDungeons) {
+  case pool {
+    Ok(db) -> content_dungeon.load(db:, tables:) |> result.map_error(NotLoaded)
+    Error(failure) -> Error(NoDatabase(failure))
+  }
+}
+
+fn describe_no_dungeons(why: NoDungeons) -> String {
+  "The dungeons need the play database with the migrations run: "
+  <> case why {
+    NoDatabase(failure:) ->
+      dev_database.describe(failure, "read the dungeon tables")
+    NotLoaded(failure:) -> content_dungeon.describe(failure:)
   }
 }
 

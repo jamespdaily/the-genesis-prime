@@ -82,6 +82,7 @@ pub fn used(
     |> result.lazy_or(fn() {
       dungeon.pad_place(
         tables: unit_settings.tables,
+        world_id:,
         creature_id: target.creature_id,
         done: entered.lift_goals_done,
       )
