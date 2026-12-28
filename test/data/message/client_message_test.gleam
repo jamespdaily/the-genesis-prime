@@ -85,6 +85,8 @@ import genesis_prime/data/message/dash.{Dash}
 import genesis_prime/data/message/dash_press.{DashPress}
 import genesis_prime/data/message/delete_character.{DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
+import genesis_prime/data/message/duel_decline.{DuelDecline}
+import genesis_prime/data/message/duel_request.{DuelRequest}
 import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/data/message/flight_purchase_request.{FlightPurchaseRequest}
@@ -1029,6 +1031,8 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(0x01AF, client_message.LeaveRideRequest(message: LeaveRideRequest)),
+    #(0x00EC, client_message.DuelRequest(message: DuelRequest)),
+    #(0x00E9, client_message.DuelDecline(message: DuelDecline)),
     #(
       0x082F,
       client_message.VanityPetRequest(message: VanityPetRequest(

@@ -43,6 +43,16 @@ pub fn sees_within(
   <=. { range +. radius } *. { range +. radius }
 }
 
+/// The square of the distance between two places on the ground, height left out.
+pub fn squared_ground_distance(
+  first first: Place,
+  second second: Place,
+) -> Float {
+  let dx = start_place.x(first) -. start_place.x(second)
+  let dz = start_place.z(first) -. start_place.z(second)
+  dx *. dx +. dz *. dz
+}
+
 /// The square of the distance between two places, in three dimensions: compared
 /// with a squared range, it needs no root.
 pub fn squared_distance(first first: Place, second second: Place) -> Float {
