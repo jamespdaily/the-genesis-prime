@@ -516,8 +516,8 @@ pub type Outgoing {
   /// A send to `Unit(address)` of a player, never an answer: what a creature or another
   /// player told it, news through the player's relation or a payload.
   Relayed(delivered: Delivered)
-  /// A send to a creature, never to a connection: no player has seen it for the
-  /// idle stop, so it ends (genesis_prime/unit/creature/creature).
+  /// A send to a creature, never to a connection: the map has no more use for it, so it
+  /// ends (genesis_prime/unit/creature/creature says when).
   Retire
   /// A send to a creature: the dungeon's event has it on this path, a run or a stand.
   Walk(path: creature_path.Path)
