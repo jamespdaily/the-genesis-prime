@@ -11,6 +11,7 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/leave_ride_request
+import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/unit_create_mount.{type UnitCreateMount}
 import genesis_prime/data/message/unit_movement.{type UnitMovement}
 import genesis_prime/data/table/id.{Creature2Id}
@@ -126,10 +127,11 @@ pub fn frames_of(steps steps: List(ConnectionStep(Request))) -> List(Frame) {
 }
 
 /// The projector used at the connection's clock 0 and its casts run: the rider and every
-/// frame written.
-pub fn boarded() -> #(game_connection.State, List(Frame)) {
-  let #(state, started) =
-    departures_support.press_at(state: at_the_projector(), ms: 0)
+/// step.
+pub fn project(
+  state state: game_connection.State,
+) -> #(game_connection.State, List(ConnectionStep(Request))) {
+  let #(state, started) = departures_support.press_at(state:, ms: 0)
   let #(state, _, steps) =
     connection_support.casts_left(
       state:,
@@ -137,6 +139,12 @@ pub fn boarded() -> #(game_connection.State, List(Frame)) {
       until_ms: 5000,
       steps: [started],
     )
+  #(state, steps)
+}
+
+/// `project` at the projector: the rider and every frame written.
+pub fn boarded() -> #(game_connection.State, List(Frame)) {
+  let #(state, steps) = project(state: at_the_projector())
   #(state, frames_of(steps:))
 }
 
@@ -209,14 +217,19 @@ pub fn leave(
   )
 }
 
+/// The client's 0x637 of these commands.
+pub fn moved(
+  state state: game_connection.State,
+  commands commands: List(movement_command.MovementCommand),
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  read(state:, bytes: connection_support.moves_message(commands))
+}
+
 /// The client's 0x637 at the point on the course.
 pub fn ride_to_the_course(
   state state: game_connection.State,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  read(
-    state:,
-    bytes: connection_support.moves_message([
-      game_client.position_command(x: course_x, y: course_y, z: course_z),
-    ]),
-  )
+  moved(state:, commands: [
+    game_client.position_command(x: course_x, y: course_y, z: course_z),
+  ])
 }

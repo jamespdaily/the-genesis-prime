@@ -532,6 +532,9 @@ pub type Timer {
   /// The round of the friends' and neighbours' status is due
   /// (genesis_prime/character/friendship/friend_status).
   FriendRoundTimer
+  /// The round of the account friends' status is due
+  /// (genesis_prime/character/friendship/account_status).
+  AccountRoundTimer
   /// The time limit of the challenge the player is playing.
   ChallengeTimer
   /// The countdown numbered `number` to the player's removal from a dungeon copy ran out.

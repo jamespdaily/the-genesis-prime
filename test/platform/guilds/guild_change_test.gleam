@@ -18,15 +18,17 @@
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/platform/guilds/guild_change.{
-  type Facts, type Membership, type Write, Delete, DeleteRank, Facts, Insert,
-  InsertRank, Membership, MoveMember, PassLead, Remove, SetInfoText,
+  type Facts, type Membership, type Write, BankFacts, Delete, DeleteRank, Facts,
+  Insert, InsertRank, Membership, MoveMember, PassLead, Remove, SetInfoText,
   SetMemberNote, SetMessage, SetRank,
 }
 import genesis_prime/platform/store/store.{
   type GuildChange, type GuildId, type GuildRank, AddRank, Demote, Disband,
-  GuildId, GuildRank, Join, Kick, Leave, MakeLeader, ModifyRank, Promote,
-  RemoveRank, RenameRank, SetInfo, SetMessageOfTheDay, SetNote,
+  GuildId, GuildRank, Join, Kick, Leave, MakeLeader, ModifyRank, MoveMoney,
+  Promote, RemoveRank, RenameRank, SetInfo, SetMessageOfTheDay, SetNote,
+  SetRankBank,
 }
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -38,6 +40,9 @@ import tools/owned_test
 const ours = GuildId(1)
 
 const theirs = GuildId(2)
+
+/// The bank of a change that reads none.
+const no_funds = BankFacts(money: 0, used: None, today: 0)
 
 /// The leader's mask, the council's and a member's, by rank.
 fn mask(rank rank: Int) -> Int {
@@ -70,7 +75,14 @@ pub fn guild_decide_join_rechecks_inviter_and_room_test() -> Nil {
   use <- owned_test.run(5000)
   let join = Join(guild: ours, inviter: store.character_id(1))
   let facts = fn(actor, member_count, other) {
-    Facts(actor:, member_count:, other:, ranks: [], held_ranks: [])
+    Facts(
+      actor:,
+      member_count:,
+      other:,
+      ranks: [],
+      held_ranks: [],
+      bank: no_funds,
+    )
   }
   let leader = Some(of(ours, 1, 0))
   let joins = Ok(Insert(guild: ours, rank_index: 9))
@@ -133,6 +145,7 @@ pub fn guild_decide_kick_needs_the_right_and_a_lower_target_test() -> Nil {
       other: target,
       ranks: [],
       held_ranks: [],
+      bank: no_funds,
     )
   }
   let target = fn(rank) { Some(of(ours, 2, rank)) }
@@ -188,6 +201,7 @@ pub fn guild_decide_leader_cannot_leave_and_only_leader_disbands_test() -> Nil {
       other: None,
       ranks: [],
       held_ranks: [],
+      bank: no_funds,
     )
   }
   let removes =
@@ -202,7 +216,7 @@ pub fn guild_decide_leader_cannot_leave_and_only_leader_disbands_test() -> Nil {
     ),
     #("the council leaves", by(1), Leave(guild: ours), removes),
     #("a member leaves", by(9), Leave(guild: ours), removes),
-    #("the leader disbands", by(0), Disband(guild: ours), Ok(Delete(ours))),
+    #("the leader disbands", by(0), Disband(guild: ours), Ok(Delete(ours, 0))),
     #("the council cannot", by(1), Disband(guild: ours), lacks),
     #("nor a member", by(9), Disband(guild: ours), lacks),
   ])
@@ -227,6 +241,7 @@ pub fn guild_decide_refuses_another_guild_or_realm_test() -> Nil {
             other: None,
             ranks: [],
             held_ranks: [],
+            bank: no_funds,
           ),
           change,
           Error(guild_result.NotInThatGuild),
@@ -239,6 +254,7 @@ pub fn guild_decide_refuses_another_guild_or_realm_test() -> Nil {
             other: None,
             ranks: [],
             held_ranks: [],
+            bank: no_funds,
           ),
           change,
           Error(guild_result.NotInAGuild),
@@ -311,6 +327,7 @@ fn changed(
       other:,
       ranks: world.ranks,
       held_ranks: list.map(members, fn(row) { row.rank }),
+      bank: no_funds,
     )
   let moved = fn(rows: List(Row), member, rank) {
     list.map(rows, fn(row) {
@@ -337,7 +354,7 @@ fn changed(
           row.guild != guild || store.character_id(row.character) != member
         }),
       )
-    Ok(Delete(guild: GuildId(guild))) ->
+    Ok(Delete(guild: GuildId(guild), ..)) ->
       World(..world, rows: list.filter(rows, fn(row) { row.guild != guild }))
     Ok(InsertRank(rank:, ..)) -> World(..world, ranks: [rank, ..world.ranks])
     Ok(SetRank(rank:, ..)) ->
@@ -405,8 +422,8 @@ pub fn guild_decide_races_read_the_truth_in_both_orders_test() -> Nil {
       guild_of(3),
       #(1, Disband(guild: ours)),
       #(600, join(1)),
-      #(Ok(Delete(ours)), expired),
-      #(inserted, Ok(Delete(ours))),
+      #(Ok(Delete(ours, 0)), expired),
+      #(inserted, Ok(Delete(ours, 0))),
     ),
     #(
       "an accept and another join of the same player",
@@ -514,12 +531,32 @@ pub fn guild_decide_membership_holds_under_any_order_test() -> Nil {
 fn ranks_with(more: List(#(Int, String))) -> List(GuildRank) {
   list.append(
     [
-      GuildRank(rank_index: 0, name: "Leader", permissions: 0x28003ffc),
-      GuildRank(rank_index: 1, name: "Council", permissions: 0x1bc0),
-      GuildRank(rank_index: 9, name: "Member", permissions: 0x800),
+      GuildRank(
+        rank_index: 0,
+        name: "Leader",
+        permissions: 0x28003ffc,
+        bank: guild_change.no_bank,
+      ),
+      GuildRank(
+        rank_index: 1,
+        name: "Council",
+        permissions: 0x1bc0,
+        bank: guild_change.no_bank,
+      ),
+      GuildRank(
+        rank_index: 9,
+        name: "Member",
+        permissions: 0x800,
+        bank: guild_change.no_bank,
+      ),
     ],
     list.map(more, fn(rank) {
-      GuildRank(rank_index: rank.0, name: rank.1, permissions: 0x800)
+      GuildRank(
+        rank_index: rank.0,
+        name: rank.1,
+        permissions: 0x800,
+        bank: guild_change.no_bank,
+      )
     }),
   )
 }
@@ -536,7 +573,14 @@ fn ranked(
   ranks ranks: List(GuildRank),
   held held: List(Int),
 ) -> Facts {
-  Facts(actor:, member_count: 3, other:, ranks:, held_ranks: held)
+  Facts(
+    actor:,
+    member_count: 3,
+    other:,
+    ranks:,
+    held_ranks: held,
+    bank: no_funds,
+  )
 }
 
 pub fn guild_decide_add_rank_takes_an_empty_slot_test() -> Nil {
@@ -547,7 +591,10 @@ pub fn guild_decide_add_rank_takes_an_empty_slot_test() -> Nil {
   let leader = by(holding(0, 0x28003ffc))
   let add = fn(rank_index, name) { AddRank(guild: ours, rank_index:, name:) }
   let added = fn(rank_index, name) {
-    Ok(InsertRank(ours, GuildRank(rank_index:, name:, permissions: 0)))
+    Ok(InsertRank(
+      ours,
+      GuildRank(rank_index:, name:, permissions: 0, bank: guild_change.no_bank),
+    ))
   }
   let lacks = Error(guild_result.RankLacksSufficientPermissions)
   let no = Error(guild_result.UnableToProcess)
@@ -650,7 +697,10 @@ pub fn guild_decide_modify_rank_needs_a_lower_rank_and_guild_bits_test() -> Nil 
     ModifyRank(guild: ours, rank_index:, word:)
   }
   let set = fn(rank_index, name, permissions) {
-    Ok(SetRank(ours, GuildRank(rank_index:, name:, permissions:)))
+    Ok(SetRank(
+      ours,
+      GuildRank(rank_index:, name:, permissions:, bank: guild_change.no_bank),
+    ))
   }
   let above = Error(guild_result.CanOnlyModifyRanksBelowYours)
   let no = Error(guild_result.UnableToProcess)
@@ -708,7 +758,15 @@ pub fn guild_decide_rename_rank_refuses_leader_duplicate_and_bad_name_test() -> 
     RenameRank(guild: ours, rank_index:, name:)
   }
   let renamed = fn(name) {
-    Ok(SetRank(ours, GuildRank(rank_index: 9, name:, permissions: 0x800)))
+    Ok(SetRank(
+      ours,
+      GuildRank(
+        rank_index: 9,
+        name:,
+        permissions: 0x800,
+        bank: guild_change.no_bank,
+      ),
+    ))
   }
   let above = Error(guild_result.CanOnlyModifyRanksBelowYours)
   let bad = Error(guild_result.InvalidRankName)
@@ -983,4 +1041,412 @@ pub fn guild_decide_ranks_hold_under_any_order_test() -> Nil {
       Nil
     },
   )
+}
+
+// ---- the bank ----
+
+const no_limit = 0x7FFFFFFFFFFFFFFF
+
+const today = 20_000
+
+/// The guild's ranks with these daily money limits: the leader's, the council's and a member's.
+fn limited(
+  leader leader: Int,
+  council council: Int,
+  member member: Int,
+) -> List(GuildRank) {
+  list.map(ranks_with([]), fn(rank) {
+    let limit = case rank.rank_index {
+      0 -> leader
+      1 -> council
+      _ -> member
+    }
+    GuildRank(
+      ..rank,
+      bank: store.RankBank(..guild_change.no_bank, money_limit: limit),
+    )
+  })
+}
+
+/// The facts of a move by character 1 at `rank`, whose day's count is `used`, with `money` in
+/// the bank.
+fn banking(
+  rank rank: Int,
+  ranks ranks: List(GuildRank),
+  money money: Int,
+  used used: Option(#(Int, Int)),
+) -> Facts {
+  Facts(
+    actor: Some(of(ours, 1, rank)),
+    member_count: 3,
+    other: None,
+    ranks:,
+    held_ranks: [],
+    bank: BankFacts(money:, used: option.map(used, counted), today:),
+  )
+}
+
+/// A day's count as the store reads it, of the credits taken alone.
+fn counted(count: #(Int, Int)) -> #(Int, store.BankUse) {
+  #(count.0, store.BankUse(money_taken: count.1, repair_spent: 0))
+}
+
+/// The client's move: a positive `amount` is taken from the bank, a negative one is put in.
+fn move(amount amount: Int, held held: Int) -> GuildChange {
+  MoveMoney(guild: ours, amount:, held:, cap: no_limit)
+}
+
+fn taken(amount: Int, held held: Int) -> Result(Write, GuildResult) {
+  Ok(guild_change.MoveMoney(ours, held, held + amount, 0 - amount))
+}
+
+fn put(amount: Int, held held: Int) -> Result(Write, GuildResult) {
+  Ok(guild_change.MoveMoney(ours, held, held - amount, amount))
+}
+
+/// A bank and its members' purses, and what each took on which day.
+type Purses {
+  Purses(
+    bank: Int,
+    held: Dict(Int, Int),
+    used: Dict(Int, #(Int, Int)),
+    day: Int,
+    accepted: Int,
+  )
+}
+
+/// A move by one of three members, or the end of the day.
+type Banked {
+  Moves(member: Int, amount: Int)
+  Midnight
+}
+
+fn banked() -> qcheck.Generator(Banked) {
+  let amount =
+    qcheck.from_generators(qcheck.bounded_int(from: -200, to: 200), [
+      qcheck.return(0),
+      qcheck.bounded_int(from: -2000, to: 2000),
+    ])
+  qcheck.map3(
+    qcheck.bounded_int(from: 0, to: 9),
+    qcheck.bounded_int(from: 1, to: 3),
+    amount,
+    fn(kind, member, amount) {
+      case kind {
+        0 -> Midnight
+        _ -> Moves(member:, amount:)
+      }
+    },
+  )
+}
+
+/// What the rule must answer a move, worked out apart from it: member 1 leads with no limit,
+/// member 2 takes 150 a day and member 3 takes 50.
+fn expected(
+  purses: Purses,
+  member: Int,
+  amount: Int,
+) -> Result(Write, GuildResult) {
+  let assert Ok(held) = dict.get(purses.held, member)
+  let limit = case member {
+    1 -> no_limit
+    2 -> 150
+    _ -> 50
+  }
+  let today = taken_today(purses, member)
+  case amount {
+    0 -> Error(guild_result.UnableToProcess)
+    _ if amount < 0 && held < 0 - amount ->
+      Error(guild_result.InsufficientMoneyOnCharacter)
+    _ if amount < 0 -> put(0 - amount, held:)
+    _ if limit != no_limit && today + amount > limit ->
+      Error(guild_result.ExceededMoneyWithdrawLimitToday)
+    _ if amount > purses.bank -> Error(guild_result.InsufficientMoneyInGuild)
+    _ -> taken(amount, held:)
+  }
+}
+
+/// What `member` took on the day the purses are at.
+fn taken_today(purses: Purses, member: Int) -> Int {
+  case dict.get(purses.used, member) {
+    Ok(#(day, taken)) if day == purses.day -> taken
+    _ -> 0
+  }
+}
+
+fn moved_money(purses: Purses, step: Banked) -> Purses {
+  case step {
+    Midnight -> Purses(..purses, day: purses.day + 1)
+    Moves(member:, amount:) -> {
+      let assert Ok(held) = dict.get(purses.held, member)
+      let ranks = limited(leader: no_limit, council: 150, member: 50)
+      let rank = case member {
+        1 -> 0
+        2 -> 1
+        _ -> 9
+      }
+      let facts =
+        Facts(
+          actor: Some(of(ours, member, rank)),
+          member_count: 3,
+          other: None,
+          ranks:,
+          held_ranks: [],
+          bank: BankFacts(
+            money: purses.bank,
+            used: dict.get(purses.used, member)
+              |> option.from_result
+              |> option.map(counted),
+            today: purses.day,
+          ),
+        )
+      let decided = guild_change.decide(facts:, change: move(amount, held:))
+      assert decided == expected(purses, member, amount)
+        as string.inspect(#(purses, step))
+      case decided {
+        Ok(guild_change.MoveMoney(after:, delta:, ..)) -> {
+          let used = taken_today(purses, member)
+          Purses(
+            ..purses,
+            bank: purses.bank + delta,
+            held: dict.insert(purses.held, member, after),
+            used: dict.insert(purses.used, member, #(
+              purses.day,
+              used + int.max(0, 0 - delta),
+            )),
+            accepted: purses.accepted + 1,
+          )
+        }
+        _ -> purses
+      }
+    }
+  }
+}
+
+fn sum(purses: Purses) -> Int {
+  list.fold(dict.values(purses.held), purses.bank, int.add)
+}
+
+pub fn guild_bank_decide_money_in_and_out_changes_both_purses_by_the_amount_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let start =
+    Purses(
+      bank: 0,
+      held: dict.from_list([#(1, 1000), #(2, 500), #(3, 40)]),
+      used: dict.new(),
+      day: today,
+      accepted: 0,
+    )
+  // A move each way is accepted, so the property cannot pass on refusals alone.
+  let both = list.fold([Moves(1, -100), Moves(3, 30)], start, moved_money)
+  assert both.accepted == 2 && sum(both) == sum(start)
+  assert dict.get(both.held, 3) == Ok(70) && both.bank == 70
+  qcheck.run(
+    qcheck.default_config() |> qcheck.with_test_count(300),
+    qcheck.list_from(banked()),
+    fn(steps) {
+      let end = list.fold(steps, start, moved_money)
+      assert sum(end) == sum(start)
+      assert end.bank >= 0
+      assert list.all(dict.values(end.held), fn(held) { held >= 0 })
+      Nil
+    },
+  )
+}
+
+pub fn guild_bank_decide_takes_no_more_than_the_ranks_daily_limit_test() -> Nil {
+  use <- owned_test.run(5000)
+  let ranks = limited(leader: no_limit, council: no_limit, member: 100)
+  let member = fn(used) { banking(rank: 9, ranks:, money: 1000, used:) }
+  let over = Error(guild_result.ExceededMoneyWithdrawLimitToday)
+  let huge = no_limit - 1
+  check([
+    #("60 of 100", member(None), move(60, held: 0), taken(60, held: 0)),
+    #(
+      "41 more is past it",
+      member(Some(#(today, 60))),
+      move(41, held: 60),
+      over,
+    ),
+    #(
+      "40 more reaches it",
+      member(Some(#(today, 60))),
+      move(40, held: 60),
+      taken(40, held: 60),
+    ),
+    #("101 at once", member(None), move(101, held: 0), over),
+    #(
+      "the next day starts at 0",
+      member(Some(#(today - 1, 100))),
+      move(100, held: 0),
+      taken(100, held: 0),
+    ),
+    #(
+      "money put in is not counted",
+      member(Some(#(today, 100))),
+      move(-500, held: 500),
+      put(500, held: 500),
+    ),
+    #(
+      "no limit passes any sum the bank holds",
+      banking(rank: 0, ranks:, money: huge, used: Some(#(today, huge))),
+      move(huge, held: 0),
+      taken(huge, held: 0),
+    ),
+    #(
+      "a limit of 0 takes nothing",
+      banking(
+        rank: 9,
+        ranks: limited(leader: no_limit, council: 0, member: 0),
+        money: 10,
+        used: None,
+      ),
+      move(1, held: 0),
+      over,
+    ),
+  ])
+}
+
+pub fn guild_bank_decide_refuses_what_the_guild_or_the_purse_does_not_hold_test() -> Nil {
+  use <- owned_test.run(5000)
+  let ranks = limited(leader: no_limit, council: no_limit, member: 100)
+  let facts = banking(rank: 0, ranks:, money: 50, used: None)
+  let no = Error(guild_result.UnableToProcess)
+  let guild_lacks = Error(guild_result.InsufficientMoneyInGuild)
+  let purse_lacks = Error(guild_result.InsufficientMoneyOnCharacter)
+  check([
+    #("all the bank holds", facts, move(50, held: 0), taken(50, held: 0)),
+    #("one more", facts, move(51, held: 0), guild_lacks),
+    #("all the purse holds", facts, move(-7, held: 7), put(7, held: 7)),
+    #("one more than that", facts, move(-8, held: 7), purse_lacks),
+    #("nothing", facts, move(0, held: 7), no),
+    #(
+      "the smallest i64, which no purse holds",
+      facts,
+      move(-0x8000000000000000, held: no_limit),
+      purse_lacks,
+    ),
+    #(
+      "below the smallest i64",
+      facts,
+      move(-0x8000000000000001, held: no_limit),
+      no,
+    ),
+    #(
+      "past what a purse may hold",
+      facts,
+      MoveMoney(guild: ours, amount: 50, held: 10, cap: 59),
+      no,
+    ),
+    #(
+      "past what the bank may hold",
+      banking(rank: 0, ranks:, money: no_limit, used: None),
+      move(-1, held: 1),
+      no,
+    ),
+    #(
+      "not a member",
+      Facts(..facts, actor: None),
+      move(1, held: 0),
+      Error(guild_result.NotInAGuild),
+    ),
+    #(
+      "a member of another guild",
+      Facts(..facts, actor: Some(of(theirs, 1, 0))),
+      move(1, held: 0),
+      Error(guild_result.NotInThatGuild),
+    ),
+  ])
+}
+
+pub fn guild_bank_decide_rank_limits_need_a_lower_rank_and_the_right_test() -> Nil {
+  use <- owned_test.run(5000)
+  let by = fn(actor) {
+    ranked(actor:, other: None, ranks: ranks_with([]), held: [0])
+  }
+  let leader = by(holding(0, 0x28003ffc))
+  let set = fn(rank_index, value) {
+    SetRankBank(guild: ours, rank_index:, value:)
+  }
+  let all_rights = 0xFFFFFFFFFFFFFFF
+  let written = fn(rank_index, name, permissions, bank) {
+    Ok(guild_change.SetRankBank(
+      ours,
+      GuildRank(rank_index:, name:, permissions:, bank:),
+    ))
+  }
+  let empty = guild_change.no_bank
+  let lacks = Error(guild_result.RankLacksSufficientPermissions)
+  let above = Error(guild_result.CanOnlyModifyRanksBelowYours)
+  let no = Error(guild_result.UnableToProcess)
+  check([
+    #(
+      "sixty bits of tab rights",
+      leader,
+      set(9, store.TabRights(all_rights)),
+      written(
+        9,
+        "Member",
+        0x800,
+        store.RankBank(..empty, tab_rights: all_rights),
+      ),
+    ),
+    #(
+      "a money limit",
+      leader,
+      set(9, store.MoneyLimit(5000)),
+      written(9, "Member", 0x800, store.RankBank(..empty, money_limit: 5000)),
+    ),
+    #(
+      "a repair limit of none",
+      leader,
+      set(1, store.RepairLimit(no_limit)),
+      written(
+        1,
+        "Council",
+        0x1bc0,
+        store.RankBank(..empty, repair_limit: no_limit),
+      ),
+    ),
+    #("a 61st bit", leader, set(9, store.TabRights(all_rights + 1)), no),
+    #(
+      "a money limit of 2^63",
+      leader,
+      set(9, store.MoneyLimit(no_limit + 1)),
+      no,
+    ),
+    #(
+      "a repair limit of 2^63",
+      leader,
+      set(9, store.RepairLimit(no_limit + 1)),
+      no,
+    ),
+    #("an empty slot", leader, set(5, store.MoneyLimit(1)), no),
+    #("past the slots", leader, set(12, store.MoneyLimit(1)), no),
+    #("the leader's rank", leader, set(0, store.MoneyLimit(1)), above),
+    #(
+      "a rank without the right to change ranks",
+      by(holding(1, 0x1bc0)),
+      set(9, store.MoneyLimit(1)),
+      lacks,
+    ),
+    #(
+      "the leader's rank by a lower one",
+      by(holding(1, 0x8)),
+      set(0, store.TabRights(0)),
+      above,
+    ),
+    #(
+      "the asker's own rank",
+      by(holding(1, 0x8)),
+      set(1, store.MoneyLimit(no_limit)),
+      above,
+    ),
+    #(
+      "a rank below the asker's",
+      by(holding(1, 0x8)),
+      set(9, store.MoneyLimit(1)),
+      written(9, "Member", 0x800, store.RankBank(..empty, money_limit: 1)),
+    ),
+  ])
 }

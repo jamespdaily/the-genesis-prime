@@ -1828,6 +1828,7 @@ fn learn(creatures: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
         | Ok(game_client.HarvestCreated(..))
         | Ok(game_client.PlugCreated(..))
         | Ok(game_client.PetCreated(..))
+        | Ok(game_client.MountCreated(..))
         | Error(Nil) -> creatures
       }
     _ -> creatures
@@ -1848,6 +1849,7 @@ fn learn_faction(factions: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
         | Ok(game_client.HarvestCreated(..))
         | Ok(game_client.PlugCreated(..))
         | Ok(game_client.PetCreated(..))
+        | Ok(game_client.MountCreated(..))
         | Error(Nil) -> factions
       }
     _ -> factions

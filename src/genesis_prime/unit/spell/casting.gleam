@@ -877,13 +877,22 @@ fn projector_moved(
 }
 
 /// The server puts the player at `place` in its world: a ride ends first, so the player is
-/// placed on foot (genesis_prime/unit/movement/projector_step `placed_at`).
+/// placed on foot (genesis_prime/unit/movement/projector_step `placed_at`). The placement
+/// names no platform, so the movement is in the world's frame before the ride ends.
 pub fn server_moved(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
   place place: Place,
 ) -> #(unit_state.State, List(Out)) {
+  let entered =
+    unit_state.State(
+      ..entered,
+      movement: movement.placed(
+        state: entered.movement,
+        place: movement.place(state: entered.movement),
+      ),
+    )
   let #(entered, dismounted) =
     ride_stepped(entered:, unit_settings:, now:, input: ride.ServerMoved)
   let #(entered, moved) =

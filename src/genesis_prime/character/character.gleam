@@ -25,6 +25,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/account_friends
+import genesis_prime/character/friendship/account_status
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/own_status
@@ -250,6 +251,10 @@ pub type State {
     /// What the client was told of the account's friends and invites; a map change keeps it
     /// (genesis_prime/character/friendship/account_friends).
     account_friends: account_friends.State,
+    /// What the client was told of each account friend's status, and the round's timer; a map
+    /// change keeps it and a camp drops it with the character
+    /// (genesis_prime/character/friendship/account_status).
+    account_status: account_status.State,
     /// The mail the client was listed, with its goods, as the store listed it and the takes and
     /// deletes since have left it; a map change keeps it (genesis_prime/character/mail/mail).
     mail: mail.State,

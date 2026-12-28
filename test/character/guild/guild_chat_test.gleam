@@ -21,6 +21,7 @@ import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
 import genesis_prime/link/message as link_message
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
@@ -42,7 +43,14 @@ fn a_member(permissions permissions: Int) -> #(State, Rules) {
   let standing =
     store.GuildStanding(
       ..guilds.standing(42, guild: the_guild, rank: 5, members: 2),
-      ranks: [store.GuildRank(rank_index: 5, name: "Rank", permissions:)],
+      ranks: [
+        store.GuildRank(
+          rank_index: 5,
+          name: "Rank",
+          permissions:,
+          bank: guild_change.no_bank,
+        ),
+      ],
     )
   let view =
     guild.State(

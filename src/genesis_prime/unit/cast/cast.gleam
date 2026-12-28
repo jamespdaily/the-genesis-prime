@@ -161,6 +161,15 @@ import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 
+/// How long a held key's first press waits for a moving caster to stand, from the first such
+/// refusal. This server's choice: above the client's movement send interval, 125 ms
+/// (opcode.0x637), and above the longest time the client's recordings took from a held press
+/// to the move that says it stands, 151 ms.
+const standing_wait_ms = 200
+
+/// How often the waiting press is asked again.
+const standing_ask_ms = 50
+
 /// The caster's 0x9a, 0x4DB, 0x801 or 0x805, decided: the new state and what
 /// the connection must do, or the refusal that ends the connection. `now` is the
 /// time of the input; the plans give each ability's tree, and `target_of` says what the
@@ -3766,7 +3775,7 @@ fn continued(
   let #(cast, effects) = taken
   let caster = cast_cost.after_payments(caster:, effects:)
   case cast.holding {
-    Some(Holding(ability:, target:, repeat_timer: None, last_cast:)) -> {
+    Some(Holding(ability:, target:, repeat_timer: None, last_cast:, ..)) -> {
       let #(cast, more) =
         repeated(cast:, caster:, now_ms:, ability:, target:, last_cast:)
       #(cast, list.append(effects, more))
@@ -4019,14 +4028,18 @@ fn press_resolved(
       #(cast, list.append(taken, started))
     }
     Refuse(result:) ->
-      refused_press(
-        cast:,
-        origin:,
-        spell:,
-        ability: resolution.ability,
-        refusal: PressRefused(result:),
-        release_at: closes_at,
-      )
+      case waiting_to_stand(cast:, origin:, result:, now_ms:) {
+        Ok(waiting) -> waiting
+        Error(Nil) ->
+          refused_press(
+            cast:,
+            origin:,
+            spell:,
+            ability: resolution.ability,
+            refusal: PressRefused(result:),
+            release_at: closes_at,
+          )
+      }
     NotBuilt(result:, why:) ->
       refused_press(
         cast:,
@@ -4065,6 +4078,38 @@ fn press_resolved(
           [],
         )
       }
+  }
+}
+
+/// A held key's press refused for a moving caster, before its hold has started a cast, waits
+/// and asks again instead: the client sends a held key's press without the moves it has
+/// waiting (`0x1403bd3d0`; a 0x9a press follows them, `0x1403988d0`), so the server's flag can
+/// be one send interval old. `Error(Nil)` for a refusal that stands.
+fn waiting_to_stand(
+  cast cast: State,
+  origin origin: PressOrigin,
+  result result: cast_result.CastResult,
+  now_ms now_ms: Int,
+) -> Result(#(State, List(Effect)), Nil) {
+  use <- bool.guard(
+    when: result != cast_result.CasterCannotBeMoving,
+    return: Error(Nil),
+  )
+  case origin, cast.holding {
+    HeldKey, Some(Holding(last_cast: None, standing_due_ms:, ..) as holding) -> {
+      let due_ms = option.unwrap(standing_due_ms, now_ms + standing_wait_ms)
+      use <- bool.guard(when: now_ms >= due_ms, return: Error(Nil))
+      let holding = Holding(..holding, standing_due_ms: Some(due_ms))
+      Ok(repeat_after(
+        cast: State(..cast, holding: Some(holding)),
+        wait_ms: standing_ask_ms,
+      ))
+    }
+    HeldKey, Some(Holding(last_cast: Some(_), ..))
+    | HeldKey, None
+    | ClientCast(..), _
+    | AutoAttack, _
+    -> Error(Nil)
   }
 }
 

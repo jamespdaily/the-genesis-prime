@@ -41,7 +41,7 @@ fn read_as(
   players players: List(WhoPlayer),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   assert support.ask_request(taken)
-    == AskGame(AskFriends(asker: 42, character_ids: [friend]))
+    == AskGame(AskFriends(asker: 42, named: who_table.Characters(ids: [friend])))
   support.answer(
     state:,
     taken:,

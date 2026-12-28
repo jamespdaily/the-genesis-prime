@@ -5594,6 +5594,11 @@ proof = "Registered in 0x14006c290 (saved C line 295, hash 8eb22adb6de47956): id
 grade = "fairly sure"
 gap = "The handler is read from Ghidra's decompile; not run."
 
+["opcode.0x1d4.account"]
+statement = "A whisper to an account friend is message 0x1d4 with its account bit set. The client finds the friend by its display name without regard to case. If the friend has a character, the message names that character and its realm, not the display name; if it has none, the message holds the display name and an empty realm."
+proof = "0x140401e40: 0x14040214e mov rdi, qword ptr [rax+0x6ab0] takes the account friends; 0x140402160 mov rcx, qword ptr [rdi+0x60] the display name; 0x1404021f7 mov r15, qword ptr [r12+0x30] the first character's name; 0x14040229a mov r12, qword ptr [r12+0x38] its realm; 0x14040237f mov dword ptr [rax+0x30], 0x1 the account bit; 0x1404023a5 mov edx, 0x1d4."
+grade = "sure"
+
 ["opcode.0x1d9"]
 statement = "Message 0x1d9 (473), world server to client: a whisper could not be delivered. Body in wire order: the target's name (wide text), an account bit (1 bit: 0 the Whisper channel 6, 1 the AccountWhisper channel 34) and the whisper's chat message id (16 bits). The client raises ChatTellFailed with that channel and the name, which ChatLog prints as a whisper error naming the target on the Command channel and takes the name out of its recent list; then it frees the whisper kept under the id."
 proof = "Registered in 0x14006c290 (saved C line 296, hash 8eb22adb6de47956): id 0x1d9, record 0x10, reader 0x140086a50. Reader instructions: 0x140086a75 call ReadWideText; 0x140086a82 mov r8d, 0x1 / 0x140086a8b call ReadBits32; 0x140086a98 mov r8d, 0x10 / 0x140086aa1 call ReadBits16. Handler 0x140403970 (case 0x1403efd77), saved C: channel 6, or 0x22 when the bit is set, by 0x140401220 with id 0; 'ChatTellFailed' with the name; 0x140405e00 with the id. ChatLog.lua OnChatTellFailed (lines 933-937): CRB_Whisper_Error with the name and CRB_Whisper_Error_Reason."
@@ -30029,6 +30034,36 @@ statement = "Message 0x3b0's body read by the client: friendship id 0x0102030405
 proof = "scripts/client_oracle.py check 0x3b0 0807060504030201 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3b0. HandleWorldMessage: 0x1403f0a35 call 0x1405e0f80."
 grade = "sure"
 
+["vector.opcode.0x399.body"]
+statement = "Message 0x399's body read by the client: account 7, presence 1, one character (name \"A B\", realm 1, character id 0x0102030405060708, class 1, race 2, path 3, level 50, world zone 6, faction 167) is the bytes 0700000009000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (41 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x399 0700000009000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (2026-12-27): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_status_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x399. In its handler: 0x1405e10f5 mov dword ptr [rbx+0x40], eax."
+grade = "sure"
+
+["vector.opcode.0x39a.body"]
+statement = "Message 0x39a's body read by the client: account 7, realm 1, character id 0x0102030405060708 is the bytes 070000000100c2814101c1804000 (14 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x39a 070000000100c2814101c1804000 (2026-12-27): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_status_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x39a. In its handler: 0x1405e11b1 call 0x1405dcd60."
+grade = "sure"
+
+["vector.opcode.0x3a4.body"]
+statement = "Message 0x3a4's body read by the client: one entry (friendship id 0x0102030405060708, realm 1, character id 0x0102030405060708, world zone 6) is the bytes 010008070605040302010100c2814101c18040800100 (22 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3a4 010008070605040302010100c2814101c18040800100 (2026-12-27): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_status_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3a4. In its handler: 0x1405e1be1 call 0x1405dce30."
+grade = "sure"
+
+["vector.opcode.0x3ae.body"]
+statement = "Message 0x3ae's body read by the client: friendship id 0x0102030405060708 and the note \"Nm\" is the bytes 0807060504030201044e006d00 (13 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3ae 0807060504030201044e006d00 (2026-12-27): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_status_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3ae. In its handler: 0x1405e19b1 call 0x1405dca60."
+grade = "sure"
+
+["vector.opcode.0x3b1.body"]
+statement = "Message 0x3b1's body read by the client: account 7, days -1.0 is the bytes 07000000000080bf (8 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3b1 07000000000080bf (2026-12-27): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_status_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3b1. In its handler: 0x1405e18d5 ucomiss."
+grade = "sure"
+
+["vector.opcode.0x3b2.body"]
+statement = "Message 0x3b2's body read by the client: account 7, realm 1, character id 0x0102030405060708, level 50 is the bytes 070000000100c2814101c18040800c (15 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3b2 070000000100c2814101c18040800c (2026-12-27): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_status_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3b2. In its handler: 0x1405e1af6 mov dword ptr [rax+0x24], ecx."
+grade = "sure"
+
 # The pet bar commands an Engineer's bots
 
 ["opcode.0x73"]
@@ -30256,3 +30291,121 @@ statement = "UnlockMount: the player learns the mount spell in dataBits00 (a Spe
 proof = "Enum name: bytes at 0x140c34140. `table_rows -- Spell4Effects effectType=125`. Item 5923 (Equivar) casts 48517, whose one row names 2823."
 grade = "fairly sure"
 gap = "That the duration is how long the mount is owned is read from the numbers and tag 9 alone."
+# Guild bank money: the moves, the limits and the money log (2026-12-27)
+
+["opcode.0x4a8"]
+statement = "Message 0x4a8, client to world server: move money between the character and the guild bank. Body: the guild identity (realm 14 bits, guild id 64 bits), then a signed 64-bit amount: negative for a deposit, positive for a withdrawal."
+proof = "Registered in 0x14006c290 with writer WriteIdentityAndU64; sender 0x14057fb20; Lua DepositMoney 0x14069a980 passes the negated amount and WithdrawMoney 0x14069aa30 the amount."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x489"]
+statement = "Message 0x489, world server to client: a guild log. Body: the guild identity (realm 14 bits, guild id 64 bits), one bit (1 for the bank's log, 0 for the event log), a count (u32), then that many log entries."
+proof = "Registered in 0x14006c290 with reader 0x140092ab0; world handler 0x14057dbd0. The server's own frame run through scripts/client_oracle.py check 0x489 (2026-12-27) is 'ACCEPTED whole', bits_read 480 of 480 with one entry, and 111 of 112 with none, the last bit padding."
+grade = "fairly sure"
+gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only. The content of the 32 raw bytes of an event log entry was not read for each type."
+
+["0x14057fb20"]
+statement = "Sends message 0x4a8 with a signed amount of money."
+proof = "Saved C 8eb22adb6de47956: SendWorldMessage with 0x4a8, the identity and the second argument."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildBankMoney"
+
+["0x14069a980"]
+statement = "Lua guild DepositMoney: takes a money value and sends it negated in message 0x4a8."
+proof = "Saved C b94a1e3e5c2b3902: checks 'Game.Money' and calls 0x14057fb20 with the negated amount."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "LuaGuildDepositMoney"
+
+["0x14069aa30"]
+statement = "Lua guild WithdrawMoney: takes a money value and sends it as it is in message 0x4a8."
+proof = "Saved C b94a1e3e5c2b3902: checks 'Game.Money' and calls 0x14057fb20 with the amount."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "LuaGuildWithdrawMoney"
+
+["0x14057f9a0"]
+statement = "Sends guild operation 23: the bank tab rights of one rank, a 60-bit word of six bits a tab."
+proof = "Saved C 8eb22adb6de47956: operation 0x17, the rank and the word, message 0x4b1."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildRankBankTabRights"
+
+["0x14057fa20"]
+statement = "Sends guild operation 24: how much money one rank may withdraw in a day."
+proof = "Saved C 8eb22adb6de47956: operation 0x18, the rank and the amount, message 0x4b1."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildRankBankMoneyLimit"
+
+["0x14057faa0"]
+statement = "Sends guild operation 30: how much one rank may spend on repairs from the bank in a day."
+proof = "Saved C 8eb22adb6de47956: operation 0x1e, the rank and the amount, message 0x4b1."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildRankBankRepairLimit"
+
+["0x14057f020"]
+statement = "Sends guild operation 31, a request for a bank log: the data value is 1000 for money, 2000 for repairs and 100000 + 1000 times the tab for a tab's items."
+proof = "Saved C 8eb22adb6de47956: operation 0x1f, message 0x4b1; the data value is the third argument times 1000 plus the second."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "RequestGuildBankLog"
+
+["0x140699e60"]
+statement = "Lua guild SetBankTabPermissions: builds the tab rights word of a rank, six bits a tab: bits 0 to 2 the index of the withdraw limit, bit 3 visible, bit 4 deposit, bit 5 authenticator."
+proof = "Saved C b94a1e3e5c2b3902: reads the Lua table's fields for each tab and shifts six bits a tab, then sends operation 23."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "LuaSetBankTabPermissions"
+
+["0x140092100"]
+statement = "Reads message 0x4a1: the guild identity and the player's own use of the bank today."
+proof = "Saved C b94a1e3e5c2b3902: calls ReadGuildBankState behind the identity. The server's own frame run through scripts/client_oracle.py check 0x4a1 (2026-12-27) is 'ACCEPTED whole', bits_read 526 of 528, the last two bits padding."
+grade = "fairly sure"
+gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only."
+name = "ReadOwnGuildBankState"
+
+["0x1400923d0"]
+statement = "Reads message 0x48d: the guild identity, the influence (u32), the daily influence bonus left (u32), the bank's money (u64) and the war coins (u32)."
+proof = "Saved C 8eb22adb6de47956: ReadBits32 0x20, ReadBits32 0x20, ReadUint64, ReadBits32 0x20 behind the identity. The server's own frame run through scripts/client_oracle.py check 0x48d (2026-12-27) is 'ACCEPTED whole', bits_read 238 of 240, the last two bits padding."
+grade = "fairly sure"
+gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only."
+name = "ReadGuildFunds"
+
+["0x140091140"]
+statement = "Reads one guild log entry: an id (u64), a type (17 bits), 32 raw bytes and how many days ago it happened (float)."
+proof = "Saved C 8eb22adb6de47956: ReadUint64, ReadBits32 0x11, ReadBytesAsBits 0x20, ReadFloat. The server's own frame run through scripts/client_oracle.py check 0x489 (2026-12-27) is 'ACCEPTED whole', bits_read 480 of 480 for a log of one entry."
+grade = "fairly sure"
+gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only."
+name = "ReadGuildLogEntry"
+
+["0x14057dbd0"]
+statement = "Handles message 0x489: it hands the entries to the bank log or to the event log, by the bit."
+proof = "Saved C 2580df99bb1ce2aa: called from the world dispatcher's case for 0x489 (0x1403f03cb)."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildLog"
+
+["0x14057acf0"]
+statement = "Turns a bank log entry into what Lua shows. The raw bytes hold the character id (u64), then the Item2 id, then the amount of money (u64) or the count (u32). The types are 1000 money in, 1001 money out, 2000 repairs, and 100000 + 1000 times the tab for an item in, one more for an item out."
+proof = "Saved C 13906f95d07bb7f9: reads the raw bytes by type and asks 0x1403f82f0 for the character's name. 0x14057dbd0 reads them little-endian from the entry: the character id at byte 0 of the 32, the Item2 id at byte 8, the amount at byte 16; it gives the age as fOccuredAgoDays with its sign flipped."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "FillGuildBankLogEntry"
+
+["0x14057cce0"]
+statement = "Handles message 0x48d: it stores the influence, the bonus left, the bank's money and the war coins, and tells the windows."
+proof = "Saved C 2580df99bb1ce2aa: called from the world dispatcher's case for 0x48d."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildFunds"
+
+["0x14057d880"]
+statement = "Handles message 0x4a1: it stores the money, the items for each tab and the repairs the player took from the bank today."
+proof = "Saved C 2580df99bb1ce2aa: copies the state into the guild; called from the world dispatcher's case for 0x4a1."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleOwnGuildBankState"

@@ -3,6 +3,7 @@
 
 import bots/game_client
 import bots/group_bot
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/who_request.{WhoRequest}
 import genesis_prime/data/message/who_response.{type WhoResponse}
 import genesis_prime/data/message/who_term.{type WhoTerm}
@@ -47,6 +48,10 @@ pub fn player(character character: Int, name name: String) -> WhoPlayer {
     faction_id: 166,
     path: 0,
     world_zone_id: 1,
+    account_id: 1000 + character,
+    nickname: "",
+    public_note: "",
+    presence: friendship_presence.Available,
   )
 }
 

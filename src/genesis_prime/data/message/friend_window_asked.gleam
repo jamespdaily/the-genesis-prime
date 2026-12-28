@@ -16,6 +16,9 @@ import genesis_prime/data/message/account_friend_invite_by_friend.{
 import genesis_prime/data/message/account_friend_invite_seen.{
   type AccountFriendInviteSeen,
 }
+import genesis_prime/data/message/account_friend_private_note_set.{
+  type AccountFriendPrivateNoteSet,
+}
 import genesis_prime/data/message/account_friend_remove.{
   type AccountFriendRemove,
 }
@@ -94,6 +97,9 @@ pub type FriendWindowAsked {
   AccountFriendInviteSeen(message: AccountFriendInviteSeen)
   /// 0x03AF: the client removes an account friend by its friendship id.
   AccountFriendRemove(message: AccountFriendRemove)
+  /// 0x039D: the client sets the private note on an account friend, after it
+  /// has checked the note against text rule 19.
+  AccountFriendPrivateNoteSet(message: AccountFriendPrivateNoteSet)
   /// 0x0512: the client invites a character to be the player's neighbour, named
   /// by an identity or by a name; a sender fills one of the two.
   NeighbourInviteRequest(message: NeighbourInviteRequest)

@@ -202,15 +202,15 @@ import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_registry.{type CreatureRegistry}
 import genesis_prime/unit/creature/creature_supervisor
 import genesis_prime/unit/exchange.{
-  type Answer, type Message, type Request, type StaySent, AskFriends, AskMap,
-  AskMapRun, AskPresence, AskTrades, FromFriends, FromMap, FromPresence,
-  FromTrades, ReadWho, SentByChannels, SentByChat, SentByFoe, SentByFriend,
-  SentByGather, SentByGroupPeer, SentByGroups, SentByGuildPeer, SentByGuilds,
-  SentByKill, SentByLine, SentByMap, SentByPeer, SentByPlayer, SentByPushOff,
-  SentBySessions, SentByTarget, SentByTrades, SentByWho, SentToCharacter,
-  SentToLink, TellChannels, TellChat, TellFriend, TellGroupPeer, TellGroups,
-  TellGuildPeer, TellGuilds, TellMap, TellMove, TellTrader, TellTrades, TellUnit,
-  TellWhoIndex,
+  type Answer, type Message, type Request, type StaySent, AskFriends, AskGuilds,
+  AskMap, AskMapRun, AskPresence, AskTrades, FromFriends, FromGuilds, FromMap,
+  FromPresence, FromTrades, ReadWho, SentByChannels, SentByChat, SentByFoe,
+  SentByFriend, SentByGather, SentByGroupPeer, SentByGroups, SentByGuildPeer,
+  SentByGuilds, SentByKill, SentByLine, SentByMap, SentByPeer, SentByPlayer,
+  SentByPushOff, SentBySessions, SentByTarget, SentByTrades, SentByWho,
+  SentToCharacter, SentToLink, TellChannels, TellChat, TellFriend, TellGroupPeer,
+  TellGroups, TellGuildPeer, TellGuilds, TellMap, TellMove, TellTrader,
+  TellTrades, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -569,11 +569,16 @@ pub fn directory(settings: Settings) -> Directory {
         reply(FromGame(FromPresence(online:)))
         Ok(service.ToService(pid: process.self()))
       }
-      AskGame(AskFriends(asker:, character_ids:)) -> {
+      AskGame(AskFriends(asker:, named:)) -> {
         // As the presence lookup: read in the asker's own process, so the answer is in its
         // mailbox before the ask's wait starts.
         let found =
-          who_table.look_up(settings.who.table, asker, character_ids)
+          case named {
+            who_table.Characters(ids:) ->
+              who_table.look_up(settings.who.table, asker, ids)
+            who_table.Accounts(ids:) ->
+              who_table.look_up_accounts(settings.who.table, asker, ids)
+          }
           |> result.replace_error(Nil)
         reply(FromGame(FromFriends(found:)))
         Ok(service.ToService(pid: process.self()))
@@ -581,6 +586,10 @@ pub fn directory(settings: Settings) -> Directory {
       AskGame(AskTrades(message:)) ->
         service.call(settings.trades, message, fn(delivery) {
           reply(FromGame(FromTrades(delivery)))
+        })
+      AskGame(AskGuilds(message:)) ->
+        service.call(settings.guilds, message, fn(addressed) {
+          reply(FromGame(FromGuilds(addressed.delivery)))
         })
       AskGame(TellMap(..))
       | AskGame(TellMove(..))

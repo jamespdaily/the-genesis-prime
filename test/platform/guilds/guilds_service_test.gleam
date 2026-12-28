@@ -4,6 +4,7 @@
 //// after a restart by the character's guild feature (`character/guild/guild`), stepped by the
 //// test.
 
+import genesis_prime/character/character_ask
 import genesis_prime/character/guild/guild.{
   type Effect, type Player, type State, JoinChannel, LeaveChannel, Player, Send,
   Shell, TellGuilds,
@@ -37,6 +38,7 @@ import gleam/string
 import platform/store/account_store_support.{type Store}
 import platform/store/guild_store_support
 import root/ask_support
+import support/already_there
 import support/driven_time
 import support/guilds_rule_support
 import support/login_support
@@ -183,6 +185,8 @@ type Running {
     deliveries: Subject(#(Int, Addressed)),
     leaders_connection: process.Pid,
     guild_id: Int,
+    leader: guild_store_support.Founder,
+    time: driven_time.Time,
     /// The leader asks to disband the guild.
     disband: fn() -> Nil,
   )
@@ -282,6 +286,8 @@ fn running(
     deliveries:,
     leaders_connection:,
     guild_id:,
+    leader:,
+    time:,
     disband:,
   )
 }
@@ -510,4 +516,75 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
     let assert guilds_rule.Done(result: None, ..) =
       next(deliveries, to: number).delivery
   })
+}
+
+pub fn guild_service_answers_no_one_twice_after_its_restart_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The store commits the move and the service is killed before it reads the answer.
+  let held = process.new_subject()
+  let running =
+    running(fn(answer, to_service) {
+      let release = process.new_subject()
+      process.send(held, release)
+      let Nil = process.receive_forever(release)
+      to_service(answer)
+    })
+  let Running(store:, settings:, leader:, guild_id:, time:, ..) = running
+  let credits = guild_store_support.held_credits(store:, number: leader.number)
+  let replies = process.new_subject()
+  let assert Ok(service.ToService(pid:)) =
+    service.call(
+      name: settings.guilds,
+      message: FromCharacter(
+        connection: ConnectionId(1),
+        character: leader.character,
+        command: guilds_rule.BankMoney(
+          guild: GuildId(guild_id),
+          amount: -100,
+          held: credits,
+          cap: 0x7FFFFFFFFFFFFFFF,
+          account_id: leader.account,
+          session_epoch: leader.epoch,
+          answer_by_ms: driven_time.now(time:).monotonic_ms + beyond_the_test_ms,
+        ),
+      ),
+      reply: process.send(replies, _),
+    )
+    as "the guilds service is running"
+  let release =
+    open_wait.received(from: held, what: "the move to have committed")
+  let ended = process.monitor(pid)
+  process.kill(pid)
+  let _reason =
+    ask_support.ended(watched: ended, what: "the killed service to end")
+  let new = ask_support.await_new_pid(name: settings.guilds, not: pid)
+  process.send(release, Nil)
+  mailbox_support.settled(new)
+
+  // The asker's call ends with no answer, on which its connection ends.
+  let assert character_ask.Lost(..) =
+    character_ask.next(
+      kind: character_ask.BankingGuild(guild: GuildId(guild_id), seq: 1),
+      outcome: character_ask.EndedBeforeAnswer,
+    )
+    as "the connection ends"
+  assert already_there.look(
+      from: replies,
+      because: "the old service's end was taken and the new one answered after it, so what either replied is here",
+    )
+    == Error(Nil)
+    as "no one is answered"
+  assert guild_store_support.held_credits(store:, number: leader.number)
+    == credits - 100
+  assert guild_store_support.count(
+      store:,
+      query: "select bank_money from guild",
+    )
+    == 100
+  assert guild_store_support.count(
+      store:,
+      query: "select count(*) from guild_bank_log",
+    )
+    == 1
+    as "the money moved once"
 }

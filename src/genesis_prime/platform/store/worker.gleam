@@ -71,6 +71,8 @@
 ////   lock, fenced by the epoch; the find of a character by its folded name
 ////   (find_character_by_name.sql) is one read without a lock; the load reads the entries
 ////   (load_character_friendships.sql) in its own transaction.
+//// - **A private note on an account friend is one statement** (set_account_friend_note.sql)
+////   after the character's row lock, fenced by the epoch.
 //// - **A settled residence is one statement** (settle_character.sql) after the character's row
 ////   lock, fenced by the epoch: it inserts the one residence a character holds, or answers the
 ////   one it holds; the load reads it with the character (load_character_residence.sql).
@@ -1985,6 +1987,29 @@ fn account_friends(
         }
       })
     }
+    store.SetAccountFriendNote(actor:, friendship_id:, note:) -> {
+      let #(account_id, character_id, epoch) = party_numbers(actor)
+      locked(
+        pool:,
+        account_id:,
+        character_id:,
+        statement: sql.set_account_friend_note(
+          _,
+          character_id,
+          account_id,
+          epoch,
+          friendship_id,
+          note,
+        ),
+      )
+      |> account_friends_answer(fn(row) {
+        case row.held, row.noted {
+          0, _ -> store.AccountFriendsNotHeld
+          _, None -> store.AccountFriendMissing
+          _, Some(note) -> store.AccountFriendNoted(note:)
+        }
+      })
+    }
     store.RemoveAccountFriend(actor:, friendship_id:, friend:) -> {
       let AccountId(friend) = friend
       let #(account_id, character_id, epoch) = party_numbers(actor)
@@ -2034,6 +2059,7 @@ fn load_account_friends(
         name: row.name,
         public_note: row.public_note,
         last_played_unix_ms: row.last_played_unix_ms,
+        private_note: row.private_note,
       )
     }),
     invites: list.map(invites, fn(row) {

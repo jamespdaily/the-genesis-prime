@@ -45,6 +45,7 @@ fn row(
     connection:,
     player: name,
     hides: who_index.hides_nobody(),
+    account_id: 1000 + character,
   )
 }
 

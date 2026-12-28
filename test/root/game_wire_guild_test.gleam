@@ -19,18 +19,23 @@ import bots/game_client.{type Game}
 import bots/guild_bot
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
+import genesis_prime/data/message/guild_funds
 import genesis_prime/data/message/guild_invite
 import genesis_prime/data/message/guild_joined
 import genesis_prime/data/message/guild_list
+import genesis_prime/data/message/guild_log
 import genesis_prime/data/message/guild_member.{type GuildMember}
 import genesis_prime/data/message/guild_member_change
 import genesis_prime/data/message/guild_message_of_the_day
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
+import genesis_prime/data/message/guild_own_bank_state
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
 import genesis_prime/data/message/guild_roster
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{AccountId}
+import gleam/dynamic/decode
 import gleam/function
 import gleam/list
 import gleam/string
@@ -41,17 +46,22 @@ import support/database_support
 import support/driven_time.{type Time}
 import support/game_wire_support.{await_settled, new_player_at_level, send_play}
 import support/login_support
+import support/message_support
 import support/path_unlock_support
 import tools/owned_test
 
 /// The guild registrar, Creature2 31736 (`activationFlags` 0x100).
 const registrar = 31_736
 
-/// The world database's spawn 18891 of the registrar (`test/fixture/world_data_registrar`).
-const folder = "test/fixture/world_data_registrar"
+/// The Guild Banker, Creature2 52533 (`activationFlags` 0x8000).
+const banker = 52_533
 
-/// Within the registrar's reach of it.
-const beside = #(4203.257, -814.6255, -2465.274)
+/// The world database's spawns 18891 of the registrar and 19611 of the banker
+/// (`test/fixture/world_data_guild_bank`).
+const folder = "test/fixture/world_data_guild_bank"
+
+/// Between the two, 4.8 from each and so within the reach of both.
+const beside = #(4197.42, -814.624, -2468.22)
 
 /// Makes the character an Exile with the credits a guild costs: the registrar is of faction
 /// 171, and the support's Dominion character is hostile to it.
@@ -59,7 +69,7 @@ fn exile(pool pool: pog.Connection, character character: Int) -> Nil {
   list.each(
     [
       "update character set faction_id = 167, race_id = 1 where character_id = $1",
-      "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, 100000) on conflict (character_id, currency_type_id) do update set amount = excluded.amount",
+      "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, 150000) on conflict (character_id, currency_type_id) do update set amount = excluded.amount",
     ],
     fn(statement) {
       let assert Ok(_) =
@@ -178,6 +188,8 @@ type TwoInAGuild {
     zed_have: BitArray,
     /// The notice that told the founder of its guild.
     created: GuildResultNotice,
+    /// The unit the Guild Banker is, as the founder sees it.
+    banker_unit: Int,
     /// An operation of the guild that "Ab Cd" asks, on the named character.
     operate: fn(GuildOperation, String) -> Nil,
   )
@@ -223,6 +235,11 @@ fn two_in_a_guild(time time: Time) -> TwoInAGuild {
       unit.creature_id == registrar
     })
     as "the registrar is in sight"
+  let assert Ok(teller) =
+    list.find(game_client.creatures_created_in(frames: seen), fn(unit) {
+      unit.creature_id == banker
+    })
+    as "the banker is in sight"
   let #(_, zed_have) = entered(time:, game: zed, character: zed_id)
 
   game_client.click(game: ab, unit_id: unit.unit_id, kind: 70)
@@ -284,6 +301,7 @@ fn two_in_a_guild(time time: Time) -> TwoInAGuild {
     zed_id:,
     zed_have:,
     created:,
+    banker_unit: teller.unit_id,
     operate:,
   )
 }
@@ -531,5 +549,97 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
     |> list_ranks
     == [#("Ab Cd", 0), #("Zed Qu", 1)]
   game_client.close(game: again)
+  login_support.stop(started)
+}
+
+// Whole server: a guild's leader opens the bank at the content load's Guild Banker, puts money in while the second member is in the world, and reads the money log over real sockets, which holds the bank's routing, the connections, the guilds service, the store and the client's layout of the log together as no layer below does
+pub fn guild_bank_two_members_see_each_others_deposit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let TwoInAGuild(
+    started:,
+    ab:,
+    ab_id:,
+    ab_have:,
+    zed:,
+    zed_have:,
+    created:,
+    banker_unit:,
+    ..,
+  ) = two_in_a_guild(time:)
+
+  game_client.click(game: ab, unit_id: banker_unit, kind: 72)
+  guild_bot.bank(
+    game: ab,
+    realm_id: created.realm_id,
+    guild_id: created.guild_id,
+    amount: -1000,
+  )
+  // The sender's connection is read first (`game_wire_support.read_settled`, its first limit).
+  let #(own, ab_have) =
+    until(time:, game: ab, have: ab_have, message_id: guild_funds.message_id)
+  let used =
+    only(
+      frames: own,
+      message_id: guild_own_bank_state.message_id,
+      decode: guild_own_bank_state.decode,
+    )
+  assert used.bank_state.money_withdrawn_today == 0
+  let #(news, _zed_have) =
+    until(time:, game: zed, have: zed_have, message_id: guild_funds.message_id)
+  let funds =
+    only(
+      frames: news,
+      message_id: guild_funds.message_id,
+      decode: guild_funds.decode,
+    )
+  assert #(funds.guild_id, funds.money, funds.influence, funds.war_coins)
+    == #(created.guild_id, 1000, 0, 0)
+
+  // The line is made a day old on the server's clock.
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let now_unix_ms = step.unix_milliseconds(driven_time.now(time:))
+  let assert Ok(pog.Returned(rows: [entry_id], ..)) =
+    pog.query(
+      "update guild_bank_log set at = to_timestamp($1::bigint / 1000.0) - interval '1 day' returning entry_id",
+    )
+    |> pog.parameter(pog.int(now_unix_ms))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(pool)
+    as "the one line of the log"
+  guild_bot.operate_rank(
+    game: ab,
+    realm_id: created.realm_id,
+    guild_id: created.guild_id,
+    operation: guild_operation.RequestBankLog,
+    rank: 0,
+    data: 1000,
+    name: "",
+  )
+  let #(read, _ab_have) =
+    until(time:, game: ab, have: ab_have, message_id: guild_log.message_id)
+  let assert [log] =
+    list.filter(read, fn(frame) { frame.message_id == guild_log.message_id })
+    as "one log"
+  // The client's reader of 0x489 (`0x140091140`): the realm, the guild, one bit for a bank's
+  // log, the count, then each line: its id, its type in 17 bits (1000, money put in), 32 bytes
+  // (the character, 8 unused, the amount) and its age in days.
+  assert log.body
+    == message_support.packed([
+      #(14, created.realm_id),
+      #(64, created.guild_id),
+      #(1, 1),
+      #(32, 1),
+      #(64, entry_id),
+      #(17, 1000),
+      #(64, ab_id),
+      #(64, 0),
+      #(64, 1000),
+      #(64, 0),
+      // -1.0 as a 32-bit float.
+      #(32, 0xbf800000),
+    ])
+  game_client.close(game: zed)
+  game_client.close(game: ab)
   login_support.stop(started)
 }

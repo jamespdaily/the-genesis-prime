@@ -3,10 +3,16 @@
 //// straight from the table (`read_all`), with no call to a process that might be busy.
 ////
 //// ```
-//// who_index ──Apply(from, Put|Remove)──▶ who_table ──▶ ETS (protected, named, one row per character)
+//// who_index ──Apply(from, Put|Remove)──▶ who_table ──▶ ETS (protected, named: a row per character, a key per account)
 //// a /who read ────────────────────────────────────────▶ ETS
 //// the who supervisor's start ──Rows──▶ who_table ──▶ every row, once the writers it saw have ended
 //// ```
+////
+//// Each account's key names the character whose row was put last, so that an account friend's
+//// row is read by the account (`look_up_accounts`). A connection of an older login that sends
+//// its row again after the newer one's leaves the account with no key once it ends, until the
+//// newer one's row is sent again: at most `who_index.resend_ms` later, counted again from the end
+//// of a pause of the stay (genesis_prime/character/who_list `resumed`).
 ////
 //// The table also records when it was made (`look_up` gives it): a table just started holds no
 //// row, so a reader cannot take a missing row to mean that the character left.
@@ -140,6 +146,13 @@ pub fn read_all(
   name name: Name(Command(player)),
 ) -> Result(List(WhoRow(player)), TableGone)
 
+/// Whose rows of the table a friend's read names: characters, or accounts, of which each has
+/// at most one character in the world.
+pub type Named {
+  Characters(ids: List(Int))
+  Accounts(ids: List(Int))
+}
+
 /// The players of the characters `character_ids` that have a row, each read by its key so that
 /// no other row is touched, as the character `asker` is shown them, with the table's start and
 /// age: `TableGone` when it is not there.
@@ -148,6 +161,16 @@ pub fn look_up(
   name name: Name(Command(player)),
   asker asker: Int,
   character_ids character_ids: List(Int),
+) -> Result(LookedUp(player), TableGone)
+
+/// As `look_up`, of the accounts `account_ids`: the players of the characters the accounts
+/// have a row for, in the order asked, and in `hidden` the accounts whose row is kept from the
+/// character `asker`.
+@external(erlang, "genesis_prime_who_table_ffi", "look_up_accounts")
+pub fn look_up_accounts(
+  name name: Name(Command(player)),
+  asker asker: Int,
+  account_ids account_ids: List(Int),
 ) -> Result(LookedUp(player), TableGone)
 
 /// The players that meet every condition of one of the groups, chosen inside the table, so
