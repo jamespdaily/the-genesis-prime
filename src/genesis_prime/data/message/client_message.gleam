@@ -203,6 +203,9 @@ import genesis_prime/data/message/group_request_join.{type GroupRequestJoin}
 import genesis_prime/data/message/guild_bank_money_request.{
   type GuildBankMoneyRequest,
 }
+import genesis_prime/data/message/guild_bank_tab_request.{
+  type GuildBankTabRequest,
+}
 import genesis_prime/data/message/guild_invite_response.{
   type GuildInviteResponse,
 }
@@ -590,6 +593,7 @@ pub type ClientMessage {
   GuildRegister(message: GuildRegister)
   GuildInviteResponse(message: GuildInviteResponse)
   GuildOperationRequest(message: GuildOperationRequest)
+  GuildBankTabRequest(message: GuildBankTabRequest)
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
   MailDelete(message: MailDelete)
@@ -1289,6 +1293,13 @@ pub fn decode(
         guild_operation_request.decode,
         GuildOperationRequest,
       )
+    0x04B3 ->
+      decoded(
+        body,
+        message_id,
+        guild_bank_tab_request.decode,
+        GuildBankTabRequest,
+      )
     0x0168 -> decoded(body, message_id, mail_send.decode, MailSend)
     0x0122 -> decoded(body, message_id, mail_open.decode, MailOpen)
     0x011E -> decoded(body, message_id, mail_delete.decode, MailDelete)
@@ -1662,6 +1673,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     GuildRegister(message:) -> guild_register.encode(message)
     GuildInviteResponse(message:) -> guild_invite_response.encode(message)
     GuildOperationRequest(message:) -> guild_operation_request.encode(message)
+    GuildBankTabRequest(message:) -> guild_bank_tab_request.encode(message)
     MailSend(message:) -> mail_send.encode(message)
     MailOpen(message:) -> mail_open.encode(message)
     MailDelete(message:) -> mail_delete.encode(message)
@@ -1900,6 +1912,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     GuildRegister(..) -> guild_register.message_id
     GuildInviteResponse(..) -> guild_invite_response.message_id
     GuildOperationRequest(..) -> guild_operation_request.message_id
+    GuildBankTabRequest(..) -> guild_bank_tab_request.message_id
     MailSend(..) -> mail_send.message_id
     MailOpen(..) -> mail_open.message_id
     MailDelete(..) -> mail_delete.message_id
@@ -2134,6 +2147,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | GuildRegister(..)
     | GuildInviteResponse(..)
     | GuildOperationRequest(..)
+    | GuildBankTabRequest(..)
     | MailSend(..)
     | MailOpen(..)
     | MailDelete(..)
@@ -2368,6 +2382,7 @@ pub fn name(message: ClientMessage) -> String {
     GuildRegister(..) -> "guild_register"
     GuildInviteResponse(..) -> "guild_invite_response"
     GuildOperationRequest(..) -> "guild_operation_request"
+    GuildBankTabRequest(..) -> "guild_bank_tab_request"
     MailSend(..) -> "mail_send"
     MailOpen(..) -> "mail_open"
     MailDelete(..) -> "mail_delete"

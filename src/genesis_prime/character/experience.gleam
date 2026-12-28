@@ -243,19 +243,21 @@ fn rest_part(
   int.min(pool, float.round(fraction *. int.to_float(base)))
 }
 
-/// The experience a kill of the creature gives a player of `player_level`: the formula
+/// The experience a kill of the creature gives a player of `player_level`, before the stop at
+/// the highest level and without the rest part: the formula
 /// in the module's head, rounded, 0 for a level difference that gives nothing and 0 for a creature
 /// whose Creature2Difficulty row does not exist (Creature2Difficulty 0, which 17,990
 /// Creature2 rows name, has none: kill experience works as the-eldan-experiment's
 /// does, which gives 0 there). The creature was spawned from its Creature2 row, and
 /// the level-difference multipliers are nine numbers (`game_number`).
-fn gain(
+pub fn kill_gain(
   credit credit: Credit,
   player_level player_level: Int,
-  highest highest: Int,
   tables tables: table_store.Tables,
   numbers numbers: GameNumbers,
 ) -> Int {
+  let assert Ok(highest) = level.highest_level(tables)
+    as "the load requires GameFormula row 145"
   let assert Ok(row) =
     xp_per_level.get(
       tables:,
@@ -283,26 +285,23 @@ fn gain(
   )
 }
 
-/// The progress after a credit, and what the connection sends for it: a gain that
+/// The progress after a kill of the unit `unit_id` that gives `base` (`kill_gain`), and what
+/// the connection sends for it: a gain that
 /// adds nothing (a level difference that gives 0, or the highest level) changes and sends nothing,
 /// the gain sent is what was added after the stop at the highest level's
 /// minXpForLevel, and a level never falls.
 pub fn credited(
   progress progress: Progress,
-  credit credit: Credit,
+  base base: Int,
+  unit_id unit_id: Int,
   tables tables: table_store.Tables,
-  numbers numbers: GameNumbers,
 ) -> Credited {
-  let assert Ok(highest) = level.highest_level(tables)
-    as "the load requires GameFormula row 145"
-  let base =
-    gain(credit:, player_level: progress.level, highest:, tables:, numbers:)
   gained_with_rest(
     progress:,
     base:,
     rest: rest_part(base:, pool: progress.rest_experience, tables:),
     kind: kill_kind,
-    unit_id: credit.unit_id,
+    unit_id:,
     tables:,
   )
 }

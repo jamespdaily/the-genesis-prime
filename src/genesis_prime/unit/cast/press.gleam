@@ -85,6 +85,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/platform/step/step.{type TimerId, LogDebug, LogWarning}
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/ride
@@ -674,8 +675,12 @@ pub fn ability_at(
   plans plans: Plans,
   bag_index bag_index: Int,
 ) -> Result(Spell, Nil) {
-  list.drop(caster.abilities, bag_index)
-  |> list.first
+  case bag_index >= ability_book.first_collected_index {
+    True ->
+      ability_book.collected_at(collected: caster.collected, bag_index:)
+      |> result.map(fn(held) { held.base })
+    False -> list.drop(caster.abilities, bag_index) |> list.first
+  }
   |> result.try(fn(base) {
     case
       base.value == recall_spells.recall_item_base && !caster.bind_held,

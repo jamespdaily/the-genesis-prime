@@ -41,6 +41,7 @@ import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_carried
@@ -137,6 +138,9 @@ pub type State {
     /// What the unit holds of the moves of the units it is sent: the sight of each and the
     /// chunks held for the map's notice of their generation (genesis_prime/shared/unit/move_stamp).
     viewing: move_stamp.Viewing,
+    /// The ride this client shows of each other player, by the rider's unit id
+    /// (genesis_prime/unit/sight/viewers).
+    rides_shown: Dict(Int, ride.Seen),
     movement: movement.State,
     /// The combat log options the player's client sent: replaced by each of its 0xD5, 0x248
     /// and 0x249, and none until the first 0xD5 of the stay
@@ -237,6 +241,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
       items: start.items,
       schematics: start.schematics,
       generic_unlocks: start.generic_unlocks,
+      collected: start.collected,
       gear: start.gear,
       path: start.path,
       tradeskill_tiers: start.tradeskill_tiers,
@@ -259,6 +264,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     client_casts: client_casts.new(),
     gone: set.new(),
     viewing: move_stamp.new(),
+    rides_shown: dict.new(),
     movement: derived.movement,
     readiness: case start.arrival {
       ArrivesFromPlay -> readiness.ClientLoading

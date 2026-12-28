@@ -579,6 +579,8 @@ fn viewing_another(unit unit: unit_state.State) -> unit_state.State {
       news: unit_news.Appeared(
         unit: game_connection_support.another_unit(),
         generation: generation.first(),
+        ride: None,
+        place: player_life_support.place(),
       ),
     ),
   ).0

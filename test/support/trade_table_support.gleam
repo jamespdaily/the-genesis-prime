@@ -44,9 +44,9 @@ import support/game_connection_support as support
 import support/groups_desk_support
 import support/login_support
 import support/player_state_support
-import support/stand_in_support
 import support/unit_driver
 import tools/open_wait
+import tools/stand_in
 
 type Player {
   Player(
@@ -123,7 +123,7 @@ pub fn settings(table: Table) -> server.Settings {
 
 fn entered(table: Table, number: Int) -> Table {
   let pid =
-    stand_in_support.connect(
+    stand_in.connect(
       registry: table.settings.registry,
       number:,
       deliveries: table.deliveries,

@@ -121,6 +121,10 @@
 ////     with the overlay.
 ////   - The owner dying ends its disguise in the death's step (the 0x933 restore); a camp
 ////     or the Holocrypt sends the viewers `Removed` and no 0x933.
+//// - **A rider** is told by its moves and its 0x262, not by the map: each says the ride its
+////   player is on, and the viewer writes a change of it before the move
+////   (genesis_prime/unit/ride/ride_step). While the viewer shows a mount the move's 0x638
+////   names the mount, else the player.
 //// - **A player's title** (0x189) goes the same way: the owner's connection writes it to its
 ////   own client and tells each viewer `TitleChanged`, which the viewer writes for a unit it
 ////   shows and drops otherwise; a viewer that shows the owner later reads the title from the
@@ -230,6 +234,7 @@ import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/public_event/news as public_event_news
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
@@ -248,7 +253,9 @@ import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/life as connection_life
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/ride/ride_step
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/sight/held_target
@@ -435,6 +442,11 @@ pub fn map_sent(
                 news: unit_news.Appeared(
                   unit: appearance(entered:, now:),
                   generation:,
+                  ride: option.map(
+                    ride.riding(state: entered.cast.ride),
+                    movement_step.ridden(entered:, ride: _),
+                  ),
+                  place: movement.place(entered.movement),
                 ),
               ),
               ..list.append(
@@ -778,7 +790,7 @@ pub fn viewer_takes(
     return: #(entered, [refusal_logged(unit_id:)]),
   )
   case news.news {
-    unit_news.Appeared(unit:, generation:) -> {
+    unit_news.Appeared(unit:, generation:, ride: told, place:) -> {
       use <- bool.guard(when: set.contains(entered.gone, unit_id), return: {
         let #(viewing, dropped) =
           move_stamp.departed(viewing: entered.viewing, unit_id:, generation:)
@@ -798,8 +810,27 @@ pub fn viewer_takes(
         ),
       )
       let entered = viewing_set(entered:, viewing:)
+      // The ride is written after the rider's own create and before the moves held for it:
+      // a held end of the ride then takes the mount away again.
+      let ridden_and_moved = fn(entered) {
+        let #(entered, ridden) =
+          ride_step.shown_as_told(
+            entered:,
+            unit_settings:,
+            unit_id:,
+            told:,
+            place:,
+            server_time: server_clock.server_time(
+              origin_ms: entered.clock_origin_ms,
+              monotonic_ms: now.monotonic_ms,
+            ),
+          )
+        let #(entered, written) =
+          moves_released(entered:, unit_settings:, now:, released:)
+        #(entered, list.append(ridden, written))
+      }
       use <- bool.guard(when: shown, return: {
-        let #(entered, written) = moves_released(entered:, now:, released:)
+        let #(entered, written) = ridden_and_moved(entered)
         #(
           entered,
           list.append(moves_dropped_logged(unit_id:, dropped:), written),
@@ -838,7 +869,7 @@ pub fn viewer_takes(
       let created = [
         out.Write(unit_frame.unit_created_frame(unit:)),
       ]
-      let #(entered, written) = moves_released(entered:, now:, released:)
+      let #(entered, written) = ridden_and_moved(entered)
       #(entered, list.append(created, written))
     }
     unit_news.CreatureAppeared(
@@ -1522,13 +1553,15 @@ fn viewer_unseen(
 /// notice leave that sight remembered as ended, so its moves are dropped. A hold that overflows is warned of once.
 pub fn move_sent(
   entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   move move: move_stamp.Move,
 ) -> #(unit_state.State, List(Out)) {
   let #(viewing, verdict) = move_stamp.take(viewing: entered.viewing, move:)
   let entered = viewing_set(entered:, viewing:)
   case verdict {
-    move_stamp.Apply -> moves_released(entered:, now:, released: [move])
+    move_stamp.Apply ->
+      moves_released(entered:, unit_settings:, now:, released: [move])
     move_stamp.Drop | move_stamp.Hold | move_stamp.HoldDroppingOldest -> #(
       entered,
       [],
@@ -1606,21 +1639,24 @@ fn moves_dropped_logged(
 /// what they write.
 fn moves_released(
   entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   released released: List(move_stamp.Move),
 ) -> #(unit_state.State, List(Out)) {
   list.fold(released, #(entered, []), fn(held, move) {
     let #(entered, written) = held
-    let #(entered, more) = move_applied(entered:, now:, move:)
+    let #(entered, more) = move_applied(entered:, unit_settings:, now:, move:)
     #(entered, list.append(written, more))
   })
 }
 
-/// A move of a unit the client shows: its 0x638 is written and the picture's place
-/// follows the move's last position; a unit the client does not show is written
+/// A move of a unit the client shows: the ride it says is shown first, then its
+/// 0x638 is written, under the mount's id while the unit rides one, and the picture's place
+/// of the unit follows the move's last position; a unit the client does not show is written
 /// nothing.
 fn move_applied(
   entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   move move: move_stamp.Move,
 ) -> #(unit_state.State, List(Out)) {
@@ -1648,13 +1684,29 @@ fn move_applied(
           )
         None -> resolved
       }
-      #(placed, [
-        out.Write(connection_frames.unit_moved_frame(
+      let #(seen, ridden) =
+        ride_step.shown_as_told(
+          entered: placed,
+          unit_settings:,
           unit_id:,
-          server_time_ms:,
-          commands:,
-        )),
-      ])
+          told: move.ride,
+          place: move.place,
+          server_time: server_time_ms,
+        )
+      let moved_unit_id = case ride_step.mount_shown(entered: seen, unit_id:) {
+        Some(on) -> on.unit_id
+        None -> unit_id
+      }
+      #(
+        seen,
+        list.append(ridden, [
+          out.Write(connection_frames.unit_moved_frame(
+            unit_id: moved_unit_id,
+            server_time_ms:,
+            commands:,
+          )),
+        ]),
+      )
     }
   }
 }
@@ -1953,15 +2005,19 @@ pub fn unit_removed(
       now:,
       unit_id:,
     )
+  // Removing a rider's unit does not remove its mount (0x1403d9590).
+  let mount = case ride_step.mount_shown(entered:, unit_id:) {
+    Some(on) -> [out.Write(unit_frame.unit_removed_frame(unit_id: on.unit_id))]
+    None -> []
+  }
   #(
     after,
     Removal(
-      written: list.append(
+      written: list.flatten([
         finishes_of_forgotten_casts(entered:, unit_id:, keeping:),
-        [
-          out.Write(unit_frame.unit_removed_frame(unit_id:)),
-        ],
-      ),
+        mount,
+        [out.Write(unit_frame.unit_removed_frame(unit_id:))],
+      ]),
       ended:,
     ),
   )
@@ -2300,6 +2356,7 @@ fn unit_forgotten(
       change: dict.delete(_, unit_id),
     ),
     buildings: set.delete(entered.buildings, unit_id),
+    rides_shown: dict.delete(entered.rides_shown, unit_id),
     client_casts: client_casts.unit_forgotten(
       casts: entered.client_casts,
       unit_id:,

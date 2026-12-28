@@ -202,10 +202,10 @@ pub fn dye_use_grants_every_entry_of_its_set_test() -> Nil {
     as "Item2 91233's set 210 gives its one entry, 210"
   // The request asks the store to give the account the entries together with the spend.
   let #(_, outs) = requesting(state:, rules:, location: in_bags, bag_index: 40)
-  let assert [store.Items(SpendItem(unlock:, ..))] =
+  let assert [store.Items(SpendItem(gives:, ..))] =
     path_unlock_support.asked(outs:)
     as "the request asks the store once, for the spend of the stack"
-  assert unlock == [210]
+  assert gives.account_unlocks == [210]
 }
 
 pub fn dye_use_sends_entry_then_granted_result_test() -> Nil {
@@ -282,12 +282,12 @@ pub fn dye_use_uses_up_one_from_the_stack_test() -> Nil {
     requesting(state:, rules:, location: in_bags, bag_index: 40)
   assert list.length(path_unlock_support.asked(outs:)) == 1
     as "a stack of 5 asks the store once"
-  let assert [store.Items(SpendItem(item:, stack_count:, unlock:, ..))] =
+  let assert [store.Items(SpendItem(item:, stack_count:, gives:, ..))] =
     path_unlock_support.asked(outs:)
     as "a stack of 5 is lowered"
   assert item == stack
   assert stack_count == 4
-  assert unlock == [210]
+  assert gives.account_unlocks == [210]
   let #(done, outs) = saved(state: asked, rules:)
   assert list.find(done.items, fn(held) { held.item_guid == 9001 })
     == Ok(dye(guid: 9001, item2: stacking_dye, count: 4, bag_index: 40))
@@ -306,11 +306,11 @@ pub fn dye_use_uses_up_one_from_the_stack_test() -> Nil {
   let #(state, rules) = player_holding(items: [single], held: [])
   let #(asked, outs) =
     requesting(state:, rules:, location: in_bags, bag_index: 41)
-  let assert [store.Items(DeleteItem(item:, unlock:, ..))] =
+  let assert [store.Items(DeleteItem(item:, gives:, ..))] =
     path_unlock_support.asked(outs:)
     as "the last of a stack is deleted"
   assert item == single
-  assert unlock == [101]
+  assert gives.account_unlocks == [101]
   let #(done, outs) = saved(state: asked, rules:)
   assert list.find(done.items, fn(held) { held.item_guid == 9002 })
     == Error(Nil)

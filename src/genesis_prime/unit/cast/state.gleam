@@ -26,6 +26,7 @@ import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type LogLevel, type TimerId, TimerId}
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
@@ -42,6 +43,7 @@ import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource.{type Payment, type Resources}
 import genesis_prime/shared/spell/craft_spell
@@ -172,6 +174,8 @@ pub type Caster {
     /// The recipes the player holds (TradeskillSchematic2 ids), which an item that teaches
     /// only recipes it holds is refused against.
     schematics: Set(Int),
+    /// The mounts the player has collected: a press of a bag index from 256 names one.
+    collected: List(ability_book.Collected),
     /// The player's race, class, path, gender, level, World and zones, which the
     /// prerequisite types on the player (1, 2, 3, 10, 26, 39, 52 and 109) read.
     player: prerequisite.Player,
@@ -1421,16 +1425,14 @@ pub type HeldProc {
 
 /// The press of an item that started a cast: the client's id of the cast (the 0x943's
 /// first field, `opcode.0x943`), the Spell4 the item casts, the place of the item the
-/// press named and the recipes the use teaches (`shortcut_spell.PlayedOnUser`, empty for
-/// an item that teaches none). The connection finds the held item at `place` to spend its
-/// charge.
+/// press named and what the use gives (`shortcut_spell.PlayedOnUser`). The connection finds
+/// the held item at `place` to spend its charge.
 pub type ItemPress {
   ItemPress(
     client_cast_id: Int,
     spell4_id: Int,
     place: ItemPlace,
-    teaches: List(Int),
-    open_sets: List(Int),
+    gives: ItemGives,
   )
 }
 

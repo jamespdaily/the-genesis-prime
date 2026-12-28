@@ -45,6 +45,9 @@ import genesis_prime/data/message/flight_purchase_request.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/guild_bank_tab_request.{
+  type GuildBankTabRequest,
+}
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
@@ -64,6 +67,7 @@ import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/store
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_table.{type LookedUp}
@@ -164,7 +168,7 @@ pub type Message {
   /// copy that names `ref` answered. A spend of a unit that is not the attached one is dropped;
   /// an item the character no longer holds, or a write the store refuses, is answered with the
   /// true copy and charges nothing; a store that fails ends the connection with reason 8 and
-  /// leaves the charge. `teaches` are the recipes the item's spell teaches
+  /// leaves the charge. `gives` is what the item's use gives
   /// (`shortcut_spell.PlayedOnUser`): the store saves them in the transaction of the spend,
   /// and the character tells the client of each its set lacked once the store has saved
   /// both. While another ask of the character is out the message waits in the
@@ -174,8 +178,7 @@ pub type Message {
     ref: Int,
     item_guid: Int,
     facts: unit_facts.Facts,
-    teaches: List(Int),
-    open_sets: List(Int),
+    gives: ItemGives,
   )
   /// The unit `from` teaches the character the crafting recipe `tradeskill_schematic2_id`
   /// (a TradeskillSchematic2 id): the character asks the store to save it, and on the store's
@@ -406,6 +409,8 @@ pub type Message {
   /// The client's guild operation request (0x04B1), read. `own_realm` is the realm this server
   /// serves, which the request must name.
   GuildAsked(request: GuildOperationRequest, own_realm: Int)
+  /// The client's 0x4B3 of a bank tab.
+  GuildTabAsked(request: GuildBankTabRequest, own_realm: Int)
   /// The guilds service's delivery to this connection.
   GuildDelivered(addressed: guilds_rule.Addressed)
   /// The player entered the world: the custom channels feature watches the channels service and

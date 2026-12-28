@@ -6,8 +6,8 @@
 ////   is bezgelor's.
 //// - `opcode.0x635`: the client gives the value of a 0x636 back, so a 0x637 before it comes
 ////   from before the placement. `0x14057a630`: the client's 0x637 then gives the mount's place.
-//// - Spell4Effects 224965: Creature2 58424, UnitVehicle 411, ItemDisplay 8581. `ItemSlot`
-////   row 65 holds the board a hoverboard shows on its rider.
+//// - Spell4Effects 224965: Creature2 58424, whose UnitVehicle is 536, and ItemDisplay 8581.
+////   `ItemSlot` row 65 holds the board a hoverboard shows on its rider.
 //// - Spell4 56476 (Daze) takes a player off a mount; that one hit does not is this server's
 ////   guess.
 
@@ -27,24 +27,34 @@ import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_stat_value
 import genesis_prime/data/message/vehicle_seat_left.{VehicleSeatLeft}
 import genesis_prime/data/message/vehicle_seat_taken
-import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/data/world/start_place
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step
+import genesis_prime/platform/step/step.{OwnEffect}
 import genesis_prime/root/server
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/ride
+import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_id_range
+import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/exchange
+import genesis_prime/unit/movement/in_world_move
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out
 import genesis_prime/unit/ride/ride_step
+import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/spell/casting
+import genesis_prime/unit/state as unit_state
+import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import root/unit_take_support
 import shared/spell/crowd_control_support
-import support/connection_rule_support
+import support/connection_rule_support as rule_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/game_wire_support
@@ -79,8 +89,8 @@ pub fn a_ride_begins_with_the_mount_then_the_seat_then_the_control_test() -> Nil
   let #(_, frames) = ride_support.boarded()
   let assert [mount] = ride_support.mounts(frames:) as "one mount is created"
   assert mount.creature_id == ride_support.hoverboard
-  assert mount.vehicle_id == 411
-    as "Spell4Effects 224965's dataBits01 is the UnitVehicle"
+  assert mount.vehicle_id == 536
+    as "Creature2 58424's unitVehicleId is the UnitVehicle"
   assert mount.owner_unit_id == ride_support.rider && mount.seats == []
   assert unit_id_range.bot_owner(mount.unit_id) == Error(Nil)
   assert list.any(mount.tail.stats, fn(stat) {
@@ -207,6 +217,31 @@ pub fn a_rider_on_a_lift_gets_off_on_the_lift_test() -> Nil {
     ]
 }
 
+/// A viewer is told the lift and the place on it, as the rider is: the rider's later moves are
+/// in the lift's frame and do not name it again (`opcode.0x637`).
+pub fn a_viewer_of_a_rider_who_gets_off_on_a_lift_is_told_the_lift_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state = connection_support.watched_by(state: on_a_lift(), viewers: [3])
+  let #(_, left) = ride_support.leave(state:)
+  let assert [placed] =
+    ride_support.movements_of(
+      frames: connection_support.written(taken: left),
+      unit_id: ride_support.rider,
+    )
+  let assert Ok(relayed_movement.Platform(MovementPlatform(unit_id: 77))) =
+    list.first(placed.commands)
+  assert list.filter_map(rule_support.effects_of(left), fn(effect) {
+      case effect {
+        OwnEffect(step.Tell(
+          request: connection_exchange.AskGame(exchange.TellMove(move:)),
+          ..,
+        )) -> Ok(#(move.ride, move.commands))
+        _ -> Error(Nil)
+      }
+    })
+    == [#(None, placed.commands)]
+}
+
 pub fn a_server_move_takes_the_rider_off_its_lift_too_test() -> Nil {
   use <- owned_test.run(60_000)
   let assert Some(unit) = unit_driver.unit_of(state: on_a_lift())
@@ -248,10 +283,7 @@ pub fn a_mount_that_cannot_be_made_ends_the_cast_with_one_error_line_test() -> N
     id == 0x0262 || id == 0x086F || id == 0x0636
   })
   assert list.length(
-      list.flat_map(steps, connection_rule_support.logs_of(
-        step: _,
-        level: step.LogError,
-      )),
+      list.flat_map(steps, rule_support.logs_of(step: _, level: step.LogError)),
     )
     == 1
   let assert Some(unit) = unit_driver.unit_of(state:)
@@ -317,11 +349,7 @@ pub fn a_hoverboard_shows_its_board_on_the_rider_test() -> Nil {
       now: world_entry_support.now(),
       ride: ride.Ride(
         key: ride.Key(cast_id: 1, effect_id: Spell4EffectsId(4742)),
-        mount: ride.Mount(
-          creature_id: Creature2Id(8725),
-          vehicle_id: 1,
-          board_display_id: 0,
-        ),
+        mount: ride_support.ground(),
         unit_id: unit_id_range.mount_unit_id(rider: 9, count: 0),
       ),
     )
@@ -398,6 +426,154 @@ pub fn the_death_of_a_rider_ends_the_ride_first_test() -> Nil {
       #("control", ride_support.rider),
       #("destroyed", mount.unit_id),
       #("control", unit_id_range.ghost_unit_id(ride_support.rider)),
+    ]
+}
+
+/// The ride each move to a viewer says, the place it says and its commands.
+fn said(outs: List(out.Out)) -> List(move_stamp.Move) {
+  list.filter_map(outs, fn(sent) {
+    case sent {
+      out.TellMove(move:, ..) -> Ok(move)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The unit, seen by the player of connection 3.
+fn seen(entered: unit_state.State) -> unit_state.State {
+  unit_state.State(
+    ..entered,
+    viewers: dict.from_list([
+      #(
+        connection_support.viewer_address(3),
+        player_address.Viewer(
+          unit_id: connection_support.viewer_unit_id(3),
+          generation: connection_support.viewer_sight(3),
+        ),
+      ),
+    ]),
+  )
+}
+
+fn unit_of(state: game_connection.State) -> unit_state.State {
+  let assert Some(entered) = unit_driver.unit_of(state:)
+    as "the player is in the world"
+  entered
+}
+
+pub fn a_ride_that_stands_still_is_seen_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let entered = seen(unit_take_support.entered())
+  let mount =
+    ride.Ride(
+      key: ride.Key(cast_id: 1, effect_id: Spell4EffectsId(224_965)),
+      mount: ride_support.board(),
+      unit_id: unit_id_range.mount_unit_id(rider: entered.unit_id, count: 0),
+    )
+  let assert Ok(#(riding, outs)) =
+    ride_step.boarded(
+      entered:,
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      ride: mount,
+    )
+  let place = movement.place(state: riding.movement)
+  let assert [start] = said(outs) as "a start with no move is told"
+  assert start.unit_id == entered.unit_id
+  assert start.ride
+    == Some(ride.Ridden(
+      ride: mount,
+      level: unit_state.level_of(entered:),
+      faction_id: entered.unit.tail.faction_id,
+    ))
+  assert start.place == place
+  assert start.commands == in_world_move.commands(place:)
+    as "the position and the facing"
+  let #(_, outs) =
+    ride_step.left(entered: riding, now: world_entry_support.now(), ride: mount)
+  let assert [end] = said(outs) as "and so is its end"
+  assert end.ride == None && end.commands == in_world_move.commands(place:)
+}
+
+pub fn a_rider_who_dies_or_is_moved_is_off_the_mount_first_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _) = ride_support.boarded_seen_by(viewers: [3])
+  let #(_, dead) = connection_support.killed(state)
+  let order =
+    list.filter_map(rule_support.effects_of(dead), fn(effect) {
+      case effect {
+        OwnEffect(step.Tell(
+          request: connection_exchange.AskGame(exchange.TellMove(move:)),
+          ..,
+        )) ->
+          case move.ride {
+            None -> Ok("off the mount")
+            Some(_) -> Ok("riding")
+          }
+        OwnEffect(step.Tell(
+          request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
+            news: unit_news.PeerNews(news: unit_news.Health(dead: True, ..), ..),
+            ..,
+          ))),
+          ..,
+        )) -> Ok("dead at health 0")
+        OwnEffect(step.Tell(
+          request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
+            news: unit_news.PeerNews(news: unit_news.Died, ..),
+            ..,
+          ))),
+          ..,
+        )) -> Ok("died")
+        _ -> Error(Nil)
+      }
+    })
+  // The end is told ahead of the health 0 that marks the rider dead (`opcode.0x937`), and once
+  // more when the ride itself ends, which says nothing new.
+  assert order == ["off the mount", "dead at health 0", "died", "off the mount"]
+  let entered = unit_of(state)
+  let was = movement.place(state: entered.movement)
+  let to =
+    start_place.moved(
+      place: was,
+      x: ride_support.course_x,
+      y: ride_support.course_y,
+      z: ride_support.course_z,
+    )
+  let #(_, outs) =
+    casting.server_moved(
+      entered:,
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      place: to,
+    )
+  assert list.map(said(outs), fn(move) { #(move.ride, move.place) })
+    == [#(None, was), #(None, to)]
+}
+
+/// The two halves of a second summon, told in order: the old ride's end says no ride,
+/// though the unit holds the new one by then.
+pub fn a_second_summon_tells_the_end_and_then_the_new_ride_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _) = ride_support.boarded_seen_by(viewers: [3])
+  let entered = unit_of(state)
+  let #(_, outs) =
+    casting.ride_stepped(
+      entered:,
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      input: ride.Mounted(
+        owner: entered.unit_id,
+        key: ride.Key(cast_id: 900, effect_id: Spell4EffectsId(4742)),
+        mount: ride_support.ground(),
+        alive: True,
+      ),
+    )
+  assert list.map(said(outs), fn(move) {
+      option.map(move.ride, fn(told) { told.ride.unit_id })
+    })
+    == [
+      None,
+      Some(unit_id_range.mount_unit_id(rider: entered.unit_id, count: 1)),
     ]
 }
 

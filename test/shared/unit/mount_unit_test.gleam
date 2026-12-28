@@ -44,14 +44,16 @@ fn hoverboard_create() -> Frame {
   let assert Ok(frame) =
     mount_unit.create(
       tables: client_tables.shared(),
-      ride: ride.Ride(
-        key: ride.Key(cast_id: 100, effect_id: Spell4EffectsId(224_965)),
-        mount: ride_support.board(),
-        unit_id: mount,
+      told: ride.Ridden(
+        ride: ride.Ride(
+          key: ride.Key(cast_id: 100, effect_id: Spell4EffectsId(224_965)),
+          mount: ride_support.board(),
+          unit_id: mount,
+        ),
+        level: 3,
+        faction_id: 167,
       ),
       owner_unit_id: owner,
-      level: 3,
-      faction_id: 167,
       place: place_support.live_character_place(),
       server_time: 5000,
     )
@@ -66,7 +68,7 @@ pub fn a_mount_create_has_the_clients_layout_test() -> Nil {
   assert frame.message_id == 0x0262
   // No seat: the count is 0 and the tail follows it.
   let #(head, reader) = fields(frame.body, [32, 6, 18, 14, 32, 3])
-  assert head == [mount, 7, 58_424, 411, owner, 0]
+  assert head == [mount, 7, 58_424, 536, owner, 0]
   let assert Ok(#(tail, _)) = unit_create_tail.read(reader)
     as "the tail every unit has"
   assert tail.faction_id == 167 && tail.base_faction_id == 167
@@ -77,7 +79,7 @@ pub fn a_mount_create_has_the_clients_layout_test() -> Nil {
     unit_create_mount.encode(UnitCreateMount(
       unit_id: mount,
       creature_id: 58_424,
-      vehicle_id: 411,
+      vehicle_id: 536,
       owner_unit_id: owner,
       seats: [
         VehicleSeat(seat_type: 2, seat_position: 5, passenger_unit_id: 9),
@@ -85,7 +87,7 @@ pub fn a_mount_create_has_the_clients_layout_test() -> Nil {
       tail:,
     ))
   let #(head, _) = fields(body, [32, 6, 18, 14, 32, 3, 2, 3, 32])
-  assert head == [mount, 7, 58_424, 411, owner, 1, 2, 5, 9]
+  assert head == [mount, 7, 58_424, 536, owner, 1, 2, 5, 9]
 }
 
 pub fn the_seat_messages_have_the_clients_layout_test() -> Nil {

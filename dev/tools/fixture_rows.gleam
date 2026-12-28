@@ -668,6 +668,14 @@ const untyped_references = [
     "ride_step.boarded (a SummonMount row's dataBits00 is the mount's Creature2, whose health and display the mount is made with)",
   ),
   UntypedReference(
+    "Spell4Effects",
+    [#("effectType", 125)],
+    ["dataBits00"],
+    "dataBits00",
+    "Spell4",
+    "shortcut_spell (an UnlockMount row's dataBits00 is the mount spell the item's use teaches)",
+  ),
+  UntypedReference(
     "TargetGroup",
     [#("type", 10)],
     ["data0"],

@@ -657,6 +657,7 @@ pub fn caster() -> Caster {
     heal_scaling: heal_split.unscaled,
     critical: rating.Critical(chance: 0.0, severity: 1.5),
     schematics: set.new(),
+    collected: [],
     quests: quest_support.view_of(rows: []),
     player: prerequisite.Player(
       open_sets: [],

@@ -15,6 +15,7 @@
 //// - `opcode.0x5b4`, `0x5da`: the client leaves a queue only with an entry, and a match only
 ////   while it holds a joined match type.
 
+import genesis_prime/character/group/group
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/finder_match_entered
 import genesis_prime/data/message/finder_match_joined
@@ -379,12 +380,13 @@ fn freed(scene: Scene, number: Int, button: FinderAsked) -> Nil {
 /// A party's place: the leader's 0x5b4 frees every member, and a member is freed by leaving
 /// the party.
 fn party_freed(scene: Scene, number: Int) -> Nil {
-  let assert Some(leader) = scenes.seat(scene, number).group.leader
+  let assert Some(group.Membership(leader:, ..)) =
+    scenes.seat(scene, number).group.membership
     as "a player of a party's place is in a party"
-  let group = scenes.group_id(scene, number)
+  let own = scenes.group_id(scene, number)
   let out = scenes.press(scene, leader.character_id, scenes.leave_queues())
   list.each(online(scene), fn(member) {
-    case scenes.group_id(scene, member) == group {
+    case scenes.group_id(scene, member) == own {
       True -> free(out, member)
       False -> Nil
     }
@@ -398,7 +400,7 @@ fn party_freed(scene: Scene, number: Int) -> Nil {
           number,
           groups_rule.Leave(
             from: groups.id(number),
-            group: groups_rule.GroupId(group),
+            group: groups_rule.GroupId(own),
           ),
         ),
         number,

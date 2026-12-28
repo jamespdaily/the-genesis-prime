@@ -29,11 +29,11 @@ import platform/store/account_store_support.{type Store}
 import root/ask_support
 import support/driven_time
 import support/login_support
-import support/stand_in_support
 import support/trade_store_support.{type Holding, type Who}
 import support/trade_table_support.{type Table} as table
 import tools/open_wait
 import tools/owned_test
+import tools/stand_in
 
 /// The result code and end flag of each 0x196 the connection was written.
 fn results(seated: Table, number: Int) -> List(#(Int, Int)) {
@@ -135,7 +135,7 @@ type Seat {
 fn seat(running: Running, number: Int, held: Holding) -> Seat {
   let deliveries = process.new_subject()
   let pid =
-    stand_in_support.connect(
+    stand_in.connect(
       registry: running.settings.registry,
       number:,
       deliveries:,

@@ -16,9 +16,11 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/login/guid.{type Guid}
 import genesis_prime/platform/market/auction
 import genesis_prime/platform/market/order_book
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -234,6 +236,12 @@ pub const plain_words =
     crafted: None,
     runes: None,
   )
+
+/// A spell the character has collected, a mount's: its Spell4 id and its place in the
+/// collection, which gives the bag index a press of it names and never changes.
+pub type CollectedSpell {
+  CollectedSpell(spell4_id: Int, position: Int)
+}
 
 /// An item a character holds in its equipped slots, inventory or bank, as the
 /// character_item table keeps it. `item_guid` is the item's identity for every
@@ -1234,6 +1242,21 @@ pub type GuildsRequest {
     session_epoch: SessionEpoch,
     change: GuildChange,
   )
+  /// Adds each guild's influence for the kills of `experience` in all since the last such ask,
+  /// with the day's bonus, up to the cap (`guild_influence`), in one transaction that writes
+  /// nothing once a settle raised the writer's epoch past `epoch`. Answered by `ForGuilds` with
+  /// `GuildInfluenceAdded`, which has no entry for a guild that is gone or that nothing changed,
+  /// or with `StaleWriter`.
+  AddGuildInfluence(
+    epoch: Int,
+    experience: List(#(GuildId, Int)),
+    limits: guild_influence.Limits,
+  )
+}
+
+/// A guild's influence and what it has had of today's bonus.
+pub type GuildInfluence {
+  GuildInfluence(guild_id: GuildId, influence: Int, bonus_used: Int)
 }
 
 /// A change of one guild's members, asked by a character.
@@ -1272,6 +1295,10 @@ pub type GuildChange {
   MoveMoney(guild: GuildId, amount: Int, held: Int, cap: Int)
   /// The character sets one of the bank values of the rank in the slot.
   SetRankBank(guild: GuildId, rank_index: Int, value: BankValue)
+  /// The character buys the guild's bank tab `tab` (0 to 4) for `cost` influence.
+  BuyTab(guild: GuildId, tab: Int, cost: Int)
+  /// The character names the guild's bank tab `tab`.
+  NameTab(guild: GuildId, tab: Int, name: String)
 }
 
 /// The bank value of a rank that a change sets.
@@ -1300,6 +1327,10 @@ pub type GuildChangeDone {
   /// The character's purse holds `purse` and the bank `bank_money`; `own_use` is what the
   /// character has taken from the bank today.
   MoneyMoved(purse: Int, bank_money: Int, own_use: BankUse)
+  /// The guild has the tab now, and `influence` and `bonus_used` are what it holds.
+  TabBought(tab: Int, influence: Int, bonus_used: Int)
+  /// The names of the guild's tabs, in their order.
+  TabNamed(names: List(String))
 }
 
 /// One rank of a guild: its place (0 the leader's), its name and its permission bits.
@@ -1388,6 +1419,11 @@ pub type GuildStanding {
     bank_money: Int,
     /// What the character has taken from the bank today.
     bank_use: BankUse,
+    influence: Int,
+    /// What the guild has had of today's bonus (UTC).
+    bonus_used: Int,
+    /// The names of the guild's bank tabs in their order, one for each it has bought.
+    bank_tabs: List(String),
   )
 }
 
@@ -1403,6 +1439,7 @@ pub type GuildsAnswer {
   GuildRosterRead(members: List(GuildMemberRow))
   GuildMembersCounted(member_count: Int)
   GuildBankLogRead(entries: List(BankLogEntry))
+  GuildInfluenceAdded(guilds: List(GuildInfluence))
   GuildFounded(guild_id: GuildId)
   /// The founder is in a guild already: nothing was changed.
   FounderInGuild
@@ -2978,27 +3015,21 @@ pub type ItemsRequest {
   )
   /// Destroys the whole stack `item`: one statement that deletes its row while it holds
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
-  /// this request too, with the TradeskillSchematic2 ids `learn` the use teaches (empty for
-  /// a delete of any other kind): the transaction stores them only when the row was deleted.
-  /// `open_sets` are the action sets (0 to 3) the use opens and `unlock` the
-  /// GenericUnlockEntry ids it gives the account, both stored the same way.
+  /// this request too, with what the use `gives` (`item_gives.nothing` for a delete of any
+  /// other kind): the transaction stores it only when the row was deleted.
   DeleteItem(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     item: HeldItem,
-    learn: List(Int),
-    open_sets: List(Int),
-    unlock: List(Int),
+    gives: ItemGives,
   )
   /// Lowers the stack `item` to `stack_count` and its charges to `charges`, the spend of
   /// one use (genesis_prime/shared/item/item_charge): one statement that changes the row only
   /// while it is held as `item` holds it, answered by `ItemsSaved`. A use that takes the
-  /// last charge or the last of a stack is `DeleteItem`. `learn` are the TradeskillSchematic2
-  /// ids the use teaches: the transaction stores them only when the row was lowered, so the
-  /// spend and the recipes are saved together or not at all; an id already stored is kept.
-  /// `open_sets` are the action sets (0 to 3) the use opens and `unlock` the
-  /// GenericUnlockEntry ids it gives the account, both stored the same way.
+  /// last charge or the last of a stack is `DeleteItem`. The transaction stores what the use
+  /// `gives` only when the row was lowered, so the spend and what it gives are saved together
+  /// or not at all; a recipe already stored is kept.
   SpendItem(
     account_id: AccountId,
     character_id: CharacterId,
@@ -3006,9 +3037,7 @@ pub type ItemsRequest {
     item: HeldItem,
     stack_count: Int,
     charges: Int,
-    learn: List(Int),
-    open_sets: List(Int),
-    unlock: List(Int),
+    gives: ItemGives,
   )
   /// A purchase from a vendor, all or none, only while the character holds exactly
   /// `held` of the currency `currency_type_id` (the total the connection holds; a missing
@@ -3827,6 +3856,8 @@ pub type WorldAnswer {
     action_sets: ActionSets,
     reputations: List(HeldReputation),
     schematics: List(Int),
+    /// The mounts the character has collected, by their place in its collection.
+    collected: List(CollectedSpell),
     taxi_nodes: List(Int),
     reward_tracks: List(HeldRewardTrack),
     bind_point_id: Int,

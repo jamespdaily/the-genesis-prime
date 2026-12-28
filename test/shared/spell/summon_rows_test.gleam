@@ -133,13 +133,11 @@ pub fn every_mount_row_falls_in_the_class_its_columns_give_test() -> Nil {
           as why
         assert mount.creature_id == Creature2Id(row.data_bits00) as why
         assert mount.board_display_id == row.data_bits04 as why
-        let vehicle = case row.data_bits01 {
-          0 -> {
-            let assert Ok(creature) = creature2.get(tables, mount.creature_id)
-              as why
-            creature.unit_vehicle_id
-          }
-          named -> named
+        let assert Ok(creature) = creature2.get(tables, mount.creature_id)
+          as why
+        let vehicle = case creature.unit_vehicle_id {
+          0 -> row.data_bits01
+          own -> own
         }
         assert mount.vehicle_id == vehicle && vehicle != 0 as why
       }
