@@ -83,6 +83,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/otp/system
+import gleam/result
 import gleam/set
 import pog
 import root/ask_support
@@ -1081,6 +1082,22 @@ fn door_at(walker: Walker, creature_id: Int, x: Float, z: Float) -> Int {
   unit_id
 }
 
+/// Where the creature of the unit id stands: the end of its last move, else where it was
+/// shown.
+fn stands_at(
+  walker: Walker,
+  unit_id: Int,
+  shown_at shown_at: #(Float, Float, Float),
+) -> #(Float, Float, Float) {
+  game_client.moves_of(
+    events: game_client.fight_in(frames: walker.frames),
+    unit: unit_id,
+  )
+  |> list.filter_map(fn(move) { option.to_result(move.1, Nil) })
+  |> list.last
+  |> result.unwrap(shown_at)
+}
+
 /// Kills each creature shown of this Creature2 id that still lives, one after another. A dead
 /// one stands until its body is removed, the boss's for longer than the walk to the next place.
 fn kill_all(walker: Walker, creature_id: Int) -> Walker {
@@ -1094,9 +1111,10 @@ fn kill_all(walker: Walker, creature_id: Int) -> Walker {
     {
       True -> walker
       False -> {
-        // 6 units off, so that a creature that ran at the walker is still in front of it: a
-        // step closer passes the creature, and a press after a miss then touches nobody.
-        let walker = walk_to(walker, x, y, z +. 6.0)
+        // Beside where the creature stands now: one that ran at the walker has left its first
+        // place, a step there can pass it, and a press after a miss then touches nobody.
+        let #(x, y, z) = stands_at(walker, unit_id, shown_at: #(x, y, z))
+        let walker = walk_to(walker, x, y, z +. 3.0)
         let casts = walker.casts + 100
         let #(have, _, frames) =
           game_wire_support.press_until_dead_reading(
