@@ -906,8 +906,8 @@ fn read_store(
       report_step.answered(state:, rules:, now:, reading:)
     character_ask.ForKeys(reading:) ->
       keys_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadDecor(save:, answer:) ->
-      decor_step.decor_answered(state:, rules:, now:, save:, answer:)
+    character_ask.ForDecor(reading:) ->
+      decor_step.answered(state:, rules:, now:, reading:)
     character_ask.ForTitle(reading:) ->
       title_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadFoundingGuild(founding:, held:, seq:, answer:) ->

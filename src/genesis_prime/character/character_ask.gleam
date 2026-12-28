@@ -830,7 +830,8 @@ pub type Reading {
   ForReport(reading: ReportReading)
   /// What an ask about a key set is answered with.
   ForKeys(reading: KeysReading)
-  ReadDecor(save: decor.Save, answer: store.DecorAnswer)
+  /// What the store answers an ask about the decor with.
+  ForDecor(reading: DecorReading)
   /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
   ReadSwap(
     invite: InviteRef,
@@ -838,6 +839,11 @@ pub type Reading {
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
   )
+}
+
+/// What the store answers an ask about the decor with.
+pub type DecorReading {
+  ReadDecor(save: decor.Save, answer: store.DecorAnswer)
 }
 
 /// What the store answers a character info lookup with.
@@ -1941,7 +1947,8 @@ fn expects(kind kind: Kind) -> Expects {
       })
     Settling(asker:) ->
       ExpectsResidence(fn(answer) { ForHome(ReadSettling(asker:, answer:)) })
-    Decorating(save:) -> ExpectsDecor(fn(answer) { ReadDecor(save:, answer:) })
+    Decorating(save:) ->
+      ExpectsDecor(fn(answer) { ForDecor(ReadDecor(save:, answer:)) })
     FindingHome(by:, name:, seq:, facts:) ->
       ExpectsHome(fn(answer) {
         ForHome(ReadHomeFound(by:, name:, seq:, facts:, answer:))
