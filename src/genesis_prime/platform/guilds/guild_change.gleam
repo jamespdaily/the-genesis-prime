@@ -148,6 +148,8 @@ pub type BankFacts {
     tabs: List(Int),
     /// What the slots an item move names hold; for a disband, all the tabs hold.
     items: List(store.HeldItem),
+    /// The guild's perks, but for its bank tabs'.
+    perks: List(store.GuildPerkHeld),
   )
 }
 
@@ -190,6 +192,10 @@ pub type Write {
   /// repair log grow by it.
   PayRepair(guild: GuildId, worn: List(store.DurabilityChange), cost: Int)
   SetGuildFlags(guild: GuildId, flags: Int)
+  /// The guild's influence goes down by `cost` and it has the perk.
+  UnlockPerk(guild: GuildId, perk: Int, cost: Int)
+  /// The guild's influence goes down by `cost` and the perk is active for `lasts_ms`.
+  ActivatePerk(guild: GuildId, perk: Int, cost: Int, lasts_ms: Int)
 }
 
 /// Whether a rank with these permission bits may invite.
@@ -395,6 +401,8 @@ pub fn decide(
       use bank <- result.try(with_value(rank.bank, value))
       Ok(SetRankBank(guild:, rank: store.GuildRank(..rank, bank:)))
     }
+    store.BuyPerk(..) | store.ActivatePerk(..) ->
+      Error(guild_result.UnableToProcess)
     store.BuyTab(guild:, tab:, cost:) -> {
       use actor <- result.try(own(facts, guild))
       use <- needs(actor, spend_influence_bit)

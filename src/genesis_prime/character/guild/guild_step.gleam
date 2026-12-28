@@ -265,6 +265,7 @@ pub fn guild_founded(
           bonus_used: 0,
           bank_tabs: [],
           flags: 0,
+          perks: [],
           member: store.GuildMemberRow(
             character_id: state.character_id,
             rank_index: 0,
@@ -336,6 +337,8 @@ pub fn guild_founded(
     | store.GuildRosterRead(..)
     | store.GuildMembersCounted(..)
     | store.GuildChanged(..)
+    | store.GuildNoted(..)
+    | store.GuildNewsRead(..)
     | store.GuildChangeRefused(..)
     | store.GuildBankLogRead(..)
     | store.GuildBankTabRead(..)

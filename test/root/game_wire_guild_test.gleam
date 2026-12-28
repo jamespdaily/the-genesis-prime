@@ -37,11 +37,13 @@ import genesis_prime/data/message/guild_invite
 import genesis_prime/data/message/guild_joined
 import genesis_prime/data/message/guild_list
 import genesis_prime/data/message/guild_log
+import genesis_prime/data/message/guild_log_line
 import genesis_prime/data/message/guild_member.{type GuildMember}
 import genesis_prime/data/message/guild_member_change
 import genesis_prime/data/message/guild_message_of_the_day
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
 import genesis_prime/data/message/guild_own_bank_state
+import genesis_prime/data/message/guild_perk_activated
 import genesis_prime/data/message/guild_perk_unlocked
 import genesis_prime/data/message/guild_ranks
 import genesis_prime/data/message/guild_result.{type GuildResult}
@@ -752,6 +754,87 @@ pub fn guild_bank_tab_bought_by_one_member_shows_for_the_other_test() -> Nil {
       decode: guild_bank_tab_names.decode,
     )
   assert #(names.name_1, names.name_2) == #("Herbs", "")
+  game_client.close(game: zed)
+  game_client.close(game: ab)
+  login_support.stop(started)
+}
+
+// Whole server: a perk's activation crosses two real connections, the route of 0x4B2, the guilds service and the store, which no layer below holds together
+pub fn guild_perk_activated_by_one_member_shows_for_the_other_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let TwoInAGuild(started:, ab:, zed:, zed_have:, created:, ..) =
+    two_in_a_guild(time:)
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let assert Ok(_) =
+    pog.query("update \"character\".guild set influence = 500000")
+    |> pog.execute(pool)
+    as "the guild is given the influence a perk and its activation cost"
+  let operate = fn(game, operation, data) {
+    guild_bot.operate_rank(
+      game:,
+      realm_id: created.realm_id,
+      guild_id: created.guild_id,
+      operation:,
+      rank: 0,
+      data:,
+      name: "",
+    )
+  }
+
+  // GuildPerk row 10, the influence bonus, is bought.
+  operate(ab, guild_operation.UnlockPerk, 10)
+  let #(_, zed_have) =
+    until(
+      time:,
+      game: zed,
+      have: zed_have,
+      message_id: guild_perk_unlocked.message_id,
+    )
+  // The member asks for the news list, which holds what happened so far.
+  operate(zed, guild_operation.RequestEventLog, 0)
+  let #(asked, zed_have) =
+    until(time:, game: zed, have: zed_have, message_id: guild_log.message_id)
+  let news =
+    only(
+      frames: asked,
+      message_id: guild_log.message_id,
+      decode: guild_log.decode,
+    )
+  assert news.bank_log == 0
+  // The invite's join and the purchase, the newest first.
+  assert list.map(news.entries, fn(entry) { entry.entry_type }) == [1, 3]
+
+  guild_bot.activate_perk(
+    game: ab,
+    realm_id: created.realm_id,
+    guild_id: created.guild_id,
+    perk: 10,
+  )
+  let #(activated, _zed_have) =
+    until(
+      time:,
+      game: zed,
+      have: zed_have,
+      message_id: guild_log_line.message_id,
+    )
+  let perk =
+    only(
+      frames: activated,
+      message_id: guild_perk_activated.message_id,
+      decode: guild_perk_activated.decode,
+    )
+  // Seven days, as a 32-bit float.
+  assert #(perk.perk_id, perk.days_left) == #(10, 0x40E00000)
+  let line =
+    only(
+      frames: activated,
+      message_id: guild_log_line.message_id,
+      decode: guild_log_line.decode,
+    )
+  // Type 2, a perk activated, whose first 32 bits are the perk.
+  assert line.entry.entry_type == 2
+  let assert <<10:32-little, _:bits>> = line.entry.data
   game_client.close(game: zed)
   game_client.close(game: ab)
   login_support.stop(started)

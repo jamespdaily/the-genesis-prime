@@ -215,6 +215,7 @@ import genesis_prime/data/message/guild_invite_response.{
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
+import genesis_prime/data/message/guild_perk_activate.{type GuildPerkActivate}
 import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/housing_decor_crate_all.{
   type HousingDecorCrateAll,
@@ -603,6 +604,7 @@ pub type ClientMessage {
   GuildRegister(message: GuildRegister)
   GuildInviteResponse(message: GuildInviteResponse)
   GuildOperationRequest(message: GuildOperationRequest)
+  GuildPerkActivate(message: GuildPerkActivate)
   GuildBankTabRequest(message: GuildBankTabRequest)
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
@@ -1309,6 +1311,8 @@ pub fn decode(
         guild_operation_request.decode,
         GuildOperationRequest,
       )
+    0x04B2 ->
+      decoded(body, message_id, guild_perk_activate.decode, GuildPerkActivate)
     0x04B3 ->
       decoded(
         body,
@@ -1716,6 +1720,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     GuildRegister(message:) -> guild_register.encode(message)
     GuildInviteResponse(message:) -> guild_invite_response.encode(message)
     GuildOperationRequest(message:) -> guild_operation_request.encode(message)
+    GuildPerkActivate(message:) -> guild_perk_activate.encode(message)
     GuildBankTabRequest(message:) -> guild_bank_tab_request.encode(message)
     MailSend(message:) -> mail_send.encode(message)
     MailOpen(message:) -> mail_open.encode(message)
@@ -1961,6 +1966,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     GuildRegister(..) -> guild_register.message_id
     GuildInviteResponse(..) -> guild_invite_response.message_id
     GuildOperationRequest(..) -> guild_operation_request.message_id
+    GuildPerkActivate(..) -> guild_perk_activate.message_id
     GuildBankTabRequest(..) -> guild_bank_tab_request.message_id
     MailSend(..) -> mail_send.message_id
     MailOpen(..) -> mail_open.message_id
@@ -2202,6 +2208,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | GuildRegister(..)
     | GuildInviteResponse(..)
     | GuildOperationRequest(..)
+    | GuildPerkActivate(..)
     | GuildBankTabRequest(..)
     | MailSend(..)
     | MailOpen(..)
@@ -2443,6 +2450,7 @@ pub fn name(message: ClientMessage) -> String {
     GuildRegister(..) -> "guild_register"
     GuildInviteResponse(..) -> "guild_invite_response"
     GuildOperationRequest(..) -> "guild_operation_request"
+    GuildPerkActivate(..) -> "guild_perk_activate"
     GuildBankTabRequest(..) -> "guild_bank_tab_request"
     MailSend(..) -> "mail_send"
     MailOpen(..) -> "mail_open"

@@ -406,8 +406,14 @@ pub type Message {
   /// else at the creature's own minLevel. An ask, answered `Summoned` or
   /// `NotSummoned`, with the connection's ask deadline; a map that is not running
   /// or ends before it answers is the asker's outcome, not a `NotSummoned`.
-  /// Taken only from a connection that is in the map.
-  Summon(unit: UnitAddress, creature_id: Creature2Id, level: Option(Int))
+  /// Taken only from a connection that is in the map. With `lasts_ms` the unit leaves that
+  /// many milliseconds after.
+  Summon(
+    unit: UnitAddress,
+    creature_id: Creature2Id,
+    level: Option(Int),
+    lasts_ms: Option(Int),
+  )
   /// Ask the map where its players stand and where its spawns that have a creature
   /// or a failure are at home, for the live map page. An ask, answered `Looked`;
   /// it changes nothing in the map, and asks no creature (a creature is shown at

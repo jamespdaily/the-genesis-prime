@@ -43,7 +43,15 @@ const theirs = GuildId(2)
 
 /// The bank of a change that reads none.
 const no_funds =
-  BankFacts(money: 0, used: None, today: 0, influence: 0, tabs: [], items: [])
+  BankFacts(
+    money: 0,
+    used: None,
+    today: 0,
+    influence: 0,
+    tabs: [],
+    items: [],
+    perks: [],
+  )
 
 /// The leader's mask, the council's and a member's, by rank.
 fn mask(rank rank: Int) -> Int {
@@ -1095,6 +1103,7 @@ fn banking(
       influence: 0,
       tabs: [],
       items: [],
+      perks: [],
     ),
   )
 }
@@ -1214,6 +1223,7 @@ fn moved_money(purses: Purses, step: Banked) -> Purses {
             influence: 0,
             tabs: [],
             items: [],
+            perks: [],
           ),
         )
       let decided = guild_change.decide(facts:, change: move(amount, held:))

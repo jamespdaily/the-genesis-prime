@@ -51,6 +51,7 @@
 ////   guild with 0x493.
 
 import genesis_prime/character/guild/guild_bank
+import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/character/guild/guild_invite
 import genesis_prime/data/gap
 import genesis_prime/data/kind/guild_kind
@@ -499,7 +500,9 @@ pub fn operated(
     | guild_operation.SetNameplate
     | guild_operation.SetRecruitment
     | guild_operation.RenameBankTab
-    | guild_operation.Other(..) -> refused(guild_result.UnableToProcess)
+    | guild_operation.Other(..)
+    | guild_operation.ActivatePerk
+    | guild_operation.RequestEventLog -> refused(guild_result.UnableToProcess)
   }
 }
 
@@ -1046,6 +1049,11 @@ fn taken(
     Up(..) if addressed.to == player.character_id -> {
       let state = State(..state, service: Up(again: False))
       case addressed.delivery {
+        guilds_rule.PerkUnlocked(..)
+        | guilds_rule.PerkActive(..)
+        | guilds_rule.PerkEnded(..)
+        | guilds_rule.NewsRead(..)
+        | guilds_rule.NewsAdded(..) -> #(state, [])
         // One that answers an earlier Enter was read before what the last one tells of, a
         // founding say.
         Standing(guild:, online_count:, enter_number:) ->
@@ -1990,4 +1998,12 @@ fn sent(
   encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
 ) -> Effect {
   Send(frame.of(message_id:, message:, encode:))
+}
+
+/// The bonuses the character has of its guild's active perks.
+pub fn bonus(
+  state _state: State,
+  tables _tables: table_store.Tables,
+) -> guild_perk_bonus.Bonus {
+  guild_perk_bonus.none()
 }

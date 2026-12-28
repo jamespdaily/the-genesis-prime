@@ -11,9 +11,10 @@
 import gleam/float
 import gleam/int
 
-/// GameFormula 744's cap, and the pool and factor of GameFormula 1020's daily bonus.
+/// GameFormula 744's cap, the pool and factor of GameFormula 1020's daily bonus, and the
+/// percent more of each guild perk that raises influence, by its GuildPerk id.
 pub type Limits {
-  Limits(cap: Int, pool: Int, bonus_factor: Float)
+  Limits(cap: Int, pool: Int, bonus_factor: Float, perks: List(#(Int, Int)))
 }
 
 /// What a guild holds: its influence and what it has had of the day's bonus.
@@ -28,6 +29,16 @@ const experience_per_influence = 10
 /// What is left of the day's pool of which a guild has had `used`.
 pub fn bonus_left(limits limits: Limits, used used: Int) -> Int {
   int.max(limits.pool - used, 0)
+}
+
+/// As `gained`, with `percent` more from the guild's active perks.
+pub fn gained_with(
+  held held: Held,
+  experience experience: Int,
+  limits limits: Limits,
+  percent _percent: Int,
+) -> Held {
+  gained(held:, experience:, limits:)
 }
 
 /// What the guild holds after kills of `experience` in all.

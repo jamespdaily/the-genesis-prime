@@ -195,6 +195,8 @@ pub type Command {
   BankTab(guild: GuildId, tab: Int, sent_ms: Int)
   /// 0x4B1, operation 31: the log `log` of the character's guild (`guild_bank_log.log`).
   BankLog(guild: GuildId, log: Int, sent_ms: Int)
+  /// 0x4B1, operation 32: the guild's news list.
+  News(guild: GuildId, sent_ms: Int)
   /// The character left the world for character select.
   Absent
   /// 0x4B1, operation 11: the members of the character's guild.
@@ -261,6 +263,20 @@ pub type Delivery {
   InfluenceChanged(guild: GuildId, influence: Int, bonus_used: Int)
   /// 0x478 and 0x4BD: the guild bought its bank tab `tab`.
   TabBought(guild: GuildId, tab: Int)
+  /// 0x4BD: the guild has the perk now.
+  PerkUnlocked(guild: GuildId, perk: Int)
+  /// 0x4B6: the perk is active until `active_until_ms`, in Unix milliseconds. `own` for the
+  /// member who activated it.
+  PerkActive(guild: GuildId, perk: Int, active_until_ms: Int, own: Bool)
+  /// 0x4BA: the perk's time is over.
+  PerkEnded(guild: GuildId, perk: Int)
+  /// 0x489 with its bank bit clear: the guild's news list, the newest first.
+  NewsRead(
+    guild: GuildId,
+    read: Result(List(store.GuildNewsLine), GuildResult),
+  )
+  /// 0x487: one line was added to the guild's news list.
+  NewsAdded(guild: GuildId, line: store.GuildNewsLine)
   /// 0x479: the names of the guild's tabs, in their order.
   TabNamesChanged(guild: GuildId, names: List(String))
   /// 0x4A1: the character has taken `bank_use` from the bank today. The asker of a move is sent
@@ -752,6 +768,7 @@ fn told(
                 request: store.ReadGuildBankLog(guild, log),
                 asking: ReadingLog(character:, guild:, log:),
               )
+            News(..) -> done(#(state, []))
             BankMoney(..) | BankItem(..) | BankRepair(..) ->
               panic as "a bank move is asked, never told"
             TaxPaid(..) -> panic as "a tax is taken from any connection"
@@ -1156,7 +1173,9 @@ fn shown(change: store.GuildChange, guild_name: String) -> String {
     | store.NameTab(..)
     | store.MoveItem(..)
     | store.PayRepair(..)
-    | store.SetFlags(..) -> guild_name
+    | store.SetFlags(..)
+    | store.BuyPerk(..)
+    | store.ActivatePerk(..) -> guild_name
   }
 }
 
@@ -1230,7 +1249,9 @@ fn change_asked(
     | store.NameTab(..)
     | store.MoveItem(..)
     | store.PayRepair(..)
-    | store.SetFlags(..) -> own_guild(state, actor, presence, change.guild)
+    | store.SetFlags(..)
+    | store.BuyPerk(..)
+    | store.ActivatePerk(..) -> own_guild(state, actor, presence, change.guild)
   }
   case write_epoch(state, late:, view:) {
     Ok(epoch) ->
@@ -1326,6 +1347,8 @@ fn change_answered(
         store.TabBought(tab:, influence:, bonus_used:) ->
           tab_bought(state, actor, change.guild, tab:, influence:, bonus_used:)
           |> ending(actor, change, name, None)
+        store.PerkUnlocked(..) | store.PerkActivated(..) ->
+          #(state, []) |> ending(actor, change, name, None)
         store.TabNamed(names:) ->
           text_written(
             state,
@@ -1739,7 +1762,9 @@ fn announced(change: store.GuildChange) -> Option(#(GuildResult, Int)) {
     | store.NameTab(..)
     | store.MoveItem(..)
     | store.PayRepair(..)
-    | store.SetFlags(..) -> None
+    | store.SetFlags(..)
+    | store.BuyPerk(..)
+    | store.ActivatePerk(..) -> None
   }
 }
 

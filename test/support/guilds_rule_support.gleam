@@ -45,7 +45,12 @@ pub type Stepped {
 
 /// The client's cap and daily bonus: GameFormula 744 and 1020.
 pub const influence =
-  guild_influence.Limits(cap: 2_500_000, pool: 200_000, bonus_factor: 1.0)
+  guild_influence.Limits(
+    cap: 2_500_000,
+    pool: 200_000,
+    bonus_factor: 1.0,
+    perks: [],
+  )
 
 pub fn new() -> State {
   guilds_rule.new(guilds_rule.rule(influence:).settings)
@@ -205,6 +210,7 @@ pub fn standing(
     bonus_used: 0,
     bank_tabs: [],
     flags: 0,
+    perks: [],
     member: member(number, rank:),
   )
 }

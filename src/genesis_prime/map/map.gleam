@@ -1407,7 +1407,7 @@ pub fn step(
       )
     OwnEvent(Asked(caller:, message: Leave(unit:))) ->
       left(state:, caller:, unit:, now_ms: input.now.monotonic_ms)
-    OwnEvent(Asked(caller:, message: Summon(unit:, creature_id:, level:))) ->
+    OwnEvent(Asked(caller:, message: Summon(unit:, creature_id:, level:, ..))) ->
       summoned(state:, caller:, unit:, creature_id:, level:)
     OwnEvent(Asked(caller:, message: Look)) -> looked(state:, caller:)
     OwnEvent(Asked(caller:, message: map_message.InUse(saved_at_unix_ms:))) ->

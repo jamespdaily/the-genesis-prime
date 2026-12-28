@@ -980,6 +980,31 @@ pub fn summon_at_level(
         unit: map_support.unit(state:, connection:),
         creature_id: id.Creature2Id(creature_id),
         level:,
+        lasts_ms: None,
+      ),
+    )),
+  )
+}
+
+/// A summon as `summon` is, of a creature that leaves `lasts_ms` later.
+pub fn summon_lasting(
+  state state: State,
+  at_ms at_ms: Int,
+  caller caller: Int,
+  connection connection: Int,
+  creature_id creature_id: id.Creature2Id,
+  lasts_ms lasts_ms: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(Asked(
+      caller: CallerId(caller),
+      message: map_message.Summon(
+        unit: map_support.unit(state:, connection:),
+        creature_id:,
+        level: None,
+        lasts_ms: Some(lasts_ms),
       ),
     )),
   )

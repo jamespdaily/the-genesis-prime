@@ -1721,6 +1721,7 @@ pub fn summon_asked(
       unit: own_address(),
       creature_id: Creature2Id(creature2_id),
       level:,
+      lasts_ms: None,
     ),
   ))
 }

@@ -95,6 +95,7 @@ pub fn run(
       )
       store.GuildBankLogRead(list.map(rows, log_entry))
     }
+    store.ReadGuildNews(..) -> Ok(store.GuildNewsRead([]))
     store.ReadGuildBankTab(guild_id: store.GuildId(guild_id), tab:) -> {
       use rows <- result.map(
         unit_of_work.query(fn() {
@@ -240,6 +241,7 @@ fn standing(
     bonus_used: row.bonus_used,
     bank_tabs: row.bank_tabs,
     flags: row.flags,
+    perks: [],
     member: store.GuildMemberRow(
       character_id: store.character_id(row.character_id),
       rank_index: row.rank_index,
@@ -496,7 +498,9 @@ fn facts(
     | store.NameTab(..)
     | store.MoveItem(..)
     | store.PayRepair(..)
-    | store.SetFlags(..) -> Ok(option.None)
+    | store.SetFlags(..)
+    | store.BuyPerk(..)
+    | store.ActivatePerk(..) -> Ok(option.None)
   })
   use bank <- result.map(case change {
     store.MoveMoney(..) | store.PayRepair(..) ->
@@ -515,7 +519,9 @@ fn facts(
     | store.SetInfo(..)
     | store.SetNote(..)
     | store.SetRankBank(..)
-    | store.SetFlags(..) -> Ok(untabbed(money, influence))
+    | store.SetFlags(..)
+    | store.BuyPerk(..)
+    | store.ActivatePerk(..) -> Ok(untabbed(money, influence))
     store.BuyTab(..) | store.NameTab(..) -> {
       use tabs <- result.map(tabs_bought(connection, guild_id))
       guild_change.BankFacts(..untabbed(money, influence), tabs:)
@@ -607,6 +613,7 @@ fn untabbed(money: Int, influence: Int) -> guild_change.BankFacts {
     influence:,
     tabs: [],
     items: [],
+    perks: [],
   )
 }
 
@@ -828,6 +835,8 @@ fn written(
     }
     guild_change.MoveMoney(..) ->
       panic as "the money's move is written by money_moved"
+    guild_change.UnlockPerk(..) | guild_change.ActivatePerk(..) ->
+      Error(unit_of_work.Unchanged)
     guild_change.PayRepair(guild: store.GuildId(guild_id), worn:, cost:) -> {
       use repaired <- result.try(
         statements(fn() {

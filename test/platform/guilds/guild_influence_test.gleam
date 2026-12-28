@@ -17,7 +17,8 @@ import qcheck
 import tools/owned_test
 
 /// The client's two GameFormula rows.
-const limits = Limits(cap: 2_500_000, pool: 200_000, bonus_factor: 1.0)
+const limits =
+  Limits(cap: 2_500_000, pool: 200_000, bonus_factor: 1.0, perks: [])
 
 pub fn guild_influence_is_a_tenth_of_the_experience_and_the_bonus_doubles_it_test() -> Nil {
   use <- owned_test.run(5000)
@@ -85,6 +86,7 @@ fn bought(influence: Int, cost: Int) -> Int {
         influence:,
         tabs: [],
         items: [],
+        perks: [],
       ),
     )
   case

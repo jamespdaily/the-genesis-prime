@@ -1,0 +1,74 @@
+["GuildLib.CodeEnumGuildEventType"]
+statement = "The type of a guild log entry: 0 Achievement, 1 PerkUnlock, 2 PerkActivate, 3 MemberAdded, 4 MemberRemoved, 5 MemberRankChanged, 6 MessageOfTheDay, 1000 BankMoney, 2000 ItemRepair, 100000 BankTab. Types 0 to 6 are the news list's; the last three are the bases of the bank log's types."
+proof = "0x14075b7aa lea rdx, 'CodeEnumGuildEventType' (0x140b75bc0); 0x14075b7ec mov esi, 0xa and 0x14075b7f4 lea rbx, [0x140c34c40]: ten entries of 16 bytes, each a pointer to a wide name and a 32-bit value (0x14075b800 mov r9d, dword ptr [rbx + 0x8]; 0x14075b804 mov r8, qword ptr [rbx]). The bytes at 0x140c34c40 and at each pointer were read."
+grade = "sure"
+
+["guild.news_entry"]
+statement = "The 32 raw bytes of a guild news line, by type, every number least significant byte first. Type 0 (achievement): the Achievement id, 32 bits at byte 0. Types 1 (perk unlocked) and 2 (perk activated): the GuildPerk id, 32 bits at byte 0. Types 3 (member added) and 4 (member removed): the member's character id, 64 bits at byte 0. Type 5 (rank changed): the member's character id, 64 bits at byte 0; the old rank, 32 bits at byte 8; the new rank, 32 bits at byte 16. Type 6 (message of the day): nothing. The getter reads no other byte: 4 to 31 for types 0 to 2, 8 to 31 for types 3 and 4, 12 to 15 and 20 to 31 for type 5. So no line names who bought the perk, removed the member or changed the rank. A rank counts from 0, the leader's: the window names the rank at the new rank plus 1 and says demoted when the old rank is the smaller number, else promoted. The realm of a character is the client's own."
+proof = "LuaGetGuildEventLogs 0x14069ba90; the entry's type is at 0x30 and its raw bytes at 0x38 of the map node. Type 0: 0x14069bf71 mov edx, dword ptr [rbx + 0x38], 0x14069bf7b call 0x140643e20, 'achEarned'. Types 1 and 2: 0x14069bfb6 lea eax, [rcx - 0x1], 0x14069bfb9 cmp eax, 0x1, 0x14069c276 mov ecx, dword ptr [rbx + 0x38], 0x14069c280 call 0x140202ca0 (the GuildPerk row), 'tGuildPerk'. Types 3 and 4: 0x14069bfc2 lea eax, [rcx - 0x3], 0x14069bfc5 cmp eax, 0x1, 0x14069c143 mov rax, qword ptr [rbx + 0x38], 0x14069c177 call LookUpCharacterName, 'strMemberName'. Type 5: 0x14069bfce cmp ecx, 0x5, 0x14069bfed mov rax, qword ptr [rbx + 0x38], 0x14069c0a5 mov r11d, dword ptr [rbx + 0x40] 'nOldRank', 0x14069c0f0 mov ebx, dword ptr [rbx + 0x48] 'nNewRank'. Any other type: 0x14069bfd1 jnz 0x14069c2b5, past the fields. GuildInfo.lua lines 157 to 162 (the rank)."
+grade = "sure"
+
+["guild.news_window"]
+statement = "What the guild window does with the news list. It asks with operation 32 when it is built, and only while the client holds no news line of that guild: one line of 0x487 that arrives first stops the request, and the window then shows that line alone. A 0x489 with its bit clear replaces every line held, asked for or not. Lines stand in the order of their ids, the smallest first. A type 0 line whose Achievement row is missing or has flags 2 is left out. A type 1 or 2 line shows only for a guild of type 1. A line of a type above 6 is left out, and a message about an unknown log type is posted to the guild's channel at each redraw. A perk activated is shown with the text of an achievement earned, the client's own mistake. The age is shown without its sign."
+proof = "LuaRequestGuildEventLogs 0x14069ba10 (saved C, 2580df99bb1ce2aa): the count at guild 0x348 not 0 raises GuildEventLogChange, else 0x14057efa0 sends operation 0x20; 0x14058ff30 adds to that count at each insert. 0x14057dbd0: 0x14057e2a2 test ebx, ebx, 0x14057e2b1 call 0x140008410 clears the map; its key is the entry's id, compared unsigned in 0x14058f7e0. 0x14069bc3d cmp dword ptr [rbx + 0x30], r13d; 0x14069bc5e test byte ptr [rax + 0xc], 0x2 (Achievement.flags, offset 12: `gleam run -m tools/table_rows -- Achievement --columns`). FillLuaGuildPerk 0x140580280: 0x14058029d cmp dword ptr [rcx + 0x10], 0x1. GuildInfo.lua lines 81, 140 to 173, 331 to 336 and 395 to 416."
+grade = "fairly sure"
+gap = "Read from the code and the window's Lua, not seen in a running client. A login with no news line yet, then one 0x487, then opening the window would show it."
+
+["0x14069ba90"]
+statement = "Lua Guild:GetEventLogs(): the guild's news lines, each with eType, strCreationDate, fCreationTime (days from now, negative for the past) and the fields of its type: achEarned, tGuildPerk, strMemberName, or strMemberName, nOldRank and nNewRank. A member's name comes from the names the client keeps; an unknown one is text 108, 'Unknown', and is not asked for here."
+proof = "Bound as 'GetEventLogs' in 0x140695c20. fCreationTime: 0x14069bd56 mov r14, qword ptr [rbx + 0x60], 0x14069bd5f GetSystemTimeAsFileTime, 0x14069bd79 cmp rax, r14, the factor -1.0 (bytes at 0x140b7a23c) for a past time and 1.0 (0x140b79ed0) else. Names: 0x14069c007 and 0x14069c15d mov edx, 0x5 with no callback, 0x14069c04a and 0x14069c1c9 mov edx, 0x6c, call GetLocalizedText. Fields: guild.news_entry."
+grade = "sure"
+name = "LuaGetGuildEventLogs"
+
+["0x14069ba10"]
+statement = "Lua Guild:RequestEventLogList(): when the client holds a news line of the guild it raises GuildEventLogChange and sends nothing; when it holds none it sends guild operation 32."
+proof = "Saved C 0x14069ba10.c (2580df99bb1ce2aa): the count at guild 0x348, RaiseUiEvent 'GuildEventLogChange', else 0x14057efa0. Bound as 'RequestEventLogList' in 0x140695c20."
+grade = "fairly sure"
+gap = "Read from the decompile; not run. A capture of the window opened twice would show the second open sends nothing."
+name = "LuaRequestGuildEventLogs"
+
+["opcode.0x487"]
+statement = "Message 0x487, world server to client: one line is added to the guild's news list. Body: the guild identity (realm 14 bits, guild id 64 bits), then one log entry: its id (64 bits), its type (17 bits), 32 raw bytes (guild.news_entry) and the days from now it happened (float, negative for the past); 447 bits in all. A line with an id the client holds replaces that line. For types 3 and 4 the window is redrawn once the member's name is known, which the client asks for; for the other types at once, so a rank change of a member whose name the client does not keep reads 'Unknown'."
+proof = "Reader 0x140092bb0: 0x140092bd5 mov r8d, 0xe, 0x140092bde call ReadBits32, 0x140092bee call ReadUint64, 0x140092bfe call 0x140091140. Handler 0x14057e3c0: 0x14057e4b7 mov eax, dword ptr [rsi + 0x18], 0x14057e4ba sub eax, 0x3, 0x14057e4bd cmp eax, 0x1, 0x14057e4c0 ja 0x14057e527; 0x14057e51e call LookUpCharacterName with the callback 0x140581230; 0x14057e546 call RaiseUiEvent 'GuildEventLogChange'."
+grade = "sure"
+
+["0x14057e3c0"]
+statement = "Handles message 0x487: it stores the entry in the guild's news lines under its id, in place of one with the same id, turns its days into a time, and raises GuildEventLogChange, for types 3 and 4 only once the member's name is known."
+proof = "0x14057e455 call 0x14058f7e0; 0x14057e4b2 call FileTimeFromDays; 0x14057e4ba sub eax, 0x3; 0x14057e4bd cmp eax, 0x1; 0x14057e51e call LookUpCharacterName; 0x14057e546 call RaiseUiEvent."
+grade = "sure"
+name = "HandleGuildEventLogEntry"
+
+["0x140580280"]
+statement = "Fills the Lua table of a guild perk: idPerk, strTitle, strDescription, strSprite, nPurchaseInfluenceCost, nActivateInfluenceCost, splActivation, bIsUnlocked, arRequiredIds, achRequired, and fDurationInDays, the days from now until the perk ends, only when the perk is held as active. A perk whose end has passed keeps a negative fDurationInDays until 0x4ba. It fills nothing without a perk row or for a guild whose type is not 1."
+proof = "0x140580280 test r8, r8; 0x14058029d cmp dword ptr [rcx + 0x10], 0x1; 0x140580541 lea r8, [r13 + 0x210] (unlocked bits); 0x1405806dc mov r8, qword ptr [r13 + 0x248] (active perks); 0x140580742 call DaysFromNow; 0x140580784 lea rdx, 'fDurationInDays'."
+grade = "sure"
+name = "FillLuaGuildPerk"
+
+["opcode.0x4b2"]
+statement = "Message 0x4b2, client to world server: activate a guild perk. The body is that of 0x4b1: the guild identity (realm 14 bits, guild id 64 bits), a rank (32 bits, 0), a data value (64 bits, the GuildPerk id), a text (wide text, empty) and the operation (6 bits, always 26). It is the client's one use of the message found."
+proof = "0x14006c290 registers 0x4b2 with writer WriteGuildOperation 0x1400915f0, as 0x4b1. Sender 0x14057fc00: 0x14057fc47 mov edx, 0x4b2; 0x14057fc52 mov dword ptr [rsp + local_10], 0x1a (operation); 0x14057fc62 mov qword ptr [r11 + local_20], r8 (data, the perk id of 0x14057fc0c mov r8d, edx); 0x14057fc5a the text and 0x14057fc5e the rank, both 0; 0x14057fc6a call SendWorldMessage. The widths: WriteGuildOperationBody 0x140090b40 (opcode.0x4b1)."
+grade = "sure"
+
+["guild.perk_window_end"]
+statement = "The perks window does not redraw when 0x4ba arrives: it registers for the event 'GuildPerkDeactivated ' with a space at the end, and the client raises 'GuildPerkDeactivated'. An open window shows the perk as active until something else redraws it."
+proof = "GuildPerks.lua line 69; the raised name at 0x140afe2a0 (0x140582763)."
+grade = "fairly sure"
+gap = "That the event dispatcher compares names whole is not read. DispatchUiEvent's name lookup, or a 0x4ba with the window open, would settle it."
+
+["GuildPerk.spell4IdActivate"]
+statement = "The spell a guild perk's activation casts, 0 for none. Six are buffs: experience 43323 (perk 6), influence 45838 (10), prestige 44997 (17), reputation 44998 (18), renown 45834 (19), money 45835 (20); two are summons: 52770 the guild bank (27) and 52787 the repair vendor (28). All eight have castTime 0, spellDuration 0, castMethod 0 and uiFlags 4, so the client makes no buff for any of them, whatever the server sends. The effect row of 43323 that was read, 99045, is type 50 with durationTime 604800000 ms (seven days), flags 0 and 0.1 in dataBits02."
+proof = "`gleam run -m tools/table_rows -- GuildPerk`; `-- Spell4 43323 45838 44997 44998 45834 45835 52770 52787`; `-- Spell4Base 27501 29866 29073 29074 29862 29863 34583 34600`; `-- Spell4Effects 99045`, the row that tooltip text 402484 names. The buff: FillSpellRecord 0x140568540 (2580df99bb1ce2aa) copies uiFlags bit 0x4 to the lowest bit of record 0x10c, and InitCastTargetNode 0x140717990 (b94a1e3e5c2b3902) returns before it makes a buff when that bit is set (0x140717990.ui_flags)."
+grade = "fairly sure"
+gap = "The spells' other effect rows were not listed, so a Proxy to a spell that does show a buff is not ruled out: `table_rows -- Spell4Effects spellId=43323` and the seven others settle it."
+
+["Spell4Effects.effectType.50"]
+statement = "RewardPropertyModifier. The client has no class of its own for it and makes the default object, which does nothing but hold a timer: the effect's delay plus its durationTime, or the go's lifetime when that is not 0. The bonus itself is the server's to give."
+proof = "The enum bytes at 0x140c34140 give 50 the name RewardPropertyModifier. CreateSpellEffect 0x140718120 (saved C, b94a1e3e5c2b3902) has no case 0x32. The default class's slots, read as bytes at 0x140b6e240: 1 and 2 are empty (0x140001b70), 9 is 0x1405da950: mov rax, qword ptr [rcx + 0xb0]; mov eax, dword ptr [rax + 0x38], the row's durationTime. InitSpellEffect 0x1405d6880 (e9b6b6af37d00314)."
+grade = "fairly sure"
+gap = "What dataBits00 (1 on row 99045) selects is not read in the client; the RewardProperty table's ids would be the first place to look."
+
+["buff.part_time_left"]
+statement = "The client can show a buff with less than its full time left. The field is the lifetime in milliseconds, the fourth 32-bit value of an effect info, in the go 0x7f4 and in the cast list of the unit create 0x262: a value above 0 replaces the row's own time, 0 means the row's full time. The buff's time is its cast node's longest lifetime, counted from the message's arrival. A spell whose uiFlags have 0x4 gets no buff at all."
+proof = "InitSpellEffect 0x1405d6880 (saved C, e9b6b6af37d00314): info 0xc when not 0 replaces delay plus durationTime at effect 0xbc, and arms the timer. SetBuffTimeFromNode 0x1407180c0 (2580df99bb1ce2aa): buff 0x20 = now, buff 0x24 = node 0x48. GetBuffTimeRemaining 0x140453ee0 (cabfc399c345589f): buff 0x24 less the time since 0x20. InitCastTargetNode 0x140717990: record 0x10c & 1 returns before the buff. opcode.0x7f4.effect_time, opcode.0x262.casts."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. A go with a lifetime below the row's durationTime, for a spell without uiFlags 0x4, seen in a client would make it sure."

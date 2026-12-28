@@ -108,6 +108,7 @@ pub fn limits(tables tables: table_store.Tables) -> guild_influence.Limits {
     cap: cap.dataint0,
     pool: bonus.dataint0,
     bonus_factor: bonus.datafloat0,
+    perks: [],
   )
 }
 
