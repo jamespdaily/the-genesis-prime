@@ -5979,6 +5979,54 @@ limit 1;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `forget_costume_item` query
+/// defined in `./src/genesis_prime/platform/store/sql/forget_costume_item.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ForgetCostumeItemRow {
+  ForgetCostumeItemRow(item2_id: Int)
+}
+
+/// Takes the look of the Item2 `$4` out of the account `$2`'s, only while the character `$1` of the
+/// account is still held by the login that asks (`session_epoch` $3). No row means nothing changed.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn forget_costume_item(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  look_item2_id: Int,
+) -> Result(pog.Returned(ForgetCostumeItemRow), pog.QueryError) {
+  let decoder = {
+    use item2_id <- decode.field(0, decode.int)
+    decode.success(ForgetCostumeItemRow(item2_id:))
+  }
+
+  "-- Takes the look of the Item2 `$4` out of the account `$2`'s, only while the character `$1` of the
+-- account is still held by the login that asks (`session_epoch` $3). No row means nothing changed.
+delete from account_costume_item as look
+using character
+where character.character_id = $1
+  and character.account_id = $2
+  and character.session_epoch = $3
+  and look.account_id = $2
+  and look.item2_id = $4
+returning look.item2_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(look_item2_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `grow_bag_stack` query
 /// defined in `./src/genesis_prime/platform/store/sql/grow_bag_stack.sql`.
 ///
@@ -7030,12 +7078,17 @@ pub type ListCharactersRow {
     shown_title_id: Int,
     input_key_set: Int,
     worn_item2_ids: List(Int),
+    worn_costume_index: Int,
+    worn_shown_slots: Int,
+    worn_costume_item2_ids: List(Int),
+    worn_costume_dyes: List(Int),
   )
 }
 
 /// The account's characters as the character list needs them, in the order they
 /// were created, each with the Item2 ids of the items it holds at location 0
-/// (worn), in bag order.
+/// (worn), in bag order, and the costume it wears (`worn_costume_index`, -1 for a character that
+/// wears none or whose worn index holds no saved costume).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -7068,6 +7121,10 @@ pub fn list_characters(
     use shown_title_id <- decode.field(20, decode.int)
     use input_key_set <- decode.field(21, decode.int)
     use worn_item2_ids <- decode.field(22, decode.list(decode.int))
+    use worn_costume_index <- decode.field(23, decode.int)
+    use worn_shown_slots <- decode.field(24, decode.int)
+    use worn_costume_item2_ids <- decode.field(25, decode.list(decode.int))
+    use worn_costume_dyes <- decode.field(26, decode.list(decode.int))
     decode.success(ListCharactersRow(
       character_id:,
       name:,
@@ -7092,14 +7149,19 @@ pub fn list_characters(
       shown_title_id:,
       input_key_set:,
       worn_item2_ids:,
+      worn_costume_index:,
+      worn_shown_slots:,
+      worn_costume_item2_ids:,
+      worn_costume_dyes:,
     ))
   }
 
   "-- The account's characters as the character list needs them, in the order they
 -- were created, each with the Item2 ids of the items it holds at location 0
--- (worn), in bag order.
+-- (worn), in bag order, and the costume it wears (`worn_costume_index`, -1 for a character that
+-- wears none or whose worn index holds no saved costume).
 select
-  character_id,
+  character.character_id,
   name,
   gender::int as gender,
   race_id::int as race_id,
@@ -7127,10 +7189,17 @@ select
     where character_item.character_id = character.character_id
       and location = 0
     order by bag_index
-  ) as worn_item2_ids
+  ) as worn_item2_ids,
+  coalesce(worn.costume_index::int, -1) as worn_costume_index,
+  coalesce(worn.shown_slots, 0) as worn_shown_slots,
+  coalesce(worn.item2_ids, '{}') as worn_costume_item2_ids,
+  coalesce(worn.dyes, '{}') as worn_costume_dyes
 from character
+left join character_costume as worn
+  on worn.character_id = character.character_id
+  and worn.costume_index = character.costume_index
 where account_id = $1
-order by character_id;
+order by character.character_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(account_id))
@@ -7847,6 +7916,42 @@ order by mail_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_account_costume_items` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_account_costume_items.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadAccountCostumeItemsRow {
+  LoadAccountCostumeItemsRow(item2_id: Int)
+}
+
+/// The Item2 ids of the looks the account `$1` has unlocked, in ascending id.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_account_costume_items(
+  db: pog.Connection,
+  account_id: Int,
+) -> Result(pog.Returned(LoadAccountCostumeItemsRow), pog.QueryError) {
+  let decoder = {
+    use item2_id <- decode.field(0, decode.int)
+    decode.success(LoadAccountCostumeItemsRow(item2_id:))
+  }
+
+  "-- The Item2 ids of the looks the account `$1` has unlocked, in ascending id.
+select item2_id
+from account_costume_item
+where account_id = $1
+order by item2_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_account_currencies` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_account_currencies.sql`.
 ///
@@ -8298,6 +8403,7 @@ pub type LoadCharacterRow {
     shown_title_id: Int,
     input_key_set: Int,
     active_action_set: Int,
+    costume_index: Int,
     return_world_id: Option(Int),
     return_world_zone_id: Option(Int),
     return_position_x: Option(Float),
@@ -8316,7 +8422,7 @@ pub type LoadCharacterRow {
 /// (all eight columns NULL for a character that has left for none), the instance of the dungeon copy the saved place lies in (`copy_instance`, NULL for none, migration 0118) and the saved health and
 /// experience (NULL when none was saved) and the bind point (0 when none was set, migration
 /// 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
-/// (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095) and the time of the last save in Unix milliseconds
+/// (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095), the index of the costume it wears (`costume_index`, -1 for none, migration 0163) and the time of the last save in Unix milliseconds
 /// (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
 /// and a save write from the time they are given: the entry works out the time away
 /// from its own recorded clock and this time, so the database's clock enters it only
@@ -8373,16 +8479,17 @@ pub fn load_character(
     use shown_title_id <- decode.field(31, decode.int)
     use input_key_set <- decode.field(32, decode.int)
     use active_action_set <- decode.field(33, decode.int)
-    use return_world_id <- decode.field(34, decode.optional(decode.int))
-    use return_world_zone_id <- decode.field(35, decode.optional(decode.int))
-    use return_position_x <- decode.field(36, decode.optional(decode.float))
-    use return_position_y <- decode.field(37, decode.optional(decode.float))
-    use return_position_z <- decode.field(38, decode.optional(decode.float))
-    use return_rotation_yaw <- decode.field(39, decode.optional(decode.float))
-    use return_rotation_pitch <- decode.field(40, decode.optional(decode.float))
-    use return_rotation_roll <- decode.field(41, decode.optional(decode.float))
-    use copy_instance <- decode.field(42, decode.optional(decode.int))
-    use saved_at_unix_ms <- decode.field(43, decode.int)
+    use costume_index <- decode.field(34, decode.int)
+    use return_world_id <- decode.field(35, decode.optional(decode.int))
+    use return_world_zone_id <- decode.field(36, decode.optional(decode.int))
+    use return_position_x <- decode.field(37, decode.optional(decode.float))
+    use return_position_y <- decode.field(38, decode.optional(decode.float))
+    use return_position_z <- decode.field(39, decode.optional(decode.float))
+    use return_rotation_yaw <- decode.field(40, decode.optional(decode.float))
+    use return_rotation_pitch <- decode.field(41, decode.optional(decode.float))
+    use return_rotation_roll <- decode.field(42, decode.optional(decode.float))
+    use copy_instance <- decode.field(43, decode.optional(decode.int))
+    use saved_at_unix_ms <- decode.field(44, decode.int)
     decode.success(LoadCharacterRow(
       character_id:,
       session_epoch:,
@@ -8418,6 +8525,7 @@ pub fn load_character(
       shown_title_id:,
       input_key_set:,
       active_action_set:,
+      costume_index:,
       return_world_id:,
       return_world_zone_id:,
       return_position_x:,
@@ -8436,7 +8544,7 @@ pub fn load_character(
 -- (all eight columns NULL for a character that has left for none), the instance of the dungeon copy the saved place lies in (`copy_instance`, NULL for none, migration 0118) and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
 -- 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
--- (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095) and the time of the last save in Unix milliseconds
+-- (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095), the index of the costume it wears (`costume_index`, -1 for none, migration 0163) and the time of the last save in Unix milliseconds
 -- (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
 -- and a save write from the time they are given: the entry works out the time away
 -- from its own recorded clock and this time, so the database's clock enters it only
@@ -8487,6 +8595,7 @@ returning
   shown_title_id,
   input_key_set,
   active_action_set,
+  coalesce(costume_index::int, -1) as costume_index,
   return_world_id,
   return_world_zone_id,
   return_position_x,
@@ -8770,6 +8879,55 @@ select spell4_id, position
 from character_collected_spell
 where character_id = $1
 order by position;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_character_costumes` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_costumes.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterCostumesRow {
+  LoadCharacterCostumesRow(
+    costume_index: Int,
+    shown_slots: Int,
+    item2_ids: List(Int),
+    dyes: List(Int),
+  )
+}
+
+/// The costumes the character `$1` has saved, by index.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_costumes(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterCostumesRow), pog.QueryError) {
+  let decoder = {
+    use costume_index <- decode.field(0, decode.int)
+    use shown_slots <- decode.field(1, decode.int)
+    use item2_ids <- decode.field(2, decode.list(decode.int))
+    use dyes <- decode.field(3, decode.list(decode.int))
+    decode.success(LoadCharacterCostumesRow(
+      costume_index:,
+      shown_slots:,
+      item2_ids:,
+      dyes:,
+    ))
+  }
+
+  "-- The costumes the character `$1` has saved, by index.
+select costume_index::int as costume_index, shown_slots, item2_ids, dyes
+from character_costume
+where character_id = $1
+order by costume_index;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
@@ -15864,6 +16022,118 @@ select
   |> pog.execute(db)
 }
 
+/// A row you get from running the `save_costume` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_costume.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveCostumeRow {
+  SaveCostumeRow(costume_index: Int)
+}
+
+/// Stores the costume at the index `$4` of the character `$1` of the account `$2`, with the mask of
+/// shown slots `$5`, the seven items `$6` and the seven packed dyes `$7`, over the one stored there,
+/// and pays for its dyes, all or none, in one statement. `$8` says what pays: 0 nothing, 1 the
+/// character's currency type `$9`, 2 the account's account currency type `$9`; the payment lowers
+/// the amount from `$10` to `$11`.
+///
+/// It changes only while the character is still held by the login that asks (`session_epoch` $3)
+/// and, when something pays, only while the amount held is exactly `$10`; otherwise it changes
+/// nothing and returns no row. The statement runs after lock_character_for_save.sql in one
+/// transaction. The account's tokens are shared by its other characters, whose statements do not
+/// wait for this one: the debit's own condition on the amount keeps a second character's spend
+/// from using the same tokens, as change_path_paid.sql's does.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_costume(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: Int,
+  arg_5: Int,
+  arg_6: List(Int),
+  arg_7: List(Int),
+  arg_8: Int,
+  held_currency_type_id: Int,
+  arg_10: Int,
+  arg_11: Int,
+) -> Result(pog.Returned(SaveCostumeRow), pog.QueryError) {
+  let decoder = {
+    use costume_index <- decode.field(0, decode.int)
+    decode.success(SaveCostumeRow(costume_index:))
+  }
+
+  "-- Stores the costume at the index `$4` of the character `$1` of the account `$2`, with the mask of
+-- shown slots `$5`, the seven items `$6` and the seven packed dyes `$7`, over the one stored there,
+-- and pays for its dyes, all or none, in one statement. `$8` says what pays: 0 nothing, 1 the
+-- character's currency type `$9`, 2 the account's account currency type `$9`; the payment lowers
+-- the amount from `$10` to `$11`.
+--
+-- It changes only while the character is still held by the login that asks (`session_epoch` $3)
+-- and, when something pays, only while the amount held is exactly `$10`; otherwise it changes
+-- nothing and returns no row. The statement runs after lock_character_for_save.sql in one
+-- transaction. The account's tokens are shared by its other characters, whose statements do not
+-- wait for this one: the debit's own condition on the amount keeps a second character's spend
+-- from using the same tokens, as change_path_paid.sql's does.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+spent as (
+  update character_currency as held
+  set amount = $11::bigint
+  from allowed
+  where $8::int = 1
+    and held.character_id = allowed.character_id
+    and held.currency_type_id = $9
+    and held.amount = $10::bigint
+  returning held.amount
+),
+tokens as (
+  update account_currency as held
+  set amount = $11::bigint
+  from allowed
+  where $8::int = 2
+    and held.account_id = $2
+    and held.account_currency_type_id = $9
+    and held.amount = $10::bigint
+  returning held.amount
+)
+insert into character_costume (character_id, costume_index, shown_slots, item2_ids, dyes)
+select allowed.character_id, $4::int::smallint, $5, $6::int[], $7::bigint[]
+from allowed
+where $8::int = 0
+  or exists (select 1 from spent)
+  or exists (select 1 from tokens)
+on conflict (character_id, costume_index) do update
+  set shown_slots = excluded.shown_slots,
+    item2_ids = excluded.item2_ids,
+    dyes = excluded.dyes
+returning costume_index::int as costume_index;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
+  |> pog.parameter(pog.int(arg_8))
+  |> pog.parameter(pog.int(held_currency_type_id))
+  |> pog.parameter(pog.int(arg_10))
+  |> pog.parameter(pog.int(arg_11))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `save_daily_login` query
 /// defined in `./src/genesis_prime/platform/store/sql/save_daily_login.sql`.
 ///
@@ -19644,6 +19914,129 @@ returning generic_unlock_entry_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `unlock_costume_item` query
+/// defined in `./src/genesis_prime/platform/store/sql/unlock_costume_item.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type UnlockCostumeItemRow {
+  UnlockCostumeItemRow(item2_id: Int)
+}
+
+/// The unlock of an item's look, all or none, in one statement: a `$9` above 0 is taken off the
+/// amount the character holds of the currency type `$7`, the bits `$6` are set in the flags byte of
+/// the item `$4`, and the look of its Item2 `$5` is added to the account `$2`'s.
+///
+/// It changes only while the character `$1` of the account `$2` is still held by the login that
+/// asks, that is while its `session_epoch` ($3) is still the one that login was told
+/// (load_character.sql), only while the item is the character's, of that Item2, at the location
+/// `$10` and the bag index `$11`, and, for a cost above 0, only while the character holds exactly
+/// `$8` of the currency and at least the cost; otherwise it changes nothing and returns no row. A
+/// look the account holds already breaks the statement, which then pays nothing. The statement runs
+/// after lock_character_for_save.sql in one transaction, so it waits for a login that is raising
+/// the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn unlock_costume_item(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  held_item_guid: Int,
+  held_item2_id: Int,
+  arg_6: Int,
+  held_currency_type_id: Int,
+  arg_8: Int,
+  arg_9: Int,
+  held_location: Int,
+  held_bag_index: Int,
+) -> Result(pog.Returned(UnlockCostumeItemRow), pog.QueryError) {
+  let decoder = {
+    use item2_id <- decode.field(0, decode.int)
+    decode.success(UnlockCostumeItemRow(item2_id:))
+  }
+
+  "-- The unlock of an item's look, all or none, in one statement: a `$9` above 0 is taken off the
+-- amount the character holds of the currency type `$7`, the bits `$6` are set in the flags byte of
+-- the item `$4`, and the look of its Item2 `$5` is added to the account `$2`'s.
+--
+-- It changes only while the character `$1` of the account `$2` is still held by the login that
+-- asks, that is while its `session_epoch` ($3) is still the one that login was told
+-- (load_character.sql), only while the item is the character's, of that Item2, at the location
+-- `$10` and the bag index `$11`, and, for a cost above 0, only while the character holds exactly
+-- `$8` of the currency and at least the cost; otherwise it changes nothing and returns no row. A
+-- look the account holds already breaks the statement, which then pays nothing. The statement runs
+-- after lock_character_for_save.sql in one transaction, so it waits for a login that is raising
+-- the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+    and exists (
+      select 1
+      from character_item as held
+      where held.item_guid = $4
+        and held.character_id = $1
+        and held.item2_id = $5
+        and held.location = $10
+        and held.bag_index = $11
+    )
+    and (
+      $9::bigint = 0
+      or (
+        coalesce((
+          select held.amount
+          from character_currency as held
+          where held.character_id = character.character_id
+            and held.currency_type_id = $7
+        ), 0) = $8
+        and $9 > 0
+        and $8 >= $9
+      )
+    )
+),
+spent as (
+  update character_currency as held
+  set amount = held.amount - $9
+  where held.character_id = $1
+    and held.currency_type_id = $7
+    and $9 > 0
+    and exists (select 1 from allowed)
+  returning held.amount
+),
+flagged as (
+  update character_item as held
+  set item_flags = (held.item_flags | $6::int)::smallint
+  where held.item_guid = $4
+    and held.character_id = $1
+    and exists (select 1 from allowed)
+  returning held.item_guid
+)
+insert into account_costume_item (account_id, item2_id)
+select $2, $5 from allowed
+returning item2_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(held_item_guid))
+  |> pog.parameter(pog.int(held_item2_id))
+  |> pog.parameter(pog.int(arg_6))
+  |> pog.parameter(pog.int(held_currency_type_id))
+  |> pog.parameter(pog.int(arg_8))
+  |> pog.parameter(pog.int(arg_9))
+  |> pog.parameter(pog.int(held_location))
+  |> pog.parameter(pog.int(held_bag_index))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// The guild `$1` has the perk `$2`.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
@@ -19970,6 +20363,54 @@ returning d.decor_id;
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_16))
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_17))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `wear_costume` query
+/// defined in `./src/genesis_prime/platform/store/sql/wear_costume.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type WearCostumeRow {
+  WearCostumeRow(character_id: Int)
+}
+
+/// Stores the index of the costume the character `$1` of the account `$2` wears, `$4`, -1 for none,
+/// only while the character is still held by the login that asks (`session_epoch` $3). No row means
+/// nothing changed.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn wear_costume(
+  db: pog.Connection,
+  character_id: Int,
+  account_id: Int,
+  session_epoch: Int,
+  arg_4: Int,
+) -> Result(pog.Returned(WearCostumeRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    decode.success(WearCostumeRow(character_id:))
+  }
+
+  "-- Stores the index of the costume the character `$1` of the account `$2` wears, `$4`, -1 for none,
+-- only while the character is still held by the login that asks (`session_epoch` $3). No row means
+-- nothing changed.
+update character
+set costume_index = nullif($4::int, -1)::smallint
+where character_id = $1
+  and account_id = $2
+  and session_epoch = $3
+returning character_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(account_id))
+  |> pog.parameter(pog.int(session_epoch))
+  |> pog.parameter(pog.int(arg_4))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

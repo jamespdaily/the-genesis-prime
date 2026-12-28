@@ -123,6 +123,11 @@ import genesis_prime/data/message/commodity_order_result.{
   type CommodityOrderResult,
 }
 import genesis_prime/data/message/communicator_message.{type CommunicatorMessage}
+import genesis_prime/data/message/costume_changed.{type CostumeChanged}
+import genesis_prime/data/message/costume_list.{type CostumeList}
+import genesis_prime/data/message/costume_look_list.{type CostumeLookList}
+import genesis_prime/data/message/costume_look_result.{type CostumeLookResult}
+import genesis_prime/data/message/costume_save_result.{type CostumeSaveResult}
 import genesis_prime/data/message/create_character_result.{
   type CreateCharacterResult,
 }
@@ -134,6 +139,9 @@ import genesis_prime/data/message/delete_character_result.{
   type DeleteCharacterResult,
 }
 import genesis_prime/data/message/disconnect_notice.{type DisconnectNotice}
+import genesis_prime/data/message/duel_challenged.{type DuelChallenged}
+import genesis_prime/data/message/duel_ended.{type DuelEnded}
+import genesis_prime/data/message/duel_failed.{type DuelFailed}
 import genesis_prime/data/message/enter_world.{type EnterWorld}
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/finder_disband_refused.{
@@ -547,6 +555,11 @@ pub type ServerMessage {
   VehicleSeatLeft(message: VehicleSeatLeft)
   PetAdded(message: PetAdded)
   PetRemoved(message: PetRemoved)
+  CostumeChanged(message: CostumeChanged)
+  CostumeList(message: CostumeList)
+  CostumeSaveResult(message: CostumeSaveResult)
+  CostumeLookResult(message: CostumeLookResult)
+  CostumeLookList(message: CostumeLookList)
   AccountCurrencyList(message: AccountCurrencyList)
   AccountCurrencySet(message: AccountCurrencySet)
   CreateCharacterResult(message: CreateCharacterResult)
@@ -863,6 +876,9 @@ pub type ServerMessage {
   GuildFunds(message: GuildFunds)
   GuildOwnBankState(message: GuildOwnBankState)
   GuildLog(message: GuildLog)
+  DuelFailed(message: DuelFailed)
+  DuelChallenged(message: DuelChallenged)
+  DuelEnded(message: DuelEnded)
 }
 
 /// Why a body is not a message the server sends.
@@ -967,6 +983,14 @@ pub fn decode(
       decoded(body, message_id, vehicle_seat_left.decode, VehicleSeatLeft)
     0x0068 -> decoded(body, message_id, pet_added.decode, PetAdded)
     0x077F -> decoded(body, message_id, pet_removed.decode, PetRemoved)
+    0x00D8 -> decoded(body, message_id, costume_changed.decode, CostumeChanged)
+    0x00D9 -> decoded(body, message_id, costume_list.decode, CostumeList)
+    0x0257 ->
+      decoded(body, message_id, costume_save_result.decode, CostumeSaveResult)
+    0x0259 ->
+      decoded(body, message_id, costume_look_result.decode, CostumeLookResult)
+    0x025A ->
+      decoded(body, message_id, costume_look_list.decode, CostumeLookList)
     0x0966 ->
       decoded(
         body,
@@ -1930,6 +1954,9 @@ pub fn decode(
     0x04A1 ->
       decoded(body, message_id, guild_own_bank_state.decode, GuildOwnBankState)
     0x0489 -> decoded(body, message_id, guild_log.decode, GuildLog)
+    0x00EB -> decoded(body, message_id, duel_failed.decode, DuelFailed)
+    0x0896 -> decoded(body, message_id, duel_challenged.decode, DuelChallenged)
+    0x0894 -> decoded(body, message_id, duel_ended.decode, DuelEnded)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1955,6 +1982,11 @@ pub fn name(message: ServerMessage) -> String {
     VehicleSeatLeft(..) -> "vehicle_seat_left"
     PetAdded(..) -> "pet_added"
     PetRemoved(..) -> "pet_removed"
+    CostumeChanged(..) -> "costume_changed"
+    CostumeList(..) -> "costume_list"
+    CostumeSaveResult(..) -> "costume_save_result"
+    CostumeLookResult(..) -> "costume_look_result"
+    CostumeLookList(..) -> "costume_look_list"
     AccountCurrencyList(..) -> "account_currency_list"
     AccountCurrencySet(..) -> "account_currency_set"
     CreateCharacterResult(..) -> "create_character_result"
@@ -2271,6 +2303,9 @@ pub fn name(message: ServerMessage) -> String {
     GuildFunds(..) -> "guild_funds"
     GuildOwnBankState(..) -> "guild_own_bank_state"
     GuildLog(..) -> "guild_log"
+    DuelFailed(..) -> "duel_failed"
+    DuelChallenged(..) -> "duel_challenged"
+    DuelEnded(..) -> "duel_ended"
   }
 }
 

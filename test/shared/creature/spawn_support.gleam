@@ -104,6 +104,8 @@ pub const numbers: GameNumbers =
     used_object_release_ms: 30_000,
     loot_items_per_kill: 1,
     loot_stack_count: 1,
+    kill_money_factor: 1.25,
+    kill_money_spread: 0.25,
     refund_window_ms: 7_200_000,
     craft_hot_distance: 1.0,
     craft_warm_distance: 2.5,

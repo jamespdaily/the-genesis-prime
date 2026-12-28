@@ -131,6 +131,7 @@ import genesis_prime/platform/migration.{
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/store/auction_requests
+import genesis_prime/platform/store/costume_requests
 import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/item_gives.{type ItemGives}
@@ -675,6 +676,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Titles(request:) ->
       titles(pool, request)
       |> result.map(store.ForTitles)
+    store.Costumes(request:) ->
+      costume_requests.run(pool:, request:)
+      |> result.map(store.ForCostumes)
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
@@ -7228,6 +7232,12 @@ fn list_characters(
       ListedCharacter(
         character: character(row),
         worn: list.map(row.worn_item2_ids, Item2Id),
+        costume: costume_requests.worn_row(
+          index: row.worn_costume_index,
+          shown_slots: row.worn_shown_slots,
+          pieces: row.worn_costume_item2_ids,
+          dyes: row.worn_costume_dyes,
+        ),
       )
     }),
   )
@@ -7483,6 +7493,16 @@ fn load_character(
           sql.load_account_items(connection, account_id)
         }),
       )
+      use look_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_account_costume_items(connection, account_id)
+        }),
+      )
+      use costume_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_costumes(connection, character_id)
+        }),
+      )
       use account_entitlement_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_entitlements(connection, account_id)
@@ -7526,6 +7546,8 @@ fn load_character(
             account_currencies: account_currency_rows.rows,
             daily_logins: daily_login_rows.rows,
             generic_unlocks: generic_unlock_rows.rows,
+            looks: look_rows.rows,
+            costumes: costume_rows.rows,
             account_items: account_item_rows.rows,
             account_entitlements: account_entitlement_rows.rows,
             own_statuses: own_status_rows.rows,
@@ -7568,6 +7590,8 @@ fn load_character(
         account_items: account_item_rows,
         daily_logins: daily_login_rows,
         generic_unlocks: generic_unlock_rows,
+        looks: look_rows,
+        costumes: costume_rows,
         account_entitlements: account_entitlement_rows,
         own_statuses: own_status_rows,
       ),
@@ -7625,6 +7649,11 @@ fn load_character(
             account_item_id: row.account_item_id,
           )
         }),
+        wardrobe: costume_requests.wardrobe(
+          looks: look_rows,
+          costumes: costume_rows,
+          worn: row.costume_index,
+        ),
         generic_unlocks: list.map(generic_unlock_rows, fn(row) {
           row.generic_unlock_entry_id
         }),
@@ -7828,6 +7857,8 @@ type LoadRow {
     account_currencies: List(sql.LoadAccountCurrenciesRow),
     daily_logins: List(sql.LoadAccountDailyLoginRow),
     generic_unlocks: List(sql.LoadAccountGenericUnlocksRow),
+    looks: List(sql.LoadAccountCostumeItemsRow),
+    costumes: List(sql.LoadCharacterCostumesRow),
     account_items: List(sql.LoadAccountItemsRow),
     account_entitlements: List(sql.LoadAccountEntitlementsRow),
     own_statuses: List(sql.LoadOwnStatusRow),

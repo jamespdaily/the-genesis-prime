@@ -3,6 +3,8 @@
 
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character_state
+import genesis_prime/character/costume/costume
+import genesis_prime/character/costume/dye
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild_bank
@@ -104,6 +106,8 @@ import gleam/list
 ///   (genesis_prime/shared/tradeskill/circuit).
 /// - The TradeskillBonus row of each bonus a TradeskillTalentTier row offers
 ///   (genesis_prime/shared/tradeskill/talent_bonus).
+/// - GameFormula rows 1203 and 1204, the most looks an account unlocks and the price of one
+///   (genesis_prime/character/costume/costume).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),
@@ -142,5 +146,7 @@ pub fn all() -> List(store.Requirement) {
     rune_effects.requirements(),
     circuit.requirements(),
     talent_bonus.requirements(),
+    costume.requirements(),
+    dye.requirements(),
   ])
 }

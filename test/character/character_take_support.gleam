@@ -58,7 +58,7 @@ pub fn holding(
           place: east_of_the_player(distance:),
           deadline_ms: corpse_ends_ms,
         ),
-        item2_id: Item2Id(item2),
+        loot_type: loot_holder.ItemLoot(Item2Id(item2)),
         count:,
         look: Look(creature_id: 29_195, display_info_id: 26_493),
         now_ms: 0,
@@ -106,8 +106,7 @@ pub fn made_cash(
   changed_drop(state:, index:, change: fn(drop) {
     loot_holder.Drop(
       ..drop,
-      loot_type: loot_holder.CashLoot,
-      item2_id: Item2Id(currency_type_id),
+      loot_type: loot_holder.CashLoot(currency_type_id),
       count: amount,
     )
   })

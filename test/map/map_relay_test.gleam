@@ -39,6 +39,7 @@ import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
 import support/inbound_support
+import support/kill_credit_support
 import support/map_spawn_support as spawns
 import support/place_support
 import support/world_watch_support
@@ -343,7 +344,7 @@ pub fn a_relay_from_an_address_that_ended_is_not_admitted_by_the_map_test() -> N
         level: 1,
         place: place_support.live_character_place(),
         corpse_for_ms: 60_000,
-        share: kill_credit.Full,
+        share: kill_credit_support.paid_in_full(),
         checklist_index: 0,
       )),
     ),

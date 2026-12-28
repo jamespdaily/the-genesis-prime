@@ -922,6 +922,9 @@ const owners = [
   // The client's request to leave its mount.
   #(InsideWorldMessage, 0x01AF, Unit, []),
   #(InsideWorldMessage, 0x082F, Unit, []),
+  // The challenge to a duel and the no to one.
+  #(InsideWorldMessage, 0x00EC, Unit, []),
+  #(InsideWorldMessage, 0x00E9, Unit, []),
 ]
 
 pub fn routing_rows_name_their_owner_test() -> Nil {

@@ -6019,7 +6019,12 @@ fn disguise_of(
         effect:,
         display:,
       ))
-      worn_visual.WornVisual(slot: item_slot, display: ItemDisplayId(display))
+      worn_visual.WornVisual(
+        slot: item_slot,
+        display: ItemDisplayId(display),
+        color_set: 0,
+        dye: 0,
+      )
     }),
   )
   look.Disguise(shown:)

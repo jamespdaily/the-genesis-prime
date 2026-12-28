@@ -400,6 +400,14 @@ fn notice_rows() -> List(Row) {
         "unit/sight/public_event_news_test.the_viewer_writes_public_event_news_to_its_own_connection_test",
       ),
     ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
+      variants: ["Duel"],
+      cover: Owner(
+        "root/game_wire_duel_test.a_player_asks_and_another_declines_test",
+      ),
+    ),
   ]
 }
 
@@ -803,6 +811,12 @@ fn map_message_rows() -> List(Row) {
       cover: Owner(
         "map/map_ring_test.the_map_takes_a_group_from_its_own_units_only_test",
       ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
+      variants: ["DuelAsked", "DuelDeclined"],
+      cover: Order("map/map_duel_test.a_cancel_reaches_only_the_two_test"),
     ),
     Row(
       module: map_message,

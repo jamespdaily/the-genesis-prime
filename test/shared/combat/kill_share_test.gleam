@@ -6,7 +6,7 @@
 //// at the origin of the test place.
 
 import genesis_prime/platform/address/unit_address
-import genesis_prime/shared/combat/kill_credit.{Full, QuestOnly}
+import genesis_prime/shared/combat/kill_credit.{type Share, Full, QuestOnly}
 import genesis_prime/shared/combat/kill_share.{
   type Hit, type Member, Hit, Member,
 }
@@ -65,17 +65,93 @@ fn shares(
   let addresses = list.map(owed, fn(one) { one.0 })
   assert list.length(addresses) == list.length(list.unique(addresses))
     as "no player is owed twice"
-  let numbers = fn(share) {
+  let numbers = fn(full) {
     owed
     |> list.filter_map(fn(one) {
-      case one.1 == share {
+      case in_full(one.1) == full {
         True -> Ok(unit_address.rank(address: one.0))
         False -> Error(Nil)
       }
     })
     |> list.sort(int.compare)
   }
-  #(numbers(Full), numbers(QuestOnly))
+  #(numbers(True), numbers(False))
+}
+
+fn in_full(share: Share) -> Bool {
+  case share {
+    Full(..) -> True
+    QuestOnly -> False
+  }
+}
+
+/// Each player owed the kill, by number, with what it is owed: the count of a full share is
+/// this server's choice, the members of the player's party paid in full.
+fn owed_shares(
+  hits hits: List(Hit),
+  members members: List(Member),
+  rule rule: first_hit.FirstHit,
+  dungeon dungeon: Bool,
+) -> List(#(Int, Share)) {
+  kill_share.recipients(
+    hits:,
+    members:,
+    corpse: spawns.at(0.0),
+    rule:,
+    dungeon:,
+  )
+  |> list.map(fn(one) { #(unit_address.rank(address: one.0), one.1) })
+  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+}
+
+/// The counts of the paid shares: the members of the party paid in full, itself included.
+fn the_counts_of_the_paid() -> Nil {
+  let rows = [
+    #(
+      "two near members share between two",
+      [hit(1, 7)],
+      [member(1, 1.0, 7), member(2, 2.0, 7)],
+      FirstHit,
+      False,
+      [#(1, Full(2)), #(2, Full(2))],
+    ),
+    #(
+      "a hitter far from the corpse is paid and counted",
+      [hit(1, 7)],
+      [member(1, 500.0, 7), member(2, 2.0, 7)],
+      FirstHit,
+      False,
+      [#(1, Full(2)), #(2, Full(2))],
+    ),
+    #(
+      "a dead member that did not hit is not counted",
+      [hit(1, 7)],
+      [member(1, 1.0, 7), dead(2, 2.0, 7), member(3, 3.0, 7)],
+      FirstHit,
+      True,
+      [#(1, Full(2)), #(2, QuestOnly), #(3, Full(2))],
+    ),
+    #(
+      "a stranger on an open creature counts alone and takes nothing from the party",
+      [hit(1, 7), hit(3, 0)],
+      [member(1, 1.0, 7), member(2, 2.0, 7), member(3, 3.0, 0)],
+      OpenToAll,
+      False,
+      [#(1, Full(2)), #(2, Full(2)), #(3, Full(1))],
+    ),
+    #(
+      "a first hitter that left the map is not counted",
+      [hit(1, 7), hit(3, 0)],
+      [member(2, 2.0, 7), member(3, 3.0, 0), member(4, 4.0, 7)],
+      FirstHit,
+      False,
+      [#(2, Full(2)), #(4, Full(2))],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(reason, hits, members, rule, dungeon, expected) = row
+    assert owed_shares(hits:, members:, rule:, dungeon:) == expected as reason
+  })
 }
 
 pub fn a_kill_is_owed_to_the_hitters_and_their_party_test() -> Nil {
@@ -243,6 +319,7 @@ pub fn a_kill_is_owed_to_the_hitters_and_their_party_test() -> Nil {
     assert shares(hits:, members:, rule:, dungeon: False) == #(full, [])
       as reason
   })
+  the_counts_of_the_paid()
 }
 
 pub fn in_a_dungeon_a_dead_or_far_member_is_owed_the_quest_only_test() -> Nil {
@@ -381,17 +458,18 @@ pub fn no_player_is_owed_a_kill_twice_and_a_party_never_costs_its_hitter_test() 
       let addresses = list.map(owed, fn(one) { one.0 })
       assert list.length(addresses) == list.length(list.unique(addresses))
         as "no player is owed twice"
-      assert list.any(owed, fn(one) { one.1 == Full })
+      assert list.any(owed, fn(one) { in_full(one.1) })
         as "with the killer in the map someone is paid in full"
+      the_counts_match_the_paid(owed, members)
       let living = fn(address) {
         list.any(members, fn(one) { one.address == address && one.alive })
       }
       assert !list.any(hits, fn(one) { !one.away && living(one.address) })
-        || list.any(owed, fn(one) { one.1 == Full && living(one.0) })
+        || list.any(owed, fn(one) { in_full(one.1) && living(one.0) })
         as "while a hitter still stands, the dead alone never take the kill"
       case hits {
         [only] -> {
-          assert list.key_find(owed, only.address) == Ok(Full)
+          let assert Ok(Full(..)) = list.key_find(owed, only.address)
             as "a player who fought alone is paid in full"
           Nil
         }
@@ -406,7 +484,7 @@ pub fn no_player_is_owed_a_kill_twice_and_a_party_never_costs_its_hitter_test() 
               && list.any(members, fn(one) { one.address == each.address })
             {
               True -> {
-                assert list.key_find(owed, each.address) == Ok(Full)
+                let assert Ok(Full(..)) = list.key_find(owed, each.address)
                   as "every hitter of an open creature that is still there is paid in full"
                 Nil
               }
@@ -417,4 +495,33 @@ pub fn no_player_is_owed_a_kill_twice_and_a_party_never_costs_its_hitter_test() 
       }
     },
   )
+}
+
+/// Each full share counts the members of its player's party that are paid in full, the player
+/// itself included.
+fn the_counts_match_the_paid(
+  owed: List(#(unit_address.UnitAddress, Share)),
+  members: List(Member),
+) -> Nil {
+  let group_of = fn(address) {
+    let assert Ok(member) =
+      list.find(members, fn(one) { one.address == address })
+      as "a player owed is in the map"
+    member.group_id
+  }
+  let paid =
+    list.filter_map(owed, fn(one) {
+      case one.1 {
+        Full(sharers:) -> Ok(#(one.0, sharers))
+        QuestOnly -> Error(Nil)
+      }
+    })
+  list.each(paid, fn(one) {
+    let #(address, sharers) = one
+    let party = case group_of(address) {
+      0 -> 1
+      group_id -> list.count(paid, fn(other) { group_of(other.0) == group_id })
+    }
+    assert sharers == party as "the count is the party's paid members"
+  })
 }

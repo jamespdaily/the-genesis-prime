@@ -81,6 +81,7 @@ fn caster_of(
         achievements: None,
         materials: [],
         generic_unlocks: None,
+        looks: None,
         amps: None,
         entitlements: None,
       ),

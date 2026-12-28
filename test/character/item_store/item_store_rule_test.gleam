@@ -37,6 +37,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{type Out}
 import genesis_prime/character/character_rule
 import genesis_prime/character/character_settings.{type Rules, Rules}
+import genesis_prime/character/costume/costume
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item_store/item_store.{Log, Send}
 import genesis_prime/character/item_store/store_catalog.{
@@ -76,6 +77,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
 import gleam/string
 import support/character_rule_driver_support as driver
 import support/character_tables
@@ -113,7 +115,8 @@ fn nobody() -> item_store.Buyer {
     realm_id: 1,
     character_id: 1,
     held: [],
-    generic_unlocks: [],
+    generic_unlocks: set.new(),
+    looks: set.new(),
     counts: dict.new(),
   )
 }
@@ -644,7 +647,7 @@ pub fn an_offer_with_nothing_left_to_take_is_refused_test() -> Nil {
       State(
         ..state,
         account_entitlements: dict.from_list([#(48, stored)]),
-        generic_unlocks: unlocks,
+        generic_unlocks: set.from_list(unlocks),
       )
     let #(_, outs) = bought(state, rules, purchase(state, rules))
     case sold {
@@ -663,6 +666,39 @@ pub fn an_offer_with_nothing_left_to_take_is_refused_test() -> Nil {
   let given = Rules(..rules, given_entitlements: dict.from_list([#(48, 3)]))
   let #(_, outs) = bought(state, given, purchase(state, given))
   refused(outs, store_error_code.CannotUseOffer, outdated: False, name: "given")
+
+  // A costume item whose row asks that its look is not unlocked yet (type 275, comparison 2, as
+  // 281 rows do) cannot be taken once it is: a changed row for one.
+  fixture_tables.changes(
+    edits: [
+      #("AccountItem", item_thing, [#("prerequisiteId", Integer(40_550))]),
+      #("Prerequisite", 40_550, [
+        #("prerequisiteTypeId0", Integer(275)),
+        #("prerequisiteTypeId1", Integer(0)),
+        #("prerequisiteTypeId2", Integer(0)),
+        #("objectId0", Integer(77_686)),
+      ]),
+    ],
+    body: fn(planted) {
+      let #(state, rules) =
+        shopper(offers: [offer_of([#(item_thing, 1)])], held: [], totals: [])
+      let rules = Rules(..rules, tables: planted)
+      let bought_with = fn(looks) {
+        let wardrobe =
+          costume.Wardrobe(..state.wardrobe, looks: set.from_list(looks))
+        let state = State(..state, wardrobe:)
+        bought(state, rules, purchase(state, rules)).1
+      }
+      assert asked_things(bought_with([77_687])) == [item_thing]
+        as "another look is unlocked"
+      refused(
+        bought_with([77_686]),
+        store_error_code.CannotUseOffer,
+        outdated: False,
+        name: "its look is unlocked",
+      )
+    },
+  )
 
   // Fortune Coins (currency 5) while the account holds entitlement 49.
   use planted <- fixture_tables.changed(

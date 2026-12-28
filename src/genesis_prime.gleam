@@ -80,6 +80,7 @@ import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/server
 import genesis_prime/root/sitting
 import genesis_prime/root/table_loader/server_table
+import genesis_prime/shared/item/worn_visual
 import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/registry as unit_registry
 import gleam/erlang/application as erlang_application
@@ -112,6 +113,7 @@ pub fn run(
 ) -> Nil {
   application.register_program()
   let #(tables, count) = load_tables()
+  warn_of_unknown_color_sets(tables:)
   let spawns = load_content(tables:)
   let settings =
     with_sitting(
@@ -381,6 +383,24 @@ pub fn load_tables() -> #(store.Tables, Int) {
   case server_table.load(from: table_folder()) {
     Ok(tables) -> #(tables, list.length(server_table.entries()))
     Error(error) -> panic as store.describe(error)
+  }
+}
+
+/// Names the items whose colour set the client's tables hold no row for, which are drawn in
+/// their display's own colours (`worn_visual`).
+fn warn_of_unknown_color_sets(tables tables: store.Tables) -> Nil {
+  case worn_visual.unknown_color_sets(tables:) {
+    [] -> Nil
+    items ->
+      runtime.log(
+        step.LogWarning,
+        "these items name a colour set with no ItemColorSet row, so none is sent for them: "
+          <> string.join(
+          list.map(items, fn(item) { int.to_string(item.value) }),
+          ", ",
+        ),
+        step.no_one,
+      )
   }
 }
 

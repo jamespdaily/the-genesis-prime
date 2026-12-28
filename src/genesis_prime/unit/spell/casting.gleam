@@ -2829,6 +2829,7 @@ fn bot_made(
       tables: unit_settings.tables,
       summon:,
       owner_unit_id: entered.unit_id,
+      owner_max_health: player_life.max_health(life: entered.life),
       level: unit_state.level_of(entered:),
       faction_id: entered.unit.tail.faction_id,
       place:,

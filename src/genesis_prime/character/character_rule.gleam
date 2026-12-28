@@ -36,6 +36,7 @@ import genesis_prime/character/character_step
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/chat_step
 import genesis_prime/character/chat/custom_channels
+import genesis_prime/character/costume/costume_step
 import genesis_prime/character/event_step
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship_step
@@ -803,6 +804,16 @@ fn read_store(
       decor_step.answered(state:, rules:, now:, reading:)
     character_ask.ForTitle(reading:) ->
       title_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForCostume(change:, facts:, seq:, answer:) ->
+      costume_step.answered(
+        state:,
+        rules:,
+        now:,
+        facts:,
+        seq:,
+        change:,
+        answer:,
+      )
     character_ask.ForGuild(reading:) ->
       guild_step.answered(state:, rules:, now:, reading:)
     character_ask.OwedAgain(text:) -> owed_step.owed_again(state:, text:)
@@ -1076,6 +1087,8 @@ fn forwarded(
       decor_step.plug_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.HousingVisit(asked:)) ->
       home_step.visit_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.AfterUnit(client_request.Costume(asked:)) ->
+      costume_step.asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.RuneSlots(asked:)) ->
       case rune_edit.received(asked:) {
         rune_edit.Fill(message:) ->
@@ -1201,6 +1214,19 @@ fn drawn(
         rules:,
         now:,
         drops:,
+        corpse:,
+        facts:,
+        entropy:,
+      )
+    Some(character.Rolling(
+      waiting: character.WaitingMoney(share:, corpse:, facts:),
+      ..,
+    )) ->
+      loot_step.money_drawn(
+        state:,
+        rules:,
+        now:,
+        share:,
         corpse:,
         facts:,
         entropy:,

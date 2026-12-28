@@ -940,6 +940,8 @@ pub fn an_item_whose_flags_hold_0x4000_is_never_dressed_test() -> Nil {
       Some(worn_visual.WornVisual(
         slot: ItemSlotId(1),
         display: ItemDisplayId(3838),
+        color_set: 0,
+        dye: 0,
       )),
     )
     as "the same item without the flag is dressed: ItemSlot 1 and the display of the entry of source 75 and type 15, 3838"

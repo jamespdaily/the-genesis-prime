@@ -39,6 +39,8 @@ import genesis_prime/data/message/combat_log_flag.{CombatLogFlag}
 import genesis_prime/data/message/combat_log_kinds.{CombatLogKinds}
 import genesis_prime/data/message/dash.{Dash}
 import genesis_prime/data/message/dash_press.{DashPress}
+import genesis_prime/data/message/duel_decline.{DuelDecline}
+import genesis_prime/data/message/duel_request.{DuelRequest}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
@@ -324,6 +326,18 @@ fn rows() -> List(Row) {
       encoded: leave_ride_request.encode(LeaveRideRequest),
       expected: unit.RideLeaveAsked,
       why: "0x01AF is the ask to get off a mount, with no field",
+    ),
+    row(
+      message_id: 0x00EC,
+      encoded: duel_request.encode(DuelRequest),
+      expected: unit.DuelRequested,
+      why: "0x00EC is the challenge of the player's target to a duel, with no field",
+    ),
+    row(
+      message_id: 0x00E9,
+      encoded: duel_decline.encode(DuelDecline),
+      expected: unit.DuelDeclined,
+      why: "0x00E9 is the no to a challenge, with no field",
     ),
     row(
       message_id: 0x082F,

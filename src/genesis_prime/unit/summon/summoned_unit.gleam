@@ -245,16 +245,22 @@ pub fn jump_taken(state state: State) -> #(State, Bool) {
 /// The bot of `summon` as its create needs it, at `place`, at its owner's level: its
 /// creature's own health at that level and the first display of its creature's group. It
 /// takes its owner's faction, a guess.
+///
+/// - The archetype of the Engineer's bots, Creature2ArcheType 18, multiplies Base Health by 0
+///   (`0x1404585c0`), and the client creates a unit of this type with health 0 dead
+///   (`0x140457bc5`). Such a creature takes its owner's maximum health at the summon, a guess
+///   after bezgelor: no client table gives its health.
 pub fn pet_of(
   tables tables: table_store.Tables,
   summon summon: Summon,
   owner_unit_id owner_unit_id: Int,
+  owner_max_health owner_max_health: Int,
   level level: Int,
   faction_id faction_id: Int,
   place place: Place,
 ) -> Result(Pet, pet_unit.BodyError) {
   let creature_id = summon.bot.creature_id
-  use #(health, display_info_id) <- result.map(pet_unit.body_at(
+  use #(own_health, display_info_id) <- result.map(pet_unit.body_at(
     tables:,
     creature_id:,
     level:,
@@ -262,7 +268,10 @@ pub fn pet_of(
   Pet(
     owner_unit_id:,
     creature_id:,
-    health:,
+    health: case own_health {
+      0 -> owner_max_health
+      _ -> own_health
+    },
     level:,
     display_info_id:,
     faction_id:,

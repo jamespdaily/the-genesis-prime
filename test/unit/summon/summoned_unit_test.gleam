@@ -10,11 +10,15 @@ import genesis_prime/data/message/pet_removed
 import genesis_prime/data/message/unit_create_pet
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/message/unit_stat.{type UnitStat}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/spell/summon
+import genesis_prime/shared/unit/pet_unit
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/summon/summoned_unit
+import gleam/int
 import gleam/list
 import gleam/option.{None}
 import support/fixture_tables
@@ -191,4 +195,76 @@ pub fn a_pet_is_told_as_a_unit_and_then_as_a_pet_test() -> Nil {
     == Ok(pet_removed.PetRemoved(unit_id: cast_support.first_pet_unit_id))
   let assert Ok(destroyed) = unit_destroyed.decode(gone_body)
   assert destroyed.unit_id == cast_support.first_pet_unit_id
+}
+
+/// The health and Base Health of the create the owner is written for a summon of the creature,
+/// for an owner of this level whose maximum health is 9000.
+fn created_health(
+  creature_id: Int,
+  level: Int,
+) -> #(List(UnitStat), List(Int)) {
+  let summon =
+    summon.Summon(
+      ..bot_summon(),
+      bot: summon.Bot(creature_id: Creature2Id(creature_id), attack: None),
+    )
+  let assert Ok(pet) =
+    summoned_unit.pet_of(
+      tables: fixture_tables.shared(),
+      summon:,
+      owner_unit_id:,
+      owner_max_health: 9000,
+      level:,
+      faction_id: 167,
+      place: place_support.live_character_place(),
+    )
+    as "the creature's rows give a unit"
+  let assert [Frame(0x262, body), ..] =
+    summoned_unit.made_frames(
+      state: summoned_unit.added(state: summoned_unit.new(), summon:, pet:),
+      summon:,
+      pet:,
+      server_time_ms: 90_000,
+    )
+  let assert Ok(create) = unit_create_pet.decode(body)
+  #(
+    list.filter(create.tail.stats, fn(stat) {
+      stat.stat_id == unit_fields.health_stat
+    }),
+    list.filter_map(create.tail.properties, fn(property) {
+      case property.property_id {
+        7 -> Ok(property.base)
+        _ -> Error(Nil)
+      }
+    }),
+  )
+}
+
+pub fn each_bot_is_created_with_its_owners_maximum_health_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Creature2ArcheType 18, every bot's, multiplies Base Health by 0 (0x1404585c0), and the
+  // client creates a unit of type 24 with health 0 dead (0x140457bc5).
+  use creature_id <- list.each([
+    42_682, 42_683, 42_684, 42_685, 59_845, 59_846, 59_847, 59_848,
+  ])
+  use level <- list.each([10, 50])
+  assert created_health(creature_id, level)
+    == #(
+      [unit_fields.integer_stat(stat_id: unit_fields.health_stat, value: 9000)],
+      [float32.to_bits(9000.0)],
+    )
+    as { "bot " <> int.to_string(creature_id) }
+}
+
+pub fn a_summoned_creature_with_health_of_its_own_keeps_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let tables = fixture_tables.shared()
+  let assert Ok(#(own, _)) =
+    pet_unit.body_at(tables:, creature_id: Creature2Id(19_308), level: 10)
+  assert own > 0 && own != 9000 as "the rows give the creature its own health"
+  assert created_health(19_308, 10)
+    == #(
+      [unit_fields.integer_stat(stat_id: unit_fields.health_stat, value: own)],
+      [float32.to_bits(int.to_float(own))],
+    )
 }

@@ -120,6 +120,14 @@ import genesis_prime/data/message/commodity_order_cancel.{
   type CommodityOrderCancel,
 }
 import genesis_prime/data/message/commodity_order_post.{type CommodityOrderPost}
+import genesis_prime/data/message/costume_look_forget_request.{
+  type CostumeLookForgetRequest,
+}
+import genesis_prime/data/message/costume_look_unlock_request.{
+  type CostumeLookUnlockRequest,
+}
+import genesis_prime/data/message/costume_save_request.{type CostumeSaveRequest}
+import genesis_prime/data/message/costume_wear_request.{type CostumeWearRequest}
 import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
@@ -136,6 +144,8 @@ import genesis_prime/data/message/delete_character.{type DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
 }
+import genesis_prime/data/message/duel_decline.{type DuelDecline}
+import genesis_prime/data/message/duel_request.{type DuelRequest}
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
 import genesis_prime/data/message/finder_disband_vote.{type FinderDisbandVote}
@@ -437,6 +447,10 @@ pub type ClientMessage {
   WorldMessage(message: WorldMessage)
   LeaveRideRequest(message: LeaveRideRequest)
   VanityPetRequest(message: VanityPetRequest)
+  CostumeSaveRequest(message: CostumeSaveRequest)
+  CostumeWearRequest(message: CostumeWearRequest)
+  CostumeLookUnlockRequest(message: CostumeLookUnlockRequest)
+  CostumeLookForgetRequest(message: CostumeLookForgetRequest)
   CreateCharacter(message: CreateCharacter)
   CreateCharacterCarrier(message: CreateCharacterCarrier)
   BagItemToBank(message: BagItemToBank)
@@ -667,6 +681,8 @@ pub type ClientMessage {
   GuildBankTabOpen(message: GuildBankTabOpen)
   GuildBankItemMove(message: GuildBankItemMove)
   GuildBankBagMove(message: GuildBankBagMove)
+  DuelRequest(message: DuelRequest)
+  DuelDecline(message: DuelDecline)
 }
 
 /// Why a body is not a message the client sends.
@@ -704,6 +720,24 @@ pub fn decode(
       decoded(body, message_id, leave_ride_request.decode, LeaveRideRequest)
     0x082F ->
       decoded(body, message_id, vanity_pet_request.decode, VanityPetRequest)
+    0x0255 ->
+      decoded(body, message_id, costume_save_request.decode, CostumeSaveRequest)
+    0x0256 ->
+      decoded(body, message_id, costume_wear_request.decode, CostumeWearRequest)
+    0x090F ->
+      decoded(
+        body,
+        message_id,
+        costume_look_unlock_request.decode,
+        CostumeLookUnlockRequest,
+      )
+    0x038B ->
+      decoded(
+        body,
+        message_id,
+        costume_look_forget_request.decode,
+        CostumeLookForgetRequest,
+      )
     0x025B ->
       decoded(body, message_id, create_character.decode, CreateCharacter)
     0x025C ->
@@ -1528,6 +1562,8 @@ pub fn decode(
       decoded(body, message_id, guild_bank_item_move.decode, GuildBankItemMove)
     0x0473 ->
       decoded(body, message_id, guild_bank_bag_move.decode, GuildBankBagMove)
+    0x00EC -> decoded(body, message_id, duel_request.decode, DuelRequest)
+    0x00E9 -> decoded(body, message_id, duel_decline.decode, DuelDecline)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1546,6 +1582,12 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     WorldMessage(message:) -> world_message.encode(message)
     LeaveRideRequest(message:) -> leave_ride_request.encode(message)
     VanityPetRequest(message:) -> vanity_pet_request.encode(message)
+    CostumeSaveRequest(message:) -> costume_save_request.encode(message)
+    CostumeWearRequest(message:) -> costume_wear_request.encode(message)
+    CostumeLookUnlockRequest(message:) ->
+      costume_look_unlock_request.encode(message)
+    CostumeLookForgetRequest(message:) ->
+      costume_look_forget_request.encode(message)
     CreateCharacter(message:) -> create_character.encode(message)
     CreateCharacterCarrier(message:) -> create_character_carrier.encode(message)
     BagItemToBank(message:) -> bag_item_to_bank.encode(message)
@@ -1812,6 +1854,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     GuildBankTabOpen(message:) -> guild_bank_tab_open.encode(message)
     GuildBankItemMove(message:) -> guild_bank_item_move.encode(message)
     GuildBankBagMove(message:) -> guild_bank_bag_move.encode(message)
+    DuelRequest(message:) -> duel_request.encode(message)
+    DuelDecline(message:) -> duel_decline.encode(message)
   }
 }
 
@@ -1829,6 +1873,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     WorldMessage(..) -> world_message.message_id
     LeaveRideRequest(..) -> leave_ride_request.message_id
     VanityPetRequest(..) -> vanity_pet_request.message_id
+    CostumeSaveRequest(..) -> costume_save_request.message_id
+    CostumeWearRequest(..) -> costume_wear_request.message_id
+    CostumeLookUnlockRequest(..) -> costume_look_unlock_request.message_id
+    CostumeLookForgetRequest(..) -> costume_look_forget_request.message_id
     CreateCharacter(..) -> create_character.message_id
     CreateCharacterCarrier(..) -> create_character_carrier.message_id
     BagItemToBank(..) -> bag_item_to_bank.message_id
@@ -2059,6 +2107,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     GuildBankTabOpen(..) -> guild_bank_tab_open.message_id
     GuildBankItemMove(..) -> guild_bank_item_move.message_id
     GuildBankBagMove(..) -> guild_bank_bag_move.message_id
+    DuelRequest(..) -> duel_request.message_id
+    DuelDecline(..) -> duel_decline.message_id
   }
 }
 
@@ -2077,6 +2127,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | RealmSelectStart(..)
     | LeaveRideRequest(..)
     | VanityPetRequest(..)
+    | CostumeSaveRequest(..)
+    | CostumeWearRequest(..)
+    | CostumeLookUnlockRequest(..)
+    | CostumeLookForgetRequest(..)
     | CreateCharacter(..)
     | BagItemToBank(..)
     | PlayCharacter(..)
@@ -2305,7 +2359,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | GuildBankMoneyRequest(..)
     | GuildBankTabOpen(..)
     | GuildBankItemMove(..)
-    | GuildBankBagMove(..) -> None
+    | GuildBankBagMove(..)
+    | DuelRequest(..)
+    | DuelDecline(..) -> None
   }
 }
 
@@ -2323,6 +2379,10 @@ pub fn name(message: ClientMessage) -> String {
     WorldMessage(..) -> "world_message"
     LeaveRideRequest(..) -> "leave_ride_request"
     VanityPetRequest(..) -> "vanity_pet_request"
+    CostumeSaveRequest(..) -> "costume_save_request"
+    CostumeWearRequest(..) -> "costume_wear_request"
+    CostumeLookUnlockRequest(..) -> "costume_look_unlock_request"
+    CostumeLookForgetRequest(..) -> "costume_look_forget_request"
     CreateCharacter(..) -> "create_character"
     CreateCharacterCarrier(..) -> "create_character_carrier"
     BagItemToBank(..) -> "bag_item_to_bank"
@@ -2553,6 +2613,8 @@ pub fn name(message: ClientMessage) -> String {
     GuildBankTabOpen(..) -> "guild_bank_tab_open"
     GuildBankItemMove(..) -> "guild_bank_item_move"
     GuildBankBagMove(..) -> "guild_bank_bag_move"
+    DuelRequest(..) -> "duel_request"
+    DuelDecline(..) -> "duel_decline"
   }
 }
 

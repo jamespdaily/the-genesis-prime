@@ -3,7 +3,8 @@
 //// other world remembers nothing. The map (genesis_prime/map/map) tells it of each kill,
 //// of the last player's going and of a join that finds no player, and asks it before it
 //// starts a creature. The map's events (genesis_prime/map/public_event) work a dungeon's
-//// progress out from what it holds, and become new when it is fresh.
+//// progress out from what it holds, and become new when it is fresh. A creature's life
+//// numbers only grow in one map, so the first life of the run parts it from the runs before.
 ////
 //// ```
 //// the map starts, at u            ─▶ made new at u
@@ -12,7 +13,7 @@
 //// a join that finds no player     ─▶ 600,000 ms or more after t: made new, at the join
 //// a reset asked of an empty copy  ─▶ made new, at the reset
 //// a reset for a match begun at m  ─▶ refused by a copy made new at m or later
-//// made new                        ─▶ nothing stays dead
+//// made new                        ─▶ nothing stays dead; lives before the next are of no run
 //// ```
 ////
 //// - **A dungeon**, here, is a World row of the dungeon kind or a built expedition
@@ -47,10 +48,12 @@ pub opaque type Copy {
   /// A map of a world that is no dungeon.
   NoDungeon
   /// `slain` are the spawns killed since the copy was last made new, at
-  /// `made_new_at_unix_ms`, `None` before its map starts; `emptied_at_ms` is the monotonic
-  /// time the last player went, `None` when none has gone since.
+  /// `made_new_at_unix_ms`, `None` before its map starts; `first_life` is the first creature
+  /// life of that run, 0 until the copy is made new; `emptied_at_ms` is the monotonic time
+  /// the last player went, `None` when none has gone since.
   DungeonCopy(
     slain: Set(SpawnId),
+    first_life: Int,
     made_new_at_unix_ms: Option(Int),
     emptied_at_ms: Option(Int),
   )
@@ -62,7 +65,12 @@ pub fn new(tables tables: table_store.Tables, world_id world_id: Int) -> Copy {
     when: !dungeon.is_dungeon(tables:, world_id:),
     return: NoDungeon,
   )
-  DungeonCopy(slain: set.new(), made_new_at_unix_ms: None, emptied_at_ms: None)
+  DungeonCopy(
+    slain: set.new(),
+    first_life: 0,
+    made_new_at_unix_ms: None,
+    emptied_at_ms: None,
+  )
 }
 
 /// A player killed the creature of the spawn.
@@ -71,6 +79,15 @@ pub fn killed(copy copy: Copy, spawn spawn: SpawnId) -> Copy {
     NoDungeon -> NoDungeon
     DungeonCopy(slain:, ..) ->
       DungeonCopy(..copy, slain: set.insert(slain, spawn))
+  }
+}
+
+/// Whether the creature of the life was started in this run of the copy. A map of no
+/// dungeon has one run.
+pub fn of_this_run(copy copy: Copy, life life: Int) -> Bool {
+  case copy {
+    NoDungeon -> True
+    DungeonCopy(first_life:, ..) -> life >= first_life
   }
 }
 
@@ -99,25 +116,30 @@ pub fn emptied(copy copy: Copy, now_ms now_ms: Int) -> Copy {
 }
 
 /// A player joins the map, which holds no player: a copy that stood empty for the reset time
-/// or more is reset.
-pub fn joined_empty(copy copy: Copy, now now: Now) -> Copy {
+/// or more is reset, `next_life` being the next creature life the map gives.
+pub fn joined_empty(
+  copy copy: Copy,
+  now now: Now,
+  next_life next_life: Int,
+) -> Copy {
   case copy {
     DungeonCopy(emptied_at_ms: Some(since_ms), ..)
       if now.monotonic_ms - since_ms >= reset_after_ms
-    -> reset(copy:, now:)
+    -> reset(copy:, now:, next_life:)
     DungeonCopy(..) -> copy
     NoDungeon -> NoDungeon
   }
 }
 
 /// The copy made new: nothing stays dead, and a save made until now was made in an earlier
-/// run.
-pub fn reset(copy copy: Copy, now now: Now) -> Copy {
+/// run, as was each creature life before `next_life`, the next one the map gives.
+pub fn reset(copy copy: Copy, now now: Now, next_life next_life: Int) -> Copy {
   case copy {
     NoDungeon -> NoDungeon
     DungeonCopy(..) ->
       DungeonCopy(
         slain: set.new(),
+        first_life: next_life,
         made_new_at_unix_ms: Some(step.unix_milliseconds(now:)),
         emptied_at_ms: None,
       )

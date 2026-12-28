@@ -11,8 +11,8 @@
 ////   property and stays 0.
 
 import connection/intent_support
-import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/grid_craft
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/tradeskill_circuit_finish.{
   TradeskillCircuitFinish,
 }
@@ -61,10 +61,10 @@ pub fn the_circuit_finish_reads_the_bits_the_client_writes_test() -> Nil {
   )
   assert intent_support.circuit_finishing(body:) == finish
     as "the whole body is the unit's intent"
-  assert list.map(finish.charges, circuit_craft.signed) == [1, -1, 0, 0, 0]
+  assert list.map(finish.charges, bit_stream.signed) == [1, -1, 0, 0, 0]
     as "the charges are read signed"
-  assert circuit_craft.signed(0x0800_0000) == 134_217_728
-  assert circuit_craft.signed(0x8000_0000) == -2_147_483_648
+  assert bit_stream.signed(0x0800_0000) == 134_217_728
+  assert bit_stream.signed(0x8000_0000) == -2_147_483_648
 }
 
 pub fn the_current_craft_carries_an_element_for_each_socket_test() -> Nil {
