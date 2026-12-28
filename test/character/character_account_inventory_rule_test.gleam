@@ -933,18 +933,18 @@ pub fn a_contract_choice_of_an_account_item_goes_to_the_account_inventory_test()
 
 pub fn account_unlock_prerequisites_are_read_from_what_the_account_holds_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Type 190, a pet flair unlocked, and type 275, a costume item unlocked: comparison 1 asks
-  // that it is, comparison 2 that it is not, and any other comparison fails. The server stores
-  // no unlock of either, so none is held.
+  // Type 190, a pet flair unlocked: comparison 1 asks that it is, comparison 2 that it is not,
+  // and any other comparison fails. The server stores no flair's unlock, so none is held. Type
+  // 275, a costume look unlocked, is read from the account's looks (`look_prerequisite_test`).
   let subject = prerequisite_support.of_player(prerequisite_support.player())
+  assert prerequisite_support.comparisons(
+      type_id: 190,
+      object_id: 1,
+      value: 0,
+      subject:,
+    )
+    == [Fails, Passes, Fails, Fails, Fails, Fails]
   list.each([190, 275], fn(type_id) {
-    assert prerequisite_support.comparisons(
-        type_id:,
-        object_id: 1,
-        value: 0,
-        subject:,
-      )
-      == [Fails, Passes, Fails, Fails, Fails, Fails]
     assert !list.contains(prerequisite_support.unread_types(), type_id)
   })
 

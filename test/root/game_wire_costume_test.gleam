@@ -45,8 +45,8 @@ fn ids(frames: List(Frame)) -> List(Int) {
   list.map(frames, fn(frame) { frame.message_id })
 }
 
-/// Whether some 0x933 among the frames draws the costume's chest on the unit.
-fn redrawn(frames: List(Frame), unit_id: Int) -> Bool {
+/// Whether some 0x933 among the frames draws the costume's chest with this dye on the unit.
+fn redrawn(frames: List(Frame), unit_id: Int, dye: Int) -> Bool {
   bot_frames.decoded(
     frames,
     unit_item_visuals_changed.message_id,
@@ -54,7 +54,9 @@ fn redrawn(frames: List(Frame), unit_id: Int) -> Bool {
   )
   |> list.any(fn(changed) {
     changed.unit_id == unit_id
-    && list.any(changed.item_visuals, fn(visual) { visual.display_id == 4595 })
+    && list.any(changed.item_visuals, fn(visual) {
+      visual.display_id == 4595 && visual.dye == dye
+    })
   })
 }
 
@@ -191,7 +193,7 @@ pub fn a_player_unlocks_saves_and_wears_a_costume_another_player_sees_test() -> 
       game: entered.first,
       have: first_have,
       what: "the sender's 0x933",
-      found: redrawn(_, first_unit_seen),
+      found: redrawn(_, first_unit_seen, 0),
     )
   let #(_, _) =
     game_wire_support.await_settled(
@@ -199,7 +201,7 @@ pub fn a_player_unlocks_saves_and_wears_a_costume_another_player_sees_test() -> 
       game: entered.second,
       have: entered.second_have,
       what: "the other player's 0x933",
-      found: redrawn(_, first_unit_seen),
+      found: redrawn(_, first_unit_seen, 0),
     )
 
   // A player who enters later is told of the costume in the create.
@@ -230,21 +232,6 @@ pub fn a_player_unlocks_saves_and_wears_a_costume_another_player_sees_test() -> 
   game_client.close(game: entered.second)
   game_client.close(game: entered.first)
   login_support.stop(entered.started)
-}
-
-/// The 0x933 of `unit_id` among the frames draws the costume's chest with this dye.
-fn dyed_redraw(frames: List(Frame), unit_id: Int, dye: Int) -> Bool {
-  bot_frames.decoded(
-    frames,
-    unit_item_visuals_changed.message_id,
-    unit_item_visuals_changed.decode,
-  )
-  |> list.any(fn(changed) {
-    changed.unit_id == unit_id
-    && list.any(changed.item_visuals, fn(visual) {
-      visual.display_id == 4595 && visual.dye == dye
-    })
-  })
 }
 
 // Whole server: a paid, dyed save and its wear pass the sockets, the connection, the character, the store, the unit and the map to two clients, which no layer below holds together
@@ -348,7 +335,7 @@ pub fn a_player_dyes_a_costume_another_player_sees_test() -> Nil {
       game: entered.first,
       have: first_have,
       what: "the sender's dyed 0x933",
-      found: dyed_redraw(_, first_unit, dye),
+      found: redrawn(_, first_unit, dye),
     )
   let #(_, _) =
     game_wire_support.await_settled(
@@ -356,7 +343,7 @@ pub fn a_player_dyes_a_costume_another_player_sees_test() -> Nil {
       game: entered.second,
       have: entered.second_have,
       what: "the other player's dyed 0x933",
-      found: dyed_redraw(_, first_unit, dye),
+      found: redrawn(_, first_unit, dye),
     )
   game_client.close(game: entered.second)
   game_client.close(game: entered.first)

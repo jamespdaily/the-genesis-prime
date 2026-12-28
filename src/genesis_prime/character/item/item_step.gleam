@@ -1293,10 +1293,8 @@ fn generic_unlock_asked(
         <> string.inspect(error),
       ),
     ])
-    Ok(spend) -> {
-      // The load refuses an item with a set and no charge (`generic_unlock.derivation`), so
-      // there is always something to spend.
-      let assert Some(request) =
+    Ok(spend) ->
+      case
         item_charge.request(
           spend:,
           item:,
@@ -1305,12 +1303,22 @@ fn generic_unlock_asked(
           session_epoch: state.saves.session_epoch,
           gives: ItemGives(..item_gives.nothing, account_unlocks: entries),
         )
-      character_step.asks_store(
-        state:,
-        request:,
-        kind: character_ask.UnlockingGeneric(item:, spend:, entries:),
-      )
-    }
+      {
+        Some(request) ->
+          character_step.asks_store(
+            state:,
+            request:,
+            kind: character_ask.UnlockingGeneric(item:, spend:, entries:),
+          )
+        // The load refuses an item with a set and no charge (`generic_unlock.derivation`).
+        None -> #(state, [
+          Breaks(
+            text: "the item "
+            <> int.to_string(item.item_guid)
+            <> " of a generic unlock holds no charge to use up",
+          ),
+        ])
+      }
   }
 }
 

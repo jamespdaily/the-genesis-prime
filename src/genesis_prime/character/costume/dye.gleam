@@ -25,8 +25,7 @@ import genesis_prime/character/item/equip_requirement
 import genesis_prime/data/message/code_enum_costume_save_result as save_result
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/dye_color_ramp.{type DyeColorRamp}
-import genesis_prime/data/table/game_formula.{type GameFormula}
-import genesis_prime/data/table/id.{DyeColorRampId, GameFormulaId}
+import genesis_prime/data/table/id.{DyeColorRampId}
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
@@ -125,7 +124,10 @@ pub fn judged(
   let price = case credits, in_tokens {
     0, _ -> Free
     _, False -> Credits(credits)
-    _, True -> Tokens(formula(tables:, id: tokens_formula).dataint0)
+    _, True ->
+      Tokens(
+        formula_requirement.required_row(tables:, id: tokens_formula).dataint0,
+      )
   }
   Dyed(dyes: list.map(judged, packed), price:)
 }
@@ -161,16 +163,16 @@ fn channel_judged(
     when: !unlocked(tables:, wearer:, ramp_id:),
     return: Error(save_result.DyeNotUnlocked),
   )
-  Ok(Channel(
-    ramp.ramp_index,
-    channel_price(
-      tables:,
-      level: wearer.level,
-      item_slot: piece.item_slot,
-      channel:,
-      ramp:,
-    ),
-  ))
+  channel_price(
+    tables:,
+    level: wearer.level,
+    item_slot: piece.item_slot,
+    channel:,
+    ramp:,
+  )
+  |> result.map(Channel(ramp.ramp_index, _))
+  // A table whose base has no such power gives no price to charge.
+  |> result.replace_error(save_result.UnknownError)
 }
 
 /// Whether the display of the item shown holds the channel (ItemDisplay dyeChannelFlags).
@@ -224,9 +226,9 @@ fn channel_price(
   item_slot item_slot: Int,
   channel channel: Int,
   ramp ramp: DyeColorRamp,
-) -> Int {
-  let price = formula(tables:, id: price_formula)
-  let slots = formula(tables:, id: slot_formula)
+) -> Result(Int, Nil) {
+  let price = formula_requirement.required_row(tables:, id: price_formula)
+  let slots = formula_requirement.required_row(tables:, id: slot_formula)
   let factor = case item_slot {
     1 | 2 -> Some(slots.datafloat0)
     3 | 4 -> Some(slots.datafloat02)
@@ -235,7 +237,7 @@ fn channel_price(
   }
   case factor {
     // A weapon's dye costs nothing.
-    None -> 0
+    None -> Ok(0)
     Some(factor) -> {
       let base = case channel {
         0 -> price.dataint0
@@ -247,8 +249,7 @@ fn channel_price(
           left: float32.sum(left: int.to_float(level), right: price.datafloat01),
           right: price.datafloat02,
         )
-      let assert Ok(of_level) = float.power(price.datafloat0, exponent)
-        as "GameFormula 602's base is above 0, so it has every power"
+      use of_level <- result.map(float.power(price.datafloat0, exponent))
       float32.product(
         left: float32.product(
           left: float32.rounded(value: of_level),
@@ -261,13 +262,6 @@ fn channel_price(
       |> int.max(1)
     }
   }
-}
-
-/// The rows the load requires (`requirements`).
-fn formula(tables tables: table_store.Tables, id id: Int) -> GameFormula {
-  let assert Ok(row) = game_formula.get(tables:, id: GameFormulaId(id))
-    as "the load requires the GameFormula rows of the costume dyes"
-  row
 }
 
 fn packed(channels: List(Channel)) -> Int {
