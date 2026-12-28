@@ -87,11 +87,12 @@ pub fn tab_of(perk perk: Int) -> Result(Int, Nil) {
   |> list.key_find(perk)
 }
 
-/// The perks of a guild with `count` tabs as the client keeps them: two 64-bit words, perk n
-/// bit n mod 64 of word n / 64 (`0x14057d900`).
-pub fn unlocked(count count: Int) -> BitArray {
+/// The perks of a guild with `count` tabs and the other perks `perks` as the client keeps
+/// them: two 64-bit words, perk n bit n mod 64 of word n / 64 (`0x14057d900`).
+pub fn unlocked(count count: Int, perks perks: List(Int)) -> BitArray {
   let bits =
     list.take(guild_change.tab_perks, count)
+    |> list.append(perks)
     |> list.fold(0, fn(bits, perk) {
       int.bitwise_or(bits, int.bitwise_shift_left(1, perk))
     })

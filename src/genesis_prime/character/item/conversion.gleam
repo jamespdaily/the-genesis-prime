@@ -18,6 +18,7 @@
 
 import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/character_frame
+import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/character/item/conversion_window
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/inventory
@@ -95,6 +96,8 @@ pub type Holdings {
     standings: Standings,
     base_faction: Int,
     logged: Set(String),
+    /// What the character's guild raises of what a conversion gives.
+    bonus: guild_perk_bonus.Bonus,
   )
 }
 
@@ -337,15 +340,27 @@ pub fn decide(
     Currency(currency_type_id:) -> {
       let held =
         currency.held(currencies: holdings.currencies, currency_type_id:)
+      let cap = currency.cap(tables:, currency_type_id:)
       use <- craft.require(
-        held + amount <= currency.cap(tables:, currency_type_id:),
+        held + amount <= cap,
         PastCap(conversion_id:, currency_type_id:),
       )
+      // A guild's bonus stops at the cap, so it refuses no conversion.
+      let after =
+        currency.added(
+          held:,
+          paid: guild_perk_bonus.raised_unlooted(
+            bonus: holdings.bonus,
+            currency_type_id:,
+            amount:,
+          ),
+          cap:,
+        )
       Ok(
         Converting(
           ..converting,
           currencies: list.append(converting.currencies, [
-            store.CurrencyChange(currency_type_id:, held:, after: held + amount),
+            store.CurrencyChange(currency_type_id:, held:, after:),
           ]),
         ),
       )
@@ -526,7 +541,16 @@ fn standing(
   let gained =
     reputation_standing.gains(
       tables:,
-      amounts: [#(faction2_id, amount)],
+      amounts: [
+        #(
+          faction2_id,
+          guild_perk_bonus.raised(
+            holdings.bonus,
+            guild_perk_bonus.Reputation,
+            amount,
+          ),
+        ),
+      ],
       standings: holdings.standings,
       base_faction: holdings.base_faction,
     )

@@ -11,6 +11,7 @@
 //// - Each lasts its row's `durationTime`.
 //// - The part of a unit a percent leaves is cut off, the server's choice.
 
+import genesis_prime/character/item/currency
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/guild_perk.{type GuildPerk}
 import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
@@ -162,6 +163,19 @@ pub fn raised(bonus bonus: Bonus, gain gain: Gain, amount amount: Int) -> Int {
       }
     })
   amount + int.max(amount, 0) * percent / 100
+}
+
+/// `amount` of the currency `currency_type_id` that the character earns other than by looting
+/// it: the money bonus is for looted money alone.
+pub fn raised_unlooted(
+  bonus bonus: Bonus,
+  currency_type_id currency_type_id: Int,
+  amount amount: Int,
+) -> Int {
+  case currency_type_id == currency.credits_type {
+    True -> amount
+    False -> raised(bonus, Currency(currency_type_id), amount)
+  }
 }
 
 /// How long the perk `perk` stays active; `None` for a perk with no spell.

@@ -31,6 +31,7 @@ import genesis_prime/character/character_out.{
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
 import genesis_prime/character/guild/guild
+import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/character/guild/guild_step
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/holding_step
@@ -283,7 +284,11 @@ fn loot_take_started(
       let after =
         currency.added(
           held:,
-          paid: drop.count,
+          paid: guild_perk_bonus.raised(
+            guild.bonus(state: state.guild, tables: rules.tables),
+            guild_perk_bonus.Currency(currency_type_id),
+            drop.count,
+          ),
           cap: currency.cap(tables: rules.tables, currency_type_id:),
         )
       let #(request, taxing) =

@@ -29,6 +29,7 @@ import genesis_prime/character/character_out.{type Out, Breaks, Ends, Log}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{Told}
 import genesis_prime/character/generic_unlock
+import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
 import genesis_prime/character/item/conversion
 import genesis_prime/character/item/holding_step.{ItemsLeft}
@@ -274,7 +275,7 @@ pub fn conversion_taken(
         facts:,
         tables: rules.tables,
       ),
-      holdings: conversion_holdings(state:),
+      holdings: conversion_holdings(state:, rules:),
       tables: rules.tables,
       now_unix_ms: step.unix_milliseconds(now:),
     )
@@ -329,7 +330,10 @@ pub fn conversion_taken(
 }
 
 /// What the character holds that a conversion reads and changes.
-fn conversion_holdings(state state: State) -> conversion.Holdings {
+fn conversion_holdings(
+  state state: State,
+  rules rules: Rules,
+) -> conversion.Holdings {
   conversion.Holdings(
     items: state.items,
     materials: state.materials,
@@ -338,6 +342,7 @@ fn conversion_holdings(state state: State) -> conversion.Holdings {
     standings: state.standings,
     base_faction: state.loaded.faction_id,
     logged: state.logged,
+    bonus: guild.bonus(state: state.guild, tables: rules.tables),
   )
 }
 
@@ -1169,7 +1174,7 @@ fn conversion_saved(
   let held_before = state.items
   let after =
     conversion.applied(
-      holdings: conversion_holdings(state:),
+      holdings: conversion_holdings(state:, rules:),
       converting:,
       made:,
     )

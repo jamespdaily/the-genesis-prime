@@ -148,7 +148,8 @@ fn frames(effects: List(Effect)) -> List(Frame) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Send(frame:) -> Ok(frame)
-      guild.Log(..) | Shell(..) | Shows(..) | guild.Mailed -> Error(Nil)
+      guild.Log(..) | Shell(..) | Shows(..) | guild.Mailed | guild.Calls(..) ->
+        Error(Nil)
     }
   })
 }
@@ -161,7 +162,8 @@ fn shell(effects: List(Effect)) -> List(ShellEffect) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Shell(effect:) -> Ok(effect)
-      guild.Log(..) | Send(..) | Shows(..) | guild.Mailed -> Error(Nil)
+      guild.Log(..) | Send(..) | Shows(..) | guild.Mailed | guild.Calls(..) ->
+        Error(Nil)
     }
   })
 }
@@ -1765,7 +1767,7 @@ pub fn guild_character_a_standing_with_another_day_use_sends_the_use_test() -> N
   })
 }
 
-pub fn guild_character_refuses_a_perk_that_is_no_tab_and_an_operation_in_the_wrong_message_test() -> Nil {
+pub fn guild_character_refuses_an_unknown_perk_and_an_operation_in_the_wrong_message_test() -> Nil {
   use <- owned_test.run(10_000)
   let buys = fn(perk) {
     guild.operated(
@@ -1798,7 +1800,6 @@ pub fn guild_character_refuses_a_perk_that_is_no_tab_and_an_operation_in_the_wro
   list.each(
     [
       #("no such perk", buys(9999), guild_result.PerkDoesNotExist),
-      #("a perk that is no tab", buys(6), guild_result.UnableToProcess),
       #(
         "a purchase in 0x4b3",
         asks_a_tab(guild_operation.UnlockPerk, 36),

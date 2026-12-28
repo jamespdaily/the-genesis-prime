@@ -28,6 +28,7 @@ import genesis_prime/character/character_out.{
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{Told}
 import genesis_prime/character/experience.{Progress}
+import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
 import genesis_prime/character/item/holding_step
 import genesis_prime/character/item/wear
@@ -596,6 +597,14 @@ pub fn start_turn_in(
   facts facts: unit_facts.Facts,
   seq seq: Option(Int),
 ) -> #(State, List(Out)) {
+  let turn_in =
+    quest_turn_in.with_bonus(
+      turn_in:,
+      bonus: guild.bonus(state: state.guild, tables: rules.tables),
+      standings: state.standings,
+      base_faction: state.loaded.faction_id,
+      tables: rules.tables,
+    )
   let #(logs, frames) = character_step.trade_effects(effects:)
   let #(state, written) = character_step.writing(state:, frames:)
   let count = quest_turn_in.entropy_needed(turn_in:, tables: rules.tables)

@@ -17,6 +17,10 @@
 //// bank money or the day's use changed ──▶ the view, then 0x48D or 0x4A1 (`guild_bank` writes
 ////   the bank's frames)
 //// log request (0x4B1, 31) ──▶ tell BankLog; its lines ──▶ 0x489; its `Done` ends it
+//// a perk bought, activated or over ──▶ the view, then 0x4BD, 0x4B6 or 0x4BA; the member who
+////   activated a perk that calls a creature ──▶ `Calls`, which the step tells the map
+//// news list request (0x4B1, 32) ──▶ tell News; its lines ──▶ 0x489
+//// a news line ──▶ 0x487, only to a client that was sent the list
 //// tab opened (0x477) ──▶ tell BankTab; its content ──▶ 0x47A, and the tab is loaded
 //// a tab's items changed ──▶ for the loaded tabs, 0x470, 0x46F and 0x476
 //// guild and officer chat ──▶ `may_say` and `hears` read the view's rank
@@ -46,13 +50,18 @@
 ////   most `waiting_changes` of them; a rank's tab rights take the place of those of the same
 ////   rank that wait. Another second change or invite is refused with UnableToProcess, and a
 ////   second roster request, or one for a log already asked, is dropped.
+//// - A member has its guild's bonuses (`bonus`) while the view holds the perk as active: no
+////   spell is cast on it and it holds no buff.
+//// - The client keeps the news list in the guild it was given, so a 0x497, 0x493 or 0x495
+////   leaves it with none. Until the list is sent again no line goes with 0x487, since one line
+////   would stop the client asking for the rest (`guild.news_window`).
 //// - With no service at the world entry, or `Unsettled` before the first standing, 0x497 goes
 ////   with a count of 0, so the client's guild window does not wait; a later standing adds the
 ////   guild with 0x493.
 
 import genesis_prime/character/guild/guild_bank
-import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/character/guild/guild_invite
+import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/data/gap
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/bit_stream
@@ -68,6 +77,11 @@ import genesis_prime/data/message/guild_info_message.{GuildInfoMessage}
 import genesis_prime/data/message/guild_invite as invite_message
 import genesis_prime/data/message/guild_joined.{GuildJoined}
 import genesis_prime/data/message/guild_list.{GuildList}
+import genesis_prime/data/message/guild_log.{GuildLog}
+import genesis_prime/data/message/guild_log_entry.{
+  type GuildLogEntry, GuildLogEntry,
+}
+import genesis_prime/data/message/guild_log_line.{GuildLogLine}
 import genesis_prime/data/message/guild_member.{type GuildMember, GuildMember}
 import genesis_prime/data/message/guild_member_change.{GuildMemberChange}
 import genesis_prime/data/message/guild_member_removed.{GuildMemberRemoved}
@@ -76,6 +90,10 @@ import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
+import genesis_prime/data/message/guild_perk.{GuildPerk} as _
+import genesis_prime/data/message/guild_perk_activated.{GuildPerkActivated}
+import genesis_prime/data/message/guild_perk_ended.{GuildPerkEnded}
+import genesis_prime/data/message/guild_perk_unlocked.{GuildPerkUnlocked}
 import genesis_prime/data/message/guild_rank.{type GuildRank, GuildRank}
 import genesis_prime/data/message/guild_ranks.{GuildRanks}
 import genesis_prime/data/message/guild_removed.{GuildRemoved}
@@ -86,8 +104,8 @@ import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{
   type GuildStandardPart, GuildStandardPart,
 }
-import genesis_prime/data/table/guild_perk
-import genesis_prime/data/table/id.{GuildPerkId}
+import genesis_prime/data/table/guild_perk.{type GuildPerk as PerkRow}
+import genesis_prime/data/table/id.{type Creature2Id, GuildPerkId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/guilds/guild_bank_change
 import genesis_prime/platform/guilds/guild_change
@@ -95,9 +113,10 @@ import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Member, Absent, BankItemsChanged, BankLog,
   BankLogRead, BankMailed, BankTab, BankUseChanged, Change, ChangeRequest, Done,
   Earned, Enter, FromCharacter, FundsChanged, InfluenceChanged, InfoChanged,
-  LogRequest, MemberChanged, MemberGone, MessageChanged, Notice, RanksChanged,
-  Roster, RosterPart, RosterRequest, Standing, TabBought, TabNamesChanged,
-  TabRead, TaxPaid, Unsettled,
+  LogRequest, MemberChanged, MemberGone, MessageChanged, News, NewsAdded,
+  NewsRead, Notice, PerkActive, PerkEnded, PerkUnlocked, RanksChanged, Roster,
+  RosterPart, RosterRequest, Standing, TabBought, TabNamesChanged, TabRead,
+  TaxPaid, Unsettled,
 }
 import genesis_prime/platform/last_online
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -107,7 +126,8 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store.{
   type AccountId, type BankNews, type CharacterId, type GuildId,
   type GuildMemberRow, type GuildStanding, type HeldItem, type SessionEpoch,
-  BankAdded, BankCounted, BankRemoved, GuildId, GuildStanding, HeldItem,
+  BankAdded, BankCounted, BankRemoved, GuildId, GuildPerkHeld, GuildStanding,
+  HeldItem,
 }
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/guild/guild_tell.{type Tell}
@@ -150,6 +170,14 @@ pub type Changes {
   ChangeOut(waiting: List(AskedChange))
 }
 
+/// The guild's news list as the client holds it: none asked for, one asked of the service,
+/// or one sent, to which each later line is added.
+pub type NewsList {
+  NewsNotAsked
+  NewsAsked
+  NewsHeld
+}
+
 /// The watch on the service: none outside the world, open, or lost while the retry timer runs.
 /// `again` marks a watch opened after the service was lost that has delivered nothing.
 pub type ServiceWatch {
@@ -172,6 +200,7 @@ pub type State {
     roster_out: Bool,
     /// The bank's logs asked for, until a `Done` of a log request.
     logs_out: List(Int),
+    news: NewsList,
     /// What each loaded tab holds, by its guid.
     loaded: Loaded,
     /// The realm the server serves, which the frames name; 0 before the world entry.
@@ -230,6 +259,9 @@ pub type Effect {
   Shows(guild: Option(Nameplate))
   /// Mail has been sent to the character, which it now asks the store for.
   Mailed
+  /// The character activated a perk that calls a creature, which the map stands where the
+  /// character is for `lasts_ms`.
+  Calls(creature_id: Creature2Id, lasts_ms: Int)
 }
 
 /// A character that has not entered the world, on a connection that has had no invite.
@@ -247,6 +279,7 @@ pub fn starting(next_invite next_invite: Int) -> State {
     listed: False,
     roster_out: False,
     logs_out: [],
+    news: NewsNotAsked,
     loaded: dict.new(),
     realm_id: 0,
     level: 0,
@@ -479,30 +512,104 @@ pub fn operated(
     }
     guild_operation.UnlockPerk -> {
       use <- built
-      case
-        guild_perk.get(tables: player.tables, id: GuildPerkId(request.data))
-      {
-        Error(Nil) -> refused(guild_result.PerkDoesNotExist)
-        Ok(perk) ->
-          case guild_bank.tab_of(perk: request.data) {
-            Error(Nil) -> refused(guild_result.UnableToProcess)
+      perk_asked(
+        state,
+        player,
+        request,
+        fn(perk) {
+          case guild_bank.tab_of(perk: perk.id) {
             Ok(tab) ->
-              change(store.BuyTab(
+              store.BuyTab(guild:, tab:, cost: perk.purchase_influence_cost)
+            Error(Nil) ->
+              store.BuyPerk(
                 guild:,
-                tab:,
+                perk: perk.id,
                 cost: perk.purchase_influence_cost,
-              ))
+                requires: list.filter(
+                  [
+                    perk.guild_perk_id_required00,
+                    perk.guild_perk_id_required01,
+                    perk.guild_perk_id_required02,
+                  ],
+                  fn(required) { required != 0 },
+                ),
+                needs_achievement: perk.achievement_id_required != 0,
+              )
           }
-      }
+        },
+        now_ms,
+      )
+    }
+    guild_operation.ActivatePerk -> {
+      use <- built
+      perk_asked(
+        state,
+        player,
+        request,
+        fn(perk) {
+          store.ActivatePerk(
+            guild:,
+            perk: perk.id,
+            cost: perk.activate_influence_cost,
+            lasts_ms: guild_perk_bonus.lasts_ms(
+              tables: player.tables,
+              perk: perk.id,
+            ),
+          )
+        },
+        now_ms,
+      )
+    }
+    guild_operation.RequestEventLog -> {
+      use <- built
+      news_requested(state, player, request, now_ms)
     }
     // A tab's name is asked with 0x4B3 alone.
     guild_operation.NominateOrVote
     | guild_operation.SetNameplate
     | guild_operation.SetRecruitment
     | guild_operation.RenameBankTab
-    | guild_operation.Other(..)
-    | guild_operation.ActivatePerk
-    | guild_operation.RequestEventLog -> refused(guild_result.UnableToProcess)
+    | guild_operation.Other(..) -> refused(guild_result.UnableToProcess)
+  }
+}
+
+/// The change `of` makes of the perk the request names, whose row the tables must hold.
+fn perk_asked(
+  state: State,
+  player: Player,
+  request: GuildOperationRequest,
+  of: fn(PerkRow) -> store.GuildChange,
+  now_ms: Int,
+) -> #(State, List(Effect)) {
+  case guild_perk.get(tables: player.tables, id: GuildPerkId(request.data)) {
+    Ok(perk) -> asked_change(state, player, of(perk), now_ms)
+    Error(Nil) ->
+      refusal(
+        state,
+        state.realm_id,
+        request.guild_id,
+        "",
+        guild_result.PerkDoesNotExist,
+      )
+  }
+}
+
+/// The client asks its guild's news list. One asked while another is out is dropped.
+fn news_requested(
+  state: State,
+  player: Player,
+  request: GuildOperationRequest,
+  now_ms: Int,
+) -> #(State, List(Effect)) {
+  case shown_guild(state, request.guild_id), state.news {
+    Error(code), _ -> refusal(state, state.realm_id, request.guild_id, "", code)
+    Ok(_), NewsAsked -> #(state, [
+      Log(LogInfo, "a news list request while one is out is dropped"),
+    ])
+    Ok(guild), NewsNotAsked | Ok(guild), NewsHeld -> #(
+      State(..state, news: NewsAsked),
+      [tell(player, News(guild: guild.guild_id, sent_ms: now_ms))],
+    )
   }
 }
 
@@ -1049,11 +1156,68 @@ fn taken(
     Up(..) if addressed.to == player.character_id -> {
       let state = State(..state, service: Up(again: False))
       case addressed.delivery {
-        guilds_rule.PerkUnlocked(..)
-        | guilds_rule.PerkActive(..)
-        | guilds_rule.PerkEnded(..)
-        | guilds_rule.NewsRead(..)
-        | guilds_rule.NewsAdded(..) -> #(state, [])
+        PerkUnlocked(guild:, perk:) -> {
+          let state = perk_kept(state, guild, perk, None)
+          noticed(state, guild, [
+            perk_unlocked(state.realm_id, guild, perk),
+          ])
+        }
+        PerkActive(guild:, perk:, active_until_ms:, own:) -> {
+          let state = perk_kept(state, guild, perk, Some(active_until_ms))
+          let #(state, shown) =
+            noticed(state, guild, [
+              perk_activated(
+                state.realm_id,
+                guild,
+                perk,
+                active_until_ms,
+                now_unix_ms,
+              ),
+            ])
+          // The guild has paid for the creature, whatever the view holds.
+          let called = case
+            own,
+            guild_perk_bonus.summon(tables: player.tables, perk:)
+          {
+            True, Some(summon) -> [
+              Calls(creature_id: summon.creature_id, lasts_ms: summon.lasts_ms),
+            ]
+            _, _ -> []
+          }
+          #(state, list.append(shown, called))
+        }
+        PerkEnded(guild:, perk:) -> {
+          let state = perk_kept(state, guild, perk, None)
+          noticed(state, guild, [perk_ended(state.realm_id, guild, perk)])
+        }
+        NewsRead(guild:, read: Ok(lines)) ->
+          noticed(State(..state, news: NewsHeld), guild, [
+            news_frame(state.realm_id, guild, lines, now_unix_ms),
+          ])
+        NewsRead(guild:, read: Error(code)) ->
+          refusal(
+            State(..state, news: NewsNotAsked),
+            state.realm_id,
+            number(guild),
+            "",
+            code,
+          )
+        NewsAdded(guild:, line:) ->
+          case state.news {
+            NewsHeld ->
+              noticed(state, guild, [
+                sent(
+                  guild_log_line.message_id,
+                  GuildLogLine(
+                    realm_id: state.realm_id,
+                    guild_id: number(guild),
+                    entry: news_entry(line, now_unix_ms),
+                  ),
+                  guild_log_line.encode,
+                ),
+              ])
+            NewsNotAsked | NewsAsked -> #(state, [])
+          }
         // One that answers an earlier Enter was read before what the last one tells of, a
         // founding say.
         Standing(guild:, online_count:, enter_number:) ->
@@ -1458,6 +1622,19 @@ fn standing(
     [], True -> state.loaded
     _, _ -> dict.new()
   }
+  // A guild the client is given anew holds no news list.
+  let news = case dropped, state.listed && state.settled {
+    [], True ->
+      case guild {
+        Some(guild) ->
+          case shown_alike(old, guild) {
+            True -> state.news
+            False -> NewsNotAsked
+          }
+        None -> NewsNotAsked
+      }
+    _, _ -> NewsNotAsked
+  }
   let frames = case state.listed, guild {
     False, _ -> [
       list_frame(case guild {
@@ -1476,7 +1653,8 @@ fn standing(
       // a change it has a frame for is sent in that frame.
       case state.settled && shown_alike(old, guild) {
         True ->
-          list.append(
+          list.flatten([
+            perks_moved(state.realm_id, old, guild, now_unix_ms),
             case funds_alike(old, guild) {
               True -> []
               False -> [funds(state.realm_id, tables, guild)]
@@ -1487,7 +1665,7 @@ fn standing(
                 own_use(state.realm_id, guild.guild_id, guild.bank_use),
               ]
             },
-          )
+          ])
         False -> [
           sent(
             guild_joined.message_id,
@@ -1508,7 +1686,7 @@ fn standing(
       }
   }
   #(
-    State(..state, guild:, loaded:, settled: True, listed: True),
+    State(..state, guild:, loaded:, news:, settled: True, listed: True),
     // The unit writes the nameplate for the player too, after the frame that gives the guild.
     list.flatten([channel, dropped, frames, shows]),
   )
@@ -1793,7 +1971,10 @@ pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
       "The guild operations of a vote, the nameplate and recruitment (0x04B1) are answered UnableToProcess.",
-      "Of the guild perks only the five bank tabs are bought (0x04B1 operation 25); any other is answered UnableToProcess, and no perk is activated (0x04B6, 0x04BA).",
+      "A guild perk that needs a guild achievement (the money bonus, the repair vendor and the flask perks 16, 21 and 25) cannot be bought: guild achievements are not built.",
+      "The other guild flask perks can be bought and do nothing yet.",
+      "No achievement line (type 0) is sent in a guild's news list.",
+      "An open guild perks window does not redraw when a perk ends: the client's add-on misses the event (guild.perk_window_end).",
       "An item dragged between the bags and a bank tab onto another item is refused, not swapped (0x0473).",
       "That one withdrawal of an item counts one against a rank's daily limit, whatever its count, is a guess.",
       "That the guild's 5% of looted money is rounded down to whole credits is a guess.",
@@ -1899,8 +2080,20 @@ fn data(
     bank_tab_name_8: tab_name(7),
     bank_tab_name_9: tab_name(8),
     bank_tab_name_10: tab_name(9),
-    unlocked_perks: guild_bank.unlocked(count: tab_count),
-    perks: [],
+    unlocked_perks: guild_bank.unlocked(
+      count: tab_count,
+      perks: list.map(guild.perks, fn(perk) { perk.perk_id }),
+    ),
+    perks: list.filter_map(guild.perks, fn(perk) {
+      case perk.active_until_ms {
+        Some(until) if until > now_unix_ms ->
+          Ok(GuildPerk(
+            perk_id: perk.perk_id,
+            days_left: days_left(until, now_unix_ms),
+          ))
+        _ -> Error(Nil)
+      }
+    }),
     message_of_the_day: guild.message_of_the_day,
     info_message: guild.info_message,
     queue_state: 0,
@@ -2002,8 +2195,166 @@ fn sent(
 
 /// The bonuses the character has of its guild's active perks.
 pub fn bonus(
-  state _state: State,
-  tables _tables: table_store.Tables,
+  state state: State,
+  tables tables: table_store.Tables,
 ) -> guild_perk_bonus.Bonus {
-  guild_perk_bonus.none()
+  let perks = case state.guild {
+    Some(guild) -> guild.perks
+    None -> []
+  }
+  guild_perk_bonus.of(
+    tables:,
+    perks: list.filter_map(perks, fn(perk) {
+      case perk.active_until_ms {
+        Some(_) -> Ok(perk.perk_id)
+        None -> Error(Nil)
+      }
+    }),
+  )
+}
+
+/// The view with the perk `perk` of the guild held, active until `until` or not active.
+fn perk_kept(
+  state: State,
+  guild: GuildId,
+  perk: Int,
+  until: Option(Int),
+) -> State {
+  kept(state, guild, fn(shown) {
+    let held = GuildPerkHeld(perk_id: perk, active_until_ms: until)
+    let others = list.filter(shown.perks, fn(other) { other.perk_id != perk })
+    GuildStanding(..shown, perks: list.append(others, [held]))
+  })
+}
+
+/// The frames of the perks that a standing shows bought, active or over since `old`.
+fn perks_moved(
+  realm_id: Int,
+  old: Option(GuildStanding),
+  guild: GuildStanding,
+  now_unix_ms: Int,
+) -> List(Effect) {
+  let before = case old {
+    Some(old) -> old.perks
+    None -> []
+  }
+  list.flat_map(guild.perks, fn(perk) {
+    let held = list.find(before, fn(other) { other.perk_id == perk.perk_id })
+    let unlocked = case held {
+      Ok(_) -> []
+      Error(Nil) -> [perk_unlocked(realm_id, guild.guild_id, perk.perk_id)]
+    }
+    let was = case held {
+      Ok(other) -> other.active_until_ms
+      Error(Nil) -> None
+    }
+    let moved = case was, perk.active_until_ms {
+      _, Some(until) if was != perk.active_until_ms -> [
+        perk_activated(
+          realm_id,
+          guild.guild_id,
+          perk.perk_id,
+          until,
+          now_unix_ms,
+        ),
+      ]
+      Some(_), None -> [perk_ended(realm_id, guild.guild_id, perk.perk_id)]
+      _, _ -> []
+    }
+    list.append(unlocked, moved)
+  })
+}
+
+/// 0x4BD: the guild has the perk.
+fn perk_unlocked(realm_id: Int, guild: GuildId, perk: Int) -> Effect {
+  sent(
+    guild_perk_unlocked.message_id,
+    GuildPerkUnlocked(realm_id:, guild_id: number(guild), perk_id: perk),
+    guild_perk_unlocked.encode,
+  )
+}
+
+/// 0x4B6: the perk is active for the days left until `until_ms`.
+fn perk_activated(
+  realm_id: Int,
+  guild: GuildId,
+  perk: Int,
+  until_ms: Int,
+  now_unix_ms: Int,
+) -> Effect {
+  sent(
+    guild_perk_activated.message_id,
+    GuildPerkActivated(
+      realm_id:,
+      guild_id: number(guild),
+      perk_id: perk,
+      days_left: days_left(until_ms, now_unix_ms),
+    ),
+    guild_perk_activated.encode,
+  )
+}
+
+/// 0x4BA: the perk's time is over.
+fn perk_ended(realm_id: Int, guild: GuildId, perk: Int) -> Effect {
+  sent(
+    guild_perk_ended.message_id,
+    GuildPerkEnded(realm_id:, guild_id: number(guild), perk_id: perk),
+    guild_perk_ended.encode,
+  )
+}
+
+/// The days from now until `until_ms`, as the client keeps them.
+fn days_left(until_ms: Int, now_unix_ms: Int) -> Int {
+  float32.to_bits(
+    0.0 -. last_online.days_ago(int.max(until_ms - now_unix_ms, 0)),
+  )
+}
+
+/// 0x489 with its bank bit clear: the guild's news list.
+fn news_frame(
+  realm_id: Int,
+  guild: GuildId,
+  lines: List(store.GuildNewsLine),
+  now_unix_ms: Int,
+) -> Effect {
+  sent(
+    guild_log.message_id,
+    GuildLog(
+      realm_id:,
+      guild_id: number(guild),
+      bank_log: 0,
+      entries: list.map(lines, news_entry(_, now_unix_ms)),
+    ),
+    guild_log.encode,
+  )
+}
+
+/// A news line as the client reads it: its 32 bytes by its type (`guild.news_entry`).
+fn news_entry(line: store.GuildNewsLine, now_unix_ms: Int) -> GuildLogEntry {
+  let #(entry_type, character, value_1, value_2) =
+    store.news_fields(event: line.event)
+  let data = case line.event {
+    store.PerkWasUnlocked(..) | store.PerkWasActivated(..) -> <<
+      value_1:little-size(32),
+      0:size(224),
+    >>
+    store.MemberWasAdded(..)
+    | store.MemberWasRemoved(..)
+    | store.RankWasChanged(..)
+    | store.MessageOfTheDayWasSet -> <<
+      character:little-size(64),
+      value_1:little-size(32),
+      0:size(32),
+      value_2:little-size(32),
+      0:size(96),
+    >>
+  }
+  GuildLogEntry(
+    entry_id: line.entry_id,
+    entry_type:,
+    data:,
+    age_days: float32.to_bits(
+      last_online.days_ago(int.max(now_unix_ms - line.at_ms, 0)),
+    ),
+  )
 }

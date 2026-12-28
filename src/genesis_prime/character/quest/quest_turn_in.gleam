@@ -120,6 +120,7 @@
 
 import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/experience
+import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/equip_requirement.{type Wearer}
@@ -293,6 +294,43 @@ pub type TurnIn {
     achievements: List(store.HeldAchievement),
     track_points: Option(store.RewardTrackPoints),
   )
+}
+
+/// The turn-in with the guild's bonuses on its reputation and on its currencies other than
+/// credits, which it was made without.
+pub fn with_bonus(
+  turn_in turn_in: TurnIn,
+  bonus bonus: guild_perk_bonus.Bonus,
+  standings standings: Standings,
+  base_faction base_faction: Int,
+  tables tables: table_store.Tables,
+) -> TurnIn {
+  let currencies =
+    list.map(turn_in.currencies, fn(change) {
+      let currency_type_id = change.currency_type_id
+      store.CurrencyChange(
+        ..change,
+        after: currency.added(
+          held: change.held,
+          paid: guild_perk_bonus.raised_unlooted(
+            bonus:,
+            currency_type_id:,
+            amount: change.after - change.held,
+          ),
+          cap: currency.cap(tables:, currency_type_id:),
+        ),
+      )
+    })
+  let amounts =
+    list.map(turn_in.gains, fn(gain) {
+      #(
+        gain.faction2_id,
+        guild_perk_bonus.raised(bonus, guild_perk_bonus.Reputation, gain.amount),
+      )
+    })
+  let gains =
+    reputation_standing.gains(tables:, amounts:, standings:, base_faction:).gains
+  TurnIn(..turn_in, currencies:, gains:)
 }
 
 /// What the rule made of a turn-in.

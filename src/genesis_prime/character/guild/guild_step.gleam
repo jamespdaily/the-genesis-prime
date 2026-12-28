@@ -34,6 +34,7 @@ import genesis_prime/data/message/guild_operation_request.{
 }
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogError, LogInfo, LogWarning}
@@ -129,6 +130,17 @@ fn guild_parts(
       guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
       // Read by the step that took the delivery, which asks the store.
       guild.Mailed -> #(state, AsNothing)
+      guild.Calls(creature_id:, lasts_ms:) -> #(
+        state,
+        AsCarried(character_step.tells_map(
+          state:,
+          told: map_message.CallCreature(
+            unit: state.unit,
+            creature_id:,
+            lasts_ms:,
+          ),
+        )),
+      )
       guild.Shows(guild: shown) -> {
         let #(state, out) = guild_shown(state:, nameplate: shown)
         #(state, AsCarried(out))
