@@ -282,7 +282,7 @@ pub fn a_row_whose_base_has_no_plan_is_refused_naming_the_table_and_the_key_test
   assert keys_of(refusals) == ["99999 0 42148"]
   let assert [Refusal(rule:, ..)] = refusals
   assert string.contains(rule, "no plan")
-    as "a base that is not a level-1 ability or an innate has no plan (spell_plan `Plans`)"
+    as "a base no ability of the plans has holds no plan (spell_plan `Plans`)"
 }
 
 pub fn a_row_whose_phase_is_not_a_go_of_the_plan_is_refused_test() -> Nil {

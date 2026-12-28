@@ -18,6 +18,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/table/spell_phase
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/spell/spell_plan.{
   type Spell, Always, AtFirstGo, AtLastGo, Channel, Channeled, ChargeRelease,
@@ -28,6 +29,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import gleam/set
 import gleam/string
 import qcheck
 import shared/quest/prerequisite_support
@@ -1472,10 +1474,15 @@ pub fn effects_by_spell_holds_the_client_rows_but_for_the_phase_flags_the_rule_n
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let grouped = spell_plan.effects_by_spell(tables:)
-  // Each row of the class with the go count of its channel, the count the client expects
+  let phased =
+    spell_phase.all(tables)
+    |> list.map(fn(phase) { phase.spell4_id_owner })
+    |> set.from_list
+  // The rows of the one go of a Normal cast that name only later goes, and each row of the
+  // channel class with the go count of its channel, the count the client expects
   // ((channelMaxTime - channelInitialDelay + channelPulseTime) / channelPulseTime).
-  let go_counts_of_class =
-    list.filter_map(spell4_effects.all(tables), fn(row) {
+  let changed =
+    list.map(spell4_effects.all(tables), fn(row) {
       let assert Ok(read) =
         dict.get(grouped, row.spell_id)
         |> result.try(list.find(_, fn(effect) { effect.id == row.id }))
@@ -1500,13 +1507,23 @@ pub fn effects_by_spell_holds_the_client_rows_but_for_the_phase_flags_the_rule_n
           && row.tick_time == 0
         Error(Nil) -> False
       }
+      // A Normal cast (castMethod 0) with no SpellPhase row has one go
+      // (`Spell4Effects.phaseFlags.normal`): a mask that is not 0 and lacks bit 0.
+      let of_the_one_go = case channel {
+        Ok(#(_, base)) ->
+          base.cast_method == 0
+          && !set.contains(phased, row.spell_id)
+          && row.phase_flags != 0
+          && int.bitwise_and(row.phase_flags, 1) == 0
+        Error(Nil) -> False
+      }
       assert read.phase_flags
-        == case in_class {
+        == case in_class || of_the_one_go {
           True -> -1
           False -> row.phase_flags
         }
-        as "phase_flags is -1 exactly where phaseFlags 1, tickTime 0, castMethod 1 or 3 and bit 1 of spellChannelFlags is clear"
-      case in_class, channel {
+        as "phase_flags is -1 exactly where phaseFlags 1, tickTime 0, castMethod 1 or 3 and bit 1 of spellChannelFlags is clear, and where a Normal cast with no phase rows names only later goes"
+      let pulses = case in_class, channel {
         True, Ok(#(spell, _)) ->
           Ok(
             {
@@ -1518,7 +1535,11 @@ pub fn effects_by_spell_holds_the_client_rows_but_for_the_phase_flags_the_rule_n
           )
         _, _ -> Error(Nil)
       }
+      #(of_the_one_go, pulses)
     })
+  let go_counts_of_class = list.filter_map(changed, fn(row) { row.1 })
+  assert list.count(changed, fn(row) { row.0 }) == 592
+    as "592 rows of Normal casts with no phase rows name only later goes"
   let in_one_pulse = list.count(go_counts_of_class, fn(gos) { gos == 1 })
   assert #(list.length(go_counts_of_class) - in_one_pulse, in_one_pulse)
     == #(4002, 529)

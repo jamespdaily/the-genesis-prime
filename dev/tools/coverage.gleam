@@ -641,12 +641,19 @@ fn named_find(
   use rows <- result.try(
     content_server_proxy.rows(db) |> result.map_error(ProxyTableUnreadable),
   )
-  let plans = spell_plan.plans(tables:)
   use selected <- result.try(
-    server_proxy.select(rows:, tables:, plans:)
+    server_proxy.select(
+      rows:,
+      tables:,
+      plans: spell_plan.plans_with_later(tables:),
+    )
     |> result.map_error(ProxiesRefused),
   )
-  let plans = server_proxy.planted_into(plans:, proxies: selected)
+  let plans =
+    server_proxy.planted_into(
+      plans: spell_plan.plans(tables:),
+      proxies: selected,
+    )
   use reached <- result.try(
     starting_ability.spells_in(tables:, plans:)
     |> result.map_error(RowsMissing),

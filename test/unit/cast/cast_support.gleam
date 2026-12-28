@@ -177,6 +177,7 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
     class: spell_plan.OtherSpellClass(id: 0),
     targeting: target_mechanic.at_the_caster,
     method: Normal,
+    hits_foes: False,
     cast_time_ms: 0,
     cooldown_ms: 0,
     cast_bar: spell_plan.HidesCastBar,
