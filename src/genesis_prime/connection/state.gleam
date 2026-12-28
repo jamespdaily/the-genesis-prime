@@ -118,7 +118,7 @@ pub type Settings {
     harvest: Harvest,
     /// The creature-set value of each creature that has one, from the content load
     /// (genesis_prime/root/content/creature_set), which a kill's credit is tested against
-    /// the objectives' type 9 groups with (genesis_prime/character/character_rule).
+    /// the objectives' type 9 groups with (genesis_prime/character/event_step).
     creature_sets: Sets,
     /// The numbers the server chose, from the content load
     /// (genesis_prime/root/content/game_number), of which a player entering the world

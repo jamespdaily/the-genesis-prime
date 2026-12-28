@@ -274,7 +274,7 @@ fn mail_moved(
 }
 
 /// The client's inbox asked of the store, which first brings home the mail nobody can receive.
-pub fn mail_listing_asked(
+fn mail_listing_asked(
   state state: State,
   rules rules: Rules,
   listing listing: mail.Listing,
@@ -413,4 +413,23 @@ pub fn mail_told(
   let #(logs, frames, chats) = mail_parts(effects:)
   let #(state, written) = character_step.writing(state:, frames:)
   #(state, list.flatten([logs, written, chats]))
+}
+
+/// Mail came for the character while it plays: by its timer or by another's word.
+pub fn mail_arrived(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+) -> #(State, List(Out)) {
+  mail_waiting(state:, rules:)
+}
+
+/// The player entered the world of the realm `own_realm`: its mail is listed.
+pub fn mail_entered(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  mail_listing_asked(state:, rules:, listing: mail.PlayBegins(own_realm:))
 }

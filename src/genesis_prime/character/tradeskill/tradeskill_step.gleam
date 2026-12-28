@@ -722,3 +722,18 @@ fn tiers_owed(
     ),
   )
 }
+
+/// The unit's learn of one schematic.
+pub fn learn_asked(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  tradeskill_schematic2_id tradeskill_schematic2_id: Int,
+) -> #(State, List(Out)) {
+  learn_taken(
+    state:,
+    rules:,
+    tradeskill_schematic2_ids: [tradeskill_schematic2_id],
+    asking: character_ask.Learning,
+  )
+}

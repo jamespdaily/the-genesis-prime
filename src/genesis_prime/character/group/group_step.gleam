@@ -11,10 +11,12 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/message as character_message
+import genesis_prime/character/residence/residence_map
 import genesis_prime/data/message/group_character
 import genesis_prime/data/message/group_place
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/unit/copy.{GroupChanged}
@@ -180,4 +182,123 @@ pub fn group_without_player(tell tell: group_tell.Tell) -> List(Out) {
     ]
     group_tell.NotDelivered(..) -> []
   }
+}
+
+/// The unit's values of the character, told to the groups service.
+pub fn member_reported(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  values values: groups_rule.MemberValues,
+) -> #(State, List(Out)) {
+  group_decided(
+    state:,
+    decided: group.reported(
+      group: state.group,
+      connection: rules.connection,
+      values:,
+    ),
+  )
+}
+
+/// The player entered the map `map`.
+pub fn group_entered(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  own_realm own_realm: Int,
+  map map: MapId,
+) -> #(State, List(Out)) {
+  group_decided(
+    state:,
+    decided: group.entered(
+      group: state.group,
+      connection: rules.connection,
+      card: group_player(state:, rules:, own_realm:).card,
+      map:,
+      stand: residence_map.stand(tables: rules.tables, map:),
+    ),
+  )
+}
+
+/// The client's request of its group.
+pub fn group_asked(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  asked asked: group.Asked,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  group_decided(
+    state:,
+    decided: group.asked(
+      group: state.group,
+      player: group_player(state:, rules:, own_realm:),
+      asked:,
+    ),
+  )
+}
+
+/// What another player's connection told this one of an invite or a join request.
+pub fn group_told(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  tell tell: group_tell.Tell,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  group_decided(
+    state:,
+    decided: group.told(
+      group: state.group,
+      player: group_player(state:, rules:, own_realm:),
+      tell:,
+    ),
+  )
+}
+
+/// The groups service's delivery.
+pub fn group_delivered(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  addressed addressed: groups_rule.Addressed,
+) -> #(State, List(Out)) {
+  group_decided(
+    state:,
+    decided: group.delivered(
+      group: state.group,
+      connection: rules.connection,
+      card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
+      addressed:,
+      may_play: finder.may_play(rules.tables, state.loaded.level, _),
+      world_of: finder.world_of(rules.tables, _),
+    ),
+  )
+}
+
+/// The countdown numbered `number` ran out.
+pub fn removal_fired(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  number number: Int,
+) -> #(State, List(Out)) {
+  group_decided(state:, decided: group.removal_due(group: state.group, number:))
+}
+
+/// The wait to watch the groups service again ran out.
+pub fn group_retry_fired(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+) -> #(State, List(Out)) {
+  group_decided(
+    state:,
+    decided: group.retry_due(
+      group: state.group,
+      connection: rules.connection,
+      card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
+    ),
+  )
 }

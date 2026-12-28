@@ -1107,8 +1107,9 @@ fn grid_added(
 pub fn gather_taken(
   state state: State,
   rules rules: Rules,
-  gathered gathered: harvest_node.Gathered,
+  now _now: Now,
   facts facts: unit_facts.Facts,
+  gathered gathered: harvest_node.Gathered,
 ) -> #(State, List(Out)) {
   case
     gather.draw_bytes(tables: rules.tables, harvest: rules.harvest, gathered:)

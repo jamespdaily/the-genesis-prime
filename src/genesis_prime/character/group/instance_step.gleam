@@ -26,7 +26,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{LogInfo, LogWarning}
+import genesis_prime/platform/step/step.{type Now, LogInfo, LogWarning}
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -197,6 +197,7 @@ fn synced_to(
 pub fn entrance_asked(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   from from: UnitAddress,
   visit visit: Int,
   world_id world_id: Int,
@@ -245,6 +246,8 @@ fn own_copy(state state: State, world_id world_id: Int) -> MapId {
 /// resets the copy.
 pub fn reset_asked(
   state state: State,
+  rules _rules: Rules,
+  now _now: Now,
   from from: UnitAddress,
   visit visit: Int,
   world_id world_id: Int,
@@ -347,6 +350,7 @@ pub fn reset_answered(
 pub fn match_moved(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   facts facts: unit_facts.Facts,
   copy copy: MapId,
 ) -> #(State, List(Out)) {

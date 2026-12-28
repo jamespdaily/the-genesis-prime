@@ -11,14 +11,17 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{
-  type Out, Ask, CancelsReportDeadline, CancelsSaveRetry, Log, SaveDone,
-  StartsReportDeadline, StartsSaveRetry, StopsWaiting, ToUnit, WaitsForTheStop,
+  type Out, Ask, CancelsReportDeadline, CancelsSaveRetry, Fails, Log, SaveDone,
+  StartsReportDeadline, StartsSaveRetry, StartsSaveTimer, StopsWaiting, ToUnit,
+  WaitsForTheStop,
 }
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
 import genesis_prime/character/chat/chat_step
 import genesis_prime/character/chat/custom_channels
+import genesis_prime/character/friendship/account_status
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship_step
 import genesis_prime/character/group/group
 import genesis_prime/character/group/group_step
@@ -28,6 +31,11 @@ import genesis_prime/character/item/wear
 import genesis_prime/character/loot_holder
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/travel_step
+import genesis_prime/character/who_list
+import genesis_prime/character/who_step
+import genesis_prime/data/message/disconnect_reason.{
+  type DisconnectReason, LostUserServer,
+}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step.{type Now, LogError, LogInfo, LogWarning}
@@ -386,7 +394,7 @@ pub fn pull(
 
 /// Whether a last message of `from` is the attached unit's first: a second one, or one of a unit
 /// the character is not attached to, is dropped.
-pub fn unit_end_wanted(
+fn unit_end_wanted(
   state state: State,
   from from: unit_address.UnitAddress,
 ) -> Bool {
@@ -401,7 +409,7 @@ pub fn unit_end_wanted(
 ///   kept;
 /// - any other stay gives up its timers, chat groups and drops as a map change does, saves the
 ///   report's place, and then asks the host to join the same place again (`Rejoining`).
-pub fn map_lost(
+fn map_lost(
   state state: State,
   rules rules: Rules,
   now now: Now,
@@ -462,7 +470,7 @@ pub fn map_lost(
 /// The unit's last message is taken with its `report`: an outstanding pull is answered by it (its
 /// deadline cancelled), and a report above the newest held is the one held. `then` decides what
 /// the end does with the state that leaves.
-pub fn last_report_taken(
+fn last_report_taken(
   state state: State,
   report report: Option(unit_report.Report),
   then then: fn(State) -> #(State, List(Out)),
@@ -597,7 +605,7 @@ pub fn report_late(
 
 /// The unit camped, its map ended, or it ended: its final report, or the last held when it gave
 /// none, is saved, then `then`. Only the attached unit's end counts.
-pub fn final(
+fn final(
   state state: State,
   rules rules: Rules,
   now now: Now,
@@ -812,4 +820,227 @@ pub fn report_save(
     daily_login: state.daily_login,
     wear: wear.to_save(tables: rules.tables, items: state.items),
   )
+}
+
+/// The unit's camp ran to its end.
+pub fn camped(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  from from: unit_address.UnitAddress,
+  report report: unit_report.Report,
+) -> #(State, List(Out)) {
+  final(
+    state:,
+    rules:,
+    now:,
+    from:,
+    report: Some(report),
+    then: after_save.Camped,
+    warning: None,
+  )
+}
+
+/// The unit ended with its map.
+pub fn map_ended(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  from from: unit_address.UnitAddress,
+  report report: unit_report.Report,
+) -> #(State, List(Out)) {
+  case unit_end_wanted(state:, from:) {
+    False -> character_step.dropped(state:, what: "an end")
+    True ->
+      last_report_taken(
+        state: State(..state, unit_ended: True),
+        report: Some(report),
+        then: fn(state) {
+          final(
+            state:,
+            rules:,
+            now:,
+            from:,
+            report: state.report,
+            then: after_save.Leaving(notice: Some(LostUserServer)),
+            warning: Some("the unit's map ended"),
+          )
+        },
+      )
+  }
+}
+
+/// The unit's word that its map crashed (`map_lost`).
+pub fn map_loss_told(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  from from: unit_address.UnitAddress,
+  report report: unit_report.Report,
+) -> #(State, List(Out)) {
+  case unit_end_wanted(state:, from:) {
+    False -> character_step.dropped(state:, what: "a map's loss")
+    True -> {
+      let pulling = state.pulling
+      last_report_taken(
+        state: State(..state, unit_ended: True),
+        report: Some(report),
+        then: fn(state) {
+          map_lost(state:, rules:, now:, from:, report:, pulling:)
+        },
+      )
+    }
+  }
+}
+
+/// The unit's last message.
+pub fn unit_ended(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  from from: unit_address.UnitAddress,
+  report report: Option(unit_report.Report),
+) -> #(State, List(Out)) {
+  case unit_end_wanted(state:, from:) {
+    False -> character_step.dropped(state:, what: "an end")
+    True ->
+      last_report_taken(
+        state: State(..state, unit_ended: True),
+        report:,
+        then: fn(state) {
+          case state.leaving, character.camp_held(state.retry) {
+            Some(leaving), _ if leaving.unit == from ->
+              travel_step.leave_progressed(
+                state:,
+                rules:,
+                leaving: character.Leaving(..leaving, ended: True),
+              )
+            // The camp goes on: its save is held, and the leave that follows it finds the
+            // unit ended.
+            Some(_), True | None, True -> #(state, [])
+            Some(_), False | None, False ->
+              final(
+                state:,
+                rules:,
+                now:,
+                from:,
+                report: state.report,
+                then: after_save.Leaving(notice: Some(LostUserServer)),
+                warning: Some("the unit ended with no camp"),
+              )
+          }
+        },
+      )
+  }
+}
+
+/// The unit failed: it ends the connection, after an end's save when its pull is out.
+pub fn unit_failed(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  from from: unit_address.UnitAddress,
+  text text: String,
+  notice notice: Option(DisconnectReason),
+  report report: unit_report.Report,
+) -> #(State, List(Out)) {
+  case unit_end_wanted(state:, from:) {
+    False -> character_step.dropped(state:, what: "a failure")
+    True -> {
+      let pulling = state.pulling
+      last_report_taken(
+        state: State(..state, unit_ended: True),
+        report: Some(report),
+        then: fn(state) {
+          case pulling {
+            Some(character.Pulling(then: after_save.Leaving(..) as then, ..)) -> {
+              let #(state, outs) =
+                final(
+                  state:,
+                  rules:,
+                  now:,
+                  from:,
+                  report: state.report,
+                  then:,
+                  warning: None,
+                )
+              #(state, [Log(level: LogError, text:), ..outs])
+            }
+            Some(_) | None -> #(state, [Fails(text:, notice:)])
+          }
+        },
+      )
+    }
+  }
+}
+
+/// The unit stopped with no last message.
+pub fn unit_lost(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  from from: unit_address.UnitAddress,
+) -> #(State, List(Out)) {
+  case unit_end_wanted(state:, from:) {
+    False -> character_step.dropped(state:, what: "a loss")
+    True ->
+      final(
+        state: State(..state, unit_ended: True),
+        rules:,
+        now:,
+        from:,
+        report: state.report,
+        then: after_save.Leaving(notice: Some(LostUserServer)),
+        warning: Some("the unit stopped with no last message"),
+      )
+  }
+}
+
+/// The stay is paused: the link claims the account again.
+pub fn pause(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+) -> #(State, List(Out)) {
+  // The pause cancelled the round's timer.
+  let paused =
+    State(
+      ..state,
+      paused: True,
+      friends: friend_status.left(state.friends),
+      account_status: account_status.left(state.account_status),
+    )
+  case state.asking {
+    // A periodic save waiting to be asked again is dropped with the stay: its claim begins
+    // a new one.
+    None -> character_step.periodic_retry_dropped(state: paused)
+    Some(_) -> #(paused, [])
+  }
+}
+
+/// The paused stay goes on: what the pause stopped starts again.
+pub fn resume(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+) -> #(State, List(Out)) {
+  let #(state, listed) =
+    who_step.who_decided(
+      state: State(..state, paused: False),
+      decided: who_list.resumed(state: state.who),
+    )
+  let #(state, moved) =
+    group_step.group_decided(state:, decided: group.resumed(group: state.group))
+  let #(state, friends) = friendship_step.friends_entered(state:, rules:, now:)
+  #(state, list.flatten([listed, moved, friends]))
+}
+
+/// The save timer ran out: the next one starts, and the place is saved.
+pub fn save_timer_fired(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+) -> #(State, List(Out)) {
+  let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
+  #(state, [StartsSaveTimer, ..outs])
 }
