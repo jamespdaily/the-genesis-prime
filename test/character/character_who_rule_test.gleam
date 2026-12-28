@@ -6,7 +6,9 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/experience.{
   Credited, GainSent, LevelRose, Progress,
 }
@@ -173,8 +175,7 @@ pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {
 fn told_rows(outs outs: List(Out)) -> List(who_index.WhoRow(WhoPlayer)) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Listed(who_list.TellIndex(who_index.Enter(row:))) ->
-        Ok(row)
+      character_out.Listed(who_list.TellIndex(who_index.Enter(row:))) -> Ok(row)
       _ -> Error(Nil)
     }
   })

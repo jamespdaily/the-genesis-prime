@@ -20,9 +20,11 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/barrier
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Breaks, Ends, Log, ToUnit,
+import genesis_prime/character/character_out.{
+  type Out, Ask, Breaks, Ends, Log, ToUnit,
 }
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/item_added

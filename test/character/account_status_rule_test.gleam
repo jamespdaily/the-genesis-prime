@@ -16,9 +16,10 @@
 
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, ReadFriends, StartsAccountRound, ToLink,
+import genesis_prime/character/character_out.{
+  type Out, ReadFriends, StartsAccountRound, ToLink,
 }
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/account_status
 import genesis_prime/character/friendship/friend_status
@@ -888,7 +889,7 @@ pub fn a_private_note_is_stored_and_answered_test() -> Nil {
     )
   assert list.any(outs, fn(out) {
     case out {
-      character_rule.Ends(..) -> True
+      character_out.Ends(..) -> True
       _ -> False
     }
   })

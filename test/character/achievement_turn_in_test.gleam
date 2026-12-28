@@ -17,7 +17,8 @@ import character/world_entry_support
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask, Ends}
+import genesis_prime/character/character_out.{type Out, Ask, Ends}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
@@ -180,7 +181,7 @@ pub fn a_server_completed_quest_ticks_like_a_turned_in_one_test() -> Nil {
       character_message.Completing(facts: facts_support.none()),
     ])
   let #(state, outs) = case outs {
-    [character_rule.Draw(count:)] ->
+    [character_out.Draw(count:)] ->
       driver.steps(state: waiting, rules:, messages: [
         character_message.Drawn(entropy: dorian_support.zeros(count:)),
       ])

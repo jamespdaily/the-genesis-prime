@@ -21,9 +21,8 @@ import character/world_entry_support as support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{type Outcome}
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ends, StopsWaiting,
-}
+import genesis_prime/character/character_out.{type Out, Ends, StopsWaiting}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
@@ -522,7 +521,7 @@ fn settled_with_nothing(outs outs: List(Out)) -> Bool {
   && driver.all_frames(outs) == []
   && list.contains(
     outs,
-    character_rule.ToLink(link_message.Settled(seq: 1, frames: [])),
+    character_out.ToLink(link_message.Settled(seq: 1, frames: [])),
   )
 }
 

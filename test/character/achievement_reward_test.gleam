@@ -15,7 +15,8 @@ import character/quest/dorian_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask, ToUnit}
+import genesis_prime/character/character_out.{type Out, Ask, ToUnit}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/message/schematic_learned
@@ -396,7 +397,7 @@ pub fn a_reward_recipes_tick_with_no_answer_is_earned_at_the_next_play_test() ->
     driver.steps(state: saving, rules:, messages: [
       character_message.Answered(outcome: character_ask.NoAnswerInTime),
     ])
-  let assert [character_rule.Log(level: LogWarning, ..)] = outs
+  let assert [character_out.Log(level: LogWarning, ..)] = outs
     as "one warning, and the player plays on"
   // The next play holds the recipe the store stored and no entry of the achievement.
   let #(_, played, _) =

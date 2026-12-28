@@ -13,6 +13,7 @@
 
 import character/world_entry_support
 import genesis_prime/character/character
+import genesis_prime/character/character_out
 import genesis_prime/character/character_rule
 import genesis_prime/character/friendship/own_status
 import genesis_prime/character/message as character_message
@@ -122,7 +123,7 @@ pub fn a_row_is_made_from_the_character_test() -> Nil {
   let assert [row] =
     list.filter_map(outs, fn(out) {
       case out {
-        character_rule.Listed(effect: who_list.TellIndex(who_index.Enter(row:))) ->
+        character_out.Listed(effect: who_list.TellIndex(who_index.Enter(row:))) ->
           Ok(row)
         _ -> Error(Nil)
       }

@@ -13,7 +13,8 @@
 //// bytes it chooses.
 
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{type Out, type Rules, Draw, Log}
+import genesis_prime/character/character_out.{type Out, Draw, Log}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/roll/roll
 import genesis_prime/data/message/random_roll_request.{RandomRollRequest}

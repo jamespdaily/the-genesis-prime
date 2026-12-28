@@ -25,7 +25,8 @@ import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/data/message/account_currency_total.{AccountCurrencyTotal}
 import genesis_prime/platform/store/store.{
   CharacterLoaded, CurrencySet, ForItems, ForSelect, Items, ItemsNotSaved,

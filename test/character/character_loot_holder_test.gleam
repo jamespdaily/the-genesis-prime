@@ -25,9 +25,11 @@
 import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, CancelsStayTimers, MovesDeadline, OfLoot, Rules,
+import genesis_prime/character/character_out.{
+  type Out, CancelsStayTimers, MovesDeadline, OfLoot,
 }
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/loot_holder.{Corpse}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/loot_notify.{type LootNotify}

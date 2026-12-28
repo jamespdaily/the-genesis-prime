@@ -13,7 +13,8 @@
 import character/world_entry_support
 import genesis_prime/character/barrier.{Barrier}
 import genesis_prime/character/character
-import genesis_prime/character/character_rule.{ToLink}
+import genesis_prime/character/character_out.{ToLink}
+import genesis_prime/character/character_rule
 import genesis_prime/character/world_entry
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{Frame}

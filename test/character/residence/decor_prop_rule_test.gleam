@@ -24,7 +24,8 @@
 import character/world_entry_support as support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/decor
 import genesis_prime/data/message/bit_stream
@@ -367,7 +368,7 @@ fn quiet(outs: List(Out)) -> Bool {
   && driver.all_frames(outs) == []
   && list.contains(
     outs,
-    character_rule.ToLink(link_message.Settled(seq: 1, frames: [])),
+    character_out.ToLink(link_message.Settled(seq: 1, frames: [])),
   )
 }
 

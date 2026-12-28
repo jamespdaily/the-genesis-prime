@@ -12,7 +12,7 @@
 
 import character/quest/dorian_support
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, Ask}
+import genesis_prime/character/character_out.{type Out, Ask}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/reward_track_progress
 import genesis_prime/platform/socket/frame.{type Frame}

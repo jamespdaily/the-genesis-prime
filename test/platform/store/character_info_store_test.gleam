@@ -8,7 +8,7 @@
 //// - `delete_character.sql`: a delete removes the row, so a deleted id has no row to read.
 //// - `character_support.insert`: the stored faction 166 and level 9 of the characters it makes.
 
-import genesis_prime/character/character_rule.{Online}
+import genesis_prime/character/character_out.{Online}
 import genesis_prime/platform/store/store.{
   Deleted, ForInfo, ForSelect, InfoFound, InfoNotFound, Select,
 }

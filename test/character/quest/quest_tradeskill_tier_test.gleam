@@ -14,7 +14,7 @@
 //// holds the tier. No quest or tradeskill id is written here.
 
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{type Rules}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/quest/quest as quest_rules
 import genesis_prime/character/tradeskill/tradeskill_book.{Learned}
 import genesis_prime/data/table/creature2

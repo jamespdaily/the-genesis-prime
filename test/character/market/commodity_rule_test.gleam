@@ -25,7 +25,8 @@ import genesis_prime/character/character_ask.{
   Answered, EndedBeforeAnswer, NoAnswerInTime,
 }
 import genesis_prime/character/character_name
-import genesis_prime/character/character_rule.{Ask}
+import genesis_prime/character/character_out.{Ask}
+import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
@@ -1438,7 +1439,7 @@ pub fn a_join_from_inside_the_world_settles_and_sends_the_whole_order_list_test(
     == [own_commodity_orders.message_id]
   assert list.filter_map(outs, fn(out) {
       case out {
-        character_rule.MovesDeadline(timer: character_rule.OfMarket, move:) ->
+        character_out.MovesDeadline(timer: character_out.OfMarket, move:) ->
           Ok(move)
         _ -> Error(Nil)
       }

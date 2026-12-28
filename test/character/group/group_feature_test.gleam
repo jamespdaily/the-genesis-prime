@@ -5,7 +5,7 @@
 
 import bots/bot_frames
 import character/world_entry_support
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_out
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group.{
   type Effect, type Player, type ShellEffect, type State, AnswersRequest,
@@ -375,10 +375,10 @@ pub fn group_feature_join_request_goes_through_the_members_name_test() -> Nil {
 }
 
 /// What the groups service is told by the outs of a character's step.
-fn told_service(outs: List(character_rule.Out)) -> List(groups_rule.Command) {
+fn told_service(outs: List(character_out.Out)) -> List(groups_rule.Command) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Grouped(TellGroups(message:, ..)) -> Ok(message.command)
+      character_out.Grouped(TellGroups(message:, ..)) -> Ok(message.command)
       _ -> Error(Nil)
     }
   })
@@ -643,10 +643,10 @@ fn copied(effects: List(Effect)) -> List(Int) {
 }
 
 /// The revision and group id of each group copy the outs send the unit.
-fn group_copies(outs: List(character_rule.Out)) -> List(#(Int, Int)) {
+fn group_copies(outs: List(character_out.Out)) -> List(#(Int, Int)) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.ToUnit(unit_message.Copy(
+      character_out.ToUnit(unit_message.Copy(
         revision:,
         change: copy.GroupChanged(group_id:),
         ..,

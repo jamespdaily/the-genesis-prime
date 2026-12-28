@@ -30,9 +30,10 @@ import genesis_prime/character/character_ask.{
   Answered, EndedBeforeAnswer, NoAnswerInTime, NotRunning, StoppedWaiting,
   Tradeskilling,
 }
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, Log, StopsWaiting, ToLink, ToUnit,
+import genesis_prime/character/character_out.{
+  type Out, Ask, Ends, Log, StopsWaiting, ToLink, ToUnit,
 }
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
 import genesis_prime/character/message as character_message

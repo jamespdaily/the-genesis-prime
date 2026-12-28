@@ -16,9 +16,8 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{
   Answered, EndedBeforeAnswer, SavingShownTitle,
 }
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, ToUnit,
-}
+import genesis_prime/character/character_out.{type Out, Ask, Ends, ToUnit}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store.{

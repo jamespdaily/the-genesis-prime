@@ -11,7 +11,9 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{JoinAt}
-import genesis_prime/character/character_rule.{type Out, ToUnit}
+import genesis_prime/character/character_out.{type Out, ToUnit}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/recall_action.{RecallHouse}
 import genesis_prime/data/world/start_place.{type Place}
@@ -66,7 +68,7 @@ fn residence(residence_id residence_id: Int) -> Option(store.HeldResidence) {
 
 /// The medic (a Dominion character) with its rules, the bind places of BindPoint 6, 21 and 56
 /// in them.
-fn a_medic() -> #(State, character_rule.Rules) {
+fn a_medic() -> #(State, character_settings.Rules) {
   let #(player, rules) = driver.a_medic_at(level: 3)
   #(
     player.character,
@@ -82,10 +84,10 @@ fn a_medic() -> #(State, character_rule.Rules) {
 }
 
 fn with_places(
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   places places: Dict(Int, Place),
-) -> character_rule.Rules {
-  character_rule.Rules(..rules, bind_places: places)
+) -> character_settings.Rules {
+  character_settings.Rules(..rules, bind_places: places)
 }
 
 fn left_for_a_plot(state state: State, place place: Option(Place)) -> State {
@@ -97,7 +99,7 @@ fn left_for_a_plot(state state: State, place place: Option(Place)) -> State {
 
 fn pad_used(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   map map: MapId,
   alive alive: Bool,
 ) -> #(State, List(Out)) {
@@ -116,7 +118,7 @@ fn pad_used(
 
 fn recalled_home(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   map map: MapId,
   place place: Place,
   source source: character_message.RecallSource,

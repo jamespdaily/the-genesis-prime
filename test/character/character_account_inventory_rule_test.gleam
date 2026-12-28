@@ -30,7 +30,9 @@ import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask, Rules}
+import genesis_prime/character/character_out.{type Out, Ask}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
@@ -1021,7 +1023,7 @@ pub fn an_account_item_line_adds_a_held_item_or_refuses_an_unknown_id_test() -> 
   let runs = fn(outs: List(Out)) {
     list.filter_map(outs, fn(out) {
       case out {
-        character_rule.RunCommand(command:) -> Ok(command)
+        character_out.RunCommand(command:) -> Ok(command)
         _ -> Error(Nil)
       }
     })

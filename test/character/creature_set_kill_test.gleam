@@ -13,7 +13,7 @@
 ////   server's pick among the group's words, a guess. Creature2 16631 has no row.
 
 import character/character_loot_support as loot
-import genesis_prime/character/character_rule.{QuestRules, Rules}
+import genesis_prime/character/character_settings.{QuestRules, Rules}
 import genesis_prime/shared/creature/creature_set
 import support/character_rule_driver_support as driver
 import support/character_tables

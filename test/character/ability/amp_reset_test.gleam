@@ -25,7 +25,8 @@ import genesis_prime/character/ability/amp_reset.{type Refusal, type Reset}
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character.{State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{Ask, ToUnit}
+import genesis_prime/character/character_out.{Ask, ToUnit}
+import genesis_prime/character/character_rule
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message

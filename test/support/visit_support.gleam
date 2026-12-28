@@ -4,7 +4,8 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, AskMap}
+import genesis_prime/character/character_out.{type Out, AskMap}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/skyplot_property
@@ -193,7 +194,7 @@ pub fn fired_with(
   let assert [probe] =
     list.filter_map(outs, fn(out) {
       case out {
-        character_rule.ToUnit(unit_message.Probe(probe:, ..)) -> Ok(probe)
+        character_out.ToUnit(unit_message.Probe(probe:, ..)) -> Ok(probe)
         _ -> Error(Nil)
       }
     })

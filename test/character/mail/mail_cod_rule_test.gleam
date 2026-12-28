@@ -14,7 +14,8 @@
 
 import bots/bot_frames
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character_out.{type Out, Ask}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/inventory
@@ -97,7 +98,7 @@ fn requests(outs outs: List(Out)) -> List(store.MailRequest) {
 fn tells(outs outs: List(Out)) -> Bool {
   list.contains(
     outs,
-    character_rule.Chatted(effect: chat.TellWatched(
+    character_out.Chatted(effect: chat.TellWatched(
       watch: mail.arrival_watch,
       tell: chat_tell.MailWaiting,
     )),
