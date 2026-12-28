@@ -65,10 +65,19 @@ const cast_at = 1500
 
 /// The fight with a field of this boss due as it starts, at the time its 0x7ff goes out.
 fn field_cast(creature_id creature_id: Int, spell4_id spell4_id: Int) -> Fight {
+  field_cast_until(creature_id:, spell4_id:, until_ms: cast_at)
+}
+
+/// The fight with this boss's one special of its kit due as it starts, run to `until_ms`.
+fn field_cast_until(
+  creature_id creature_id: Int,
+  spell4_id spell4_id: Int,
+  until_ms until_ms: Int,
+) -> Fight {
   boss_fight_support.fought(rows: [
     boss_fight_support.kit_special(creature_id, spell4_id, 0),
   ])
-  |> boss_fight_support.run(cast_at)
+  |> boss_fight_support.run(until_ms)
 }
 
 /// The times of the 0x7f4s of the one cast of `spell4_id`, counted from its 0x7ff.
@@ -346,18 +355,10 @@ pub fn a_stun_breaks_a_field_only_before_its_first_go_test() -> Nil {
             && !waits_on_a_go(taken)
             as "one tick after the interval, and no go to come"
           // The hold is gone: freed, he steps after a target that has walked off.
-          let freed = boss_fight_support.run(taken, cast_at + after + 400)
           let freed =
-            Fight(
-              ..freed,
-              fighter: creature_fight.Fighter(
-                ..freed.fighter,
-                holds_a_state: False,
-                attack_refused: False,
-                turn_held: False,
-                still: False,
-              ),
-            )
+            boss_fight_support.run(taken, cast_at + after + 400)
+            |> freed
+            |> walking
             |> boss_fight_support.moved(
               player: 1,
               place: boss_fight_support.at(0.0, -30.0),
@@ -730,18 +731,6 @@ fn stood(fight: Fight) -> List(#(Int, Int, Place)) {
   })
 }
 
-/// The boss's one special of this kit, due as the fight starts, run to `until_ms`.
-fn started_cast(
-  creature_id creature_id: Int,
-  spell4_id spell4_id: Int,
-  until_ms until_ms: Int,
-) -> Fight {
-  boss_fight_support.fought(rows: [
-    boss_fight_support.kit_special(creature_id, spell4_id, 0),
-  ])
-  |> boss_fight_support.run(until_ms)
-}
-
 pub fn a_field_lies_where_the_burst_was_aimed_test() -> Nil {
   use <- owned_test.run(60_000)
   // The burst is cast at 1500 ms on the first player, 4 m ahead, and goes at 3000 ms. At
@@ -815,18 +804,12 @@ pub fn ink_drops_where_the_target_stands_at_each_drop_test() -> Nil {
         _ -> Error(Nil)
       }
     })
-  assert drop_timers
-    == int.range(from: 20, to: 0, with: [], run: fn(all, drop) {
-      [drop * 500, ..all]
-    })
+  assert drop_timers == boss_fight_support.steps(from: 1, to: 20, step: 500)
   let trail =
     walked(fight: bombed(), to: 20) |> boss_fight_support.run(cast_at + 10_000)
   let drops =
-    int.range(from: 20, to: 0, with: [], run: fn(all, drop) {
-      [
-        #(cast_at + drop * 500, boss_fight_support.at(int.to_float(drop), -4.0)),
-        ..all
-      ]
+    list.map(boss_fight_support.steps(from: 1, to: 20, step: 1), fn(drop) {
+      #(cast_at + drop * 500, boss_fight_support.at(int.to_float(drop), -4.0))
     })
   assert list.map(stood(trail), fn(unit) { #(unit.0, unit.2) }) == drops
     as "a pool at the target's place at each drop"
@@ -929,7 +912,7 @@ pub fn no_state_stops_a_field_a_cast_started_test() -> Nil {
   use <- owned_test.run(60_000)
   // Ondu stunned 1000 ms into his burst, before the go that starts the field.
   let early =
-    started_cast(ondu, plague_burst, cast_at + 1000)
+    field_cast_until(ondu, plague_burst, cast_at + 1000)
     |> hit(Stun)
     |> boss_fight_support.run(30_000)
   let burst = boss_fight_support.one_cast(early, plague_burst).cast_id
@@ -937,7 +920,7 @@ pub fn no_state_stops_a_field_a_cast_started_test() -> Nil {
   assert boss_fight_support.casts(early, splatter) == [] as "no field"
   // At 1600 ms the field lies there, before its first pulse, and the burst still has a go.
   let late =
-    started_cast(ondu, plague_burst, cast_at + 1600)
+    field_cast_until(ondu, plague_burst, cast_at + 1600)
     |> hit(Stun)
     |> boss_fight_support.run(30_000)
   let burst = boss_fight_support.one_cast(late, plague_burst).cast_id
@@ -948,7 +931,7 @@ pub fn no_state_stops_a_field_a_cast_started_test() -> Nil {
   // Stormtalon stunned at 3100 ms: the pools of the gos at 0 to 3000 ms run on, and the
   // storm starts no other.
   let storming =
-    started_cast(stormtalon, storm_starter, cast_at + 3100)
+    field_cast_until(stormtalon, storm_starter, cast_at + 3100)
     |> hit(Stun)
     |> boss_fight_support.run(30_000)
   let parent = boss_fight_support.one_cast(storming, storm_starter).cast_id
@@ -964,7 +947,7 @@ pub fn no_state_stops_a_field_a_cast_started_test() -> Nil {
     ],
     fn(taken) {
       let ran =
-        started_cast(octog, ink_bomb, cast_at + 750)
+        field_cast_until(octog, ink_bomb, cast_at + 750)
         |> taken
         |> boss_fight_support.run(30_000)
       assert list.length(boss_fight_support.casts(ran, noxious_ink)) == 20
@@ -977,7 +960,7 @@ pub fn no_state_stops_a_field_a_cast_started_test() -> Nil {
 pub fn ondu_attacks_one_interval_after_his_last_go_test() -> Nil {
   use <- owned_test.run(60_000)
   // 42424's gos are at 0, 1500 and 1833 ms: the burst closes at its last, field or no field.
-  let fight = started_cast(ondu, plague_burst, cast_at + 1833)
+  let fight = field_cast_until(ondu, plague_burst, cast_at + 1833)
   let burst = boss_fight_support.one_cast(fight, plague_burst).cast_id
   assert boss_fight_support.finished(fight, burst) == [cast_at + 1833]
   assert ticks_armed(fight, at_ms: cast_at + 1833) == [1500]
@@ -987,7 +970,7 @@ pub fn ondu_attacks_one_interval_after_his_last_go_test() -> Nil {
 pub fn every_pool_and_waiting_child_ends_with_the_boss_test() -> Nil {
   use <- owned_test.run(60_000)
   // The bomb goes at 1500 ms: at 4600 ms six pools lie there and fourteen wait.
-  let trail = fn() { started_cast(octog, ink_bomb, 4600) }
+  let trail = fn() { field_cast_until(octog, ink_bomb, 4600) }
   list.each(
     [
       // Death.

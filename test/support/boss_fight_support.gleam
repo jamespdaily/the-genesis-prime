@@ -108,6 +108,12 @@ pub fn at(x x: Float, z z: Float) -> Place {
   )
 }
 
+/// `k` times `step` for each `k` from `from` to `to`.
+pub fn steps(from from: Int, to to: Int, step step: Int) -> List(Int) {
+  int.range(from:, to: to + 1, with: [], run: fn(all, k) { [k * step, ..all] })
+  |> list.reverse
+}
+
 pub fn unit_of(player: Int) -> Int {
   player * 10
 }

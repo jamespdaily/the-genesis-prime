@@ -174,10 +174,9 @@ fn child_of(
   spell4_id spell4_id: Int,
 ) -> creature_combat.Attack {
   let assert Ok(child) =
-    list.flat_map(creature_combat.gos_of(cast: attack.cast), fn(go) {
-      go.starts
+    list.find(children_of(attack), fn(child) {
+      child.attack.spell4_id == Spell4Id(spell4_id)
     })
-    |> list.find(fn(child) { child.attack.spell4_id == Spell4Id(spell4_id) })
     as "the attack starts the child"
   child.attack
 }
@@ -379,12 +378,6 @@ fn field_gos(attack attack: creature_combat.Attack) -> Int {
   }
 }
 
-/// `k` times `step` for each `k` from `from` to `to`.
-fn steps(from from: Int, to to: Int, step step: Int) -> List(Int) {
-  int.range(from:, to: to + 1, with: [], run: fn(all, k) { [k * step, ..all] })
-  |> list.reverse
-}
-
 pub fn a_proxy_at_the_casts_target_starts_one_child_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4Effects 99050 (targetFlags 2: the cast's own target) is 42424's Proxy row at go 1
@@ -444,7 +437,7 @@ pub fn a_repeating_proxy_at_the_target_is_a_row_of_children_test() -> Nil {
   // tick from 500 ms.
   let bomb = special_attack(octog, ink_bomb)
   assert starts_of(bomb)
-    == list.map(steps(from: 1, to: 20, step: 500), fn(after) {
+    == list.map(boss_fight_support.steps(from: 1, to: 20, step: 500), fn(after) {
       #(0, after, False, noxious_ink)
     })
     as "twenty children, one each tick"
@@ -498,15 +491,17 @@ pub fn the_three_starters_load_with_their_fields_test() -> Nil {
   assert children(burst) == [#(1500, 0, splatter, 20)]
     as "and one field of twenty pulses"
   let storm_cast = special_attack(stormtalon, storm_starter)
-  assert gos(storm_cast) == steps(from: 0, to: 8, step: 750)
+  assert gos(storm_cast) == boss_fight_support.steps(from: 0, to: 8, step: 750)
     as "39825: nine gos"
   assert children(storm_cast)
-    == list.map(steps(from: 0, to: 8, step: 750), fn(at) { #(at, 0, storm, 9) })
+    == list.map(boss_fight_support.steps(from: 0, to: 8, step: 750), fn(at) {
+      #(at, 0, storm, 9)
+    })
     as "each with its field"
   let bomb = special_attack(octog, ink_bomb)
   assert gos(bomb) == [0] as "36613: one go"
   assert children(bomb)
-    == list.map(steps(from: 1, to: 20, step: 500), fn(after) {
+    == list.map(boss_fight_support.steps(from: 1, to: 20, step: 500), fn(after) {
       #(0, after, noxious_ink, 20)
     })
     as "and twenty fields"

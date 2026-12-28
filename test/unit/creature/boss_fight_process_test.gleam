@@ -57,11 +57,29 @@ fn casts(news news: List(unit_news.News)) -> List(Int) {
 pub fn grond_in_his_fight_opens_no_buck_before_nine_seconds_and_one_at_the_first_tick_after_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
+  let #(world, received) = readied_world(time:, boss: grond())
+  let heard = fn() { casts(news: heard_by(world:, received:)) }
+  driven_time.advance(time:, ms: 8999)
+  let before = heard()
+  assert list.contains(before, 37_281) as "Grond is fighting"
+  assert !list.contains(before, 40_118) as "no Buck before 9000 ms"
+  driven_time.advance(time:, ms: 1)
+  assert heard() == [40_118] as "one Buck at the first tick from 9000 ms"
+  world_support.stop(world:)
+  Nil
+}
+
+/// A world with this boss alone and a player 4 m from it who is ready, so its fight starts
+/// now; with the player's connection.
+fn readied_world(
+  time time: driven_time.Time,
+  boss boss: creature_spawn.Spawn,
+) -> #(world_support.World, Subject(world_support.Message)) {
   let world =
     world_support.start(
       time:,
-      spawns: [grond()],
-      respawn_ms: 60_000,
+      spawns: [boss],
+      respawn_ms: 600_000,
       idle_stop_ms: 1_000_000,
       sweep_ms: 10_000,
     )
@@ -83,7 +101,7 @@ pub fn grond_in_his_fight_opens_no_buck_before_nine_seconds_and_one_at_the_first
   let appeared =
     world_watch_support.next(
       received:,
-      what: "Grond's 0x262",
+      what: "the boss's 0x262",
       wanted: world_watch_support.appearance,
     )
   let _found =
@@ -94,7 +112,6 @@ pub fn grond_in_his_fight_opens_no_buck_before_nine_seconds_and_one_at_the_first
       unit_id: appeared.unit_id,
       life: 2,
     )
-  // The player is ready, so Grond's fight starts now.
   let _ready =
     service.tell_subject(
       run.subject,
@@ -104,15 +121,7 @@ pub fn grond_in_his_fight_opens_no_buck_before_nine_seconds_and_one_at_the_first
       )),
     )
   driven_time.wait_until_quiet(time)
-  let heard = fn() { casts(news: heard_by(world:, received:)) }
-  driven_time.advance(time:, ms: 8999)
-  let before = heard()
-  assert list.contains(before, 37_281) as "Grond is fighting"
-  assert !list.contains(before, 40_118) as "no Buck before 9000 ms"
-  driven_time.advance(time:, ms: 1)
-  assert heard() == [40_118] as "one Buck at the first tick from 9000 ms"
-  world_support.stop(world:)
-  Nil
+  #(world, received)
 }
 
 /// What the connection was sent since the last reading.
@@ -134,54 +143,16 @@ fn heard_by(
 pub fn a_boss_childs_cast_reaches_the_player_as_its_own_cast_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
-  let world =
-    world_support.start(
+  let #(world, received) =
+    readied_world(
       time:,
-      spawns: [
-        grond_with(special: Row(32_534, 37_315, Special(0, 600_000, 0, 100), 0)),
-      ],
-      respawn_ms: 60_000,
-      idle_stop_ms: 1_000_000,
-      sweep_ms: 10_000,
-    )
-  let run = world_watch_support.started(world)
-  let received = world_support.connection(world:, id: 1)
-  let _unit =
-    world_watch_support.join_at(
-      run:,
-      connection: 1,
-      character: map_support.character(number: 101),
-      place: place_support.at(
-        world_id: 3460,
-        world_zone_id: spawn_support.warfare_woods,
-        x: 4.0,
-        y: 0.0,
-        z: 0.0,
-      ),
-    )
-  let appeared =
-    world_watch_support.next(
-      received:,
-      what: "Grond's 0x262",
-      wanted: world_watch_support.appearance,
-    )
-  let _found =
-    world_watch_support.creature_pid(
-      time:,
-      world:,
-      run:,
-      unit_id: appeared.unit_id,
-      life: 2,
-    )
-  let _ready =
-    service.tell_subject(
-      run.subject,
-      map_message.Tells(map_message.Ready(
-        unit: world_watch_support.address_of(run:, connection: 1),
-        seq: 0,
+      boss: grond_with(special: Row(
+        32_534,
+        37_315,
+        Special(0, 600_000, 0, 100),
+        0,
       )),
     )
-  driven_time.wait_until_quiet(time)
   // Thrash opens at the first tick, 1500 ms, its spin at 3500 ms, which ends at 9000 ms.
   driven_time.advance(time:, ms: 12_000)
   let heard = heard_by(world:, received:)
@@ -232,57 +203,14 @@ pub fn stormtalon_and_ondu_cast_their_fields_from_the_kits_test() -> Nil {
     fn(case_) {
       let #(creature_id, spell4_id, fields, count, run_ms) = case_
       let time = driven_time.new()
-      let world =
-        world_support.start(
+      let #(world, received) =
+        readied_world(
           time:,
-          spawns: [
-            spawn_support.boss_started(
-              tables: character_tables.content_tables(),
-              rows: list.filter(kits, fn(row) { row.creature_id == creature_id }),
-            ),
-          ],
-          respawn_ms: 600_000,
-          idle_stop_ms: 1_000_000,
-          sweep_ms: 10_000,
-        )
-      let run = world_watch_support.started(world)
-      let received = world_support.connection(world:, id: 1)
-      let _unit =
-        world_watch_support.join_at(
-          run:,
-          connection: 1,
-          character: map_support.character(number: 101),
-          place: place_support.at(
-            world_id: 3460,
-            world_zone_id: spawn_support.warfare_woods,
-            x: 4.0,
-            y: 0.0,
-            z: 0.0,
+          boss: spawn_support.boss_started(
+            tables: character_tables.content_tables(),
+            rows: list.filter(kits, fn(row) { row.creature_id == creature_id }),
           ),
         )
-      let appeared =
-        world_watch_support.next(
-          received:,
-          what: "the boss's 0x262",
-          wanted: world_watch_support.appearance,
-        )
-      let _found =
-        world_watch_support.creature_pid(
-          time:,
-          world:,
-          run:,
-          unit_id: appeared.unit_id,
-          life: 2,
-        )
-      let _ready =
-        service.tell_subject(
-          run.subject,
-          map_message.Tells(map_message.Ready(
-            unit: world_watch_support.address_of(run:, connection: 1),
-            seq: 0,
-          )),
-        )
-      driven_time.wait_until_quiet(time)
       driven_time.advance(time:, ms: run_ms)
       let heard = heard_by(world:, received:)
       let laid =
@@ -340,57 +268,14 @@ pub fn octogs_ink_reaches_a_player_test() -> Nil {
       ),
     )
   let time = driven_time.new()
-  let world =
-    world_support.start(
+  let #(world, received) =
+    readied_world(
       time:,
-      spawns: [
-        spawn_support.boss_started(
-          tables: character_tables.content_tables(),
-          rows: [ink],
-        ),
-      ],
-      respawn_ms: 600_000,
-      idle_stop_ms: 1_000_000,
-      sweep_ms: 10_000,
-    )
-  let run = world_watch_support.started(world)
-  let received = world_support.connection(world:, id: 1)
-  let _unit =
-    world_watch_support.join_at(
-      run:,
-      connection: 1,
-      character: map_support.character(number: 101),
-      place: place_support.at(
-        world_id: 3460,
-        world_zone_id: spawn_support.warfare_woods,
-        x: 4.0,
-        y: 0.0,
-        z: 0.0,
+      boss: spawn_support.boss_started(
+        tables: character_tables.content_tables(),
+        rows: [ink],
       ),
     )
-  let appeared =
-    world_watch_support.next(
-      received:,
-      what: "Octog's 0x262",
-      wanted: world_watch_support.appearance,
-    )
-  let _found =
-    world_watch_support.creature_pid(
-      time:,
-      world:,
-      run:,
-      unit_id: appeared.unit_id,
-      life: 2,
-    )
-  let _ready =
-    service.tell_subject(
-      run.subject,
-      map_message.Tells(map_message.Ready(
-        unit: world_watch_support.address_of(run:, connection: 1),
-        seq: 0,
-      )),
-    )
-  driven_time.wait_until_quiet(time)
   driven_time.advance(time:, ms: 45_000)
   let heard = heard_by(world:, received:)
   let made =
