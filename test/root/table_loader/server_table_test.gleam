@@ -1,7 +1,7 @@
 //// The tables the server loads at its start (`genesis_prime/root/table_loader/
 //// server_table`). Expected values are these.
 //// - The list: `server_table.entries()` is the list, with its doc comment saying what reads each
-////   table; each table of it has a committed fixture file.
+////   table; each table of it has a committed fixture file, in the base or a topic.
 //// - The load: one file for each table of the list and no other is read, the
 ////   rows the rules follow are required, and a missing row fails the load. These
 ////   tests read the folder on their own heap (`server_table.read`, the entries,
@@ -22,19 +22,22 @@ import gleam/string
 import simplifile
 import support/fixture_tables
 import support/planted_table
+import tools/fixture_rows
 import tools/owned_test
 import unitest
 
 pub fn every_server_table_entry_has_a_fixture_file_without_a_literal_list_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("registry")
-  let assert Ok(present) = simplifile.read_directory(fixture_tables.folder)
-    as "the fixture's folder is readable"
+  let assert Ok(topics) = fixture_rows.read_topics(fixture_rows.topics_folder)
+    as "the topics' files are readable"
   list.each(server_table.entries(), fn(entry) {
-    let file = table_store.schema(entry).file
-    assert list.contains(present, file <> ".tsv")
+    let schema = table_store.schema(entry)
+    // A table the server newly loads is held by the topic that brings it, not by the base.
+    let assert Ok([_, ..]) =
+      fixture_rows.table_files(schema:, base: fixture_tables.folder, topics:)
       as {
-        file
+        schema.file
         <> ": the committed fixture holds a file for each table the server loads"
       }
   })

@@ -58,7 +58,7 @@ pub fn a_rider_with_a_licence_sprints_across_the_field_test() -> Nil {
     )
   // The vendor cannot sell a licence, which is priced in two currencies, so both items are
   // put in the bag.
-  let _ =
+  let _mount =
     mail_store_support.give_item_in(
       pool:,
       character_id: character,
@@ -66,7 +66,7 @@ pub fn a_rider_with_a_licence_sprints_across_the_field_test() -> Nil {
       bag_index: 0,
       stack_count: 1,
     )
-  let _ =
+  let _licence =
     mail_store_support.give_item_in(
       pool:,
       character_id: character,
