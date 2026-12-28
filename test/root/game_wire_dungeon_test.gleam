@@ -62,7 +62,6 @@ import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_dialog_open
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_stand_state.{UnitStandState}
-import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
@@ -997,21 +996,6 @@ fn use_unit(walker: Walker, unit: #(Int, #(Float, Float, Float))) -> Walker {
   settle(walker)
 }
 
-/// The walker's client reports that its terrain names the WorldZone `to`, after `from`.
-fn names_zone(walker: Walker, from from: Int, to to: Int) -> Nil {
-  let assert Ok(body) =
-    world_zone_changed.encode(WorldZoneChanged(
-      old_world_zone_id: from,
-      new_world_zone_id: to,
-    ))
-    as "the 0x063A encodes"
-  game_client.send_world(
-    game: walker.game,
-    message_id: world_zone_changed.message_id,
-    body:,
-  )
-}
-
 /// Each objective message the walker was sent, in the order sent.
 fn objectives_told(
   walker: Walker,
@@ -1541,7 +1525,7 @@ pub fn a_walk_past_the_marker_still_frees_captain_hugo_test() -> Nil {
   let walker = walk_to(walker, 10_117.3, -774.7, -6117.8)
   // Past the markers of the two goals on the way to Hugo: the client names a room of the
   // Creche, and the walker crosses it far from both.
-  names_zone(walker, from: 4619, to: 4633)
+  game_client.report_zone(game: walker.game, old: 4619, new: 4633)
   let walker = walk_to(walker, 9752.8, -817.2, -6443.3)
   assert list.contains(succeeded(walker), 4430)
     && list.contains(succeeded(walker), 4443)

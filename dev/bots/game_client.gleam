@@ -121,6 +121,7 @@ import genesis_prime/data/message/unit_tag
 import genesis_prime/data/message/unit_target
 import genesis_prime/data/message/unit_threat
 import genesis_prime/data/message/world_message.{WorldMessage}
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/store as table_store
@@ -1433,6 +1434,17 @@ pub fn move_to(
       position_command(x:, y:, z:),
     ]),
   )
+}
+
+/// The client's 0x63a: its terrain names the WorldZone `new`, after `old`.
+pub fn report_zone(game game: Game, old old: Int, new new: Int) -> Nil {
+  let assert Ok(body) =
+    world_zone_changed.encode(WorldZoneChanged(
+      old_world_zone_id: old,
+      new_world_zone_id: new,
+    ))
+    as "0x063A encodes"
+  send_world(game:, message_id: world_zone_changed.message_id, body:)
 }
 
 /// Chooses how the dead player comes back as the client's Death window does (opcode.0x15a):
