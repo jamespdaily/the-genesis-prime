@@ -1,3 +1,6 @@
+//// The character's chat and custom channels: what each feature reads of the character and what
+//// its decisions become, those held behind a pending level included.
+
 import genesis_prime/character/barrier.{type Release}
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask

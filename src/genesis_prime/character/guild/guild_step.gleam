@@ -1,3 +1,6 @@
+//// The character's guild: its founding, what the guild feature decides, and the guild bank's
+//// money and items.
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{

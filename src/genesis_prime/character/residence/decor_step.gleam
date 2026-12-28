@@ -1,3 +1,6 @@
+//// What the client asks of its house: the plot's plug, the house and the decor, and what their
+//// answers change.
+
 import genesis_prime/character/account_currency
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}

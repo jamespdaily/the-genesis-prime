@@ -1,3 +1,24 @@
+//// The character's items: moves, splits and deletes, a conversion, a use that spends an item,
+//// the rune slots, a generic unlock, the items that run out and the wear of a death.
+////
+//// ```
+////   Forwarded(seq, Inventory | SatchelMove, facts), Expiring(facts) ─▶ refused: Settled;
+////        accepted: Ask(MovingItem | MovingSatchel)
+////   Forwarded(seq, Conversion, facts) ─▶ refused: Settled; accepted: Ask(Converting), one save of
+////        every holding it takes and gives (genesis_prime/character/item/conversion); saved:
+////        Copy(Items, before: the conversion's frames); refused by the store: DbFailure
+////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
+////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
+////   Spend(from, ref, item, facts, gives) ─▶ Ask(Spending) (one store request: the spend and
+////        what the item gives); its answer, saved or refused (a saved one also owes the item's use to the
+////        type 80 slots that list it, as a saved generic unlock does): Copy(Items, answered: ref, before: one 0x085F
+////        for each recipe the set lacked, the set having gained them), the objectives, the timer
+////        (genesis_prime/shared/item/item_charge)
+////   Event(from, facts, Died) ─▶ the seat left, and wear.death: the worn items lose durability
+////        at once (0x1A7 each, the 0x247 of the loss, the copies), no store request: the next
+////        place save holds the wear (genesis_prime/character/item/wear)
+//// ```
+
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/achievement_earn

@@ -1,3 +1,31 @@
+//// The character's achievements: the save of what the subjects owed tick, and what its answer
+//// leaves.
+////
+//// - **The achievements of a kill, a zone, a use and a level** are owed here too, and no process
+////   waits for them: the creature a kill's credit names (as a creature and as the unit a
+////   TargetGroup holds), the zone a report names with the zones above it (`top_zone.chain`),
+////   the creature a use of its own counts (the same two ways) and the level a rise reaches are
+////   queued
+////   (`State.achievements_owed`), each only when a slot names it, and the end of the input takes
+////   the queue after the quests and before the drops, when no ask is out and no draw is being
+////   answered (`Completing`). The tick is one batch for every subject owed against the entries
+////   held (`achievement_earn.earned_by`); a batch that changes nothing goes on to the drops, and
+////   a change asks the store to save the entries (`SavingAchievements`), whose answer sets the
+////   held list and sends one 0x00AF (`achievement_book.update_frames`), then asks for the titles the
+////   completed achievements name, one at a time (`SavingTitle`, `achievement_earn.titles_of`); a play
+////   asks the same way, at its first end of an input, for the titles its loaded achievements name that
+////   the character lacks (`titles_reconciled`). Marked
+////   guesses: a kill
+////   earns a type 5 achievement for each player it is owed to in full and none for a quest-only
+////   credit; a zone report
+////   earns a type 8 one for the zone and each zone above it; a use earns a type 16 one only
+////   when the player's own use of the creature made it, never a use by an item, and never the
+////   quest advance that carries a use. The completion's time is
+////   the draining input's FILETIME.
+//// - **A judging of the saved state** (`achievement_stands`, `JudgingAchievements`) goes before
+////   the events' batch: a play owes one, and so does a reward recipe a slot names. No answer to it
+////   ends nothing; the next event asks it again (`achievements_started`).
+
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/achievement_stands
 import genesis_prime/character/character.{type State, State}

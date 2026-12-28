@@ -1,3 +1,13 @@
+//// The character's talks, quest messages and turn-ins.
+////
+//// ```
+////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
+//// ```
+////
+//// - **A turn-in's achievements** are decided with its save (`achievements_earned`): the quest,
+////   the level its experience reaches when it rose, and the reputation level of each faction it
+////   gave reputation to, against the standing the turn-in leaves (`faction_level.of_reputation`).
+
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/achievement_stands

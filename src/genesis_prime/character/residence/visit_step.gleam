@@ -1,3 +1,5 @@
+//// What a change of a visited home means to those who visit it.
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_out.{
   type Out, MovesDeadline, OfVisit, Visitors,

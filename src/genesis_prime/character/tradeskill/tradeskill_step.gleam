@@ -1,3 +1,20 @@
+//// The character's tradeskills: the learn of a tradeskill or a recipe, the talents and the
+//// hobbies.
+////
+//// ```
+////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
+////        its answer: Learned ─▶ the set, one 0x085F and Copy(Items); NotHeld and
+////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
+////   Forwarded(seq, Talent, facts) ─▶ a finish cast that runs, or talents.pick or talents.reset
+////        refuses ─▶ a log line, Settled with the tradeskill's present 0x0860; allowed ─▶
+////        Ask(ChangingTalents), its answer: stored ─▶ Settled with the tradeskill's 0x0860 (a reset:
+////        then the currency's 0x0919), the 0x084C of every pick's bonuses and, for a circuit craft
+////        held, its 0x0854; anything else ─▶ a log line, Settled with no frame
+////        (genesis_prime/character/tradeskill/talents)
+////   a step that raised the level past a hobby's (`store/hobby`: Runecrafting at 15) ─▶ owed, and
+////        at the end of the input: Ask(Tradeskilling), its answer: one 0x0860 and the unit's tiers
+//// ```
+
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/achievement_stands
 import genesis_prime/character/character.{type State, State}

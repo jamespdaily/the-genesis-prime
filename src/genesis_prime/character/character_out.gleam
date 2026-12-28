@@ -1,3 +1,6 @@
+//// What the character's rule and its features decide, for the host to carry out: the outs of
+//// a step, in order, and the deadline timers they move.
+
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels

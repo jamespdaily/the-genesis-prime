@@ -4,87 +4,14 @@
 ////
 //// ```
 //// step(State, Rules, Now, Message) ─▶ #(State, List(Out))
-////   Forwarded(seq, ActionSetSaved, facts) ─▶ the builder's rule judges it
-////        bars changed ─▶ ToUnit(Copy(r+1, BarsChanged, before: the answer's frames)); Settled
-////                        at the unit's Applied
-////        unchanged    ─▶ ToLink(Settled(seq, the answer's frames)) at once
-////   Event(from, Killed(credit)), Credited(credited) ─▶ experience.credited, then
-////        no rise ─▶ ToLink(Frames([0x1ac]))   (held while a Level is unapplied)
-////        a rise  ─▶ ToUnit(Copy(r+1, LevelChanged(level, gear, after_stat), before: [0x1ac])),
-////                   and the character's own frames are held until `Applied`
-////        a kill of a creature with a drop list also owes the player one pick of it (`loot_owed`),
-////        which `Completing` starts; a kill of a creature of an open collect objective's reward
-////        pane, and a use of a creature linked to one (`Counted`), also owe 1 of its item
-////        (`collect_source.owed`), queued after the drop; a kill also owes the creature to the
-////        achievements (`achievements_owed`), which `Completing` saves in one batch before the
-////        drops. That is a kill owed in full (`kill_credit.Full`): a `QuestOnly` one counts for
-////        quest objectives, owes its collect items to the bags and moves path missions, no more
+////   Forwarded(seq, request, facts) ─▶ the request's feature judges it
+////   Event(from, facts, event) ─▶ each feature the event moves
+////   Timer(timer) ─▶ the timer's feature
 ////   Applied(from, kind, revision) ─▶ genesis_prime/character/barrier; `attached` at the join's answer
-////   Event(from, facts, Killed | Counted | Advanced | Moved), HeldChanged(facts)
-////        ─▶ the experience (a kill), then objective.advance and objective.settle against `facts`:
-////           the progress, state and button frames, the quest deadline's move,
-////           ToUnit(Copy(Quests)) when the view or the buttons changed, ToUnit(Release(unit))
-////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
-////   Forwarded(seq, Inventory | SatchelMove | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
-////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | MovingSatchel | Buying | Selling | Repairing | Granting);
-////   Forwarded(seq, Conversion, facts) ─▶ refused: Settled; accepted: Ask(Converting), one save of
-////        every holding it takes and gives (genesis_prime/character/item/conversion); saved:
-////        Copy(Items, before: the conversion's frames); refused by the store: DbFailure
-////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
-////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
-////   Spend(from, ref, item, facts, gives) ─▶ Ask(Spending) (one store request: the spend and
-////        what the item gives); its answer, saved or refused (a saved one also owes the item's use to the
-////        type 80 slots that list it, as a saved generic unlock does): Copy(Items, answered: ref, before: one 0x085F
-////        for each recipe the set lacked, the set having gained them), the objectives, the timer
-////        (genesis_prime/shared/item/item_charge)
-////   Every step: an item whose held stacks add up to more than before it owes its gain to the
-////        type 9 slots that list it (`items_gained`), whichever message brought it
-////   Forwarded(seq, PathUnlock, facts) ─▶ path_window.decide: a path above 3 ─▶ a log line, no frame;
-////        a refusal ─▶ Settled(one 0x06BE); allowed ─▶ Ask(Unlocking) (one store request: the mask
-////        and the token debit); its answer: CurrencySet ─▶ Settled(0x0967, 0x06BE(0, new mask));
-////        ItemsNotSaved and SaveRefused ─▶ Ends, the state kept
-////   Forwarded(seq, PathChange, facts) ─▶ path_window.decide_change: a path above 3 ─▶ a log line,
-////        no frame; a refusal ─▶ Settled(one 0x06B3 with the code); allowed ─▶ Ask(Changing) (one
-////        store request: the path, the time and, when the cooldown runs, the token debit); its
-////        answer: CurrencySet (a paid change) or ItemsSaved (a free one) ─▶ Copy(Path), then at
-////        the unit's Applied Settled(0x06B3(0), 0x0967 when paid, 0x06BC, the path log of the
-////        zone); the other answer, ItemsNotSaved and SaveRefused ─▶ Ends, the state kept
-////   Forwarded(seq, AmpReset, facts) ─▶ amp_reset.take: a refusal ─▶ a log line, Settled with no
-////        frame; allowed ─▶ Ask(ResettingAmps) (one store request: the whole place save with the
-////        remaining lists, and the credits); its answer: CurrencySet ─▶ Copy(Bars, before:
-////        0x0152, 0x01A3, the lock's 0x019D, 0x01A0 and 0x0169, 0x0919), then at the unit's
-////        Applied Settled; ItemsNotSaved and SaveRefused ─▶ a log line, Settled with no frame,
-////        the state kept
-////   Forwarded(seq, ActionSetSwitched, facts) ─▶ limited_action_set.switch: a refusal ─▶ a log
-////        line, Settled(0x0175); allowed ─▶ Copy(Bars, before: 0x0175, 0x019D, 0x01A0, 0x0169,
-////        0x01A3), then at the unit's Applied Settled; a set whose bar, tiers and AMPs are the
-////        old set's ─▶ Settled with those frames and no copy
-////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
-////        its answer: Learned ─▶ the set, one 0x085F and Copy(Items); NotHeld and
-////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
-////   Forwarded(seq, Talent, facts) ─▶ a finish cast that runs, or talents.pick or talents.reset
-////        refuses ─▶ a log line, Settled with the tradeskill's present 0x0860; allowed ─▶
-////        Ask(ChangingTalents), its answer: stored ─▶ Settled with the tradeskill's 0x0860 (a reset:
-////        then the currency's 0x0919), the 0x084C of every pick's bonuses and, for a circuit craft
-////        held, its 0x0854; anything else ─▶ a log line, Settled with no frame
-////        (genesis_prime/character/tradeskill/talents)
-////   Bind(from, bind_point_id) ─▶ the id the character holds: nothing; any other: Ask(Binding)
-////        (one store request fenced by the login's epoch and save number); its answer: BindSaved
-////        ─▶ the id is the character's and one 0x016D tells the client (`opcode.0x16d`);
-////        BindNotHeld and BindRefused ─▶ a log line and no frame
-////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
-////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the picked item is
-////        put in the holder and sent to the client (a loot notify and a pickup unit)
-////   a step that raised the level past a hobby's (`store/hobby`: Runecrafting at 15) ─▶ owed, and
-////        at the end of the input: Ask(Tradeskilling), its answer: one 0x0860 and the unit's tiers
-////   Event(from, facts, Died) ─▶ the seat left, and wear.death: the worn items lose durability
-////        at once (0x1A7 each, the 0x247 of the loss, the copies), no store request: the next
-////        place save holds the wear (genesis_prime/character/item/wear)
-////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer), Save(then)
-////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
-////   Camped, MapEnded, UnitEnded, ReportLate ─▶ the save rows
 ////   Answered(outcome) ─▶ genesis_prime/character/character_ask, then the kind's rule reads the answer
 //// ```
+////
+//// Each feature's flow and rules stand in its `*_step` module.
 ////
 //// - **A message of the unit is taken only from the attached unit** (`State.unit`):
 ////   `Event`, `Spend` and `Applied` from another address are dropped with a log line.
@@ -93,62 +20,6 @@
 ////   the rest as copies (genesis_prime/unit/player/copies).
 //// - **Every effect is an `Out` in the order made**; the host carries each out at once and
 ////   takes the unit's `Applied` before the next input.
-//// - **A won public event's pay** is owed here (`State.events_won`, from the unit's
-////   `EventEnded`) and taken at the end of an input after the quests, one event an ask, saved and
-////   told as a turn-in's rewards are (genesis_prime/character/public_event_pay).
-//// - **The achievements of a kill, a zone, a use and a level** are owed here too, and no process
-////   waits for them: the creature a kill's credit names (as a creature and as the unit a
-////   TargetGroup holds), the zone a report names with the zones above it (`top_zone.chain`),
-////   the creature a use of its own counts (the same two ways) and the level a rise reaches are
-////   queued
-////   (`State.achievements_owed`), each only when a slot names it, and the end of the input takes
-////   the queue after the quests and before the drops, when no ask is out and no draw is being
-////   answered (`Completing`). The tick is one batch for every subject owed against the entries
-////   held (`achievement_earn.earned_by`); a batch that changes nothing goes on to the drops, and
-////   a change asks the store to save the entries (`SavingAchievements`), whose answer sets the
-////   held list and sends one 0x00AF (`achievement_book.update_frames`), then asks for the titles the
-////   completed achievements name, one at a time (`SavingTitle`, `achievement_earn.titles_of`); a play
-////   asks the same way, at its first end of an input, for the titles its loaded achievements name that
-////   the character lacks (`titles_reconciled`). Marked
-////   guesses: a kill
-////   earns a type 5 achievement for each player it is owed to in full and none for a quest-only
-////   credit; a zone report
-////   earns a type 8 one for the zone and each zone above it; a use earns a type 16 one only
-////   when the player's own use of the creature made it, never a use by an item, and never the
-////   quest advance that carries a use. The completion's time is
-////   the draining input's FILETIME.
-//// - **What only the state shows** is owed by the step that changed it (`progress_gained`): a
-////   first group, guild or friend, a completed path mission, an open taxi node and a completed
-////   challenge. A decor bought is owed by its saved answer, and an emote a slot names by the
-////   unit's answer to a probe (`emoted_at`).
-//// - **A judging of the saved state** (`achievement_stands`, `JudgingAchievements`) goes before
-////   the events' batch: a play owes one, and so does a reward recipe a slot names. No answer to it
-////   ends nothing; the next event asks it again (`achievements_started`).
-//// - **A turn-in's achievements** are decided with its save (`achievements_earned`): the quest,
-////   the level its experience reaches when it rose, and the reputation level of each faction it
-////   gave reputation to, against the standing the turn-in leaves (`faction_level.of_reputation`).
-//// - **A kill's drop** is decided here, at the character that takes the kill, and no process
-////   waits for it: a creature with a list owes the player one pick of it for each item a kill
-////   drops (`State.loot_owed`), and the end of the input starts the first when nothing else
-////   waits (`Completing`: no ask out, no draw being answered). The pick takes 4 bytes of the
-////   connection's stream (`creature_drop.pick`); the picked item is put in the player's holder
-////   (`loot_holder`), which sends the loot notify and the pickup unit and asks nothing of the
-////   bags, a full bag included. The holder's one timer ends the drops of a corpse when the corpse
-////   ends, and a map change, a camp or a logout gives them up. The creature's list is a retail
-////   record, so every dropped value is marked: the items and weights by their rows' `source`,
-////   the count per kill and the stack count as `game_number` rows of source `server_choice`
-////   (migration 0057).
-////
-//// | a kill of a creature with no list | nothing is owed |
-//// | a kill or a use that gives a collect objective its item | 1 of the item is owed, behind the drop; at its turn it is given only if an open objective is still short of it (what the holder holds counts): a kill's item goes to the holder as a drop does, a use's to the bags by the ask of a purchase of no cost, reason 15; no roll |
-//// | a kill taken while a draw, an ask or an earlier drop waits | the drop is queued behind it and started at a later end of input, one at a time, never overwriting the one that waits |
-//// | the roll is made, and the list holds a quest item (Item2Family 24 that a type 4 objective names) | the item is left out of the pick unless an open objective of an Accepted quest is still short of it, judged with the state when the entropy arrives, not when the kill happened; the rest are picked by their recorded weights (`creature_drop.only`) |
-//// | the roll is made, and the list holds an item that starts a quest (Item2 `quest2IdActivation`) whose faction rule (Quest2 `questPlayerFactionEnum`) refuses the player's faction | the item is left out of the pick, judged with the character's faction when the entropy arrives; the rest keep their recorded weights; the quest's other conditions (level, prerequisites, exclusions, repeat period) are not judged (`quest_start_item`) |
-//// | every item of the list is left out | nothing is picked, asked or logged as an error: the drop is over and the next owed item starts |
-//// | the bags have no room for the picked item | the drop is put in the holder all the same; the bags are not touched |
-//// | the corpse's time runs out | the holder's timer fires: one loot remove for the corpse and one removal of each of its pickup units are sent |
-//// | a use of a creature gives a collect item | the bags are asked as for a purchase of no cost: no room is one info log line, `ItemsNotSaved` or `SaveRefused` one warning or error line, and a store that does not answer ends the connection |
-//// | the picked item's Item2 row is missing | cannot happen: the load refuses the list (`creature_drop.select`), and a row that went missing ends the connection as a purchase's does |
 
 import genesis_prime/character/ability/ability_step
 import genesis_prime/character/achievement_step

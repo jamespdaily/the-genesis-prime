@@ -1,3 +1,5 @@
+//// What the who list shows of the player and whom it is hidden from.
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_out.{type Out, Listed}
 import genesis_prime/character/character_settings.{type Rules}

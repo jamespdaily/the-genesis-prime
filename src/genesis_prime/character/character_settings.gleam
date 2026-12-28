@@ -1,3 +1,6 @@
+//// What the character's rule reads besides its state: the client's tables, the game numbers and
+//// what the content load gives the quest rules.
+
 import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/objective.{type ScriptRows}
 import genesis_prime/character/quest/tutorial.{type Chain}

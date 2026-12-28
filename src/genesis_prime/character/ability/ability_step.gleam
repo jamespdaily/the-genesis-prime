@@ -1,3 +1,23 @@
+//// The character's action sets and AMPs: the builder's save, the switch of a set and the reset
+//// of the AMPs.
+////
+//// ```
+////   Forwarded(seq, ActionSetSaved, facts) ─▶ the builder's rule judges it
+////        bars changed ─▶ ToUnit(Copy(r+1, BarsChanged, before: the answer's frames)); Settled
+////                        at the unit's Applied
+////        unchanged    ─▶ ToLink(Settled(seq, the answer's frames)) at once
+////   Forwarded(seq, AmpReset, facts) ─▶ amp_reset.take: a refusal ─▶ a log line, Settled with no
+////        frame; allowed ─▶ Ask(ResettingAmps) (one store request: the whole place save with the
+////        remaining lists, and the credits); its answer: CurrencySet ─▶ Copy(Bars, before:
+////        0x0152, 0x01A3, the lock's 0x019D, 0x01A0 and 0x0169, 0x0919), then at the unit's
+////        Applied Settled; ItemsNotSaved and SaveRefused ─▶ a log line, Settled with no frame,
+////        the state kept
+////   Forwarded(seq, ActionSetSwitched, facts) ─▶ limited_action_set.switch: a refusal ─▶ a log
+////        line, Settled(0x0175); allowed ─▶ Copy(Bars, before: 0x0175, 0x019D, 0x01A0, 0x0169,
+////        0x01A3), then at the unit's Applied Settled; a set whose bar, tiers and AMPs are the
+////        old set's ─▶ Settled with those frames and no copy
+//// ```
+
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/amp_reset
 import genesis_prime/character/ability/limited_action_set

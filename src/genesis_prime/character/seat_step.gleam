@@ -1,3 +1,5 @@
+//// The character's chairs and emotes.
+
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_out.{type Out, Log}

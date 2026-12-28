@@ -1,3 +1,13 @@
+//// The quest log as the world moves it: experience, objectives, what they open and what the
+//// client is told of it.
+////
+//// ```
+////   Event(from, facts, Killed | Counted | Advanced | Moved), HeldChanged(facts)
+////        ─▶ the experience (a kill), then objective.advance and objective.settle against `facts`:
+////           the progress, state and button frames, the quest deadline's move,
+////           ToUnit(Copy(Quests)) when the view or the buttons changed, ToUnit(Release(unit))
+//// ```
+
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set

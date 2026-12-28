@@ -1,3 +1,10 @@
+//// The character's buys, buy backs, sales and repairs at a vendor.
+////
+//// ```
+////   Forwarded(seq, Purchase | BuyBack | Sale, facts) ─▶ refused: Settled;
+////        accepted: Ask(Buying | Selling | Repairing)
+//// ```
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{type Out, Breaks}

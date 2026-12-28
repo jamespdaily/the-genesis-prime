@@ -1,3 +1,7 @@
+//// What the character's features share: the ask of the store, the settling of a client's intent,
+//// the order of a step's outs, the frames held behind a pending level, the copies for the unit
+//// and what the player's own checks read.
+
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Release, type Wait, Settled, Wait}

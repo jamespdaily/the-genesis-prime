@@ -1,3 +1,6 @@
+//// What the character makes and gathers: a craft, a circuit craft, a grid craft and a harvest
+//// node.
+
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask

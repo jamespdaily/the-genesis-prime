@@ -1,3 +1,6 @@
+//// The item store and the account's inventory: the catalog and purchases, and the take of an
+//// entry into the bags or the account.
+
 import genesis_prime/character/account_currency
 import genesis_prime/character/account_inventory
 import genesis_prime/character/character.{type State, State}

@@ -1,3 +1,6 @@
+//// The character's group: what the group feature reads of it, what its decisions become and the
+//// move into a match's copy.
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_out.{type Out, Grouped, ToUnit}
 import genesis_prime/character/character_settings.{type Rules}

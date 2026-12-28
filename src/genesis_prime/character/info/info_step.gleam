@@ -1,3 +1,6 @@
+//// What the client asks to know: a character's information, a friend's presence and a content
+//// type's reward rotation.
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{type Out, Log, Online, ReadFriends}

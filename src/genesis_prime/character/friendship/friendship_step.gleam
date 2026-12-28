@@ -1,3 +1,6 @@
+//// The character's friends: the friend, ignore and rival lists, the account's friends, the
+//// neighbour links, the status rounds and the player's own status.
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{

@@ -1,3 +1,5 @@
+//// The character's mail: what the mail rule reads of the player and what its plans become.
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{

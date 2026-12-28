@@ -1,3 +1,16 @@
+//// What the server owes the player and takes at the end of an input: a quest to complete, a
+//// won event's pay, hobbies, titles, recipes and the achievements queued.
+////
+//// ```
+////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
+////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the picked item is
+////        put in the holder and sent to the client (a loot notify and a pickup unit)
+//// ```
+////
+//// - **A won public event's pay** is owed here (`State.events_won`, from the unit's
+////   `EventEnded`) and taken at the end of an input after the quests, one event an ask, saved and
+////   told as a turn-in's rewards are (genesis_prime/character/public_event_pay).
+
 import genesis_prime/character/achievement_stands
 import genesis_prime/character/achievement_step
 import genesis_prime/character/character.{type State, State}

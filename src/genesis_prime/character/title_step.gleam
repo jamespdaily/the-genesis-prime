@@ -1,3 +1,5 @@
+//// The character's titles: the grant, the revocation and the title shown.
+
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask

@@ -1,3 +1,19 @@
+//// The character's path: its missions, rewards and experience, and the unlock and change of
+//// a path.
+////
+//// ```
+////   Forwarded(seq, PathUnlock, facts) ─▶ path_window.decide: a path above 3 ─▶ a log line, no frame;
+////        a refusal ─▶ Settled(one 0x06BE); allowed ─▶ Ask(Unlocking) (one store request: the mask
+////        and the token debit); its answer: CurrencySet ─▶ Settled(0x0967, 0x06BE(0, new mask));
+////        ItemsNotSaved and SaveRefused ─▶ Ends, the state kept
+////   Forwarded(seq, PathChange, facts) ─▶ path_window.decide_change: a path above 3 ─▶ a log line,
+////        no frame; a refusal ─▶ Settled(one 0x06B3 with the code); allowed ─▶ Ask(Changing) (one
+////        store request: the path, the time and, when the cooldown runs, the token debit); its
+////        answer: CurrencySet (a paid change) or ItemsSaved (a free one) ─▶ Copy(Path), then at
+////        the unit's Applied Settled(0x06B3(0), 0x0967 when paid, 0x06BC, the path log of the
+////        zone); the other answer, ItemsNotSaved and SaveRefused ─▶ Ends, the state kept
+//// ```
+
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask

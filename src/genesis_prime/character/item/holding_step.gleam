@@ -1,3 +1,10 @@
+//// What the player holds as every change of it ends: the bags, the purchase the bags are asked
+//// for, the item expiry timer and the copies for the unit.
+////
+//// ```
+////   ItemsGiven ─▶ refused: a log line; accepted: Draw, then Ask(Buying)
+//// ```
+
 import genesis_prime/character/account_currency
 import genesis_prime/character/account_inventory
 import genesis_prime/character/achievement_earn

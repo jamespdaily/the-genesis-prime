@@ -1,3 +1,5 @@
+//// The character's key bindings: a set asked for, saved or chosen.
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{type Out, Log}

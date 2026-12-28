@@ -1,3 +1,6 @@
+//// The commodity exchange and the auction house: the client's requests, the store's answers and
+//// the end timers.
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{

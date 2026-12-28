@@ -1,3 +1,28 @@
+//// The drops a kill owes the player: their pick, the loot holder and the take.
+////
+//// - **A kill's drop** is decided here, at the character that takes the kill, and no process
+////   waits for it: a creature with a list owes the player one pick of it for each item a kill
+////   drops (`State.loot_owed`), and the end of the input starts the first when nothing else
+////   waits (`Completing`: no ask out, no draw being answered). The pick takes 4 bytes of the
+////   connection's stream (`creature_drop.pick`); the picked item is put in the player's holder
+////   (`loot_holder`), which sends the loot notify and the pickup unit and asks nothing of the
+////   bags, a full bag included. The holder's one timer ends the drops of a corpse when the corpse
+////   ends, and a map change, a camp or a logout gives them up. The creature's list is a retail
+////   record, so every dropped value is marked: the items and weights by their rows' `source`,
+////   the count per kill and the stack count as `game_number` rows of source `server_choice`
+////   (migration 0057).
+////
+//// | a kill of a creature with no list | nothing is owed |
+//// | a kill or a use that gives a collect objective its item | 1 of the item is owed, behind the drop; at its turn it is given only if an open objective is still short of it (what the holder holds counts): a kill's item goes to the holder as a drop does, a use's to the bags by the ask of a purchase of no cost, reason 15; no roll |
+//// | a kill taken while a draw, an ask or an earlier drop waits | the drop is queued behind it and started at a later end of input, one at a time, never overwriting the one that waits |
+//// | the roll is made, and the list holds a quest item (Item2Family 24 that a type 4 objective names) | the item is left out of the pick unless an open objective of an Accepted quest is still short of it, judged with the state when the entropy arrives, not when the kill happened; the rest are picked by their recorded weights (`creature_drop.only`) |
+//// | the roll is made, and the list holds an item that starts a quest (Item2 `quest2IdActivation`) whose faction rule (Quest2 `questPlayerFactionEnum`) refuses the player's faction | the item is left out of the pick, judged with the character's faction when the entropy arrives; the rest keep their recorded weights; the quest's other conditions (level, prerequisites, exclusions, repeat period) are not judged (`quest_start_item`) |
+//// | every item of the list is left out | nothing is picked, asked or logged as an error: the drop is over and the next owed item starts |
+//// | the bags have no room for the picked item | the drop is put in the holder all the same; the bags are not touched |
+//// | the corpse's time runs out | the holder's timer fires: one loot remove for the corpse and one removal of each of its pickup units are sent |
+//// | a use of a creature gives a collect item | the bags are asked as for a purchase of no cost: no room is one info log line, `ItemsNotSaved` or `SaveRefused` one warning or error line, and a store that does not answer ends the connection |
+//// | the picked item's Item2 row is missing | cannot happen: the load refuses the list (`creature_drop.select`), and a row that went missing ends the connection as a purchase's does |
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{

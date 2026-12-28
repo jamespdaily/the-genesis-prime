@@ -1,3 +1,13 @@
+//// The character's moves between places: a move, a recall, a leave of the map, flights, fares
+//// and the bind point.
+////
+//// ```
+////   Bind(from, bind_point_id) ─▶ the id the character holds: nothing; any other: Ask(Binding)
+////        (one store request fenced by the login's epoch and save number); its answer: BindSaved
+////        ─▶ the id is the character's and one 0x016D tells the client (`opcode.0x16d`);
+////        BindNotHeld and BindRefused ─▶ a log line and no frame
+//// ```
+
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask

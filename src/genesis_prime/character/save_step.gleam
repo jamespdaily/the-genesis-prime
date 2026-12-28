@@ -1,3 +1,12 @@
+//// The save of the character's place and health: the pull of the unit's report, the retry of a
+//// save and the end of a stay.
+////
+//// ```
+////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer), Save(then)
+////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
+////   Camped, MapEnded, UnitEnded, ReportLate ─▶ the save rows
+//// ```
+
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask

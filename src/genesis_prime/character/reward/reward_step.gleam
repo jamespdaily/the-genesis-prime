@@ -1,3 +1,6 @@
+//// The rewards that are claimed: the daily login, a reward track's milestones and a
+//// challenge's.
+
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask

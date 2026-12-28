@@ -1,3 +1,6 @@
+//// The character's home: a visit to another's, the way home, who may enter and the settling on
+//// a plot.
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{type Out, Log, ToLink, ToUnit}

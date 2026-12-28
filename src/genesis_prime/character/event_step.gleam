@@ -1,3 +1,27 @@
+//// What happens to the character in the world: a kill's due, the items a step gained, a zone
+//// reported and a use of its own, and what each owes.
+////
+//// ```
+////   Event(from, Killed(credit)), Credited(credited) ─▶ experience.credited, then
+////        no rise ─▶ ToLink(Frames([0x1ac]))   (held while a Level is unapplied)
+////        a rise  ─▶ ToUnit(Copy(r+1, LevelChanged(level, gear, after_stat), before: [0x1ac])),
+////                   and the character's own frames are held until `Applied`
+////        a kill of a creature with a drop list also owes the player one pick of it (`loot_owed`),
+////        which `Completing` starts; a kill of a creature of an open collect objective's reward
+////        pane, and a use of a creature linked to one (`Counted`), also owe 1 of its item
+////        (`collect_source.owed`), queued after the drop; a kill also owes the creature to the
+////        achievements (`achievements_owed`), which `Completing` saves in one batch before the
+////        drops. That is a kill owed in full (`kill_credit.Full`): a `QuestOnly` one counts for
+////        quest objectives, owes its collect items to the bags and moves path missions, no more
+////   Every step: an item whose held stacks add up to more than before it owes its gain to the
+////        type 9 slots that list it (`items_gained`), whichever message brought it
+//// ```
+////
+//// - **What only the state shows** is owed by the step that changed it (`progress_gained`): a
+////   first group, guild or friend, a completed path mission, an open taxi node and a completed
+////   challenge. A decor bought is owed by its saved answer, and an emote a slot names by the
+////   unit's answer to a probe (`emoted_at`).
+
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/achievement_stands
 import genesis_prime/character/challenge/challenge

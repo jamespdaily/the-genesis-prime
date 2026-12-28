@@ -1,3 +1,5 @@
+//// The client's bug reports, suggestions and reports about players.
+
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{type Out, Log}

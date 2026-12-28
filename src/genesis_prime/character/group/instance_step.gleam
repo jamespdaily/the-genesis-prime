@@ -1,3 +1,6 @@
+//// The character's dungeons: the entrance, the reset, the group finder's requests, the sync to
+//// the group and the move into a match.
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{

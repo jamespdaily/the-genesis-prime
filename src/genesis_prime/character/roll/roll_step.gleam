@@ -1,3 +1,5 @@
+//// The player's random roll.
+
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_out.{type Out, Log}
 import genesis_prime/character/character_step

@@ -1,3 +1,5 @@
+//// The opening of a loot bag and the salvage of an item.
+
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
