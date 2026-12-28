@@ -6564,10 +6564,11 @@ fn spend_item(
 
 /// What a spend statement gave, and, when it matched a row, what the use gave on the same
 /// connection: the recipes it taught (learn_character_schematics.sql), the action sets it opened
-/// (open_character_action_sets.sql) and the unlock entries it gave the account
+/// (open_character_action_sets.sql), the spells it added to the collection
+/// (collect_character_spells.sql) and the unlock entries it gave the account
 /// (unlock_account_generic_entries.sql), so the item's change and all of them are one
-/// transaction's. A spend that matched nothing stores none; a recipe, a set or an entry the
-/// database refuses gives its error, which rolls the spend back.
+/// transaction's. A spend that matched nothing stores none; a recipe, a set, a collected spell or an
+/// entry the database refuses gives its error, which rolls the spend back.
 fn use_stored(
   spent spent: Result(pog.Returned(row), pog.QueryError),
   connection connection: pog.Connection,

@@ -7863,10 +7863,8 @@ fn builder_player(
     level:,
     class_id: state.loaded.class_id,
     points_total: ability_points.total(tables:, level:),
-    book: list.append(
-      ability_book.book(tables:, loadout: rules.loadout, level:),
-      ability_book.collected_bases(state.collected),
-    ),
+    book: ability_book.book(tables:, loadout: rules.loadout, level:)
+      |> ability_book.with_collected(collected: state.collected),
     gates: ability_book.gates(loadout: rules.loadout, level:),
     dead: facts.life.dead,
     in_combat: facts.life.in_combat,
@@ -14897,7 +14895,7 @@ fn spend_taken(
 }
 
 /// The spend of the item the character holds: the store is asked, unless the row takes nothing
-/// or the item gives only mounts the character holds. The unit refuses such an item at its
+/// or the character holds every mount the item gives. The unit refuses such an item at its
 /// press; one pressed before the unit heard of the mount arrives here, and stays.
 fn spend_asked(
   state state: State,

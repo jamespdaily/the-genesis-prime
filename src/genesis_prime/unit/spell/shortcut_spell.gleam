@@ -103,7 +103,7 @@ pub type Shortcuts {
     item_refusals: Dict(Int, String),
     /// For an item's spell, what the item's use gives, by the rows of its own, in orderIndex
     /// order: the recipes its type 38 rows name, the action sets its UnlockActionBar rows name
-    /// and the mounts its UnlockMount rows name. A spell with no entry gives nothing. Built
+    /// and the mounts its UnlockMount rows name. Built
     /// from the items' spells alone, so an objective's cast of the same spell gives nothing.
     giving: Dict(Int, ItemGives),
     /// The gathering tools' spells.
@@ -313,7 +313,6 @@ fn build(
         )
       #(spell4_id, gives)
     })
-      |> list.filter(fn(entry) { entry.1 != item_gives.nothing })
       |> dict.from_list,
     gathering: set.from_list(gathering_ids),
   )
@@ -360,14 +359,15 @@ fn opens_a_set(row: spell4_effects.Spell4Effects) -> Bool {
   && effect_kind.names_action_set(data_bits00: row.data_bits00)
 }
 
-/// Whether the row gives a mount: an UnlockMount row with no duration whose mount the server
-/// plans the ride of. A rented mount is not given.
+/// Whether the row gives a mount: one the player keeps, whose ride the server plans.
 fn gives_a_mount(
   tables: table_store.Tables,
   row: spell4_effects.Spell4Effects,
 ) -> Bool {
-  effect_kind.kind_of(effect_type: row.effect_type) == effect_kind.UnlockMount
-  && row.duration_time == 0
+  effect_kind.keeps_mount(
+    effect_type: row.effect_type,
+    duration_time: row.duration_time,
+  )
   && spell_plan.plans_mount(tables:, spell4_id: row.data_bits00)
 }
 

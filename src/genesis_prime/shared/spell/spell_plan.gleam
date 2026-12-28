@@ -3816,14 +3816,14 @@ pub type Plans =
   Dict(Int, Spell)
 
 /// What the plans' derivation holds: the plans of the level-1 abilities and the innates,
-/// the same with each later ability of a class that the server can plan, the equip spells'
-/// plans and the plans of the mount spells an item gives.
+/// the same with each later ability of a class that the server can plan, those with the mount
+/// spells an item gives, and the equip spells' plans.
 type PlanSet {
   PlanSet(
     starting: Plans,
     with_later: Plans,
+    pressable: Plans,
     standing: Dict(Int, Spell),
-    mounts: Plans,
   )
 }
 
@@ -4407,16 +4407,17 @@ fn plan_all(
     checker:,
     spell4_ids: given_mount_spells(tables:),
   ))
+  let all_added = fn(plans, spells) {
+    list.fold(spells, plans, fn(plans, spell) { plan_added(plans:, spell:) })
+  }
+  let with_later = all_added(plans, later_planned)
   #(
     PlanSet(
       starting: plans,
-      with_later: list.fold(later_planned, plans, fn(plans, spell) {
-        plan_added(plans:, spell:)
-      }),
+      with_later:,
+      // An ability keeps its Spell4Base from a mount of the same one.
+      pressable: dict.merge(all_added(dict.new(), mounts_planned), with_later),
       standing: by_spell4_id(spells: standing_planned),
-      mounts: list.fold(mounts_planned, dict.new(), fn(plans, spell) {
-        plan_added(plans:, spell:)
-      }),
     ),
     left_out,
     standing_left_out,
@@ -4428,8 +4429,10 @@ fn plan_all(
 fn given_mount_spells(tables tables: table_store.Tables) -> List(Int) {
   spell4_effects.all(tables)
   |> list.filter(fn(row) {
-    effect_kind.kind_of(effect_type: row.effect_type) == effect_kind.UnlockMount
-    && row.duration_time == 0
+    effect_kind.keeps_mount(
+      effect_type: row.effect_type,
+      duration_time: row.duration_time,
+    )
     && result.is_ok(spell4.get(tables:, id: Spell4Id(row.data_bits00)))
   })
   |> list.map(fn(row) { row.data_bits00 })
@@ -7413,9 +7416,14 @@ fn kind_reading(
         False -> Ok(LeftOut(why: TypeNotRead))
       }
     effect_kind.UnlockMount ->
-      case effect.duration_time {
-        0 -> Ok(ReadByActivation)
-        _ -> Ok(LeftOut(why: TypeNotRead))
+      case
+        effect_kind.keeps_mount(
+          effect_type: effect.effect_type,
+          duration_time: effect.duration_time,
+        )
+      {
+        True -> Ok(ReadByActivation)
+        False -> Ok(LeftOut(why: TypeNotRead))
       }
     effect_kind.Despawn -> despawn_reading(tables:, place:, effect:)
     effect_kind.UnitState -> unit_state_reading(tables:, place:, effect:)
@@ -9987,9 +9995,11 @@ pub fn plans_with_later(tables tables: table_store.Tables) -> Plans {
   table_store.derived(tables:, key: plans_key).with_later
 }
 
-/// The plans of the mount spells an item gives, by Spell4Base id.
-pub fn mount_plans(tables tables: table_store.Tables) -> Plans {
-  table_store.derived(tables:, key: plans_key).mounts
+/// What a press reads: `plans_with_later`'s with the plan of each mount spell an item gives,
+/// for every player. The bag the press names decides which mounts the player holds
+/// (genesis_prime/unit/cast/press `ability_at`).
+pub fn pressable_plans(tables tables: table_store.Tables) -> Plans {
+  table_store.derived(tables:, key: plans_key).pressable
 }
 
 /// Whether the server plans the ride of the mount spell: the plan under its Spell4Base is this
@@ -10001,7 +10011,7 @@ pub fn plans_mount(
   spell4.get(tables:, id: Spell4Id(spell4_id))
   |> result.try(fn(row) {
     in_plans(
-      plans: mount_plans(tables:),
+      plans: pressable_plans(tables:),
       base: spell4.spell4_base_id_base_spell(row),
     )
   })

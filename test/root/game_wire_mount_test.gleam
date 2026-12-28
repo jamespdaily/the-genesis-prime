@@ -12,7 +12,7 @@ import bots/game_client
 import bots/item_bot
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/connection/state as connection_state
-import genesis_prime/data/message/cast_ability.{CastAbility}
+import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/item_use
 import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/mount_unlocked
@@ -27,9 +27,9 @@ import shared/item/item_charge_support
 import support/driven_time
 import support/game_wire_support
 import support/login_support
+import support/mail_store_support
 import support/path_unlock_support
 import support/ride_support
-
 import support/vendor_support
 import tools/owned_test
 
@@ -80,13 +80,11 @@ pub fn a_character_buys_uses_and_rides_a_mount_test() -> Nil {
     |> pog.parameter(pog.int(character))
     |> pog.execute(pool)
     as "the character is of the faction Ingavak is friendly to"
-  let assert Ok(_) =
-    pog.query(
-      "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, 100000)",
-    )
-    |> pog.parameter(pog.int(character))
-    |> pog.execute(pool)
-    as "the character holds the mount's price"
+  mail_store_support.set_credits_in(
+    pool:,
+    character_id: character,
+    amount: 100_000,
+  )
   game_wire_support.send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
@@ -121,20 +119,17 @@ pub fn a_character_buys_uses_and_rides_a_mount_test() -> Nil {
     as "the line of the new mount"
   assert line.spell4_id == 18_990
 
-  let assert Ok(press) =
-    cast_ability.encode(CastAbility(
-      client_cast_id: 2,
-      bag_index: 256,
-      target_unit_id: 0,
-      press: 1,
-    ))
-    as "the press encodes"
   // The item's use started the global cooldown, so the Mount key is pressed after it.
   driven_time.advance(time:, ms: 2000)
   game_client.send_world(
     game:,
     message_id: cast_ability.message_id,
-    body: press,
+    body: game_client.press_body(
+      client_cast_id: 2,
+      bag_index: 256,
+      target: 0,
+      press: 1,
+    ),
   )
   let #(casting, have) = game_wire_support.read_settled(time:, game:, have:)
   driven_time.advance(time:, ms: 2000)

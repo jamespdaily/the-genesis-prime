@@ -9,12 +9,12 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{Ask, Rules}
+import genesis_prime/character/character_rule.{Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/store.{
-  type HeldItem, CharacterLoaded, CollectedSpell, ForItems, ForWorld, ItemsSaved,
-  LoadCharacter, SaveRefused, World,
+  type HeldItem, CharacterLoaded, CollectedSpell, ForItems, ItemsSaved,
+  SaveRefused,
 }
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/list
@@ -22,6 +22,7 @@ import platform/store/account_store_support.{type Stored}
 import shared/item/item_charge_support
 import support/facts_support
 import support/fixture_tables
+import support/path_unlock_support
 import tools/owned_test
 
 const mount_item = 4101
@@ -47,10 +48,11 @@ fn two_items() -> Stored {
 fn load(
   stored stored: Stored,
 ) -> #(store.SessionEpoch, List(HeldItem), List(store.CollectedSpell)) {
-  let assert ForWorld(CharacterLoaded(session_epoch:, items:, collected:, ..)) =
-    account_store_support.ask(
+  let assert CharacterLoaded(session_epoch:, items:, collected:, ..) =
+    account_store_support.load_character(
       store: stored.store,
-      request: World(LoadCharacter(stored.account, stored.character_id, 0)),
+      account: stored.account,
+      character_id: stored.character_id,
     )
     as "the account's character loads"
   #(
@@ -126,14 +128,7 @@ fn written(
       now: world_entry_support.now(),
       message: spend,
     )
-  let assert [request] =
-    list.filter_map(outs, fn(out) {
-      case out {
-        Ask(request:, ..) -> Ok(request)
-        _ -> Error(Nil)
-      }
-    })
-    as "one store write"
+  let assert [request] = path_unlock_support.asked(outs:) as "one store write"
   #(asking, account_store_support.ask(store: stored.store, request:))
 }
 

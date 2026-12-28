@@ -6,11 +6,11 @@
 //// - Spell4 18990 and 66663 are mounts of Spell4Base 8740 and 44433.
 
 import character/world_entry_support
-import genesis_prime/data/message/ability_tier.{type AbilityTier, AbilityTier}
-import genesis_prime/data/message/ability_tiers
+import genesis_prime/data/message/ability_tier.{type AbilityTier}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{CollectedSpell}
 import gleam/list
+import shared/spell/ability_book_support
 import support/character_tables
 import tools/owned_test
 
@@ -18,22 +18,14 @@ const first_index = 256
 
 /// The bag index and Spell4Base of each mount the frames add.
 fn mounts(frames frames: List(Frame)) -> List(#(Int, Int)) {
-  list.filter_map(world_entry_support.items_added(frames:), fn(added) {
-    let item = added.held_item.item
-    case item.location == 4 && item.bag_index >= first_index {
-      True -> Ok(#(item.bag_index, item.item_id))
-      False -> Error(Nil)
-    }
-  })
+  ability_book_support.added_in(frames:)
+  |> list.filter(fn(added) { added.bag_index >= first_index })
+  |> list.map(fn(added) { #(added.bag_index, added.base) })
 }
 
 /// The 0x1a0 entries of the two mounts' bases, over every 0x1a0 of the frames.
 fn mount_tiers(frames frames: List(Frame)) -> List(AbilityTier) {
-  list.filter(frames, fn(frame) { frame.message_id == ability_tiers.message_id })
-  |> list.flat_map(fn(frame) {
-    let assert Ok(decoded) = ability_tiers.decode(frame.body) as "0x1a0 decodes"
-    decoded.tiers
-  })
+  ability_book_support.tiers_in(frames:)
   |> list.filter(fn(tier) {
     tier.spell4_base_id == 8740 || tier.spell4_base_id == 44_433
   })
@@ -42,11 +34,7 @@ fn mount_tiers(frames frames: List(Frame)) -> List(AbilityTier) {
 fn gives_back(frames frames: List(Frame), at at: String) -> Nil {
   assert mounts(frames:) == [#(256, 8740), #(258, 44_433)] as at
   assert mount_tiers(frames:)
-    == list.flat_map([8740, 44_433], fn(base) {
-      list.map([0, 1, 2, 3], fn(set) {
-        AbilityTier(spell4_base_id: base, tier: 1, action_set_index: set)
-      })
-    })
+    == ability_book_support.tiers_of(bases: [8740, 44_433])
     as at
   assert !list.any(frames, fn(frame) { frame.message_id == 0x0129 }) as at
 }

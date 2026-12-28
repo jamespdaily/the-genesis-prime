@@ -16,7 +16,6 @@ import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
-import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/held_tier
@@ -29,7 +28,6 @@ import genesis_prime/unit/spell/level_up
 import genesis_prime/unit/spell/shortcut_spell
 import genesis_prime/unit/state as unit_state
 import gleam/dict.{type Dict}
-import gleam/list
 
 /// The settings the unit reads.
 pub type UnitSettings {
@@ -83,8 +81,8 @@ pub fn plans(unit_settings unit_settings: UnitSettings) -> spell_plan.Plans {
   )
 }
 
-/// The ability trees a press reads for the unit: `plans`' with the plan of the tier the player
-/// holds in the active set put under each ability they hold above tier 1
+/// The ability trees a press reads for the unit: `spell_plan.pressable_plans` with the plan of
+/// the tier the player holds in the active set put under each ability they hold above tier 1
 /// (genesis_prime/shared/spell/held_tier), then the server's Proxies planted into those plans.
 pub fn held_plans(
   unit_settings unit_settings: UnitSettings,
@@ -94,33 +92,15 @@ pub fn held_plans(
   server_proxy.planted_into(
     plans: with_item_spells(
       plans: held_tier.plans_of(
-        plans: spell_plan.plans_with_later(tables),
+        plans: spell_plan.pressable_plans(tables:),
         tier_plans: spell_plan.tier_plans(tables),
         tiers: spell_tier.tiers(tables),
         held: entered.copies.bars.held_tiers,
       ),
       activations: activations(unit_settings:),
-    )
-      |> with_mounts(
-        mounts: spell_plan.mount_plans(tables:),
-        collected: entered.copies.collected,
-      ),
+    ),
     proxies: unit_settings.server_proxies,
   )
-}
-
-/// The plans with the plan of each mount the player holds under its Spell4Base.
-fn with_mounts(
-  plans plans: spell_plan.Plans,
-  mounts mounts: spell_plan.Plans,
-  collected collected: List(ability_book.Collected),
-) -> spell_plan.Plans {
-  list.fold(collected, plans, fn(plans, held) {
-    case spell_plan.in_plans(plans: mounts, base: held.base) {
-      Ok(spell) -> dict.insert(plans, held.base.value, spell)
-      Error(Nil) -> plans
-    }
-  })
 }
 
 /// The plans with the spells of the Recall Ability, House and Escape House items under their

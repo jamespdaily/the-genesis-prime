@@ -18,7 +18,6 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/int
 import gleam/list
-import gleam/result
 import gleam/set
 import support/client_tables
 import tools/owned_test
@@ -42,24 +41,16 @@ fn given(tables tables: table_store.Tables, row row: Spell4Effects) -> Given {
   let item_spell =
     shortcut_spell.item_spell_of(shortcuts:, spell4_id: row.spell_id)
   case row.duration_time, mount, item_spell {
-    0, Ok(mount), item_spell -> {
-      let planned =
-        spell_plan.in_plans(
-          plans: spell_plan.mount_plans(tables:),
-          base: spell4.spell4_base_id_base_spell(mount),
-        )
-        |> result.map(fn(spell) {
-          spell.spell4_id == Spell4Id(row.data_bits00)
-          && spell_plan.payloads(spell:, as_kind: spell_plan.as_mount) != []
-        })
+    0, Ok(_), item_spell -> {
+      let planned = spell_plan.plans_mount(tables:, spell4_id: row.data_bits00)
       case item_spell, planned {
         shortcut_spell.NotBuilt(..), _ -> SpellNotPlayed
-        shortcut_spell.PlayedOnUser(gives:, ..), Ok(True) ->
+        shortcut_spell.PlayedOnUser(gives:, ..), True ->
           case gives.collected == [row.data_bits00] {
             True -> GivesAPlannedMount
             False -> NotPlanned
           }
-        shortcut_spell.OnAUnit, Ok(True) -> GivesAPlannedMount
+        shortcut_spell.OnAUnit, True -> GivesAPlannedMount
         _, _ -> NotPlanned
       }
     }

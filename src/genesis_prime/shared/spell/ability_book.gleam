@@ -183,6 +183,14 @@ pub fn collected_bases(
   list.map(collected, fn(held) { held.base })
 }
 
+/// The book with the collected spells after its abilities.
+pub fn with_collected(
+  book book: List(Spell4BaseId),
+  collected collected: List(Collected),
+) -> List(Spell4BaseId) {
+  list.append(book, collected_bases(collected:))
+}
+
 /// The collected spell a press of the bag index names.
 pub fn collected_at(
   collected collected: List(Collected),

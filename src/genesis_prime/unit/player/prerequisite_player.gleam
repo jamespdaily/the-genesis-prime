@@ -19,7 +19,6 @@ import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/state as unit_state
-import gleam/list
 import gleam/option.{None, Some}
 
 /// The player the entered character is.
@@ -49,13 +48,11 @@ pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
   prerequisite.Checker(
     items: entered.copies.items,
     materials: [],
-    book: list.append(
-      ability_book.bag(
-        loadout: entered.loadout,
-        level: unit_state.level_of(entered:),
-      ),
-      ability_book.collected_bases(entered.copies.collected),
-    ),
+    book: ability_book.bag(
+      loadout: entered.loadout,
+      level: unit_state.level_of(entered:),
+    )
+      |> ability_book.with_collected(collected: entered.copies.collected),
     world_difficulty: prerequisite.world_difficulty,
     in_duel: prerequisite.in_duel,
     healthy_gaming_state: prerequisite.healthy_gaming_state,

@@ -1891,9 +1891,9 @@ fn joining_a_play(
                 account_currencies:,
                 quests:,
                 action_sets:,
+                collected:,
                 // The set holds the recipes the client learns for itself at the book's tiers, which the
                 // login list leaves out and no store row holds.
-                collected:,
                 schematics: set.union(
                   schematics.known,
                   tradeskill_book.auto_recipes(book: tradeskills, tables:),
@@ -2659,7 +2659,7 @@ fn judged_bars(
     class_id: character.class_id,
     points_total: ability_points.total(tables:, level: character.level),
     level: character.level,
-    book: list.append(book, ability_book.collected_bases(collected:)),
+    book: ability_book.with_collected(book:, collected:),
     gates:,
     rows:,
   )

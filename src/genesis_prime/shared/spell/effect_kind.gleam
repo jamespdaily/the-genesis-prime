@@ -276,6 +276,15 @@ pub fn is_played_by_press(effect_type effect_type: Int) -> Bool {
   && kind_of(effect_type:) != UnlockMount
 }
 
+/// Whether a row gives a mount the player keeps: an UnlockMount row with no duration. One with a
+/// duration rents its mount (`Spell4Effects.effectType.125`), which the server does not give.
+pub fn keeps_mount(
+  effect_type effect_type: Int,
+  duration_time duration_time: Int,
+) -> Bool {
+  kind_of(effect_type:) == UnlockMount && duration_time == 0
+}
+
 /// Whether an UnlockActionBar row with this `dataBits00` names one of the four action sets
 /// the client holds, 0 to 3 (`AbilityBook.CodeEnumSpecConstant`, MaxNumSpecs). A row naming a
 /// number above 3 opens none.

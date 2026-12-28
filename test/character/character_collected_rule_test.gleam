@@ -11,11 +11,9 @@ import character/ability/limited_action_set_support as limited
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{type Out, Ask}
+import genesis_prime/character/character_rule.{type Out}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
-import genesis_prime/data/message/ability_tier.{AbilityTier}
-import genesis_prime/data/message/ability_tiers
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/mount_unlocked
 import genesis_prime/data/table/id.{Spell4BaseId}
@@ -25,11 +23,13 @@ import genesis_prime/platform/store/store.{ForItems, ItemsSaved}
 import genesis_prime/shared/spell/ability_book
 import gleam/list
 import shared/item/item_charge_support
+import shared/spell/ability_book_support
 import support/character_intent_support
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
 import support/mail_support
+import support/path_unlock_support
 import tools/owned_test
 
 const mount_item = 4101
@@ -90,9 +90,9 @@ fn used(
         gives: item_gives.ItemGives(..item_gives.nothing, collected: [18_990]),
       ),
     )
-  case asks(asked) {
-    0 -> #(asking, asked, [])
-    _ -> {
+  case path_unlock_support.asked(outs: asked) {
+    [] -> #(asking, asked, [])
+    [_, ..] -> {
       let #(after, answered) =
         character_rule.step(
           state: asking,
@@ -103,15 +103,6 @@ fn used(
       #(after, asked, answered)
     }
   }
-}
-
-fn asks(outs: List(Out)) -> Int {
-  list.count(outs, fn(out) {
-    case out {
-      Ask(..) -> True
-      _ -> False
-    }
-  })
 }
 
 pub fn a_new_mount_is_told_as_an_item_a_book_entry_and_a_line_test() -> Nil {
@@ -128,19 +119,11 @@ pub fn a_new_mount_is_told_as_an_item_a_book_entry_and_a_line_test() -> Nil {
     })
     == [0x0111, 0x01A0, 0x0129]
     as "the item first: the client names the mount's button from the book, and the line comes last"
-  let assert [added] = world_entry_support.items_added(frames:)
-    as "one item added"
-  let item = added.held_item.item
-  assert #(item.location, item.bag_index, item.item_id) == #(4, 256, 8740)
-  let assert Ok(tiers) =
-    ability_tiers.decode(
-      world_entry_support.only_frame(frames:, message_id: 0x01A0).body,
-    )
-    as "0x1a0 decodes"
-  assert tiers.tiers
-    == list.map([0, 1, 2, 3], fn(set) {
-      AbilityTier(spell4_base_id: 8740, tier: 1, action_set_index: set)
-    })
+  let assert [added] = ability_book_support.added_in(frames:)
+    as "one ability added"
+  assert #(added.bag_index, added.base) == #(256, 8740)
+  assert ability_book_support.tiers_in(frames:)
+    == ability_book_support.tiers_of(bases: [8740])
   let assert Ok(line) =
     mount_unlocked.decode(
       world_entry_support.only_frame(frames:, message_id: 0x0129).body,
@@ -157,7 +140,7 @@ pub fn a_second_item_of_one_mount_before_the_answer_stays_test() -> Nil {
   let #(state, _, _) = used(state:, rules:, address:, ref: 1, guid: first_guid)
   let #(after, outs, _) =
     used(state:, rules:, address:, ref: 2, guid: second_guid)
-  assert asks(outs) == 0 as "no write"
+  assert path_unlock_support.asked(outs:) == [] as "no write"
   assert list.length(driver.warnings(outs:)) == 1 as "one log line"
   assert list.any(after.items, fn(held) { held.item_guid == second_guid })
     as "the item stays"
