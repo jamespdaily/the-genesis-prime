@@ -1818,6 +1818,7 @@ pub fn a_damage_multiplier_that_is_not_a_finite_float_fails_the_load_naming_the_
         == Error(MultiplierNotFinite(
           spell4_id: 58_591,
           effect_id: 140_383,
+          column: "dataBits00",
           bits: planted.1,
         ))
         as "a quiet NaN, an infinity and the negative of each (the column reads as a signed 32-bit number) cannot be a float of the VM: the load names the effect instead of crashing"
@@ -2300,6 +2301,7 @@ pub fn a_damage_row_the_area_load_refuses_is_not_read_test() -> Nil {
         MultiplierNotFinite(
           spell4_id: 58_591,
           effect_id: 140_383,
+          column: "dataBits00",
           bits: 0x7F800000,
         ),
         "dataBits00 0x7F800000 is an infinity, not a multiplier",
@@ -4475,4 +4477,22 @@ pub fn a_mount_an_item_gives_has_its_area_built_test() -> Nil {
   let assert Ok(areas) = spell_area.build(tables: fixture_tables.shared())
     as "the fixture builds its areas"
   assert result.is_ok(spell_area.of_spell(areas:, spell4_id: Spell4Id(18_990)))
+}
+
+pub fn a_drain_row_the_area_cannot_read_is_left_out_of_its_area_on_its_own_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Psychic Frenzy's drain row 132109 with targetFlags 8, which no aim reads.
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 132_109,
+    with: [#("targetFlags", Integer(8))],
+  )
+  let assert Ok(areas) = spell_area.build(tables:)
+    as "the areas build without the row"
+  let assert Ok(area) = spell_area.of_spell(areas:, spell4_id: Spell4Id(55_377))
+    as "Psychic Frenzy keeps its area"
+  assert !list.any(area.damage, fn(effect) {
+    effect.effect_id == Spell4EffectsId(132_109)
+  })
+    as "which holds no blow of the unread row"
 }

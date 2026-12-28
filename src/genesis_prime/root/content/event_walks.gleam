@@ -39,8 +39,8 @@ import gleam/result
 /// a unit of a curve of 1 unit radius.
 const step_units = 2
 
-/// What the refusals name.
-const records = "dungeon events"
+/// The table of the walks, for a refusal that names a walker.
+const walks_table = "dungeon_walk"
 
 /// The legs of a walk that goes through `parts` from `from`.
 pub fn legs(
@@ -111,14 +111,14 @@ fn legs_of(
             |> start_place.in_zone(world_zone_id: row.world_zone_id)
           Ok([Along([here, there])])
         }
-        Error(Nil) -> Error(refused(number, "has no WorldLocation2 row"))
+        Error(Nil) -> Error(refused("WorldLocation2", number, "has no row"))
       }
     Spline(id:, ambushes:) -> spline_legs(tables, nodes, here, id, ambushes)
   }
 }
 
-fn refused(row: Int, rule: String) -> Refusal {
-  Refusal(table: records, row: RowId(row), rule:)
+fn refused(table: String, row: Int, rule: String) -> Refusal {
+  Refusal(table:, row: RowId(row), rule:)
 }
 
 /// A spline's way from the node it starts to travel at, cut where each ambush's node is, with
@@ -132,7 +132,7 @@ fn spline_legs(
 ) -> Result(List(WalkLeg), Refusal) {
   use row <- result.try(
     spline2.get(tables, Spline2Id(id))
-    |> result.replace_error(refused(id, "has no Spline2 row")),
+    |> result.replace_error(refused("Spline2", id, "has no row")),
   )
   let rows = list.filter(nodes, fn(node) { node.spline_id == id })
   use route <- result.try(
@@ -145,7 +145,11 @@ fn spline_legs(
       speed: 1.0,
       offset: #(0.0, 0.0, 0.0),
     )
-    |> result.replace_error(refused(id, "has too few nodes to be walked")),
+    |> result.replace_error(refused(
+      "Spline2",
+      id,
+      "has too few nodes to be walked",
+    )),
   )
   let last_node = list.length(rows) - 2
   let place_of = fn(at: #(Float, Float, Float)) {
@@ -159,6 +163,7 @@ fn spline_legs(
       event_node(route, rows, ambush.event_id)
       |> result.map(fn(node) { #(node, ambush) })
       |> result.replace_error(refused(
+        "Spline2",
         id,
         "has no node of eventId " <> int.to_string(ambush.event_id),
       ))
@@ -251,6 +256,7 @@ fn finished(leg: WalkLeg) -> Result(WalkLeg, Refusal) {
       case count > creature_path.most_points {
         True ->
           Error(refused(
+            walks_table,
             count,
             "points are more than one movement message holds",
           ))
@@ -319,20 +325,28 @@ fn walk_of(
 ) -> Result(#(Creature2Id, spawn.Way), List(Refusal)) {
   use stored <- result.try(
     result.replace_error(stored, [
-      refused(walk.creature.value, "walks but has no stored spawn"),
+      refused(walks_table, walk.creature.value, "walks but has no stored spawn"),
     ]),
   )
   let run_speed = stored.combat.attack.run_speed
   use <- bool.guard(
     when: run_speed <=. 0.0,
-    return: Error([refused(walk.creature.value, "walks but has no run speed")]),
+    return: Error([
+      refused(walks_table, walk.creature.value, "walks but has no run speed"),
+    ]),
   )
   use legs <- result.try(legs_along(tables, nodes, stored.place, walk.parts))
   case legs {
     [Along(..), ..] -> Ok(#(walk.creature, spawn.Way(run_speed:, legs:)))
     // The rule reads from the first way where the walker stands (`event_walk.start`).
     [spawn.Pause(..), ..] | [spawn.Ambush(..), ..] | [] ->
-      Error([refused(walk.creature.value, "has a walk that begins with no way")])
+      Error([
+        refused(
+          walks_table,
+          walk.creature.value,
+          "has a walk that begins with no way",
+        ),
+      ])
   }
 }
 

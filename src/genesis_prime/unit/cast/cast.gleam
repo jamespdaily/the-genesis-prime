@@ -104,6 +104,7 @@ import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/control as cast_control
 import genesis_prime/unit/cast/cost as cast_cost
+import genesis_prime/unit/cast/drain
 import genesis_prime/unit/cast/field as cast_field
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/gate as cast_gate
@@ -126,11 +127,11 @@ import genesis_prime/unit/cast/state.{
   AwaitingAnswer, Base, Bound, Broadcast, CannotTell, CastClears,
   CasterChangeEnds, CasterChangeStarts, ChargeLevel, ChargeStep, Child,
   ClientCast, Completed, CooldownEnds, CooldownKept, CooldownModifierEnds,
-  CooldownModifierStarts, Craft, Deflected, Described, Escape, Field, FieldAsked,
-  FieldLook, FindFieldUnits, Finish, FinishTold, ForcedMoveStart, Frames,
-  GateFails, Go, GoAsked, GoTo, GridFinish, Healing, Held, HeldKey, HeldProc,
-  Hit, HitCaster, HitOtherPlayer, Hold, HoldForCast, Holding, Immune, Item,
-  ItemAtPlace, ItemPress, Lingering, Listed, Live, Log, ModifierEnd,
+  CooldownModifierStarts, Craft, Deflected, Described, DrainDue, Escape, Field,
+  FieldAsked, FieldLook, FindFieldUnits, Finish, FinishTold, ForcedMoveStart,
+  Frames, GateFails, Go, GoAsked, GoTo, GridFinish, Healing, Held, HeldKey,
+  HeldProc, Hit, HitCaster, HitOtherPlayer, Hold, HoldForCast, Holding, Immune,
+  Item, ItemAtPlace, ItemPress, Lingering, Listed, Live, Log, ModifierEnd,
   ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell,
   NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer,
   Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt,
@@ -4643,6 +4644,10 @@ fn fire(
           charge_level_reached(cast:, spell4_id:, level:)
         ChargeStep(base:) -> charge_step_ended(cast:, caster:, base:)
         FieldLook(cast_id:) -> field_look_due(cast:, cast_id:, now_ms:)
+        DrainDue(cast_id:, spell:, dealt:, fired: _) -> #(
+          cast,
+          drain.paid(dealt:, caster:, cast_id:, spell4_id: spell.spell4_id),
+        )
       }
     }
   }
@@ -5046,7 +5051,7 @@ pub fn ticked(
     caster:,
     now_ms: now.monotonic_ms,
   )
-  tick_closed(cast:, now_ms: now.monotonic_ms, asked:, struck:)
+  tick_closed(cast:, caster:, now_ms: now.monotonic_ms, asked:, struck:)
 }
 
 /// The units inside the area of a periodic Proxy's tick are found (the connection's
@@ -5192,6 +5197,7 @@ fn proxy_tick_closed(
 /// (`cast_tick.tick_outcome`).
 fn tick_closed(
   cast cast: State,
+  caster caster: Caster,
   now_ms now_ms: Int,
   asked asked: TickAsked,
   struck struck: Option(Struck),
@@ -5201,8 +5207,20 @@ fn tick_closed(
     cast_id: asked.cast_id,
     key: cast_state.tick_key(unit_id: asked.unit_id, effect_id: asked.effect_id),
     now_ms:,
-    landing: fn(cast, _holder, row) {
-      cast_tick.tick_outcome(cast:, row:, asked:, struck:, now_ms:)
+    landing: fn(cast, holder, row) {
+      let drains = holder.spell.drains
+      let #(cast, written) =
+        cast_tick.tick_outcome(cast:, row:, asked:, struck:, drains:, now_ms:)
+      // A tick's drain is shown at once, whatever its row's delay: a guess, which no client
+      // fact settles.
+      let paid =
+        drain.paid(
+          dealt: drain.dealt_in(drains:, struck: option.values([struck])),
+          caster:,
+          cast_id: asked.cast_id,
+          spell4_id: holder.spell.spell4_id,
+        )
+      #(cast, list.append(written, paid))
     },
   )
 }
@@ -6112,11 +6130,12 @@ fn all_ended(cast cast: State, now now: Now) -> #(State, List(Effect)) {
   let modifiers_ended = cast_proc.modifiers_pending(cast:)
   // The go applied a QuestAdvanceObjective row already; its delay only holds the count back, so
   // the caster's death leaves its timer (a server choice). A recharge step is the player's,
-  // not a cast's, and also stays.
-  let advance_timers =
+  // not a cast's, and also stays, as does a drain that waits for its delay, whose hit was dealt
+  // and is still to be shown.
+  let surviving_timers =
     dict.filter(cast.timers, fn(_, due) { cast_state.survives_death(due:) })
   let #(cast, cancelled) = cast_tick.left(cast:)
-  let cast = State(..cast, timers: dict.merge(cast.timers, advance_timers))
+  let cast = State(..cast, timers: dict.merge(cast.timers, surviving_timers))
   #(
     cast_proc.standing_restored(cast:, aside:),
     list.flatten([
@@ -6125,7 +6144,7 @@ fn all_ended(cast cast: State, now now: Now) -> #(State, List(Effect)) {
       ended,
       lingering_finished,
       modifiers_ended,
-      cast_state.without_cancels(effects: cancelled, of: advance_timers),
+      cast_state.without_cancels(effects: cancelled, of: surviving_timers),
     ]),
   )
 }
@@ -6727,6 +6746,7 @@ fn close_threshold(
             | CooldownModifierEnds(..)
             | ProcDue(..)
             | QuestAdvanceDue(..)
+            | DrainDue(..)
             | StartHeld
             | RepeatHeld
             | ChargeStep(..)
@@ -7022,6 +7042,7 @@ fn go(
           struck: struck_listed(struck:, listed: aimed.units, node_left_out:),
           listed: aimed.units,
         )
+        |> cast_frame.drains_listed_plain(drains: spell.drains)
       let missed = cast_frame.missed_message(cast_id:, struck:)
       let going =
         list.flatten([
@@ -7063,6 +7084,15 @@ fn go(
             Hit(..) | Immune(..) | Deflected(..) -> Error(Nil)
           }
         })
+      let #(cast, drained) =
+        drain.landing(
+          cast:,
+          dealt: drain.dealt_in(drains: spell.drains, struck:),
+          caster:,
+          cast_id:,
+          spell: cast_proc.event_spell(spell:),
+          fired: live.fired,
+        )
       let shown =
         cast_control.restrictions_shown(restricting:, cast_id:, caster:)
       let #(cast, removed) = removed_by_go(cast:, aimed:, now_ms:)
@@ -7323,6 +7353,7 @@ fn go(
         cast,
         list.flatten([
           going,
+          drained,
           immune,
           armor_logged,
           shown,
@@ -9614,6 +9645,18 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Buff cancel",
       missing: "A click during a live channel ends only the node, as a click on a lingering cast does, which is the server's guess: the client reads no answer, so how the channel reacts is not settled.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "No missile times a drain: it shows and pays after its row's delay alone, so Nano Dart's (Spell4 39581, delay 0) does at the go, which is a guess.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "The struck creature tells its new health at the go, so its health bar falls before the number of a delayed drain shows.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "No player strikes another today, so what a player hurt by another player's drain is shown is not settled.",
     ),
   ]
 }

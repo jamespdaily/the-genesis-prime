@@ -752,6 +752,7 @@ pub fn viewer_takes(
     | unit_news.CastWent(..)
     | unit_news.CastMissed(..)
     | unit_news.CastTicked(..)
+    | unit_news.DrainLogged(..)
     | unit_news.CastTargetsRemoved(..)
     | unit_news.CastStackRemoved(..)
     | unit_news.CastFinished(..)
@@ -1035,6 +1036,21 @@ pub fn viewer_takes(
         frame: cast_frame.missed_frame(missed:),
         forgetting: False,
       )
+    // Every client that shows the caster is told, as its own combat log options allow: a
+    // guess, since no record says who reads another player's drain.
+    unit_news.DrainLogged(log:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(
+        entered,
+        combat_log_options.written(
+          options: entered.combat_log,
+          kind: combat_log_options.transference,
+          unit_id: log.caster_unit_id,
+          own_unit_id: entered.unit_id,
+          frame: cast_frame.transference_logged_frame(log:),
+        ),
+      )
+    }
     unit_news.CastTicked(tick:) ->
       written_cast_frame(
         entered:,
@@ -1793,6 +1809,7 @@ fn creature_news(
     | unit_news.CastWent(..)
     | unit_news.CastMissed(..)
     | unit_news.CastTicked(..)
+    | unit_news.DrainLogged(..)
     | unit_news.CastTargetsRemoved(..)
     | unit_news.CastStackRemoved(..)
     | unit_news.CastFinished(..)
@@ -1887,6 +1904,7 @@ fn life_news(
     | unit_news.CastWent(..)
     | unit_news.CastMissed(..)
     | unit_news.CastTicked(..)
+    | unit_news.DrainLogged(..)
     | unit_news.CastTargetsRemoved(..)
     | unit_news.CastStackRemoved(..)
     | unit_news.CastFinished(..)

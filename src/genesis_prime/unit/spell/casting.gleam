@@ -3370,6 +3370,7 @@ pub fn creature_news_frames(
     | unit_news.CastWent(..)
     | unit_news.CastMissed(..)
     | unit_news.CastTicked(..)
+    | unit_news.DrainLogged(..)
     | unit_news.CastTargetsRemoved(..)
     | unit_news.CastStackRemoved(..)
     | unit_news.CastFinished(..)

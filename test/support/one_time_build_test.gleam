@@ -56,6 +56,7 @@ fn builds() -> List(Build) {
     Build(family: "\"fixture_tables\"", measure: Measured(4276)),
     Build(family: "\"fixture_tables_changed_\" <> name", measure: Open),
     Build(family: "\"fixture_tables_reach\"", measure: Open),
+    Build(family: "\"fixture_topics\"", measure: Open),
     Build(family: "\"item_sweep_run\"", measure: Ahead(tag: "item_sweep")),
     Build(family: "\"join_support_start\"", measure: Open),
     Build(family: "\"message_codec_test.committed\"", measure: Open),

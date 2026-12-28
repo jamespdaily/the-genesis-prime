@@ -18,12 +18,19 @@ import genesis_prime/data/message/combat_log_interrupted.{CombatLogInterrupted}
 import genesis_prime/data/message/combat_log_modify_interrupt_armor.{
   CombatLogModifyInterruptArmor,
 }
+import genesis_prime/data/message/combat_log_transference.{
+  type CombatLogTransference, CombatLogTransference,
+}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_result
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/miss_reason
 import genesis_prime/data/message/spell_cast_confirmed.{SpellCastConfirmed}
+import genesis_prime/data/message/spell_damage_description.{
+  type SpellDamageDescription,
+}
 import genesis_prime/data/message/spell_effect_damage.{SpellEffectDamage}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
 import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_effect_tick.{type SpellEffectTick}
 import genesis_prime/data/message/spell_failed.{SpellFailed}
@@ -33,17 +40,22 @@ import genesis_prime/data/message/spell_miss.{SpellMiss}
 import genesis_prime/data/message/spell_missed.{type SpellMissed, SpellMissed}
 import genesis_prime/data/message/spell_stack_removed.{type SpellStackRemoved}
 import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
-import genesis_prime/data/message/spell_target_info.{type SpellTargetInfo}
+import genesis_prime/data/message/spell_target_info.{
+  type SpellTargetInfo, SpellTargetInfo,
+}
 import genesis_prime/data/message/spell_targets_removed.{
   type SpellTargetsRemoved,
 }
 import genesis_prime/data/message/spell_threshold_closed.{SpellThresholdClosed}
 import genesis_prime/data/message/spell_threshold_index.{SpellThresholdIndex}
 import genesis_prime/data/message/spell_threshold_opened.{SpellThresholdOpened}
+import genesis_prime/data/message/transference_heal.{type TransferenceHeal}
 import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
 import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
 import genesis_prime/data/message/unit_tether_anchor.{UnitTetherAnchor}
-import genesis_prime/data/table/id.{type Spell4BaseId, type Spell4Id}
+import genesis_prime/data/table/id.{
+  type Spell4BaseId, type Spell4Id, Spell4EffectsId,
+}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/hit
@@ -62,6 +74,7 @@ import genesis_prime/unit/cast/state.{
   WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/combat_log_options
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -893,6 +906,82 @@ fn struck_target(
         )
       }),
     ),
+  )
+}
+
+/// The go with each Transference row of `drains` listed with the plain result in place of
+/// its damage, which the 0x247 of type 15 shows after the row's delay. The target's combat
+/// result stays as the blows set it.
+pub fn drains_listed_plain(
+  go go: SpellGo,
+  drains drains: List(spell_plan.Drain),
+) -> SpellGo {
+  use <- bool.guard(when: list.is_empty(drains), return: go)
+  SpellGo(
+    ..go,
+    targets: list.map(go.targets, fn(target) {
+      SpellTargetInfo(
+        ..target,
+        effects: list.map(target.effects, fn(effect) {
+          let effect_id = Spell4EffectsId(effect.spell4_effects_id)
+          case spell_plan.drain_for(drains:, effect_id:) {
+            Ok(_) -> SpellEffectInfo(..effect, result: target_info.bit())
+            Error(Nil) -> effect
+          }
+        }),
+      )
+    }),
+  )
+}
+
+/// The health a blow took: its health damage without the overkill, which is the number the
+/// client's damage line reads (`0x140563dc0`).
+pub fn health_dealt(damage damage: SpellDamageDescription) -> Int {
+  int.max(damage.health_damage_with_overkill - damage.overkill, 0)
+}
+
+/// The type 15 entry of a drain's blow: the damage as the client's damage line reads it, the
+/// heals it paid and the cast data.
+pub fn transference_log(
+  caster_unit_id caster_unit_id: Int,
+  unit_id unit_id: Int,
+  spell4_id spell4_id: Spell4Id,
+  damage damage: SpellDamageDescription,
+  heals heals: List(TransferenceHeal),
+) -> CombatLogTransference {
+  CombatLogTransference(
+    damage_amount: health_dealt(damage:),
+    damage_type: damage.damage_type,
+    shield: damage.shield_absorbed,
+    absorption: damage.absorbed,
+    overkill: damage.overkill,
+    glance_amount: damage.glance,
+    target_vulnerable: 0,
+    heals:,
+    caster_unit_id:,
+    target_unit_id: unit_id,
+    spell4_id: spell4_id.value,
+    combat_result: damage.combat_result,
+  )
+}
+
+/// 0x247 of type 15 (`opcode.0x247.transference`).
+pub fn transference_logged_frame(log log: CombatLogTransference) -> Frame {
+  let body =
+    bit_stream.must(
+      CombatLog(entry: combat_log_entry.Transference(log)),
+      combat_log.encode,
+    )
+  Frame(message_id: combat_log.message_id, body:)
+}
+
+/// The effect that writes the type 15 entry to the caster, unless its combat log options hide
+/// the kind.
+pub fn transference_logged(log log: CombatLogTransference) -> Effect {
+  SendLogged(
+    frame: transference_logged_frame(log:),
+    kind: combat_log_options.transference,
+    unit_id: log.caster_unit_id,
   )
 }
 

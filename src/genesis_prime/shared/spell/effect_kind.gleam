@@ -25,6 +25,9 @@ import gleam/int
 pub type Kind {
   Proxy
   Damage
+  /// A Transference effect (5): damage that pays its caster back a share of what it dealt
+  /// (`Spell4Effects.effectType.5`).
+  Transference
   VitalModifier
   /// A Fluff effect (17): gives its spell a life on the unit it aims at, which
   /// shows as a buff (`Spell4Effects.effectType.17`).
@@ -184,6 +187,7 @@ pub type Vital {
 pub fn kind_of(effect_type effect_type: Int) -> Kind {
   case effect_type {
     26 -> Proxy
+    5 -> Transference
     8 -> Damage
     1 -> VitalModifier
     17 -> Fluff
@@ -233,6 +237,7 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
   case kind_of(effect_type:) {
     Proxy
     | Damage
+    | Transference
     | VitalModifier
     | Fluff
     | ForceRemove
@@ -336,6 +341,7 @@ pub fn is_row_read(
     NpcExecutionDelay | SummonMount -> target_flags == 1
     Proxy
     | Damage
+    | Transference
     | VitalModifier
     | Fluff
     | ForceRemove

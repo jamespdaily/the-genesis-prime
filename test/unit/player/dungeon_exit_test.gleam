@@ -34,7 +34,7 @@ pub fn an_exit_two_dungeons_share_leaves_the_players_own_test() -> Nil {
     key:,
     table: dungeon.content_table,
     id: 0,
-    value: dungeon.indexed(records: [
+    value: dungeon.indexed(pads: [], records: [
       dungeon_of(1336, 24_997, 40_297),
       dungeon_of(382, 12_676, 17_697),
     ]),

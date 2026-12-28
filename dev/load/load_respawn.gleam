@@ -137,6 +137,7 @@ fn of_news(unit_id unit_id: Int, news news: News) -> Told {
     | unit_news.CastWent(..)
     | unit_news.CastMissed(..)
     | unit_news.CastTicked(..)
+    | unit_news.DrainLogged(..)
     | unit_news.CastTargetsRemoved(..)
     | unit_news.CastStackRemoved(..)
     | unit_news.CastFinished(..)

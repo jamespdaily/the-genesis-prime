@@ -25,7 +25,6 @@ import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_set as content_creature_set
-import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
@@ -73,6 +72,7 @@ import shared/player/zone_welcome_support
 import shared/spell/server_proxy_support
 import support/character_tables
 import support/database_support
+import support/dungeon_content
 import support/literal_area
 import support/owned_key
 import support/place_support
@@ -340,15 +340,19 @@ pub fn beast_at(number number: Int, place place: Place) -> Spawn {
   Spawn(..battle_beast(number:, x: 0.0), place:)
 }
 
-/// A Beast standing at `place` that never deflects, so no roll of a caster's seed
-/// changes what a hit does to it: every hit lands for the damage the formula gives. Its
-/// BaseAvoidChance (101) and Rating_AvoidIncrease (33) are 0, so a deflect chance worked
-/// out again from changed properties (`spawn.values_of`) is 0 too, as its stated one is.
+/// A Beast standing at `place` that never deflects (`without_deflect`).
 pub fn beast_without_deflect_at(
   number number: Int,
   place place: Place,
 ) -> Spawn {
-  let beast = beast_at(number:, place:)
+  without_deflect(spawn: beast_at(number:, place:))
+}
+
+/// The spawn made one that never deflects, so no roll of a caster's seed changes what a
+/// hit does to it: every hit lands for the damage the formula gives. Its BaseAvoidChance
+/// (101) and Rating_AvoidIncrease (33) are 0, so a deflect chance worked out again from
+/// changed properties (`spawn.values_of`) is 0 too, as its stated one is.
+pub fn without_deflect(spawn spawn: Spawn) -> Spawn {
   let never_avoids = fn(entry: #(UnitProperty2Id, Float)) {
     case entry.0.value {
       101 | 33 -> #(entry.0, 0.0)
@@ -356,11 +360,11 @@ pub fn beast_without_deflect_at(
     }
   }
   Spawn(
-    ..beast,
-    bases: list.map(beast.bases, never_avoids),
+    ..spawn,
+    bases: list.map(spawn.bases, never_avoids),
     combat: Combat(
-      ..beast.combat,
-      defence: Defence(..beast.combat.defence, deflect_chance: 0.0),
+      ..spawn.combat,
+      defence: Defence(..spawn.combat.defence, deflect_chance: 0.0),
     ),
   )
 }
@@ -1191,7 +1195,7 @@ fn put_worlds(
   book book: creature_route_book.RouteBook,
   more_ids more_ids: List(SpawnId),
 ) -> Nil {
-  content_dungeon.put(key:)
+  dungeon_content.put(key:)
   content_game_number.put(key:, numbers:)
   manifest.put(key:, manifest: option.None)
   content_spawn.put_summon_checks(key:, checks: summon_checks())

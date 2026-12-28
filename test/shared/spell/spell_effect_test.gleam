@@ -157,7 +157,7 @@ fn kind_name(
 fn outcomes_of(kind kind: effect_kind.Kind) -> List(String) {
   case kind {
     effect_kind.Proxy -> ["ReadProxy"]
-    effect_kind.Damage -> ["ReadByArea"]
+    effect_kind.Damage | effect_kind.Transference -> ["ReadByArea"]
     effect_kind.VitalModifier -> ["GainEffect"]
     effect_kind.Fluff
     | effect_kind.Scale
@@ -211,8 +211,8 @@ pub fn every_read_effect_kind_plans_one_variant_or_names_why_not_test() -> Nil {
     list.map(effects, fn(effect) { effect_kind.kind_of(effect.effect_type) })
     |> list.unique
     |> list.filter(fn(kind) { outcomes_of(kind:) != [] })
-  assert list.length(kinds) == 33
-    as "the client's table holds a row of each of the 33 kinds the plan reads (Teleport joins: its row is read for the recall spells alone; ChargeChange: a give row of a cast with a charge base; RapidTransport joins: its row is read for the two transport spells alone; UnlockActionBar: its row is read for the unlock items alone; SummonPet: an Engineer bot's row; SummonMount: a mount's row; UnlockMount: its row is read for the mount items alone)"
+  assert list.length(kinds) == 34
+    as "the client's table holds a row of each of the 34 kinds the plan reads (Transference: a drain's row; Teleport joins: its row is read for the recall spells alone; ChargeChange: a give row of a cast with a charge base; RapidTransport joins: its row is read for the two transport spells alone; UnlockActionBar: its row is read for the unlock items alone; SummonPet: an Engineer bot's row; SummonMount: a mount's row; UnlockMount: its row is read for the mount items alone)"
   list.each(kinds, fn(kind) {
     let outcome =
       list.find_map(effects, fn(effect) {
