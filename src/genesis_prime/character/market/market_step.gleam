@@ -18,10 +18,13 @@ import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/trade/trade
 import genesis_prime/data/message/auction_asked.{type AuctionAsked}
+import genesis_prime/data/message/auction_item.{type AuctionItem}
+import genesis_prime/data/message/commodity_order.{type CommodityOrder}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogError}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/unit/unit_facts
 import gleam/list
@@ -87,6 +90,7 @@ pub fn market_asked(
 pub fn market_due(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
 ) -> #(State, List(Out)) {
   let #(market, request, asking) =
     commodity.due(
@@ -340,6 +344,7 @@ pub fn auction_asked(
 pub fn auction_due(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
 ) -> #(State, List(Out)) {
   let #(auction, request, asking) =
     auction.due(
@@ -423,6 +428,41 @@ pub fn auction_unanswered(
     state: State(..state, auction:),
     timer: OfAuction,
     seq: option.map(intent, fn(intent) { intent.0 }),
+    effects:,
+  )
+}
+
+/// The market's word that an order of the character's was filled.
+pub fn order_filled(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  order order: CommodityOrder,
+  filled filled: Int,
+) -> #(State, List(Out)) {
+  let #(market, effects) = commodity.told(state: state.market, order:, filled:)
+  market_told(
+    state: State(..state, market:),
+    timer: OfMarket,
+    seq: None,
+    effects:,
+  )
+}
+
+/// The auction house's push about an auction of the character's.
+pub fn auctioned(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  push push: chat_tell.AuctionPush,
+  auction sent: AuctionItem,
+) -> #(State, List(Out)) {
+  let #(held, effects) =
+    auction.told(state: state.auction, push:, auction: sent)
+  market_told(
+    state: State(..state, auction: held),
+    timer: OfAuction,
+    seq: None,
     effects:,
   )
 }

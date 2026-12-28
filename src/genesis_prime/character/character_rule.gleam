@@ -28,8 +28,8 @@ import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{
-  type Out, Ends, Goes, Log, MovesDeadline, OfAuction, OfLoot, OfMarket,
-  SaveDone, StopsWaiting, ToLink, ToUnit,
+  type Out, Ends, Goes, Log, MovesDeadline, OfLoot, SaveDone, StopsWaiting,
+  ToLink, ToUnit,
 }
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
@@ -38,9 +38,7 @@ import genesis_prime/character/chat/chat_step
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/event_step
 import genesis_prime/character/friendship/account_friends
-import genesis_prime/character/friendship/account_status
 import genesis_prime/character/friendship/friend_invite
-import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship_step
 import genesis_prime/character/group/group
 import genesis_prime/character/group/group_step
@@ -62,8 +60,6 @@ import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_step
 import genesis_prime/character/mail/mail
 import genesis_prime/character/mail/mail_step
-import genesis_prime/character/market/auction
-import genesis_prime/character/market/commodity
 import genesis_prime/character/market/market_step
 import genesis_prime/character/message as character_message
 import genesis_prime/character/owed_step
@@ -72,7 +68,6 @@ import genesis_prime/character/quest/quest_progress_step
 import genesis_prime/character/quest/quest_step
 import genesis_prime/character/residence/decor_step
 import genesis_prime/character/residence/home_step
-import genesis_prime/character/residence/neighbour_invite
 import genesis_prime/character/residence/visit
 import genesis_prime/character/residence/visit_step
 import genesis_prime/character/reward/reward_step
@@ -543,31 +538,15 @@ fn taken(
         line:,
       )
     character_message.Told(tell: chat_tell.MailWaiting) ->
-      mail_step.mail_waiting(state:, rules:)
-    character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) -> {
-      let #(market, effects) =
-        commodity.told(state: state.market, order:, filled:)
-      market_step.market_told(
-        state: State(..state, market:),
-        timer: OfMarket,
-        seq: None,
-        effects:,
-      )
-    }
-    character_message.Told(tell: chat_tell.Auctioned(push:, auction: sent)) -> {
-      let #(auction, effects) =
-        auction.told(state: state.auction, push:, auction: sent)
-      market_step.market_told(
-        state: State(..state, auction:),
-        timer: OfAuction,
-        seq: None,
-        effects:,
-      )
-    }
+      mail_step.mail_arrived(state:, rules:, now:)
+    character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) ->
+      market_step.order_filled(state:, rules:, now:, order:, filled:)
+    character_message.Told(tell: chat_tell.Auctioned(push:, auction:)) ->
+      market_step.auctioned(state:, rules:, now:, push:, auction:)
     character_message.Told(tell:) ->
       chat_step.chat_told(state:, rules:, now:, tell:)
     character_message.FriendTold(tell:) ->
-      friendship_step.friend_told(state:, rules:, tell:)
+      friendship_step.friend_told(state:, rules:, now:, tell:)
     character_message.GroupEntered(own_realm:, map:) ->
       group_step.group_entered(state:, rules:, now:, own_realm:, map:)
     character_message.EntranceAsked(
@@ -620,73 +599,49 @@ fn taken(
     character_message.TradeDelivered(delivery:) ->
       trade_step.trade_delivered(state:, rules:, now:, delivery:)
     character_message.Informed(asked:, own_realm:) ->
-      info_step.info_asked(state:, asked:, own_realm:)
+      info_step.info_asked(state:, rules:, now:, asked:, own_realm:)
     character_message.RotationAsked(content_type:) ->
       info_step.rotation_asked(state:, rules:, now:, content_type:)
     character_message.RollRequested(request:, own_realm:) ->
-      roll_step.roll_requested(state:, request:, own_realm:)
+      roll_step.roll_requested(state:, rules:, now:, request:, own_realm:)
     character_message.Emoted(request:) ->
       seat_step.emoted(state:, rules:, request:)
     character_message.FlightPurchased(request:) ->
       travel_step.flight_purchased(state:, rules:, request:)
     character_message.Friended(asked:, own_realm:) ->
-      friendship_step.friendship_asked(state:, rules:, asked:, own_realm:)
-    character_message.ReportAsked(asked:, own_realm:) ->
-      report_step.report_asked(state:, rules:, asked:, own_realm:)
-    character_message.KeysAsked(asked:) ->
-      keys_step.keys_asked(state:, rules:, asked:)
-    character_message.MailEntered(own_realm:) ->
-      mail_step.mail_listing_asked(
+      friendship_step.friendship_requested(
         state:,
         rules:,
-        listing: mail.PlayBegins(own_realm:),
+        now:,
+        asked:,
+        own_realm:,
       )
+    character_message.ReportAsked(asked:, own_realm:) ->
+      report_step.report_asked(state:, rules:, now:, asked:, own_realm:)
+    character_message.KeysAsked(asked:) ->
+      keys_step.keys_asked(state:, rules:, now:, asked:)
+    character_message.MailEntered(own_realm:) ->
+      mail_step.mail_entered(state:, rules:, now:, own_realm:)
     character_message.Presence(row:, asked:, online:) ->
-      info_step.presence_read(state:, now:, row:, asked:, online:)
+      info_step.presence_read(state:, rules:, now:, row:, asked:, online:)
     character_message.InvitedPresence(name:, target:, online:) ->
-      friendship_step.neighbour_decided(
+      friendship_step.invited_presence_read(
         state:,
-        effects: neighbour_invite.looked_up(
-          name:,
-          target:,
-          online:,
-          own: friendship_step.neighbour_sender(state:),
-        ),
+        rules:,
+        now:,
+        name:,
+        target:,
+        online:,
       )
     character_message.FriendsEntered ->
       friendship_step.friends_entered(state:, rules:, now:)
     character_message.FriendsRead(reading:, found:) ->
       friendship_step.friends_read(state:, rules:, now:, reading:, found:)
-    character_message.WhoEntered ->
-      who_step.who_decided(
-        state:,
-        decided: who_list.entered(
-          state: state.who,
-          row: who_step.listed_row(state:, rules:),
-        ),
-      )
+    character_message.WhoEntered -> who_step.who_entered(state:, rules:, now:)
     character_message.WhoAsked(request:) ->
-      who_step.who_decided(
-        state:,
-        decided: who_list.asked(
-          state: state.who,
-          tables: rules.tables,
-          now_ms: now.monotonic_ms,
-          asker: who_step.who_row(state:, rules:),
-          request:,
-        ),
-      )
+      who_step.who_asked(state:, rules:, now:, request:)
     character_message.WhoFound(asker:, request:, found:) ->
-      who_step.who_decided(
-        state:,
-        decided: who_list.found(
-          state: state.who,
-          tables: rules.tables,
-          asker:,
-          request:,
-          found:,
-        ),
-      )
+      who_step.who_found(state:, rules:, now:, asker:, request:, found:)
     character_message.MapChange(from:, move:) ->
       case from == state.unit {
         False -> character_step.dropped(state:, what: "a map change")
@@ -1911,56 +1866,27 @@ fn timer_fired(
   timer timer: character_message.Timer,
 ) -> #(State, List(Out)) {
   case timer {
-    character_message.MailTimer -> mail_step.mail_waiting(state:, rules:)
-    character_message.MarketTimer -> market_step.market_due(state:, rules:)
-    character_message.AuctionTimer -> market_step.auction_due(state:, rules:)
+    character_message.MailTimer -> mail_step.mail_arrived(state:, rules:, now:)
+    character_message.MarketTimer ->
+      market_step.market_due(state:, rules:, now:)
+    character_message.AuctionTimer ->
+      market_step.auction_due(state:, rules:, now:)
     character_message.SaveTimer ->
       save_step.save_timer_fired(state:, rules:, now:)
     character_message.QuestResetTimer ->
       quest_step.reset_timer_fired(state:, rules:, now:)
     character_message.DailyLoginTimer ->
       reward_step.daily_login_due(state:, rules:, now:)
-    character_message.InviteTimer(invite:) -> {
-      let #(invites, effects) =
-        friend_invite.due(invites: state.invites, invite:)
-      friendship_step.invite_decided(state:, invites:, effects:)
-    }
-    character_message.NeighbourInviteTimer -> {
-      let #(neighbouring, effects) =
-        neighbour_invite.due(
-          state: state.neighbouring,
-          own: friendship_step.neighbour_sender(state:),
-        )
-      friendship_step.neighbour_decided(
-        state: State(..state, neighbouring:),
-        effects:,
-      )
-    }
-    // A round of a connection that is ending reads nothing and starts no other.
+    character_message.InviteTimer(invite:) ->
+      friendship_step.invite_timer_fired(state:, rules:, now:, invite:)
+    character_message.NeighbourInviteTimer ->
+      friendship_step.neighbour_invite_timer_fired(state:, rules:, now:)
     character_message.AccountRoundTimer ->
-      case rules.ending_by_ms {
-        Some(_) -> #(state, [])
-        None ->
-          friendship_step.account_status_decided(
-            state:,
-            decided: account_status.fired(state: state.account_status),
-          )
-      }
+      friendship_step.account_round_fired(state:, rules:, now:)
     character_message.FriendRoundTimer ->
-      case rules.ending_by_ms {
-        Some(_) -> #(state, [])
-        None ->
-          friendship_step.friends_decided(
-            state:,
-            decided: friend_status.fired(
-              state: state.friends,
-              held: state.friendships,
-              neighbours: state.neighbouring.neighbours,
-            ),
-          )
-      }
+      friendship_step.friend_round_fired(state:, rules:, now:)
     character_message.WhoResendTimer ->
-      who_step.who_decided(state:, decided: who_list.resend(state: state.who))
+      who_step.who_resend_fired(state:, rules:, now:)
     character_message.ChallengeTimer ->
       reward_step.challenge_stepped(
         state:,

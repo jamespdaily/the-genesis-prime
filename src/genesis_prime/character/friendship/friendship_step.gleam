@@ -795,6 +795,7 @@ pub fn invite_decided(
 pub fn friend_told(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   tell tell: friend_tell.Tell,
 ) -> #(State, List(Out)) {
   let own = store.character_id_number(id: state.character_id)
@@ -1130,4 +1131,98 @@ fn friendship_told(
 pub fn friend_without_player(tell tell: friend_tell.Tell) -> List(Out) {
   friend_invite.offline(tell:)
   |> list.map(fn(effect) { Invited(effect:) })
+}
+
+/// The client asked something of its friends.
+pub fn friendship_requested(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  asked asked: friendship.Asked,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  friendship_asked(state:, rules:, asked:, own_realm:)
+}
+
+/// Whether the player a neighbour invite names is online.
+pub fn invited_presence_read(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  name name: String,
+  target target: Int,
+  online online: Bool,
+) -> #(State, List(Out)) {
+  neighbour_decided(
+    state:,
+    effects: neighbour_invite.looked_up(
+      name:,
+      target:,
+      online:,
+      own: neighbour_sender(state:),
+    ),
+  )
+}
+
+/// The timer of the friend invite `invite` ran out.
+pub fn invite_timer_fired(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  invite invite: Int,
+) -> #(State, List(Out)) {
+  let #(invites, effects) = friend_invite.due(invites: state.invites, invite:)
+  invite_decided(state:, invites:, effects:)
+}
+
+/// The timer of the neighbour invite ran out.
+pub fn neighbour_invite_timer_fired(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+) -> #(State, List(Out)) {
+  let #(neighbouring, effects) =
+    neighbour_invite.due(
+      state: state.neighbouring,
+      own: neighbour_sender(state:),
+    )
+  neighbour_decided(state: State(..state, neighbouring:), effects:)
+}
+
+/// The next round of the account friends' status is due. A round of a connection that is ending
+/// reads nothing and starts no other.
+pub fn account_round_fired(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+) -> #(State, List(Out)) {
+  case rules.ending_by_ms {
+    Some(_) -> #(state, [])
+    None ->
+      account_status_decided(
+        state:,
+        decided: account_status.fired(state: state.account_status),
+      )
+  }
+}
+
+/// The next round of the friends' and neighbours' status is due. A round of a connection that is
+/// ending reads nothing and starts no other.
+pub fn friend_round_fired(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+) -> #(State, List(Out)) {
+  case rules.ending_by_ms {
+    Some(_) -> #(state, [])
+    None ->
+      friends_decided(
+        state:,
+        decided: friend_status.fired(
+          state: state.friends,
+          held: state.friendships,
+          neighbours: state.neighbouring.neighbours,
+        ),
+      )
+  }
 }
