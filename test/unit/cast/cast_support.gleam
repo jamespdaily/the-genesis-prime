@@ -3091,7 +3091,7 @@ pub fn proxies_ticking_on_the_caster(
     proxies:,
     caster:,
     primary_target: caster.unit_id,
-    named_player: None,
+    press_target: None,
     named_creature: None,
     phase: 0,
     started_at: area.pose_of(place: caster.place),

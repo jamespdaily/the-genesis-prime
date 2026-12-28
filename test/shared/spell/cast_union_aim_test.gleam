@@ -36,11 +36,9 @@ import gleam/int
 import gleam/list
 import gleam/string
 import support/spell_tables
-import tools/coverage/gaps
 import tools/owned_test
 import unit/cast/cast_support as support
 import unit/cast/class_resource_support
-import unitest
 
 // The planted base 3 is bag index 11 (`cast_support.abilities`).
 const bag_of_base_3 = 11
@@ -462,8 +460,11 @@ pub fn each_ability_with_a_proxy_at_a_friendly_area_gives_its_caster_what_its_te
   assert heals_of(starts: boon_starts)
     == every(row: 76_784, first_ms: press_ms + 500, every_ms: 500, count: 12)
     as "twelve heals of row 76784, one each 500 ms from 1,500 ms to 7,000 ms (text 245408), none of another tier's row"
-  assert list.length(boon_starts) == 12
-    as "Mental Boon gives the caster nothing else: its Nimble lands on no unit, since no ally is in sight"
+  // Each tick's child gives its Nimble too (row 84800 of Spell4 36623, text 245408).
+  assert list.map(boon_starts, fn(start) { #(start.0, start.1) })
+    |> list.filter(fn(start) { start.1 != 76_784 })
+    == every(row: 84_800, first_ms: press_ms + 500, every_ms: 500, count: 12)
+    as "Mental Boon gives the caster nothing else than its heal and its Nimble"
 
   // Mending Probes: the ticking heal of its child. Proxy 92693 starts Spell4 41334 at the
   // go; its heal, row 92704, has delay 2000, tickTime 2000 and durationTime 12000. The
@@ -549,40 +550,4 @@ pub fn each_ability_with_a_proxy_at_a_friendly_area_gives_its_caster_what_its_te
     })
     == []
     as "no 0x7ff of another spell: none for 70756, 60221 to 60225 or 77637, whose Fluff would show a 120 s Recently Saved"
-}
-
-pub fn mental_boons_nimble_is_planned_and_lands_on_no_unit_test() -> Nil {
-  use <- owned_test.run(60_000)
-  use <- unitest.tag("gaps")
-  // Rows 84796, 84798, 84800, 84802 and 84804 (type 11, flags 2, property 39, 550 ms) sit
-  // in 33258 and 36622 to 36625. Text 314819 names the Nimble. A flags 2 modifier lands on a
-  // creature the go struck (`cast/control`), and a child started on the caster strikes none.
-  let #(boon, _, steps) = driven(spell4_id: 33_257, class_id: 3, points: 3.0)
-  let rows =
-    whole_tree(spell: boon)
-    |> list.flat_map(fn(spell) {
-      spell_plan.payloads(spell:, as_kind: spell_plan.as_modifier)
-    })
-    |> list.filter_map(fn(modifier) {
-      case modifier.change {
-        spell_plan.StruckChange(..) -> Ok(modifier.effect_id.value)
-        spell_plan.PropertyChange(..)
-        | spell_plan.AbsorbChange(..)
-        | spell_plan.LookChange(..) -> Error(Nil)
-      }
-    })
-    |> list.unique
-    |> list.sort(int.compare)
-  assert rows == [84_796, 84_798, 84_800, 84_802, 84_804]
-    as "the plan reads the five Nimble rows as changes of a struck creature"
-  assert heals_of(starts: caster_starts(steps:)) != [] as "the heal starts"
-  assert support.property_starts(effects: effects_of(steps:)) == []
-    && support.target_changes(effects: effects_of(steps:)) == []
-    as "this pins the gap: Nimble changes no unit, the caster's heal is all Mental Boon gives"
-  assert list.any(gaps.registry(), fn(entry) {
-    entry.area == "Casting"
-    && string.contains(entry.missing, "Nimble")
-    && string.contains(entry.missing, "primary target")
-  })
-    as "the registry states the gap for the coverage measure"
 }
