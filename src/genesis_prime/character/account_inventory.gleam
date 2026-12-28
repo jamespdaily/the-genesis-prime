@@ -612,7 +612,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Account inventory",
-      missing: "an item whose prerequisite refuses a player who has its pet flair or costume unlocked (types 190 and 275) is given to that player too, since the server stores no unlock of either",
+      missing: "an item whose prerequisite refuses a player who has its pet flair unlocked (type 190) is given to that player too, since the server stores no unlock of one",
     ),
     gap.Entry(
       area: "Account inventory",
