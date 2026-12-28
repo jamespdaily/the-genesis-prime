@@ -183,6 +183,9 @@ pub fn a_viewer_who_loses_the_boss_loses_his_field_units_test() -> Nil {
 
 pub fn a_field_unit_told_gone_twice_writes_one_removal_test() -> Nil {
   use <- owned_test.run(20_000)
+  // Asked first: each connection made here takes the place of the one before.
+  let #(_, unseen) = told(game_connection_support.in_world(), stood(field))
+  assert unseen == [] as "no field of a boss the client does not show"
   let #(state, _) = seeing_the_field()
   let #(state, first) = told(state, unit_news.FieldGone(unit_id: field))
   assert said(first) == [Gone(field)]
@@ -194,8 +197,6 @@ pub fn a_field_unit_told_gone_twice_writes_one_removal_test() -> Nil {
   assert said(held_twice) == [Made(field + 1)]
   let #(state, repeated) = told(state, stood(field + 1))
   assert repeated == [] as "a unit is made once"
-  let #(_, unseen) = told(game_connection_support.in_world(), stood(field))
-  assert unseen == [] as "no field of a boss the client does not show"
   let #(state, _) = told(state, unit_news.FieldGone(unit_id: field + 1))
   let #(_, removed) = told(state, unit_news.Removed)
   assert said(removed) == [Finished(field_cast), Gone(boss)]

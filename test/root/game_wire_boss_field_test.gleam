@@ -5,6 +5,7 @@
 //// with which the field's circles of 5 m stand on the ground (TelegraphDamage 3658 to 3662).
 
 import bots/game_client
+import bots/sitting_bot
 import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/unit_create_creature
 import genesis_prime/data/message/unit_create_static
@@ -129,12 +130,18 @@ pub fn ondus_plague_lies_on_the_ground_for_two_players_test() -> Nil {
     let #(entry, have) =
       game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
     let #(more, have) = game_wire_support.read_settled(time:, game:, have:)
-    #(game, list.append(entry, more), have)
+    // The client's terrain is loaded (0x00F2): from then creatures see the player.
+    sitting_bot.report_terrain(
+      game:,
+      world_zone_id: spawn_support.warfare_woods,
+    )
+    let #(seen, have) = game_wire_support.read_settled(time:, game:, have:)
+    #(game, list.flatten([entry, more, seen]), have)
   }
   // Ondu fights the first; the second stands 3 m behind, inside the circle at the first's spot.
   let #(first, first_entry, first_have) = player(1, "Mia Tallis", -4.0)
-  let #(second, second_entry, second_have) = player(2, "Orin Vey", -7.0)
-  let #(more, first_have) =
+  let #(second, _, second_have) = player(2, "Orin Vey", -7.0)
+  let #(_, first_have) =
     game_wire_support.read_settled(time:, game: first, have: first_have)
   let assert [ondu_unit] =
     list.filter_map(
@@ -147,9 +154,8 @@ pub fn ondus_plague_lies_on_the_ground_for_two_players_test() -> Nil {
       },
     )
     as "Ondu is in sight"
-  let assert [second_unit] = game_wire_support.players_in(more)
-    as "the first sees the second"
-  assert second_entry != []
+  let first_unit =
+    game_client.unit_create_player_in(frames: first_entry).unit_id
 
   driven_time.advance(time:, ms: 1500)
   let #(first_cast, first_have) =
@@ -171,30 +177,28 @@ pub fn ondus_plague_lies_on_the_ground_for_two_players_test() -> Nil {
       as "the unit, then the cast on it"
   })
 
-  // The player he aims at walks out of sight.
-  walk(first, z: -2000.0, clock: 100)
-  let #(leaving, first_have) =
-    game_wire_support.read_settled(time:, game: first, have: first_have)
+  // The player he does not fight walks out of sight: one who walked and was alone on his
+  // threat list would end his fight, and the field with it.
+  walk(second, z: -2000.0, clock: 100)
+  let #(leaving, second_have) =
+    game_wire_support.read_settled(time:, game: second, have: second_have)
   assert heard(leaving) == [FieldFinished, FieldGone, BossGone]
     as "the cast, then the field's unit, then Ondu"
-  let #(_, second_have) =
-    game_wire_support.read_settled(time:, game: second, have: second_have)
 
   driven_time.advance(time:, ms: 500)
-  let #(pulse, second_have) =
-    game_wire_support.read_settled(time:, game: second, have: second_have)
-  assert list.key_find(game_client.go_targets_in(frames: pulse), cast)
-    == Ok([second_unit])
-    as "the field still strikes who stands in it"
+  let #(pulse, first_have) =
+    game_wire_support.read_settled(time:, game: first, have: first_have)
+  let assert Ok(struck) =
+    list.key_find(game_client.go_targets_in(frames: pulse), cast)
+    as "the field pulses"
+  assert struck == [first_unit] as "on who stands in it"
   assert heard(pulse) == [] as "and its unit stays"
 
-  walk(first, z: -4.0, clock: 200)
-  let #(back, first_have) =
-    game_wire_support.read_settled(time:, game: first, have: first_have)
+  walk(second, z: -7.0, clock: 200)
+  let #(back, second_have) =
+    game_wire_support.read_settled(time:, game: second, have: second_have)
   assert heard(back) == [BossMade, FieldMade, FieldStarted(on: field)]
     as "back in sight: Ondu, the same unit, then the cast on it"
-  let #(_, second_have) =
-    game_wire_support.read_settled(time:, game: second, have: second_have)
 
   // The field's channel ends 10000 ms after its start.
   list.repeat(Nil, 19)

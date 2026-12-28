@@ -150,7 +150,7 @@ pub fn a_field_loads_with_the_unit_its_base_names_test() -> Nil {
       ])
       let assert Error(refusal) =
         spawn_support.special_creature_over(
-          tables:,
+          tables: character_tables.content_over(tables:),
           number: 1,
           creature_id: stormtalon,
           spell4_id: storm,
