@@ -102,8 +102,7 @@ import genesis_prime/platform/random
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/exchange.{
-  AskGame, AskHandOff, AskSessions, AskStore, FromGame, FromHandOff,
-  FromSessions, FromStore,
+  AskGame, AskSessions, AskStore, FromGame, FromHandOff, FromSessions, FromStore,
 } as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
@@ -2369,27 +2368,7 @@ pub fn mapped_logging(
     AskGame(AskMap(message:, ..))
     | AskGame(AskMapRun(message:, ..))
     | AskGame(exchange.AskRunning(message:, ..)) -> message
-    AskStore(..)
-    | AskHandOff(..)
-    | AskSessions(..)
-    | connection_exchange.AskGame(exchange.TellMap(..))
-    | connection_exchange.AskGame(exchange.TellMove(..))
-    | connection_exchange.AskGame(exchange.TellUnit(..))
-    | AskGame(TellChat(..))
-    | AskGame(exchange.TellFriend(..))
-    | AskGame(exchange.TellGroups(..))
-    | AskGame(exchange.TellGuilds(..))
-    | AskGame(exchange.TellChannels(..))
-    | AskGame(exchange.TellGroupPeer(..))
-    | AskGame(exchange.TellGuildPeer(..))
-    | AskGame(exchange.TellTrades(..))
-    | AskGame(exchange.TellTrader(..))
-    | AskGame(exchange.TellWhoIndex(..))
-    | AskGame(exchange.ReadWho(..))
-    | connection_exchange.AskGame(exchange.AskPresence(..))
-    | connection_exchange.AskGame(exchange.AskFriends(..))
-    | connection_exchange.AskGame(exchange.AskTrades(..))
-    | connection_exchange.AskGame(exchange.AskGuilds(..)) ->
+    _ ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, the registry's presence ask, or a tell, is none"
   }
   let #(map_state, mapped) =

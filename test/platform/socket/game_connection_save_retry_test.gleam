@@ -433,46 +433,7 @@ pub fn a_second_stop_keeps_the_earlier_deadline_and_makes_no_new_pull_test() -> 
 fn is_pull(out: character_rule.Out) -> Bool {
   case out {
     character_rule.ToUnit(..) -> True
-    character_rule.Ask(..)
-    | character_rule.AskMap(..)
-    | character_rule.AsksGuildBank(..)
-    | character_rule.AskCopy(..)
-    | character_rule.AsksReady(..)
-    | character_rule.AskBy(..)
-    | character_rule.ToLink(..)
-    | character_rule.Log(..)
-    | character_rule.Draw(..)
-    | character_rule.SaveDone(..)
-    | character_rule.Ends(..)
-    | character_rule.StopsWaiting
-    | character_rule.WaitsForTheStop
-    | character_rule.Joins(..)
-    | character_rule.CancelsStayTimers
-    | character_rule.StartsSaveTimer
-    | character_rule.StartsSaveRetry(..)
-    | character_rule.CancelsSaveRetry
-    | character_rule.StartsQuestResetTimer(..)
-    | character_rule.StartsDailyLoginTimer(..)
-    | character_rule.Invited(..)
-    | character_rule.Grouped(..)
-    | character_rule.Visitors(..)
-    | character_rule.Guilded(..)
-    | character_rule.Channelled(..)
-    | character_rule.Traded(..)
-    | character_rule.Listed(..)
-    | character_rule.MovesDeadline(..)
-    | character_rule.Chatted(..)
-    | character_rule.Online(..)
-    | character_rule.ReadFriends(..)
-    | character_rule.StartsAccountRound(..)
-    | character_rule.StartsFriendRound(..)
-    | character_rule.RunCommand(..)
-    | character_rule.Goes(..)
-    | character_rule.StartsReportDeadline(..)
-    | character_rule.CancelsReportDeadline(..)
-    | character_rule.Fails(..)
-    | character_rule.LooksUpInvited(..)
-    | character_rule.Breaks(..) -> False
+    _ -> False
   }
 }
 

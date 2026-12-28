@@ -1984,13 +1984,7 @@ pub fn events_of(frame: Frame) -> List(Event) {
         game_client.CreatureCreated(unit:) -> [
           CreatureShown(unit_id: unit.unit_id, creature_id: unit.creature_id),
         ]
-        game_client.GhostCreated(..)
-        | game_client.PickupCreated(..)
-        | game_client.HarvestCreated(..)
-        | game_client.PlugCreated(..)
-        | game_client.PetCreated(..)
-        | game_client.MountCreated(..)
-        | game_client.ObjectCreated(..) -> []
+        _ -> []
       }
     }
     0x0638 -> {

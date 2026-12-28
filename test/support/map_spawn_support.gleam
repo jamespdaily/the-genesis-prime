@@ -15,9 +15,8 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/recording/writer.{type Writer}
 import genesis_prime/platform/step/step.{
   type Event, type QuietServiceStep, type ServiceEvent, Asked, CallerId,
-  CancelServiceTimer, Connection, ConnectionId, Creature, OwnEffect, OwnEvent,
-  Reply, Send, ServiceTimerFired, StartCreature, StartServiceTimer, Started,
-  Told,
+  CancelServiceTimer, ConnectionId, Creature, OwnEffect, OwnEvent, Reply, Send,
+  ServiceTimerFired, StartCreature, StartServiceTimer, Started, Told,
 }
 import genesis_prime/platform/store/store.{type Character, Character}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
@@ -675,25 +674,7 @@ pub fn creatures_told(
   list.filter_map(sends(taken), fn(sent) {
     case sent.0 {
       Creature(unit_id:, life:, ..) -> Ok(#(unit_id, life, said(sent.1)))
-      Connection(..)
-      | step.Unit(..)
-      | step.Sessions
-      | step.HandOff
-      | step.Store
-      | step.Maps
-      | step.Map(..)
-      | step.CharacterNamed(..)
-      | step.ZoneChannel(..)
-      | step.RealmChannel(..)
-      | step.GuildChannel(..)
-      | step.HomeVisitors(..)
-      | step.CustomChannel(..)
-      | step.WhoIndex
-      | step.WhoTable
-      | step.Groups
-      | step.Guilds
-      | step.Channels
-      | step.Trades -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }

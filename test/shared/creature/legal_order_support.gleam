@@ -687,19 +687,7 @@ fn map_message_name(told: map_message.Told) -> String {
     map_message.Expired(..) -> "Expired"
     map_message.Slain(..) -> "Slain"
     map_message.KillShared(..) -> "KillShared"
-    map_message.Moved(..)
-    | map_message.Ready(..)
-    | map_message.StealthChanged(..)
-    | map_message.LifeChanged(..)
-    | map_message.GroupChanged(..)
-    | map_message.VisibilityChanged(..)
-    | map_message.FromCharacter(..)
-    | map_message.TellCreature(..)
-    | map_message.PlayerSnapshot(..)
-    | map_message.PlayerBroadcast(..)
-    | map_message.UsedInCopy(..)
-    | map_message.TellLanding(..)
-    | map_message.OwnedNews(..) -> "another tell"
+    _ -> "another tell"
   }
 }
 
