@@ -8,7 +8,9 @@
 ////
 //// A missing exit, entrance or main goal is a `Stop`, which a dry run names and
 //// goes on past; anything else that keeps a place from being written whole is a
-//// `Failure`.
+//// `Failure`. Whether a dungeon row cites client rows of the right world and event
+//// is not judged here: the server's own check (`dungeon_rows.select`) judges every
+//// plan with no stop.
 
 import genesis_prime/data/world/dungeon_rows
 import gleam/bool
@@ -34,7 +36,7 @@ pub type Options {
 
 /// What ends the run.
 pub type Failure {
-  /// A client row the file cites is missing, or is another world's or event's.
+  /// The file lacks an entry the place needs, or a client row it cites is missing.
   NoRow(what: String)
   NoProp(prop: Int, name: String)
   Event(goals.Stop)
@@ -43,8 +45,7 @@ pub type Failure {
 /// The sentence the command prints for a place it cannot plan.
 pub fn describe(failure failure: Failure) -> String {
   case failure {
-    NoRow(what:) ->
-      "a client row is missing, or is of another world or event: " <> what
+    NoRow(what:) -> "the file or the client lacks " <> what
     NoProp(prop:, name:) ->
       "the claimed prop "
       <> int.to_string(prop)
@@ -93,6 +94,9 @@ pub type Plan {
     circle_source: Option(String),
     event_source: String,
     door_sources: List(#(dungeon_rows.DoorRow, String)),
+    door_goal_sources: List(#(dungeon_rows.DoorGoalRow, String)),
+    /// The props of the claimed doors with no `dungeon_door` row, which stay shut.
+    held: List(Int),
     spawns: grade.Graded,
     doors: grade.Graded,
     kit: kit.Kit,
@@ -106,14 +110,8 @@ pub type Plan {
 /// The match type of a dungeon's MatchingGameType.
 const dungeon_match_type = 1
 
-/// The parts of a prop model's name that make its prop a door.
-const door_words = ["door", "gate"]
-
-/// Whether a prop of this model is a door.
-pub fn is_door(model model: String) -> Bool {
-  let name = string.lowercase(model)
-  list.any(door_words, string.contains(name, _))
-}
+/// The parts of a prop model's file name that make its prop a door.
+pub const door_words = ["door", "gate"]
 
 /// A claimed door of the file as a stand.
 pub fn door_stand(door door: Door) -> Stand {
@@ -144,22 +142,7 @@ pub fn plan(
     goals.goals(event:, place:, facts:, leave_out: options.leave_out)
     |> result.map_error(Event),
   )
-  let claimed = list.map(place.stands, fn(one) { #(one.creature_id, one.prop) })
-  let door_stands =
-    list.map(place.doors, door_stand)
-    |> list.filter(fn(one) {
-      !list.contains(claimed, #(one.creature_id, one.prop))
-    })
-  use <- bool.guard(
-    facts.event_world_id != place.world_id,
-    Error(NoRow(
-      "PublicEvent "
-      <> int.to_string(event.id)
-      <> " of World "
-      <> int.to_string(place.world_id),
-    )),
-  )
-  use Nil <- result.try(creatures_exist(place, options, facts))
+  let door_stands = list.map(place.doors, door_stand)
   use Nil <- result.try(
     list.try_each(list.append(place.stands, door_stands), fn(stand) {
       case stand.prop > 0 && facts.prop_at(stand.prop, stand.at) == None {
@@ -174,25 +157,26 @@ pub fn plan(
   }
   use spawns <- result.try(graded(place.stands, found.waiting))
   use doors <- result.try(graded(door_stands, dict.new()))
-  use start <- result.try(start(place, facts))
-  use finder_map <- result.try(finder_map(place, facts))
+  use #(start_location_id, start_mark) <- result.try(start(place))
+  use finder_map_id <- result.try(finder_map(place, facts))
   let #(exit, exit_missing) = exit(place, options, facts)
   use entry <- result.try(entrances(place, options, facts))
-  let #(door_sources, door_goals, door_missing) =
+  let #(door_sources, door_goal_sources, door_missing) =
     door_rows(place, event, found, facts)
+  let held = held_doors(spawns.placed, facts)
   let #(dungeons, events) = case exit, entry.rows {
     Some(exit), [_, ..] -> #(
       [
         dungeon_rows.DungeonRow(
           world_id: place.world_id,
-          start_location_id: start.0,
+          start_location_id:,
           exit_creature_id: exit,
           clicked: entry.clicked,
           circle_x: option.map(entry.circle, fn(one) { one.at.x }),
           circle_z: option.map(entry.circle, fn(one) { one.at.z }),
           circle_radius: option.map(entry.circle, fn(one) { one.radius }),
           fall_height: None,
-          finder_map_id: finder_map,
+          finder_map_id:,
         ),
       ],
       [event_row(place, event, found)],
@@ -222,23 +206,25 @@ pub fn plan(
       goals: list.map(found.goals, fn(goal) { goal.row }),
       pads: [],
       doors: list.map(door_sources, fn(one) { one.0 }),
-      door_goals:,
+      door_goals: list.map(door_goal_sources, fn(one) { one.0 }),
       walks: [],
       parts: [],
       ambushes: [],
-      windows: list.map(found.windows, fn(window) { window.row }),
+      windows: found.windows,
     ),
     goals: found,
-    dungeon_source: goals.source(start.1),
+    dungeon_source: goals.source(start_mark),
     circle_source: option.map(entry.circle, fn(one) { goals.source(one.mark) }),
     // Without a timer only the place file says which event the place runs.
     event_source: option.map(found.timer, fn(one) { one.source })
       |> option.unwrap("bezgelor"),
     door_sources:,
+    door_goal_sources:,
+    held: list.map(held, fn(one) { one.prop }),
     spawns:,
     doors:,
     kit:,
-    short: short(found, placed, facts),
+    short: short(found, placed),
     unattackable: unattackable(found, placed, facts),
     missing: list.flatten([
       place.missing,
@@ -247,58 +233,23 @@ pub fn plan(
       exit_missing,
       entry.missing,
       door_missing,
-      claimed_doors(place, facts),
+      list.map(held, fn(one) {
+        Missing("claimed door", one.id <> " has no dungeon_door row")
+      }),
     ]),
     stops:,
   ))
 }
 
-fn creatures_exist(
-  place: Place,
-  options: Options,
-  facts: Facts,
-) -> Result(Nil, Failure) {
-  list.flatten([
-    list.filter_map(place.entrances, fn(one) {
-      option.to_result(one.creature_id, Nil)
-    }),
-    list.filter_map(place.encounters, fn(one) {
-      option.to_result(one.creature_id, Nil)
-    }),
-    list.map(place.doors, fn(one) { one.creature_id }),
-    option.values([options.exit, options.entrance]),
-  ])
-  |> list.try_each(fn(id) {
-    case dict.has_key(facts.creatures, id) {
-      True -> Ok(Nil)
-      False -> Error(NoRow("Creature2 " <> int.to_string(id)))
+/// The WorldLocation2 row players appear at, and the mark of the file's entry.
+fn start(place: Place) -> Result(#(Int, place_file.Mark), Failure) {
+  list.find_map(place.entrances, fn(one) {
+    case one.kind, one.location_id {
+      place_file.Start, Some(id) -> Ok(#(id, one.mark))
+      _, _ -> Error(Nil)
     }
   })
-}
-
-/// The WorldLocation2 row players appear at, and the mark of the file's entry.
-fn start(
-  place: Place,
-  facts: Facts,
-) -> Result(#(Int, place_file.Mark), Failure) {
-  use entry <- result.try(
-    list.find(place.entrances, fn(one) { one.kind == place_file.Start })
-    |> result.replace_error(NoRow("a start entrance")),
-  )
-  let id = option.unwrap(entry.location_id, 0)
-  let there =
-    dict.get(facts.locations, id)
-    |> result.map(fn(location) { location.world_id == place.world_id })
-  case there {
-    Ok(True) -> Ok(#(id, entry.mark))
-    _ ->
-      Error(NoRow(
-        "WorldLocation2 "
-        <> int.to_string(id)
-        <> " of World "
-        <> int.to_string(place.world_id),
-      ))
-  }
+  |> result.replace_error(NoRow("a start entrance with its WorldLocation2 row"))
 }
 
 /// The first of the file's finder maps that is a dungeon's queue.
@@ -309,20 +260,10 @@ fn finder_map(place: Place, facts: Facts) -> Result(Option(Int), Failure) {
       |> result.replace_error(NoRow("MatchingGameMap " <> int.to_string(id)))
     }),
   )
-  case list.find(maps, fn(map) { map.match_type == dungeon_match_type }) {
-    Error(Nil) -> Ok(None)
-    Ok(map) ->
-      case map.world_id == place.world_id {
-        True -> Ok(Some(map.id))
-        False ->
-          Error(NoRow(
-            "MatchingGameMap "
-            <> int.to_string(map.id)
-            <> " of World "
-            <> int.to_string(place.world_id),
-          ))
-      }
-  }
+  list.find(maps, fn(map) { map.match_type == dungeon_match_type })
+  |> option.from_result
+  |> option.map(fn(map) { map.id })
+  |> Ok
 }
 
 /// The exit's creature: the one a person names, else the file's exit with an
@@ -515,7 +456,7 @@ fn door_rows(
   facts: Facts,
 ) -> #(
   List(#(dungeon_rows.DoorRow, String)),
-  List(dungeon_rows.DoorGoalRow),
+  List(#(dungeon_rows.DoorGoalRow, String)),
   List(Missing),
 ) {
   let run = list.map(found.goals, fn(goal) { goal.row.objective_id })
@@ -534,49 +475,41 @@ fn door_rows(
         _, _ -> Error(Nil)
       }
     })
-    |> list.filter(fn(one) { !list.any(listed, fn(other) { other.0 == one.0 }) })
-  let rows = list.unique(list.append(listed, open))
-  let goals =
-    list.filter_map(place.doors, fn(one) {
+  let #(goals, missing) =
+    list.map(place.doors, fn(one) {
+      let no_rule = fn(why) {
+        Error(Missing(
+          "door with no rule",
+          "Creature2 "
+            <> int.to_string(one.creature_id)
+            <> ", "
+            <> model(facts, one.prop, one.at)
+            <> why,
+        ))
+      }
       case one.opens_on {
+        None -> no_rule("")
         Some(goal) ->
           case list.contains(run, goal) {
             True ->
-              Ok(dungeon_rows.DoorGoalRow(
-                event.id,
-                one.creature_id,
-                one.prop,
-                goal,
+              Ok(#(
+                dungeon_rows.DoorGoalRow(
+                  event.id,
+                  one.creature_id,
+                  one.prop,
+                  goal,
+                ),
+                goals.source(one.mark),
               ))
-            False -> Error(Nil)
-          }
-        None -> Error(Nil)
-      }
-    })
-  let missing =
-    list.filter_map(place.doors, fn(one) {
-      let what =
-        "Creature2 "
-        <> int.to_string(one.creature_id)
-        <> ", "
-        <> model(facts, one.prop, one.at)
-      case one.opens_on {
-        None -> Ok(Missing("door with no rule", what))
-        Some(goal) ->
-          case list.contains(run, goal) {
-            True -> Error(Nil)
             False ->
-              Ok(Missing(
-                "door with no rule",
-                what
-                  <> ", opens on "
-                  <> int.to_string(goal)
-                  <> ", which is not run",
-              ))
+              no_rule(
+                ", opens on " <> int.to_string(goal) <> ", which is not run",
+              )
           }
       }
     })
-  #(rows, goals, missing)
+    |> result.partition
+  #(list.append(listed, open), list.reverse(goals), list.reverse(missing))
 }
 
 /// The file name of the model at the claimed prop.
@@ -588,30 +521,23 @@ fn model(facts: Facts, prop: Int, at: Point) -> String {
   |> option.unwrap("no model")
 }
 
-/// The claimed doors with no `dungeon_door` row, which stand shut for good.
-fn claimed_doors(place: Place, facts: Facts) -> List(Missing) {
-  list.filter_map(place.stands, fn(one) {
-    use <- bool.guard(one.prop == 0 || one.open, Error(Nil))
-    use <- bool.guard(!is_door(model(facts, one.prop, one.at)), Error(Nil))
-    Ok(Missing("claimed door", one.id <> " has no dungeon_door row"))
+/// The written stands that claim a door and have no `dungeon_door` row, so the door
+/// stands shut for good.
+fn held_doors(placed: List(grade.Placed), facts: Facts) -> List(Stand) {
+  list.map(placed, fn(one) { one.stand })
+  |> list.filter(fn(one) {
+    let name = string.lowercase(model(facts, one.prop, one.at))
+    one.prop > 0 && !one.open && list.any(door_words, string.contains(name, _))
   })
 }
 
 /// The kill and use goals that need more units than are written.
-fn short(
-  found: goals.Goals,
-  placed: List(grade.Placed),
-  facts: Facts,
-) -> List(Short) {
+fn short(found: goals.Goals, placed: List(grade.Placed)) -> List(Short) {
   let stands = list.map(placed, fn(one) { one.stand })
   list.filter_map(found.goals, fn(goal) {
-    use objective <- result.try(
-      list.find(facts.objectives, fn(one) { one.id == goal.row.objective_id }),
-    )
     use <- bool.guard(goal.row.kind == dungeon_rows.Arrival, Error(Nil))
-    let standing =
-      goals.standing(stands, goals.creatures(goal: goal.row, objective:))
-    let needed = goals.needed(goal: goal.row, objective:, stands: standing)
+    let standing = goals.standing(stands, goals.creatures(goal:))
+    let needed = goals.needed(goal:, stands: standing)
     use <- bool.guard(standing >= needed, Error(Nil))
     Ok(Short(goal.row.objective_id, needed, standing))
   })
@@ -622,26 +548,16 @@ fn unattackable(
   placed: List(grade.Placed),
   facts: Facts,
 ) -> List(Unattackable) {
-  list.flat_map(found.goals, fn(goal) {
-    let kills = case goal.row.kind {
-      dungeon_rows.KillsOfItsGroup | dungeon_rows.DeathsOfNamed -> True
-      _ -> False
-    }
-    let objective =
-      list.find(facts.objectives, fn(one) { one.id == goal.row.objective_id })
-    case kills, objective {
-      True, Ok(objective) -> {
-        let counted = goals.creatures(goal: goal.row, objective:)
-        list.filter(placed, fn(one) { list.contains(counted, one.creature.id) })
-        |> list.map(fn(one) { one.creature })
-        |> list.unique
-        |> list.flat_map(fn(creature) {
-          list.map(facts.cannot_attack(creature.faction_id), fn(faction) {
-            Unattackable(creature.id, goal.row.objective_id, faction)
-          })
-        })
-      }
-      _, _ -> []
-    }
+  list.filter(found.goals, fn(goal) { goals.kills(goal:) })
+  |> list.flat_map(fn(goal) {
+    let counted = goals.creatures(goal:)
+    list.filter(placed, fn(one) { list.contains(counted, one.creature.id) })
+    |> list.map(fn(one) { one.creature })
+    |> list.unique
+    |> list.flat_map(fn(creature) {
+      list.map(facts.cannot_attack(creature.faction_id), fn(faction) {
+        Unattackable(creature.id, goal.row.objective_id, faction)
+      })
+    })
   })
 }

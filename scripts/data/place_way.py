@@ -1,13 +1,14 @@
 """Whether the shut doors of a place bar the way, over the floors of the client's files.
 
     python3.13 -I scripts/data/place_way.py props WORLD PROP [PROP]   prints the model and place of each prop
-    python3.13 -I scripts/data/place_way.py way WORLD REQUEST.json    prints the report's lines for one place
+    python3.13 -I scripts/data/place_way.py way WORLD REQUEST         prints the report's lines for one place
 
 Run as dungeon_scan.py is. `tools/import_place` runs both.
 
-A request holds `claimed`, the active prop ids with a door row of their own, which open in the run; `held`, the
-doors the place claims with no door row, which stay shut; `starts`, each [name, x, y, z] where a player is put; and
-`stands`, each [goal, name, x, y, z, within] a goal needs a player at. A `within` over 0 is for a place that may be
+A request is JSON. It holds `door_words`, one of which a door's model has in its file name; `claimed`, the active
+prop ids with a door row of their own, which open in the run; `held`, the doors the place claims with no door row,
+which stay shut; `starts`, each [name, x, y, z] where a player is put; and `stands`, each
+[goal, name, x, y, z, within] a goal needs a player at. A `within` over 0 is for a place that may be
 no floor, a panel on a wall or an arrival's circle: a floor that near it in ground and height will do.
 
 The walk is stored_floors.py's (cave_floors.py's module doc), from each start no earlier walk reached, no farther
@@ -15,8 +16,8 @@ than MARGIN past the farthest stand. A claimed door is left out; every other pro
 shut one, whose top is no floor. A walk has no width, and a prop whose row names another start animation is read in
 its idle one. A door bars the way when opening it, alone or with the other
 unclaimed doors, reaches a stand that no walk reached with it shut; opening is leaving the prop out. A prop has a line
-of its own when its model's name holds "door" or opening it changes what the walks reach; the other props whose model
-can change shape are counted by model.
+of its own when it is a door or opening it changes what the walks reach; the other props whose model can change shape
+are counted by model.
 
 A start with no floor under it is named and no walk begins there; a door that bars nothing is then "not on the way
 walked". The script refuses a file it cannot read and a place where no start has a floor, naming it.
@@ -40,7 +41,6 @@ import extract_tables  # noqa: E402
 import stored_floors  # noqa: E402
 from decompiled import Refused  # noqa: E402
 
-DOOR = "door"  # a prop is a door when its model's file name holds this
 UNDER = 2.0  # how far over a start's height its floor may lie, the grading's own reach
 MARGIN = 100.0  # how far past the farthest stand the walk goes for a way round, a marked guess
 
@@ -74,16 +74,17 @@ class Walls(stored_floors.Grounded):
             for square in layer.squares:
                 self.layers[square].append((prop, layer))
         self.opened: frozenset = frozenset()
+        self.stopped: set[int] = set()  # the props that stopped a move, for each stopped move at least one of them
 
     def blocked(self, start, end) -> bool:
         if self.fixed.blocked(start, end):
             return True
-        squares = {(cave_floors._square(x), cave_floors._square(z)) for x, _, z in (start, end)}
-        return any(
-            prop not in self.opened and layer.blocked(start, end)
-            for square in squares
-            for prop, layer in self.layers.get(square, ())
-        )
+        for square in {(cave_floors._square(x), cave_floors._square(z)) for x, _, z in (start, end)}:
+            for prop, layer in self.layers.get(square, ()):
+                if prop not in self.opened and layer.blocked(start, end):
+                    self.stopped.add(prop)
+                    return True
+        return False
 
 
 class Flood(cave_floors.Walk):
@@ -106,16 +107,6 @@ class Flood(cave_floors.Walk):
         self.reached[i, j].add(max(under))
         return i, j, max(under)
 
-    def grow(self, todo: list):
-        """Walks on from the floors of `todo` until there is no more."""
-        while todo:
-            i, j, floor = todo.pop()
-            here = self._point(i, j, floor)
-            for place in self._around(i, j):
-                for other, _ in self.cave.floors(*self._point(*place, 0.0)[::2]):
-                    if other not in self.reached.get(place, ()) and self._passes(here, self._point(*place, other)):
-                        self.reached[place].add(other)
-                        todo.append((*place, other))
 
     def gets_to(self, x: float, y: float, z: float, within: float) -> bool:
         """Whether the walk gets to the place, or for a place with a `within`, to a floor that near it."""
@@ -154,7 +145,8 @@ class Way:
         self.client, self.asset, self.starts = client, asset, request["starts"]
         self.stands = request["stands"]
         self.claimed = set(request["claimed"])
-        self.held = set(request.get("held", [])) - self.claimed
+        self.held = set(request["held"]) - self.claimed
+        self.door_words = request["door_words"]
 
         def near(prop: dungeon_scan.Prop) -> bool:
             x, _, z = origin(prop)
@@ -188,7 +180,8 @@ class Way:
                 refusals.append("%s (%s)" % (refused, name))
         if not self.floods:
             raise Refused("; ".join(refusals) or "the place has no start")
-        self.walked = {frozenset(): self.stands_of(self.floods)}
+        stands = self.stands_of(self.floods)
+        self.walked = {frozenset(): (stands, frozenset(self.cave.stopped))}
 
     def _walk_from(self, start: tuple[float, float, float]):
         """Grows the walk that is near the start, or begins one there; raises Refused for no floor under it."""
@@ -210,13 +203,18 @@ class Way:
         )
 
     def reached(self, opened: frozenset) -> frozenset:
-        """The numbers of the stands a walk reaches with `opened` left out."""
-        if opened not in self.walked:
-            self.cave.opened = opened
-            boxes = [box for prop in opened for box in self.boxes[prop]]
-            self.walked[opened] = self.stands_of([flood.opened(boxes) for flood in self.floods])
-            self.cave.opened = frozenset()
-        return self.walked[opened]
+        """The numbers of the stands a walk reaches with `opened` left out. Leaving out more props that never stopped
+        a walk adds no move to it, so its answer stands for them too."""
+        for walked, (stands, stopped) in self.walked.items():
+            if walked <= opened and not (opened - walked) & stopped:
+                return stands
+        self.cave.opened, self.cave.stopped = opened, set()
+        boxes = [box for prop in opened for box in self.boxes[prop]]
+        stands = self.stands_of([flood.opened(boxes) for flood in self.floods])
+        # The walk grows from the shut one, whose other stops still hold.
+        self.walked[opened] = stands, (self.walked[frozenset()][1] | self.cave.stopped) - opened
+        self.cave.opened = frozenset()
+        return stands
 
     def opening(self, doors: list, changing: list) -> list:
         """The props of `changing` that add to what the walk reaches once the doors are open. Those of one model are
@@ -262,8 +260,8 @@ def lines(client: dungeon_scan.Client, asset: str, request: dict) -> list[str]:
     unclaimed = [prop for prop in way.props if prop.id not in way.claimed and not prop.passable]
     shapes = dungeon_scan.shapes_by_model(client, unclaimed)
     solid = [prop for prop in unclaimed if not prop.model.endswith(".m3") or shapes[prop.model]]
-    doors = [prop for prop in solid if DOOR in name_of(prop)]
-    changing = [prop for prop in solid if DOOR not in name_of(prop) and len(shapes.get(prop.model, [])) > 1]
+    doors = [prop for prop in solid if any(word in name_of(prop).lower() for word in way.door_words)]
+    changing = [prop for prop in solid if prop not in doors and len(shapes.get(prop.model, [])) > 1]
     candidates = doors + changing
     way.walk(candidates, {prop.id for prop in doors})
     shut = way.reached(frozenset())
@@ -317,7 +315,7 @@ def main(arguments: list[str]) -> int:
         if arguments[0] == "props":
             said = prop_lines(client, asset, [int(prop) for prop in arguments[2:]])
         else:
-            said = lines(client, asset, json.loads(Path(arguments[2]).read_text()))
+            said = lines(client, asset, json.loads(arguments[2]))
     except (Refused, extract_tables.Corrupt) as refused:
         print("refused: %s" % refused)
         return 1

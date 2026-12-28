@@ -21,8 +21,6 @@ import envoy
 import genesis_prime/data/client_folder
 import genesis_prime/data/content/refusal
 import genesis_prime/data/language_file
-import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/map_zone
 import genesis_prime/data/table/map_zone_world_join
@@ -47,7 +45,7 @@ import shellout
 import simplifile
 import tools/dev_database
 import tools/import_place/client
-import tools/import_place/facts.{type Facts, type Sighting}
+import tools/import_place/facts.{type Facts, type Sighting, Facts}
 import tools/import_place/goals
 import tools/import_place/grade
 import tools/import_place/migration_text
@@ -67,12 +65,6 @@ const events_files = [
   "public_event_dungeons.json", "public_event_expeditions.json",
 ]
 
-/// How near its claimed prop a stand must be, on the ground and in height: this
-/// project's own guess.
-const prop_on_ground = 0.6
-
-const prop_in_height = 2.5
-
 /// How near a player must get to an arrival's place (the server's least arrival
 /// radius) and to a unit that keeps a height of its own (a guess).
 const arrival_within = 5.0
@@ -86,7 +78,7 @@ type Stopped {
   NotSet(variable: String)
   FileFailed(path: String, reason: simplifile.FileError)
   PlaceRefused(refusal: place_file.Refusal)
-  NoEventsFile
+  NoEvent(ids: List(Int))
   CommandFailed(command: String, reason: String)
   DatabaseFailed(table: String, failure: dev_database.Failure)
   SpawnsUnread(failure: content_spawn.ReadFailure)
@@ -98,7 +90,6 @@ type Stopped {
   RecordRefused(refusal: jabbithole_page.Refusal)
   Unplanned(failure: plan.Failure)
   RowsRefused(refusals: List(refusal.Refusal))
-  FloorsRefused(refusal: scan.Refusal)
   ScriptAnswered(script: String, output: String)
   Stands(path: String)
 }
@@ -113,7 +104,9 @@ fn describe(stopped: Stopped) -> String {
       path <> ": " <> simplifile.describe_error(reason)
     PlaceRefused(refusal:) ->
       refusal.file <> ": " <> refusal.field <> ": " <> refusal.why
-    NoEventsFile -> "no events file"
+    NoEvent(ids:) ->
+      "the events files hold no event of "
+      <> string.join(list.map(ids, int.to_string), ", ")
     CommandFailed(command:, reason:) -> command <> " failed: " <> reason
     DatabaseFailed(table:, failure:) ->
       dev_database.describe(failure:, change: "read " <> table)
@@ -135,7 +128,6 @@ fn describe(stopped: Stopped) -> String {
     Unplanned(failure:) -> plan.describe(failure:)
     RowsRefused(refusals:) ->
       string.join(list.map(refusals, refusal.describe), "\n")
-    FloorsRefused(refusal:) -> scan.describe(refusal:)
     ScriptAnswered(script:, output:) -> script <> " answered " <> output
     Stands(path:) -> "the run stops, so " <> path <> " was not written"
   }
@@ -283,15 +275,14 @@ fn read_files(
   )
   use found <- result.try(
     list.try_map(events_files, fn(name) {
-      use text <- result.map(read_text(data <> name))
+      use text <- result.try(read_text(data <> name))
       place_file.event(file: data <> name, text:, event_ids: place.event_ids)
       |> result.map_error(PlaceRefused)
     }),
   )
-  case result.values(found), found {
-    [event, ..], _ -> Ok(#(place, event))
-    [], [Error(why), ..] -> Error(why)
-    [], _ -> Error(NoEventsFile)
+  case option.values(found) {
+    [event, ..] -> Ok(#(place, event))
+    [] -> Error(NoEvent(place.event_ids))
   }
 }
 
@@ -364,23 +355,6 @@ fn gather(
   )
   let sightings = sightings(tables, place.world_id, pages, text)
   let stands = list.append(place.stands, list.map(place.doors, plan.door_stand))
-  let seen =
-    list.filter_map(stands, fn(stand) {
-      use id <- result.try(option.to_result(stand.creature_id, Nil))
-      use creature <- result.try(creature2.get(tables:, id: Creature2Id(id)))
-      dict.get(
-        sightings,
-        grade.key(name: text(creature.localized_text_id_name)),
-      )
-    })
-    |> list.flatten
-  let places =
-    list.append(
-      list.map(stands, fn(stand) { #(stand.at.x, stand.at.z) }),
-      list.map(seen, fn(sighting) { #(sighting.x, sighting.z) }),
-    )
-    |> list.unique
-  use floors <- result.try(floors(place.world_id, places))
   use props <- result.try(props(
     place.world_id,
     list.filter_map(stands, fn(stand) {
@@ -399,26 +373,32 @@ fn gather(
         ]
       })
     })
-  Ok(client.facts(
-    tables:,
-    place:,
-    event:,
-    reads: client.Reads(
-      text:,
-      floors: fn(x, z) {
-        case dict.get(floors, #(x, z)) {
-          Ok(heights) -> heights
-          // No floor would be an answer the scan never gave.
-          Error(Nil) -> panic as "a place asked of the floors was not scanned"
-        }
-      },
-      prop_at: fn(prop, at) { prop_at(props, prop, at) },
-      stands_at: fn(id) { dict.get(stands_at, id) |> result.unwrap([]) },
-      sightings: fn(name) { dict.get(sightings, name) |> result.unwrap([]) },
-      kind_creature_ids: set.from_list(stored.kind_creature_ids),
-      named: option.values([options.exit, options.entrance]),
-    ),
+  let facts =
+    client.facts(
+      tables:,
+      place:,
+      event:,
+      reads: client.Reads(
+        text:,
+        floors: fn(_, _) { [] },
+        prop_at: fn(prop, at) { prop_at(props, prop, at) },
+        stands_at: fn(id) { dict.get(stands_at, id) |> result.unwrap([]) },
+        sightings: fn(name) { dict.get(sightings, name) |> result.unwrap([]) },
+        kind_creature_ids: set.from_list(stored.kind_creature_ids),
+        named: option.values([options.exit, options.entrance]),
+      ),
+    )
+  use floors <- result.map(floors(
+    place.world_id,
+    grade.floor_places(stands:, facts:),
   ))
+  Facts(..facts, floors: fn(x, z) {
+    case dict.get(floors, #(x, z)) {
+      Ok(heights) -> heights
+      // No floor would be an answer the scan never gave.
+      Error(Nil) -> panic as "a place asked of the floors was not scanned"
+    }
+  })
 }
 
 /// The sightings on the maps of the world, by plain name.
@@ -476,7 +456,8 @@ fn floors(
           ..list.map(places, scan.argument)
         ]),
       )
-      scan.floors(output:, asked: places) |> result.map_error(FloorsRefused)
+      scan.floors(output:, asked: places)
+      |> result.replace_error(ScriptAnswered("the floor scan", output))
     }
   }
 }
@@ -523,10 +504,7 @@ fn prop_at(
 ) -> Option(String) {
   case dict.get(props, prop) {
     Ok(#(model, there)) ->
-      case
-        grade.ground(at, there.x, there.z) <=. prop_on_ground
-        && float.absolute_value(at.y -. there.y) <=. prop_in_height
-      {
+      case grade.is_there(there, at) {
         True -> Some(model)
         False -> None
       }
@@ -578,11 +556,10 @@ fn walk(
   let stands =
     list.flat_map(planned.goals.goals, fn(goal) {
       let id = goal.row.objective_id
-      let objective = list.find(facts.objectives, fn(one) { one.id == id })
-      case goal.row.kind, objective {
-        dungeon_rows.Arrival, Ok(objective) -> {
+      case goal.row.kind {
+        dungeon_rows.Arrival -> {
           let marked =
-            option.unwrap(goal.row.location_id, objective.location_id)
+            option.unwrap(goal.row.location_id, goal.objective.location_id)
           dict.get(event.centers, id)
           |> result.lazy_or(fn() { location(marked) })
           |> result.map(fn(at) {
@@ -590,8 +567,8 @@ fn walk(
           })
           |> result.unwrap([])
         }
-        _, Ok(objective) -> {
-          let counted = goals.creatures(goal: goal.row, objective:)
+        _ -> {
+          let counted = goals.creatures(goal:)
           list.filter(placed, fn(one) {
             list.contains(counted, one.creature.id)
           })
@@ -604,7 +581,6 @@ fn walk(
             #(id, one.creature.name, one.at, within)
           })
         }
-        _, Error(Nil) -> []
       }
     })
   let point = fn(at: Point) {
@@ -612,23 +588,12 @@ fn walk(
   }
   let request =
     json.object([
+      #("door_words", json.array(plan.door_words, json.string)),
       #(
         "claimed",
         json.array(planned.door_sources, fn(one) { json.int({ one.0 }.prop) }),
       ),
-      #(
-        "held",
-        json.array(
-          list.filter(placed, fn(one) {
-            option.map(
-              facts.prop_at(one.stand.prop, one.stand.at),
-              plan.is_door,
-            )
-            == Some(True)
-          }),
-          fn(one) { json.int(one.stand.prop) },
-        ),
-      ),
+      #("held", json.array(planned.held, json.int)),
       #(
         "starts",
         json.preprocessed_array(
@@ -650,20 +615,13 @@ fn walk(
         ),
       ),
     ])
-  let path =
-    result.unwrap(envoy.get("TMPDIR"), "/tmp")
-    <> "/import_place_"
-    <> place.slug
-    <> ".json"
-  use Nil <- result.try(
-    simplifile.write(path, json.to_string(request))
-    |> result.map_error(FileFailed(path, _)),
+  use output <- result.try(
+    script("place_way.py", [
+      "way",
+      int.to_string(place.world_id),
+      json.to_string(request),
+    ]),
   )
-  let output =
-    script("place_way.py", ["way", int.to_string(place.world_id), path])
-  // A request file left behind does no harm: the next run writes it anew.
-  let _left = simplifile.delete(path)
-  use output <- result.try(output)
   let said = string.split(output, "\n") |> list.filter(fn(line) { line != "" })
   case said {
     [way, doors, ..] ->

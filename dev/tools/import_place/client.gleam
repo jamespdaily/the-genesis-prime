@@ -3,12 +3,11 @@
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, MatchingGameMapId, MatchingGameTypeId, PublicEventId,
+  Creature2Id, MatchingGameMapId, MatchingGameTypeId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/matching_game_map
 import genesis_prime/data/table/matching_game_type
-import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place
@@ -91,9 +90,7 @@ pub fn facts(
         )
       })
       |> dict.from_list,
-    event_world_id: public_event.get(tables:, id: PublicEventId(event.id))
-      |> result.map(fn(row) { row.world_id })
-      |> result.unwrap(0),
+    world_id: place.world_id,
     objectives: objectives(tables, event.id),
     finder_maps: finder_maps(tables, place.finder_map_ids),
     floors: reads.floors,
@@ -143,7 +140,7 @@ fn creature_facts(
         )
           |> result.unwrap(0),
         faction_id: row.faction_id,
-        entity_type: row.creation_type_enum,
+        entity_type: spawn.paired_unit_type(creature: row),
         activates: list.any(
           [
             row.spell4_id_activate00,
@@ -168,7 +165,6 @@ fn objectives(
   |> list.map(fn(row) {
     facts.Objective(
       id: row.id,
-      event_id:,
       type_number: row.public_event_objective_type_enum,
       count: row.count,
       failure_time_ms: row.failure_time_ms,

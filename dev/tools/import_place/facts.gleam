@@ -31,7 +31,6 @@ pub type Location {
 pub type Objective {
   Objective(
     id: Int,
-    event_id: Int,
     type_number: Int,
     count: Int,
     failure_time_ms: Int,
@@ -56,7 +55,9 @@ pub type Facts {
   Facts(
     creatures: Dict(Int, Creature),
     locations: Dict(Int, Location),
-    event_world_id: Int,
+    /// The place's World.
+    world_id: Int,
+    /// The rows of the place's event.
     objectives: List(Objective),
     finder_maps: Dict(Int, FinderMap),
     /// The client's floor heights at x and z.

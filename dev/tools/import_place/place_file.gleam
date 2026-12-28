@@ -83,7 +83,7 @@ pub type Door {
 
 /// One entry of a boss's timetable.
 pub type Ability {
-  Ability(name: String, spell4_id: Option(Int), first_ms: Int, every_ms: Int)
+  Ability(spell4_id: Option(Int), first_ms: Int, every_ms: Int)
 }
 
 /// An entry of `encounters` or `trash`: its auto-attack spells (none where the file
@@ -120,11 +120,10 @@ pub type Place {
   )
 }
 
-/// What a goal's `credit` names.
+/// What a goal's `credit` names: `Use` for its `activate` and `interact`.
 pub type Credit {
   Kill(List(Int))
-  Activate(List(Int))
-  Interact(List(Int))
+  Use(List(Int))
 }
 
 /// What a phase of the event waits for.
@@ -188,16 +187,14 @@ pub fn place(file file: String, text text: String) -> Result(Place, Refusal) {
   parse(file:, text:, decoder: place_decoder())
 }
 
-/// The first event of `event_ids` in the events file's text.
+/// The first event of `event_ids` in the events file's text, `None` when it holds
+/// none of them.
 pub fn event(
   file file: String,
   text text: String,
   event_ids event_ids: List(Int),
-) -> Result(Event, Refusal) {
-  let rows = {
-    use rows <- decode.field("events", decode.list(decode.dynamic))
-    decode.success(rows)
-  }
+) -> Result(Option(Event), Refusal) {
+  let rows = decode.at(["events"], decode.list(decode.dynamic))
   use rows <- result.try(parse(file:, text:, decoder: rows))
   let found =
     list.index_map(rows, fn(row, index) { #(index, row) })
@@ -207,15 +204,10 @@ pub fn event(
       |> result.unwrap(False)
     })
   case found {
-    Error(Nil) ->
-      Error(Refusal(
-        file:,
-        field: "events",
-        why: "no event of "
-          <> string.join(list.map(event_ids, int.to_string), ", "),
-      ))
+    Error(Nil) -> Ok(None)
     Ok(#(index, row)) ->
       decode.run(row, event_decoder())
+      |> result.map(Some)
       |> result.map_error(refusal(file, ["events", int.to_string(index)], _))
   }
 }
@@ -250,16 +242,24 @@ fn refusal(
   }
 }
 
-/// The decoder's value with the object's keys that are neither `read` nor silent.
+/// A value read with what it holds that the server has no home for.
+type Read(a) =
+  #(a, List(Missing))
+
+/// The decoder's value, with a missing line for each key of the object that is
+/// neither `read` nor silent, before the lines the decoder gives. The line's key
+/// starts with `prefix`, and `what` names the value.
 fn object(
+  prefix prefix: String,
+  what what: fn(a) -> String,
   read read: List(String),
   also_silent also_silent: List(String),
-  decoder decoder: Decoder(a),
-) -> Decoder(#(a, List(String))) {
+  decoder decoder: Decoder(Read(a)),
+) -> Decoder(Read(a)) {
   use keys <- decode.then(
     decode.dict(decode.string, decode.dynamic) |> decode.map(dict.keys),
   )
-  use value <- decode.then(decoder)
+  use #(value, missing) <- decode.map(decoder)
   let others =
     list.filter(keys, fn(key) {
       !list.contains(read, key)
@@ -267,15 +267,15 @@ fn object(
       && !list.contains(also_silent, key)
     })
     |> list.sort(string.compare)
-  decode.success(#(value, others))
+    |> list.map(fn(key) { Missing(prefix <> key, what(value)) })
+  #(value, list.append(others, missing))
 }
 
-fn missing_keys(
-  prefix: String,
-  what: String,
-  keys: List(String),
-) -> List(Missing) {
-  list.map(keys, fn(key) { Missing(prefix <> key, what) })
+/// A list of values with all their missing lines.
+fn each(value: Decoder(Read(a))) -> Decoder(Read(List(a))) {
+  use read <- decode.map(decode.list(value))
+  let #(values, missing) = list.unzip(read)
+  #(values, list.flatten(missing))
 }
 
 fn point() -> Decoder(Point) {
@@ -332,95 +332,120 @@ fn place_decoder() -> Decoder(Place) {
     "timer_bonus_minutes", "entrances", "doors", "spawns", "encounters", "trash",
     "shiphand",
   ]
-  object(read:, also_silent: silent_place, decoder: {
-    use slug <- decode.field("slug", decode.string)
-    use world_id <- decode.field("world_id", decode.int)
-    use event_ids <- decode.field("public_event_ids", decode.list(decode.int))
-    use finder_map_ids <- decode.optional_field(
-      "matching_game_map_ids",
-      [],
-      decode.list(decode.int),
-    )
-    use timer_bonus_minutes <- int_field("timer_bonus_minutes")
-    use entrances <- decode.field("entrances", decode.list(entrance()))
-    use doors <- decode.optional_field("doors", [], decode.list(door()))
-    use stands <- decode.field("spawns", decode.list(stand()))
-    use encounters <- decode.optional_field(
-      "encounters",
-      [],
-      decode.list(encounter("encounters.")),
-    )
-    use trash <- decode.optional_field(
-      "trash",
-      [],
-      decode.list(encounter("trash.")),
-    )
-    use shiphand <- decode.optional_field("shiphand", #([], []), shiphand())
-    let all_encounters = list.append(encounters, trash)
-    let missing =
-      list.flatten([
-        list.flat_map(entrances, fn(one) { one.1 }),
-        list.flat_map(doors, fn(one) { one.1 }),
-        list.flat_map(stands, fn(one) { one.1 }),
-        list.flat_map(all_encounters, fn(one) { one.1 }),
-        shiphand.1,
-      ])
-    decode.success(Place(
-      slug:,
-      world_id:,
-      event_ids:,
-      finder_map_ids:,
-      timer_bonus_minutes:,
-      entrances: list.map(entrances, fn(one) { one.0 }),
-      doors: list.map(doors, fn(one) { one.0 }),
-      stands: list.map(stands, fn(one) { one.0 }),
-      encounters: list.map(all_encounters, fn(one) { one.0 }),
-      teleports: shiphand.0,
-      missing:,
-    ))
-  })
-  |> decode.map(fn(found) {
-    let #(place, others) = found
-    Place(
-      ..place,
-      missing: list.append(missing_keys("", "", others), place.missing),
-    )
-  })
+  object(
+    prefix: "",
+    what: fn(_) { "" },
+    read:,
+    also_silent: silent_place,
+    decoder: {
+      use slug <- decode.field("slug", decode.string)
+      use world_id <- decode.field("world_id", decode.int)
+      use event_ids <- decode.field("public_event_ids", decode.list(decode.int))
+      use finder_map_ids <- decode.optional_field(
+        "matching_game_map_ids",
+        [],
+        decode.list(decode.int),
+      )
+      use timer_bonus_minutes <- int_field("timer_bonus_minutes")
+      use #(entrances, of_entrances) <- decode.field(
+        "entrances",
+        each(entrance()),
+      )
+      use #(doors, of_doors) <- decode.optional_field(
+        "doors",
+        #([], []),
+        each(door()),
+      )
+      use #(stands, of_stands) <- decode.field("spawns", each(stand()))
+      use #(encounters, of_encounters) <- decode.optional_field(
+        "encounters",
+        #([], []),
+        each(encounter("encounters.")),
+      )
+      use #(trash, of_trash) <- decode.optional_field(
+        "trash",
+        #([], []),
+        each(encounter("trash.")),
+      )
+      use #(teleports, of_shiphand) <- decode.optional_field(
+        "shiphand",
+        #([], []),
+        shiphand(),
+      )
+      decode.success(#(
+        Place(
+          slug:,
+          world_id:,
+          event_ids:,
+          finder_map_ids:,
+          timer_bonus_minutes:,
+          entrances:,
+          doors:,
+          stands:,
+          encounters: list.append(encounters, trash),
+          teleports:,
+          missing: [],
+        ),
+        list.flatten([
+          of_entrances,
+          of_doors,
+          of_stands,
+          of_encounters,
+          of_trash,
+          of_shiphand,
+        ]),
+      ))
+    },
+  )
+  |> decode.map(fn(read) { Place(..read.0, missing: read.1) })
 }
 
-fn entrance() -> Decoder(#(Entrance, List(Missing))) {
+fn entrance() -> Decoder(Read(Entrance)) {
+  let what = fn(entrance: Entrance) {
+    case entrance.creature_id {
+      Some(id) -> "Creature2 " <> int.to_string(id)
+      None -> ""
+    }
+  }
   let read = [
     "kind", "position", "world_location_id", "world_id", "creature_id",
     "faction", "triggers",
   ]
-  object(read:, also_silent: silent_entrance, decoder: {
-    use kind <- decode.field("kind", entrance_kind())
-    use at <- decode.field("position", point())
-    use location_id <- int_field("world_location_id")
-    use world_id <- decode.field("world_id", decode.int)
-    use creature_id <- int_field("creature_id")
-    use faction_id <- int_field("faction")
-    use triggers <- decode.optional_field("triggers", [], decode.list(circle()))
-    use mark <- decode.field("provenance", mark())
-    decode.success(Entrance(
-      kind:,
-      world_id:,
-      creature_id:,
-      location_id:,
-      at:,
-      faction_id:,
-      triggers:,
-      mark:,
-    ))
-  })
-  |> decode.map(fn(found) {
-    let #(entrance, others) = found
-    let what = case entrance.creature_id {
-      Some(id) -> "Creature2 " <> int.to_string(id)
-      None -> ""
-    }
-    #(entrance, missing_keys("entrances.", what, others))
-  })
+  object(
+    prefix: "entrances.",
+    what:,
+    read:,
+    also_silent: silent_entrance,
+    decoder: {
+      use kind <- decode.field("kind", entrance_kind())
+      use at <- decode.field("position", point())
+      use location_id <- int_field("world_location_id")
+      use world_id <- decode.field("world_id", decode.int)
+      use creature_id <- int_field("creature_id")
+      use faction_id <- int_field("faction")
+      use triggers <- decode.optional_field(
+        "triggers",
+        [],
+        decode.list(circle()),
+      )
+      use mark <- decode.field("provenance", mark())
+      decode.success(
+        #(
+          Entrance(
+            kind:,
+            world_id:,
+            creature_id:,
+            location_id:,
+            at:,
+            faction_id:,
+            triggers:,
+            mark:,
+          ),
+          [],
+        ),
+      )
+    },
+  )
 }
 
 fn entrance_kind() -> Decoder(EntranceKind) {
@@ -441,11 +466,12 @@ fn circle() -> Decoder(Circle) {
   decode.success(Circle(at:, radius:, mark:))
 }
 
-fn door() -> Decoder(#(Door, List(Missing))) {
+fn door() -> Decoder(Read(Door)) {
+  let what = fn(door: Door) { "Creature2 " <> int.to_string(door.creature_id) }
   let read = [
     "creature_id", "opens_on_objective", "position", "yaw", "active_prop_id",
   ]
-  object(read:, also_silent: [], decoder: {
+  object(prefix: "doors.", what:, read:, also_silent: [], decoder: {
     use creature_id <- decode.field("creature_id", decode.int)
     use name <- decode.field("name", decode.string)
     use opens_on <- int_field("opens_on_objective")
@@ -453,21 +479,19 @@ fn door() -> Decoder(#(Door, List(Missing))) {
     use yaw <- decode.field("yaw", jabbithole_location.number())
     use mark <- decode.field("provenance", mark())
     use prop <- decode.field("active_prop_id", decode.int)
-    decode.success(Door(creature_id:, name:, opens_on:, at:, yaw:, mark:, prop:))
-  })
-  |> decode.map(fn(found) {
-    let #(door, others) = found
-    let what = "Creature2 " <> int.to_string(door.creature_id)
-    #(door, missing_keys("doors.", what, others))
+    decode.success(
+      #(Door(creature_id:, name:, opens_on:, at:, yaw:, mark:, prop:), []),
+    )
   })
 }
 
-fn stand() -> Decoder(#(Stand, List(Missing))) {
+fn stand() -> Decoder(Read(Stand)) {
+  let what = fn(stand: Stand) { stand.id }
   let read = [
     "id", "creature_id", "position", "yaw", "phase", "keep_height",
     "active_prop_id", "open",
   ]
-  object(read:, also_silent: silent_stand, decoder: {
+  object(prefix: "spawns.", what:, read:, also_silent: silent_stand, decoder: {
     use id <- decode.field("id", decode.string)
     use creature_id <- decode.field("creature_id", creature_id())
     use name <- decode.field("name", decode.string)
@@ -478,28 +502,30 @@ fn stand() -> Decoder(#(Stand, List(Missing))) {
     use keep_height <- decode.optional_field("keep_height", False, decode.bool)
     use prop <- decode.optional_field("active_prop_id", 0, decode.int)
     use open <- decode.optional_field("open", False, decode.bool)
-    decode.success(Stand(
-      id:,
-      creature_id:,
-      name:,
-      at:,
-      yaw:,
-      mark:,
-      phase:,
-      keep_height:,
-      prop:,
-      open:,
-    ))
-  })
-  |> decode.map(fn(found) {
-    let #(stand, others) = found
-    #(stand, missing_keys("spawns.", stand.id, others))
+    decode.success(
+      #(
+        Stand(
+          id:,
+          creature_id:,
+          name:,
+          at:,
+          yaw:,
+          mark:,
+          phase:,
+          keep_height:,
+          prop:,
+          open:,
+        ),
+        [],
+      ),
+    )
   })
 }
 
-fn encounter(prefix: String) -> Decoder(#(Encounter, List(Missing))) {
+fn encounter(prefix: String) -> Decoder(Read(Encounter)) {
+  let what = fn(encounter: Encounter) { encounter.id }
   let read = ["id", "objective_id", "creature_id", "script"]
-  object(read:, also_silent: silent_encounter, decoder: {
+  object(prefix:, what:, read:, also_silent: silent_encounter, decoder: {
     use id <- decode.field("id", decode.string)
     use objective_id <- int_field("objective_id")
     use creature_id <- decode.field("creature_id", creature_id())
@@ -514,99 +540,76 @@ fn encounter(prefix: String) -> Decoder(#(Encounter, List(Missing))) {
       Guess,
       mark(),
     ))
-    use script <- decode.optional_field(
+    use #(#(autos, abilities), missing) <- decode.optional_field(
       "script",
       #(#([], []), []),
       script(prefix),
     )
-    let #(#(autos, abilities), missing) = script
     let mark = option.unwrap(own, scripted)
     decode.success(#(
-      Encounter(
-        id:,
-        objective_id:,
-        creature_id:,
-        mark:,
-        autos:,
-        abilities: list.map(abilities, fn(one) { one.0 }),
-      ),
-      list.append(missing, list.flat_map(abilities, fn(one) { one.1 })),
+      Encounter(id:, objective_id:, creature_id:, mark:, autos:, abilities:),
+      list.map(missing, fn(one) { Missing(..one, what: id) }),
     ))
-  })
-  |> decode.map(fn(found) {
-    let #(#(encounter, missing), others) = found
-    let missing =
-      list.map(missing, fn(one) { Missing(..one, what: encounter.id) })
-    #(
-      encounter,
-      list.append(missing_keys(prefix, encounter.id, others), missing),
-    )
   })
 }
 
-type Kit =
-  #(List(Int), List(#(Ability, List(Missing))))
-
-fn script(prefix: String) -> Decoder(#(Kit, List(Missing))) {
+/// The auto-attack spells and the timetable; the encounter names the missing lines.
+fn script(prefix: String) -> Decoder(Read(#(List(Int), List(Ability)))) {
+  let what = fn(_) { "" }
   let inner =
     object(
+      prefix: prefix <> "script.encounter.",
+      what:,
       read: ["auto_attack", "abilities"],
       also_silent: silent_script,
       decoder: {
         use autos <- decode.optional_field("auto_attack", [], auto_spells())
-        use abilities <- decode.optional_field(
+        use #(abilities, missing) <- decode.optional_field(
           "abilities",
-          [],
-          decode.list(ability(prefix)),
+          #([], []),
+          each(ability(prefix)),
         )
-        decode.success(#(autos, abilities))
+        decode.success(#(#(autos, abilities), missing))
       },
     )
-  object(read: ["encounter"], also_silent: silent_script, decoder: {
-    use found <- decode.optional_field("encounter", #(#([], []), []), inner)
-    decode.success(found)
-  })
-  |> decode.map(fn(found) {
-    let #(#(kit, others), outer) = found
-    #(
-      kit,
-      list.append(
-        missing_keys(prefix <> "script.", "", outer),
-        missing_keys(prefix <> "script.encounter.", "", others),
-      ),
-    )
-  })
+  object(
+    prefix: prefix <> "script.",
+    what:,
+    read: ["encounter"],
+    also_silent: silent_script,
+    decoder: decode.optional_field(
+      "encounter",
+      #(#([], []), []),
+      inner,
+      decode.success,
+    ),
+  )
 }
 
-fn ability(prefix: String) -> Decoder(#(Ability, List(Missing))) {
-  let read = ["spell4_id", "first_ms", "every_ms"]
-  object(read:, also_silent: [], decoder: {
-    use name <- decode.field("name", decode.string)
-    use spell4_id <- int_field("spell4_id")
-    use first_ms <- decode.field("first_ms", decode.int)
-    use every_ms <- decode.field("every_ms", decode.int)
-    decode.success(Ability(name:, spell4_id:, first_ms:, every_ms:))
-  })
-  |> decode.map(fn(found) {
-    let #(ability, others) = found
-    #(ability, missing_keys(prefix <> "abilities.", "", others))
-  })
+fn ability(prefix: String) -> Decoder(Read(Ability)) {
+  object(
+    prefix: prefix <> "abilities.",
+    what: fn(_) { "" },
+    read: ["spell4_id", "first_ms", "every_ms"],
+    also_silent: [],
+    decoder: {
+      use spell4_id <- int_field("spell4_id")
+      use first_ms <- decode.field("first_ms", decode.int)
+      use every_ms <- decode.field("every_ms", decode.int)
+      decode.success(#(Ability(spell4_id:, first_ms:, every_ms:), []))
+    },
+  )
 }
 
 /// The WorldLocation2 rows the `shiphand` block takes the group to, and every entry of
 /// the block as missing: the server has no home for any of it.
-fn shiphand() -> Decoder(#(List(Int), List(Missing))) {
+fn shiphand() -> Decoder(Read(List(Int))) {
   use block <- decode.then(decode.dict(decode.string, decode.dynamic))
-  use teleports <- decode.then(case dict.get(block, "teleports") {
-    Error(Nil) -> decode.success(dict.new())
-    Ok(_) -> {
-      use teleports <- decode.field(
-        "teleports",
-        decode.dict(decode.string, decode.int),
-      )
-      decode.success(teleports)
-    }
-  })
+  use teleports <- decode.optional_field(
+    "teleports",
+    dict.new(),
+    decode.dict(decode.string, decode.int),
+  )
   let landings =
     dict.to_list(teleports)
     |> list.sort(fn(one, other) { string.compare(one.0, other.0) })
@@ -649,21 +652,24 @@ fn shiphand_entries(part: String, value: Dynamic) -> List(Missing) {
   |> result.unwrap([Missing(key, "")])
 }
 
-fn credit() -> Decoder(#(Credit, List(Missing))) {
-  object(read: ["kill", "activate", "interact"], also_silent: [], decoder: {
-    let ids = fn(name, wrap) {
-      use ids <- decode.field(name, decode.list(decode.int))
-      decode.success(wrap(ids))
-    }
-    decode.one_of(ids("kill", Kill), or: [
-      ids("activate", Activate),
-      ids("interact", Interact),
-    ])
-  })
-  |> decode.map(fn(found) {
-    let #(credit, others) = found
-    #(credit, missing_keys("credit.", "", others))
-  })
+fn credit() -> Decoder(Read(Credit)) {
+  let read = ["kill", "activate", "interact"]
+  object(
+    prefix: "credit.",
+    what: fn(_) { "" },
+    read:,
+    also_silent: [],
+    decoder: {
+      let ids = fn(name, wrap) {
+        use ids <- decode.field(name, decode.list(decode.int))
+        decode.success(#(wrap(ids), []))
+      }
+      decode.one_of(ids("kill", Kill), or: [
+        ids("activate", Use),
+        ids("interact", Use),
+      ])
+    },
+  )
 }
 
 fn trigger() -> Decoder(#(Int, Trigger)) {
@@ -696,11 +702,12 @@ fn by_objective(of value: Decoder(a)) -> Decoder(Dict(Int, a)) {
 }
 
 fn event_decoder() -> Decoder(Event) {
+  let what = fn(event: Event) { "event " <> int.to_string(event.id) }
   let read = [
     "id", "sequence", "bonus", "credit", "counts", "enter", "enter_zones",
     "locations", "centers", "radii", "phase_on", "early_kills", "thresholds",
   ]
-  object(read:, also_silent: ["scope"], decoder: {
+  object(prefix: "event.", what:, read:, also_silent: ["scope"], decoder: {
     use id <- decode.field("id", decode.int)
     use mark <- decode.field("provenance", mark())
     use sequence <- decode.field(
@@ -760,30 +767,26 @@ fn event_decoder() -> Decoder(Event) {
           Missing(..one, what: int.to_string(entry.0))
         })
       })
-    decode.success(Event(
-      id:,
-      mark:,
-      sequence:,
-      bonus:,
-      credit: dict.map_values(credits, fn(_, one) { one.0 }),
-      counts:,
-      enter:,
-      enter_zones:,
-      locations:,
-      centers:,
-      radii:,
-      phases:,
-      early_kills:,
-      thresholds:,
-      missing:,
+    decode.success(#(
+      Event(
+        id:,
+        mark:,
+        sequence:,
+        bonus:,
+        credit: dict.map_values(credits, fn(_, one) { one.0 }),
+        counts:,
+        enter:,
+        enter_zones:,
+        locations:,
+        centers:,
+        radii:,
+        phases:,
+        early_kills:,
+        thresholds:,
+        missing: [],
+      ),
+      missing,
     ))
   })
-  |> decode.map(fn(found) {
-    let #(event, others) = found
-    let what = "event " <> int.to_string(event.id)
-    Event(
-      ..event,
-      missing: list.append(missing_keys("event.", what, others), event.missing),
-    )
-  })
+  |> decode.map(fn(read) { Event(..read.0, missing: read.1) })
 }

@@ -12,32 +12,22 @@ import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
-import tools/import_place/facts.{type Facts, type Objective}
+import tools/import_place/facts.{type Facts, type Objective, Objective}
 import tools/import_place/place_file.{
-  type Event, type Missing, type Place, type Stand, Missing,
+  type Event, type Missing, type Place, type Stand, type Thresholds, Missing,
 }
 
-/// A goal's row with the source of each of its values.
+/// A goal's row with its objective, and the source of the creatures it names.
 pub type Goal {
   Goal(
     row: dungeon_rows.GoalRow,
-    source: String,
+    objective: Objective,
     creature_source: Option(String),
-    location_source: Option(String),
-    area_source: Option(String),
   )
 }
 
 pub type Timer {
   Timer(objective_id: Int, within_ms: Int, source: String)
-}
-
-pub type Medals {
-  Medals(bronze: Int, silver: Int, gold: Int, source: String)
-}
-
-pub type Window {
-  Window(row: dungeon_rows.WindowRow, source: String)
 }
 
 /// What keeps the event from being written.
@@ -52,11 +42,13 @@ pub type Stop {
 
 pub type Goals {
   Goals(
+    /// The source of every row the event's file gives.
+    source: String,
     goals: List(Goal),
     /// None where the event has no type 25 row.
     timer: Option(Timer),
-    medals: Option(Medals),
-    windows: List(Window),
+    medals: Option(Thresholds),
+    windows: List(dungeon_rows.WindowRow),
     /// The phases that wait for a goal that is not run, with that goal.
     waiting: Dict(Int, Int),
     not_run: List(Int),
@@ -100,12 +92,14 @@ pub fn goals(
   leave_out leave_out: List(Int),
 ) -> Result(Goals, Stop) {
   let objectives =
-    list.filter(facts.objectives, fn(one) { one.event_id == event.id })
-    |> list.map(fn(one) { #(one.id, one) })
-    |> dict.from_list
+    list.map(facts.objectives, fn(one) { #(one.id, one) }) |> dict.from_list
   let listed = list.append(list.flatten(event.sequence), event.bonus)
   use Nil <- result.try(
-    case list.find(listed, fn(id) { list.count(listed, is(_, id)) > 1 }) {
+    case
+      list.find(listed, fn(id) {
+        list.count(listed, fn(other) { other == id }) > 1
+      })
+    {
       Ok(id) -> Error(GoalTwice(id))
       Error(Nil) -> Ok(Nil)
     },
@@ -156,49 +150,32 @@ pub fn goals(
   let run = list.append(main, bonus)
   let run_ids =
     list.map(run, fn(goal) { goal.row.objective_id }) |> set.from_list
+  let #(running, not_running) =
+    dict.values(objectives)
+    |> list.sort(fn(a, b) { int.compare(a.id, b.id) })
+    |> list.partition(fn(one) {
+      list.contains(timer_ids, one.id) || set.contains(run_ids, one.id)
+    })
+  let not_run = list.map(not_running, fn(one) { one.id })
   let homeless =
     list.flatten(event.sequence)
     |> list.filter(fn(id) {
-      !list.contains(timer_ids, id)
-      && !list.contains(leave_out, id)
-      && !set.contains(run_ids, id)
+      list.contains(not_run, id) && !list.contains(leave_out, id)
     })
   let bonus_missing =
-    list.filter(event.bonus, fn(id) {
-      !list.contains(timer_ids, id) && !set.contains(run_ids, id)
-    })
-    |> list.map(fn(id) { Missing("bonus goal", goal_named(objectives, id)) })
-  let not_run =
-    dict.keys(objectives)
-    |> list.filter(fn(id) {
-      !list.contains(timer_ids, id) && !set.contains(run_ids, id)
-    })
-    |> list.sort(int.compare)
-
-  let #(windows, waiting, phase_missing) = windows(event, place, run_ids)
-  let points =
-    list.fold(list.append(timer_ids, set.to_list(run_ids)), 0, fn(total, id) {
-      total
-      + {
-        dict.get(objectives, id)
-        |> result.map(fn(one) { one.medal_points })
-        |> result.unwrap(0)
-      }
-    })
-  let #(medals, medal_missing) = medals(event, points)
-  let count_missing = counts(event, place, run, objectives)
-  let circle_missing =
-    list.filter(run, fn(goal) {
-      goal.row.area_zone_id != None
-      && dict.has_key(event.centers, goal.row.objective_id)
-    })
-    |> list.map(fn(goal) {
+    list.filter(not_running, fn(one) { list.contains(event.bonus, one.id) })
+    |> list.map(fn(one) {
       Missing(
-        "centers",
-        int.to_string(goal.row.objective_id) <> " has a zone as well",
+        "bonus goal",
+        int.to_string(one.id) <> " of type " <> int.to_string(one.type_number),
       )
     })
+
+  let #(windows, waiting, phase_missing) = windows(event, place, run_ids)
+  let points = list.map(running, fn(one) { one.medal_points }) |> int.sum
+  let #(medals, medal_missing) = medals(event, points)
   Ok(Goals(
+    source: source(event.mark),
     goals: run,
     timer:,
     medals:,
@@ -210,23 +187,10 @@ pub fn goals(
       bonus_missing,
       phase_missing,
       medal_missing,
-      count_missing,
-      circle_missing,
-      early_kills(event, place, run, windows, objectives),
+      counts(event, place, run),
+      early_kills(event, place, run, windows),
     ]),
   ))
-}
-
-fn is(one: Int, other: Int) -> Bool {
-  one == other
-}
-
-fn goal_named(objectives: Dict(Int, Objective), id: Int) -> String {
-  let type_number =
-    dict.get(objectives, id)
-    |> result.map(fn(one) { int.to_string(one.type_number) })
-    |> result.unwrap("?")
-  int.to_string(id) <> " of type " <> type_number
 }
 
 fn timer_of(row: Objective, place: Place) -> Result(Timer, Stop) {
@@ -251,7 +215,6 @@ fn home(objective: Objective, event: Event, place: Place) -> Result(Goal, Nil) {
       || !list.contains(public_event.handled_types(), objective.type_number),
     Error(Nil),
   )
-  let mark = source(event.mark)
   let row =
     dungeon_rows.GoalRow(
       objective_id: id,
@@ -275,12 +238,11 @@ fn home(objective: Objective, event: Event, place: Place) -> Result(Goal, Nil) {
   let made = fn(kind, creature_ids, creature_source) {
     Goal(
       row: dungeon_rows.GoalRow(..row, kind:, creature_ids:),
-      source: mark,
+      objective:,
       creature_source:,
-      location_source: None,
-      area_source: None,
     )
   }
+  let filed = Some(source(event.mark))
   let kills_its_group = list.contains(group_kill_types, objective.type_number)
   let is_group = fn(ids) {
     set.from_list(ids) == set.from_list(objective.group)
@@ -289,16 +251,16 @@ fn home(objective: Objective, event: Event, place: Place) -> Result(Goal, Nil) {
     list.contains(event.enter, id) || objective.type_number == arrival_type,
     dict.get(event.credit, id)
   {
-    True, _ -> Ok(arrival(made(dungeon_rows.Arrival, [], None), event, mark))
+    True, _ -> Ok(arrival(made(dungeon_rows.Arrival, [], None), event))
     False, Ok(place_file.Kill(ids)) ->
       case kills_its_group && is_group(ids) {
         True -> Ok(made(dungeon_rows.KillsOfItsGroup, [], None))
-        False -> Ok(made(dungeon_rows.DeathsOfNamed, ids, Some(mark)))
+        False -> Ok(made(dungeon_rows.DeathsOfNamed, ids, filed))
       }
-    False, Ok(place_file.Activate(ids)) | False, Ok(place_file.Interact(ids)) ->
+    False, Ok(place_file.Use(ids)) ->
       case is_group(ids) {
         True -> Ok(made(dungeon_rows.UsesOfItsGroup, [], None))
-        False -> Ok(made(dungeon_rows.UsesOfNamed, ids, Some(mark)))
+        False -> Ok(made(dungeon_rows.UsesOfNamed, ids, filed))
       }
     False, Error(Nil) -> {
       let bosses =
@@ -334,7 +296,7 @@ fn home(objective: Objective, event: Event, place: Place) -> Result(Goal, Nil) {
 }
 
 /// A go-to goal with the place and the area the event gives it.
-fn arrival(goal: Goal, event: Event, mark: String) -> Goal {
+fn arrival(goal: Goal, event: Event) -> Goal {
   let id = goal.row.objective_id
   let location_id = option.from_result(dict.get(event.locations, id))
   let area_zone_id = option.from_result(dict.get(event.enter_zones, id))
@@ -355,44 +317,40 @@ fn arrival(goal: Goal, event: Event, mark: String) -> Goal {
       area_z: option.map(circle, fn(one) { { one.0 }.z }),
       area_radius: option.map(circle, fn(one) { one.1 }),
     )
-  Goal(
-    ..goal,
-    row:,
-    location_source: option.map(location_id, fn(_) { mark }),
-    area_source: case area_zone_id, circle {
-      None, None -> None
-      _, _ -> Some(mark)
-    },
-  )
+  Goal(..goal, row:)
 }
 
 /// The creatures a goal counts: the ones it names, or its TargetGroup's.
-pub fn creatures(
-  goal goal: dungeon_rows.GoalRow,
-  objective objective: Objective,
-) -> List(Int) {
-  case goal.kind {
+pub fn creatures(goal goal: Goal) -> List(Int) {
+  case goal.row.kind {
     dungeon_rows.KillsOfItsGroup | dungeon_rows.UsesOfItsGroup ->
-      objective.group
+      goal.objective.group
     dungeon_rows.DeathsOfNamed
     | dungeon_rows.UsesOfNamed
-    | dungeon_rows.WalkToMark -> goal.creature_ids
+    | dungeon_rows.WalkToMark -> goal.row.creature_ids
     dungeon_rows.Arrival -> []
+  }
+}
+
+/// Whether the goal counts deaths.
+pub fn kills(goal goal: Goal) -> Bool {
+  case goal.row.kind {
+    dungeon_rows.KillsOfItsGroup | dungeon_rows.DeathsOfNamed -> True
+    dungeon_rows.UsesOfItsGroup
+    | dungeon_rows.UsesOfNamed
+    | dungeon_rows.WalkToMark
+    | dungeon_rows.Arrival -> False
   }
 }
 
 /// How many the server's rule needs for the goal with `stands` units stored
 /// (`genesis_prime/map/public_event`).
-pub fn needed(
-  goal goal: dungeon_rows.GoalRow,
-  objective objective: Objective,
-  stands stands: Int,
-) -> Int {
-  let count = objective.count
-  case goal.kind {
+pub fn needed(goal goal: Goal, stands stands: Int) -> Int {
+  let Objective(type_number:, count:, ..) = goal.objective
+  case goal.row.kind {
     dungeon_rows.KillsOfItsGroup -> count
     dungeon_rows.DeathsOfNamed ->
-      case objective.type_number == exterminate_type && count == 0 {
+      case type_number == exterminate_type && count == 0 {
         True -> int.max(stands, 1)
         False -> int.max(count, 1)
       }
@@ -400,7 +358,7 @@ pub fn needed(
     | dungeon_rows.UsesOfNamed
     | dungeon_rows.WalkToMark -> int.max(count, 1)
     dungeon_rows.Arrival ->
-      case list.contains(one_participant_types, objective.type_number) {
+      case list.contains(one_participant_types, type_number) {
         True -> int.max(count, 1)
         False -> count
       }
@@ -420,18 +378,11 @@ pub fn standing(
   })
 }
 
-fn counts(
-  event: Event,
-  place: Place,
-  run: List(Goal),
-  objectives: Dict(Int, Objective),
-) -> List(Missing) {
+fn counts(event: Event, place: Place, run: List(Goal)) -> List(Missing) {
   list.filter_map(run, fn(goal) {
     let id = goal.row.objective_id
     use says <- result.try(dict.get(event.counts, id))
-    use objective <- result.try(dict.get(objectives, id))
-    let stands = standing(place.stands, creatures(goal: goal.row, objective:))
-    let ours = needed(goal: goal.row, objective:, stands:)
+    let ours = needed(goal:, stands: standing(place.stands, creatures(goal:)))
     use <- bool.guard(ours == says, Error(Nil))
     Ok(Missing(
       "counts",
@@ -444,15 +395,12 @@ fn counts(
   })
 }
 
-fn medals(event: Event, points: Int) -> #(Option(Medals), List(Missing)) {
+fn medals(event: Event, points: Int) -> #(Option(Thresholds), List(Missing)) {
   case event.thresholds {
     None -> #(None, [])
     Some(place_file.Thresholds(bronze:, silver:, gold:)) ->
       case points >= gold {
-        True -> #(
-          Some(Medals(bronze:, silver:, gold:, source: source(event.mark))),
-          [],
-        )
+        True -> #(event.thresholds, [])
         False -> #(None, [
           Missing(
             "thresholds",
@@ -472,7 +420,7 @@ fn windows(
   event: Event,
   place: Place,
   run_ids: Set(Int),
-) -> #(List(Window), Dict(Int, Int), List(Missing)) {
+) -> #(List(dungeon_rows.WindowRow), Dict(Int, Int), List(Missing)) {
   let rules =
     list.map(event.phases, fn(rule) {
       #(rule.0, opening(rule.1, event, run_ids))
@@ -508,15 +456,7 @@ fn windows(
           case list.key_find(rules, phase) {
             Ok(From(goal)) -> #(
               [
-                Window(
-                  dungeon_rows.WindowRow(
-                    event.id,
-                    creature_id,
-                    Some(goal),
-                    None,
-                  ),
-                  source(event.mark),
-                ),
+                dungeon_rows.WindowRow(event.id, creature_id, Some(goal), None),
                 ..windows
               ],
               missing,
@@ -591,8 +531,7 @@ fn early_kills(
   event: Event,
   place: Place,
   run: List(Goal),
-  windows: List(Window),
-  objectives: Dict(Int, Objective),
+  windows: List(dungeon_rows.WindowRow),
 ) -> List(Missing) {
   let step_of = fn(id) {
     list.find(run, fn(goal) { goal.row.objective_id == id })
@@ -601,36 +540,25 @@ fn early_kills(
   list.filter_map(run, fn(goal) {
     let id = goal.row.objective_id
     use step <- result.try(option.to_result(goal.row.step, Nil))
-    use objective <- result.try(dict.get(objectives, id))
-    let kills = case goal.row.kind {
-      dungeon_rows.KillsOfItsGroup | dungeon_rows.DeathsOfNamed -> True
-      _ -> False
+    let opens_before = fn(creature) {
+      let from =
+        list.find(windows, fn(window) { window.creature_id == creature })
+        |> result.try(fn(window) { option.to_result(window.from_goal_id, Nil) })
+      case from {
+        Error(Nil) -> True
+        Ok(from) ->
+          step_of(from) |> result.map(int.compare(_, step)) == Ok(order.Lt)
+      }
     }
-    let counted = creatures(goal: goal.row, objective:)
     let before =
-      list.any(place.stands, fn(stand) {
-        case stand.creature_id {
-          Some(creature) ->
-            list.contains(counted, creature)
-            && case
-              list.find(windows, fn(window) {
-                window.row.creature_id == creature
-              })
-            {
-              Error(Nil) -> True
-              Ok(window) ->
-                case window.row.from_goal_id {
-                  None -> True
-                  Some(from) ->
-                    step_of(from) |> result.map(int.compare(_, step))
-                    == Ok(order.Lt)
-                }
-            }
-          None -> False
-        }
+      list.any(creatures(goal:), fn(creature) {
+        standing(place.stands, [creature]) > 0 && opens_before(creature)
       })
     use <- bool.guard(
-      !{ kills && step > 1 && before && !list.contains(event.early_kills, id) },
+      !kills(goal:)
+        || step == 1
+        || !before
+        || list.contains(event.early_kills, id),
       Error(Nil),
     )
     Ok(Missing(

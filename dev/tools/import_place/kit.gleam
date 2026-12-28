@@ -28,7 +28,7 @@ pub type Kit {
 
 /// One entry of the file's kits, by its place among them.
 type Entry {
-  Entry(order: Int, encounter: String, spell4_id: Int, row: boss_ability.Row)
+  Entry(order: Int, encounter: String, row: boss_ability.Row)
 }
 
 /// The rows of the encounters' Normal creatures that the server's load takes. An
@@ -72,7 +72,6 @@ pub fn kit(encounters encounters: List(Encounter), facts facts: Facts) -> Kit {
           Ok(Entry(
             order:,
             encounter:,
-            spell4_id: spell,
             row: boss_ability.Row(creature, spell, slot, 0),
           ))
       }
@@ -119,7 +118,10 @@ fn settle(
         list.fold(numbered, #([], refused), fn(found, entry) {
           case list.key_find(refusals, entry.row) {
             Ok(reason) -> #(found.0, [
-              #(entry.order, Refused(entry.encounter, entry.spell4_id, reason)),
+              #(
+                entry.order,
+                Refused(entry.encounter, entry.row.spell4_id, reason),
+              ),
               ..found.1
             ])
             Error(Nil) -> #([entry, ..found.0], found.1)

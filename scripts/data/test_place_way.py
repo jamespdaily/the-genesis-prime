@@ -27,7 +27,9 @@ def said(room, claimed: list[int], starts=(START,)) -> str:
     """The lines for a player who lands at x = 0 and a goal's creature at x = 10, a door at x = 5."""
     files = cave(*room, props=[("prp_door_test", SHUT, 5.0)])
     request = {
+        "door_words": ["door"],
         "claimed": claimed,
+        "held": [],
         "starts": list(starts),
         "stands": [[312, "the boss", 10.0, 0.0, 0.0, 0.0]],
     }

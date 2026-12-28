@@ -49,7 +49,7 @@ fn read_place(name: String) -> Place {
 }
 
 fn read_event(id: Int) -> Event {
-  let assert Ok(event) =
+  let assert Ok(Some(event)) =
     place_file.event(file: "events", text: fixture("events"), event_ids: [id])
   event
 }
@@ -116,7 +116,7 @@ pub fn a_place_file_is_read_whole_or_refused_by_name_test() -> Nil {
 
   let storm_event = read_event(145)
   assert storm_event.sequence == [[539], [312], [313], [540], [314]]
-  assert dict.get(storm_event.credit, 464) == Ok(place_file.Activate([17_191]))
+  assert dict.get(storm_event.credit, 464) == Ok(place_file.Use([17_191]))
   assert storm_event.thresholds == Some(place_file.Thresholds(1500, 6000, 7600))
   let outpost_event = read_event(108)
   assert list.key_find(outpost_event.phases, 1) == Ok(Active(253))
@@ -202,14 +202,12 @@ fn location(
 
 fn objective(
   id: Int,
-  event_id: Int,
   type_number: Int,
   count: Int,
   group: List(Int),
 ) -> facts.Objective {
   Objective(
     id:,
-    event_id:,
     type_number:,
     count:,
     failure_time_ms: 0,
@@ -223,28 +221,25 @@ fn objective(
 /// its objectId names. 4702 is its type 25 row, 1200000 ms.
 fn outpost_objectives() -> List(facts.Objective) {
   [
-    objective(252, 108, 12, 1, []),
-    objective(253, 108, 8, 12, []),
-    objective(254, 108, 8, 1, []),
-    objective(256, 108, 5, 30, []),
-    objective(257, 108, 5, 1, [23_455, 23_513, 69_078]),
-    objective(262, 108, 3, 1, [23_470]),
-    objective(656, 108, 22, 10, []),
-    objective(1439, 108, 5, 1, []),
-    objective(1440, 108, 17, 1, [29_468]),
-    objective(1441, 108, 17, 0, [41_201]),
-    objective(1442, 108, 6, 0, []),
-    objective(4696, 108, 5, 10, []),
-    objective(4697, 108, 5, 1, []),
-    objective(4700, 108, 8, 1, []),
-    objective(4701, 108, 6, 0, []),
-    facts.Objective(
-      ..objective(4702, 108, 25, 0, []),
-      failure_time_ms: 1_200_000,
-    ),
-    objective(4733, 108, 16, 1, []),
-    objective(4734, 108, 16, 1, []),
-    objective(5134, 108, 6, 1, []),
+    objective(252, 12, 1, []),
+    objective(253, 8, 12, []),
+    objective(254, 8, 1, []),
+    objective(256, 5, 30, []),
+    objective(257, 5, 1, [23_455, 23_513, 69_078]),
+    objective(262, 3, 1, [23_470]),
+    objective(656, 22, 10, []),
+    objective(1439, 5, 1, []),
+    objective(1440, 17, 1, [29_468]),
+    objective(1441, 17, 0, [41_201]),
+    objective(1442, 6, 0, []),
+    objective(4696, 5, 10, []),
+    objective(4697, 5, 1, []),
+    objective(4700, 8, 1, []),
+    objective(4701, 6, 0, []),
+    facts.Objective(..objective(4702, 25, 0, []), failure_time_ms: 1_200_000),
+    objective(4733, 16, 1, []),
+    objective(4734, 16, 1, []),
+    objective(5134, 6, 1, []),
   ]
 }
 
@@ -252,7 +247,7 @@ fn no_facts() -> Facts {
   Facts(
     creatures: dict.new(),
     locations: dict.new(),
-    event_world_id: 1319,
+    world_id: 1319,
     objectives: [],
     finder_maps: dict.new(),
     floors: fn(_, _) { [0.0] },
@@ -351,7 +346,7 @@ fn base_event() -> Event {
     mark: place_file.Derived,
     sequence: [[1441], [1442]],
     bonus: [],
-    credit: dict.from_list([#(1441, place_file.Interact([41_201]))]),
+    credit: dict.from_list([#(1441, place_file.Use([41_201]))]),
     counts: dict.new(),
     enter: [],
     enter_zones: dict.new(),
@@ -462,7 +457,7 @@ pub fn a_place_that_cannot_be_written_whole_stops_the_run_test() -> Nil {
       base_place(),
       base_event(),
       Facts(..facts, objectives: [
-        objective(4799, 108, 25, 0, []),
+        objective(4799, 25, 0, []),
         ..facts.objectives
       ]),
       plan.Event(goals.TimerRows([4702, 4799])),
@@ -482,11 +477,11 @@ pub fn a_place_that_cannot_be_written_whole_stops_the_run_test() -> Nil {
       plan.NoProp(77, "panel"),
     ),
     #(
-      "a start on a row the client lacks",
-      base_place(),
+      "no start",
+      without(place_file.Start),
       base_event(),
-      Facts(..facts, locations: dict.delete(facts.locations, 16_970)),
-      plan.NoRow("WorldLocation2 16970 of World 1319"),
+      facts,
+      plan.NoRow("a start entrance with its WorldLocation2 row"),
     ),
     #(
       "a creature the client lacks",
@@ -765,7 +760,7 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
   use <- owned_test.run(5000)
   let facts =
     Facts(..base_facts(), objectives: [
-      objective(312, 108, 0, 1, [17_160, 33_405]),
+      objective(312, 0, 1, [17_160, 33_405]),
       ..outpost_objectives()
     ])
   let event =
@@ -786,10 +781,10 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
       credit: dict.from_list([
         #(312, place_file.Kill([17_160, 33_405])),
         #(253, place_file.Kill([23_453, 23_454])),
-        #(262, place_file.Activate([23_470])),
-        #(656, place_file.Activate([29_512])),
-        #(1440, place_file.Interact([29_468])),
-        #(1441, place_file.Interact([41_201, 23_532])),
+        #(262, place_file.Use([23_470])),
+        #(656, place_file.Use([29_512])),
+        #(1440, place_file.Use([29_468])),
+        #(1441, place_file.Use([41_201, 23_532])),
         #(4697, place_file.Kill([23_453])),
       ]),
       counts: dict.from_list([#(4697, 8), #(1440, 1)]),
@@ -831,7 +826,7 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
   assert has_missing(plan, "counts", "4697: the file says 8, our rule 1")
   assert !has_missing(plan, "counts", "1440")
   // `succeeded:262` opens with the next goal run; `active:G` with G.
-  let windows = list.map(plan.goals.windows, fn(window) { window.row })
+  let windows = plan.goals.windows
   assert list.contains(windows, WindowRow(108, 29_468, Some(1440), None))
   assert list.contains(windows, WindowRow(108, 23_453, Some(4697), None))
   assert list.contains(windows, WindowRow(108, 36_660, Some(5134), None))
@@ -849,7 +844,7 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
       options: plan.Options(..no_options(), leave_out: [1440, 4697]),
     )
   assert list.contains(
-    list.map(left.goals.windows, fn(window) { window.row }),
+    left.goals.windows,
     WindowRow(108, 29_468, Some(656), None),
   )
   // A stand waiting for a goal left out is left out.
@@ -962,7 +957,7 @@ fn encounter(
     mark: Guess,
     autos:,
     abilities: list.map(specials, fn(spell) {
-      Ability(name: "a", spell4_id: Some(spell), first_ms: 1000, every_ms: 2000)
+      Ability(spell4_id: Some(spell), first_ms: 1000, every_ms: 2000)
     }),
   )
 }
@@ -986,7 +981,7 @@ pub fn a_kit_and_the_medals_hold_only_what_the_server_runs_test() -> Nil {
         encounter("stormtalon", 17_163, [39_579, 39_580], [5, 39_596, 39_641]),
         encounter("none-taken", 2, [], [6]),
         Encounter(..encounter("no-spell", 3, [], []), abilities: [
-          Ability(name: "Roar", spell4_id: None, first_ms: 1, every_ms: 1),
+          Ability(spell4_id: None, first_ms: 1, every_ms: 1),
         ]),
       ],
       facts:,
@@ -1081,7 +1076,7 @@ pub fn the_report_accounts_for_every_row_test() -> Nil {
       let taken = list.length(result.placed)
       let left = list.length(result.left_out)
       assert taken + left == read
-      let lines = report.spawns(graded: result)
+      let lines = report.rows(label: "spawns", graded: result)
       let assert [count, ..rest] = lines
       assert string.starts_with(
         count,

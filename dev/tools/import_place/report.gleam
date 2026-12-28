@@ -23,22 +23,11 @@ pub type Context {
   )
 }
 
-/// The `spawns` section: its count line and a line for every guess, move and row
-/// left out.
-pub fn spawns(graded graded: grade.Graded) -> List(String) {
-  rows("spawns", graded)
-}
-
-fn rows(label: String, graded: grade.Graded) -> List(String) {
+/// The `spawns` or `doors` section: its count line and a line for every guess, move
+/// and row left out.
+pub fn rows(label label: String, graded graded: grade.Graded) -> List(String) {
   let grades =
-    list.map(graded.placed, fn(one) {
-      case one.source {
-        grade.Client -> "client"
-        grade.Bezgelor -> "bezgelor"
-        grade.BezgelorGuess -> "bezgelor_guess"
-        grade.RetailRecord(_) -> "retail_record"
-      }
-    })
+    list.map(graded.placed, fn(one) { grade.source_name(one.source) })
   let count = fn(source) {
     int.to_string(list.count(grades, fn(one) { one == source }))
     <> " "
@@ -264,7 +253,7 @@ pub fn text(plan plan: Plan, context context: Context) -> String {
     list.flatten([
       head,
       stops,
-      spawns(plan.spawns),
+      rows("spawns", plan.spawns),
       doors,
       goal_lines,
       context.walk,

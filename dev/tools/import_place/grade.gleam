@@ -27,6 +27,7 @@ import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
+import gleam_community/maths
 import tools/import_place/facts.{type Creature, type Facts, type Sighting}
 import tools/import_place/place_file.{type Point, type Stand, Point}
 import tools/jabbithole_location
@@ -38,6 +39,16 @@ pub type Source {
   Bezgelor
   BezgelorGuess
   RetailRecord(sighting: Sighting)
+}
+
+/// The word a source is stored and reported by.
+pub fn source_name(source source: Source) -> String {
+  case source {
+    Client -> "client"
+    Bezgelor -> "bezgelor"
+    BezgelorGuess -> "bezgelor_guess"
+    RetailRecord(_) -> "retail_record"
+  }
 }
 
 /// A stand that is written. `rotation` is `rotation_x` in radians.
@@ -77,17 +88,53 @@ const near = 20.0
 /// (`priv/migrations/0126`).
 const floor_within = 2.0
 
-/// How near a WorldLocation2 row must be to a derived stand to be its place, on
-/// the ground and in height: this project's own guess.
-const anchor_on_ground = 0.6
+/// How near a WorldLocation2 row or a claimed prop must be to a stand to be its
+/// place, on the ground and in height: this project's own guess.
+const there_on_ground = 0.6
 
-const anchor_in_height = 2.5
-
-const radians_per_degree = 0.017453292519943295
+const there_in_height = 2.5
 
 /// A stand that names a creature and waits for nothing.
 type Standing {
   Standing(stand: Stand, creature: Creature, name: String)
+}
+
+/// Whether the stand may move: a guess with no prop whose name was seen, but not
+/// near it.
+fn movable(one: Standing, facts: Facts) -> Bool {
+  let seen = facts.sightings(one.name)
+  one.stand.mark == place_file.Guess
+  && one.stand.prop == 0
+  && seen != []
+  && !list.any(seen, is_near(_, one.stand.at))
+}
+
+/// The places on the ground `stands` asks the floors of: each stand's own, and
+/// each sighting a stand may move to.
+pub fn floor_places(
+  stands stands: List(Stand),
+  facts facts: Facts,
+) -> List(#(Float, Float)) {
+  list.flat_map(stands, fn(stand) {
+    let creature =
+      option.to_result(stand.creature_id, Nil)
+      |> result.try(dict.get(facts.creatures, _))
+    let seen = case creature {
+      Ok(creature) -> {
+        let one = Standing(stand:, creature:, name: key(creature.name))
+        case movable(one, facts) {
+          True -> facts.sightings(one.name)
+          False -> []
+        }
+      }
+      Error(Nil) -> []
+    }
+    [
+      #(stand.at.x, stand.at.z),
+      ..list.map(seen, fn(sighting) { #(sighting.x, sighting.z) })
+    ]
+  })
+  |> list.unique
 }
 
 /// Each stand graded or left out. `waiting` are the phases that wait for a goal
@@ -112,17 +159,9 @@ pub fn stands(
     }),
   )
   let standing = result.values(read)
-  let movable = fn(one: Standing) {
-    let seen = facts.sightings(one.name)
-    one.stand.mark == place_file.Guess
-    && one.stand.prop == 0
-    && seen != []
-    && !list.any(seen, is_near(_, one.stand.at))
-  }
-  let graded = fn(one: Standing) { #(one.stand.id, keep(one, facts)) }
-  let stayers =
-    list.filter(standing, fn(one) { !movable(one) })
-    |> list.map(graded)
+  let graded = fn(one: Standing) { #(one.stand, keep(one, facts)) }
+  let #(movable, fixed) = list.partition(standing, movable(_, facts))
+  let stayers = list.map(fixed, graded)
   // A name that one of its stands which is written already holds where it was
   // seen moves none of the others.
   let held =
@@ -140,8 +179,7 @@ pub fn stands(
     })
     |> set.from_list
   let #(staying, movers) =
-    list.filter(standing, movable)
-    |> list.partition(fn(one) { set.contains(held, one.name) })
+    list.partition(movable, fn(one) { set.contains(held, one.name) })
   let kept = list.append(stayers, list.map(staying, graded))
   let settled =
     list.fold(movers, dict.from_list(kept), fn(settled, one) {
@@ -149,14 +187,14 @@ pub fn stands(
         dict.values(settled)
         |> list.filter_map(result.replace_error(_, Nil))
         |> list.filter(fn(placed) { key(placed.creature.name) == one.name })
-      dict.insert(settled, one.stand.id, move(one, taken:, stands:, facts:))
+      dict.insert(settled, one.stand, move(one, taken:, stands:, facts:))
     })
   let outcomes =
     list.map(read, fn(one) {
       case one {
         Error(left) -> Error(left)
         Ok(standing) ->
-          dict.get(settled, standing.stand.id)
+          dict.get(settled, standing.stand)
           |> result.lazy_unwrap(fn() { keep(standing, facts) })
       }
     })
@@ -185,10 +223,7 @@ fn keep(one: Standing, facts: Facts) -> Result(Placed, LeftOut) {
       let there =
         stand.prop > 0
         || list.any(dict.values(facts.locations), fn(location) {
-          location.world_id == facts.event_world_id
-          && ground(location.at, stand.at.x, stand.at.z) <=. anchor_on_ground
-          && float.absolute_value(location.at.y -. stand.at.y)
-          <=. anchor_in_height
+          location.world_id == facts.world_id && is_there(location.at, stand.at)
         })
       let source = case stand.mark {
         place_file.Guess -> BezgelorGuess
@@ -204,7 +239,7 @@ fn keep(one: Standing, facts: Facts) -> Result(Placed, LeftOut) {
         creature:,
         source:,
         at:,
-        rotation: stand.yaw *. radians_per_degree,
+        rotation: maths.degrees_to_radians(stand.yaw),
         facing_guess: False,
         area_id: area(at, facts),
         seen_off: seen_off(one, facts),
@@ -297,10 +332,17 @@ fn nearest_to(floors: List(Float), heights: List(Float)) -> Option(Float) {
 }
 
 /// The distance on the ground from a point to (x, z).
-pub fn ground(at: Point, x: Float, z: Float) -> Float {
+fn ground(at: Point, x: Float, z: Float) -> Float {
   let east = at.x -. x
   let south = at.z -. z
   float.square_root(east *. east +. south *. south) |> result.unwrap(0.0)
+}
+
+/// Whether a WorldLocation2 row or a prop at `one` is the place of a stand at
+/// `other`.
+pub fn is_there(one: Point, other: Point) -> Bool {
+  ground(one, other.x, other.z) <=. there_on_ground
+  && float.absolute_value(one.y -. other.y) <=. there_in_height
 }
 
 fn is_near(sighting: Sighting, at: Point) -> Bool {
@@ -309,7 +351,7 @@ fn is_near(sighting: Sighting, at: Point) -> Bool {
 
 /// The area of the nearest WorldLocation2 row of the place's world.
 fn area(at: Point, facts: Facts) -> Int {
-  facts.nearest_location(facts, facts.event_world_id, at)
+  facts.nearest_location(facts, facts.world_id, at)
   |> result.map(fn(location) { location.area_id })
   |> result.unwrap(0)
 }

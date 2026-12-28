@@ -90,20 +90,17 @@ fn number(value: Float) -> String {
 fn spawns(plan: Plan) -> String {
   list.append(plan.spawns.placed, plan.doors.placed)
   |> list.map(fn(one) {
-    let #(source, page, captured) = case one.source {
-      grade.Client -> #("client", "null", "null")
-      grade.Bezgelor -> #("bezgelor", "null", "null")
-      grade.BezgelorGuess -> #("bezgelor_guess", "null", "null")
+    let #(page, captured) = case one.source {
       grade.RetailRecord(sighting) -> #(
-        "retail_record",
         quoted(sighting.page_url),
         quoted(sighting.captured),
       )
+      grade.Client | grade.Bezgelor | grade.BezgelorGuess -> #("null", "null")
     }
     let creature = one.creature
     let faction = int.to_string(creature.faction_id)
     [
-      quoted(source),
+      quoted(grade.source_name(one.source)),
       int.to_string(creature.entity_type),
       int.to_string(creature.id),
       int.to_string(plan.world_id),
@@ -215,7 +212,7 @@ fn events(plan: Plan) -> String {
       maybe(row.medal_bronze, int.to_string),
       maybe(row.medal_silver, int.to_string),
       maybe(row.medal_gold, int.to_string),
-      maybe(option.map(plan.goals.medals, fn(one) { one.source }), quoted),
+      maybe(row.medal_gold, fn(_) { quoted(plan.goals.source) }),
       quoted(plan.event_source),
     ]
   })
@@ -240,6 +237,7 @@ fn kind(kind: dungeon_rows.Kind) -> String {
 fn goal_rows(plan: Plan) -> String {
   list.map(plan.goals.goals, fn(goal: goals.Goal) {
     let row = goal.row
+    let has_area = row.area_zone_id != None || row.area_x != None
     [
       int.to_string(row.objective_id),
       int.to_string(row.event_id),
@@ -253,13 +251,16 @@ fn goal_rows(plan: Plan) -> String {
       ),
       maybe(goal.creature_source, quoted),
       maybe(row.location_id, int.to_string),
-      maybe(goal.location_source, quoted),
+      maybe(row.location_id, fn(_) { quoted(plan.goals.source) }),
       maybe(row.area_zone_id, int.to_string),
       maybe(row.area_x, number),
       maybe(row.area_z, number),
       maybe(row.area_radius, number),
-      maybe(goal.area_source, quoted),
-      quoted(goal.source),
+      case has_area {
+        True -> quoted(plan.goals.source)
+        False -> "null"
+      },
+      quoted(plan.goals.source),
     ]
   })
   |> insert(
@@ -283,20 +284,14 @@ fn doors(plan: Plan) -> String {
 }
 
 fn door_goals(plan: Plan) -> String {
-  list.map(plan.rows.door_goals, fn(row) {
-    let source =
-      list.find(plan.door_sources, fn(entry) {
-        { entry.0 }.creature_id == row.creature_id
-        && { entry.0 }.prop == row.prop
-      })
-      |> option.from_result
-      |> option.map(fn(entry) { entry.1 })
+  list.map(plan.door_goal_sources, fn(entry) {
+    let #(row, source) = entry
     [
       int.to_string(row.event_id),
       int.to_string(row.creature_id),
       int.to_string(row.prop),
       int.to_string(row.objective_id),
-      maybe(source, quoted),
+      quoted(source),
     ]
   })
   |> insert(
@@ -307,14 +302,13 @@ fn door_goals(plan: Plan) -> String {
 }
 
 fn windows(plan: Plan) -> String {
-  list.map(plan.goals.windows, fn(window) {
-    let row = window.row
+  list.map(plan.goals.windows, fn(row) {
     [
       int.to_string(row.event_id),
       int.to_string(row.creature_id),
       maybe(row.from_goal_id, int.to_string),
       maybe(row.until_goal_id, int.to_string),
-      quoted(window.source),
+      quoted(plan.goals.source),
     ]
   })
   |> insert(

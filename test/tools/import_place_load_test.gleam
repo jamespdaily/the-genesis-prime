@@ -52,7 +52,7 @@ pub fn a_written_place_loads_test() -> Nil {
       file: "stormtalons-lair",
       text: fixture("stormtalons-lair"),
     )
-  let assert Ok(event) =
+  let assert Ok(Some(event)) =
     place_file.event(file: "events", text: fixture("events"), event_ids: [145])
   let stands =
     list.filter_map(place.stands, fn(stand) {
@@ -66,10 +66,6 @@ pub fn a_written_place_loads_test() -> Nil {
     Place(
       ..place,
       stands:,
-      // The walk-in exit's Creature2 row is not among the committed client rows.
-      entrances: list.filter(place.entrances, fn(one) {
-        one.creature_id != Some(23_701)
-      }),
       doors: list.filter(place.doors, fn(door) { door.creature_id == 35_180 }),
       encounters: list.filter(place.encounters, fn(one) {
         one.id == "blade_wind"
