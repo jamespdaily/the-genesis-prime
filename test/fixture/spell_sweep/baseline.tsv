@@ -283,7 +283,7 @@
 2	55339	cast	foe+self	-	-	-
 2	56156	cast	foe+self	-	-	-
 2	56199	no target	foe+self	-	-	-
-2	54836	no target	nothing	-	-	Its damage and bounce rows name a second go, and the cast has one go.
+2	54836	no target	nothing	-	-	Its damage and bounce rows name a second go, and the cast has one go. The buff its other row starts aims at the primary target, which a child started on its caster does not have, so nobody gets that either.
 2	55549	refused 51	refused 51	-	-	-
 2	54940	effect	foe	-	-	-
 2	55411	refused 151	refused 151	-	-	-

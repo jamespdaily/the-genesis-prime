@@ -1110,7 +1110,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell sweep",
-      missing: "a press reads who was reached, and not what reached them or how much: nothing holds a spell to the reach its client rows call for (a damage row aimed past the caster a creature, a heal or shield row an ally or the caster), so a spell that reaches one unit passes though its rows call for another (Psychic Frenzy tiers 5 to 9, Geist and Personal Defense Unit tier 9 act on the caster and do not do all their rows say)",
+      missing: "a press reads who was reached, and not what reached them or how much: nothing holds a spell to the reach its client rows call for (a damage row aimed past the caster a creature, a heal or shield row an ally or the caster), so a spell that reaches one unit passes though its rows call for another (Psychic Frenzy tiers 5 to 9, Geist and Personal Defense Unit tier 9 act on the caster and do not do all their rows say). An effect that only marks a unit, changes its look or gives the spell a life on it (Fluff, Scale, ItemVisualSwap, RavelSignal) counts as reaching it",
+    ),
+    gap.Entry(
+      area: "Spell sweep",
+      missing: "a refused press passes with no cause, so the sweep does not learn whether that spell does anything; the baseline holds these lines as refused with the result",
     ),
   ]
 }

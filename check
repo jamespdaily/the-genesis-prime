@@ -2100,9 +2100,9 @@ for part in gleam-test $fast_tag_parts $full_tag_parts $tagged_parts $selected_p
 done
 # The lines a sweep part's tests print, each after the part's name with `_` for `-` (the
 # bot-measure parts print a table; the spell-sweep, vendor-sweep, item-sweep and quest-walk parts print `table`, the
-# server's answer to each spell or stock row, `note`, a line to re-baseline, `time`, the
-# wall time, and the spell-sweep part also `failure`, a row that fails it, its notes also each
-# cause the baseline gives for a spell that does nothing, and `unplanned`, a line
+# server's answer to each spell or stock row, `note`, a line to re-baseline (in the spell-sweep
+# part also a cause the baseline gives for spells that do nothing), `time`, the wall time, and
+# the spell-sweep part also `failure`, a row that fails it, and `unplanned`, a line
 # of the plans' unplanned list), shown whether the part passed or not. The line follows the dots unitest
 # printed, so it is cut out of the line as the warnings above are.
 for part in bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep quest-walk; do
