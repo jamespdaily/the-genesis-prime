@@ -782,6 +782,15 @@ pub fn full_slot_1() -> class_resource.Resource {
   )
 }
 
+/// An Engineer (class 2) with nothing in its Volatility, in or out of combat.
+pub fn engineer(in_combat in_combat: Bool) -> Caster {
+  cast_state.Caster(
+    ..caster(),
+    resources: holding(class_id: 2, value: 0.0),
+    in_combat:,
+  )
+}
+
 /// The caster holding `resources` in place of `full_slot_1`.
 pub fn caster_holding(resources resources: class_resource.Resources) -> Caster {
   cast_state.Caster(..caster(), resources:)

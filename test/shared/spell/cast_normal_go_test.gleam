@@ -19,7 +19,7 @@ import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/unit/cast/state.{type Caster, type Effect} as cast_state
+import genesis_prime/unit/cast/state.{type Effect} as cast_state
 import genesis_prime/unit/spell/strike
 import gleam/dict
 import gleam/erlang/process
@@ -251,23 +251,17 @@ fn planted() -> spell_plan.Plans {
   )
 }
 
-/// An Engineer with nothing in its Volatility whose one ability is Ricochet.
-fn engineer(in_combat in_combat: Bool) -> Caster {
-  cast_state.Caster(
-    ..support.caster(),
-    abilities: [Spell4BaseId(25_626)],
-    resources: support.holding(class_id: 2, value: 0.0),
-    in_combat:,
-  )
-}
-
 /// What the Volatility of a Ricochet press gives when the goes of the cast and its bounce
 /// strike these foes.
 fn gains(
   in_combat in_combat: Bool,
   foes foes: List(Int),
 ) -> List(List(class_resource.Gain)) {
-  let caster = engineer(in_combat:)
+  // An Engineer whose one ability is Ricochet.
+  let caster =
+    cast_state.Caster(..support.engineer(in_combat:), abilities: [
+      Spell4BaseId(25_626),
+    ])
   let plans = planted()
   let struck_of = fn(asked: cast_state.GoAsked) {
     case list.contains([Spell4Id(41_429), Spell4Id(41_811)], asked.spell4_id) {
