@@ -803,8 +803,8 @@ pub type Reading {
   ReadSave(then: AfterSave, answer: store.MoveAnswer)
   /// What an ask about a tradeskill, a recipe or a talent is answered with.
   ForTradeskill(reading: TradeskillReading)
-  /// The answer of the items to an unlock of a path.
-  ReadUnlocking(unlock: path_window.Unlock, seq: Int, answer: store.ItemsAnswer)
+  /// What an ask about a path is answered with.
+  ForPath(reading: PathReading)
   /// The answer of the items to a claim of the daily login days.
   ReadClaimingDailyLogin(placed: List(store.Placed), answer: store.ItemsAnswer)
   /// The answer of the items to a claim of a reward track milestone.
@@ -852,30 +852,10 @@ pub type Reading {
     facts: unit_facts.Facts,
     answer: store.ItemsAnswer,
   )
-  /// The answer of the items to a change of the active path.
-  ReadChanging(
-    change: path_window.Change,
-    seq: Int,
-    place: Place,
-    answer: store.ItemsAnswer,
-  )
   /// The answer of the saved achievement bits a kill ticked.
   ReadSavingAchievements(
     changes: List(store.HeldAchievement),
     answer: store.AchievementsAnswer,
-  )
-  /// The answer of the saved path mission rows.
-  ReadSavingPathMissions(
-    missions: List(store.HeldPathMission),
-    path_experience: store.PathExperience,
-    total: Option(Int),
-    answer: store.PathMissionsAnswer,
-  )
-  /// The answer of a path reward's claim.
-  ReadClaimingPathReward(
-    path_reward_id: Int,
-    grow: List(store.StackGrowth),
-    answer: store.PathMissionsAnswer,
   )
   /// The answer of a saved taxi node.
   ReadSavingTaxiNode(node_id: Int, seq: Int, answer: store.TaxiNodesAnswer)
@@ -946,6 +926,32 @@ pub type Reading {
     attempt: Int,
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
+  )
+}
+
+/// What an ask about a path is answered with.
+pub type PathReading {
+  /// The answer of the items to an unlock of a path.
+  ReadUnlocking(unlock: path_window.Unlock, seq: Int, answer: store.ItemsAnswer)
+  /// The answer of the items to a change of the active path.
+  ReadChanging(
+    change: path_window.Change,
+    seq: Int,
+    place: Place,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the saved path mission rows.
+  ReadSavingPathMissions(
+    missions: List(store.HeldPathMission),
+    path_experience: store.PathExperience,
+    total: Option(Int),
+    answer: store.PathMissionsAnswer,
+  )
+  /// The answer of a path reward's claim.
+  ReadClaimingPathReward(
+    path_reward_id: Int,
+    grow: List(store.StackGrowth),
+    answer: store.PathMissionsAnswer,
   )
 }
 
@@ -1705,7 +1711,7 @@ fn expects(kind kind: Kind) -> Expects {
         ForTradeskill(ReadChangingTalents(request:, seq:, answer:))
       })
     Unlocking(unlock:, seq:) ->
-      ExpectsItems(fn(answer) { ReadUnlocking(unlock:, seq:, answer:) })
+      ExpectsItems(fn(answer) { ForPath(ReadUnlocking(unlock:, seq:, answer:)) })
     ClaimingDailyLogin(placed:) ->
       ExpectsItems(fn(answer) { ReadClaimingDailyLogin(placed:, answer:) })
     ClaimingRewardTrack(grow:, credits_held:) ->
@@ -1739,7 +1745,9 @@ fn expects(kind kind: Kind) -> Expects {
     Gathering(gain:, facts:) ->
       ExpectsItems(fn(answer) { ReadGathering(gain:, facts:, answer:) })
     Changing(change:, seq:, place:) ->
-      ExpectsItems(fn(answer) { ReadChanging(change:, seq:, place:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForPath(ReadChanging(change:, seq:, place:, answer:))
+      })
     Binding(bind_point_id:) ->
       ExpectsBind(fn(answer) { ReadBinding(bind_point_id:, answer:) })
     Informing(asked:) -> ExpectsInfo(fn(answer) { ReadInfo(asked:, answer:) })
@@ -1839,11 +1847,16 @@ fn expects(kind kind: Kind) -> Expects {
       })
     SavingPathMissions(missions:, path_experience:, total:) ->
       ExpectsPathMissions(fn(answer) {
-        ReadSavingPathMissions(missions:, path_experience:, total:, answer:)
+        ForPath(ReadSavingPathMissions(
+          missions:,
+          path_experience:,
+          total:,
+          answer:,
+        ))
       })
     ClaimingPathReward(path_reward_id:, grow:) ->
       ExpectsPathMissions(fn(answer) {
-        ReadClaimingPathReward(path_reward_id:, grow:, answer:)
+        ForPath(ReadClaimingPathReward(path_reward_id:, grow:, answer:))
       })
     SavingTaxiNode(node_id:, seq:) ->
       ExpectsTaxiNodes(fn(answer) {

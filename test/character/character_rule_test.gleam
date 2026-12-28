@@ -1646,9 +1646,14 @@ fn items_reading(
         answer:,
       ))
     character_ask.Unlocking(unlock:, seq:) ->
-      character_ask.ReadUnlocking(unlock:, seq:, answer:)
+      character_ask.ForPath(character_ask.ReadUnlocking(unlock:, seq:, answer:))
     character_ask.Changing(change:, seq:, place:) ->
-      character_ask.ReadChanging(change:, seq:, place:, answer:)
+      character_ask.ForPath(character_ask.ReadChanging(
+        change:,
+        seq:,
+        place:,
+        answer:,
+      ))
     _ -> panic as "a kind of ask that asks the store for the items"
   })
 }

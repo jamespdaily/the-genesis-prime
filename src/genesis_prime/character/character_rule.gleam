@@ -894,8 +894,8 @@ fn read_store(
       tradeskill_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadSavingTaxiNode(node_id:, seq:, answer:) ->
       travel_step.taxi_node_answered(state:, node_id:, seq:, answer:)
-    character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
-      path_step.unlock_answered(state:, unlock:, seq:, answer:)
+    character_ask.ForPath(reading:) ->
+      path_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
       reward_step.daily_login_answered(state:, rules:, now:, placed:, answer:)
     character_ask.ReadClaimingRewardTrack(grow:, credits_held:, answer:) ->
@@ -961,36 +961,12 @@ fn read_store(
         satchel:,
         answer:,
       )
-    character_ask.ReadChanging(change:, seq:, place:, answer:) ->
-      path_step.change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
       achievement_step.achievements_answered(
         state:,
         rules:,
         now:,
         changes:,
-        answer:,
-      )
-    character_ask.ReadClaimingPathReward(path_reward_id:, grow:, answer:) ->
-      path_step.path_reward_answered(
-        state:,
-        rules:,
-        now:,
-        path_reward_id:,
-        grow:,
-        answer:,
-      )
-    character_ask.ReadSavingPathMissions(
-      missions:,
-      path_experience:,
-      total:,
-      answer:,
-    ) ->
-      path_step.path_missions_answered(
-        state:,
-        missions:,
-        path_experience:,
-        total:,
         answer:,
       )
     character_ask.ReadBinding(bind_point_id:, answer:) ->
