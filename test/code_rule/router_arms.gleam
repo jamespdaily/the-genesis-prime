@@ -18,7 +18,6 @@ import glance.{type Expression}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
-import gleam/string
 
 /// The functions of the file that choose the feature of a message.
 const routers = ["taken", "event_taken", "timer_fired"]
@@ -125,16 +124,9 @@ fn is_value_or_text(argument: glance.Field(Expression)) -> Bool {
 /// choosing.
 fn is_value(expression: Expression) -> Bool {
   case expression {
-    glance.Variable(name:, ..) -> starts_small(name)
+    glance.Variable(name:, ..) -> !syntax.is_constructor(name)
     glance.FieldAccess(container:, label:, ..) ->
-      starts_small(label) && is_value(container)
+      !syntax.is_constructor(label) && is_value(container)
     _ -> False
-  }
-}
-
-fn starts_small(name: String) -> Bool {
-  case string.first(name) {
-    Ok(first) -> string.lowercase(first) == first
-    Error(Nil) -> False
   }
 }

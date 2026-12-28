@@ -40,11 +40,6 @@ import tools/owned_test
 /// The creature of quest 5474's pane, whose kill drops the quest's item and its list's.
 const chompy = 23_428
 
-/// The monotonic time a row's last message is taken at, its filetime the tests' entry.
-fn at(ms ms: Int) -> step.Now {
-  Now(monotonic_ms: ms, filetime: world_entry_support.now().filetime)
-}
-
 /// The outs of one message at monotonic `ms`.
 fn taken(
   state state: State,
@@ -52,7 +47,7 @@ fn taken(
   ms ms: Int,
   message message: character_message.Message,
 ) -> List(Out) {
-  character_rule.step(state:, rules:, now: at(ms:), message:).1
+  driver.steps_at(state:, rules:, ms:, messages: [message]).1
 }
 
 /// The state after these messages at the tests' entry time.
@@ -232,7 +227,7 @@ fn a_corpses_drops_run_out() -> List(Out) {
         [kill(unit_id), loot.end_of_input(), loot.drawn(<<0:32>>)],
         state,
         fn(state, message) {
-          character_rule.step(state:, rules:, now: at(ms:), message:).0
+          driver.steps_at(state:, rules:, ms:, messages: [message]).0
         },
       )
     })

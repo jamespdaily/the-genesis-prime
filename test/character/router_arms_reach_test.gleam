@@ -2,10 +2,8 @@
 //// feature. Each row holds the whole list of outs, as the rule made it before each of these
 //// messages went to its feature in one call.
 
-import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_out.{type Out}
-import genesis_prime/character/character_rule
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/group/group
@@ -36,7 +34,7 @@ fn taken(
   rules: Rules,
   message: character_message.Message,
 ) -> #(State, List(Out)) {
-  character_rule.step(state:, rules:, now: world_entry_support.now(), message:)
+  driver.steps(state:, rules:, messages: [message])
 }
 
 fn lines(taken: #(State, List(Out))) -> List(String) {
