@@ -1472,7 +1472,7 @@ pub fn guild_rule_two_changes_reach_members_in_commit_order_test() -> Nil {
 
 // ---- the bank ----
 
-const bank_use_60 = store.BankUse(money_taken: 60, repair_spent: 0)
+const bank_use_60 = store.BankUse(..store.no_bank_use, money_taken: 60)
 
 /// The character `number` asks on the connection `on`, at `ms`, to move `amount` with the bank,
 /// with `left_ms` left before it stops waiting.
@@ -1558,7 +1558,7 @@ pub fn guild_rule_bank_ask_is_answered_and_members_are_told_in_commit_order_test
       answer: store.GuildChanged(store.MoneyMoved(purse:, bank_money:, own_use:)),
     )
   }
-  let unused = store.BankUse(money_taken: 0, repair_spent: 0)
+  let unused = store.no_bank_use
   let done = written(first, 900, 100, unused)
   assert replies(done) == [#(1, support.character(1), guilds_rule.Moved(900))]
   let second =
@@ -1966,4 +1966,98 @@ pub fn guild_rule_a_disband_drops_the_waiting_sum_test() -> Nil {
     )
   let fired = support.fired(state: gone.state, ms: 10_010, timer:)
   assert batched(fired) == [#(8, 1000)]
+}
+
+// ---- the bank's items ----
+
+/// The character 1 asks to move an item inside the bank.
+fn item_asks(state: guilds_rule.State, ms ms: Int) -> support.Stepped {
+  support.at(
+    state:,
+    ms:,
+    event: OwnEvent(step.Asked(
+      caller: step.CallerId(1),
+      message: guilds_rule.FromCharacter(
+        connection: support.connection(1),
+        character: support.character(1),
+        command: guilds_rule.BankItem(
+          guild: GuildId(guild),
+          move: an_item_move(),
+          limits: store.BankItemLimits(stack: 10, daily: [1, 2, 5, 10, 25, 50]),
+          account_id: store.AccountId(1),
+          session_epoch: support.session_epoch(),
+          answer_by_ms: ms + 5000,
+        ),
+      ),
+    )),
+  )
+}
+
+fn an_item_move() -> store.BankItemMove {
+  store.WithinBank(
+    item_guid: 4,
+    from: store.BankPlace(tab: 0, slot: 0),
+    to: store.BankPlace(tab: 0, slot: 1),
+    count: 0,
+    onto_guid: None,
+  )
+}
+
+pub fn guild_rule_tab_content_and_changes_come_in_order_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _, _) = two_online()
+  let moved = fn(asked: support.Stepped, news) {
+    let assert Some(step.Ask(
+      request: store.Guilds(store.ChangeGuild(
+        change: store.MoveItem(move:, ..),
+        ..,
+      )),
+      ..,
+    )) = asked.ask
+      as "the move is asked of the store"
+    assert move == an_item_move()
+    store_answers(
+      stepped: asked,
+      answer: store.GuildChanged(store.ItemsMoved(
+        bag: [],
+        bank: news,
+        own_use: None,
+      )),
+    )
+  }
+  let changed = fn(news) {
+    guilds_rule.BankItemsChanged(guild: GuildId(guild), news:)
+  }
+  let before = [store.BankRemoved(tab: 0, item_guid: 3)]
+  let after = [store.BankCounted(tab: 0, item_guid: 4, count: 2)]
+  let first = moved(item_asks(state, ms: 10), before)
+  assert replies(first)
+    == [#(1, support.character(1), guilds_rule.ItemMoved([]))]
+
+  let reading =
+    support.at(
+      state: first.state,
+      ms: 11,
+      event: support.from(
+        on: 2,
+        number: 2,
+        command: guilds_rule.BankTab(guild: GuildId(guild), tab: 0, sent_ms: 11),
+      ),
+    )
+  let assert Some(step.Ask(request:, ..)) = reading.ask
+    as "the tab is read of the store"
+  assert request == store.Guilds(store.ReadGuildBankTab(GuildId(guild), 0))
+  assert support.sent_to(reading, number: 2) == []
+  let read = store_answers(stepped: reading, answer: store.GuildBankTabRead([]))
+  let last = moved(item_asks(read.state, ms: 12), after)
+
+  assert list.flat_map([first, read, last], support.sent_to(_, number: 2))
+    == [
+      changed(before),
+      guilds_rule.TabRead(guild: GuildId(guild), tab: 0, read: Ok([])),
+      changed(after),
+    ]
+    as "a change before the read is told before the content, a later one after"
+  assert support.sent_to(first, number: 1) == [changed(before)]
+    as "the asker is told the news too"
 }

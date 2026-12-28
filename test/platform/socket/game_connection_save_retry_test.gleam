@@ -436,6 +436,7 @@ fn is_pull(out: character_rule.Out) -> Bool {
     character_rule.Ask(..)
     | character_rule.AskMap(..)
     | character_rule.AsksGuildBank(..)
+    | character_rule.AsksGuildItem(..)
     | character_rule.AskCopy(..)
     | character_rule.AsksReady(..)
     | character_rule.AskBy(..)

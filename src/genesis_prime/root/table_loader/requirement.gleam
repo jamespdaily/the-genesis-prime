@@ -28,6 +28,7 @@ import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/durability
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/rune_cost
 import genesis_prime/shared/item/rune_effects
 import genesis_prime/shared/item/rune_fit
 import genesis_prime/shared/item/sent_words
@@ -142,6 +143,7 @@ pub fn all() -> List(store.Requirement) {
     guild_bank.requirements(),
     rapid_transport.requirements(),
     sent_words.requirements(),
+    rune_cost.requirements(),
     rune_fit.requirements(),
     rune_effects.requirements(),
     circuit.requirements(),

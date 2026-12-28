@@ -9,7 +9,7 @@ import gleam/int
 pub const worn_location = 0
 
 /// The location of the bags' items.
-pub const inventory_location = 1
+pub const inventory_location = store.inventory_location
 
 /// The location of the character's own bank.
 pub const bank_location = 2

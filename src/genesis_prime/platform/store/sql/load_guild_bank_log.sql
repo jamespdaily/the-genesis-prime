@@ -4,6 +4,7 @@ select
   line.entry_id,
   line.kind,
   line.character_id,
+  line.item2_id,
   line.amount,
   (extract(epoch from line.at) * 1000)::bigint as at_ms
 from "character".guild_bank_log as line

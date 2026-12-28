@@ -1,6 +1,6 @@
-"""Looks up records in the fact file (references/client-facts.toml), printing only
-what is asked so a lookup pulls in no neighbouring records. The fact checker's
-own loader (check_facts.load) reads the file.
+"""Looks up records in the fact files (references/client-facts.toml and references/facts/),
+printing only what is asked so a lookup pulls in no neighbouring records. The fact
+checker's own loader (check_facts.load_all) reads them.
 
 Usage:
   python3.13 -I facts.py get <key>...          print each record whole: its key, then
@@ -23,8 +23,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_facts  # noqa: E402
-
-FACT_FILE = check_facts.FACT_FILE
 
 USAGE = "usage: facts.py get [--cites] <key>...\n       facts.py find <word>..."
 
@@ -91,9 +89,9 @@ def find(records: dict[str, check_facts.Record], words: list[str]) -> int:
 
 
 def load() -> dict[str, check_facts.Record] | None:
-    """The fact checker's loader on FACT_FILE; a malformed file is named on stderr, not raised."""
+    """The fact checker's loader of every fact file; a malformed file is named on stderr, not raised."""
     try:
-        return check_facts.load(FACT_FILE)
+        return check_facts.load_all()
     except ValueError as error:
         print("%s" % error, file=sys.stderr)
         return None

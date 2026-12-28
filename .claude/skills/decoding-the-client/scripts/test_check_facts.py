@@ -363,6 +363,67 @@ class CitedAddressesTest(unittest.TestCase):
         )
 
 
+class TopicFilesTest(unittest.TestCase):
+    """The fact files: the fact file and, beside it, one file per topic in facts/."""
+
+    def load_all(self, old: str, topics: dict[str, str]) -> dict[str, Record]:
+        with tempfile.TemporaryDirectory() as d:
+            fact_file = Path(d) / "client-facts.toml"
+            fact_file.write_text(old)
+            (Path(d) / "facts").mkdir()
+            for name, text in topics.items():
+                (Path(d) / "facts" / name).write_text(text)
+            with mock.patch.object(check_facts, "FACT_FILE", fact_file):
+                return check_facts.load_all()
+
+    def fact(self, key: str) -> str:
+        return toml_text(key, statement="S", proof="P", grade="sure")
+
+    def test_records_of_the_folder_and_the_old_file_load_together(self):
+        records = self.load_all(
+            self.fact("Old.a"), {"rune-fill.toml": self.fact("Rune.b"), "salvage.toml": self.fact("Salvage.c")}
+        )
+        self.assertEqual(sorted(records), ["Old.a", "Rune.b", "Salvage.c"])
+
+    def test_a_key_in_two_files_is_refused_naming_both(self):
+        twice = self.fact("Twice.key")
+        cases = {
+            "the old file and a topic's": (twice, {"one.toml": twice}, ("client-facts.toml", "one.toml")),
+            "two topics'": (self.fact("Old.a"), {"one.toml": twice, "two.toml": twice}, ("one.toml", "two.toml")),
+        }
+        for name, (old, topics, files) in cases.items():
+            with self.subTest(name):
+                with self.assertRaises(ValueError) as refused:
+                    self.load_all(old, topics)
+                for part in ("Twice.key", *files):
+                    self.assertIn(part, str(refused.exception))
+
+    def test_an_entry_of_the_folder_that_nothing_would_read_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "rune-fill.tml"):
+            self.load_all(self.fact("Old.a"), {"rune-fill.tml": self.fact("Rune.b")})
+        with tempfile.TemporaryDirectory() as d:
+            fact_file = Path(d) / "client-facts.toml"
+            fact_file.write_text(self.fact("Old.a"))
+            (Path(d) / "facts" / "spell").mkdir(parents=True)
+            (Path(d) / "facts" / ".DS_Store").write_text("")
+            with mock.patch.object(check_facts, "FACT_FILE", fact_file):
+                with self.assertRaisesRegex(ValueError, "spell"):
+                    check_facts.load_all()
+
+    def test_a_fact_file_of_the_folder_is_no_citing_file(self):
+        topic = (FACT_FILE_RELATIVE.parent / "facts" / "topic.toml").as_posix()
+        with tempfile.TemporaryDirectory() as d:
+            repository = plant_repository(
+                Path(d) / "repository",
+                {
+                    topic: toml_text(PLANTED_FACT_FILE_ONLY, statement="S", proof="P", grade="sure"),
+                    "src/a.gleam": f"let x = {PLANTED_A}\n",
+                },
+            )
+            cited = check_facts.cited_addresses(repository)
+        self.assertEqual(sorted(cited), [PLANTED_A])
+
+
 class CoverageProblemsTest(unittest.TestCase):
     CITED = {PLANTED_A: ["src/a.gleam:2", "src/c.gleam:1"]}
 

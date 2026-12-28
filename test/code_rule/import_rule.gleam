@@ -662,6 +662,7 @@ pub const unit_fact_features = [
   #("character/tradeskill/tradeskill_trainer", [0x0857]),
   #("character/tradeskill/talents", [0x084E, 0x0858]),
   #("character/tradeskill/grid_craft", [0x0851, 0x084A, 0x084D]),
+  #("character/item/rune_edit", [0x0859, 0x085A, 0x085C]),
   #("character/item/rune_install", [0x085B]),
   #("character/ability/limited_action_set", [0x00B1, 0x0174]),
   #("character/ability/amp_reset", [0x0151]),
@@ -672,7 +673,8 @@ pub const unit_fact_features = [
   #("character/group/group", [
     0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446, 0x0453,
   ]),
-  #("character/guild/guild", [0x0481, 0x0490, 0x04A8, 0x04B1, 0x04B3]),
+  #("character/guild/guild", [0x0477, 0x0481, 0x0490, 0x04A8, 0x04B1, 0x04B3]),
+  #("character/guild/guild_items", [0x0471, 0x0473]),
   #("character/mail/mail", [
     0x0168, 0x0122, 0x011E, 0x0123, 0x0124, 0x0125, 0x0126, 0x0127,
   ]),

@@ -5,7 +5,7 @@ description: Sets how a WildStar client fact is found, graded, saved and named, 
 
 # Decoding the client
 
-A client fact is decoded once and saved as a record in one fact file, `references/client-facts.toml`. Each script's docstring or header is its contract: read it before you run the script.
+A client fact is decoded once and saved as a record: a new one goes in a file named for its topic under `references/facts/`, an old one stays in `references/client-facts.toml`. Each script's docstring or header is its contract: read it before you run the script.
 
 ## Every decode
 

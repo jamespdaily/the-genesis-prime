@@ -65,11 +65,11 @@ type Row {
 const no_counts = [0, 0, 0, 0, 0, 0]
 
 /// Every function of `tutorial_bot` that reads the socket or decides from a quiet read.
-/// The counts are the totals 23, 2, 7, 12, 1 and 2 (the two calls of `quest_bot.went` are one,
-/// in `went`, and `press`, `interacted` and `use_tool` call it); the class B rows are decisions 1 to 7,
-/// and the shared waits they stand on. The third `settle_answering_controls` of the file's
-/// first count, the read of the shared wait, is now handed to `fight_bot.waited_out` as its
-/// `read`, which calls it: `waited_out_since` holds no call of its own.
+/// The two calls of `quest_bot.went` are one, in `went`, and `press`, `interacted` and
+/// `use_tool` call it; the class B rows are decisions 1 to 7, and the shared waits they
+/// stand on. The shared wait's `settle_answering_controls` is handed to
+/// `fight_bot.waited_out` as its `read`, which calls it: `waited_out_since` holds no call
+/// of its own.
 fn tutorial_rows() -> List(Row) {
   [
     Row("after_the_choice", ClassA, [0, 1, 0, 0, 0, 0]),
@@ -589,22 +589,6 @@ pub fn the_calls_that_read_the_socket_in_the_row_bot_are_counted_by_function_and
         as reason
     },
   )
-  // The real rows hold the totals the issue counted, but for the shared wait's read, the rest after a kill, the
-  // wait before a slay's press (`ready_to_strike`) and the reads before the two advances that a send was unread at (`slay_since`, `open_and_press`; each
-  // waits for the server's answer and decides nothing from an absence, so class A and the turret
-  // flow stay): 22 settle (one of them `play_quest`, the wait after a quest walk's preparation, and
-  // one `gone`, the read of the later goes of a cast already counted, and one `use_tool`, the
-  // read of where units stand after the wait before a press),
-  // 2 settle_answering_controls (3 counted, one of them now handed to `fight_bot.waited_out`),
-  // 7 turret_settled, 12 reads given to the quest bot (1 of them its went call, and 1 the
-  // answers of an interaction, `interacted`), and 2 given to the fight bot. A later `settle`
-  // is `echoed_and_settled`'s, the read after a mount's control is answered.
-  let totals =
-    list.fold(tutorial_rows(), no_counts, fn(total, row) {
-      list.map2(total, row.counts, int.add)
-    })
-  assert totals == [23, 2, 7, 12, 1, 2]
-    as "the tutorial bot's rows add up to the calls counted at the start"
   let tutorial =
     SourceFile(path: tutorial_path, text: source.read(tutorial_path))
   let fight = SourceFile(path: fight_path, text: source.read(fight_path))

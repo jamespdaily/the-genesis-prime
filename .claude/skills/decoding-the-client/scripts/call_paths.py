@@ -128,7 +128,7 @@ class Names:
     """Function names from the fact file's records, for the lines that print an address."""
 
     def __init__(self):
-        self._names = dict(name_functions.name_pairs(check_facts.load(check_facts.FACT_FILE)))
+        self._names = dict(name_functions.name_pairs(check_facts.load_all()))
 
     def label(self, address: int) -> str:
         name = self._names.get(address)

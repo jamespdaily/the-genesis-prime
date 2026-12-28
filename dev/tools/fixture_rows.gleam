@@ -282,6 +282,8 @@ pub type TextRefusal {
   WrongCellCount(table: String, line: Int, expected: Int, found: Int)
   /// A cell is not a value of its column's type.
   BadCell(table: String, line: Int, column: String, reason: CellRefusal)
+  /// Two lines of the file hold one id and differ.
+  TwoRowsOfOneId(table: String, id: Int)
 }
 
 /// What a refusal of a file's text says, with the fix.
@@ -316,6 +318,12 @@ pub fn describe_text(refusal: TextRefusal) -> String {
       <> column
       <> ": "
       <> describe_cell(reason)
+    TwoRowsOfOneId(table:, id:) ->
+      "the table "
+      <> table
+      <> " holds two different rows of id "
+      <> int.to_string(id)
+      <> ": keep the row the client holds, or run `gleam run -m tools/fixture_rows`"
   }
 }
 
@@ -359,7 +367,10 @@ fn split_at(text text: String, on on: String) -> List(String) {
   split_bytes(text:, on:, options: [Global])
 }
 
-/// The rows of a table's file text, read against the schema's columns.
+/// The rows of a table's file text, read against the schema's columns. A line that
+/// stands twice is one row, since a join of two branches that each added it keeps
+/// both (`.gitattributes`); two different lines of one id are refused. The rows
+/// may be in any order.
 pub fn parse_table(
   schema schema: tbl_file.Schema,
   text text: String,
@@ -376,10 +387,29 @@ pub fn parse_table(
       lines
       |> list.filter(fn(line) { line != "" })
       |> list.index_map(fn(line, index) { #(line, index + 2) })
-      |> list.try_map(fn(numbered) {
-        parse_line(schema:, line: numbered.0, number: numbered.1)
+      |> list.try_fold(#(dict.new(), []), fn(read, numbered) {
+        add_line(schema:, read:, line: numbered.0, number: numbered.1)
       })
+      |> result.map(fn(read) { list.reverse(read.1) })
     }
+  }
+}
+
+/// The lines read so far by their row's id, and their rows, the last first, with
+/// the row of one more line.
+fn add_line(
+  schema schema: tbl_file.Schema,
+  read read: #(Dict(Int, String), List(List(Cell))),
+  line line: String,
+  number number: Int,
+) -> Result(#(Dict(Int, String), List(List(Cell))), TextRefusal) {
+  let #(lines, rows) = read
+  use row <- result.try(parse_line(schema:, line:, number:))
+  let id = id_of(row)
+  case dict.get(lines, id) {
+    Error(Nil) -> Ok(#(dict.insert(lines, id, line), [row, ..rows]))
+    Ok(held) if held == line -> Ok(read)
+    Ok(_) -> Error(TwoRowsOfOneId(table: schema.table, id:))
   }
 }
 
