@@ -289,8 +289,8 @@ pub fn a_relog_keeps_the_group_members_already_killed_test() -> Nil {
     experience_support.credited(state:, creature_id: 40_502, level: 1)
   assert as_pairs(frames: frames(taken: last))
     |> list.map(fn(frame) { frame.0 })
-    == [0x01AC, 0x0361, 0x035C]
-    as "the third member's kill after the relog completes the group, since the saved mask held the other two"
+    == [0x01AC, 0x0361, 0x035C, 0x07F2, 0x0262]
+    as "the third member's kill after the relog completes the group, since the saved mask held the other two; the kill's money, its notify and pickup unit, comes last"
   assert quest_frames(taken: last)
     == [
       progress_frame(quest: strange_brew, index: 0, progress: 1),
