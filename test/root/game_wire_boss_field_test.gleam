@@ -81,17 +81,6 @@ fn said(
   })
 }
 
-/// Stands the player's unit at `z` metres along the boss's line.
-fn walk(game: game_client.Game, z z: Float, clock clock: Int) -> Nil {
-  game_client.send_world(
-    game:,
-    message_id: 0x0637,
-    body: game_client.moves_body(client_clock: clock, commands: [
-      game_client.position_command(x: 0.0, y: 0.0, z:),
-    ]),
-  )
-}
-
 // Whole server: the boss's process, the map's sight of him and two players' connections and clients must agree on a unit no process runs
 pub fn ondus_plague_lies_on_the_ground_for_two_players_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -179,7 +168,7 @@ pub fn ondus_plague_lies_on_the_ground_for_two_players_test() -> Nil {
 
   // The player he does not fight walks out of sight: one who walked and was alone on his
   // threat list would end his fight, and the field with it.
-  walk(second, z: -2000.0, clock: 100)
+  game_wire_support.walk_to(game: second, z: -2000.0, clock: 100)
   let #(leaving, second_have) =
     game_wire_support.read_settled(time:, game: second, have: second_have)
   assert heard(leaving) == [FieldFinished, FieldGone, BossGone]
@@ -194,7 +183,7 @@ pub fn ondus_plague_lies_on_the_ground_for_two_players_test() -> Nil {
   assert struck == [first_unit] as "on who stands in it"
   assert heard(pulse) == [] as "and its unit stays"
 
-  walk(second, z: -7.0, clock: 200)
+  game_wire_support.walk_to(game: second, z: -7.0, clock: 200)
   let #(back, second_have) =
     game_wire_support.read_settled(time:, game: second, have: second_have)
   assert heard(back) == [BossMade, FieldMade, FieldStarted(on: field)]
