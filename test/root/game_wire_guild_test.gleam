@@ -770,7 +770,7 @@ pub fn guild_bank_tab_bought_by_one_member_shows_for_the_other_test() -> Nil {
 pub fn guild_perk_activated_by_one_member_shows_for_the_other_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
-  let TwoInAGuild(started:, ab:, zed:, zed_have:, created:, ..) =
+  let TwoInAGuild(started:, ab:, ab_have:, zed:, zed_have:, created:, ..) =
     two_in_a_guild(time:)
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let assert Ok(_) =
@@ -791,6 +791,9 @@ pub fn guild_perk_activated_by_one_member_shows_for_the_other_test() -> Nil {
 
   // GuildPerk row 10, the influence bonus, is bought.
   operate(ab, guild_operation.UnlockPerk, 10)
+  // The sender's connection is read first (`game_wire_support.read_settled`, its first limit).
+  let #(_, ab_have) =
+    game_wire_support.read_settled(time:, game: ab, have: ab_have)
   let #(_, zed_have) =
     until(
       time:,
@@ -818,6 +821,8 @@ pub fn guild_perk_activated_by_one_member_shows_for_the_other_test() -> Nil {
     guild_id: created.guild_id,
     perk: 10,
   )
+  let #(_, _ab_have) =
+    game_wire_support.read_settled(time:, game: ab, have: ab_have)
   let #(activated, _zed_have) =
     until(
       time:,
