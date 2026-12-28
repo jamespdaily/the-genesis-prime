@@ -358,14 +358,9 @@ pub fn a_rebase_under_a_held_look_reports_nothing_and_its_end_shows_the_new_base
     as "the end shows the new weapon, the Esper's display 1354"
 }
 
-/// The item visual of a mark: a banner part in its slot, or a mark's model.
-fn mark(slot slot: Int, display display: Int, dye dye: Int) -> ItemVisual {
-  ItemVisual(slot:, display_id: display, item_color_set_id: 0, dye:)
-}
-
-/// The mark slots as they empty.
-fn emptied() -> List(ItemVisual) {
-  list.map([52, 54, 55, 56, 61, 62, 63], mark(_, 0, 0))
+/// A banner part in its slot, with its dye.
+fn painted(slot slot: Int, display display: Int, dye dye: Int) -> ItemVisual {
+  ItemVisual(..game_connection_support.look(slot:, display:), dye:)
 }
 
 pub fn a_members_look_carries_the_marks_it_may_show_test() -> Nil {
@@ -388,15 +383,16 @@ pub fn a_members_look_carries_the_marks_it_may_show_test() -> Nil {
   let marks = fn(banner, choice, sides) {
     holomark.marks(tables:, banner:, choice:, sides:)
   }
+  let mark = game_connection_support.look
   let painted = [
-    mark(52, 2961, plain),
-    mark(54, 2634, background_dye),
-    mark(55, 2635, plain),
-    mark(56, 5411, 0),
+    painted(52, 2961, plain),
+    painted(54, 2634, background_dye),
+    painted(55, 2635, plain),
+    mark(56, 5411),
   ]
-  let back = mark(61, 5580, 0)
-  let left = mark(62, 5581, 0)
-  let right = mark(63, 5582, 0)
+  let back = mark(61, 5580)
+  let left = mark(62, 5581)
+  let right = mark(63, 5582)
   let all = list.append(painted, [back, left, right])
 
   assert marks(banner, choice, True) == all as "a member's seven slots"
@@ -411,9 +407,9 @@ pub fn a_members_look_carries_the_marks_it_may_show_test() -> Nil {
     as "the right one hidden"
   assert marks(banner, store.HolomarkChoice(..choice, near: True), True)
     == list.append(painted, [
-      mark(61, 7163, 0),
-      mark(62, 7164, 0),
-      mark(63, 7165, 0),
+      mark(61, 7163),
+      mark(62, 7164),
+      mark(63, 7165),
     ])
     as "the near distance"
   assert marks(banner, choice, False) == list.append(painted, [back])
@@ -426,10 +422,11 @@ pub fn a_members_look_carries_the_marks_it_may_show_test() -> Nil {
   assert look.visuals(look: member) == list.append([chest, novice_weapon], all)
   // A worn item moves: the marks stay.
   let #(moved, changed) = look.rebased(look: member, base: [novice_weapon])
-  assert changed == [mark(1, 0, 0)]
+  assert changed == [mark(1, 0)]
   assert look.visuals(look: moved) == list.append([novice_weapon], all)
 
   let #(left_guild, changed) = look.marked(look: member, marks: [])
-  assert changed == emptied() as "one who leaves has display 0 in all seven"
+  assert changed == list.map([52, 54, 55, 56, 61, 62, 63], mark(_, 0))
+    as "one who leaves has display 0 in all seven"
   assert look.visuals(look: left_guild) == [chest, novice_weapon]
 }

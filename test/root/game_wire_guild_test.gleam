@@ -1461,12 +1461,9 @@ pub fn guild_banner_changed_by_one_member_shows_for_the_other_test() -> Nil {
       },
     )
   assert told(theirs) == [#(created.guild_id, a_banner())]
-  let assert Ok(pog.Returned(rows: [influence], ..)) =
-    pog.query("select influence::bigint from \"character\".guild")
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(pool)
-    as "the guild's influence is read"
-  assert influence == 0 as "the change cost 100"
+  assert counted_rows(pool, "select influence::bigint from \"character\".guild")
+    == 0
+    as "the change cost 100"
 
   // A relog: the standing carries the banner, and the changer's unit wears it.
   let #(again, zed_have) =

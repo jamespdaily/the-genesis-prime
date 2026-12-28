@@ -259,8 +259,9 @@ pub type Effect {
   Log(level: LogLevel, text: String)
   Send(frame: Frame)
   Shell(effect: ShellEffect)
-  /// The unit shows this guild's id and name to the players who see it, or none.
-  Shows(guild: Option(Nameplate))
+  /// What the unit shows of the guild changed: its id and name, or the banner its holomark is
+  /// drawn from. The step reads both from the new state (`nameplate`, `banner`).
+  Shows
   /// Mail has been sent to the character, which it now asks the store for.
   Mailed
   /// The character activated a perk that calls a creature, which the map stands where the
@@ -1455,6 +1456,7 @@ fn taken(
         // The answer of the character's own ask reaches it as that ask's answer.
         guilds_rule.BankAnswered(..) -> #(state, [])
         guilds_rule.BannerChanged(guild:, banner:) -> {
+          let old = state.guild
           let state =
             kept(state, guild, fn(shown) { GuildStanding(..shown, banner:) })
           let #(state, told) =
@@ -1463,13 +1465,7 @@ fn taken(
             ])
           // The unit draws the new holomark whether the client's window holds or not: the
           // next standing would find the view holding this banner already.
-          let drawn = case state.guild {
-            Some(shown) if shown.guild_id == guild -> [
-              Shows(guild: nameplate_of(state.guild)),
-            ]
-            Some(_) | None -> []
-          }
-          #(state, list.append(told, drawn))
+          #(state, list.append(told, shows(old:, new: state.guild)))
         }
         guilds_rule.FlagsChanged(guild:, flags:) -> {
           let state =
@@ -1690,15 +1686,7 @@ fn standing(
       |> option.values
       |> list.map(Shell)
   }
-  // A new unit look: the nameplate, or the banner the holomark is drawn from.
-  let shows = case
-    nameplate_of(old) == nameplate_of(guild)
-    && option.map(old, fn(old) { old.banner })
-    == option.map(guild, fn(guild) { guild.banner })
-  {
-    True -> []
-    False -> [Shows(guild: nameplate_of(guild))]
-  }
+  let shows = shows(old:, new: guild)
   // Changes of the tabs may have been missed while the view did not hold: the client drops
   // what they hold on 0x495.
   let dropped = case state.settled, state.listed, old, guild {
@@ -1748,7 +1736,7 @@ fn standing(
                 own_use(state.realm_id, guild.guild_id, guild.bank_use),
               ]
             },
-            case option.map(old, fn(old) { old.banner }) == Some(guild.banner) {
+            case banner_of(old) == Some(guild.banner) {
               True -> []
               False -> [
                 standard_changed(state.realm_id, guild.guild_id, guild.banner),
@@ -1850,7 +1838,24 @@ pub fn nameplate(state state: State) -> Option(Nameplate) {
 
 /// The banner of the character's guild, which its holomark is drawn from.
 pub fn banner(state state: State) -> Option(GuildStandard) {
-  option.map(state.guild, fn(guild) { guild.banner })
+  banner_of(state.guild)
+}
+
+fn banner_of(guild: Option(GuildStanding)) -> Option(GuildStandard) {
+  option.map(guild, fn(guild) { guild.banner })
+}
+
+/// `Shows` when what the unit shows of the guild differs between two views.
+fn shows(
+  old old: Option(GuildStanding),
+  new new: Option(GuildStanding),
+) -> List(Effect) {
+  case
+    nameplate_of(old) == nameplate_of(new) && banner_of(old) == banner_of(new)
+  {
+    True -> []
+    False -> [Shows]
+  }
 }
 
 /// Whether the character may say a line on this channel of the guild `channel_id`: it holds

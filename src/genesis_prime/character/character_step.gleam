@@ -281,10 +281,8 @@ pub fn copy_sent(
 
 /// The unit is copied the guild its nameplate shows, and what its holomark is drawn from: the
 /// guild's banner and the character's choice of the marks.
-pub fn guild_shown(
-  state state: State,
-  nameplate nameplate: Option(copy.Nameplate),
-) -> #(State, Out) {
+pub fn guild_shown(state state: State) -> #(State, Out) {
+  let nameplate = guild.nameplate(state: state.guild)
   let holomark =
     option.map(guild.banner(state: state.guild), fn(banner) {
       copy.Holomark(banner:, choice: state.status.stored.holomark)
@@ -298,8 +296,8 @@ pub fn guild_shown(
 /// choice of the holomark's marks changes what the unit draws. Nothing for no guild.
 pub fn guild_reshown(state state: State) -> #(State, List(Out)) {
   case guild.nameplate(state: state.guild) {
-    Some(shown) -> {
-      let #(state, out) = guild_shown(state:, nameplate: Some(shown))
+    Some(_) -> {
+      let #(state, out) = guild_shown(state:)
       #(state, [out])
     }
     None -> #(state, [])

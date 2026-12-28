@@ -153,8 +153,8 @@ fn guild_parts(
           ),
         )),
       )
-      guild.Shows(guild: shown) -> {
-        let #(state, out) = character_step.guild_shown(state:, nameplate: shown)
+      guild.Shows -> {
+        let #(state, out) = character_step.guild_shown(state:)
         #(state, AsCarried(out))
       }
     }

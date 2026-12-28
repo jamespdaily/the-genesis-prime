@@ -25,7 +25,6 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/worn_visual
 import gleam/bool
-import gleam/int
 import gleam/list
 import gleam/result
 
@@ -56,27 +55,20 @@ const right_slot = 63
 /// ItemDisplay 'AMR_Guild_000_Top', the model the marks are meshes of.
 const model_display = 5411
 
-/// The displays of each mark, far and near (`holomark.slots`).
-const back_displays = #(5580, 7163)
+/// The displays of the back, the left and the right mark (`holomark.slots`).
+const far_displays = #(5580, 5581, 5582)
 
-const left_displays = #(5581, 7164)
-
-const right_displays = #(5582, 7165)
+const near_displays = #(7163, 7164, 7165)
 
 /// The bits of the character's flags word the choice sets.
 pub fn flags(choice choice: store.HolomarkChoice) -> Int {
-  [
-    #(choice.left_hidden, left_hidden_bit),
-    #(choice.right_hidden, right_hidden_bit),
-    #(choice.back_hidden, back_hidden_bit),
-    #(choice.near, near_bit),
-  ]
-  |> list.fold(0, fn(word, one) {
-    case one.0 {
-      True -> int.bitwise_or(word, one.1)
-      False -> word
-    }
-  })
+  store.holomark_bits(
+    choice:,
+    left: left_hidden_bit,
+    right: right_hidden_bit,
+    back: back_hidden_bit,
+    near: near_bit,
+  )
 }
 
 /// The item visuals of the holomark a member of a guild with `banner` wears, in slot order:
@@ -97,23 +89,18 @@ pub fn marks(
       painted_visual(tables:, slot: place.0, part: place.1)
     })
   use <- bool.guard(when: painted == [], return: [])
+  let #(back, left, right) = case choice.near {
+    True -> near_displays
+    False -> far_displays
+  }
   let worn =
     [
-      #(!choice.back_hidden, back_slot, back_displays),
-      #(sides && !choice.left_hidden, left_slot, left_displays),
-      #(sides && !choice.right_hidden, right_slot, right_displays),
+      #(!choice.back_hidden, plain(slot: back_slot, display: back)),
+      #(sides && !choice.left_hidden, plain(slot: left_slot, display: left)),
+      #(sides && !choice.right_hidden, plain(slot: right_slot, display: right)),
     ]
-    |> list.filter_map(fn(mark) {
-      let #(shown, slot, displays) = mark
-      let display = case choice.near {
-        True -> displays.1
-        False -> displays.0
-      }
-      case shown {
-        True -> Ok(plain(slot:, display:))
-        False -> Error(Nil)
-      }
-    })
+    |> list.filter(fn(mark) { mark.0 })
+    |> list.map(fn(mark) { mark.1 })
   list.flatten([
     painted,
     [plain(slot: model_slot, display: model_display)],

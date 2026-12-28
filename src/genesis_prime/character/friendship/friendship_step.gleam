@@ -24,7 +24,6 @@ import genesis_prime/character/residence/visit
 import genesis_prime/character/residence/visit_step
 import genesis_prime/character/who_step
 import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
-import genesis_prime/data/message/holomark_visibility.{type HolomarkVisibility}
 import genesis_prime/data/message/neighbour_invite_request.{
   type NeighbourInviteRequest,
 }
@@ -331,6 +330,8 @@ pub fn friend_window_asked(
       )
     friend_window_asked.FriendshipSetLock(message:) ->
       own_status_asked(state:, rules:, asked: own_status.SetsLock(message:))
+    friend_window_asked.HolomarkVisibility(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsHolomark(message:))
     friend_window_asked.AccountFriendInviteByEmail(message:) ->
       account_friends_asked(
         state:,
@@ -392,19 +393,6 @@ pub fn friend_window_asked(
         ),
       )
   }
-  #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
-}
-
-/// The client's 0x010C, the choice of the holomark's marks, which the unit forwards: settled
-/// first, as the friends window's requests are.
-pub fn holomark_asked(
-  state state: State,
-  rules rules: Rules,
-  seq seq: Int,
-  message message: HolomarkVisibility,
-) -> #(State, List(Out)) {
-  let #(state, outs) =
-    own_status_asked(state:, rules:, asked: own_status.SetsHolomark(message:))
   #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
 }
 

@@ -1530,27 +1530,14 @@ pub type GuildChangeDone {
   BannerWritten(banner: GuildStandard, influence: Int, bonus_used: Int)
 }
 
+const no_part = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
+
 /// The banner of a guild that has designed none: every part and colour 0.
 pub const no_banner =
   GuildStandard(
-    background_icon: GuildStandardPart(
-      part_id: 0,
-      color_1: 0,
-      color_2: 0,
-      color_3: 0,
-    ),
-    foreground_icon: GuildStandardPart(
-      part_id: 0,
-      color_1: 0,
-      color_2: 0,
-      color_3: 0,
-    ),
-    scan_lines: GuildStandardPart(
-      part_id: 0,
-      color_1: 0,
-      color_2: 0,
-      color_3: 0,
-    ),
+    background_icon: no_part,
+    foreground_icon: no_part,
+    scan_lines: no_part,
   )
 
 /// The twelve numbers of a banner as `guild.banner` keeps them (migration 0170): the background
@@ -1855,11 +1842,22 @@ pub const no_holomark_choice =
 
 /// The choice as the character's row holds it, migration 0170's bits.
 pub fn holomark_number(choice choice: HolomarkChoice) -> Int {
+  holomark_bits(choice:, left: 1, right: 2, back: 4, near: 8)
+}
+
+/// The sum of the given bits of what the choice says yes to.
+pub fn holomark_bits(
+  choice choice: HolomarkChoice,
+  left left: Int,
+  right right: Int,
+  back back: Int,
+  near near: Int,
+) -> Int {
   [
-    #(choice.left_hidden, 1),
-    #(choice.right_hidden, 2),
-    #(choice.back_hidden, 4),
-    #(choice.near, 8),
+    #(choice.left_hidden, left),
+    #(choice.right_hidden, right),
+    #(choice.back_hidden, back),
+    #(choice.near, near),
   ]
   |> list.fold(0, fn(number, bit) {
     case bit.0 {

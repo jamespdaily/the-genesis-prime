@@ -154,7 +154,7 @@ fn shell(effects: List(Effect)) -> List(ShellEffect) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Shell(effect:) -> Ok(effect)
-      guild.Log(..) | Send(..) | Shows(..) | guild.Mailed | guild.Calls(..) ->
+      guild.Log(..) | Send(..) | Shows | guild.Mailed | guild.Calls(..) ->
         Error(Nil)
     }
   })
@@ -261,7 +261,8 @@ pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
   assert listed(guilds.frames(effects)) == [1]
     && ids(effects) == [guild_list.message_id]
   assert shell(effects) == [JoinChannel(GuildId(7))]
-  assert list.contains(effects, Shows(Some(Nameplate(7, "Guild7"))))
+  assert list.contains(effects, Shows)
+  assert guild.nameplate(member) == Some(Nameplate(7, "Guild7"))
   assert guilds.frames(given(member, of_guild_7()).1) == []
     as "the list goes once"
 
@@ -307,7 +308,7 @@ pub fn guild_character_standing_replaces_the_view_test() -> Nil {
     )
   assert removed.guild_id == 7 && ids(effects) == [guild_removed.message_id]
   assert shell(effects) == [LeaveChannel(GuildId(7))]
-  assert list.contains(effects, Shows(None))
+  assert list.contains(effects, Shows)
   assert guild.nameplate(state) == None
 
   // The same again.
@@ -1487,7 +1488,6 @@ pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
             ranks:,
             message_of_the_day: "Raid at 8",
             info_message: "Be kind.",
-            banner: store.no_banner,
           ),
         ),
         online_count: 1,
@@ -1627,7 +1627,6 @@ fn holding(
       bonus_used:,
       bank_money: money,
       bank_tabs: tabs,
-      banner: store.no_banner,
     )
   given(
     entered(),
@@ -1701,7 +1700,6 @@ pub fn guild_character_a_standing_with_other_funds_alone_sends_the_funds_test() 
           influence:,
           bonus_used:,
           bank_money: money,
-          banner: store.no_banner,
         ),
       ),
       online_count: 1,
@@ -1736,7 +1734,6 @@ pub fn guild_character_a_standing_with_another_day_use_sends_the_use_test() -> N
           ..guilds.standing(1, guild: 7, rank: 0, members: 2),
           influence:,
           bank_use:,
-          banner: store.no_banner,
         ),
       ),
       online_count: 1,
@@ -2051,7 +2048,6 @@ pub fn guild_character_a_tab_that_leaves_sight_is_loaded_anew_test() -> Nil {
       ..standing,
       member: guilds.member(1, rank:),
       ranks: ranks(own),
-      banner: store.no_banner,
     )
   }
   let #(played, _) = at_the_bank([])

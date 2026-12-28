@@ -80,7 +80,7 @@ name = "costume"
 module = "character/costume/costume"
 
 [[feature]]
-name = "holomark"
+name = "guild_standard"
 module = "character/guild/guild"
 
 [[message]]
@@ -10136,7 +10136,7 @@ fields = [
 id = 0x04A6
 name = "guild_standard_change"
 direction = "client_to_server"
-feature = "holomark"
+feature = "guild_standard"
 process = "character_after_unit"
 evidence = "opcode.0x4a6"
 summary = "the client changes its guild's standard: the guild's identity and the standard the designer window chose"
@@ -10150,7 +10150,7 @@ fields = [
 id = 0x010C
 name = "holomark_visibility"
 direction = "client_to_server"
-feature = "holomark"
+feature = "friend_window"
 process = "character_after_unit"
 evidence = "opcode.0x10c"
 summary = "the client says which parts of the guild holomark the player shows: the left, the right and the back one hidden, and the near distance"
