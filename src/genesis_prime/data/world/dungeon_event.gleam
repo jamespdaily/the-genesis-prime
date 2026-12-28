@@ -1115,7 +1115,7 @@ pub fn requirements() -> List(table_store.Requirement) {
       column: "WorldZone id of an arrival goal's area",
       to_table: "WorldZone",
       missing: fn(tables) {
-        use record <- list.flat_map(all())
+        use record <- list.flat_map(records())
         use area <- list.filter_map(record.further_areas)
         case area {
           InZone(world_zone_id:, ..) ->
