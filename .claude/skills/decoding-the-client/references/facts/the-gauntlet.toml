@@ -1,0 +1,35 @@
+["Creature2.48933"]
+statement = "The Gauntlet (World 2183, PublicEvent 446) has an exit unit of its own: Creature2 48933, 'Shiphand: The Gauntlet - W2183 - Exit Instance - DWS', shown as 'Leave The Gauntlet' (text 443686). It is a type 14 creature with InstancePortal 71, spell 48038 (range 3) and Faction2 219. Its use and its look both ask Prerequisite 20066: type 117, comparison 2, event 446. So the client offers it only while event 446 is not active, that is after the expedition ends. No column names the place it stands at."
+proof = "gleam run -m tools/table_rows -- Creature2 48933 (CreationTypeEnum 14, prerequisiteIdActivateSpell00 and prerequisiteIdAnimState 20066, instancePortalId 71); Prerequisite 20066 (flags 1, type 117, comparison 2, object 446, value 100); Spell4 48038 ('Leave the Instance - Yes/No CSI', targetMaxRange 3); text 443686. The test: record Prerequisite.prerequisiteTypeId.117."
+grade = "fairly sure"
+gap = "Read from the client's tables, not run. A live look at the unit before and after the event's end settles it."
+
+["PublicEventObjective.type_14.event_446"]
+statement = "The cluster goals (type 14, KillClusterTargetGroup) of The Gauntlet, event 446, have count 1 while their TargetGroup lists a whole squad. 1869 'Defeat the Goon Squad': group 6863, Creature2 48588, 48589 and 48591. 1870 'Defeat The Handler and his pets': group 6864, 48516, 48518 and 48519. 1871 'Slice and Dice': group 6865, 48557 and 48558. Each group also lists the Veteran ids of the same squad (69309 to 69311, 69302 to 69304, 69306 and 69307). So the 1 is one squad, and a server that counts one dead member as 1 ends the goal too early."
+proof = "gleam run -m tools/table_rows -- PublicEventObjective 1869 1870 1871 (publicEventObjectiveTypeEnum 14, count 1) and TargetGroup 6863 6864 6865 (type 1). The type's name: record PublicEventObjective.publicEventObjectiveTypeEnum."
+grade = "fairly sure"
+gap = "That the count means one whole squad is inferred from the type's name, the goals' texts and the groups. What the retail server sent while a squad was half dead is in neither the client nor a recording."
+
+["Prerequisite.20022"]
+statement = "The two judges at the end of The Gauntlet (World 2183) are each shown to one side. Creature2 48945 (Judge Kain) asks Prerequisite 20022: base faction 167 (Exile), type 250, and goal 1875 at 100, type 162. Creature2 48950 (Agent Lex) asks Prerequisite 20023: base faction 166 (Dominion) and the same goal. Goal 1914 is the talk with Kain and 1915 the talk with Lex."
+proof = "gleam run -m tools/table_rows -- Prerequisite 20022 20023 (types 250 and 162, comparisons 1 and 1, values 167 or 166 and 100, object 1875 for type 162); prerequisiteIdVisibility of Creature2 48945 and 48950; PublicEventObjective 1914 and 1915."
+grade = "fairly sure"
+gap = "Type 162's test in the client's code is not read: that its 100 is a goal's status or its percent is not settled. Not run live."
+
+["Faction2.218"]
+statement = "Faction2 218 is named 'Hates Player' (text 15876, parent 164) and 219 'Friendly To All' (text 15878, no parent). 170 (text 15773) and 171 (text 15776) are the two sides' own creatures: 170 is level 10 with the Dominion player 166 and level 0 with the Exile player 167; 171 is level 10 with 167 and level 0 with 166; 170 and 171 are level 0 with each other. So a player can fight only the other side's creatures of these two factions."
+proof = "gleam run -m tools/table_rows -- Faction2 170 171 218 219; Faction2Relationship 770 (166, 170: 10), 686 (167, 170: 0), 685 (166, 171: 0), 771 (167, 171: 10) and 687 (170, 171: 0); client_files.py text 15876 15878. What a level does: record Faction2.219."
+grade = "fairly sure"
+gap = "Read from the client's tables. The names and levels do not say which creature of a place the retail server gave which faction at run time."
+
+["Creature2.48585"]
+statement = "Creature2 48585, 'Shiphand: Gauntlet - W2183 - PE446 - Shuttle Airlock Door', has Prerequisite 4106 as its animation condition (type 1, comparison 5, object 4065, value 1), as Creature2 41224, the gate of World 1319, has. 22494, a shiphand door with the same display group (27351), and 48512, the Fence Gate of World 2183, have no animation condition, no animation priority and no visibility condition, so nothing in their rows stops the client from drawing them open."
+proof = "gleam run -m tools/table_rows -- Creature2 48585 22494 48512 (prerequisiteIdAnimState 4106, 0 and 0; creature2DisplayGroupId 27351, 27351 and 30961); Prerequisite 4106."
+grade = "fairly sure"
+gap = "Read from the client's tables. No live client has shown a Fence Gate in its open stand state."
+
+["area_file.ShiphandGauntlet"]
+statement = "World 2183, Map/ShiphandGauntlet, has 12 area files in the client's index: 3d3d, 3e40, 3e41, 3f40, 3f41, 413d, 413e, 423d, 423e, 423f, 4242 and 433f. 3e40, 3e41, 3f40 and 3f41 are the shuttle's squares. The arenas (x -1090 to -920, z 800 to 1230) lie in 413d, 413e, 423d and 423e."
+proof = "A listing of the paths under Map/ShiphandGauntlet/ in the client's index, read with scripts/data/extract_tables.py read_index: 24 paths, 12 .area and 12 .tex. A square's name is 64 + floor(z / 512) and 64 + floor(x / 512), in hexadecimal: record area_file.cell."
+grade = "fairly sure"
+gap = "A listing of the client's index, which no test repeats."
