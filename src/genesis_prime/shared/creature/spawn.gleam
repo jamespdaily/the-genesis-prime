@@ -373,15 +373,16 @@ pub fn with_walks(
   let spread =
     routed_world_spawns(
       spawns: dict.values(world.by_id)
-        |> list.sort(fn(a, b) { in_id_order(a.id, b.id) }),
+        |> list.sort(fn(a, b) { compare_ids(a.id, b.id) }),
       objects: dict.values(world.objects)
-        |> list.sort(fn(a, b) { in_id_order(a.id, b.id) }),
+        |> list.sort(fn(a, b) { compare_ids(a.id, b.id) }),
       bound_of:,
     )
   WorldSpawns(..spread, walks:)
 }
 
-fn in_id_order(first: SpawnId, second: SpawnId) -> order.Order {
+/// Spawns by their ids, lowest first.
+pub fn compare_ids(first: SpawnId, second: SpawnId) -> order.Order {
   let SpawnId(first) = first
   let SpawnId(second) = second
   int.compare(first, second)

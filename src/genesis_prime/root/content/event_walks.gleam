@@ -17,7 +17,6 @@ import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon_event.{
   type Ambush, type Part, type Walk, Pause, Spline, Straight,
 }
-import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/creature/creature_path
@@ -310,10 +309,6 @@ fn first_spawn(
 ) -> Result(Spawn, Nil) {
   dict.values(spawns.by_id)
   |> list.filter(fn(spawn) { spawn.creature_id == creature })
-  |> list.sort(fn(first, second) {
-    let SpawnId(first) = first.id
-    let SpawnId(second) = second.id
-    int.compare(first, second)
-  })
+  |> list.sort(fn(first, second) { spawn.compare_ids(first.id, second.id) })
   |> list.first
 }

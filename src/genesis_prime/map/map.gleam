@@ -930,7 +930,6 @@ import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 
@@ -2371,7 +2370,7 @@ fn walks_changed(
       dict.get(was, stored.creature_id) != dict.get(now, stored.creature_id)
     })
   dict.keys(changed)
-  |> list.sort(compare_spawns)
+  |> list.sort(spawn.compare_ids)
   |> list.fold(#(state, []), fn(taken, spawn) {
     let #(state, done) = taken
     case dict.get(state.spawns, spawn), walk_of(state:, spawn:) {
@@ -2427,7 +2426,7 @@ fn holding_changed(
       held_back(state:, events: before, spawn:)
       != held_back(state:, events: state.events, spawn:)
     })
-    |> list.sort(compare_spawns)
+    |> list.sort(spawn.compare_ids)
   use <- bool.guard(when: changed == [], return: #(state, []))
   let #(state, objects) = objects_redecided(state:, now_ms:)
   list.fold(changed, #(state, objects), fn(taken, spawn) {
@@ -2721,7 +2720,7 @@ fn marks_owed(
     return: [],
   )
   dict.to_list(state.event_keys)
-  |> list.sort(fn(one, other) { compare_spawns(one.0, other.0) })
+  |> list.sort(fn(one, other) { spawn.compare_ids(one.0, other.0) })
   |> list.flat_map(fn(entry) {
     let #(spawn, key) = entry
     case dict.get(state.spawns, spawn) {
@@ -2759,7 +2758,7 @@ fn event_stored_spawns(
       set.contains(wanted, stored.creature_id)
     })
     |> dict.to_list
-    |> list.sort(fn(one, other) { compare_spawns(one.0, other.0) })
+    |> list.sort(fn(one, other) { spawn.compare_ids(one.0, other.0) })
     |> list.group(fn(entry) { { entry.1 }.creature_id })
   let #(found, _) =
     list.fold(records, #(dict.new(), set.new()), fn(taken, record) {
@@ -3494,7 +3493,7 @@ fn swept(
       !dict.has_key(state.run_spawns, idle.0)
       && !dict.has_key(state.event_keys, idle.0)
     })
-    |> list.sort(fn(first, second) { compare_spawns(first.0, second.0) })
+    |> list.sort(fn(first, second) { spawn.compare_ids(first.0, second.0) })
   let spawns =
     list.fold(idle, state.spawns, fn(spawns, retired) {
       dict.insert(
@@ -4138,12 +4137,6 @@ fn players_seeing(
 /// to each is the same on every run.
 fn players_in_order(state: State) -> List(#(UnitAddress, Player)) {
   unit_address.sorted_entries(state.players)
-}
-
-fn compare_spawns(first: SpawnId, second: SpawnId) -> order.Order {
-  let SpawnId(first) = first
-  let SpawnId(second) = second
-  int.compare(first, second)
 }
 
 /// Where the spawn's creature is started from: the run-only spawn the map keeps,
@@ -4907,7 +4900,7 @@ fn unseen_sends(
 
 /// The spawns of a set in the order of their numbers.
 fn in_order(spawns: Set(SpawnId)) -> List(SpawnId) {
-  set.to_list(spawns) |> list.sort(compare_spawns)
+  set.to_list(spawns) |> list.sort(spawn.compare_ids)
 }
 
 /// The spawns the player sees by their number, so the sends about them are in
@@ -6234,7 +6227,7 @@ fn caster_gone_sends(
   address address: UnitAddress,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
   dict.keys(state.spawns)
-  |> list.sort(compare_spawns)
+  |> list.sort(spawn.compare_ids)
   |> list.filter_map(fn(spawn) {
     use spawn_state <- result.try(dict.get(state.spawns, spawn))
     use #(unit_id, life) <- result.map(running_creature(spawn_state:))
