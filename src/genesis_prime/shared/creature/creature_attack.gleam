@@ -1112,6 +1112,7 @@ fn only_strike_and_delay(
       | effect_kind.Immunity
       | effect_kind.SummonPet
       | effect_kind.SummonMount
+      | effect_kind.SummonVanityPet
       | effect_kind.GiveSchematic
       | effect_kind.Despawn
       | effect_kind.UnitState
@@ -1122,8 +1123,11 @@ fn only_strike_and_delay(
       | effect_kind.UnlockActionBar
       | effect_kind.FacilityModification
       | effect_kind.UnlockMount
+      | effect_kind.UnlockVanityPet
       | effect_kind.Disembark
       | effect_kind.AddSpell
+      | effect_kind.SummonCreature
+      | effect_kind.RewardPropertyModifier
       | effect_kind.Unread(..) -> refused
     }
   })

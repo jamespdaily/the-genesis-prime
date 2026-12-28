@@ -840,6 +840,22 @@ const untyped_references = [
     "shortcut_spell (an UnlockMount row's dataBits00 is the mount spell the item's use teaches)",
   ),
   UntypedReference(
+    "Spell4Effects",
+    [#("effectType", 137)],
+    ["dataBits00"],
+    "dataBits00",
+    "Creature2",
+    "summoned_unit.pet_of (a SummonVanityPet row's dataBits00 is the pet's Creature2, whose health and display the pet is made with)",
+  ),
+  UntypedReference(
+    "Spell4Effects",
+    [#("effectType", 136)],
+    ["dataBits00"],
+    "dataBits00",
+    "Spell4",
+    "shortcut_spell (an UnlockVanityPet row's dataBits00 is the pet spell the item's use teaches)",
+  ),
+  UntypedReference(
     "TargetGroup",
     [#("type", 10)],
     ["data0"],

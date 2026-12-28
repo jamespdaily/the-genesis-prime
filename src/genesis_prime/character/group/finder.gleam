@@ -6,12 +6,16 @@
 //// finder_rule's notice ─▶ delivered ─▶ frames, and the move into the match's copy
 ////                                   └─▶ a role check of maps it may not play: an ask
 //// a map entered ─▶ arrived ─▶ inside or outside, and a move still owed
+//// the dungeon's event ended ─▶ dungeon_ended ─▶ an ask: the match is finished
 //// the link's claim is back ─▶ resumed ─▶ a move still owed
 //// ```
 ////
 //// - **Who checks what.** Here: what the client's tables say of the maps, the level, the
 ////   flags and the roles, for each member of a party when its role check comes, as each
 ////   connection holds its player's level. The service: parties and places.
+//// - **Votes** to kick and to disband start only from inside the match's copy and are cast
+////   from anywhere; the service judges them (`finder_rule`), and the windows are the
+////   client's.
 //// - **The maps** are those of the built dungeons (genesis_prime/data/world/dungeon); a
 ////   random queue holds the ones the player may play, and carries queue flag 1, which the
 ////   client never sends and reads as random (`0x14073bc90`).
@@ -29,13 +33,31 @@ import genesis_prime/character/residence/residence_map
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
+import genesis_prime/data/message/finder_disband_refused.{FinderDisbandRefused}
+import genesis_prime/data/message/finder_disband_vote_failed.{
+  FinderDisbandVoteFailed,
+}
+import genesis_prime/data/message/finder_disband_vote_started.{
+  FinderDisbandVoteStarted,
+}
+import genesis_prime/data/message/finder_kick_refused.{FinderKickRefused}
+import genesis_prime/data/message/finder_kick_vote_cancelled.{
+  FinderKickVoteCancelled,
+}
+import genesis_prime/data/message/finder_kick_vote_failed.{FinderKickVoteFailed}
+import genesis_prime/data/message/finder_kick_vote_passed.{FinderKickVotePassed}
+import genesis_prime/data/message/finder_kick_vote_started.{
+  FinderKickVoteStarted,
+}
 import genesis_prime/data/message/finder_match_entered.{FinderMatchEntered}
 import genesis_prime/data/message/finder_match_exited.{FinderMatchExited}
+import genesis_prime/data/message/finder_match_finished.{FinderMatchFinished}
 import genesis_prime/data/message/finder_match_joined.{FinderMatchJoined}
 import genesis_prime/data/message/finder_match_left.{FinderMatchLeft}
 import genesis_prime/data/message/finder_match_ready.{FinderMatchReady}
 import genesis_prime/data/message/finder_member_accepted.{FinderMemberAccepted}
 import genesis_prime/data/message/finder_member_roles.{FinderMemberRoles}
+import genesis_prime/data/message/finder_penalties.{FinderPenalties}
 import genesis_prime/data/message/finder_queue_joined.{FinderQueueJoined}
 import genesis_prime/data/message/finder_ready_check_off.{FinderReadyCheckOff}
 import genesis_prime/data/message/finder_result.{FinderResult}
@@ -51,7 +73,8 @@ import genesis_prime/data/table/matching_game_type
 import genesis_prime/data/world/dungeon
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/finder_rule
-import genesis_prime/platform/groups/groups_rule.{type Identity}
+import genesis_prime/platform/groups/groups_rule.{type Identity, Identity}
+import genesis_prime/platform/groups/match_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
 import gleam/bool
@@ -88,9 +111,9 @@ pub type Entering {
 }
 
 /// The match the player is in: its MatchingGameMap row and dungeon copy, whether the player
-/// arrived in it, whether it is leaving it by the match panel and, while a move into it is
-/// owed, how. A move is owed from its start until it is made
-/// or refused, so a map change or a leave of the match in between cannot lose or repeat it.
+/// arrived in it, whether it is leaving it, by the match panel or a passed vote, and, while
+/// a move into it is owed, how. A move is owed from its start until it is made or refused,
+/// so a map change or a leave of the match in between cannot lose or repeat it.
 pub type Match {
   Match(
     matching_game_map_id: Int,
@@ -131,7 +154,7 @@ pub fn asked(
   player player: Player,
   up up: Bool,
   asked asked: FinderAsked,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   case asked {
     finder_asked.FinderQueue(message:) ->
       queue(
@@ -200,6 +223,36 @@ pub fn asked(
       asks(state, finder_rule.Answer(accept: message.accepted == 1))
     finder_asked.FinderLeaveMatch(..) -> leave_match(state, player)
     finder_asked.FinderTeleport(..) -> unasked(teleport(state, player))
+    finder_asked.FinderKickVoteStart(message:) ->
+      start_vote(
+        state,
+        player,
+        finder_rule.StartKick(Identity(
+          realm_id: message.realm_id,
+          character_id: message.character_id,
+        )),
+        otherwise: kick_refused(match_rule.KickUnmatched),
+      )
+    finder_asked.FinderKickVote(message:) ->
+      asks(
+        state,
+        finder_rule.CastKick(
+          target: Identity(
+            realm_id: message.realm_id,
+            character_id: message.character_id,
+          ),
+          yes: message.vote == 1,
+        ),
+      )
+    finder_asked.FinderDisbandVoteStart(..) ->
+      start_vote(
+        state,
+        player,
+        finder_rule.StartDisband,
+        otherwise: disband_refused(match_rule.DisbandUnmatched),
+      )
+    finder_asked.FinderDisbandVote(message:) ->
+      asks(state, finder_rule.CastDisband(yes: message.vote == 1))
   }
 }
 
@@ -214,7 +267,7 @@ pub fn delivered(
   stands stands: Option(MapId),
   may_play may_play: fn(Int) -> Bool,
   world_of world_of: fn(Int) -> Result(Int, Nil),
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   case notice {
     finder_rule.Queued(maps:, roles:, random:, as_party:, average_wait_ms:) ->
       unasked(
@@ -229,6 +282,7 @@ pub fn delivered(
         finder_rule.NotLeader -> match_queue_result.NotInGroup
         finder_rule.MemberOffline -> match_queue_result.OfflineGroupMember
         finder_rule.MemberBusy -> match_queue_result.GroupMemberMatching
+        finder_rule.Barred -> match_queue_result.UnableToQueue
       }
       unasked(refused(state, result))
     }
@@ -337,14 +391,187 @@ pub fn delivered(
         start: None,
         world_of:,
       ))
+    finder_rule.MatchFinished ->
+      unasked(
+        #(state, [
+          sent(
+            finder_match_finished.message_id,
+            FinderMatchFinished,
+            finder_match_finished.encode,
+          ),
+        ]),
+      )
+    finder_rule.Voting(news:) -> unasked(voting(state, news, stands))
+    finder_rule.PenaltyLeft(left_ms:) -> unasked(#(state, [penalties(left_ms)]))
     finder_rule.MatchLeft ->
       unasked(#(Nowhere, [match_left(), state_frame(Nowhere)]))
+  }
+}
+
+/// What the player is told of its match's votes.
+fn voting(
+  state: State,
+  news: finder_rule.VoteNews(Identity),
+  stands: Option(MapId),
+) -> #(State, List(Effect)) {
+  let told = fn(frame) { #(state, [frame]) }
+  case news {
+    finder_rule.KickStarted(starter:, target:) ->
+      told(sent(
+        finder_kick_vote_started.message_id,
+        FinderKickVoteStarted(
+          starter_realm_id: starter.realm_id,
+          starter_character_id: starter.character_id,
+          target_realm_id: target.realm_id,
+          target_character_id: target.character_id,
+        ),
+        finder_kick_vote_started.encode,
+      ))
+    finder_rule.KickCancelled ->
+      told(sent(
+        finder_kick_vote_cancelled.message_id,
+        FinderKickVoteCancelled,
+        finder_kick_vote_cancelled.encode,
+      ))
+    finder_rule.KickFailed ->
+      told(sent(
+        finder_kick_vote_failed.message_id,
+        FinderKickVoteFailed,
+        finder_kick_vote_failed.encode,
+      ))
+    finder_rule.KickPassed ->
+      told(sent(
+        finder_kick_vote_passed.message_id,
+        FinderKickVotePassed,
+        finder_kick_vote_passed.encode,
+      ))
+    finder_rule.KickRefused(why:) -> told(kick_refused(why))
+    finder_rule.DisbandStarted ->
+      told(sent(
+        finder_disband_vote_started.message_id,
+        FinderDisbandVoteStarted,
+        finder_disband_vote_started.encode,
+      ))
+    finder_rule.DisbandFailed ->
+      told(sent(
+        finder_disband_vote_failed.message_id,
+        FinderDisbandVoteFailed,
+        finder_disband_vote_failed.encode,
+      ))
+    finder_rule.DisbandRefused(why:) -> told(disband_refused(why))
+    finder_rule.PutOut -> moved_out(state, stands)
+  }
+}
+
+/// 0x0616 with the client's result, and the wait of the two it keeps one for.
+fn kick_refused(why: match_rule.KickRefusal) -> Effect {
+  let #(result, cooldown_ms) = case why {
+    match_rule.KickUnmatched -> #(match_queue_result.VoteKickMustBeOnWorld, 0)
+    match_rule.KickDisabled -> #(match_queue_result.VoteKickDisabled, 0)
+    match_rule.KickOneself -> #(match_queue_result.CannotKickYourself, 0)
+    match_rule.KickStranger -> #(match_queue_result.InvalidTeamMember, 0)
+    match_rule.KickRunning -> #(match_queue_result.KickAlreadyActive, 0)
+    match_rule.KickStarterWaits(left_ms:) -> #(
+      match_queue_result.PersonalKickCooldown,
+      left_ms,
+    )
+    match_rule.KickMatchWaits(left_ms:) -> #(
+      match_queue_result.GlobalKickCooldown,
+      left_ms,
+    )
+  }
+  sent(
+    finder_kick_refused.message_id,
+    FinderKickRefused(result:, cooldown_ms:),
+    finder_kick_refused.encode,
+  )
+}
+
+/// 0x0623, as `kick_refused` for a vote to disband.
+fn disband_refused(why: match_rule.DisbandRefusal) -> Effect {
+  let #(result, cooldown_ms) = case why {
+    match_rule.DisbandUnmatched -> #(
+      match_queue_result.SurrenderMustBeOnWorld,
+      0,
+    )
+    match_rule.DisbandFinished -> #(
+      match_queue_result.SurrenderPermissionDenied,
+      0,
+    )
+    match_rule.DisbandRunning -> #(match_queue_result.SurrenderAlreadyActive, 0)
+    match_rule.DisbandStarterWaits(left_ms:) -> #(
+      match_queue_result.PersonalSurrenderCooldown,
+      left_ms,
+    )
+  }
+  sent(
+    finder_disband_refused.message_id,
+    FinderDisbandRefused(result:, cooldown_ms:),
+    finder_disband_refused.encode,
+  )
+}
+
+/// Whether the player is in its match's copy, having arrived there.
+fn is_inside(match: Match, stands: Option(MapId)) -> Bool {
+  match.inside && stands == Some(match.copy)
+}
+
+/// A vote starts only from inside the match's copy, as the client's vote windows do
+/// (`ui.vote_windows`); from anywhere else the player is told `otherwise`. A vote is cast
+/// from anywhere.
+fn start_vote(
+  state: State,
+  player: Player,
+  ask: finder_rule.Ask(Identity),
+  otherwise refusal: Effect,
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
+  case state {
+    Matched(match) ->
+      case is_inside(match, player.stands) {
+        True -> asks(state, ask)
+        False -> unasked(#(state, [refusal]))
+      }
+    Nowhere | RoleChecking(..) | Queued | Checking ->
+      unasked(#(state, [refusal]))
+  }
+}
+
+/// A player inside its match's copy is moved out of it at once, as it leaves the match. One
+/// already on its way out stays so, and one still on its way in is not inside: whether it may
+/// stay is judged at its arrival.
+fn moved_out(state: State, stands: Option(MapId)) -> #(State, List(Effect)) {
+  case state {
+    Matched(match) ->
+      case is_inside(match, stands) {
+        True -> #(
+          Matched(Match(..match, inside: False, leaving: True, owed: None)),
+          [match_exited(), MovesOut],
+        )
+        False -> #(Matched(Match(..match, owed: None)), [])
+      }
+    Nowhere | RoleChecking(..) | Queued | Checking -> #(state, [])
   }
 }
 
 /// The player is out of the role check or the queue, for the reason `result` names.
 fn out_of_queue(result: MatchQueueResult) -> #(State, List(Effect)) {
   #(Nowhere, [result_frame(result, Nowhere), state_frame(Nowhere)])
+}
+
+/// The dungeon's event of the map the player stands in has ended: the match whose copy that
+/// is, is finished.
+pub fn dungeon_ended(
+  state state: State,
+  stands stands: Option(MapId),
+) -> Option(finder_rule.Ask(Identity)) {
+  case state {
+    Matched(match) ->
+      case stands == Some(match.copy) {
+        True -> Some(finder_rule.Finished)
+        False -> None
+      }
+    Nowhere | RoleChecking(..) | Queued | Checking -> None
+  }
 }
 
 /// The player entered `map`.
@@ -356,13 +583,7 @@ pub fn arrived(state state: State, map map: MapId) -> #(State, List(Effect)) {
     )
     Matched(match) -> {
       let exited = case match.inside {
-        True -> [
-          sent(
-            finder_match_exited.message_id,
-            FinderMatchExited,
-            finder_match_exited.encode,
-          ),
-        ]
+        True -> [match_exited()]
         False -> []
       }
       let state = Matched(Match(..match, inside: False, leaving: False))
@@ -433,8 +654,9 @@ pub fn may_play(
   result.is_ok(map_allowed(tables, level, match_type.Dungeon, map))
 }
 
-/// Whether the player is leaving, by the match panel, the match whose copy is `map`.
-pub fn leaves_by_panel(state state: State, map map: MapId) -> Bool {
+/// Whether the player is leaving, by the match panel or a passed vote, the match whose copy
+/// is `map`.
+pub fn is_leaving(state state: State, map map: MapId) -> Bool {
   case state {
     Matched(match) -> match.leaving && match.copy == map
     Nowhere | RoleChecking(..) | Queued | Checking -> False
@@ -455,15 +677,21 @@ pub fn gaps() -> List(gap.Entry) {
   [
     "The group finder queues for the four built dungeons alone: the built expeditions Infestation and Fragment Zero are reached only by their shuttles and transports, as no other match type is built, and no veteran queue or prime level.",
     "A player in a party cannot queue alone (0x05EF, 0x05F8): it is refused with result 14.",
-    "A match is left by one player at a time: no vote to disband or to kick and no replacement is built, so a matched party's leader can kick without a vote.",
-    "A match never finishes: 0x05BE is not sent.",
+    "No replacement is searched for: a match a player has left goes on short of one.",
+    "A match whose players all stand in an already finished copy when it starts is not marked finished, so leaving it bars.",
+    "A finished match is never closed by the server: each player leaves it itself.",
+    "A vote window stays open, with a press that does nothing, for a player outside the dungeon who had not voted on a passed disband, and after a lost groups service.",
+    "A vote that starts while a player loads in, or before it reconnects, is not shown to it.",
+    "A vote may start in combat: results 25 and 32 are never sent.",
     "A party whose member, or former member, still stands in its old copy of the dungeon joins that run: the copy refuses the match's reset.",
-    "A party that queued cannot queue again while one of its members is still in the match, a player the finder added to it included: it is refused with result 8 until that player leaves the match or the party.",
+    "A party cannot queue again while one of its players is still in a match, a player the finder added to it included. The client offers the button after a finish: it is refused with result 8, or 1 for a player alone, until each player has left the match (Leave Group in the match panel).",
     "A random queue gives no reward.",
     "A refusal of a ready check has no penalty: a player may queue and refuse again and again.",
     "The answer to a ready check (0x05C8) and the answer to a role check (0x05B2) name no check: one that crosses a cancelled check counts for the next one.",
     "The new average wait (0x0628) is not sent: the average wait of a queue is the one 0x05DF gave when it was joined.",
-    "Leaving a match applies no deserter effect (Spell4.pve_deserter).",
+    "The wait after walking out of a dungeon is lost when the server or the groups service restarts; after a restart of the service alone, the client keeps the wait it was last told while the server lets it queue. Other group members are not told of it (0x0436), so a leader does not learn who is barred, and no PVE Deserter effect is shown.",
+    "0x0412, which sets a group's instance difficulty, is not handled: no stock add-on calls it and there is no veteran dungeon.",
+    "0x079A, which asks for the PvE leaderboard, is not handled: no leaderboard is built.",
   ]
   |> list.map(gap.Entry(area: "Group finder", missing: _))
 }
@@ -473,15 +701,15 @@ pub fn gaps() -> List(gap.Entry) {
 /// A button that asks the groups service and does nothing else.
 fn asks(
   state: State,
-  ask: finder_rule.Ask,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+  ask: finder_rule.Ask(Identity),
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   #(state, Some(ask), [])
 }
 
 /// A button that asks the groups service nothing.
 fn unasked(
   decided: #(State, List(Effect)),
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   #(decided.0, None, decided.1)
 }
 
@@ -522,7 +750,7 @@ fn queue(
   player: Player,
   up: Bool,
   wanted: Wanted,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   case never_sent(player, wanted) {
     Some(why) -> #(state, None, [
       Log(LogWarning, "a queue the client never sends was refused: " <> why),
@@ -696,7 +924,7 @@ fn refused(state: State, result: MatchQueueResult) -> #(State, List(Effect)) {
 fn leave_queue_of(
   state: State,
   kind: MatchType,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   case kind == match_type.Dungeon {
     True -> asks(state, finder_rule.LeaveQueue)
     False -> #(state, None, [
@@ -713,7 +941,7 @@ fn asks_roles(
   random random: Bool,
   leads leads: Bool,
   may_play may_play: fn(Int) -> Bool,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   let playable = list.filter(maps, may_play)
   let fits = case random {
     True -> playable != []
@@ -736,7 +964,7 @@ fn role_answer(
   state: State,
   player: Player,
   message: FinderRoleAnswer,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   let refused_answer = fn(why) {
     #(state, None, [Log(LogWarning, "a role answer was refused: " <> why)])
   }
@@ -764,24 +992,15 @@ fn role_answer(
   }
 }
 
-/// The match panel's Leave Group. A player inside the match's copy is moved out of it at once;
-/// one still on its way in is not inside, and whether it may stay is judged at its arrival.
+/// The match panel's Leave Group.
 fn leave_match(
   state: State,
   player: Player,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   case state {
-    Matched(match) -> {
-      let inside = match.inside && player.stands == Some(match.copy)
-      let out = case inside {
-        True -> [MovesOut]
-        False -> []
-      }
-      #(
-        Matched(Match(..match, leaving: inside, owed: None)),
-        Some(finder_rule.LeaveMatch),
-        out,
-      )
+    Matched(..) -> {
+      let #(state, out) = moved_out(state, player.stands)
+      #(state, Some(finder_rule.LeaveMatch), out)
     }
     Nowhere | RoleChecking(..) | Queued | Checking -> #(state, None, [
       Log(LogWarning, "a leave of a match by a player in none"),
@@ -914,6 +1133,41 @@ fn match_entered(map: Int) -> Effect {
     finder_match_entered.message_id,
     FinderMatchEntered(matching_game_map_id: map),
     finder_match_entered.encode,
+  )
+}
+
+/// 0x05D9: a dungeon is all the finder queues for, so its slot, match type 1, holds the one
+/// wait there is.
+fn penalties(dungeon_ms: Int) -> Effect {
+  sent(
+    finder_penalties.message_id,
+    FinderPenalties(
+      battleground_ms: 0,
+      dungeon_ms:,
+      adventure_ms: 0,
+      arena_ms: 0,
+      warplot_ms: 0,
+      rated_battleground_ms: 0,
+      open_arena_ms: 0,
+      event_ms: 0,
+      shiphand_ms: 0,
+      world_story_ms: 0,
+      prime_level_dungeon_ms: 0,
+      prime_level_expedition_ms: 0,
+      prime_level_adventure_ms: 0,
+      scaled_prime_level_adventure_ms: 0,
+      scaled_prime_level_dungeon_ms: 0,
+      scaled_prime_level_expedition_ms: 0,
+    ),
+    finder_penalties.encode,
+  )
+}
+
+fn match_exited() -> Effect {
+  sent(
+    finder_match_exited.message_id,
+    FinderMatchExited,
+    finder_match_exited.encode,
   )
 }
 

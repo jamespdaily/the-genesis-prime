@@ -33,6 +33,7 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/map/message as map_message
@@ -583,6 +584,13 @@ fn intended(
         unit_settings:,
         now:,
         press:,
+      )
+    intent_unit.PetAsked(request:) ->
+      connection_casting.pet_asked(
+        entered: state,
+        unit_settings:,
+        now:,
+        base: Spell4BaseId(request.spell4_base_id),
       )
     intent_unit.RideLeaveAsked ->
       connection_casting.ride_stepped(

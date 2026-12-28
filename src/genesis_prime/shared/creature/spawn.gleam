@@ -1463,6 +1463,37 @@ pub fn summoned(
   checks checks: SummonChecks,
   summoned summoned: Summoned,
 ) -> Result(Spawn, SummonRefusal) {
+  use #(spawn, left_out) <- result.try(summon_checked(checks:, summoned:))
+  case left_out {
+    Ok(reason) ->
+      Error(WouldNotStart(creature_id: summoned.creature_id, reason:))
+    Error(Nil) -> Ok(spawn)
+  }
+}
+
+/// The run-only spawn of a player's call for a creature (a guild perk's summon): checked as
+/// `summoned` checks, but a creature friendly to both player factions stands, since it is
+/// there for its caller to click and never fights (the Mobile Guild Bank, `Creature2.51698`).
+pub fn called(
+  checks checks: SummonChecks,
+  summoned summoned: Summoned,
+) -> Result(Spawn, SummonRefusal) {
+  use #(spawn, left_out) <- result.try(summon_checked(checks:, summoned:))
+  case left_out {
+    Ok(FriendlyToBoth) | Error(Nil) -> Ok(spawn)
+    Ok(ServiceLink as reason)
+    | Ok(Dead as reason)
+    | Ok(UnservedNode(..) as reason) ->
+      Error(WouldNotStart(creature_id: summoned.creature_id, reason:))
+  }
+}
+
+/// The spawn of a summon through the load's checks, and why a stored spawn of it would not
+/// start, if it would not.
+fn summon_checked(
+  checks checks: SummonChecks,
+  summoned summoned: Summoned,
+) -> Result(#(Spawn, Result(LeftOut, Nil)), SummonRefusal) {
   let SummonChecks(catalog:, formulas:, kinds:, factions:, vendor_creatures:) =
     checks
   let Summoned(id:, creature_id:, level:, place:) = summoned
@@ -1504,12 +1535,12 @@ pub fn summoned(
     )
     |> result.map_error(FailsTheChecks),
   )
-  case left_out_of(catalog:, checked:) {
-    Ok(reason) -> Error(WouldNotStart(creature_id:, reason:))
-    // A summon is a development one, outside the load's index of visibility
-    // prerequisites, so it is shown to every player.
-    Error(Nil) -> Ok(Spawn(..checked.spawn, visibility: None))
-  }
+  // A summon is outside the load's index of visibility prerequisites, so it is shown to
+  // every player.
+  Ok(#(
+    Spawn(..checked.spawn, visibility: None),
+    left_out_of(catalog:, checked:),
+  ))
 }
 
 /// The object of a decor's active prop, under the run-only id `id`, or why the creature makes

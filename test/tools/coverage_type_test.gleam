@@ -275,6 +275,10 @@ pub fn a_table_column_engine_that_counts_zero_reports_value_zero_as_a_type_test(
   assert breaches == []
 }
 
+/// What the type 17 line adds: the row of the guild influence perk (GuildPerk 10).
+const influence_perk_gap =
+  "; the guild influence perk's row (Spell4Effects 107061) counts by the guild influence rule alone, for a guild with the perk active: no rule casts its spell"
+
 const lasting_gap =
   "rows aimed by a flag with bit 8 or by 3, 5 or 7 in a spell that hits no foes or behind an apply prerequisite whose conditions the plan cannot check, which the plan refuses"
 
@@ -2140,7 +2144,7 @@ pub fn a_lasting_row_aimed_by_other_flags_or_behind_a_target_prerequisite_is_cou
   let rows = [#(1, 0), #(6, 0), #(3, 0), #(7, 0), #(1, 11_311), #(3, 11_311)]
   list.each(
     [
-      #(17, lasting_gap),
+      #(17, lasting_gap <> influence_perk_gap),
       #(18, lasting_gap),
       #(80, force_remove_gap),
       #(81, signal_gap),
@@ -2779,4 +2783,20 @@ pub fn rows_13649_and_13680_stay_listed_as_gate_blocked_test() -> Nil {
   assert coverage_support.partial_line("Quest objectives", type_number: 36).rows
     == 6
     as "table_rows -- QuestObjective type=36: 6 rows"
+}
+
+pub fn the_clients_type_21_and_50_rows_are_read_for_the_guild_perks_alone_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  // GuildPerk rows 27 and 28 activate the spells of the type 21 rows 124923 and 124970; rows
+  // 6, 17, 18, 19 and 20 those of the type 50 rows 99045, 104212, 104215, 107054 and 107055.
+  // A perk with no spell holds 0, as the type 21 row 126338 does, and plays no row.
+  list.each([#(21, 2), #(50, 5)], fn(row) {
+    let #(type_number, read) = row
+    let line = coverage_support.partial_line("Spell effects", type_number:)
+    let assert HandledWithGap(unread_rows:, ..) = line.status
+    assert line.rows - unread_rows == read
+      as { "the read rows of type " <> int.to_string(type_number) }
+  })
 }

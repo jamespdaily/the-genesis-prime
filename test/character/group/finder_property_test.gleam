@@ -14,9 +14,16 @@
 ////   leaving the group.
 //// - `opcode.0x5b4`, `0x5da`: the client leaves a queue only with an entry, and a match only
 ////   while it holds a joined match type.
+//// - `opcode.0x614`, `0x621`: a vote starts, and the client holds it; the starter's holds no
+////   kick. `0x60d`, `0x612`, `0x61a`, `0x61f`: it is over. `0x1405c0760`: ending the match
+////   clears the held votes. `ui.vote_windows`: the add-on's windows close at a vote's end and
+////   on entering or leaving the dungeon (`0x5bf`, `0x5c0`), not at `0x5dc`.
+//// - `Spell4.pve_deserter`: walking out of an unfinished dungeon bars the queue for 15
+////   minutes.
 
 import genesis_prime/character/group/group
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
+import genesis_prime/data/message/finder_kick_vote_started
 import genesis_prime/data/message/finder_match_entered
 import genesis_prime/data/message/finder_match_joined
 import genesis_prime/data/message/finder_match_ready
@@ -42,8 +49,9 @@ import tools/owned_test
 const players = [1, 2, 3, 4, 5]
 
 /// The client's flags: a Dungeon queue entry, the joined match type (16 is none), whether a
-/// match is ready with the players still to accept it, the match's map (0 is none) and whether
-/// a role check runs.
+/// match is ready with the players still to accept it, the match's map (0 is none), whether
+/// a role check runs, whether it is in the dungeon, and the vote it holds and the one whose
+/// window it shows.
 type Model {
   Model(
     entry: Bool,
@@ -52,6 +60,9 @@ type Model {
     waiting: Int,
     map: Int,
     role_check: Bool,
+    inside: Bool,
+    held_vote: Bool,
+    window_vote: Bool,
   )
 }
 
@@ -65,8 +76,11 @@ fn model(scene: Scene, number: Int) -> Model {
       waiting: 0,
       map: 0,
       role_check: False,
+      inside: False,
+      held_vote: False,
+      window_vote: False,
     ),
-    read,
+    fn(model, frame) { read(model, number, frame) },
   )
 }
 
@@ -85,7 +99,16 @@ fn ends_role_check(status: Int) -> Bool {
   ends(status) || status == 1 || status == 6
 }
 
-fn read(model: Model, frame: Frame) -> Model {
+/// The client holds a vote and shows its window.
+fn voting(model: Model) -> Model {
+  Model(..model, held_vote: True, window_vote: True)
+}
+
+fn vote_over(model: Model) -> Model {
+  Model(..model, held_vote: False, window_vote: False)
+}
+
+fn read(model: Model, number: Int, frame: Frame) -> Model {
   case frame.message_id {
     0x5f1 -> Model(..model, role_check: True)
     0x5df -> Model(..model, entry: True, role_check: False)
@@ -99,8 +122,8 @@ fn read(model: Model, frame: Frame) -> Model {
         )
       let joined = match_type.to_value(state.joined_match_type)
       case ends(state.status) {
-        True if model.joined != 16 -> ended(model)
-        True -> model
+        True if model.joined != 16 -> ended(Model(..model, held_vote: False))
+        True -> Model(..model, held_vote: False)
         False -> Model(..model, joined:)
       }
     }
@@ -128,12 +151,36 @@ fn read(model: Model, frame: Frame) -> Model {
     0x5bc -> Model(..model, window: False, waiting: 0)
     0x5c6 -> {
       let assert Ok(match) = finder_match_joined.decode(frame.body)
-      Model(..model, window: False, waiting: 0, map: match.matching_game_map_id)
+      // A window left from the match before stays open until the player enters this one,
+      // a stated gap, so it is not counted against this one's votes.
+      Model(
+        ..model,
+        window: False,
+        waiting: 0,
+        map: match.matching_game_map_id,
+        inside: False,
+        window_vote: False,
+      )
     }
     0x5bf -> {
       let assert Ok(match) = finder_match_entered.decode(frame.body)
-      Model(..model, map: match.matching_game_map_id)
+      Model(
+        ..model,
+        map: match.matching_game_map_id,
+        inside: True,
+        window_vote: False,
+      )
     }
+    0x5c0 -> Model(..model, inside: False, window_vote: False)
+    0x614 -> {
+      let assert Ok(vote) = finder_kick_vote_started.decode(frame.body)
+      case vote.starter_character_id == groups.id(number).character_id {
+        True -> model
+        False -> voting(model)
+      }
+    }
+    0x621 -> voting(model)
+    0x60d | 0x612 | 0x61a | 0x61f -> vote_over(model)
     0x5dc -> ended(model)
     _ -> model
   }
@@ -186,6 +233,8 @@ fn happens(scene: Scene, event: #(Int, Int, Int)) -> Scene {
         1 -> 1000
         2 -> 44_999
         3 -> 60_000
+        4 -> 30_000
+        5 -> finder_rule.penalty_ms
         _ -> 45_000
       }
       list.fold(players, scenes.after(scene, ms), scenes.retry)
@@ -231,13 +280,20 @@ fn happens(scene: Scene, event: #(Int, Int, Int)) -> Scene {
     26 -> scenes.press(scene, a, scenes.role_answer(1, 0))
     27 -> scenes.press(scene, a, scenes.leave_party_queue())
     28 -> scenes.press(scene, a, scenes.maps_queue(maps(b), role(a, b)))
+    29 | 30 if connected -> scenes.start_kick(scene, a, b)
+    31 | 32 if connected -> scenes.kick_vote(scene, a, b, True)
+    33 if connected -> scenes.kick_vote(scene, a, b, False)
+    34 if connected -> scenes.start_disband(scene, a)
+    35 | 36 if connected -> scenes.disband_vote(scene, a, b > 1)
+    37 if connected && b == 1 -> scenes.finishes(scene, a)
     _ -> scene
   }
 }
 
 /// The scenes a run starts from: no one queued, two queued, two in a ready check, a match of
 /// two with a third queued, a match of one, a party of two in its role check, in the queue and
-/// in a match, and a match of one that a random queue put in Stormtalon's Lair.
+/// in a match, a match of one that a random queue put in Stormtalon's Lair, and a match of
+/// four inside its dungeon, with no vote, with a kick vote and with a disband vote.
 fn starts() -> List(Scene) {
   let fresh = scenes.new(5)
   let queued = fresh |> scenes.queue(1) |> scenes.queue(2)
@@ -257,14 +313,50 @@ fn starts() -> List(Scene) {
     |> scenes.press(1, scenes.random_queue(4))
     |> scenes.after(45_000)
     |> scenes.accept(1)
-  [fresh, queued, check, matched, alone, asked, party, kept, random]
+  let four =
+    [1, 2, 3, 4]
+    |> list.fold(fresh, scenes.queue)
+    |> scenes.after(45_000)
+    |> scenes.accept_all([1, 2, 3, 4])
+    |> scenes.inside([1, 2, 3, 4])
+  [
+    fresh,
+    queued,
+    check,
+    matched,
+    alone,
+    asked,
+    party,
+    kept,
+    random,
+    four,
+    scenes.start_kick(four, 2, 4),
+    scenes.start_disband(four, 2),
+  ]
 }
 
 /// The starts, checked: the property runs reach a match, so none of them holds for want of
 /// one.
 fn reached_starts() -> List(Scene) {
   let all = starts()
-  let assert [_, _, check, matched, alone, asked, party, kept, random] = all
+  let assert [
+    _,
+    _,
+    check,
+    matched,
+    alone,
+    asked,
+    party,
+    kept,
+    random,
+    four,
+    kicking,
+    disbanding,
+  ] = all
+  assert scenes.held(four, 4) == Matched(Added) && model(four, 4).inside
+    as "the runs start in a match of four"
+  assert model(kicking, 1).window_vote && model(disbanding, 1).window_vote
+    as "the runs start with a vote running"
   assert scenes.held(check, 1) == InCheck as "the runs start in a ready check"
   assert scenes.held(asked, 2) == InRoleCheck
     as "the runs start in a role check"
@@ -284,9 +376,9 @@ fn reached_starts() -> List(Scene) {
 
 fn runs() -> qcheck.Generator(#(Int, List(#(Int, Int, Int)))) {
   qcheck.tuple2(
-    qcheck.bounded_int(from: 0, to: 8),
+    qcheck.bounded_int(from: 0, to: 11),
     qcheck.list_from(qcheck.tuple3(
-      qcheck.bounded_int(from: 0, to: 28),
+      qcheck.bounded_int(from: 0, to: 37),
       qcheck.bounded_int(from: 1, to: 5),
       qcheck.bounded_int(from: 1, to: 5),
     )),
@@ -305,12 +397,16 @@ fn over(
   let _last =
     list.fold(events, start, fn(scene, event) {
       let after = happens(scene, event)
-      // A new service sends nothing of the old one's matches.
-      let after = case event {
-        #(15, _, 1) -> forgotten_notices(after)
-        _ -> after
+      // A new service sends nothing of the old one's matches and closes none of their
+      // windows, a stated gap, so that step is not compared with the one before it.
+      let #(before, after) = case event {
+        #(15, _, 1) -> {
+          let after = forgotten_notices(after)
+          #(after, after)
+        }
+        _ -> #(scene, after)
       }
-      check(scene, after)
+      check(before, after)
       after
     })
   Nil
@@ -324,7 +420,8 @@ pub fn nobody_is_held_in_a_queue_or_a_match_test() -> Nil {
   use <- owned_test.run(60_000)
   let from = reached_starts()
   qcheck.given(runs(), fn(run) {
-    over(from, run, fn(_, scene) {
+    over(from, run, fn(before, scene) {
+      votes_end_with_their_match(before, scene)
       list.each(online(scene), fn(number) {
         let held = scenes.held(scene, number)
         let client = model(scene, number)
@@ -360,6 +457,75 @@ pub fn nobody_is_held_in_a_queue_or_a_match_test() -> Nil {
         }
       })
     })
+  })
+}
+
+/// No held vote outlives its match, and while the service runs no window outlives it for a
+/// player in the dungeon: none is open once its match is over, or, in a match that goes on,
+/// after a vote's 30 seconds.
+fn votes_end_with_their_match(before: Scene, after: Scene) -> Nil {
+  list.each(online(after), fn(number) {
+    let client = model(after, number)
+    case scenes.held(after, number) {
+      Nowhere -> {
+        assert #(number, client.held_vote) == #(number, False)
+        case matched(before, number) && model(before, number).inside {
+          True -> {
+            assert #(number, client.window_vote) == #(number, False)
+          }
+          False -> Nil
+        }
+      }
+      _ -> Nil
+    }
+  })
+  let later = scenes.after(after, 30_000)
+  list.each(online(later), fn(number) {
+    case matched(later, number) {
+      True -> {
+        assert #(number, model(later, number).window_vote) == #(number, False)
+      }
+      False -> Nil
+    }
+  })
+}
+
+/// Whether the player has a wait left: a login is told of it (0x05D9). Asked of a login and
+/// not of a queue, whose refusal is one of the things checked.
+fn barred(scene: Scene, number: Int) -> Bool {
+  scenes.ids_of(scenes.log_in(scenes.cleared(scene), number), number, [0x5d9])
+  != []
+}
+
+/// The party the service holds the player in, as a login is told it: the client of a player
+/// who camped holds none, while the player keeps its place in the party and the match.
+fn party(scene: Scene, number: Int) -> Int {
+  scenes.group_id(scenes.log_in(scene, number), number)
+}
+
+/// Only a player who walked out of its match with another of it connected, or was voted out,
+/// is barred, and a barred player is in no role check, queue or ready check.
+fn only_who_walked_out_is_barred(before: Scene, after: Scene) -> Nil {
+  list.each(players, fn(number) {
+    case barred(after, number) {
+      False -> Nil
+      True -> {
+        assert #(number, scenes.held(after, number)) == #(number, Nowhere)
+        case barred(before, number) {
+          True -> Nil
+          False -> {
+            let party = party(before, number)
+            assert matched(before, number)
+              && list.any(online(before), fn(other) {
+                other != number
+                && matched(before, other)
+                && scenes.group_id(before, other) == party
+              })
+              as "it left a match that another player was connected to"
+          }
+        }
+      }
+    }
   })
 }
 
@@ -453,6 +619,9 @@ fn next(
     finder_rule.Refused(..), _
     | finder_rule.LeftQueue, _
     | finder_rule.PartyLeftQueue(..), _
+    | finder_rule.MatchFinished, _
+    | finder_rule.PenaltyLeft(..), _
+    | finder_rule.Voting(..), _
     -> Some(at)
   }
 }
@@ -468,8 +637,11 @@ fn changes_nothing(
 pub fn a_player_is_in_one_place_of_the_finder_test() -> Nil {
   use <- owned_test.run(60_000)
   let from = reached_starts()
+  // The target of the vote camps, and is then voted out: too rare for the random orders.
+  over(from, #(10, [#(16, 4, 1), #(31, 1, 4)]), only_who_walked_out_is_barred)
   qcheck.given(runs(), fn(run) {
-    over(from, run, fn(_, scene) {
+    over(from, run, fn(before, scene) {
+      only_who_walked_out_is_barred(before, scene)
       list.each(online(scene), fn(number) {
         assert one_place(scenes.notices(scene, number))
         case scenes.held(scene, number) {

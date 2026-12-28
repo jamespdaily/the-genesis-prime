@@ -100,6 +100,44 @@ pub fn every_summon_row_falls_in_one_class_with_the_designs_counts_test() -> Nil
   assert by_reason(spell_plan.SummonTicks) == 4
 }
 
+pub fn every_vanity_pet_row_but_one_plans_a_pet_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let outcomes =
+    list.map(rows(client_tables.shared(), 137), fn(read) {
+      let #(row, reading) = read
+      let why = "SummonVanityPet row " <> int.to_string(row.id)
+      case spell_plan.summon_class(row), reading {
+        Ok(SummonCovered),
+          Ok(spell_plan.Applied(spell_plan.ReadEffects(effects:)))
+        -> {
+          let assert [pet] =
+            list.filter_map(effects, fn(planned) {
+              spell_plan.as_pet(planned.kind)
+            })
+            as why
+          assert pet.creature_id == Creature2Id(row.data_bits00) as why
+          Ok(Nil)
+        }
+        Ok(SummonRefused(why: reason)), _ -> {
+          assert reading == Ok(LeftOut(why: reason)) as why
+          Error(reason)
+        }
+        _, _ -> panic as why
+      }
+    })
+  assert list.length(outcomes) == 280
+    as "table_rows -- Spell4Effects effectType=137"
+  assert list.filter_map(outcomes, fn(outcome) {
+      case outcome {
+        Error(reason) -> Ok(reason)
+        Ok(Nil) -> Error(Nil)
+      }
+    })
+    == [spell_plan.SummonAimedPastCaster]
+}
+
 /// The class of a SummonMount row by its own columns: a row not aimed at the caster alone,
 /// and one with no life (no duration and no flags bit 2), is refused; its target persistence
 /// is the ride's end condition, so it refuses nothing.
@@ -345,4 +383,28 @@ pub fn each_repairbot_tier_restores_shield_after_its_shot_test() -> Nil {
       assert effect_id == Spell4EffectsId(heal_row)
     },
   )
+}
+
+/// One pet spell, 79635, holds a second row, of type 92 (AchievementAdvance), which no rule
+/// plays (genesis_prime/shared/player/achievement_book states it); the others hold their summon
+/// alone.
+pub fn one_pet_spell_holds_a_row_beside_its_summon_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let spells =
+    rows(tables, 137)
+    |> list.map(fn(read) { { read.0 }.spell_id })
+    |> list.unique
+  let others =
+    list.flat_map(spells, fn(spell4_id) {
+      spell4_effects.all(tables)
+      |> list.filter(fn(row) {
+        row.spell_id == spell4_id && row.effect_type != 137
+      })
+    })
+  assert list.unique(list.map(others, fn(row) { row.effect_type })) == [92]
+  assert #(list.length(spells), list.map(others, fn(row) { row.spell_id }))
+    == #(280, [79_635])
 }

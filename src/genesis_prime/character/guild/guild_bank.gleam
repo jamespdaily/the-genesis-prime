@@ -19,6 +19,7 @@
 //// 0x4B3 {22, tab}  ──▶ NameTab ──▶ every member online ──▶ 0x479
 //// ```
 
+import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/guild_bank_item_added.{GuildBankItemAdded}
 import genesis_prime/data/message/guild_bank_item_count.{GuildBankItemCount}
@@ -39,6 +40,7 @@ import genesis_prime/data/table/guild_perk
 import genesis_prime/data/table/id.{GuildPerkId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/last_online
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -64,10 +66,6 @@ pub fn amount(written written: Int) -> Int {
   }
 }
 
-/// The GuildPerk rows whose `luaName` is BankTab1 to BankTab5, in that order: the perk of the
-/// tab counted from 0.
-const tab_perks = [36, 3, 7, 8, 9]
-
 /// The GameFormula row whose dataint0 is the most influence a guild holds.
 const cap_formula = 744
 
@@ -84,20 +82,26 @@ const daily_formulas = [757, 758, 759, 760, 761, 762]
 /// The tab, counted from 0, that the perk `perk` unlocks; `Error(Nil)` for a perk that is no
 /// tab.
 pub fn tab_of(perk perk: Int) -> Result(Int, Nil) {
-  tab_perks
+  guild_change.tab_perks
   |> list.index_map(fn(row, tab) { #(row, tab) })
   |> list.key_find(perk)
 }
 
-/// The perks of a guild with `count` tabs as the client keeps them: two 64-bit words, perk n
-/// bit n mod 64 of word n / 64 (`0x14057d900`).
-pub fn unlocked(count count: Int) -> BitArray {
+/// The perks of a guild with `count` tabs and the other perks `perks` as the client keeps
+/// them: two 64-bit words, perk n bit n mod 64 of word n / 64 (`0x14057d900`).
+pub fn unlocked(count count: Int, perks perks: List(Int)) -> BitArray {
   let bits =
-    list.take(tab_perks, count)
+    list.take(guild_change.tab_perks, count)
+    |> list.append(perks)
     |> list.fold(0, fn(bits, perk) {
       int.bitwise_or(bits, int.bitwise_shift_left(1, perk))
     })
   <<bits:little-size(64), int.bitwise_shift_right(bits, 64):little-size(64)>>
+}
+
+/// The age of what happened at `at_ms` as the client keeps it: in days, below 0.0.
+pub fn age_days(at_ms: Int, now_unix_ms: Int) -> Int {
+  float32.to_bits(last_online.days_ago(int.max(now_unix_ms - at_ms, 0)))
 }
 
 /// The cap and the daily bonus of the tables.
@@ -108,6 +112,7 @@ pub fn limits(tables tables: table_store.Tables) -> guild_influence.Limits {
     cap: cap.dataint0,
     pool: bonus.dataint0,
     bonus_factor: bonus.datafloat0,
+    perks: guild_perk_bonus.influence_perks(tables:),
   )
 }
 
@@ -124,7 +129,7 @@ pub fn requirements() -> List(table_store.Requirement) {
       column: "GuildPerk id",
       to_table: "GuildPerk",
       missing: fn(tables) {
-        list.filter(tab_perks, fn(perk) {
+        list.filter(guild_change.tab_perks, fn(perk) {
           result.is_error(guild_perk.get(tables:, id: GuildPerkId(perk)))
         })
       },
@@ -228,19 +233,26 @@ pub fn tab_bought(
       message: GuildBankTabCount(realm_id:, guild_id:, count: tab + 1),
       encode: guild_bank_tab_count.encode,
     )
-  // A tab's perk is the one at its place among the five.
   let unlocked =
-    tab_perks
-    |> list.drop(tab)
-    |> list.take(1)
-    |> list.map(fn(perk_id) {
-      frame.of(
-        message_id: guild_perk_unlocked.message_id,
-        message: GuildPerkUnlocked(realm_id:, guild_id:, perk_id:),
-        encode: guild_perk_unlocked.encode,
-      )
-    })
+    list.map(guild_change.tab_perk(tab:), perk_unlocked(
+      realm_id:,
+      guild_id:,
+      perk_id: _,
+    ))
   [counted, ..unlocked]
+}
+
+/// 0x4BD: the guild has the perk.
+pub fn perk_unlocked(
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  perk_id perk_id: Int,
+) -> Frame {
+  frame.of(
+    message_id: guild_perk_unlocked.message_id,
+    message: GuildPerkUnlocked(realm_id:, guild_id:, perk_id:),
+    encode: guild_perk_unlocked.encode,
+  )
 }
 
 /// The name of the tab `tab`, counted from 0, of the guild's `names`: empty for a tab it has
@@ -327,9 +339,7 @@ pub fn log(
         entry_id: entry.entry_id,
         entry_type:,
         data:,
-        age_days: float32.to_bits(
-          last_online.days_ago(int.max(now_unix_ms - entry.at_ms, 0)),
-        ),
+        age_days: age_days(entry.at_ms, now_unix_ms),
       )
     })
   frame.of(

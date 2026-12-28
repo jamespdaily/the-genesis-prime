@@ -158,8 +158,8 @@ import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/eldan_augmentation
 import genesis_prime/data/table/id.{
-  type Creature2Id, type Item2Id, type Spell4EffectsId, type Spell4Id,
-  Creature2Id, Faction2Id, RaceId, Spell4Id,
+  type Creature2Id, type Item2Id, type Spell4BaseId, type Spell4EffectsId,
+  type Spell4Id, Creature2Id, Faction2Id, RaceId, Spell4Id,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
@@ -184,6 +184,7 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/summon
 import genesis_prime/shared/spell/unit_state as held_unit_state
 import genesis_prime/shared/unit/player_faction
+import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
@@ -1673,7 +1674,7 @@ fn licence_wanted(
     list.filter_map(entered.copies.collected, fn(held) {
       case held.kind {
         ability_book.Licence(speed:) -> Ok(#(speed, held.spell4_id))
-        ability_book.Mount -> Error(Nil)
+        ability_book.Mount | ability_book.Pet -> Error(Nil)
       }
     })
     |> list.max(fn(one, other) { float.compare(one.0, other.0) })
@@ -1718,6 +1719,28 @@ pub fn dismissed(
     unit_settings:,
     now:,
     taken: cast.dismissed(cast: entered.cast, unit_ids:, now:),
+  )
+}
+
+/// The client's 0x82f: the vanity pet of `base` is summoned by its spell, or dismissed when it
+/// is out (`cast.pet_asked`).
+pub fn pet_asked(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  base base: Spell4BaseId,
+) -> #(unit_state.State, List(Out)) {
+  cast_carried(
+    entered:,
+    unit_settings:,
+    now:,
+    taken: cast.pet_asked(
+      cast: entered.cast,
+      caster: caster_of(tables: unit_settings.tables, entered:),
+      base:,
+      plans: unit_settings.held_plans(unit_settings:, entered:),
+      now:,
+    ),
   )
 }
 
@@ -2791,8 +2814,9 @@ fn tick_strike_begins(
   )
 }
 
-/// A bot the summon rule made: it stands beside its owner, who is told its unit and pet,
-/// and the map its news.
+/// A bot or vanity pet the summon rule made: it stands beside its owner, who is told its unit
+/// and pet, and the map its news. One that cannot be made ends, with its limiter and one error
+/// line, so that the rule holds none out that nobody sees.
 fn bot_made(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -2833,25 +2857,35 @@ fn bot_made(
         ]),
       )
     }
-    Error(why) -> #(entered, [
-      out.Log(
-        level: LogError,
-        text: "no bot of Creature2 "
-          <> int.to_string(summon.bot.creature_id.value)
-          <> " is made: "
-          <> pet_unit.body_error_text(why),
-      ),
-    ])
+    Error(why) -> {
+      let #(entered, ended) =
+        dismissed(entered:, unit_settings:, now:, unit_ids: [summon.unit_id])
+      #(entered, [
+        out.Log(
+          level: LogError,
+          text: "no "
+            <> case unit_id_range.is_pet(unit_id: summon.unit_id) {
+            True -> "vanity pet"
+            False -> "bot"
+          }
+            <> " of Creature2 "
+            <> int.to_string(summon.bot.creature_id.value)
+            <> " is made: "
+            <> pet_unit.body_error_text(why),
+        ),
+        ..ended
+      ])
+    }
   }
 }
 
-/// A bot the summon rule ended: its timer is cancelled, and its owner is told the pet and
-/// the unit are gone, and the map. A summon that had no bot writes nothing.
+/// A bot or vanity pet the summon rule ended: its timer is cancelled, and its owner is told the
+/// pet and the unit are gone, and the map. A summon that made no unit writes nothing.
 fn bot_gone(
   entered entered: unit_state.State,
   summon summon: summon.Summon,
 ) -> #(unit_state.State, List(Out)) {
-  case summoned_unit.bot(state: entered.summoned, unit_id: summon.unit_id) {
+  case summoned_unit.running(state: entered.summoned, unit_id: summon.unit_id) {
     Error(Nil) -> #(entered, [])
     Ok(running) -> #(
       unit_state.State(
