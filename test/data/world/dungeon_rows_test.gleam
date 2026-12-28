@@ -11,7 +11,9 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
 import genesis_prime/data/world/dungeon
-import genesis_prime/data/world/dungeon_event.{AfterGoal, Bonus, Counted, Door}
+import genesis_prime/data/world/dungeon_event.{
+  AfterGoal, Bonus, Counted, Door, Named, Weighed,
+}
 import genesis_prime/data/world/dungeon_rows.{
   type Rows, type Selected, AmbushRow, DoorGoalRow, DoorRow, DungeonRow,
   EntranceRow, EventRow, GoalRow, PadRow, PartRow, Rows, Selected, WalkRow,
@@ -101,7 +103,9 @@ fn goal_row(
     position:,
     kind: dungeon_rows.KillsOfItsGroup,
     creature_ids: [],
+    creature_weights: None,
     location_id: None,
+    landing_location_id: None,
     area_zone_id: None,
     area_x: None,
     area_z: None,
@@ -257,6 +261,31 @@ pub fn stored_rows_become_the_dungeon_they_describe_test() -> Nil {
     ]
     as "each arrival holds its row's area"
 
+  // Each creature of a named goal counts what its row's weight at the same place says.
+  let weighed =
+    selected(
+      goals(base(), fn(row) {
+        case row.objective_id {
+          4425 ->
+            GoalRow(
+              ..row,
+              creature_ids: [68_000, 67_999],
+              creature_weights: Some([3, 5]),
+            )
+          _ -> row
+        }
+      }),
+    )
+  let assert [record] = weighed.events
+  assert list.contains(
+    dungeon_event.goals(record),
+    Named(PublicEventObjectiveId(4425), [
+      Weighed(Creature2Id(68_000), 3),
+      Weighed(Creature2Id(67_999), 5),
+    ]),
+  )
+    as "the weights reach the record in the creatures' order"
+
   // Infestation has no finder map, and a dungeon may have no event yet.
   let infestation =
     selected(
@@ -283,6 +312,7 @@ pub fn stored_rows_become_the_dungeon_they_describe_test() -> Nil {
         entry: dungeon.WalkedInto(None),
         fall_height: None,
         finder_map_id: None,
+        landings: [],
       ),
     ]
     as "a dungeon with no event and no finder map loads"
@@ -392,6 +422,26 @@ fn with_kel_voreth(rows: Rows, objective_id: option.Option(Int)) -> Rows {
       None -> []
     }),
   )
+}
+
+/// The group reaches the landings in the order of the goals' steps, whatever order the rows
+/// come in.
+pub fn a_dungeons_landings_are_its_goals_in_the_runs_order_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let landed =
+    base()
+    |> goal(4397, fn(row) { GoalRow(..row, landing_location_id: Some(48_672)) })
+    |> goal(4425, fn(row) { GoalRow(..row, landing_location_id: Some(48_716)) })
+  let assert Ok(Selected(dungeons: [built], ..)) =
+    dungeon_rows.select(
+      rows: Rows(..landed, goals: list.reverse(landed.goals)),
+      tables: fixture_tables.shared(),
+    )
+  assert built.landings
+    == [
+      dungeon.Landing(PublicEventObjectiveId(4397), 48_672),
+      dungeon.Landing(PublicEventObjectiveId(4425), 48_716),
+    ]
 }
 
 pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
@@ -550,6 +600,20 @@ pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
       "a landing in another world",
       pad_to(PadRow(..pad, landing_location_id: 17_697)),
       [#("dungeon_pad", elsewhere)],
+    ),
+    #(
+      "a goal's landing has no WorldLocation2 row",
+      goal(base(), 4425, fn(row) {
+        GoalRow(..row, landing_location_id: Some(999_999))
+      }),
+      [#("dungeon_goal", "WorldLocation2 999999 has no row")],
+    ),
+    #(
+      "a goal's landing in another world",
+      goal(base(), 4425, fn(row) {
+        GoalRow(..row, landing_location_id: Some(17_697))
+      }),
+      [#("dungeon_goal", elsewhere)],
     ),
     #(
       "an arrival in another world",
@@ -929,6 +993,78 @@ pub fn the_dungeon_tables_refuse_a_row_that_breaks_their_shape_test() -> Nil {
         "1, 2, 'named', '{0}', 'server_choice'",
       ),
       "dungeon_goal_creatures_are_positive",
+    ),
+    #(
+      "weights of another length",
+      goal_insert(
+        "step, position, kind, creature_ids, creature_source, creature_weights, weight_source",
+        "1, 2, 'named', '{5}', 'server_choice', '{1,2}', 'server_choice'",
+      ),
+      "dungeon_goal_each_creature_has_its_weight",
+    ),
+    #(
+      "weights on a goal of uses",
+      goal_insert(
+        "step, position, kind, creature_ids, creature_source, creature_weights, weight_source",
+        "1, 2, 'used_of', '{5}', 'server_choice', '{1}', 'server_choice'",
+      ),
+      "dungeon_goal_each_creature_has_its_weight",
+    ),
+    #(
+      "a weight of 0",
+      goal_insert(
+        "step, position, kind, creature_ids, creature_source, creature_weights, weight_source",
+        "1, 2, 'named', '{5}', 'server_choice', '{0}', 'server_choice'",
+      ),
+      "dungeon_goal_weights_are_positive",
+    ),
+    #(
+      "an empty weight",
+      goal_insert(
+        "step, position, kind, creature_ids, creature_source, creature_weights, weight_source",
+        "1, 2, 'named', '{5}', 'server_choice', '{null}', 'server_choice'",
+      ),
+      "dungeon_goal_weights_are_positive",
+    ),
+    #(
+      "weights with no source",
+      goal_insert(
+        "step, position, kind, creature_ids, creature_source, creature_weights",
+        "1, 2, 'named', '{5}', 'server_choice', '{1}'",
+      ),
+      "dungeon_goal_weights_have_their_source",
+    ),
+    #(
+      "a landing with no source",
+      goal_insert(
+        "step, position, kind, landing_location_id",
+        "1, 2, 'counted', 5",
+      ),
+      "dungeon_goal_landings_have_their_source",
+    ),
+    #(
+      "a source with no landing",
+      goal_insert(
+        "step, position, kind, landing_source",
+        "1, 2, 'counted', 'server_choice'",
+      ),
+      "dungeon_goal_landings_have_their_source",
+    ),
+    #(
+      "a landing id of 0",
+      goal_insert(
+        "step, position, kind, landing_location_id, landing_source",
+        "1, 2, 'counted', 0, 'server_choice'",
+      ),
+      "dungeon_goal_landing_id_is_positive",
+    ),
+    #(
+      "a landing on a bonus goal",
+      goal_insert(
+        "position, kind, landing_location_id, landing_source",
+        "2, 'counted', 5, 'server_choice'",
+      ),
+      "dungeon_goal_only_a_step_has_a_landing",
     ),
     #(
       "a step and an opener together",

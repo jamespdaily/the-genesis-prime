@@ -335,6 +335,15 @@ fn of_race_and_faction(
   && list.contains(candidate.race_ids, race_id)
 }
 
+/// The square of the distance between two places, in three dimensions: compared
+/// with a squared range, it needs no root.
+pub fn squared_distance(first first: Place, second second: Place) -> Float {
+  let dx = first.x -. second.x
+  let dy = first.y -. second.y
+  let dz = first.z -. second.z
+  dx *. dx +. dy *. dy +. dz *. dz
+}
+
 /// The place of a WorldLocation2 row: its world, zone, position and facing.
 /// `Error(Nil)` for a row the tables lack or one in world 0.
 pub fn place_of_row(
