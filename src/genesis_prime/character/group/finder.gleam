@@ -536,8 +536,9 @@ fn start_vote(
   }
 }
 
-/// A player inside its match's copy is moved out of it at once, as it leaves the match; one
-/// still on its way in is not inside, and whether it may stay is judged at its arrival.
+/// A player inside its match's copy is moved out of it at once, as it leaves the match. One
+/// already on its way out stays so, and one still on its way in is not inside: whether it may
+/// stay is judged at its arrival.
 fn moved_out(state: State, stands: Option(MapId)) -> #(State, List(Effect)) {
   case state {
     Matched(match) ->
@@ -546,7 +547,7 @@ fn moved_out(state: State, stands: Option(MapId)) -> #(State, List(Effect)) {
           Matched(Match(..match, inside: False, leaving: True, owed: None)),
           [match_exited(), MovesOut],
         )
-        False -> #(Matched(Match(..match, leaving: False, owed: None)), [])
+        False -> #(Matched(Match(..match, owed: None)), [])
       }
     Nowhere | RoleChecking(..) | Queued | Checking -> #(state, [])
   }
@@ -688,7 +689,7 @@ pub fn gaps() -> List(gap.Entry) {
     "A refusal of a ready check has no penalty: a player may queue and refuse again and again.",
     "The answer to a ready check (0x05C8) and the answer to a role check (0x05B2) name no check: one that crosses a cancelled check counts for the next one.",
     "The new average wait (0x0628) is not sent: the average wait of a queue is the one 0x05DF gave when it was joined.",
-    "The wait after walking out of a dungeon is lost at a server restart. Other group members are not told of it (0x0436), so a leader does not learn who is barred, and no PVE Deserter effect is shown.",
+    "The wait after walking out of a dungeon is lost when the server or the groups service restarts; after a restart of the service alone, the client keeps the wait it was last told while the server lets it queue. Other group members are not told of it (0x0436), so a leader does not learn who is barred, and no PVE Deserter effect is shown.",
     "0x0412, which sets a group's instance difficulty, is not handled: no stock add-on calls it and there is no veteran dungeon.",
     "0x079A, which asks for the PvE leaderboard, is not handled: no leaderboard is built.",
   ]

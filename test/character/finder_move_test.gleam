@@ -611,6 +611,24 @@ pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
       as "no countdown for a player on its way out"
   })
 
+  // Told to leave twice: by a second press, or by a vote that passes meanwhile.
+  list.each(
+    [
+      presses(scenes.leave_match(), dead: False),
+      finder(inside, finder_rule.Voting(finder_rule.PutOut)),
+    ],
+    fn(second) {
+      let #(scene, _) =
+        dungeon_scene_support.steps(inside, [
+          presses(scenes.leave_match(), dead: False),
+          second,
+        ])
+      let #(_, outs) = ended_party(scene)
+      assert frames(outs, pending_removal_start.message_id) == 0
+        as "told to leave twice: still on its way out"
+    },
+  )
+
   let outside = matched(open_world)
   let #(scene, outs) =
     dungeon_scene_support.steps(outside, [
@@ -722,6 +740,62 @@ pub fn a_vote_from_outside_the_match_or_its_dungeon_is_refused_test() -> Nil {
       )
       == #(exits, moves)
   })
+}
+
+// A dead player's respawn in a dungeon is a move within the copy (the Holocrypt): the unit that
+// is leaving drops the move out a passed vote orders, so the arrival has to count the player out.
+pub fn a_move_out_lost_to_a_respawn_ends_in_the_countdown_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let copy = dungeon_scene_support.group_copy(9)
+  let inside =
+    dungeon_scene_support.matched(dungeon_scene_support.new_scene(), copy)
+  let #(respawning, _) =
+    dungeon_scene_support.steps(inside, [
+      dungeon_scene_support.map_change(
+        inside,
+        dungeon_scene_support.start_place(),
+      ),
+      character_message.Answered(outcome: character_ask.Mapped(
+        answer: map_message.Left,
+      )),
+    ])
+  let put_out = finder(inside, finder_rule.Voting(finder_rule.PutOut))
+  let party_left = left_group(inside, 9)
+  let match_left = finder(inside, finder_rule.MatchLeft)
+  // The countdowns begun over all the messages.
+  let begun = fn(scene, messages) {
+    list.fold(messages, #(scene, 0), fn(so_far, message) {
+      let #(scene, outs) = dungeon_scene_support.steps(so_far.0, [message])
+      #(scene, so_far.1 + frames(outs, pending_removal_start.message_id))
+    })
+  }
+  // Each row: what the service says before the player arrives, and after.
+  list.each(
+    [
+      #("all before", [put_out, party_left, match_left], []),
+      #("the match's end after", [put_out, party_left], [match_left]),
+      #("the party's end after", [put_out], [party_left, match_left]),
+    ],
+    fn(row) {
+      let #(why, before, after) = row
+      let #(scene, on_the_way) = begun(respawning, before)
+      assert #(why, on_the_way) == #(why, 0)
+      let #(joining, _) =
+        dungeon_scene_support.steps(scene, [
+          driver.unit_ended(scene.state.unit),
+        ])
+      let #(state, _) = character_rule.attached(state: joining.state)
+      let #(_, there) =
+        begun(Scene(..joining, state:), [
+          character_message.GroupEntered(
+            own_realm: joining.me.realm_id,
+            map: copy,
+          ),
+          ..after
+        ])
+      assert #(why, there) == #(why, 1)
+    },
+  )
 }
 
 /// How the player is moved into the copy.

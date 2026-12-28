@@ -48,6 +48,9 @@
 ////   again: the client closes the window at every world change (`0x1403b6de0.resets`) and
 ////   counts 30 seconds from each 0x689, so the player always sees the time it has. A camp drops
 ////   it.
+//// - A player on its way out of its match's copy is not counted out, and is judged when it
+////   arrives there again: a unit that is leaving for a place in the same copy, as a respawn
+////   does, drops the move out.
 ////
 //// ```
 //// unit ── MemberReport ──▶ Report(request) ──▶ groups ── ReportTaken(request) ──▶ the next
@@ -233,6 +236,9 @@ pub type State {
     removal: Option(Removal),
     /// The countdowns begun, the last one's number.
     removals: Int,
+    /// The copy in which no countdown began because a move out was ordered, `None` with none:
+    /// an arrival there shows that the move was lost.
+    moving_out: Option(MapId),
     /// Whether the first answer to the `Present` of an entry into a group's copy is still
     /// awaited: it judges whether the player may stay, also when it is in no group.
     awaiting_entry: Bool,
@@ -333,6 +339,7 @@ pub fn new() -> State {
     stand: residence_map.NoDungeonCopy,
     removal: None,
     removals: 0,
+    moving_out: None,
     awaiting_entry: False,
     finder: finder.new(),
     way_back: None,
@@ -348,8 +355,9 @@ pub fn starting(next_watch next_watch: Int) -> State {
 /// The character of `card` entered the world in `map`, which is `stand` to the groups, or
 /// arrived in it after a map change: the service is watched and told, unless it was told
 /// before; an entry into a group's copy awaits its answer. An arrival in another map than the
-/// countdown's copy ends the countdown, one in that copy starts it again, and a player in a
-/// group is sent the record of its own place.
+/// countdown's copy ends the countdown, one in that copy starts it again, one in a copy the
+/// player was to be moved out of is judged, and a player in a group is sent the record of its
+/// own place.
 pub fn entered(
   group group: State,
   connection connection: ConnectionId,
@@ -368,6 +376,9 @@ pub fn entered(
       present(group: State(..stands, awaiting_entry:), connection:, card:)
     }
     Up(..) | Down(..) -> {
+      // The finder hears of the arrival first: the player is no longer on its way out.
+      let #(found, arrived) = finder.arrived(state: stands.finder, map:)
+      let stands = State(..stands, finder: found, moving_out: None)
       let #(stands, countdown) = case stands.removal {
         Some(removal) if removal.copy != map -> countdown_ended(group: stands)
         // A fresh 30 seconds on each arrival is the server's guess: the client closed the
@@ -376,10 +387,9 @@ pub fn entered(
           let #(stands, begun) = countdown_began(group: stands, map:)
           #(stands, [Shell(CancelsRemoval(number: removal.number)), ..begun])
         }
+        None if group.moving_out == Some(map) -> judged(group: stands)
         None -> #(stands, [])
       }
-      let #(found, arrived) = finder.arrived(state: stands.finder, map:)
-      let stands = State(..stands, finder: found)
       #(
         stands,
         list.flatten([countdown, own_place(stands), finder_said(arrived)]),
@@ -547,7 +557,7 @@ fn judged(group group: State) -> #(State, List(Effect)) {
         False, Some(removal) if removal.copy == map -> #(group, [])
         False, _ ->
           case finder.is_leaving(group.finder, map:) {
-            True -> #(group, [])
+            True -> #(State(..group, moving_out: Some(map)), [])
             False -> countdown_began(group:, map:)
           }
       }
