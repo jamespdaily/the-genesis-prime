@@ -18,11 +18,11 @@ const mebibyte = 1_048_576
 const most_mebibytes = 665
 
 pub fn the_servers_tables_and_content_leave_room_in_its_memory_region_test() -> Nil {
+  // deadline: the loads are the world-data part's own, made before its first
+  // test; run alone, this test makes them and its deadline only warns.
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(world_content_support.present())
-  // The loads are the world-data part's own, made before its first test; run
-  // alone, this test makes them.
-  use <- owned_test.run(600_000)
   let #(_tables, tables_room) = client_tables.shared_with_its_room()
   let content = world_content_support.world_content()
   let taken =
