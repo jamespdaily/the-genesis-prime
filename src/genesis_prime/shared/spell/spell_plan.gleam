@@ -3537,8 +3537,7 @@ pub type Plans =
 
 /// What the plans' derivation holds: the plans of the level-1 abilities and the innates,
 /// the same with each later ability of a class that the server can plan, those with the mount
-/// spells an item gives, the equip spells' plans with the riding licences', and each riding
-/// licence's speed.
+/// spells an item gives, the equip spells' plans, and the riding licences' plans and speeds.
 type PlanSet {
   PlanSet(
     starting: Plans,
@@ -3546,6 +3545,7 @@ type PlanSet {
     pressable: Plans,
     standing: Dict(Int, Spell),
     licences: Dict(Int, Float),
+    licence_plans: Dict(Int, Spell),
   )
 }
 
@@ -3683,12 +3683,18 @@ pub fn unplanned(
   left_out
 }
 
-/// The plan of each equip spell root and each riding licence, by Spell4 id
-/// (`equip_spell.roots`: the spells of worn items, of their runes and of rune set bonuses;
-/// `given_licences`), which the player's standing casts start from. It is no ability: no
+/// The plan of each equip spell root, by Spell4 id (`equip_spell.roots`: the spells of worn
+/// items, of their runes and of rune set bonuses), which the player's standing casts start
+/// from. It is no ability: no
 /// press, bag or book holds it, so it is not among `plans_with_later`.
 pub fn standing_plans(tables tables: table_store.Tables) -> Dict(Int, Spell) {
   table_store.derived(tables:, key: plans_key).standing
+}
+
+/// The plan of each riding licence an item gives (`given_licences`), by Spell4 id, which the
+/// player's standing casts start from while it rides. One that the plans leave out is not here.
+pub fn licence_plans(tables tables: table_store.Tables) -> Dict(Int, Spell) {
+  table_store.derived(tables:, key: plans_key).licence_plans
 }
 
 /// What the riding licence `spell4_id` adds to the mount's speed, and nothing for a spell
@@ -4127,12 +4133,18 @@ fn plan_all(
   use roots <- result.try(
     equip_spell.roots(tables:) |> result.map_error(EquipItemNotRead),
   )
-  let licences = given_licences(tables:, sources:)
   use #(standing_planned, standing_left_out) <- result.try(planned_or_left_out(
     tables:,
     sources:,
     checker:,
-    spell4_ids: list.append(roots, list.sort(dict.keys(licences), int.compare)),
+    spell4_ids: roots,
+  ))
+  let licences = given_licences(tables:, sources:)
+  use #(licences_planned, _) <- result.try(planned_or_left_out(
+    tables:,
+    sources:,
+    checker:,
+    spell4_ids: list.sort(dict.keys(licences), int.compare),
   ))
   use #(mounts_planned, _) <- result.map(planned_or_left_out(
     tables:,
@@ -4152,6 +4164,7 @@ fn plan_all(
       pressable: dict.merge(all_added(dict.new(), mounts_planned), with_later),
       standing: by_spell4_id(spells: standing_planned),
       licences:,
+      licence_plans: by_spell4_id(spells: licences_planned),
     ),
     left_out,
     standing_left_out,

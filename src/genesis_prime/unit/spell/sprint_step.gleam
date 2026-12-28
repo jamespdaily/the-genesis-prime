@@ -28,6 +28,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 
 /// What an input of the sprint rule does to the unit: the rule's effects, carried out in order.
 pub fn took(
@@ -242,10 +243,12 @@ fn riding_of(
   case ride.riding(state: entered.cast.ride) {
     None -> sprint.OnFoot
     Some(on) -> {
-      let assert Ok(vehicle) =
+      // As the client, which takes a unit for a hoverboard's rider only when its vehicle's row
+      // is found and is of that type (`0x14047be40`).
+      let vehicle_type =
         unit_vehicle.get(tables:, id: UnitVehicleId(on.mount.vehicle_id))
-        as "a planned mount's UnitVehicle has a row: the plan read it"
-      case vehicle.vehicle_type_enum == hoverboard_vehicle_type {
+        |> result.map(fn(vehicle) { vehicle.vehicle_type_enum })
+      case vehicle_type == Ok(hoverboard_vehicle_type) {
         True -> sprint.OnHoverboard
         False -> sprint.OnMount
       }

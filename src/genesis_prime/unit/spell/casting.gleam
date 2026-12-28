@@ -1648,7 +1648,8 @@ pub fn wanted_of(
     worn_wanted(gear: entered.copies.gear, tables:, equip_plans:)
   let #(amps, amps_left_out) =
     amp_wanted(entered:, tables:, amp_plans: spell_plan.amp_plans(tables))
-  let #(licence, licence_left_out) = licence_wanted(entered:, equip_plans:)
+  let #(licence, licence_left_out) =
+    licence_wanted(entered:, licence_plans: spell_plan.licence_plans(tables))
   Wanted(
     standing: one_per_rune_group(
       standing: list.flatten([innate, worn, amps, licence]),
@@ -1662,11 +1663,11 @@ pub fn wanted_of(
 
 /// The riding licence that stands on a rider: of the licences the character holds, the one
 /// that adds the most to the mount's speed (`ability_book.Licence`), as its plan from
-/// `equip_plans`; none on foot. Both licences are of one Spell4StackGroup with a cap of 1, so
+/// `licence_plans` (`spell_plan.licence_plans`); none on foot. Both licences are of one Spell4StackGroup with a cap of 1, so
 /// one alone counts. Also its Spell4 id when the plans leave it out.
 fn licence_wanted(
   entered entered: unit_state.State,
-  equip_plans equip_plans: dict.Dict(Int, spell_plan.Spell),
+  licence_plans licence_plans: dict.Dict(Int, spell_plan.Spell),
 ) -> #(List(cast_state.Standing), List(Int)) {
   let best =
     list.filter_map(entered.copies.collected, fn(held) {
@@ -1679,7 +1680,7 @@ fn licence_wanted(
   case ride.riding(state: entered.cast.ride), best {
     None, _ | _, Error(Nil) -> #([], [])
     Some(_), Ok(#(_, spell4_id)) ->
-      case dict.get(equip_plans, spell4_id) {
+      case dict.get(licence_plans, spell4_id) {
         Ok(spell) -> #([cast_state.Standing(spell:, from: None)], [])
         Error(Nil) -> #([], [spell4_id])
       }

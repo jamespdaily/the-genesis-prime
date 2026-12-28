@@ -369,10 +369,12 @@ fn gives_a_spell_to_keep(
   tables: table_store.Tables,
   row: spell4_effects.Spell4Effects,
 ) -> Bool {
-  case effect_kind.kind_of(effect_type: row.effect_type) {
-    effect_kind.AddSpell ->
+  case
+    effect_kind.kind_of(effect_type: row.effect_type) == effect_kind.AddSpell
+  {
+    True ->
       result.is_ok(spell_plan.licence_speed(tables:, spell4_id: row.data_bits00))
-    _ ->
+    False ->
       effect_kind.keeps_mount(
         effect_type: row.effect_type,
         duration_time: row.duration_time,
