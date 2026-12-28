@@ -38,7 +38,7 @@ pub fn step(state: State, total: Int) -> List(Out) {
 }
 
 fn tally(greet: Int) -> Int {
-  let step = greet + 1
+  let step = greet - 1
   case step {
     greeting -> greeting
   }

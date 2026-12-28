@@ -44,7 +44,7 @@ class MoveFunctions(unittest.TestCase):
         self.assertEqual(status, 0, out)
         rule, greet = self.read(project.RULE), self.read(project.GREET)
         self.assertIn("True -> greet_step.greet(state, total)", rule)
-        self.assertIn("let step = greet + 1", greet)
+        self.assertIn("let step = greet - 1", greet)
         self.assertIn("greeting -> greeting", greet)
         self.assertIn("pub fn greet(", greet)
         self.assertIn("\nfn tally(", greet)

@@ -46,7 +46,7 @@ import gleam/list
 const greeting = "hello  there"
 
 fn tally(greet: Int) -> Int {
-  let step = greet + 1
+  let step = greet - 1
   case step {
     greeting -> greeting
   }
@@ -137,7 +137,7 @@ class ProveMove(unittest.TestCase):
             ),
             (
                 "a qualifier before a local name",
-                changed(greet, "greet + 1", "greet_step.greet + 1"),
+                changed(greet, "greet - 1", "greet_step.greet - 1"),
                 "tally differs",
             ),
             (
@@ -149,6 +149,16 @@ class ProveMove(unittest.TestCase):
                 "an importer's expected value",
                 changed(project.UNQUALIFIED, "out, 1)", "out, 2)"),
                 f"{project.UNQUALIFIED} differs",
+            ),
+            (
+                "an importer's test that is no longer pub",
+                changed(project.UNQUALIFIED, "pub fn a_step", "fn a_step"),
+                f"{project.UNQUALIFIED} differs",
+            ),
+            (
+                "a subtraction that became a negative number on the next line",
+                changed(greet, "greet - 1", "greet\n  -1"),
+                "tally differs",
             ),
             (
                 "an importer's new import",
