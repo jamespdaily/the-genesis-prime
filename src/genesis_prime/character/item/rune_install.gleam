@@ -1,5 +1,6 @@
 //// A request to put runes into the slots of an item (0x085B): what it changes, or the
-//// result code it is refused with.
+//// result code it is refused with. The change and its refusal are those of every rune
+//// request: the requests that shape the slots make them too (`rune_edit`).
 ////
 //// ```
 //// 0x085B ─▶ plan ─▶ Install ─▶ store.ChangeItemRunes ─▶ saved ─▶ installed
@@ -31,6 +32,7 @@
 ////   open trade is not taken from. Bags short of any is MissingRune.
 //// - The item becomes soulbound, as the client's window warns (`0x14059d250`).
 
+import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/inventory
 import genesis_prime/data/message/bit_stream
@@ -54,19 +56,22 @@ import genesis_prime/shared/item/sent_words
 import gleam/bool
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{type Option, None, Some}
 import gleam/pair
 import gleam/result
 import gleam/set.{type Set}
 
 /// What an accepted request changes: the item as it is held before, the bits set in its
-/// flags byte, its slot word and runes after, and what the runes take from the bags.
-pub type Install {
-  Install(
+/// flags byte, its slot word and runes after, what the runes take from the bags, what is
+/// paid and the rune that comes out of a slot.
+pub type Change {
+  Change(
     item: HeldItem,
     flags_set: Int,
     runes: store.ItemRunes,
     taken: List(store.SoldStack),
+    paid: Option(store.Debit),
+    made: Option(store.Returned),
   )
 }
 
@@ -76,6 +81,8 @@ pub type Refusal {
   Refused(code: CodeEnumTradeskillResult)
   /// The tables cannot be read for the item or for a rune.
   Broken(item2_id: Item2Id, error: equip_requirement.CheckError)
+  /// The bags have no place for the rune taken out of the item `guid`.
+  BagsFull(guid: Int)
 }
 
 /// What the request to make the slots of the item `guid` hold `ids` changes for the
@@ -87,7 +94,7 @@ pub fn plan(
   wearer wearer: Wearer,
   guid guid: Int,
   ids ids: List(Int),
-) -> Result(Install, Refusal) {
+) -> Result(Change, Refusal) {
   use #(host, row) <- result.try(host(tables:, items:, guid:))
   let sent =
     sent_words.of(
@@ -136,16 +143,18 @@ pub fn plan(
     offered:,
     wanted: list.map(new, pair.second),
   ))
-  Install(
+  Change(
     item: host,
     flags_set: item_property.soulbound_bit,
     runes: store.ItemRunes(slot_word: sent.rune_slots, rune_item_ids: asked),
     taken:,
+    paid: None,
+    made: None,
   )
 }
 
-/// The item the request names, with its row.
-fn host(
+/// The item a rune request names, worn or in the bags, with its row.
+pub fn host(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
   guid guid: Int,
@@ -316,15 +325,32 @@ fn drawn(
   |> result.map(list.flatten)
 }
 
-/// The items and the frames of a saved install: each stack lowered or gone, the item's
-/// flags, its runes and the result, in that order.
+/// The items and the frames of a saved change: each stack lowered or gone, the item's
+/// flags when any is set, the rune that came out as the item `made_guid`, what is left of
+/// the credits, the item's runes and the result, in that order.
 pub fn installed(
+  tables tables: table_store.Tables,
   items items: List(HeldItem),
-  install install: Install,
+  change change: Change,
+  made_guid made_guid: Option(Int),
+  now_unix_ms now_unix_ms: Int,
 ) -> #(List(HeldItem), List(Frame)) {
-  let Install(item: host, flags_set:, runes:, taken:) = install
+  let Change(item: host, flags_set:, runes:, taken:, paid:, made:) = change
   let item_flags = int.bitwise_or(host.words.item_flags, flags_set)
-  let filled =
+  let returned = case made, made_guid {
+    Some(store.Returned(item2_id:, stack:)), Some(item_guid) -> [
+      HeldItem(
+        item_guid:,
+        item2_id:,
+        location: stack.location,
+        bag_index: stack.bag_index,
+        stack_count: stack.stack_count,
+        words: stack.words,
+      ),
+    ]
+    _, _ -> []
+  }
+  let changed =
     inventory.lowered(items:, taken:)
     |> inventory.changed(guid: host.item_guid, with: fn(item) {
       HeldItem(
@@ -332,14 +358,33 @@ pub fn installed(
         words: ItemWords(..item.words, item_flags:, runes: Some(runes)),
       )
     })
+    |> list.append(returned)
   let frames =
-    list.map(taken, inventory.lowered_frame(_, reason: item_frame.crafting))
-    |> list.append([
-      inventory.item_flags_changed_frame(guid: host.item_guid, item_flags:),
-      runes_frame(guid: host.item_guid, runes:),
-      result_frame(result: Success),
+    list.flatten([
+      list.map(taken, inventory.lowered_frame(_, reason: item_frame.crafting)),
+      case flags_set {
+        0 -> []
+        _ -> [
+          inventory.item_flags_changed_frame(guid: host.item_guid, item_flags:),
+        ]
+      },
+      list.map(returned, fn(item) {
+        item_frame.held_item_frame(
+          tables:,
+          item:,
+          now_unix_ms:,
+          reason: item_frame.crafting,
+        )
+      }),
+      case paid {
+        Some(store.Debit(currency_type_id:, held:, cost:)) -> [
+          currency.changed_frame(currency_type_id:, total: held - cost),
+        ]
+        None -> []
+      },
+      [runes_frame(guid: host.item_guid, runes:), result_frame(result: Success)],
     ])
-  #(filled, frames)
+  #(changed, frames)
 }
 
 fn runes_frame(guid guid: Int, runes runes: store.ItemRunes) -> Frame {

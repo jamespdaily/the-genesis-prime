@@ -38,6 +38,7 @@ import genesis_prime/data/message/rune_slot_reroll_request.{
 }
 import genesis_prime/data/message/rune_slots_asked
 import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
@@ -80,7 +81,7 @@ fn entered(
 }
 
 fn entered_on(
-  tables tables,
+  tables tables: table_store.Tables,
   items items: List(HeldItem),
   credits credits: Int,
 ) -> #(character.State, Rules) {

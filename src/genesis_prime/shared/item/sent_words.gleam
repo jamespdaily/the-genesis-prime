@@ -13,7 +13,8 @@
 ////                          version 1 with no choice
 ////
 //// rune slot word, u32
-////   bits 0..5     slots added to the item, 0
+////   bits 0..2     bonus slots, 0
+////   bits 3..5     slots added to the item (0x14040bcd0)
 ////   bit  6        0
 ////   bits 7+3i..9+3i   the type of slot i, 1 to 6 an element, 7 fusion
 ////
@@ -42,7 +43,7 @@ import genesis_prime/shared/tradeskill/circuit
 import gleam/bool
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The GameFormula row whose dataint01 is the lowest power level with rune slots (0x14040efb0).
@@ -145,17 +146,7 @@ pub fn of(
     when: !item_property.is_armor_or_weapon(family: item.item2_family_id),
     return: sent,
   )
-  let level = case
-    item_property.level_row(tables:, item:, crafted: words.crafted)
-  {
-    Ok(source) -> source.power_level
-    // The load cannot check the core's id either: saved data again.
-    Error(id) ->
-      panic as item_property.describe(error: item_property.NoRow(
-          table: "Item2",
-          id:,
-        ))
-  }
+  let level = power_level(tables:, item:, crafted: words.crafted)
   let #(rune_slots, rune_item_ids) = case words.runes {
     // A filled item is sent the word it was filled under, which names its slots.
     Some(runes) -> #(runes.slot_word, runes.rune_item_ids)
@@ -201,12 +192,30 @@ fn of_crafted(
   )
 }
 
-fn rune_slots(
+/// The power level of the item `item`, or of its power core when it was crafted.
+pub fn power_level(
+  tables tables: table_store.Tables,
+  item item: Item2,
+  crafted crafted: Option(store.Crafted),
+) -> Int {
+  case item_property.level_row(tables:, item:, crafted:) {
+    Ok(source) -> source.power_level
+    // The load cannot check the core's id either: saved data again.
+    Error(id) ->
+      panic as item_property.describe(error: item_property.NoRow(
+          table: "Item2",
+          id:,
+        ))
+  }
+}
+
+/// The rune slots an armor or weapon of the power level `power_level` has before any is added,
+/// and the most it may have (0x14040efb0): none below the level of GameFormula 1024.
+pub fn slot_range(
   tables tables: table_store.Tables,
   item item: Item2,
   level power_level: Int,
-  item_guid item_guid: Int,
-) -> Int {
+) -> #(Int, Int) {
   let lowest = case
     game_formula.get(tables:, id: GameFormulaId(rune_level_formula))
   {
@@ -214,7 +223,7 @@ fn rune_slots(
     Error(Nil) ->
       panic as "the load requires the GameFormula row of the rune level"
   }
-  use <- bool.guard(when: power_level < lowest.dataint01, return: 0)
+  use <- bool.guard(when: power_level < lowest.dataint01, return: #(0, 0))
   let quality = case
     item_quality.get(tables:, id: item2.item_quality_id(item))
   {
@@ -222,50 +231,83 @@ fn rune_slots(
     Error(Nil) ->
       panic as "the load requires the ItemQuality row of each armor and weapon"
   }
-  let #(has, can_have, defined) = case
+  let #(has, can_have) = case
     item_rune_instance.get(tables:, id: item2.item_rune_instance_id(item))
   {
-    Ok(row) -> #(
-      row.defined_socket_count,
-      case row.socket_count_max {
-        0 -> quality.max_runes
-        most -> most
-      },
-      [
-        row.defined_socket_type00,
-        row.defined_socket_type01,
-        row.defined_socket_type02,
-        row.defined_socket_type03,
-        row.defined_socket_type04,
-        row.defined_socket_type05,
-        row.defined_socket_type06,
-        row.defined_socket_type07,
-      ],
-    )
-    Error(Nil) -> #(quality.default_runes, quality.max_runes, [])
+    Ok(row) -> #(row.defined_socket_count, case row.socket_count_max {
+      0 -> quality.max_runes
+      most -> most
+    })
+    Error(Nil) -> #(quality.default_runes, quality.max_runes)
   }
-  int.range(
-    from: 0,
-    to: has |> int.min(can_have) |> int.min(most_slots),
-    with: 0,
-    run: fn(word, slot) {
-      let kind = case list.drop(defined, slot) {
-        [defined_type, ..]
-          if defined_type >= first_defined_type
-          && defined_type <= last_defined_type
-        -> defined_type - defined_type_offset
-        // This project's guess, after bezgelor's rule: the client rolls an element at random
-        // and the server holds none, so one is derived from the item and the slot, which keeps
-        // it for as long as the item keeps its id. The client rolls each slot by itself, so
-        // the number must be a mixing hash: a CRC-32 ties the slots of an item together.
-        _ -> {
-          let seed = <<item_guid:64, item2.id(item).value:32, slot:8>>
-          digest.number(seed) % elements + 1
-        }
+  let most = int.min(can_have, most_slots)
+  #(int.min(has, most), most)
+}
+
+fn rune_slots(
+  tables tables: table_store.Tables,
+  item item: Item2,
+  level power_level: Int,
+  item_guid item_guid: Int,
+) -> Int {
+  let #(has, _) = slot_range(tables:, item:, level: power_level)
+  let defined = case
+    item_rune_instance.get(tables:, id: item2.item_rune_instance_id(item))
+  {
+    Ok(row) -> [
+      row.defined_socket_type00,
+      row.defined_socket_type01,
+      row.defined_socket_type02,
+      row.defined_socket_type03,
+      row.defined_socket_type04,
+      row.defined_socket_type05,
+      row.defined_socket_type06,
+      row.defined_socket_type07,
+    ]
+    Error(Nil) -> []
+  }
+  int.range(from: 0, to: has, with: 0, run: fn(word, slot) {
+    let kind = case list.drop(defined, slot) {
+      [defined_type, ..]
+        if defined_type >= first_defined_type
+        && defined_type <= last_defined_type
+      -> defined_type - defined_type_offset
+      // This project's guess, after bezgelor's rule: the client rolls an element at random
+      // and the server holds none, so one is derived from the item and the slot, which keeps
+      // it for as long as the item keeps its id. The client rolls each slot by itself, so
+      // the number must be a mixing hash: a CRC-32 ties the slots of an item together.
+      _ -> {
+        let seed = <<item_guid:64, item2.id(item).value:32, slot:8>>
+        digest.number(seed) % elements + 1
       }
-      int.bitwise_or(word, int.bitwise_shift_left(kind, slot_at(slot)))
-    },
-  )
+    }
+    int.bitwise_or(word, int.bitwise_shift_left(kind, slot_at(slot)))
+  })
+}
+
+/// The bit the count of the added slots starts at, three bits (0x14040bcd0).
+const added_at = 3
+
+/// The slots added to the item whose rune slot word is `word`.
+pub fn added(word word: Int) -> Int {
+  int.bitwise_and(int.bitwise_shift_right(word, added_at), 7)
+}
+
+/// `word` with a slot of the type `kind` added after its slots: the type, and the count of
+/// the added slots one higher.
+pub fn with_slot(word word: Int, kind kind: Int) -> Int {
+  let slot = list.length(rune_types(word:))
+  retyped(word:, slot:, kind:) + int.bitwise_shift_left(1, added_at)
+}
+
+/// `word` with the slot `slot` of the type `kind`.
+pub fn retyped(word word: Int, slot slot: Int, kind kind: Int) -> Int {
+  let others =
+    int.bitwise_and(
+      word,
+      int.bitwise_not(int.bitwise_shift_left(7, slot_at(slot))),
+    )
+  int.bitwise_or(others, int.bitwise_shift_left(kind, slot_at(slot)))
 }
 
 /// Where the type of slot `slot` is in the rune slot word.

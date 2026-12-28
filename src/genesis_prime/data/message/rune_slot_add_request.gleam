@@ -23,7 +23,7 @@ pub type RuneSlotAddRequest {
 /// written.
 pub fn encode(message: RuneSlotAddRequest) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("item_guid", message.item_guid, 32)
+  |> bit_stream.write_unsigned("item_guid", message.item_guid, 64)
   |> bit_stream.write_unsigned("element_chosen", message.element_chosen, 1)
   |> bit_stream.write_unsigned("element", message.element, 5)
   |> bit_stream.finish
@@ -32,7 +32,7 @@ pub fn encode(message: RuneSlotAddRequest) -> Result(BitArray, EncodeError) {
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(RuneSlotAddRequest, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(item_guid, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(item_guid, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(element_chosen, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     1,

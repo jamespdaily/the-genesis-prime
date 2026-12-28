@@ -33,6 +33,7 @@ import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/item/rune_edit
 import genesis_prime/character/loot_holder.{type Corpse, type Holder}
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
@@ -473,6 +474,8 @@ pub type Waiting {
     held: store.CurrentCraft,
     facts: unit_facts.Facts,
   )
+  /// The element an accepted rune slot request rolls.
+  WaitingRuneSlot(asked: rune_edit.Asked, facts: unit_facts.Facts, seq: Int)
   /// The items a broken harvest node gives.
   WaitingGather(gathered: harvest_node.Gathered, facts: unit_facts.Facts)
   /// The number of a random roll the player asked for, drawn in `range`, to be written with the

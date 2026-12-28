@@ -83,6 +83,7 @@ import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts
+import gleam/bit_array
 import gleam/bool
 import gleam/dict
 import gleam/float
@@ -1815,8 +1816,9 @@ pub fn entry_of(
 }
 
 /// An item of a mail as 0x05A3 carries it: its words, core and five stat multipliers as the
-/// client's other item messages have them (1.0 each for an item no one crafted), and no list
-/// B (`opcode.0x5a3.attachment_properties`).
+/// client's other item messages have them (1.0 each for an item no one crafted), and as list B
+/// the eight rune ids of its slots, 0 for an empty one and past them
+/// (`opcode.0x5a3.attachment_properties`).
 fn attachment_of(
   tables tables: table_store.Tables,
   item item: store.MailedItem,
@@ -1845,8 +1847,16 @@ fn attachment_of(
       fourth:size(32)-little,
       fifth:size(32)-little,
     >>,
-    list_b: <<0:size(256)>>,
+    list_b: eight_words(sent.rune_item_ids),
   )
+}
+
+/// The first eight of `ids` as 32-bit words, 0 for each place past them.
+fn eight_words(ids: List(Int)) -> BitArray {
+  list.append(ids, list.repeat(0, 8))
+  |> list.take(8)
+  |> list.map(fn(id) { <<id:size(32)-little>> })
+  |> bit_array.concat
 }
 
 /// The ask that marks the mails read.

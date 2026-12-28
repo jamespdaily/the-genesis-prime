@@ -2782,8 +2782,9 @@ fn ended_mail(owner owner: MailOwner) -> Result(List(Int), RolledBack) {
   }
 }
 
-/// A mailed item, with no runes: a filled item is soulbound, and the mail takes a soulbound item
-/// only when it is bound to the account, which no armor or weapon is.
+/// A mailed item, with the slots of a shaped item. Its slots are all empty: a filled item is
+/// soulbound, and the mail takes a soulbound item only when it is bound to the account, which no
+/// armor or weapon is.
 fn mailed_item(row: sql.ListDueMailItemsRow) -> store.MailedItem {
   store.MailedItem(
     item_guid: row.item_guid,
@@ -2802,6 +2803,10 @@ fn mailed_item(row: sql.ListDueMailItemsRow) -> store.MailedItem {
         charge_step: row.charge_step,
         split: row.split,
         crafter_character_id: row.crafter_character_id,
+      ),
+      runes: item_rows.runes(
+        slot_word: row.rune_slot_word,
+        rune_item_ids: row.rune_item_ids,
       ),
     ),
   )
@@ -4301,8 +4306,8 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       flags_set:,
       runes:,
       taken:,
-      paid: _,
-      made: _,
+      paid:,
+      made:,
     ) ->
       change_item_runes(
         pool:,
@@ -4313,6 +4318,8 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         flags_set:,
         runes:,
         taken:,
+        paid:,
+        made:,
       )
     store.RepairItems(
       account_id:,
@@ -6296,9 +6303,17 @@ fn change_item_runes(
   flags_set flags_set: Int,
   runes runes: store.ItemRunes,
   taken taken: List(store.SoldStack),
+  paid paid: Option(store.Debit),
+  made made: Option(store.Returned),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
+  let debit =
+    option.unwrap(paid, store.Debit(currency_type_id: 0, held: 0, cost: 0))
+  let returned = case made {
+    Some(returned) -> [returned]
+    None -> []
+  }
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.change_item_runes(
       connection,
@@ -6318,9 +6333,28 @@ fn change_item_runes(
         Some(held) -> held.rune_item_ids
         None -> []
       },
+      debit.currency_type_id,
+      debit.held,
+      debit.cost,
+      list.map(returned, fn(made) { made.item2_id.value }),
+      list.map(returned, fn(made) { made.stack.location }),
+      list.map(returned, fn(made) { made.stack.bag_index }),
+      list.map(returned, fn(made) { made.stack.stack_count }),
+      list.map(returned, fn(made) { made.stack.words.random_stats }),
+      list.map(returned, fn(made) { made.stack.words.charges }),
+      list.map(returned, fn(made) { made.stack.words.item_flags }),
     )
   })
-  |> items_answer(saved: fn(_) { ItemsSaved })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [row] ->
+        case row.made_guid {
+          0 -> ItemsSaved
+          item_guid -> store.ItemMade(item_guid:)
+        }
+      _ -> panic as "the statement changes one item or none"
+    }
+  })
 }
 
 /// A purchase: buy_from_vendor.sql, answered with `Bought`, the amount left of the

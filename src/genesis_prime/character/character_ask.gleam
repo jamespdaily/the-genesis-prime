@@ -408,13 +408,9 @@ pub type Kind {
   Selling(sale: vendor_sale.Sale, facts: unit_facts.Facts, seq: Int)
   /// A repair the store is asked to save, for the client's intent `seq`.
   Repairing(repair: vendor_repair.Repair, facts: unit_facts.Facts, seq: Int)
-  /// The runes put into an item, which the store is asked to save, for the client's intent
+  /// A change of an item's runes, which the store is asked to save, for the client's intent
   /// `seq`.
-  ChangingRunes(
-    install: rune_install.Install,
-    facts: unit_facts.Facts,
-    seq: Int,
-  )
+  ChangingRunes(change: rune_install.Change, facts: unit_facts.Facts, seq: Int)
   /// A resource conversion the store is asked to save, for the client's intent `seq`.
   Converting(
     converting: conversion.Converting,
@@ -784,9 +780,9 @@ pub type Reading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
-  /// The answer of the items to the runes put into an item.
+  /// The answer of the items to a change of an item's runes.
   ReadChangingRunes(
-    install: rune_install.Install,
+    change: rune_install.Change,
     facts: unit_facts.Facts,
     seq: Int,
     answer: store.ItemsAnswer,
@@ -1657,9 +1653,9 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadSelling(sale:, facts:, seq:, answer:) })
     Repairing(repair:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadRepairing(repair:, facts:, seq:, answer:) })
-    ChangingRunes(install:, facts:, seq:) ->
+    ChangingRunes(change:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
-        ReadChangingRunes(install:, facts:, seq:, answer:)
+        ReadChangingRunes(change:, facts:, seq:, answer:)
       })
     Converting(converting:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
@@ -1931,8 +1927,8 @@ fn what(kind kind: Kind) -> String {
     Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
     Repairing(repair:, ..) -> vendor_repair.not_repaired(repair:)
-    ChangingRunes(install:, ..) ->
-      "the runes put into item " <> int.to_string(install.item.item_guid)
+    ChangingRunes(change:, ..) ->
+      "the runes of item " <> int.to_string(change.item.item_guid)
     Converting(..) -> "the conversion"
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     TakingCash(loot_id:, ..) ->
@@ -2235,7 +2231,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Buying(..) -> asked_for(kind:, asked: "a buy")
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Repairing(..) -> asked_for(kind:, asked: "a repair")
-    ChangingRunes(..) -> asked_for(kind:, asked: "a rune fill")
+    ChangingRunes(..) -> asked_for(kind:, asked: "a rune change")
     Converting(..) -> asked_for(kind:, asked: "a conversion")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     TakingCash(..) -> asked_for(kind:, asked: "a take of cash")
