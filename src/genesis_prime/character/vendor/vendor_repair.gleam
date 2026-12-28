@@ -142,14 +142,14 @@ fn priced(
   tables tables: table_store.Tables,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
-  // Guild id 0 is the player's own money.
-  let payer = case repair.guild_id {
-    0 -> Ok(option.None)
-    _ -> result.map(guild, option.Some)
+  let paid_by = fn(payer) {
+    paid_by(repair:, items:, currencies:, payer:, tables:, logged:)
   }
-  case payer {
-    Ok(payer) -> paid_by(repair:, items:, currencies:, payer:, tables:, logged:)
-    Error(why) ->
+  case repair.guild_id, guild {
+    // Guild id 0 is the player's own money.
+    0, _ -> paid_by(option.None)
+    _, Ok(guild) -> paid_by(option.Some(guild))
+    _, Error(why) ->
       Ok(refused_logged(
         reason: "guild",
         text: "0x14C asks guild "
@@ -202,34 +202,28 @@ fn paid_by(
       |> result.replace_error(NoItemRow(item2_id: item.item2_id))
     }),
   )
+  let worn =
+    list.map(damaged, fn(item) {
+      DurabilityChange(
+        item_guid: item.item_guid,
+        lost: item.words.durability_lost,
+      )
+    })
   let held = currency.credits(currencies:)
   // The client sets the limit only for a repair of all.
   let over_limit = repair.item_guid == 0 && cost > repair.limit
   case payer {
-    option.Some(guild) if !over_limit ->
-      AsksGuild(
-        guild:,
-        worn: list.map(damaged, fn(item) {
-          DurabilityChange(
-            item_guid: item.item_guid,
-            lost: item.words.durability_lost,
-          )
-        }),
-        cost:,
-        logged:,
-      )
+    option.Some(guild) if !over_limit -> AsksGuild(guild:, worn:, cost:, logged:)
     option.None if !over_limit && cost <= held ->
-      Asks(repair: Repair(held:, cost:, repaired: made_whole(damaged)), logged:)
+      Asks(repair: Repair(held:, cost:, repaired: made_whole(worn)), logged:)
     option.Some(_) | option.None ->
       Refused(effects: [Refuse(code: not_enough_cash)], logged:)
   }
 }
 
-/// The change that takes every point of loss from each item of `items`.
-fn made_whole(items: List(HeldItem)) -> List(DurabilityChange) {
-  list.map(items, fn(item) {
-    DurabilityChange(item_guid: item.item_guid, lost: 0)
-  })
+/// The change that takes every point of loss from each item of `worn`.
+fn made_whole(worn: List(DurabilityChange)) -> List(DurabilityChange) {
+  list.map(worn, fn(item) { DurabilityChange(..item, lost: 0) })
 }
 
 fn refused_logged(
@@ -272,10 +266,8 @@ pub fn guild_answered(
 ) -> #(List(HeldItem), List(Effect), Set(String)) {
   case answer {
     Ok(Nil) -> {
-      let changes =
-        list.map(worn, fn(change) { DurabilityChange(..change, lost: 0) })
-      let #(restored, told) = restored(tables:, items:, changes:)
-      #(restored, list.append(told, [Send(done_frame())]), logged)
+      let #(items, told) = restored(tables:, items:, changes: made_whole(worn))
+      #(items, list.append(told, [Send(done_frame())]), logged)
     }
     Error(why) -> {
       let vendor_trade.Declined(effects:, logged:) =

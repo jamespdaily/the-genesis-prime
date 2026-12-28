@@ -690,8 +690,7 @@ fn told(
         enter_number:,
       ))
     // The bank changed whether or not the looter is still here.
-    FromCharacter(command: TaxPaid(guild:), ..) ->
-      done(tax_noted(state, guild))
+    FromCharacter(command: TaxPaid(guild:), ..) -> done(tax_noted(state, guild))
     FromCharacter(connection:, character:, command:) ->
       case dict.get(state.online, character) {
         Ok(presence) if presence.connection == connection ->
@@ -1044,9 +1043,7 @@ fn answered(
     -> {
       let #(state, influence) = influence_told(state, guilds)
       let funds =
-        list.flat_map(banks, fn(bank) {
-          funds_told(state, bank.0, bank.1)
-        })
+        list.flat_map(banks, fn(bank) { funds_told(state, bank.0, bank.1) })
       done(#(state, list.append(influence, funds)))
     }
     // The server is stopping, and nothing more is sent.

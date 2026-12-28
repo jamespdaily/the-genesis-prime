@@ -17721,16 +17721,6 @@ returning amount;
   |> pog.execute(db)
 }
 
-/// A row you get from running the `set_guild_flags` query
-/// defined in `./src/genesis_prime/platform/store/sql/set_guild_flags.sql`.
-///
-/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
-/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub type SetGuildFlagsRow {
-  SetGuildFlagsRow(flags: Int)
-}
-
 /// The flags word of the guild `$1` becomes `$2`.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
@@ -17740,17 +17730,13 @@ pub fn set_guild_flags(
   db: pog.Connection,
   guild_id: Int,
   flags: Int,
-) -> Result(pog.Returned(SetGuildFlagsRow), pog.QueryError) {
-  let decoder = {
-    use flags <- decode.field(0, decode.int)
-    decode.success(SetGuildFlagsRow(flags:))
-  }
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
   "-- The flags word of the guild `$1` becomes `$2`.
 update \"character\".guild
 set flags = $2
-where guild_id = $1
-returning flags;
+where guild_id = $1;
 "
   |> pog.query
   |> pog.parameter(pog.int(guild_id))

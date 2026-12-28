@@ -756,6 +756,23 @@ pub fn guild_store_repair_makes_items_whole_and_charges_the_bank_once_test() -> 
   account_store_support.stop(bank.store)
 }
 
+/// A take of `gain` looted credits by a member of a guild whose tax its connection saw on.
+fn take(
+  founder: Founder,
+  held held: Int,
+  gain gain: Int,
+  guild guild: store.GuildId,
+) -> store.Request {
+  store.Items(store.TakeTaxedCredits(
+    account_id: founder.account,
+    character_id: founder.character,
+    session_epoch: founder.epoch,
+    held:,
+    after: held + gain,
+    guild:,
+  ))
+}
+
 /// A take of looted money of a member whose guild has the tax on pays the purse 95 in 100 and
 /// the bank the rest, both or neither. With the tax off, the member gone or the guild gone, the
 /// purse gets all of it.
@@ -768,14 +785,7 @@ pub fn guild_store_taxed_loot_pays_purse_and_bank_together_test() -> Nil {
   let takes = fn(founder: Founder, held: Int, gain: Int, guild) {
     account_store_support.ask(
       store: bank.store,
-      request: store.Items(store.TakeTaxedCredits(
-        account_id: founder.account,
-        character_id: founder.character,
-        session_epoch: founder.epoch,
-        held:,
-        after: held + gain,
-        guild:,
-      )),
+      request: take(founder, held:, gain:, guild:),
     )
   }
   let set = fn(amount) { store.ForItems(store.CurrencySet(amount:)) }
@@ -846,5 +856,47 @@ pub fn guild_store_two_repairs_of_the_last_money_pass_one_test() -> Nil {
   assert list.contains(answered, paid) && list.contains(answered, short)
   let assert [wear, ["0"], [_], [_]] = repair_tables(bank)
   assert wear == ["901 0", "904 3"] || wear == ["901 10", "904 0"]
+  account_store_support.stop(bank.store)
+}
+
+/// A take that waits for the guild's row reads what the write before it committed: with the
+/// tax turned off or the looter kicked the purse gets all of it, and money put in meanwhile
+/// stays in the bank beside the tax.
+pub fn guild_store_a_take_that_waits_for_the_guild_reads_its_new_tax_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bank = a_bank(pool_size: 4)
+  let member = bank.member
+  let purse = fn() {
+    guild_store_support.held_credits(bank.store, member.number)
+  }
+  list.each(
+    [
+      #("the tax is turned off", "update guild set flags = 0", 1000, 0),
+      #("a member puts 7 in", "update guild set bank_money = 7", 950, 57),
+      #(
+        "the looter is kicked",
+        "delete from guild_member where character_id = "
+          <> int.to_string(member.number),
+        1000,
+        0,
+      ),
+    ],
+    fn(row) {
+      let #(what, written, to_purse, in_bank) = row
+      write(bank.store, "update guild set flags = 1, bank_money = 0")
+      let held = purse()
+      let answer =
+        guild_store_support.asked_during_a_write(
+          store: bank.store,
+          writes: [written],
+          request: take(member, held:, gain: 1000, guild: bank.guild),
+        )
+      let banked =
+        guild_store_support.count(bank.store, "select bank_money from guild")
+      assert answer == store.ForItems(store.CurrencySet(held + to_purse))
+        as what
+      assert #(purse(), banked) == #(held + to_purse, in_bank) as what
+    },
+  )
   account_store_support.stop(bank.store)
 }

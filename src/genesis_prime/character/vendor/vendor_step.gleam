@@ -12,6 +12,7 @@ import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
 import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
+import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/holding_step.{ItemsLeft}
 import genesis_prime/character/loot_step
 import genesis_prime/character/trade/trade
@@ -392,8 +393,7 @@ pub fn repair_answered(
       currencies: state.currencies,
       answer:,
     )
-  let after = #(items, currencies, effects)
-  repair_left(state:, rules:, now:, facts:, seq:, after:)
+  repair_left(state:, rules:, now:, facts:, seq:, items:, currencies:, effects:)
 }
 
 /// The guilds service answered a repair the guild's bank was to pay.
@@ -414,14 +414,15 @@ pub fn guild_repair_answered(
       answer:,
       logged: state.logged,
     )
-  let after = #(items, state.currencies, effects)
   repair_left(
     state: State(..state, logged:),
     rules:,
     now:,
     facts:,
     seq:,
-    after:,
+    items:,
+    currencies: state.currencies,
+    effects:,
   )
 }
 
@@ -432,9 +433,10 @@ fn repair_left(
   now now: Now,
   facts facts: unit_facts.Facts,
   seq seq: Int,
-  after after: #(List(store.HeldItem), _, List(vendor_trade.Effect)),
+  items items: List(store.HeldItem),
+  currencies currencies: Currencies,
+  effects effects: List(vendor_trade.Effect),
 ) -> #(State, List(Out)) {
-  let #(items, currencies, effects) = after
   let held_before = state.items
   let #(logs, frames) = character_step.trade_effects(effects:)
   holding_step.items_left(

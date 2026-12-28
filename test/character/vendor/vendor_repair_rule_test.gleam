@@ -13,14 +13,11 @@
 
 import character/character_loot_support as loot
 import character/quest/dorian_support
-import character/world_entry_support
+import character/vendor/vendor_window_support.{at_the_window}
 import genesis_prime/character/character
 import genesis_prime/character/character_ask.{Answered}
 import genesis_prime/character/character_out.{type Out, Ask}
-import genesis_prime/character/character_settings.{type Rules, Rules}
-import genesis_prime/character/guild/guild
 import genesis_prime/character/intent/character as intent_character
-import genesis_prime/character/interaction
 import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
 import genesis_prime/data/message/guild_result
@@ -43,7 +40,6 @@ import map/map_support
 import support/character_rule_driver_support as driver
 import support/durability_support
 import support/facts_support
-import support/fixture_tables
 import support/guilds_rule_support as guilds
 import support/place_support
 import support/vendor_support
@@ -89,34 +85,6 @@ fn weapon(
   lost lost: Int,
 ) -> HeldItem {
   durability_support.item(guid: 60, item2_id:, location:, bag_index:, lost:)
-}
-
-/// A character entered holding `items` and 100,000 credits, at Dorian Walker's open window.
-fn at_the_window(items items: List(HeldItem)) -> #(character.State, Rules) {
-  let tables = fixture_tables.shared()
-  let held = world_entry_support.character(class: 1, faction: 167, level: 3)
-  let #(_, played, _) =
-    world_entry_support.entry_holding_played(tables:, character: held, items:)
-  let rules = world_entry_support.character_rules(character: played, tables:)
-  let rules =
-    Rules(
-      ..rules,
-      quests: character_settings.QuestRules(
-        ..rules.quests,
-        vendors: vendor_support.stocking(creature_ids: [74_812]),
-      ),
-    )
-  let assert Some(opened) = vendor_support.walkers_window()
-    as "the window of the test is open"
-  #(
-    character.State(
-      ..played,
-      items:,
-      currencies: vendor_support.credits(total: 100_000),
-      window: Some(interaction.Vendor(opened:)),
-    ),
-    rules,
-  )
 }
 
 /// Whether the outs give the unit new gear.
@@ -203,16 +171,8 @@ fn traded(outs: List(Out)) -> List(trades_rule.Command) {
 
 /// The character as a member of guild 7.
 fn member(state: character.State) -> character.State {
-  character.State(
-    ..state,
-    guild: guild.State(
-      ..guild.new(),
-      service: guild.Up(again: False),
-      settled: True,
-      realm_id: 1,
-      guild: Some(guilds.standing(1, guild: 7, rank: 0, members: 1)),
-    ),
-  )
+  let standing = guilds.standing(1, guild: 7, rank: 0, members: 1)
+  character.State(..state, guild: guilds.view(standing:))
 }
 
 /// The repair of the item `guid`, 0 for all, on the money of the guild `guild_id`.

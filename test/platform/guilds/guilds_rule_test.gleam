@@ -1950,6 +1950,7 @@ pub fn guild_rule_a_disband_drops_the_waiting_sum_test() -> Nil {
   let state = in_the_world([#(1, 7), #(2, 7), #(3, 8), #(4, 8)])
   let first = earns(state:, ms: 10, number: 1, experience: 3750, group: [1, 2])
   let assert [#(timer, _)] = support.timers(first) as "the batch's timer"
+  let first = tax_paid(state: first.state, ms: 10, on: 1, of: 7)
   let second =
     earns(state: first.state, ms: 11, number: 3, experience: 1000, group: [3, 4])
   let asked =
@@ -1966,7 +1967,106 @@ pub fn guild_rule_a_disband_drops_the_waiting_sum_test() -> Nil {
       answer: store.GuildChanged(store.Disbanded(mailed: False)),
     )
   let fired = support.fired(state: gone.state, ms: 10_010, timer:)
+  let assert Some(step.Ask(
+    request: store.Guilds(store.AddGuildInfluence(taxed: [], ..)),
+    ..,
+  )) = fired.ask
+    as "nor is the bank of the guild that is gone read"
   assert batched(fired) == [#(8, 1000)]
+}
+
+// ---- the taxed guilds of a batch ----
+
+/// The connection `on` telling at `ms` that a looted tax of the character 1 went to `of`'s bank.
+fn tax_paid(
+  state state: guilds_rule.State,
+  ms ms: Int,
+  on on: Int,
+  of of: Int,
+) -> support.Stepped {
+  let command = guilds_rule.TaxPaid(guild: GuildId(of))
+  support.at(state:, ms:, event: support.from(on:, number: 1, command:))
+}
+
+/// The guilds whose bank the step asks the store to read, by guild id.
+fn taxed(stepped: support.Stepped) -> List(Int) {
+  let assert Some(step.Ask(
+    request: store.Guilds(store.AddGuildInfluence(experience: [], taxed:, ..)),
+    ..,
+  )) = stepped.ask
+    as "the step ends in one batch that adds no influence"
+  list.map(taxed, fn(guild) {
+    let GuildId(of) = guild
+    of
+  })
+  |> list.sort(int.compare)
+}
+
+pub fn guild_rule_taxed_banks_are_read_once_and_told_to_the_members_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state = in_the_world([#(1, 7), #(2, 7), #(3, 8)])
+  let first = tax_paid(state:, ms: 10, on: 1, of: 7)
+  let assert [#(timer, 10_000)] = support.timers(first)
+    as "the batch's timer, 10 s"
+  assert first.ask == None
+  let again = tax_paid(state: first.state, ms: 11, on: 1, of: 7)
+  // The looter's connection has ended: the bank changed all the same.
+  let gone = tax_paid(state: again.state, ms: 12, on: 9, of: 8)
+  assert support.timers(again) == [] && support.timers(gone) == []
+
+  let fired = support.fired(state: gone.state, ms: 10_010, timer:)
+  assert taxed(fired) == [7, 8] as "each guild once"
+  let told =
+    store_answers(
+      stepped: fired,
+      answer: store.GuildInfluenceAdded(guilds: [], banks: [
+        #(GuildId(7), 50),
+        #(GuildId(8), 5),
+      ]),
+    )
+  let seven = [guilds_rule.FundsChanged(guild: GuildId(7), money: 50)]
+  let eight = [guilds_rule.FundsChanged(guild: GuildId(8), money: 5)]
+  assert support.sent_to(told, number: 1) == seven
+    && support.sent_to(told, number: 2) == seven
+    && support.sent_to(told, number: 3) == eight
+}
+
+/// A read that certainly did not happen is asked again. One nobody knows the end of is dropped,
+/// and the next tax asks a new one: no credit is lost, for the loot's own transaction wrote it.
+pub fn guild_rule_a_taxed_batch_that_failed_is_asked_again_only_when_unwritten_test() -> Nil {
+  use <- owned_test.run(5000)
+  let told = tax_paid(state: in_the_world([#(1, 7)]), ms: 10, on: 1, of: 7)
+  let assert [#(timer, _)] = support.timers(told) as "the batch's timer"
+  let fired = support.fired(state: told.state, ms: 20, timer:)
+  let answered = fn(outcome) {
+    support.answered(
+      state: fired.state,
+      ms: 30,
+      ask: support.ask_id(fired),
+      outcome:,
+    )
+  }
+  let away = answered(step.NotRunning)
+  let assert [#(timer, 10_000)] = support.timers(away) as "the timer again"
+  assert taxed(support.fired(state: away.state, ms: 10_030, timer:)) == [7]
+
+  let stale = answered(step.Answer(store.ForGuilds(store.StaleWriter)))
+  let assert [#(timer, 10_000)] = support.timers(stale) as "the timer again"
+  let settled =
+    support.answered(
+      state: stale.state,
+      ms: 31,
+      ask: support.ask_id(stale),
+      outcome: support.settled([]),
+    )
+  assert taxed(support.fired(state: settled.state, ms: 10_030, timer:)) == [7]
+
+  let dropped = answered(step.NoAnswerInTime)
+  assert dropped.ask == None && support.timers(dropped) == []
+  assert support.sent(dropped) == [] as "nobody is unsettled"
+  let next = tax_paid(state: dropped.state, ms: 40, on: 1, of: 7)
+  let assert [#(timer, _)] = support.timers(next) as "a new batch"
+  assert taxed(support.fired(state: next.state, ms: 50, timer:)) == [7]
 }
 
 // ---- the bank's items ----

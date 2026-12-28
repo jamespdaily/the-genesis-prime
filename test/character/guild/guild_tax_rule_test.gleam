@@ -6,13 +6,12 @@
 import character/character_loot_support as loot
 import character/character_take_support as take_support
 import character/quest/dorian_support
-import character/world_entry_support
+import character/vendor/vendor_window_support.{at_the_window}
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_out.{type Out, Guilded}
-import genesis_prime/character/character_settings.{type Rules, Rules}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/guild/guild
 import genesis_prime/character/intent/character as intent_character
-import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
@@ -24,12 +23,10 @@ import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/store/store.{GuildId, GuildStanding}
 import gleam/list
-import gleam/option.{Some}
 import support/character_intent_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
-import support/fixture_tables
 import support/guilds_rule_support as guilds
 import support/item_builder
 import support/mail_support
@@ -46,16 +43,8 @@ const our_guild = 7
 /// The character as a member of guild 7 whose tax is on.
 fn taxed(state: State) -> State {
   let standing = guilds.standing(1, guild: our_guild, rank: 0, members: 1)
-  State(
-    ..state,
-    guild: guild.State(
-      ..guild.new(),
-      service: guild.Up(again: False),
-      settled: True,
-      realm_id: 1,
-      guild: Some(GuildStanding(..standing, flags: guild_change.tax_flag)),
-    ),
-  )
+  let standing = GuildStanding(..standing, flags: guild_change.tax_flag)
+  State(..state, guild: guilds.view(standing:))
 }
 
 /// What the outs tell the guilds service of.
@@ -73,8 +62,6 @@ fn told(outs: List(Out)) -> List(guilds_rule.Command) {
 
 /// The asks of the store that a sale of a stack at the open vendor makes.
 fn sale_asks(member: fn(State) -> State) -> List(store.Request) {
-  let tables = fixture_tables.shared()
-  let held = world_entry_support.character(class: 1, faction: 167, level: 3)
   let items = [
     item_builder.made(
       item_guid: 11,
@@ -87,20 +74,7 @@ fn sale_asks(member: fn(State) -> State) -> List(store.Request) {
       ),
     ),
   ]
-  let #(_, played, _) =
-    world_entry_support.entry_holding_played(tables:, character: held, items:)
-  let rules = world_entry_support.character_rules(character: played, tables:)
-  let rules =
-    Rules(
-      ..rules,
-      quests: character_settings.QuestRules(
-        ..rules.quests,
-        vendors: vendor_support.stocking(creature_ids: [74_812]),
-      ),
-    )
-  let assert Some(opened) = vendor_support.walkers_window()
-    as "the window of the test is open"
-  let state = State(..played, items:, window: Some(interaction.Vendor(opened:)))
+  let #(state, rules) = at_the_window(items:)
   let assert Ok(body) =
     vendor_sale_message.encode(vendor_sale_message.VendorSale(
       place: ItemPlace(location: 1, bag_index: 2),

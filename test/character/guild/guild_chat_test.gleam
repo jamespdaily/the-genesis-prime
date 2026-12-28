@@ -53,15 +53,7 @@ fn a_member(permissions permissions: Int) -> #(State, Rules) {
         ),
       ],
     )
-  let view =
-    guild.State(
-      ..guild.new(),
-      service: guild.Up(again: False),
-      guild: Some(standing),
-      settled: True,
-      listed: True,
-      realm_id: 1,
-    )
+  let view = guild.State(..guilds.view(standing:), listed: True)
   #(State(..state, guild: view), rules)
 }
 
