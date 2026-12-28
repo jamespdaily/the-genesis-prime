@@ -760,27 +760,9 @@ fn deliver(
   to to: step.Address,
   message message: outgoing,
 ) -> Running(settings, state, request, message, answer, outgoing) {
-  case to {
-    step.Connection(..) -> running.settings.time.dispatched()
-    step.Sessions
-    | step.HandOff
-    | step.Store
-    | step.Maps
-    | step.Map(..)
-    | step.Unit(..)
-    | step.Creature(..)
-    | step.CharacterNamed(..)
-    | step.ZoneChannel(..)
-    | step.RealmChannel(..)
-    | step.GuildChannel(..)
-    | step.HomeVisitors(..)
-    | step.CustomChannel(..)
-    | step.WhoIndex
-    | step.WhoTable
-    | step.Groups
-    | step.Guilds
-    | step.Channels
-    | step.Trades -> Nil
+  case step.connection_of(address: to) {
+    Ok(_) -> running.settings.time.dispatched()
+    Error(Nil) -> Nil
   }
   let _delivered = running.settings.reach.send(to, message)
   running

@@ -523,6 +523,22 @@ pub type Address {
   Trades
 }
 
+/// The connection the address names, when it is a connection's.
+pub fn connection_of(address address: Address) -> Result(ConnectionId, Nil) {
+  case address {
+    Connection(connection:) -> Ok(connection)
+    _ -> Error(Nil)
+  }
+}
+
+/// The life of the creature the address names, when it is a creature's.
+pub fn creature_of(address address: Address) -> Result(Int, Nil) {
+  case address {
+    Creature(life:, ..) -> Ok(life)
+    _ -> Error(Nil)
+  }
+}
+
 /// One connection, unique for the node's life; the shell picks it when it
 /// accepts the connection.
 pub type ConnectionId {

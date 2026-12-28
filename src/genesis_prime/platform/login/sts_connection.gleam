@@ -88,11 +88,7 @@ import genesis_prime/platform/step/step.{
   Write,
 }
 import genesis_prime/platform/store/store.{
-  type Account, AccountFound, FindAccount, ForAccountItems, ForAchievements,
-  ForBind, ForFriendships, ForGridCraft, ForInfo, ForItems, ForLogin, ForMove,
-  ForPathMissions, ForResidence, ForSchematics, ForSelect, ForTalents,
-  ForTaxiNodes, ForTitles, ForTradeskills, ForWorld, Login, NoSuchAccount,
-  Unavailable,
+  type Account, AccountFound, FindAccount, Login, NoSuchAccount, Unavailable,
 }
 import gleam/int
 import gleam/option.{type Option, None, Some}
@@ -630,172 +626,54 @@ fn found(
   outcome outcome: Outcome(Answer(answer)),
 ) -> Handled(Session, ask) {
   case outcome {
-    step.Answer(FromStore(ForLogin(AccountFound(account:)))) -> {
-      let #(link, secret) = client_connection.draw(session.link, 32)
-      let assert Ok(#(challenge, key_data)) =
-        srp.challenge(
-          name: account.login_name,
-          salt: account.srp_salt,
-          verifier: account.srp_verifier,
-          secret:,
-        )
-        as "the secret is 32 bytes"
-      Continue(
-        Session(..session, link:, status: AwaitingProof(account:, challenge:)),
-        [
-          OwnEffect(
-            Write(
-              sts_message.encode(sts_message.KeyDataAnswer(sequence:, key_data:)),
-            ),
-          ),
-        ],
-      )
-    }
-    step.Answer(FromStore(ForLogin(NoSuchAccount))) ->
-      Continue(Session(..session, status: AwaitingLoginStart), [
-        OwnEffect(Write(refusal(sequence, invalid_credentials))),
-      ])
     step.Answer(FromStore(Unavailable)) ->
       timed_out(session:, sequence:, what: "the store was unavailable")
+    step.Answer(FromStore(answer)) ->
+      case store.login_answer(answer:) {
+        Ok(AccountFound(account:)) -> {
+          let #(link, secret) = client_connection.draw(session.link, 32)
+          let assert Ok(#(challenge, key_data)) =
+            srp.challenge(
+              name: account.login_name,
+              salt: account.srp_salt,
+              verifier: account.srp_verifier,
+              secret:,
+            )
+            as "the secret is 32 bytes"
+          Continue(
+            Session(
+              ..session,
+              link:,
+              status: AwaitingProof(account:, challenge:),
+            ),
+            [
+              OwnEffect(
+                Write(
+                  sts_message.encode(sts_message.KeyDataAnswer(
+                    sequence:,
+                    key_data:,
+                  )),
+                ),
+              ),
+            ],
+          )
+        }
+        Ok(NoSuchAccount) ->
+          Continue(Session(..session, status: AwaitingLoginStart), [
+            OwnEffect(Write(refusal(sequence, invalid_credentials))),
+          ])
+        Error(Nil) ->
+          end_for(
+            session,
+            "the store answered the ask for the account with an answer for something else",
+          )
+      }
     step.Answer(FromHandOff(..)) ->
       end_for(session, "the hand-off answered the ask for the account")
     step.Answer(FromSessions(..)) ->
       end_for(session, "Sessions answered the ask for the account")
     step.Answer(FromGame(..)) ->
       end_for(session, "a map answered the ask for the account")
-    step.Answer(FromStore(ForSelect(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for character select",
-      )
-    step.Answer(FromStore(ForWorld(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for world entry",
-      )
-    step.Answer(FromStore(ForMove(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's movement",
-      )
-    step.Answer(FromStore(ForItems(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's items",
-      )
-    step.Answer(FromStore(ForBind(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's bind point",
-      )
-    step.Answer(FromStore(ForSchematics(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's recipes",
-      )
-    step.Answer(FromStore(ForAccountItems(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the account's items",
-      )
-    step.Answer(FromStore(ForTaxiNodes(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's flight path nodes",
-      )
-    step.Answer(FromStore(ForGridCraft(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's grid craft",
-      )
-    step.Answer(FromStore(ForTradeskills(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's tradeskills",
-      )
-    step.Answer(FromStore(ForTalents(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's talents",
-      )
-    step.Answer(FromStore(ForAchievements(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's achievements",
-      )
-    step.Answer(FromStore(ForPathMissions(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's path missions",
-      )
-    step.Answer(FromStore(ForTitles(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's titles",
-      )
-    step.Answer(FromStore(ForFriendships(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's ignore and rival entries",
-      )
-    step.Answer(FromStore(store.ForMail(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's mail",
-      )
-    step.Answer(FromStore(store.ForMarket(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the commodity exchange",
-      )
-    step.Answer(FromStore(store.ForAuctionHouse(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the auction house",
-      )
-    step.Answer(FromStore(store.ForSupport(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for a bug report or a suggestion",
-      )
-    step.Answer(FromStore(store.ForKeySets(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's key bindings",
-      )
-    step.Answer(FromStore(store.ForAccountFriends(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the account's friends",
-      )
-    step.Answer(FromStore(store.ForOwnStatus(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's own status",
-      )
-    step.Answer(FromStore(store.ForChat(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the custom chat channels",
-      )
-    step.Answer(FromStore(ForInfo(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for a character info lookup",
-      )
-    step.Answer(FromStore(store.ForGuilds(..))) ->
-      panic as "the STS login asks nothing of guilds"
-    step.Answer(FromStore(store.ForDecor(..))) ->
-      panic as "the STS login asks nothing of decor"
-    step.Answer(FromStore(store.ForHomes(..))) ->
-      panic as "the STS login asks nothing of homes"
-    step.Answer(FromStore(store.ForNeighbours(..))) ->
-      panic as "the STS login asks nothing of neighbours"
-    step.Answer(FromStore(ForResidence(..))) ->
-      end_for(
-        session,
-        "the store answered the ask for the account with an answer for the player's residence",
-      )
     step.NotRunning
     | step.NoAnswerInTime
     | step.EndedBeforeAnswer

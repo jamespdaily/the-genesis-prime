@@ -973,22 +973,26 @@ pub fn entry_answered(
     },
   )
   case outcome {
-    step.Answer(FromStore(store.ForWorld(answer))) ->
-      world_entry.loaded(
-        entry,
-        answer:,
-        connection: client_connection.connection(session.link),
-        tables: session.settings.tables,
-        visibility: session.settings.visibility,
-        spawns: session.settings.loaded_spawns,
-        invite_numbers: session.invite_numbers,
-        next_group_watch: session.next_group_watch,
-        next_guild_invite: session.next_guild_invite,
-        last_channel_entry: session.last_channel_entry,
-        origin: origin_of(session:, now:),
-        now:,
-      )
-      |> entry_taken_on(session:, now:, holder:, from:, loaded: _)
+    step.Answer(FromStore(answer)) ->
+      case store.world_answer(answer:) {
+        Ok(answer) ->
+          world_entry.loaded(
+            entry,
+            answer:,
+            connection: client_connection.connection(session.link),
+            tables: session.settings.tables,
+            visibility: session.settings.visibility,
+            spawns: session.settings.loaded_spawns,
+            invite_numbers: session.invite_numbers,
+            next_group_watch: session.next_group_watch,
+            next_guild_invite: session.next_guild_invite,
+            last_channel_entry: session.last_channel_entry,
+            origin: origin_of(session:, now:),
+            now:,
+          )
+          |> entry_taken_on(session:, now:, holder:, from:, loaded: _)
+        Error(Nil) -> entry_not_answered(session:, now:, entry:, outcome:)
+      }
     step.Answer(FromGame(FromMap(answer))) ->
       case
         world_entry.joined(
@@ -1127,37 +1131,7 @@ pub fn entry_answered(
           }
         Error(Nil) -> entry_unasked(session, now)
       }
-    step.Answer(FromStore(store.Unavailable))
-    | step.Answer(FromStore(store.ForLogin(..)))
-    | step.Answer(FromStore(store.ForSelect(..)))
-    | step.Answer(FromStore(store.ForMove(..)))
-    | step.Answer(FromStore(store.ForItems(..)))
-    | step.Answer(FromStore(store.ForSchematics(..)))
-    | step.Answer(FromStore(store.ForAccountItems(..)))
-    | step.Answer(FromStore(store.ForTaxiNodes(..)))
-    | step.Answer(FromStore(store.ForTradeskills(..)))
-    | step.Answer(FromStore(store.ForTalents(..)))
-    | step.Answer(FromStore(store.ForGridCraft(..)))
-    | step.Answer(FromStore(store.ForAchievements(..)))
-    | step.Answer(FromStore(store.ForPathMissions(..)))
-    | step.Answer(FromStore(store.ForTitles(..)))
-    | step.Answer(FromStore(store.ForBind(..)))
-    | step.Answer(FromStore(store.ForFriendships(..)))
-    | step.Answer(FromStore(store.ForNeighbours(..)))
-    | step.Answer(FromStore(store.ForMail(..)))
-    | step.Answer(FromStore(store.ForMarket(..)))
-    | step.Answer(FromStore(store.ForAuctionHouse(..)))
-    | step.Answer(FromStore(store.ForSupport(..)))
-    | step.Answer(FromStore(store.ForKeySets(..)))
-    | step.Answer(FromStore(store.ForOwnStatus(..)))
-    | step.Answer(FromStore(store.ForAccountFriends(..)))
-    | step.Answer(FromStore(store.ForChat(..)))
-    | step.Answer(FromStore(store.ForInfo(..)))
-    | step.Answer(FromStore(store.ForResidence(..)))
-    | step.Answer(FromStore(store.ForHomes(..)))
-    | step.Answer(FromStore(store.ForDecor(..)))
-    | step.Answer(FromStore(store.ForGuilds(..)))
-    | step.Answer(FromHandOff(..))
+    step.Answer(FromHandOff(..))
     | step.Answer(FromSessions(..))
     | step.Answer(FromGame(FromPresence(..)))
     | step.Answer(FromGame(FromFriends(..)))
