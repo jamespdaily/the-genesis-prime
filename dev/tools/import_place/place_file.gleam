@@ -161,8 +161,10 @@ pub type Refusal {
   Refusal(file: String, field: String, why: String)
 }
 
-/// The keys read by no decoder that hold nothing a server needs: prose, bookkeeping
-/// and copies of what the client says itself.
+/// The keys with no missing line where no decoder reads them, in every object: prose,
+/// and the marks of values that are not written. The lists below hold the keys of one
+/// kind of object that change nothing in play: labels, bookkeeping and copies of what
+/// the client says itself.
 const silent = [
   "basis", "provenance", "label", "labels", "name", "notes", "sources",
 ]
