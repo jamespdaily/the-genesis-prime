@@ -24,6 +24,7 @@ import unitest
 /// Every table of ours and the schema it lives in.
 const table_schemas = [
   #("account", "account"),
+  #("account_costume_item", "account"),
   #("account_currency", "account"),
   #("account_daily_login", "account"),
   #("account_entitlement", "account"),
@@ -44,6 +45,7 @@ const table_schemas = [
   #("character_action_slot", "character"),
   #("character_chat_channel", "character"),
   #("character_chat_member", "character"),
+  #("character_costume", "character"),
   #("character_currency", "character"),
   #("character_current_craft", "character"),
   #("character_friendship", "character"),
