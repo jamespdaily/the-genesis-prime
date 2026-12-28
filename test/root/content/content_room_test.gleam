@@ -18,8 +18,9 @@ const mebibyte = 1_048_576
 const most_mebibytes = 665
 
 pub fn the_servers_tables_and_content_leave_room_in_its_memory_region_test() -> Nil {
-  // deadline: the loads are the world-data part's own, made before its first
-  // test; run alone, this test makes them and its deadline only warns.
+  // deadline: the world-data part makes both loads before its first test. Run
+  // by name, this test makes them itself, which on a busy machine takes a
+  // `--timeout` over the runner's 60 s.
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(world_content_support.present())
