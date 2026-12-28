@@ -49,6 +49,7 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/rapid_transport
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
@@ -400,6 +401,10 @@ pub type Effect {
   SummonMade(summon: summon.Summon)
   /// A summon of the caster is over.
   SummonGone(summon: summon.Summon)
+  /// The caster's ride is on (genesis_prime/shared/spell/ride).
+  RideBoarded(ride: ride.Ride)
+  /// The caster's ride is over.
+  RideLeft(ride: ride.Ride)
 }
 
 /// The use or cast a QuestAdvanceObjective row was applied with, which counts the objectives
@@ -1401,6 +1406,9 @@ pub type Holding {
     /// over the ability is not cast again, and from then on a cooldown is waited
     /// for and no longer refused.
     last_cast: Option(Int),
+    /// The time until which the first cast waits for the caster to stand, once a press was
+    /// refused for a moving caster.
+    standing_due_ms: Option(Int),
   )
 }
 
@@ -1561,6 +1569,8 @@ pub type State {
     charges: ability_charges.Book,
     /// The units the caster's casts summoned that are out.
     summons: summon.State,
+    /// The mount the caster rides (genesis_prime/shared/spell/ride).
+    ride: ride.State,
   )
 }
 
@@ -1617,6 +1627,7 @@ pub fn new() -> State {
     creature_told: dict.new(),
     charges: ability_charges.new(),
     summons: summon.new(),
+    ride: ride.new(),
   )
 }
 
@@ -2347,7 +2358,9 @@ pub fn without_cancels(
       | ShortcutCast(..)
       | QuestAdvanced(..)
       | SummonMade(..)
-      | SummonGone(..) -> True
+      | SummonGone(..)
+      | RideBoarded(..)
+      | RideLeft(..) -> True
     }
   })
 }

@@ -89,6 +89,7 @@ fn aims_of(reading reading: RowReading) -> List(Aim) {
       | spell_plan.QuestAdvanceEffect(..)
       | spell_plan.ChargeGiveEffect(..)
       | spell_plan.SummonEffect(..)
+      | spell_plan.MountEffect(..)
       | spell_plan.ProxyEffect(..)
       | spell_plan.ReturnProxyEffect(..) -> Error(Nil)
     }

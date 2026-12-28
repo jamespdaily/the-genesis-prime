@@ -54,6 +54,22 @@ pub type CastResult {
   CasterVitalCostResource5
   /// The value 57, the fact file's `Spell.CodeEnumCastResult`.
   CasterCannotBeDead
+  /// The value 59, the fact file's `Spell4Conditions.moving`.
+  CasterCannotBeInCombat
+  /// The value 60, the fact file's `Spell4Conditions.moving`.
+  CasterMustBeInCombat
+  /// The value 63, the fact file's `Spell4Conditions.moving`.
+  CasterCannotBeMoving
+  /// The value 64, the fact file's `Spell4Conditions.moving`.
+  CasterMustBeMoving
+  /// The value 67, the fact file's `Spell4Conditions.moving`.
+  CasterCannotBePiloting
+  /// The value 68, the fact file's `Spell4Conditions.moving`.
+  CasterMustBePiloting
+  /// The value 69, the fact file's `Spell4Conditions.moving`.
+  CasterCannotBeEmbarked
+  /// The value 70, the fact file's `Spell4Conditions.moving`.
+  CasterMustBeEmbarked
   /// The value 89, the fact file's `0x1403b44b0`.
   TargetGroup
   /// The value 90, the fact file's `Spell.CodeEnumCastResult`.
@@ -167,6 +183,14 @@ pub fn to_value(value: CastResult) -> Int {
     CasterVitalCostResource3 -> 53
     CasterVitalCostResource5 -> 55
     CasterCannotBeDead -> 57
+    CasterCannotBeInCombat -> 59
+    CasterMustBeInCombat -> 60
+    CasterCannotBeMoving -> 63
+    CasterMustBeMoving -> 64
+    CasterCannotBePiloting -> 67
+    CasterMustBePiloting -> 68
+    CasterCannotBeEmbarked -> 69
+    CasterMustBeEmbarked -> 70
     TargetGroup -> 89
     TargetUnknown -> 90
     NoTarget -> 91
@@ -239,6 +263,14 @@ pub fn from_value(number: Int) -> CastResult {
     53 -> CasterVitalCostResource3
     55 -> CasterVitalCostResource5
     57 -> CasterCannotBeDead
+    59 -> CasterCannotBeInCombat
+    60 -> CasterMustBeInCombat
+    63 -> CasterCannotBeMoving
+    64 -> CasterMustBeMoving
+    67 -> CasterCannotBePiloting
+    68 -> CasterMustBePiloting
+    69 -> CasterCannotBeEmbarked
+    70 -> CasterMustBeEmbarked
     89 -> TargetGroup
     90 -> TargetUnknown
     91 -> NoTarget

@@ -98,9 +98,12 @@ import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/craft_spell
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/innate
 import genesis_prime/shared/spell/rapid_transport
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/unit/interaction_player
+import genesis_prime/shared/unit/pet_unit
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/creature_view
 import genesis_prime/unit/cast/frame as cast_frame
@@ -119,10 +122,12 @@ import genesis_prime/unit/life/healing as connection_healing
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/resource as connection_resource
+import genesis_prime/unit/movement/projector
 import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/player/copies
 import genesis_prime/unit/player/objective as connection_objective
 import genesis_prime/unit/player/prerequisite_player
+import genesis_prime/unit/ride/ride_step
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/sight/look as connection_look
 import genesis_prime/unit/spell/item_spend as connection_item_spend
@@ -188,8 +193,8 @@ import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/passed_in_value
-import genesis_prime/unit/spell/spell_surge
 import genesis_prime/unit/spell/shortcut_spell
+import genesis_prime/unit/spell/spell_surge
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/summon/bot_step
@@ -590,9 +595,7 @@ pub fn bar_shortcut_message(
       slot: press.slot,
     )
     |> result.try(fn(spell4_id) {
-      case
-        shortcut_spell.planned_of(shortcuts:, spell4_id: spell4_id.value)
-      {
+      case shortcut_spell.planned_of(shortcuts:, spell4_id: spell4_id.value) {
         Ok(shortcut_spell.Planned(spell:))
         | Ok(shortcut_spell.Aimed(spell:, ..)) -> Ok(spell)
         Ok(shortcut_spell.NoSpell4Row)
@@ -864,7 +867,110 @@ fn projector_moved(
   creature_id creature_id: Creature2Id,
   link link: activate.Link,
 ) -> #(unit_state.State, List(Out)) {
-  projector_step.moved(entered:, unit_settings:, now:, creature_id:, link:)
+  case projector_step.landing(entered:, unit_settings:, creature_id:, link:) {
+    Ok(place) -> server_moved(entered:, unit_settings:, now:, place:)
+    Error(projector.NotAProjector) | Error(projector.NotOffered(..)) -> #(
+      entered,
+      [],
+    )
+  }
+}
+
+/// The server puts the player at `place` in its world: a ride ends first, so the player is
+/// placed on foot (genesis_prime/unit/movement/projector_step `placed_at`). The placement
+/// names no platform, so the movement is in the world's frame before the ride ends.
+pub fn server_moved(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  place place: Place,
+) -> #(unit_state.State, List(Out)) {
+  let entered =
+    unit_state.State(
+      ..entered,
+      movement: movement.placed(
+        state: entered.movement,
+        place: movement.place(state: entered.movement),
+      ),
+    )
+  let #(entered, dismounted) =
+    ride_stepped(entered:, unit_settings:, now:, input: ride.ServerMoved)
+  let #(entered, moved) =
+    projector_step.placed_at(entered:, unit_settings:, now:, place:)
+  #(entered, list.append(dismounted, moved))
+}
+
+/// One input of the ride rule that no cast's go brings, carried out.
+pub fn ride_stepped(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  input input: ride.Input,
+) -> #(unit_state.State, List(Out)) {
+  cast_carried(
+    entered:,
+    unit_settings:,
+    now:,
+    taken: cast.ride_stepped(cast: entered.cast, input:, now:),
+  )
+}
+
+/// A ride the rule put on: the mount made and the rider seated. A mount that cannot be made
+/// ends the ride's cast, with one error line.
+fn ride_boarded(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  ride ride: ride.Ride,
+) -> #(unit_state.State, List(Out)) {
+  case ride_step.boarded(entered:, unit_settings:, now:, ride:) {
+    Ok(boarded) -> boarded
+    Error(why) -> {
+      let #(entered, ended) =
+        ride_stepped(
+          entered:,
+          unit_settings:,
+          now:,
+          input: ride.NotMade(ride.key.cast_id),
+        )
+      #(entered, [
+        out.Log(
+          level: LogError,
+          text: "no mount of Creature2 "
+            <> int.to_string(ride.mount.creature_id.value)
+            <> " is made: "
+            <> pet_unit.body_error_text(why),
+        ),
+        ..ended
+      ])
+    }
+  }
+}
+
+/// A rider whose crowd-control states now stop it, or hold Daze, is off its mount.
+fn thrown_off(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  case
+    ride.riding(state: entered.cast.ride),
+    unit_state.own_control(entered:).held_states
+  {
+    None, _ | Some(_), [] -> #(entered, [])
+    Some(_), states ->
+      ride_stepped(
+        entered:,
+        unit_settings:,
+        now:,
+        input: ride.Held(
+          states:,
+          stopping_mask: crowd_control.stopping_mask(
+            tables: unit_settings.tables,
+          ),
+        ),
+      )
+  }
 }
 
 /// Whether the player's quest log opens the link of the creature a go used, as the press
@@ -1161,15 +1267,17 @@ pub fn cast_due(
 }
 
 /// What an input decided, with the casts whose persistence stopped holding ended after the
-/// input's own effects (genesis_prime/unit/cast/cast `persisted`). With no cast whose spell has a
-/// persistence column it changes nothing and draws nothing.
+/// input's own effects (genesis_prime/unit/cast/cast `persisted`), and a rider thrown off by the
+/// states it holds now. With no ride and no cast whose spell has a persistence column it
+/// changes nothing and draws nothing.
 pub fn persisted(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   use <- bool.guard(
-    when: !cast_persist.persists(cast: entered.cast),
+    when: ride.riding(state: entered.cast.ride) == None
+      && !cast_persist.persists(cast: entered.cast),
     return: #(entered, []),
   )
   let #(updated, ended) =
@@ -1185,12 +1293,15 @@ pub fn persisted(
         )
       },
     )
-  cast_effects(
-    entered: with_cast(entered:, cast: updated),
-    unit_settings:,
-    now:,
-    effects: ended,
-  )
+  let #(entered, ended) =
+    cast_effects(
+      entered: with_cast(entered:, cast: updated),
+      unit_settings:,
+      now:,
+      effects: ended,
+    )
+  let #(entered, thrown) = thrown_off(entered:, unit_settings:, now:)
+  #(entered, list.append(ended, thrown))
 }
 
 /// The player's cast state compared against what the creatures were told
@@ -1742,7 +1853,7 @@ fn finish_told(
 }
 
 /// The Escape House button's move: the player is placed where a player arrives on the plot it is
-/// on, its own or another's, and stays in the same map (`projector_step.placed_at`). The client's
+/// on, its own or another's, and stays in the same map (`server_moved`). The client's
 /// texts say it moves within the plot: Spell4 41323 is "Teleport to safe area in front of house"
 /// and Spell4Base 25520 "Return to Teleporter". They name no place, so the plot's arrival place
 /// is a marked guess.
@@ -1770,7 +1881,7 @@ fn put_back_on_the_plot(
     False, _ -> refused("the player is not on a plot of the Skyplot")
     True, player_life.Dead -> refused("the player is dead")
     True, player_life.Alive ->
-      projector_step.placed_at(
+      server_moved(
         entered:,
         unit_settings:,
         now:,
@@ -2127,6 +2238,9 @@ fn effect_carried(
     cast_state.SummonMade(summon:) ->
       bot_made(entered:, unit_settings:, now:, summon:)
     cast_state.SummonGone(summon:) -> bot_gone(entered:, summon:)
+    cast_state.RideBoarded(ride:) ->
+      ride_boarded(entered:, unit_settings:, now:, ride:)
+    cast_state.RideLeft(ride:) -> ride_step.left(entered:, now:, ride:)
     cast_state.Bound(bind_point_id:) -> #(entered, [
       out.ToCharacter(message: character_message.Bind(
         from: entered.address,
@@ -2669,7 +2783,7 @@ fn bot_made(
         text: "no bot of Creature2 "
           <> int.to_string(summon.bot.creature_id.value)
           <> " is made: "
-          <> summoned_unit.pet_error_text(why),
+          <> pet_unit.body_error_text(why),
       ),
     ])
   }

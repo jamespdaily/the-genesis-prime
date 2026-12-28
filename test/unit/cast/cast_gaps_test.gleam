@@ -175,12 +175,6 @@ fn limits() -> List(Limit) {
       "the creature words that make the client pick no spell are not read",
     ),
     Limit(
-      cast.gaps(),
-      "Casting",
-      ["hoverboard", "mount"],
-      "the hoverboard's ride ends in the input of its own go",
-    ),
-    Limit(
       cast_cost.gaps(),
       "Casting",
       ["request word"],
@@ -190,7 +184,7 @@ fn limits() -> List(Limit) {
       cast_cost.gaps(),
       "Casting",
       ["combat sprint", "caster conditions"],
-      "the combat sprint's press reads only the dead bit of the caster conditions",
+      "the combat sprint's press leaves a bit of its caster conditions unread",
     ),
     Limit(
       cast_heal.gaps(),

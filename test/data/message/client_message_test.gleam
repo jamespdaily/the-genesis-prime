@@ -142,6 +142,7 @@ import genesis_prime/data/message/item_salvage_request.{ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{ItemSplit}
 import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/key_binding.{KeyBinding}
+import genesis_prime/data/message/leave_ride_request.{LeaveRideRequest}
 import genesis_prime/data/message/login_request.{LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/mail_delete.{MailDelete}
@@ -1015,10 +1016,7 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
     ),
     #(
       0x068A,
-      client_message.PetButtonPressed(message: PetButtonPressed(
-        bar: 2,
-        slot: 0,
-      )),
+      client_message.PetButtonPressed(message: PetButtonPressed(bar: 2, slot: 0)),
     ),
     #(
       0x068E,
@@ -1027,6 +1025,7 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
         stance: 16,
       )),
     ),
+    #(0x01AF, client_message.LeaveRideRequest(message: LeaveRideRequest)),
     #(
       0x009D,
       client_message.CastObjectiveAbility(message: CastObjectiveAbility(
