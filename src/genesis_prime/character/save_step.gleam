@@ -409,7 +409,7 @@ fn unit_end_wanted(
 ///   kept;
 /// - any other stay gives up its timers, chat groups and drops as a map change does, saves the
 ///   report's place, and then asks the host to join the same place again (`Rejoining`).
-pub fn map_lost(
+fn map_lost(
   state state: State,
   rules rules: Rules,
   now now: Now,
@@ -470,7 +470,7 @@ pub fn map_lost(
 /// The unit's last message is taken with its `report`: an outstanding pull is answered by it (its
 /// deadline cancelled), and a report above the newest held is the one held. `then` decides what
 /// the end does with the state that leaves.
-pub fn last_report_taken(
+fn last_report_taken(
   state state: State,
   report report: Option(unit_report.Report),
   then then: fn(State) -> #(State, List(Out)),
@@ -605,7 +605,7 @@ pub fn report_late(
 
 /// The unit camped, its map ended, or it ended: its final report, or the last held when it gave
 /// none, is saved, then `then`. Only the attached unit's end counts.
-pub fn final(
+fn final(
   state state: State,
   rules rules: Rules,
   now now: Now,

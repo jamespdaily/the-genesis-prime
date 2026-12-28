@@ -236,7 +236,7 @@ pub fn market_unanswered(
 
 /// A market rule's effects carried out, settling the client's intent `seq` when they answer
 /// one; its timer is `timer`.
-pub fn market_told(
+fn market_told(
   state state: State,
   timer timer: Deadline,
   seq seq: Option(Int),

@@ -73,7 +73,7 @@ pub fn friends_changed(
 
 /// The friends' state after a step of it, and what the step decided, as the host carries it
 /// out.
-pub fn friends_decided(
+fn friends_decided(
   state state: State,
   decided decided: #(friend_status.State, List(friend_status.Effect)),
 ) -> #(State, List(Out)) {
@@ -98,7 +98,7 @@ pub fn friends_decided(
 
 /// The account friends' status after a step of it, and what the step decided, as the host
 /// carries it out.
-pub fn account_status_decided(
+fn account_status_decided(
   state state: State,
   decided decided: #(account_status.State, List(account_status.Effect)),
 ) -> #(State, List(Out)) {
@@ -849,7 +849,7 @@ pub fn friend_told(
 }
 
 /// The character as the tells of the neighbour links name it.
-pub fn neighbour_sender(state state: State) -> neighbour_tell.Sender {
+fn neighbour_sender(state state: State) -> neighbour_tell.Sender {
   neighbour_tell.Sender(
     character_id: store.character_id_number(id: state.character_id),
     name: state.loaded.name,
@@ -871,7 +871,7 @@ fn neighbouring_now(
 
 /// What a neighbour rule decided, as outs: the lines first, then the frames, then the tells
 /// and the invite's timer in the order made.
-pub fn neighbour_decided(
+fn neighbour_decided(
   state state: State,
   effects effects: List(neighbours.Effect),
 ) -> #(State, List(Out)) {

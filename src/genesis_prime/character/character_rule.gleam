@@ -11,7 +11,9 @@
 ////   Answered(outcome) ─▶ genesis_prime/character/character_ask, then the kind's rule reads the answer
 //// ```
 ////
-//// Each feature's flow and rules stand in its `*_step` module.
+//// Each feature's flow and rules stand in its `*_step` module. An arm of a router here is one
+//// call into that module (`code_rule/router_arms`), so a change to how a feature takes a
+//// message leaves this file alone.
 ////
 //// - **A message of the unit is taken only from the attached unit** (`State.unit`):
 ////   `Event`, `Spend` and `Applied` from another address are dropped with a log line.
@@ -24,12 +26,10 @@
 import genesis_prime/character/ability/ability_step
 import genesis_prime/character/achievement_step
 import genesis_prime/character/barrier
-import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{
-  type Out, Ends, Goes, Log, MovesDeadline, OfLoot, SaveDone, StopsWaiting,
-  ToLink, ToUnit,
+  type Out, Ends, Goes, Log, SaveDone, StopsWaiting, ToLink, ToUnit,
 }
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
@@ -56,7 +56,6 @@ import genesis_prime/character/item_store/item_store_step
 import genesis_prime/character/keys/keys
 import genesis_prime/character/keys/keys_step
 import genesis_prime/character/loot_bag_step
-import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_step
 import genesis_prime/character/mail/mail
 import genesis_prime/character/mail/mail_step
@@ -96,7 +95,6 @@ import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step.{
   type Now, LogDebug, LogError, LogWarning,
 }
-import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/unit/unit_facts
@@ -318,15 +316,14 @@ fn taken(
   case message {
     character_message.Forwarded(seq:, intent:, facts:) ->
       forwarded(state:, rules:, now:, seq:, intent:, facts:)
-    character_message.Event(from:, facts:, event:) ->
-      case from == state.unit {
-        False -> character_step.dropped(state:, what: "an event")
-        True -> event_taken(state:, rules:, now:, facts:, event:)
-      }
+    character_message.Event(from:, facts:, event:) -> {
+      use <- from_unit(state:, from:, what: "an event")
+      event_taken(state:, rules:, now:, facts:, event:)
+    }
     character_message.Expiring(facts:) ->
       item_step.expiring(state:, rules:, now:, facts:)
     character_message.VisitReading(facts:) ->
-      home_step.visit_due(state:, facts:)
+      home_step.visit_due(state:, rules:, now:, facts:)
     character_message.ItemsGiven(facts:, item2_id:, count:, logged_as:) ->
       holding_step.given(
         state:,
@@ -338,61 +335,62 @@ fn taken(
         logged_as:,
       )
     character_message.CurrencySet(currency_type_id:, amount:) ->
-      currency_step.currency_chosen(state:, rules:, currency_type_id:, amount:)
+      currency_step.currency_chosen(
+        state:,
+        rules:,
+        now:,
+        currency_type_id:,
+        amount:,
+      )
     character_message.AccountCurrencySet(account_currency_type_id:, total:) ->
       currency_step.account_currency_chosen(
         state:,
         rules:,
+        now:,
         account_currency_type_id:,
         total:,
       )
     character_message.AccountItemGiven(account_item_id:) ->
-      character_step.asks_store(
+      item_store_step.account_item_give_chosen(
         state:,
-        request: store.AccountItems(store.AddAccountItem(
-          account_id: rules.account_id,
-          account_item_id:,
-        )),
-        kind: character_ask.GivingAccountItem,
+        rules:,
+        now:,
+        account_item_id:,
       )
-    character_message.Settle -> home_step.settle_chosen(state:, rules:)
+    character_message.Settle -> home_step.settle_chosen(state:, rules:, now:)
     character_message.PathExperienceAdd(amount:) ->
-      path_step.path_gain_chosen(state:, rules:, amount:)
+      path_step.path_gain_chosen(state:, rules:, now:, amount:)
     character_message.TitleGranted(title_id:) ->
       title_step.title_chosen(state:, rules:, now:, title_id:)
     character_message.TitleRevoked(title_id:) ->
-      title_step.title_revoked(state:, rules:, title_id:)
+      title_step.title_revoked(state:, rules:, now:, title_id:)
     character_message.TitleShowRequested(title_id:) ->
       title_step.title_show_requested(state:, rules:, now:, title_id:)
-    character_message.Spend(from:, ref:, item_guid:, facts:, gives:) ->
-      case from == state.unit {
-        False -> character_step.dropped(state:, what: "a spend")
-        True ->
-          item_step.spend_taken(
-            state:,
-            rules:,
-            ref:,
-            item_guid:,
-            facts:,
-            gives:,
-          )
-      }
-    character_message.Learn(from:, tradeskill_schematic2_id:) ->
-      case from == state.unit {
-        False -> character_step.dropped(state:, what: "a learn")
-        True ->
-          tradeskill_step.learn_taken(
-            state:,
-            rules:,
-            tradeskill_schematic2_ids: [tradeskill_schematic2_id],
-            asking: character_ask.Learning,
-          )
-      }
-    character_message.Bind(from:, bind_point_id:) ->
-      case from == state.unit {
-        False -> character_step.dropped(state:, what: "a bind")
-        True -> travel_step.bind_taken(state:, rules:, bind_point_id:)
-      }
+    character_message.Spend(from:, ref:, item_guid:, facts:, gives:) -> {
+      use <- from_unit(state:, from:, what: "a spend")
+      item_step.spend_taken(
+        state:,
+        rules:,
+        now:,
+        ref:,
+        item_guid:,
+        facts:,
+        gives:,
+      )
+    }
+    character_message.Learn(from:, tradeskill_schematic2_id:) -> {
+      use <- from_unit(state:, from:, what: "a learn")
+      tradeskill_step.learn_asked(
+        state:,
+        rules:,
+        now:,
+        tradeskill_schematic2_id:,
+      )
+    }
+    character_message.Bind(from:, bind_point_id:) -> {
+      use <- from_unit(state:, from:, what: "a bind")
+      travel_step.bind_taken(state:, rules:, now:, bind_point_id:)
+    }
     character_message.Recall(
       from:,
       action:,
@@ -401,27 +399,24 @@ fn taken(
       alive:,
       map:,
       place:,
-    ) ->
-      case from == state.unit {
-        False -> character_step.dropped(state:, what: "a recall")
-        True ->
-          travel_step.recall_taken(
-            state:,
-            rules:,
-            action:,
-            source:,
-            health:,
-            alive:,
-            map:,
-            from: place,
-          )
-      }
-    character_message.LeavePlot(from:, health:, alive:, map:) ->
-      case from == state.unit {
-        False -> character_step.dropped(state:, what: "an ask to leave a plot")
-        True ->
-          travel_step.leave_plot_taken(state:, rules:, health:, alive:, map:)
-      }
+    ) -> {
+      use <- from_unit(state:, from:, what: "a recall")
+      travel_step.recall_taken(
+        state:,
+        rules:,
+        now:,
+        action:,
+        source:,
+        health:,
+        alive:,
+        map:,
+        from: place,
+      )
+    }
+    character_message.LeavePlot(from:, health:, alive:, map:) -> {
+      use <- from_unit(state:, from:, what: "an ask to leave a plot")
+      travel_step.leave_plot_taken(state:, rules:, now:, health:, alive:, map:)
+    }
     character_message.RapidTransport(
       from:,
       ride:,
@@ -429,39 +424,35 @@ fn taken(
       spell4_id:,
       health:,
       alive:,
-    ) ->
-      case from == state.unit {
-        False -> character_step.dropped(state:, what: "a rapid transport")
-        True ->
-          travel_step.rapid_transport_taken(
-            state:,
-            rules:,
-            ride:,
-            client_cast_id:,
-            spell4_id:,
-            health:,
-            alive:,
-          )
-      }
-    character_message.Craft(from:, station:, schematic:, count:, facts:) ->
-      case from == state.unit {
-        False -> character_step.dropped(state:, what: "a craft")
-        True ->
-          craft_step.craft_taken(
-            state:,
-            rules:,
-            now:,
-            station:,
-            schematic:,
-            count:,
-            facts:,
-          )
-      }
-    character_message.GridFinish(from:, cast:, facts:) ->
-      case from == state.unit {
-        False -> character_step.dropped(state:, what: "a grid finish cast")
-        True -> craft_step.grid_finish_told(state:, rules:, now:, cast:, facts:)
-      }
+    ) -> {
+      use <- from_unit(state:, from:, what: "a rapid transport")
+      travel_step.rapid_transport_taken(
+        state:,
+        rules:,
+        now:,
+        ride:,
+        client_cast_id:,
+        spell4_id:,
+        health:,
+        alive:,
+      )
+    }
+    character_message.Craft(from:, station:, schematic:, count:, facts:) -> {
+      use <- from_unit(state:, from:, what: "a craft")
+      craft_step.craft_taken(
+        state:,
+        rules:,
+        now:,
+        station:,
+        schematic:,
+        count:,
+        facts:,
+      )
+    }
+    character_message.GridFinish(from:, cast:, facts:) -> {
+      use <- from_unit(state:, from:, what: "a grid finish cast")
+      craft_step.grid_finish_told(state:, rules:, now:, cast:, facts:)
+    }
     character_message.Credited(credited:) ->
       quest_progress_step.credited(state:, rules:, now:, credited:)
     character_message.MatchMoved(copy:, facts:) ->
@@ -486,7 +477,7 @@ fn taken(
     character_message.ItemSalvageRequested(request:) ->
       loot_bag_step.loot_bag_requested(state:, rules:, now:, request:)
     character_message.GenericUnlockRequested(request:) ->
-      item_step.generic_unlock_requested(state:, rules:, request:)
+      item_step.generic_unlock_requested(state:, rules:, now:, request:)
     character_message.ChallengeChosen(challenge_id:, choice:) ->
       reward_step.challenge_chosen(state:, rules:, now:, challenge_id:, choice:)
     character_message.Completing(facts:) ->
@@ -605,9 +596,9 @@ fn taken(
     character_message.RollRequested(request:, own_realm:) ->
       roll_step.roll_requested(state:, rules:, now:, request:, own_realm:)
     character_message.Emoted(request:) ->
-      seat_step.emoted(state:, rules:, request:)
+      seat_step.emoted(state:, rules:, now:, request:)
     character_message.FlightPurchased(request:) ->
-      travel_step.flight_purchased(state:, rules:, request:)
+      travel_step.flight_purchased(state:, rules:, now:, request:)
     character_message.Friended(asked:, own_realm:) ->
       friendship_step.friendship_requested(
         state:,
@@ -642,16 +633,12 @@ fn taken(
       who_step.who_asked(state:, rules:, now:, request:)
     character_message.WhoFound(asker:, request:, found:) ->
       who_step.who_found(state:, rules:, now:, asker:, request:, found:)
-    character_message.MapChange(from:, move:) ->
-      case from == state.unit {
-        False -> character_step.dropped(state:, what: "a map change")
-        True ->
-          travel_step.move_taken(
-            state:,
-            move: travel_step.way_out(state:, rules:, move:),
-          )
-      }
-    character_message.Fired(trigger:) -> character_step.fired(state:, trigger:)
+    character_message.MapChange(from:, move:) -> {
+      use <- from_unit(state:, from:, what: "a map change")
+      travel_step.map_changed(state:, rules:, now:, move:)
+    }
+    character_message.Fired(trigger:) ->
+      character_step.trigger_fired(state:, rules:, now:, trigger:)
     character_message.Faced(from:, probe:, facts:) ->
       faced(state:, rules:, now:, from:, probe:, facts:)
     character_message.UnitFailed(from:, text:, notice:, report:) ->
@@ -1888,17 +1875,7 @@ fn timer_fired(
     character_message.WhoResendTimer ->
       who_step.who_resend_fired(state:, rules:, now:)
     character_message.ChallengeTimer ->
-      reward_step.challenge_stepped(
-        state:,
-        now:,
-        before: None,
-        step: challenge.timer_due(
-          tables: rules.tables,
-          book: state.challenges,
-          owner: reward_step.track_owner(state:),
-          now_ms: now.monotonic_ms,
-        ),
-      )
+      reward_step.challenge_timer_fired(state:, rules:, now:)
     character_message.RemovalTimer(number:) ->
       group_step.removal_fired(state:, rules:, now:, number:)
     character_message.GroupRetryTimer ->
@@ -1909,22 +1886,8 @@ fn timer_fired(
       guild_step.guild_retry_fired(state:, rules:, now:)
     character_message.GuildInviteTimer(invite:) ->
       guild_step.guild_invite_fired(state:, rules:, now:, invite:)
-    character_message.LootHolderTimer -> {
-      let loot_holder.Held(holder:, frames:, moves:) =
-        loot_holder.due(holder: state.loot_holder, now_ms: now.monotonic_ms)
-      let #(state, written) =
-        character_step.writing(
-          state: State(..state, loot_holder: holder),
-          frames:,
-        )
-      #(
-        state,
-        list.append(
-          written,
-          list.map(moves, fn(move) { MovesDeadline(timer: OfLoot, move:) }),
-        ),
-      )
-    }
+    character_message.LootHolderTimer ->
+      loot_step.holder_timer_fired(state:, rules:, now:)
     character_message.QuestDeadlineTimer ->
       quest_step.deadline_timer_fired(state:, rules:, now:)
   }

@@ -15,7 +15,7 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/item/currency
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/id.{CurrencyTypeId}
-import genesis_prime/platform/step/step.{LogError, LogInfo, LogWarning}
+import genesis_prime/platform/step/step.{type Now, LogError, LogInfo, LogWarning}
 import genesis_prime/platform/store/store
 import gleam/int
 import gleam/list
@@ -26,6 +26,7 @@ import gleam/string
 pub fn currency_chosen(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   currency_type_id currency_type_id: Int,
   amount amount: Int,
 ) -> #(State, List(Out)) {
@@ -51,6 +52,7 @@ pub fn currency_chosen(
 pub fn account_currency_chosen(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   account_currency_type_id account_currency_type_id: Int,
   total total: Int,
 ) -> #(State, List(Out)) {

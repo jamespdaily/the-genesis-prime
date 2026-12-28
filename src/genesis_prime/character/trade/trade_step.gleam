@@ -75,7 +75,7 @@ pub fn swap_answered(
 /// character id, the size of its hit circle and the characters it ignores. No character of this
 /// server is ever on a taxi or a vehicle: the flight purchase states that gap
 /// (genesis_prime/character/flight_purchase), and a mount is not read.
-pub fn trade_player(
+fn trade_player(
   state state: State,
   rules rules: Rules,
   facts facts: unit_facts.Facts,

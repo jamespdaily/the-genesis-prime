@@ -192,7 +192,7 @@ pub fn counted_by(
 }
 
 /// The log after `advancing` moved it and after what that opened is counted as well.
-pub fn advanced_by(
+fn advanced_by(
   state state: State,
   rules rules: Rules,
   now now: Now,

@@ -566,3 +566,22 @@ pub fn challenge_entered(
     ),
   )
 }
+
+/// The challenges' timer ran out.
+pub fn challenge_timer_fired(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+) -> #(State, List(Out)) {
+  challenge_stepped(
+    state:,
+    now:,
+    before: None,
+    step: challenge.timer_due(
+      tables: rules.tables,
+      book: state.challenges,
+      owner: track_owner(state:),
+      now_ms: now.monotonic_ms,
+    ),
+  )
+}

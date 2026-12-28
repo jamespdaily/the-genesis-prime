@@ -274,7 +274,7 @@ fn mail_moved(
 }
 
 /// The client's inbox asked of the store, which first brings home the mail nobody can receive.
-pub fn mail_listing_asked(
+fn mail_listing_asked(
   state state: State,
   rules rules: Rules,
   listing listing: mail.Listing,
