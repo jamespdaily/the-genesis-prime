@@ -54,6 +54,19 @@ class MoveFunctions(unittest.TestCase):
         self.assertNotIn("----", rule)
         self.assertIn("// ---- the types ----", out)
 
+    def test_move_functions_renames_a_module_whose_name_a_local_has(self):
+        source = project.SOURCE.replace(
+            "pub fn step(state: State, total: Int) -> List(Out) {\n",
+            "pub fn step(state: State, total: Int) -> List(Out) {\n  let greet_step = total\n",
+        ).replace("case total > 0 {", "case greet_step > 0 {")
+        project.write(self.root, {project.RULE: source})
+        status, out = move(self.root)
+        self.assertEqual(status, 0, out)
+        rule = self.read(project.RULE)
+        self.assertIn("import genesis_prime/character/greet/greet_step as greet_step_module", rule)
+        self.assertIn("True -> greet_step_module.greet(state, total)", rule)
+        self.assertIn("case greet_step > 0 {", rule)
+
     def test_move_functions_refuses_a_name_with_no_row(self):
         kept = [n for n in project.ROW_LINES if n != "tally"]
         cycle = {**project.ROW_LINES, "tally": "character_rule\tfn\ttally\t6"}
@@ -130,11 +143,8 @@ class MoveFunctions(unittest.TestCase):
         project.git(root, "checkout", "-qb", "branch")
         replace(project.RULE, *branch_edit)
         replace(project.RULE, "mail.subject(state)", "wave(state)")
-        replace(
-            project.RULE,
-            "/// Greets.",
-            "fn wave(state: State) -> String {\n  mail.subject(state)\n}\n\n/// Greets.",
-        )
+        with (root / project.RULE).open("a") as rule:
+            rule.write("\nfn wave(state: State) -> String {\n  mail.subject(state)\n}\n")
         project.commit(root, "the branch's work")
         # Main: T holds the tool and the rows, M the move's output alone, then the hand edits.
         project.git(root, "checkout", "-q", "main")
