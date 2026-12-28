@@ -20,13 +20,21 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/holding_step.{ItemsLeft}
 import genesis_prime/character/item/inventory
+import genesis_prime/character/mail/mail_step
 import genesis_prime/character/trade/trade
 import genesis_prime/data/message/guild_bank_money_request.{
   type GuildBankMoneyRequest,
 }
 import genesis_prime/data/message/guild_bank_tab_open.{type GuildBankTabOpen}
+import genesis_prime/data/message/guild_bank_tab_request.{
+  type GuildBankTabRequest,
+}
+import genesis_prime/data/message/guild_operation_request.{
+  type GuildOperationRequest,
+}
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogError, LogInfo, LogWarning}
 import genesis_prime/platform/store/store.{type HeldItem}
@@ -67,7 +75,7 @@ pub fn guild_shown(
 
 /// What the guild feature decides of a client's request, which a leaving player's is dropped
 /// without.
-pub fn guild_asked(
+fn guild_asked(
   state state: State,
   asked asked: fn() -> #(guild.State, List(guild.Effect)),
 ) -> #(State, List(Out)) {
@@ -600,5 +608,148 @@ pub fn guild_earned(
         store.character_id(member.character_id)
       }),
     ),
+  )
+}
+
+/// The player entered the world of the realm `own_realm`.
+pub fn guild_entered(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  guild_decided(
+    state:,
+    decided: guild.entered(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      realm_id: own_realm,
+    ),
+  )
+}
+
+/// The client's guild operation.
+pub fn guild_operation_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  request request: GuildOperationRequest,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  guild_asked(state:, asked: fn() {
+    guild.operated(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      request:,
+      realm_id: own_realm,
+      now_ms: now.monotonic_ms,
+    )
+  })
+}
+
+/// The client's text for a bank tab.
+pub fn guild_tab_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  request request: GuildBankTabRequest,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  guild_asked(state:, asked: fn() {
+    guild.tab_asked(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      request:,
+      realm_id: own_realm,
+      now_ms: now.monotonic_ms,
+    )
+  })
+}
+
+/// The guilds service's delivery. Mail it sent the character is asked for after what the
+/// delivery itself does.
+pub fn guild_delivered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  addressed addressed: guilds_rule.Addressed,
+) -> #(State, List(Out)) {
+  let #(guild, effects) =
+    guild.delivered(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      addressed:,
+      now_unix_ms: step.unix_milliseconds(now:),
+    )
+  let #(state, outs) = guild_decided(state:, decided: #(guild, effects))
+  let #(state, listed) = case list.contains(effects, guild.Mailed) {
+    True -> mail_step.mail_waiting(state:, rules:)
+    False -> #(state, [])
+  }
+  #(state, list.append(outs, listed))
+}
+
+/// What another player's connection told this one of a guild invite.
+pub fn guild_told(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  tell tell: guild_tell.Tell,
+) -> #(State, List(Out)) {
+  guild_decided(
+    state:,
+    decided: guild.told(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      tell:,
+      ignores: character_step.ignored_characters(state:),
+    ),
+  )
+}
+
+/// The client's answer to the guild invite it was shown. It is taken from a leaving player too:
+/// it needs no unit, and the client has closed its window.
+pub fn guild_invite_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  accepted accepted: Bool,
+) -> #(State, List(Out)) {
+  guild_decided(
+    state:,
+    decided: guild.invite_answered(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      accepted:,
+      now_ms: now.monotonic_ms,
+    ),
+  )
+}
+
+/// The wait to watch the guilds service again ran out.
+pub fn guild_retry_fired(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+) -> #(State, List(Out)) {
+  guild_decided(
+    state:,
+    decided: guild.retry_due(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+    ),
+  )
+}
+
+/// The timer of the held invite numbered `invite` ran out.
+pub fn guild_invite_fired(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  invite invite: Int,
+) -> #(State, List(Out)) {
+  guild_decided(
+    state:,
+    decided: guild.invite_due(state: state.guild, number: invite),
   )
 }

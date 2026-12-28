@@ -43,7 +43,6 @@ import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship_step
 import genesis_prime/character/friendship/own_status
-import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/group/group_step
 import genesis_prime/character/group/instance_step
@@ -79,7 +78,6 @@ import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/residence/decor_step
 import genesis_prime/character/residence/home_step
 import genesis_prime/character/residence/neighbour_invite
-import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/visit
 import genesis_prime/character/residence/visit_step
 import genesis_prime/character/reward/good_contract
@@ -320,6 +318,20 @@ fn sent_by(
   }
 }
 
+/// `taken` when the message comes from the attached unit; from any other address it is
+/// dropped with a line that names `what`.
+fn from_unit(
+  state state: State,
+  from from: unit_address.UnitAddress,
+  what what: String,
+  taken taken: fn() -> #(State, List(Out)),
+) -> #(State, List(Out)) {
+  case from == state.unit {
+    False -> character_step.dropped(state:, what:)
+    True -> taken()
+  }
+}
+
 /// One message in the new state and what to carry out, taken.
 fn taken(
   state state: State,
@@ -477,7 +489,7 @@ fn taken(
     character_message.Credited(credited:) ->
       quest_progress_step.gained(state:, rules:, now:, credited:, told: None)
     character_message.MatchMoved(copy:, facts:) ->
-      instance_step.match_moved(state:, rules:, facts:, copy:)
+      instance_step.match_moved(state:, rules:, now:, facts:, copy:)
     character_message.HeldChanged(facts:) ->
       event_step.held_changed(state:, rules:, now:, facts:)
     character_message.QuestDone(facts:, quest_id:) ->
@@ -510,19 +522,10 @@ fn taken(
     character_message.SaveRetry -> save_step.retry_due(state:, rules:, now:)
     character_message.Reported(from:, request:, report:) ->
       save_step.reported(state:, rules:, now:, from:, request:, report:)
-    character_message.MemberReport(from:, values:) ->
-      case from == state.unit {
-        False -> character_step.dropped(state:, what: "a member report")
-        True ->
-          group_step.group_decided(
-            state:,
-            decided: group.reported(
-              group: state.group,
-              connection: rules.connection,
-              values:,
-            ),
-          )
-      }
+    character_message.MemberReport(from:, values:) -> {
+      use <- from_unit(state:, from:, what: "a member report")
+      group_step.member_reported(state:, rules:, now:, values:)
+    }
     character_message.ReportLate(request:) ->
       save_step.report_late(state:, rules:, now:, request:)
     character_message.Camped(from:, report:) ->
@@ -739,16 +742,7 @@ fn taken(
     character_message.FriendTold(tell:) ->
       friendship_step.friend_told(state:, rules:, tell:)
     character_message.GroupEntered(own_realm:, map:) ->
-      group_step.group_decided(
-        state:,
-        decided: group.entered(
-          group: state.group,
-          connection: rules.connection,
-          card: group_step.group_player(state:, rules:, own_realm:).card,
-          map:,
-          stand: residence_map.stand(tables: rules.tables, map:),
-        ),
-      )
+      group_step.group_entered(state:, rules:, now:, own_realm:, map:)
     character_message.EntranceAsked(
       from:,
       visit:,
@@ -758,45 +752,20 @@ fn taken(
       instance_step.entrance_asked(
         state:,
         rules:,
+        now:,
         from:,
         visit:,
         world_id:,
         return_location_id:,
       )
     character_message.ResetAsked(from:, visit:, world_id:) ->
-      instance_step.reset_asked(state:, from:, visit:, world_id:)
+      instance_step.reset_asked(state:, rules:, now:, from:, visit:, world_id:)
     character_message.GroupAsked(asked:, own_realm:) ->
-      group_step.group_decided(
-        state:,
-        decided: group.asked(
-          group: state.group,
-          player: group_step.group_player(state:, rules:, own_realm:),
-          asked:,
-        ),
-      )
+      group_step.group_asked(state:, rules:, now:, asked:, own_realm:)
     character_message.GroupTold(tell:, own_realm:) ->
-      group_step.group_decided(
-        state:,
-        decided: group.told(
-          group: state.group,
-          player: group_step.group_player(state:, rules:, own_realm:),
-          tell:,
-        ),
-      )
+      group_step.group_told(state:, rules:, now:, tell:, own_realm:)
     character_message.GroupDelivered(addressed:) ->
-      group_step.group_decided(
-        state:,
-        decided: group.delivered(
-          group: state.group,
-          connection: rules.connection,
-          card: fn(own_realm) {
-            group_step.group_player(state:, rules:, own_realm:).card
-          },
-          addressed:,
-          may_play: finder.may_play(rules.tables, state.loaded.level, _),
-          world_of: finder.world_of(rules.tables, _),
-        ),
-      )
+      group_step.group_delivered(state:, rules:, now:, addressed:)
     character_message.ChannelsEntered ->
       chat_step.channels_decided(
         state:,
@@ -833,71 +802,23 @@ fn taken(
         ),
       )
     character_message.GuildEntered(own_realm:) ->
-      guild_step.guild_decided(
-        state:,
-        decided: guild.entered(
-          state: state.guild,
-          player: guild_step.guild_player(state:, rules:),
-          realm_id: own_realm,
-        ),
-      )
+      guild_step.guild_entered(state:, rules:, now:, own_realm:)
     character_message.GuildAsked(request:, own_realm:) ->
-      guild_step.guild_asked(state:, asked: fn() {
-        guild.operated(
-          state: state.guild,
-          player: guild_step.guild_player(state:, rules:),
-          request:,
-          realm_id: own_realm,
-          now_ms: now.monotonic_ms,
-        )
-      })
+      guild_step.guild_operation_asked(
+        state:,
+        rules:,
+        now:,
+        request:,
+        own_realm:,
+      )
     character_message.GuildTabAsked(request:, own_realm:) ->
-      guild_step.guild_asked(state:, asked: fn() {
-        guild.tab_asked(
-          state: state.guild,
-          player: guild_step.guild_player(state:, rules:),
-          request:,
-          realm_id: own_realm,
-          now_ms: now.monotonic_ms,
-        )
-      })
-    character_message.GuildDelivered(addressed:) -> {
-      let #(guild, effects) =
-        guild.delivered(
-          state: state.guild,
-          player: guild_step.guild_player(state:, rules:),
-          addressed:,
-          now_unix_ms: step.unix_milliseconds(now:),
-        )
-      let #(state, outs) =
-        guild_step.guild_decided(state:, decided: #(guild, effects))
-      let #(state, listed) = case list.contains(effects, guild.Mailed) {
-        True -> mail_step.mail_waiting(state:, rules:)
-        False -> #(state, [])
-      }
-      #(state, list.append(outs, listed))
-    }
+      guild_step.guild_tab_asked(state:, rules:, now:, request:, own_realm:)
+    character_message.GuildDelivered(addressed:) ->
+      guild_step.guild_delivered(state:, rules:, now:, addressed:)
     character_message.GuildTold(tell:) ->
-      guild_step.guild_decided(
-        state:,
-        decided: guild.told(
-          state: state.guild,
-          player: guild_step.guild_player(state:, rules:),
-          tell:,
-          ignores: character_step.ignored_characters(state:),
-        ),
-      )
-    // Taken from a leaving player too: it needs no unit, and the client has closed its window.
+      guild_step.guild_told(state:, rules:, now:, tell:)
     character_message.GuildInviteAnswered(accepted:) ->
-      guild_step.guild_decided(
-        state:,
-        decided: guild.invite_answered(
-          state: state.guild,
-          player: guild_step.guild_player(state:, rules:),
-          accepted:,
-          now_ms: now.monotonic_ms,
-        ),
-      )
+      guild_step.guild_invite_answered(state:, rules:, now:, accepted:)
     character_message.TradeDelivered(delivery:) ->
       trade_step.trade_delivered(state:, rules:, now:, delivery:)
     character_message.Informed(asked:, own_realm:) ->
@@ -2518,21 +2439,9 @@ fn timer_fired(
         ),
       )
     character_message.RemovalTimer(number:) ->
-      group_step.group_decided(
-        state:,
-        decided: group.removal_due(group: state.group, number:),
-      )
+      group_step.removal_fired(state:, rules:, now:, number:)
     character_message.GroupRetryTimer ->
-      group_step.group_decided(
-        state:,
-        decided: group.retry_due(
-          group: state.group,
-          connection: rules.connection,
-          card: fn(own_realm) {
-            group_step.group_player(state:, rules:, own_realm:).card
-          },
-        ),
-      )
+      group_step.group_retry_fired(state:, rules:, now:)
     character_message.ChannelRetryTimer ->
       chat_step.channels_decided(
         state:,
@@ -2542,18 +2451,9 @@ fn timer_fired(
         ),
       )
     character_message.GuildRetryTimer ->
-      guild_step.guild_decided(
-        state:,
-        decided: guild.retry_due(
-          state: state.guild,
-          player: guild_step.guild_player(state:, rules:),
-        ),
-      )
+      guild_step.guild_retry_fired(state:, rules:, now:)
     character_message.GuildInviteTimer(invite:) ->
-      guild_step.guild_decided(
-        state:,
-        decided: guild.invite_due(state: state.guild, number: invite),
-      )
+      guild_step.guild_invite_fired(state:, rules:, now:, invite:)
     character_message.LootHolderTimer -> {
       let loot_holder.Held(holder:, frames:, moves:) =
         loot_holder.due(holder: state.loot_holder, now_ms: now.monotonic_ms)
