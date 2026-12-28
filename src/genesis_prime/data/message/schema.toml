@@ -7685,7 +7685,7 @@ fields = [
   { name = "rank", kind = "unsigned", bits = 32, evidence = "0x140090b40", named_by = "opcode.0x4b1" },
   { name = "data", kind = "unsigned", bits = 64, evidence = "0x140090b40", named_by = "opcode.0x4b1" },
   { name = "name", kind = "wide_text", evidence = "0x140090b40", named_by = "opcode.0x4b1" },
-  { name = "operation", kind = "unsigned", bits = 6, evidence = "0x140090b40", named_by = "opcode.0x4b1", values_type = "GuildOperation", values = [ { value = 1, name = "disband", evidence = "opcode.0x4b1" }, { value = 2, name = "add_rank", evidence = "opcode.0x4b1" }, { value = 3, name = "remove_rank", evidence = "opcode.0x4b1" }, { value = 4, name = "modify_rank", evidence = "opcode.0x4b1" }, { value = 5, name = "nominate_or_vote", evidence = "opcode.0x4b1" }, { value = 6, name = "promote", evidence = "opcode.0x4b1" }, { value = 7, name = "demote", evidence = "opcode.0x4b1" }, { value = 8, name = "invite", evidence = "opcode.0x4b1" }, { value = 9, name = "kick", evidence = "opcode.0x4b1" }, { value = 10, name = "leave", evidence = "opcode.0x4b1" }, { value = 11, name = "request_roster", evidence = "opcode.0x4b1" }, { value = 15, name = "rename_rank", evidence = "opcode.0x4b1" }, { value = 16, name = "set_nameplate", evidence = "opcode.0x4b1" }, { value = 21, name = "make_leader", evidence = "opcode.0x4b1" }, { value = 27, name = "set_message_of_the_day", evidence = "opcode.0x4b1" }, { value = 28, name = "set_note", evidence = "opcode.0x4b1" }, { value = 29, name = "set_flags", evidence = "opcode.0x4b1" }, { value = 33, name = "set_info", evidence = "opcode.0x4b1" }, { value = 39, name = "set_recruitment", evidence = "opcode.0x4b1" } ] },
+  { name = "operation", kind = "unsigned", bits = 6, evidence = "0x140090b40", named_by = "opcode.0x4b1", values_type = "GuildOperation", values = [ { value = 1, name = "disband", evidence = "opcode.0x4b1" }, { value = 2, name = "add_rank", evidence = "opcode.0x4b1" }, { value = 3, name = "remove_rank", evidence = "opcode.0x4b1" }, { value = 4, name = "modify_rank", evidence = "opcode.0x4b1" }, { value = 5, name = "nominate_or_vote", evidence = "opcode.0x4b1" }, { value = 6, name = "promote", evidence = "opcode.0x4b1" }, { value = 7, name = "demote", evidence = "opcode.0x4b1" }, { value = 8, name = "invite", evidence = "opcode.0x4b1" }, { value = 9, name = "kick", evidence = "opcode.0x4b1" }, { value = 10, name = "leave", evidence = "opcode.0x4b1" }, { value = 11, name = "request_roster", evidence = "opcode.0x4b1" }, { value = 15, name = "rename_rank", evidence = "opcode.0x4b1" }, { value = 16, name = "set_nameplate", evidence = "opcode.0x4b1" }, { value = 21, name = "make_leader", evidence = "opcode.0x4b1" }, { value = 23, name = "set_bank_tab_rights", evidence = "0x14057f9a0" }, { value = 24, name = "set_bank_money_limit", evidence = "0x14057fa20" }, { value = 27, name = "set_message_of_the_day", evidence = "opcode.0x4b1" }, { value = 28, name = "set_note", evidence = "opcode.0x4b1" }, { value = 29, name = "set_flags", evidence = "opcode.0x4b1" }, { value = 30, name = "set_bank_repair_limit", evidence = "0x14057faa0" }, { value = 31, name = "request_bank_log", evidence = "0x14057f020" }, { value = 33, name = "set_info", evidence = "opcode.0x4b1" }, { value = 39, name = "set_recruitment", evidence = "opcode.0x4b1" } ] },
 ]
 
 [[message]]
@@ -9135,4 +9135,70 @@ fields = [
   { name = "item_type", kind = "constant", bits = 32, value = 0, evidence = "0x1400a0c90", named_by = "0x1400a0c90" },
   { name = "account_item_id", kind = "unsigned", bits = 15, evidence = "0x1400a0c90", named_by = "0x1400a0c90" },
   { name = "count", kind = "unsigned", bits = 32, evidence = "0x1400a0c90", named_by = "0x1400a0c90" },
+]
+
+[[message]]
+id = 0x04A8
+name = "guild_bank_money_request"
+direction = "client_to_server"
+feature = "guild_bank"
+process = "character_after_unit"
+reads = ["picture", "place"]
+evidence = "opcode.0x4a8"
+summary = "the client moves money between the character and the guild bank: the guild's identity and a signed amount in two's complement, negative to put in and positive to take out"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x4a8", named_by = "opcode.0x4a8" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4a8", named_by = "opcode.0x4a8" },
+  { name = "amount", kind = "unsigned", bits = 64, evidence = "opcode.0x4a8", named_by = "0x14069a980" },
+]
+
+[[message]]
+id = 0x048D
+name = "guild_funds"
+direction = "server_to_client"
+evidence = "0x1400923d0"
+summary = "a guild's influence, the daily influence bonus left, the money in its bank and its war coins: the client stores them and tells its windows"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400923d0", named_by = "0x1400923d0" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x1400923d0", named_by = "0x1400923d0" },
+  { name = "influence", kind = "unsigned", bits = 32, evidence = "0x1400923d0", named_by = "0x14057cce0" },
+  { name = "bonus_influence_remaining", kind = "unsigned", bits = 32, evidence = "0x1400923d0", named_by = "0x14057cce0" },
+  { name = "money", kind = "unsigned", bits = 64, evidence = "0x1400923d0", named_by = "0x14057cce0" },
+  { name = "war_coins", kind = "unsigned", bits = 32, evidence = "0x1400923d0", named_by = "0x14057cce0" },
+]
+
+[[message]]
+id = 0x04A1
+name = "guild_own_bank_state"
+direction = "server_to_client"
+evidence = "0x140092100"
+summary = "what the player has taken from a guild's bank today: the guild's identity and the bank state"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140092100", named_by = "0x140092100" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140092100", named_by = "0x140092100" },
+  { name = "bank_state", kind = "record", record = "guild_bank_state", evidence = "0x140092100", named_by = "0x14057d880" },
+]
+
+[[record]]
+name = "guild_log_entry"
+evidence = "0x140091140"
+summary = "one line of a guild's log: its id, its type (1000 money put in, 1001 money taken out), 32 bytes that the type gives a meaning, and its age in days, below 0 for the past"
+fields = [
+  { name = "entry_id", kind = "unsigned", bits = 64, evidence = "0x140091140", named_by = "0x140091140" },
+  { name = "entry_type", kind = "unsigned", bits = 17, evidence = "0x140091140", named_by = "0x14057acf0" },
+  { name = "data", kind = "raw_bytes", count = 32, evidence = "0x140091140", named_by = "0x14057acf0" },
+  { name = "age_days", kind = "float32", evidence = "0x140091140", named_by = "0x140091140" },
+]
+
+[[message]]
+id = 0x0489
+name = "guild_log"
+direction = "server_to_client"
+evidence = "opcode.0x489"
+summary = "a guild log: the guild's identity, whether it is the bank's log or the event log, and its lines"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x489", named_by = "opcode.0x489" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x489", named_by = "opcode.0x489" },
+  { name = "bank_log", kind = "unsigned", bits = 1, evidence = "opcode.0x489", named_by = "0x14057dbd0" },
+  { name = "entries", kind = "array", count_bits = 32, element = "guild_log_entry", evidence = "opcode.0x489", named_by = "opcode.0x489" },
 ]

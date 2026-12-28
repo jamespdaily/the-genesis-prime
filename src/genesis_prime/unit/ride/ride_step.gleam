@@ -14,6 +14,8 @@
 ////
 //// - **The control** is the mount's while the player rides, so the client's 0x637 gives the
 ////   mount's place, which is the player's: no other place is kept.
+//// - **A lift**: a rider that stands on a platform gets off on it, so its 0x638 names the
+////   platform and the place in the platform's frame, and the movement stays on it.
 //// - **The fence**: boarding and leaving each send a 0x636, so each takes the next move number
 ////   as its echo and drops the 0x637s until the client gives it back
 ////   (genesis_prime/unit/movement/in_world_move).
@@ -120,19 +122,28 @@ pub fn boarded(
   )
 }
 
-/// The rider back on foot at the mount's last place, out of its seat, and the mount taken away.
+/// The rider back on foot at the mount's last place, on the platform the mount stands on if
+/// it stands on one, out of its seat, and the mount taken away.
 pub fn left(
   entered entered: unit_state.State,
   now now: Now,
   ride ride: Ride,
 ) -> #(unit_state.State, List(Out)) {
+  let platform = movement.aboard(state: entered.movement)
+  let #(platform_unit_id, place) =
+    option.unwrap(platform, #(0, movement.place(state: entered.movement)))
   let off_the_mount =
     in_world_move.movement_frame(
       entered:,
-      commands: off_commands(place: movement.place(state: entered.movement)),
+      commands: off_commands(platform_unit_id:, place:),
       now:,
     )
-  let #(entered, control) = control_given(entered:, to: entered.unit_id)
+  let #(fenced, control) = control_given(entered:, to: entered.unit_id)
+  // The fence puts the movement in the world's frame, where a rider on a platform is not.
+  let entered = case platform {
+    Some(_) -> unit_state.State(..fenced, movement: entered.movement)
+    None -> fenced
+  }
   #(
     entered,
     list.append(
@@ -155,20 +166,20 @@ pub fn left(
 }
 
 /// The move that tells each viewer of the player its ride, or that it has none: the player's
-/// place as position and rotation, so a rider that stands still is seen.
+/// place as position and rotation, so a rider that stands still is seen. On a platform it is
+/// the place there, behind the platform's unit id: a viewer takes the rider off its mount in
+/// the world's frame first.
 fn tells_the_viewers(
   entered entered: unit_state.State,
   now now: Now,
   ride ride: Option(Ride),
 ) -> List(Out) {
-  movement_step.sends_the_move_of_a_ride(
-    entered:,
-    now:,
-    commands: in_world_move.commands(place: movement.place(
-      state: entered.movement,
-    )),
-    ride:,
-  )
+  let commands = case movement.aboard(state: entered.movement) {
+    Some(#(platform_unit_id, place)) -> off_commands(platform_unit_id:, place:)
+    None ->
+      in_world_move.commands(place: movement.place(state: entered.movement))
+  }
+  movement_step.sends_the_move_of_a_ride(entered:, now:, commands:, ride:)
 }
 
 /// The end of the ride, sent ahead of the news of the rider's death; nothing for a player on
@@ -303,7 +314,7 @@ fn seen_left(
     frames.unit_placed_at_once_frame(
       unit_id: rider_unit_id,
       server_time_ms: server_time,
-      commands: off_commands(place:),
+      commands: off_commands(platform_unit_id: 0, place:),
     ),
     mount_unit.seat_left(mount_unit_id: ride.unit_id, rider_unit_id:),
     unit_frame.unit_removed_frame(unit_id: ride.unit_id),
@@ -321,9 +332,16 @@ fn on_commands(mount_unit_id mount_unit_id: Int) -> List(RelayedMovement) {
   ]
 }
 
-/// The commands that take the rider off its mount and stand it at `place`.
-fn off_commands(place place: Place) -> List(RelayedMovement) {
-  [Platform(MovementPlatform(unit_id: 0)), ..in_world_move.commands(place:)]
+/// The commands that take the rider off its mount and stand it at `place` in the frame of the
+/// platform, the world's for 0.
+fn off_commands(
+  platform_unit_id platform_unit_id: Int,
+  place place: Place,
+) -> List(RelayedMovement) {
+  [
+    Platform(MovementPlatform(unit_id: platform_unit_id)),
+    ..in_world_move.commands(place:)
+  ]
 }
 
 /// The 0x636 that gives the client the control of the unit `to`, and the rider behind its
@@ -371,6 +389,7 @@ pub fn gaps() -> List(gap.Entry) {
     "the server does not check that a zone or water allows the ride: the client asks to leave",
     "a throw (knockback, pushback, pull) on a rider is not seen: the rider only gets off",
     "a mount summoned on a lift is made at the last place in the world's own frame",
+    "a SummonMount row's delay is not waited for: the mount is made at the go",
     "a trade with a rider is not refused, though the client's rule names it",
     "a rider's bots run at their own speed and fall behind",
   ]

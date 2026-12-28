@@ -9,6 +9,8 @@
 ////   left are a float.
 //// - LocalizedText 175766 and 175768: the client's texts of the mail that brings a cash on
 ////   delivery payment.
+//// - Creature2 34619 (its description names it the sender of the mail after a disband) and
+////   LocalizedText 309651 and 309653: the letter of a disbanded guild's bank, a marked guess.
 //// - The server's choices: the timer fires at the next moment the store names, at least 1,000 ms
 ////   and at most 60,000 ms ahead.
 //// - A listing that the timer or a tell asked may be asked again, as a settle can be repeated and
@@ -327,4 +329,20 @@ pub fn the_days_left_and_the_no_expiry_flag_are_told_test() -> Nil {
   let payment =
     entry(store.StoredMail(..plain, kind: store.Payment, subject: "", body: ""))
   assert #(payment.subject_text_id, payment.body_text_id) == #(175_766, 175_768)
+  let bank =
+    entry(
+      store.StoredMail(
+        ..plain,
+        kind: store.GuildBankDisbanded,
+        sender_id: None,
+        returnable: False,
+        expires_in_ms: None,
+        gift_credits: 700,
+      ),
+    )
+  assert #(bank.sender_type, bank.creature_id, bank.text_value)
+    == #(1, 34_619, 0)
+  assert #(bank.subject_text_id, bank.body_text_id) == #(309_651, 309_653)
+  assert #(bank.gift_amount, bank.flags) == #(700, 40)
+    as "never returned and never run out"
 }

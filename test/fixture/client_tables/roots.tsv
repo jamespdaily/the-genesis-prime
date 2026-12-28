@@ -4298,6 +4298,7 @@ Item2	86854	a rune of set 52, power 2	rune_effects_test, rune_standing_test
 Spell4	35503	Bruiserbot attack tier 1	bot_fight_test
 Spell4	49907	Bruiserbot attack damage child tier 1	bot_fight_test
 SpellLevel	1228	Engineer Bruiserbot ability at level 12	bot_fight_test
+Creature2	52533	Thayd - Guild Banker (activationFlags 32768)	guild_feature_test
 Creature2	67965	Fragment Zero cargo crate	dungeon_event.requirements, fragment_zero_event_test
 Creature2	67967	Fragment Zero Ohmna's recording	dungeon_event.requirements, fragment_zero_event_test
 Creature2	67968	Fragment Zero Lucent's recording	dungeon_event.requirements, fragment_zero_event_test

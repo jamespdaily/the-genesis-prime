@@ -57,10 +57,9 @@ import genesis_prime/unit/cast/state.{
   CreatureDespawns, CreatureHoldsUnitStates, FindFieldUnits, FindProxyTickUnits,
   FinishTold, ForcedMoveStarts, Gain, Log, NotBuilt, OtherPlayerCastWent,
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Paid, Pay, QuestAdvanced,
-  Refuse, Send, SendLogged, ShortcutCast, StartTimer, StealthChanged, Strike,
-  RideBoarded, RideLeft, SummonGone, SummonMade, TargetChangeEnds,
-  TargetChangeStarts, TickStrike,
-  Unheld, Unpaid, UnreadSpend, UsedUnitDespawns,
+  Refuse, RideBoarded, RideLeft, Send, SendLogged, ShortcutCast, StartTimer,
+  StealthChanged, Strike, SummonGone, SummonMade, TargetChangeEnds,
+  TargetChangeStarts, TickStrike, Unheld, Unpaid, UnreadSpend, UsedUnitDespawns,
 }
 import gleam/bool
 import gleam/dict

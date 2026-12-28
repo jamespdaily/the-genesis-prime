@@ -10292,7 +10292,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Summons",
-      missing: "every summon row (Spell4Effects types 21, 36, 98 and 137) but the 74 bot rows of type 98 is unread, and a spell that holds one beside a Proc the caster holds is refused with its ability, since the Proc belongs to the summoned unit the server does not build: Spell4 73125 (the Q9396 Probebot, Proc 189684, summon 189689 of Creature2 63677), reached through the Probe Console's activate spell 73275, and Spell4 76365 (Proc 198006, summon 198007 of Creature2 67734), reached by no press; an unread summon in any other spell is dropped with its row left out and nothing else of the spell changes",
+      missing: "every summon row (Spell4Effects types 21, 36, 98 and 137) but the 74 bot rows of type 98 and the mount rows of type 36 the ride rule takes is unread, and a spell that holds one beside a Proc the caster holds is refused with its ability, since the Proc belongs to the summoned unit the server does not build: Spell4 73125 (the Q9396 Probebot, Proc 189684, summon 189689 of Creature2 63677), reached through the Probe Console's activate spell 73275, and Spell4 76365 (Proc 198006, summon 198007 of Creature2 67734), reached by no press; an unread summon in any other spell is dropped with its row left out and nothing else of the spell changes",
     ),
     gap.Entry(
       area: "Summons",

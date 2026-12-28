@@ -479,13 +479,8 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
       let target =
         game_client.picked_target(kind: row.kind, caster: bot.player, selected:)
       let first_press = press(bot:, row:, bag_index:, target:)
-      let Pressed(
-        bot:,
-        answer: first,
-        seen:,
-        client_cast_id: sent_cast_id,
-        ..,
-      ) = first_press
+      let Pressed(bot:, answer: first, seen:, client_cast_id: sent_cast_id, ..) =
+        first_press
       let bot = released(bot:, after: first_press, row:, bag_index:, target:)
       let bot = waited(bot:)
       let #(bot, reach) = reached(bot:, row:, client_cast_id: sent_cast_id)
@@ -1038,6 +1033,7 @@ pub fn lines(
       result:,
       pressed_again: row.pressed_again,
       sample: is_sample(rows:, row:),
+      cause: None,
     )
   })
 }
@@ -1106,7 +1102,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell sweep",
-      missing: "a press reads as reaching the units its casts' goes (0x7f4) and ticks (0x7f8) name, and the caster also for a unit made for it: a change of the caster's properties, stats or resources names no cast and is not read, so a spell that only gives its caster a resource (Recharge, Preparation) reads nothing",
+      missing: "a press reads as reaching the units its casts' goes (0x7f4) list an effect on and its ticks (0x7f8) name, and the caster also for a unit made for it: a change of the caster's properties, stats or resources names no cast and is not read, so a spell that only gives its caster a resource (Recharge, Preparation) reads nothing",
     ),
     gap.Entry(
       area: "Spell sweep",
@@ -1114,7 +1110,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell sweep",
-      missing: "a press reads who was reached, and not what reached them: nothing holds a spell to the reach its client rows call for (a damage row aimed past the caster a creature, a heal or shield row an ally or the caster)",
+      missing: "a press reads who was reached, and not what reached them or how much: nothing holds a spell to the reach its client rows call for (a damage row aimed past the caster a creature, a heal or shield row an ally or the caster), so a spell that reaches one unit passes though its rows call for another (Psychic Frenzy tiers 5 to 9, Geist and Personal Defense Unit tier 9 act on the caster and do not do all their rows say). An effect that only marks a unit, changes its look or gives the spell a life on it (Fluff, Scale, ItemVisualSwap, RavelSignal) counts as reaching it",
+    ),
+    gap.Entry(
+      area: "Spell sweep",
+      missing: "a refused press passes with no cause, so the sweep does not learn whether that spell does anything; the baseline holds these lines as refused with the result",
     ),
   ]
 }

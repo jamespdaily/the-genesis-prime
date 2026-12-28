@@ -43,6 +43,7 @@ import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/guild_bank_asked.{type GuildBankAsked}
 import genesis_prime/data/message/guild_invite_response
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
@@ -138,6 +139,8 @@ pub type Intent {
   GuildInviteResponse(response: guild_invite_response.GuildInviteResponse)
   /// One of the player trade's messages.
   Trade(asked: TradeAsked)
+  /// The client's money move between its character and its guild's bank.
+  GuildBank(asked: GuildBankAsked)
   /// 0x014C, the repair at the open vendor.
   Repair(asked: RepairAsked)
   /// 0x085B, the runes put into an item's slots.

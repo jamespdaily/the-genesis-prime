@@ -107,6 +107,7 @@ pub fn told_to_the_map(
     | AskGame(AskRunning(..))
     | AskGame(AskPresence(..))
     | AskGame(AskFriends(..))
-    | AskGame(AskTrades(..)) -> Error(Nil)
+    | AskGame(AskTrades(..))
+    | AskGame(exchange.AskGuilds(..)) -> Error(Nil)
   }
 }

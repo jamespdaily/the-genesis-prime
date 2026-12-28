@@ -228,6 +228,7 @@ fn outside_the_world(
         | option.Some(character_ask.Accepting(..))
         | option.Some(character_ask.Settling(..))
         | option.Some(character_ask.Readying)
+        | option.Some(character_ask.BankingGuild(..))
         | option.Some(character_ask.Swapping(..))
         | option.Some(character_ask.Summoning(..))
         | option.Some(character_ask.Visiting(..))
@@ -1241,6 +1242,7 @@ pub fn entry_answered(
     | step.Answer(FromGame(FromPresence(..)))
     | step.Answer(FromGame(FromFriends(..)))
     | step.Answer(FromGame(FromTrades(..)))
+    | step.Answer(FromGame(exchange.FromGuilds(..)))
     | step.NotRunning
     | step.NoAnswerInTime
     | step.EndedBeforeAnswer
@@ -1400,6 +1402,7 @@ fn entry_not_answered(
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
+    | character_ask.ReadBank(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)

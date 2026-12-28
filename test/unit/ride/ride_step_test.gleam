@@ -11,11 +11,14 @@
 //// - Spell4 56476 (Daze) takes a player off a mount; that one hit does not is this server's
 ////   guess.
 
+import bots/game_client
 import character/world_entry_support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_visual
+import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/movement_platform.{MovementPlatform}
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/relayed_movement
@@ -24,18 +27,20 @@ import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_stat_value
 import genesis_prime/data/message/vehicle_seat_left.{VehicleSeatLeft}
 import genesis_prime/data/message/vehicle_seat_taken
-import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{OwnEffect}
+import genesis_prime/root/server
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/ride
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_news
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange
 import genesis_prime/unit/movement/in_world_move
 import genesis_prime/unit/movement/movement
@@ -50,8 +55,10 @@ import gleam/option.{None, Some}
 import root/unit_take_support
 import shared/spell/crowd_control_support
 import support/connection_rule_support as rule_support
+import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/game_wire_support
+import support/planted_table
 import support/ride_support
 import support/unit_driver
 import tools/owned_test
@@ -170,6 +177,123 @@ pub fn a_ride_ends_with_the_rider_at_the_mounts_place_test() -> Nil {
   assert game_wire_support.destroyed_units(frames) == [mount.unit_id]
 }
 
+/// The rider on its mount, ridden onto the lift, unit 77: kind 2 and kind 14 are then in the
+/// lift's own frame (`opcode.0x637`).
+fn on_a_lift() -> game_connection.State {
+  let #(state, frames) = ride_support.boarded()
+  let assert [_] = ride_support.mounts(frames:) as "one mount is created"
+  let assert [#(_, value)] = ride_support.controls(frames:)
+  let #(state, _) = ride_support.echo_back(state:, value:)
+  let #(state, _) = ride_support.ride_to_the_course(state:)
+  ride_support.moved(state:, commands: [
+    movement_command.Platform(MovementPlatform(unit_id: 77)),
+    game_client.position_command(x: 1.0, y: 0.5, z: -2.0),
+    game_client.rotation_command(yaw: 1.5, pitch: 0.0, roll: 0.0),
+  ]).0
+}
+
+pub fn a_rider_on_a_lift_gets_off_on_the_lift_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(_, left) = ride_support.leave(state: on_a_lift())
+  let assert [placed] =
+    ride_support.movements_of(
+      frames: connection_support.written(taken: left),
+      unit_id: ride_support.rider,
+    )
+  assert placed.commands
+    == [
+      relayed_movement.Platform(MovementPlatform(unit_id: 77)),
+      position(
+        x: float32.to_bits(1.0),
+        y: float32.to_bits(0.5),
+        z: float32.to_bits(-2.0),
+      ),
+      relayed_movement.Rotation(MovementRotation(
+        yaw: float32.to_bits(1.5),
+        pitch: 0,
+        roll: 0,
+        blends: 0,
+      )),
+    ]
+}
+
+/// A viewer is told the lift and the place on it, as the rider is: the rider's later moves are
+/// in the lift's frame and do not name it again (`opcode.0x637`).
+pub fn a_viewer_of_a_rider_who_gets_off_on_a_lift_is_told_the_lift_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state = connection_support.watched_by(state: on_a_lift(), viewers: [3])
+  let #(_, left) = ride_support.leave(state:)
+  let assert [placed] =
+    ride_support.movements_of(
+      frames: connection_support.written(taken: left),
+      unit_id: ride_support.rider,
+    )
+  let assert Ok(relayed_movement.Platform(MovementPlatform(unit_id: 77))) =
+    list.first(placed.commands)
+  assert list.filter_map(rule_support.effects_of(left), fn(effect) {
+      case effect {
+        OwnEffect(step.Tell(
+          request: connection_exchange.AskGame(exchange.TellMove(move:)),
+          ..,
+        )) -> Ok(#(move.ride, move.commands))
+        _ -> Error(Nil)
+      }
+    })
+    == [#(None, placed.commands)]
+}
+
+pub fn a_server_move_takes_the_rider_off_its_lift_too_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Some(unit) = unit_driver.unit_of(state: on_a_lift())
+  let #(_, outs) =
+    casting.server_moved(
+      entered: unit,
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      place: connection_support.entry_place(),
+    )
+  // The leave's 0x638, then the placement's, which names no platform (`opcode.0x638`).
+  let assert [left, _] =
+    ride_support.movements_of(
+      frames: out.frames(outs:),
+      unit_id: ride_support.rider,
+    )
+  assert list.first(left.commands)
+    == Ok(relayed_movement.Platform(MovementPlatform(unit_id: 0)))
+}
+
+pub fn a_mount_that_cannot_be_made_ends_the_cast_with_one_error_line_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The hoverboard's creature with no display group, so it has no body to show.
+  use tables <- fixture_tables.changed(
+    table: "Creature2",
+    id: ride_support.hoverboard,
+    with: [#("creature2DisplayGroupId", planted_table.Integer(0))],
+  )
+  let state = ride_support.at_the_projector()
+  unit_driver.use_unit_settings(unit_settings: server.unit_settings_of(
+    settings: connection_state.Settings(
+      ..connection_support.settings(),
+      tables:,
+    ),
+  ))
+  let #(state, steps) = ride_support.project(state:)
+  let frames = ride_support.frames_of(steps:)
+  assert !list.any(ids(frames), fn(id) {
+    id == 0x0262 || id == 0x086F || id == 0x0636
+  })
+  assert list.length(
+      list.flat_map(steps, rule_support.logs_of(step: _, level: step.LogError)),
+    )
+    == 1
+  let assert Some(unit) = unit_driver.unit_of(state:)
+  assert ride.riding(state: unit.cast.ride) == None as "no ride is held"
+  assert !list.any(cast_state.holders(cast: unit.cast), fn(entry) {
+    { entry.1 }.spell.spell4_id == Spell4Id(85_562)
+  })
+    as "and the ride's cast has ended"
+}
+
 pub fn a_move_sent_before_the_client_took_the_mount_is_dropped_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, frames) = ride_support.boarded()
@@ -249,7 +373,7 @@ pub fn a_hit_leaves_the_rider_on_the_mount_test() -> Nil {
       )
     #(state, mount.unit_id)
   }
-  let #(state, mount) = fought()
+  let #(state, _) = fought()
   let #(_, hit) =
     connection_support.feed(
       state:,
@@ -278,7 +402,6 @@ pub fn a_hit_leaves_the_rider_on_the_mount_test() -> Nil {
       ))
       == [mount]
   })
-  assert mount != 0
 }
 
 pub fn the_death_of_a_rider_ends_the_ride_first_test() -> Nil {
