@@ -4720,7 +4720,9 @@ fn held(spawn spawn: Spawn, property property: Int) -> Float {
 pub fn spawns_of_one_creature_and_level_hold_one_property_list_test() -> Nil {
   use <- owned_test.run(60_000)
   // Creature2 11467: displays 26051 and 26052 are both in its display group
-  // 28335, faction 171 is its own and 1441 is the Battle Beast's.
+  // 28335, faction 171 is its own and 1441 is the Battle Beast's. Creature2
+  // 11704 and 11710 are two creatures whose lists are equal: both are level 3,
+  // archetype 25, difficulty 4 and tier 1, with no Creature2OverrideProperties row.
   let row = fn(number, display_info_id, faction_id) {
     spawn.Row(
       ..spawn_support.beast_row(number:),
@@ -4736,6 +4738,8 @@ pub fn spawns_of_one_creature_and_level_hold_one_property_list_test() -> Nil {
       row(2, 26_052, 171),
       row(3, 26_051, 1441),
       row(4, 26_052, 1441),
+      spawn.Row(..row(5, 26_306, 171), creature_id: 11_704),
+      spawn.Row(..row(6, 25_987, 171), creature_id: 11_710),
     ])
   assert selection.refusals == [] as "the client loads every row"
   let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
@@ -4750,6 +4754,8 @@ pub fn spawns_of_one_creature_and_level_hold_one_property_list_test() -> Nil {
     as "another faction holds the very same list"
   assert literal_area.same_term(list_of(1), list_of(4))
     as "another display and faction hold the very same list"
+  assert literal_area.same_term(list_of(5), list_of(6))
+    as "another creature with an equal list holds the very same list"
 }
 
 pub fn spawns_at_two_levels_hold_the_values_of_their_own_level_test() -> Nil {
