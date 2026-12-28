@@ -854,8 +854,8 @@ fn read_store(
       loot_step.answered(state:, rules:, now:, reading:)
     character_ask.ForTravel(reading:) ->
       travel_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadSave(then:, answer:) ->
-      save_step.save_answered(state:, rules:, now:, then:, answer:)
+    character_ask.ForSave(reading:) ->
+      save_step.answered(state:, rules:, now:, reading:)
     character_ask.ForTradeskill(reading:) ->
       tradeskill_step.answered(state:, rules:, now:, reading:)
     character_ask.ForPath(reading:) ->

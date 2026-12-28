@@ -1947,10 +1947,12 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a save answered",
       saving(after_save.Playing),
       moves(store.PlaceSaved),
-      character_ask.ReadStore(reading: character_ask.ReadSave(
-        then: after_save.Playing,
-        answer: store.PlaceSaved,
-      )),
+      character_ask.ReadStore(
+        reading: character_ask.ForSave(character_ask.ReadSave(
+          then: after_save.Playing,
+          answer: store.PlaceSaved,
+        )),
+      ),
     ),
     #(
       "a save with the store unavailable goes on",

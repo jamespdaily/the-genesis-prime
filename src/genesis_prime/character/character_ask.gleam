@@ -782,8 +782,8 @@ pub type Reading {
   ForLoot(reading: LootReading)
   /// What the store answers an ask of travel with.
   ForTravel(reading: TravelReading)
-  /// The answer of a save of the player's place, with what follows the save.
-  ReadSave(then: AfterSave, answer: store.MoveAnswer)
+  /// What the store answers a save of the player's place with.
+  ForSave(reading: SaveReading)
   /// What an ask about a tradeskill, a recipe or a talent is answered with.
   ForTradeskill(reading: TradeskillReading)
   /// What an ask about a path is answered with.
@@ -848,6 +848,12 @@ pub type Reading {
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
   )
+}
+
+/// What the store answers a save of the player's place with.
+pub type SaveReading {
+  /// The answer of a save of the player's place, with what follows the save.
+  ReadSave(then: AfterSave, answer: store.MoveAnswer)
 }
 
 /// What the store answers an ask of the loot with.
@@ -1763,7 +1769,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) {
         ForItem(ReadSpending(ref:, item:, spend:, facts:, gives:, answer:))
       })
-    SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
+    SavingPlace(then:) ->
+      ExpectsMove(fn(answer) { ForSave(ReadSave(then:, answer:)) })
     Learning(messages:) ->
       ExpectsSchematics(fn(answer) {
         ForTradeskill(ReadLearning(messages:, answer:))

@@ -49,6 +49,19 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
+/// The answer to an ask of this feature (`character_ask.SaveReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.SaveReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadSave(then:, answer:) ->
+      save_answered(state:, rules:, now:, then:, answer:)
+  }
+}
+
 /// A save of the player's place is over, whatever its answer: `lines` are what the answer said,
 /// and what follows is `then`. A camp goes on to the map's leave (the unit's leave was given at
 /// the camp's start); every other save is the host's to go on from (`SaveDone`).
