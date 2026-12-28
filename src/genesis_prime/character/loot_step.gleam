@@ -1,4 +1,4 @@
-//// The drops a kill owes the player: their pick, the loot holder and the take.
+//// The drops a kill owes the player: their pick and money, the loot holder and the take.
 ////
 //// - **A kill's drop** is decided at the character that takes the kill
 ////   (`event_step.loot_owed_by`), and no process waits for it: a creature with a list owes the player one pick of it for each item a kill
@@ -11,8 +11,12 @@
 ////   record, so every dropped value is marked: the items and weights by their rows' `source`,
 ////   the count per kill and the stack count as `game_number` rows of source `server_choice`
 ////   (migration 0057).
+//// - **A kill's money** is owed behind its items, as the player's share before the roll
+////   (`kill_money`); at its turn it takes 4 bytes of the connection's stream and the rolled
+////   amount is put in the holder as cash. The amount is this server's guess.
 ////
-//// | a kill of a creature with no list | nothing is owed |
+//// | a kill of a creature with no list | no item is owed |
+//// | a kill of a creature with no weight (difficulty 0), or one owed for its quests only | no money is owed |
 //// | a kill or a use that gives a collect objective its item | 1 of the item is owed, behind the drop; at its turn it is given only if an open objective is still short of it (what the holder holds counts): a kill's item goes to the holder as a drop does, a use's to the bags by the ask of a purchase of no cost, reason 15; no roll |
 //// | a kill taken while a draw, an ask or an earlier drop waits | the drop is queued behind it and started at a later end of input, one at a time, never overwriting the one that waits |
 //// | the roll is made, and the list holds a quest item (Item2Family 24 that a type 4 objective names) | the item is left out of the pick unless an open objective of an Accepted quest is still short of it, judged with the state when the entropy arrives, not when the kill happened; the rest are picked by their recorded weights (`creature_drop.only`) |
@@ -44,10 +48,12 @@ import genesis_prime/character/tradeskill/tool_grant
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/table/id.{type Item2Id, Item2Id}
+import genesis_prime/platform/random
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogDebug, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_drop.{type DropList}
+import genesis_prime/shared/creature/kill_money
 import genesis_prime/shared/unit/pinata_look
 import genesis_prime/shared/unit/unit_facts
 import gleam/int
@@ -101,6 +107,13 @@ pub fn loot_started(
         waiting: character.WaitingLoot(drops:, corpse:, facts:),
         otherwise: fn(state) { #(state, []) },
       )
+    [character.Money(share:, corpse:), ..rest] ->
+      character_step.draws_or(
+        state: State(..state, loot_owed: rest),
+        count: random.word_bytes,
+        waiting: character.WaitingMoney(share:, corpse:, facts:),
+        otherwise: fn(state) { #(state, []) },
+      )
     [character.Given(item2_id:, corpse:), ..rest] -> {
       let state = State(..state, loot_owed: rest)
       case
@@ -121,7 +134,7 @@ pub fn loot_started(
                 rules:,
                 now:,
                 corpse:,
-                item2_id:,
+                loot_type: loot_holder.ItemLoot(item2_id:),
                 count: 1,
                 facts:,
               )
@@ -521,7 +534,9 @@ pub fn loot_drawn(
         rules:,
         now:,
         corpse:,
-        item2_id: Item2Id(creature_drop.pick(list: rollable_drops, entropy:)),
+        loot_type: loot_holder.ItemLoot(
+          Item2Id(creature_drop.pick(list: rollable_drops, entropy:)),
+        ),
         count: rules.numbers.loot_stack_count,
         facts:,
       )
@@ -529,7 +544,33 @@ pub fn loot_drawn(
   }
 }
 
-/// The drop of `count` of the item is put in the holder at the corpse it came from, and the
+/// The host drew the entropy of a kill's money: the rolled amount of cash, in credits, is put
+/// in the holder at the corpse.
+pub fn money_drawn(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  share share: Float,
+  corpse corpse: loot_holder.Corpse,
+  facts facts: unit_facts.Facts,
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  loot_held(
+    state: State(..state, rolling: None),
+    rules:,
+    now:,
+    corpse:,
+    loot_type: loot_holder.CashLoot(currency.credits_type),
+    count: kill_money.amount(
+      share:,
+      spread: rules.numbers.kill_money_spread,
+      entropy:,
+    ),
+    facts:,
+  )
+}
+
+/// The drop of `count` of the loot is put in the holder at the corpse it came from, and the
 /// client is sent it; the bags are not asked, a full bag included. The next owed item goes on
 /// at once, as the holder asks nothing.
 fn loot_held(
@@ -537,7 +578,7 @@ fn loot_held(
   rules rules: Rules,
   now now: Now,
   corpse corpse: loot_holder.Corpse,
-  item2_id item2_id: Item2Id,
+  loot_type loot_type: loot_holder.LootKind,
   count count: Int,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
@@ -545,12 +586,12 @@ fn loot_held(
     loot_holder.hold(
       holder: state.loot_holder,
       corpse:,
-      loot_type: loot_holder.ItemLoot(item2_id:),
+      loot_type:,
       count:,
-      look: pinata_look.choose(
-        tables: rules.tables,
-        loot: pinata_look.Item(item2_id:),
-      ),
+      look: pinata_look.choose(tables: rules.tables, loot: case loot_type {
+        loot_holder.ItemLoot(item2_id:) -> pinata_look.Item(item2_id:)
+        loot_holder.CashLoot(..) -> pinata_look.Cash(amount: count)
+      }),
       now_ms: now.monotonic_ms,
     )
   let #(state, written) =

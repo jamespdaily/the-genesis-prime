@@ -7,6 +7,7 @@
 ////        a rise  ─▶ ToUnit(Copy(r+1, LevelChanged(level, gear, after_stat), before: [0x1ac])),
 ////                   and the character's own frames are held until `Applied`
 ////        a kill of a creature with a drop list also owes the player one pick of it (`loot_owed`),
+////        and a kill of a creature with a weight owes its share of the money (`kill_money`),
 ////        which `Completing` starts; a kill of a creature of an open collect objective's reward
 ////        pane, and a use of a creature linked to one (`Counted`), also owe 1 of its item
 ////        (`collect_source.owed`), queued after the drop; a kill also owes the creature to the
@@ -62,6 +63,7 @@ import genesis_prime/platform/step/step.{type Now, LogInfo}
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/creature/creature_drop
+import genesis_prime/shared/creature/kill_money
 import genesis_prime/shared/creature/killed_unit
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/player/map_answer
@@ -139,6 +141,7 @@ fn killed_in_full(
   rules rules: Rules,
   now now: Now,
   credit credit: Credit,
+  sharers sharers: Int,
   slain slain: target_group.Unit,
   before before: quest_log.QuestLog,
   event event: objective_event.Event,
@@ -153,6 +156,8 @@ fn killed_in_full(
   let state = loot_owed_by(state:, rules:, credit:, corpse:)
   let state =
     collect_owed_by(state:, rules:, log: before, event:, corpse: Some(corpse))
+  // The money is owed behind the kill's items.
+  let state = money_owed_by(state:, rules:, credit:, sharers:, corpse:)
   let state =
     character_step.achievements_owed_by(state:, rules:, subjects: [
       achievement_earn.Creature(credit.creature_id.value),
@@ -348,6 +353,35 @@ fn loot_owed_by(
   }
 }
 
+/// The money a kill owed in full gives the player: its share of the kill, split between the
+/// `sharers` of its party, none for a creature with no weight (`kill_money.share`). The roll is
+/// started at the end of the input, as a drop's pick is.
+fn money_owed_by(
+  state state: State,
+  rules rules: Rules,
+  credit credit: Credit,
+  sharers sharers: Int,
+  corpse corpse: loot_holder.Corpse,
+) -> State {
+  case
+    kill_money.share(
+      credit:,
+      sharers:,
+      tables: rules.tables,
+      factor: rules.numbers.kill_money_factor,
+    )
+  {
+    None -> state
+    Some(share) ->
+      State(
+        ..state,
+        loot_owed: list.append(state.loot_owed, [
+          character.Money(share:, corpse:),
+        ]),
+      )
+  }
+}
+
 /// The collect items an event owes the player (`collect_source.owed`), queued behind what
 /// is owed already: each is a grant of 1 with no roll, started at the end of the input. They
 /// are read from the log `log` as it was before the event, because the use that owes an item
@@ -507,12 +541,13 @@ pub fn killed(
         collect_owed_by(state:, rules:, log: before, event:, corpse: None)
       character_step.event_outs(state:, told:)
     }
-    kill_credit.Full(..) ->
+    kill_credit.Full(sharers:) ->
       killed_in_full(
         state:,
         rules:,
         now:,
         credit:,
+        sharers:,
         slain:,
         before:,
         event:,

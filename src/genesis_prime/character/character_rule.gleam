@@ -1206,6 +1206,19 @@ fn drawn(
         entropy:,
       )
     Some(character.Rolling(
+      waiting: character.WaitingMoney(share:, corpse:, facts:),
+      ..,
+    )) ->
+      loot_step.money_drawn(
+        state:,
+        rules:,
+        now:,
+        share:,
+        corpse:,
+        facts:,
+        entropy:,
+      )
+    Some(character.Rolling(
       waiting: character.WaitingPurchase(purchase:, facts:, seq:),
       ..,
     )) ->

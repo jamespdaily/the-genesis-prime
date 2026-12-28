@@ -90,7 +90,10 @@ pub fn a_level_rise_writes_the_level_the_new_items_and_one_book_message_in_order
     let #(_, taken) =
       support.level_up(class_id: rise.class_id, from: rise.from, to: rise.to)
     let frames = support.written(taken:)
-    assert connection_support.written_ids(taken) == rise.ids as rise.why
+    // The kill's money comes last: its notify and its pickup unit.
+    assert connection_support.written_ids(taken)
+      == list.append(rise.ids, [0x07F2, 0x0262])
+      as rise.why
     assert list.map(support.added_in(frames:), fn(added) {
         #(added.bag_index, added.base)
       })

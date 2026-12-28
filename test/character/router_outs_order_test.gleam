@@ -225,7 +225,13 @@ fn a_corpses_drops_run_out() -> List(Out) {
     list.fold([#(7, 1000), #(8, 5000)], player.character, fn(state, row) {
       let #(unit_id, ms) = row
       list.fold(
-        [kill(unit_id), loot.end_of_input(), loot.drawn(<<0:32>>)],
+        // One draw for the item's pickup and one for the money's.
+        [
+          kill(unit_id),
+          loot.end_of_input(),
+          loot.drawn(<<0:32>>),
+          loot.drawn(<<0:32>>),
+        ],
         state,
         fn(state, message) {
           driver.steps_at(state:, rules:, ms:, messages: [message]).0
@@ -303,7 +309,7 @@ pub fn the_outs_of_an_arm_keep_their_order_test() -> Nil {
         "Ask ListingMail",
       ]),
       #("a corpse's drops run out", a_corpses_drops_run_out(), [
-        "Frames 0x8A1 0x355 0x355",
+        "Frames 0x8A1 0x355 0x355 0x355",
         "MovesDeadline",
       ]),
       #(

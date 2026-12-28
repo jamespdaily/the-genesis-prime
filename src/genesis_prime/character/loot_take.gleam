@@ -59,9 +59,9 @@ pub type Refusal {
   /// The take has the one-item bit set.
   OneItem
   /// The drop's can-loot flag is clear or its explosion flag is set: `CanTakeLoot`
-  /// (`0x1403a64f0`) refuses such a loot for a vacuum. A click's own check reads the entry's
-  /// word 0x44, which the server does not hold, so the server applies these two flags to a
-  /// click too (a guess: no client click path was found that tests them).
+  /// (`0x1403a64f0`) refuses such a loot for a vacuum. A click's own check reads the loot's
+  /// amount (`0x1403a6440`), which every held drop has above 0, so the server applies these
+  /// two flags to a click too (a guess: no client click path was found that tests them).
   NotLootable
   /// A click beyond 5.0 between the edges, `IsUnitLootableInRange` (`0x1403a6440`), of any loot
   /// type.

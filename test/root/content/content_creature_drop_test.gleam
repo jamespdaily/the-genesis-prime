@@ -175,7 +175,7 @@ update creature_drop_list set source = 'retail_record', import_id = 1, rank_gues
     as "the row counts the guessed list apart from the agreeing one, over the same solo ranks as the Loot line (a group-rank creature with a list is in neither count); the retired list counts as neither"
   list.each(
     [
-      "cash",
+      "money",
       "items per kill",
       "stack counts",
       "creatures with no list",
@@ -264,7 +264,7 @@ pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
   // Each gap the two steps leave is listed once, in the area of the loot drops.
   list.each(
     [
-      "cash",
+      "money",
       "boss drops",
       "stack counts",
       "creatures with no list",
@@ -297,7 +297,7 @@ pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
     && string.contains(window, "master list")
     as "the window line says what the holder does and what is missing: the loss at leaving, the corpse's lifetime guess, the roll time and the master list"
   // The pickup unit carries the creature and display the client's chooser gives the item; the
-  // factions, the outfit and the unit for cash stay missing.
+  // factions and the outfit stay missing.
   assert string.contains(window, "the creature and display the client chooses")
     && string.contains(window, "factions")
     && string.contains(window, "first entry by id")
@@ -307,9 +307,6 @@ pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
     "which Creature2 id the pickup unit should carry is open",
   )
     as "the creature id of the pickup unit is no longer open"
-  let assert [cash] = about("cash")
-  assert string.contains(cash, "pickup unit for cash")
-    as "the cash line says the cash chooser is built but no drop sends a pickup unit for cash"
   let assert [kinds] = about("kinds 6 to 9")
   assert string.contains(kinds, "virtual item")
     && string.contains(kinds, "currency")

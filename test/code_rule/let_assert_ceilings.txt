@@ -36,7 +36,7 @@ genesis_prime/character/character_state 1
 genesis_prime/character/character_step 1
 genesis_prime/character/chat/dev_command 3
 genesis_prime/character/event_step 1
-genesis_prime/character/experience 8
+genesis_prime/character/experience 7
 genesis_prime/character/interaction 1
 genesis_prime/character/item/random_stat 4
 genesis_prime/character/quest/click_objective 1
@@ -74,6 +74,7 @@ genesis_prime/root/server 1
 genesis_prime/shared/combat/area 1
 genesis_prime/shared/combat/forced_move 1
 genesis_prime/shared/combat/hit_radius 1
+genesis_prime/shared/combat/kill_credit 1
 genesis_prime/shared/creature/creature_auto_attack 1
 genesis_prime/shared/creature/creature_kind 1
 genesis_prime/shared/creature/creature_path 2

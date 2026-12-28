@@ -59,8 +59,8 @@ pub fn a_kill_of_an_open_collect_objectives_creature_puts_its_item_in_the_holder
     as "a kill is the unit's event: it asks nothing, the end of the input does"
   let #(done, outs) =
     driver.steps(state: killed, rules:, messages: [loot.end_of_input()])
-  assert !list.any(outs, loot.is_draw) && !list.any(outs, loot.is_ask)
-    as "a fixed item has no pick and the holder asks nothing of the store"
+  assert !list.any(outs, loot.is_ask) && loot.money_waits(done)
+    as "a fixed item has no pick and the holder asks nothing of the store: the one draw is the kill's money"
   assert loot.ids(outs:) == [0x07F2, 0x0262]
     as "the loot notify, then the pickup unit: no 0x111, no objective count and no quest state, as the bags did not change"
   let assert [drop] = done.loot_holder.drops
@@ -70,7 +70,7 @@ pub fn a_kill_of_an_open_collect_objectives_creature_puts_its_item_in_the_holder
   assert done.items == killed.items as "the bags are as they were"
   assert done.quests == killed.quests
     as "the objective's progress is as before: the take puts the item in the bags"
-  assert done.rolling == None && done.asking == None
+  assert done.asking == None
   // A second kill gives nothing: the holder's item fills the objective's count.
   let #(again, _) =
     driver.steps(state: done, rules:, messages: [
@@ -117,8 +117,8 @@ pub fn a_kill_while_a_loot_draw_waits_gives_both_in_order_test() -> Nil {
     as "the drop first, the collect item second"
   assert loot.ids(outs:) == [0x07F2, 0x0262, 0x07F2, 0x0262]
     as "each held item is sent as its own loot notify and pickup unit"
-  assert !list.any(outs, loot.is_draw)
-    as "the collect item takes no draw after the drop's"
+  assert list.count(outs, loot.is_draw) == 1 && loot.money_waits(done)
+    as "the collect item takes no draw after the drop's: the one that follows is the kill's money"
   assert done.loot_owed == [] as "both were held"
 }
 

@@ -57,6 +57,8 @@ pub opaque type State {
     own_unit_id: Int,
     kills: List(Int),
     notices: List(#(Int, List(Int), Int)),
+    /// The loot ids the notices named as cash.
+    cash: set.Set(Int),
     shown: set.Set(Int),
     told: List(Told),
     held: List(#(Int, Int)),
@@ -73,6 +75,7 @@ pub fn new(own_unit_id own_unit_id: Int) -> State {
     own_unit_id:,
     kills: [],
     notices: [],
+    cash: set.new(),
     shown: set.new(),
     told: [],
     held: [],
@@ -122,6 +125,12 @@ pub fn heard(
         loot.Notified(owner_unit_id:, items:, ..) ->
           State(
             ..state,
+            cash: list.fold(items, state.cash, fn(cash, item) {
+              case item.loot_type == loot.cash_loot_type {
+                True -> set.insert(cash, item.loot_id)
+                False -> cash
+              }
+            }),
             notices: list.append(state.notices, [
               #(
                 owner_unit_id,
@@ -388,10 +397,18 @@ fn vacuum_outcome(state: State) -> Outcome {
   }
 }
 
-/// The bag message of each of the bot's own 0x08A5: an item added before it, with reason 15.
+/// The bag message of each of the bot's own 0x08A5 of an item: an item added before it, with
+/// reason 15. Cash goes to the purse, so its 0x08A5 has no bag message.
 fn bag_outcome(state: State) -> Outcome {
+  let of_items =
+    list.filter(state.told, fn(told) {
+      case told {
+        Got(loot_id:, ..) -> !set.contains(state.cash, loot_id)
+        Added(..) -> True
+      }
+    })
   let judged =
-    list.fold(state.told, #([], [], 0), fn(kept, told) {
+    list.fold(of_items, #([], [], 0), fn(kept, told) {
       let #(pending, verdicts, goods) = kept
       case told {
         Added(item_id:, reason:) -> #(
@@ -429,7 +446,8 @@ fn bag_outcome(state: State) -> Outcome {
       }
     })
   case judged {
-    #(_, [], 0) -> Outcome(NotSeen, "no 0x08A5 of the bot's own came")
+    #(_, [], 0) ->
+      Outcome(NotSeen, "no 0x08A5 of an item of the bot's own came")
     #(_, [], goods) ->
       Outcome(
         Pass,

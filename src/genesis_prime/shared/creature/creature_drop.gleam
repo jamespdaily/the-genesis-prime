@@ -277,7 +277,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "a kill drops no cash: the retail record of drops holds none, so no drop sends a pickup unit for cash, though the creature the client chooses for an amount of cash is built (genesis_prime/shared/unit/pinata_look); a take of cash and the vacuum of cash have no producer and run only on a drop edited to cash, since the holder makes every drop an item (genesis_prime/character/loot_holder)",
+      missing: "a kill's money is not from the client or a retail record: the amount, the spread of its roll and the split between the members of a party are a guess (genesis_prime/shared/creature/kill_money), and the money of a creature far below the player's level is not lowered, also a guess",
     ),
     gap.Entry(
       area: "Loot drops",
@@ -305,7 +305,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "kinds 6 to 9 of the loot the client's chooser names (a virtual item, a loot spell, an account item and an account currency) have no drop: the server rolls item drops only, so no pickup unit is built for them",
+      missing: "kinds 6 to 9 of the loot the client's chooser names (a virtual item, a loot spell, an account item and an account currency) have no drop: a kill drops items and cash only, so no pickup unit is built for them",
     ),
     gap.Entry(
       area: "Loot drops",

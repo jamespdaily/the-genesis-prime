@@ -9,7 +9,7 @@ import genesis_prime/data/message/loot_notify.{LootNotify}
 import genesis_prime/data/message/loot_remove.{LootRemove}
 import genesis_prime/data/message/loot_taken.{LootTaken}
 import genesis_prime/data/message/unit_create_pinata
-import genesis_prime/data/table/id.{type Item2Id, Item2Id}
+import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
@@ -72,22 +72,18 @@ pub fn next_deadline(holder holder: Holder) -> Option(Int) {
   |> option.from_result
 }
 
-/// How many of the item the holder holds.
+/// How many of the item the holder holds: its cash counts toward none.
 pub fn count_of(holder holder: Holder, item2_id item2_id: Item2Id) -> Int {
   list.fold(holder.drops, 0, fn(total, drop) {
-    let id = case drop.loot_type {
-      ItemLoot(item2_id: held) -> held.value
-      CashLoot(currency_type_id:) -> currency_type_id
-    }
-    case id == item2_id.value {
+    case drop.loot_type == ItemLoot(item2_id:) {
       True -> total + drop.count
       False -> total
     }
   })
 }
 
-/// A drop of `count` of the item at `corpse`, put in the holder at `now_ms`: the client is sent
-/// the loot notify of the one item, then the pickup unit it names, drawn as `look`, and the timer moves when the
+/// A drop of `count` of the loot at `corpse`, put in the holder at `now_ms`: the client is sent
+/// the loot notify of the one drop, then the pickup unit it names, drawn as `look`, and the timer moves when the
 /// drop's corpse ends before the earliest deadline so far. Source: `opcode.0x7f2` (one 0x07F2
 /// registers the items under their loot ids, here each drop's own so the spray is one bit per
 /// drop), `0x1403a64f0` (the pickup unit must be a pinata whose id the loot manager holds).
@@ -213,14 +209,8 @@ fn moved(
 pub fn item_of(drop drop: Drop) -> LootItem {
   LootItem(
     loot_id: drop.loot_id,
-    loot_type: case drop.loot_type {
-      ItemLoot(..) -> 0
-      CashLoot(..) -> 2
-    },
-    item_id: case drop.loot_type {
-      ItemLoot(item2_id:) -> item2_id.value
-      CashLoot(currency_type_id:) -> currency_type_id
-    },
+    loot_type: client_words(drop.loot_type).0,
+    item_id: client_words(drop.loot_type).1,
     amount: drop.count,
     can_loot: flag_word(drop.can_loot),
     requires_roll: 0,
@@ -232,6 +222,15 @@ pub fn item_of(drop drop: Drop) -> LootItem {
     item_quality_id: 0,
     master_list: [],
   )
+}
+
+/// The loot type and item id the client reads for a kind of drop, in a loot record and on the
+/// pickup unit.
+fn client_words(loot_type: LootKind) -> #(Int, Int) {
+  case loot_type {
+    ItemLoot(item2_id:) -> #(0, item2_id.value)
+    CashLoot(currency_type_id:) -> #(2, currency_type_id)
+  }
 }
 
 /// The client's one-bit word of a flag.
@@ -259,14 +258,13 @@ fn notify_frame(drop drop: Drop) -> Frame {
 }
 
 fn pickup_frame(drop drop: Drop, look look: Look) -> Frame {
+  let #(loot_type, item_id) = client_words(drop.loot_type)
   Frame(
     message_id: unit_create_pinata.message_id,
     body: bit_stream.must(
       pinata_unit.create(
-        item2_id: case drop.loot_type {
-          ItemLoot(item2_id:) -> item2_id
-          CashLoot(currency_type_id:) -> Item2Id(currency_type_id)
-        },
+        item_id:,
+        loot_type:,
         count: drop.count,
         loot_id: drop.loot_id,
         place: drop.corpse.place,

@@ -175,7 +175,10 @@ pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_throu
     killed_for_a_drop(tables:, item2_id: stimpack, planted: fn(_, _) { Nil })
   let notifies =
     bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
-  let assert [notify] = notifies as "one loot notify for the one drop"
+  let assert [notify, money] = notifies
+    as "one loot notify for the item's drop, then one for the kill's money"
+  assert money.owner_unit_id == beast_unit_id && list.length(money.items) == 1
+    as "the money is loot of the same corpse"
   assert notify.owner_unit_id == beast_unit_id
     as "opcode.0x7f2: the loot is of the corpse, the unit the kill left"
   let assert [item] = notify.items as "one item"
@@ -189,8 +192,8 @@ pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_throu
         False -> Error(Nil)
       }
     })
-  let assert [pickup] = pickups
-    as "one 0x262 of type 18: the other 0x262s are of other types, which the pinata's reader refuses"
+  let assert [pickup, _money] = pickups
+    as "two 0x262s of type 18, the item's and the money's: the other 0x262s are of other types, which the pinata's reader refuses"
   assert pickup.unit_id == item.loot_id && pickup.item_id == stimpack
     as "the pickup unit's id is the loot id (0x1403a64f0), and it stands for the item"
   assert item_bot.answer_in(frames:).added == []
@@ -207,7 +210,8 @@ pub fn a_kill_then_a_take_sends_the_bag_update_and_the_0x8a5_in_order_test() -> 
   ])
   let Killed(started:, game:, frames:, beast_unit_id:, ..) =
     killed_for_a_drop(tables:, item2_id: stimpack, planted: fn(_, _) { Nil })
-  let assert [notify] =
+  // The item's notify, then the money's.
+  let assert [notify, _money] =
     bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
   let assert [item] = notify.items
   let assert Ok(body) =
@@ -341,7 +345,8 @@ pub fn a_taken_material_raises_the_satchel_count_and_the_collect_objective_test(
       item2_id: omni_plasm,
       planted: the_collect_quest_is_accepted,
     )
-  let assert [notify] =
+  // The item's notify, then the money's.
+  let assert [notify, _money] =
     bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
   let assert [item] = notify.items as "one item"
   assert item.item_id == omni_plasm

@@ -2547,7 +2547,10 @@ pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_serv
   // far one has more health, so it dies of the presses that follow. Either order of showing
   // gives two kills, so the test asserts what holds in both: one take, then one vacuum.
   // The creature's drop list holds one item, stimpack 14838, whichever the connection's seed
-  // is, as in `game_wire_loot_test`: each kill the bot makes puts one drop at its corpse.
+  // is, as in `game_wire_loot_test`: each kill the bot makes puts that item at its corpse, and
+  // then its money. The take names the first kill's item, its lowest loot id. The vacuum takes
+  // the rest: the first kill's money and the second kill's item, and the second kill's money
+  // too when the bot has read its notice by the step that vacuums, which the test does not set.
   let battlebot = fn(number, z, health) {
     creature_spawn.Spawn(
       ..spawn_support.megatech_battlebot(),
@@ -2678,10 +2681,13 @@ pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_serv
     })
   let assert [
     loot.Take(owner_unit_id: taken_owner, loot_id: taken_loot),
-    loot.Vacuum(loot_ids: [vacuumed_loot]),
+    loot.Vacuum(loot_ids: vacuumed_loot),
   ] = sends
-    as "one take of the first kill's drop, then one vacuum of the second kill's drop"
-  assert taken_loot != vacuumed_loot as "the two drops are two pickup units"
+    as "one take of the first kill's item, then one vacuum of the drops left"
+  assert list.length(vacuumed_loot) >= 2
+    && !list.contains(vacuumed_loot, taken_loot)
+    && vacuumed_loot == list.unique(vacuumed_loot)
+    as "the first kill's money and the second kill's item at least, each its own pickup unit"
   assert list.contains(
     seen,
     sitting_bot.CreatureShown(unit_id: taken_owner, creature_id: 24_099),

@@ -19,6 +19,7 @@ import genesis_prime/shared/creature/first_hit.{type FirstHit}
 import genesis_prime/shared/unit/sight
 import gleam/bool
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -46,7 +47,8 @@ type Claim {
 }
 
 /// The players the kill is owed to, each once with what it is owed, in the order of their
-/// addresses. `hits` are in the order of each player's first blow, `members` are the players
+/// addresses. A full share counts the members of its player's party paid in full, the player
+/// itself included, by the groups the players are in at the kill. `hits` are in the order of each player's first blow, `members` are the players
 /// of the map, and `dungeon` says that the map is one party's copy of a dungeon.
 pub fn recipients(
   hits hits: List(Hit),
@@ -87,15 +89,25 @@ pub fn recipients(
     }
   }
   let paid_in_full = set.from_list(paid_in_full)
+  let paid =
+    list.filter(members, fn(member) {
+      set.contains(paid_in_full, member.address)
+    })
   members
   |> list.filter_map(fn(member) {
     case set.contains(paid_in_full, member.address), dungeon {
-      True, _ -> Ok(#(member.address, Full(sharers: 1)))
+      True, _ -> Ok(#(member.address, Full(sharers: sharers(member, paid))))
       False, True -> Ok(#(member.address, QuestOnly))
       False, False -> Error(Nil)
     }
   })
   |> list.sort(fn(first, second) { unit_address.compare(first.0, second.0) })
+}
+
+/// How many of the paid are of the paid member's party, itself included: 1 with no party.
+fn sharers(member: Member, paid: List(Member)) -> Int {
+  let claim = Claim(player: None, group_id: member.group_id)
+  int.max(1, list.length(party_of(claim, paid)))
 }
 
 fn claim_of(hit: Hit, by_address: Dict(UnitAddress, Member)) -> Claim {

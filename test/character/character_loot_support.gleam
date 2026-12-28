@@ -57,6 +57,14 @@ pub fn quest_frames(outs outs: List(Out)) -> List(#(Int, BitArray)) {
   |> list.map(fn(frame) { #(frame.message_id, frame.body) })
 }
 
+/// Whether the draw that waits is a kill's money, so no pick of an item waits for its word.
+pub fn money_waits(state state: State) -> Bool {
+  case state.rolling {
+    Some(character.Rolling(waiting: character.WaitingMoney(..), ..)) -> True
+    _ -> False
+  }
+}
+
 /// The end of an input, which starts the first drop owed.
 pub fn end_of_input() -> character_message.Message {
   character_message.Completing(facts: facts_support.none())
