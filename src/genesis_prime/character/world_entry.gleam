@@ -185,6 +185,7 @@ import genesis_prime/character/character_frame
 import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
+import genesis_prime/character/costume/costume
 import genesis_prime/character/experience
 import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/account_status
@@ -398,6 +399,7 @@ pub opaque type State {
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
     /// character keeps them and a play's 0x981 is built from them.
     generic_unlocks: List(Int),
+    wardrobe: costume.Wardrobe,
     account_items: List(store.HeldAccountItem),
     /// The account's stored entitlement counts, by Entitlement id.
     account_entitlements: Dict(Int, Int),
@@ -507,6 +509,7 @@ pub opaque type State {
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
     /// character keeps them and a play's 0x981 is built from them.
     generic_unlocks: List(Int),
+    wardrobe: costume.Wardrobe,
     account_items: List(store.HeldAccountItem),
     /// The account's stored entitlement counts, by Entitlement id.
     account_entitlements: Dict(Int, Int),
@@ -647,6 +650,7 @@ fn start_or_fault(
       collected:,
       tradeskills:,
       generic_unlocks:,
+      wardrobe:,
       bind_point_id:,
       entry:,
       hidden:,
@@ -697,7 +701,12 @@ fn start_or_fault(
         schematics:,
         collected:,
         generic_unlocks: set.from_list(generic_unlocks),
-        worn: gear.of_items(tables:, items:, level: character.level),
+        worn: gear.of_dressed(
+          tables:,
+          items:,
+          level: character.level,
+          costume: costume.worn_costume(wardrobe:),
+        ),
         tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
         group_id: group.held_id(group:),
         origin:,
@@ -1221,6 +1230,7 @@ pub fn loaded(
         neighbours: held_neighbours,
         daily_login:,
         generic_unlocks:,
+        wardrobe: stored_wardrobe,
         account_items:,
         account_entitlements:,
         own_status: stored_status,
@@ -1244,6 +1254,7 @@ pub fn loaded(
         ))
       let neighbouring = neighbour_invite.loaded(held: held_neighbours)
       let status = own_status.loaded(stored: stored_status)
+      let wardrobe = costume.loaded(held: stored_wardrobe)
       let account_entitlements =
         account_entitlement.stored_counts(held: account_entitlements)
       let hidden_centres = discovery.stored_centres(held: hidden_centres)
@@ -1327,6 +1338,7 @@ pub fn loaded(
                     status:,
                     daily_login:,
                     generic_unlocks:,
+                    wardrobe:,
                     account_items:,
                     account_entitlements:,
                     taxi_nodes:,
@@ -1386,6 +1398,7 @@ pub fn loaded(
                     status:,
                     daily_login:,
                     generic_unlocks:,
+                    wardrobe:,
                     account_items:,
                     account_entitlements:,
                     taxi_nodes:,
@@ -1436,6 +1449,7 @@ pub fn loaded(
       status:,
       daily_login:,
       generic_unlocks:,
+      wardrobe:,
       account_items:,
       account_entitlements:,
       taxi_nodes:,
@@ -1488,6 +1502,7 @@ pub fn loaded(
             status:,
             daily_login:,
             generic_unlocks:,
+            wardrobe:,
             account_items:,
             account_entitlements:,
             taxi_nodes:,
@@ -1608,6 +1623,7 @@ fn charges_asked(
   status status: own_status.State,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  wardrobe wardrobe: costume.Wardrobe,
   account_items account_items: List(store.HeldAccountItem),
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
@@ -1670,6 +1686,7 @@ fn charges_asked(
           status:,
           daily_login:,
           generic_unlocks:,
+          wardrobe:,
           account_items:,
           account_entitlements:,
           taxi_nodes:,
@@ -1774,6 +1791,7 @@ fn joining_a_play(
   status status: own_status.State,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  wardrobe wardrobe: costume.Wardrobe,
   account_items account_items: List(store.HeldAccountItem),
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
@@ -1833,6 +1851,7 @@ fn joining_a_play(
           materials:,
           bind_point: bind_point.held,
           active_action_set: action_sets.active,
+          costume_index: wardrobe.worn,
         )
       case
         contract_track.entries(
@@ -1910,6 +1929,7 @@ fn joining_a_play(
                 reward_tracks: reward_tracks.kept,
                 daily_login:,
                 generic_unlocks:,
+                wardrobe:,
                 account_items: held_account_items.kept,
                 account_entitlements:,
                 taxi_nodes:,
@@ -2073,6 +2093,7 @@ pub fn joined(
       reward_tracks:,
       daily_login:,
       generic_unlocks:,
+      wardrobe:,
       account_items:,
       account_entitlements:,
       taxi_nodes:,
@@ -2112,7 +2133,13 @@ pub fn joined(
               clock_origin_ms:,
               buildings:,
             )
-          let worn = gear.of_items(tables:, items:, level: character.level)
+          let worn =
+            gear.of_dressed(
+              tables:,
+              items:,
+              level: character.level,
+              costume: costume.worn_costume(wardrobe:),
+            )
           let #(market, auction) = markets_at(entry:, now_ms: now.monotonic_ms)
           use max_health <- with_max_health(
             tables:,
@@ -2240,6 +2267,7 @@ pub fn joined(
               // The flight path nodes at a play. The place is the server's: the client needs only
               // 0x19B before it, which sets the faction the list is filtered by (`0x1404accf0`).
               taxi_nodes_sent(entry:, node_ids: taxi_nodes),
+              costumes_sent(entry:, wardrobe:),
               character_state_sent(entry:),
               achievements_sent(entry:, achievements:, tables:),
               titles_sent(
@@ -2369,6 +2397,7 @@ pub fn joined(
               reward_tracks:,
               daily_login:,
               generic_unlocks:,
+              wardrobe:,
               account_items:,
               account_entitlements:,
               taxi_nodes:,
@@ -3061,6 +3090,17 @@ fn markets_at(
   }
 }
 
+/// 0x00D9 and 0x025A for a play, before the 0x025E that carries the worn index and raises the
+/// event add-ons wait for. A join from inside the world sends neither: the client keeps its
+/// costumes and looks (`0x1403b8dc0.map_change`).
+fn costumes_sent(
+  entry entry: Entry,
+  wardrobe wardrobe: costume.Wardrobe,
+) -> List(Effect) {
+  use <- at_a_play(entry)
+  list.map(costume.play_frames(wardrobe:), Send)
+}
+
 /// 0x0981 for a play, the entries of the account's generic unlocks (`opcode.0x981`): the client
 /// marks each as held, and an empty list changes nothing, so an account with none is sent none. A
 /// join from inside the world sends none.
@@ -3235,6 +3275,7 @@ pub fn rejoining(
     reward_tracks: character.reward_tracks,
     daily_login: character.daily_login,
     generic_unlocks: character.generic_unlocks,
+    wardrobe: character.wardrobe,
     account_items: character.account_items,
     account_entitlements: character.account_entitlements,
     taxi_nodes: character.taxi_nodes,
@@ -3308,6 +3349,7 @@ fn joining(
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  wardrobe wardrobe: costume.Wardrobe,
   account_items account_items: List(store.HeldAccountItem),
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
@@ -3387,6 +3429,7 @@ fn joining(
       reward_tracks:,
       daily_login:,
       generic_unlocks:,
+      wardrobe:,
       account_items:,
       account_entitlements:,
       taxi_nodes:,
@@ -3672,10 +3715,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "the collectibles lists (datacubes, the galactic archive, pet flair, fortune cards): the client waits for no message and the server stores no unlock",
-    ),
-    gap.Entry(
-      area: "World entry",
-      missing: "the costume list (0xD9): its handler was not read, since the decompile of it failed",
     ),
     gap.Entry(
       area: "Housing entry",

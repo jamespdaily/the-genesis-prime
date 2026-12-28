@@ -472,13 +472,7 @@ fn installed(
       )
     })
     |> list.append(returned)
-  let #(currencies, payment) = case paid {
-    Some(store.CurrencyChange(currency_type_id:, after:, ..)) -> #(
-      currency.with_amount(currencies:, currency_type_id:, total: after),
-      [currency.changed_frame(currency_type_id:, total: after)],
-    )
-    None -> #(currencies, [])
-  }
+  let #(currencies, payment) = currency.paid(currencies:, paid:)
   let frames =
     list.flatten([
       list.map(taken, inventory.lowered_frame(_, reason: item_frame.crafting)),

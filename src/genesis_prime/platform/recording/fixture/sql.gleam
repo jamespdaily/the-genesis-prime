@@ -311,6 +311,7 @@ pub type CharactersOfAccountsNamedRow {
     return_rotation_roll: Option(Float),
     copy_instance: Option(Int),
     friend_requests_blocked: Bool,
+    costume_index: Option(Int),
     last_saved_at_unix_ms: Int,
   )
 }
@@ -326,7 +327,8 @@ pub type CharactersOfAccountsNamedRow {
 /// last path change (NULL when it never changed its path, in Unix milliseconds as
 /// the column holds it), the title it shows (0 for none), the action set it plays and the
 /// time of its last save, with the place it left for a plot (all eight columns
-/// NULL when it has left for none), the dungeon copy its place lies in (NULL for none)
+/// NULL when it has left for none), the dungeon copy its place lies in (NULL for none),
+/// the costume it wears (NULL for none)
 /// (`last_saved_at_unix_ms`,
 /// in whole Unix milliseconds, the precision load_character.sql answers it at: a
 /// replay applies the fixture later than the recording, and the entry counts the
@@ -388,7 +390,8 @@ pub fn characters_of_accounts_named(
     use return_rotation_roll <- decode.field(43, decode.optional(decode.float))
     use copy_instance <- decode.field(44, decode.optional(decode.int))
     use friend_requests_blocked <- decode.field(45, decode.bool)
-    use last_saved_at_unix_ms <- decode.field(46, decode.int)
+    use costume_index <- decode.field(46, decode.optional(decode.int))
+    use last_saved_at_unix_ms <- decode.field(47, decode.int)
     decode.success(CharactersOfAccountsNamedRow(
       character_id:,
       account_id:,
@@ -436,6 +439,7 @@ pub fn characters_of_accounts_named(
       return_rotation_roll:,
       copy_instance:,
       friend_requests_blocked:,
+      costume_index:,
       last_saved_at_unix_ms:,
     ))
   }
@@ -451,7 +455,8 @@ pub fn characters_of_accounts_named(
 -- last path change (NULL when it never changed its path, in Unix milliseconds as
 -- the column holds it), the title it shows (0 for none), the action set it plays and the
 -- time of its last save, with the place it left for a plot (all eight columns
--- NULL when it has left for none), the dungeon copy its place lies in (NULL for none)
+-- NULL when it has left for none), the dungeon copy its place lies in (NULL for none),
+-- the costume it wears (NULL for none)
 -- (`last_saved_at_unix_ms`,
 -- in whole Unix milliseconds, the precision load_character.sql answers it at: a
 -- replay applies the fixture later than the recording, and the entry counts the
@@ -505,6 +510,7 @@ select
   return_rotation_roll,
   copy_instance,
   friend_requests_blocked,
+  costume_index,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character

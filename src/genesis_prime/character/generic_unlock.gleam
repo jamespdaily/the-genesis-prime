@@ -50,10 +50,6 @@ pub const result_granted = 1
 /// The result 2 of 0x0985: the item has no set, or the place holds no item.
 pub const result_invalid = 2
 
-/// The locations `0x1403ac780` finds a held item at: equipped, bags, bank, shared realm bank and
-/// the three it names by their counts.
-const searched_locations = [0, 1, 2, 5, 8, 9, 10]
-
 /// What the rule makes of a request.
 pub type Decision {
   /// The place is one the client's own lookup never finds an item at, so the client does not send
@@ -155,7 +151,7 @@ pub fn decide(
   held held: List(Int),
   place place: ItemPlace,
 ) -> Decision {
-  case list.contains(searched_locations, place.location) {
+  case list.contains(item_lookup.searched_locations, place.location) {
     False -> NotSent
     True ->
       case item_lookup.held_at(items:, place:) {

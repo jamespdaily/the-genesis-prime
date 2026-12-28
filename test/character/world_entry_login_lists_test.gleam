@@ -198,7 +198,6 @@ pub fn the_login_list_gaps_are_listed_with_their_reason_test() -> Nil {
     #("friend invites", "no friend invite is stored"),
     #("mail", "read after the join"),
     #("collectibles", "the client waits for no message"),
-    #("costume", "decompile of it failed"),
   ]
   list.each(rows, fn(row) {
     let #(list_name, reason) = row

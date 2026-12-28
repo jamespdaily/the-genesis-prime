@@ -120,6 +120,14 @@ import genesis_prime/data/message/commodity_order_cancel.{
   type CommodityOrderCancel,
 }
 import genesis_prime/data/message/commodity_order_post.{type CommodityOrderPost}
+import genesis_prime/data/message/costume_look_forget_request.{
+  type CostumeLookForgetRequest,
+}
+import genesis_prime/data/message/costume_look_unlock_request.{
+  type CostumeLookUnlockRequest,
+}
+import genesis_prime/data/message/costume_save_request.{type CostumeSaveRequest}
+import genesis_prime/data/message/costume_wear_request.{type CostumeWearRequest}
 import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
@@ -437,6 +445,10 @@ pub type ClientMessage {
   WorldMessage(message: WorldMessage)
   LeaveRideRequest(message: LeaveRideRequest)
   VanityPetRequest(message: VanityPetRequest)
+  CostumeSaveRequest(message: CostumeSaveRequest)
+  CostumeWearRequest(message: CostumeWearRequest)
+  CostumeLookUnlockRequest(message: CostumeLookUnlockRequest)
+  CostumeLookForgetRequest(message: CostumeLookForgetRequest)
   CreateCharacter(message: CreateCharacter)
   CreateCharacterCarrier(message: CreateCharacterCarrier)
   BagItemToBank(message: BagItemToBank)
@@ -704,6 +716,24 @@ pub fn decode(
       decoded(body, message_id, leave_ride_request.decode, LeaveRideRequest)
     0x082F ->
       decoded(body, message_id, vanity_pet_request.decode, VanityPetRequest)
+    0x0255 ->
+      decoded(body, message_id, costume_save_request.decode, CostumeSaveRequest)
+    0x0256 ->
+      decoded(body, message_id, costume_wear_request.decode, CostumeWearRequest)
+    0x090F ->
+      decoded(
+        body,
+        message_id,
+        costume_look_unlock_request.decode,
+        CostumeLookUnlockRequest,
+      )
+    0x038B ->
+      decoded(
+        body,
+        message_id,
+        costume_look_forget_request.decode,
+        CostumeLookForgetRequest,
+      )
     0x025B ->
       decoded(body, message_id, create_character.decode, CreateCharacter)
     0x025C ->
@@ -1546,6 +1576,12 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     WorldMessage(message:) -> world_message.encode(message)
     LeaveRideRequest(message:) -> leave_ride_request.encode(message)
     VanityPetRequest(message:) -> vanity_pet_request.encode(message)
+    CostumeSaveRequest(message:) -> costume_save_request.encode(message)
+    CostumeWearRequest(message:) -> costume_wear_request.encode(message)
+    CostumeLookUnlockRequest(message:) ->
+      costume_look_unlock_request.encode(message)
+    CostumeLookForgetRequest(message:) ->
+      costume_look_forget_request.encode(message)
     CreateCharacter(message:) -> create_character.encode(message)
     CreateCharacterCarrier(message:) -> create_character_carrier.encode(message)
     BagItemToBank(message:) -> bag_item_to_bank.encode(message)
@@ -1829,6 +1865,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     WorldMessage(..) -> world_message.message_id
     LeaveRideRequest(..) -> leave_ride_request.message_id
     VanityPetRequest(..) -> vanity_pet_request.message_id
+    CostumeSaveRequest(..) -> costume_save_request.message_id
+    CostumeWearRequest(..) -> costume_wear_request.message_id
+    CostumeLookUnlockRequest(..) -> costume_look_unlock_request.message_id
+    CostumeLookForgetRequest(..) -> costume_look_forget_request.message_id
     CreateCharacter(..) -> create_character.message_id
     CreateCharacterCarrier(..) -> create_character_carrier.message_id
     BagItemToBank(..) -> bag_item_to_bank.message_id
@@ -2077,6 +2117,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | RealmSelectStart(..)
     | LeaveRideRequest(..)
     | VanityPetRequest(..)
+    | CostumeSaveRequest(..)
+    | CostumeWearRequest(..)
+    | CostumeLookUnlockRequest(..)
+    | CostumeLookForgetRequest(..)
     | CreateCharacter(..)
     | BagItemToBank(..)
     | PlayCharacter(..)
@@ -2323,6 +2367,10 @@ pub fn name(message: ClientMessage) -> String {
     WorldMessage(..) -> "world_message"
     LeaveRideRequest(..) -> "leave_ride_request"
     VanityPetRequest(..) -> "vanity_pet_request"
+    CostumeSaveRequest(..) -> "costume_save_request"
+    CostumeWearRequest(..) -> "costume_wear_request"
+    CostumeLookUnlockRequest(..) -> "costume_look_unlock_request"
+    CostumeLookForgetRequest(..) -> "costume_look_forget_request"
     CreateCharacter(..) -> "create_character"
     CreateCharacterCarrier(..) -> "create_character_carrier"
     BagItemToBank(..) -> "bag_item_to_bank"
