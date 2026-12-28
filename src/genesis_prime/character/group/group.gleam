@@ -460,6 +460,15 @@ pub fn finder_asked(
   #(State(..group, finder: state), list.append(told, finder_said(effects)))
 }
 
+/// The dungeon's event of the map the player stands in has ended.
+pub fn dungeon_ended(
+  group group: State,
+  connection _connection: ConnectionId,
+  card _card: fn(Int) -> Card,
+) -> #(State, List(Effect)) {
+  #(group, [])
+}
+
 /// The player is owed the move into its match's copy, or none (`finder.owes`).
 pub fn owes_move(
   group group: State,

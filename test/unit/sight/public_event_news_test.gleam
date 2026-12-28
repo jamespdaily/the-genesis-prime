@@ -6,6 +6,7 @@
 //// holds.
 
 import character/world_entry_support
+import genesis_prime/character/message as character_message
 import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
 import genesis_prime/data/message/public_event_objective_status.{
   Active, Inactive, Succeeded,
@@ -13,12 +14,14 @@ import genesis_prime/data/message/public_event_objective_status.{
 import genesis_prime/data/table/id.{
   PublicEventId, PublicEventObjectiveId, WorldLocation2Id,
 }
+import genesis_prime/data/world/event_medal
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step
 import genesis_prime/shared/public_event/frame as public_event_frame
 import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/public_event/news.{
   End, Ended, Joined, Left, Marked, ObjectiveChanged, ObjectiveNews, Snapshot,
+  Standing,
 }
 import genesis_prime/unit/out
 import genesis_prime/unit/sight/shown.{ShownPlayer}
@@ -125,4 +128,61 @@ pub fn the_viewer_writes_public_event_news_to_its_own_connection_test() -> Nil {
   assert sent(holding)
     == [out.Write(public_event_frame.of(fixture_tables.shared(), mark))]
   assert sent(entered) == []
+}
+
+/// What reaches the unit's character of the news.
+fn told_character(outs: List(out.Out)) -> List(character_message.Event) {
+  list.filter_map(outs, fn(sent) {
+    case sent {
+      out.ToCharacter(message: character_message.Event(event:, ..)) -> Ok(event)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_dungeons_end_reaches_its_character_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let entered = world_entry_support.entered_after(clock_origin_ms: 600)
+  let unit_settings = world_entry_support.unit_settings()
+  let now = step.Now(monotonic_ms: 4000, filetime: 0)
+  let event_id = PublicEventId(161)
+  let goal = PublicEventObjectiveId(1665)
+  let reward =
+    event_medal.Reward(kind: event_medal.Unranked, tier: event_medal.NoMedal)
+  let ended = fn(standing) {
+    Ended(End(event_id:, won: True, elapsed_ms: 5000, objectives: [], standing:))
+  }
+  // A dungeon's end holds no standing. A player arriving in a finished run is told to drop the
+  // event, with the goals done.
+  [
+    #("a dungeon's end", ended(None), [character_message.DungeonEnded]),
+    #(
+      "an arrival in a finished run",
+      Left(event_id:, reason: LeftArea, done: [goal]),
+      [
+        character_message.DungeonEnded,
+      ],
+    ),
+    #("a run left", Left(event_id:, reason: LeftArea, done: []), []),
+    #(
+      "a world event's end",
+      ended(Some(Standing(reward:, own_points: 0, participants: []))),
+      [character_message.EventEnded(event_id:, won: True, reward:)],
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(why, news, reaches) = row
+    let #(_, outs) =
+      viewers.map_sent(
+        entered:,
+        unit_settings:,
+        now:,
+        notice: map_message.PublicEvent(news:),
+      )
+    assert #(why, told_character(outs)) == #(why, reaches)
+    let assert [first, ..] = outs
+    assert first
+      == out.Write(public_event_frame.of(fixture_tables.shared(), news))
+      as "the frame comes first"
+  })
 }

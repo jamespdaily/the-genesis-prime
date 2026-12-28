@@ -1154,6 +1154,7 @@ fn event_taken(
         won:,
         reward:,
       )
+    character_message.DungeonEnded -> #(state, [])
     character_message.MapAnswered(answer:) ->
       event_step.map_answered(state:, rules:, now:, facts:, answer:)
     character_message.TerrainReady(world_zone_id:) ->

@@ -280,6 +280,23 @@ pub fn press(scene: Scene, number: Int, asked: FinderAsked) -> Scene {
   }
 }
 
+/// The player's unit tells it that the dungeon's event of the map it stands in has ended.
+pub fn dungeon_ended(scene: Scene, number: Int) -> Scene {
+  let seat = seat(scene, number)
+  case seat.connection {
+    option.None -> scene
+    Some(connection) -> {
+      let #(state, effects) =
+        group.dungeon_ended(
+          group: seat.group,
+          connection: ConnectionId(connection),
+          card: fn(_) { groups.card(number) },
+        )
+      carried(put(scene, number, Seat(..seat, group: state)), number, effects)
+    }
+  }
+}
+
 /// The player's level from now on.
 pub fn levelled(scene: Scene, number: Int, level: Int) -> Scene {
   put(scene, number, Seat(..seat(scene, number), level:))
