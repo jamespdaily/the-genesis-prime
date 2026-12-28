@@ -4478,3 +4478,21 @@ pub fn a_mount_an_item_gives_has_its_area_built_test() -> Nil {
     as "the fixture builds its areas"
   assert result.is_ok(spell_area.of_spell(areas:, spell4_id: Spell4Id(18_990)))
 }
+
+pub fn a_drain_row_the_area_cannot_read_is_left_out_of_its_area_on_its_own_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Psychic Frenzy's drain row 132109 with targetFlags 8, which no aim reads.
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 132_109,
+    with: [#("targetFlags", Integer(8))],
+  )
+  let assert Ok(areas) = spell_area.build(tables:)
+    as "the areas build without the row"
+  let assert Ok(area) = spell_area.of_spell(areas:, spell4_id: Spell4Id(55_377))
+    as "Psychic Frenzy keeps its area"
+  assert !list.any(area.damage, fn(effect) {
+    effect.effect_id == Spell4EffectsId(132_109)
+  })
+    as "which holds no blow of the unread row"
+}
