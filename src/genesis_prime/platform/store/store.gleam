@@ -185,10 +185,10 @@ pub type ItemWords {
   )
 }
 
-/// The runes of an item that has had one put into it, as the item_runes table keeps them: the
-/// rune slot word as the client is sent it, and the Item2 id of the rune in each slot, in slot
-/// order, 0 for an empty one. `None` in an item's words is an item never changed, whose slot
-/// word is worked out from its row (genesis_prime/shared/item/sent_words).
+/// The rune slots of an item whose slots or runes were changed, as the item_runes table
+/// keeps them: the rune slot word as the client is sent it, and the Item2 id of the rune in
+/// each slot, in slot order, 0 for an empty one. `None` in an item's words is an item never
+/// changed, whose slot word is worked out from its row (genesis_prime/shared/item/sent_words).
 pub type ItemRunes {
   ItemRunes(slot_word: Int, rune_item_ids: List(Int))
 }
@@ -491,9 +491,10 @@ pub type HeldCurrency {
   HeldCurrency(currency_type_id: Int, amount: Int)
 }
 
-/// One currency a turn-in changes: the currency type (`HeldCurrency`'s), the amount the
-/// rule read as held (the fence: the store changes it only while the character holds exactly
-/// that, a missing row reading as 0) and the amount after the reward.
+/// One currency a change of the store gives or takes with the rest of its write (a turn-in's
+/// reward, a price paid): the currency type (`HeldCurrency`'s), the amount the rule read as
+/// held (the fence: the store changes it only while the character holds exactly that, a
+/// missing row reading as 0) and the amount after.
 pub type CurrencyChange {
   CurrencyChange(currency_type_id: Int, held: Int, after: Int)
 }
@@ -1216,6 +1217,9 @@ pub type GuildsRequest {
   /// The newest lines of the guild's bank log `log` (0 to 4 a tab, 10 money, 11 repairs), but
   /// for those of a deleted character. Answered by `ForGuilds` with `GuildBankLogRead`.
   ReadGuildBankLog(guild_id: GuildId, log: Int)
+  /// The items in the guild's bank tab `tab` (0 to 4), by slot. Answered by `ForGuilds` with
+  /// `GuildBankTabRead`.
+  ReadGuildBankTab(guild_id: GuildId, tab: Int)
   /// Founds a guild with its ranks and its founder as the member of rank 0, and takes `cost` of
   /// the currency from the founder, all or none, while the login is the character's current
   /// one, the character holds `held` and is in no guild, and no guild has the name. Answered by
@@ -1299,6 +1303,73 @@ pub type GuildChange {
   BuyTab(guild: GuildId, tab: Int, cost: Int)
   /// The character names the guild's bank tab `tab`.
   NameTab(guild: GuildId, tab: Int, name: String)
+  /// The character moves an item into, out of or inside the bank. It is answered by
+  /// `GuildStackNotHeld` when a stack the move names is not as named.
+  MoveItem(guild: GuildId, move: BankItemMove, limits: BankItemLimits)
+}
+
+/// A slot of one of a guild's bank tabs, both counted from 0.
+pub type BankPlace {
+  BankPlace(tab: Int, slot: Int)
+}
+
+/// An item move on a guild's bank (`opcode.0x473`, `opcode.0x471`). A `count` of 0 is the
+/// whole stack.
+pub type BankItemMove {
+  /// `count` of the bag stack `held`, as the connection holds it, into the bank slot `to`.
+  FromBag(held: HeldItem, count: Int, to: BankPlace)
+  /// `count` of the bank item into the bag slot `bag_index`; `onto` is the stack the
+  /// connection holds there.
+  ToBag(
+    item_guid: Int,
+    from: BankPlace,
+    count: Int,
+    bag_index: Int,
+    onto: Option(HeldItem),
+  )
+  /// `count` of the bank item to another slot of the bank; `onto_guid` is the item the
+  /// client saw there.
+  WithinBank(
+    item_guid: Int,
+    from: BankPlace,
+    to: BankPlace,
+    count: Int,
+    onto_guid: Option(Int),
+  )
+}
+
+/// What the tables say of the item a move is of: the most one stack of it holds, and the
+/// withdrawals a day that the rank's limit indexes 1 to 6 allow.
+pub type BankItemLimits {
+  BankItemLimits(stack: Int, daily: List(Int))
+}
+
+/// A change of a bank tab's content that its readers are told.
+pub type BankNews {
+  BankRemoved(tab: Int, item_guid: Int)
+  /// `item`'s location is its tab's (`bank_location`) and its bag index its slot.
+  BankAdded(item: HeldItem)
+  BankCounted(tab: Int, item_guid: Int, count: Int)
+}
+
+/// A change of the asker's bag that an item move made.
+pub type BagChange {
+  BagGone(item_guid: Int)
+  BagCounted(item_guid: Int, count: Int)
+  BagGot(item: HeldItem)
+}
+
+/// The item location of a guild's first bank tab (GameFormula 644's tabs are at 100 and on).
+pub const first_bank_location = 100
+
+/// The item location of the bank tab `tab`.
+pub fn bank_location(tab: Int) -> Int {
+  first_bank_location + tab
+}
+
+/// The bank tab, counted from 0, of the item location `location`.
+pub fn tab_of_location(location: Int) -> Int {
+  location - first_bank_location
 }
 
 /// The bank value of a rank that a change sets.
@@ -1331,6 +1402,13 @@ pub type GuildChangeDone {
   TabBought(tab: Int, influence: Int, bonus_used: Int)
   /// The names of the guild's tabs, in their order.
   TabNamed(names: List(String))
+  /// An item moved: what the asker's bag and the bank's tabs became. `own_use` is what the
+  /// character has taken from the bank today, when the move was a withdrawal.
+  ItemsMoved(
+    bag: List(BagChange),
+    bank: List(BankNews),
+    own_use: Option(BankUse),
+  )
 }
 
 /// One rank of a guild: its place (0 the leader's), its name and its permission bits.
@@ -1344,13 +1422,15 @@ pub type RankBank {
   RankBank(tab_rights: Int, money_limit: Int, repair_limit: Int)
 }
 
-/// What a member has taken from the bank today.
+/// What a member has taken from the bank today: money, credits spent on repairs, and the
+/// withdrawals from each of the five tabs.
 pub type BankUse {
-  BankUse(money_taken: Int, repair_spent: Int)
+  BankUse(money_taken: Int, repair_spent: Int, items_taken: List(Int))
 }
 
 /// Nothing taken today.
-pub const no_bank_use = BankUse(money_taken: 0, repair_spent: 0)
+pub const no_bank_use =
+  BankUse(money_taken: 0, repair_spent: 0, items_taken: [0, 0, 0, 0, 0])
 
 /// Which way a line of a bank log moved what it names.
 pub type BankMove {
@@ -1381,8 +1461,11 @@ pub type BankLogEntry {
     entry_id: Int,
     kind: BankMove,
     character_id: CharacterId,
+    /// The credits, or how many of the item.
     amount: Int,
     at_ms: Int,
+    /// The item moved, by its Item2 id; 0 for money.
+    item2_id: Int,
   )
 }
 
@@ -1439,6 +1522,10 @@ pub type GuildsAnswer {
   GuildRosterRead(members: List(GuildMemberRow))
   GuildMembersCounted(member_count: Int)
   GuildBankLogRead(entries: List(BankLogEntry))
+  GuildBankTabRead(items: List(HeldItem))
+  /// A stack an item move names, in the bag or in the bank, is not as named. Nothing was
+  /// written.
+  GuildStackNotHeld
   GuildInfluenceAdded(guilds: List(GuildInfluence))
   GuildFounded(guild_id: GuildId)
   /// The founder is in a guild already: nothing was changed.
@@ -2888,6 +2975,12 @@ pub type MoveRequest {
   )
 }
 
+/// The location of the bags' items.
+pub const inventory_location = 1
+
+/// Bit 3 of an item's flags byte: no refund (`opcode.0x567`).
+pub const no_refund_bit = 8
+
 /// The location of the account's realm bank, one bank for every character of the account: a
 /// statement holds its rows as the character's only while it runs.
 pub const realm_bank_location = 10
@@ -2999,11 +3092,14 @@ pub type ItemsRequest {
     cost: Int,
     repaired: List(DurabilityChange),
   )
-  /// Puts runes into the item `item`, all or none, in one statement: each stack of `taken` is
-  /// lowered by its `sold_count` and deleted when that empties it, the bits `flags_set` are set
-  /// in the item's flags byte, and its runes are stored as `runes`, only while the item is at
-  /// its location with the runes `item` holds and each stack is held as `taken` names it.
-  /// Answered by `ItemsSaved`.
+  /// Changes the rune slots of the item `item`, all or none, in one statement: a rune put
+  /// in, or a slot added, emptied or rerolled. Each stack of `taken` is lowered by its
+  /// `sold_count` and deleted when that empties it, the bits `flags_set` are set in the
+  /// item's flags byte, its slots are stored as `runes`, `paid` leaves its currency at
+  /// `after` and `made`, the rune that comes out of a slot, is a new item; only while the
+  /// item is at its location with the slot word and runes `item` holds, each stack is held
+  /// as `taken` names it and the currency as `paid` does. Answered by `ItemsSaved`, or with
+  /// a `made` by `ItemMade`, the new item's guid.
   ChangeItemRunes(
     account_id: AccountId,
     character_id: CharacterId,
@@ -3012,6 +3108,8 @@ pub type ItemsRequest {
     flags_set: Int,
     runes: ItemRunes,
     taken: List(SoldStack),
+    paid: Option(CurrencyChange),
+    made: Option(Returned),
   )
   /// Destroys the whole stack `item`: one statement that deletes its row while it holds
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
@@ -3343,6 +3441,11 @@ pub type SoldStack {
 /// holds `new_count` after the purchase.
 pub type StackGrowth {
   StackGrowth(item_guid: Int, held_count: Int, new_count: Int)
+}
+
+/// A rune that comes out of a slot: the item it is made as.
+pub type Returned {
+  Returned(item2_id: Item2Id, stack: NewStack)
 }
 
 /// A stack a purchase or a reward makes, at a place that holds no item: the place, the

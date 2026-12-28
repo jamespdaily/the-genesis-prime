@@ -1175,13 +1175,54 @@ pub fn with_column(
   name name: String,
   cell cell: Cell,
 ) -> List(Cell) {
-  list.zip(spell4.schema.columns, row)
+  with_column_of(schema: spell4.schema, row:, name:, cell:)
+}
+
+/// A planted row of the table of `schema` with one column set.
+fn with_column_of(
+  schema schema: tbl_file.Schema,
+  row row: List(Cell),
+  name name: String,
+  cell cell: Cell,
+) -> List(Cell) {
+  list.zip(schema.columns, row)
   |> list.map(fn(pair) {
     case pair.0.name == name {
       True -> cell
       False -> pair.1
     }
   })
+}
+
+/// `rows` with Telekinetic Strike a Multiphase spell (Spell4Base castMethod 8) of two gos,
+/// its two SpellPhase rows planted, so a row's phaseFlags names a go of its own. The
+/// fixture's strike is a Normal cast, whose one go also takes a row that names later gos
+/// only (`spell_plan.effects_by_spell`).
+pub fn with_two_gos(rows rows: Rows) -> Rows {
+  let go = fn(order) {
+    planted_table.row(spell_phase.schema, [
+      #("ID", Integer(99_001 + order)),
+      #("spell4IdOwner", Integer(32_893)),
+      #("orderIndex", Integer(order)),
+      #("phaseDelay", Integer(500 * order)),
+    ])
+  }
+  Rows(
+    ..rows,
+    spell4_base: list.map(rows.spell4_base, fn(row) {
+      case row {
+        [Integer(id), ..] if id == strike_base ->
+          with_column_of(
+            schema: spell4_base.schema,
+            row:,
+            name: "castMethod",
+            cell: Integer(8),
+          )
+        other -> other
+      }
+    }),
+    spell_phases: sorted_by_id([go(0), go(1), ..rows.spell_phases]),
+  )
 }
 
 /// The client's rows with Telekinetic Strike's Spell4 row changed in one column.

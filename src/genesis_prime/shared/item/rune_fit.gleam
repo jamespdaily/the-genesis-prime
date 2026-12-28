@@ -33,9 +33,6 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 
-/// The slot type that takes any element.
-const fusion = 7
-
 /// Item2.flags bit 11: a rune no PvP item takes.
 const no_pvp_item_flag = 0x800
 
@@ -108,7 +105,7 @@ pub fn fits(
 }
 
 fn takes(mask mask: Int, slot_type slot_type: Int) -> Bool {
-  case slot_type == fusion {
+  case slot_type == sent_words.fusion {
     True -> mask != 0
     False ->
       int.bitwise_and(mask, int.bitwise_shift_left(1, slot_type - 1)) != 0

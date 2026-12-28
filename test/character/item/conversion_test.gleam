@@ -19,13 +19,12 @@
 
 import genesis_prime/character/account_currency
 import genesis_prime/character/character
-import genesis_prime/character/character_rule.{type Out, Rules}
+import genesis_prime/character/character_rule.{Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
 import genesis_prime/character/reputation_standing
-import genesis_prime/character/trade/trade
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_count_changed
@@ -352,7 +351,7 @@ fn an_offered_stack_is_refused_as_busy() -> Nil {
       converters.click(kind: converters.convert_item_kind, facts:),
       sends(intent_character.Trade(trade_asked.TradeInvite(TradeInvite(102)))),
     ])
-  let assert [trades_rule.Inviting(invite:)] = traded(outs)
+  let assert [trades_rule.Inviting(invite:)] = driver.traded(outs)
     as "the service is told of the invite"
   let deliver = fn(delivery) { character_message.TradeDelivered(delivery) }
   let #(state, outs) =
@@ -361,7 +360,8 @@ fn an_offered_stack_is_refused_as_busy() -> Nil {
       deliver(trades_rule.Resulted(invite, trades_rule.PlayerAcceptedInvite)),
       sends(intent_character.Trade(trade_asked.TradeItemAdd(TradeItemAdd(1)))),
     ])
-  let assert [trades_rule.OfferItem(..)] = traded(outs) as "the offer is told"
+  let assert [trades_rule.OfferItem(..)] = driver.traded(outs)
+    as "the offer is told"
   let #(_, outs) =
     driver.steps(state:, rules:, messages: [
       converters.convert(conversion_id: 44, amount: 30, facts:),
@@ -369,16 +369,6 @@ fn an_offered_stack_is_refused_as_busy() -> Nil {
   assert converters.saves(outs:) == [] as "nothing is taken"
   assert mail_support.written(outs:)
     == [inventory.failed(guid: 1, code: inventory.player_busy)]
-}
-
-fn traded(outs: List(Out)) -> List(trades_rule.Command) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      character_rule.Traded(effect: trade.TellTrades(message:, ..)) ->
-        Ok(message.command)
-      _ -> Error(Nil)
-    }
-  })
 }
 
 pub fn the_amount_is_rounded_down_to_whole_turns_test() -> Nil {

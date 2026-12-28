@@ -27,11 +27,17 @@ import hashlib
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
+
+sys.path.insert(0, str(ROOT / ".claude/skills/decoding-the-client/scripts"))
+
+import check_facts  # noqa: E402
 
 ROUTING = "src/genesis_prime/link/routing.gleam"
 SCHEMA = "src/genesis_prime/data/message/schema.toml"
@@ -46,6 +52,7 @@ IMPORT_RULE = "test/code_rule/import_rule.gleam"
 NAMED_SCHEMAS = "test/priv/migrations/named_schemas_test.gleam"
 WHOLE_SERVER = "test/code_rule/whole_server_rule.gleam"
 FACTS = ".claude/skills/decoding-the-client/references/client-facts.toml"
+TOPIC_FACTS = ".claude/skills/decoding-the-client/references/facts"
 HASHES = "test/code_rule/migration_hashes"
 MARKER = "// Whole server:"
 
@@ -313,8 +320,8 @@ def add_step(tree: Tree, step: str, where: str, first_id: int) -> None:
         text = text.rstrip("\n") + "\n\n" + query
     tree.write(SQL, text)
 
-    # The fact file (merged by union), and a new test file with its whole-server marker.
-    tree.write(FACTS, tree.read(FACTS).rstrip("\n") + f'\n\n["probe.{step}"]\nstatement = "probe"\nproof = "probe"\ngrade = "sure"\n')
+    # A fact file of the step's own topic, and a new test file with its whole-server marker.
+    tree.write(f"{TOPIC_FACTS}/probe_{step}.toml", f'["probe.{step}"]\nstatement = "probe"\nproof = "probe"\ngrade = "sure"\n')
     tree.write(
         f"test/root/probe_{step}_test.gleam",
         "import genesis_prime/root/server\n\n"
@@ -457,7 +464,10 @@ class TwoStepsMergeTest(unittest.TestCase):
                 self.assertIn(f"{camel(step)}Reply(..)", tree.read(SERVER))
                 self.assertIn(f"Row({step}_request.message_id", tree.read(ROUTING))
                 self.assertIn(f'"character_{step}"', tree.read(NAMED_SCHEMAS))
-                self.assertIn(f'["probe.{step}"]', tree.read(FACTS))
+            with mock.patch.object(check_facts, "FACT_FILE", Path(folder) / FACTS):
+                records = check_facts.load_all()
+            for step, _, _ in STEPS:
+                self.assertIn(f"probe.{step}", records, "the step's fact file is read after the merge")
             self.assertEqual([], migration_hash_breaches(tree), "the merged tree breaks the migration-hash rule")
             real = markers(Tree(ROOT))
             kept = markers(tree)
