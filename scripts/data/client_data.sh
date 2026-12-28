@@ -5,6 +5,8 @@
 #   scripts/data/client_data.sh publish          Jim's command, run once at his terminal, and again
 #                                       whenever the extractor or the client's data changes
 #   scripts/data/client_data.sh pack DIR         writes the files CI needs into the empty folder DIR
+#   scripts/data/client_data.sh fetch REPO DIR   clones the published data of the GitHub repository REPO
+#                                       (owner/name) into the new folder DIR, for CI
 #   scripts/data/client_data.sh unpack DIR [HOME]  checks DIR's stamp, then unpacks it under HOME
 #                                       (default $HOME) in the layout ./check reads
 #
@@ -30,6 +32,10 @@
 # build the server is written for (the setup check holds the same pin, and CI's check also
 # compares the exe with its pinned SHA-256).
 #
+# fetch reads the deploy key from CLIENT_DATA_KEY. GitHub can take the connection and then send nothing (a fetch with
+# no limit held a job for 1,770 s, where 99 of 100 set-ups take 40 s in all), so each of three tries is stopped after
+# GENESIS_CLIENT_DATA_FETCH_SECONDS (120).
+#
 # publish packs, creates the private repository when it is missing, pushes the pack as the
 # repository's only commit (history is replaced, so old copies do not pile up), adds a new
 # read-only deploy key, stores its private half as the secret CLIENT_DATA_KEY of this
@@ -43,6 +49,8 @@ cd "$(dirname "$0")/../.."
 part_size=47185920
 parts="client tables client-files world-data terrain"
 key_title="CI read-only"
+# From https://api.github.com/meta, `ssh_keys`.
+github_host_key="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
 
 fail() {
   echo "client_data: $*" >&2
@@ -111,6 +119,25 @@ sys.exit(0 if build == extract_tables.TARGET_BUILD else 1)' "$2/$path" 2>/dev/nu
     fail "the client data holds other client indexes than this commit expects (${stale[*]:-none listed}): Jim runs 'scripts/data/client_data.sh publish' at his terminal to pack it again"
 }
 
+fetch() {
+  local repo=${1:-} dir=${2:-} seconds=${GENESIS_CLIENT_DATA_FETCH_SECONDS:-120} work try
+  [ -n "$repo" ] && [ -n "$dir" ] || fail "fetch needs a repository and a folder: scripts/data/client_data.sh fetch REPO DIR"
+  [ -n "${CLIENT_DATA_KEY:-}" ] || fail "fetch needs the deploy key in CLIENT_DATA_KEY"
+  [ ! -e "$dir" ] || fail "$dir is there already"
+  work=$(mktemp -d)
+  trap "rm -rf '$work'" EXIT
+  (umask 077 && printf '%s\n' "$CLIENT_DATA_KEY" >"$work/key")
+  unset CLIENT_DATA_KEY
+  echo "github.com $github_host_key" >"$work/known_hosts"
+  export GIT_SSH_COMMAND="ssh -i $work/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=20"
+  for try in 1 2 3; do
+    timeout -k 10 "$seconds" git clone -q --depth 1 "git@github.com:$repo.git" "$dir" && return 0
+    echo "client_data: try $try of 3 to fetch $repo failed or passed $seconds s" >&2
+    rm -rf "$dir"
+  done
+  fail "$repo could not be fetched"
+}
+
 unpack() {
   local from=${1:-} dest=${2:-$HOME}/.genesis-prime part
   [ -n "$from" ] || fail "unpack needs the packed folder: scripts/data/client_data.sh unpack DIR [HOME]"
@@ -155,7 +182,8 @@ publish() {
 
 case "${1:-}" in
   pack) pack "${2:-}" ;;
+  fetch) fetch "${2:-}" "${3:-}" ;;
   unpack) unpack "${2:-}" "${3:-}" ;;
   publish) publish ;;
-  *) fail "usage: scripts/data/client_data.sh pack DIR | unpack DIR [HOME] | publish" ;;
+  *) fail "usage: scripts/data/client_data.sh pack DIR | fetch REPO DIR | unpack DIR [HOME] | publish" ;;
 esac

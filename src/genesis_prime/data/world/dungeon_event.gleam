@@ -3,7 +3,7 @@
 //// goal, the time of its timer bonus, the points of its medals and what opens each door. The
 //// map's event rule (genesis_prime/map/public_event) runs a record with the event's own rows.
 ////
-//// The records are the rows of the dungeon tables (migration 0158), which hold each value's
+//// The records are the rows of the dungeon tables (migrations 0158 and 0161), which hold each value's
 //// evidence; the content load puts them (genesis_prime/root/content/dungeon).
 ////
 //// ```
@@ -38,13 +38,23 @@ import gleam/set.{type Set}
 /// tracker reads a mask of the used units' checklist indexes (`0x14007b2d0`).
 pub const activate_checklist = 4
 
+/// A creature whose death counts for a goal that names it, and what one death counts for.
+pub type Weighed {
+  Weighed(creature: Creature2Id, weight: Int)
+}
+
+/// Each of these creatures, one death of it counting 1.
+pub fn each_once(creatures: List(Creature2Id)) -> List(Weighed) {
+  list.map(creatures, Weighed(_, weight: 1))
+}
+
 /// One goal of a step of the event.
 pub type Goal {
   /// Its row counts the kills of its TargetGroup.
   Counted(objective: PublicEventObjectiveId)
-  /// The deaths of these creatures count for it: it needs as many as its row's count, and
-  /// one where the row has none.
-  Named(objective: PublicEventObjectiveId, creatures: List(Creature2Id))
+  /// The deaths of these creatures count for it, each by its weight: it needs its row's
+  /// count, and one where the row has none.
+  Named(objective: PublicEventObjectiveId, creatures: List(Weighed))
   /// Uses of the units of these creatures count for it, each unit once; a `spent` unit
   /// leaves every player's sight once it is counted, until the copy is new.
   UsedOf(
@@ -311,7 +321,7 @@ pub fn goal_creatures(
   use event <- result.try(public_event.get(tables:, id: record.event_id))
   use row <- result.map(public_event_objective.get(tables:, id: goal.objective))
   #(event.world_id, case goal {
-    Named(creatures:, ..) -> list.map(creatures, fn(id) { id.value })
+    Named(creatures:, ..) -> list.map(creatures, fn(one) { one.creature.value })
     Counted(..) -> target_group.listed_creatures(tables:, group: row.object_id)
     UsedOf(..) | Used(..) | Arrived(..) | Walked(..) -> []
   })
@@ -351,6 +361,7 @@ pub fn gaps() -> List(gap.Entry) {
     "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
     "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
     "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
+    "after a dungeon's map crashes its run starts again at its first goal, but a player comes back where it stood, so one that a goal had moved stands in a part that no way leads out of",
     "that a closed door stops the player's own movement is not seen on a live client",
     "four quests of Kel Voreth cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9340, 9845 and 9846 count Trogun's, and 9360 counts Drokk's",
     "Kel Voreth's Blood Pit Gate (Creature2 32777) is not placed, since no prop of it is known",
@@ -410,6 +421,16 @@ pub fn gaps() -> List(gap.Entry) {
     "the creatures of Fragment Zero's wings chase in straight lines",
     "that a player can walk Fragment Zero from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
     "a player of Fragment Zero whose kept return place a house recall replaced is returned to its faction's first transport",
+    "Outpost M-13's marauders steal nothing, and its goal to stop the theft (252) is not run",
+    "no asteroid falls in Outpost M-13, no embryo wakes at a dead miner or stands in the hall, and a broken Hive Pod frees nobody",
+    "Outpost M-13 has no space helmet, low gravity or cinematic, and its two parked ships are claimed by no unit",
+    "Outpost M-13's Exit Panel moves the player who uses it and not the group",
+    "Outpost M-13's Exit Panel is closed once its event is over, so a player still on the ship then leaves by a recall",
+    "a player of level 50 is not scaled down in Outpost M-13",
+    "the Hive Queen of Outpost M-13 has the creature formula's health, where a retail record gives 10,489",
+    "3 of the 7 special abilities of Outpost M-13's two bosses are left out: Spell4 49350, 53868 and 53424",
+    "one player who stands still elsewhere holds up Outpost M-13's goal of the cargo hold for the whole group",
+    "that 12 marauders stand in Outpost M-13's cargo hold, and where, is read from retail sightings, a guess",
   ]
   |> list.map(fn(missing) { gap.Entry(area: "Dungeons", missing:) })
 }

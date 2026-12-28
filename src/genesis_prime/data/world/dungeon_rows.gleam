@@ -6,7 +6,7 @@
 ////                                                                  the records
 //// ```
 ////
-//// The schema refuses what a row alone, or a key, settles (migration 0158). A row is refused
+//// The schema refuses what a row alone, or a key, settles (migrations 0158, 0161 and 0164). A row is refused
 //// here for what takes the client's rows or several rows to see.
 
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId, RowName}
@@ -34,6 +34,8 @@ import genesis_prime/data/world/start_place.{type Place}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order
+import gleam/pair
 import gleam/result
 import gleam/string
 
@@ -95,7 +97,12 @@ pub type GoalRow {
     position: Int,
     kind: Kind,
     creature_ids: List(Int),
+    /// What one death of each creature counts for, in the order of `creature_ids`;
+    /// `None` for a goal where each counts 1.
+    creature_weights: Option(List(Int)),
     location_id: Option(Int),
+    /// The WorldLocation2 row the group is taken to when the goal opens.
+    landing_location_id: Option(Int),
     area_zone_id: Option(Int),
     area_x: Option(Float),
     area_z: Option(Float),
@@ -450,6 +457,17 @@ fn place_in(
   )
 }
 
+/// A WorldLocation2 row of the world of the event's dungeon.
+fn place_in_dungeon(
+  rows: Rows,
+  tables: table_store.Tables,
+  event_id: Int,
+  location_id: Int,
+) -> Result(Nil, Broken) {
+  use world_id <- result.try(world_of(rows, event_id))
+  place_in(tables, world_id, location_id)
+}
+
 /// The World of the event's dungeon.
 fn world_of(rows: Rows, event_id: Int) -> Result(Int, Broken) {
   list.find(rows.events, fn(event) { event.event_id == event_id })
@@ -574,6 +592,11 @@ fn goal_rule(
     | UsesOfNamed
     | WalkToMark -> Ok(Nil)
   })
+  use Nil <- result.try(case row.landing_location_id {
+    None -> Ok(Nil)
+    Some(location_id) ->
+      place_in_dungeon(rows, tables, row.event_id, location_id)
+  })
   use Nil <- result.try(case row.area_zone_id {
     None -> Ok(Nil)
     Some(zone) ->
@@ -645,10 +668,7 @@ fn arrival_place(
     )
   case location.value {
     0 -> Error(Broken("an arrival with no place"))
-    location_id -> {
-      use world_id <- result.try(world_of(rows, row.event_id))
-      place_in(tables, world_id, location_id)
-    }
+    location_id -> place_in_dungeon(rows, tables, row.event_id, location_id)
   }
 }
 
@@ -710,10 +730,8 @@ fn part_rule(
   row: PartRow,
 ) -> Result(Nil, Broken) {
   case row.location_id {
-    Some(location_id) -> {
-      use world_id <- result.try(world_of(rows, row.event_id))
-      place_in(tables, world_id, location_id)
-    }
+    Some(location_id) ->
+      place_in_dungeon(rows, tables, row.event_id, location_id)
     None -> Ok(Nil)
   }
 }
@@ -783,7 +801,37 @@ fn dungeon_of(rows: Rows, row: DungeonRow) -> Dungeon {
     },
     fall_height: row.fall_height,
     finder_map_id: row.finder_map_id,
+    landings: landings_of(rows, row.world_id),
   )
+}
+
+/// The landings of the goals of the world's events, in the order the run reaches the goals.
+fn landings_of(rows: Rows, world_id: Int) -> List(dungeon.Landing) {
+  rows.goals
+  |> list.filter_map(fn(goal) {
+    case
+      goal.landing_location_id,
+      goal.step,
+      world_of(rows, goal.event_id) == Ok(world_id)
+    {
+      Some(location_id), Some(step), True ->
+        Ok(#(
+          #(step, goal.position),
+          dungeon.Landing(
+            PublicEventObjectiveId(goal.objective_id),
+            location_id,
+          ),
+        ))
+      _, _, _ -> Error(Nil)
+    }
+  })
+  |> list.sort(fn(first, second) {
+    let #(#(step, position), _) = first
+    let #(#(other_step, other_position), _) = second
+    int.compare(step, other_step)
+    |> order.break_tie(int.compare(position, other_position))
+  })
+  |> list.map(pair.second)
 }
 
 fn entrance_of(row: EntranceRow) -> dungeon.Entrance {
@@ -883,7 +931,12 @@ fn goal_of(row: GoalRow) -> Goal {
   let creatures = list.map(row.creature_ids, Creature2Id)
   case row.kind, row.walker_id, row.walk_mark {
     KillsOfItsGroup, _, _ -> dungeon_event.Counted(objective)
-    DeathsOfNamed, _, _ -> dungeon_event.Named(objective, creatures:)
+    DeathsOfNamed, _, _ ->
+      dungeon_event.Named(objective, creatures: case row.creature_weights {
+        // The schema holds one weight for each creature.
+        Some(weights) -> list.map2(creatures, weights, dungeon_event.Weighed)
+        None -> dungeon_event.each_once(creatures)
+      })
     UsesOfNamed, _, _ ->
       dungeon_event.UsedOf(objective, creatures:, spent: row.spent)
     UsesOfItsGroup, _, _ -> dungeon_event.Used(objective)
