@@ -660,6 +660,14 @@ const untyped_references = [
     "objective.settle (a type 33 objective's data is the TradeskillSchematic2 whose output item it counts)",
   ),
   UntypedReference(
+    "Spell4Effects",
+    [#("effectType", 36)],
+    ["dataBits00"],
+    "dataBits00",
+    "Creature2",
+    "ride_step.boarded (a SummonMount row's dataBits00 is the mount's Creature2, whose health and display the mount is made with)",
+  ),
+  UntypedReference(
     "TargetGroup",
     [#("type", 10)],
     ["data0"],

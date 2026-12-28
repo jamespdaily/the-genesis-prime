@@ -143,6 +143,7 @@ pub fn ticking_heals(
       | spell_plan.QuestAdvanceEffect(..), _
       | spell_plan.ChargeGiveEffect(..), _
       | spell_plan.SummonEffect(..), _
+      | spell_plan.MountEffect(..), _
       | spell_plan.ControlEffect(..), _
       -> Error(Nil)
     }

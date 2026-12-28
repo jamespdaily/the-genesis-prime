@@ -171,6 +171,7 @@ import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{type ItemSplit}
 import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
 import genesis_prime/data/message/item_use.{type ItemUse}
+import genesis_prime/data/message/leave_ride_request.{type LeaveRideRequest}
 import genesis_prime/data/message/login_request.{type LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
 import genesis_prime/data/message/mail_delete.{type MailDelete}
@@ -297,6 +298,7 @@ pub type ClientRequest {
   RealmSelectStart(message: RealmSelectStart)
   ClientWrapper(message: ClientWrapper)
   WorldMessage(message: WorldMessage)
+  LeaveRideRequest(message: LeaveRideRequest)
   CreateCharacter(message: CreateCharacter)
   CreateCharacterCarrier(message: CreateCharacterCarrier)
   BagItemToBank(message: BagItemToBank)
@@ -608,6 +610,7 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.RealmSelectStart(message:) -> RealmSelectStart(message:)
     client_message.ClientWrapper(message:) -> ClientWrapper(message:)
     client_message.WorldMessage(message:) -> WorldMessage(message:)
+    client_message.LeaveRideRequest(message:) -> LeaveRideRequest(message:)
     client_message.CreateCharacter(message:) -> CreateCharacter(message:)
     client_message.CreateCharacterCarrier(message:) ->
       CreateCharacterCarrier(message:)

@@ -56,8 +56,8 @@ import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{
   type Plans, type ProcRow, type Spell, AliveOrDead, Always, AnySpell, AtHolder,
-  BrokenByDamage, Died, EnteredStealth, InWindow, KeepsStealth, KeptOnDamage,
-  LeftCombat, LeftStealth, ProcRow, RemoveStealthRow, Spell,
+  BrokenByDamage, ConditionBits, Died, EnteredStealth, InWindow, KeepsStealth,
+  KeptOnDamage, LeftCombat, LeftStealth, ProcRow, RemoveStealthRow, Spell,
 }
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/ticking
@@ -344,6 +344,7 @@ fn cast_of_proc(spell4_id spell4_id: Int) -> Spell {
   Spell(
     ..support.child(spell4_id:, base: spell4_id),
     caster_death: AliveOrDead,
+    caster_bits: ConditionBits(mask: 0, value: 0),
     target_death: AliveOrDead,
     stealth_change: KeepsStealth,
   )

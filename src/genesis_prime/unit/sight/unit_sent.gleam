@@ -55,7 +55,7 @@ pub fn taken(
     exchange.SentByPeer(news:) ->
       connection_viewers.viewer_takes(entered:, unit_settings:, now:, news:)
     exchange.SentByMove(move:) ->
-      connection_viewers.move_sent(entered:, now:, move:)
+      connection_viewers.move_sent(entered:, unit_settings:, now:, move:)
     exchange.SentByLine(said:) -> #(entered, line_written(entered:, said:))
     exchange.SentByFoe(fight:) ->
       connection_life.foe_taken(entered:, unit_settings:, now:, fight:)

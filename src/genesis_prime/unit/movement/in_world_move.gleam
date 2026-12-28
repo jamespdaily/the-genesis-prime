@@ -27,21 +27,20 @@
 //// | A 0x635 of another value arrives while `Placed` | Taken; the fence stays | `echoed` |
 //// | A 0x635 arrives when the player is not `Placed` | Taken; nothing changes | `echoed` |
 
-import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/client_control_withdrawn
 import genesis_prime/data/message/relayed_movement.{
   type RelayedMovement, Position, Rotation,
 }
-import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/world_loading_screen_shown
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/readiness.{type Readiness}
+import genesis_prime/unit/sight/frames
 import genesis_prime/unit/state as unit_state
 
 /// The movement commands that place the player's unit at `place` at once: the kind 2 at
@@ -61,57 +60,66 @@ pub fn begin(
   echo_value echo_value: Int,
   now now: Now,
 ) -> #(unit_state.State, List(Frame)) {
-  let unit_body =
-    bit_stream.must(
-      UnitMovement(
-        unit_id: entered.unit_id,
-        server_time: server_clock.server_time(
-          origin_ms: entered.clock_origin_ms,
-          monotonic_ms: now.monotonic_ms,
-        ),
-        reset_movement: 1,
-        kept: 0,
-        commands: commands(place:),
-      ),
-      unit_movement.encode,
-    )
-  let granted_body =
-    bit_stream.must(
-      ClientControlGranted(
-        echo_value:,
-        reset_movement: 1,
-        unit_id: entered.unit_id,
-      ),
-      client_control_granted.encode,
-    )
-  let shown_body =
-    bit_stream.must(
-      world_loading_screen_shown.WorldLoadingScreenShown,
-      world_loading_screen_shown.encode,
-    )
-  let withdrawn_body =
-    bit_stream.must(
-      client_control_withdrawn.ClientControlWithdrawn,
-      client_control_withdrawn.encode,
-    )
-  #(
-    unit_state.State(
-      ..entered,
-      movement: movement.placed(state: entered.movement, place:),
-      readiness: readiness.Placed(
-        echo_value:,
-        before: readiness.before_the_move(entered.readiness),
-      ),
+  #(fenced(entered:, place:, echo_value:), [
+    frame.of(
+      message_id: world_loading_screen_shown.message_id,
+      message: world_loading_screen_shown.WorldLoadingScreenShown,
+      encode: world_loading_screen_shown.encode,
     ),
-    [
-      Frame(message_id: world_loading_screen_shown.message_id, body: shown_body),
-      Frame(
-        message_id: client_control_withdrawn.message_id,
-        body: withdrawn_body,
-      ),
-      Frame(message_id: unit_movement.message_id, body: unit_body),
-      Frame(message_id: client_control_granted.message_id, body: granted_body),
-    ],
+    frame.of(
+      message_id: client_control_withdrawn.message_id,
+      message: client_control_withdrawn.ClientControlWithdrawn,
+      encode: client_control_withdrawn.encode,
+    ),
+    movement_frame(entered:, commands: commands(place:), now:),
+    control_frame(unit_id: entered.unit_id, echo_value:),
+  ])
+}
+
+/// The unit behind the fence of the 0x636 of `echo_value`, which it keeps as its move number,
+/// its movement at `place` in the world's own frame.
+pub fn fenced(
+  entered entered: unit_state.State,
+  place place: Place,
+  echo_value echo_value: Int,
+) -> unit_state.State {
+  unit_state.State(
+    ..entered,
+    move_seq: echo_value,
+    movement: movement.placed(state: entered.movement, place:),
+    readiness: readiness.Placed(
+      echo_value:,
+      before: readiness.before_the_move(entered.readiness),
+    ),
+  )
+}
+
+/// The 0x638 of the player's own unit, which the client takes at once (reset 1, kept 0).
+pub fn movement_frame(
+  entered entered: unit_state.State,
+  commands commands: List(RelayedMovement),
+  now now: Now,
+) -> Frame {
+  frames.unit_placed_at_once_frame(
+    unit_id: entered.unit_id,
+    server_time_ms: server_clock.server_time(
+      origin_ms: entered.clock_origin_ms,
+      monotonic_ms: now.monotonic_ms,
+    ),
+    commands:,
+  )
+}
+
+/// The 0x636 that gives the client the control of the unit `unit_id`, its own or its mount's,
+/// with the value its 0x635 gives back.
+pub fn control_frame(
+  unit_id unit_id: Int,
+  echo_value echo_value: Int,
+) -> Frame {
+  frame.of(
+    message_id: client_control_granted.message_id,
+    message: ClientControlGranted(echo_value:, reset_movement: 1, unit_id:),
+    encode: client_control_granted.encode,
   )
 }
 
