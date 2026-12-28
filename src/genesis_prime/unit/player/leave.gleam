@@ -68,7 +68,7 @@ pub fn left(
       list.map(player_control.left(state: entered.controls), fn(timer) {
         out.CancelTimer(timer:)
       }),
-      portal.left(entered:),
+      portal.left(entered:, tables: unit_settings.tables),
     ]),
   )
 }

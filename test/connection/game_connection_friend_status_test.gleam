@@ -47,9 +47,9 @@ fn read_as(
     taken:,
     outcome: step.Answer(
       FromGame(
-        FromFriends(
-          Ok(LookedUp(players:, hidden: [], start: 1, age_ms: 200_000)),
-        ),
+        FromFriends(Ok(
+          LookedUp(..who_support.looked_up(players:), start: 1, age_ms: 200_000),
+        )),
       ),
     ),
   )

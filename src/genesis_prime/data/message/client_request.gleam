@@ -592,8 +592,20 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       ItemStore(item_store_asked.StoreHistoryRequest(message:))
     client_message.RuneInstallRequest(message:) ->
       RuneSlots(rune_slots_asked.RuneInstallRequest(message:))
+    client_message.RuneSlotAddRequest(message:) ->
+      RuneSlots(rune_slots_asked.RuneSlotAddRequest(message:))
+    client_message.RuneSlotClearRequest(message:) ->
+      RuneSlots(rune_slots_asked.RuneSlotClearRequest(message:))
+    client_message.RuneSlotRerollRequest(message:) ->
+      RuneSlots(rune_slots_asked.RuneSlotRerollRequest(message:))
     client_message.GuildBankMoneyRequest(message:) ->
       GuildBank(guild_bank_asked.GuildBankMoneyRequest(message:))
+    client_message.GuildBankTabOpen(message:) ->
+      GuildBank(guild_bank_asked.GuildBankTabOpen(message:))
+    client_message.GuildBankItemMove(message:) ->
+      GuildBank(guild_bank_asked.GuildBankItemMove(message:))
+    client_message.GuildBankBagMove(message:) ->
+      GuildBank(guild_bank_asked.GuildBankBagMove(message:))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)

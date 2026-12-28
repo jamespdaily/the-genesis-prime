@@ -5,6 +5,7 @@
 
 import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/platform/step/step.{Now}
+import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/spell_plan.{
   type Spell, AimsAtArea, AimsAtCaster,
 }
@@ -133,4 +134,19 @@ pub fn begun(
     ),
     now: at(ms: 1000),
   )
+}
+
+/// The units the strike the go begins tells a damage blow.
+pub fn damaged(selection selection: strike.Selection) -> List(Int) {
+  let #(_, effects) = begun(selection:)
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      strike.TellStrike(unit_id:, tell: strike_tell.Strike(offence:, ..), ..) ->
+        case offence.blows {
+          [] -> Error(Nil)
+          [_, ..] -> Ok(unit_id)
+        }
+      _ -> Error(Nil)
+    }
+  })
 }

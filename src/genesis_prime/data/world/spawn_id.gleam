@@ -6,11 +6,20 @@
 //// 1,000,000,000 up, which no stored row may have (genesis_prime/map/objective_spawn).
 
 import gleam/bool
+import gleam/int
+import gleam/order
 import gleam/set.{type Set}
 
 /// One spawn, by its id.
 pub type SpawnId {
   SpawnId(Int)
+}
+
+/// Spawns by their ids, lowest first.
+pub fn compare(first: SpawnId, second: SpawnId) -> order.Order {
+  let SpawnId(first) = first
+  let SpawnId(second) = second
+  int.compare(first, second)
 }
 
 /// The id of the first spawn the server places for a quest, 1,000,000,000: a placed

@@ -834,12 +834,15 @@ pub fn a_first_guild_group_or_friend_is_counted_once_test() -> Nil {
   let came =
     character_message.FriendsRead(
       reading: friend_status.ForRound,
-      found: Ok(LookedUp(
-        players: [who_support.player(character: 42, name: "Yan")],
-        hidden: [],
-        start: 1,
-        age_ms: 200_000,
-      )),
+      found: Ok(
+        LookedUp(
+          ..who_support.looked_up(players: [
+            who_support.player(character: 42, name: "Yan"),
+          ]),
+          start: 1,
+          age_ms: 200_000,
+        ),
+      ),
     )
   let watching = State(..holding, friends: told_offline)
   let #(_, outs) = driver.steps(state: watching, rules:, messages: [came])

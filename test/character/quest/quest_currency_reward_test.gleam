@@ -32,12 +32,10 @@ import gleam/int
 import gleam/list
 import gleam/option.{None}
 import support/character_support
-import support/character_tables
 import support/client_tables
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/planted_table.{Float, Integer}
-import support/tradeskill_learn_support
 import support/vendor_support
 import tools/owned_test
 import unitest
@@ -240,20 +238,18 @@ fn after_saving(
 ) -> #(List(Frame), currency.Currencies) {
   let #(turn_in, _) = support.asked(scene:, tables:)
   let assert quest_turn_in.Saved(then:, currencies:, ..) =
-    quest_turn_in.answered(
-      tables: character_tables.shared(),
-      turn_in:,
-      items: [],
-      currencies: support.held_currencies(scene:),
-      account_currencies: support.no_account_currencies(),
-      tradeskills: [],
-      talents: tradeskill_learn_support.no_talents(),
-      answer: store.TurnedIn(
-        credits: turn_in.credits_after,
-        made: [],
-        account_currencies: [],
+    support.answered(
+      support.Answering(
+        ..support.answering(
+          turn_in:,
+          answer: store.TurnedIn(
+            credits: turn_in.credits_after,
+            made: [],
+            account_currencies: [],
+          ),
+        ),
+        currencies: support.held_currencies(scene:),
       ),
-      now_unix_ms: 0,
     )
     as "the store's answer is saved"
   #(vendor_support.frames(effects: then), currencies)

@@ -1443,7 +1443,6 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "the bot's distance from the Battlebot or from Commander Durek: it is not measured, and a creature that has left still counts as first shown, so a creature far from the bot or gone counts as in the window of check 7 or check 13",
     ),
   ]
-  |> list.append(creature_watch.gaps())
 }
 
 /// How many of each duty the bot has done.
@@ -1985,13 +1984,7 @@ pub fn events_of(frame: Frame) -> List(Event) {
         game_client.CreatureCreated(unit:) -> [
           CreatureShown(unit_id: unit.unit_id, creature_id: unit.creature_id),
         ]
-        game_client.GhostCreated(..)
-        | game_client.PickupCreated(..)
-        | game_client.HarvestCreated(..)
-        | game_client.PlugCreated(..)
-        | game_client.PetCreated(..)
-        | game_client.MountCreated(..)
-        | game_client.ObjectCreated(..) -> []
+        _ -> []
       }
     }
     0x0638 -> {

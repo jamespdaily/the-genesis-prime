@@ -120,6 +120,7 @@ import genesis_prime/platform/store/worker
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_names
+import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
@@ -193,6 +194,9 @@ pub fn main() -> Nil {
       dev_exit.halt(1)
     }
     Ok(tables) -> {
+      // The measure runs no content load, and the spawns it selects read the built dungeons,
+      // so they are put under a key of this run's own.
+      let tables = content_dungeon.beside(tables:)
       let measurements =
         list.map(engine.all(), fn(declared) {
           measurement.measure(declared, tables)
@@ -641,12 +645,19 @@ fn named_find(
   use rows <- result.try(
     content_server_proxy.rows(db) |> result.map_error(ProxyTableUnreadable),
   )
-  let plans = spell_plan.plans(tables:)
   use selected <- result.try(
-    server_proxy.select(rows:, tables:, plans:)
+    server_proxy.select(
+      rows:,
+      tables:,
+      plans: spell_plan.plans_with_later(tables:),
+    )
     |> result.map_error(ProxiesRefused),
   )
-  let plans = server_proxy.planted_into(plans:, proxies: selected)
+  let plans =
+    server_proxy.planted_into(
+      plans: spell_plan.plans(tables:),
+      proxies: selected,
+    )
   use reached <- result.try(
     starting_ability.spells_in(tables:, plans:)
     |> result.map_error(RowsMissing),

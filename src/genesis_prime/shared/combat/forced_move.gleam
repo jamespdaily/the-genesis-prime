@@ -466,7 +466,8 @@ fn turn_of(
   }
 }
 
-fn facing_along(from from: Place, to to: Place) -> Facing {
+/// The facing of one who moves from `from` to `to`, on the ground.
+pub fn facing_along(from from: Place, to to: Place) -> Facing {
   start_place.Facing(
     yaw: float32.rounded(maths.atan2(
       float.negate(start_place.x(to) -. start_place.x(from)),

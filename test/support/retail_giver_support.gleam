@@ -13,6 +13,7 @@ import envoy
 import genesis_prime/data/client_folder
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/root/content/spawn as content_spawn
@@ -268,6 +269,7 @@ pub fn inputs() -> Inputs {
     call_only: set.new(),
     unstarted: set.new(),
     circled: set.new(),
+    built_worlds: dungeon.worlds(tables),
   )
 }
 
@@ -369,6 +371,7 @@ pub fn context(inputs inputs: Inputs) -> retail_giver_import.Context {
     looks: inputs.looks,
     factions: inputs.factions,
     call_only: inputs.call_only,
+    built_worlds: inputs.built_worlds,
     grounds: fn(_worlds) { inputs.grounds },
     // the scene's creatures stand at no circle, and the server starts every one
     load: fn(_db) {

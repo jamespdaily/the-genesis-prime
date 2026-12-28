@@ -27,6 +27,7 @@ import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
+import support/fixture_tables
 import support/player_state_support
 import tools/owned_test
 
@@ -100,7 +101,8 @@ pub fn the_viewer_writes_public_event_news_to_its_own_connection_test() -> Nil {
       as { kind <> ": the goal the unit holds" }
     assert after == unit_state.State(..before, goals: after.goals)
       as { kind <> ": nothing else of the unit changes" }
-    assert outs == [out.Write(public_event_frame.of(news))]
+    assert outs
+      == [out.Write(public_event_frame.of(fixture_tables.shared(), news))]
       as { kind <> ": its one frame" }
   })
   // The client ignores the mark of a unit it does not know (opcode.0x8bb).
@@ -120,6 +122,7 @@ pub fn the_viewer_writes_public_event_news_to_its_own_connection_test() -> Nil {
       notice: map_message.PublicEvent(news: mark),
     ).1
   }
-  assert sent(holding) == [out.Write(public_event_frame.of(mark))]
+  assert sent(holding)
+    == [out.Write(public_event_frame.of(fixture_tables.shared(), mark))]
   assert sent(entered) == []
 }

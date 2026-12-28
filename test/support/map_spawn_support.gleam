@@ -15,9 +15,8 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/recording/writer.{type Writer}
 import genesis_prime/platform/step/step.{
   type Event, type QuietServiceStep, type ServiceEvent, Asked, CallerId,
-  CancelServiceTimer, Connection, ConnectionId, Creature, OwnEffect, OwnEvent,
-  Reply, Send, ServiceTimerFired, StartCreature, StartServiceTimer, Started,
-  Told,
+  CancelServiceTimer, ConnectionId, Creature, OwnEffect, OwnEvent, Reply, Send,
+  ServiceTimerFired, StartCreature, StartServiceTimer, Started, Told,
 }
 import genesis_prime/platform/store/store.{type Character, Character}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
@@ -675,25 +674,7 @@ pub fn creatures_told(
   list.filter_map(sends(taken), fn(sent) {
     case sent.0 {
       Creature(unit_id:, life:, ..) -> Ok(#(unit_id, life, said(sent.1)))
-      Connection(..)
-      | step.Unit(..)
-      | step.Sessions
-      | step.HandOff
-      | step.Store
-      | step.Maps
-      | step.Map(..)
-      | step.CharacterNamed(..)
-      | step.ZoneChannel(..)
-      | step.RealmChannel(..)
-      | step.GuildChannel(..)
-      | step.HomeVisitors(..)
-      | step.CustomChannel(..)
-      | step.WhoIndex
-      | step.WhoTable
-      | step.Groups
-      | step.Guilds
-      | step.Channels
-      | step.Trades -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -849,6 +830,7 @@ pub fn said(message: map_message.Outgoing) -> String {
     map_message.Relayed(..) -> "Relayed"
     map_message.Left -> "Left"
     map_message.Retire -> "Retire"
+    map_message.Walk(..) -> "Walk"
     map_message.Approached(member: step.RingMember(by:, ..)) ->
       "Approached by " <> int.to_string(unit_address.rank(address: by))
     map_message.Withdrew(by:) ->
@@ -1139,6 +1121,7 @@ pub fn joined_unit_id(taken: QuietServiceStep(map_message.Outgoing)) -> Int {
         | map_message.Unseen(..)
         | map_message.Relayed(..)
         | map_message.Retire
+        | map_message.Walk(..)
         | map_message.Approached(..)
         | map_message.Withdrew(..)
         | map_message.PlayerDied(..)

@@ -48,7 +48,6 @@ import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/player_health
 import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/relayed_movement
-import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/spell_cast_refused
@@ -102,8 +101,7 @@ import genesis_prime/platform/random
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/exchange.{
-  AskGame, AskHandOff, AskSessions, AskStore, FromGame, FromHandOff,
-  FromSessions, FromStore,
+  AskGame, AskSessions, AskStore, FromGame, FromHandOff, FromSessions, FromStore,
 } as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
@@ -984,59 +982,34 @@ pub fn joining_holding_rested(
   decor decor: List(store.HeldDecor),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = playing_from(in_character_select:, character_id: 42)
+  let assert CharacterLoaded(..) as bare =
+    world_entry_support.character_loaded(character:)
   answer(
     state:,
     taken:,
     outcome: step.Answer(
-      FromStore(
-        ForWorld(CharacterLoaded(
-          character,
-          character_support.epoch(1),
-          saved_health,
-          saved_experience,
-          items,
-          [],
-          quests,
-          currencies,
-          action_sets,
-          reputations,
-          [],
-          collected: [],
-          reward_tracks: [],
-          bind_point_id: 0,
+      FromStore(ForWorld(
+        CharacterLoaded(
+          ..bare,
+          saved_health:,
+          saved_experience:,
+          items:,
+          quests:,
+          currencies:,
+          action_sets:,
+          reputations:,
           account_currencies:,
-          tradeskills: [],
-          current_craft: None,
-          talent_picks: [],
-          hidden_centres: [],
-          achievements: [],
-          path_missions: [],
-          path_rewards: [],
-          titles: [],
-          materials: [],
-          daily_login: store.no_daily_login,
-          taxi_nodes: [],
-          generic_unlocks: [],
-          account_items: [],
-          account_entitlements: [],
-          own_status: store.no_own_status,
           friendships:,
-          friend_cards: [],
-          neighbours: [],
-          privacy: residence_privacy_level.Public,
           residence:,
           decor:,
           rest_experience:,
-          path_experience: character_support.no_path_experience,
-          unlocked_paths: character_support.only_its_own_path(character:),
-          path_changed_at: None,
           saved_at_unix_ms: world_entry_support.saved_at_entry()
             - seconds_away
             * 1000,
           return_place:,
           copy:,
-        )),
-      ),
+        ),
+      )),
     ),
   )
 }
@@ -1675,58 +1648,24 @@ pub fn entered_stocking_with_quests(
   let character =
     Character(..world_character(), faction_id: faction_level.exile_faction)
   let #(state, taken) = playing_from(in_character_select:, character_id: 42)
+  let assert CharacterLoaded(..) as bare =
+    world_entry_support.character_loaded(character:)
   let #(state, taken) =
     answer(
       state:,
       taken:,
       outcome: step.Answer(
-        FromStore(
-          ForWorld(CharacterLoaded(
-            character,
-            character_support.epoch(1),
-            None,
-            None,
-            list.append(world_entry_support.novice_items(character:), items),
-            [],
-            quests,
-            [HeldCurrency(currency_type_id: 1, amount: credits)],
-            limited_action_set.rows(saved: limited_action_set.none()),
-            [],
-            [],
-            collected: [],
-            reward_tracks: [],
-            bind_point_id: 0,
-            account_currencies: [],
-            tradeskills: [],
-            current_craft: None,
-            talent_picks: [],
-            hidden_centres: [],
-            achievements: [],
-            path_missions: [],
-            path_rewards: [],
-            titles: [],
-            materials: [],
-            daily_login: store.no_daily_login,
-            taxi_nodes: [],
-            generic_unlocks: [],
-            account_items: [],
-            account_entitlements: [],
-            own_status: store.no_own_status,
-            friendships: [],
-            friend_cards: [],
-            neighbours: [],
-            privacy: residence_privacy_level.Public,
-            residence: None,
-            decor: [],
-            rest_experience: 0,
-            path_experience: character_support.no_path_experience,
-            unlocked_paths: character_support.only_its_own_path(character:),
-            path_changed_at: None,
-            saved_at_unix_ms: world_entry_support.saved_at_entry(),
-            return_place: None,
-            copy: None,
-          )),
-        ),
+        FromStore(ForWorld(
+          CharacterLoaded(
+            ..bare,
+            items: list.append(
+              world_entry_support.novice_items(character:),
+              items,
+            ),
+            quests:,
+            currencies: [HeldCurrency(currency_type_id: 1, amount: credits)],
+          ),
+        )),
       ),
     )
   map_joined(state:, taken:).0
@@ -2369,27 +2308,7 @@ pub fn mapped_logging(
     AskGame(AskMap(message:, ..))
     | AskGame(AskMapRun(message:, ..))
     | AskGame(exchange.AskRunning(message:, ..)) -> message
-    AskStore(..)
-    | AskHandOff(..)
-    | AskSessions(..)
-    | connection_exchange.AskGame(exchange.TellMap(..))
-    | connection_exchange.AskGame(exchange.TellMove(..))
-    | connection_exchange.AskGame(exchange.TellUnit(..))
-    | AskGame(TellChat(..))
-    | AskGame(exchange.TellFriend(..))
-    | AskGame(exchange.TellGroups(..))
-    | AskGame(exchange.TellGuilds(..))
-    | AskGame(exchange.TellChannels(..))
-    | AskGame(exchange.TellGroupPeer(..))
-    | AskGame(exchange.TellGuildPeer(..))
-    | AskGame(exchange.TellTrades(..))
-    | AskGame(exchange.TellTrader(..))
-    | AskGame(exchange.TellWhoIndex(..))
-    | AskGame(exchange.ReadWho(..))
-    | connection_exchange.AskGame(exchange.AskPresence(..))
-    | connection_exchange.AskGame(exchange.AskFriends(..))
-    | connection_exchange.AskGame(exchange.AskTrades(..))
-    | connection_exchange.AskGame(exchange.AskGuilds(..)) ->
+    _ ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, the registry's presence ask, or a tell, is none"
   }
   let #(map_state, mapped) =
@@ -2696,21 +2615,14 @@ pub fn event_of(step: Step) -> Event(ConnectionEvent(Message, Answer)) {
     Appears ->
       sent_by_a_peer(news_of(
         unit_id: 9,
-        news: Appeared(
-          unit: another_unit(),
-          generation: generation.first(),
-          ride: None,
-          place: player_life_support.place(),
-        ),
+        news: appeared(unit: another_unit(), generation: generation.first()),
       ))
     AppearsLater ->
       sent_by_a_peer(news_of(
         unit_id: 9,
-        news: Appeared(
+        news: appeared(
           unit: another_unit(),
           generation: generation.after(generation: generation.first()),
-          ride: None,
-          place: player_life_support.place(),
         ),
       ))
     Moves ->
@@ -3153,61 +3065,27 @@ pub fn entered_with_dev_commands(
   let character = world_character()
   let #(state, taken) =
     playing_from(in_character_select: in_select_from(fresh), character_id: 42)
+  let assert CharacterLoaded(..) as bare =
+    world_entry_support.character_loaded(character:)
   let #(state, taken) =
     answer(
       state:,
       taken:,
       outcome: step.Answer(
-        FromStore(
-          ForWorld(CharacterLoaded(
-            character,
-            character_support.epoch(1),
-            None,
-            None,
-            list.append(world_entry_support.novice_items(character:), items),
-            [],
-            quests,
-            case credits {
+        FromStore(ForWorld(
+          CharacterLoaded(
+            ..bare,
+            items: list.append(
+              world_entry_support.novice_items(character:),
+              items,
+            ),
+            quests:,
+            currencies: case credits {
               0 -> []
               _ -> [HeldCurrency(currency_type_id: 1, amount: credits)]
             },
-            limited_action_set.rows(saved: limited_action_set.none()),
-            [],
-            [],
-            collected: [],
-            reward_tracks: [],
-            bind_point_id: 0,
-            account_currencies: [],
-            tradeskills: [],
-            current_craft: None,
-            talent_picks: [],
-            hidden_centres: [],
-            achievements: [],
-            path_missions: [],
-            path_rewards: [],
-            titles: [],
-            materials: [],
-            daily_login: store.no_daily_login,
-            taxi_nodes: [],
-            generic_unlocks: [],
-            account_items: [],
-            account_entitlements: [],
-            own_status: store.no_own_status,
-            friendships: [],
-            friend_cards: [],
-            neighbours: [],
-            privacy: residence_privacy_level.Public,
-            residence: None,
-            decor: [],
-            rest_experience: 0,
-            path_experience: character_support.no_path_experience,
-            unlocked_paths: character_support.only_its_own_path(character:),
-            path_changed_at: None,
-            saved_at_unix_ms: world_entry_support.saved_at_entry(),
-            return_place: None,
-            copy: None,
-          )),
-        ),
+          ),
+        )),
       ),
     )
   map_joined(state:, taken:).0
@@ -4895,11 +4773,9 @@ pub fn armor_pressed_at_the_ally(
       state:,
       event: sent_by_a_peer(news_of(
         unit_id: ally_unit,
-        news: Appeared(
+        news: appeared(
           unit: UnitCreatePlayer(..another_unit(), unit_id: ally_unit),
           generation: generation.first(),
-          ride: None,
-          place: player_life_support.place(),
         ),
       )),
     )
@@ -5075,15 +4951,7 @@ pub fn session_in(
     next_group_watch: group.new().next_watch,
     next_guild_invite: guild_invite.first_number(),
     last_channel_entry: 0,
-    carried: unit_carried.Carried(
-      move_seq: 0,
-      report_seq: 0,
-      unrelayed_logged: set.new(),
-      sprint_setting: sprint_rule.sprint_setting,
-      charges: ability_charges.new(),
-      camping: False,
-      moving: False,
-    ),
+    carried: carried(),
     plays: 0,
     starts: 0,
     paused: False,
@@ -5234,5 +5102,33 @@ pub fn object_unit(unit_id: Int) -> #(SpawnId, Created) {
       ),
     ),
     unit_id:,
+  )
+}
+
+/// What a unit carries to the character when it has nothing to hand on: a test names over it
+/// (`unit_carried.Carried(..carried(), ...)`) only the fields it is about.
+pub fn carried() -> unit_carried.Carried {
+  unit_carried.Carried(
+    move_seq: 0,
+    report_seq: 0,
+    unrelayed_logged: set.new(),
+    sprint_setting: sprint_rule.sprint_setting,
+    charges: ability_charges.new(),
+    camping: False,
+    moving: False,
+  )
+}
+
+/// A create of the player `unit` for the sight `generation`, on no ride, at the place of
+/// `player_life_support`.
+pub fn appeared(
+  unit unit: UnitCreatePlayer,
+  generation generation: generation.Generation,
+) -> unit_news.News {
+  unit_news.Appeared(
+    unit:,
+    generation:,
+    ride: None,
+    place: player_life_support.place(),
   )
 }

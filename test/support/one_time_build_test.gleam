@@ -40,6 +40,7 @@ type Build {
 /// build over 1000 ms).
 fn builds() -> List(Build) {
   [
+    Build(family: "\"built_dungeons_key\"", measure: Open),
     Build(family: "\"character_content_tables\"", measure: Open),
     Build(family: "\"client_other_tables\"", measure: Measured(2554)),
     Build(family: "\"client_tables\"", measure: Measured(6184)),
@@ -60,6 +61,9 @@ fn builds() -> List(Build) {
     Build(family: "\"join_support_start\"", measure: Open),
     Build(family: "\"message_codec_test.committed\"", measure: Open),
     Build(family: "\"message_codec_test.generated\"", measure: Open),
+    // `spell_tables.selected_proxies`: the server's Proxies of the seed row (35 ms), and
+    // with Ricochet's row (13 ms).
+    Build(family: "name", measure: Measured(35)),
     Build(family: "\"planted_codec_test.run\"", measure: Measured(1037)),
     Build(family: "\"prerequisite_refusals\"", measure: Open),
     Build(family: "\"quest_plan_scripts\"", measure: Measured(9376)),
@@ -84,7 +88,6 @@ fn builds() -> List(Build) {
     Build(family: "\"spell_tables_fixture_areas\"", measure: Open),
     Build(family: "\"spell_tables_fixture_plans\"", measure: Measured(4289)),
     Build(family: "\"spell_tables_plans_with_server_proxies\"", measure: Open),
-    Build(family: "\"spell_tables_server_proxies\"", measure: Open),
     Build(family: "\"strike_tables\"", measure: Open),
     Build(
       family: "\"test_shard_heavy_placement_\" <> int.to_string(count)",

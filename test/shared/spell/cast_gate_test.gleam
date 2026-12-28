@@ -699,24 +699,7 @@ fn passed_with(
         spell_plan.LastingEffect(lasting: row) -> row.effect_id.value
         spell_plan.RemoveEffect(remove: row) -> row.effect_id.value
         spell_plan.HealEffect(heal: row) -> row.effect_id.value
-        spell_plan.ProxyEffect(..)
-        | spell_plan.ReturnProxyEffect(..)
-        | spell_plan.GainEffect(..)
-        | spell_plan.ModifierEffect(..)
-        | spell_plan.ForcedMoveEffect(..)
-        | spell_plan.StruckMoveEffect(..)
-        | spell_plan.CooldownEffect(..)
-        | spell_plan.StealthEffect(..)
-        | spell_plan.RemoveStealthEffect(..)
-        | spell_plan.ProcEffect(..)
-        | spell_plan.ControlEffect(..)
-        | spell_plan.DespawnEffect(..)
-        | spell_plan.UnitStateEffect(..)
-        | spell_plan.DelayEffect(..)
-        | spell_plan.QuestAdvanceEffect(..)
-        | spell_plan.ChargeGiveEffect(..)
-        | spell_plan.SummonEffect(..)
-        | spell_plan.MountEffect(..) -> -1
+        _ -> -1
       }
     }),
     left,

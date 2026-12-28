@@ -590,7 +590,7 @@ fn leaving_for(
   before before: List(Out),
 ) -> #(unit_state.State, List(Out)) {
   let world_id = start_place.world_id(movement.place(entered.movement))
-  let built = dungeon.by_world(world_id:)
+  let built = dungeon.by_world(tables: unit_settings.tables, world_id:)
   let place = case destination {
     HolocryptPlace if world_id == start_place.skyplot_world ->
       Ok(unit_settings.plot_arrival)

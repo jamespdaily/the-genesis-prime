@@ -6,7 +6,6 @@
 //// "bounces up to $(spell=80425.sc) times between foes"). Times are in ms after the press.
 
 import genesis_prime/data/table/id.{type Spell4Id, Spell4Id}
-import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/sight/shown
@@ -210,7 +209,7 @@ fn run(
         after_ms:,
         spell4_id: asked.spell4_id,
         primary: asked.primary_target,
-        damaged: damaged_by(selection:),
+        damaged: cast_struck_support.damaged(selection:),
       ),
     )
     let #(deflected, hit) =
@@ -244,19 +243,4 @@ fn run(
     from: asked_goes,
     because: "this process sends each go while it runs the cast",
   )
-}
-
-/// The units the strike the go begins tells a damage blow.
-fn damaged_by(selection selection: strike.Selection) -> List(Int) {
-  let #(_, effects) = cast_struck_support.begun(selection:)
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      strike.TellStrike(unit_id:, tell: strike_tell.Strike(offence:, ..), ..) ->
-        case offence.blows {
-          [] -> Error(Nil)
-          [_, ..] -> Ok(unit_id)
-        }
-      _ -> Error(Nil)
-    }
-  })
 }

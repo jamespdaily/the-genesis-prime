@@ -11,6 +11,10 @@
 ////   bezgelor's (the Skeech hunt, the eggs, the recordings, the crates, the panels) and this
 ////   project's guess (the order of the Skeech tiers, the two single recordings).
 //// - A goal of type 4 counts a mask of the used units' checklist indexes (`0x14007b2d0`).
+//// - 4655 (type 25) waits for Captain Hugo until the pause at his room's door is over, and
+////   4447 until he reaches the ship. The walks' ways in these tests are made-up straight
+////   lines of 70 units, ten seconds at a planted 7 units a second; an ambush holds him for
+////   bezgelor's 90 seconds.
 //// - 4641 and 4642 (type 17) are talks with the units of TargetGroups 12471 (Creature2
 ////   68886) and 12458 (Creature2 68854) (`0x1405f5860`).
 //// - The order of the steps, the places of 4421, 4420 and 4447 and which airlock door opens
@@ -21,18 +25,23 @@
 import genesis_prime/data/message/public_event_objective_status.{
   Active, Succeeded,
 }
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
-import genesis_prime/map/public_event.{type Input, type State, Dead, UsedUnit} as events
+import genesis_prime/map/public_event.{
+  type Input, type State, Dead, Due, Reset, Ticked, UsedUnit,
+} as events
 import genesis_prime/platform/address/unit_address
+import genesis_prime/shared/creature/creature_path.{Running, Standing}
+import genesis_prime/shared/creature/spawn.{Along, Ambush, Pause}
 import genesis_prime/shared/creature/static_object.{DoorClosed, DoorOpen}
 import genesis_prime/shared/public_event/news.{type News}
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/set
 import support/fixture_tables
 import support/place_support
@@ -135,6 +144,13 @@ fn fragment_zero_storing(
           talker(67_961),
           talker(68_886),
           talker(68_854),
+          talker(68_860),
+          creature(69_062),
+          creature(69_062),
+          creature(69_063),
+          creature(69_063),
+          creature(69_064),
+          creature(69_065),
         ],
         list.map(recordings, thing),
         skeech(200),
@@ -145,6 +161,56 @@ fn fragment_zero_storing(
     ),
     found: set.new(),
   )
+  |> events.walking(ways())
+}
+
+/// A point of a test's way, `x` units along it.
+fn on_way(x: Float) -> Place {
+  place_support.in_fragment_zero(x:, z: 0.0)
+}
+
+/// Ten seconds' way from `x`.
+fn along(x: Float) -> spawn.WalkLeg {
+  Along([on_way(x), on_way(x +. 70.0)])
+}
+
+/// The ways of the walkers: Hugo out of the Creche (Creature2 68886), Hugo on the way back
+/// (68860) and the friendly Skeech (67991).
+fn ways() -> dict.Dict(Creature2Id, spawn.Way) {
+  let ambush = fn(creatures) {
+    Ambush(creatures: list.map(creatures, Creature2Id), at_most_ms: 90_000)
+  }
+  let way = fn(creature, legs) {
+    #(Creature2Id(creature), spawn.Way(run_speed: 7.0, legs:))
+  }
+  dict.from_list([
+    way(68_886, [along(0.0), Pause(5000), along(70.0)]),
+    way(68_860, [
+      along(0.0),
+      ambush([69_062]),
+      along(70.0),
+      ambush([69_063]),
+      along(140.0),
+      ambush([69_064, 69_065]),
+      along(210.0),
+    ]),
+    way(67_991, [along(0.0)]),
+  ])
+}
+
+/// The way of one walker while it moves, from `x` at `started_ms`.
+fn running(x: Float, to to: Float, started_ms started_ms: Int) {
+  Running(from: on_way(x), via: [], to: on_way(to), started_ms:, speed: 7.0)
+}
+
+/// The inputs, each at `at_ms`.
+fn at(at_ms: Int, inputs: List(Input)) -> List(#(Int, Input)) {
+  list.map(inputs, fn(input) { #(at_ms, input) })
+}
+
+/// The rule's `Due` at a time.
+fn due() -> Input {
+  Due(standing: [])
 }
 
 fn loaded(number: Int, at: #(Float, Float)) -> Input {
@@ -160,61 +226,70 @@ fn used(spawn: Int, unit: target_group.Unit) -> Input {
 }
 
 /// What finishes each step, in order, for player 1.
-fn steps() -> List(List(Input)) {
+fn steps() -> List(List(#(Int, Input))) {
   [
     // 4397, at WorldLocation2 48709.
-    [moved(1, #(9870.3, -5920.8))],
+    at(1000, [moved(1, #(9870.3, -5920.8))]),
     // 4422, at 49225.
-    [moved(1, #(9894.7, -6032.5))],
+    at(1000, [moved(1, #(9894.7, -6032.5))]),
     // 4425, the ambush.
-    [Dead(ambush())],
+    at(1000, [Dead(ambush())]),
     // 4426, at 48711.
-    [moved(1, #(9685.7, -6098.1))],
+    at(1000, [moved(1, #(9685.7, -6098.1))]),
     // 4421, at 48716.
-    [moved(1, #(9400.1, -6081.3))],
+    at(1000, [moved(1, #(9400.1, -6081.3))]),
     // 4423, 4449 and 4450, the three bosses, and 4424, the use of Jo.
-    [Dead(lab_dead()), used(1, creature(67_966))],
+    at(1000, [Dead(lab_dead()), used(1, creature(67_966))]),
     // 4427, at 48717.
-    [moved(1, #(9685.9, -6098.4))],
+    at(1000, [moved(1, #(9685.9, -6098.4))]),
     // 4429, at 48712.
-    [moved(1, #(10_121.3, -6117.8))],
+    at(1000, [moved(1, #(10_121.3, -6117.8))]),
     // 4420, at 48726.
-    [moved(1, #(10_474.8, -6171.1))],
+    at(1000, [moved(1, #(10_474.8, -6171.1))]),
     // 4417 and 4432.
-    [
+    at(1000, [
       Dead(list.append(lab_dead(), [creature(69_088)])),
       used(2, creature(67_931)),
-    ],
+    ]),
     // 4418, at 48657.
-    [moved(1, #(10_117.3, -6117.8))],
+    at(1000, [moved(1, #(10_117.3, -6117.8))]),
     // 4430, at 48713.
-    [moved(1, #(9831.4, -6313.7))],
+    at(1000, [moved(1, #(9831.4, -6313.7))]),
     // 4443, at 48680.
-    [moved(1, #(9627.4, -6447.3))],
+    at(1000, [moved(1, #(9627.4, -6447.3))]),
     // 4444.
-    [Dead(list.append(lab_dead(), [creature(69_088), creature(67_522)]))],
-    // 4445.
-    [used(3, talker(67_961))],
+    at(1000, [
+      Dead(list.append(lab_dead(), [creature(69_088), creature(67_522)])),
+    ]),
+    // 4445, the talk that finds Hugo.
+    at(1000, [used(3, talker(67_961))]),
+    // 4655, his way to his room's door and the pause there.
+    at(16_000, [due()]),
     // 4446, at 48682.
-    [moved(1, #(9830.7, -6316.0))],
-    // 4641, the talk with Hugo.
-    [used(4, talker(68_886))],
-    // 4447, at 48683.
-    [moved(1, #(9863.7, -5835.8))],
-    // 4642, the talk with Hugo again.
-    [used(5, talker(68_854))],
+    at(16_000, [moved(1, #(9830.7, -6316.0))]),
+    // 4641, the talk with Hugo at the airlock, which he reaches at 26 s.
+    at(26_000, [due(), used(4, talker(68_886))]),
+    // 4447, his way back with its three ambushes left alone.
+    at(600_000, [due()]),
+    // 4642, the talk with Hugo at the ship.
+    at(600_000, [used(5, talker(68_854))]),
   ]
 }
 
 /// The run of the players who load at the start, after the first `count` steps.
 fn after(count: Int, players: List(Int)) -> State {
-  news_of.run_at_once(
+  news_of.run(
     fragment_zero(),
     list.append(
-      list.map(players, loaded(_, start)),
+      at(1000, list.map(players, loaded(_, start))),
       list.flatten(list.take(steps(), count)),
     ),
   ).0
+}
+
+/// The run once Hugo stands at the airlock and the talk there is open.
+fn at_the_airlock(players: List(Int)) -> State {
+  news_of.run(after(17, players), at(26_000, [due()])).0
 }
 
 pub fn a_talk_counts_once_for_its_goal_while_the_goal_is_open_test() -> Nil {
@@ -229,26 +304,22 @@ pub fn a_talk_counts_once_for_its_goal_while_the_goal_is_open_test() -> Nil {
   ]
   |> list.each(fn(row) {
     let #(why, before, last, expected) = row
-    let state = news_of.run_at_once(after(16, [1]), before).0
-    let #(_, news) = news_of.run_at_once(state, [last])
+    let state = news_of.run(at_the_airlock([1]), at(26_000, before)).0
+    let #(_, news) = news_of.run(state, at(26_000, [last]))
     assert #(why, news_of.told_of(news, 1, 4641)) == #(why, expected)
   })
 
   // A talk before its goal opened is not kept for it.
-  let state = news_of.run_at_once(after(15, [1]), [talk]).0
-  let #(_, news) =
-    news_of.run_at_once(
-      state,
-      list.flatten(list.take(list.drop(steps(), 15), 1)),
-    )
+  let state = news_of.run(after(17, [1]), at(16_000, [talk])).0
+  let #(_, news) = news_of.run(state, at(26_000, [due()]))
   assert news_of.told_of(news, 1, 4641)
     == [news_of.Told(4641, Active, 0, 0, 1, 0)]
 
   // Two players talk at once: each is told once. The second joins here, since `steps` moves
   // one player and several of the steps before need every one.
-  let both = news_of.run_at_once(after(16, [1]), [loaded(2, start)]).0
-  let #(state, first) = news_of.run_at_once(both, [talk])
-  let #(_, second) = news_of.run_at_once(state, [talk])
+  let both = news_of.run(at_the_airlock([1]), at(26_000, [loaded(2, start)])).0
+  let #(state, first) = news_of.run(both, at(26_000, [talk]))
+  let #(_, second) = news_of.run(state, at(26_000, [talk]))
   assert news_of.told_of(first, 1, 4641) == [done]
   assert news_of.told_of(first, 2, 4641) == [done]
   assert second == []
@@ -324,7 +395,7 @@ pub fn each_airlock_door_opens_with_the_goal_its_prop_names_test() -> Nil {
   // Each row: how many steps are done, and how many of the doors, in their order, stand
   // open.
   [#(0, 0), #(2, 0), #(3, 1), #(4, 2), #(6, 2), #(7, 3), #(8, 4), #(10, 4)]
-  |> list.append([#(11, 5), #(12, 6), #(19, 6)])
+  |> list.append([#(11, 5), #(12, 6), #(20, 6)])
   |> list.each(fn(row) {
     let #(count, open) = row
     let expected =
@@ -384,14 +455,14 @@ pub fn a_bonus_goal_opens_at_its_opening_and_delays_no_step_test() -> Nil {
     #(6, with_jo_found),
     #(7, with_4429_open),
     #(8, with_4420_open),
-    #(18, with_4420_open),
+    #(19, with_4420_open),
   ]
   |> list.each(fn(row) {
     let #(count, open) = row
     assert #(count, open_to_a_late_player(after(count, [1])))
       == #(count, list.sort(open, int.compare))
   })
-  let #(_, news) = news_of.run_at_once(after(18, [1]), [loaded(2, start)])
+  let #(_, news) = news_of.run_at_once(after(19, [1]), [loaded(2, start)])
   assert news_of.told_of(news, 2, 4642)
     == [news_of.Told(4642, Active, 0, 0, 1, 0)]
 }
@@ -436,7 +507,7 @@ pub fn ten_crates_finish_the_crate_goal_and_each_counts_once_test() -> Nil {
   let #(state, news) = news_of.run_at_once(after(6, [1]), [crate(101)])
   assert told(news) == []
   let assert [opening, ..] = list.drop(steps(), 6)
-  let #(state, news) = news_of.run_at_once(state, opening)
+  let #(state, news) = news_of.run(state, opening)
   assert told(news) == [news_of.Told(4431, Active, 0, 0, 10, 0)]
 
   let #(state, news) = news_of.run_at_once(state, [crate(101)])
@@ -498,8 +569,8 @@ pub fn thirty_egg_deaths_finish_the_egg_goal_test() -> Nil {
 
 pub fn the_event_succeeds_with_every_bonus_goal_open_test() -> Nil {
   use <- owned_test.run(60_000)
-  let assert [last] = list.drop(steps(), 18)
-  let #(state, told) = news_of.run_at_once(after(18, [1]), last)
+  let assert [last] = list.drop(steps(), 19)
+  let #(state, told) = news_of.run(after(19, [1]), last)
   let assert [end] =
     list.filter_map(told, fn(one) {
       case one.1 {
@@ -536,15 +607,19 @@ pub fn a_bonus_goal_with_too_few_units_stays_closed_test() -> Nil {
   // Nine crates are stored where the goal needs ten.
   let inputs = list.flatten(list.take(steps(), 8))
   let state =
-    news_of.run_at_once(
+    news_of.run(
       fragment_zero_storing(crates: 9, recordings: both_recordings),
-      [loaded(1, start), ..inputs],
+      list.append(at(1000, [loaded(1, start)]), inputs),
     ).0
   assert open_to_a_late_player(state) == [4416, 4448, 4454, 4455, 4632, 4635]
   let #(state, news) = news_of.run_at_once(state, [crate(101)])
   assert news == []
-  let rest = list.flatten(list.drop(steps(), 8))
-  let #(_, news) = news_of.run_at_once(state, rest)
+  // Each input tells its own news, so the steps go one at a time.
+  let #(_, news) =
+    list.fold(list.flatten(list.drop(steps(), 8)), #(state, []), fn(run, input) {
+      let #(state, told) = news_of.run(run.0, [input])
+      #(state, list.append(run.1, told))
+    })
   assert list.any(news, fn(one) {
     case one.1 {
       news.Ended(end:) -> end.won
@@ -557,9 +632,9 @@ pub fn a_recordings_own_goal_opens_when_the_other_recording_is_not_stored_test()
   use <- owned_test.run(60_000)
   let inputs = list.flatten(list.take(steps(), 8))
   let state =
-    news_of.run_at_once(
+    news_of.run(
       fragment_zero_storing(crates: 10, recordings: [67_968]),
-      [loaded(1, start), ..inputs],
+      list.append(at(1000, [loaded(1, start)]), inputs),
     ).0
   assert open_to_a_late_player(state) == [4416, 4431, 4455, 4632, 4635]
     as "the goal of both recordings and that of the missing one stay closed"
@@ -585,4 +660,205 @@ pub fn a_late_players_snapshot_holds_the_bonus_goals_test() -> Nil {
       news_of.Told(4632, Active, 0, 0, 30, 0),
       news_of.Told(4635, Active, 4, 1, 3, 0),
     ]
+}
+
+/// Captain Hugo's four creatures: in his cell, out of the Creche, on the way back and at
+/// the ship.
+const hugos = [67_961, 68_886, 68_860, 68_854]
+
+/// The Hugos the run lets stand.
+fn standing_hugos(state: State) -> List(Int) {
+  list.filter(hugos, fn(creature_id) {
+    !events.held(state:, unit: talker(creature_id), spawn: SpawnId(1))
+  })
+}
+
+/// The ambushers of the way back that the run lets stand.
+fn standing_ambushers(state: State) -> List(Int) {
+  list.filter([69_062, 69_063, 69_064, 69_065], fn(creature_id) {
+    !events.held(state:, unit: creature(creature_id), spawn: SpawnId(1))
+  })
+}
+
+/// Every unit dead by the way back, and these.
+fn dead_on_the_way(units: List(target_group.Unit)) -> Input {
+  Dead(list.flatten([lab_dead(), [creature(69_088), creature(67_522)], units]))
+}
+
+fn walk_of(state: State, creature_id: Int) -> Result(creature_path.Path, Nil) {
+  dict.get(events.walks(state), Creature2Id(creature_id))
+}
+
+/// What player 1 is told of the goal's status.
+fn statuses(news: List(#(unit_address.UnitAddress, News)), goal: Int) {
+  news_of.told_of(news, 1, goal) |> list.map(fn(one) { one.status })
+}
+
+pub fn the_wait_for_hugo_opens_after_he_is_found_and_ends_with_the_pause_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let before = after(14, [1])
+  assert walk_of(before, 68_886) == Error(Nil)
+  let #(state, news) = news_of.run(before, at(1000, [used(3, talker(67_961))]))
+  assert statuses(news, 4655) == [Active]
+  assert statuses(news, 4446) == []
+  assert walk_of(state, 68_886) == Ok(running(0.0, to: 70.0, started_ms: 1000))
+  // He is at the door at 11 s and the pause ends at 16 s.
+  let #(state, news) = news_of.run(state, at(15_999, [due()]))
+  assert statuses(news, 4655) == []
+  assert statuses(news, 4446) == []
+  let #(_, news) = news_of.run(state, at(16_000, [due()]))
+  assert statuses(news, 4655) == [Succeeded]
+  assert statuses(news, 4446) == [Active]
+}
+
+pub fn the_way_back_is_done_when_hugo_reaches_the_ship_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Both players stand in the circle at WorldLocation2 48683 while Hugo is on his way.
+  let at_the_ship = #(9863.7, -5835.8)
+  let #(state, news) =
+    news_of.run(after(18, [1]), at(26_000, [moved(1, at_the_ship)]))
+  assert statuses(news, 4447) == []
+  let #(state, news) = news_of.run(state, at(26_000, [loaded(2, at_the_ship)]))
+  assert news_of.told_of(news, 2, 4447) |> list.map(fn(one) { one.status })
+    == [Active]
+  // Three ways of 10 s with their ambushes of 90 s and the last way: he arrives at 336 s.
+  let #(state, news) = news_of.run(state, at(335_999, [due()]))
+  assert statuses(news, 4447) == []
+  assert statuses(news, 4642) == []
+  let #(_, news) = news_of.run(state, at(336_000, [due()]))
+  assert statuses(news, 4447) == [Succeeded]
+  assert statuses(news, 4642) == [Active]
+}
+
+pub fn one_hugo_stands_at_each_moment_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(reset, _) = news_of.run(after(20, [1]), at(600_000, [Reset]))
+  [
+    #("before anyone", fragment_zero(), [67_961]),
+    #("before he is found", after(14, [1]), [67_961]),
+    #("found", after(15, [1]), [68_886]),
+    #("at his door", after(17, [1]), [68_886]),
+    #("at the airlock", at_the_airlock([1]), [68_886]),
+    #("on the way back", after(18, [1]), [68_860]),
+    #("at the ship", after(19, [1]), [68_854]),
+    #("after the end", after(20, [1]), [68_854]),
+    #("a new copy", reset, [67_961]),
+  ]
+  |> list.each(fn(row) {
+    let #(why, state, hugo) = row
+    assert #(why, standing_hugos(state)) == #(why, hugo)
+  })
+}
+
+pub fn ambushers_stand_only_from_hugos_arrival_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert standing_ambushers(fragment_zero()) == []
+  assert standing_ambushers(after(17, [1])) == []
+  // Hugo sets out at 26 s and reaches the first ambush at 36 s.
+  let #(state, _) = news_of.run(after(18, [1]), at(35_999, [due()]))
+  assert standing_ambushers(state) == []
+  let #(state, _) = news_of.run(state, at(36_000, [due()]))
+  assert standing_ambushers(state) == [69_062]
+  // One of the two dead: he stays.
+  let #(state, _) =
+    news_of.run(state, at(40_000, [dead_on_the_way([creature(69_062)])]))
+  assert walk_of(state, 68_860) == Ok(Standing(at: on_way(70.0)))
+  let #(state, _) =
+    news_of.run(
+      state,
+      at(40_000, [
+        dead_on_the_way([creature(69_062), creature(69_062)]),
+      ]),
+    )
+  assert walk_of(state, 68_860)
+    == Ok(running(70.0, to: 140.0, started_ms: 40_000))
+  let #(state, _) = news_of.run(state, at(49_999, [due()]))
+  assert standing_ambushers(state) == [69_062]
+  let #(state, _) = news_of.run(state, at(50_000, [due()]))
+  assert standing_ambushers(state) == [69_062, 69_063]
+  let #(state, _) = news_of.run(state, at(150_000, [due()]))
+  assert standing_ambushers(state) == [69_062, 69_063, 69_064, 69_065]
+}
+
+pub fn a_dungeon_with_no_walk_asks_for_no_tick_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let kel_voreth =
+    events.new(
+      tables: fixture_tables.shared(),
+      events: [news_of.kel_voreth()],
+      records: [],
+      stored: [],
+      found: set.new(),
+    )
+  let #(state, _) = news_of.run(kel_voreth, at(1000, [loaded(1, start)]))
+  assert events.walks(state) == dict.new()
+  assert !events.ticking(state, 1_000_000)
+  // A walker that goes alone needs no tick: the run waits for its arrival alone.
+  let alone = after(15, [1])
+  assert !events.ticking(alone, 10_000)
+  assert events.next_deadline(alone) == Some(11_000)
+  // One that keeps with the group is looked at once a second.
+  let company = after(18, [1])
+  assert !events.ticking(company, 26_999)
+  assert events.ticking(company, 27_000)
+  assert events.next_deadline(company) == Some(27_000)
+}
+
+pub fn a_new_copy_has_no_walk_and_the_first_places_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state = after(18, [1])
+  assert walk_of(state, 68_860)
+    == Ok(running(0.0, to: 70.0, started_ms: 26_000))
+  let #(state, _) = news_of.run(state, at(30_000, [Reset]))
+  assert events.walks(state) == dict.new()
+  assert standing_hugos(state) == [67_961]
+  assert standing_ambushers(state) == []
+  assert !events.ticking(state, 1_000_000)
+  assert events.next_deadline(state) == None
+}
+
+pub fn the_friendly_skeech_walks_when_its_goal_opens_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert walk_of(after(0, [1]), 67_991) == Error(Nil)
+  let state = after(1, [1])
+  assert walk_of(state, 67_991) == Ok(running(0.0, to: 70.0, started_ms: 1000))
+  let #(state, _) = news_of.run(state, at(11_000, [due()]))
+  assert walk_of(state, 67_991) == Ok(Standing(at: on_way(70.0)))
+}
+
+pub fn the_talk_opens_only_when_hugo_stands_at_the_airlock_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The player is through 4446 at 16 s; Hugo reaches the airlock at 26 s.
+  let #(state, news) =
+    news_of.run(after(17, [1]), at(16_000, [used(4, talker(68_886))]))
+  assert statuses(news, 4641) == []
+  let #(state, news) = news_of.run(state, at(25_999, [due()]))
+  assert statuses(news, 4641) == []
+  let #(_, news) = news_of.run(state, at(26_000, [due()]))
+  assert news_of.told_of(news, 1, 4641)
+    == [news_of.Told(4641, Active, 0, 0, 1, 0)]
+}
+
+pub fn a_late_due_is_answered_once_and_moves_the_tick_on_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The tick is due at 27 s and comes at 30 s, when Hugo is 28 units along.
+  let near = Ticked(standing: [], living: [on_way(28.0)])
+  let #(state, _) = news_of.run(after(18, [1]), at(30_000, [near]))
+  assert !events.ticking(state, 30_000)
+  assert events.next_deadline(state) == Some(31_000)
+  assert walk_of(state, 68_860)
+    == Ok(running(0.0, to: 70.0, started_ms: 26_000))
+  let #(again, news) = news_of.run(state, at(30_000, [near]))
+  assert news == []
+  assert events.next_deadline(again) == Some(31_000)
+  assert events.walks(again) == events.walks(state)
+  // The last player leaves: the tick stops and he stands where he is.
+  let #(left, _) = news_of.run(state, at(30_000, [news_of.camped(1)]))
+  assert !events.ticking(left, 1_000_000)
+  let here =
+    creature_path.place_at(
+      path: running(0.0, to: 70.0, started_ms: 26_000),
+      now_ms: 30_000,
+    )
+  assert walk_of(left, 68_860) == Ok(Standing(at: here))
 }

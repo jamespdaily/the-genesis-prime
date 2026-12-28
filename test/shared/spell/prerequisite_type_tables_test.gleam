@@ -1188,8 +1188,8 @@ pub fn the_refused_rows_of_types_15_59_129_are_the_rows_the_ledger_cannot_settle
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let refused = ledger_refusals()
-  assert list.length(refused) == 293
-    as "of the 474 rows the plan refused for these types, 293 stay refused (a count of rows of the client's tables)"
+  assert list.length(refused) == 297
+    as "of the 478 rows the plan refused for these types, 297 stay refused, 4 of them FacilityModification rows (a count of rows of the client's tables)"
   let #(checkable, other) =
     list.partition(refused, fn(found) {
       prerequisite.checked_by_creature(prerequisite: target_gate_of(
@@ -1197,8 +1197,8 @@ pub fn the_refused_rows_of_types_15_59_129_are_the_rows_the_ledger_cannot_settle
         effect: found.0,
       ))
     })
-  assert list.length(checkable) == 100
-    as "100 hold a gate the creature could check from its ledger, and all of them reach the primary target of a press, which no strike names"
+  assert list.length(checkable) == 103
+    as "103 hold a gate the creature could check from its ledger, and all of them reach the primary target of a press, which no strike names"
   assert list.all(checkable, fn(found) { reaches_the_primary_target(found.0) })
     as "a refused row whose gate the creature could check names the primary target"
   let with_type = fn(kind) {
@@ -1209,9 +1209,9 @@ pub fn the_refused_rows_of_types_15_59_129_are_the_rows_the_ledger_cannot_settle
       )
     })
   }
-  assert list.length(other) == 193
+  assert list.length(other) == 194
     as {
-      "193 hold a gate that also reads what the creature does not hold, so the caster is the only one left to check them; type 143 in "
+      "194 hold a gate that also reads what the creature does not hold, so the caster is the only one left to check them; type 143 in "
       <> int.to_string(with_type(143))
       <> ", type 108 in "
       <> int.to_string(with_type(108))

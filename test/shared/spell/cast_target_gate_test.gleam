@@ -47,7 +47,6 @@ import genesis_prime/shared/spell/spell_plan.{
 }
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{type Effect, type Struck} as cast_state
 import gleam/dict
@@ -428,24 +427,16 @@ pub fn rolls_needed_counts_a_union_row_once_for_each_unit_it_reaches_test() -> N
     )
   let assert [parent_asked] = support.goes_asked(effects: raw)
   let #(state, started) =
-    cast.went(
-      cast: pressed,
-      caster: support.caster(),
-      now: support.at(ms: 1000),
-      cast_id: parent_asked.cast_id,
-      phase: parent_asked.phase,
-      spell: Error(Nil),
-      struck: support.hits([20]),
-      poses: dict.new(),
-      indexes: dict.new(),
-      units: dict.new(),
-      rolls: [],
-      gates_passed: dict.new(),
-      fired: False,
-      heal_rolls: [],
-      node_left_out: dict.new(),
-      stack_lodged: [],
-      in_area: [],
+    support.answer_go(
+      support.GoAnswer(
+        ..support.go_answer(
+          cast: pressed,
+          now: support.at(ms: 1000),
+          cast_id: parent_asked.cast_id,
+          phase: parent_asked.phase,
+        ),
+        struck: support.hits([20]),
+      ),
     )
   let assert [child_asked] = support.goes_asked(effects: started)
     as "the parent's go starts the child, which asks for its own go"

@@ -832,6 +832,10 @@ pub type Input {
   /// The route's timer restarted the walk: `path` is the same route with the passes counted again. The
   /// entries held are of the walk that ended and are dropped.
   Restarted(path: Path)
+  /// The map: a dungeon's event has the creature go along `path`, or stand where it is told. A
+  /// creature at rest takes it, faces as the path ends and its viewers are sent the rest of it;
+  /// one that fights, walks home or lies dead drops it.
+  Led(path: Path)
   /// The notice timer fired (`creature.notice_timer`), or a viewer arrived (`creature.Seen`, which gives
   /// the check an input of its own). It carries no news: the check after every input finds the player
   /// the route has brought in range.
@@ -1231,6 +1235,7 @@ fn stepped(
       }
     }
     Restarted(path:) -> #(State(..state, path:, entries: dict.new()), [])
+    Led(path:) -> led(state:, alive:, path:, now_ms:)
     NoticeDue -> #(state, [])
     Withdrew(by:) -> #(State(..state, near: set.delete(state.near, by)), [])
     PlayerDied(by:) -> fell(state:, fighter:, by:, now_ms:)
@@ -1363,6 +1368,31 @@ fn stepped(
         False -> #(state, [])
       }
     }
+  }
+}
+
+/// The map has the creature go along `path`: one at rest takes it, any other drops it.
+fn led(
+  state state: State,
+  alive alive: Bool,
+  path path: Path,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case state.status, alive {
+    Resting, True -> {
+      let end = creature_path.end(path:)
+      let #(state, left) = flight_cleared(state:)
+      let news = case creature_path.rest_of(path:, now_ms:) {
+        Standing(at:) -> unit_news.CreaturePlaced(place: at, at_ms: now_ms)
+        Running(..) as rest | Timed(..) as rest | Routed(..) as rest ->
+          unit_news.CreatureMoved(path: rest)
+      }
+      #(
+        State(..state, path:, turn: Fixed(start_place.facing(end))),
+        list.append(left, [ToViewers(news)]),
+      )
+    }
+    Resting, False | Fighting(..), _ | Returning(..), _ -> #(state, [])
   }
 }
 
@@ -4905,12 +4935,14 @@ fn resumed(
 /// creature stands, and a walk home then has no timer. A creature that stands starts
 /// again from where it stands when its speed is above 0: a fight chases and a walk home
 /// goes on, unless a state holds it (`ControlEnded` starts it then). A creature whose
-/// path is run has nothing to replan.
+/// path is run has nothing to replan, and neither has one at rest: its run is a walk of the
+/// map's (`Led`), whose rule reckons with the speed it gave.
 fn speed_changed(
   state state: State,
   fighter fighter: Fighter,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
+  use <- bool.guard(when: state.status == Resting, return: #(state, []))
   let still_run = creature_path.arrives_ms(path: state.path, now_ms:) > now_ms
   case state.path {
     Running(speed:, ..) as was

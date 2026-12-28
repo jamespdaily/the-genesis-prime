@@ -80,13 +80,16 @@ fn own_row() -> WhoPlayer {
 }
 
 fn enter(row: WhoPlayer) -> who_index.Message(WhoPlayer) {
-  who_index.Enter(row: who_index.WhoRow(
-    character_id: 42,
-    connection: ConnectionId(1),
-    player: row,
-    hides: who_index.hides_nobody(),
-    account_id: row.account_id,
-  ))
+  who_index.Enter(
+    row: who_index.WhoRow(
+      ..who_support.who_row(
+        character: 42,
+        connection: ConnectionId(1),
+        player: row,
+      ),
+      account_id: row.account_id,
+    ),
+  )
 }
 
 pub fn a_row_is_made_from_the_character_test() -> Nil {

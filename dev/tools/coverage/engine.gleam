@@ -421,7 +421,7 @@ fn unread_effect_rows(tables: store.Tables) -> Dict(Int, Int) {
   effect_row.unread_by_type(tables:, effects: spell4_effects.all(tables))
 }
 
-/// What a type 17 or 18 row the plan does not read leaves out: its go lists no row aimed
+/// What a type 17, 18 or 71 row the plan does not read leaves out: its go lists no row aimed
 /// by flags the plan refuses, and none behind a target apply prerequisite the plan cannot
 /// check.
 const lasting_gap =
@@ -558,6 +558,11 @@ fn spell_effects() -> EngineDeclaration {
         type_number: 65,
         reason: "every Teleport row but the one of the Stuck window's bind recall spell (GameFormula 971's Spell4 49881), which the recall cast plays by moving the player to the held bind point: each other row names a WorldLocation2 place (381 of 389) that no server rule moves a unit to",
         fact_key: "Spell4Effects.effectType.65",
+      ),
+      Missing(
+        type_number: 71,
+        reason: lasting_gap,
+        fact_key: "Spell4Effects.effectType.71",
       ),
       Missing(
         type_number: 73,

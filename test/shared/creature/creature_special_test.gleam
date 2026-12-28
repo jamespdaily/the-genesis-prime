@@ -900,9 +900,9 @@ pub fn the_order_and_target_row_lifts_load_63569_70256_and_55846_test() -> Nil {
   assert #(row_116.order, anchor) == #(area.Nearest, area.FixedAtTarget)
   assert string.contains(
     rule_of(row: special(spell4_id: 46_696)),
-    "has no damage or state row whose phaseFlags name a go",
+    "Spell4Effects 113486 has effect type 26",
   )
-    as "46696's damage rows name no go (it has no state row), which the special's own check finds before its area"
+    as "46696 is a Normal cast, so its damage row 109359 (phaseFlags 30) names its one go; its Proxy row 113486 is then refused before the area is read"
   assert string.contains(
     rule_of(row: special(spell4_id: 39_905)),
     "Spell4Effects 90108 has effect type 26",

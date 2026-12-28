@@ -36,7 +36,7 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/path_mission_target
-import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
+import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/target_group.{type Unit}
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -103,7 +103,7 @@ fn event_checklists(
   tables tables: table_store.Tables,
   candidates candidates: List(Candidate),
 ) -> List(Checklist) {
-  use record <- list.flat_map(dungeon_event.all())
+  use record <- list.flat_map(dungeon_event.all(tables:))
   use goal <- list.filter_map(dungeon_event.goals(record))
   case goal {
     dungeon_event.Used(objective:) -> {
@@ -194,7 +194,7 @@ fn targets_of(
 ) -> List(SpawnId) {
   list.filter(units, fn(found) { is_target(found.0) })
   |> list.flat_map(fn(found) { found.1 })
-  |> list.sort(by: by_spawn)
+  |> list.sort(by: spawn_id.compare)
 }
 
 /// How to tell a unit that the checklist objective of this kind counts: a unit of its
@@ -224,12 +224,6 @@ fn target_test(
     }
     Error(Nil) -> Error(Nil)
   }
-}
-
-fn by_spawn(a: SpawnId, b: SpawnId) -> order.Order {
-  let SpawnId(a) = a
-  let SpawnId(b) = b
-  int.compare(a, b)
 }
 
 /// The index of each target spawn of the checklists, by the rule above. A spawn that is
@@ -275,7 +269,7 @@ fn spread(
     })
   let #(given_here, free) =
     dict.keys(memberships)
-    |> list.sort(by: by_spawn)
+    |> list.sort(by: spawn_id.compare)
     |> list.partition(dict.has_key(given, _))
   let held =
     list.fold(given_here, dict.new(), fn(held, spawn) {

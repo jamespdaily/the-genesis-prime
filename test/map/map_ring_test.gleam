@@ -309,6 +309,7 @@ fn approaches_in_full(
       | map_message.Relayed(..)
       | map_message.Noticed(..)
       | map_message.Retire
+      | map_message.Walk(..)
       | map_message.Joined(..)
       | map_message.NotJoined(..)
       | map_message.Summoned(..)

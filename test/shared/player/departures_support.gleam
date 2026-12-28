@@ -23,13 +23,11 @@ import genesis_prime/platform/step/step.{
   Woken,
 }
 import genesis_prime/platform/store/store.{type QuestRow}
-import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/creature/static_object.{type Created, StaticObject}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate.{type Link}
-import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/cast/press as cast_press
@@ -39,7 +37,6 @@ import genesis_prime/unit/exchange.{
 }
 import gleam/list
 import gleam/option.{Some}
-import gleam/set
 import shared/creature/spawn_support
 import support/character_tables
 import support/connection_rule_support as support
@@ -336,13 +333,8 @@ pub fn map_lost(
     character_message.MapLost(
       from: unit.address,
       carried: unit_carried.Carried(
-        move_seq: 0,
+        ..connection_support.carried(),
         report_seq: 1000,
-        unrelayed_logged: set.new(),
-        sprint_setting: sprint_rule.sprint_setting,
-        charges: ability_charges.new(),
-        camping: False,
-        moving: False,
       ),
       report: unit_report.Report(revision: 1000, place:, health: Some(100)),
     )

@@ -24,9 +24,6 @@ import genesis_prime/platform/step/step.{
   Input, Now, OwnEffect, OwnEvent, Watch, WatchEnded, Woken,
 }
 import genesis_prime/platform/store/store
-import genesis_prime/shared/combat/ability_charges
-import genesis_prime/shared/spell/sprint as sprint_rule
-import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/exchange.{FromMap, SentToCharacter, SentToLink}
 import genesis_prime/unit/mail
@@ -35,7 +32,6 @@ import genesis_prime/unit/process as unit_process
 import genesis_prime/unit/start.{Placement, UnitLaunch}
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/set
 import map/map_support
 import root/unit_take_support
 import shared/creature/spawn_support
@@ -612,15 +608,7 @@ pub fn a_unit_that_ends_without_a_leave_ends_the_connection_with_reason_8_after_
           from: address,
           message: character_message.UnitEnded(
             from: address,
-            carried: unit_carried.Carried(
-              move_seq: 0,
-              report_seq: 0,
-              unrelayed_logged: set.new(),
-              sprint_setting: sprint_rule.sprint_setting,
-              charges: ability_charges.new(),
-              camping: False,
-              moving: False,
-            ),
+            carried: game_connection_support.carried(),
             report: Some(report),
           ),
         ),

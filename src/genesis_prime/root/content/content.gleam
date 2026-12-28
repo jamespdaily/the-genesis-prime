@@ -69,6 +69,9 @@
 ////   start with the difference, as the ready line's does.
 //// - **Every refusal is collected.** One bad row shows its neighbours: all are
 ////   logged, then the start stops, as a client table that fails to load does.
+//// - **The built dungeons** (genesis_prime/root/content/dungeon) are put first, from the
+////   records in code, and the load reads its own `tables` as ones that name `key`, so each
+////   reader of a dungeon takes it from the load.
 //// - **The terms** are put once under `key`, one for each table and world; the worlds of
 ////   the client's World table with nothing in them share one empty term for each table,
 ////   so a world that was not put is a bug and crashes its reader.
@@ -178,6 +181,8 @@ import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/creature_special as content_creature_special
+import genesis_prime/root/content/dungeon as content_dungeon
+import genesis_prime/root/content/event_walks
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
@@ -255,7 +260,8 @@ pub fn pool_probe(db db: pog.Connection) -> readiness.Probe {
 /// Loads every content table into persistent terms under `key`, as the
 /// sequence above gives: waits for the database as `ask` says, compares the
 /// migrations with `migrations`, checks every row against the client's `tables`,
-/// logs every refusal and puts the terms only when there is none. `pool` is the
+/// logs every refusal and puts the terms only when there is none (but for the built dungeons'
+/// two, which the judging reads and which are put before it). `pool` is the
 /// configuration of the load's own pool, which it makes one connection. `probe`
 /// asks that pool whether the database answers (`pool_probe`). `terrain` reads each
 /// asset's ground files (`content_terrain.folder_reader`). `language_file` is the client's text
@@ -519,6 +525,11 @@ fn read(
       }
     }),
   )
+  // The first term put, before any reader below: the selections, the placement and the
+  // judging of the spawns read the dungeons through these tables. A query that fails stops
+  // the load with no term put; a row refused below leaves these two, which nothing reads.
+  content_dungeon.put(key:)
+  let tables = store.with_content(tables:, key:)
   let classes = class_resource.select(rows: class_rows, tables:)
   let class_refusals = case classes {
     Ok(..) -> []
@@ -528,7 +539,7 @@ fn read(
     server_proxy.select(
       rows: proxy_rows,
       tables:,
-      plans: spell_plan.plans(tables:),
+      plans: spell_plan.plans_with_later(tables:),
     )
   let proxy_refusals = case proxies {
     Ok(..) -> []
@@ -1079,10 +1090,19 @@ fn judge_spawns(
       start: Judged(..nothing_judged(), refusals: planned),
       judge: fn(world_id, judged) {
         let world = spawn.judge_world(plan:, world_id:)
+        let #(walked, walk_refusals) = case world.spawns {
+          option.None -> #(option.None, [])
+          option.Some(spawns) ->
+            case event_walks.added(tables:, world_id:, spawns:) {
+              Ok(spawns) -> #(option.Some(spawns), [])
+              Error(refusals) -> #(option.None, refusals)
+            }
+        }
         let held = !refused && judged.refusals == []
-        let refusals = list.append(judged.refusals, world.refusals)
-        let put = case held && world.refusals == [] {
-          True -> world.spawns
+        let world_refusals = list.append(world.refusals, walk_refusals)
+        let refusals = list.append(judged.refusals, world_refusals)
+        let put = case held && world_refusals == [] {
+          True -> walked
           False -> option.None
         }
         #(

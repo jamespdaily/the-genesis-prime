@@ -27,6 +27,7 @@ import gleam/result
 import gleam/set.{type Set}
 import simplifile
 import support/database_support
+import support/dungeon_content
 import support/planted_table.{type Cell}
 import tools/fixture_rows
 import tools/table_rows
@@ -438,6 +439,7 @@ pub fn read(rows rows: Rows) -> Result(store.Tables, store.LoadError) {
     })
   use folder <- planted_table.in_folder(files)
   server_table.read(from: folder)
+  |> result.map(dungeon_content.named)
 }
 
 /// The server's tables from the rows, read once and stored for the run, with the

@@ -1473,7 +1473,8 @@ pub fn a_press_of_a_target_type_5_spell_starts_on_its_target_test() -> Nil {
     && support.shortcut_casts(effects: pressed) == []
     as "the caster is told at once, and nothing counts before the go"
   let #(times, effects) = played(state:, pressed:, at: 1000)
-  assert times == [3000] as "Spell4 25207's castTime is 2000, pressed at 1000"
+  assert times == [3000, 33_000]
+    as "Spell4 25207's castTime is 2000, pressed at 1000; its type 71 row 40441 is kept for its durationTime of 30000 after the go (`Spell4Effects.effectType.71`)"
   assert support.shortcut_casts(effects:)
     == [
       cast_state.ShortcutCast(

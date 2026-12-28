@@ -250,7 +250,7 @@ pub fn a_dungeon_copy_belongs_to_the_group_or_to_the_player_alone_test() -> Nil 
           group_id: row.group_id,
           held: None,
         )
-      assert #(map, residence_map.stand(map:)) == #(row.map, row.stand)
+      assert #(map, residence_map.stand(tables:, map:)) == #(row.map, row.stand)
         as row.why
     },
   )
@@ -291,6 +291,7 @@ fn rejoins(map map: MapId, group_id group_id: Int) -> MapId {
       connection: ConnectionId(1),
       card: groups.card(1),
       map:,
+      stand: residence_map.stand(tables: fixture_tables.shared(), map:),
     )
   let group = case group_id {
     0 -> feature

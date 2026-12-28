@@ -15,7 +15,6 @@
 
 import bots/game_client
 import character/world_entry_support
-import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/guild/guild
 import genesis_prime/data/message/disconnect_reason.{
@@ -23,7 +22,6 @@ import genesis_prime/data/message/disconnect_reason.{
 }
 import genesis_prime/data/message/item_visual.{ItemVisual}
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
-import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
@@ -82,64 +80,23 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
     as "the settings' ask deadline from the time of the input"
   assert support.writes(taken) == []
     as "nothing is written before the store answers"
+  let assert CharacterLoaded(..) as bare =
+    world_entry_support.character_loaded(
+      game_connection_support.world_character(),
+    )
   let #(state, taken) =
     game_connection_support.answer(
       state:,
       taken:,
       outcome: step.Answer(
-        FromStore(
-          ForWorld(CharacterLoaded(
-            game_connection_support.world_character(),
-            character_support.epoch(1),
-            None,
-            None,
-            world_entry_support.novice_items(
+        FromStore(ForWorld(
+          CharacterLoaded(
+            ..bare,
+            items: world_entry_support.novice_items(
               character: game_connection_support.world_character(),
             ),
-            [],
-            [],
-            [],
-            action_sets: limited_action_set.rows(
-              saved: limited_action_set.none(),
-            ),
-            reputations: [],
-            schematics: [],
-            collected: [],
-            reward_tracks: [],
-            bind_point_id: 0,
-            account_currencies: [],
-            tradeskills: [],
-            current_craft: None,
-            talent_picks: [],
-            hidden_centres: [],
-            achievements: [],
-            path_missions: [],
-            path_rewards: [],
-            titles: [],
-            materials: [],
-            daily_login: store.no_daily_login,
-            taxi_nodes: [],
-            generic_unlocks: [],
-            account_items: [],
-            account_entitlements: [],
-            own_status: store.no_own_status,
-            friendships: [],
-            friend_cards: [],
-            neighbours: [],
-            privacy: residence_privacy_level.Public,
-            residence: None,
-            decor: [],
-            rest_experience: 0,
-            path_experience: character_support.no_path_experience,
-            unlocked_paths: character_support.only_its_own_path(
-              character: game_connection_support.world_character(),
-            ),
-            path_changed_at: None,
-            saved_at_unix_ms: world_entry_support.saved_at_entry(),
-            return_place: None,
-            copy: None,
-          )),
-        ),
+          ),
+        )),
       ),
     )
   assert game_connection_support.without_start(
@@ -467,6 +424,10 @@ pub fn a_store_a_maps_or_a_map_that_gives_no_answer_ends_the_play_with_0x036a_re
 // Kept: the store's and the map's asks of the entry are the host's (`connection/entry`).
 pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_an_error_test() -> Nil {
   use <- owned_test.run(10_000)
+  let assert CharacterLoaded(..) as bare =
+    world_entry_support.character_loaded(
+      game_connection_support.world_character(),
+    )
   list.each(
     [
       // The map's answer while the store is asked.
@@ -478,59 +439,14 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
       #(
         game_connection_support.joining(),
         step.Answer(
-          FromStore(
-            ForWorld(CharacterLoaded(
-              game_connection_support.world_character(),
-              character_support.epoch(1),
-              None,
-              None,
-              world_entry_support.novice_items(
+          FromStore(ForWorld(
+            CharacterLoaded(
+              ..bare,
+              items: world_entry_support.novice_items(
                 character: game_connection_support.world_character(),
               ),
-              [],
-              [],
-              [],
-              action_sets: limited_action_set.rows(
-                saved: limited_action_set.none(),
-              ),
-              reputations: [],
-              schematics: [],
-              collected: [],
-              reward_tracks: [],
-              bind_point_id: 0,
-              account_currencies: [],
-              tradeskills: [],
-              current_craft: None,
-              talent_picks: [],
-              hidden_centres: [],
-              achievements: [],
-              path_missions: [],
-              path_rewards: [],
-              titles: [],
-              materials: [],
-              daily_login: store.no_daily_login,
-              taxi_nodes: [],
-              generic_unlocks: [],
-              account_items: [],
-              account_entitlements: [],
-              own_status: store.no_own_status,
-              friendships: [],
-              friend_cards: [],
-              neighbours: [],
-              privacy: residence_privacy_level.Public,
-              residence: None,
-              decor: [],
-              rest_experience: 0,
-              path_experience: character_support.no_path_experience,
-              unlocked_paths: character_support.only_its_own_path(
-                character: game_connection_support.world_character(),
-              ),
-              path_changed_at: None,
-              saved_at_unix_ms: world_entry_support.saved_at_entry(),
-              return_place: None,
-              copy: None,
-            )),
-          ),
+            ),
+          )),
         ),
       ),
       // Another process's answers.

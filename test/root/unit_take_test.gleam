@@ -49,7 +49,6 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now, LogDebug, LogWarning, TimerId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Line, Said, Speaker}
-import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/gear
@@ -112,6 +111,7 @@ import root/unit_take_support
 import support/connection_rule_support as support
 import support/creature_news_support
 import support/fixture_tables
+import support/game_connection_support
 import support/place_support
 import support/route_walk_support as route_support
 import tools/owned_test
@@ -201,11 +201,11 @@ fn tells_the_unit_ended(state state: unit_state.State) -> Out {
   out.ToCharacter(message: character_message.UnitEnded(
     from: state.address,
     carried: unit_carried.Carried(
+      ..game_connection_support.carried(),
       move_seq: state.move_seq,
       report_seq: state.report_seq + 1,
       unrelayed_logged: state.unrelayed_logged,
       sprint_setting: sprint_rule.setting(state: state.sprint),
-      charges: ability_charges.new(),
       camping: camp.is_running(camp: state.camp),
       moving: movement.is_moving(state: state.movement),
     ),

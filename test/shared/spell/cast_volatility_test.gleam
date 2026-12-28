@@ -40,15 +40,6 @@ const striking_spell = 37_302
 /// goes 1 to 3 as tier 1's are.
 const striking_spell_at_tier_2 = 56_145
 
-/// An Engineer with nothing in its Volatility, in or out of combat.
-fn engineer(in_combat in_combat: Bool) -> Caster {
-  cast_state.Caster(
-    ..support.caster(),
-    resources: support.holding(class_id: 2, value: 0.0),
-    in_combat:,
-  )
-}
-
 /// The units a go strikes: the damage spell strikes `foes` in the goes that hold its damage,
 /// and a spell with no area strikes none (42148 has none, `strike.select`).
 fn striking(
@@ -171,7 +162,7 @@ fn lines_of_42148(effects: List(Effect)) -> List(String) {
 
 pub fn a_pulse_blast_that_hits_a_foe_in_combat_gives_15_volatility_at_its_striking_go_test() -> Nil {
   use <- owned_test.run(5000)
-  let steps = pulse_blast(caster: engineer(in_combat: True), foes: [10])
+  let steps = pulse_blast(caster: support.engineer(in_combat: True), foes: [10])
   assert gains_at(steps) == [#(2253, [[Gain(slot: 1, amount: 15)]])]
     as "one +15 of slot 1 (Spell4Effects 95337, behind 903, which an in-combat caster passes) with the damage spell's last go, 1253 ms after the press, and not at the press or the first go"
   let assert [#(_, with_the_gain)] =
@@ -189,7 +180,7 @@ pub fn a_pulse_blast_that_hits_a_foe_in_combat_gives_15_volatility_at_its_striki
   let tier_2 =
     pressed_through_in(
       plans: spell_tables.plans_with_server_proxies_at(base: 26_468, tier: 2),
-      caster: engineer(in_combat: True),
+      caster: support.engineer(in_combat: True),
       bag_index: support.pulse_blast,
       foes: [10],
     ).1
@@ -208,7 +199,7 @@ pub fn a_pulse_blast_that_hits_a_foe_in_combat_gives_15_volatility_at_its_striki
 
 pub fn a_pulse_blast_that_strikes_no_foe_out_of_combat_casts_42148_and_gives_nothing_test() -> Nil {
   use <- owned_test.run(5000)
-  let steps = pulse_blast(caster: engineer(in_combat: False), foes: [])
+  let steps = pulse_blast(caster: support.engineer(in_combat: False), foes: [])
   assert gains_at(steps) == []
     as "903 fails for a caster that is not in combat and hit nobody"
   assert lines_of_42148(every(steps))
@@ -224,10 +215,11 @@ pub fn a_pulse_blast_that_strikes_no_foe_out_of_combat_casts_42148_and_gives_not
 
 pub fn one_gain_for_each_cast_whether_it_strikes_three_foes_or_none_in_combat_test() -> Nil {
   use <- owned_test.run(5000)
-  let three = pulse_blast(caster: engineer(in_combat: True), foes: [10, 11, 12])
+  let three =
+    pulse_blast(caster: support.engineer(in_combat: True), foes: [10, 11, 12])
   assert gains_at(three) == [#(2253, [[Gain(slot: 1, amount: 15)]])]
     as "tooltips 376222, 491167 and 491176 say 'generate' once with no 'per foe' (server choice): one gain for three foes"
-  let none = pulse_blast(caster: engineer(in_combat: True), foes: [])
+  let none = pulse_blast(caster: support.engineer(in_combat: True), foes: [])
   assert gains_at(none) == [#(2253, [[Gain(slot: 1, amount: 15)]])]
     as "an in-combat cast that strikes none still gives 15 (the server's choice)"
 }
@@ -236,7 +228,7 @@ pub fn one_gain_for_each_cast_whether_it_strikes_three_foes_or_none_in_combat_te
 
 pub fn a_pulse_blast_cancelled_before_1250_ms_casts_no_42148_and_gives_nothing_test() -> Nil {
   use <- owned_test.run(5000)
-  let caster = engineer(in_combat: True)
+  let caster = support.engineer(in_combat: True)
   let #(state, raw) =
     support.pressed_raw_in(
       plans: spell_tables.plans_with_server_proxies(),
@@ -285,7 +277,7 @@ pub fn a_pulse_blast_cancelled_before_1250_ms_casts_no_42148_and_gives_nothing_t
 
 pub fn electrocute_is_refused_51_at_0_volatility_and_accepted_after_a_pulse_blast_pays_8_at_its_go_test() -> Nil {
   use <- owned_test.run(5000)
-  let empty = engineer(in_combat: True)
+  let empty = support.engineer(in_combat: True)
   let #(_, refused) =
     support.pressed_raw_in(
       plans: spell_tables.plans_with_server_proxies(),
@@ -327,7 +319,7 @@ fn started_told(effects: List(Effect)) -> List(spell_started.SpellStarted) {
 pub fn a_viewer_of_the_engineer_is_told_42148s_cast_test() -> Nil {
   use <- owned_test.run(5000)
   let effects =
-    every(pulse_blast(caster: engineer(in_combat: True), foes: [10]))
+    every(pulse_blast(caster: support.engineer(in_combat: True), foes: [10]))
   let told_of_42148 =
     list.filter(started_told(effects), fn(told) { told.spell4_id == 42_148 })
   assert list.length(told_of_42148) == 1

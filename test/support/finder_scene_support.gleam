@@ -14,6 +14,7 @@
 
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
+import genesis_prime/character/residence/residence_map
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/finder_leave_all_queues.{FinderLeaveAllQueues}
 import genesis_prime/data/message/finder_leave_match.{FinderLeaveMatch}
@@ -170,6 +171,7 @@ pub fn log_in(scene: Scene, number: Int) -> Scene {
       connection: ConnectionId(connection),
       card: groups.card(number),
       map: stands,
+      stand: residence_map.stand(tables: fixture_tables.shared(), map: stands),
     )
   Scene(..scene, next_connection: connection + 1)
   |> put(
@@ -226,6 +228,7 @@ pub fn arrive(scene: Scene, number: Int, map: MapId) -> Scene {
       connection: ConnectionId(connection),
       card: groups.card(number),
       map:,
+      stand: residence_map.stand(tables: fixture_tables.shared(), map:),
     )
   scene
   |> put(number, Seat(..seat, group: state, stands: map))
@@ -625,6 +628,7 @@ fn delivered(scene: Scene, connection: Int, addressed: Addressed) -> Scene {
           card: fn(_) { groups.card(number) },
           addressed:,
           may_play: finder.may_play(fixture_tables.shared(), seat.level, _),
+          world_of: finder.world_of(fixture_tables.shared(), _),
         )
       carried(
         put(scene, number, Seat(..seat, group: state, notices:)),

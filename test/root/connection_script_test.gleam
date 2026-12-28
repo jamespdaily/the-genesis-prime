@@ -30,7 +30,7 @@ import genesis_prime/platform/socket/script.{
 }
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{
-  type Address, type Now, type TimerId, ConnectionId, Now, Sessions, TimerId,
+  type Address, type Now, type TimerId, ConnectionId, Now, TimerId,
 }
 import genesis_prime/platform/step/watch
 import gleam/bit_array
@@ -472,30 +472,7 @@ fn start_signalling(
     wire_recorder: None,
     scripts:,
     registry: Some(scope),
-    locate: fn(address: Address) {
-      case address {
-        Sessions
-        | step.HandOff
-        | step.Store
-        | step.Maps
-        | step.Map(..)
-        | step.Unit(..)
-        | step.Creature(..)
-        | step.CharacterNamed(..)
-        | step.ZoneChannel(..)
-        | step.RealmChannel(..)
-        | step.GuildChannel(..)
-        | step.HomeVisitors(..)
-        | step.CustomChannel(..)
-        | step.WhoIndex
-        | step.WhoTable
-        | step.Groups
-        | step.Guilds
-        | step.Channels
-        | step.Trades
-        | step.Connection(..) -> Error(Nil)
-      }
-    },
+    locate: fn(_: Address) { Error(Nil) },
     with: fn(builder) { supervisor.add(builder, registry.supervised(scope)) },
   )
 }

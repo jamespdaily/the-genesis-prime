@@ -510,8 +510,11 @@ pub fn a_door_opens_when_every_goal_of_its_step_is_done_test() -> Nil {
   assert doors(skullcano) == [Ok(DoorOpen), Ok(DoorOpen), Ok(DoorOpen)]
 
   // One creature has one rule.
-  assert dungeon_event.door_refusal(dungeon_event.all()) == Ok(Nil)
-  let assert [record, ..] = dungeon_event.all()
+  assert dungeon_event.door_refusal(
+      dungeon_event.all(tables: fixture_tables.shared()),
+    )
+    == Ok(Nil)
+  let assert [record, ..] = dungeon_event.all(tables: fixture_tables.shared())
   let twice =
     dungeon_event.DungeonEvent(..record, doors: [
       dungeon_event.Door(Creature2Id(32_778), opened_by: []),
@@ -566,7 +569,11 @@ pub fn a_door_opens_when_every_goal_of_its_step_is_done_test() -> Nil {
   let #(state, _) = news_of.run(state, breaches)
   assert stands(state) == [Ok(DoorOpen), Ok(DoorOpen), Ok(DoorClosed)]
 
-  let assert Ok(record) = dungeon_event.of_event(PublicEventId(95))
+  let assert Ok(record) =
+    dungeon_event.of_event(
+      tables: fixture_tables.shared(),
+      event_id: PublicEventId(95),
+    )
   let refused = fn(doors) {
     dungeon_event.door_refusal([dungeon_event.DungeonEvent(..record, doors:)])
   }

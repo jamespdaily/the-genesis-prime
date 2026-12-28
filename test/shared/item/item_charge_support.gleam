@@ -542,27 +542,7 @@ pub fn applied(
       })
     store.DeleteItem(item:, ..) ->
       list.filter(items, fn(held) { held.item_guid != item.item_guid })
-    store.MoveItems(..)
-    | store.SplitItem(..)
-    | store.MergeItems(..)
-    | store.BuyFromVendor(..)
-    | store.MoveToSatchel(..)
-    | store.MoveFromSatchel(..)
-    | store.SellToVendor(..)
-    | store.SetCurrency(..)
-    | store.SetAccountCurrency(..)
-    | store.UnlockPath(..)
-    | store.ChangePath(..)
-    | store.TurnInQuest(..)
-    | store.ClaimDailyLogin(..)
-    | store.ClaimRewardTrack(..)
-    | store.OpenBag(..)
-    | store.CraftItem(..)
-    | store.ResetAmps(..)
-    | store.RepairItems(..)
-    | store.ChangeItemRunes(..)
-    | store.SwapTrade(..)
-    | store.ConvertResource(..) -> panic as "only a spend or a delete is applied"
+    _ -> panic as "only a spend or a delete is applied"
   }
 }
 
