@@ -102,6 +102,8 @@ pub type Refusal {
   MemberOffline
   /// A member is in a role check, the queue, a ready check or a match.
   MemberBusy
+  /// The player, or a member of its party, waits after walking out of a match.
+  Barred
 }
 
 /// Why a role check is off.
@@ -141,6 +143,8 @@ pub type Notice(id) {
   MatchShown(matching_game_map_id: Int)
   MatchLeft
   MatchFinished
+  /// The time left of the player's wait after walking out of a match, 0 as it ends.
+  PenaltyLeft(left_ms: Int)
   Voting(news: VoteNews(id))
 }
 
@@ -229,6 +233,11 @@ type Place(id, card) {
   Holding(match: match_rule.Match(id, Came), came: Came)
 }
 
+/// The wait of a player who walked out of a match, and the number of its timer.
+type Bar {
+  Bar(until_ms: Int, timer: Int)
+}
+
 pub opaque type State(id, card) {
   State(
     settings: Settings,
@@ -238,6 +247,7 @@ pub opaque type State(id, card) {
     queue: List(Entry(id, card)),
     checks: List(Check(id, card)),
     matches: match_rule.Matches(id, Came),
+    bars: Dict(id, Bar),
     /// The waits of the entries of the last matches, newest last.
     waits: List(Int),
   )
@@ -252,6 +262,9 @@ pub const short_wait_ms = 45_000
 
 /// How long a role check lasts: bezgelor's value, a guess.
 pub const role_check_ms = 30_000
+
+/// How long a player who walked out of a match waits to queue again (`Spell4.pve_deserter`).
+pub const penalty_ms = 900_000
 
 /// How many waits the average is of: bezgelor's value.
 const wait_samples = 10
@@ -271,6 +284,7 @@ pub fn new(settings: Settings) -> State(id, card) {
     queue: [],
     checks: [],
     matches: match_rule.new(),
+    bars: dict.new(),
     waits: [],
   )
 }
@@ -321,18 +335,22 @@ pub fn ask(
   let place = place(state, player)
   case ask {
     Queue(maps:, roles:, random:) ->
-      case place, party {
-        Free, None ->
+      case penalty(state, player, now), place, party {
+        Some(left), _, _ -> #(state, [
+          Tell(player, Refused(Barred)),
+          Tell(player, PenaltyLeft(left)),
+        ])
+        None, Free, None ->
           queued(state:, player:, card:, maps:, roles:, random:, now:)
-        Free, Some(_)
-        | RoleChecked(..), _
-        | Waiting(..), _
-        | Checked(..), _
-        | Holding(..), _
+        None, Free, Some(_)
+        | None, RoleChecked(..), _
+        | None, Waiting(..), _
+        | None, Checked(..), _
+        | None, Holding(..), _
         -> #(state, [Tell(player, Refused(HasPlace))])
       }
     QueueParty(maps:, random:) ->
-      party_asked(state:, player:, party:, maps:, random:)
+      party_asked(state:, player:, party:, maps:, random:, now:)
     RoleAnswer(check:, reply:) ->
       role_answered(state:, player:, number: check, reply:, now:)
     LeaveQueue -> queue_left(state:, player:, party:, place:)
@@ -348,14 +366,17 @@ pub fn ask(
       }
     StartKick(target:) -> kick_asked(state:, player:, target:, now:)
     CastKick(target:, yes:) ->
-      cast_taken(state, player, match_rule.OnKick(target:, yes:), now)
+      cast_taken(state, player, match_rule.OnKick(target:, yes:), online, now)
     StartDisband -> disband_asked(state:, player:, online:, now:)
     CastDisband(yes:) ->
-      cast_taken(state, player, match_rule.OnDisband(yes:), now)
+      cast_taken(state, player, match_rule.OnDisband(yes:), online, now)
     Finished -> marked_finished(state, player)
     LeaveMatch ->
       case place {
-        Holding(..) -> unmatched(state, player)
+        Holding(..) -> {
+          use state <- then(quits(state:, player:, online:, now:))
+          unmatched(state, player)
+        }
         Free | RoleChecked(..) | Waiting(..) | Checked(..) -> #(state, [
           Ignored("a leave of a match it is not in"),
         ])
@@ -363,8 +384,59 @@ pub fn ask(
   }
 }
 
-/// The timer numbered `number` ran out: an entry's wait, a role check, a ready window or a
-/// vote. An error when the finder holds none of that number.
+/// The player walks out of its match, if it is in one: it waits `penalty_ms` to queue again
+/// when the dungeon is not done and another player of the match is `online`.
+pub fn quits(
+  state state: State(id, card),
+  player player: id,
+  online online: fn(id) -> Bool,
+  now now: Now,
+) -> Done(id, card) {
+  let others_play = case match_rule.of(state.matches, player) {
+    Ok(match) ->
+      !match.finished
+      && list.any(match_rule.players(match), fn(other) {
+        other != player && online(other)
+      })
+    Error(Nil) -> False
+  }
+  case others_play {
+    False -> #(state, [])
+    True -> {
+      let #(state, number) = numbered(state)
+      let bar = Bar(until_ms: now.monotonic_ms + penalty_ms, timer: number)
+      #(State(..state, bars: dict.insert(state.bars, player, bar)), [
+        StartTimer(number:, after_ms: penalty_ms),
+        Tell(player, PenaltyLeft(penalty_ms)),
+      ])
+    }
+  }
+}
+
+/// What is left of the player's wait to queue.
+fn penalty(state: State(id, card), player: id, now: Now) -> Option(Int) {
+  case dict.get(state.bars, player) {
+    Ok(bar) if bar.until_ms > now.monotonic_ms ->
+      Some(bar.until_ms - now.monotonic_ms)
+    Ok(_) | Error(Nil) -> None
+  }
+}
+
+/// The wait whose timer is numbered `number` is over.
+fn penalty_over(
+  state: State(id, card),
+  number: Int,
+) -> Result(Done(id, card), Nil) {
+  use #(player, _) <- result.map(
+    list.find(dict.to_list(state.bars), fn(held) { { held.1 }.timer == number }),
+  )
+  #(State(..state, bars: dict.delete(state.bars, player)), [
+    Tell(player, PenaltyLeft(0)),
+  ])
+}
+
+/// The timer numbered `number` ran out: an entry's wait, a role check, a ready window, a vote
+/// or a player's wait to queue. An error when the finder holds none of that number.
 pub fn timer(
   state state: State(id, card),
   number number: Int,
@@ -379,14 +451,18 @@ pub fn timer(
     Error(Nil), Ok(check), _ ->
       Ok(role_check_failed(state:, check:, why: Unanswered, silent: []))
     Error(Nil), Error(Nil), Ok(check) -> Ok(unanswered(state, check))
-    Error(Nil), Error(Nil), Error(Nil) -> {
-      use #(matches, vote) <- result.map(match_rule.timed_out(
-        matches: state.matches,
-        number:,
-        now_ms: now.monotonic_ms,
-      ))
-      #(State(..state, matches:), vote_failed(vote))
-    }
+    Error(Nil), Error(Nil), Error(Nil) ->
+      case
+        match_rule.timed_out(
+          matches: state.matches,
+          number:,
+          now_ms: now.monotonic_ms,
+        )
+      {
+        Ok(#(matches, vote)) ->
+          Ok(#(State(..state, matches:), vote_failed(vote)))
+        Error(Nil) -> penalty_over(state, number)
+      }
   }
 }
 
@@ -470,11 +546,21 @@ pub fn gone(
   }
 }
 
-/// The player entered the world: it is shown the match it is in, and that it is finished.
+/// The player entered the world: it is shown the match it is in, that it is finished, and what
+/// is left of its wait to queue.
 pub fn shown(
   state state: State(id, card),
   player player: id,
+  now now: Now,
 ) -> Done(id, card) {
+  use state <- then(match_shown(state, player))
+  case penalty(state, player, now) {
+    Some(left) -> #(state, [Tell(player, PenaltyLeft(left))])
+    None -> #(state, [])
+  }
+}
+
+fn match_shown(state: State(id, card), player: id) -> Done(id, card) {
   case match_rule.of(state.matches, player) {
     Ok(match) -> {
       let finished = case match.finished {
@@ -600,10 +686,21 @@ fn party_asked(
   party party: Option(Party(id, card)),
   maps maps: List(Int),
   random random: Bool,
+  now now: Now,
 ) -> Done(id, card) {
   let refused = fn(why) { #(state, [Tell(player, Refused(why))]) }
   case party {
     Some(Party(leader:, members:)) if leader == player -> {
+      let waits =
+        list.filter_map(members, fn(member) {
+          penalty(state, member.id, now)
+          |> option.map(fn(left) { Tell(member.id, PenaltyLeft(left)) })
+          |> option.to_result(Nil)
+        })
+      use <- bool.guard(
+        waits != [],
+        #(state, [Tell(player, Refused(Barred)), ..waits]),
+      )
       use <- bool.lazy_guard(
         list.any(members, fn(member) { !member.online }),
         fn() { refused(MemberOffline) },
@@ -953,6 +1050,7 @@ fn cast_taken(
   state: State(id, card),
   player: id,
   ballot: match_rule.Ballot(id),
+  online: fn(id) -> Bool,
   now: Now,
 ) -> Done(id, card) {
   case match_rule.cast(matches: state.matches, player:, ballot:) {
@@ -973,7 +1071,8 @@ fn cast_taken(
         match_rule.Passed(vote:) -> {
           use state <- then(#(state, [CancelTimer(vote.number)]))
           case vote.kind {
-            match_rule.Kick(target:) -> voted_out(state, vote, target)
+            match_rule.Kick(target:) ->
+              voted_out(state, vote, target, online, now)
             match_rule.Disband -> disbanded(state, player)
           }
         }
@@ -1009,18 +1108,26 @@ fn vote_cancelled(vote: Option(match_rule.Vote(id))) -> List(Effect(id, card)) {
 }
 
 /// A passed vote to kick: the target is moved out and taken out of the party, which ends its
-/// match.
+/// match, and then told what it waits.
 fn voted_out(
   state: State(id, card),
   vote: match_rule.Vote(id),
   target: id,
+  online: fn(id) -> Bool,
+  now: Now,
 ) -> Done(id, card) {
   let news = told(vote.voters, [], fn(_) { Voting(KickPassed) })
+  // Judged while the target is still of the match, and said after it is out.
+  let #(state, waits) = quits(state:, player: target, online:, now:)
   #(
     state,
-    list.append(news, [
-      Tell(target, Voting(PutOut)),
-      Removes(player: target, reason: group_remove_reason.VoteKicked),
+    list.flatten([
+      news,
+      [
+        Tell(target, Voting(PutOut)),
+        Removes(player: target, reason: group_remove_reason.VoteKicked),
+      ],
+      waits,
     ]),
   )
 }

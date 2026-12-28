@@ -306,15 +306,24 @@ pub fn every_way_out_of_a_party_ends_the_match_for_that_player_test() -> Nil {
   list.each([1, 2, 3], fn(number) {
     assert scenes.held(three, number) == Matched(Added)
   })
-  let out = fn(why, scene: Scene, gone, kept) {
+  // A player of `barred` walked out of an unfinished match while another was
+  // connected, so it is told of its wait first.
+  let out = fn(why, scene: Scene, gone, barred, kept) {
     list.each(gone, fn(number) {
+      let told = case list.contains(barred, number) {
+        True -> [
+          scenes.penalty_frame(finder_rule.penalty_ms),
+          ..scenes.left_frames()
+        ]
+        False -> scenes.left_frames()
+      }
       assert #(
           why,
           number,
           scenes.finds(scene, number),
           scenes.held(scene, number),
         )
-        == #(why, number, scenes.left_frames(), Nowhere)
+        == #(why, number, told, Nowhere)
     })
     list.each(kept, fn(number) {
       assert #(
@@ -330,6 +339,7 @@ pub fn every_way_out_of_a_party_ends_the_match_for_that_player_test() -> Nil {
     "leaves",
     scenes.tell(three, 2, groups_rule.Leave(from: groups.id(2), group:)),
     [2],
+    [2],
     [1, 3],
   )
   // A connected player of an unfinished match is kicked by a vote alone.
@@ -342,12 +352,14 @@ pub fn every_way_out_of_a_party_ends_the_match_for_that_player_test() -> Nil {
       groups_rule.Kick(from: groups.id(1), group:, member: groups.id(2)),
     ),
     [2],
+    [],
     [1, 3],
   )
   out(
     "disbanded",
     scenes.tell(three, 1, groups_rule.Disband(from: groups.id(1), group:)),
     [1, 2, 3],
+    [1],
     [],
   )
   let pair =
@@ -361,6 +373,7 @@ pub fn every_way_out_of_a_party_ends_the_match_for_that_player_test() -> Nil {
     "the last one left",
     scenes.tell(pair, 2, groups_rule.Leave(from: groups.id(2), group: small)),
     [1, 2],
+    [2],
     [],
   )
   let empty = pair |> scenes.disconnect(1) |> scenes.disconnect(2)

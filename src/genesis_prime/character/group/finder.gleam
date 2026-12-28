@@ -53,6 +53,7 @@ import genesis_prime/data/message/finder_match_left.{FinderMatchLeft}
 import genesis_prime/data/message/finder_match_ready.{FinderMatchReady}
 import genesis_prime/data/message/finder_member_accepted.{FinderMemberAccepted}
 import genesis_prime/data/message/finder_member_roles.{FinderMemberRoles}
+import genesis_prime/data/message/finder_penalties.{FinderPenalties}
 import genesis_prime/data/message/finder_queue_joined.{FinderQueueJoined}
 import genesis_prime/data/message/finder_ready_check_off.{FinderReadyCheckOff}
 import genesis_prime/data/message/finder_result.{FinderResult}
@@ -251,6 +252,7 @@ pub fn delivered(
         finder_rule.NotLeader -> match_queue_result.NotInGroup
         finder_rule.MemberOffline -> match_queue_result.OfflineGroupMember
         finder_rule.MemberBusy -> match_queue_result.GroupMemberMatching
+        finder_rule.Barred -> match_queue_result.UnableToQueue
       }
       unasked(refused(state, result))
     }
@@ -370,6 +372,7 @@ pub fn delivered(
         ]),
       )
     finder_rule.Voting(news:) -> unasked(voting(state, news, stands))
+    finder_rule.PenaltyLeft(left_ms:) -> unasked(#(state, [penalties(left_ms)]))
     finder_rule.MatchLeft ->
       unasked(#(Nowhere, [match_left(), state_frame(Nowhere)]))
   }
@@ -1067,6 +1070,33 @@ fn match_entered(map: Int) -> Effect {
     finder_match_entered.message_id,
     FinderMatchEntered(matching_game_map_id: map),
     finder_match_entered.encode,
+  )
+}
+
+/// 0x05D9: a dungeon is all the finder queues for, so its slot, match type 1, holds the one
+/// wait there is.
+fn penalties(dungeon_ms: Int) -> Effect {
+  sent(
+    finder_penalties.message_id,
+    FinderPenalties(
+      battleground_ms: 0,
+      dungeon_ms:,
+      adventure_ms: 0,
+      arena_ms: 0,
+      warplot_ms: 0,
+      rated_battleground_ms: 0,
+      open_arena_ms: 0,
+      event_ms: 0,
+      shiphand_ms: 0,
+      world_story_ms: 0,
+      prime_level_dungeon_ms: 0,
+      prime_level_expedition_ms: 0,
+      prime_level_adventure_ms: 0,
+      scaled_prime_level_adventure_ms: 0,
+      scaled_prime_level_dungeon_ms: 0,
+      scaled_prime_level_expedition_ms: 0,
+    ),
+    finder_penalties.encode,
   )
 }
 

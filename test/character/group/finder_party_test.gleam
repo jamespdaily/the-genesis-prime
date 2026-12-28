@@ -136,9 +136,13 @@ pub fn only_a_leader_queues_a_party_that_is_whole_and_free_test() -> Nil {
   assert scenes.all_held(check, [1, 2], InCheck)
   refused("in a ready check", check, 1, [result(8, 5)])
 
-  // The leader left its match; a member is still in its own.
+  // The leader left its match; a member is still in its own. The match is
+  // finished first, so that leaving it does not bar the leader.
   let matched =
-    check |> scenes.accept_all([1, 2]) |> scenes.press(1, scenes.leave_match())
+    check
+    |> scenes.accept_all([1, 2])
+    |> scenes.finishes(1)
+    |> scenes.press(1, scenes.leave_match())
   assert scenes.held(matched, 1) == Nowhere
   assert scenes.held(matched, 2) == Matched(WithParty)
   refused("a member matched", matched, 1, [result(8, 0)])
@@ -579,7 +583,9 @@ pub fn a_match_keeps_the_largest_party_and_moves_the_others_into_it_test() -> Ni
   assert scenes.held(out, 2) == Nowhere
 
   // A member leaves the match and stays; an added player leaves the party too.
-  let stayed = scenes.press(scenes.cleared(formed), 2, scenes.leave_match())
+  // The match is finished first, so that nobody who leaves it is barred.
+  let formed = scenes.finishes(formed, 1) |> scenes.cleared
+  let stayed = scenes.press(formed, 2, scenes.leave_match())
   assert scenes.held(stayed, 2) == Nowhere
     && scenes.group_id(stayed, 2) == group
   assert scenes.finds(stayed, 2) == scenes.left_frames()
@@ -649,7 +655,11 @@ pub fn a_refused_ready_check_takes_the_whole_party_out_test() -> Nil {
 }
 
 /// Whether the service logs what the player's connection tells it, and sends nothing.
-fn only_logged(scene: Scene, number: Int, ask: finder_rule.Ask(groups_rule.Identity)) -> Bool {
+fn only_logged(
+  scene: Scene,
+  number: Int,
+  ask: finder_rule.Ask(groups_rule.Identity),
+) -> Bool {
   let assert Some(connection) = scenes.seat(scene, number).connection
   let #(_, done) =
     groups.told_at(
@@ -707,7 +717,7 @@ pub fn only_the_leader_leaves_a_partys_queue_test() -> Nil {
 pub fn the_average_wait_is_of_the_last_matches_test() -> Nil {
   use <- owned_test.run(60_000)
   // Players 1 and 2 queue `gap` apart, are a team when 1's wait ends, accept `late` after it
-  // and both leave the match.
+  // and both leave the finished match, so that neither is barred.
   let match = fn(scene, gap, late) {
     scene
     |> queued_for(1, [11], 4)
@@ -716,6 +726,7 @@ pub fn the_average_wait_is_of_the_last_matches_test() -> Nil {
     |> scenes.after(wait_ms - gap)
     |> scenes.after(late)
     |> scenes.accept_all([1, 2])
+    |> scenes.finishes(1)
     |> scenes.press(1, scenes.leave_match())
   }
   // The average player 3 is told as it queues.
