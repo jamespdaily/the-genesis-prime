@@ -1092,6 +1092,7 @@ fn sent_by(
     | character_message.ChannelDelivered(..)
     | character_message.GuildEntered(..)
     | character_message.GuildAsked(..)
+    | character_message.GuildTabAsked(..)
     | character_message.GuildDelivered(..)
     | character_message.GuildTold(..)
     | character_message.GuildInviteAnswered(..)
@@ -1622,6 +1623,21 @@ fn taken(
           guild_decided(
             state:,
             decided: guild.operated(
+              state: state.guild,
+              player: guild_player(state:, rules:),
+              request:,
+              realm_id: own_realm,
+              now_ms: now.monotonic_ms,
+            ),
+          )
+      }
+    character_message.GuildTabAsked(request:, own_realm:) ->
+      case state.leaving {
+        Some(_) -> dropped(state:, what: "a guild request of a leaving player")
+        None ->
+          guild_decided(
+            state:,
+            decided: guild.tab_asked(
               state: state.guild,
               player: guild_player(state:, rules:),
               request:,
@@ -5685,6 +5701,7 @@ fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
     session_epoch: state.saves.session_epoch,
     level: state.loaded.level,
     path: state.loaded.path,
+    tables: rules.tables,
   )
 }
 
@@ -5865,6 +5882,9 @@ fn guild_founded(
           member_count: 1,
           bank_money: 0,
           bank_use: store.BankUse(money_taken: 0, repair_spent: 0),
+          influence: 0,
+          bonus_used: 0,
+          bank_tabs: [],
           member: store.GuildMemberRow(
             character_id: state.character_id,
             rank_index: 0,
@@ -5963,6 +5983,7 @@ fn guild_founded(
     | store.GuildChanged(..)
     | store.GuildChangeRefused(..)
     | store.GuildBankLogRead(..)
+    | store.GuildInfluenceAdded(..)
     | store.GuildPurseNotHeld
     | store.StaleWriter -> #(state, [
       Ends(level: LogError, text: named <> " was answered as another ask"),
@@ -6385,7 +6406,7 @@ fn forwarded(
       friend_window_asked(state:, rules:, seq:, asked:)
     intent_character.Group(..) ->
       panic as "the group request is the character's own and is not forwarded by the unit"
-    intent_character.GuildOperation(..) ->
+    intent_character.GuildOperation(..) | intent_character.GuildBankTab(..) ->
       panic as "the guild request is the character's own and is not forwarded by the unit"
     intent_character.Channel(..) ->
       panic as "the channel request is the character's own and is not forwarded by the unit"

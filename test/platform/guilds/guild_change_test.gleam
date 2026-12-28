@@ -19,14 +19,14 @@
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/platform/guilds/guild_change.{
   type Facts, type Membership, type Write, BankFacts, Delete, DeleteRank, Facts,
-  Insert, InsertRank, Membership, MoveMember, PassLead, Remove, SetInfoText,
-  SetMemberNote, SetMessage, SetRank,
+  Insert, InsertRank, InsertTab, Membership, MoveMember, PassLead, Remove,
+  SetInfoText, SetMemberNote, SetMessage, SetRank, SetTabName,
 }
 import genesis_prime/platform/store/store.{
-  type GuildChange, type GuildId, type GuildRank, AddRank, Demote, Disband,
-  GuildId, GuildRank, Join, Kick, Leave, MakeLeader, ModifyRank, MoveMoney,
-  Promote, RemoveRank, RenameRank, SetInfo, SetMessageOfTheDay, SetNote,
-  SetRankBank,
+  type GuildChange, type GuildId, type GuildRank, AddRank, BuyTab, Demote,
+  Disband, GuildId, GuildRank, Join, Kick, Leave, MakeLeader, ModifyRank,
+  MoveMoney, NameTab, Promote, RemoveRank, RenameRank, SetInfo,
+  SetMessageOfTheDay, SetNote, SetRankBank,
 }
 import gleam/dict.{type Dict}
 import gleam/int
@@ -42,7 +42,8 @@ const ours = GuildId(1)
 const theirs = GuildId(2)
 
 /// The bank of a change that reads none.
-const no_funds = BankFacts(money: 0, used: None, today: 0)
+const no_funds =
+  BankFacts(money: 0, used: None, today: 0, influence: 0, tabs: [])
 
 /// The leader's mask, the council's and a member's, by rank.
 fn mask(rank rank: Int) -> Int {
@@ -1082,7 +1083,7 @@ fn banking(
     other: None,
     ranks:,
     held_ranks: [],
-    bank: BankFacts(money:, used:, today:),
+    bank: BankFacts(money:, used:, today:, influence: 0, tabs: []),
   )
 }
 
@@ -1186,6 +1187,8 @@ fn moved_money(purses: Purses, step: Banked) -> Purses {
             money: purses.bank,
             used: option.from_result(dict.get(purses.used, member)),
             today: purses.day,
+            influence: 0,
+            tabs: [],
           ),
         )
       let decided = guild_change.decide(facts:, change: move(amount, held:))
@@ -1439,5 +1442,119 @@ pub fn guild_bank_decide_rank_limits_need_a_lower_rank_and_the_right_test() -> N
       set(9, store.MoneyLimit(1)),
       written(9, "Member", 0x800, store.RankBank(..empty, money_limit: 1)),
     ),
+  ])
+}
+
+// ---- the bank's tabs ----
+
+/// The five tabs' costs in influence, GuildPerk rows 36, 3, 7, 8 and 9, each of which needs the
+/// one before it.
+const tab_costs = [100_000, 250_000, 500_000, 750_000, 1_000_000]
+
+/// The facts of a tab's purchase or naming by character 1 with the rank bits `permissions`, in
+/// a guild that holds `influence` and has the tabs `tabs`.
+fn with_tabs(
+  permissions permissions: Int,
+  influence influence: Int,
+  tabs tabs: List(Int),
+) -> Facts {
+  Facts(
+    actor: holding(rank: 1, permissions:),
+    member_count: 2,
+    other: None,
+    ranks: ranks_with([]),
+    held_ranks: [],
+    bank: BankFacts(..no_funds, influence:, tabs:),
+  )
+}
+
+/// `permission.bits` 4, the client's bSpendInfluence, and 13, bBankTabRename.
+const spend_influence = 0x10
+
+const rename_tab = 0x2000
+
+pub fn guild_decide_buys_tabs_in_order_with_the_right_and_the_influence_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.index_map(tab_costs, fn(cost, tab) {
+    let bought = list.take([0, 1, 2, 3, 4], tab)
+    let buy = BuyTab(guild: ours, tab:, cost:)
+    let by = fn(permissions, influence, tabs) {
+      with_tabs(permissions:, influence:, tabs:)
+    }
+    check([
+      #(
+        "bought with all it costs",
+        by(spend_influence, cost, bought),
+        buy,
+        Ok(InsertTab(guild: ours, tab:, cost:)),
+      ),
+      #(
+        "one short",
+        by(spend_influence, cost - 1, bought),
+        buy,
+        Error(guild_result.InsufficientInfluence),
+      ),
+      #(
+        "every right but bSpendInfluence",
+        by(0x28003ffc - spend_influence, cost, bought),
+        buy,
+        Error(guild_result.RankLacksSufficientPermissions),
+      ),
+      #(
+        "bought already",
+        by(spend_influence, cost, list.take([0, 1, 2, 3, 4], tab + 1)),
+        buy,
+        Error(guild_result.PerkIsAlreadyUnlocked),
+      ),
+      #(
+        "no member",
+        Facts(..by(spend_influence, cost, bought), actor: None),
+        buy,
+        Error(guild_result.NotInAGuild),
+      ),
+    ])
+    case tab {
+      0 -> Nil
+      _ ->
+        check([
+          #(
+            "the tab before it is missing",
+            by(spend_influence, cost, list.take([0, 1, 2, 3, 4], tab - 1)),
+            buy,
+            Error(guild_result.RequiresPrereq),
+          ),
+        ])
+    }
+  })
+  Nil
+}
+
+pub fn guild_decide_names_only_a_bought_tab_test() -> Nil {
+  use <- owned_test.run(5000)
+  let facts = with_tabs(permissions: rename_tab, influence: 0, tabs: [0, 1])
+  let name = fn(tab, name) { NameTab(guild: ours, tab:, name:) }
+  let named = fn(tab, name) { Ok(SetTabName(guild: ours, tab:, name:)) }
+  let bad = Error(guild_result.InvalidBankTabName)
+  let longest = string.repeat("a", 20)
+  let no_tab = Error(guild_result.NotABankTab)
+  check([
+    #("a bought tab", facts, name(1, "Herbs"), named(1, "Herbs")),
+    #("20 units", facts, name(0, longest), named(0, longest)),
+    #("an inner space", facts, name(0, "a b"), named(0, "a b")),
+    #(
+      "every right but bBankTabRename",
+      with_tabs(permissions: 0x28003ffc - rename_tab, influence: 0, tabs: [0]),
+      name(0, "Herbs"),
+      Error(guild_result.RankLacksSufficientPermissions),
+    ),
+    #("a tab not bought", facts, name(2, "Herbs"), no_tab),
+    #("below the first", facts, name(-100, "Herbs"), no_tab),
+    #("past the last", facts, name(5, "Herbs"), no_tab),
+    #("empty", facts, name(0, ""), bad),
+    #("21 units", facts, name(0, longest <> "a"), bad),
+    #("a space first", facts, name(0, " Herbs"), bad),
+    #("a space last", facts, name(0, "Herbs "), bad),
+    #("a line break", facts, name(0, "He\nrbs"), bad),
+    #("a refused unit", facts, name(0, "He\u{00A0}rbs"), bad),
   ])
 }

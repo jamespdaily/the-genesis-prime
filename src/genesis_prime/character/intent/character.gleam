@@ -45,6 +45,9 @@ import genesis_prime/data/message/generic_unlock_request.{
 }
 import genesis_prime/data/message/guild_bank_asked.{type GuildBankAsked}
 import genesis_prime/data/message/guild_invite_response
+import genesis_prime/data/message/guild_bank_tab_request.{
+  type GuildBankTabRequest,
+}
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
@@ -135,6 +138,8 @@ pub type Intent {
   GuildRegister(register: guild_register.GuildRegister)
   /// The client's guild operation request (0x04B1).
   GuildOperation(request: GuildOperationRequest)
+  /// The client's guild operation with a bank tab's text (0x04B3).
+  GuildBankTab(request: GuildBankTabRequest)
   /// The client's answer to a guild invite (0x0490).
   GuildInviteResponse(response: guild_invite_response.GuildInviteResponse)
   /// One of the player trade's messages.

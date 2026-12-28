@@ -179,6 +179,9 @@ pub fn standing(
     member_count: members,
     bank_money: 0,
     bank_use: store.BankUse(money_taken: 0, repair_spent: 0),
+    influence: 0,
+    bonus_used: 0,
+    bank_tabs: [],
     member: member(number, rank:),
   )
 }

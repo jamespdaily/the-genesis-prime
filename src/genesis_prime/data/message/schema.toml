@@ -7565,7 +7565,7 @@ fields = [
   { name = "bank_tab_name_8", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
   { name = "bank_tab_name_9", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
   { name = "bank_tab_name_10", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
-  { name = "field_33", kind = "raw_bytes", count = 16, evidence = "0x140090840", open = "What do the two 64-bit values mean? The client keeps them at guild offsets 0x210 and 0x218 and no use was traced (0x140090840)." },
+  { name = "unlocked_perks", kind = "raw_bytes", count = 16, evidence = "0x140090840", named_by = "0x14057d900" },
   { name = "perks", kind = "array", count_bits = 32, element = "guild_perk", evidence = "0x140090840", named_by = "0x140090840" },
   { name = "message_of_the_day", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
   { name = "info_message", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
@@ -7629,7 +7629,22 @@ fields = [
   { name = "rank", kind = "unsigned", bits = 32, evidence = "0x140090b40", named_by = "opcode.0x4b1" },
   { name = "data", kind = "unsigned", bits = 64, evidence = "0x140090b40", named_by = "opcode.0x4b1" },
   { name = "name", kind = "wide_text", evidence = "0x140090b40", named_by = "opcode.0x4b1" },
-  { name = "operation", kind = "unsigned", bits = 6, evidence = "0x140090b40", named_by = "opcode.0x4b1", values_type = "GuildOperation", values = [ { value = 1, name = "disband", evidence = "opcode.0x4b1" }, { value = 2, name = "add_rank", evidence = "opcode.0x4b1" }, { value = 3, name = "remove_rank", evidence = "opcode.0x4b1" }, { value = 4, name = "modify_rank", evidence = "opcode.0x4b1" }, { value = 5, name = "nominate_or_vote", evidence = "opcode.0x4b1" }, { value = 6, name = "promote", evidence = "opcode.0x4b1" }, { value = 7, name = "demote", evidence = "opcode.0x4b1" }, { value = 8, name = "invite", evidence = "opcode.0x4b1" }, { value = 9, name = "kick", evidence = "opcode.0x4b1" }, { value = 10, name = "leave", evidence = "opcode.0x4b1" }, { value = 11, name = "request_roster", evidence = "opcode.0x4b1" }, { value = 15, name = "rename_rank", evidence = "opcode.0x4b1" }, { value = 16, name = "set_nameplate", evidence = "opcode.0x4b1" }, { value = 21, name = "make_leader", evidence = "opcode.0x4b1" }, { value = 23, name = "set_bank_tab_rights", evidence = "0x14057f9a0" }, { value = 24, name = "set_bank_money_limit", evidence = "0x14057fa20" }, { value = 27, name = "set_message_of_the_day", evidence = "opcode.0x4b1" }, { value = 28, name = "set_note", evidence = "opcode.0x4b1" }, { value = 29, name = "set_flags", evidence = "opcode.0x4b1" }, { value = 30, name = "set_bank_repair_limit", evidence = "0x14057faa0" }, { value = 31, name = "request_bank_log", evidence = "0x14057f020" }, { value = 33, name = "set_info", evidence = "opcode.0x4b1" }, { value = 39, name = "set_recruitment", evidence = "opcode.0x4b1" } ] },
+  { name = "operation", kind = "unsigned", bits = 6, evidence = "0x140090b40", named_by = "opcode.0x4b1", values_type = "GuildOperation", values = [ { value = 1, name = "disband", evidence = "opcode.0x4b1" }, { value = 2, name = "add_rank", evidence = "opcode.0x4b1" }, { value = 3, name = "remove_rank", evidence = "opcode.0x4b1" }, { value = 4, name = "modify_rank", evidence = "opcode.0x4b1" }, { value = 5, name = "nominate_or_vote", evidence = "opcode.0x4b1" }, { value = 6, name = "promote", evidence = "opcode.0x4b1" }, { value = 7, name = "demote", evidence = "opcode.0x4b1" }, { value = 8, name = "invite", evidence = "opcode.0x4b1" }, { value = 9, name = "kick", evidence = "opcode.0x4b1" }, { value = 10, name = "leave", evidence = "opcode.0x4b1" }, { value = 11, name = "request_roster", evidence = "opcode.0x4b1" }, { value = 15, name = "rename_rank", evidence = "opcode.0x4b1" }, { value = 16, name = "set_nameplate", evidence = "opcode.0x4b1" }, { value = 21, name = "make_leader", evidence = "opcode.0x4b1" }, { value = 22, name = "rename_bank_tab", evidence = "0x14057f920" }, { value = 23, name = "set_bank_tab_rights", evidence = "0x14057f9a0" }, { value = 24, name = "set_bank_money_limit", evidence = "0x14057fa20" }, { value = 25, name = "unlock_perk", evidence = "0x14057fb80" }, { value = 27, name = "set_message_of_the_day", evidence = "opcode.0x4b1" }, { value = 28, name = "set_note", evidence = "opcode.0x4b1" }, { value = 29, name = "set_flags", evidence = "opcode.0x4b1" }, { value = 30, name = "set_bank_repair_limit", evidence = "0x14057faa0" }, { value = 31, name = "request_bank_log", evidence = "0x14057f020" }, { value = 33, name = "set_info", evidence = "opcode.0x4b1" }, { value = 39, name = "set_recruitment", evidence = "opcode.0x4b1" } ] },
+]
+
+[[message]]
+id = 0x04B3
+name = "guild_bank_tab_request"
+direction = "client_to_server"
+evidence = "opcode.0x4b3"
+summary = "the client asks for a guild operation that carries a text to name a bank tab: the body of 0x4b1, whose data value is the tab's item location, 100 plus the tab, and whose text is the new name"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400915f0", named_by = "opcode.0x4b1" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x1400915f0", named_by = "opcode.0x4b1" },
+  { name = "rank", kind = "unsigned", bits = 32, evidence = "0x140090b40", named_by = "opcode.0x4b1" },
+  { name = "data", kind = "unsigned", bits = 64, evidence = "0x140090b40", named_by = "opcode.0x4b1" },
+  { name = "name", kind = "wide_text", evidence = "0x140090b40", named_by = "opcode.0x4b1" },
+  { name = "operation", kind = "unsigned", bits = 6, evidence = "0x140090b40", named_by = "opcode.0x4b1", values_type = "GuildOperation", values = [ { value = 1, name = "disband", evidence = "opcode.0x4b1" }, { value = 2, name = "add_rank", evidence = "opcode.0x4b1" }, { value = 3, name = "remove_rank", evidence = "opcode.0x4b1" }, { value = 4, name = "modify_rank", evidence = "opcode.0x4b1" }, { value = 5, name = "nominate_or_vote", evidence = "opcode.0x4b1" }, { value = 6, name = "promote", evidence = "opcode.0x4b1" }, { value = 7, name = "demote", evidence = "opcode.0x4b1" }, { value = 8, name = "invite", evidence = "opcode.0x4b1" }, { value = 9, name = "kick", evidence = "opcode.0x4b1" }, { value = 10, name = "leave", evidence = "opcode.0x4b1" }, { value = 11, name = "request_roster", evidence = "opcode.0x4b1" }, { value = 15, name = "rename_rank", evidence = "opcode.0x4b1" }, { value = 16, name = "set_nameplate", evidence = "opcode.0x4b1" }, { value = 21, name = "make_leader", evidence = "opcode.0x4b1" }, { value = 22, name = "rename_bank_tab", evidence = "0x14057f920" }, { value = 23, name = "set_bank_tab_rights", evidence = "0x14057f9a0" }, { value = 24, name = "set_bank_money_limit", evidence = "0x14057fa20" }, { value = 25, name = "unlock_perk", evidence = "0x14057fb80" }, { value = 27, name = "set_message_of_the_day", evidence = "opcode.0x4b1" }, { value = 28, name = "set_note", evidence = "opcode.0x4b1" }, { value = 29, name = "set_flags", evidence = "opcode.0x4b1" }, { value = 30, name = "set_bank_repair_limit", evidence = "0x14057faa0" }, { value = 31, name = "request_bank_log", evidence = "0x14057f020" }, { value = 33, name = "set_info", evidence = "opcode.0x4b1" }, { value = 39, name = "set_recruitment", evidence = "opcode.0x4b1" } ] },
 ]
 
 [[message]]
@@ -9094,6 +9109,51 @@ fields = [
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x4a8", named_by = "opcode.0x4a8" },
   { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4a8", named_by = "opcode.0x4a8" },
   { name = "amount", kind = "unsigned", bits = 64, evidence = "opcode.0x4a8", named_by = "0x14069a980" },
+]
+
+[[message]]
+id = 0x0478
+name = "guild_bank_tab_count"
+direction = "server_to_client"
+evidence = "opcode.0x478"
+summary = "how many bank tabs a guild has; the client only lets the number grow and raises GuildBankTabCount"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140086e70", named_by = "opcode.0x478" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140086e70", named_by = "opcode.0x478" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "0x140086e70", named_by = "0x14057d6e0" },
+]
+
+[[message]]
+id = 0x0479
+name = "guild_bank_tab_names"
+direction = "server_to_client"
+evidence = "opcode.0x479"
+summary = "the names of a guild's bank tabs, ten texts in the order of the tabs; the client stores those of the tabs it has and raises GuildBankTabRename"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400926e0", named_by = "opcode.0x479" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x1400926e0", named_by = "opcode.0x479" },
+  { name = "name_1", kind = "wide_text", evidence = "0x1400926e0", named_by = "0x14057d5b0" },
+  { name = "name_2", kind = "wide_text", evidence = "0x1400926e0", named_by = "0x14057d5b0" },
+  { name = "name_3", kind = "wide_text", evidence = "0x1400926e0", named_by = "0x14057d5b0" },
+  { name = "name_4", kind = "wide_text", evidence = "0x1400926e0", named_by = "0x14057d5b0" },
+  { name = "name_5", kind = "wide_text", evidence = "0x1400926e0", named_by = "0x14057d5b0" },
+  { name = "name_6", kind = "wide_text", evidence = "0x1400926e0", named_by = "0x14057d5b0" },
+  { name = "name_7", kind = "wide_text", evidence = "0x1400926e0", named_by = "0x14057d5b0" },
+  { name = "name_8", kind = "wide_text", evidence = "0x1400926e0", named_by = "0x14057d5b0" },
+  { name = "name_9", kind = "wide_text", evidence = "0x1400926e0", named_by = "0x14057d5b0" },
+  { name = "name_10", kind = "wide_text", evidence = "0x1400926e0", named_by = "0x14057d5b0" },
+]
+
+[[message]]
+id = 0x04BD
+name = "guild_perk_unlocked"
+direction = "server_to_client"
+evidence = "opcode.0x4bd"
+summary = "a guild has unlocked a perk: the client sets the perk's bit and raises GuildPerkUnlocked"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140092830", named_by = "opcode.0x4bd" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140092830", named_by = "opcode.0x4bd" },
+  { name = "perk_id", kind = "unsigned", bits = 14, evidence = "0x140092830", named_by = "0x14057d900" },
 ]
 
 [[message]]

@@ -227,6 +227,8 @@ pub type State {
     stands: Option(MapId),
     /// The group's leader, `None` with no group.
     leader: Option(Identity),
+    /// The characters of the group, this one among them, none with no group.
+    members: List(Identity),
     /// The countdown that runs, `None` with none.
     removal: Option(Removal),
     /// The countdowns begun, the last one's number.
@@ -324,6 +326,7 @@ pub fn new() -> State {
     reporting: Idle,
     stands: None,
     leader: None,
+    members: [],
     removal: None,
     removals: 0,
     awaiting_entry: False,

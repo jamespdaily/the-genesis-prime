@@ -7,9 +7,10 @@
 import genesis_prime/data/message/guild_result
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Delivery, Absent, Change, ChangeRequest, CharacterGone, Done, InfoChanged,
-  Member, MemberChanged, MemberGone, MessageChanged, Notice, RanksChanged,
-  Roster, RosterPart, RosterRequest, Standing, Unsettled,
+  type Delivery, Absent, Change, ChangeRequest, CharacterGone, Done, Earned,
+  InfluenceChanged, InfoChanged, Member, MemberChanged, MemberGone,
+  MessageChanged, Notice, RanksChanged, Roster, RosterPart, RosterRequest,
+  Standing, Unsettled,
 }
 import genesis_prime/platform/step/step.{type EndKind, OwnEvent}
 import genesis_prime/platform/store/store.{GuildId}
@@ -1685,4 +1686,237 @@ pub fn guild_rule_bank_ask_with_an_unknown_answer_unsettles_the_members_test() -
         as name
     },
   )
+}
+
+/// The character `number`, on its own connection, telling at `ms` a kill that paid it
+/// `experience`, of a group of the characters `group`.
+fn earns(
+  state state: guilds_rule.State,
+  ms ms: Int,
+  number number: Int,
+  experience experience: Int,
+  group group: List(Int),
+) -> support.Stepped {
+  let group = list.map(group, support.character)
+  support.at(
+    state:,
+    ms:,
+    event: support.from(
+      on: number,
+      number:,
+      command: Earned(experience:, group:),
+    ),
+  )
+}
+
+/// These members of these guilds in the world, each character with its guild.
+fn in_the_world(members: List(#(Int, Int))) -> guilds_rule.State {
+  list.fold(members, support.new(), fn(state, member) {
+    let #(number, of) = member
+    let standing =
+      support.in_guild(
+        number,
+        standing: support.standing(number, guild: of, rank: 9, members: 3),
+      )
+    let #(state, _, _) = support.present(state:, ms: number, number:, standing:)
+    state
+  })
+}
+
+/// The experience of each guild that the step asks the store to add, by guild id.
+fn batched(stepped: support.Stepped) -> List(#(Int, Int)) {
+  let assert Some(step.Ask(
+    request: store.Guilds(store.AddGuildInfluence(experience:, ..)),
+    ..,
+  )) = stepped.ask
+    as "the step ends in one batch of influence"
+  list.map(experience, fn(sum) {
+    let #(GuildId(of), total) = sum
+    #(of, total)
+  })
+  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+}
+
+fn added(guilds: List(#(Int, Int, Int))) -> store.GuildsAnswer {
+  store.GuildInfluenceAdded(
+    list.map(guilds, fn(one) {
+      store.GuildInfluence(
+        guild_id: GuildId(one.0),
+        influence: one.1,
+        bonus_used: one.2,
+      )
+    }),
+  )
+}
+
+pub fn guild_rule_a_kill_counts_only_with_a_guildmate_in_the_group_test() -> Nil {
+  use <- owned_test.run(5000)
+  let alone_online = in_the_world([#(1, guild)])
+  let with_stranger = in_the_world([#(1, guild), #(3, 8)])
+  let with_mate = in_the_world([#(1, guild), #(2, guild)])
+  // Member 1 moved to a later connection, so its first is old.
+  let moved = {
+    let entered = support.enter_on(state: with_mate, ms: 3, on: 9, number: 1)
+    support.answered(
+      state: entered.state,
+      ms: 4,
+      ask: support.ask_id(entered),
+      outcome: support.settled([of_the_guild(1, rank: 9)]),
+    ).state
+  }
+  // Member 1 has entered, and no settle has answered for it.
+  let unsettled =
+    support.at(
+      state: in_the_world([#(2, guild)]),
+      ms: 3,
+      event: support.from(
+        on: 1,
+        number: 1,
+        command: guilds_rule.Enter(level: 12, arrived: True, enter_number: 1),
+      ),
+    ).state
+  list.each(
+    [
+      #("alone", alone_online, [1]),
+      #("with a stranger", with_stranger, [1, 3]),
+      #("with a guildmate out of the world", alone_online, [1, 2]),
+      #("from an old connection", moved, [1, 2]),
+      #("before it is settled", unsettled, [1, 2]),
+    ],
+    fn(one) {
+      let #(name, state, group) = one
+      let told = earns(state:, ms: 10, number: 1, experience: 3750, group:)
+      assert support.timers(told) == [] as name
+      assert told.ask == None as name
+      assert support.sent(told) == [] as name
+    },
+  )
+
+  let told =
+    earns(state: with_mate, ms: 10, number: 1, experience: 3750, group: [1, 2])
+  assert told.ask == None as "the kill is summed, not yet written"
+  let assert [#(timer, 10_000)] = support.timers(told)
+    as "the batch's timer, 10 s"
+  let fired = support.fired(state: told.state, ms: 10_010, timer:)
+  assert batched(fired) == [#(guild, 3750)]
+}
+
+pub fn guild_rule_kills_of_many_guilds_make_one_store_ask_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state =
+    in_the_world([#(1, 7), #(2, 7), #(3, 8), #(4, 8), #(5, 9), #(6, 9)])
+  let first = earns(state:, ms: 10, number: 1, experience: 3750, group: [1, 2])
+  let assert [#(timer, 10_000)] = support.timers(first)
+    as "the first kill starts the batch's timer"
+  let second =
+    earns(state: first.state, ms: 11, number: 3, experience: 1000, group: [3, 4])
+  let third =
+    earns(state: second.state, ms: 12, number: 5, experience: 500, group: [5, 6])
+  let fourth =
+    earns(state: third.state, ms: 13, number: 2, experience: 250, group: [1, 2])
+  list.each([second, third, fourth], fn(told) {
+    assert support.timers(told) == [] as "one timer for the batch"
+    assert told.ask == None
+  })
+
+  let fired = support.fired(state: fourth.state, ms: 10_010, timer:)
+  assert batched(fired) == [#(7, 4000), #(8, 1000), #(9, 500)]
+  let answer = added([#(7, 400, 400), #(8, 100, 100), #(9, 50, 50)])
+  let done = store_answers(stepped: fired, answer:)
+  list.each(
+    [
+      #(1, 7, 400),
+      #(2, 7, 400),
+      #(3, 8, 100),
+      #(4, 8, 100),
+      #(5, 9, 50),
+      #(6, 9, 50),
+    ],
+    fn(one) {
+      let #(number, of, influence) = one
+      assert support.sent_to(done, number:)
+        == [InfluenceChanged(GuildId(of), influence, influence)]
+    },
+  )
+}
+
+pub fn guild_rule_a_batch_with_an_unknown_answer_is_not_sent_again_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state = in_the_world([#(1, guild), #(2, guild)])
+  let told = earns(state:, ms: 10, number: 1, experience: 3750, group: [1, 2])
+  let assert [#(timer, _)] = support.timers(told) as "the batch's timer"
+  let fired = support.fired(state: told.state, ms: 20, timer:)
+  let unknown =
+    support.answered(
+      state: fired.state,
+      ms: 30,
+      ask: support.ask_id(fired),
+      outcome: step.NoAnswerInTime,
+    )
+  assert unknown.ask == None as "never asked again"
+  assert support.sent(unknown) == [] as "nobody is unsettled"
+  assert support.timers(unknown) == []
+
+  let next =
+    earns(state: unknown.state, ms: 40, number: 1, experience: 1000, group: [
+      1, 2,
+    ])
+  let assert [#(timer, _)] = support.timers(next) as "a new batch"
+  let fired = support.fired(state: next.state, ms: 50, timer:)
+  assert batched(fired) == [#(guild, 1000)]
+  let healed =
+    store_answers(stepped: fired, answer: added([#(guild, 100, 100)]))
+  assert support.sent_to(healed, number: 2)
+    == [InfluenceChanged(GuildId(guild), 100, 100)]
+
+  // A settle fails: the sums wait for it.
+  let entered = support.enter(state: healed.state, ms: 60, number: 3)
+  let failed =
+    support.answered(
+      state: entered.state,
+      ms: 61,
+      ask: support.ask_id(entered),
+      outcome: step.NoAnswerInTime,
+    )
+  let assert [#(retry, 5000)] = support.timers(failed) as "the retry timer"
+  let waiting =
+    earns(state: failed.state, ms: 62, number: 1, experience: 500, group: [1, 2])
+  let assert [#(timer, _)] = support.timers(waiting) as "the batch's timer"
+  let early = support.fired(state: waiting.state, ms: 70, timer:)
+  assert early.ask == None as "nothing is asked while the settle has failed"
+  let assert [#(timer, 10_000)] = support.timers(early) as "the timer again"
+  let retried = support.fired(state: early.state, ms: 5100, timer: retry)
+  let settled =
+    support.answered(
+      state: retried.state,
+      ms: 5101,
+      ask: support.ask_id(retried),
+      outcome: support.settled([support.in_none(3)]),
+    )
+  let late = support.fired(state: settled.state, ms: 10_100, timer:)
+  assert batched(late) == [#(guild, 500)]
+}
+
+pub fn guild_rule_a_disband_drops_the_waiting_sum_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state = in_the_world([#(1, 7), #(2, 7), #(3, 8), #(4, 8)])
+  let first = earns(state:, ms: 10, number: 1, experience: 3750, group: [1, 2])
+  let assert [#(timer, _)] = support.timers(first) as "the batch's timer"
+  let second =
+    earns(state: first.state, ms: 11, number: 3, experience: 1000, group: [3, 4])
+  let asked =
+    asks(
+      state: second.state,
+      number: 1,
+      change: store.Disband(guild: GuildId(7)),
+      sent_ms: 12,
+      ms: 12,
+    )
+  let gone =
+    store_answers(
+      stepped: asked,
+      answer: store.GuildChanged(store.Disbanded(mailed: False)),
+    )
+  let fired = support.fired(state: gone.state, ms: 10_010, timer:)
+  assert batched(fired) == [#(8, 1000)]
 }

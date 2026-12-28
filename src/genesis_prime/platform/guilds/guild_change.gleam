@@ -128,6 +128,10 @@ pub type BankFacts {
     used: Option(#(Int, Int)),
     /// The day (UTC) of the change's transaction.
     today: Int,
+    /// The guild's influence.
+    influence: Int,
+    /// The bank tabs the guild has bought, 0 to 4.
+    tabs: List(Int),
   )
 }
 
@@ -152,6 +156,9 @@ pub type Write {
   SetMessage(guild: GuildId, text: String)
   SetInfoText(guild: GuildId, text: String)
   SetMemberNote(guild: GuildId, member: CharacterId, note: String)
+  /// The guild's influence goes down by `cost` and it has the tab, with no name.
+  InsertTab(guild: GuildId, tab: Int, cost: Int)
+  SetTabName(guild: GuildId, tab: Int, name: String)
 }
 
 /// Whether a rank with these permission bits may invite.
@@ -346,6 +353,7 @@ pub fn decide(
       use bank <- result.try(with_value(rank.bank, value))
       Ok(SetRankBank(guild:, rank: store.GuildRank(..rank, bank:)))
     }
+    store.BuyTab(..) | store.NameTab(..) -> Error(guild_result.UnableToProcess)
   }
 }
 

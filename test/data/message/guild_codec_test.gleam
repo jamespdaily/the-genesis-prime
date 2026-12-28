@@ -239,7 +239,7 @@ fn guild(id id: Int, name name: String, full full: Bool) -> GuildData {
     bank_tab_name_8: "",
     bank_tab_name_9: "",
     bank_tab_name_10: "",
-    field_33: counting(from: 1, count: 16),
+    unlocked_perks: counting(from: 1, count: 16),
     perks: case full {
       True -> [GuildPerk(field_1: 77, field_2: 0x3f800000)]
       False -> []

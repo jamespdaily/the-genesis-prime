@@ -32,6 +32,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import platform/store/guild_store_support
 import support/guilds_rule_support as guilds
+import support/character_tables
 import tools/owned_test
 
 const realm = 3
@@ -45,6 +46,7 @@ fn player(number number: Int, name name: String) -> Player {
     session_epoch: guilds.session_epoch(),
     level: 12,
     path: 1,
+    tables: character_tables.shared(),
   )
 }
 

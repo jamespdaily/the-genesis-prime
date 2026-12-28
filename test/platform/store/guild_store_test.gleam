@@ -14,6 +14,7 @@
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/text_rule
 import genesis_prime/platform/guilds/guild_change
+import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/store/store.{type CharacterId, ForGuilds, GuildId}
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -1491,5 +1492,166 @@ pub fn guild_store_rejoin_keeps_the_days_use_test() -> Nil {
   let assert [store.CharacterStanding(standing: Some(standing), ..)] =
     settle(store:, characters: [member.character]).1
   assert standing.bank_use == store.BankUse(money_taken: 100, repair_spent: 0)
+  account_store_support.stop(store)
+}
+
+// ---- influence and the bank's tabs ----
+
+/// The client's GameFormula 744 and 1020.
+const limits =
+  guild_influence.Limits(cap: 2_500_000, pool: 200_000, bonus_factor: 1.0)
+
+/// Writes the tables directly, as no request of the store does.
+fn write(store store: Store, query query: String) -> Nil {
+  let assert Ok(_) = pog.query(query) |> pog.execute(store.pool)
+    as { "written by " <> query }
+  Nil
+}
+
+/// The answer to the batch of `experience` for each guild at the writer's `epoch`.
+fn added(
+  store store: Store,
+  epoch epoch: Int,
+  experience experience: List(#(store.GuildId, Int)),
+) -> store.Answer {
+  account_store_support.ask(
+    store:,
+    request: store.Guilds(store.AddGuildInfluence(epoch:, experience:, limits:)),
+  )
+}
+
+fn held_influence(store store: Store) -> List(String) {
+  texts(store:, query: "select concat_ws(' ', guild_id, influence) from guild")
+}
+
+fn tab_rows(store store: Store) -> List(String) {
+  texts(
+    store:,
+    query: "select concat_ws(' ', guild_id, tab, name) from guild_bank_tab order by 1",
+  )
+}
+
+pub fn guild_store_two_buyers_of_one_tab_pay_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(store, leader, member, guild, epoch) = a_bank(pool_size: 4)
+  let GuildId(number) = guild
+  write(store:, query: "update guild set influence = 100000")
+  write(
+    store:,
+    query: "update guild_rank set permissions = permissions | 16 where rank_index = 9",
+  )
+  let buy = fn(founder, tab, cost) {
+    change_of(founder:, epoch:, change: store.BuyTab(guild:, tab:, cost:))
+  }
+  let answers =
+    both(
+      store:,
+      first: buy(leader, 0, 100_000),
+      second: buy(member, 0, 100_000),
+    )
+  assert list.contains(
+    answers,
+    ForGuilds(
+      store.GuildChanged(store.TabBought(tab: 0, influence: 0, bonus_used: 0)),
+    ),
+  )
+    as "one buys the tab"
+  assert list.contains(
+    answers,
+    ForGuilds(store.GuildChangeRefused(guild_result.PerkIsAlreadyUnlocked)),
+  )
+    as "the other finds it bought"
+  assert account_store_support.ask(store:, request: buy(member, 1, 250_000))
+    == ForGuilds(store.GuildChangeRefused(guild_result.InsufficientInfluence))
+    as "the next tab has too little left"
+  assert held_influence(store:) == [int.to_string(number) <> " 0"]
+  assert tab_rows(store:) == [int.to_string(number) <> " 0 "]
+  account_store_support.stop(store)
+}
+
+pub fn guild_store_influence_tabs_and_names_survive_a_restart_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let store = account_store_support.start_store_in(database:, pool_size: 2)
+  let #(leader, _) = two_founders(store:)
+  let guild =
+    guild_store_support.founded(store:, founder: leader, name: "Iron Oak")
+  let #(epoch, _) = settle(store:, characters: [leader.character])
+  assert added(store:, epoch:, experience: [#(guild, 3_000_000)])
+    == ForGuilds(
+      store.GuildInfluenceAdded([
+        store.GuildInfluence(
+          guild_id: guild,
+          influence: 500_000,
+          bonus_used: 200_000,
+        ),
+      ]),
+    )
+    as "a tenth of the experience and the whole pool"
+  assert changed(
+      store:,
+      founder: leader,
+      epoch:,
+      change: store.BuyTab(guild:, tab: 0, cost: 100_000),
+    )
+    == ForGuilds(
+      store.GuildChanged(store.TabBought(
+        tab: 0,
+        influence: 400_000,
+        bonus_used: 200_000,
+      )),
+    )
+  assert changed(
+      store:,
+      founder: leader,
+      epoch:,
+      change: store.NameTab(guild:, tab: 0, name: "Herbs"),
+    )
+    == ForGuilds(store.GuildChanged(store.TabNamed(["Herbs"])))
+  account_store_support.stop(store)
+
+  let store = account_store_support.start_store_in(database:, pool_size: 2)
+  let assert #(_, [store.CharacterStanding(standing: Some(standing), ..)]) =
+    settle(store:, characters: [leader.character])
+  assert #(standing.influence, standing.bonus_used, standing.bank_tabs)
+    == #(400_000, 200_000, ["Herbs"])
+  account_store_support.stop(store)
+}
+
+pub fn guild_store_a_new_day_opens_a_full_bonus_pool_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(first, second) = two_founders(store:)
+  let one =
+    guild_store_support.founded(store:, founder: first, name: "Iron Oak")
+  let two =
+    guild_store_support.founded(store:, founder: second, name: "Iron Elm")
+  let #(epoch, _) = settle(store:, characters: [first.character])
+  let held = fn(guild, influence, bonus_used) {
+    store.GuildInfluence(guild_id: guild, influence:, bonus_used:)
+  }
+  let batch = fn(experience, guilds) {
+    assert added(store:, epoch:, experience:)
+      == ForGuilds(store.GuildInfluenceAdded(guilds))
+  }
+  batch([#(one, 2_000_000)], [held(one, 400_000, 200_000)])
+  batch([#(one, 1000)], [held(one, 400_100, 200_000)])
+  write(store:, query: "update guild set bonus_day = bonus_day - 1")
+
+  let assert #(epoch_read, [store.CharacterStanding(standing: Some(seen), ..)]) =
+    settle(store:, characters: [first.character])
+  assert #(seen.influence, seen.bonus_used) == #(400_100, 0)
+    as "a standing read on a new day has the whole pool"
+
+  let gone = GuildId(999_999)
+  assert added(store:, epoch: epoch_read, experience: [
+      #(two, 2000),
+      #(gone, 1000),
+      #(one, 1000),
+    ])
+    == ForGuilds(
+      store.GuildInfluenceAdded([held(one, 400_300, 100), held(two, 400, 200)]),
+    )
+    as "a batch opens a full pool, and a guild that is gone has no entry"
   account_store_support.stop(store)
 }

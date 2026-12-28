@@ -11,6 +11,9 @@
 //// - `opcode.0x1c3`, `0x1c2` and `0x1c8`: a line, its answer and the line another player
 ////   reads; channel types 15 and 16 are ChatChannel Guild and GuildOfficer, and the channel's
 ////   id is the guild's (`0x14057b840`).
+//// - `opcode.0x4b1` operation 25 buys a perk and `opcode.0x4b3` operation 22 names a tab;
+////   `opcode.0x478`, `0x4bd` and `0x479` are the tab count, the perk and the ten names.
+////   GuildPerk row 36 is the first bank tab, for 100,000 influence.
 //// - The official 1.6.2 patch notes, 2016-11-08: a guild takes players of both factions.
 //// - `chat.cross_faction`: the 0x1c8 of a speaker of the other faction carries bit 1.
 
@@ -19,6 +22,8 @@ import bots/game_client.{type Game}
 import bots/guild_bot
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
+import genesis_prime/data/message/guild_bank_tab_count
+import genesis_prime/data/message/guild_bank_tab_names
 import genesis_prime/data/message/guild_funds
 import genesis_prime/data/message/guild_invite
 import genesis_prime/data/message/guild_joined
@@ -29,6 +34,7 @@ import genesis_prime/data/message/guild_member_change
 import genesis_prime/data/message/guild_message_of_the_day
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
 import genesis_prime/data/message/guild_own_bank_state
+import genesis_prime/data/message/guild_perk_unlocked
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
 import genesis_prime/data/message/guild_roster
@@ -639,6 +645,78 @@ pub fn guild_bank_two_members_see_each_others_deposit_test() -> Nil {
       // -1.0 as a 32-bit float.
       #(32, 0xbf800000),
     ])
+  game_client.close(game: zed)
+  game_client.close(game: ab)
+  login_support.stop(started)
+}
+
+pub fn guild_bank_tab_bought_by_one_member_shows_for_the_other_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let TwoInAGuild(started:, ab:, zed:, zed_have:, created:, ..) =
+    two_in_a_guild(time:)
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let assert Ok(_) =
+    pog.query("update \"character\".guild set influence = 200000")
+    |> pog.execute(pool)
+    as "the guild is given the influence a tab costs and more"
+
+  guild_bot.operate_rank(
+    game: ab,
+    realm_id: created.realm_id,
+    guild_id: created.guild_id,
+    operation: guild_operation.UnlockPerk,
+    rank: 0,
+    data: 36,
+    name: "",
+  )
+  let #(bought, zed_have) =
+    until_result(
+      time:,
+      game: zed,
+      have: zed_have,
+      result: guild_result.BankTabBought,
+    )
+  let shown = [
+    guild_funds.message_id,
+    guild_bank_tab_count.message_id,
+    guild_perk_unlocked.message_id,
+    guild_result_notice.message_id,
+  ]
+  assert list.map(bought, fn(frame) { frame.message_id })
+    |> list.filter(list.contains(shown, _))
+    == shown
+  let funds =
+    only(
+      frames: bought,
+      message_id: guild_funds.message_id,
+      decode: guild_funds.decode,
+    )
+  assert funds.influence == 100_000
+  assert told(frames: bought, result: guild_result.BankTabBought).name
+    == "Ab Cd"
+
+  guild_bot.rename_tab(
+    game: ab,
+    realm_id: created.realm_id,
+    guild_id: created.guild_id,
+    tab: 0,
+    name: "Herbs",
+  )
+  let #(named, _zed_have) =
+    until(
+      time:,
+      game: zed,
+      have: zed_have,
+      message_id: guild_bank_tab_names.message_id,
+    )
+  let names =
+    only(
+      frames: named,
+      message_id: guild_bank_tab_names.message_id,
+      decode: guild_bank_tab_names.decode,
+    )
+  assert #(names.name_1, names.name_2) == #("Herbs", "")
   game_client.close(game: zed)
   game_client.close(game: ab)
   login_support.stop(started)

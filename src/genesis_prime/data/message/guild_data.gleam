@@ -54,9 +54,7 @@ pub type GuildData {
     bank_tab_name_8: String,
     bank_tab_name_9: String,
     bank_tab_name_10: String,
-    /// Open: What do the two 64-bit values mean? The client keeps them at guild
-    /// offsets 0x210 and 0x218 and no use was traced (0x140090840).
-    field_33: BitArray,
+    unlocked_perks: BitArray,
     perks: List(GuildPerk),
     message_of_the_day: String,
     info_message: String,
@@ -113,7 +111,7 @@ pub fn write(writer writer: Writer, record record: GuildData) -> Writer {
   |> bit_stream.write_wide_text("bank_tab_name_8", record.bank_tab_name_8)
   |> bit_stream.write_wide_text("bank_tab_name_9", record.bank_tab_name_9)
   |> bit_stream.write_wide_text("bank_tab_name_10", record.bank_tab_name_10)
-  |> bit_stream.write_raw_bytes("field_33", record.field_33, 16)
+  |> bit_stream.write_raw_bytes("unlocked_perks", record.unlocked_perks, 16)
   |> bit_stream.write_array("perks", record.perks, 32, guild_perk.write)
   |> bit_stream.write_wide_text("message_of_the_day", record.message_of_the_day)
   |> bit_stream.write_wide_text("info_message", record.info_message)
@@ -170,7 +168,10 @@ pub fn read(reader: Reader) -> Result(#(GuildData, Reader), DecodeError) {
   use #(bank_tab_name_10, reader) <- result.try(bit_stream.read_wide_text(
     reader,
   ))
-  use #(field_33, reader) <- result.try(bit_stream.read_raw_bytes(reader, 16))
+  use #(unlocked_perks, reader) <- result.try(bit_stream.read_raw_bytes(
+    reader,
+    16,
+  ))
   use #(perks, reader) <- result.try(bit_stream.read_array(
     reader,
     32,
@@ -223,7 +224,7 @@ pub fn read(reader: Reader) -> Result(#(GuildData, Reader), DecodeError) {
       bank_tab_name_8:,
       bank_tab_name_9:,
       bank_tab_name_10:,
-      field_33:,
+      unlocked_perks:,
       perks:,
       message_of_the_day:,
       info_message:,

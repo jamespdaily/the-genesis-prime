@@ -783,3 +783,42 @@ pub fn a_lost_groups_service_frees_the_clients_queue_test() -> Nil {
     },
   )
 }
+
+pub fn group_character_holds_the_characters_of_its_group_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let group = groups_rule.GroupId(3)
+  let after = fn(state, delivery) {
+    feature_support.delivered(state, delivery).0
+  }
+  let joined =
+    after(
+      feature_support.up(1),
+      groups_rule.Joined(
+        roster: groups_rule.Roster(
+          group:,
+          leader: groups.id(1),
+          max_size: 5,
+          members: [groups.leader(1), groups.leader(2)],
+        ),
+      ),
+    )
+  assert joined.members == [groups.id(1), groups.id(2)]
+  let added =
+    after(joined, groups_rule.Added(group:, member: groups.leader(3), order: 3))
+  assert added.members == [groups.id(1), groups.id(2), groups.id(3)]
+  let removed =
+    after(
+      added,
+      groups_rule.Removed(
+        group:,
+        member: groups.id(2),
+        reason: group_remove_reason.Kicked,
+      ),
+    )
+  assert removed.members == [groups.id(1), groups.id(3)]
+  let left =
+    after(removed, groups_rule.Left(group:, reason: group_remove_reason.Left))
+  assert left.members == []
+  let #(lost, _) = feature_support.crashed(removed)
+  assert lost.members == [] as "the service is lost, and its groups with it"
+}

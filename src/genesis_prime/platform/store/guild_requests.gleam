@@ -83,6 +83,7 @@ pub fn run(
       )
       store.GuildBankLogRead(list.map(rows, log_entry))
     }
+    store.AddGuildInfluence(..) -> Ok(store.StaleWriter)
     store.ChangeGuild(
       epoch:,
       account_id: AccountId(account_id),
@@ -199,6 +200,9 @@ fn standing(
       money_taken: row.money_taken,
       repair_spent: row.repair_spent,
     ),
+    influence: 0,
+    bonus_used: 0,
+    bank_tabs: [],
     member: store.GuildMemberRow(
       character_id: store.character_id(row.character_id),
       rank_index: row.rank_index,
@@ -328,7 +332,9 @@ fn changed(
     | store.SetInfo(..)
     | store.SetNote(..)
     | store.MoveMoney(..)
-    | store.SetRankBank(..) -> Ok(option.None)
+    | store.SetRankBank(..)
+    | store.BuyTab(..)
+    | store.NameTab(..) -> Ok(option.None)
   })
   use bank <- result.try(case change {
     store.MoveMoney(..) -> {
@@ -343,6 +349,8 @@ fn changed(
             money:,
             used: option.Some(#(row.day, row.money_taken)),
             today: row.today,
+            influence: 0,
+            tabs: [],
           ),
           case row.day == row.today {
             True ->
@@ -370,9 +378,17 @@ fn changed(
     | store.SetMessageOfTheDay(..)
     | store.SetInfo(..)
     | store.SetNote(..)
-    | store.SetRankBank(..) ->
+    | store.SetRankBank(..)
+    | store.BuyTab(..)
+    | store.NameTab(..) ->
       Ok(#(
-        guild_change.BankFacts(money:, used: option.None, today: 0),
+        guild_change.BankFacts(
+          money:,
+          used: option.None,
+          today: 0,
+          influence: 0,
+          tabs: [],
+        ),
         store.BankUse(money_taken: 0, repair_spent: 0),
       ))
   })
@@ -549,6 +565,8 @@ fn written(
     }
     guild_change.MoveMoney(..) ->
       panic as "the money's move is written by money_moved"
+    guild_change.InsertTab(..) | guild_change.SetTabName(..) ->
+      panic as "a tab is not written yet"
     guild_change.SetRankBank(guild: store.GuildId(guild_id), rank:) -> {
       use _ <- result.try(sql.set_guild_rank_bank(
         connection,

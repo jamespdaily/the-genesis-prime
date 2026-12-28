@@ -50,6 +50,9 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_result.{type ChatChannelResult}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/guild_bank_state.{type GuildBankState}
+import genesis_prime/data/message/guild_bank_tab_request.{
+  type GuildBankTabRequest,
+}
 import genesis_prime/data/message/guild_data.{type GuildData, GuildData}
 import genesis_prime/data/message/guild_info_message.{GuildInfoMessage}
 import genesis_prime/data/message/guild_invite as invite_message
@@ -73,6 +76,7 @@ import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{
   type GuildStandardPart, GuildStandardPart,
 }
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Member, Absent, BankLog, BankLogRead,
@@ -182,6 +186,8 @@ pub type Player {
     session_epoch: SessionEpoch,
     level: Int,
     path: Int,
+    /// The game tables, for a perk's cost and the day's bonus pool.
+    tables: table_store.Tables,
   )
 }
 
@@ -429,8 +435,32 @@ pub fn operated(
     | guild_operation.SetNameplate
     | guild_operation.SetFlags
     | guild_operation.SetRecruitment
+    | guild_operation.UnlockPerk
+    | guild_operation.RenameBankTab
     | guild_operation.Other(..) -> refused(guild_result.UnableToProcess)
   }
+}
+
+/// The client's 0x4B3, the operation that carries a text for a bank tab.
+pub fn tab_asked(
+  state state: State,
+  player _player: Player,
+  request _request: GuildBankTabRequest,
+  realm_id _realm_id: Int,
+  now_ms _now_ms: Int,
+) -> #(State, List(Effect)) {
+  #(state, [])
+}
+
+/// The character was paid a kill in full, of `experience` before the stop at the highest level,
+/// in a group of the characters `group`.
+pub fn earned(
+  state state: State,
+  player _player: Player,
+  experience _experience: Int,
+  group _group: List(CharacterId),
+) -> #(State, List(Effect)) {
+  #(state, [])
 }
 
 /// One of the client's three changes of a rank's bank values, whose word the request's data
@@ -864,6 +894,9 @@ pub fn delivered(
             ),
           ])
         }
+        guilds_rule.InfluenceChanged(..)
+        | guilds_rule.TabBought(..)
+        | guilds_rule.TabNamesChanged(..) -> #(state, [])
         // The answer of the character's own ask reaches it as that ask's answer.
         guilds_rule.BankAnswered(..) -> #(state, [])
         FundsChanged(guild:, money:) -> {
@@ -1414,7 +1447,7 @@ fn data(
     bank_tab_name_8: "",
     bank_tab_name_9: "",
     bank_tab_name_10: "",
-    field_33: <<0:size(128)>>,
+    unlocked_perks: <<0:size(128)>>,
     perks: [],
     message_of_the_day: guild.message_of_the_day,
     info_message: guild.info_message,

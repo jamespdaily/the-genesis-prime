@@ -67,6 +67,7 @@
 ////   so nobody is told that a member came online.
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/last_online
 import genesis_prime/platform/step/step.{
   type ConnectionId, type Now, type ServiceInput, type ServiceStep, type TimerId,
@@ -95,7 +96,14 @@ const least_bank_ms = 1500
 /// `roster_part` is the most members one `RosterPart` carries. All are guesses the server
 /// makes.
 pub type Settings {
-  Settings(ask_ms: Int, retry_ms: Int, request_ms: Int, roster_part: Int)
+  Settings(
+    ask_ms: Int,
+    retry_ms: Int,
+    request_ms: Int,
+    roster_part: Int,
+    batch_ms: Int,
+    influence: guild_influence.Limits,
+  )
 }
 
 /// What the service is told.
@@ -136,6 +144,9 @@ pub type Command {
   Absent
   /// 0x4B1, operation 11: the members of the character's guild.
   Roster(guild: GuildId, sent_ms: Int)
+  /// The character was paid a kill in full, of `experience` before the stop at the highest
+  /// level, in a group of the characters `group`.
+  Earned(experience: Int, group: List(CharacterId))
   /// A change of a guild: an invite accepted, or an operation of 0x4B1. `guild_name` is the
   /// name the result shows; `account_id` and `session_epoch` are the login the store holds the
   /// write to.
@@ -187,6 +198,12 @@ pub type Delivery {
   BankAnswered(answer: BankAnswer)
   /// 0x48D: the money in the guild's bank is now `money`.
   FundsChanged(guild: GuildId, money: Int)
+  /// 0x48D: the guild's influence and what it has had of today's bonus.
+  InfluenceChanged(guild: GuildId, influence: Int, bonus_used: Int)
+  /// 0x478 and 0x4BD: the guild bought its bank tab `tab`.
+  TabBought(guild: GuildId, tab: Int)
+  /// 0x479: the names of the guild's tabs, in their order.
+  TabNamesChanged(guild: GuildId, names: List(String))
   /// 0x489: the newest lines of the guild's money log, the newest first.
   BankLogRead(guild: GuildId, entries: List(store.BankLogEntry))
   /// The money of the bank of the guild the character disbanded has gone to it by mail.
@@ -292,6 +309,12 @@ pub fn rule() -> step.ServiceRule(
       retry_ms: 5000,
       request_ms: 5000,
       roster_part: 100,
+      batch_ms: 10_000,
+      influence: guild_influence.Limits(
+        cap: 2_500_000,
+        pool: 200_000,
+        bonus_factor: 1.0,
+      ),
     ),
     new:,
     step:,
@@ -526,6 +549,7 @@ fn told(
                 asking: ReadingLog(character:, guild:),
               )
             BankMoney(..) -> panic as "a bank move is asked, never told"
+            Earned(..) -> done(#(state, []))
           }
         _ -> done(dropped(state))
       }
@@ -763,7 +787,9 @@ fn shown(change: store.GuildChange, guild_name: String) -> String {
     | store.SetInfo(..)
     | store.SetNote(..)
     | store.MoveMoney(..)
-    | store.SetRankBank(..) -> guild_name
+    | store.SetRankBank(..)
+    | store.BuyTab(..)
+    | store.NameTab(..) -> guild_name
   }
 }
 
@@ -832,7 +858,9 @@ fn change_asked(
     | store.SetInfo(..)
     | store.SetNote(..)
     | store.MoveMoney(..)
-    | store.SetRankBank(..) -> own_guild(state, actor, presence, change.guild)
+    | store.SetRankBank(..)
+    | store.BuyTab(..)
+    | store.NameTab(..) -> own_guild(state, actor, presence, change.guild)
   }
   let allowed = case late || state.retrying != None, state.epoch, view {
     True, _, _ | False, None, _ -> Error(guild_result.UnableToProcess)
@@ -922,6 +950,7 @@ fn change_answered(
           |> ending(actor, change, name, None)
         }
         store.MoneyMoved(..) -> panic as "a bank move is asked, not a change"
+        store.TabBought(..) | store.TabNamed(..) -> #(state, [])
         store.MessageWritten(text:) ->
           text_written(
             state,
@@ -1241,7 +1270,9 @@ fn announced(change: store.GuildChange) -> Option(#(GuildResult, Int)) {
     | store.SetInfo(..)
     | store.SetNote(..)
     | store.MoveMoney(..)
-    | store.SetRankBank(..) -> None
+    | store.SetRankBank(..)
+    | store.BuyTab(..)
+    | store.NameTab(..) -> None
   }
 }
 
