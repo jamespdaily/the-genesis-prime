@@ -1,5 +1,52 @@
 [roots]
 table	id	name	used_by
+Creature2	22494	Expedition Door	import outpost-m-13
+Creature2	23451	Accelerite Fragment	import outpost-m-13
+Creature2	23453	Novaburn Corsair	import outpost-m-13
+Creature2	23454	Novaburn Plunderer	import outpost-m-13
+Creature2	23455	"Ransacker" Rorgh	import outpost-m-13
+Creature2	23470	Exit Panel	import outpost-m-13
+Creature2	23500	Infected Miner	import outpost-m-13
+Creature2	23511	Steady Traveler Mercenary	import outpost-m-13
+Creature2	23513	Hive Queen	import outpost-m-13
+Creature2	23514	Hive Pod	import outpost-m-13
+Creature2	23532	Captain Milo	import outpost-m-13
+Creature2	23536	Hive Infector	import outpost-m-13
+Creature2	23539	Space Frizlet	import outpost-m-13
+Creature2	23560	Steady Traveler Mercenary	import outpost-m-13
+Creature2	23626	Space Fraz	import outpost-m-13
+Creature2	23765	Transport to Steady Traveler	import outpost-m-13
+Creature2	29428	Steady Traveler Mate	import outpost-m-13
+Creature2	29432	Steady Traveler Bosun	import outpost-m-13
+Creature2	29447	Steady Traveler Engineer	import outpost-m-13
+Creature2	29468	Foreman Krause	import outpost-m-13
+Creature2	29469	M-13 Miner	import outpost-m-13
+Creature2	29470	M-13 Miner	import outpost-m-13
+Creature2	29471	M-13 Security Guard	import outpost-m-13
+Creature2	29477	M-13 Security Guard	import outpost-m-13
+Creature2	29512	Dead M-13 Miner	import outpost-m-13
+Creature2	29578	Dead M-13 Miner	import outpost-m-13
+Creature2	29579	Dead M-13 Miner	import outpost-m-13
+Creature2	29581	Dead M-13 Miner	import outpost-m-13
+Creature2	29582	Dead M-13 Miner	import outpost-m-13
+Creature2	29583	Dead M-13 Miner	import outpost-m-13
+Creature2	29585	Dead M-13 Miner	import outpost-m-13
+Creature2	29586	Dead M-13 Miner	import outpost-m-13
+Creature2	29587	Dead M-13 Miner	import outpost-m-13
+Creature2	29718	Lonely Lost Larva	import outpost-m-13
+Creature2	34156	Cinematic Active Prop Controller 1	import outpost-m-13
+Creature2	36642	Transport to Steady Traveler	import outpost-m-13
+Creature2	36660	Return to Nexus	import outpost-m-13
+Creature2	41201	Captain Milo	import outpost-m-13
+Creature2	41221	Door Controls	import outpost-m-13
+Creature2	41224	Barracks Door	import outpost-m-13
+Creature2	51752	Transport to Steady Traveler	import outpost-m-13
+Creature2	51805	Transport to Steady Traveler	import outpost-m-13
+Creature2	69077		import outpost-m-13
+Creature2	69078		import outpost-m-13
+Creature2	69079		import outpost-m-13
+Creature2	69080		import outpost-m-13
+Creature2	69886	Gather Marker	import outpost-m-13
 PublicEvent	108		import outpost-m-13
 PublicEventObjective	252		import outpost-m-13
 PublicEventObjective	253		import outpost-m-13
@@ -20,6 +67,120 @@ PublicEventObjective	4702		import outpost-m-13
 PublicEventObjective	4733		import outpost-m-13
 PublicEventObjective	4734		import outpost-m-13
 PublicEventObjective	5134		import outpost-m-13
+Spell4	32867		import outpost-m-13
+Spell4	32868		import outpost-m-13
+Spell4	34131		import outpost-m-13
+Spell4	35727		import outpost-m-13
+Spell4	49410		import outpost-m-13
+Spell4	53425		import outpost-m-13
+TargetGroup	5294		import outpost-m-13
+TargetGroup	5295		import outpost-m-13
+TargetGroup	5308		import outpost-m-13
+WorldLocation2	16970		import outpost-m-13
+WorldLocation2	17129		import outpost-m-13
+WorldLocation2	22151		import outpost-m-13
+WorldLocation2	28792		import outpost-m-13
+WorldLocation2	38032		import outpost-m-13
+WorldLocation2	41306		import outpost-m-13
+[Creature2]
+ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRaceId	creature2DifficultyId	creature2ArcheTypeId	creature2TierId	creature2ModelInfoId	creature2DisplayGroupId	creature2OutfitGroupId	prerequisiteIdVisibility	modelScale	spell4IdActivate00	spell4IdActivate01	spell4IdActivate02	spell4IdActivate03	prerequisiteIdActivateSpell00	prerequisiteIdActivateSpell01	prerequisiteIdActivateSpell02	prerequisiteIdActivateSpell03	activateSpellCastTime	activateSpellMinRange	activateSpellMaxRange	localizedTextIdActivateSpellText	spell4VisualGroupIdActivateSpell	trainerClassIdMask	tradeSkillIdTrainer	tradeSkillIdStation	questIdGiven00	questIdGiven01	questIdGiven02	questIdGiven03	questIdGiven04	questIdGiven05	questIdGiven06	questIdGiven07	questIdGiven08	questIdGiven09	questIdGiven10	questIdGiven11	questIdGiven12	questIdGiven13	questIdGiven14	questIdGiven15	questIdGiven16	questIdGiven17	questIdGiven18	questIdGiven19	questIdGiven20	questIdGiven21	questIdGiven22	questIdGiven23	questIdGiven24	questIdReceive00	questIdReceive01	questIdReceive02	questIdReceive03	questIdReceive04	questIdReceive05	questIdReceive06	questIdReceive07	questIdReceive08	questIdReceive09	questIdReceive10	questIdReceive11	questIdReceive12	questIdReceive13	questIdReceive14	questIdReceive15	questIdReceive16	questIdReceive17	questIdReceive18	questIdReceive19	questIdReceive20	questIdReceive21	questIdReceive22	questIdReceive23	questIdReceive24	questAnimStateId	prerequisiteIdAnimState	questAnimObjectiveIndex	flags	uiFlags	activationFlags	aimYawConstraint	aimPitchUpConstraint	aimPitchDownConstraint	item2IdMTXKey00	item2IdMTXKey01	creature2FamilyId	creature2TractId	bindPointId	resourceConversionGroupId	taxiNodeId	pathScientistExperimentationId	datacubeId	datacubeVolumeId	factionId	minLevel	maxLevel	rescanCooldownTypeEnum	rescanCooldown	creature2AffiliationId	itemIdDisplayItemRight	soundEventIdAggro	soundEventIdAware	soundImpactDescriptionIdOrigin	soundImpactDescriptionIdTarget	soundSwitchIdModel	soundCombatLoopId	randomTextLineIdGoodbye00	randomTextLineIdGoodbye01	randomTextLineIdGoodbye02	randomTextLineIdGoodbye03	randomTextLineIdGoodbye04	randomTextLineIdGoodbye05	randomTextLineIdGoodbye06	randomTextLineIdGoodbye07	randomTextLineIdGoodbye08	randomTextLineIdGoodbye09	randomTextLineIdHello00	randomTextLineIdHello01	randomTextLineIdHello02	randomTextLineIdHello03	randomTextLineIdHello04	randomTextLineIdHello05	randomTextLineIdHello06	randomTextLineIdHello07	randomTextLineIdHello08	randomTextLineIdHello09	randomTextLineIdIntro	localizedTextIdDefaultGreeting	randomTextLineIdReturn00	randomTextLineIdReturn01	randomTextLineIdReturn02	randomTextLineIdReturn03	randomTextLineIdReturn04	randomTextLineIdReturn05	randomTextLineIdReturn06	randomTextLineIdReturn07	randomTextLineIdReturn08	randomTextLineIdReturn09	localizedTextIdReturnGreeting	randomTextLineIdCompleted	localizedTextIdCompletedGreeting	unitVoiceTypeId	gossipSetId	unitVisualTypeId	spell4VisualGroupIdAttached	genericStringGroupsIdInteractContext	creature2ActionSetId	creature2ActionTextId	pathMissionIdSoldier	instancePortalId	modelSequenceIdAnimationPriority00	modelSequenceIdAnimationPriority01	modelSequenceIdAnimationPriority02	modelSequenceIdAnimationPriority03	modelSequenceIdAnimationPriority04	prerequisiteIdPriority00	prerequisiteIdPriority01	prerequisiteIdPriority02	prerequisiteIdPriority03	prerequisiteIdPriority04	donutDrawDistance	archiveArticleIdInteractUnlock	tradeskillHarvestingInfoId	ccStateImmunitiesFlags	creature2ResistId	unitVehicleId	creature2DisplayInfoIdPortraitOverride
+23451	10	Accelerite Fragment - W1319 - Quest Object	197751	2	0	0	29	1	5100	28031	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x40a00000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	16851347	20655	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23453	0	Novaburn Corsair - Standard 1 - Rifle - W1319	197765	2	95	1	13	1	212	24059	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16522	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	448	13	14	0	0	0	149	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	45	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23454	0	Novaburn Plunderer - Fodder - W1319	197766	2	139	1	10	1	4685	27637	0	0	0x3f99999a	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16522	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	395	13	13	0	0	0	0	0	0	5	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23455	0	"Ransacker" Rorgh - Boss - 2H Sword - W1319	197767	2	119	5	11	1	349	24144	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	197939	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16522	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	383	14	14	0	0	0	119	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	147	0	16	0	0	0	44	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23470	10	Exit Panel - W1319 - Quest NPC	197938	2	37	0	29	1	3461	26539	0	0	0x3f800000	1817	0	0	0	0	0	0	0	2000	0x00000000	0x40a00000	269322	2559	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7973	0	16851347	4271	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	63	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23500	0	Infected Miner - Fodder - Unarmed - W1319	198126	2	69	1	10	1	4493	27461	10493	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16520	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	513	14	14	0	0	0	0	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	3072	52	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23511	0	Steady Traveler Mercenary - Human Female - Standard 2 - Rifle - W1319	198228	2	70	3	14	1	4664	28263	9452	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	843	13	13	0	0	0	149	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	267	2	0	0	0	86	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23513	0	Hive Queen - Standard - W1319 Shiphand	198236	3	203	5	31	1	5132	28063	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1073758348	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	245	14	14	0	0	0	0	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	843	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23514	2	Hive Pod - W1319 - Quest Object	198245	2	37	1	27	1	4492	27460	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	73864	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	514	14	14	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	864	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23532	0	W1319 - Captain Milo (Quest Giver)	198354	2	88	5	25	1	41	30995	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	7574	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9033	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16802195	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	11	14	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20205	257368	20230	20232	20229	20231	20228	0	0	0	0	0	257369	0	0	6	266	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23536	0	Hive Infector - Terminite - W1319	198371	2	156	4	10	1	5112	28043	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16524	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	513	14	14	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23539	0	Space Frizlet - Horde - W1319	198380	2	183	2	10	1	718	28575	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16524	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	859	13	14	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23560	0	Steady Traveler Mercenary - Standard 1 - Rifle - W1319	198663	2	69	3	14	1	4665	28260	9453	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	843	13	13	0	0	0	149	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	267	0	0	0	0	86	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23626	0	Space Fraz - Standard - w1319	199387	2	173	4	14	1	591	24340	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4236	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	858	13	14	0	0	0	0	0	0	5	25	36	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+23765	14	W1319 - Transport to Steady Traveler (Dominion)	200481	2	0	1	29	1	4464	25578	0	0	0x3f800000	30475	0	0	0	0	0	0	0	0	0x00000000	0x40400000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	630	0	16851347	4271	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	11	0	0	0	15	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29428	0	Steady Traveler Mate - Male - W1319 - Flavor NPC - GLA	251230	2	69	2	25	1	0	28260	10475	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	262	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29432	0	Steady Traveler Bosun - W1319 - Flavor NPC - GLA	251249	2	39	2	25	1	0	23936	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	264	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29447	0	Steady Traveler Engineer - Male - W1319 - Flavor NPC - GLA	251398	2	69	2	25	1	0	28260	9857	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	268	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29468	0	Foreman Krause - W1319 - Quest NPC - GLA	251594	2	69	2	25	1	0	23942	9724	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	271	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29469	0	M-13 Miner - Male - W1319 - Flavor NPC - GLA	251595	2	69	2	25	1	0	28260	9720	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	269	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29470	0	M-13 Miner - Female - W1319 - Flavor NPC - GLA	251596	2	70	2	25	1	0	28263	9720	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	269	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29471	0	M-13 Security Guard - Male - W1319 - Flavor NPC - GLA	251597	2	69	2	25	1	0	28260	9162	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	149	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	270	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29477	0	M-13 Security Guard - Female - W1319 - Flavor NPC - GLA	251603	2	70	2	25	1	0	28263	9166	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	149	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	270	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29512	0	Dead M-13 Miner - Male - Pose 01 - W1319 - Flavor NPC - GLA	251843	2	69	2	25	1	0	28260	9720	0	0x3f800000	35732	0	0	0	0	0	0	0	2000	0x00000000	0x40a00000	253638	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10441	0	24707	399	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	0	1	0	26	372	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29578	0	Dead M-13 Miner - Male - Pose 02 - W1319 - Flavor NPC - GLA	252477	2	69	2	25	1	0	28260	9720	0	0x3f800000	35732	0	0	0	0	0	0	0	2000	0x00000000	0x40a00000	253642	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10441	0	24707	399	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	0	1	0	26	479	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29579	0	Dead M-13 Miner - Female - Pose 02 - W1319 - Flavor NPC - GLA	252478	2	70	2	25	1	0	28263	9720	0	0x3f800000	35732	0	0	0	0	0	0	0	2000	0x00000000	0x40a00000	253655	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10441	0	24707	399	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	0	2	0	26	479	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29581	0	Dead M-13 Miner - Female - Pose 03 - W1319 - Flavor NPC - GLA	252482	2	70	2	25	1	0	28263	9720	0	0x3f800000	35732	0	0	0	0	0	0	0	2000	0x00000000	0x40a00000	253657	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10441	0	24707	399	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	0	2	0	26	478	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29582	0	Dead M-13 Miner - Male - Pose 03 - W1319 - Flavor NPC - GLA	252483	2	69	2	25	1	0	28260	9720	0	0x3f800000	35732	0	0	0	0	0	0	0	2000	0x00000000	0x40a00000	253658	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10441	0	24707	399	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	0	1	0	26	478	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29583	0	Dead M-13 Miner - Male - Pose 04 - W1319 - Flavor NPC - GLA	252486	2	69	2	25	1	0	28260	9720	0	0x3f800000	35732	0	0	0	0	0	0	0	2000	0x00000000	0x40a00000	253659	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10441	0	24707	399	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	0	1	0	26	453	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29585	0	Dead M-13 Miner - Female - Pose 04 - W1319 - Flavor NPC - GLA	252488	2	70	2	25	1	0	28263	9720	0	0x3f800000	35732	0	0	0	0	0	0	0	2000	0x00000000	0x40a00000	253662	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10441	0	24707	399	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	0	2	0	26	453	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29586	0	Dead M-13 Miner - Female - Pose 05 - W1319 - Flavor NPC - GLA	252490	2	70	2	25	1	0	28263	9720	0	0x3f800000	35732	0	0	0	0	0	0	0	2000	0x00000000	0x40a00000	253663	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10441	0	24707	399	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	0	2	0	26	454	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29587	0	Dead M-13 Miner - Male - Pose 05 - W1319 - Flavor NPC - GLA	252492	2	69	2	25	1	0	28260	9720	0	0x3f800000	35732	0	0	0	0	0	0	0	2000	0x00000000	0x40a00000	253664	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10441	0	24707	399	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	13	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	0	1	0	26	454	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+29718	0	Lonely Lost Larva - Shiphand - Asteroid Mine - W1319 - Mini Pet - GLA	253814	2	156	2	10	1	2168	28043	0	0	0x3e99999a	31722	0	0	0	0	0	0	0	2500	0x00000000	0x00000000	253842	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16401	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	13	13	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	4	793	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+36642	14	W1319 - Transport to Steady Traveler (Exile)	334898	2	0	1	29	1	4464	25578	0	0	0x3f800000	30475	0	0	0	0	0	0	0	0	0x00000000	0x40400000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	630	0	16851347	4271	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	11	0	0	0	29	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+36660	14	Taxi to Algoroc - W1319 - Exits Instance	335030	2	37	0	29	1	4066	25578	0	0	0x3f800000	39942	0	0	0	0	0	0	0	0	0x00000000	0x40400000	546856	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1050	0	16851379	4271	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	11	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+41201	0	W1319 - Captain Milo (Objective Target)	379175	2	88	5	25	1	41	30995	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	10125	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	6426	10125	8989	8991	7574	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16802195	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	466	14	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20205	379176	20196	0	0	0	0	0	0	0	0	0	379177	0	0	6	266	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+41221	10	W1319 - Door Controls (Barracks Exit)	379504	2	0	0	29	1	3461	26539	0	0	0x3f800000	42455	0	0	0	0	0	0	0	0	0x00000000	0x00000000	379505	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16327	0	16851347	4271	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+41224	4	W1319 - Barracks Door (Controller Unit)	379515	2	0	0	29	1	4378	27351	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4106	0	16851347	20655	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+51752	14	Transport to Steady Traveler - Ellevar - CM1	474766	3	37	0	29	1	4464	25578	0	0	0x3f333333	30475	0	0	0	0	0	0	0	1000	0x00000000	0x40e00000	475088	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	630	0	4113	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	77	0	0	0	15	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+51805	14	Exile Transport to Steady Traveler - W1319 - Quest Object - CM1	475182	3	37	0	29	1	4464	25578	0	0	0x3f333333	30475	0	0	0	0	0	0	0	0	0x00000000	0x40e00000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	630	0	4113	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	77	0	0	0	29	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69077	0	Infected Miner - Fodder - Unarmed - W1319 (Veteran)	641942	2	69	2	10	2	4493	27461	10493	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16524	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	513	50	50	0	0	0	0	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	3072	52	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69078	0	Hive Queen - Standard - W1319 Shiphand (Veteran)	641943	3	203	5	31	2	5132	28063	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1073758348	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	513	50	50	0	0	0	0	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	843	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69079	2	Hive Pod - W1319 - Quest Object (Veteran)	641944	2	37	1	27	1	4492	27460	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	73864	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	514	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	864	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69080	0	Hive Infector - Terminite - W1319 (Veteran)	641945	2	156	5	10	2	5112	28043	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16524	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	513	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69886	10	W1319 - Gather Marker Veteran Outside - CM1	656023	2	269	0	29	1	0	32958	0	0	0x3f000000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	24751	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+[Creature2DisplayGroupEntry]
+id	creature2DisplayGroupId	creature2DisplayInfoId	weight
+21485	24059	21472	1
+24886	27460	24873	1
+24887	27461	24874	1
+25457	28031	25444	1
+25489	28063	25476	1
+26968	28575	26363	1
+30541	30995	28578	1
+34120	32958	30327	1
+[Creature2DisplayInfo]
+ID	statusFlags	assetPath	assetTexture00	assetTexture01	assetTexture02	assetTexture03	assetTexture04	assetTexture05	modelTextureId00	modelTextureId01	modelTextureId02	modelTextureId03	modelTextureId04	modelTextureId05	colorShiftTexturePath	colorShiftTextureIdMask	materialDataIdSkinColor0	materialDataIdSkinColor1	materialDataIdWeaponColor0	materialDataIdWeaponColor1	materialDataIdArmorColor0	materialDataIdArmorColor1	materialDataIdDefault0	materialDataIdDefault1	creatureMaterialEnum	scale	hitRadius	walkLand	walkAir	walkWater	walkHover	runLand	runAir	runWater	runHover	itemVisualTypeIdFeet	swimWaterDepth	raceId	sex	itemDisplayId00	itemDisplayId01	itemDisplayId02	itemDisplayId03	itemDisplayId04	itemDisplayId05	itemDisplayId06	itemDisplayId07	itemDisplayId08	itemDisplayId09	itemDisplayId10	itemDisplayId11	itemDisplayId12	itemDisplayId13	itemDisplayId14	itemDisplayId15	itemDisplayId16	itemDisplayId17	itemDisplayId18	itemDisplayId19	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	modelMeshId04	modelMeshId05	modelMeshId06	modelMeshId07	modelMeshId08	modelMeshId09	modelMeshId10	modelMeshId11	modelMeshId12	modelMeshId13	modelMeshId14	modelMeshId15	groundOffsetHover	groundOffsetFly
+21472	0	Art\\Creature\\Oghra\\Oghra_01_M\\Oghra_01_M.m3	Art\\Creature\\Oghra\\Oghra_BaseBody_Color.tex	Art\\Creature\\Oghra\\Oghra_BaseBody_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3fc00000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+24873	0	Art\\Prop\\Natural\\Egg\\Skug\\Prp_Egg_Skug_ShadowPurple_000.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+24874	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	1	0	1054	1033	6	769	1807	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25444	0	Art\\Prop\\Constructed\\ControlPanel\\Eldan\\PRP_Floating_EldanPowerCrystal_Red_002.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	2	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25476	0	Art\\Creature\\Skugs\\SkugQueen_01\\SkugQueen01.M3	Art\\Creature\\Skugs\\SkugQueen_01\\Textures\\Space_Skug_Queen_Color.tex	Art\\Creature\\Skugs\\SkugQueen_01\\Textures\\Space_Skug_Queen_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x40666666	0x40200000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	75	77	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+26363	0	Art\\Creature\\FluxCritter\\FluxCritter01\\FluxCritter01.m3	Art\\Creature\\FluxCritter\\FluxCritter01\\fluxcritter01_space_01_color.tex	Art\\Creature\\FluxCritter\\FluxCritter01\\FluxCritter01_GroupA_Default_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28578	0	Art\\NPC\\Ekose\\Rancher_Ekose_01_M\\Rancher_Ekose_01_M.m3	Art\\NPC\\Ekose\\Rancher_Ekose_01_M\\NPC_Rancher_Ekose_01C_M_Color.tex	Art\\NPC\\Ekose\\Rancher_Ekose_01_M\\NPC_Rancher_Ekose_01C_M_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3fd9999a	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+30327	0	Art\\Prop\\Constructed\\Quest\\SymbolicItems\\PRP_Quest_SymbolicItems_AOIRing_000.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	1	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+[Creature2OutfitGroupEntry]
+ID	creature2OutfitGroupId	creature2OutfitInfoId	weight
+9162	9162	8467	1
+9166	9166	8471	1
+9452	9452	8757	1
+9453	9453	8758	1
+11128	10475	9731	1
+11129	10475	9736	1
+11130	10475	9735	1
+11153	10493	9753	1
+[Creature2OverrideProperties]
+ID	creature2Id	unitPropertyIndex	unitPropertyValue
+25674	69077	7	0x469ad800
+25675	69078	7	0x47d88100
+25676	69080	7	0x470f5c00
+[ItemDisplay]
+ID	description	item2TypeId	objectModel	objectModelL	objectTexture0	objectTexture1	modelTextureIdObject00	modelTextureIdObject01	skinnedModel	skinnedModelL	skinnedTexture0	skinnedTexture1	modelTextureIdSkinned00	modelTextureIdSkinned01	attachedModel	modelAttachmentIdAttached	attachedTexture0	attachedTexture1	modelTextureIdAttached00	modelTextureIdAttached01	componentRegionFlags	componentPriority	skinMaskMap	skinColorMap	skinNormalMap	skinDyeMap	armorMaskMap	armorColorMap	armorNormalMap	armorDyeMap	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	soundImpactDescriptionId	ItemVisualTypeId	soundReplaceDescriptionId	itemColorSetId	dyeChannelFlags	modelPoseId	modelPoseBlend	shaderPreset00	shaderPreset01
+1154	AMR_D_Light_011C_Shoulders	4					0	0	Art\\Item\\Armor\\Light\\Light_011\\AMR_Light_Light_011_Shoulders.M3				0	0		0			0	0	131072	120						Art\\Item\\Armor\\Light\\Light_011\\AMR_Light_011C_Color.tex	Art\\Item\\Armor\\Light\\Light_011\\AMR_Light_011C_Normal.tex	Art\\Item\\Armor\\Light\\Light_011\\AMR_Light_011C_Dye.tex	0	0	0	0	0	0	0	0	3	0	0x00000000	0	0
+2230	OUTFIT_Hazmat_Suit_Chest	184					0	0	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_Outfit_HazmatSuit_000_Chest.M3				0	0		0			0	0	2392064	110						Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Color.tex	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Normal.tex	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Dye.tex	0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+2338	AMR_Jumpsuit_Gray_Chest	33					0	0	Art\\Item\\Armor\\Outfit\\Jumpsuit_000\\AMR_Outfit_Jumpsuit_000_Chest.M3				0	0		0			0	0	2392064	110						Art\\Item\\Armor\\Outfit\\Jumpsuit_000\\AMR_Jumpsuit_gray_color.tex	Art\\Item\\Armor\\Outfit\\Jumpsuit_000\\AMR_Jumpsuit_normal.tex	Art\\Item\\Armor\\Outfit\\Jumpsuit_000\\AMR_Jumpsuit_blue_dye.tex	76	0	0	0	0	0	0	0	1	0	0x00000000	0	0
+7258	OUTFIT_Hazmat_Suit_Pants	185					0	0	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_Outfit_HazmatSuit_000_Pants.M3				0	0		0			0	0	524288	110						Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Color.tex	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Normal.tex	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Dye.tex	140	0	0	0	0	0	0	0	5	0	0x00000000	0	0
+7259	OUTFIT_Hazmat_Suit_Gloves	189					0	0	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_Outfit_HazmatSuit_000_Gloves.M3				0	0		0			0	0	8388608	110						Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Color.tex	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Normal.tex	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Dye.tex	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+7260	OUTFIT_Hazmat_Suit_Head	186					0	0	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_Outfit_HazmatSuit_000_Head.M3				0	0		0			0	0	1114112	110						Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Color.tex	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Normal.tex	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Dye.tex	0	0	0	0	0	0	0	0	1	0	0x00000000	0	0
+7261	OUTFIT_Hazmat_Suit_Shoulders - NO GEO	187					0	0					0	0		0			0	0	131072	110						Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Color.tex	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Normal.tex	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Dye.tex	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+7262	OUTFIT_Hazmat_Suit_Boots	188					0	0	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_Outfit_HazmatSuit_000_Boots.M3				0	0		0			0	0	16777216	110						Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Color.tex	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Normal.tex	Art\\Item\\Armor\\Outfit\\HazmatSuit_000\\AMR_HazmatSuit_000_Dye.tex	0	0	0	0	0	0	0	0	2	0	0x00000000	0	0
+[Prerequisite]
+ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisiteComparisonId0	prerequisiteComparisonId1	prerequisiteComparisonId2	objectId0	objectId1	objectId2	value0	value1	value2	localizedTextIdFailure
+630	0	1	0	0	4	0	0	0	0	0	10	0	0	0
+7973	0	118	0	0	1	0	0	254	0	0	2	0	0	0
+10441	0	118	0	0	1	0	0	656	0	0	1	0	0	0
+16327	0	118	0	0	1	0	0	656	0	0	2	0	0	0
+27883	0	177	0	0	4	0	0	0	0	0	30	0	0	0
 [PublicEventObjective]
 ID	publicEventId	publicEventObjectiveFlags	publicEventObjectiveTypeSpecificFlags	worldLocation2Id	publicEventTeamId	localizedTextId	localizedTextIdOtherTeam	localizedTextIdShort	localizedTextIdOtherTeamShort	publicEventObjectiveTypeEnum	count	objectId	failureTimeMs	targetGroupIdRewardPane	publicEventObjectiveCategoryEnum	liveEventIdCounter	publicEventObjectiveIdParent	questDirectionId	medalPointValue	localizedTextIdParticipantAdd	localizedTextIdStart	displayOrder
 252	108	65540	0	23113	1	197860	0	197861	0	12	1	0	0	0	1	0	0	0	0	0	0	0
@@ -41,22 +202,111 @@ ID	publicEventId	publicEventObjectiveFlags	publicEventObjectiveTypeSpecificFlags
 4733	108	512	0	49536	1	672130	0	672131	0	16	1	1	0	0	0	0	0	0	0	0	0	0
 4734	108	512	0	49536	1	672132	0	672133	0	16	1	1	0	0	0	0	0	0	0	0	0	0
 5134	108	65552	0	51261	1	738534	0	738535	0	6	1	8464	0	0	0	0	0	0	0	0	0	0
+[Spell4]
+ID	description	spell4BaseIdBaseSpell	tierIndex	ravelInstanceId	castTime	spellDuration	spellCoolDown	targetMinRange	targetMaxRange	targetVerticalRange	casterInnateRequirement0	casterInnateRequirement1	casterInnateRequirementValue0	casterInnateRequirementValue1	casterInnateRequirementEval0	casterInnateRequirementEval1	targetBeginInnateRequirement	targetBeginInnateRequirementValue	targetBeginInnateRequirementEval	innateCostType0	innateCostType1	innateCost0	innateCost1	innateCostEMMId0	innateCostEMMId1	channelInitialDelay	channelMaxTime	channelPulseTime	localizedTextIdActionBarTooltip	stackPriority	spell4VisualGroupId	spell4IdCastEvent00	spell4IdCastEvent01	spell4IdCastEvent02	spell4IdCastEvent03	spell4ReagentId00	spell4ReagentId01	spell4ReagentId02	spell4RunnerId00	spell4RunnerId01	runnerTargetTypeEnum00	runnerTargetTypeEnum01	prerequisiteIdRunner00	prerequisiteIdRunner01	abilityChargeCount	abilityRechargeTime	abilityRechargeCount	thresholdTime	abilityPointCost	trainingCost	spellChannelFlags	ignoreFollowTimeMs	spell4IdMechanicAlternateSpell	spell4IdPetSwitch	spell4TagId00	spell4TagId01	spell4TagId02	spell4TagId03	spell4TagId04	localizedTextIdCasterIconSpellText	localizedTextIdPrimaryTargetIconSpellText	localizedTextIdSecondaryTargetIconSpellText	localizedTextIdLASTier	localizedTextIdTooltipCastInfo	localizedTextIdTooltipCostInfo	tooltipCastTime	spell4AoeTargetConstraintsId	spell4ConditionsIdCaster	spell4ConditionsIdTarget	spell4CCConditionsIdCaster	spell4CCConditionsIdTarget	spellCoolDownIdGlobal	spellCoolDownId00	spellCoolDownId01	spellCoolDownId02	spell4GroupListId	missileSpeed	minMissileSpeed	spell4ClientMissileId00	spell4ClientMissileId01	spell4ClientMissileId02	spell4ClientMissileId03	spell4ClientMissileId04	spell4ClientMissileId05	globalCooldownEnum	propertyFlags	uiFlags	spell4StackGroupId	prerequisiteIdCasterCast	prerequisiteIdTargetCast	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	castEventConditionEnum00	castEventConditionEnum01	castEventConditionEnum02	castEventConditionEnum03	castEventTargetFlags00	castEventTargetFlags01	castEventTargetFlags02	castEventTargetFlags03	spellCastStealthChange	prerequisiteIdAoeTarget	prerequisiteIdAoePreferredTarget
+30475	CSI Activating - W1319 - Teleport to Instance - Tier 1	16877	1	0	0	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	17	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	15	1	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	520	2	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+34131	[TELEGRAPH](ct) Humanoid 2H Sword (Base - DPS) Hack and Slash - Prog - Tier 1	20104	1	0	2600	0	0	0x00000000	0x40e00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	667	3300	2633	0	100	5894	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	124	1	15	6	0	100	0	0	0	1038	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+35727	[TELEGRAPH](ct) Humanoid 2H Sword (Base - DPS) - Onslaught - CAE  - Tier 1	21365	1	0	2400	0	0	0x00000000	0x40c00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	6365	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	116	1	15	1	0	100	0	0	0	1041	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+35732	M1319 - Custom Activate - Tier 1	21370	1	0	2000	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	5787	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	15	1	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	1576	2	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+39942	CSI Activating - W1319 - Taxi Exit to Algoroc - Tier 1	24167	1	0	0	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	17	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	15	1	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	520	2	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+42455	W1319 - Door Controls (Barracks Exit) - Tier 1	26646	1	0	4000	0	0	0x00000000	0x40400000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	1967	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	15	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	262698	2	276	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+49410	[SPELL](ct) Humanoid 2H Sword (Base - DPS) - Overpower - SRE2 - Tier 1	32655	1	0	1100	0	0	0x00000000	0x41700000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	10560	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	15	6	0	100	0	0	0	1046	0	0	0	0	0	0	0	0	3	0	4	873	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+53425	[TELEGRAPH](ct) Skug Queen (Base - DPS) - Sticky Spit - LAE - Tier 1	35089	1	0	2700	0	0	0x00000000	0x41200000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	12222	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	477193	0	0	0	0	119	1	15	1	0	0	0	0	0	1040	30	0	7312	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+54293	[PROXY](ct) Skug Queen (Base - DPS) - Sticky Spit - Tier 1	35433	1	0	0	0	0	0x00000000	0x41a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	481577	0	0	0	0	0	0	4	15	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	256	0	869	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+[Spell4Base]
+ID	localizedTextIdName	spell4HitResultId	spell4TargetMechanicId	spell4TargetAngleId	spell4PrerequisiteId	spell4ValidTargetId	targetGroupIdCastGroup	creature2IdPositionalAoe	parameterAEAngle	parameterAEMaxAngle	parameterAEDistance	parameterAEMaxDistance	targetGroupIdAoeGroup	spell4BaseIdPrerequisiteSpell	worldZoneIdZoneRequired	spell4SpellTypesIdSpellType	icon	castMethod	school	spellClass	weaponSlot	castBarType	mechanicAggressionMagnitude	mechanicDominationMagnitude	modelSequencePriorityCaster	modelSequencePriorityTarget	classIdPlayer	clientSideInteractionId	targetingFlags	telegraphFlagsEnum	localizedTextIdLASTierPoint	lasTierPointTooltipData00	lasTierPointTooltipData01	lasTierPointTooltipData02	lasTierPointTooltipData03	lasTierPointTooltipData04	lasTierPointTooltipData05	lasTierPointTooltipData06	lasTierPointTooltipData07	lasTierPointTooltipData08	lasTierPointTooltipData09
+16877	200489	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4		5	0	14	0	1	0x00000000	0x00000000	0	0	0	211	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+20104	258315	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	1	40	0	1	0x00000000	0x00000000	4	1	0	0	2	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+21365	285433	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	1	40	0	1	0x00000000	0x00000000	4	1	0	0	2	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+21370	285449	4	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4	Icon_ItemMisc_Cog	0	0	40	0	1	0x00000000	0x00000000	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+24167	335286	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4		5	0	14	0	1	0x00000000	0x00000000	0	0	0	489	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+26646	379506	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4	Icon_ItemMisc_Cog	0	0	40	0	1	0x00000000	0x00000000	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+32655	458684	10	3	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	2	40	0	0	0x00000000	0x00000000	4	1	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+35089	477176	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	2	40	0	1	0x00000000	0x00000000	4	1	0	0	2	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+35433	481576	3	3	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25	Icon_SkillMisc_UI_ss_crpplngblst	0	0	38	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+[Spell4Effects]
+ID	spellId	targetFlags	effectType	damageType	delayTime	tickTime	durationTime	flags	dataBits00	dataBits01	dataBits02	dataBits03	dataBits04	dataBits05	dataBits06	dataBits07	dataBits08	dataBits09	innateCostPerTickType0	innateCostPerTickType1	innateCostPerTick0	innateCostPerTick1	emmComparison	emmValue	threatMultiplier	spell4EffectGroupListId	prerequisiteIdCasterApply	prerequisiteIdTargetApply	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	prerequisiteIdTargetSuspend	parameterType00	parameterType01	parameterType02	parameterType03	parameterValue00	parameterValue01	parameterValue02	parameterValue03	phaseFlags	orderIndex
+55619	30475	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
+67098	34131	4	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f2e147b	0x3f2e147b	0x00000000	0x00000000	14	0
+67101	34131	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f8ccccd	0x3f8ccccd	0x00000000	0x00000000	16	1
+67102	34131	1	3	0	0	0	0	0	3	1073741824	1073741824	200	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	16	2
+72484	35727	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f12f1aa	0x3f12f1aa	0x00000000	0x00000000	2	0
+72485	35727	4	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f224dd3	0x3f224dd3	0x00000000	0x00000000	8	1
+72486	35727	4	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f31a9fc	0x3f31a9fc	0x00000000	0x00000000	32	2
+88205	39942	2	17	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
+96433	35732	2	8	1	2000	0	0	0	1065353216	0	0	0	1065353216	1065353216	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	7	0	0	0	0x40000000	0x00000000	0x00000000	0x00000000	-1	0
+96434	35732	2	17	0	0	0	2000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+96454	35732	2	81	0	0	0	0	0	4	13862	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+96471	35732	2	107	0	0	0	0	2	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	3
+96475	42455	2	81	0	0	0	0	0	5	13866	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
+96476	42455	2	107	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+114385	34131	4	4	0	0	0	0	0	16	0	0	1	0	0	0	248	0	0	0	0	0	0	0	0	0x3f800000	0	27883	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	16	3
+115048	35727	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f8353f8	0x3f8353f8	0x00000000	0x00000000	256	3
+115138	35727	1	35	0	0	0	1600	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	256	4
+117062	49410	2	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3ffc0831	0x3ffc0831	0x00000000	0x00000000	-65534	0
+117063	49410	1	3	0	0	0	0	0	9	0	0	200	0	2	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-65535	1
+117064	49410	2	4	0	200	0	4000	0	8	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-65535	2
+117291	34131	1	35	0	0	0	1400	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	16	4
+126843	53425	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	12	0	0	0	0x405dc28f	0x405dc28f	0x00000000	0x00000000	1	0
+126844	53425	4	26	0	0	0	0	0	54293	0	0	1065353216	-1	60	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	1
+128417	54293	2	4	0	0	0	15000	0	21	0	1	0	0	0	0	11	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
+184331	53425	1	35	0	0	0	1000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-65534	2
+[Spell4Telegraph]
+ID	spell4Id	telegraphDamageId
+85	34131	107
+1027	35727	727
+10627	35727	5712
+14561	53425	7535
+[SpellPhase]
+ID	phaseDelay	phaseFlags	orderIndex	spell4IdOwner
+399	0	0	0	34131
+400	666	0	1	34131
+401	400	0	2	34131
+402	567	0	3	34131
+403	833	0	4	34131
+1505	0	0	0	35727
+1506	266	0	1	35727
+1507	267	0	2	35727
+1508	266	0	3	35727
+1509	367	0	4	35727
+1510	333	0	5	35727
+1511	201	0	6	35727
+1512	400	0	7	35727
+1513	200	0	8	35727
+9065	0	0	0	49410
+9066	500	0	1	49410
+9067	600	0	2	49410
+10314	1500	0	0	53425
+10315	1200	0	1	53425
 [TargetGroup]
 ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+5294	0	1	23470	0	0	0	0	0	0
+5295	0	1	29468	0	0	0	0	0	0
+5308	0	1	41201	0	0	0	0	0	0
 5318	0	1	23455	23513	69078	0	0	0	0
 10832	0	11	10833	10834	0	0	0	0	0
 10833	0	1	29512	29578	29579	29581	29582	29583	29585
 10834	0	1	29586	29587	0	0	0	0	0
 10835	0	1	23536	23514	23500	69080	69079	69077	0
+[TelegraphDamage]
+ID	telegraphSubtypeEnum	damageShapeEnum	param00	param01	param02	param03	param04	param05	telegraphTimeStartMs	telegraphTimeEndMs	telegraphTimeRampInMs	telegraphTimeRampOutMs	xPositionOffset	yPositionOffset	zPositionOffset	rotationDegrees	telegraphDamageFlags	targetTypeFlags	phaseFlags	prerequisiteIdCaster	spellThresholdRestrictionFlags	displayFlags	opacityModifier	displayGroup
+107	0	7	0x3f800000	0x41200000	0x41000000	0x00000000	0x00000000	0x00000000	0	0	0	0	0x00000000	0x00000000	0xbfc00000	0x00000000	20480	1	-1	0	-1	14	-1	0
+727	0	4	0x00000000	0x40c00000	0x43340000	0x00000000	0x00000000	0x00000000	0	2400	0	0	0x00000000	0x00000000	0x00000000	0x00000000	4096	1	-1	0	-1	14	-1	0
+5712	0	0	0x40000000	0x40c00000	0x43340000	0x00000000	0x00000000	0x00000000	0	2400	0	0	0x00000000	0x00000000	0x00000000	0x00000000	4096	1	-1	0	-1	14	-1	0
+7535	0	7	0x40a00000	0x41a00000	0x41940000	0x00000000	0x00000000	0x00000000	0	1750	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1069056	1	-1	0	-1	15	-1	0
 [WorldLocation2]
 ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
+16970	0x3f800003	0x00000000	0x4618d993	0xc4692aaa	0x45a4ac72	0x00000000	0x31fffffc	0x00000000	0x3f7fffff	1319	1540	-1
+17129	0x3f800001	0x00000000	0xc2f39cec	0xc4020cf3	0xc31e31c9	0x00000000	0x3f4694a7	0x00000000	0x3f218f6c	1319	1184	-1
 17235	0x3f800000	0x00000000	0xc3afb6f0	0xc4072e1f	0x43d9e154	0x00000000	0x00000000	0x00000000	0x3f800000	1319	1185	-1
 17282	0x3f800000	0x00000000	0xc3b78b1a	0xc4059987	0x43a0ddf0	0x00000000	0x00000000	0x00000000	0x3f800000	1319	1185	-1
 23113	0x3f800000	0x00000000	0x4618d874	0xc46af2b1	0x459f95b5	0x00000000	0x00000000	0x00000000	0x3f800000	1319	1541	-1
+28792	0x3f800007	0x00000000	0x45888dc9	0xc484238c	0xc578dd7c	0xb00b5541	0xbd8b5541	0x31ff6822	0x3f7f6828	51	28	-1
 28830	0x3f800000	0x00000000	0x46174544	0xc46886a0	0x459d6b2d	0x00000000	0x3f7ffc8c	0x00000000	0xbc2832c3	1319	1183	-1
 33042	0x3f800000	0x00000000	0xc370a2fb	0xc3f8ee0c	0x418acb79	0x00000000	0x00000000	0x00000000	0x3f800000	1319	1186	-1
 33115	0x43160000	0x00000000	0x4618e3ef	0xc46ba500	0x459e888f	0x00000000	0x00000000	0x00000000	0x3f800000	1319	1541	-1
 33132	0x42c96010	0x00000000	0xc37a30e8	0xc3f7cd55	0x42ac5c4d	0x00000000	0x00000000	0x00000000	0x3f800000	1319	2012	-1
+41306	0x3f800001	0x00000000	0xc5146643	0xc440c7e5	0xc553d9b4	0x00000000	0xbcb2b7fd	0x00000000	0x3f7ff067	22	327	-1
 49531	0x42480000	0x00000000	0xc34233f8	0xc402da6c	0xc315fe94	0x00000000	0x00000000	0x00000000	0x3f800000	1319	1184	-1
 49536	0x3f800000	0x00000000	0xc3afb00b	0xc3ff4a48	0x433bc2e7	0x00000000	0x00000000	0x00000000	0x3f800000	1319	1184	-1
 49537	0x3f800000	0x00000000	0xc3b78295	0xc4002948	0x434d8893	0x00000000	0x00000000	0x00000000	0x3f800000	1319	1184	-1
@@ -69,3 +319,13 @@ ID	localizedTextIdName	parentZoneId	allowAccess	color	soundZoneKitId	worldLocati
 1541	258019	1183	true	5042436	227	0	6	0	0
 2012	348442	2013	true	16225069	0	0	6	0	0
 2013	348539	2014	true	10921533	478	0	6	0	0
+[Creature2OutfitInfo]
+ID	itemDisplayId00	itemDisplayId01	itemDisplayId02	itemDisplayId03	itemDisplayId04	itemDisplayId05	itemColorSetId00	itemColorSetId01	itemColorSetId02	itemColorSetId03	itemColorSetId04	itemColorSetId05
+8467	1234	437	1163	1233	170	0	0	0	0	0	0	0
+8471	1234	437	1163	1233	170	0	0	0	0	0	0	0
+8757	527	451	507	448	450	0	0	0	0	0	0	0
+8758	527	451	1154	448	450	0	0	0	0	0	0	0
+9731	2338	2339	2336	2337	0	0	161	161	161	161	0	0
+9735	2344	2339	2336	2337	0	0	161	161	161	161	0	0
+9736	2344	2339	4083	2336	2337	0	161	161	161	161	161	0
+9753	2230	7258	7260	7261	7262	7259	167	0	0	0	0	0

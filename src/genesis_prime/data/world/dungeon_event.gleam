@@ -420,6 +420,15 @@ pub fn gaps() -> List(gap.Entry) {
     "the creatures of Fragment Zero's wings chase in straight lines",
     "that a player can walk Fragment Zero from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
     "a player of Fragment Zero whose kept return place a house recall replaced is returned to its faction's first transport",
+    "Outpost M-13's marauders steal nothing, and its goal to stop the theft (252) is not run",
+    "no asteroid falls in Outpost M-13, no embryo wakes at a dead miner or stands in the hall, and a broken Hive Pod frees nobody",
+    "Outpost M-13 has no space helmet, low gravity or cinematic, and its two parked ships are claimed by no unit",
+    "Outpost M-13's Exit Panel moves the player who uses it and not the group",
+    "a player of level 50 is not scaled down in Outpost M-13",
+    "the Hive Queen of Outpost M-13 has the creature formula's health, where a retail record gives 10,489",
+    "3 of the 7 special abilities of Outpost M-13's two bosses are left out: Spell4 49350, 53868 and 53424",
+    "one player who stands still elsewhere holds up Outpost M-13's goal of the cargo hold for the whole group",
+    "that 12 marauders stand in Outpost M-13's cargo hold, and where, is read from retail sightings, a guess",
   ]
   |> list.map(fn(missing) { gap.Entry(area: "Dungeons", missing:) })
 }
