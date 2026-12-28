@@ -304,9 +304,7 @@ class CheckWorkflowTest(unittest.TestCase):
         # failure fails the job: the retry has no continue-on-error.
         leg_steps = steps(job("part"))
         toolchain = steps(without_comments(TOOLCHAIN.read_text()), indent=4)
-        data_setup = setup_steps()
         rows = [
-            (data_setup, step_named(data_setup, "Fetch the client's data"), "the client data fetch over ssh"),
             (leg_steps, step_named(leg_steps, "Build the oracle's Python venv"), "pip's download of the oracle's wheel"),
             (toolchain, next(step for step in toolchain if field(step, "id") == "beam"), "the toolchain's release downloads"),
         ]
@@ -321,6 +319,11 @@ class CheckWorkflowTest(unittest.TestCase):
                 self.assertEqual(len(retries), 1, "one retry that does the same")
                 self.assertEqual(field(retries[0], "continue-on-error"), "", "a second failure fails the job")
                 self.assertGreater(step_list.index(retries[0]), step_list.index(first))
+        # The script tries again itself, with a time limit on each try (test_client_data.py): a checkout step has none.
+        fetch = step_named(setup_steps(), "Fetch the client's data")
+        self.assertTrue(field(fetch, "run").startswith("scripts/data/client_data.sh fetch "))
+        self.assertEqual(field(fetch, "continue-on-error"), "")
+        self.assertEqual([step for step in setup_steps() if "actions/checkout" in field(step, "uses")], [])
 
     def test_the_postgres_start_and_the_llvm_install_run_their_function_a_second_time_where_the_first_fails(self):
         for name, function in (("Start Postgres", "start_postgres"), ("Install llvm-objdump", "install_llvm")):
