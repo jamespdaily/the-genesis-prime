@@ -172,6 +172,7 @@ import genesis_prime/character/experience.{
 }
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/account_friends
+import genesis_prime/character/friendship/account_status
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
@@ -877,22 +878,61 @@ fn friends_decided(
   #(state, list.flatten([logs, written, carried]))
 }
 
-/// The character is in the world, or its stay goes on after a pause: the rounds of its friends'
-/// and neighbours' status start.
+/// The account friends' status after a step of it, and what the step decided, as the host
+/// carries it out.
+fn account_status_decided(
+  state state: State,
+  decided decided: #(account_status.State, List(account_status.Effect)),
+) -> #(State, List(Out)) {
+  let #(held, effects) = decided
+  account_status_carried(state: State(..state, account_status: held), effects:)
+}
+
+fn account_status_carried(
+  state state: State,
+  effects effects: List(account_status.Effect),
+) -> #(State, List(Out)) {
+  let #(logs, frames, carried) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        account_status.Send(frame:) -> AsFrame(frame:)
+        account_status.Start(after_ms:) ->
+          AsCarried(StartsAccountRound(after_ms:))
+        account_status.Read(account_ids:) ->
+          AsCarried(ReadFriends(
+            named: who_table.Accounts(ids: account_ids),
+            reading: friend_status.ForAccountRound,
+          ))
+      }
+    })
+  let #(state, written) = writing(state:, frames:)
+  #(state, list.flatten([logs, written, carried]))
+}
+
+/// The character is in the world, or its stay goes on after a pause: the rounds of its friends',
+/// neighbours' and account friends' status start.
 fn friends_entered(state state: State) -> #(State, List(Out)) {
-  friends_decided(
-    state:,
-    decided: friend_status.entered(
-      state: state.friends,
-      own: store.character_id_number(id: state.character_id),
-      held: state.friendships,
-      neighbours: state.neighbouring.neighbours,
-    ),
-  )
+  let #(state, friends) =
+    friends_decided(
+      state:,
+      decided: friend_status.entered(
+        state: state.friends,
+        own: store.character_id_number(id: state.character_id),
+        held: state.friendships,
+        neighbours: state.neighbouring.neighbours,
+      ),
+    )
+  let #(state, accounts) =
+    account_status_decided(
+      state:,
+      decided: account_status.entered(state: state.account_status),
+    )
+  #(state, list.append(friends, accounts))
 }
 
 /// What the who list shows of the player now.
 fn who_row(state state: State, rules rules: Rules) -> who.WhoPlayer {
+  let AccountId(account_id) = rules.account_id
   who.WhoPlayer(
     character_id: store.character_id_number(id: state.character_id),
     name: state.loaded.name,
@@ -907,10 +947,10 @@ fn who_row(state state: State, rules rules: Rules) -> who.WhoPlayer {
     faction_id: state.loaded.faction_id,
     path: state.loaded.path,
     world_zone_id: chat.world_zone_id(state.chat),
-    account_id: 0,
-    nickname: "",
-    public_note: "",
-    presence: friendship_presence.Available,
+    account_id:,
+    nickname: option.unwrap(state.status.stored.social.display_name, ""),
+    public_note: state.status.stored.social.public_note,
+    presence: state.status.presence,
   )
 }
 
@@ -927,6 +967,69 @@ fn listed_row(
     hides: hides(state:),
     account_id: player.account_id,
   )
+}
+
+/// The line of a whisper as this client can show it: the account whisper channel names an
+/// account friend, so one from a character the client was not told as one reads as an ordinary
+/// whisper.
+fn shown_to_the_client(
+  state state: State,
+  speaker speaker: chat_tell.Speaker,
+  line line: chat_tell.Line,
+) -> chat_tell.Line {
+  let unknown =
+    line.channel_type == chat_channel.AccountWhisper
+    && !account_status.shows_character(
+      state: state.account_status,
+      character_id: speaker.character_id,
+    )
+  case unknown {
+    True -> chat_tell.Line(..line, channel_type: chat_channel.Whisper)
+    False -> line
+  }
+}
+
+/// The chat's answer to what the client asked of it: an account whisper to a character the
+/// client was told for an account friend is one to that character.
+fn chat_taken(
+  state state: State,
+  rules rules: Rules,
+  asked asked: chat.Asked,
+) -> #(chat.Chat, List(chat.Effect)) {
+  let friend = case asked {
+    chat.WhisperAsked(whisper:) if whisper.account == 1 ->
+      case
+        account_status.shows_name(
+          state: state.account_status,
+          name: whisper.target_name,
+        )
+      {
+        True -> Ok(whisper)
+        False -> Error(Nil)
+      }
+    chat.WhisperAsked(..) | chat.LineAsked(..) -> Error(Nil)
+  }
+  case friend {
+    Ok(whisper) ->
+      chat.take_account_friend_whisper(
+        chat: state.chat,
+        whisper:,
+        realm_name: rules.realm_name,
+        connection: rules.connection,
+        tables: rules.tables,
+        items: state.items,
+      )
+    Error(Nil) ->
+      chat.take(
+        chat: state.chat,
+        asked:,
+        realm_name: rules.realm_name,
+        connection: rules.connection,
+        tables: rules.tables,
+        dev_commands: rules.dev_commands,
+        items: state.items,
+      )
+  }
 }
 
 /// Whom the player hides from.
@@ -1391,16 +1494,7 @@ fn taken(
         }
       }
     character_message.Chatted(asked:) -> {
-      let #(chat, effects) =
-        chat.take(
-          chat: state.chat,
-          asked:,
-          realm_name: rules.realm_name,
-          connection: rules.connection,
-          tables: rules.tables,
-          dev_commands: rules.dev_commands,
-          items: state.items,
-        )
+      let #(chat, effects) = chat_taken(state:, rules:, asked:)
       case effects {
         // The group is read now, not after a level's wait (`barrier.own_decision`), so a line
         // never goes to a group joined after it was typed.
@@ -1480,7 +1574,10 @@ fn taken(
       let #(chat, effects) =
         chat.told_answering(
           chat: state.chat,
-          tell:,
+          tell: chat_tell.Whisper(
+            ..tell,
+            line: shown_to_the_client(state:, speaker:, line: tell.line),
+          ),
           reply: own_status.reply(state: state.status),
         )
       chat_decided(state:, chat:, effects:)
@@ -1771,7 +1868,12 @@ fn taken(
     character_message.Pause -> {
       // The pause cancelled the round's timer.
       let paused =
-        State(..state, paused: True, friends: friend_status.left(state.friends))
+        State(
+          ..state,
+          paused: True,
+          friends: friend_status.left(state.friends),
+          account_status: account_status.left(state.account_status),
+        )
       case state.asking {
         // A periodic save waiting to be asked again is dropped with the stay: its claim begins
         // a new one.
@@ -2133,6 +2235,7 @@ fn left_behind(
       loot_holder: loot_holder.cleared(holder: state.loot_holder),
       props: decor_prop.Away,
       friends: friend_status.left(state.friends),
+      account_status: account_status.left(state.account_status),
     ),
     list.flatten([
       visitors_group(visiting: state.visiting, effect: visit.LeavesVisitors),
@@ -2762,20 +2865,47 @@ fn friends_read(
         friend_status.Unread -> info_stored(state:, asked:)
       }
     }
-    friend_status.ForAccountRound | friend_status.ForAccountLocations(..) -> #(
-      state,
-      [],
-    )
-    friend_status.ForLocations(asked:, ..) ->
-      friends_decided(
+    friend_status.ForAccountRound ->
+      account_status_decided(
         state:,
-        decided: friend_status.locations(
-          state: state.friends,
-          asked:,
+        decided: account_status.round(
+          state: state.account_status,
           found:,
           now_ms:,
+          realm_id: rules.realm_id,
         ),
       )
+    friend_status.ForAccountLocations(asked:) ->
+      account_status_carried(
+        state:,
+        effects: account_status.zones(asked:, found:, realm_id: rules.realm_id),
+      )
+    friend_status.ForLocations(asked:, accounts:) -> {
+      let #(state, outs) =
+        friends_decided(
+          state:,
+          decided: friend_status.locations(
+            state: state.friends,
+            asked:,
+            found:,
+            now_ms:,
+          ),
+        )
+      // The account friends' rows are read once the character friends' are answered, as a
+      // read of the who table ends the step.
+      let read = case accounts {
+        [] -> []
+        [_, ..] -> [
+          ReadFriends(
+            named: who_table.Accounts(
+              ids: list.map(accounts, fn(friend) { friend.1 }),
+            ),
+            reading: friend_status.ForAccountLocations(asked: accounts),
+          ),
+        ]
+      }
+      #(state, list.append(outs, read))
+    }
   }
 }
 
@@ -2791,8 +2921,6 @@ fn friend_window_asked(
 ) -> #(State, List(Out)) {
   let #(state, outs) = case asked {
     friend_window_asked.FriendshipLocationsRequest(message:) -> {
-      // The other ids are account friendships'; every account friend reads as offline, so no
-      // zone is told of them.
       let asked =
         friend_status.asked_friends(
           held: state.friendships,
@@ -2804,7 +2932,13 @@ fn friend_window_asked(
           named: who_table.Characters(
             ids: list.map(asked, fn(friend) { friend.1 }),
           ),
-          reading: friend_status.ForLocations(asked:, accounts: []),
+          reading: friend_status.ForLocations(
+            asked:,
+            accounts: account_status.asked(
+              state: state.account_status,
+              friendship_ids: message.account_friendship_ids,
+            ),
+          ),
         ),
       ])
     }
@@ -4255,11 +4389,19 @@ fn account_friends_listed(
       now_ms: step.unix_milliseconds(now:),
     )
   {
-    Ok(#(held, effects)) ->
-      account_friends_decided(
-        state: State(..state, account_friends: held),
-        effects:,
-      )
+    Ok(account_friends.Listed(state: held, effects:, friends:)) -> {
+      let #(state, sent) =
+        account_friends_decided(
+          state: State(..state, account_friends: held),
+          effects:,
+        )
+      let #(state, rounds) =
+        account_status_decided(
+          state:,
+          decided: account_status.listed(state: state.account_status, friends:),
+        )
+      #(state, list.append(sent, rounds))
+    }
     Error(Nil) -> #(state, [
       Ends(
         level: LogError,
@@ -4286,9 +4428,15 @@ fn account_friends_written(
     )
   {
     Ok(account_friends.Done(state: held, effects:, tell:, reads:)) -> {
+      // A friend the write removed is forgotten here, before the list is read again.
+      let status =
+        account_status.kept(
+          state: state.account_status,
+          friendship_ids: account_friends.held_friendships(held),
+        )
       let #(state, decided) =
         account_friends_decided(
-          state: State(..state, account_friends: held),
+          state: State(..state, account_friends: held, account_status: status),
           effects:,
         )
       let told =
@@ -15985,7 +16133,15 @@ fn timer_fired(
       neighbour_decided(state: State(..state, neighbouring:), effects:)
     }
     // A round of a connection that is ending reads nothing and starts no other.
-    character_message.AccountRoundTimer -> #(state, [])
+    character_message.AccountRoundTimer ->
+      case rules.ending_by_ms {
+        Some(_) -> #(state, [])
+        None ->
+          account_status_decided(
+            state:,
+            decided: account_status.fired(state: state.account_status),
+          )
+      }
     character_message.FriendRoundTimer ->
       case rules.ending_by_ms {
         Some(_) -> #(state, [])

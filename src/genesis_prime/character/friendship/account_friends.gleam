@@ -1,20 +1,25 @@
-//// Friends kept for the whole account: the client's 0x0397, 0x0398, 0x03A1, 0x03A2 and 0x03AF,
-//// the add by name of the type 8, and the read of the account's list. A pure rule: the
+//// Friends kept for the whole account: the client's 0x0397, 0x0398, 0x039D, 0x03A1, 0x03A2 and
+//// 0x03AF, the add by name of the type 8, and the read of the account's list. A pure rule: the
 //// character's rule asks the store, carries the effects out, tells the characters of the other
 //// account and reads the list again.
 ////
 //// ```
 //// 0x0397, 0x0398, add by name ─▶ asked ─▶ Settled(effects)      a refusal, no ask
-//// 0x03A1, 0x03A2, 0x03AF      ─▶       └▶ Writes(request, sent) ─ the store writes ─▶ written
-////   written ─▶ Done: the result or what is gone (0x03C4, 0x03A0, 0x03B0), the names to tell,
-////              and whether the list is read again
+//// 0x039D, 0x03A1, 0x03A2,     ─▶       └▶ Writes(request, sent) ─ the store writes ─▶ written
+////   0x03AF
+////   written ─▶ Done: the result, the note or what is gone (0x03C4, 0x03AE, 0x03A0, 0x03B0),
+////              the names to tell, and whether the list is read again
 //// entry, a tell, an own write ─ the store reads ─▶ listed ─▶ gone: 0x03B0, 0x03A0
 ////                                                        └▶ then new: 0x03A3, 0x039F
 //// ```
 ////
 //// - What the client was told is held by friendship id and invite id, so a read sends only what
 ////   differs from it. The client passes over an account friend it holds (`opcode.0x3a3.adds`), so
-////   what is gone goes first, and a new nickname or public note reaches it at the next login.
+////   what is gone goes first. What changes of a friend it holds is the round's
+////   (genesis_prime/character/friendship/account_status).
+//// - A private note is stored on the player's own side of the friendship, at most 64 units with
+////   no line break (`0x1403e0b60.account_rules`), and the client is told what the store holds.
+////   A 0x039D with a number other than 2 is logged as unhandled (`opcode.0x39d`).
 //// - A map change keeps what is held (`0x1405dd5a0.lists_map_change`); an entry from character
 ////   select starts with nothing held (`0x1405dd5a0.lists_lifetime`).
 //// - An email is 5 to 250 units with no space, and the note beside it at most 128
@@ -51,8 +56,11 @@ import genesis_prime/data/message/account_friend_invite_seen.{
 import genesis_prime/data/message/account_friend_invites_received.{
   AccountFriendInvitesReceived,
 }
+import genesis_prime/data/message/account_friend_private_note.{
+  AccountFriendPrivateNote,
+}
 import genesis_prime/data/message/account_friend_private_note_set.{
-  type AccountFriendPrivateNoteSet,
+  type AccountFriendPrivateNoteSet, AccountFriendPrivateNoteSet,
 }
 import genesis_prime/data/message/account_friend_remove.{
   type AccountFriendRemove,
@@ -153,6 +161,16 @@ pub type Plan {
   Writes(state: State, request: store.AccountFriendsRequest, sent: Sent)
 }
 
+/// What the answer to the read of the account's list leaves: what the client holds, the frames
+/// and the friends the list has.
+pub type Listed {
+  Listed(
+    state: State,
+    effects: List(Effect),
+    friends: List(store.AccountFriend),
+  )
+}
+
 /// The friendship id of each account friend the client was told of.
 pub fn held_friendships(state state: State) -> List(Int) {
   list.map(held_friends(state), fn(held) { held.friendship_id })
@@ -182,6 +200,12 @@ const email_most_units = 250
 /// The units of an invite's note by the client's text rule 22.
 const note_units = 128
 
+/// The units of a private note by the client's text rule 19 (`0x1403e0b60.account_rules`).
+const private_note_units = 64
+
+/// The one number a 0x039D that sets a note carries (`opcode.0x39d`).
+const note_kind = 2
+
 /// The client's answer bit that accepts an invite (`opcode.0x3a1`).
 const accepts = 1
 
@@ -193,12 +217,8 @@ const no_name = ""
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
-      "every account friend reads as offline: no character of theirs, zone or level is sent",
-      "a friend who hides or plays reads as last online a short time ago, since the last save of a character in the world is less than a minute old",
       "ten accounts working together can fill a player's waiting invites by email and then read 16 by the player's character name, which ties the email to the name",
-      "a new nickname or public note reaches a friend at the friend's next login only, as the client passes over a friend it holds",
       "a read of the list that fails at the entry: the player sees no account friends and no reason, until the next map change, tell, own accept, decline or removal, or login",
-      "the private note of an account friend (0x039D) and the account whisper",
       "the client's word filter, which the server does not apply to the note of an invite",
       "the report of an account friend invite (report source 9), which is logged as unhandled",
       "the type of an account friend invite, sent as 0",
@@ -316,7 +336,49 @@ pub fn asked(
     Sees(message:) -> sees(state:, actor:, invite_id: message.invite_id)
     Removes(message:) ->
       removes(state:, actor:, friendship_id: message.friendship_id)
-    SetsNote(..) -> Settled(state:, effects: [])
+    SetsNote(message:) -> sets_note(state:, actor:, message:)
+  }
+}
+
+fn sets_note(
+  state state: State,
+  actor actor: store.AcceptParty,
+  message message: AccountFriendPrivateNoteSet,
+) -> Plan {
+  let AccountFriendPrivateNoteSet(friendship_id:, private_data_kind:, note:) =
+    message
+  use <- bool.guard(
+    when: private_data_kind != note_kind,
+    return: Settled(state:, effects: [
+      Log(
+        LogInfo,
+        "unhandled: a private data change of an account friend of the kind "
+          <> int.to_string(private_data_kind),
+      ),
+    ]),
+  )
+  use <- bool.guard(
+    when: !text_rule.fits(
+      text: note,
+      least: 0,
+      most: private_note_units,
+      line_breaks_allowed: False,
+    ),
+    return: Settled(state:, effects: [
+      result(name: no_name, result: number(friendship.InvalidNote)),
+    ]),
+  )
+  case list.contains(held_friendships(state), friendship_id) {
+    False ->
+      Settled(state:, effects: [
+        result(name: no_name, result: number(friendship.FriendshipNotFound)),
+      ])
+    True ->
+      Writes(
+        state:,
+        request: store.SetAccountFriendNote(actor:, friendship_id:, note:),
+        sent: Noting(friendship_id:),
+      )
   }
 }
 
@@ -551,6 +613,11 @@ pub fn written(
       let #(state, gone) = friend_gone(state:, friendship_id:)
       done(state, gone, [], True)
     }
+    Noting(friendship_id:), store.AccountFriendNoted(note:) ->
+      done(state, [note_frame(friendship_id:, note:)], [], False)
+    // The friendship was removed as the note was written: the next read says so.
+    Noting(..), store.AccountFriendMissing ->
+      done(state, refused(number(friendship.FriendshipNotFound)), [], False)
     // An answer of another write, or of the read.
     _, store.AccountFriendsListed(..)
     | _, store.AccountInviteJudged(..)
@@ -613,6 +680,16 @@ fn invite_removed_frame(
   ))
 }
 
+fn note_frame(friendship_id friendship_id: Int, note note: String) -> Effect {
+  Send(frame: Frame(
+    message_id: account_friend_private_note.message_id,
+    body: bit_stream.must(
+      AccountFriendPrivateNote(friendship_id:, note:),
+      account_friend_private_note.encode,
+    ),
+  ))
+}
+
 fn friend_removed_frame(friendship_id: Int) -> Effect {
   Send(frame: Frame(
     message_id: account_friend_removed.message_id,
@@ -631,7 +708,7 @@ pub fn listed(
   answer answer: store.AccountFriendsAnswer,
   account_id account_id: AccountId,
   now_ms now_ms: Int,
-) -> Result(#(State, List(Effect)), Nil) {
+) -> Result(Listed, Nil) {
   case answer {
     store.AccountFriendsListed(friends:, invites:) -> {
       let held = held_friends(state)
@@ -676,15 +753,14 @@ pub fn listed(
             )
           }),
         )
-      Ok(#(
-        state,
+      let effects =
         list.flatten([
           friends_gone,
           invites_gone,
           friends_frames(friends: new_friends, now_ms:),
           invites_frames(invites: new_invites, account_id:),
-        ]),
-      ))
+        ])
+      Ok(Listed(state:, effects:, friends:))
     }
     store.AccountInviteJudged(..)
     | store.AccountInviteAccepted(..)
@@ -722,8 +798,8 @@ fn friends_frames(
   }
 }
 
-/// A friend as the client lists it while the server tells nothing of its characters: offline,
-/// with the time of its last play.
+/// A friend as the client lists it before a round has read its row: offline, with the time of
+/// its last play.
 fn entry(
   friend friend: store.AccountFriend,
   now_ms now_ms: Int,
@@ -739,7 +815,7 @@ fn entry(
     friendship_id: friend.friendship_id,
     public_note: friend.public_note,
     days_since_online: float32.to_bits(value: days),
-    private_note: "",
+    private_note: friend.private_note,
     display_name: friend.name,
     presence: friendship_presence.Invisible,
     characters: [],

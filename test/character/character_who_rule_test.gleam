@@ -254,9 +254,11 @@ pub fn the_index_is_told_again_when_whom_the_player_hides_from_changes_test() ->
   assert told_hides(outs:) == [hides(True, [])] as "invisible"
   let #(_, outs) = presence(invisible, 0)
   assert told_hides(outs:) == [hides(False, [])] as "visible"
+  // Away and busy change the state an account friend is shown, so the row is told again.
   list.each([1, 2], fn(number) {
     let #(_, outs) = presence(state, number)
-    assert told_hides(outs:) == [] as "away and busy tell nothing"
+    assert told_hides(outs:) == [hides(False, [])]
+      as "away and busy hide from no one"
   })
 
   // The entry of a play stored as invisible carries it from the load.

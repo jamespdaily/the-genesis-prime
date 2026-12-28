@@ -35,7 +35,10 @@
 //// - Text and formats are relayed as sent (`0x140c45f50`).
 //// - A whisper's target is found by its folded name, the fold of the database's
 ////   unique index (migration 0005, `opcode.0x1d4`, genesis_prime/character/character_name).
-//// - An account whisper (bit 1) is answered 0x1d9 with bit 1 (`opcode.0x1d4`).
+//// - An account whisper (bit 1) to a character the speaker's client was told for an account
+////   friend (genesis_prime/character/friendship/account_status) goes to it by its name, on the
+////   account whisper channel; any other name is answered 0x1d9 with bit 1
+////   (`opcode.0x1d4.account`).
 //// - A guild line's channel id is the guild's, which the client makes the channel under
 ////   (`0x14057b840`); whether the player holds it and may speak on it is the guild feature's
 ////   (genesis_prime/character/guild/guild).
@@ -314,6 +317,8 @@ pub type PendingWhisper {
   PendingWhisper(
     chat_message_id: Int,
     target_name: List(Int),
+    /// The account bit of the 0x1d4, which its 0x1d9 carries back.
+    account: Int,
     with_text: Bool,
     items: List(ChatItemRecord),
   )
@@ -533,6 +538,7 @@ pub fn take(
         connection:,
         tables:,
         items:,
+        account_friend: False,
       )
   }
 }
@@ -547,7 +553,15 @@ pub fn take_account_friend_whisper(
   tables tables: table_store.Tables,
   items items: List(store.HeldItem),
 ) -> #(Chat, List(Effect)) {
-  whisper_sent(chat:, sent: whisper, realm_name:, connection:, tables:, items:)
+  whisper_sent(
+    chat:,
+    sent: whisper,
+    realm_name:,
+    connection:,
+    tables:,
+    items:,
+    account_friend: True,
+  )
 }
 
 /// The first watch id a whisper uses; the connection's own watches are below it.
@@ -567,6 +581,7 @@ fn whisper_sent(
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
   items items: List(store.HeldItem),
+  account_friend account_friend: Bool,
 ) -> #(Chat, List(Effect)) {
   let channel_type = case sent.account {
     1 -> chat_channel.AccountWhisper
@@ -587,7 +602,7 @@ fn whisper_sent(
     },
   )
   let target = case
-    sent.account == 1
+    { sent.account == 1 && !account_friend }
     || !is_the_realm(named: sent.target_realm_name, own: realm_name)
   {
     True -> Error(Nil)
@@ -598,13 +613,7 @@ fn whisper_sent(
     Error(Nil) -> #(chat, [Send(whisper_failed_frame(sent:))])
     Ok(target_name) -> {
       let #(formats, records) = linked(formats: sent.formats, tables:, items:)
-      let line =
-        Line(
-          channel_type: chat_channel.Whisper,
-          channel_id: 0,
-          text: sent.text,
-          formats:,
-        )
+      let line = Line(channel_type:, channel_id: 0, text: sent.text, formats:)
       let folded_target = character_name.fold(name: target_name)
       case folded_target == folded(chat) {
         True -> #(chat, whisper_to_oneself(chat:, sent:, line:, records:))
@@ -645,6 +654,7 @@ fn whisper_to_another(
         PendingWhisper(
           chat_message_id: sent.chat_message_id,
           target_name: sent.target_name,
+          account: sent.account,
           with_text: sent.text != [],
           items: records,
         ),
@@ -1385,7 +1395,7 @@ pub fn told_answering(
               reply: case line.text, reply {
                 [_, ..], Some(text) ->
                   Some(AutoReply(
-                    channel_type: chat_channel.Whisper,
+                    channel_type: line.channel_type,
                     speaker: chat.speaker,
                     text: bit_stream.utf16_units(text),
                   ))
@@ -1440,9 +1450,10 @@ pub fn told_answering(
 /// shown it.
 fn replied(chat chat: Chat, reply reply: Option(AutoReply)) -> List(Effect) {
   case reply {
-    Some(AutoReply(speaker:, text:, ..)) -> [
+    Some(AutoReply(speaker:, text:, channel_type:)) -> [
       Send(chat_frame.reply_frame(
         own_faction_id: chat.speaker.faction_id,
+        channel_type:,
         speaker:,
         text:,
       )),
@@ -1486,7 +1497,7 @@ fn undelivered(
 fn not_delivered_frame(pending: PendingWhisper) -> Frame {
   failed_frame(
     target_name: pending.target_name,
-    account: 0,
+    account: pending.account,
     chat_message_id: pending.chat_message_id,
   )
 }

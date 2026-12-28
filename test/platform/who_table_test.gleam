@@ -477,7 +477,7 @@ pub fn look_up_gives_only_the_asked_rows_test() -> Nil {
   assert none.players == []
   // By account too, and no account key is met by either read above.
   let assert Ok(by_account) =
-    who_table.look_up_accounts(table, 0, [1007, 6000, 1003])
+    who_table.look_up_accounts(table, 0, [1007, 7000, 1003])
   assert by_account.players == [player(7, level: 10), player(3, level: 10)]
 
   // The table's start and age.

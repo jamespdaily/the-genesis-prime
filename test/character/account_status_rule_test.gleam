@@ -192,7 +192,8 @@ fn news_of(frame: Frame) -> News {
       case days == 0.0 {
         True -> LastOnline(sent.account_id, online: True)
         False -> {
-          assert days <=. -1.0 /. 86_400.0
+          // One second in days, as a 32-bit float holds it.
+          assert days <=. -0.999 /. 86_400.0
             as "a friend that is offline was last online at least a second ago"
           LastOnline(sent.account_id, online: False)
         }
@@ -941,6 +942,16 @@ fn whispered(
   #(state, driver.seen(outs), driver.link_frames(outs:))
 }
 
+/// What the chat tells the whisper's target through a watch on its name.
+fn told_to_target(seen: driver.Seen) -> List(chat_tell.Tell) {
+  list.filter_map(seen.chatted, fn(effect) {
+    case effect {
+      chat.TellWatched(tell:, ..) -> Ok(tell)
+      _ -> Error(Nil)
+    }
+  })
+}
+
 fn not_delivered(frames: List(Frame)) -> Bool {
   case frames {
     [frame] ->
@@ -1004,15 +1015,13 @@ pub fn an_account_whisper_reaches_the_friends_character_test() -> Nil {
   list.each(["", rules.realm_name], fn(realm) {
     let #(_, seen, frames) = whispered(state, rules, name, realm)
     assert frames == []
-    let assert [#(_, chat_tell.Whisper(line:, ..))] =
-      chat_support.tells_of(seen.chatted)
+    let assert [chat_tell.Whisper(line:, ..)] = told_to_target(seen)
     assert line.channel_type == chat_channel.AccountWhisper
   })
   // The sender's 0x1D9 keeps the account bit, whether the target answers NotHeard or its
   // watch ends.
   let #(asking, seen, _) = whispered(state, rules, name, "")
-  let assert [#(_, chat_tell.Whisper(whisper:, ..))] =
-    chat_support.tells_of(seen.chatted)
+  let assert [chat_tell.Whisper(whisper:, ..)] = told_to_target(seen)
   let #(_, outs) =
     driver.steps(state: asking, rules:, messages: [
       character_message.Told(tell: chat_tell.NotHeard(whisper:)),
@@ -1029,13 +1038,13 @@ pub fn an_account_whisper_reaches_the_friends_character_test() -> Nil {
     ],
     fn(row) {
       let #(_, seen, frames) = whispered(state, rules, row.0, row.1)
-      assert chat_support.tells_of(seen.chatted) == []
+      assert told_to_target(seen) == []
       assert not_delivered(frames)
     },
   )
   list.each([name_of(1), chat_support.speaker().name], fn(target) {
     let #(_, seen, frames) = whispered(state, rules, target, "")
-    assert chat_support.tells_of(seen.chatted) == [] as target
+    assert told_to_target(seen) == [] as target
     let assert [frame] = frames as target
     let assert Ok(failed) = whisper_failed.decode(frame.body)
     assert failed.account == 1 as target
@@ -1067,8 +1076,7 @@ pub fn an_account_whisper_reaches_the_friends_character_test() -> Nil {
   })
   // And the sender writes it there.
   let #(asking, seen, _) = whispered(state, rules, name, "")
-  let assert [#(_, chat_tell.Whisper(whisper:, ..))] =
-    chat_support.tells_of(seen.chatted)
+  let assert [chat_tell.Whisper(whisper:, ..)] = told_to_target(seen)
   let reply =
     AutoReply(
       speaker: Speaker(..chat_support.speaker(), character_id: 101),
