@@ -7,7 +7,7 @@
 import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_out.{type Out, ToLink, ToUnit}
+import genesis_prime/character/character_out.{type Out}
 import genesis_prime/character/character_rule
 import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/chat/custom_channels
@@ -15,28 +15,24 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/character/seat.{Seat}
 import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
-import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/map_id
 import genesis_prime/platform/channels/channels_rule
 import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
-import genesis_prime/platform/socket/frame
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report
-import genesis_prime/unit/message as unit_message
-import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/string
 import support/character_rule_driver_support as driver
 import support/dungeon_scene_support
 import support/facts_support
 import support/friendship_support
+import support/out_line_support
 import support/place_support
 import support/quest_support
 import tools/owned_test
@@ -66,37 +62,6 @@ fn after(
   messages messages: List(character_message.Message),
 ) -> State {
   driver.steps(state:, rules:, messages:).0
-}
-
-/// The constructor of a value, without its fields.
-fn named(value: a) -> String {
-  case string.split(string.inspect(value), "(") {
-    [name, ..] -> name
-    [] -> ""
-  }
-}
-
-fn ids(frames: List(frame.Frame)) -> String {
-  list.map(frames, fn(frame) { "0x" <> int.to_base16(frame.message_id) })
-  |> string.join(" ")
-}
-
-/// An out as the table writes it: its name, what it carries where one name covers several, and
-/// the message ids of its frames.
-fn line(out: Out) -> String {
-  case out {
-    ToLink(link_message.Frames(frames:)) -> "Frames " <> ids(frames)
-    ToLink(link_message.Settled(frames:, ..)) -> "Settled " <> ids(frames)
-    ToLink(message) -> "ToLink " <> named(message)
-    ToUnit(unit_message.Copy(change:, ..)) -> "Copy " <> named(change)
-    ToUnit(message) -> "ToUnit " <> named(message)
-    character_out.Ask(kind:, ..) -> "Ask " <> named(kind)
-    character_out.Log(level:, ..) -> "Log " <> named(level)
-    character_out.Grouped(effect:) -> "Grouped " <> named(effect)
-    character_out.Channelled(effect:) -> "Channelled " <> named(effect)
-    character_out.Listed(effect:) -> "Listed " <> named(effect)
-    other -> named(other)
-  }
 }
 
 /// A quest of one minute, run out.
@@ -353,7 +318,7 @@ pub fn the_outs_of_an_arm_keep_their_order_test() -> Nil {
     ],
     fn(row) {
       let #(name, outs, expected) = row
-      assert #(name, list.map(outs, line)) == #(name, expected)
+      assert #(name, list.map(outs, out_line_support.line)) == #(name, expected)
     },
   )
 }
