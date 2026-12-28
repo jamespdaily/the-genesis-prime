@@ -7,6 +7,7 @@
 //// - `opcode.0xe8` and `opcode.0xea`: the client's yes and its give-up have no body.
 //// - `opcode.0x893` and `opcode.0x895`: the challenger's unit id and the opponent's, 32 bits
 ////   each, by the reader of 0x896 (`0x14007a040`).
+//// - `opcode.0x114` and `opcode.0xc1`: the warning of the duel's area and its end have no body.
 ////
 //// Gap: no vector is a client's or a recording's bytes. The live sitting of this step shows
 //// the client taking them.
@@ -69,4 +70,12 @@ pub fn each_duel_start_message_has_the_clients_bytes_test() -> Nil {
       opponent_unit_id: 9,
     ))
     == Frame(message_id: 0x0895, body: both)
+}
+
+pub fn the_circle_messages_have_the_clients_bytes_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert duel.frame_of(map_message.DuelLeftArea)
+    == Frame(message_id: 0x0114, body: <<>>)
+  assert duel.frame_of(map_message.DuelWarningCancelled)
+    == Frame(message_id: 0x00C1, body: <<>>)
 }

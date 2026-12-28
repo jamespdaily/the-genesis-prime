@@ -143,7 +143,11 @@ import genesis_prime/data/message/duel_challenged.{type DuelChallenged}
 import genesis_prime/data/message/duel_countdown.{type DuelCountdown}
 import genesis_prime/data/message/duel_ended.{type DuelEnded}
 import genesis_prime/data/message/duel_failed.{type DuelFailed}
+import genesis_prime/data/message/duel_left_area.{type DuelLeftArea}
 import genesis_prime/data/message/duel_started.{type DuelStarted}
+import genesis_prime/data/message/duel_warning_cancelled.{
+  type DuelWarningCancelled,
+}
 import genesis_prime/data/message/enter_world.{type EnterWorld}
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/finder_disband_refused.{
@@ -885,6 +889,8 @@ pub type ServerMessage {
   DuelFailed(message: DuelFailed)
   DuelChallenged(message: DuelChallenged)
   DuelEnded(message: DuelEnded)
+  DuelLeftArea(message: DuelLeftArea)
+  DuelWarningCancelled(message: DuelWarningCancelled)
   DuelCountdown(message: DuelCountdown)
   DuelStarted(message: DuelStarted)
 }
@@ -1972,6 +1978,14 @@ pub fn decode(
     0x00EB -> decoded(body, message_id, duel_failed.decode, DuelFailed)
     0x0896 -> decoded(body, message_id, duel_challenged.decode, DuelChallenged)
     0x0894 -> decoded(body, message_id, duel_ended.decode, DuelEnded)
+    0x0114 -> decoded(body, message_id, duel_left_area.decode, DuelLeftArea)
+    0x00C1 ->
+      decoded(
+        body,
+        message_id,
+        duel_warning_cancelled.decode,
+        DuelWarningCancelled,
+      )
     0x0893 -> decoded(body, message_id, duel_countdown.decode, DuelCountdown)
     0x0895 -> decoded(body, message_id, duel_started.decode, DuelStarted)
     _ -> Error(UnknownMessage(message_id:))
@@ -2324,6 +2338,8 @@ pub fn name(message: ServerMessage) -> String {
     DuelFailed(..) -> "duel_failed"
     DuelChallenged(..) -> "duel_challenged"
     DuelEnded(..) -> "duel_ended"
+    DuelLeftArea(..) -> "duel_left_area"
+    DuelWarningCancelled(..) -> "duel_warning_cancelled"
     DuelCountdown(..) -> "duel_countdown"
     DuelStarted(..) -> "duel_started"
   }
