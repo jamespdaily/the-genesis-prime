@@ -24,6 +24,7 @@ import bots/item_bot
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/guild_bank_bag_move.{GuildBankBagMove}
 import genesis_prime/data/message/guild_bank_item_added
 import genesis_prime/data/message/guild_bank_item_count
@@ -64,6 +65,7 @@ import gleam/dynamic/decode
 import gleam/function
 import gleam/int
 import gleam/list
+import gleam/result
 import gleam/string
 import platform/store/account_store_support
 import pog
@@ -824,8 +826,12 @@ pub fn guild_perk_activated_by_one_member_shows_for_the_other_test() -> Nil {
       message_id: guild_perk_activated.message_id,
       decode: guild_perk_activated.decode,
     )
-  // Seven days, as a 32-bit float.
-  assert #(perk.perk_id, perk.days_left) == #(10, 0x40E00000)
+  // Seven days as the database's clock stamped the end, counted by the connection's clock,
+  // which the driven time holds an hour ahead.
+  assert perk.perk_id == 10
+  let assert Ok(days) =
+    float32.bits(number: perk.days_left) |> result.try(float32.value)
+  assert days >. 6.9 && days <=. 7.0
   let line =
     only(
       frames: activated,
