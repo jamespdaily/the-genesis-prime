@@ -764,14 +764,10 @@ fn heard(frame: Frame) -> Result(Heard, Nil) {
     }
     id if id == guild_invite.message_id -> Ok(Invited)
     id if id == guild_own_bank_state.message_id -> Ok(BankMoved)
-    id if id == guild_bank_item_added.message_id -> {
-      let added =
-        load_wait_lock.expect(
-          guild_bank_item_added.decode(frame.body),
-          "0x46F decodes",
-        )
-      Ok(Placed(guid: added.item.item_guid))
-    }
+    id if id == guild_bank_item_added.message_id ->
+      game_client.bank_items_added_in(frames: [frame])
+      |> list.first
+      |> result.map(fn(added) { Placed(guid: added.item.item_guid) })
     id if id == item_removed.message_id -> {
       let removed =
         load_wait_lock.expect(item_removed.decode(frame.body), "0x148 decodes")

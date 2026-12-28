@@ -28,6 +28,7 @@ import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/reward_property.{type ItemAllowances}
 import gleam/bool
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -51,9 +52,14 @@ pub type Holds {
   )
 }
 
-/// A move to ask of the service, with what the tables say of its item.
+/// A move to ask of the service, with what the tables say of its item, and the lines to log
+/// about what the client sent.
 pub type Asked {
-  Asked(move: store.BankItemMove, limits: store.BankItemLimits)
+  Asked(
+    move: store.BankItemMove,
+    limits: store.BankItemLimits,
+    notes: List(String),
+  )
 }
 
 /// The move a 0x473 asks, out of the bags when it leaves them and into them when it goes to
@@ -120,6 +126,22 @@ fn deposit(
     Error(guild_result.CannotDepositBankItem),
   )
   asked(holds, held.item2_id, store.FromBag(held:, count: message.count, to:))
+  |> result.map(noted(_, message, held.item2_id))
+}
+
+/// The server reads its own item, and logs a 0x473 whose Item2 field names another: what the
+/// client puts there for a deposit onto an empty slot is not known.
+fn noted(asked: Asked, message: GuildBankBagMove, item2_id: Item2Id) -> Asked {
+  case message.item_id == item2_id.value {
+    True -> asked
+    False ->
+      Asked(..asked, notes: [
+        "0x0473 names the Item2 id "
+        <> int.to_string(message.item_id)
+        <> " for a move of an item of "
+        <> int.to_string(item2_id.value),
+      ])
+  }
 }
 
 fn withdrawal(
@@ -151,6 +173,7 @@ fn withdrawal(
       onto:,
     ),
   )
+  |> result.map(noted(_, message, bank.item2_id))
 }
 
 /// The bag slot the client named, with the stack it holds: one of the same item with room,
@@ -224,5 +247,5 @@ fn asked(
 ) -> Result(Asked, GuildResult) {
   use stack <- result.map(stack_limit(holds, item2_id))
   let daily = guild_bank.daily_limits(tables: holds.tables)
-  Asked(move:, limits: store.BankItemLimits(stack:, daily:))
+  Asked(move:, limits: store.BankItemLimits(stack:, daily:), notes: [])
 }

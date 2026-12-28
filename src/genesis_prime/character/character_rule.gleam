@@ -6803,12 +6803,8 @@ fn bank_item_asked(
     )
   case judged(holds) {
     Error(result) -> guild_refused(state:, seq:, guild_id:, result:)
-    Ok(guild_items.Asked(move:, limits:)) -> #(
-      State(
-        ..state,
-        asking: Some(character_ask.BankingGuild(guild:, seq:, facts:)),
-      ),
-      [
+    Ok(guild_items.Asked(move:, limits:, notes:)) -> {
+      let asks =
         AsksGuildItem(
           connection: rules.connection,
           guild:,
@@ -6816,14 +6812,19 @@ fn bank_item_asked(
           limits:,
           account_id: rules.account_id,
           session_epoch: state.saves.session_epoch,
-        ),
-      ],
-    )
+        )
+      let asking = Some(character_ask.BankingGuild(guild:, seq:, facts:))
+      #(
+        State(..state, asking:),
+        list.append(list.map(notes, Log(level: LogInfo, text: _)), [asks]),
+      )
+    }
   }
 }
 
 /// An item moved: the client is told what left the tabs, what its bags became and then what
-/// the tabs got, so an item is never both in a bag and in a tab.
+/// the tabs got, so an item is never both in a bag and in a tab. The service's news to every
+/// member tells the rest: a new count, and a move inside the bank.
 fn bank_items_answered(
   state state: State,
   rules rules: Rules,
@@ -6844,15 +6845,30 @@ fn bank_items_answered(
       now_unix_ms:,
     )
   }
-  let #(removed, added) =
-    list.partition(news, fn(one) {
-      case one {
-        store.BankRemoved(..) -> True
-        store.BankAdded(..) | store.BankCounted(..) -> False
-      }
-    })
-  let #(guild_state, taken) = told(state.guild, removed)
-  let #(guild_state, put) = told(guild_state, added)
+  let crossing = case bag {
+    [] -> []
+    _ -> news
+  }
+  let #(guild_state, taken) =
+    told(
+      state.guild,
+      list.filter(crossing, fn(one) {
+        case one {
+          store.BankRemoved(..) -> True
+          store.BankAdded(..) | store.BankCounted(..) -> False
+        }
+      }),
+    )
+  let #(guild_state, put) =
+    told(
+      guild_state,
+      list.filter(crossing, fn(one) {
+        case one {
+          store.BankAdded(..) -> True
+          store.BankRemoved(..) | store.BankCounted(..) -> False
+        }
+      }),
+    )
   let #(items, frames) =
     list.map_fold(bag, state.items, fn(items, change) {
       bag_changed(rules, now_unix_ms, items, change)

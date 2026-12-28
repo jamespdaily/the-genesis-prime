@@ -24,6 +24,7 @@ import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/guild_bank_bag_move.{GuildBankBagMove}
 import genesis_prime/data/message/guild_bank_item_added
+import genesis_prime/data/message/guild_bank_item_count
 import genesis_prime/data/message/guild_bank_item_removed
 import genesis_prime/data/message/guild_bank_tab
 import genesis_prime/data/message/guild_bank_tab_count
@@ -754,6 +755,7 @@ pub fn guild_bank_item_goes_from_one_player_to_the_other_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
   let item = 900_001
+  let pile = 900_002
   let TwoInAGuild(
     started:,
     ab:,
@@ -785,6 +787,14 @@ pub fn guild_bank_item_goes_from_one_player_to_the_other_test() -> Nil {
         |> pog.parameter(pog.int(tradable))
         |> pog.execute(pool)
         as "the founder carries an item"
+      let assert Ok(_) =
+        pog.query(
+          "insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, charges) overriding system value values ($1, $2, 20791, 1, 14, 5, 0)",
+        )
+        |> pog.parameter(pog.int(pile))
+        |> pog.parameter(pog.int(ab_id))
+        |> pog.execute(pool)
+        as "and a stack"
       Nil
     })
   let pool = pog.named_connection(started.settings.pool.pool_name)
@@ -829,12 +839,7 @@ pub fn guild_bank_item_goes_from_one_player_to_the_other_test() -> Nil {
     )
     let #(frames, have) =
       until(time:, game:, have:, message_id: guild_bank_tab.message_id)
-    let tab =
-      only(
-        frames:,
-        message_id: guild_bank_tab.message_id,
-        decode: guild_bank_tab.decode,
-      )
+    let assert [tab] = game_client.bank_tabs_in(frames:) as "one tab"
     assert #(tab.location, tab.items) == #(100, [])
     have
   }
@@ -860,12 +865,7 @@ pub fn guild_bank_item_goes_from_one_player_to_the_other_test() -> Nil {
   let added = fn(game, have) {
     let #(frames, have) =
       until(time:, game:, have:, message_id: guild_bank_item_added.message_id)
-    let added =
-      only(
-        frames:,
-        message_id: guild_bank_item_added.message_id,
-        decode: guild_bank_item_added.decode,
-      )
+    let assert [added] = game_client.bank_items_added_in(frames:) as "one item"
     assert #(
         added.item.item_guid,
         added.item.item_id,
@@ -895,16 +895,12 @@ pub fn guild_bank_item_goes_from_one_player_to_the_other_test() -> Nil {
   let removed = fn(game, have) {
     let #(frames, have) =
       until(time:, game:, have:, message_id: guild_bank_item_removed.message_id)
-    let removed =
-      only(
-        frames:,
-        message_id: guild_bank_item_removed.message_id,
-        decode: guild_bank_item_removed.decode,
-      )
+    let assert [removed] = game_client.bank_items_removed_in(frames:)
+      as "one item"
     assert removed.item_guid == item
     #(frames, have)
   }
-  let #(_, _zed_have) = removed(zed, zed_have)
+  let #(_, zed_have) = removed(zed, zed_have)
   let #(_, ab_have) = removed(ab, ab_have)
   assert counted_rows(
       pool,
@@ -914,7 +910,7 @@ pub fn guild_bank_item_goes_from_one_player_to_the_other_test() -> Nil {
     == 1
 
   asks(ab, guild_operation.RequestBankLog, 0, 100_000)
-  let #(read, _ab_have) =
+  let #(read, ab_have) =
     until(time:, game: ab, have: ab_have, message_id: guild_log.message_id)
   let log =
     only(
@@ -933,6 +929,47 @@ pub fn guild_bank_item_goes_from_one_player_to_the_other_test() -> Nil {
       #(entry.entry_type, character, item2, count)
     })
     == [#(100_001, zed_id, tradable, 1), #(100_000, ab_id, tradable, 1)]
+
+  // A part of a stack taken lowers the count both clients show.
+  move(
+    ab,
+    GuildBankBagMove(
+      ..message,
+      bag_item_guid: pile,
+      source: ItemPlace(location: 1, bag_index: 14),
+      destination: ItemPlace(location: 100, bag_index: 1),
+      count: 0,
+    ),
+  )
+  let banked_pile = fn(game, have) {
+    until(time:, game:, have:, message_id: guild_bank_item_added.message_id).1
+  }
+  let ab_have = banked_pile(ab, ab_have)
+  let zed_have = banked_pile(zed, zed_have)
+  move(
+    zed,
+    GuildBankBagMove(
+      ..message,
+      bank_item_guid: pile,
+      bag_item_guid: 0,
+      destination: ItemPlace(location: 1, bag_index: 0),
+      source: ItemPlace(location: 100, bag_index: 1),
+      any_free_slot: 1,
+      count: 2,
+    ),
+  )
+  list.each([#(zed, zed_have), #(ab, ab_have)], fn(player) {
+    let #(frames, _) =
+      until(
+        time:,
+        game: player.0,
+        have: player.1,
+        message_id: guild_bank_item_count.message_id,
+      )
+    let assert [counted] = game_client.bank_item_counts_in(frames:)
+      as "one count"
+    assert #(counted.item_guid, counted.count) == #(pile, 3)
+  })
   game_client.close(game: zed)
   game_client.close(game: ab)
   login_support.stop(started)
