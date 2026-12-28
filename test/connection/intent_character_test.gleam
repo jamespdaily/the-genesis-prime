@@ -102,6 +102,10 @@ import genesis_prime/data/message/group_leave.{GroupLeave}
 import genesis_prime/data/message/group_promote.{GroupPromote}
 import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
+import genesis_prime/data/message/guild_bank_asked
+import genesis_prime/data/message/guild_bank_bag_move.{GuildBankBagMove}
+import genesis_prime/data/message/guild_bank_item_move.{GuildBankItemMove}
+import genesis_prime/data/message/guild_bank_tab_open.{GuildBankTabOpen}
 import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
 import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
 import genesis_prime/data/message/guild_operation.{Leave, RenameBankTab}
@@ -354,6 +358,29 @@ fn rows() -> List(Row) {
       data: 0,
       name: "Jo",
       operation: Leave,
+    )
+  let opening = GuildBankTabOpen(realm_id: 1, guild_id: 7, location: 100)
+  let within =
+    GuildBankItemMove(
+      realm_id: 1,
+      guild_id: 7,
+      item_guid: 500,
+      destination_item_guid: 0,
+      source: ItemPlace(location: 100, bag_index: 0),
+      destination: ItemPlace(location: 101, bag_index: 127),
+      count: 0,
+    )
+  let banked =
+    GuildBankBagMove(
+      realm_id: 1,
+      guild_id: 7,
+      bank_item_guid: 0,
+      bag_item_guid: 501,
+      item_id: 0,
+      destination: ItemPlace(location: 100, bag_index: 0),
+      source: ItemPlace(location: 1, bag_index: 15),
+      any_free_slot: 0,
+      count: 0,
     )
   let naming =
     GuildBankTabRequest(
@@ -1184,6 +1211,27 @@ fn rows() -> List(Row) {
       character.GuildBankTab(request: naming),
       Refused,
       "0x04B3, the name of guild 7's first bank tab",
+    ),
+    Row(
+      0x0477,
+      bit_stream.must(opening, guild_bank_tab_open.encode),
+      character.GuildBank(asked: guild_bank_asked.GuildBankTabOpen(opening)),
+      Refused,
+      "0x0477, the opening of guild 7's first bank tab",
+    ),
+    Row(
+      0x0471,
+      bit_stream.must(within, guild_bank_item_move.encode),
+      character.GuildBank(asked: guild_bank_asked.GuildBankItemMove(within)),
+      Refused,
+      "0x0471, a move inside guild 7's bank",
+    ),
+    Row(
+      0x0473,
+      bit_stream.must(banked, guild_bank_bag_move.encode),
+      character.GuildBank(asked: guild_bank_asked.GuildBankBagMove(banked)),
+      Refused,
+      "0x0473, a bag item put into guild 7's bank",
     ),
     Row(
       0x0490,

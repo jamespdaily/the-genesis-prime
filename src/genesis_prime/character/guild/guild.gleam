@@ -17,6 +17,8 @@
 //// bank money or the day's use changed ──▶ the view, then 0x48D or 0x4A1 (`guild_bank` writes
 ////   the bank's frames)
 //// log request (0x4B1, 31) ──▶ tell BankLog; its lines ──▶ 0x489; its `Done` ends it
+//// tab opened (0x477) ──▶ tell BankTab; its content ──▶ 0x47A, and the tab is loaded
+//// a tab's items changed ──▶ for the loaded tabs, 0x470, 0x46F and 0x476
 //// guild and officer chat ──▶ `may_say` and `hears` read the view's rank
 //// ```
 ////
@@ -34,11 +36,16 @@
 ////   nameplate again.
 //// - A delivery is taken only while the watch is up, and only for the character played. A
 ////   notice (a member's change) that comes while the view is unsettled is dropped.
-//// - One change or invite is out at a time, and the roster and the log request apart from
+//// - A tab is loaded from its content until the guild changes or the view is unsettled. Then
+////   0x495 goes before 0x493, on which the client drops what its tabs hold.
+//// - The view is unsettled when changes may have been missed, and when the rank no longer
+////   sees a loaded tab: the client never asks again for a tab it holds (`0x14057ee50`), so
+////   the service is told Enter again.
+//// - One change or invite is out at a time, and the roster and the log requests apart from
 ////   them. An operation that changes the guild, asked while a change is out, waits its turn, at
 ////   most `waiting_changes` of them; a rank's tab rights take the place of those of the same
 ////   rank that wait. Another second change or invite is refused with UnableToProcess, and a
-////   second roster or log request is dropped.
+////   second roster request, or one for a log already asked, is dropped.
 //// - With no service at the world entry, or `Unsettled` before the first standing, 0x497 goes
 ////   with a count of 0, so the client's guild window does not wait; a later standing adds the
 ////   guild with 0x493.
@@ -80,13 +87,15 @@ import genesis_prime/data/message/guild_standard_part.{
 import genesis_prime/data/table/guild_perk
 import genesis_prime/data/table/id.{GuildPerkId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/guilds/guild_bank_change
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Addressed, type Command, type Member, Absent, BankLog, BankLogRead,
-  BankMailed, BankUseChanged, Change, ChangeRequest, Done, Earned, Enter,
-  FromCharacter, FundsChanged, InfluenceChanged, InfoChanged, LogRequest,
-  MemberChanged, MemberGone, MessageChanged, Notice, RanksChanged, Roster,
-  RosterPart, RosterRequest, Standing, TabBought, TabNamesChanged, Unsettled,
+  type Addressed, type Command, type Member, Absent, BankItemsChanged, BankLog,
+  BankLogRead, BankMailed, BankTab, BankUseChanged, Change, ChangeRequest, Done,
+  Earned, Enter, FromCharacter, FundsChanged, InfluenceChanged, InfoChanged,
+  LogRequest, MemberChanged, MemberGone, MessageChanged, Notice, RanksChanged,
+  Roster, RosterPart, RosterRequest, Standing, TabBought, TabNamesChanged,
+  TabRead, Unsettled,
 }
 import genesis_prime/platform/last_online
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -94,13 +103,16 @@ import genesis_prime/platform/step/step.{
   type ConnectionId, type EndKind, type LogLevel, type WatchId, LogInfo, WatchId,
 }
 import genesis_prime/platform/store/store.{
-  type AccountId, type CharacterId, type GuildId, type GuildMemberRow,
-  type GuildStanding, type SessionEpoch, GuildId, GuildStanding,
+  type AccountId, type BankNews, type CharacterId, type GuildId,
+  type GuildMemberRow, type GuildStanding, type HeldItem, type SessionEpoch,
+  BankAdded, BankCounted, BankRemoved, GuildId, GuildStanding, HeldItem,
 }
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/guild/guild_tell.{type Tell}
+import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/unit/copy.{type Nameplate, Nameplate}
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -156,8 +168,10 @@ pub type State {
     listed: Bool,
     /// A roster request is out, ended by its `Done`.
     roster_out: Bool,
-    /// A request of the money log is out, ended by its `Done`.
-    log_out: Bool,
+    /// The bank's logs asked for, until a `Done` of a log request.
+    logs_out: List(Int),
+    /// What each loaded tab holds, by its guid.
+    loaded: Loaded,
     /// The realm the server serves, which the frames name; 0 before the world entry.
     realm_id: Int,
     /// The level the service was last told.
@@ -172,6 +186,10 @@ pub type State {
     changes: Changes,
   )
 }
+
+/// The content of each tab the client was sent, by tab and then guid.
+pub type Loaded =
+  Dict(Int, Dict(Int, HeldItem))
 
 /// What the feature reads of the character and its connection.
 pub type Player {
@@ -226,7 +244,8 @@ pub fn starting(next_invite next_invite: Int) -> State {
     settled: False,
     listed: False,
     roster_out: False,
-    log_out: False,
+    logs_out: [],
+    loaded: dict.new(),
     realm_id: 0,
     level: 0,
     path: 0,
@@ -531,8 +550,8 @@ pub fn earned(
   }
 }
 
-/// The client asks a log of its guild's bank by its key. Only a rank with the right reads one.
-/// The repairs and the tabs write no line, so their logs are empty.
+/// The client asks a log of its guild's bank by its key. Only a rank with the right reads one,
+/// and a tab's only when it sees the tab. No line of a repair is written, so that log is empty.
 fn log_requested(
   state: State,
   player: Player,
@@ -550,22 +569,199 @@ fn log_requested(
         return: fn() { refused(guild_result.RankLacksSufficientPermissions) },
       )
       case guild_bank.asked_log(key: request.data) {
-        Ok(guild_bank.MoneyLog) if state.log_out -> #(state, [
-          Log(LogInfo, "a log request while one is out is dropped"),
-        ])
-        Ok(guild_bank.MoneyLog) -> #(State(..state, log_out: True), [
-          tell(player, BankLog(guild: guild.guild_id, sent_ms: now_ms)),
-        ])
+        Ok(guild_bank.StoredLog(log:)) -> {
+          use <- bool.lazy_guard(
+            when: log != store.guild_money_log && !sees(guild, log),
+            return: fn() { refused(guild_result.BankTabNotVisible) },
+          )
+          use <- bool.guard(
+            when: list.contains(state.logs_out, log),
+            return: #(state, [
+              Log(LogInfo, "a log request while one is out is dropped"),
+            ]),
+          )
+          #(State(..state, logs_out: [log, ..state.logs_out]), [
+            tell(player, BankLog(guild: guild.guild_id, log:, sent_ms: now_ms)),
+          ])
+        }
         Ok(guild_bank.EmptyLog) -> #(state, [
           Send(guild_bank.log(
             realm_id: state.realm_id,
             guild_id: request.guild_id,
+            log: store.guild_money_log,
             entries: [],
             now_unix_ms: 0,
           )),
         ])
         Error(Nil) -> refused(guild_result.UnableToProcess)
       }
+    }
+  }
+}
+
+/// The client asks what the tab of the item location `location` holds (0x477), of the guild
+/// `bank_asked` named. A tab not bought is no tab, and one the rank may not see is not read.
+pub fn tab_opened(
+  state state: State,
+  player player: Player,
+  location location: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let tab = store.tab_of_location(location)
+  case state.guild {
+    None -> #(state, [])
+    Some(guild) -> {
+      let refused = fn(code) {
+        refusal(state, state.realm_id, number(guild.guild_id), "", code)
+      }
+      case tab >= 0 && tab < list.length(guild.bank_tabs), sees(guild, tab) {
+        False, _ -> refused(guild_result.NotABankTab)
+        True, False -> refused(guild_result.BankTabNotVisible)
+        True, True -> #(state, [
+          tell(player, BankTab(guild: guild.guild_id, tab:, sent_ms: now_ms)),
+        ])
+      }
+    }
+  }
+}
+
+/// Whether the character's rank sees the tab.
+fn sees(guild: GuildStanding, tab: Int) -> Bool {
+  own_rank(guild)
+  |> result.map(fn(rank) {
+    guild_bank_change.visible(rights: rank.bank.tab_rights, tab:)
+  })
+  |> result.unwrap(False)
+}
+
+/// The tab's content as the service read it: the tab is loaded, unless the rank no longer sees
+/// it.
+fn tab_read(
+  state: State,
+  player: Player,
+  guild: GuildStanding,
+  tab: Int,
+  items: List(HeldItem),
+  now_unix_ms: Int,
+) -> #(State, List(Effect)) {
+  use <- bool.lazy_guard(when: !sees(guild, tab), return: fn() {
+    refusal(
+      state,
+      state.realm_id,
+      number(guild.guild_id),
+      "",
+      guild_result.BankTabNotVisible,
+    )
+  })
+  let by_guid =
+    list.map(items, fn(item) { #(item.item_guid, item) }) |> dict.from_list
+  let shown =
+    list.map(items, item_frame.shared_item_of(
+      tables: player.tables,
+      item: _,
+      now_unix_ms:,
+    ))
+  #(State(..state, loaded: dict.insert(state.loaded, tab, by_guid)), [
+    Send(guild_bank.tab_content(
+      realm_id: state.realm_id,
+      guild_id: number(guild.guild_id),
+      tab:,
+      items: shown,
+    )),
+  ])
+}
+
+/// The items of the guild's tabs changed: the frames that tell the client of each change of a
+/// loaded tab, in order.
+fn bank_changed(
+  state state: State,
+  player player: Player,
+  guild guild: GuildId,
+  news news: List(BankNews),
+  now_unix_ms now_unix_ms: Int,
+) -> #(State, List(Effect)) {
+  case held(state, number(guild)) {
+    Error(Nil) -> #(state, [])
+    Ok(_) -> {
+      let #(state, frames) =
+        list.map_fold(news, state, fn(state, one) {
+          told_of(state, player, number(guild), one, now_unix_ms)
+        })
+      #(state, list.flatten(frames) |> list.map(Send))
+    }
+  }
+}
+
+/// One change of a tab: what its content becomes and the frame of it, nothing for a tab not
+/// loaded.
+fn told_of(
+  state: State,
+  player: Player,
+  guild_id: Int,
+  news: BankNews,
+  now_unix_ms: Int,
+) -> #(State, List(Frame)) {
+  let tab = case news {
+    BankAdded(item:) -> guild_bank_change.tab_of(item)
+    BankRemoved(tab:, ..) | BankCounted(tab:, ..) -> tab
+  }
+  case dict.get(state.loaded, tab) {
+    Error(Nil) -> #(state, [])
+    Ok(items) -> {
+      let realm_id = state.realm_id
+      let #(items, frame) = case news {
+        BankRemoved(item_guid:, ..) -> #(
+          dict.delete(items, item_guid),
+          guild_bank.item_removed(realm_id:, guild_id:, item_guid:),
+        )
+        BankAdded(item:) -> #(
+          dict.insert(items, item.item_guid, item),
+          guild_bank.item_added(
+            realm_id:,
+            guild_id:,
+            item: item_frame.shared_item_of(
+              tables: player.tables,
+              item:,
+              now_unix_ms:,
+            ),
+          ),
+        )
+        BankCounted(item_guid:, count:, ..) -> #(
+          case dict.get(items, item_guid) {
+            Ok(item) ->
+              dict.insert(
+                items,
+                item_guid,
+                HeldItem(..item, stack_count: count),
+              )
+            Error(Nil) -> items
+          },
+          guild_bank.item_count(realm_id:, guild_id:, item_guid:, count:),
+        )
+      }
+      #(State(..state, loaded: dict.insert(state.loaded, tab, items)), [frame])
+    }
+  }
+}
+
+/// After a delivery that leaves a loaded tab out of the rank's sight, the view is unsettled
+/// with no tab loaded and the service is told Enter again. The standing that answers makes
+/// the client drop its tabs, so it asks for one anew once the rank sees it (`0x14057ee50`).
+fn unsettled_by_hidden_tab(
+  state: State,
+  player: Player,
+) -> #(State, List(Effect)) {
+  let hidden = case state.guild {
+    Some(guild) ->
+      list.any(dict.keys(state.loaded), fn(tab) { !sees(guild, tab) })
+    None -> False
+  }
+  case hidden {
+    False -> #(state, [])
+    True -> {
+      let unsettled = State(..state, settled: False, loaded: dict.new())
+      let #(state, told) = entering(unsettled, player, False)
+      #(state, [told])
     }
   }
 }
@@ -586,7 +782,15 @@ fn shown_guild(
   }
 }
 
-/// The guild a client's money move (0x4A8) is asked of, or the result it is refused with before
+/// How many bank tabs the character's guild has, 0 in none.
+pub fn tab_count(state state: State) -> Int {
+  case state.guild {
+    Some(guild) -> list.length(guild.bank_tabs)
+    None -> 0
+  }
+}
+
+/// The guild a client's request at its banker is asked of, or the result it is refused with before
 /// the banker is looked for: this realm, a view that holds and the character's own guild.
 pub fn bank_asked(
   state state: State,
@@ -806,6 +1010,17 @@ pub fn delivered(
   addressed addressed: Addressed,
   now_unix_ms now_unix_ms: Int,
 ) -> #(State, List(Effect)) {
+  let #(state, effects) = taken(state, player, addressed, now_unix_ms)
+  let #(state, entered) = unsettled_by_hidden_tab(state, player)
+  #(state, list.append(effects, entered))
+}
+
+fn taken(
+  state: State,
+  player: Player,
+  addressed: Addressed,
+  now_unix_ms: Int,
+) -> #(State, List(Effect)) {
   case state.service {
     Up(..) if addressed.to == player.character_id -> {
       let state = State(..state, service: Up(again: False))
@@ -992,19 +1207,24 @@ pub fn delivered(
         BankUseChanged(guild:, bank_use:) -> {
           let state =
             kept(state, guild, fn(shown) { GuildStanding(..shown, bank_use:) })
-          noticed(state, guild, [
-            Send(guild_bank.own_use(
-              realm_id: state.realm_id,
-              guild_id: number(guild),
-              use_: bank_use,
-            )),
-          ])
+          noticed(state, guild, [own_use(state.realm_id, guild, bank_use)])
         }
-        BankLogRead(guild:, entries:) ->
+        TabRead(guild:, tab:, read:) ->
+          case held(state, number(guild)), read {
+            Ok(shown), Ok(items) ->
+              tab_read(state, player, shown, tab, items, now_unix_ms)
+            Ok(_), Error(code) ->
+              refusal(state, state.realm_id, number(guild), "", code)
+            Error(Nil), _ -> #(state, [])
+          }
+        BankItemsChanged(guild:, news:) ->
+          bank_changed(state:, player:, guild:, news:, now_unix_ms:)
+        BankLogRead(guild:, log:, entries:) ->
           noticed(state, guild, [
             Send(guild_bank.log(
               realm_id: state.realm_id,
               guild_id: number(guild),
+              log:,
               entries:,
               now_unix_ms:,
             )),
@@ -1026,7 +1246,7 @@ pub fn delivered(
           let #(state, told) = case ends {
             RosterRequest -> #(State(..state, roster_out: False), [])
             ChangeRequest -> next_change(state, player)
-            LogRequest -> #(State(..state, log_out: False), [])
+            LogRequest -> #(State(..state, logs_out: []), [])
           }
           #(state, list.append(shown, told))
         }
@@ -1046,6 +1266,11 @@ fn subject(player: Player, result: GuildResult, name: String) -> String {
     True -> player.name
     False -> name
   }
+}
+
+/// 0x4A1 with what the character has taken from the bank today.
+fn own_use(realm_id: Int, guild: GuildId, bank_use: store.BankUse) -> Effect {
+  Send(guild_bank.own_use(realm_id:, guild_id: number(guild), use_: bank_use))
 }
 
 /// 0x48D with all it carries of the guild as the view holds it, only while the client shows
@@ -1166,10 +1391,9 @@ fn standing(
   now_unix_ms now_unix_ms: Int,
 ) -> #(State, List(Effect)) {
   let old = state.guild
-  let channel = case
-    option.map(old, fn(guild) { guild.guild_id }),
-    option.map(guild, fn(guild) { guild.guild_id })
-  {
+  let before = option.map(old, fn(guild) { guild.guild_id })
+  let after = option.map(guild, fn(guild) { guild.guild_id })
+  let channel = case before, after {
     one, other if one == other -> []
     one, other ->
       [option.map(one, LeaveChannel), option.map(other, JoinChannel)]
@@ -1179,6 +1403,16 @@ fn standing(
   let shows = case nameplate_of(old) == nameplate_of(guild) {
     True -> []
     False -> [Shows(guild: nameplate_of(guild))]
+  }
+  // Changes of the tabs may have been missed while the view did not hold: the client drops
+  // what they hold on 0x495.
+  let dropped = case state.settled, state.listed, old, guild {
+    False, True, Some(old), Some(_) -> [removed(state.realm_id, old)]
+    _, _, _, _ -> []
+  }
+  let loaded = case dropped, before == after {
+    [], True -> state.loaded
+    _, _ -> dict.new()
   }
   let frames = case state.listed, guild {
     False, _ -> [
@@ -1194,11 +1428,23 @@ fn standing(
       }),
     ]
     True, Some(guild) ->
-      case state.settled && shown_alike(old, guild), funds_alike(old, guild) {
-        True, True -> []
-        // The client takes a 0x493 as a guild joined: it shows the message of the day again.
-        True, False -> [funds(state.realm_id, tables, guild)]
-        False, _ -> [
+      // The client takes a 0x493 as a guild joined: it shows the message of the day again, so
+      // a change it has a frame for is sent in that frame.
+      case state.settled && shown_alike(old, guild) {
+        True ->
+          list.append(
+            case funds_alike(old, guild) {
+              True -> []
+              False -> [funds(state.realm_id, tables, guild)]
+            },
+            case use_alike(old, guild) {
+              True -> []
+              False -> [
+                own_use(state.realm_id, guild.guild_id, guild.bank_use),
+              ]
+            },
+          )
+        False -> [
           sent(
             guild_joined.message_id,
             GuildJoined(
@@ -1213,27 +1459,28 @@ fn standing(
       }
     True, None ->
       case old {
-        Some(old) -> [
-          sent(
-            guild_removed.message_id,
-            GuildRemoved(
-              realm_id: state.realm_id,
-              guild_id: number(old.guild_id),
-            ),
-            guild_removed.encode,
-          ),
-        ]
+        Some(old) -> [removed(state.realm_id, old)]
         None -> []
       }
   }
   #(
-    State(..state, guild:, settled: True, listed: True),
+    State(..state, guild:, loaded:, settled: True, listed: True),
     // The unit writes the nameplate for the player too, after the frame that gives the guild.
-    list.flatten([channel, frames, shows]),
+    list.flatten([channel, dropped, frames, shows]),
   )
 }
 
-/// Whether the client shows `old` as it would show `guild`, but for what 0x48D carries.
+/// 0x495: the character's guild is gone, with all the client holds of it.
+fn removed(realm_id: Int, guild: GuildStanding) -> Effect {
+  sent(
+    guild_removed.message_id,
+    GuildRemoved(realm_id:, guild_id: number(guild.guild_id)),
+    guild_removed.encode,
+  )
+}
+
+/// Whether the client shows `old` as it would show `guild`, but for what 0x48D and 0x4A1
+/// carry.
 fn shown_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
   case old {
     None -> False
@@ -1243,7 +1490,6 @@ fn shown_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
       && old.message_of_the_day == guild.message_of_the_day
       && old.info_message == guild.info_message
       && old.ranks == guild.ranks
-      && old.bank_use == guild.bank_use
       && old.bank_tabs == guild.bank_tabs
       && old.member.rank_index == guild.member.rank_index
   }
@@ -1258,6 +1504,11 @@ fn funds_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
       && old.bonus_used == guild.bonus_used
       && old.bank_money == guild.bank_money
   }
+}
+
+/// Whether what 0x4A1 carries of `old` is as it is of `guild`.
+fn use_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
+  option.map(old, fn(old) { old.bank_use }) == Some(guild.bank_use)
 }
 
 fn nameplate_of(guild: Option(GuildStanding)) -> Option(Nameplate) {
@@ -1326,9 +1577,14 @@ fn held(state: State, channel_id: Int) -> Result(GuildStanding, Nil) {
 
 /// The permission word of the character's rank, 0 for a rank the view does not hold.
 fn own_rights(guild: GuildStanding) -> Int {
-  list.find(guild.ranks, fn(rank) { rank.rank_index == guild.member.rank_index })
+  own_rank(guild)
   |> result.map(fn(rank) { rank.permissions })
   |> result.unwrap(0)
+}
+
+/// The character's rank, when the view holds it.
+fn own_rank(guild: GuildStanding) -> Result(store.GuildRank, Nil) {
+  list.find(guild.ranks, fn(rank) { rank.rank_index == guild.member.rank_index })
 }
 
 /// A watch ended; `Error(Nil)` when it is not the feature's.
@@ -1348,7 +1604,7 @@ pub fn watch_ended(
               ..state,
               settled: False,
               roster_out: False,
-              log_out: False,
+              logs_out: [],
               changes: NoChange,
             )
           Ok(watching(state:, player:, again: True))
@@ -1360,7 +1616,7 @@ pub fn watch_ended(
                 ..state,
                 service: Down,
                 roster_out: False,
-                log_out: False,
+                logs_out: [],
                 changes: NoChange,
               ),
             )
@@ -1493,10 +1749,11 @@ pub fn gaps() -> List(gap.Entry) {
     [
       "The guild operations of a vote, the nameplate, the member flags and recruitment (0x04B1) are answered UnableToProcess.",
       "Of the guild perks only the five bank tabs are bought (0x04B1 operation 25); any other is answered UnableToProcess, and no perk is activated (0x04B6, 0x04BA).",
-      "A bank tab holds no item: a rank's tab rights are stored and shown, and nothing uses them.",
+      "An item dragged between the bags and a bank tab onto another item is refused, not swapped (0x0473).",
+      "That one withdrawal of an item counts one against a rank's daily limit, whatever its count, is a guess.",
       "A repair paid with the guild's money (0x014C) is refused; a rank's repair limit is stored and nothing counts against it.",
       "The authenticator bit of a rank's tab rights is stored and never asked for.",
-      "The bank window's own use of today is not renewed at midnight (UTC): it shows the old day's until the next money move.",
+      "The bank window's own use of today is not renewed at midnight (UTC): it shows the old day's until the next money move or item withdrawal.",
       "The war party bank (interaction kind 73) is refused.",
       "The letter that brings a disbanded guild's money shows no sender's name: the client has no text for the name of its creature.",
       "War coins (0x048D) are not built and sent as 0.",

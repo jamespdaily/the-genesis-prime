@@ -8,6 +8,7 @@
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/text_rule
+import genesis_prime/platform/guilds/guild_bank_change
 import genesis_prime/platform/store/store.{
   type CharacterId, type GuildChange, type GuildId,
 }
@@ -137,6 +138,8 @@ pub type BankFacts {
     influence: Int,
     /// The bank tabs the guild has bought, 0 to 4.
     tabs: List(Int),
+    /// What the slots an item move names hold; for a disband, all the tabs hold.
+    items: List(store.HeldItem),
   )
 }
 
@@ -154,8 +157,10 @@ pub type Write {
   Insert(guild: GuildId, rank_index: Int)
   /// The member goes: kicked, or else leaving of its own accord.
   Remove(guild: GuildId, member: CharacterId, kicked: Bool)
-  /// The guild goes, and `money`, what its bank holds, goes to the asker by mail.
-  Delete(guild: GuildId, money: Int)
+  /// The guild goes, and `money`, what its bank holds, and `items`, what its tabs hold, go to
+  /// the asker by mail.
+  Delete(guild: GuildId, money: Int, items: List(store.HeldItem))
+  MoveItem(guild: GuildId, write: guild_bank_change.Write)
   /// The asker's purse goes from `held` to `after` and the bank's money moves by `delta`.
   MoveMoney(guild: GuildId, held: Int, after: Int, delta: Int)
   /// The rank of `rank`'s slot takes its bank values.
@@ -229,7 +234,7 @@ pub fn decide(
     store.Disband(guild:) -> {
       use actor <- result.try(own(facts, guild))
       use <- leads(actor)
-      Ok(Delete(guild:, money: facts.bank.money))
+      Ok(Delete(guild:, money: facts.bank.money, items: facts.bank.items))
     }
     store.AddRank(guild:, rank_index:, name:) -> {
       use actor <- result.try(own(facts, guild))
@@ -384,6 +389,19 @@ pub fn decide(
         Error(guild_result.InvalidBankTabName),
       )
       Ok(SetTabName(guild:, tab:, name:))
+    }
+    store.MoveItem(guild:, move:, limits:) -> {
+      use actor <- result.try(own(facts, guild))
+      use rank <- result.try(rank_at(facts, actor.rank_index))
+      use write <- result.map(guild_bank_change.decide(
+        rights: rank.bank.tab_rights,
+        tabs: facts.bank.tabs,
+        taken: used_today(facts.bank).items_taken,
+        items: facts.bank.items,
+        move:,
+        limits:,
+      ))
+      MoveItem(guild:, write:)
     }
   }
 }

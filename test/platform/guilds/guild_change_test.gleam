@@ -43,7 +43,7 @@ const theirs = GuildId(2)
 
 /// The bank of a change that reads none.
 const no_funds =
-  BankFacts(money: 0, used: None, today: 0, influence: 0, tabs: [])
+  BankFacts(money: 0, used: None, today: 0, influence: 0, tabs: [], items: [])
 
 /// The leader's mask, the council's and a member's, by rank.
 fn mask(rank rank: Int) -> Int {
@@ -217,7 +217,12 @@ pub fn guild_decide_leader_cannot_leave_and_only_leader_disbands_test() -> Nil {
     ),
     #("the council leaves", by(1), Leave(guild: ours), removes),
     #("a member leaves", by(9), Leave(guild: ours), removes),
-    #("the leader disbands", by(0), Disband(guild: ours), Ok(Delete(ours, 0))),
+    #(
+      "the leader disbands",
+      by(0),
+      Disband(guild: ours),
+      Ok(Delete(ours, 0, [])),
+    ),
     #("the council cannot", by(1), Disband(guild: ours), lacks),
     #("nor a member", by(9), Disband(guild: ours), lacks),
   ])
@@ -423,8 +428,8 @@ pub fn guild_decide_races_read_the_truth_in_both_orders_test() -> Nil {
       guild_of(3),
       #(1, Disband(guild: ours)),
       #(600, join(1)),
-      #(Ok(Delete(ours, 0)), expired),
-      #(inserted, Ok(Delete(ours, 0))),
+      #(Ok(Delete(ours, 0, [])), expired),
+      #(inserted, Ok(Delete(ours, 0, []))),
     ),
     #(
       "an accept and another join of the same player",
@@ -1089,13 +1094,14 @@ fn banking(
       today:,
       influence: 0,
       tabs: [],
+      items: [],
     ),
   )
 }
 
 /// A day's count as the store reads it, of the credits taken alone.
 fn counted(count: #(Int, Int)) -> #(Int, store.BankUse) {
-  #(count.0, store.BankUse(money_taken: count.1, repair_spent: 0))
+  #(count.0, store.BankUse(..store.no_bank_use, money_taken: count.1))
 }
 
 /// The client's move: a positive `amount` is taken from the bank, a negative one is put in.
@@ -1207,6 +1213,7 @@ fn moved_money(purses: Purses, step: Banked) -> Purses {
             today: purses.day,
             influence: 0,
             tabs: [],
+            items: [],
           ),
         )
       let decided = guild_change.decide(facts:, change: move(amount, held:))
