@@ -330,6 +330,42 @@ pub fn the_bag_message_line_requires_reason_15_before_the_0x8a5_and_no_line_pass
     |> added(loot_id: 5, reason: 15, at_ms: 1300)
   assert says(after, BagMessage, 1400, "").0 == Fail
     as "the item added after the 0x8A5: FAIL"
+  // Cash goes to the purse: no 0x111 comes for it (opcode.0xdd.with_0x919), and it needs none.
+  let with_cash =
+    fresh()
+    |> heard(Killed(unit_id: corpse), 1000)
+    |> heard(
+      Notified(owner_unit_id: corpse, parent_unit_id: 0, explosion: 0, items: [
+        drop(loot_id: 5),
+        Item(loot_id: 6, loot_type: 2, item_id: 1, can_loot: 1, explosion: 0),
+      ]),
+      1000,
+    )
+  let cash_taken = fn(state) {
+    heard(
+      state,
+      loot.Taken(
+        owner_unit_id: corpse,
+        looter_unit_id: own,
+        loot_id: 6,
+        item_id: 1,
+      ),
+      1200,
+    )
+  }
+  let both =
+    with_cash
+    |> added(loot_id: 5, reason: 15, at_ms: 1100)
+    |> taken(by: own, loot_id: 5, owner: corpse, at_ms: 1100)
+    |> cash_taken
+  assert says(both, BagMessage, 1300, "").0 == Pass
+    as "a take of cash needs no 0x111"
+  let item_missing =
+    with_cash
+    |> cash_taken
+    |> taken(by: own, loot_id: 5, owner: corpse, at_ms: 1200)
+  assert says(item_missing, BagMessage, 1300, "14005") == #(Fail, True)
+    as "an item with no 0x111 still fails"
   // After the close nothing changes, and a NOT SEEN line names the reason.
   let sent =
     loot_checks.sent(

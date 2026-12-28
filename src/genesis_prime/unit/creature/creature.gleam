@@ -2005,7 +2005,7 @@ fn credit_for(
     level: state.settings.spawn.level,
     place: creature_fight.place_at(state: state.fight, now_ms:),
     corpse_for_ms:,
-    share: kill_credit.Full,
+    share: kill_credit.Full(sharers: 1),
     checklist_index: state.settings.spawn.checklist_index,
   )
 }

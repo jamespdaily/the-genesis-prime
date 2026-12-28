@@ -90,7 +90,7 @@ pub fn recipients(
   members
   |> list.filter_map(fn(member) {
     case set.contains(paid_in_full, member.address), dungeon {
-      True, _ -> Ok(#(member.address, Full))
+      True, _ -> Ok(#(member.address, Full(sharers: 1)))
       False, True -> Ok(#(member.address, QuestOnly))
       False, False -> Error(Nil)
     }

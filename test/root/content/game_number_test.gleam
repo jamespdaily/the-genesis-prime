@@ -88,6 +88,8 @@ fn seeded() -> List(Row) {
       unit: "multiplier",
     ),
     Row(name: "kill_experience_multiplier_same", value: 1.0, unit: "multiplier"),
+    Row(name: "kill_money_factor", value: 1.25, unit: "multiplier"),
+    Row(name: "kill_money_spread", value: 0.25, unit: "fraction"),
     Row(name: "leash_range", value: 55.0, unit: "units"),
     Row(name: "loot_items_per_kill", value: 1.0, unit: "count"),
     Row(name: "loot_stack_count", value: 1.0, unit: "count"),
@@ -135,6 +137,8 @@ pub fn the_seeded_rows_select_into_the_numbers_a_fight_reads_test() -> Nil {
       used_object_release_ms: 30_000,
       loot_items_per_kill: 1,
       loot_stack_count: 1,
+      kill_money_factor: 1.25,
+      kill_money_spread: 0.25,
       refund_window_ms: 7_200_000,
       craft_hot_distance: 1.0,
       craft_warm_distance: 2.5,
@@ -286,6 +290,52 @@ pub fn a_migrated_database_holds_the_seeded_numbers_test() -> Nil {
     )
     == 27
     as "each is a server choice"
+}
+
+pub fn the_kill_money_numbers_load_with_their_source_and_bounds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(rows) =
+    content_game_number.rows(db: content_support.connect(database:))
+    as "the query ran"
+  let assert Ok(numbers) = game_number.select(rows:, sight_range:)
+    as "the migrated rows select into the numbers"
+  assert #(numbers.kill_money_factor, numbers.kill_money_spread)
+    == #(1.25, 0.25)
+    as "bezgelor's designed numbers, taken as this project's guess"
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from game_number where name in ('kill_money_factor', 'kill_money_spread') and source = 'bezgelor_guess'",
+    )
+    == 2
+    as "each is marked with its source"
+  list.each(
+    [
+      #(
+        "update game_number set value = 0 where name = 'kill_money_factor'",
+        "game_number_kill_money_factor_is_above_0",
+      ),
+      #(
+        "update game_number set value = 1 where name = 'kill_money_spread'",
+        "game_number_kill_money_spread_is_from_0_below_1",
+      ),
+      #(
+        "update game_number set value = -0.1 where name = 'kill_money_spread'",
+        "game_number_kill_money_spread_is_from_0_below_1",
+      ),
+    ],
+    fn(bad) {
+      let assert Error(failed) =
+        database_support.psql(
+          with: database_support.settings(),
+          database:,
+          arguments: ["-c", bad.0],
+        )
+        as "the database refuses the row"
+      assert string.contains(failed.output, bad.1)
+        as { "the refusal names its constraint: " <> bad.1 }
+    },
+  )
 }
 
 pub fn the_release_time_is_a_server_choice_row_loaded_at_start_test() -> Nil {
@@ -575,6 +625,8 @@ pub fn the_numbers_put_under_a_key_are_read_back_test() -> Nil {
       used_object_release_ms: 30_000,
       loot_items_per_kill: 1,
       loot_stack_count: 1,
+      kill_money_factor: 1.25,
+      kill_money_spread: 0.25,
       refund_window_ms: 7_200_000,
       craft_hot_distance: 1.0,
       craft_warm_distance: 2.5,

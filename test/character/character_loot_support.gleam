@@ -116,7 +116,12 @@ pub fn asked_item(outs outs: List(Out)) -> Result(Int, Nil) {
 /// where the pick shows.
 pub fn held_item(state state: State) -> Result(Int, Nil) {
   list.first(state.loot_holder.drops)
-  |> result.map(fn(drop) { drop.item2_id.value })
+  |> result.try(fn(drop) {
+    case drop.loot_type {
+      loot_holder.ItemLoot(item2_id:) -> Ok(item2_id.value)
+      loot_holder.CashLoot(..) -> Error(Nil)
+    }
+  })
 }
 
 /// The log lines among the outs, with the connection's end counted as the line it carries.

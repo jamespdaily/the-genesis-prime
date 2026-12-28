@@ -2298,7 +2298,7 @@ fn kill_shared(
   let paid =
     list.filter_map(owed, fn(one) {
       case one.1 {
-        kill_credit.Full -> Ok(one.0)
+        kill_credit.Full(..) -> Ok(one.0)
         kill_credit.QuestOnly -> Error(Nil)
       }
     })

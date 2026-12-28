@@ -155,8 +155,10 @@ pub fn vacuumed(
       |> list.filter(fn(drop) {
         lootable(drop:)
         && {
-          drop.loot_type == loot_holder.CashLoot
-          || within(drop:, player:, tables:, range:)
+          case drop.loot_type {
+            loot_holder.CashLoot(..) -> True
+            loot_holder.ItemLoot(..) -> within(drop:, player:, tables:, range:)
+          }
         }
       })
       |> list.map(fn(drop) { drop.loot_id })

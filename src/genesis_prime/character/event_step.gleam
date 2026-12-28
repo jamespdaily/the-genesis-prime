@@ -507,7 +507,7 @@ pub fn killed(
         collect_owed_by(state:, rules:, log: before, event:, corpse: None)
       character_step.event_outs(state:, told:)
     }
-    kill_credit.Full ->
+    kill_credit.Full(..) ->
       killed_in_full(
         state:,
         rules:,

@@ -39,6 +39,7 @@ import character/quest/quest_turn_in_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_out.{type Out, Draw, Ends, Log}
 import genesis_prime/character/character_settings.{type Rules, Rules}
+import genesis_prime/character/loot_holder
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store
@@ -99,7 +100,8 @@ pub fn a_kill_of_a_creature_with_a_list_draws_and_grants_one_item_test() -> Nil 
   assert loot.ids(outs:) == [0x07F2, 0x0262]
     as "the loot notify, then the pickup unit, and no 0x111: nothing reached the bags"
   let assert [drop] = done.loot_holder.drops
-  assert drop.item2_id == Item2Id(14_838) && drop.count == 1
+  assert drop.loot_type == loot_holder.ItemLoot(Item2Id(14_838))
+    && drop.count == 1
     as "one Item2 of the list, a count of the game number's count"
   assert done.items == rolling.items as "the bags are as they were"
   assert done.rolling == None && done.asking == None

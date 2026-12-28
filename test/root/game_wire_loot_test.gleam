@@ -16,6 +16,7 @@ import bots/fight_bot
 import bots/game_client
 import bots/item_bot
 import genesis_prime/character/character_frame
+import genesis_prime/character/item/currency
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/loot_notify
 import genesis_prime/data/message/loot_taken
@@ -26,6 +27,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_drop.{Row}
+import gleam/dynamic/decode
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -56,6 +58,7 @@ type Killed {
     game: game_client.Game,
     frames: List(Frame),
     beast_unit_id: Int,
+    character_id: Int,
   )
 }
 
@@ -158,6 +161,7 @@ fn killed_for_a_drop(
     game:,
     frames: list.append(fight, more),
     beast_unit_id: beast.unit_id,
+    character_id: character,
   )
 }
 
@@ -167,7 +171,7 @@ pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_throu
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
   ])
-  let Killed(started:, game:, frames:, beast_unit_id:) =
+  let Killed(started:, game:, frames:, beast_unit_id:, ..) =
     killed_for_a_drop(tables:, item2_id: stimpack, planted: fn(_, _) { Nil })
   let notifies =
     bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
@@ -201,7 +205,7 @@ pub fn a_kill_then_a_take_sends_the_bag_update_and_the_0x8a5_in_order_test() -> 
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
   ])
-  let Killed(started:, game:, frames:, beast_unit_id:) =
+  let Killed(started:, game:, frames:, beast_unit_id:, ..) =
     killed_for_a_drop(tables:, item2_id: stimpack, planted: fn(_, _) { Nil })
   let assert [notify] =
     bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
@@ -233,6 +237,76 @@ pub fn a_kill_then_a_take_sends_the_bag_update_and_the_0x8a5_in_order_test() -> 
     as "and the loot id of the pickup unit the client destroys on it (0x1403db050)"
   game_client.close(game:)
   login_support.stop(started)
+}
+
+// Whole server: a kill's money reaching the saved wallet needs the map's share, the holder, the store's commit and the frames' order together, which no layer below holds
+pub fn a_kills_money_is_taken_and_saved_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- fixture_tables.changes(edits: [
+    without_paralytic_surges_recharge,
+  ])
+  let Killed(started:, game:, frames:, beast_unit_id:, character_id:) =
+    killed_for_a_drop(tables:, item2_id: stimpack, planted: fn(_, _) { Nil })
+  // Two pickups: the list's item, then the money.
+  let #(more, _) =
+    game_client.read_until(game:, have: <<>>, found: fn(more) {
+      list.count(list.append(frames, more), fn(frame) {
+        frame.message_id == unit_create_pinata.message_id
+      })
+      >= 2
+    })
+  let assert [_, money] =
+    bot_frames.decoded(
+      list.append(frames, more),
+      loot_notify.message_id,
+      loot_notify.decode,
+    )
+    as "a loot notify for the item and one for the money"
+  let assert [cash] = money.items
+  assert #(cash.loot_type, cash.item_id) == #(2, currency.credits_type)
+    as "0x1405fe2f0: loot type 2 is cash, its item id the CurrencyType"
+  assert cash.amount >= 1 as "0x1403a6440: a loot of amount 0 cannot be taken"
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let before = credits(pool:, character_id:)
+  let assert Ok(body) =
+    take_loot.encode(take_loot.TakeLoot(
+      owner_unit_id: money.owner_unit_id,
+      loot_id: cash.loot_id,
+      one_item: 0,
+    ))
+  game_client.send_world(game:, message_id: take_loot.message_id, body:)
+  let #(taking, _) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      list.any(frames, fn(frame) { frame.message_id == loot_taken.message_id })
+    })
+  assert list.filter(list.map(taking, fn(frame) { frame.message_id }), fn(id) {
+      id == 0x0919 || id == 0x00DD || id == loot_taken.message_id
+    })
+    == [0x0919, 0x00DD, loot_taken.message_id]
+    as "the new total, the notice of the gain, then the answer to the looter"
+  let assert [taken] =
+    bot_frames.decoded(taking, loot_taken.message_id, loot_taken.decode)
+  assert taken.owner_unit_id == beast_unit_id && taken.item == cash
+  assert credits(pool:, character_id:) == before + cash.amount
+    as "the money is saved"
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+/// The character's saved credits.
+fn credits(pool pool: pog.Connection, character_id character_id: Int) -> Int {
+  let assert Ok(pog.Returned(rows: [amount], ..)) =
+    pog.query(
+      "select coalesce(sum(amount), 0)::bigint from character_currency where currency_type_id = 1 and character_id = $1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning({
+      use amount <- decode.field(0, decode.int)
+      decode.success(amount)
+    })
+    |> pog.execute(pool)
+    as "the purse is read"
+  amount
 }
 
 /// Quest 9077 accepted with its objective 16380 (Omni-Plasm, count 5) at 0.

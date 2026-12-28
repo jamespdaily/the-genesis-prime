@@ -322,15 +322,18 @@ pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
   assert !string.contains(full, "lost") as "a full bag no longer loses the drop"
 }
 
-pub fn the_cash_take_gap_says_it_runs_only_on_an_edited_drop_test() -> Nil {
+pub fn the_money_gap_says_the_amount_is_a_guess_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("gaps")
-  // `loot_holder.hold` makes every drop an item, so no kill gives the cash the take and the
-  // vacuum are written for.
-  let assert [cash] = gap_lines_about("cash") as "one gap line is about cash"
-  list.each(["take", "vacuum", "no producer", "edited"], fn(words) {
-    assert string.contains(cash, words) as { "the cash line names: " <> words }
-  })
+  // No client table and no retail record holds an amount of money for a kill.
+  let assert [money] = gap_lines_about("money") as "one gap line is about money"
+  list.each(
+    ["amount", "spread", "split", "guess", "far below", "not lowered"],
+    fn(words) {
+      assert string.contains(money, words)
+        as { "the money line names: " <> words }
+    },
+  )
 }
 
 pub fn the_owed_take_gap_says_a_take_is_not_judged_again_when_it_starts_test() -> Nil {

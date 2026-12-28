@@ -9,7 +9,7 @@ import genesis_prime/data/message/loot_notify.{LootNotify}
 import genesis_prime/data/message/loot_remove.{LootRemove}
 import genesis_prime/data/message/loot_taken.{LootTaken}
 import genesis_prime/data/message/unit_create_pinata
-import genesis_prime/data/table/id.{type Item2Id}
+import genesis_prime/data/table/id.{type Item2Id, Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
@@ -27,12 +27,13 @@ pub type Corpse {
   Corpse(unit_id: Int, place: Place, deadline_ms: Int)
 }
 
-/// What a drop is, by the client's loot type: an item, or cash, whose `item2_id` then holds the
-/// currency type id (a vacuum takes cash at any range: `CanTakeLoot`, `0x1403a64f0`). The other
-/// kinds the client's chooser names have no drop (`creature_drop.gaps`).
+/// What a drop is, with the id the client reads for it: an item's Item2 row (loot type 0), or
+/// cash's CurrencyType (loot type 2, `0x1405fe2f0`; a vacuum takes cash at any range:
+/// `CanTakeLoot`, `0x1403a64f0`). The other kinds the client's chooser names have no drop
+/// (`creature_drop.gaps`).
 pub type LootKind {
-  ItemLoot
-  CashLoot
+  ItemLoot(item2_id: Item2Id)
+  CashLoot(currency_type_id: Int)
 }
 
 /// A drop: the loot id its pickup unit and its window item are known by, the item and its
@@ -41,7 +42,6 @@ pub type LootKind {
 pub type Drop {
   Drop(
     loot_id: Int,
-    item2_id: Item2Id,
     count: Int,
     corpse: Corpse,
     loot_type: LootKind,
@@ -75,7 +75,11 @@ pub fn next_deadline(holder holder: Holder) -> Option(Int) {
 /// How many of the item the holder holds.
 pub fn count_of(holder holder: Holder, item2_id item2_id: Item2Id) -> Int {
   list.fold(holder.drops, 0, fn(total, drop) {
-    case drop.item2_id == item2_id {
+    let id = case drop.loot_type {
+      ItemLoot(item2_id: held) -> held.value
+      CashLoot(currency_type_id:) -> currency_type_id
+    }
+    case id == item2_id.value {
       True -> total + drop.count
       False -> total
     }
@@ -90,7 +94,7 @@ pub fn count_of(holder holder: Holder, item2_id item2_id: Item2Id) -> Int {
 pub fn hold(
   holder holder: Holder,
   corpse corpse: Corpse,
-  item2_id item2_id: Item2Id,
+  loot_type loot_type: LootKind,
   count count: Int,
   look look: Look,
   now_ms now_ms: Int,
@@ -99,10 +103,9 @@ pub fn hold(
   let drop =
     Drop(
       loot_id:,
-      item2_id:,
       count:,
       corpse:,
-      loot_type: ItemLoot,
+      loot_type:,
       can_loot: True,
       explosion: False,
     )
@@ -211,10 +214,13 @@ pub fn item_of(drop drop: Drop) -> LootItem {
   LootItem(
     loot_id: drop.loot_id,
     loot_type: case drop.loot_type {
-      ItemLoot -> 0
-      CashLoot -> 2
+      ItemLoot(..) -> 0
+      CashLoot(..) -> 2
     },
-    item_id: drop.item2_id.value,
+    item_id: case drop.loot_type {
+      ItemLoot(item2_id:) -> item2_id.value
+      CashLoot(currency_type_id:) -> currency_type_id
+    },
     amount: drop.count,
     can_loot: flag_word(drop.can_loot),
     requires_roll: 0,
@@ -257,7 +263,10 @@ fn pickup_frame(drop drop: Drop, look look: Look) -> Frame {
     message_id: unit_create_pinata.message_id,
     body: bit_stream.must(
       pinata_unit.create(
-        item2_id: drop.item2_id,
+        item2_id: case drop.loot_type {
+          ItemLoot(item2_id:) -> item2_id
+          CashLoot(currency_type_id:) -> Item2Id(currency_type_id)
+        },
         count: drop.count,
         loot_id: drop.loot_id,
         place: drop.corpse.place,

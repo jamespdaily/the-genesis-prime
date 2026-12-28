@@ -278,8 +278,9 @@ fn loot_take_started(
 ) -> #(State, List(Out)) {
   case loot_holder.find(holder: state.loot_holder, loot_id:) {
     Error(Nil) -> loot_started(state:, rules:, now:, facts:)
-    Ok(drop) if drop.loot_type == loot_holder.CashLoot -> {
-      let currency_type_id = drop.item2_id.value
+    Ok(
+      loot_holder.Drop(loot_type: loot_holder.CashLoot(currency_type_id:), ..) as drop,
+    ) -> {
       let held = currency.held(currencies: state.currencies, currency_type_id:)
       let after =
         currency.added(
@@ -309,11 +310,11 @@ fn loot_take_started(
         ),
       )
     }
-    Ok(drop) -> {
+    Ok(loot_holder.Drop(loot_type: loot_holder.ItemLoot(item2_id:), ..) as drop) -> {
       let taken =
         vendor_purchase.taking(
           loot_id:,
-          item2_id: drop.item2_id,
+          item2_id:,
           count: drop.count,
           materials: state.materials,
           items: state.items,
@@ -544,7 +545,7 @@ fn loot_held(
     loot_holder.hold(
       holder: state.loot_holder,
       corpse:,
-      item2_id:,
+      loot_type: loot_holder.ItemLoot(item2_id:),
       count:,
       look: pinata_look.choose(
         tables: rules.tables,

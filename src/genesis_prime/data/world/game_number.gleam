@@ -134,6 +134,11 @@ pub type GameNumbers {
     loot_items_per_kill: Int,
     /// How many of an item one dropped stack holds (migration 0057).
     loot_stack_count: Int,
+    /// The factor of a kill's money: the share of a creature of weight 1 at level 1 before the
+    /// roll, in copper.
+    kill_money_factor: Float,
+    /// How far the roll of a kill's money goes each way of its share.
+    kill_money_spread: Float,
     /// How long a stack bought from a vendor can be sold back at the price paid, in whole
     /// milliseconds (migration 0083).
     refund_window_ms: Int,
@@ -248,6 +253,8 @@ fn ranges_checked(
       used_object_release_ms: float.round(value("used_object_release_ms")),
       loot_items_per_kill: float.round(value("loot_items_per_kill")),
       loot_stack_count: float.round(value("loot_stack_count")),
+      kill_money_factor: 0.0,
+      kill_money_spread: 0.0,
       refund_window_ms: float.round(value("refund_window_ms")),
       craft_hot_distance: value("craft_hot_distance"),
       craft_warm_distance: value("craft_warm_distance"),

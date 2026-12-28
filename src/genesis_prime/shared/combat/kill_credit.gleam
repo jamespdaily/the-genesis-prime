@@ -7,8 +7,10 @@ import genesis_prime/data/world/start_place.{type Place}
 
 /// What a player is owed of a kill.
 pub type Share {
-  /// Quests, collect items, loot, experience, achievements, path and challenge.
-  Full
+  /// Quests, collect items, loot, experience, achievements, path and challenge. `sharers` is how
+  /// many players of the player's party are paid in full for the kill, itself included: the
+  /// kill's money is split between them.
+  Full(sharers: Int)
   /// Quest objectives, quest collect items and path missions only: a player in a dungeon copy
   /// who did not hit the creature and is dead or far from the kill (a guess of this server for the path missions; Jim for
   /// the quest credit). It earns no achievement and counts for no challenge (a guess).

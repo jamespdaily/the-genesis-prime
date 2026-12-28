@@ -21,6 +21,7 @@ import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{type Out, Draw}
 import genesis_prime/character/character_settings.{QuestRules, Rules}
+import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/world/spawn_id
@@ -63,7 +64,8 @@ pub fn a_kill_of_an_open_collect_objectives_creature_puts_its_item_in_the_holder
   assert loot.ids(outs:) == [0x07F2, 0x0262]
     as "the loot notify, then the pickup unit: no 0x111, no objective count and no quest state, as the bags did not change"
   let assert [drop] = done.loot_holder.drops
-  assert drop.item2_id == Item2Id(collected) && drop.count == 1
+  assert drop.loot_type == loot_holder.ItemLoot(Item2Id(collected))
+    && drop.count == 1
     as "1 of objective 8080's item 13391"
   assert done.items == killed.items as "the bags are as they were"
   assert done.quests == killed.quests
@@ -107,8 +109,11 @@ pub fn a_kill_while_a_loot_draw_waits_gives_both_in_order_test() -> Nil {
   // nothing, is held in the same step.
   let #(done, outs) =
     driver.steps(state: waiting, rules: listed, messages: [loot.drawn(<<0:32>>)])
-  assert list.map(done.loot_holder.drops, fn(drop) { drop.item2_id })
-    == [Item2Id(dropped), Item2Id(collected)]
+  assert list.map(done.loot_holder.drops, fn(drop) { drop.loot_type })
+    == [
+      loot_holder.ItemLoot(Item2Id(dropped)),
+      loot_holder.ItemLoot(Item2Id(collected)),
+    ]
     as "the drop first, the collect item second"
   assert loot.ids(outs:) == [0x07F2, 0x0262, 0x07F2, 0x0262]
     as "each held item is sent as its own loot notify and pickup unit"
