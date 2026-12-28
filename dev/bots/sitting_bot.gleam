@@ -1443,7 +1443,6 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "the bot's distance from the Battlebot or from Commander Durek: it is not measured, and a creature that has left still counts as first shown, so a creature far from the bot or gone counts as in the window of check 7 or check 13",
     ),
   ]
-  |> list.append(creature_watch.gaps())
 }
 
 /// How many of each duty the bot has done.
