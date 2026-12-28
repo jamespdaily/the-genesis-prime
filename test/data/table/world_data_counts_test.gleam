@@ -487,7 +487,10 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + 39
         + 856
         // the rows captured at a health of 0
-        + 86,
+        + 86
+        // the destructibles, the world database's 13 rows of unit type 2
+        // (`world_data.destructible_spawns`)
+        + 13,
       851 + placed_started_in(1387) + stands_started_in(1387) + 1,
       66 + 27 + 2 + placed_started_in(3460) + stands_started_in(3460),
       0,

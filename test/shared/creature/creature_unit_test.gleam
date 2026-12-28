@@ -5,6 +5,7 @@
 //// = 52 and 10 = 1, kind 2 at (-131.5, -875.25, 333.5), kind 14 with yaw 1.5,
 //// both factions 1441, display 26565.
 
+import bots/game_client
 import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/unit_create_creature.{UnitCreateCreature}
 import genesis_prime/data/message/unit_create_static
@@ -16,7 +17,9 @@ import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn.{Spawn}
 import genesis_prime/shared/creature/creature_unit
-import genesis_prime/shared/creature/creature_unit_type.{NonPlayer, Turret}
+import genesis_prime/shared/creature/creature_unit_type.{
+  Destructible, NonPlayer, Turret,
+}
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -130,6 +133,39 @@ pub fn a_turret_creature_is_created_as_unit_type_13_test() -> Nil {
   assert creature_unit.body(unit, unit_type: NonPlayer)
     == unit_create_creature.encode(unit)
     as "a creature that is no turret's is of type 0 as before"
+}
+
+pub fn a_destructibles_create_carries_its_creature_id_alone_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The Hive Pod, Creature2 23514, as unit 0x1001. The header is the client's layout
+  // (opcode.0x262.type_data, 0x140080d30): a 32-bit unit id, the 6-bit unit type 2 and
+  // the 18-bit Creature2 id, with no checklist index.
+  let pod =
+    Spawn(
+      ..spawn_support.battle_beast(number: 1, x: 0.0),
+      creature_id: Creature2Id(23_514),
+      unit_type: Destructible,
+    )
+  let unit =
+    creature_unit.create(
+      spawn: pod,
+      unit_id: 0x1001,
+      health: 52,
+      shield: option.None,
+      interrupt_armor: option.None,
+      server_time_estimate_start: 0,
+    )
+  let assert Ok(bytes) = creature_unit.body(unit, unit_type: Destructible)
+    as "the destructible's 0x262 encodes"
+  let assert <<header:bytes-size(7), _:bits>> = bytes as "the body has a header"
+  assert header == <<0x01, 0x10, 0x00, 0x00, 0x82, 0xf6, 0x16>>
+  let assert Ok(game_client.DestructibleCreated(unit: read)) =
+    game_client.created_unit(body: bytes)
+    as "the bot's client reads it as a destructible"
+  assert read.creature_id == 23_514
+  assert read.unit_id == 0x1001
+  assert read.tail == unit.tail
+    as "and the creature's tail: health, factions, display and place are the creature's"
 }
 
 pub fn a_turret_create_carries_stat_15_like_any_creature_test() -> Nil {

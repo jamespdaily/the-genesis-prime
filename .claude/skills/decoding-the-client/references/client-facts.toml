@@ -3944,10 +3944,10 @@ gap = "Read from Ghidra's decompile; its callers (which messages kill or revive 
 name = "SetUnitDead"
 
 ["0x14064a4e0"]
-statement = "Unit:GetHealth() in the UI's Lua: the unit's health, stat 0 of message 0x262, as a number; nil when no unit has the id, the unit is being removed, it is of type 23, or it is of type 30 in a state other than 3."
-proof = "Named by the pair at 0x140c5a810 (the name 'GetHealth' at 0x140b2a090, the function 0x14064a4e0). Decompiled: FindUnit; the unit's byte 0x28 bit 0; type 0x1e with 0x1b8 == 3, or any type but 0x17; slot 0x40 of the unit's class table 0x140b66fd0, which is 0x14019f800, returning the unit's 0x40 (decompiled), the value case 0 of SetUnitStatsFromCreate stores."
+statement = "Unit:GetHealth() in the UI's Lua: the unit's health, stat 0 of message 0x262, as a number; nil when no unit has the id, the unit's Creature2 uiFlags has bit 0, it is of type 23, or it is of type 30 in a stand state other than 3."
+proof = "Named by the pair at 0x140c5a810 (the name 'GetHealth' at 0x140b2a090, the function 0x14064a4e0). Saved C (hash 8eb22adb6de47956): FindUnit; the unit's byte 0x28 bit 0, which SetUnitCreature 0x140458a40 fills from uiFlags; type 0x1e with 0x1b8 == 3, or any type but 0x17; slot 0x40 of the unit's class table 0x140b66fd0, which is 0x14019f800, returning the unit's 0x40, the value case 0 of SetUnitStatsFromCreate stores."
 grade = "fairly sure"
-gap = "Read from Ghidra's decompile; the class table slot was read through Ghidra's memory, not a test."
+gap = "Read from the saved C; the class table slot was read through Ghidra's memory, not a test. Whether anything else sets bit 0 of the word on a unit with no creature is not read."
 name = "LuaUnitGetHealth"
 
 ["0x14064a6d0"]

@@ -90,6 +90,9 @@ import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
 import genesis_prime/data/message/unit_combat_state
 import genesis_prime/data/message/unit_create_bind_point
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
+import genesis_prime/data/message/unit_create_destructible.{
+  type UnitCreateDestructible,
+}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
 import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
@@ -1199,6 +1202,7 @@ pub fn pickups_in(frames frames: List(Frame)) -> List(Pickup) {
           | Ok(GhostCreated(..))
           | Ok(CreatureCreated(..))
           | Ok(HarvestCreated(..))
+          | Ok(DestructibleCreated(..))
           | Ok(PlugCreated(..))
           | Ok(PetCreated(..))
           | Ok(MountCreated(..))
@@ -1785,6 +1789,7 @@ pub fn map_times_in(frames frames: List(Frame)) -> List(Int) {
         CreatureCreated(unit:) -> unit.tail
         PickupCreated(unit:) -> unit.tail
         HarvestCreated(unit:) -> unit.tail
+        DestructibleCreated(unit:) -> unit.tail
         PlugCreated(unit:) -> unit.tail
         PetCreated(unit:) -> unit.tail
         MountCreated(unit:) -> unit.tail
@@ -2033,7 +2038,8 @@ pub fn observe(others others: Others, frame frame: Frame) -> Others {
 }
 
 /// The unit a 0x262 creates: a player's, a player's ghost (type 23), a creature's, a pickup's
-/// (type 18), a harvest node's (type 5), a player's bot's (type 24) or a static object's.
+/// (type 18), a harvest node's (type 5), a destructible's (type 2), a player's bot's (type 24)
+/// or a static object's.
 pub type Created {
   PlayerCreated(unit: UnitCreatePlayer)
   GhostCreated(unit: UnitCreateGhost)
@@ -2043,6 +2049,8 @@ pub type Created {
   PickupCreated(unit: UnitCreatePinata)
   /// A harvest node (type 5): a creature that only a gathering tool's use names.
   HarvestCreated(unit: UnitCreateHarvest)
+  /// A destructible (type 2), created by its Creature2 id alone.
+  DestructibleCreated(unit: UnitCreateDestructible)
   /// A house plot's plug (type 15), which a housing world holds.
   PlugCreated(unit: UnitCreatePlug)
   /// A bot a player owns (type 24, `opcode.0x262.pet`).
@@ -2056,8 +2064,9 @@ pub type Created {
 }
 
 /// The unit the 0x262 creates and whether it lies dead, for the types the client creates dead
-/// with health 0 (`0x140457bc5`): a creature, a harvest node (type 5), a mount (type 7), a
-/// turret (type 13), a player's bot (type 24) and a solid object (type 32).
+/// with health 0 (`0x140457bc5`): a creature, a destructible (type 2), a harvest node
+/// (type 5), a mount (type 7), a turret (type 13), a player's bot (type 24) and a solid
+/// object (type 32).
 /// The other static objects are of types it never creates dead, and a player's health is read
 /// where its own life is.
 pub fn life_created_in(frame frame: Frame) -> Result(#(Int, Bool), Nil) {
@@ -2069,6 +2078,7 @@ pub fn life_created_in(frame frame: Frame) -> Result(#(Int, Bool), Nil) {
   case created {
     CreatureCreated(unit:) -> life(unit.unit_id, unit.tail)
     HarvestCreated(unit:) -> life(unit.unit_id, unit.tail)
+    DestructibleCreated(unit:) -> life(unit.unit_id, unit.tail)
     PetCreated(unit:) -> life(unit.unit_id, unit.tail)
     MountCreated(unit:) -> life(unit.unit_id, unit.tail)
     ObjectCreated(unit_id:, unit_type: static_object.Turret, tail:)
@@ -2084,7 +2094,9 @@ pub fn life_created_in(frame frame: Frame) -> Result(#(Int, Bool), Nil) {
 
 /// The unit the body of a 0x262 creates: a player's when the body reads as one,
 /// else a ghost's (type 23), else a creature's, else a pickup's, else a harvest node's
-/// (`opcode.0x262.harvest`), else a player's bot's, else a mount's (`opcode.0x262.mount`), else a plot's plug's (`opcode.0x262.plug`), else a static object's of type 4, 8, 10, 11, 12, 13, 14 or 32
+/// (`opcode.0x262.harvest`), else a destructible's (`opcode.0x262.destructible`), else a
+/// player's bot's, else a mount's (`opcode.0x262.mount`), else a plot's plug's
+/// (`opcode.0x262.plug`), else a static object's of type 4, 8, 10, 11, 12, 13, 14 or 32
 /// (the type is in the body, `opcode.0x262`, `opcode.0x262.simple`), or `Error(Nil)` for a body
 /// that is none of them.
 pub fn created_unit(body body: BitArray) -> Result(Created, Nil) {
@@ -2101,6 +2113,9 @@ pub fn created_unit(body body: BitArray) -> Result(Created, Nil) {
   })
   |> result.lazy_or(fn() {
     unit_create_harvest.decode(body) |> result.map(HarvestCreated)
+  })
+  |> result.lazy_or(fn() {
+    unit_create_destructible.decode(body) |> result.map(DestructibleCreated)
   })
   |> result.lazy_or(fn() {
     unit_create_pet.decode(body) |> result.map(PetCreated)
@@ -2189,6 +2204,8 @@ fn created(others others: Others, body body: BitArray) -> Others {
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     HarvestCreated(unit:) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
+    DestructibleCreated(unit:) ->
+      dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     PetCreated(unit:) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     MountCreated(unit:) ->
@@ -2223,6 +2240,7 @@ pub fn creatures_created_in(
           | Ok(GhostCreated(..))
           | Ok(PickupCreated(..))
           | Ok(HarvestCreated(..))
+          | Ok(DestructibleCreated(..))
           | Ok(PlugCreated(..))
           | Ok(PetCreated(..))
           | Ok(MountCreated(..))
