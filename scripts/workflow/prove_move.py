@@ -83,10 +83,11 @@ class Names:
         return f"{written}from {path} {space} {name}"
 
 
-def stream(module, names, start, end, refs, skipped):
+def stream(module, names, start, end, refs, skipped, moved_definition):
     """The tokens and comments of module.text[start:end] as the proof compares them: each name
-    of a module's scope as where it comes from, without the spans of skipped, `pub` or a
-    trailing comma."""
+    of a module's scope as where it comes from, without the spans of skipped or a trailing
+    comma, and a negative number that opens a line as one token. A moved definition is also
+    compared without its `pub`, which a move adds; an importer keeps it."""
     by_start = {r.start: r for r in refs}
     tokens = sorted(
         (
@@ -101,7 +102,12 @@ def stream(module, names, start, end, refs, skipped):
         a.start
         for a, b in zip(code, code[1:])
         if (a.text == "," and b.text in CLOSERS)
-        or (a.text == "pub" and b.text in ("fn", "type", "const", "opaque"))
+        or (moved_definition and a.text == "pub" and b.text in ("fn", "type", "const", "opaque"))
+    }
+    negative = {
+        a.start
+        for a, b in zip(code, code[1:])
+        if gleam_source.is_negative_number_opening_a_line(a, b)
     }
     out, resume = [], start
     for t in tokens:
@@ -109,7 +115,8 @@ def stream(module, names, start, end, refs, skipped):
             continue
         ref = by_start.get(t.start)
         if ref is None:
-            out.append(t.text.rstrip() if t.kind == "comment" else t.text)
+            text = t.text.rstrip() if t.kind == "comment" else t.text
+            out.append("- opening a line" if t.start in negative else text)
             continue
         out.append(names.origin(ref))
         if ref.qualifier is not None:
@@ -120,7 +127,7 @@ def stream(module, names, start, end, refs, skipped):
 
 
 def item_stream(module, names, item):
-    return stream(module, names, item.start, item.end, item.refs, ())
+    return stream(module, names, item.start, item.end, item.refs, (), True)
 
 
 class ImporterNames(Names):
@@ -138,7 +145,7 @@ def importer_stream(text, moved):
     refs = [r for item in module.items for r in item.refs]
     imports = [(i.start, i.end) for i in module.imports]
     paths = {i.path for i in module.imports}
-    return stream(module, names, 0, len(text), refs, imports), paths
+    return stream(module, names, 0, len(text), refs, imports, False), paths
 
 
 def outside(module):

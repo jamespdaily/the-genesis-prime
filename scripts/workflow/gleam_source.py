@@ -124,6 +124,17 @@ def lex(text):
     return tokens, comments
 
 
+def is_negative_number_opening_a_line(token, following):
+    """Whether `-` opens a line and touches the number after it: a negative number of its own,
+    not a subtraction from the line above."""
+    return (
+        token.text == "-"
+        and token.first_on_line
+        and following.kind == "number"
+        and following.start == token.end
+    )
+
+
 class Parser:
     def __init__(self, text):
         self.text = text
@@ -370,9 +381,8 @@ class Parser:
         while self.peek() in BINARY:
             # `-1` that opens a line is the next clause's pattern.
             token = self.tokens[self.at]
-            if token.text == "-" and token.first_on_line and self.kind(1) == "number":
-                if self.tokens[self.at + 1].start == token.end:
-                    return
+            if self.kind(1) and is_negative_number_opening_a_line(token, self.tokens[self.at + 1]):
+                return
             self.at += 1
             self.unit(scope)
 
