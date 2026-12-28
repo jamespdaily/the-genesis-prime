@@ -25,6 +25,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/chat_channel_result
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/experience_gained
 import genesis_prime/data/message/guild_bank_asked
 import genesis_prime/data/message/guild_bank_bag_move.{
@@ -950,12 +951,14 @@ fn moved_money(
     now: world_entry_support.now(),
     message: character_message.Forwarded(
       seq: 1,
-      intent: intent_character.GuildBank(
-        asked: guild_bank_asked.GuildBankMoneyRequest(
-          message: GuildBankMoneyRequest(
-            realm_id: realm,
-            guild_id: 7,
-            amount: written,
+      intent: intent_character.AfterUnit(
+        client_request.GuildBank(
+          asked: guild_bank_asked.GuildBankMoneyRequest(
+            message: GuildBankMoneyRequest(
+              realm_id: realm,
+              guild_id: 7,
+              amount: written,
+            ),
           ),
         ),
       ),
@@ -1904,7 +1907,7 @@ fn item_intent(
     now: world_entry_support.now(),
     message: character_message.Forwarded(
       seq: 1,
-      intent: intent_character.GuildBank(asked:),
+      intent: intent_character.AfterUnit(client_request.GuildBank(asked:)),
       facts: facts_support.at(picture:, now_ms: 0),
     ),
   )
@@ -2264,7 +2267,7 @@ fn offering(state: State, rules: Rules, guid: Int) -> State {
       state,
       character_message.Forwarded(
         seq: 1,
-        intent: intent_character.Trade(asked),
+        intent: intent_character.AfterUnit(client_request.Trade(asked)),
         facts:,
       ),
     )

@@ -693,12 +693,10 @@ pub fn write_the_real_record_on(db db: pog.Connection) -> Nil {
 
 /// The ids of the spawn rows the giver import wrote in this database.
 pub fn written_ids(database database: String) -> Set(SpawnId) {
-  content_support.psql(
+  content_support.ids(
     database:,
     sql: "select id from spawn where source = 'retail_record' and import_id is not null and retired_by_import is null",
   )
-  |> string.split("\n")
-  |> list.filter_map(int.parse)
   |> list.map(SpawnId)
   |> set.from_list
 }

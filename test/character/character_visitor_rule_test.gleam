@@ -27,6 +27,7 @@ import genesis_prime/character/residence/house
 import genesis_prime/character/residence/visit
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/action_bar_shortcuts
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/friend_window_asked
 import genesis_prime/data/message/housing_basics
@@ -318,12 +319,14 @@ pub fn a_visitor_changes_nothing_of_a_home_test() -> Nil {
         )
       }
       let update = fn(operation, decor_id) {
-        intent_character.Decor(
-          asked: housing_decor_asked.HousingDecorUpdate(
-            HousingDecorUpdate(
-              operation:,
-              entries: [entry(decor_id)],
-              pay_with_tokens: [0],
+        intent_character.AfterUnit(
+          client_request.HousingDecor(
+            asked: housing_decor_asked.HousingDecorUpdate(
+              HousingDecorUpdate(
+                operation:,
+                entries: [entry(decor_id)],
+                pay_with_tokens: [0],
+              ),
             ),
           ),
         )
@@ -335,21 +338,25 @@ pub fn a_visitor_changes_nothing_of_a_home_test() -> Nil {
           #("a destroy", update(2, a_prop().decor_id)),
           #(
             "crate all",
-            intent_character.Decor(
-              asked: housing_decor_asked.HousingDecorCrateAll(
-                HousingDecorCrateAll(residence_realm: 1, residence_id:),
+            intent_character.AfterUnit(
+              client_request.HousingDecor(
+                asked: housing_decor_asked.HousingDecorCrateAll(
+                  HousingDecorCrateAll(residence_realm: 1, residence_id:),
+                ),
               ),
             ),
           ),
           #(
             "a house",
-            intent_character.HousingPlug(
-              asked: housing_plug_asked.HousingPlugUpdate(
-                decor_rule_support.plug_placement(
-                  realm: 1,
-                  residence_id:,
-                  plug: 295,
-                  price: 1,
+            intent_character.AfterUnit(
+              client_request.HousingPlug(
+                asked: housing_plug_asked.HousingPlugUpdate(
+                  decor_rule_support.plug_placement(
+                    realm: 1,
+                    residence_id:,
+                    plug: 295,
+                    price: 1,
+                  ),
                 ),
               ),
             ),
@@ -452,13 +459,15 @@ pub fn a_change_saved_away_from_home_shows_and_tells_nothing_on_the_visited_plot
     decor_rule_support.intends(
       state: at_home,
       rules:,
-      intent: intent_character.HousingPlug(
-        asked: housing_plug_asked.HousingPlugUpdate(
-          decor_rule_support.plug_placement(
-            realm: 1,
-            residence_id: visit_support.own_id,
-            plug: 295,
-            price: 1,
+      intent: intent_character.AfterUnit(
+        client_request.HousingPlug(
+          asked: housing_plug_asked.HousingPlugUpdate(
+            decor_rule_support.plug_placement(
+              realm: 1,
+              residence_id: visit_support.own_id,
+              plug: 295,
+              price: 1,
+            ),
           ),
         ),
       ),

@@ -38,6 +38,7 @@ import support/content_support
 import support/database_support
 import support/game_wire_support
 import support/whole_data
+import support/world_content_support
 import tools/import_world_data
 import tools/owned_test
 import unitest
@@ -79,7 +80,13 @@ pub fn the_real_ground_answers_the_retail_spawns_of_every_served_world_test() ->
       read: content_terrain.folder_reader(terrain_support.real_folder()),
     )
     as "every spawn row of the world database has its ground file"
-  let creatures = list.filter(stored, fn(row: Row) { row.entity_type == 0 })
+  // Every stored row is asked for its ground file above; the creatures counted below leave out
+  // the later places, whose stands the import tool's floors judge.
+  let later = content_support.later_places(database:)
+  let creatures =
+    list.filter(stored, fn(row: Row) {
+      row.entity_type == 0 && !list.contains(later, row.world_id)
+    })
   let ground_of = fn(world_id) {
     let assert Ok(ground) = dict.get(grounds, world_id)
       as "every World row has a ground"
@@ -129,15 +136,7 @@ fn circle_squares_with_no_area_file() -> List(#(Int, Int, Int)) {
 }
 
 fn placed_over_the_real_ground() -> RealPlacement {
-  let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
-    as "the guard saw the variable"
-  let database = database_support.new_database(on: database_support.shared())
-  let assert Ok(_) =
-    import_world_data.import_spawns(
-      db: content_support.connect(database:),
-      folder: world_data,
-    )
-    as "the world database imports"
+  let database = world_content_support.imported_database()
   let stored = content_support.stored_spawns(database:)
   let tables = client_tables.with_content_tables()
   let assert Ok(grounds) =

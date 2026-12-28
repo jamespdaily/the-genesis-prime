@@ -161,6 +161,15 @@ class DungeonScan(unittest.TestCase):
         self.assertEqual(scene.floors(10.0, 20.0), [(4.0, "art/door.m3")], "the shape the model names for idle")
         self.assertEqual(scene.floors(30.0, 20.0), [], "a passable prop is no floor")
 
+    def test_the_scan_lists_the_worlds_it_is_given_and_refuses_an_unknown_one(self):
+        assets = {9: "Map\\Test", 12: "Map\\Test"}
+        text = dungeon_scan.listed_worlds(client_of(files()), assets, ["12"])
+        self.assertEqual(
+            [line.split("\t")[0] for line in text.splitlines()], ["world", "12", "12"], "the world given, and no other"
+        )
+        with self.assertRaisesRegex(extract_tables.Corrupt, "World 4"):
+            dungeon_scan.listed_worlds(client_of(files()), assets, ["9", "4"])
+
     def test_a_floor_inside_a_solid_body_or_on_an_underside_is_no_floor(self):
         def surface(height, up, model="slab"):
             return dungeon_scan.Surface(height, up, True, model)

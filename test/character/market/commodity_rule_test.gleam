@@ -36,6 +36,7 @@ import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/auction_event_type
 import genesis_prime/data/message/auction_post_result.{type AuctionPostResult}
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/commodity_order.{
   type CommodityOrder, CommodityOrder,
 }
@@ -1049,7 +1050,7 @@ fn from_client(
 ) -> character_message.Message {
   character_message.Forwarded(
     seq:,
-    intent: intent_character.Market(asked:),
+    intent: intent_character.AfterUnit(client_request.Market(asked:)),
     facts: facts_support.none(),
   )
 }

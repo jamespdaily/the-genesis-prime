@@ -22,6 +22,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/group_instance_goto.{GroupInstanceGoto}
 import genesis_prime/data/message/group_remove_reason
@@ -69,7 +70,7 @@ fn left_group(scene: Scene, number: Int) -> character_message.Message {
 fn presses(asked: FinderAsked, dead dead: Bool) -> character_message.Message {
   character_message.Forwarded(
     seq: 7,
-    intent: intent_character.Finder(asked:),
+    intent: intent_character.AfterUnit(client_request.Finder(asked:)),
     facts: dungeon_scene_support.facts(dead:),
   )
 }
@@ -695,10 +696,12 @@ fn matched_in(
       dungeon_scene_support.steps(scene, [
         character_message.Forwarded(
           seq: 7,
-          intent: intent_character.Instance(
-            asked: instance_asked.GroupInstanceGoto(message: GroupInstanceGoto(
-              group_id: 9,
-            )),
+          intent: intent_character.AfterUnit(
+            client_request.Instance(
+              asked: instance_asked.GroupInstanceGoto(
+                message: GroupInstanceGoto(group_id: 9),
+              ),
+            ),
           ),
           facts:,
         ),
