@@ -6,7 +6,7 @@
 //// ```
 //// the character's experience (saved, or the least of its level: genesis_prime/character/experience)
 //// Character.class  ─▶ Class row ─▶ item_proficiencies (startingItemProficiencies)
-//// the client's start value ─▶ costume index -1
+//// the costume the character wears ─▶ costume index, -1 for none
 //// the character's saved active action set ─▶ the set the client plays
 //// Character.input_key_set ─▶ the key set the player chose, 3 until one is chosen
 //// every other field          ─▶ 0 or empty
@@ -22,8 +22,8 @@
 ////   client's proficiency test fails every ItemProficiency row with a mask when
 ////   the mask is 0 (`0x1403ca2b0`). The load requires a Class row for each
 ////   playable class (`requirements`).
-//// - **The costume index** is the client's own start value for a new game object,
-////   -1 (the value 0 would make the first costume slot the active one)
+//// - **The costume index** is the one the character wears, else the client's own start value
+////   for a new game object, -1 (the value 0 would make the first costume slot the active one)
 ////   (`0x1403e1400`, `opcode.0x25e.safe_body`).
 //// - **The active action set** is the one the character saved, 0 to 3, which the
 ////   client plays from then on (a value of 4 or more empties the action bar)
@@ -59,7 +59,11 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{type Character, type HeldMaterial}
 import genesis_prime/shared/spell/class_resource
 import gleam/list
+import gleam/option.{type Option}
 import gleam/result
+
+/// The costume index of a player who wears none: -1, all 32 bits set.
+const no_costume = 0xFFFFFFFF
 
 /// The load's check that the Class rows 0x025E reads exist, so a client without
 /// one fails the server's start: a row for each playable class.
@@ -92,7 +96,8 @@ pub fn item_proficiencies(
 /// 0x025E for the character at its class with its `experience`, the `rest_experience` pool
 /// (the word the client's GetRestXp reads, `opcode.0x25e`), `currencies`, `standings` and the
 /// supply satchel's `materials`, the class's item proficiencies, the client's start values, the
-/// set the character plays, and every other field 0 or empty.
+/// set the character plays, the index of the costume it wears (`costume_index`, -1 for `None`),
+/// and every other field 0 or empty.
 pub fn frame(
   tables tables: table_store.Tables,
   character character: Character,
@@ -103,6 +108,7 @@ pub fn frame(
   materials materials: List(HeldMaterial),
   bind_point bind_point: Int,
   active_action_set active_action_set: Int,
+  costume_index costume_index: Option(Int),
 ) -> Frame {
   let body =
     bit_stream.must(
@@ -125,7 +131,7 @@ pub fn frame(
         pets: [],
         input_key_set: character.input_key_set,
         bind_point:,
-        costume_index: 0xFFFFFFFF,
+        costume_index: option.unwrap(costume_index, no_costume),
         attribute_points: 0,
         pvp_flag_time_left_ms: 0,
         unlocked_amps: [],

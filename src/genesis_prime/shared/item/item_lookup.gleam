@@ -7,6 +7,11 @@ import gleam/list
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
+/// The locations `0x1403ac780` finds a held item at: equipped, bags, bank, shared realm bank and
+/// the three it names by their counts. The client's own requests that name an item's place look
+/// it up there.
+pub const searched_locations = [0, 1, 2, 5, 8, 9, 10]
+
 /// The items but those held under `guids`.
 pub fn without(
   items items: List(HeldItem),
