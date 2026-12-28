@@ -36,7 +36,7 @@
 //// - 44: a checklist of recipes, ticked by learning one (`schematic_checklist_type`).
 //// - 45: distinct completed quests of the checklist (`QuestsListed`).
 //// - 54: the character's level at `value` (`level_type`).
-//// - 57: a public event won (`WinsEvent`).
+//// - 57: a public event won, a dungeon's with the row's medal or a better one (`WinsEvent`).
 //// - 62 and 63: the completed path missions of the character's path, all of them or those of one
 ////   mission type (`PathTotal`, `KindTotal`).
 //// - 72: challenges completed (`CompletesChallenges`).
@@ -73,6 +73,7 @@ import genesis_prime/data/table/tradeskill_achievement_reward
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/event_medal
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/achievement_book
@@ -174,8 +175,7 @@ const taxi_checklist_type = 101
 /// for an aimed emote (`opcode.0x37e.target`), and the server tests none, a marked guess.
 const emote_checklist_type = 104
 
-/// The publicEventTypeEnum of a dungeon (`0x140687d40`). Nothing tells the character that a
-/// dungeon ended, so a dungeon's rows are not counted.
+/// The publicEventTypeEnum of a dungeon (`0x140687d40`).
 const dungeon_event_type = 1
 
 /// What the object of a checklist slot names.
@@ -224,9 +224,10 @@ type Meaning {
   QuestsListed
   /// The distinct completed quests that cannot be taken again.
   QuestsDone
-  /// The PublicEvent `objectId` won (`Achievement.type57.objectId`): a row of objectIdAlt 0 or 1,
-  /// which any win meets, a marked guess (bezgelor's reading; no medal is counted). A row of a
-  /// medal of 2 or 3, or of a dungeon, is not counted.
+  /// The PublicEvent `objectId` won (`Achievement.type57.objectId`). A dungeon's row needs a
+  /// medal of at least its objectIdAlt, so a better medal earns the lower ones too, a guess.
+  /// Every other event's row of objectIdAlt 0 or 1 is met by any win, a marked guess
+  /// (bezgelor's reading), and its rows of 2 or 3 are not counted.
   WinsEvent
   /// The completed path missions of the character's path (`Achievement.type62.path`): the path is
   /// the row's prerequisite's.
@@ -343,8 +344,8 @@ pub type Subject {
   /// A challenge completed: type 72. A repeat counts again, a guess
   /// (`Achievement.type72.repeats`).
   ChallengeCompleted
-  /// A public event won: a type 57 row of this PublicEvent.
-  EventWon(public_event_id: Int)
+  /// A public event won with a medal: a type 57 row of this PublicEvent.
+  EventWon(public_event_id: Int, medal: event_medal.Tier)
   /// A decor bought: type 113.
   DecorBought
   /// The character came to be in a guild: type 106.
@@ -378,6 +379,8 @@ type Need {
   StandingAtLeast(faction2_id: Int, level: Int)
   CraftOf(item2_ids: set.Set(Int))
   UseOf(creature_id: Int)
+  /// A win of the PublicEvent with a medal of at least this number (`0x140687d40`).
+  MedalAtLeast(public_event_id: Int, medal: Int)
   TierAtLeast(trade_skill_id: Int, tier: Int)
   QuestsAmong(quest_ids: set.Set(Int))
   LastingQuests
@@ -404,6 +407,7 @@ type Key {
   AnyLevel
   AnyStanding(faction2_id: Int)
   AnyTier(trade_skill_id: Int)
+  AnyMedal(public_event_id: Int)
   AnyContract
   AnyMissionTotal
   AnyKindTotal(mission_type: Int)
@@ -523,6 +527,7 @@ fn build(tables tables: table_store.Tables) -> Index {
         | StandingAtLeast(..)
         | CraftOf(..)
         | UseOf(..)
+        | MedalAtLeast(..)
         | TierAtLeast(..)
         | QuestsAmong(..)
         | LastingQuests
@@ -680,6 +685,7 @@ fn keys_of(need: Need) -> List(Key) {
       list.map(set.to_list(item2_ids), fn(id) { Named(ItemCrafted(id)) })
     UseOf(creature_id:) -> [Named(UsedCreature(creature_id:))]
     TierAtLeast(trade_skill_id:, ..) -> [AnyTier(trade_skill_id:)]
+    MedalAtLeast(public_event_id:, ..) -> [AnyMedal(public_event_id:)]
     QuestsAmong(quest_ids:) ->
       list.map(set.to_list(quest_ids), fn(id) { Named(Quest(id)) })
     Occurs(subject:) -> [Named(subject)]
@@ -696,6 +702,7 @@ fn key_of(subject: Subject) -> Key {
     LevelReached(..) -> AnyLevel
     ReputationLevel(faction2_id:, ..) -> AnyStanding(faction2_id:)
     TierReached(trade_skill_id:, ..) -> AnyTier(trade_skill_id:)
+    EventWon(public_event_id:, ..) -> AnyMedal(public_event_id:)
     ContractCompleted(..) -> AnyContract
     PathMissionsCompleted(..) -> AnyMissionTotal
     MissionKindCompleted(mission_type:, ..) -> AnyKindTotal(mission_type:)
@@ -710,7 +717,6 @@ fn key_of(subject: Subject) -> Key {
     | ItemUsed(..)
     | ItemCrafted(..)
     | ChallengeCompleted
-    | EventWon(..)
     | DecorBought
     | GuildJoined
     | GroupJoined
@@ -826,19 +832,22 @@ fn need_of(
     }
     QuestsDone -> Ok(#(count, LastingQuests))
     WinsEvent -> {
-      use <- bool.guard(
-        when: row.object_id_alt < 0 || row.object_id_alt > 1,
-        return: Error(Nil),
-      )
+      use <- bool.guard(when: row.object_id_alt < 0, return: Error(Nil))
       use event <- result.try(public_event.get(
         tables:,
         id: PublicEventId(row.object_id),
       ))
-      use <- bool.guard(
-        when: event.public_event_type_enum == dungeon_event_type,
-        return: Error(Nil),
+      use least <- result.map(
+        case event.public_event_type_enum == dungeon_event_type {
+          True -> Ok(row.object_id_alt)
+          False ->
+            case row.object_id_alt <= 1 {
+              True -> Ok(0)
+              False -> Error(Nil)
+            }
+        },
       )
-      Ok(#(count, Occurs(EventWon(row.object_id))))
+      #(count, MedalAtLeast(public_event_id: row.object_id, medal: least))
     }
     PathTotal -> Ok(#(count, MissionsDone))
     KindTotal -> Ok(#(count, MissionsDoneOfKind(row.object_id)))
@@ -875,6 +884,9 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
     ItemCrafted(item2_id:), CraftOf(item2_ids:) ->
       set.contains(item2_ids, item2_id)
     UsedCreature(creature_id: used), UseOf(creature_id:) -> used == creature_id
+    EventWon(public_event_id: won, medal:),
+      MedalAtLeast(public_event_id:, medal: least)
+    -> won == public_event_id && event_medal.tier_number(medal) >= least
     TierReached(trade_skill_id: held, tier: reached),
       TierAtLeast(trade_skill_id:, tier:)
     -> held == trade_skill_id && reached >= tier
@@ -1420,8 +1432,8 @@ pub fn titles_of(
 }
 
 /// The subjects the index holds slots or counted rows under, each once. A level, a reputation
-/// level, a tier, a contract and a path total are not among them, as they are read against each
-/// row's own.
+/// level, a tier, an event's medal, a contract and a path total are not among them, as they are
+/// read against each row's own.
 pub fn indexed_subjects(tables tables: table_store.Tables) -> List(Subject) {
   let Index(subjects:, ..) = table_store.derived(tables:, key: index_key)
   subjects
@@ -1687,7 +1699,8 @@ fn measured(
     | UseOf(..)
     | TierAtLeast(..)
     | Occurs(..)
-    | ContractOf(..) -> option.None
+    | ContractOf(..)
+    | MedalAtLeast(..) -> option.None
   }
 }
 

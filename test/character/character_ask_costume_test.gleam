@@ -36,7 +36,13 @@ pub fn a_costume_ask_with_no_answer_ends_the_connection_test() -> Nil {
     #(
       "a save",
       costume.Saved(
-        costume: store.HeldCostume(index: 0, shown_slots: 0, pieces: []),
+        costume: store.HeldCostume(
+          index: 0,
+          shown_slots: 0,
+          pieces: [],
+          dyes: [],
+        ),
+        paid: None,
       ),
     ),
     #("a wear", costume.Wore(index: None)),

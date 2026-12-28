@@ -18,9 +18,8 @@
 ////   `RowId` holds one integer, so the sentence carries the Spell4.
 //// - **The load refuses** a Spell4 the client lacks; a cooldown below the strike deadline
 ////   (`strike_tell.deadline_ms`), since two rounds would be open at once; and a spell
-////   `creature_attack.special_checked` refuses: a ChanneledField cast with a cast time of 0
-////   or a channel with a finish after its last pulse (`creature_attack.channel_carried`),
-////   no readable area (rows
+////   `creature_attack.special_checked` refuses: a Channeled cast with a finish after its last
+////   pulse or a field with no area row (`creature_attack.channel_carried`), no readable area (rows
 ////   placed apart, on the caster and the target or drawn where the cast starts and following a
 ////   unit, are not readable: `spell_area.PlacedApart`; a row on each struck unit, the ground or
 ////   two units: `spell_area.TelegraphOnStruckUnits`, `spell_area.TelegraphNotOnCaster`; an area
@@ -230,7 +229,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Creature specials",
-      missing: "a multi-hit special with no cast bar is broken by a stun or a knockdown as one with a bar is: the client has no rule for it, so it is a server choice",
+      missing: "a multi-hit special with no cast bar, a field apart, is broken by a stun or a knockdown as one with a bar is: the client has no rule for it, so it is a server choice",
     ),
     gap.Entry(
       area: "Creature specials",
@@ -238,15 +237,19 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature specials",
-      missing: "a ChanneledField special with a cast time of 0 is refused, as the number of gos the client expects of it is not settled",
+      missing: "a creature's field (a ChanneledField special) names the player it was aimed at, so its art is drawn on that player, and it strikes nobody once that player has left the creature's viewers",
     ),
     gap.Entry(
       area: "Creature specials",
-      missing: "a ChanneledField special with a cast time above 0 (Spell4 47518 and 47627) is cast as the one go at its cast time, 200 ms, although the client keeps a 20 s channel record for each: the number of gos the client expects of it is not settled",
+      missing: "a creature's field counts its pulses from the cast's start, and a stun or a throw after its first pulse does not end it: both are server choices",
     ),
     gap.Entry(
       area: "Creature specials",
-      missing: "a channel whose last pulse falls before its channelMaxTime, where the client's cast ends, is refused, as the creature's round writes its 0x7fe after the last go and has no later finish",
+      missing: "an NpcExecutionDelay row of a creature's field holds its caster for nothing, since its hold ends with its cast time",
+    ),
+    gap.Entry(
+      area: "Creature specials",
+      missing: "a Channeled special whose last pulse falls before its channelMaxTime, where the client's cast ends, is refused, as the creature's round writes its 0x7fe after the last go and has no later finish",
     ),
     gap.Entry(
       area: "Creature specials",

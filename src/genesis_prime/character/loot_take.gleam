@@ -15,6 +15,10 @@
 ////   loot drops' gaps in genesis_prime/shared/creature/creature_drop), no loot of the unit is
 ////   pending, and `IsUnitLootableInRange` (`0x1403a6440`) holds: 5.0 between the player's edge
 ////   and the pickup unit's, for every loot type, cash too. The holder must hold the loot id.
+//// - **The server cannot judge those 5.0.** The client throws the pickup 4 to 8 units or more
+////   from the corpse, to a spot it draws at random and tells nobody (`0x14045f080`), and
+////   measures from there. So a click is held to the vacuum's reach, counted from the corpse: a
+////   player there could take the same drop by a vacuum.
 //// - **What a vacuum must meet** is `CanTakeLoot` (`0x1403a64f0`), whose result sets the client's
 ////   can-vacuum flag: the drop's can-loot flag set and its explosion flag clear; cash (loot type
 ////   2) is then taken at any distance, other loot within GameFormula 326's `datafloat0`, 30.0,
@@ -39,9 +43,6 @@ import gleam/int
 import gleam/list
 import gleam/result
 
-/// The range of a click's take, between the two edges: `IsUnitLootableInRange` (`0x1403a6440`).
-pub const click_range = 5.0
-
 /// The GameFormula row whose `datafloat0` is the range of a vacuum: `CanTakeLoot`
 /// (`0x1403a64f0`) reads the row 0x146 through `0x14039d230`.
 const range_formula = 326
@@ -59,12 +60,11 @@ pub type Refusal {
   /// The take has the one-item bit set.
   OneItem
   /// The drop's can-loot flag is clear or its explosion flag is set: `CanTakeLoot`
-  /// (`0x1403a64f0`) refuses such a loot for a vacuum. A click's own check reads the entry's
-  /// word 0x44, which the server does not hold, so the server applies these two flags to a
-  /// click too (a guess: no client click path was found that tests them).
+  /// (`0x1403a64f0`) refuses such a loot for a vacuum. A click's own check reads the loot's
+  /// amount (`0x1403a6440`), which every held drop has above 0, so the server applies these
+  /// two flags to a click too (a guess: no client click path was found that tests them).
   NotLootable
-  /// A click beyond 5.0 between the edges, `IsUnitLootableInRange` (`0x1403a6440`), of any loot
-  /// type.
+  /// A click on an item beyond the vacuum's range of its corpse (`within_reach`).
   OutOfReach
 }
 
@@ -76,7 +76,7 @@ pub fn describe(refusal refusal: Refusal) -> String {
     OtherOwner -> "the loot lies at another corpse"
     OneItem -> "the one-item bit is set"
     NotLootable -> "the loot is not lootable"
-    OutOfReach -> "the loot is beyond the click's range"
+    OutOfReach -> "the loot's corpse is beyond the vacuum's range"
   }
 }
 
@@ -112,7 +112,7 @@ pub fn vacuum_range(tables tables: table_store.Tables) -> Float {
 
 /// The drop a click's take names, when the client's checks hold: the player alive, the holder's
 /// drop of the loot id at the corpse the take names, the bit clear, the drop lootable and within
-/// `click_range`, cash too.
+/// reach.
 pub fn clicked(
   holder holder: Holder,
   take take: TakeLoot,
@@ -130,17 +130,14 @@ pub fn clicked(
       )
       use <- must(that: take.one_item == 0, or: OneItem)
       use <- must(that: lootable(drop:), or: NotLootable)
-      use <- must(
-        that: within(drop:, player:, tables:, range: click_range),
-        or: OutOfReach,
-      )
+      use <- must(that: within_reach(drop:, player:, tables:), or: OutOfReach)
       Ok(drop)
     }
   }
 }
 
-/// The loot ids a vacuum takes, in loot id order: each lootable drop that is cash or within the
-/// vacuum's range. None for a dead player.
+/// The loot ids a vacuum takes, in loot id order: each lootable drop within reach. None for a
+/// dead player.
 pub fn vacuumed(
   holder holder: Holder,
   dead dead: Bool,
@@ -149,19 +146,13 @@ pub fn vacuumed(
 ) -> List(Int) {
   case dead {
     True -> []
-    False -> {
-      let range = vacuum_range(tables:)
+    False ->
       holder.drops
       |> list.filter(fn(drop) {
-        lootable(drop:)
-        && {
-          drop.loot_type == loot_holder.CashLoot
-          || within(drop:, player:, tables:, range:)
-        }
+        lootable(drop:) && within_reach(drop:, player:, tables:)
       })
       |> list.map(fn(drop) { drop.loot_id })
       |> list.sort(by: int.compare)
-    }
   }
 }
 
@@ -180,19 +171,23 @@ fn lootable(drop drop: Drop) -> Bool {
   drop.can_loot && !drop.explosion
 }
 
-/// Whether the drop is within `range` of the player, the distance counted between the two edges
-/// with a pickup unit's radius 0.0 (a guess: the client's pickup unit has no radius row read).
-fn within(
+/// Whether the player can take the drop from where they stand (`0x1403a64f0`): cash at any
+/// distance, an item within the vacuum's range of its corpse, counted between the two edges with
+/// a pickup unit's radius 0.0 (a guess: the client's pickup unit has no radius row read).
+fn within_reach(
   drop drop: Drop,
   player player: interaction_player.Player,
   tables tables: table_store.Tables,
-  range range: Float,
 ) -> Bool {
-  interaction.within(
-    player:,
-    tables:,
-    place: drop.corpse.place,
-    unit_radius: 0.0,
-    range:,
-  )
+  case drop.loot_type {
+    loot_holder.CashLoot(..) -> True
+    loot_holder.ItemLoot(..) ->
+      interaction.within(
+        player:,
+        tables:,
+        place: drop.corpse.place,
+        unit_radius: 0.0,
+        range: vacuum_range(tables:),
+      )
+  }
 }

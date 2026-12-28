@@ -1124,40 +1124,33 @@ pub fn an_area_that_names_a_target_group_selects_only_the_units_in_it_test() -> 
     as "`creature_at` is a shown creature"
   let decoy = shown.ShownCreature(..creature, creature_id: Creature2Id(35_444))
   let picture = dict.insert(picture(), 22, decoy)
-  fixture_tables.added(
-    table: "Creature2",
-    copy_of: 73_464,
-    id: 35_444,
-    with: [],
-    body: fn(tables) {
-      let in_group = fn(group, unit_id) {
-        shown.in_group(tables:, picture:, group:, unit_id:)
-      }
-      let attacker = strike.Attacker(..strike_support.attacker(), in_group:)
-      let named =
-        kick_areas_changed(change: fn(kick) {
-          spell_area.SpellArea(..kick, aoe_group: Some(4324))
-        })
-      assert selected_units(selection: strike.select(
-          asked: asked(cast_id: 5, phase: 0),
-          attacker:,
-          picture:,
-          areas: named,
-          now_ms: 0,
-        ))
-        == [22]
-        as "the cone holds 21, 22, 23 and 25; only 22 is of Creature2 35444, which TargetGroup 4324 names"
-      assert selected_units(selection: strike.select(
-          asked: asked(cast_id: 5, phase: 0),
-          attacker:,
-          picture:,
-          areas: spell_tables.fixture_areas(),
-          now_ms: 0,
-        ))
-        == [21, 22, 23, 25]
-        as "Kick's own area names no group: all four are selected, the group test is never asked"
-    },
-  )
+  let tables = fixture_tables.shared()
+  let in_group = fn(group, unit_id) {
+    shown.in_group(tables:, picture:, group:, unit_id:)
+  }
+  let attacker = strike.Attacker(..strike_support.attacker(), in_group:)
+  let named =
+    kick_areas_changed(change: fn(kick) {
+      spell_area.SpellArea(..kick, aoe_group: Some(4324))
+    })
+  assert selected_units(selection: strike.select(
+      asked: asked(cast_id: 5, phase: 0),
+      attacker:,
+      picture:,
+      areas: named,
+      now_ms: 0,
+    ))
+    == [22]
+    as "the cone holds 21, 22, 23 and 25; only 22 is of Creature2 35444, which TargetGroup 4324 names"
+  assert selected_units(selection: strike.select(
+      asked: asked(cast_id: 5, phase: 0),
+      attacker:,
+      picture:,
+      areas: spell_tables.fixture_areas(),
+      now_ms: 0,
+    ))
+    == [21, 22, 23, 25]
+    as "Kick's own area names no group: all four are selected, the group test is never asked"
 }
 
 /// The fixture's areas with Kick's area (58591) changed by `change`.

@@ -77,6 +77,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, Some}
 import gleam/result
+import gleam/set.{type Set}
 
 /// How long after an answer its offers and prices end: 14 days in FILETIME's units of
 /// 100 ns. A server choice, under the 24.8 days the client's wait can count (`0x14044da90`).
@@ -123,15 +124,16 @@ pub type Purchase {
 }
 
 /// Who buys, as a purchase is judged: the player's realm and character, the entries that wait in
-/// the account's inventory, the unlocks the account holds and its count of each entitlement
-/// (given plus stored).
+/// the account's inventory, the unlocks the account holds, the looks it has unlocked and its count
+/// of each entitlement (given plus stored).
 pub type Buyer {
   Buyer(
     tables: table_store.Tables,
     realm_id: Int,
     character_id: Int,
     held: List(store.HeldAccountItem),
-    generic_unlocks: List(Int),
+    generic_unlocks: Set(Int),
+    looks: Set(Int),
     counts: Dict(Int, Int),
   )
 }
@@ -297,6 +299,14 @@ fn judged(
 }
 
 fn takeable(row row: account_item.AccountItem, buyer buyer: Buyer) -> Bool {
+  use <- bool.guard(
+    when: account_inventory.look_unlocked(
+      tables: buyer.tables,
+      row:,
+      looks: buyer.looks,
+    ),
+    return: False,
+  )
   account_inventory.grant_of(tables: buyer.tables, row:)
   |> result.map(fn(grant) {
     account_inventory.allowed(

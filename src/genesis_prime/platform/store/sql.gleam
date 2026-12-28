@@ -7081,6 +7081,7 @@ pub type ListCharactersRow {
     worn_costume_index: Int,
     worn_shown_slots: Int,
     worn_costume_item2_ids: List(Int),
+    worn_costume_dyes: List(Int),
   )
 }
 
@@ -7123,6 +7124,7 @@ pub fn list_characters(
     use worn_costume_index <- decode.field(23, decode.int)
     use worn_shown_slots <- decode.field(24, decode.int)
     use worn_costume_item2_ids <- decode.field(25, decode.list(decode.int))
+    use worn_costume_dyes <- decode.field(26, decode.list(decode.int))
     decode.success(ListCharactersRow(
       character_id:,
       name:,
@@ -7150,6 +7152,7 @@ pub fn list_characters(
       worn_costume_index:,
       worn_shown_slots:,
       worn_costume_item2_ids:,
+      worn_costume_dyes:,
     ))
   }
 
@@ -7189,7 +7192,8 @@ select
   ) as worn_item2_ids,
   coalesce(worn.costume_index::int, -1) as worn_costume_index,
   coalesce(worn.shown_slots, 0) as worn_shown_slots,
-  coalesce(worn.item2_ids, '{}') as worn_costume_item2_ids
+  coalesce(worn.item2_ids, '{}') as worn_costume_item2_ids,
+  coalesce(worn.dyes, '{}') as worn_costume_dyes
 from character
 left join character_costume as worn
   on worn.character_id = character.character_id
@@ -8893,6 +8897,7 @@ pub type LoadCharacterCostumesRow {
     costume_index: Int,
     shown_slots: Int,
     item2_ids: List(Int),
+    dyes: List(Int),
   )
 }
 
@@ -8909,15 +8914,17 @@ pub fn load_character_costumes(
     use costume_index <- decode.field(0, decode.int)
     use shown_slots <- decode.field(1, decode.int)
     use item2_ids <- decode.field(2, decode.list(decode.int))
+    use dyes <- decode.field(3, decode.list(decode.int))
     decode.success(LoadCharacterCostumesRow(
       costume_index:,
       shown_slots:,
       item2_ids:,
+      dyes:,
     ))
   }
 
   "-- The costumes the character `$1` has saved, by index.
-select costume_index::int as costume_index, shown_slots, item2_ids
+select costume_index::int as costume_index, shown_slots, item2_ids, dyes
 from character_costume
 where character_id = $1
 order by costume_index;
@@ -16026,8 +16033,17 @@ pub type SaveCostumeRow {
 }
 
 /// Stores the costume at the index `$4` of the character `$1` of the account `$2`, with the mask of
-/// shown slots `$5` and the seven items `$6`, over the one stored there, only while the character is
-/// still held by the login that asks (`session_epoch` $3). No row means nothing changed.
+/// shown slots `$5`, the seven items `$6` and the seven packed dyes `$7`, over the one stored there,
+/// and pays for its dyes, all or none, in one statement. `$8` says what pays: 0 nothing, 1 the
+/// character's currency type `$9`, 2 the account's account currency type `$9`; the payment lowers
+/// the amount from `$10` to `$11`.
+///
+/// It changes only while the character is still held by the login that asks (`session_epoch` $3)
+/// and, when something pays, only while the amount held is exactly `$10`; otherwise it changes
+/// nothing and returns no row. The statement runs after lock_character_for_save.sql in one
+/// transaction. The account's tokens are shared by its other characters, whose statements do not
+/// wait for this one: the debit's own condition on the amount keeps a second character's spend
+/// from using the same tokens, as change_path_paid.sql's does.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -16040,6 +16056,11 @@ pub fn save_costume(
   arg_4: Int,
   arg_5: Int,
   arg_6: List(Int),
+  arg_7: List(Int),
+  arg_8: Int,
+  held_currency_type_id: Int,
+  arg_10: Int,
+  arg_11: Int,
 ) -> Result(pog.Returned(SaveCostumeRow), pog.QueryError) {
   let decoder = {
     use costume_index <- decode.field(0, decode.int)
@@ -16047,14 +16068,50 @@ pub fn save_costume(
   }
 
   "-- Stores the costume at the index `$4` of the character `$1` of the account `$2`, with the mask of
--- shown slots `$5` and the seven items `$6`, over the one stored there, only while the character is
--- still held by the login that asks (`session_epoch` $3). No row means nothing changed.
+-- shown slots `$5`, the seven items `$6` and the seven packed dyes `$7`, over the one stored there,
+-- and pays for its dyes, all or none, in one statement. `$8` says what pays: 0 nothing, 1 the
+-- character's currency type `$9`, 2 the account's account currency type `$9`; the payment lowers
+-- the amount from `$10` to `$11`.
+--
+-- It changes only while the character is still held by the login that asks (`session_epoch` $3)
+-- and, when something pays, only while the amount held is exactly `$10`; otherwise it changes
+-- nothing and returns no row. The statement runs after lock_character_for_save.sql in one
+-- transaction. The account's tokens are shared by its other characters, whose statements do not
+-- wait for this one: the debit's own condition on the amount keeps a second character's spend
+-- from using the same tokens, as change_path_paid.sql's does.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+spent as (
+  update character_currency as held
+  set amount = $11::bigint
+  from allowed
+  where $8::int = 1
+    and held.character_id = allowed.character_id
+    and held.currency_type_id = $9
+    and held.amount = $10::bigint
+  returning held.amount
+),
+tokens as (
+  update account_currency as held
+  set amount = $11::bigint
+  from allowed
+  where $8::int = 2
+    and held.account_id = $2
+    and held.account_currency_type_id = $9
+    and held.amount = $10::bigint
+  returning held.amount
+)
 insert into character_costume (character_id, costume_index, shown_slots, item2_ids, dyes)
-select character.character_id, $4::int::smallint, $5, $6::int[], array_fill(0::bigint, array[7])
-from character
-where character.character_id = $1
-  and character.account_id = $2
-  and character.session_epoch = $3
+select allowed.character_id, $4::int::smallint, $5, $6::int[], $7::bigint[]
+from allowed
+where $8::int = 0
+  or exists (select 1 from spent)
+  or exists (select 1 from tokens)
 on conflict (character_id, costume_index) do update
   set shown_slots = excluded.shown_slots,
     item2_ids = excluded.item2_ids,
@@ -16068,6 +16125,11 @@ returning costume_index::int as costume_index;
   |> pog.parameter(pog.int(arg_4))
   |> pog.parameter(pog.int(arg_5))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
+  |> pog.parameter(pog.int(arg_8))
+  |> pog.parameter(pog.int(held_currency_type_id))
+  |> pog.parameter(pog.int(arg_10))
+  |> pog.parameter(pog.int(arg_11))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

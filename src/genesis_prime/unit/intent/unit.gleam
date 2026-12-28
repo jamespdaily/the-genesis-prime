@@ -109,6 +109,10 @@ pub type Intent {
   PetAsked(request: VanityPetRequest)
   /// 0x01AF, the ask to get off a mount. It carries no field.
   RideLeaveAsked
+  /// 0x00EC, the challenge of the player's target to a duel. It carries no field.
+  DuelRequested
+  /// 0x00E9, the no to the challenge made to the player. It carries no field.
+  DuelDeclined
   /// 0x068E, the choice of a pet's stance.
   PetStancePicked(choice: PetStanceChosen)
   /// 0x0073, the press of a pet command button.

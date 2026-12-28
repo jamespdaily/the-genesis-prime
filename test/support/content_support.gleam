@@ -9,11 +9,13 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon_rows
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/readiness
+import genesis_prime/root/content/boss_ability as content_boss_ability
 import genesis_prime/root/content/content
 import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/erlang/process
 import gleam/function
@@ -448,6 +450,13 @@ pub fn dungeon_records(
   let assert Ok(records) = content_dungeon.load(db: connect(database:), tables:)
     as "the stored dungeon rows load"
   records
+}
+
+/// The rows of the database's boss_ability table, read as the load reads them.
+pub fn boss_ability_rows(database database: String) -> List(boss_ability.Row) {
+  let assert Ok(rows) = content_boss_ability.rows(db: connect(database:))
+    as "the query ran"
+  rows
 }
 
 /// The whole numbers a query of one column gives, in the query's order.

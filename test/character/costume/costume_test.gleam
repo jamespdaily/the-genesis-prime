@@ -18,9 +18,11 @@
 ////   8534 a shield.
 
 import character/item/equip_requirement_support
+import genesis_prime/character/account_currency
 import genesis_prime/character/costume/costume.{type Wardrobe, Wardrobe}
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
+import genesis_prime/character/item/wearer
 import genesis_prime/data/message/code_enum_costume_save_result as save_result
 import genesis_prime/data/message/code_enum_costume_unlock_result as look_result
 import genesis_prime/data/message/costume_changed.{CostumeChanged}
@@ -37,7 +39,8 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  type HeldItem, CurrencyChange, HeldCostume, HeldItem,
+  type HeldItem, CurrencyChange, HeldAccountCurrency, HeldCostume, HeldItem,
+  PaidInCredits, PaidInTokens,
 }
 import gleam/dict
 import gleam/int
@@ -347,8 +350,19 @@ fn save(
     tables: character_tables.shared(),
     wardrobe:,
     wearer: warrior(),
+    items: [],
+    currencies: currency.Currencies(dict.new()),
+    account_currencies: account_currency.from_held(held: []),
     open: 4,
     request:,
+  )
+}
+
+/// A save of the chest with DyeColorRamp 2 (rampIndex 1) on its channel 0.
+fn dyed(item2_id: Int) -> CostumeSaveRequest {
+  CostumeSaveRequest(
+    ..request(chest: item2_id, legs: 0, weapon: 0),
+    chest: CostumePiece(item2_id:, dye_1: 2, dye_2: 0, dye_3: 0),
   )
 }
 
@@ -356,11 +370,6 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
   use <- owned_test.run(60_000)
   let wardrobe = holding([chest, legs, weapon, foreign_weapon])
   let good = request(chest:, legs: 0, weapon: 0)
-  let dyed =
-    CostumeSaveRequest(
-      ..good,
-      chest: CostumePiece(item2_id: chest, dye_1: 1, dye_2: 0, dye_3: 0),
-    )
   list.each(
     [
       #("a mannequin's costume", CostumeSaveRequest(..good, kind: 1), 4),
@@ -378,7 +387,7 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
         request(chest: 0, legs: 0, weapon: foreign_weapon),
         7,
       ),
-      #("a dye", dyed, 9),
+      #("a look not unlocked is judged before its dye", dyed(light_chest), 5),
       #(
         "a mannequin and an index of 12: the kind is first",
         CostumeSaveRequest(..good, kind: 1, index: 12),
@@ -402,13 +411,14 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
     },
   )
   assert save(wardrobe:, request: good)
-    == Ok(
-      costume.Saved(costume: costume_support.chest_only(
+    == Ok(costume.Saved(
+      costume: costume_support.chest_only(
         index: 0,
         shown_slots: 0x7F,
         item2_id: chest,
-      )),
-    )
+      ),
+      paid: None,
+    ))
     as "a costume of unlocked looks is saved"
   // A look forgotten since the save stays in that costume, and a new use of it is refused.
   let kept =
@@ -439,6 +449,9 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
           tables:,
           wardrobe:,
           wearer: warrior(),
+          items: [],
+          currencies: currency.Currencies(dict.new()),
+          account_currencies: account_currency.from_held(held: []),
           open: 4,
           request: good,
         )
@@ -481,11 +494,14 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
     ]
     as "a refusal is answered with 0x257"
   assert costume.unsaved_frames(
-      change: costume.Saved(costume: costume_support.chest_only(
-        index: 1,
-        shown_slots: 0x7F,
-        item2_id: chest,
-      )),
+      change: costume.Saved(
+        costume: costume_support.chest_only(
+          index: 1,
+          shown_slots: 0x7F,
+          item2_id: chest,
+        ),
+        paid: None,
+      ),
       constraint: None,
     )
     == [
@@ -499,6 +515,67 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
       ),
     ]
     as "a save not saved is answered with 12"
+}
+
+pub fn a_dyed_save_is_paid_from_what_is_held_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let wardrobe = holding([chest])
+  // The dyes are paid from what is held: ramp 2 on the chest costs 32 credits at level 1
+  // (384 x 0.35 x 5 to the power -0.9, `0x14070c8c0`), or 10 service tokens.
+  let learned =
+    wearer.with_unlocks(
+      wearer: warrior(),
+      generic_unlocks: set.from_list([101]),
+      looks: set.new(),
+    )
+  let paying = fn(in_tokens, credits, tokens) {
+    costume.save(
+      tables: character_tables.shared(),
+      wardrobe:,
+      wearer: learned,
+      items: [],
+      currencies: currency.Currencies(
+        dict.from_list([#(currency.credits_type, credits)]),
+      ),
+      account_currencies: account_currency.from_held(held: [
+        HeldAccountCurrency(account_currency_type_id: 9, amount: tokens),
+      ]),
+      open: 4,
+      request: CostumeSaveRequest(..dyed(chest), service_token: in_tokens),
+    )
+  }
+  assert paying(0, 31, 10)
+    == Error(costume.CostumeRefused(result: 11, index: 0, kind: 0))
+    as "a credit short"
+  assert paying(1, 32, 9)
+    == Error(costume.CostumeRefused(result: 10, index: 0, kind: 0))
+    as "a token short"
+  let paid = fn(change) {
+    let assert Ok(costume.Saved(costume:, paid:)) = change
+      as "the dyed costume is saved"
+    #(costume.dyes, paid)
+  }
+  let dyes = [0x8000_0001, 0, 0, 0, 0, 0, 0]
+  assert paid(paying(0, 40, 0))
+    == #(
+      dyes,
+      Some(
+        PaidInCredits(CurrencyChange(
+          currency_type_id: currency.credits_type,
+          held: 40,
+          after: 8,
+        )),
+      ),
+    )
+    as "paid in credits"
+  assert paid(paying(1, 0, 12))
+    == #(
+      dyes,
+      Some(
+        PaidInTokens(CurrencyChange(currency_type_id: 9, held: 12, after: 2)),
+      ),
+    )
+    as "paid in service tokens"
 }
 
 pub fn a_costume_forgives_the_level_but_not_a_weapons_proficiency_test() -> Nil {
@@ -569,17 +646,14 @@ pub fn a_costume_is_worn_once_in_15_seconds_and_not_in_combat_test() -> Nil {
 
 pub fn a_costume_is_sent_with_each_piece_in_its_own_field_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Seven items that differ, so that no two fields can change places unseen.
+  // Seven items and seven dyes that differ, so that no two fields can change places unseen.
   let worn =
-    HeldCostume(index: 3, shown_slots: 0x55, pieces: [
-      11,
-      12,
-      13,
-      14,
-      15,
-      16,
-      17,
-    ])
+    HeldCostume(
+      index: 3,
+      shown_slots: 0x55,
+      pieces: [11, 12, 13, 14, 15, 16, 17],
+      dyes: [21, 22, 23, 24, 25, 26, 27],
+    )
   let entry =
     CostumeEntry(
       index: 3,
@@ -592,15 +666,15 @@ pub fn a_costume_is_sent_with_each_piece_in_its_own_field_test() -> Nil {
       item_feet: 15,
       item_hands: 16,
       item_weapon: 17,
-      dye_chest: 0,
-      dye_legs: 0,
-      dye_head: 0,
-      dye_shoulder: 0,
-      dye_feet: 0,
-      dye_hands: 0,
-      dye_weapon: 0,
+      dye_chest: 21,
+      dye_legs: 22,
+      dye_head: 23,
+      dye_shoulder: 24,
+      dye_feet: 25,
+      dye_hands: 26,
+      dye_weapon: 27,
     )
-  assert costume.answer_frames(costume.Saved(costume: worn))
+  assert costume.answer_frames(costume.Saved(costume: worn, paid: None))
     == [
       message_support.encoded_frame(
         costume_changed.message_id,
@@ -616,8 +690,7 @@ pub fn a_costume_is_sent_with_each_piece_in_its_own_field_test() -> Nil {
       ),
     ]
     as "a save is answered with the costume, then its result"
-  let bare =
-    HeldCostume(index: 0, shown_slots: 0, pieces: [0, 0, 0, 0, 0, 0, 0])
+  let bare = costume_support.chest_only(index: 0, shown_slots: 0, item2_id: 0)
   let bare_entry =
     CostumeEntry(
       ..entry,
@@ -630,6 +703,13 @@ pub fn a_costume_is_sent_with_each_piece_in_its_own_field_test() -> Nil {
       item_feet: 0,
       item_hands: 0,
       item_weapon: 0,
+      dye_chest: 0,
+      dye_legs: 0,
+      dye_head: 0,
+      dye_shoulder: 0,
+      dye_feet: 0,
+      dye_hands: 0,
+      dye_weapon: 0,
     )
   assert costume.play_frames(
       wardrobe: costume.loaded(held: store.HeldWardrobe(

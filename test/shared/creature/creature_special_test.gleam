@@ -377,14 +377,8 @@ pub fn a_special_with_no_area_row_aimed_only_at_the_casts_target_loads_as_an_aim
     as { "spell 42588 is refused naming its telegraph: " <> rule }
 }
 
-pub fn a_channel_the_creatures_round_cannot_carry_is_refused_by_name_test() -> Nil {
+pub fn a_channeled_cast_that_ends_after_its_last_pulse_stays_refused_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Spell4 47977, Forge Lava: castMethod 3 (ChanneledField). The client keeps a channel record
-  // for it (`0x14055e180`) that the plan does not read, so its go count is not settled.
-  let field = rule_of(row: special(spell4_id: 47_977))
-  assert string.contains(field, "47977")
-    && string.contains(field, "ChanneledField")
-    as "the refusal names the spell and the method"
   // Synthetic, a cell of Spell4 52150's row: pulses at 250 ms steps end at 2,500, 100 ms before
   // a channelMaxTime of 2,600, where the client's cast ends; the round writes its 0x7fe after
   // the last go and has no later finish.
@@ -396,6 +390,10 @@ pub fn a_channel_the_creatures_round_cannot_carry_is_refused_by_name_test() -> N
     && string.contains(late_finish, "2600")
     && string.contains(late_finish, "2500")
     as "the refusal names the spell, the channelMaxTime and the last pulse"
+}
+
+pub fn a_channel_with_no_pulse_is_refused_for_having_no_go_test() -> Nil {
+  use <- owned_test.run(60_000)
   // A channelMaxTime of 100 is before the first pulse at 250: the channel has no pulse, so the
   // refusal is the missing go, not a last pulse at 0.
   let no_pulse =
@@ -405,6 +403,17 @@ pub fn a_channel_the_creatures_round_cannot_carry_is_refused_by_name_test() -> N
   assert string.contains(no_pulse, "has no go time")
     && !string.contains(no_pulse, "last pulse")
     as "a channel with no pulse is refused for having no go"
+}
+
+pub fn a_field_with_no_area_row_is_refused_by_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Forge Lava's area row is taken away, so nothing places its field.
+  let rule =
+    refused_when(spell4_id: 47_977, table: "Spell4", id: 47_977, cells: [
+      #("spell4AoeTargetConstraintsId", Integer(0)),
+    ])
+  assert string.contains(rule, "Spell4 47977 is a field")
+    && string.contains(rule, "no area row")
 }
 
 pub fn a_spell_with_another_effect_type_is_refused_naming_it_test() -> Nil {
@@ -1984,35 +1993,22 @@ pub fn every_special_of_the_plain_class_loads_or_is_refused_naming_its_row_test(
     as "the load refuses some of the plain class"
 }
 
-pub fn a_creature_field_special_is_cast_as_before_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // A guess: how a creature casts a ChanneledField is not settled, so its plan has no
-  // channel and the refusal of a field of cast time 0 stands.
-  let rule = rule_of(row: special(spell4_id: 47_977))
-  assert string.contains(rule, "47977")
-    && string.contains(rule, "ChanneledField")
-    as "Forge Lava, a field of cast time 0, is refused by name"
-  // Spell4 47518 is a field of cast time 200 ms whose channel is 0/20000/250.
-  let tables = fixture_tables.shared()
-  let assert Ok(spell) =
-    creature_attack.creature_spell(
-      tables:,
-      sources: spell_plan.sources_of(tables:),
-      spell4_id: 47_518,
-    )
-    as "47518 is planned for a creature"
-  assert spell_plan.go_times_ms(spell:) == [200] as "one go, at the cast time"
-  let assert Ok(_) =
-    creature_kind.select(
-      boss_rows: [],
-      no_strike: set.new(),
-      rows: [default_row],
-      special_rows: [special(spell4_id: 47_518)],
-      auto_attack_rows: [],
-      tables:,
-    )
-    as "47518 loads as a special"
-  Nil
+pub fn a_creature_field_special_loads_as_a_field_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Both are castMethod 3 (ChanneledField). Spell4 47977, Forge Lava, has a castTime of 0 and a
+  // channel of 1000, 1200 and 20000: 16 gos, the last at 19000, so its cast ends at 20000. 47518
+  // (200; 0, 250, 20000) has 81 gos, the last at 20000, and ends with it (`0x14053d1f0`).
+  list.each(
+    [#(47_977, 16, option.Some(20_000)), #(47_518, 81, option.None)],
+    fn(case_) {
+      let #(spell4_id, count, finish_after_ms) = case_
+      let assert creature_combat.Charged(gos:, field:, ..) =
+        cast_of_special(spell4_id:)
+        as "a field has an area row"
+      assert list.length(gos) == count
+      assert field == option.Some(creature_combat.Field(finish_after_ms:))
+    },
+  )
 }
 
 pub fn a_special_with_a_caster_only_move_row_loads_the_move_on_the_go_its_phase_flags_name_test() -> Nil {

@@ -167,8 +167,8 @@
 ////   the map's server time at the moment it is sent, from the clock origin the
 ////   map gave (`server_clock.server_time`).
 //// - **Retire** is the map's word to end: no player has seen the creature for the
-////   idle stop, a player's use released its unit, or its public event has no more
-////   use for it. It ends cleanly: the map's watch on it ends. A creature takes
+////   idle stop, a player's use released its unit, its public event has no more
+////   use for it, or its dungeon was made new. It ends cleanly: the map's watch on it ends. A creature takes
 ////   `Retire` once and tells no viewer: where players still see it, the map sends
 ////   them `Gone` when it ends. A creature that lies dead when told to retire stops
 ////   at its respawn, so that a corpse is never shown to a viewer that comes after.
@@ -2005,7 +2005,7 @@ fn credit_for(
     level: state.settings.spawn.level,
     place: creature_fight.place_at(state: state.fight, now_ms:),
     corpse_for_ms:,
-    share: kill_credit.Full,
+    share: kill_credit.Full(sharers: 1),
     checklist_index: state.settings.spawn.checklist_index,
   )
 }

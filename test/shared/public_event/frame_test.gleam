@@ -4,7 +4,7 @@
 //// generated decoders. The values no news carries are those the server sends: team 1, an
 //// objective's resource pool 3 and no dynamic count, an end reason of 1, and no stats,
 //// team, participant, reward or socket. A dungeon's event carries the points of its
-//// medals, another server's guess, and every other event 0.
+//// medals, the server's choice, and every other event 0.
 
 import genesis_prime/data/message/bit_stream.{type Writer}
 import genesis_prime/data/message/public_event_end
@@ -28,7 +28,7 @@ import genesis_prime/data/message/public_event_stats.{PublicEventStats}
 import genesis_prime/data/table/id.{
   PublicEventId, PublicEventObjectiveId, WorldLocation2Id,
 }
-import genesis_prime/data/world/event_medal.{Reward, Silver, Speed}
+import genesis_prime/data/world/event_medal.{Gold, Reward, Script, Silver, Speed}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/public_event/frame as public_event_frame
 import genesis_prime/shared/public_event/news.{
@@ -143,9 +143,9 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
     |> bit_stream.write_unsigned("objectives", 0, 32)
     |> bit_stream.write_unsigned("locations", 0, 32)
     |> bit_stream.write_unsigned("reward_type", 0, 32)
-    |> bit_stream.write_unsigned("bronze_threshold", 4250, 32)
-    |> bit_stream.write_unsigned("silver_threshold", 6750, 32)
-    |> bit_stream.write_unsigned("gold_threshold", 8350, 32)
+    |> bit_stream.write_unsigned("bronze_threshold", 2000, 32)
+    |> bit_stream.write_unsigned("silver_threshold", 4000, 32)
+    |> bit_stream.write_unsigned("gold_threshold", 4500, 32)
     |> bit_stream.write_unsigned("world_socket_id", 0, 14)
     |> bit_stream.finish
   assert sent == Frame(message_id: public_event_join.message_id, body:)
@@ -163,7 +163,7 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
   let assert Ok(end) = public_event_end.decode(ended.body)
     as "the body is a 0x00D6"
   assert #(end.bronze_threshold, end.silver_threshold, end.gold_threshold)
-    == #(4250, 6750, 8350)
+    == #(2000, 4000, 4500)
 }
 
 pub fn an_objective_update_carries_the_ratio_pool_three_and_no_dynamic_count_test() -> Nil {
@@ -320,6 +320,49 @@ pub fn an_end_frame_carries_the_results_test() -> Nil {
   // The tier Silver is 2 and the type Speed is 2 (`0x140687d40`).
   assert #(end.reward_tier, end.reward_type) == #(2, 2)
   assert end.teams == []
+}
+
+/// A dungeon's end names the medal of reward type 5, Script, and tier 3, Gold
+/// (`0x140687d40`), and the player's own stat 13, MedalPoints, alone (`0x14007b930`); it
+/// lists no participant. An expedition's end holds none of it.
+pub fn a_dungeons_end_carries_its_medal_and_its_points_test() -> Nil {
+  use <- owned_test.run(5000)
+  let end_of = fn(event_id, standing) {
+    let sent =
+      public_event_frame.of(
+        fixture_tables.shared(),
+        Ended(End(
+          event_id: PublicEventId(event_id),
+          won: True,
+          elapsed_ms: 5000,
+          objectives: [],
+          standing:,
+        )),
+      )
+    let assert Ok(end) = public_event_end.decode(sent.body)
+      as "the body is a 0x00D6"
+    end
+  }
+  let end =
+    end_of(
+      161,
+      Some(
+        Standing(
+          reward: Reward(kind: Script, tier: Gold),
+          own_points: 4500,
+          participants: [],
+        ),
+      ),
+    )
+  assert end.own_stats == PublicEventStats(mask: 8192, values: [4500])
+  assert end.participants == []
+  assert #(end.reward_tier, end.reward_type) == #(3, 5)
+  assert #(end.bronze_threshold, end.silver_threshold, end.gold_threshold)
+    == #(2000, 4000, 4500)
+  // Infestation's event, which has no medals.
+  let expedition = end_of(95, None)
+  assert expedition.own_stats == PublicEventStats(mask: 0, values: [])
+  assert #(expedition.reward_tier, expedition.reward_type) == #(0, 0)
 }
 
 pub fn unit_marks_match_the_clients_reader_test() -> Nil {

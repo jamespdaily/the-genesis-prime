@@ -50,7 +50,8 @@ pub fn each_once(creatures: List(Creature2Id)) -> List(Weighed) {
 
 /// One goal of a step of the event.
 pub type Goal {
-  /// Its row counts the kills of its TargetGroup.
+  /// Its row counts the kills of its TargetGroup, but a squad's
+  /// (`genesis_prime/map/public_event`, `is_squad`) is done when all of it is dead.
   Counted(objective: PublicEventObjectiveId)
   /// The deaths of these creatures count for it, each by its weight: it needs its row's
   /// count, and one where the row has none.
@@ -354,10 +355,17 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
 /// measure counts from the stored rows.
 pub fn gaps() -> List(gap.Entry) {
   [
-    "the points of the medals of the dungeons' events are another server's guess",
+    "the limits of the medals of the dungeons' events are the server's choice, worked out from the goals that run",
+    "that goal 556 of Stormtalon's Lair opens with its event is this project's guess",
+    "no challenge goal of a dungeon's event runs, so its Gold medal is reached without one",
+    "no dungeon's \"Kill Enemies\" goal is run, since which creatures count for it is not known",
+    "a player above or below a dungeon's level range earns none of its medal achievements, since the other way to them is a prerequisite (type 193) that always fails",
+    "no guild achievement is earned for a dungeon's medal by a group of one guild",
+    "the end window of a dungeon's event gives every player the award for the fewest deaths, first place with 0 deaths, since no deaths and no other participants are sent",
+    "a dungeon has no lockout, so it can be made new and won for pay without limit",
     // Read from the client's Lua (PublicEventStats.lua, `BuildDungeonMedalScreen`), not seen
     // in the client.
-    "the medals button of the end window of a dungeon's event opens a list with no goals, because the goals it lists are among those not run",
+    "that the medals button of the end window of a dungeon's event lists its optional goals is not seen on a live client",
     "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
     "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
     "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
@@ -375,6 +383,7 @@ pub fn gaps() -> List(gap.Entry) {
     "four quests of the Sanctuary cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9346, 9849 and 9850 count Selene's, and 9366 counts Skash's",
     "a player who left its group inside the Sanctuary gets its 30 seconds anew each time a pad or the pit moves it, so it can put off its removal",
     "where a player starts in the Sanctuary of the Swordmaiden is this project's guess",
+    "five optional goals of the Sanctuary (501, 502, 503, 630 and 641) count each creature killed, though their type counts groups of them, so they are probably easier than retail's",
     "that the exit portals of Stormtalon's Lair and the Sanctuary stand at the client's places WorldLocation2 51099 and 51100 is this project's guess: a retail record puts the Sanctuary's exit 48 units away",
     "Elder Moldwood Ravager, Flame-Crazed Demon and Lifeweaver Guardian are not placed in the Sanctuary of the Swordmaiden",
     "which creature the Sanctuary's vine doors, boss walls and temple door are, and that the vine doors and boss walls stand open from the start and in the boss fights, are this project's guesses",
@@ -431,6 +440,16 @@ pub fn gaps() -> List(gap.Entry) {
     "3 of the 7 special abilities of Outpost M-13's two bosses are left out: Spell4 49350, 53868 and 53424",
     "one player who stands still elsewhere holds up Outpost M-13's goal of the cargo hold for the whole group",
     "that 12 marauders stand in Outpost M-13's cargo hold, and where, is read from retail sightings, a guess",
+    "The Gauntlet runs the same fights every time: the Bash Brothers, The Handler, the Charnel Chamber with its three bosses, Pyro and Maniac, and Showtime never come",
+    "The Gauntlet has no Golden Skulls, tokens, score, Splorg or dance-off, and saving a contestant counts nothing",
+    "The Gauntlet has no electric beams, announcer, cameras, penalty boxes or flight cinematic",
+    "The Gauntlet's Swarm Pit has no waves: its 15 creatures stand at once, and its goal ends with three named ones",
+    "all gates of The Gauntlet are open from the start, as which step opened which is in neither the client nor the retail record",
+    "both teams of The Gauntlet are seen, where retail showed only the opposing one",
+    "there is no way out of The Gauntlet before its end, and a second exit that retail players saw in the shuttle is not placed",
+    "one player who stands still holds up The Gauntlet's goals 1818, 1842, 1977, 1857 and 1858 for the whole group",
+    "10 of the 35 specials of The Gauntlet's creatures are left out, so Jakra, Zynri and the Darkspur Bandits have only the guessed attack, and Shock King has the creature formula's health where retail pages give 82,094",
+    "The Gauntlet is not in the group finder, has no Veteran version or medals and does not scale a level 50 player down, its timer runs from the event's start, and where its teams, most of its arena creatures and the heights of its products stand are guesses",
   ]
   |> list.map(fn(missing) { gap.Entry(area: "Dungeons", missing:) })
 }

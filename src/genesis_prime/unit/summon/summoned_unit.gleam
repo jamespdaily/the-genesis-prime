@@ -1,4 +1,4 @@
-//// A player unit's side of its summons: each bot and the vanity pet that are out, its step
+//// A player unit's side of its summons: each one that is out, a bot's or the Geist's step
 //// (genesis_prime/unit/summon/bot_step), its orders (genesis_prime/unit/summon/pet_order)
 //// and its timer, what the pet bars' presses name and what the owner's client is told of a
 //// pet. The summon rule (genesis_prime/shared/spell/summon) says which are out.
@@ -9,9 +9,12 @@
 //// ```
 ////
 //// The client adds a pet by 0x68 alone and only when its unit exists, and takes one from its
-//// pets by 0x77f alone (`opcode.0x68`, `0x1403b6de0.pets`). A vanity pet is one unit more,
-//// kept beside the bots and not among them: it has no bar, takes no order and no stance, and
-//// shows no command bar (`bots` is the bots alone, `out` both).
+//// pets by 0x77f alone (`opcode.0x68`, `0x1403b6de0.pets`). One list holds every summon, and
+//// each one's kind says the rest: only a bot has bars, takes orders and stances and shows the
+//// command bar. The Geist takes a bot's turn with a new bot's orders, which nothing changes; a
+//// standing unit takes none (`bots`, `attackers`, `pet`, `out`). The Geist, the marker and the
+//// illusion are unit type 24, a guess (records `Creature2.32944.unit_type`,
+//// `Creature2.52897.unit_type`, `unit_type.24_and_25`).
 ////
 //// The client's pet bar is the Engineer's alone (`ClassResources.lua` registers `PetSpawned`
 //// for that class), so it is read, not run, that a vanity pet shows none.
@@ -30,6 +33,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/summon.{type Key, type Summon}
 import genesis_prime/shared/unit/pet_unit
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
@@ -45,15 +49,15 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 
-/// One bot that is out: its summon, the pet it was made as, whose level and health it keeps,
-/// its step, the slot its timer is kept in, its orders and whether its next step first stops
-/// it where it is.
+/// One summon that is out: its summon, the pet it was made as, whose level and health it
+/// keeps, its step, the slot its timer is kept in, `None` for one that takes no turn, its
+/// orders and whether its next step first stops it where it is.
 pub type Running {
   Running(
     summon: Summon,
     pet: Pet,
     bot: bot_step.Bot,
-    slot: Int,
+    slot: Option(Int),
     orders: pet_order.Orders,
     halt: Bool,
   )
@@ -68,20 +72,23 @@ pub type Button {
   GoToButton(spell4_id: Spell4Id)
 }
 
-/// The bots and the vanity pet that are out, how many casts the unit's bots have made, which
+/// The summons that are out, in the order they were made, how many casts they have made, which
 /// the next cast id is made from, and whether the server placed the owner since they last
 /// stepped.
 pub opaque type State {
-  State(bots: List(Running), pet: Option(Running), casts: Int, jumped: Bool)
+  State(out: List(Running), casts: Int, jumped: Bool)
 }
 
-/// The timer of the bot in slot 0; the slot 1's is the next id and the vanity pet's the one
-/// after. The numbers are none of the connection's (genesis_prime/connection/state), since the
-/// test driver runs both processes' timers side by side.
+/// The timer of the bot in slot 0; the slot 1's is the next id, then the vanity pet's and the
+/// Geist's. The numbers are none of the connection's (genesis_prime/connection/state), since
+/// the test driver runs both processes' timers side by side.
 const first_timer = 50
 
 /// The slot of the vanity pet's timer, after the two bots'.
 const pet_slot = 2
+
+/// The slot of the Geist's timer.
+const fighter_slot = 3
 
 /// The stances a pet may take: the client's five bits (`GameLib.CodeEnumPetStance`). That a
 /// bot takes each of them, and that a new one is in Assist, is after bezgelor.
@@ -107,8 +114,23 @@ const own_pet_shortcut = 11
 
 const pets_shortcut = 12
 
-/// What the server leaves undone for vanity pets, for the coverage measure.
+/// What the server leaves undone for vanity pets and for the Geist, the marker and the
+/// illusion, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
+  list.append(vanity_pet_gaps(), timed_summon_gaps())
+}
+
+fn timed_summon_gaps() -> List(gap.Entry) {
+  [
+    "the Fade Out illusion has no body: its only model is InvisibleMan, and the server sends no message 0x905 to give it its owner's look and weapon",
+    "the Fade Out illusion is named Spectral Clone, its creature's name, and not after its owner",
+    "the Fade Out illusion distracts no foe, and neither it nor the Geist can be hurt: monsters ignore every summon",
+    "the Geist takes no share of its owner's threat at tier 9 (Spell4Effects 85699), gives no tier 5 heal (Spell4Base 36017), never uses its second auto attack (Spell4Base 23395) and leaves out the move row beside its attack (Spell4Effects 178108)",
+  ]
+  |> list.map(fn(missing) { gap.Entry(area: "Summons", missing:) })
+}
+
+fn vanity_pet_gaps() -> List(gap.Entry) {
   [
     "a vanity pet does not come back after a map change or a login",
     "a vanity pet plays no idle acts",
@@ -121,34 +143,52 @@ pub fn gaps() -> List(gap.Entry) {
   |> list.map(fn(missing) { gap.Entry(area: "Vanity pets", missing:) })
 }
 
-/// No bot and no pet.
+/// No summon.
 pub fn new() -> State {
-  State(bots: [], pet: None, casts: 0, jumped: False)
+  State(out: [], casts: 0, jumped: False)
 }
 
 /// The bots that are out, in the order they were made.
 pub fn bots(state state: State) -> List(Running) {
-  state.bots
+  list.filter(state.out, is_bot)
 }
 
 /// The vanity pet that is out.
 pub fn pet(state state: State) -> Option(Running) {
-  state.pet
+  list.find(state.out, fn(one) { one.summon.kind == spell_plan.VanityPet })
+  |> option.from_result
 }
 
-/// The bots in the order they were made, then the vanity pet.
+/// The summons that take a turn with a bot's orders and attack: the bots and the Geist.
+pub fn attackers(state state: State) -> List(Running) {
+  list.filter(state.out, fn(one) {
+    case one.summon.kind {
+      spell_plan.EngineerBot | spell_plan.Fights -> True
+      spell_plan.VanityPet | spell_plan.Stands -> False
+    }
+  })
+}
+
+/// Every summon that is out, in the order they were made.
 pub fn out(state state: State) -> List(Running) {
-  list.append(state.bots, option.values([state.pet]))
+  state.out
 }
 
-/// The state with the bot or vanity pet of `summon`, made as `pet`, which stands at the pet's
-/// place.
+fn is_bot(running: Running) -> Bool {
+  summon.is_bot(running.summon)
+}
+
+/// The state with the summon `summon`, made as `pet`, which stands at the pet's place.
 pub fn added(state state: State, summon summon: Summon, pet pet: Pet) -> State {
-  let is_pet = unit_id_range.is_pet(unit_id: summon.unit_id)
-  let slot = case is_pet, list.any(state.bots, fn(one) { one.slot == 0 }) {
-    True, _ -> pet_slot
-    False, False -> 0
-    False, True -> 1
+  let slot = case summon.kind {
+    spell_plan.EngineerBot ->
+      case list.any(bots(state:), fn(one) { one.slot == Some(0) }) {
+        False -> Some(0)
+        True -> Some(1)
+      }
+    spell_plan.VanityPet -> Some(pet_slot)
+    spell_plan.Fights -> Some(fighter_slot)
+    spell_plan.Stands -> None
   }
   let running =
     Running(
@@ -159,28 +199,20 @@ pub fn added(state state: State, summon summon: Summon, pet pet: Pet) -> State {
       orders: pet_order.new(),
       halt: False,
     )
-  case is_pet {
-    True -> State(..state, pet: Some(running))
-    False -> State(..state, bots: list.append(state.bots, [running]))
-  }
+  State(..state, out: list.append(state.out, [running]))
 }
 
-/// The state without the bot or pet of the summon `key`.
+/// The state without the summon `key`.
 pub fn removed(state state: State, key key: Key) -> State {
-  let kept = fn(one: Running) { one.summon.key != key }
-  State(
-    ..state,
-    bots: list.filter(state.bots, kept),
-    pet: option.from_result(list.find(option.values([state.pet]), kept)),
-  )
+  State(..state, out: list.filter(state.out, fn(one) { one.summon.key != key }))
 }
 
 /// The bot of the unit `unit_id`, when one is out.
 pub fn bot(state state: State, unit_id unit_id: Int) -> Result(Running, Nil) {
-  list.find(state.bots, fn(one) { one.summon.unit_id == unit_id })
+  list.find(bots(state:), fn(one) { one.summon.unit_id == unit_id })
 }
 
-/// The bot or the vanity pet of the unit `unit_id`, when one is out.
+/// The summon of the unit `unit_id`, when one is out.
 pub fn running(
   state state: State,
   unit_id unit_id: Int,
@@ -188,19 +220,19 @@ pub fn running(
   list.find(out(state:), fn(one) { one.summon.unit_id == unit_id })
 }
 
-/// The timer of a bot or of the pet.
-pub fn timer(running running: Running) -> TimerId {
-  TimerId(first_timer + running.slot)
+/// The timer of a summon that takes a turn, `None` for a standing unit.
+pub fn timer(running running: Running) -> Option(TimerId) {
+  option.map(running.slot, fn(slot) { TimerId(first_timer + slot) })
 }
 
-/// Whether the timer is one a bot or the pet waits on.
+/// Whether the timer is one a summon waits on.
 pub fn owns(timer timer: TimerId) -> Bool {
-  timer == TimerId(first_timer)
-  || timer == TimerId(first_timer + 1)
-  || timer == TimerId(first_timer + pet_slot)
+  list.any([0, 1, pet_slot, fighter_slot], fn(slot) {
+    timer == TimerId(first_timer + slot)
+  })
 }
 
-/// The state with what this bot's step left of it: its path and attack, and its orders,
+/// The state with what this summon's step left of it: its path and attack, and its orders,
 /// the stop it was to make taken.
 pub fn stepped(
   state state: State,
@@ -214,25 +246,21 @@ pub fn stepped(
       False -> one
     }
   }
-  State(
-    ..state,
-    bots: list.map(state.bots, change),
-    pet: option.map(state.pet, change),
-  )
+  State(..state, out: list.map(state.out, change))
 }
 
-/// The id the next cast of a bot of the unit `owner` takes.
+/// The id the next cast of a summon of the unit `owner` takes.
 pub fn next_cast_id(state state: State, owner owner: Int) -> Int {
   unit_id_range.bot_cast_id(owner:, count: state.casts)
 }
 
-/// The state once a bot's cast took the next id.
+/// The state once a summon's cast took the next id.
 pub fn cast_taken(state state: State) -> State {
   State(..state, casts: state.casts + 1)
 }
 
-/// The server placed the owner: at its next step each bot that holds no spot, and the pet, is
-/// placed beside them.
+/// The server placed the owner: at its next step each summon that takes a turn and holds no
+/// spot is placed beside them.
 pub fn jumped(state state: State) -> State {
   State(..state, jumped: out(state:) != [])
 }
@@ -242,19 +270,25 @@ pub fn jump_taken(state state: State) -> #(State, Bool) {
   #(State(..state, jumped: False), state.jumped)
 }
 
-/// The bot of `summon` as its create needs it, at `place`, at its owner's level: its
+/// The unit of `summon` as its create needs it, at `place`, at its owner's level: its
 /// creature's own health at that level and the first display of its creature's group. It
 /// takes its owner's faction, a guess.
+///
+/// - The archetype of the Engineer's bots, Creature2ArcheType 18, multiplies Base Health by 0
+///   (`0x1404585c0`), and the client creates a unit of this type with health 0 dead
+///   (`0x140457bc5`). Such a creature takes its owner's maximum health at the summon, a guess
+///   after bezgelor: no client table gives its health.
 pub fn pet_of(
   tables tables: table_store.Tables,
   summon summon: Summon,
   owner_unit_id owner_unit_id: Int,
+  owner_max_health owner_max_health: Int,
   level level: Int,
   faction_id faction_id: Int,
   place place: Place,
 ) -> Result(Pet, pet_unit.BodyError) {
   let creature_id = summon.bot.creature_id
-  use #(health, display_info_id) <- result.map(pet_unit.body_at(
+  use #(own_health, display_info_id) <- result.map(pet_unit.body_at(
     tables:,
     creature_id:,
     level:,
@@ -262,7 +296,10 @@ pub fn pet_of(
   Pet(
     owner_unit_id:,
     creature_id:,
-    health:,
+    health: case own_health {
+      0 -> owner_max_health
+      _ -> own_health
+    },
     level:,
     display_info_id:,
     faction_id:,
@@ -334,7 +371,7 @@ fn shown_command(
   slot slot: Int,
 ) -> Result(Button, Nil) {
   use <- bool.guard(
-    when: bar != command_bar || state.bots == [],
+    when: bar != command_bar || bots(state:) == [],
     return: Error(Nil),
   )
   button(tables:, bar:, slot:)
@@ -363,7 +400,7 @@ pub fn own_dismiss(
   slot slot: Int,
 ) -> Result(Int, Nil) {
   use running <- result.try(
-    list.find(state.bots, fn(one) { pet_bar(one) == bar }),
+    list.find(bots(state:), fn(one) { pet_bar(one) == Some(bar) }),
   )
   case button(tables:, bar:, slot:) {
     Ok(DismissButton) -> Ok(running.summon.unit_id)
@@ -385,8 +422,8 @@ pub fn go_to_spell(
 }
 
 /// The action bar of one bot's own dismiss.
-fn pet_bar(running: Running) -> Int {
-  first_pet_bar + running.slot
+fn pet_bar(running: Running) -> Option(Int) {
+  option.map(running.slot, fn(slot) { first_pet_bar + slot })
 }
 
 /// What the owner's unit reads the creatures from at `now_ms`: the units it is shown, its
@@ -426,7 +463,7 @@ pub fn sighted(
   owner owner: Place,
 ) -> List(pet_order.Foe) {
   let any =
-    list.any(state.bots, fn(one) {
+    list.any(bots(state:), fn(one) {
       pet_order.takes_any_foe(
         orders: one.orders,
         bot: one.bot,
@@ -439,7 +476,7 @@ pub fn sighted(
     True -> foes(view:)
     False -> {
       let ordered =
-        list.filter_map(state.bots, fn(one) {
+        list.filter_map(bots(state:), fn(one) {
           case one.orders.attack {
             Some(pet_order.Ordered(unit_id:, ..)) -> Ok(unit_id)
             None -> Error(Nil)
@@ -479,7 +516,15 @@ fn read(view view: View, found found: shown.FoeCreature) -> pet_order.Foe {
 
 /// Each bot's orders after the event.
 fn ordered(state: State, change: fn(Running) -> Running) -> State {
-  State(..state, bots: list.map(state.bots, change))
+  State(
+    ..state,
+    out: list.map(state.out, fn(one) {
+      case is_bot(one) {
+        True -> change(one)
+        False -> one
+      }
+    }),
+  )
 }
 
 fn told(running: Running, event: pet_order.Event) -> Running {
@@ -527,13 +572,18 @@ pub fn stop_pressed(
 
 /// The owner placed Go To at `point`, which faces as the owner does.
 pub fn go_to(state state: State, point point: Place) -> State {
-  let spots = pet_order.go_to_places(point:, count: list.length(state.bots))
-  State(
-    ..state,
-    bots: list.map2(state.bots, spots, fn(running, spot) {
-      told(running, pet_order.GoToPressed(spot:))
-    }),
-  )
+  let spots = pet_order.go_to_places(point:, count: list.length(bots(state:)))
+  let #(_, out) =
+    list.map_fold(state.out, spots, fn(spots, running) {
+      case is_bot(running), spots {
+        True, [spot, ..rest] -> #(
+          rest,
+          told(running, pet_order.GoToPressed(spot:)),
+        )
+        True, [] | False, _ -> #(spots, running)
+      }
+    })
+  State(..state, out:)
 }
 
 /// The stances a pick may name.
@@ -581,7 +631,7 @@ pub fn stance_picked(
 ) -> #(State, List(Frame), Option(String)) {
   let named = fn(one: Running) { unit_id == 0 || one.summon.unit_id == unit_id }
   let #(state, why) = case
-    list.any(state.bots, named),
+    list.any(bots(state:), named),
     list.find(stances, fn(stance) { bits_of(stance) == bits })
   {
     False, _ -> #(state, Some("no bot of the unit is out"))
@@ -599,14 +649,15 @@ pub fn stance_picked(
       None,
     )
   }
-  let frames = list.filter(state.bots, named) |> list.map(stance_frame)
+  let frames = list.filter(bots(state:), named) |> list.map(stance_frame)
   #(state, frames, why)
 }
 
-/// What the owner's client is told when a bot or vanity pet appears, `state` holding it
-/// already: the unit, the command bar if it is the only bot, its own bar and then the pet, the
-/// order a retail server's packets hold, as bezgelor records it. A vanity pet has no bar, takes
-/// no stance (its 0x68 names none as valid) and stands in Assist, both after bezgelor.
+/// What the owner's client is told when a summon appears, `state` holding it already: the
+/// unit, for a bot the command bar if it is the only one and its own bar, and then the pet, the
+/// order a retail server's packets hold, as bezgelor records it. A summon that is no bot has no
+/// bar, takes no stance (its 0x68 names none as valid) and stands in Assist, both after
+/// bezgelor.
 pub fn made_frames(
   state state: State,
   summon summon: Summon,
@@ -614,16 +665,15 @@ pub fn made_frames(
   server_time_ms server_time_ms: Int,
 ) -> List(Frame) {
   let unit_id = summon.unit_id
-  let is_pet = unit_id_range.is_pet(unit_id:)
-  let command = case is_pet, state.bots {
-    False, [_] -> [
+  let command = case summon.is_bot(summon), bots(state:) {
+    True, [_] -> [
       unit_frame.action_bar_frame(
         bar: command_bar,
         shortcut_set_id: command_set,
         value: unit_id,
       ),
     ]
-    _, _ -> []
+    True, [] | True, [_, _, ..] | False, _ -> []
   }
   // `state` holds it (`added`), so it has its bar and its stance.
   let own = case running(state:, unit_id:) {
@@ -633,25 +683,25 @@ pub fn made_frames(
           PetAdded(
             unit_id:,
             spell4_id: summon.spell4_id.value,
-            valid_stances: case is_pet {
-              True -> 0
-              False -> valid_stances
+            valid_stances: case summon.is_bot(summon) {
+              True -> valid_stances
+              False -> 0
             },
             stance: bits_of(running.orders.stance),
           ),
           pet_added.encode,
         )
       let added = Frame(message_id: pet_added.message_id, body: added)
-      case is_pet {
-        True -> [added]
-        False -> [
+      case summon.is_bot(summon), pet_bar(running) {
+        True, Some(bar) -> [
           unit_frame.action_bar_frame(
-            bar: pet_bar(running),
+            bar:,
             shortcut_set_id: pet_set,
             value: unit_id,
           ),
           added,
         ]
+        True, None | False, _ -> [added]
       }
     }
     Error(Nil) -> []
@@ -663,22 +713,22 @@ pub fn made_frames(
   ])
 }
 
-/// What the owner's client is told when a bot or vanity pet goes, `state` still holding it:
-/// a bot's bar is cleared, the pet goes, the command bar goes with the last bot and then the
-/// unit.
+/// What the owner's client is told when a summon goes, `state` still holding it: a bot's bar
+/// is cleared, the pet goes, the command bar goes with the last bot and then the unit.
 pub fn gone_frames(state state: State, summon summon: Summon) -> List(Frame) {
   let cleared = fn(bar) {
     unit_frame.action_bar_frame(bar:, shortcut_set_id: 0, value: 0)
   }
   let removed =
     bit_stream.must(PetRemoved(unit_id: summon.unit_id), pet_removed.encode)
-  let own = case bot(state:, unit_id: summon.unit_id) {
-    Ok(running) -> [cleared(pet_bar(running))]
-    Error(Nil) -> []
-  }
-  let command = case unit_id_range.is_pet(unit_id: summon.unit_id), state.bots {
-    False, [_] -> [cleared(command_bar)]
-    _, _ -> []
+  let own =
+    bot(state:, unit_id: summon.unit_id)
+    |> result.try(fn(running) { option.to_result(pet_bar(running), Nil) })
+    |> result.map(fn(bar) { [cleared(bar)] })
+    |> result.unwrap([])
+  let command = case summon.is_bot(summon), bots(state:) {
+    True, [_] -> [cleared(command_bar)]
+    True, [] | True, [_, _, ..] | False, _ -> []
   }
   list.flatten([
     own,

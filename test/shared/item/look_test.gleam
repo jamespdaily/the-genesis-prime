@@ -38,7 +38,12 @@ const novice_weapon =
 
 fn disguise(slot slot: Int, display display: Int) -> look.Disguise {
   Disguise(shown: [
-    WornVisual(slot: ItemSlotId(slot), display: ItemDisplayId(display)),
+    WornVisual(
+      slot: ItemSlotId(slot),
+      display: ItemDisplayId(display),
+      color_set: 0,
+      dye: 0,
+    ),
   ])
 }
 
@@ -228,8 +233,15 @@ pub fn a_row_with_two_displays_reports_both_in_slot_order_test() -> Nil {
         WornVisual(
           slot: ItemSlotId(suit_slot),
           display: ItemDisplayId(exile_suit),
+          color_set: 0,
+          dye: 0,
         ),
-        WornVisual(slot: ItemSlotId(weapon_slot), display: ItemDisplayId(119)),
+        WornVisual(
+          slot: ItemSlotId(weapon_slot),
+          display: ItemDisplayId(119),
+          color_set: 0,
+          dye: 0,
+        ),
       ]),
     )
   assert changed

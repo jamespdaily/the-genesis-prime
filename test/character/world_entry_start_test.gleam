@@ -397,7 +397,10 @@ pub fn a_rejoin_starts_the_unit_with_the_entries_the_character_holds_test() -> N
   use <- owned_test.run(20_000)
   let tables = character_tables.shared()
   let played =
-    character.State(..world_entry_support.a_character(), generic_unlocks: [101])
+    character.State(
+      ..world_entry_support.a_character(),
+      generic_unlocks: set.from_list([101]),
+    )
   let assert Ok(#(rejoining, _)) =
     world_entry.rejoining(
       character: played,

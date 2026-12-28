@@ -829,6 +829,60 @@ pub fn a_reset_copy_starts_its_slain_spawns_and_its_event_again_test() -> Nil {
     as "the run starts again with the player who comes"
 }
 
+pub fn an_ordinary_death_told_after_a_reset_counts_in_no_run_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let state = in_kel_voreth()
+  let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
+  let #(empty, _) = spawns.leave(state:, at_ms: 9000, connection: 1)
+  let #(fresh, _) = reset(empty, 9100)
+
+  // It died of a damage over time before it took any word to retire, lay dead and ended.
+  let #(state, _) = spawns.slain(state: fresh, at_ms: 9101, unit_id:, life:)
+  let #(state, _) = spawns.expired(state:, at_ms: 9200, unit_id:, life:)
+  let #(state, _) =
+    spawns.creature_ended(state:, at_ms: 9200, watch: WatchId(life))
+
+  let #(state, joined) =
+    spawns.join(state:, at_ms: 12_000, connection: 1, x: 95.0)
+  let #(state, told) = spawns.ready(state:, at_ms: 12_000, connection: 1)
+  // The spawn starts again, and the Blood Pit's count is 0.
+  assert #(
+      list.contains(started(joined), first),
+      news_of.noticed_to(told, state, 1),
+    )
+    == #(True, news_of.fresh_kel_voreth_join(0))
+}
+
+pub fn a_live_creature_is_retired_by_a_reset_and_its_next_life_counts_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let state = in_kel_voreth()
+  let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
+  let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 1)
+  let #(state, taken) =
+    spawns.feed(
+      state:,
+      at_ms: 9100,
+      event: OwnEvent(Asked(
+        caller: CallerId(99),
+        message: map_message.ResetCopy(unless_made_since_unix_ms: None),
+      )),
+    )
+  assert list.count(spawns.creatures_told(taken), fn(told) {
+      told == #(unit_id, life, "Retire")
+    })
+    == 1
+  let #(state, ended) =
+    spawns.creature_ended(state:, at_ms: 9200, watch: WatchId(life))
+  assert started(ended) == [] as "nobody sees it"
+
+  let #(state, joined) =
+    spawns.join(state:, at_ms: 12_000, connection: 1, x: 95.0)
+  assert list.count(started(joined), fn(spawn) { spawn == first }) == 1
+  let #(state, _) = spawns.ready(state:, at_ms: 12_000, connection: 1)
+  let #(state, taken) = spawns.slay(state:, at_ms: 13_000, spawn: 1)
+  assert news_of.noticed_to(taken, state, 1) == one_kill()
+}
+
 const infestation_copy = MapId(world_id: 1232, instance: 7)
 
 const panel = 31
@@ -1133,8 +1187,33 @@ pub fn a_reset_retires_a_live_held_creature_test() -> Nil {
     spawns.creature_ended(state:, at_ms: 9200, watch: WatchId(boss_life))
   assert starts_at(ended) == []
   let #(_, joined, _) = boards(state, 9300, 1, deck())
-  // The panel's creature still runs, so only a parasite no longer held would start.
+  // The panel's creature has not ended, so only a parasite no longer held would start.
   assert starts_at(joined) == [] as "the boss is held again"
+}
+
+/// The dead creature's word on who hit it comes as late as its death does.
+pub fn a_kill_shared_after_a_reset_pays_no_player_of_the_new_run_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let state = in_kel_voreth()
+  let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
+  let shared = fn(state, at_ms) {
+    let #(_, taken) =
+      spawns.share_kill(
+        state:,
+        at_ms:,
+        life:,
+        credit: news_of.credit(unit_id:, creature_id: 24_039, faction_id: 874),
+        hits: [],
+        fights: False,
+      )
+    list.length(spawns.credits_sent(taken))
+  }
+  assert shared(state, 9000) == 1 as "in its own run the kill is owed"
+  let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 1)
+  let #(state, _) = reset(state, 9100)
+  let #(state, _) = spawns.join(state:, at_ms: 9200, connection: 1, x: 95.0)
+  let #(state, _) = spawns.ready(state:, at_ms: 9200, connection: 1)
+  assert shared(state, 9300) == 0 as "the new run owes nothing for it"
 }
 
 pub fn a_death_told_after_a_reset_counts_in_no_run_test() -> Nil {
@@ -1840,11 +1919,16 @@ pub fn a_live_walker_is_told_each_change_and_starts_again_on_a_new_copy_test() -
         message: map_message.ResetCopy(unless_made_since_unix_ms: None),
       )),
     )
-  assert list.filter(spawns.creature_sends(reset), fn(sent) {
+  // The reset retires every live creature, so his one word is picked out by his unit.
+  let #(walker, _) = spawns.creature_of(state:, spawn: 19)
+  let told =
+    list.filter(spawns.creature_sends(reset), fn(sent) {
       sent.1 == "Retire" || sent.1 == "Walk"
     })
-    |> list.map(fn(sent) { sent.1 })
-    == ["Retire"]
+  assert list.all(told, fn(sent) { sent.1 == "Retire" })
+    as "nobody is told a walk"
+  assert list.count(told, fn(sent) { sent.0 == walker }) == 1
+  assert list.unique(told) == told as "nobody is retired twice"
   let #(state, _) =
     spawns.creature_ended(state:, at_ms: 112_200, watch: WatchId(life))
   let #(_, joined, readied) = boards(state, 113_000, 1, in_wing(start_48725))

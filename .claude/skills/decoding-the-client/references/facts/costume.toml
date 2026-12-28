@@ -126,3 +126,34 @@ statement = "Unlocking an item's look binds the item to the player and leaves it
 proof = "client_files.py text 682744. The client's sender 0x1403b8f00 changes no item itself."
 grade = "fairly sure"
 gap = "That the server binds the item is the text's word; no recording shows it."
+
+# Dyes and colours
+
+["0x14070c8c0"]
+statement = "The credit price of dyeing one channel of one costume slot: the channel's base (384, 256 and 128 for channels 0, 1 and 2, GameFormula 602), times the slot's factor (1.0 chest and legs, 0.7 head and shoulder, 0.8 feet and hands, GameFormula 1326), times the ramp's cost multiplier, times 5 to the power (player level - 10) / 10, each product and quotient a 32-bit float, rounded up and at least 1. The level is the unit's own (its word 0x38, record 0x1403d9a60). A weapon is free."
+proof = "Saved C 0x14070c8c0 (73a2c399c3faf4ef): FindGameFormulaRow(0x52e) at lines 51, 69 and 87, the return of 0 for another slot at line 102, FindGameFormulaRow(0x25a) at lines 119 to 139. The base by 0x14070cf60. Rows: `gleam run -m tools/table_rows -- GameFormula 602 1326`. By llvm-objdump 0x14070cb5f mov edi, dword ptr [rax + 0x38] the level; 0x14070cbf9 addss and 0x14070cbfe divss the exponent, 0x14070cc02 call 0x1408fbfc0 the power, 0x14070cc07 mulss factor times multiplier, 0x14070cc1f and 0x14070cc28 mulss the power and the base. Run in the CPU emulator with the two rows for levels 1 to 50, slots 1 to 6, 3 channels and the ramps' 4 multipliers: all 3,600 prices equal those of the same steps in the server's float32 module."
+grade = "sure"
+name = "DyeChannelCost"
+
+["0x14073faf0"]
+statement = "The price of a costume save. For each of the seven slots it takes the item shown (the costume's, else the worn one) and adds the price of each channel whose dye differs from the one the window opened with, when the item's display has that channel and the new ramp exists; taking a dye off is free. In service tokens the whole save costs 10 (GameFormula 1176) when the credit price is not 0, else nothing."
+proof = "Saved C 0x14073faf0 (73a2c399c3faf4ef): the loop over seven slots and three channels, the test of ItemDisplay's dyeChannelFlags and the call of 0x14070c8c0; GameFormula 0x498. llvm-objdump: 0x14073fcda test eax, esi (the display's flags against the channel's bit), 0x14073fd17 call 0x14070c8c0, 0x14073fd25 rol esi, 0x14073fd2e cmp r15d, 0x3 (three channels), 0x14073fd64 cmp edi, 0x7 (seven slots)."
+grade = "sure"
+name = "CostumeSaveCost"
+
+["0x14073f5c0"]
+statement = "Opens a costume for editing. Its first dyes are those of the saved costume laid over those of the worn items. A packed dye is a set top bit and three 10-bit DyeColorRamp ramp indexes, channel 0 lowest; an index of 0 is an undyed channel. A costume that was never saved shows every slot, as the constructor sets it."
+proof = "Saved C 0x14073f5c0 (8eb22adb6de47956): the held item's dye word, the overlay from the saved costume, the search of the ramp by its rampIndex, and the mask 0xffffffff, which 0x1403e1400 also sets."
+grade = "fairly sure"
+gap = "Read in the decompile; not seen live."
+name = "OpenCostumeForEdit"
+
+["ItemDisplay.itemColorSetId"]
+statement = "The colours of a model piece whose item visual came with no dye: the client takes the colour set of the display's own row. The colour set of the Item2 row is used only when the server sends it with the visual, so an item whose colours are in its Item2 row is drawn in the wrong ones when the server sends set 0."
+proof = "0x1401e4b9e jns (a colour with a clear top bit), 0x1401e4bad mov ecx, dword ptr [rax + 0xf4] (the display's itemColorSetId), 0x1401e4bb7 call 0x14020b8e0 (the row), 0x1401e4bbf call 0x1401dc0d0 (its colour). The sent set is read by 0x140458db0 and 0x1403dbb70."
+grade = "sure"
+
+["0x1401e4bad"]
+statement = "Reads the display's own colour set for a model piece with no colour of its own (record ItemDisplay.itemColorSetId)."
+proof = "0x1401e4bad mov ecx, dword ptr [rax + 0xf4]."
+grade = "sure"

@@ -8,6 +8,8 @@
 ////                                                  └─▶ not kept: the client's failure result
 //// ```
 
+import genesis_prime/character/account_currency
+import genesis_prime/character/barrier.{type Wait}
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{type Out, Log}
@@ -22,7 +24,8 @@ import genesis_prime/data/message/costume_asked.{type CostumeAsked}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogError, LogWarning}
 import genesis_prime/platform/store/store.{
-  type CurrencyChange, type HeldItem, HeldItem, ItemWords,
+  type CostumePayment, type CurrencyChange, type HeldItem, HeldItem, ItemWords,
+  PaidInCredits, PaidInTokens,
 }
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/account_entitlement
@@ -68,6 +71,9 @@ pub fn asked(
         tables: rules.tables,
         wardrobe: state.wardrobe,
         wearer: character_step.wearer_of(state:, rules:, place: facts.place),
+        items: state.items,
+        currencies: state.currencies,
+        account_currencies: state.account_currencies,
         open: open_slots(rules:),
         request: message,
       ),
@@ -156,8 +162,14 @@ fn request(
       )
     costume.Forgot(item2_id:) ->
       store.ForgetLook(account_id:, character_id:, session_epoch:, item2_id:)
-    costume.Saved(costume:) ->
-      store.SaveCostume(account_id:, character_id:, session_epoch:, costume:)
+    costume.Saved(costume:, paid:) ->
+      store.SaveCostume(
+        account_id:,
+        character_id:,
+        session_epoch:,
+        costume:,
+        paid:,
+      )
     costume.Wore(index:) ->
       store.WearCostume(account_id:, character_id:, session_epoch:, index:)
   }
@@ -227,7 +239,7 @@ fn kept(
 ) -> #(State, List(Out)) {
   let state =
     State(..state, wardrobe: costume.applied(wardrobe: state.wardrobe, change:))
-  let frames = costume.answer_frames(change:)
+  let answered = costume.answer_frames(change:)
   case change {
     costume.Unlocked(item:, flags_set:, paid:) ->
       unlocked(
@@ -239,26 +251,91 @@ fn kept(
         item:,
         flags_set:,
         paid:,
-        answered: frames,
+        answered:,
       )
-    costume.Forgot(..) ->
-      character_step.answered_intent(state:, seq:, logged: [], frames:)
+    costume.Forgot(..) -> looks_copied(state:, seq:, frames: answered)
     // The unit redraws the player when the costume worn now draws something else.
-    costume.Saved(..) | costume.Wore(..) -> {
-      let #(state, geared, waits) =
-        holding_step.gear_copied(state:, rules:, before: frames)
-      character_step.intent_settled(
-        state:,
-        seq:,
-        before: geared,
-        frames: case waits {
-          [] -> frames
-          _ -> []
-        },
-        told: character_step.quiet,
-        copied: waits,
-      )
+    costume.Saved(paid:, ..) -> {
+      let #(state, spent) = paid_for(state:, paid:)
+      redrawn(state:, rules:, seq:, frames: list.append(spent, answered))
     }
+    costume.Wore(..) -> redrawn(state:, rules:, seq:, frames: answered)
+  }
+}
+
+/// The intent's end with the unit's items copy, which writes `frames` first and carries the
+/// unlocked looks, which type 275 reads.
+fn looks_copied(
+  state state: State,
+  seq seq: Int,
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
+  let #(state, copied, waits) =
+    holding_step.items_copied(state:, items: state.items, before: frames)
+  settled(state:, seq:, frames:, copied:, waits:)
+}
+
+/// The intent's end with the unit's new gear, which writes `frames` first.
+fn redrawn(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
+  let #(state, copied, waits) =
+    holding_step.gear_copied(state:, rules:, before: frames)
+  settled(state:, seq:, frames:, copied:, waits:)
+}
+
+/// The intent's end: a copy writes the frames, and with no copy they are written here.
+fn settled(
+  state state: State,
+  seq seq: Int,
+  frames frames: List(Frame),
+  copied copied: List(Out),
+  waits waits: List(Wait),
+) -> #(State, List(Out)) {
+  character_step.intent_settled(
+    state:,
+    seq:,
+    before: copied,
+    frames: case waits {
+      [] -> frames
+      _ -> []
+    },
+    told: character_step.quiet,
+    copied: waits,
+  )
+}
+
+/// The character once a save's dyes are paid, and the frame that tells the client the total.
+fn paid_for(
+  state state: State,
+  paid paid: Option(CostumePayment),
+) -> #(State, List(Frame)) {
+  case paid {
+    None -> #(state, [])
+    Some(PaidInCredits(change:)) -> {
+      let #(currencies, frames) =
+        currency.paid(currencies: state.currencies, paid: Some(change))
+      #(State(..state, currencies:), frames)
+    }
+    Some(PaidInTokens(change:)) -> #(
+      State(
+        ..state,
+        account_currencies: account_currency.saved_total(
+          account_currencies: state.account_currencies,
+          account_currency_type_id: change.currency_type_id,
+          amount: change.after,
+        ),
+      ),
+      [
+        account_currency.total_frame(
+          account_currency_type_id: change.currency_type_id,
+          total: change.after,
+        ),
+      ],
+    )
   }
 }
 
@@ -276,31 +353,43 @@ fn unlocked(
   answered answered: List(Frame),
 ) -> #(State, List(Out)) {
   let item_flags = int.bitwise_or(item.words.item_flags, flags_set)
-  let items =
-    inventory.changed(items: state.items, guid: item.item_guid, with: fn(held) {
-      HeldItem(..held, words: ItemWords(..held.words, item_flags:))
-    })
-  let flagged = case item_flags == item.words.item_flags {
-    True -> []
-    False -> [
-      inventory.item_flags_changed_frame(guid: item.item_guid, item_flags:),
-    ]
-  }
   let #(currencies, spent) = currency.paid(currencies: state.currencies, paid:)
-  holding_step.items_left(
-    state:,
-    rules:,
-    now:,
-    facts:,
-    seq: Some(seq),
-    left: ItemsLeft(
-      logs: [],
-      frames: list.flatten([flagged, spent, answered]),
-      items:,
-      currencies:,
-      buyback: state.buyback,
-      spend_answered: None,
-      timer: fn(_) { [] },
-    ),
-  )
+  case item_flags == item.words.item_flags {
+    True ->
+      looks_copied(
+        state: State(..state, currencies:),
+        seq:,
+        frames: list.append(spent, answered),
+      )
+    // The copy of the changed items carries the looks too.
+    False ->
+      holding_step.items_left(
+        state:,
+        rules:,
+        now:,
+        facts:,
+        seq: Some(seq),
+        left: ItemsLeft(
+          logs: [],
+          frames: [
+            inventory.item_flags_changed_frame(
+              guid: item.item_guid,
+              item_flags:,
+            ),
+            ..list.append(spent, answered)
+          ],
+          items: inventory.changed(
+            items: state.items,
+            guid: item.item_guid,
+            with: fn(held) {
+              HeldItem(..held, words: ItemWords(..held.words, item_flags:))
+            },
+          ),
+          currencies:,
+          buyback: state.buyback,
+          spend_answered: None,
+          timer: fn(_) { [] },
+        ),
+      )
+  }
 }

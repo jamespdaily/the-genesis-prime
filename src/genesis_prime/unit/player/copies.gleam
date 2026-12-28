@@ -59,6 +59,9 @@ pub type Copies {
     /// The GenericUnlockEntry ids the account holds, as its last items copy said: what a
     /// prerequisite of type 245 reads.
     generic_unlocks: Set(Int),
+    /// The Item2 ids of the looks the account has unlocked, as its last items copy said: what a
+    /// prerequisite of type 275 reads.
+    looks: Set(Int),
     /// The mounts the character holds, as its last items copy said.
     collected: List(ability_book.Collected),
     /// The guids offered in the open trade, as its last items copy said.
@@ -115,6 +118,7 @@ pub fn entering(
   items items: List(HeldItem),
   schematics schematics: Set(Int),
   generic_unlocks generic_unlocks: Set(Int),
+  looks looks: Set(Int),
   collected collected: List(ability_book.Collected),
   gear gear: Gear,
   path path: Int,
@@ -128,6 +132,7 @@ pub fn entering(
     items:,
     schematics:,
     generic_unlocks:,
+    looks:,
     collected:,
     offered: set.new(),
     gear:,
@@ -210,6 +215,7 @@ pub fn take(
           answered:,
           schematics:,
           generic_unlocks:,
+          looks:,
           collected:,
           offered:,
         ) ->
@@ -218,6 +224,7 @@ pub fn take(
               ..copies,
               schematics:,
               generic_unlocks:,
+              looks:,
               collected:,
               offered:,
               revisions:,
@@ -301,6 +308,7 @@ fn items_taken(
       answered:,
       schematics: copies.schematics,
       generic_unlocks: copies.generic_unlocks,
+      looks: copies.looks,
       collected: copies.collected,
       offered: copies.offered,
     ),

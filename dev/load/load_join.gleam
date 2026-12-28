@@ -63,6 +63,7 @@ pub fn start(
     schematics: set.new(),
     tradeskill_tiers: dict.new(),
     generic_unlocks: set.new(),
+    looks: set.new(),
     gear: gear.of_items(tables:, items: [], level: 1),
     path: 0,
     revisions: Revisions(

@@ -22,7 +22,9 @@
 //// - **A currency below 5** (C.R.E.D.D., Realm Transfer, Rename Token) is shown from the held
 ////   entries alone, so no total of one is sent and no take of one is built.
 //// - **A take and a purchase judge a grant the same way** (`allowed`): a take against what the
-////   account has, a purchase against the entries that wait in the inventory too.
+////   account has, a purchase against the entries that wait in the inventory too. A purchase also
+////   refuses a costume item whose look the account has unlocked (`look_unlocked`), which the
+////   client's window still offers.
 //// - **A multi-claim entry stays** after a take (`AccountItem.flags.multiRedeem`), so no 0x097C
 ////   is sent for it.
 
@@ -44,10 +46,11 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/table/account_item.{type AccountItem}
 import genesis_prime/data/table/entitlement
 import genesis_prime/data/table/id.{
-  type Item2Id, AccountItemId, EntitlementId, Item2Id,
+  type Item2Id, AccountItemId, EntitlementId, Item2Id, PrerequisiteId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/account_currency_frame
@@ -57,9 +60,8 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 import gleam/string
 
 /// The operation of 0x0970 that answers a take (`AccountItemLib.CodeEnumAccountOperationResult`).
@@ -203,9 +205,9 @@ pub type Refusal {
 }
 
 /// The take of the entry `entry_id` of the entries the account holds, judged in turn: the entry,
-/// what its row gives, the row's prerequisite on the player (`asker`, with the unlocks the account
-/// holds, which types 245 reads, and whether it is dead, which type 12 reads), an unlock set
-/// the account holds whole, and what the account's entitlement counts (`counts`, given plus
+/// what its row gives, the row's prerequisite on the player (`asker`, with what the account has
+/// unlocked, and whether it is dead, which type 12 reads), an unlock set the account holds whole
+/// (`generic_unlocks`), and what the account's entitlement counts (`counts`, given plus
 /// stored) forbid: an entitlement past its maxCount, and Fortune Coins. The room in the bags is
 /// the caller's to judge.
 pub fn take(
@@ -214,7 +216,7 @@ pub fn take(
   entry_id entry_id: Int,
   asker asker: quest.Asker,
   dead dead: Bool,
-  generic_unlocks generic_unlocks: List(Int),
+  generic_unlocks generic_unlocks: Set(Int),
   counts counts: Dict(Int, Int),
 ) -> Result(Take, Refusal) {
   use entry <- result.try(
@@ -226,16 +228,11 @@ pub fn take(
     |> result.replace_error(RowNotInTables(entry.account_item_id)),
   )
   use grant <- result.try(grant_of(tables:, row:) |> result.map_error(Refused))
-  let checker =
-    prerequisite.Checker(
-      ..asker.checker,
-      generic_unlocks: Some(set.from_list(generic_unlocks)),
-    )
   use Nil <- result.try(
     quest.prerequisite_told(
       tables:,
       prerequisite_id: row.prerequisite_id,
-      asker: quest.Asker(..asker, checker:),
+      asker:,
       told: prerequisite.with_death(subject: _, dead:),
     )
     |> result.replace_error(PrerequisiteNotMet(row.prerequisite_id)),
@@ -260,7 +257,7 @@ pub fn allowed(
   tables tables: table_store.Tables,
   row row: AccountItem,
   grant grant: Grant,
-  generic_unlocks generic_unlocks: List(Int),
+  generic_unlocks generic_unlocks: Set(Int),
   counts counts: Dict(Int, Int),
   waiting waiting: List(store.HeldAccountItem),
 ) -> Result(Nil, Refusal) {
@@ -272,7 +269,7 @@ pub fn allowed(
   case unlock {
     Ok(entries) -> {
       use <- bool.guard(
-        when: list.all(entries, list.contains(generic_unlocks, _)),
+        when: list.all(entries, set.contains(generic_unlocks, _)),
         return: Error(UnlockAlreadyHeld),
       )
       use <- bool.guard(when: same_waits, return: Error(EntryWaits))
@@ -285,6 +282,24 @@ pub fn allowed(
       )
       allowed_by_counts(tables:, grant:, counts:, waiting:)
     }
+  }
+}
+
+/// Whether the row can no longer be taken because the account has unlocked its look: the
+/// prerequisite of a costume item asks that the look is not unlocked yet (type 275,
+/// `Prerequisite.prerequisiteTypeId.275.account_items`). A take judges the whole prerequisite on
+/// the player; a purchase, which another character of the account may take, judges only this.
+pub fn look_unlocked(
+  tables tables: table_store.Tables,
+  row row: AccountItem,
+  looks looks: Set(Int),
+) -> Bool {
+  case
+    prerequisite_table.get(tables:, id: PrerequisiteId(row.prerequisite_id))
+  {
+    Ok(named) ->
+      list.any(prerequisite.looks_refused(row: named), set.contains(looks, _))
+    Error(Nil) -> False
   }
 }
 
@@ -612,7 +627,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Account inventory",
-      missing: "an item whose prerequisite refuses a player who has its pet flair or costume unlocked (types 190 and 275) is given to that player too: the server stores no pet flair, and the prerequisites are not given the looks the account has unlocked",
+      missing: "an item whose prerequisite refuses a player who has its pet flair unlocked (type 190) is given to that player too, since the server stores no unlock of one",
     ),
     gap.Entry(
       area: "Account inventory",
