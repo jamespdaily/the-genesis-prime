@@ -2180,27 +2180,9 @@ fn start_fight(
 }
 
 fn threatened_told(fighter fighter: Fighter) -> Told {
-  case fighter.address {
-    step.Creature(life:, ..) -> Threatened(unit_id: fighter.unit_id, life:)
-    step.Sessions
-    | step.HandOff
-    | step.Store
-    | step.Maps
-    | step.Map(..)
-    | step.Connection(..)
-    | step.Unit(..)
-    | step.CharacterNamed(..)
-    | step.ZoneChannel(..)
-    | step.RealmChannel(..)
-    | step.GuildChannel(..)
-    | step.HomeVisitors(..)
-    | step.CustomChannel(..)
-    | step.WhoIndex
-    | step.WhoTable
-    | step.Groups
-    | step.Guilds
-    | step.Channels
-    | step.Trades -> panic as "a creature's address is a Creature address"
+  case step.creature_of(address: fighter.address) {
+    Ok(life) -> Threatened(unit_id: fighter.unit_id, life:)
+    Error(Nil) -> panic as "a creature's address is a Creature address"
   }
 }
 

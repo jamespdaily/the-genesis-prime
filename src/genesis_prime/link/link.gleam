@@ -857,53 +857,28 @@ fn select_answered(
   case outcome {
     step.Answer(FromStore(store.Unavailable)) ->
       failed(step.LogWarning, "the store is unavailable")
-    step.Answer(FromStore(store.ForSelect(answer))) ->
-      select_taken(state:, holder:, taken: case answer {
-        store.Listed(characters:, account_currencies:) ->
-          character_select.listed(
-            select,
-            characters:,
-            filetime: now.filetime,
-            realm_id: settings.realm_id,
-            max_characters: settings.max_characters,
-            character_slots: settings.character_slots,
-            account_currencies:,
-            tables: settings.tables,
-          )
-        store.Created(answer:) -> character_select.created(select, answer)
-        store.Deleted(answer:) -> character_select.deleted(select, answer)
-        store.Renamed(answer:) -> character_select.renamed(select, answer)
-      })
-    step.Answer(FromStore(store.ForLogin(..)))
-    | step.Answer(FromStore(store.ForWorld(..)))
-    | step.Answer(FromStore(store.ForMove(..)))
-    | step.Answer(FromStore(store.ForItems(..)))
-    | step.Answer(FromStore(store.ForSchematics(..)))
-    | step.Answer(FromStore(store.ForAccountItems(..)))
-    | step.Answer(FromStore(store.ForTaxiNodes(..)))
-    | step.Answer(FromStore(store.ForTradeskills(..)))
-    | step.Answer(FromStore(store.ForTalents(..)))
-    | step.Answer(FromStore(store.ForGridCraft(..)))
-    | step.Answer(FromStore(store.ForAchievements(..)))
-    | step.Answer(FromStore(store.ForPathMissions(..)))
-    | step.Answer(FromStore(store.ForTitles(..)))
-    | step.Answer(FromStore(store.ForBind(..)))
-    | step.Answer(FromStore(store.ForFriendships(..)))
-    | step.Answer(FromStore(store.ForNeighbours(..)))
-    | step.Answer(FromStore(store.ForMail(..)))
-    | step.Answer(FromStore(store.ForMarket(..)))
-    | step.Answer(FromStore(store.ForAuctionHouse(..)))
-    | step.Answer(FromStore(store.ForSupport(..)))
-    | step.Answer(FromStore(store.ForKeySets(..)))
-    | step.Answer(FromStore(store.ForOwnStatus(..)))
-    | step.Answer(FromStore(store.ForAccountFriends(..)))
-    | step.Answer(FromStore(store.ForChat(..)))
-    | step.Answer(FromStore(store.ForInfo(..)))
-    | step.Answer(FromStore(store.ForResidence(..)))
-    | step.Answer(FromStore(store.ForHomes(..)))
-    | step.Answer(FromStore(store.ForDecor(..)))
-    | step.Answer(FromStore(store.ForGuilds(..))) ->
-      select_taken(state:, holder:, taken: Error(Nil))
+    step.Answer(FromStore(answer)) -> {
+      let taken = {
+        use answer <- result.try(store.select_answer(answer:))
+        case answer {
+          store.Listed(characters:, account_currencies:) ->
+            character_select.listed(
+              select,
+              characters:,
+              filetime: now.filetime,
+              realm_id: settings.realm_id,
+              max_characters: settings.max_characters,
+              character_slots: settings.character_slots,
+              account_currencies:,
+              tables: settings.tables,
+            )
+          store.Created(answer:) -> character_select.created(select, answer)
+          store.Deleted(answer:) -> character_select.deleted(select, answer)
+          store.Renamed(answer:) -> character_select.renamed(select, answer)
+        }
+      }
+      select_taken(state:, holder:, taken:)
+    }
     step.Answer(FromHandOff(..)) ->
       failed(step.LogError, "the hand-off's answer is none a store ask gets")
     step.Answer(FromSessions(..)) ->

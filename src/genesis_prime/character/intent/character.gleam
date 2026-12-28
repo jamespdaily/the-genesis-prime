@@ -28,22 +28,18 @@ import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
 }
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
-import genesis_prime/data/message/auction_asked.{type AuctionAsked}
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
-import genesis_prime/data/message/conversion_asked.{type ConversionAsked}
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
-import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
-import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
-import genesis_prime/data/message/guild_bank_asked.{type GuildBankAsked}
 import genesis_prime/data/message/guild_bank_tab_request.{
   type GuildBankTabRequest,
 }
@@ -52,22 +48,13 @@ import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
 import genesis_prime/data/message/guild_register
-import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
-import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
-import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
-import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
-import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
-import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
-import genesis_prime/data/message/repair_asked.{type RepairAsked}
-import genesis_prime/data/message/rune_slots_asked.{type RuneSlotsAsked}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
-import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/who_request.{type WhoRequest}
@@ -123,12 +110,12 @@ pub type Intent {
   Info(asked: CharacterInfoRequest)
   /// 0x0959, the /who search.
   Who(request: WhoRequest)
+  /// A message whose entry in the message schema names its feature, forwarded by the unit
+  /// (genesis_prime/data/message/client_request).
+  AfterUnit(request: client_request.AfterUnit)
   /// 0x03B4, the add of a character to the ignore or rival list by name, and 0x03C1 and 0x03C2,
   /// the removal of an entry by identity and by name.
   Friendship(asked: friendship.Asked)
-  /// What the client asks of the friends window beyond the entries, forwarded by the unit: the
-  /// zones of friends, or a note set by name.
-  FriendWindow(asked: FriendWindowAsked)
   /// One of the seven group requests (0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446,
   /// 0x0453).
   Group(asked: group.Asked)
@@ -142,33 +129,6 @@ pub type Intent {
   GuildBankTab(request: GuildBankTabRequest)
   /// The client's answer to a guild invite (0x0490).
   GuildInviteResponse(response: guild_invite_response.GuildInviteResponse)
-  /// One of the player trade's messages.
-  Trade(asked: TradeAsked)
-  /// The client's money move between its character and its guild's bank.
-  GuildBank(asked: GuildBankAsked)
-  /// 0x014C, the repair at the open vendor.
-  Repair(asked: RepairAsked)
-  /// 0x085B, 0x0859, 0x085A and 0x085C: runes put into an item's slots, and a slot added,
-  /// emptied or rerolled.
-  RuneSlots(asked: RuneSlotsAsked)
-  /// 0x00D7, a resource conversion (genesis_prime/character/item/conversion).
-  Conversion(asked: ConversionAsked)
-  /// One of the commodity exchange's messages.
-  Market(asked: MarketAsked)
-  /// One of the auction house's messages.
-  Auction(asked: AuctionAsked)
-  /// The item store's catalog request, purchases and history request.
-  ItemStore(asked: ItemStoreAsked)
-  /// 0x050B, the change of decor, or 0x04E7, the use of a decor item from the bags.
-  Decor(asked: HousingDecorAsked)
-  /// 0x0510, the change of a plot's plug, or 0x0525, the ask for its list.
-  HousingPlug(asked: HousingPlugAsked)
-  /// A way to another player's home, or the way back to one's own (`opcode.0x531`,
-  /// `opcode.0x52e`).
-  HousingVisit(asked: HousingVisitAsked)
-  Instance(asked: InstanceAsked)
-  /// One of the group finder's messages.
-  Finder(asked: FinderAsked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
   /// 0x0830, the bug report, 0x0833, the suggestion, and 0x06C5, the report of a player.

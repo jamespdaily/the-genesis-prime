@@ -6,6 +6,7 @@
 
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/connection/intent
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/resource_convert.{ResourceConvert}
 import support/message_support
@@ -27,12 +28,14 @@ pub fn the_conversion_request_reads_the_bits_the_client_writes_test() -> Nil {
     ])
   assert intent.for_character(message_id: 0x00D7, body:)
     == Ok(
-      intent_character.Conversion(
-        conversion_asked.ResourceConvert(ResourceConvert(
-          conversion_id:,
-          amount:,
-          item_guid:,
-        )),
+      intent_character.AfterUnit(
+        client_request.Conversion(
+          conversion_asked.ResourceConvert(ResourceConvert(
+            conversion_id:,
+            amount:,
+            item_guid:,
+          )),
+        ),
       ),
     )
 }

@@ -31,6 +31,7 @@ import genesis_prime/data/message/account_set_presence.{AccountSetPresence}
 import genesis_prime/data/message/account_set_public_note.{AccountSetPublicNote}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_flags
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/friendship_presence.{type FriendshipPresence}
 import genesis_prime/data/message/friendship_result
@@ -74,7 +75,7 @@ pub fn holding(
 /// One of the client's requests, as the unit forwards it.
 pub fn forwarded(asked: FriendWindowAsked) -> character_message.Message {
   character_take_support.forwarded(
-    intent: intent_character.FriendWindow(asked:),
+    intent: intent_character.AfterUnit(client_request.FriendWindow(asked:)),
     facts: facts_support.none(),
   )
 }

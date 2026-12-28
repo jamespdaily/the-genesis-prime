@@ -25,7 +25,7 @@
 
 import data/message/client_message_test
 import genesis_prime/connection/intent
-import genesis_prime/data/message/client_route.{
+import genesis_prime/data/message/client_request.{
   ControlFact, LifeFact, PictureFact, PlaceFact,
 }
 import genesis_prime/link/intent/reader
@@ -411,14 +411,18 @@ pub fn routing_table_test() -> Nil {
       // opcode.0x194 and opcode.0x197: the client sends each from inside 0x038C.
       #(
         [0x0192, 0x018C, 0x0191, 0x018F, 0x018D, 0x0190, 0x0194, 0x0197],
-        routing.Trade,
+        routing.AfterUnit("character/trade/trade"),
         "trade",
       ),
       // opcode.0x3ec, opcode.0x93, opcode.0x3e6 and opcode.0x6da.
-      #([0x03EC, 0x0093, 0x03E6, 0x06DA], routing.Market, "commodity exchange"),
+      #(
+        [0x03EC, 0x0093, 0x03E6, 0x06DA],
+        routing.AfterUnit("character/market/commodity"),
+        "commodity exchange",
+      ),
       #(
         [0x03ED, 0x0269, 0x0094, 0x055E, 0x06DC, 0x07DC],
-        routing.Auction,
+        routing.AfterUnit("character/market/auction"),
         "auction house",
       ),
       #([0x0830, 0x0833, 0x06C5], routing.Report, "report"),
@@ -431,14 +435,15 @@ pub fn routing_table_test() -> Nil {
         "group",
       ),
       // opcode.0x481, opcode.0x4b1 and opcode.0x4b3: the founding and the guild operations.
+      #([0x0481, 0x0490, 0x04B1, 0x04B3], routing.Guild, "guild"),
       // opcode.0x477, opcode.0x471 and opcode.0x473: the guild bank's tabs and items.
       #(
-        [0x0481, 0x0490, 0x04B1, 0x04B3, 0x0477, 0x0471, 0x0473],
-        routing.Guild,
-        "guild",
+        [0x0477, 0x0471, 0x0473],
+        routing.AfterUnit("character/guild/guild"),
+        "guild bank",
       ),
       // opcode.0xd7: the client sends it from inside 0x038C.
-      #([0x00D7], routing.Conversion, "conversion"),
+      #([0x00D7], routing.AfterUnit("character/item/conversion"), "conversion"),
       // opcode.0x1ba, opcode.0x1be and opcode.0x1d2: a custom channel's join, leave
       // and list. opcode.0x1bd, opcode.0x1cd, opcode.0x1ce, opcode.0x1cf and
       // opcode.0x1d0: its kick, moderator, silence, new owner and password.
@@ -756,20 +761,35 @@ const owners = [
   #(InsideWorldMessage, 0x018C, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x0191, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x018F, CharacterAfterUnit, []),
-  // The offers and the commit read no unit fact: the character judges them from what it holds.
-  #(InsideWorldMessage, 0x018D, CharacterAfterUnit, []),
-  #(InsideWorldMessage, 0x0190, CharacterAfterUnit, []),
+  // The offers and the commit read the picture, the place and the life: the character judges
+  // that the partner still stands in range (genesis_prime/character/trade/trade
+  // `beside_partner`). The removal of an item reads no unit fact.
+  #(InsideWorldMessage, 0x018D, CharacterAfterUnit, [
+    PictureFact,
+    PlaceFact,
+    LifeFact,
+  ]),
+  #(InsideWorldMessage, 0x0190, CharacterAfterUnit, [
+    PictureFact,
+    PlaceFact,
+    LifeFact,
+  ]),
   #(InsideWorldMessage, 0x0194, CharacterAfterUnit, []),
-  #(InsideWorldMessage, 0x0197, CharacterAfterUnit, []),
-  // A commodity post reads the picture and the place, for the broker's window; the cancel, the
-  // prices and the own orders need no broker.
+  #(InsideWorldMessage, 0x0197, CharacterAfterUnit, [
+    PictureFact,
+    PlaceFact,
+    LifeFact,
+  ]),
+  // A commodity post reads the picture and the place, for the broker's window. A cancel reads
+  // them for the quests its store answer counts at a place; the prices and the own orders read
+  // no unit fact.
   #(InsideWorldMessage, 0x06DA, CharacterAfterUnit, [PictureFact, PlaceFact]),
-  #(InsideWorldMessage, 0x0093, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0093, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x03E6, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x03EC, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x03ED, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x0269, CharacterAfterUnit, []),
-  #(InsideWorldMessage, 0x0094, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0094, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x055E, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x06DC, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x07DC, CharacterAfterUnit, []),

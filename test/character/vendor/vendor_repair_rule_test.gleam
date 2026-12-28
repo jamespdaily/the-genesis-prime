@@ -20,6 +20,7 @@ import genesis_prime/character/character_out.{type Out, Ask}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/repair_asked
 import genesis_prime/data/message/trade_asked
@@ -137,7 +138,11 @@ pub fn a_repair_of_an_offered_item_takes_the_offer_back_test() -> Nil {
     ])
   let #(state, outs) =
     driver.steps(state:, rules:, messages: [
-      sends(intent_character.Trade(trade_asked.TradeInvite(TradeInvite(102)))),
+      sends(
+        intent_character.AfterUnit(
+          client_request.Trade(trade_asked.TradeInvite(TradeInvite(102))),
+        ),
+      ),
     ])
   let assert [trades_rule.Inviting(invite:)] = traded(outs)
     as "the service is told of the invite"
@@ -149,7 +154,11 @@ pub fn a_repair_of_an_offered_item_takes_the_offer_back_test() -> Nil {
     ])
   let #(state, outs) =
     driver.steps(state:, rules:, messages: [
-      sends(intent_character.Trade(trade_asked.TradeItemAdd(TradeItemAdd(60)))),
+      sends(
+        intent_character.AfterUnit(
+          client_request.Trade(trade_asked.TradeItemAdd(TradeItemAdd(60))),
+        ),
+      ),
     ])
   let assert [trades_rule.OfferItem(..)] = traded(outs) as "the offer is told"
   let #(state, _) = driver.steps(state:, rules:, messages: [repairs(guid: 60)])
@@ -182,8 +191,14 @@ fn repairs_on_guild(
   limit limit: Int,
 ) -> character_message.Message {
   sends(
-    intent_character.Repair(
-      repair_asked.VendorRepair(VendorRepair(item_guid: guid, guild_id:, limit:)),
+    intent_character.AfterUnit(
+      client_request.Repair(
+        repair_asked.VendorRepair(VendorRepair(
+          item_guid: guid,
+          guild_id:,
+          limit:,
+        )),
+      ),
     ),
   )
 }

@@ -17,6 +17,7 @@ import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/residence/visit
 import genesis_prime/character/world_entry
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
 import genesis_prime/data/message/neighbour_level.{
   type NeighbourLevel, Normal, Roommate,
@@ -73,7 +74,7 @@ fn sent(
   decor_rule_support.intends_with(
     state:,
     rules:,
-    intent: intent_character.HousingVisit(asked:),
+    intent: intent_character.AfterUnit(client_request.HousingVisit(asked:)),
     facts: unit_facts.Facts(
       ..facts,
       place:,

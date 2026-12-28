@@ -45,6 +45,7 @@ import genesis_prime/character/item_store/store_catalog.{
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/account_currency_list
 import genesis_prime/data/message/account_item_added
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_store_asked
 import genesis_prime/data/message/store_catalog_begin
@@ -191,7 +192,9 @@ pub fn a_client_that_asks_without_end_is_sent_five_catalogs_and_then_one_a_secon
           now: world_entry_support.after(ms: after_ms),
           message: character_message.Forwarded(
             seq: 1,
-            intent: intent_character.ItemStore(asked: catalog_request),
+            intent: intent_character.AfterUnit(client_request.ItemStore(
+              asked: catalog_request,
+            )),
             facts: facts_support.none(),
           ),
         )
@@ -417,7 +420,7 @@ fn asked_of(
     now: world_entry_support.after(ms: 1000),
     message: character_message.Forwarded(
       seq: 1,
-      intent: intent_character.ItemStore(asked:),
+      intent: intent_character.AfterUnit(client_request.ItemStore(asked:)),
       facts: facts_support.none(),
     ),
   )
