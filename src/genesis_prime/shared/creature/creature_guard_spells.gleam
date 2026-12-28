@@ -159,6 +159,8 @@ fn applied(kind kind: effect_kind.Kind) -> Bool {
     | effect_kind.UnlockMount
     | effect_kind.Disembark
     | effect_kind.AddSpell
+    | effect_kind.SummonCreature
+    | effect_kind.RewardPropertyModifier
     | effect_kind.Unread(..) -> False
   }
 }
@@ -216,6 +218,8 @@ fn listed(effect effect: Spell4Effects) -> Result(OpeningEffect, Nil) {
     | effect_kind.UnlockMount
     | effect_kind.Disembark
     | effect_kind.AddSpell
+    | effect_kind.SummonCreature
+    | effect_kind.RewardPropertyModifier
     | effect_kind.Unread(..) -> Error(Nil)
   }
 }

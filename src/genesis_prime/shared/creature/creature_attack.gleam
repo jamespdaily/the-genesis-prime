@@ -1124,6 +1124,8 @@ fn only_strike_and_delay(
       | effect_kind.UnlockMount
       | effect_kind.Disembark
       | effect_kind.AddSpell
+      | effect_kind.SummonCreature
+      | effect_kind.RewardPropertyModifier
       | effect_kind.Unread(..) -> refused
     }
   })

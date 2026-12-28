@@ -534,7 +534,7 @@ pub fn guild_store_kick_and_item_withdrawal_hold_in_both_orders_test() -> Nil {
   }
   let kicked = fn(answer) {
     case answer {
-      ForGuilds(store.GuildChanged(store.MemberKicked(..))) -> True
+      ForGuilds(store.GuildNoted(store.MemberKicked(..), _)) -> True
       _ -> False
     }
   }

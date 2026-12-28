@@ -513,6 +513,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.GuildRegister(register: message))
     client_request.GuildOperationRequest(message:) ->
       ByCharacter(character.GuildOperation(request: message))
+    client_request.GuildPerkActivate(message:) ->
+      ByCharacter(character.GuildPerkActivation(request: message))
     client_request.GuildBankTabRequest(message:) ->
       ByCharacter(character.GuildBankTab(request: message))
   }

@@ -241,7 +241,7 @@ fn guild(id id: Int, name name: String, full full: Bool) -> GuildData {
     bank_tab_name_10: "",
     unlocked_perks: counting(from: 1, count: 16),
     perks: case full {
-      True -> [GuildPerk(field_1: 77, field_2: 0x3f800000)]
+      True -> [GuildPerk(perk_id: 77, days_left: 0x3f800000)]
       False -> []
     },
     message_of_the_day: case full {
@@ -682,8 +682,6 @@ pub fn guild_codec_guild_data_vector_test() -> Nil {
       "guild_data.field_42",
       "guild_invite.field_5",
       "guild_member.field_14",
-      "guild_perk.field_1",
-      "guild_perk.field_2",
     ]
     as "the open fields are the ones the reader does not settle, and no other"
 }

@@ -146,6 +146,7 @@ import genesis_prime/data/message/guild_invite_response.{
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
+import genesis_prime/data/message/guild_perk_activate.{type GuildPerkActivate}
 import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
@@ -414,6 +415,7 @@ pub type ClientRequest {
   GuildRegister(message: GuildRegister)
   GuildInviteResponse(message: GuildInviteResponse)
   GuildOperationRequest(message: GuildOperationRequest)
+  GuildPerkActivate(message: GuildPerkActivate)
   GuildBankTabRequest(message: GuildBankTabRequest)
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
@@ -1033,6 +1035,7 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       GuildInviteResponse(message:)
     client_message.GuildOperationRequest(message:) ->
       GuildOperationRequest(message:)
+    client_message.GuildPerkActivate(message:) -> GuildPerkActivate(message:)
     client_message.GuildBankTabRequest(message:) ->
       GuildBankTabRequest(message:)
     client_message.MailSend(message:) -> MailSend(message:)

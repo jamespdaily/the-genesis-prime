@@ -211,6 +211,7 @@ fn facts(world: World, member: Int) -> guild_change.Facts {
       influence: 0,
       tabs: [0, 1],
       items: world.bank,
+      perks: [],
     ),
   )
 }
@@ -598,6 +599,7 @@ pub fn guild_bank_limit_counts_one_for_each_withdrawal_and_each_tab_test() -> Ni
           influence: 0,
           tabs: [0, 1],
           items:,
+          perks: [],
         ),
       )
     let move =

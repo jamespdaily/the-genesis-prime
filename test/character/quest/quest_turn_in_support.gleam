@@ -9,6 +9,7 @@
 
 import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/experience.{Progress}
+import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
 import genesis_prime/character/quest/quest.{type Asker, Asker}
@@ -79,6 +80,8 @@ pub type Scene {
     race_id: Int,
     factions: Factions,
     life: Life,
+    /// The active perks of the player's guild.
+    perks: List(Int),
   )
 }
 
@@ -114,6 +117,7 @@ fn scene_holding(quest_id quest_id: Int, log log: List(QuestRow)) -> Scene {
     race_id: 3,
     factions: Factions(current: 167, base: 167),
     life: player_life_support.alive(),
+    perks: [],
   )
 }
 
@@ -260,6 +264,7 @@ pub fn taken_by(
     standings: reputation_standing.from_held(held: scene.reputations),
     tradeskills: scene.tradeskills,
     reward_tracks: scene.reward_tracks,
+    bonus: guild_perk_bonus.of(tables:, perks: scene.perks),
     wearer: wearer(scene:),
     tables:,
     unix_seconds:,
@@ -396,6 +401,7 @@ pub fn server_taken(
     currencies: held_currencies(scene:),
     standings: reputation_standing.from_held(held: scene.reputations),
     tradeskills: scene.tradeskills,
+    bonus: guild_perk_bonus.of(tables:, perks: scene.perks),
     wearer: wearer(scene:),
     tables:,
     unix_seconds:,

@@ -13,6 +13,7 @@ import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
 import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_perk_activate.{GuildPerkActivate}
 import genesis_prime/data/message/guild_register.{GuildRegister}
 import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
@@ -73,6 +74,27 @@ pub fn operate_rank(
       data:,
       name:,
       operation:,
+    )),
+  )
+}
+
+/// Activates the guild's perk `perk` with the client's 0x4B2 (`0x14057fc00`).
+pub fn activate_perk(
+  game game: Game,
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  perk perk: Int,
+) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: guild_perk_activate.message_id,
+    encoded: guild_perk_activate.encode(GuildPerkActivate(
+      realm_id:,
+      guild_id:,
+      rank: 0,
+      data: perk,
+      name: "",
+      operation: guild_operation.ActivatePerk,
     )),
   )
 }

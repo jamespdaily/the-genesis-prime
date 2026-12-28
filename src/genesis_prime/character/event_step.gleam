@@ -35,6 +35,8 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/chat_step as chat_step_module
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/experience.{Progress}
+import genesis_prime/character/guild/guild
+import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/character/guild/guild_step
 import genesis_prime/character/item/holding_step
 import genesis_prime/character/item/item_step
@@ -178,6 +180,9 @@ fn killed_in_full(
       tables: rules.tables,
       numbers: rules.numbers,
     )
+  // The guilds service counts the kill's influence on the experience as the kill gives it.
+  // The guild's percent is on the kill's own experience, and the rested part is a share of the
+  // raised amount: the server's choice.
   let #(state, guilded) =
     guild_step.guild_earned(state:, rules:, experience: base)
   let #(state, outs) =
@@ -191,7 +196,15 @@ fn killed_in_full(
           level: state.loaded.level,
           rest_experience: state.rest_experience,
         ),
-        base:,
+        base: guild_perk_bonus.raised(
+          guild.bonus(
+            state: state.guild,
+            tables: rules.tables,
+            now_unix_ms: step.unix_milliseconds(now:),
+          ),
+          guild_perk_bonus.Experience,
+          base,
+        ),
         unit_id: credit.unit_id,
         tables: rules.tables,
       ),
