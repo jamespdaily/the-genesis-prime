@@ -62,6 +62,7 @@ import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_dialog_open
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_stand_state.{UnitStandState}
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
@@ -995,6 +996,21 @@ fn use_unit(walker: Walker, unit: #(Int, #(Float, Float, Float))) -> Walker {
   settle(walker)
 }
 
+/// The walker's client reports that its terrain names the WorldZone `to`, after `from`.
+fn names_zone(walker: Walker, from from: Int, to to: Int) -> Nil {
+  let assert Ok(body) =
+    world_zone_changed.encode(WorldZoneChanged(
+      old_world_zone_id: from,
+      new_world_zone_id: to,
+    ))
+    as "the 0x063A encodes"
+  game_client.send_world(
+    game: walker.game,
+    message_id: world_zone_changed.message_id,
+    body:,
+  )
+}
+
 /// Each objective message the walker was sent, in the order sent.
 fn objectives_told(
   walker: Walker,
@@ -1419,7 +1435,7 @@ fn ran(walker: Walker, unit_id: Int) -> Bool {
 }
 
 // Whole server: a talk joins the unit's mark, the character's answer and the map's count, and Hugo's walk the map's clock and his creature's sends, which no lower test joins, from the transport's click to the exit
-pub fn hugo_runs_to_the_ship_and_the_event_ends_test() -> Nil {
+pub fn a_walk_past_the_marker_still_frees_captain_hugo_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
   let time = driven_time.new()
@@ -1503,8 +1519,12 @@ pub fn hugo_runs_to_the_ship_and_the_event_ends_test() -> Nil {
 
   // The Creche: its airlock, the overseer and Hugo's three goals, two of them talks.
   let walker = walk_to(walker, 10_117.3, -774.7, -6117.8)
-  let walker = walk_to(walker, 9831.4, -780.8, -6313.7)
-  let walker = walk_to(walker, 9627.4, -816.4, -6447.3)
+  // Past the markers of the two goals on the way to Hugo: the client names a room of the
+  // Creche, and the walker crosses it far from both.
+  names_zone(walker, from: 4619, to: 4633)
+  let walker = walk_to(walker, 9752.8, -817.2, -6443.3)
+  assert list.contains(succeeded(walker), 4430)
+    && list.contains(succeeded(walker), 4443)
   let walker = walk_to(walker, 9618.2, -815.5, -6481.9) |> kill_all(67_522)
   let walker = walk_to(walker, 9597.2, -817.0, -6525.6)
   let assert [hugo] = shown_of(walker, 67_961)
