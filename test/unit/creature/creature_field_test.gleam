@@ -9,7 +9,6 @@
 //// field stands where its target stood then: a circle of 3 m (TelegraphDamage 2301) for
 //// Stormtalon.
 
-import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/creature/boss_ability.{Row, Special}
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/spell/spell_plan
@@ -18,6 +17,7 @@ import genesis_prime/unit/creature/creature_fight
 import gleam/list
 import support/boss_fight_support.{type Fight, Fight}
 import support/fixture_tables
+import support/route_walk_support
 import tools/owned_test
 
 const stormtalon = 17_163
@@ -269,23 +269,11 @@ fn hit(fight: Fight, with: Hit) -> Fight {
     Throw ->
       boss_fight_support.told(
         fight:,
-        input: creature_fight.Thrown(throw: forced_move.Throw(
-          move: forced_move.Move(
-            way: forced_move.Away,
-            mover: forced_move.Flight,
-            min_distance: 10.0,
-            max_distance: 10.0,
-            flight_ms: 375,
-            gravity: 0.0,
-            flags: 0,
-            height: 0.0,
+        input: creature_fight.Thrown(
+          throw: route_walk_support.knockback_throw(
+            unit_at: boss_fight_support.at(0.0, -5.0),
           ),
-          draws: forced_move.Draws(distance: 0.0, angle: 0.0),
-          reference: forced_move.Reference(
-            place: boss_fight_support.at(0.0, -5.0),
-            radius: 0.0,
-          ),
-        )),
+        ),
       )
   }
 }

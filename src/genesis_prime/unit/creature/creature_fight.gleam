@@ -4852,7 +4852,7 @@ fn charge_broken(
             charging(child) && round_attack(fighter:, round: child).cast_bar
           }
         })
-      // The field's hold ends with it: no round of the creature's own is open in it.
+      // A field broken in a hold is broken in its own, which its cast time is: the hold goes too.
       let hold_dropped = list.any(broken, unstarted_field) && in_a_hold(state:)
       let left = case main_broken {
         True -> None
