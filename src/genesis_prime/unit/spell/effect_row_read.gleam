@@ -200,12 +200,18 @@ fn unplayed_why(
   case
     kind == effect_kind.GiveSchematic,
     kind == effect_kind.UnlockActionBar,
-    kind == effect_kind.UnlockMount
+    kind == effect_kind.UnlockMount,
+    kind == effect_kind.AddSpell
+    && result.is_ok(spell_plan.licence_speed(
+      tables:,
+      spell4_id: effect.data_bits00,
+    ))
   {
-    True, _, _ -> Some(row <> " " <> recipe_why(tables:, effect:))
-    _, True, _ -> Some(row <> " " <> unlock_why(effect:))
-    _, _, True -> Some(row <> " " <> mount_why(tables:, effect:))
-    False, False, False ->
+    True, _, _, _ -> Some(row <> " " <> recipe_why(tables:, effect:))
+    _, True, _, _ -> Some(row <> " " <> unlock_why(effect:))
+    _, _, True, _ -> Some(row <> " " <> mount_why(tables:, effect:))
+    _, _, _, True -> Some(row <> " " <> licence_why(effect:))
+    False, False, False, False ->
       unplayed_row(
         tables:,
         sources:,
@@ -282,6 +288,14 @@ fn mount_why(
       <> int.to_string(rented_ms)
       <> " ms, and the server gives no rented mount"
   }
+}
+
+/// Why the AddSpell row of a riding licence is not played where it is met: the spell is not an
+/// item's own, and nothing but the item's press gives a licence.
+fn licence_why(effect effect: Spell4Effects) -> String {
+  "gives the riding licence "
+  <> int.to_string(effect.data_bits00)
+  <> ", which only the press of an item that casts its spell gives"
 }
 
 fn unplayed_row(

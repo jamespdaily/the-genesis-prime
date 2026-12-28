@@ -154,6 +154,16 @@ pub type Kind {
   /// row is read by its aim (`is_row_read`): an item's press gives a mount without a duration
   /// (genesis_prime/unit/spell/shortcut_spell).
   UnlockMount
+  /// A Disembark effect (132): the unit it aims at gets off its ride
+  /// (`Spell4Effects.effectType.132`). A row is read when its targetFlags include the caster
+  /// or are the primary target alone, which a cast on oneself makes the caster.
+  Disembark
+  /// An AddSpell effect (57): the player gains the spell `dataBits00` names
+  /// (`Spell4Effects.effectType.57`). Only a riding licence's row is read, which the plan
+  /// picks by the spell it names (`spell_plan.kind_reading`). No go applies it, so no row is
+  /// read by its aim (`is_row_read`): an item's press gives the licence
+  /// (genesis_prime/unit/spell/shortcut_spell).
+  AddSpell
   /// A Teleport effect (65): the client gives it no behaviour, so every move is the server's
   /// (`Spell4Effects.effectType.65`). Only the bind recall's and the Recall Ability item's
   /// (`recall_spells.plays_teleport`) are played, by the recall cast, to the bind point the
@@ -233,6 +243,8 @@ pub fn kind_of(effect_type effect_type: Int) -> Kind {
     65 -> Teleport
     71 -> FacilityModification
     139 -> RapidTransport
+    132 -> Disembark
+    57 -> AddSpell
     21 -> SummonCreature
     50 -> RewardPropertyModifier
     other -> Unread(effect_type: other)
@@ -279,6 +291,8 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
     | UnlockActionBar
     | FacilityModification
     | UnlockMount
+    | Disembark
+    | AddSpell
     | SummonMount
     | SummonCreature
     | RewardPropertyModifier -> True
@@ -289,15 +303,16 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
 /// Whether the activate cast and an item's press play rows of the type: `is_read` but for a
 /// Teleport, which only the Stuck window's recall plays (a creature's activate spell or an
 /// item's spell with a Teleport row moves nobody), a RapidTransport, a SummonCreature and a
-/// RewardPropertyModifier, which only a guild perk plays, and an UnlockActionBar and an
-/// UnlockMount, which no go applies (an item's press gives what they name with the item's
-/// spend).
+/// RewardPropertyModifier, which only a guild perk plays, and an UnlockActionBar, an
+/// UnlockMount and an AddSpell, which no go applies (an item's press gives what they name
+/// with the item's spend).
 pub fn is_played_by_press(effect_type effect_type: Int) -> Bool {
   is_read(effect_type:)
   && kind_of(effect_type:) != Teleport
   && kind_of(effect_type:) != RapidTransport
   && kind_of(effect_type:) != UnlockActionBar
   && kind_of(effect_type:) != UnlockMount
+  && kind_of(effect_type:) != AddSpell
   && kind_of(effect_type:) != SummonCreature
   && kind_of(effect_type:) != RewardPropertyModifier
 }
@@ -349,7 +364,7 @@ pub fn is_row_read(
     | FullScreenEffect
     | ChargeChange -> int.bitwise_and(target_flags, 1) == 1
     Proc -> target_flags == 1 || target_flags == 2 || target_flags == 4
-    Heal(..) | InterruptArmor | Absorption | QuestAdvance ->
+    Heal(..) | InterruptArmor | Absorption | QuestAdvance | Disembark ->
       int.bitwise_and(target_flags, 1) == 1 || target_flags == 2
     ShieldOverload -> target_flags == 4
     Despawn | UnitState -> target_flags >= 2 && target_flags <= 7
@@ -373,6 +388,7 @@ pub fn is_row_read(
     | RapidTransport
     | UnlockActionBar
     | UnlockMount
+    | AddSpell
     | SummonCreature
     | RewardPropertyModifier
     | Unread(..) -> False

@@ -1,14 +1,16 @@
-//// The sprint of a player, in two forms. Out of combat the server's own cast of Spell4 80529
-//// runs, which raises the client's speed multiplier (property 100) by 0.5
-//// (`sprint.spell_effects`); in combat the client's key casts Spell4 1316 and the server starts
-//// that cast for it.
+//// The sprint of a player, in two forms. Out of combat the server's own cast runs; in combat the
+//// client's key asks for a cast and the server starts it. Each has a spell for each ride: on
+//// foot it raises the client's speed multiplier (property 100, `sprint.spell_effects`), and on
+//// a ride the rider's mount multiplier (property 191, `UnitProperty2.191`), which a ride's speed
+//// follows.
 ////
 //// ```
 //// 0x63B setting ───┐
-//// 0x17E key ───────┤                                ┌▶ StartCast | EndCast (80529)
+//// 0x17E key ───────┤                                ┌▶ StartCast(riding) | EndCast(riding)
 //// combat flag ─────┼─▶ take(state, input) ─▶ state, ┤
-//// death, arrival ──┤                                └▶ StartCombatCast | EndCombatCast (1316)
-//// combat cast gone ┘
+//// death, arrival ──┤                                └▶ StartCombatCast(..) | EndCombatCast(..)
+//// combat cast gone │
+//// ride changed ────┘
 //// ```
 ////
 //// - **The setting.** Until the connection's first 0x63B the setting is the client's own default,
@@ -31,13 +33,14 @@
 ////   cast lives, the server ends it at once and the free sprint follows by the setting and the
 ////   key, since the client's own rule for that moment is not known (Jim's decision of
 ////   2026-12-04).
+//// - **A change of ride** ends the running cast of the old ride and starts the new one's, the
+////   combat cast only while the key is down.
 //// - **A guess.** Which of these moments the server starts and ends its own cast at is this
-////   project's marked guess: the client does not say who casts Spell4 80529, nor when.
+////   project's marked guess: the client does not say who casts the free sprint, nor when.
 //// - **One cast of each.** The rule remembers whether each cast runs, so an input that changes
 ////   nothing asks for nothing: two presses give one `StartCast` or one `StartCombatCast`.
 
 import genesis_prime/data/gap
-import gleam/bool
 import gleam/list
 
 /// What the rule holds.
@@ -49,7 +52,15 @@ pub opaque type State {
     alive: Bool,
     running: Bool,
     combat_cast: Bool,
+    riding: Riding,
   )
+}
+
+/// What the player rides, which picks the sprint's spell.
+pub type Riding {
+  OnFoot
+  OnHoverboard
+  OnMount
 }
 
 /// What happens to the sprint.
@@ -67,18 +78,20 @@ pub type Input {
   /// The combat cast ended by itself (its persistence), or never started (its press was
   /// refused): the rule holds it no longer and starts no effect for that.
   CombatCastGone
+  /// The player got on a ride, off it, or onto another kind.
+  RideChanged(riding: Riding)
 }
 
 /// What the shell does.
 pub type Effect {
-  /// Start the cast of Spell4 80529.
-  StartCast
+  /// Start the server's own cast of the ride's sprint.
+  StartCast(riding: Riding)
   /// End it.
-  EndCast
-  /// Start the cast of Spell4 1316, the sprint of the client's key in combat.
-  StartCombatCast
+  EndCast(riding: Riding)
+  /// Start the cast of the ride's sprint of the client's key in combat.
+  StartCombatCast(riding: Riding)
   /// End it.
-  EndCombatCast
+  EndCombatCast(riding: Riding)
 }
 
 /// A unit before its arrival and its client's 0x63B: the setting is Sprint, as the client's own
@@ -97,6 +110,7 @@ pub fn starting(setting setting: Int) -> State {
     alive: False,
     running: False,
     combat_cast: False,
+    riding: OnFoot,
   )
 }
 
@@ -108,6 +122,11 @@ pub const sprint_setting = 2
 /// Whether the combat cast of Spell4 1316 stands, as the rule holds it.
 pub fn combat_cast(state state: State) -> Bool {
   state.combat_cast
+}
+
+/// What the rule holds the player to ride, whose spells the running casts are.
+pub fn riding(state state: State) -> Riding {
+  state.riding
 }
 
 /// The move speed setting the rule holds.
@@ -136,6 +155,7 @@ pub fn take(state state: State, input input: Input) -> #(State, List(Effect)) {
         combat_cast: False,
       )
     CombatCastGone -> State(..state, combat_cast: False)
+    RideChanged(riding:) -> State(..state, riding:)
   }
   let #(next, combat_effects) = combat_cast_taken(before: state, next:, input:)
   let wanted =
@@ -145,17 +165,19 @@ pub fn take(state state: State, input input: Input) -> #(State, List(Effect)) {
       next.setting == sprint_setting
       || { next.setting == run_setting && next.key_down }
     }
-  case wanted == state.running {
-    True -> #(next, combat_effects)
-    False -> #(
-      State(..next, running: wanted),
-      list.append(combat_effects, [effect(start: wanted)]),
-    )
+  let changed = state.riding != next.riding
+  let free_effects = case state.running, wanted {
+    True, True if changed -> [EndCast(state.riding), StartCast(next.riding)]
+    True, False -> [EndCast(state.riding)]
+    False, True -> [StartCast(next.riding)]
+    True, True | False, False -> []
   }
+  #(State(..next, running: wanted), list.append(combat_effects, free_effects))
 }
 
 /// The combat cast after the input: a press of an alive unit in combat starts it unless it
-/// stands, and the release, the end of combat and death end it when it stands.
+/// stands, and the release, the end of combat and death end it when it stands. A change of
+/// ride ends the old ride's and, with the key down in combat, starts the new one's.
 fn combat_cast_taken(
   before before: State,
   next next: State,
@@ -164,24 +186,36 @@ fn combat_cast_taken(
   case input {
     KeyChanged(start: True) ->
       case next.alive && next.in_combat && !before.combat_cast {
-        True -> #(State(..next, combat_cast: True), [StartCombatCast])
+        True -> #(State(..next, combat_cast: True), [
+          StartCombatCast(next.riding),
+        ])
         False -> #(next, [])
       }
     KeyChanged(start: False) | CombatChanged(in_combat: False) | Died ->
       case before.combat_cast {
-        True -> #(State(..next, combat_cast: False), [EndCombatCast])
+        True -> #(State(..next, combat_cast: False), [
+          EndCombatCast(before.riding),
+        ])
         False -> #(next, [])
       }
+    RideChanged(..) if before.riding != next.riding -> {
+      let ended = case before.combat_cast {
+        True -> [EndCombatCast(before.riding)]
+        False -> []
+      }
+      let held = next.alive && next.in_combat && next.key_down
+      let started = case held {
+        True -> [StartCombatCast(next.riding)]
+        False -> []
+      }
+      #(State(..next, combat_cast: held), list.append(ended, started))
+    }
     SettingChosen(..)
     | CombatChanged(in_combat: True)
     | Arrived(..)
-    | CombatCastGone -> #(next, [])
+    | CombatCastGone
+    | RideChanged(..) -> #(next, [])
   }
-}
-
-fn effect(start start: Bool) -> Effect {
-  use <- bool.guard(when: start, return: StartCast)
-  EndCast
 }
 
 /// What the sprint leaves undone, for the coverage measure.
@@ -193,7 +227,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sprint",
-      missing: "the sprint of a mounted player and of a hoverboard (the spells GameFormula 415 and 1227 name) is not read, a press while mounted is not refused, and the passive abilities that trigger on a sprint are not handled: no event of the cast rule fires a sprint's procs",
+      missing: "the passive abilities that trigger on a sprint are not handled: no event of the cast rule fires a sprint's procs",
+    ),
+    gap.Entry(
+      area: "Mount sprint",
+      missing: "the flame trail of a hoverboard's sprint: the Procs 82298 and 82299 of Spell4 80531 are not played",
     ),
   ]
 }

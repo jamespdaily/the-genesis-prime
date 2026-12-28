@@ -47,7 +47,7 @@
 2528	1335	refused 285	kept	-	-
 2532	1363	refused 285	kept	-	-
 2779	1450	effect	kept	-	-
-2817	1527	refused 285	kept	-	-
+2817	1527	no target	kept	-	-
 2900	1664	refused 285	kept	-	-
 2977	1843	effect	kept	-	-
 2994	1324	effect	removed	-	-
@@ -1454,8 +1454,8 @@
 49154	75900	effect	removed	-	-
 49155	75878	effect	removed	-	-
 49294	75733	no target	removed	-	-
-49296	60333	refused 285	kept	-	-
-49297	60338	refused 285	kept	-	-
+49296	60333	no target	removed	-	-
+49297	60338	no target	removed	-	-
 49330	75750	refused 285	kept	-	-
 49334	35202	refused 285	kept	-	-
 49335	35136	refused 285	kept	-	-

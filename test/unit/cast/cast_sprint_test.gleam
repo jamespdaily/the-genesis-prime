@@ -20,6 +20,7 @@
 import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/spell_plan.{type Spell}
+import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_news.{CastFinished}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/cast
@@ -47,7 +48,7 @@ const sprinter_id = 52_950
 const move_speed = 100
 
 fn sprint() -> Spell {
-  sprint_spell.spell(tables: fixture_tables.shared())
+  sprint_spell.spell(tables: fixture_tables.shared(), riding: sprint.OnFoot)
 }
 
 fn sprinter() -> Spell {
@@ -64,7 +65,10 @@ fn sprinter() -> Spell {
 }
 
 fn combat_sprint() -> Spell {
-  sprint_spell.combat_spell(tables: fixture_tables.shared())
+  sprint_spell.combat_spell(
+    tables: fixture_tables.shared(),
+    riding: sprint.OnFoot,
+  )
 }
 
 /// The state and effects of the combat sprint started at `ms` for a Warrior holding a full

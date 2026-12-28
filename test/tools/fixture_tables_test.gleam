@@ -1224,6 +1224,12 @@ pub fn a_loaded_table_no_file_holds_is_refused_test() -> Nil {
   let assert Ok(rows) =
     fixture_tables.rows_in(base:, topics:, schema: xp_per_level.schema)
   assert list.length(rows) == 3 as "every row of the whole table"
+  // The base made again leaves the table to its topic.
+  let assert Ok(whole) = simplifile.read(base <> "/whole.tsv")
+  let assert Ok(again) = fixture_rows.base_of(client:, base:, topics:)
+  assert dict.get(again.tables, "XpPerLevel") == Error(Nil)
+  assert again.whole == whole
+  assert dict.has_key(again.tables, "Spell4") as "the base keeps its own tables"
 }
 
 pub fn the_rows_the_base_and_the_topics_join_to_are_compared_with_the_client_test() -> Nil {

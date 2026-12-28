@@ -52,6 +52,7 @@ import genesis_prime/data/table/id.{
   ItemDisplayId, PrerequisiteId, Spell4AoeTargetConstraintsId, Spell4BaseId,
   Spell4ConditionsId, Spell4EffectsId, Spell4GroupListId, Spell4Id,
   Spell4StackGroupId, Spell4TargetAngleId, SpellCoolDownId, UnitProperty2Id,
+  UnitVehicleId,
 }
 import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/item_display
@@ -71,6 +72,7 @@ import genesis_prime/data/table/spell_cool_down
 import genesis_prime/data/table/spell_level
 import genesis_prime/data/table/spell_phase
 import genesis_prime/data/table/unit_property2
+import genesis_prime/data/table/unit_vehicle
 import genesis_prime/shared/column_reading
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
@@ -1100,6 +1102,21 @@ pub type QuestAdvance {
   )
 }
 
+/// A Disembark effect (`Spell4Effects.effectType.132`) of a spell whose targetFlags include
+/// the caster or are the primary target alone: the caster gets off its ride when the row lands
+/// on it (`lands_on_the_caster`). `condition` is when it holds, `phase_flags` the phases it
+/// applies in and `tag` when it holds for the points the cast spent. Its dataBits00 is not
+/// read.
+pub type Dismount {
+  Dismount(
+    effect_id: Spell4EffectsId,
+    phase_flags: Int,
+    aim: Aim,
+    condition: Condition,
+    tag: spend.Tag,
+  )
+}
+
 /// A ModifyAbilityCharges effect (`Spell4Effects.effectType.90`) of a spell whose
 /// targetFlags include the caster, with dataBits02 0: `count` (dataBits01) charges given to
 /// the caster's ability of the Spell4Base `base` (dataBits00), told with message 0x914
@@ -1496,6 +1513,7 @@ pub type Kind {
   DelayEffect(delay: Delay)
   /// A QuestAdvanceObjective row that reaches the caster, which advances a quest objective of the player (`QuestAdvance`).
   QuestAdvanceEffect(quest_advance: QuestAdvance)
+  DismountEffect(dismount: Dismount)
   /// A ModifyAbilityCharges row that gives charges to the caster's ability (`ChargeGive`).
   ChargeGiveEffect(charge_give: ChargeGive)
   /// A SummonPet row the server plays: the bot it makes for the caster (`BotSummon`).
@@ -1679,7 +1697,7 @@ fn mount_reading(
     lookups: prerequisite.lookups_of(tables:),
   ))
   let creature_id = Creature2Id(effect.data_bits00)
-  use creature <- result.map(
+  use creature <- result.try(
     creature2.get(tables:, id: creature_id)
     |> result.replace_error(NoRow(table: "Creature2", id: creature_id.value)),
   )
@@ -1687,6 +1705,13 @@ fn mount_reading(
     0 -> effect.data_bits01
     own -> own
   }
+  use Nil <- result.map(case vehicle_id {
+    0 -> Ok(Nil)
+    _ ->
+      unit_vehicle.get(tables:, id: UnitVehicleId(vehicle_id))
+      |> result.replace(Nil)
+      |> result.replace_error(NoRow(table: "UnitVehicle", id: vehicle_id))
+  })
   case vehicle_id {
     0 -> LeftOut(why: SummonWithoutVehicle)
     _ ->
@@ -1957,6 +1982,14 @@ pub fn as_mount(kind kind: Kind) -> Result(MountRow, Nil) {
   }
 }
 
+/// The payload of a Disembark row, and nothing for a payload of another kind.
+pub fn as_dismount(kind kind: Kind) -> Result(Dismount, Nil) {
+  case kind {
+    DismountEffect(dismount:) -> Ok(dismount)
+    _ -> Error(Nil)
+  }
+}
+
 /// The payload of an effect of kind `SummonEffect`, and nothing for one of another kind.
 pub fn as_summon(kind kind: Kind) -> Result(BotSummon, Nil) {
   case kind {
@@ -2115,6 +2148,13 @@ pub fn effect_of(kind kind: Kind) -> PlannedEffect(Kind) {
         tag: mount.tag,
         kind:,
       )
+    DismountEffect(dismount:) ->
+      PlannedEffect(
+        effect_id: dismount.effect_id,
+        phase_flags: dismount.phase_flags,
+        tag: dismount.tag,
+        kind:,
+      )
   }
 }
 
@@ -2123,7 +2163,7 @@ pub fn effect_of(kind kind: Kind) -> PlannedEffect(Kind) {
 /// the lasting rows, the removes, the property changes (those with armor after the plain
 /// ones), the caster's forced moves, the struck units' moves, the cooldown changes, the
 /// stealth rows, the stealth removals, the procs, the heals, the crowd-control rows, the despawns,
-/// the summons and the mounts;
+/// the summons, the mounts and the dismounts;
 /// the rows of one kind keep the order they came in (row order).
 pub fn ranked(
   effects effects: List(PlannedEffect(Kind)),
@@ -2155,6 +2195,7 @@ pub fn kind_rank(kind kind: Kind) -> Int {
     ChargeGiveEffect(..) -> 180
     SummonEffect(..) -> 190
     MountEffect(..) -> 200
+    DismountEffect(..) -> 210
   }
 }
 
@@ -2182,7 +2223,8 @@ fn rank(kind kind: Kind) -> Int {
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
     | SummonEffect(..)
-    | MountEffect(..) -> False
+    | MountEffect(..)
+    | DismountEffect(..) -> False
   }
   case armored {
     True -> kind_rank(kind:) + 5
@@ -2767,6 +2809,8 @@ pub type LeftOutReason {
   /// when its delay is 0 (`0x1405d6880.delayed_apply`) and its own handling of the delay for this
   /// type is not read, so the row gives nothing (a guess).
   ChargeGiveDelayed
+  /// A Disembark row with a delayTime, which no rule waits for: it takes nobody off.
+  DismountDelayed
   /// A mount row whose creature has no unitVehicleId and which names no UnitVehicle itself.
   SummonWithoutVehicle
   /// A row of a summoned unit whose targetFlags is not 1: it reaches past the caster.
@@ -3496,13 +3540,15 @@ pub type Plans =
 
 /// What the plans' derivation holds: the plans of the level-1 abilities and the innates,
 /// the same with each later ability of a class that the server can plan, those with the mount
-/// spells an item gives, and the equip spells' plans.
+/// spells an item gives, the equip spells' plans, and the riding licences' plans and speeds.
 type PlanSet {
   PlanSet(
     starting: Plans,
     with_later: Plans,
     pressable: Plans,
     standing: Dict(Int, Spell),
+    licences: Dict(Int, Float),
+    licence_plans: Dict(Int, Spell),
   )
 }
 
@@ -3646,6 +3692,21 @@ pub fn unplanned(
 /// press, bag or book holds it, so it is not among `plans_with_later`.
 pub fn standing_plans(tables tables: table_store.Tables) -> Dict(Int, Spell) {
   table_store.derived(tables:, key: plans_key).standing
+}
+
+/// The plan of each riding licence an item gives (`given_licences`), by Spell4 id, which the
+/// player's standing casts start from while it rides. One that the plans leave out is not here.
+pub fn licence_plans(tables tables: table_store.Tables) -> Dict(Int, Spell) {
+  table_store.derived(tables:, key: plans_key).licence_plans
+}
+
+/// What the riding licence `spell4_id` adds to the mount's speed, and nothing for a spell
+/// that is no licence an item gives (`given_licences`).
+pub fn licence_speed(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Result(Float, Nil) {
+  dict.get(table_store.derived(tables:, key: plans_key).licences, spell4_id)
 }
 
 /// The equip spell roots the plans leave out, by the error that says what the server does
@@ -4081,6 +4142,13 @@ fn plan_all(
     checker:,
     spell4_ids: roots,
   ))
+  let licences = given_licences(tables:, sources:)
+  use #(licences_planned, _) <- result.try(planned_or_left_out(
+    tables:,
+    sources:,
+    checker:,
+    spell4_ids: list.sort(dict.keys(licences), int.compare),
+  ))
   use #(mounts_planned, _) <- result.map(planned_or_left_out(
     tables:,
     sources:,
@@ -4098,6 +4166,8 @@ fn plan_all(
       // An ability keeps its Spell4Base from a mount of the same one.
       pressable: dict.merge(all_added(dict.new(), mounts_planned), with_later),
       standing: by_spell4_id(spells: standing_planned),
+      licences:,
+      licence_plans: by_spell4_id(spells: licences_planned),
     ),
     left_out,
     standing_left_out,
@@ -4117,6 +4187,45 @@ fn given_mount_spells(tables tables: table_store.Tables) -> List(Int) {
   })
   |> list.map(fn(row) { row.data_bits00 })
   |> list.unique
+}
+
+/// The riding licences the AddSpell rows give, by Spell4 id, each with what it adds to the mount's
+/// speed: dataBits00 of each AddSpell row whose spell is a licence (`licence_speed_in`).
+fn given_licences(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+) -> Dict(Int, Float) {
+  spell4_effects.all(tables)
+  |> list.filter_map(fn(row) {
+    case effect_kind.kind_of(effect_type: row.effect_type) {
+      effect_kind.AddSpell ->
+        licence_speed_in(sources:, spell4_id: row.data_bits00)
+        |> result.map(fn(speed) { #(row.data_bits00, speed) })
+      _ -> Error(Nil)
+    }
+  })
+  |> dict.from_list
+}
+
+/// What the riding licence `spell4_id` adds to the mount's speed: the flat amount (dataBits03)
+/// of its PropertyModifier row of the mount speed property
+/// (`unit_properties.mount_speed_multiplier`), and nothing for a spell with no such row, which
+/// is no licence.
+fn licence_speed_in(
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+) -> Result(Float, Nil) {
+  effects_of(sources:, spell4_id:)
+  |> list.find_map(fn(row) {
+    case
+      effect_kind.kind_of(effect_type: row.effect_type)
+      == effect_kind.PropertyModifier
+      && row.data_bits00 == unit_properties.mount_speed_multiplier.value
+    {
+      True -> float32.of_column(number: row.data_bits03)
+      False -> Error(Nil)
+    }
+  })
 }
 
 /// The spells by the Spell4 id of each.
@@ -5753,6 +5862,8 @@ pub fn modifier_of(
       | effect_kind.UnlockActionBar
       | effect_kind.FacilityModification
       | effect_kind.UnlockMount
+      | effect_kind.Disembark
+      | effect_kind.AddSpell
       | effect_kind.SummonCreature
       | effect_kind.RewardPropertyModifier
       | effect_kind.Unread(..) ->
@@ -6922,6 +7033,7 @@ fn struck_aim_of_kind(kind kind: Kind) -> Result(Aim, Nil) {
     | ChargeGiveEffect(..)
     | SummonEffect(..)
     | MountEffect(..)
+    | DismountEffect(..)
     | ProxyEffect(..)
     | ReturnProxyEffect(..) -> Error(Nil)
   }
@@ -7142,6 +7254,15 @@ fn kind_reading(
         True -> Ok(ReadByActivation)
         False -> Ok(LeftOut(why: TypeNotRead))
       }
+    effect_kind.AddSpell ->
+      case licence_speed_in(sources:, spell4_id: effect.data_bits00) {
+        Ok(_) -> Ok(ReadByActivation)
+        Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
+      }
+    effect_kind.Disembark -> {
+      use <- when_reached(reaches:)
+      dismount_reading(tables:, effect:)
+    }
     effect_kind.Despawn -> despawn_reading(tables:, place:, effect:)
     effect_kind.UnitState -> unit_state_reading(tables:, place:, effect:)
     effect_kind.NpcExecutionDelay -> Ok(delay_reading(reaches:, effect:))
@@ -7232,6 +7353,34 @@ fn charge_change_reading(
   )
 }
 
+/// A Disembark row as a `Dismount`, with its apply prerequisites read as a heal's are
+/// (`applied_condition_of`). Left out with `DismountDelayed` when it has a delayTime.
+fn dismount_reading(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(RowReading, PlanError) {
+  use <- bool.guard(
+    when: effect.delay_time > 0,
+    return: Ok(LeftOut(why: DismountDelayed)),
+  )
+  use condition <- result.map(applied_condition_of(
+    tables:,
+    effect:,
+    reach: OnlyTheCaster,
+  ))
+  Applied(
+    read_as(
+      DismountEffect(dismount: Dismount(
+        effect_id: Spell4EffectsId(effect.id),
+        phase_flags: effect.phase_flags,
+        aim: own_row_aim_of(target_flags: effect.target_flags),
+        condition:,
+        tag: tag_of(effect:),
+      )),
+    ),
+  )
+}
+
 /// An NpcExecutionDelay row (`Spell4Effects.effectType.35`) as a `Delay` when it is aimed at
 /// the caster alone (`reaches`, `effect_kind.is_row_read`) and has a durationTime: left out
 /// with `DelayOnAnotherUnit` when it is aimed at any other unit and with `DelayHasNoDuration`
@@ -7275,7 +7424,7 @@ fn quest_advance_reading(
     Some(column), _ -> Ok(LeftOut(why: QuestAdvanceColumnNotRead(column:)))
     None, True -> Ok(LeftOut(why: QuestAdvanceAddsNothing))
     None, False -> {
-      let aim = quest_advance_aim_of(target_flags: effect.target_flags)
+      let aim = own_row_aim_of(target_flags: effect.target_flags)
       // Both aims land on the caster's own unit, which a target apply prerequisite reads as
       // its first unit; a row aimed at a creature advances nothing, so no creature's state is
       // read for it.
@@ -7303,9 +7452,10 @@ fn quest_advance_reading(
   }
 }
 
-/// The aim of a QuestAdvanceObjective row from its `targetFlags`: the caster when bit 1 is set,
-/// else the primary target (the plan reads no area for the type, `effect_kind.is_row_read`).
-pub fn quest_advance_aim_of(target_flags target_flags: Int) -> Aim {
+/// The aim of a QuestAdvanceObjective or Disembark row from its `targetFlags`: the caster when
+/// bit 1 is set, else the primary target (the plan reads no area for the types,
+/// `effect_kind.is_row_read`).
+pub fn own_row_aim_of(target_flags target_flags: Int) -> Aim {
   use <- bool.guard(
     when: spell_effect.has_flag(flags: target_flags, bit: 1),
     return: AimsAtCaster,
@@ -7313,13 +7463,13 @@ pub fn quest_advance_aim_of(target_flags target_flags: Int) -> Aim {
   AimsAtPrimaryTarget
 }
 
-/// Whether a QuestAdvanceObjective row aimed by `aim` lands on the caster: its aim names the
-/// caster, or names the primary target and the primary target is the caster (a press of a spell
-/// on the caster). Any other row reaches a unit with no player quest log and advances nothing (a
-/// guess: `Spell4Effects.targetFlags` has no reader in the client). The cast's go and the
-/// coverage measure of an activate cast, whose primary target is the activated unit, both read
-/// this.
-pub fn quest_advance_lands_on_the_caster(
+/// Whether a QuestAdvanceObjective or Disembark row aimed by `aim` lands on the caster: its aim
+/// names the caster, or names the primary target and the primary target is the caster (a press
+/// of a spell on the caster). Any other row reaches a unit with no player quest log, which
+/// advances nothing (a guess: `Spell4Effects.targetFlags` has no reader in the client), and takes
+/// no other unit off a ride. The cast's go and the coverage measure of an activate cast, whose
+/// primary target is the activated unit, both read this.
+pub fn lands_on_the_caster(
   aim aim: Aim,
   primary_target_is_caster primary_target_is_caster: Bool,
 ) -> Bool {
