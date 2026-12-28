@@ -230,6 +230,15 @@ pub fn only_the_player_asked_can_decline_test() -> Nil {
   assert duel.next_deadline(next) == None
 }
 
+pub fn the_earliest_request_ends_first_test() -> Nil {
+  use <- owned_test.run(5000)
+  let duels = after(challenged(), [#(5000, ask(player(3), Some(player(4))))])
+  assert duel.next_deadline(duels) == Some(31_000)
+  let #(next, effects) = duel.step(duels:, input: Due, now_ms: 31_000)
+  assert effects == over(Cancelled) as "the later request still waits"
+  assert duel.next_deadline(next) == Some(35_000)
+}
+
 pub fn an_answer_for_an_earlier_request_changes_nothing_test() -> Nil {
   use <- owned_test.run(5000)
   let duels =
@@ -267,6 +276,12 @@ pub fn a_request_ends_after_thirty_seconds_test() -> Nil {
       now_ms: 31_000,
     )
   assert effects == [NoChallenge(from:)]
+
+  // The no first: the end of the 30 s finds nothing.
+  let declined =
+    after(duels, [#(30_999, DeclineAsked(from:, challenger_unit_id: 10))])
+  let #(_, effects) = duel.step(duels: declined, input: Due, now_ms: 31_000)
+  assert effects == []
 }
 
 pub fn a_request_ends_once_with_its_reason_test() -> Nil {

@@ -148,7 +148,9 @@ pub fn a_cancel_reaches_only_the_two_test() -> Nil {
   let #(state, _) =
     spawns.feed(state:, at_ms: 5000, event: OwnEvent(step.Started))
   let #(state, one, _) = entered(state:, at_ms: 6000, connection: 1, x: 0.0)
-  let #(state, two, _) = entered(state:, at_ms: 6100, connection: 2, x: 10.0)
+  let #(state, two, joined) =
+    entered(state:, at_ms: 6100, connection: 2, x: 10.0)
+  let assert Ok(watch) = spawns.watch_of(joined) as "the map watches the unit"
   let #(state, _, _) = entered(state:, at_ms: 6200, connection: 3, x: 20.0)
   let #(state, _, _) =
     entered(state:, at_ms: 6300, connection: 4, x: spawns.far)
@@ -189,9 +191,21 @@ pub fn a_cancel_reaches_only_the_two_test() -> Nil {
   assert duel_sends(died)
     == [#(1, ended(one, two, 5)), #(2, ended(one, two, 5))]
     as "the player asked dies"
-  let #(_, left) = spawns.leave(state: challenged, at_ms: 10_200, connection: 2)
+  let #(gone, left) =
+    spawns.leave(state: challenged, at_ms: 10_200, connection: 2)
   assert duel_sends(left) == [#(1, ended(one, two, 5))]
     as "the one who left is sent nothing"
+  let #(_, late) = asks(gone, 10_250, 1, Some(two))
+  assert duel_sends(late) == [#(1, "Duel failed 12")]
+    as "an ask of the one who left, still named by the asker"
+  let #(_, crashed) =
+    spawns.feed(
+      state: challenged,
+      at_ms: 10_200,
+      event: step.WatchEnded(watch:, end: step.Crashed),
+    )
+  assert duel_sends(crashed) == [#(1, ended(one, two, 5))]
+    as "the unit of the player asked crashes"
   let #(_, walked) =
     spawns.move_to(
       state: challenged,
@@ -202,4 +216,29 @@ pub fn a_cancel_reaches_only_the_two_test() -> Nil {
   assert duel_sends(walked)
     == [#(1, ended(one, two, 4)), #(2, ended(one, two, 4))]
     as "the player asked walks into a Sanctuary and declines"
+}
+
+pub fn a_player_whose_client_loads_cannot_be_asked_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state = map_support.empty(incarnation: 1)
+  let #(state, _) =
+    spawns.feed(state:, at_ms: 5000, event: OwnEvent(step.Started))
+  let #(state, one, _) = entered(state:, at_ms: 6000, connection: 1, x: 0.0)
+  let #(state, joined) =
+    spawns.join_hiding_at(
+      state:,
+      at_ms: 6100,
+      connection: 2,
+      place: open_ground(10.0),
+      alive: True,
+      hidden: set.new(),
+    )
+  let two = spawns.joined_unit_id(joined)
+  let #(state, early) = asks(state, 7000, 1, Some(two))
+  assert duel_sends(early) == [#(1, "Duel failed 12")]
+    as "a client that loads has no unit of its own (opcode.0x896)"
+  let #(state, _) = spawns.ready(state:, at_ms: 7100, connection: 2)
+  let #(_, asked) = asks(state, 7200, 1, Some(two))
+  assert duel_sends(asked)
+    == [#(1, challenge_line(one, two)), #(2, challenge_line(one, two))]
 }

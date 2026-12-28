@@ -1,5 +1,5 @@
 //// The duels of one map, as a pure rule. The map owns them: it holds both players' places,
-//// lives and departures. So far a duel is only a challenge made and not yet answered.
+//// lives and departures. A duel here is a challenge that waits for its answer.
 ////
 //// ```
 //// Asked ────▶ refused: the asker is told why
@@ -12,8 +12,9 @@
 //// - **One at a time:** a player is in at most one challenge, so it ends once.
 //// - **The reasons** of a refusal are the client's (`enum.DuelFailure`); the first that holds
 ////   is told, in the order `judged` asks them.
-//// - **Only the player asked** holds a challenge it can decline (`0x140701180`), and its
-////   answer names the challenger, so an answer to a challenge that has ended changes nothing.
+//// - **Only the player asked** holds a challenge it can decline (`0x140701180`). The client's
+////   no has no body, so the unit names the challenger it last sent its client: a no that the
+////   unit took before the next question changes nothing, and a later one answers that question.
 //// - **The end** is message 0x894 to the two alone, since its reason 5 clears the duel of
 ////   every client that receives it (`opcode.0x894`).
 //// - **A challenge lasts 30 s and reaches 40 m,** height left out. The client holds neither,
@@ -274,7 +275,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Duels",
-      missing: "The map's zone is that of a player's last move or zone change, and the first terrain report of a stay brings it no place, so a challenge right after an arrival reads the Sanctuary rule of the zone the player was saved in.",
+      missing: "The map's zone is that of a player's last move or zone change, and the first terrain report of a stay brings it no place, so a challenge right after an arrival reads the Sanctuary rule of the zone the player joined at.",
+    ),
+    gap.Entry(
+      area: "Duels",
+      missing: "The client's no (0xE9) names no challenge, so a no sent before the client read that its challenge had ended declines the next challenge, if one reached the unit in between.",
     ),
     gap.Entry(
       area: "Duels",

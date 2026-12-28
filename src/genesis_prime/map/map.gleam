@@ -836,7 +836,7 @@
 //// | an `ObjectsSeen` while a hiding `VisibilityChanged` is still on its way | the client gets the 0x262, then the 0x355 (`visibility_changed_shows_and_hides_the_units_in_sight_test`, `objects_seen_writes_a_0x262_for_each_object_not_shown_and_not_gone_and_nothing_twice_test`, `objects_unseen_writes_a_0x355_for_each_shown_object_and_none_for_one_not_shown_test`) |
 //// | a creature is hidden in the middle of a fight | `Unseen` and `Withdrew`, as when a player leaves its sight (`a_hidden_hostile_spawn_takes_no_player_into_its_ring_test`, `unwatched_drops_the_player_from_the_threat_list_and_the_next_entry_is_the_target_test`) |
 //// | two players ask each other to a duel at once | the map takes one first, and the other is told it has a request pending (`two_requests_at_once_make_one_test`) |
-//// | a player in a challenge dies, leaves or its connection ends or crashes | the challenge is cancelled; a player gone from the map is sent nothing, and its move to another world clears its client's duel (`a_cancel_reaches_only_the_two_test`, `0x1403b6de0.duel`) |
+//// | a player in a challenge dies, leaves or its connection ends or crashes | the challenge is cancelled; a player gone from the map is sent nothing, and its move to another world clears its client's duel (`a_cancel_reaches_only_the_two_test`, `a_request_ends_once_with_its_reason_test`, `0x1403b6de0.duel`) |
 //// | the target left between the asker's click and the ask | the asker is told the target is invalid (`a_cancel_reaches_only_the_two_test`) |
 //// | a no and the end of the 30 s meet | whichever the map takes first ends the challenge; the other changes nothing (`a_request_ends_after_thirty_seconds_test`) |
 //// | the map crashes with a challenge open | it is gone with the map; the connection joins the rebuilt map, and the 0xad of that entry clears the client's duel (`0x1403b6de0.duel`); the rebuilt map holds nothing of the old run (`a_map_that_ended_is_started_again_with_a_new_incarnation_and_the_old_run_is_not_found_test`); no test kills a map that holds a challenge |
@@ -1477,15 +1477,8 @@ fn told_by(
       group_changed(state:, unit:, group_id:)
     map_message.DuelAsked(from:, target:, in_combat:, target_in_combat:) ->
       duel_asked(state:, from:, target:, in_combat:, target_in_combat:, now_ms:)
-    map_message.DuelDeclined(from:, challenger_unit_id:) -> {
-      let #(state, effects) =
-        duel_step(
-          state:,
-          input: duel.Declined(from:, challenger_unit_id:),
-          now_ms:,
-        )
-      #(state, Effects(effects))
-    }
+    map_message.DuelDeclined(from:, challenger_unit_id:) ->
+      duel_declined(state:, from:, challenger_unit_id:, now_ms:)
     VisibilityChanged(unit:, hidden:) ->
       visibility_changed(state:, unit:, hidden:, now_ms:)
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
@@ -3106,6 +3099,18 @@ fn duel_asked(
       #(state, Effects(effects))
     }
   }
+}
+
+/// A player declines the challenge of the unit `challenger_unit_id`.
+fn duel_declined(
+  state state: State,
+  from from: UnitAddress,
+  challenger_unit_id challenger_unit_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let #(state, effects) =
+    duel_step(state:, input: duel.Declined(from:, challenger_unit_id:), now_ms:)
+  #(state, Effects(effects))
 }
 
 /// What the duels read of the player.

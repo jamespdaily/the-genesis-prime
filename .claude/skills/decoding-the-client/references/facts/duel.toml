@@ -21,7 +21,7 @@ grade = "sure"
 
 ["opcode.0x894"]
 statement = "Message 0x894 (2196), world server to client: a duel ended. Body: the winner's unit id, the loser's (32 bits each) and the reason (3 bits): 0 defeated, 4 declined, 5 cancelled, any other a forfeit. Reason 5 clears the duel of every client that receives it, whoever it names. With another reason the winner's and the loser's clients clear theirs, and any other client prints a line with both names, except for 4, for which it prints nothing. For a loser in a Sanctuary the forfeit and the decline have texts of their own."
-proof = "Reader 0x14007bf40 (saved C): widths 0x20, 0x20, 3. Handler 0x1403de240: 0x1403de2b6 cmp eax, 0x5 on the reason and 0x1403de2cb mov qword ptr [rsi + 0x6ee0], r12 zeroes 0x6ee0 and 0x6ee4 with no id test; then the own unit against param_2[0] and param_2[1]; reasons 0 and 4 have a branch and the rest share one. Texts 431352, 431617, 431618, 448365, 448363."
+proof = "Reader 0x14007bf40 (saved C): widths 0x20, 0x20, 3. Handler 0x1403de240: 0x1403de2b6 cmp eax, 0x5 on the reason and 0x1403de2cb mov qword ptr [rsi + 0x6ee0], r12 zeroes 0x6ee0 and 0x6ee4 with no id test; then the own unit against param_2[0] and param_2[1]; reasons 0 and 4 have a branch and the rest share one. Texts 431352, 431553 (a decline), 431617, 431618, 448365, 448363."
 grade = "sure"
 
 ["0x1403b6de0.duel"]
