@@ -41,8 +41,9 @@ pub fn of(
 }
 
 /// What the entered character holds of its own: the items it holds, the abilities of its
-/// bag (all the ability book of the client's type 214 holds: the alternates the loadout
-/// lists after the bag are not in it) and the world difficulty the server tells it.
+/// bag with its mounts (all the ability book of the client's type 214 holds: the alternates
+/// the loadout lists after the bag are not in it) and the world difficulty the server tells
+/// it.
 pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
   prerequisite.Checker(
     items: entered.copies.items,
@@ -50,7 +51,8 @@ pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
     book: ability_book.bag(
       loadout: entered.loadout,
       level: unit_state.level_of(entered:),
-    ),
+    )
+      |> ability_book.with_collected(collected: entered.copies.collected),
     world_difficulty: prerequisite.world_difficulty,
     in_duel: prerequisite.in_duel,
     healthy_gaming_state: prerequisite.healthy_gaming_state,

@@ -19,6 +19,7 @@ import genesis_prime/data/table/item_special
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/platform/store/item_gives
 import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/activate
@@ -324,7 +325,7 @@ pub fn an_item_spell_teaches_the_type_38_recipes_in_order_test() -> Nil {
         spell4_id:,
       )
     {
-      shortcut_spell.PlayedOnUser(teaches:, ..) -> Ok(teaches)
+      shortcut_spell.PlayedOnUser(gives:, ..) -> Ok(gives.recipes)
       shortcut_spell.NotBuilt(why:) -> Error(why)
       shortcut_spell.OnAUnit | shortcut_spell.PlayedAtAUnit(..) ->
         Error("cast at a unit")
@@ -398,13 +399,11 @@ pub fn the_same_spell_teaches_by_item_and_stays_unread_elsewhere_test() -> Nil {
     with: [#("data", Integer(36_956))],
     body: fn(tables) {
       let shortcuts = shortcut_spell.shortcuts(tables:)
-      let assert shortcut_spell.PlayedOnUser(
-        open_sets: [],
-        spell: through_the_item,
-        teaches:,
-      ) = shortcut_spell.item_spell_of(shortcuts:, spell4_id: 36_956)
+      let assert shortcut_spell.PlayedOnUser(spell: through_the_item, gives:) =
+        shortcut_spell.item_spell_of(shortcuts:, spell4_id: 36_956)
         as "the item entry plays Spell4 36956"
-      assert teaches == [982] as "and teaches the recipe its type 38 row names"
+      assert gives == item_gives.ItemGives(..item_gives.nothing, recipes: [982])
+        as "and teaches the recipe its type 38 row names"
       let assert Ok(Planned(spell: through_the_objective)) =
         shortcut_spell.planned_of(shortcuts:, spell4_id: 36_956)
         as "the objective's button is planned"
@@ -440,11 +439,11 @@ pub fn an_unlock_item_press_opens_the_set_its_row_names_test() -> Nil {
       spell4_id: 67_740,
     )
   }
-  let assert shortcut_spell.PlayedOnUser(spell:, teaches:, open_sets:) =
+  let assert shortcut_spell.PlayedOnUser(spell:, gives:) =
     played(fixture_tables.shared())
     as "the item entry plays Spell4 67740"
-  assert open_sets == [1] as "it opens the set its row names"
-  assert teaches == [] && spell.effects == []
+  assert gives.action_sets == [1] as "it opens the set its row names"
+  assert gives.recipes == [] && spell.effects == []
     as "it teaches nothing and a go applies nothing: the set goes to the character by the press"
   fixture_tables.changed(
     table: "Spell4Effects",
@@ -494,10 +493,10 @@ pub fn every_unlock_item_opens_one_set_by_one_effect_type_20_row_test() -> Nil {
       assert spell_plan.effects_of(sources:, spell4_id:)
         |> list.map(fn(effect) { #(effect.effect_type, effect.data_bits00) })
         == [#(20, action_set)]
-      let assert shortcut_spell.PlayedOnUser(open_sets:, ..) =
+      let assert shortcut_spell.PlayedOnUser(gives:, ..) =
         shortcut_spell.item_spell_of(shortcuts:, spell4_id:)
         as "the item's use plays its spell"
-      assert open_sets == [action_set]
+      assert gives.action_sets == [action_set]
     },
   )
 }

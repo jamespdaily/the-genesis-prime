@@ -469,7 +469,7 @@ pub fn login(
       case pair.1 {
         Completed(at:) ->
           Ok(completed_entry(quest_id: pair.0, at:, tables:, latest:))
-        Active(..) | Known(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   let known =
@@ -480,14 +480,14 @@ pub fn login(
             quest_id: pair.0,
             state: store.known_state_number(state:),
           ))
-        Active(..) | Completed(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   let active =
     list.filter_map(entries, fn(pair) {
       case pair.1 {
         Active(..) as entry -> Ok(active_entry(quest_id: pair.0, entry:))
-        Completed(..) | Known(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   let body =
@@ -922,7 +922,7 @@ pub fn completed_ids(log log: QuestLog) -> List(Int) {
   |> list.filter_map(fn(held) {
     case held.1 {
       Completed(..) -> Ok(held.0)
-      Active(..) | Known(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -1168,7 +1168,7 @@ fn entry_deadline(entry entry: Entry) -> Option(Int) {
       |> option.values
       |> list.reduce(int.min)
       |> option.from_result
-    Active(state: Achieved, ..) | Completed(..) | Known(..) -> None
+    _ -> None
   }
 }
 

@@ -417,7 +417,7 @@ pub fn owes(
 pub fn owed(state state: State, copy copy: MapId) -> Option(Entering) {
   case state {
     Matched(match) if match.copy == copy -> match.owed
-    Matched(..) | Nowhere | RoleChecking(..) | Queued | Checking -> None
+    _ -> None
   }
 }
 

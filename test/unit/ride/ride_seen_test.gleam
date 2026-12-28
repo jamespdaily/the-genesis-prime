@@ -268,7 +268,7 @@ pub fn a_viewer_sees_a_ride_begin_before_its_first_move_test() -> Nil {
       created.owner_unit_id,
       created.seats,
     )
-    == #(mount.unit_id, ride_support.hoverboard, 411, rider, [])
+    == #(mount.unit_id, ride_support.hoverboard, 536, rider, [])
   assert list.all(standing_commands(place(x: 30.0, yaw: 1.5)), list.contains(
     created.tail.movement_commands,
     _,

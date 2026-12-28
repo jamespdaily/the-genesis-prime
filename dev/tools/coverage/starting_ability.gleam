@@ -699,6 +699,7 @@ fn counted_namings(
         | effect_kind.Teleport
         | effect_kind.RapidTransport
         | effect_kind.UnlockActionBar
+        | effect_kind.UnlockMount
         | effect_kind.Unread(..) -> []
       }
       named(table: "Spell4Effects", id: effect.id, columns: [

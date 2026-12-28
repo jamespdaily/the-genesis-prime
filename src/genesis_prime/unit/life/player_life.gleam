@@ -518,18 +518,7 @@ pub fn life_events(effects effects: List(Effect)) -> List(LifeEvent) {
           | GhostRemoved
           | ControlGiven(..) -> Error(Nil)
         }
-      ToViewers(..)
-      | Answer(..)
-      | StreamTo(..)
-      | StatesLanded(..)
-      | BlowTaken(..)
-      | CombatLeft
-      | EndCasts
-      | GoToHolocrypt
-      | GoOutside
-      | TellMap(..)
-      | StartTimer(..)
-      | CancelTimer(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }

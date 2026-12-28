@@ -1,6 +1,11 @@
 //// No catch-all clause over a type that can gain variants, in the server's
 //// code (`src/`). A test or a tool in `dev/` may use a catch-all to pick one
 //// case, so a file under any other folder has no breach.
+////
+//// One form passes: a catch-all that answers `Error(Nil)` or `None`, where
+//// exactly one other clause stands in the `case`. Code that looks for one
+//// constructor may ignore the others, so a new constructor needs no edit there.
+//// A catch-all with any other answer could judge it wrongly in silence.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
@@ -23,7 +28,8 @@ const fixed_constructors = [
 ]
 
 /// Each case clause that is a catch-all beside a constructor of a type that
-/// can grow, in a file under `src/`; a file elsewhere has none.
+/// can grow and does more than ignore the other constructors, in a file under
+/// `src/`; a file elsewhere has none.
 pub fn breaches(file: SourceFile) -> List(Breach) {
   case binds(file.path) {
     True -> growing_type_breaches(file)
@@ -69,17 +75,19 @@ fn clause_breaches(
   file: SourceFile,
   clauses: List(glance.Clause),
 ) -> List(Breach) {
-  let patterns =
-    clauses
-    |> list.flat_map(fn(clause) { clause.patterns })
-    |> list.flatten
+  let alternatives = list.flat_map(clauses, fn(clause) { clause.patterns })
+  let patterns = list.flatten(alternatives)
   case list.any(patterns, names_a_growing_constructor) {
     False -> []
     True ->
       list.flat_map(clauses, fn(clause) {
-        case clause.guard {
-          Some(_) -> []
-          None -> catch_all_starts(clause.patterns)
+        let ignores_the_rest =
+          list.length(alternatives) == 2
+          && list.length(clauses) == 2
+          && answers_nothing(clause.body)
+        case clause.guard, ignores_the_rest {
+          Some(_), _ | None, True -> []
+          None, False -> catch_all_starts(clause.patterns)
         }
       })
       |> list.map(fn(offset) {
@@ -89,6 +97,19 @@ fn clause_breaches(
           rule: "a catch-all beside a constructor of a type that can gain variants",
         )
       })
+  }
+}
+
+/// Whether the expression is `Error(Nil)` or `None`.
+fn answers_nothing(body: glance.Expression) -> Bool {
+  case body {
+    glance.Variable(name: "None", ..) -> True
+    glance.Call(
+      function: glance.Variable(name: "Error", ..),
+      arguments: [glance.UnlabelledField(glance.Variable(name: "Nil", ..))],
+      ..,
+    ) -> True
+    _ -> False
   }
 }
 

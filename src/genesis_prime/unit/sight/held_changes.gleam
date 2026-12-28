@@ -37,7 +37,7 @@
 import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/combat/player_change.{
-  type Sight, type Told, Applies, Awaits, EndsWhenUnseen, KeptWhenUnseen, Shows,
+  type Sight, type Told, Awaits, EndsWhenUnseen, KeptWhenUnseen,
 }
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_casts
@@ -52,8 +52,8 @@ import gleam/result
 /// applies.
 pub fn trigger_of(told told: Told) -> Option(spell_plan.Trigger) {
   case told {
-    Applies(..) | Shows -> None
     Awaits(trigger:) -> Some(trigger)
+    _ -> None
   }
 }
 
@@ -242,7 +242,7 @@ pub fn events_awaited(
     list.filter_map(held.entries, fn(entry) {
       case entry {
         PlayerSource(by:, trigger: Some(trigger), ..) -> Ok(#(by, trigger))
-        PlayerSource(trigger: None, ..) | CreatureSource(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   list.map(list.unique(list.map(waiting, fn(one) { one.0 })), fn(by) {
