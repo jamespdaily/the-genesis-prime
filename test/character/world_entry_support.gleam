@@ -217,6 +217,7 @@ pub fn character_loaded(character character: Character) -> store.WorldAnswer {
     materials: [],
     daily_login: store.no_daily_login,
     generic_unlocks: [],
+    wardrobe: store.no_wardrobe,
     account_items: [],
     account_entitlements: [],
     own_status: store.no_own_status,

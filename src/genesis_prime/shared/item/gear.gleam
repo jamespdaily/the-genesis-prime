@@ -56,7 +56,7 @@ import genesis_prime/data/table/id.{
   type Item2Id, type UnitProperty2Id, CreatureLevelId, Item2Id, UnitProperty2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/platform/store/store.{type HeldCostume, type HeldItem}
 import genesis_prime/shared/combat/shield as shared_shield
 import genesis_prime/shared/creature/creature_columns
 import genesis_prime/shared/item/bank_place
@@ -96,6 +96,16 @@ pub fn of_items(
   items items: List(HeldItem),
   level level: Int,
 ) -> Gear {
+  of_dressed(tables:, items:, level:, costume: None)
+}
+
+/// The gear of `of_items`, drawn under the costume worn.
+pub fn of_dressed(
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+  level level: Int,
+  costume costume: Option(HeldCostume),
+) -> Gear {
   let worn =
     list.filter(items, fn(item) { item.location == bank_place.worn_location })
     |> list.sort(fn(first, second) {
@@ -130,6 +140,7 @@ pub fn of_items(
       tables:,
       item2_ids: list.map(worn, fn(item) { item.item2_id }),
     )
+    |> worn_visual.dressed(tables:, worn: _, costume:)
   let visuals =
     list.map(seen.drawn, fn(drawn) { worn_visual.item_visual(drawn.visual) })
   let undrawn = seen.undrawn

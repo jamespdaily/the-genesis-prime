@@ -10,11 +10,13 @@
 
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store.{HeldCostume}
 import genesis_prime/shared/item/worn_visual.{
   type Worn, NoDisplaySource, SlotMask, Worn,
 }
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/result
 import qcheck
 import support/fixture_tables
@@ -234,4 +236,37 @@ pub fn a_slot_mask_bit_is_set_only_for_a_slot_with_a_drawn_visual_and_names_the_
         }
     },
   )
+}
+
+/// `opcode.0xd8`: a costume's seven pieces are chest, legs, head, shoulder, feet, hands and weapon,
+/// 0 for none, and bit n of its mask shows slot n. 69754 is a chest and 81334 a head piece.
+pub fn a_costume_is_laid_over_the_worn_items_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = fixture_tables.shared()
+  let under = worn_of(tables:, items: [chest, legs, feet])
+  let dressed = fn(shown_slots, pieces) {
+    worn_visual.dressed(
+      tables:,
+      worn: under,
+      costume: Some(HeldCostume(index: 0, shown_slots:, pieces:)),
+    )
+  }
+  // Every slot shown but the feet (bit 4).
+  let laid = dressed(0x6F, [69_754, 0, 81_334, 0, 0, 0, 0])
+  assert laid.drawn == worn_of(tables:, items: [69_754, legs, 81_334]).drawn
+    as "the chest is replaced, the empty legs slot shows the worn piece, the head piece shows over nothing and the feet are hidden"
+  assert list.map(laid.drawn, fn(drawn) {
+      #(drawn.item2_id.value, drawn.visual.slot.value)
+    })
+    == [#(69_754, 1), #(legs, 2), #(81_334, 3)]
+    as "each visual keeps the id of its Item2 row and the slot of its place"
+  assert dressed(0, [69_754, 0, 81_334, 0, 0, 0, 0]).drawn == []
+    as "a mask of 0 hides every slot"
+  assert worn_visual.dressed(tables:, worn: under, costume: None) == under
+    as "with no stored costume the worn items show"
+  let unknown = dressed(0x7F, [262_000, 0, 0, 0, 0, 0, 0])
+  assert unknown.drawn == under.drawn
+    as "a piece no row names leaves the worn piece in its slot"
+  assert list.map(unknown.undrawn, fn(pair) { { pair.0 }.value }) == [262_000]
+    as "and is named for the log"
 }

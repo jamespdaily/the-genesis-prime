@@ -193,6 +193,12 @@ pub fn finish(writer: Writer) -> Result(BitArray, EncodeError) {
   }
 }
 
+/// The 32 bits of `word`, as `read_unsigned` gives them, read as a signed number.
+pub fn signed(word word: Int) -> Int {
+  use <- bool.guard(when: word < 0x8000_0000, return: word)
+  word - 0x1_0000_0000
+}
+
 /// Writes an unsigned value in `bits` bits, 1 to 64; a value that is negative
 /// or does not fit is an error.
 pub fn write_unsigned(

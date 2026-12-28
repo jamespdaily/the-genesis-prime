@@ -18,6 +18,7 @@ import genesis_prime/character/character_out.{
 }
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{Told}
+import genesis_prime/character/costume/costume
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/item_placement
@@ -449,17 +450,20 @@ pub fn auto_recipes_joined(
   )
 }
 
-/// The unit is given what the worn items give at the character's level when that is not what it
-/// was last given.
+/// The unit is given what the worn items give at the character's level, drawn under the costume
+/// worn, when that is not what it was last given, with the frames `before` for it to write first.
+/// With no copy to make the frames are the caller's to write, and no wait is returned.
 pub fn gear_copied(
   state state: State,
   rules rules: Rules,
+  before before: List(Frame),
 ) -> #(State, List(Out), List(Wait)) {
   let worn =
-    gear.of_items(
+    gear.of_dressed(
       tables: rules.tables,
       items: state.items,
       level: state.loaded.level,
+      costume: costume.worn_costume(wardrobe: state.wardrobe),
     )
   case worn == state.gear {
     True -> #(state, [], [])
@@ -468,7 +472,7 @@ pub fn gear_copied(
         character_step.copy_sent(
           state:,
           change: GearChanged(gear: worn),
-          before: [],
+          before:,
         )
       #(State(..state, gear: worn), [out], [wait])
     }
@@ -513,7 +517,7 @@ pub fn items_left(
   let #(state, written) = character_step.writing(state:, frames: told.frames)
   let #(state, tail, quest_waits) =
     character_step.tail_outs(state:, told: Told(..told, frames: []))
-  let #(state, geared, gear_waits) = gear_copied(state:, rules:)
+  let #(state, geared, gear_waits) = gear_copied(state:, rules:, before: [])
   let timer = left.timer(state.items)
   let #(state, own) = case seq {
     Some(seq) -> {

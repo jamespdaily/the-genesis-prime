@@ -42,6 +42,7 @@ import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/item_display_source_entry
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store.{type HeldCostume}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -83,12 +84,12 @@ pub fn describe(error error: WornVisualError) -> String {
   }
 }
 
-/// The sentence for a worn item that is not drawn, for the log.
+/// The sentence for a worn item, or a piece of the costume worn, that is not drawn, for the log.
 pub fn describe_undrawn(
   item2_id item2_id: Item2Id,
   error error: WornVisualError,
 ) -> String {
-  "the worn item "
+  "the look of the item "
   <> int.to_string(item2_id.value)
   <> " is not drawn: "
   <> describe(error:)
@@ -175,6 +176,76 @@ pub type Worn {
   Worn(drawn: List(Drawn), undrawn: List(#(Item2Id, WornVisualError)))
 }
 
+/// The ItemSlot ids of a costume's seven pieces, in their order (`opcode.0xd8`): chest, legs,
+/// head, shoulder, feet, hands and weapon. A piece's place is its bit in the costume's mask of
+/// shown slots and in the character list's slot mask.
+pub const costume_slots = [1, 2, 3, 4, 5, 6, weapon_slot]
+
+/// The ItemSlot id of a weapon.
+pub const weapon_slot = 20
+
+/// The worn items drawn under the costume worn, `None` for none: a hidden slot draws nothing,
+/// a shown slot draws the costume's piece in place of the worn item, and the worn item where the
+/// costume holds no piece. A piece whose visual cannot be given leaves the worn item and is
+/// named with the undrawn.
+pub fn dressed(
+  tables tables: table_store.Tables,
+  worn worn: Worn,
+  costume costume: Option(HeldCostume),
+) -> Worn {
+  case costume {
+    None -> worn
+    Some(costume) -> {
+      let laid =
+        list.zip(costume_slots, costume.pieces)
+        |> list.index_fold(worn, fn(laid, entry, bit) {
+          let #(slot, piece) = entry
+          let shown =
+            int.bitwise_and(costume.shown_slots, int.bitwise_shift_left(1, bit))
+            != 0
+          case shown, piece {
+            False, _ -> Worn(..laid, drawn: but_the_slot(laid.drawn, slot))
+            True, 0 -> laid
+            True, _ -> with_piece(tables:, worn: laid, slot:, piece:)
+          }
+        })
+      Worn(..laid, drawn: in_slot_order(laid.drawn))
+    }
+  }
+}
+
+/// The worn items with the costume's piece in the place of what `slot` draws.
+fn with_piece(
+  tables tables: table_store.Tables,
+  worn worn: Worn,
+  slot slot: Int,
+  piece piece: Int,
+) -> Worn {
+  let item2_id = Item2Id(piece)
+  case of_item(tables:, item2_id: piece) {
+    Ok(Some(visual)) -> {
+      let visual = WornVisual(..visual, slot: ItemSlotId(slot))
+      Worn(..worn, drawn: [
+        Drawn(item2_id:, visual:),
+        ..but_the_slot(worn.drawn, slot)
+      ])
+    }
+    Ok(None) -> worn
+    Error(error) ->
+      Worn(..worn, undrawn: list.append(worn.undrawn, [#(item2_id, error)]))
+  }
+}
+
+fn but_the_slot(drawn: List(Drawn), slot: Int) -> List(Drawn) {
+  list.filter(drawn, fn(one) { one.visual.slot.value != slot })
+}
+
+fn in_slot_order(drawn: List(Drawn)) -> List(Drawn) {
+  list.sort(drawn, fn(first, second) {
+    int.compare(first.visual.slot.value, second.visual.slot.value)
+  })
+}
+
 /// The visuals of worn items, in slot order. One rule for the world, which
 /// sends them in 0x262 (`shared/item/gear`), and the character list.
 pub fn of_items(
@@ -192,9 +263,7 @@ pub fn of_items(
         Ok(None) | Error(_) -> Error(Nil)
       }
     })
-    |> list.sort(fn(first, second) {
-      int.compare(first.visual.slot.value, second.visual.slot.value)
-    })
+    |> in_slot_order
   let undrawn =
     list.filter_map(seen, fn(pair) {
       case pair.1 {
@@ -217,11 +286,9 @@ pub type SlotMask {
 /// 6 are bits 0 to 5 and slot 20 is bit 6; any other slot is drawn from the list
 /// alone (`LuaApplyCharacterToActor` 0x140027380).
 fn mask_bit(slot slot: Int) -> Result(Int, Nil) {
-  case slot {
-    20 -> Ok(6)
-    slot if slot >= 1 && slot <= 6 -> Ok(slot - 1)
-    _ -> Error(Nil)
-  }
+  costume_slots
+  |> list.index_map(fn(costume_slot, bit) { #(costume_slot, bit) })
+  |> list.key_find(slot)
 }
 
 /// The slot mask of drawn visuals: a bit for each armour or weapon slot with a
