@@ -853,6 +853,36 @@ pub fn an_ordinary_death_told_after_a_reset_counts_in_no_run_test() -> Nil {
     == #(True, news_of.fresh_kel_voreth_join(0))
 }
 
+pub fn a_live_creature_is_retired_by_a_reset_and_its_next_life_counts_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let state = in_kel_voreth()
+  let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
+  let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 1)
+  let #(state, taken) =
+    spawns.feed(
+      state:,
+      at_ms: 9100,
+      event: OwnEvent(Asked(
+        caller: CallerId(99),
+        message: map_message.ResetCopy(unless_made_since_unix_ms: None),
+      )),
+    )
+  assert list.count(spawns.creatures_told(taken), fn(told) {
+      told == #(unit_id, life, "Retire")
+    })
+    == 1
+  let #(state, ended) =
+    spawns.creature_ended(state:, at_ms: 9200, watch: WatchId(life))
+  assert started(ended) == [] as "nobody sees it"
+
+  let #(state, joined) =
+    spawns.join(state:, at_ms: 12_000, connection: 1, x: 95.0)
+  assert list.count(started(joined), fn(spawn) { spawn == first }) == 1
+  let #(state, _) = spawns.ready(state:, at_ms: 12_000, connection: 1)
+  let #(state, taken) = spawns.slay(state:, at_ms: 13_000, spawn: 1)
+  assert news_of.noticed_to(taken, state, 1) == one_kill()
+}
+
 const infestation_copy = MapId(world_id: 1232, instance: 7)
 
 const panel = 31
