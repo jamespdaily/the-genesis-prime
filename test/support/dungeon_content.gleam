@@ -11,8 +11,8 @@ import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
   AfterGoal, AfterGoals, AfterUse, Alone, Ambush, Arrived, AtEnd, AtPause, Bonus,
   Counted, Door, DungeonEvent, InCircle, InZone, Medals, Named, Pause, PropDoor,
-  Spline, Straight, TimerBonus, Used, UsedOf, Wait, Walk, Walked, Window,
-  WithEvent, WithGoal, WithTheGroup,
+  Spline, Straight, TimerBonus, Used, UsedOf, Wait, Walk, Walked, Weighed,
+  Window, WithEvent, WithGoal, WithTheGroup,
 }
 import genesis_prime/data/world/dungeon_rows.{type Selected, Selected}
 import genesis_prime/data/world/public_event
@@ -61,6 +61,7 @@ const dungeons: List(dungeon.Dungeon) = [
     entry: dungeon.WalkedInto(None),
     fall_height: None,
     finder_map_id: Some(11),
+    landings: [],
   ),
   dungeon.Dungeon(
     world_id: 382,
@@ -72,6 +73,7 @@ const dungeons: List(dungeon.Dungeon) = [
     ),
     fall_height: None,
     finder_map_id: Some(10),
+    landings: [],
   ),
   dungeon.Dungeon(
     world_id: 1271,
@@ -84,6 +86,7 @@ const dungeons: List(dungeon.Dungeon) = [
     ),
     fall_height: Some(-900.0),
     finder_map_id: Some(12),
+    landings: [],
   ),
   dungeon.Dungeon(
     world_id: 1263,
@@ -93,6 +96,7 @@ const dungeons: List(dungeon.Dungeon) = [
     entry: dungeon.Clicked(reach: 9.0),
     fall_height: None,
     finder_map_id: Some(8),
+    landings: [],
   ),
   dungeon.Dungeon(
     world_id: 1232,
@@ -113,6 +117,7 @@ const dungeons: List(dungeon.Dungeon) = [
     entry: dungeon.Clicked(reach: 9.0),
     fall_height: None,
     finder_map_id: None,
+    landings: [],
   ),
   dungeon.Dungeon(
     world_id: 3180,
@@ -143,6 +148,7 @@ const dungeons: List(dungeon.Dungeon) = [
     entry: dungeon.Clicked(reach: 9.0),
     fall_height: None,
     finder_map_id: None,
+    landings: [],
   ),
 ]
 
@@ -172,10 +178,10 @@ const kel_voreth =
         Named(
           PublicEventObjectiveId(445),
           creatures: [
-            Creature2Id(51_068),
-            Creature2Id(51_069),
-            Creature2Id(50_991),
-            Creature2Id(50_992),
+            Weighed(Creature2Id(51_068), 1),
+            Weighed(Creature2Id(51_069), 1),
+            Weighed(Creature2Id(50_991), 1),
+            Weighed(Creature2Id(50_992), 1),
           ],
         ),
       ],
@@ -184,7 +190,10 @@ const kel_voreth =
       [
         Named(
           PublicEventObjectiveId(449),
-          creatures: [Creature2Id(32_531), Creature2Id(32_533)],
+          creatures: [
+            Weighed(Creature2Id(32_531), 1),
+            Weighed(Creature2Id(32_533), 1),
+          ],
         ),
       ],
     ],
@@ -209,7 +218,12 @@ const stormtalons_lair =
     steps: [
       [Counted(PublicEventObjectiveId(312))],
       [Counted(PublicEventObjectiveId(313))],
-      [Named(PublicEventObjectiveId(314), creatures: [Creature2Id(17_163)])],
+      [
+        Named(
+          PublicEventObjectiveId(314),
+          creatures: [Weighed(Creature2Id(17_163), 1)],
+        ),
+      ],
     ],
     bonus: [],
     timer: Some(TimerBonus(PublicEventObjectiveId(3201), within_ms: 2_400_000)),
@@ -272,7 +286,10 @@ const skullcano =
       [
         Named(
           PublicEventObjectiveId(324),
-          creatures: [Creature2Id(24_489), Creature2Id(24_895)],
+          creatures: [
+            Weighed(Creature2Id(24_489), 1),
+            Weighed(Creature2Id(24_895), 1),
+          ],
         ),
       ],
     ],
@@ -313,8 +330,14 @@ const infestation =
       ],
       [Used(PublicEventObjectiveId(230))],
       [
-        Named(PublicEventObjectiveId(229), creatures: [Creature2Id(22_669)]),
-        Named(PublicEventObjectiveId(1500), creatures: [Creature2Id(26_833)]),
+        Named(
+          PublicEventObjectiveId(229),
+          creatures: [Weighed(Creature2Id(22_669), 1)],
+        ),
+        Named(
+          PublicEventObjectiveId(1500),
+          creatures: [Weighed(Creature2Id(26_833), 1)],
+        ),
       ],
     ],
     bonus: [],
@@ -356,7 +379,10 @@ const fragment_zero =
       [
         Named(
           PublicEventObjectiveId(4425),
-          creatures: [Creature2Id(67_999), Creature2Id(68_000)],
+          creatures: [
+            Weighed(Creature2Id(67_999), 1),
+            Weighed(Creature2Id(68_000), 1),
+          ],
         ),
       ],
       [
@@ -472,7 +498,10 @@ const fragment_zero =
       Bonus(
         Named(
           PublicEventObjectiveId(4632),
-          creatures: [Creature2Id(68_811), Creature2Id(68_812)],
+          creatures: [
+            Weighed(Creature2Id(68_811), 1),
+            Weighed(Creature2Id(68_812), 1),
+          ],
         ),
         AfterGoal(PublicEventObjectiveId(4421)),
       ),

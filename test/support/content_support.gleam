@@ -7,6 +7,7 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon_rows
+import genesis_prime/data/world/target_group
 import genesis_prime/platform/readiness
 import genesis_prime/root/content/content
 import genesis_prime/root/content/dungeon as content_dungeon
@@ -78,6 +79,30 @@ pub fn stored_spawns(database database: String) -> List(Row) {
     )
     as "the stored spawn rows read back"
   rows
+}
+
+/// A unit for each of the world's stored spawns the server starts, by its Creature2 row and
+/// its faction.
+pub fn units_of_world(
+  rows rows: List(Row),
+  tables tables: table_store.Tables,
+  world_id world_id: Int,
+) -> List(target_group.Unit) {
+  list.filter(rows, fn(row) {
+    row.world_id == world_id
+    && spawn.starts_entity_type(entity_type: row.entity_type)
+  })
+  |> list.map(fn(row) {
+    let assert Ok(creature) =
+      creature2.get(tables:, id: id.Creature2Id(row.creature_id))
+      as int.to_string(row.creature_id)
+    target_group.Unit(
+      creature_id: id.Creature2Id(row.creature_id),
+      faction_id: id.Faction2Id(row.faction_id),
+      unit_race_id: creature2.unit_race_id(creature),
+      set_id: 0,
+    )
+  })
 }
 
 /// The result of one query of the test's own on the database, as text rows of
