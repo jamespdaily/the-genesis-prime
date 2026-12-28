@@ -23,8 +23,8 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store.{
   type CharacterStanding, type GuildChange, type GuildMemberRow,
-  type GuildStanding, CharacterStanding, GuildId, GuildMemberRow, GuildRank,
-  GuildStanding,
+  type GuildStanding, CharacterStanding, GuildId, GuildMemberRow, GuildPerkHeld,
+  GuildRank, GuildStanding,
 }
 import gleam/int
 import gleam/list
@@ -229,6 +229,24 @@ pub fn view(standing standing: GuildStanding) -> guild.State {
     settled: True,
     realm_id: 1,
     guild: Some(standing),
+  )
+}
+
+/// The view of a member whose guild has the perks `perks` active until `until_ms`, in Unix
+/// milliseconds.
+pub fn view_with_perks(
+  perks perks: List(Int),
+  until_ms until_ms: Int,
+) -> guild.State {
+  let held =
+    list.map(perks, fn(perk) {
+      GuildPerkHeld(perk_id: perk, active_until_ms: Some(until_ms))
+    })
+  view(
+    standing: GuildStanding(
+      ..standing(1, guild: 7, rank: 0, members: 1),
+      perks: held,
+    ),
   )
 }
 

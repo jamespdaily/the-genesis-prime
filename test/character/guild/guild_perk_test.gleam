@@ -209,15 +209,12 @@ pub fn character_guild_bonus_follows_membership_test() -> Nil {
     take_support.holding(state: player.character, drops: [#(1, 1, 1.0)])
     |> take_support.made_cash(index: 0, currency_type_id: 1, amount: 500)
   let drop = take_support.drop_at(state: held, index: 0)
-  let standing = guilds.standing(1, guild: 7, rank: 0, members: 1)
   // The character's rule reads its own step's time.
   let taken_at = step.unix_milliseconds(now: world_entry_support.now())
-  let money =
-    GuildPerkHeld(perk_id: 20, active_until_ms: Some(taken_at + day_ms))
   let member =
     State(
       ..held,
-      guild: guilds.view(standing: GuildStanding(..standing, perks: [money])),
+      guild: guilds.view_with_perks(perks: [20], until_ms: taken_at + day_ms),
     )
   let #(_, outs) =
     take_support.input(state: member, rules:, message: take_support.take(drop:))
