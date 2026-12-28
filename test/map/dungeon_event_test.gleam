@@ -29,7 +29,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon_event.{DungeonEvent}
 import genesis_prime/data/world/dungeon_rows.{Selected}
 import genesis_prime/data/world/event_medal.{
-  type Tier, NoMedal, Reward, Script, Silver,
+  type Tier, Bronze, NoMedal, Reward, Script,
 }
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -258,7 +258,7 @@ pub fn a_kill_made_before_its_objective_opens_counts_when_it_opens_test() -> Nil
           changed(449, Succeeded, 1, 0),
           changed(3202, Succeeded, 1, 6000),
           points(4000),
-          ended(6000, Succeeded, 4000, Silver),
+          ended(6000, Succeeded, 4000, Bronze),
         ]),
         #([trogun(), drokk(), grond(), osun(), osun(), osun(), osun()], []),
       ]),
@@ -303,7 +303,7 @@ pub fn the_named_creatures_death_completes_a_scripted_objective_test() -> Nil {
     changed(449, Succeeded, 1, 1000),
     changed(3202, Succeeded, 1, 2000),
     points(4000),
-    ended(2000, Succeeded, 4000, Silver),
+    ended(2000, Succeeded, 4000, Bronze),
   ]
   list.each(
     [
@@ -331,7 +331,7 @@ pub fn a_dungeon_event_ends_once_when_its_last_step_succeeds_test() -> Nil {
     changed(449, Succeeded, 1, 1000),
     changed(3202, Succeeded, 1, 2000),
     points(4000),
-    ended(2000, Succeeded, 4000, Silver),
+    ended(2000, Succeeded, 4000, Bronze),
   ]
   assert told(news, 1) == end
   assert told(news, 2) == end
@@ -396,7 +396,7 @@ pub fn the_timer_bonus_is_settled_before_the_end_is_told_test() -> Nil {
         changed(449, Succeeded, 1, limit - 1001),
         changed(3202, Succeeded, 1, limit - 1),
         points(4000),
-        ended(limit - 1, Succeeded, 4000, Silver),
+        ended(limit - 1, Succeeded, 4000, Bronze),
       ]),
       #("at the limit", due, [
         failed,
@@ -753,7 +753,7 @@ pub fn the_last_points_are_told_before_the_end_test() -> Nil {
       changed(3202, Succeeded, 1, 2000),
       // Trogun's 500 and the time bonus's 2500.
       points(4000),
-      ended(2000, Succeeded, 4000, Silver),
+      ended(2000, Succeeded, 4000, Bronze),
     ]
 }
 

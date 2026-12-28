@@ -133,22 +133,20 @@ fn finished(
         #(state, list.append(effects, more))
       },
     )
-  case
-    support.interaction_answered(
-      state:,
-      cast_id: support.pressed_id(effects: pressed),
-      result: interaction_result.Succeeded,
-      word: 0,
-      caster:,
-      at: 9000,
-    )
-  {
-    Ok(#(_, answered)) -> list.append(fired, answered)
-    Error(_) -> fired
-  }
+  support.interaction_answered(
+    state:,
+    cast_id: support.pressed_id(effects: pressed),
+    result: interaction_result.Succeeded,
+    word: 0,
+    caster:,
+    at: 9000,
+  )
+  // A press with no interaction to answer has done all it does once its timers fired.
+  |> result.map(fn(answered) { list.append(fired, answered.1) })
+  |> result.unwrap(or: fired)
 }
 
-/// Kel Voreth with the pit, Grond and Drokk, the six Data Storages and six Forges stored, and
+/// Kel Voreth with the pit, its three bosses, six Data Storages and six Forges stored, and
 /// the news of its first player.
 fn kel_voreth() -> #(events.State, List(#(UnitAddress, News))) {
   let unit = fn(creature_id, race) {
@@ -156,7 +154,7 @@ fn kel_voreth() -> #(events.State, List(#(UnitAddress, News))) {
   }
   let stored =
     list.flatten([
-      [unit(32_534, 278), unit(32_536, 184)],
+      [unit(32_531, 184), unit(32_534, 278), unit(32_536, 184)],
       list.repeat(unit(51_068, 184), 3),
       list.repeat(unit(33_155, 0), 6),
       list.repeat(unit(33_302, 0), 6),

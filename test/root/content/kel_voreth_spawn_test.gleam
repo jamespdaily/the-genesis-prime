@@ -179,8 +179,8 @@ pub fn darkwitch_gurka_stands_in_kel_voreth_test() -> Nil {
 pub fn the_dungeon_rows_name_their_source_and_hold_a_height_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
-  // Each world: the creatures placed from the client's anchors and props, and those placed
-  // by the server's own choice.
+  // Each world: the creatures placed from the client's anchors, props and places, those
+  // placed by the server's own choice, and those at places another server calls guesses.
   list.each(
     [
       // The four bosses, from the client's anchors, and the four doors, from its props; the
@@ -189,31 +189,37 @@ pub fn the_dungeon_rows_name_their_source_and_hold_a_height_test() -> Nil {
         kel_voreth,
         "32531,32534,32536,32778,32779,33049,34155,54221",
         "37119,37121,37123,37125,37127",
+        "",
       ),
       // Four bosses, four doors and the exit.
       #(
         stormtalons_lair,
         "17160,17163,17166,24474,35180,36078,36079,40735,40770",
         "",
+        "",
       ),
       // Nine bosses, three kinds of door and the exit; the three teleport pads are the
-      // server's choice.
+      // server's choice; three named creatures and two totems of the optional goals are
+      // guesses.
       #(
         swordmaiden,
         "28600,28721,28727,28733,28735,28985,28992,28995,29894,39856,41148,41219,44332",
         "42801,42803,42804",
+        "28774,29198,29254,43173",
       ),
-      // Five bosses, three doors and the exit; the lift's console is the server's choice.
+      // Five bosses, three doors, the exit, and the treasures and missile panels of the
+      // optional goals; the lift's console is the server's choice.
       #(
         skullcano,
-        "24475,24486,24489,24490,24493,32942,32943,40772,44332",
+        "24475,24486,24489,24490,24493,24675,25230,32942,32943,40772,44332",
         "25368",
+        "",
       ),
       // The vents, breaches, supplies, panel, boss, exit and three doors.
-      #(infestation, "22489,22493,22494,22662,22806,26833,36844", ""),
+      #(infestation, "22489,22493,22494,22662,22806,26833,36844", "", ""),
     ],
     fn(row) {
-      let #(world_id, client, chosen) = row
+      let #(world_id, client, chosen, guessed) = row
       let world = "world_id = " <> int.to_string(world_id)
       let creatures_of = fn(source) {
         content_support.psql(
@@ -236,9 +242,10 @@ pub fn the_dungeon_rows_name_their_source_and_hold_a_height_test() -> Nil {
       }
       assert creatures_of("client") == client
       assert creatures_of("server_choice") == chosen
+      assert creatures_of("bezgelor_guess") == guessed
       assert rows_where("source = 'retail_record'") > 0
         && rows_where(
-          "source not in ('client', 'server_choice', 'retail_record')",
+          "source not in ('client', 'server_choice', 'bezgelor_guess', 'retail_record')",
         )
         == 0
         as "every other row is a retail record"

@@ -850,10 +850,10 @@ pub fn each_new_unit_stands_where_its_source_says_test() -> Nil {
       #(1271, 29_266, 2, "4208", "-3452", "retail_record"),
       #(1271, 28_774, 1, "4278.82", "-2668.5", "bezgelor_guess"),
       #(1271, 29_198, 1, "3614.76", "-3067.82", "bezgelor_guess"),
-      #(1263, 24_675, 5, "-1105.26", "-425.676", "client"),
+      #(1263, 24_675, 5, "-1105.26", "-425.68", "client"),
       #(1263, 24_679, 12, "310.65", "-403.65", "retail_record"),
       #(1263, 24_680, 21, "-334", "-472", "retail_record"),
-      #(1263, 25_230, 3, "-1244.41", "-459.491", "client"),
+      #(1263, 25_230, 3, "-1244.41", "-459.49", "client"),
     ],
     fn(wanted) {
       let #(world_id, creature_id, stored, x, z, source) = wanted
