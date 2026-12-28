@@ -7,12 +7,17 @@
 //// - What one death of a hive creature counts for is bezgelor's tester's: an Infector
 ////   (Creature2 23536, 69080) 5, a Hive Pod (23514, 69079) 3 and an Infected Miner (23500,
 ////   69077) 1.
+//// - The order of the steps is bezgelor's, without the goals a Normal run skips. A marker is
+////   the client's WorldLocation2 row of its goal: the cargo hold 33115 (radius 150), the
+////   mine's mouth 17282 and the shuttle 51261. The ring at the shuttle, (-382.42, 136.91)
+////   with radius 5, is bezgelor's.
 
 import genesis_prime/data/message/public_event_objective_status.{
-  Active, Succeeded,
+  type PublicEventObjectiveStatus, Active, Succeeded,
 }
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, PublicEventId, PublicEventObjectiveId,
+  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon_event.{
@@ -20,12 +25,19 @@ import genesis_prime/data/world/dungeon_event.{
 }
 import genesis_prime/data/world/dungeon_rows.{Selected}
 import genesis_prime/data/world/public_event
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/target_group
-import genesis_prime/map/public_event.{type Input, type State, Dead} as events
+import genesis_prime/map/public_event.{type Input, type State, Dead, UsedUnit} as events
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/root/content/dungeon as content_dungeon
+import genesis_prime/shared/public_event/news.{type News}
+import gleam/int
 import gleam/list
 import gleam/option
+import gleam/result
 import gleam/set
+import support/content_support
+import support/database_support
 import support/fixture_tables
 import support/owned_key
 import support/place_support
@@ -189,5 +201,191 @@ pub fn a_step_needs_enough_weight_to_stand_test() -> Nil {
         units(hive_pod, pods),
       )
     assert #(why, events.is_empty(state)) == #(why, empty)
+  })
+}
+
+/// The entity types of a stored creature, of a static object a player uses and of one a
+/// player collects.
+const stored_entities = [0, 10, 8]
+
+/// A unit for each stored spawn of World 1319, as the database's rows give it.
+fn stored_units(
+  database: String,
+  tables: store.Tables,
+) -> List(target_group.Unit) {
+  content_support.stored_spawns(database:)
+  |> list.filter(fn(row) {
+    row.world_id == 1319 && list.contains(stored_entities, row.entity_type)
+  })
+  |> list.map(fn(row) {
+    let assert Ok(creature) =
+      creature2.get(tables:, id: Creature2Id(row.creature_id))
+      as int.to_string(row.creature_id)
+    target_group.Unit(
+      creature_id: Creature2Id(row.creature_id),
+      faction_id: Faction2Id(row.faction_id),
+      unit_race_id: creature2.unit_race_id(creature),
+      set_id: 0,
+    )
+  })
+}
+
+/// The first `count` stored units of these creatures, which the world must hold.
+fn first(
+  stored: List(target_group.Unit),
+  creature_ids: List(Int),
+  count: Int,
+) -> List(target_group.Unit) {
+  let found =
+    list.filter(stored, fn(one) {
+      list.contains(creature_ids, one.creature_id.value)
+    })
+    |> list.take(count)
+  assert list.length(found) == count
+    as { "stored units of " <> int.to_string(list.length(found)) }
+  found
+}
+
+fn on_the_ground(x: Float, z: Float) -> Input {
+  news_of.moved(
+    1,
+    place_support.at(world_id: 1319, world_zone_id: 1, x:, y: 0.0, z:),
+  )
+}
+
+/// Each use of a unit of the list, each of another spawn.
+fn uses(units: List(target_group.Unit), from spawn: Int) -> List(Input) {
+  list.index_map(units, fn(unit, index) {
+    UsedUnit(spawn: SpawnId(spawn + index), unit:, index:)
+  })
+}
+
+/// How the goal stands in what player 1 was last told of it: its status and count.
+fn stands(
+  news: List(#(UnitAddress, News)),
+  goal: Int,
+) -> Result(#(PublicEventObjectiveStatus, Int), Nil) {
+  news_of.told_of(news, 1, goal)
+  |> list.last
+  |> result.map(fn(one) { #(one.status, one.count) })
+}
+
+pub fn outpost_m13_goes_from_captain_milo_to_his_shuttle_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let tables =
+    content_support.with_stored_dungeons(
+      database:,
+      tables: fixture_tables.shared(),
+    )
+  let stored = stored_units(database, tables)
+  let state =
+    events.new(
+      tables:,
+      events: public_event.of_world(tables:, world_id: 1319),
+      records: [],
+      stored: news_of.stored(stored),
+      found: set.new(),
+    )
+  assert !events.is_empty(state) as "the stored rows make a run"
+  let #(state, news) = news_of.run_at_once(state, [loaded(1)])
+  assert stands(news, 1441) == Ok(#(Active, 0))
+
+  // Captain Milo (Creature2 41201).
+  let #(state, news) =
+    news_of.run_at_once(state, uses(first(stored, [41_201], 1), from: 1))
+  assert stands(news, 1441) == Ok(#(Succeeded, 1))
+  assert stands(news, 1442) == Ok(#(Active, 0))
+
+  // Everyone in the cargo hold.
+  let #(state, news) =
+    news_of.run_at_once(state, [on_the_ground(9784.98, 5073.07)])
+  assert stands(news, 1442) == Ok(#(Succeeded, 1))
+  assert stands(news, 253) == Ok(#(Active, 0))
+
+  // 12 marauders, and Rorgh stands from the 12th.
+  let marauders = first(stored, [23_453, 23_454], 12)
+  let assert [ransacker] = first(stored, [rorgh], 1)
+  assert events.held(state:, unit: ransacker, spawn: SpawnId(1))
+  let #(state, news) =
+    news_of.run_at_once(state, [Dead(list.take(marauders, 11))])
+  assert stands(news, 253) == Ok(#(Active, 11))
+  assert events.held(state:, unit: ransacker, spawn: SpawnId(1))
+  let #(state, news) = news_of.run_at_once(state, [Dead(marauders)])
+  assert stands(news, 253) == Ok(#(Succeeded, 12))
+  assert stands(news, 254) == Ok(#(Active, 0))
+  assert !events.held(state:, unit: ransacker, spawn: SpawnId(1))
+
+  let dead = list.append(marauders, [ransacker])
+  let #(state, news) = news_of.run_at_once(state, [Dead(dead)])
+  assert stands(news, 254) == Ok(#(Succeeded, 1))
+  assert stands(news, 262) == Ok(#(Active, 0))
+
+  // The Exit Panel, then Foreman Krause.
+  let #(state, news) =
+    news_of.run_at_once(state, uses(first(stored, [23_470], 1), from: 2))
+  assert stands(news, 262) == Ok(#(Succeeded, 1))
+  assert stands(news, 1440) == Ok(#(Active, 0))
+  let #(state, news) =
+    news_of.run_at_once(state, uses(first(stored, [29_468], 1), from: 3))
+  assert stands(news, 1440) == Ok(#(Succeeded, 1))
+  assert stands(news, 656) == Ok(#(Active, 0))
+
+  // 10 of the dead miners.
+  let miners =
+    uses(
+      first(
+        stored,
+        [29_512, 29_578, 29_579, 29_581, 29_582, 29_583, 29_585, 29_586, 29_587],
+        10,
+      ),
+      from: 100,
+    )
+  let #(state, news) = news_of.run_at_once(state, list.take(miners, 9))
+  assert stands(news, 656) == Ok(#(Active, 9))
+  let #(state, news) = news_of.run_at_once(state, list.drop(miners, 9))
+  assert stands(news, 656) == Ok(#(Succeeded, 10))
+  assert stands(news, 1439) == Ok(#(Active, 0))
+
+  // The mine's mouth.
+  let #(state, news) =
+    news_of.run_at_once(state, [on_the_ground(-367.09, 321.73)])
+  assert stands(news, 1439) == Ok(#(Succeeded, 1))
+  assert stands(news, 256) == Ok(#(Active, 0))
+
+  // 30 points of the hive: 2 Infectors, 6 Hive Pods and 2 Infected Miners.
+  let hive =
+    list.flatten([
+      first(stored, [infector], 2),
+      first(stored, [hive_pod], 6),
+      first(stored, [infected_miner], 2),
+    ])
+  let short = list.append(dead, list.take(hive, 9))
+  let #(state, news) = news_of.run_at_once(state, [Dead(short)])
+  assert stands(news, 256) == Ok(#(Active, 29))
+  let dead = list.append(dead, hive)
+  let #(state, news) = news_of.run_at_once(state, [Dead(dead)])
+  assert stands(news, 256) == Ok(#(Succeeded, 30))
+  // Rorgh is dead, and the Hive Queen's goal still waits for her.
+  assert stands(news, 257) == Ok(#(Active, 0))
+
+  let #(state, news) =
+    news_of.run_at_once(state, [
+      Dead(list.append(dead, first(stored, [23_513], 1))),
+    ])
+  assert stands(news, 257) == Ok(#(Succeeded, 1))
+  assert stands(news, 5134) == Ok(#(Active, 0))
+
+  // The ring, 27.8 units from the goal's marker, ends the event, and so does the marker.
+  list.each([#(-382.42, 136.91), #(-402.38, 117.48)], fn(at) {
+    let #(_, news) = news_of.run_at_once(state, [on_the_ground(at.0, at.1)])
+    assert stands(news, 5134) == Ok(#(Succeeded, 1))
+    assert list.filter_map(news, fn(one) {
+        case one.1 {
+          news.Ended(end:) -> Ok(end.won)
+          _ -> Error(Nil)
+        }
+      })
+      == [True]
   })
 }
