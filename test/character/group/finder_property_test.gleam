@@ -497,6 +497,12 @@ fn barred(scene: Scene, number: Int) -> Bool {
   != []
 }
 
+/// The party the service holds the player in, as a login is told it: the client of a player
+/// who camped holds none, while the player keeps its place in the party and the match.
+fn party(scene: Scene, number: Int) -> Int {
+  scenes.group_id(scenes.log_in(scene, number), number)
+}
+
 /// Only a player who walked out of its match with another of it connected, or was voted out,
 /// is barred, and a barred player is in no role check, queue or ready check.
 fn only_who_walked_out_is_barred(before: Scene, after: Scene) -> Nil {
@@ -508,12 +514,12 @@ fn only_who_walked_out_is_barred(before: Scene, after: Scene) -> Nil {
         case barred(before, number) {
           True -> Nil
           False -> {
+            let party = party(before, number)
             assert matched(before, number)
               && list.any(online(before), fn(other) {
                 other != number
                 && matched(before, other)
-                && scenes.group_id(before, other)
-                == scenes.group_id(before, number)
+                && scenes.group_id(before, other) == party
               })
               as "it left a match that another player was connected to"
           }
@@ -631,6 +637,8 @@ fn changes_nothing(
 pub fn a_player_is_in_one_place_of_the_finder_test() -> Nil {
   use <- owned_test.run(60_000)
   let from = reached_starts()
+  // The target of the vote camps, and is then voted out: too rare for the random orders.
+  over(from, #(10, [#(16, 4, 1), #(31, 1, 4)]), only_who_walked_out_is_barred)
   qcheck.given(runs(), fn(run) {
     over(from, run, fn(before, scene) {
       only_who_walked_out_is_barred(before, scene)
