@@ -6,6 +6,7 @@ import bots/spell_sweep/gate.{type Line, Line, Run}
 import bots/sweep_gate
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/string
 import simplifile
 import support/client_tables
@@ -29,6 +30,7 @@ fn line(
     result:,
     pressed_again: False,
     sample:,
+    cause: None,
   )
 }
 
@@ -216,6 +218,8 @@ pub fn losing_a_reached_foe_or_ally_fails_the_gate_and_gaining_one_is_a_note_tes
       #("self", "foe"),
       #("summon", "ally"),
       #("foe+self", "foe"),
+      // Doing nothing fails with no cause, though "nothing" ranks above a refusal.
+      #("refused 51", "nothing"),
     ],
     fn(change) {
       let #(was, now) = change
@@ -238,7 +242,6 @@ pub fn losing_a_reached_foe_or_ally_fails_the_gate_and_gaining_one_is_a_note_tes
       #("summon", "self+summon"),
       #("foe", "foe+ally"),
       #("ally", "foe+ally"),
-      #("refused 51", "nothing"),
       #("confirmed", "self"),
     ],
     fn(change) {
@@ -328,6 +331,142 @@ pub fn gate_fewer_than_six_classes_fails_test() -> Nil {
     string_has(failure, "5 of 6")
   })
     as "the failure says that 5 of 6 classes were seated"
+}
+
+/// The line of spell 3000 of class 3 with this result and this cause, else as `whole_run` has it.
+fn with_cause(
+  result result: String,
+  cause cause: Option(String),
+) -> fn(Line) -> Line {
+  fn(line) { Line(..line, result:, cause:) }
+}
+
+/// A line that does nothing to any unit fails, also when the baseline says the same, until the
+/// baseline line gives its cause. A refusal and an unplanned line need none.
+pub fn a_line_that_does_nothing_fails_until_the_baseline_gives_its_cause_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(
+    [
+      #("nothing with no cause", "nothing", None, "nothing", 1),
+      #("confirmed with no cause", "confirmed", None, "confirmed", 1),
+      #("started with no cause", "started", None, "started", 1),
+      #("no answer with no cause", "none", None, "none", 1),
+      #("nothing with a cause", "nothing", Some("a cause"), "nothing", 0),
+      #("a lost effect", "foe", None, "nothing", 1),
+      #("a refusal", "refused 51", None, "refused 51", 0),
+      #("an unplanned line", "unplanned", None, "unplanned", 0),
+    ],
+    fn(row) {
+      let #(what, was, cause, now, failures) = row
+      let verdict =
+        one_line_changes(was: with_cause(result: was, cause:), now: fn(line) {
+          Line(..line, result: now, cause: None)
+        })
+      assert list.length(verdict.failures) == failures
+        as { what <> ": " <> string.inspect(verdict) }
+      list.each(verdict.failures, fn(failure) {
+        assert string_has(failure, "class 3")
+          && string_has(failure, "3000")
+          && string_has(failure, now)
+          as { "the message names the spell and the word: " <> failure }
+      })
+    },
+  )
+}
+
+/// A listed line that now reaches a unit fails, so the list cannot go stale, and one that is now
+/// refused or unplanned fails as a worse result does.
+pub fn a_line_with_a_cause_fails_when_it_works_or_is_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(["foe", "self", "refused 51", "unplanned"], fn(now) {
+    let verdict =
+      one_line_changes(
+        was: with_cause(result: "nothing", cause: Some("a cause")),
+        now: fn(line) { Line(..line, result: now, cause: None) },
+      )
+    let assert [failure] = verdict.failures
+      as {
+        "nothing to " <> now <> " is one failure: " <> string.inspect(verdict)
+      }
+    assert string_has(failure, "3000") && string_has(failure, now)
+      as { "the message names the spell and the word: " <> failure }
+  })
+}
+
+/// The gate notes each cause the baseline gives once, with the number of casts that have it.
+pub fn the_gate_notes_each_cause_once_with_its_number_of_casts_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let causes = fn(line: Line) {
+    case line.spell4_id {
+      1000 | 2000 ->
+        Line(..line, result: "nothing", cause: Some("the first cause"))
+      3000 -> Line(..line, result: "nothing", cause: Some("the second cause"))
+      _ -> line
+    }
+  }
+  let baseline = list.map(whole_run(result: "foe"), causes)
+  let run = list.map(baseline, fn(line) { Line(..line, cause: None) })
+  let verdict =
+    gate.compare(baseline:, run: Run(seated: gate.classes, lines: run))
+  assert verdict.failures == [] as string.inspect(verdict.failures)
+  let assert [first, second] = verdict.notes
+    as { "one note for each cause: " <> string.inspect(verdict.notes) }
+  assert string_has(first, "the first cause") && string_has(first, "2")
+    as { "the first cause has two casts: " <> first }
+  assert string_has(second, "the second cause") && string_has(second, "1")
+    as { "the second cause has one cast: " <> second }
+  let without = whole_run(result: "foe")
+  assert gate.compare(
+      baseline: without,
+      run: Run(seated: gate.classes, lines: without),
+    ).notes
+    == []
+    as "no cause gives no note"
+}
+
+/// The last column of a line is its cause, else `-`: an empty one and a line without the column
+/// do not parse.
+pub fn a_baseline_line_with_an_empty_cause_or_a_missing_column_does_not_parse_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let held = "1\t1000\tcast\tnothing\t-\t-"
+  list.each(
+    [#("an empty cause", held <> "\t"), #("a missing column", held)],
+    fn(row) {
+      let #(what, text) = row
+      assert gate.parse(text:) == Error(sweep_gate.BadLine(line: text))
+        as { what <> " does not parse" }
+    },
+  )
+  let assert Ok([none]) = gate.parse(text: held <> "\t-\n")
+    as "a line with no cause parses"
+  assert none.cause == None as "`-` is no cause"
+  let assert Ok([given]) = gate.parse(text: held <> "\ta cause\n")
+    as "a line with a cause parses"
+  assert given.cause == Some("a cause") as "the column holds the sentence"
+  assert gate.render(lines: [none, given])
+    == held <> "\t-\n" <> held <> "\ta cause\n"
+    as "render writes the column back"
+}
+
+/// The committed baseline gives a cause on each line that does nothing to any unit, and on no
+/// other line.
+pub fn each_baseline_line_that_does_nothing_has_a_cause_and_no_other_line_has_one_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let assert Ok(text) = simplifile.read(baseline_file)
+    as "the baseline file is committed"
+  let assert Ok(lines) = gate.parse(text:) as "the baseline file parses"
+  let wrong =
+    list.filter(lines, fn(line) {
+      let nothing =
+        list.contains(["nothing", "confirmed", "started", "none"], line.result)
+      nothing != option.is_some(line.cause)
+    })
+    |> list.map(fn(line) { #(line.class_id, line.spell4_id, line.result) })
+  assert wrong == []
+    as {
+      "a cause is on each line that does nothing and on no other: "
+      <> string.inspect(wrong)
+    }
 }
 
 /// The committed baseline holds a line for the tier-1 row of each of the class's abilities and

@@ -48,8 +48,8 @@ pub type Reach {
 ///
 /// The press's casts are the cast its 0x7fd gives and each cast a 0x7ff names the spell or its
 /// root for (a child cast has the pressed spell as its root), less any cast another press's
-/// 0x7fd gives. A go (0x7f4) or a tick (0x7f8) of those casts reaches each unit it names, with
-/// or without an effect row.
+/// 0x7fd gives. A go (0x7f4) of those casts reaches each unit it lists an effect row on (a unit
+/// it only names is not reached), and a tick (0x7f8) reaches the unit of its effect.
 pub fn reach(
   units units: Units,
   client_cast_id client_cast_id: Int,
@@ -63,7 +63,9 @@ pub fn reach(
       case timed.effect {
         effects.CastWent(cast_id:, rows:, ..) ->
           case list.contains(ours, cast_id) {
-            True -> list.map(rows, fn(target) { target.0 })
+            True ->
+              list.filter(rows, fn(target) { target.1 != [] })
+              |> list.map(fn(target) { target.0 })
             False -> []
           }
         effects.CastTicked(cast_id:, unit_id:, ..) ->
