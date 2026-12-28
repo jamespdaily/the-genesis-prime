@@ -160,7 +160,9 @@ pub fn raised(bonus bonus: Bonus, gain gain: Gain, amount amount: Int) -> Int {
 }
 
 /// `amount` of the currency `currency_type_id` that the character earns other than by looting
-/// it: the money bonus is for looted money alone.
+/// it. That the money bonus is for looted money alone is the server's choice: the perk's title,
+/// text 433025, is "Guild Coin Drop Enhancer", while its description, text 433026, says "money
+/// earned".
 pub fn raised_unlooted(
   bonus bonus: Bonus,
   currency_type_id currency_type_id: Int,

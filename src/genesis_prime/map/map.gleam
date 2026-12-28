@@ -1662,8 +1662,9 @@ fn brought_to(
 
 /// A player's call for a creature (`CallCreature`): it stands where the player stands until
 /// its time is over, when `call_ended` retires it. The end's timer has its own run-only id,
-/// held in `ending`, so it is not the creature's corpse timer. A creature that fails a
-/// spawn's checks, or a unit that is not a player here, is an error line and nothing stands.
+/// held in `ending`, so it is not the creature's corpse timer. Nothing stands for a creature
+/// that fails a spawn's checks, an error line, or for a unit that is not a player here, as
+/// one that left before the call came, an info line.
 fn creature_called(
   state state: State,
   unit unit: UnitAddress,
@@ -1686,7 +1687,16 @@ fn creature_called(
     )
   }
   case dict.get(state.players, unit) {
-    Error(Nil) -> not_called("the player is not in the map")
+    Error(Nil) -> #(
+      state,
+      Effects([
+        log_info(
+          state:,
+          about: about_unit(state:, address: unit),
+          text: "a player called a creature, but it is not in the map",
+        ),
+      ]),
+    )
     Ok(caller) ->
       case
         brought_to(

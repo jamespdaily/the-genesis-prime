@@ -181,6 +181,8 @@ fn killed_in_full(
       numbers: rules.numbers,
     )
   // The guilds service counts the kill's influence on the experience as the kill gives it.
+  // The guild's percent is on the kill's own experience, and the rested part is a share of the
+  // raised amount: the server's choice.
   let #(state, guilded) =
     guild_step.guild_earned(state:, rules:, experience: base)
   let #(state, outs) =

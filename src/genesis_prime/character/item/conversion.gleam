@@ -345,22 +345,11 @@ pub fn decide(
         held + amount <= cap,
         PastCap(conversion_id:, currency_type_id:),
       )
-      // A guild's bonus stops at the cap, so it refuses no conversion.
-      let after =
-        currency.added(
-          held:,
-          paid: guild_perk_bonus.raised_unlooted(
-            bonus: holdings.bonus,
-            currency_type_id:,
-            amount:,
-          ),
-          cap:,
-        )
       Ok(
         Converting(
           ..converting,
           currencies: list.append(converting.currencies, [
-            store.CurrencyChange(currency_type_id:, held:, after:),
+            store.CurrencyChange(currency_type_id:, held:, after: held + amount),
           ]),
         ),
       )

@@ -516,7 +516,8 @@ fn spell_effects() -> EngineDeclaration {
       ),
       Missing(
         type_number: 17,
-        reason: lasting_gap,
+        reason: lasting_gap
+          <> "; the guild influence perk's row (Spell4Effects 107061) is not read by the plan but by the guild influence rule, for a member whose guild has the perk active",
         fact_key: "Spell4Effects.effectType.17",
       ),
       Missing(
