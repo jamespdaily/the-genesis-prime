@@ -1075,12 +1075,7 @@ fn heard(
   unit unit: unit_state.State,
   news news: news.News,
 ) -> unit_state.State {
-  viewers.map_sent(
-    entered: unit,
-    unit_settings: unit_take_support.the_unit_settings(),
-    now: world_entry_support.now(),
-    notice: map_message.PublicEvent(news:),
-  ).0
+  hears(unit, unit_take_support.the_unit_settings(), news).0
 }
 
 pub fn the_lift_works_only_after_its_goal_test() -> Nil {
