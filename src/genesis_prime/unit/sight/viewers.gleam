@@ -311,7 +311,7 @@ fn map_answered(
   ))
 }
 
-/// The news of the player's bots and vanity pet for one new viewer, after the player's own:
+/// The news of the player's summons, vanity pet included, for one new viewer, after the player's own:
 /// each as it was made, at where it is now, then what is left of the path it runs.
 fn bot_news(
   entered entered: unit_state.State,
