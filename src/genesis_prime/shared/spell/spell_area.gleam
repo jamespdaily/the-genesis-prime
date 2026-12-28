@@ -25,6 +25,8 @@
 ////   until removed (flags bit 2) ticks until the end of its spell when that is an aura that ends
 ////   (`schedule_of_damage_row`); any other is left out and `checker` refuses it
 ////   (`TickingUntilRemoved`).
+//// - A Transference row whose aim or formula is not read is left out on its own, so the rest of
+////   its spell is planned (`damage_rows_of`).
 //// - A periodic Proxy aimed at the area (`Spell4Effects.effectType.26.periodic`, texts 574032
 ////   and 306769) ticks on the units inside at each tick (`PhaseStrike.ticks_on_area`).
 //// - An area row's targetSelection (Spell4AoeTargetConstraints): 1 Closest, 2 Furthest,
@@ -248,8 +250,9 @@ pub type SpellArea {
 }
 
 /// Why the areas cannot be built from the tables. Every error but `TickingUntilRemoved`
-/// fails the area load; a periodic row that lasts until removed is left out of its
-/// spell's area, and `checker` refuses the spell.
+/// fails the area load, save those a Transference row is left out for (`damage_rows_of`);
+/// a periodic row that lasts until removed is left out of its spell's area, and `checker`
+/// refuses the spell.
 pub type AreaError {
   /// A table row the tree names is missing: the table, and the id.
   NoRow(table: String, id: Int)
@@ -1357,7 +1360,8 @@ fn placements_of(
 }
 
 /// The damage rows of the spell, effect type 8 and the Transference rows (5) whose blows
-/// pay the caster back, each read by `damage_row_of`.
+/// pay the caster back, each read by `damage_row_of`. A Transference row whose aim or formula
+/// is not read is not among them: the spell keeps its other rows.
 fn damage_rows_of(
   tables tables: table_store.Tables,
   effects effects: Dict(Int, List(spell4_effects.Spell4Effects)),
@@ -1365,11 +1369,19 @@ fn damage_rows_of(
 ) -> List(Result(RowDamage, AreaError)) {
   dict.get(effects, id)
   |> result.unwrap([])
-  |> list.filter(fn(effect) {
+  |> list.filter_map(fn(effect) {
     let kind = effect_kind.kind_of(effect.effect_type)
-    kind == effect_kind.Damage || kind == effect_kind.Transference
+    use <- bool.guard(
+      when: kind != effect_kind.Damage && kind != effect_kind.Transference,
+      return: Error(Nil),
+    )
+    let drain = kind == effect_kind.Transference
+    case damage_row_of(tables:, spell4_id: id, effect:) {
+      Error(AimNotRead(..)) if drain -> Error(Nil)
+      Error(FormulaNotRead(..)) if drain -> Error(Nil)
+      read -> Ok(read)
+    }
   })
-  |> list.map(fn(effect) { damage_row_of(tables:, spell4_id: id, effect:) })
 }
 
 /// The first damage row of the spell that lasts until removed (`TickingUntilRemoved`), which
@@ -1477,7 +1489,8 @@ fn ends_as_aura(
 /// with the schedule of its ticks (`schedule_of_damage_row`), read before
 /// its apply gates so that an until-removed row is left out whatever its gates are. Every
 /// refusal but `TickingUntilRemoved` fails the area load, and `TickingUntilRemoved`
-/// leaves the row out. The area load and the coverage measure both read a row through it.
+/// leaves the row out, as does an aim or formula refusal of a Transference row
+/// (`damage_rows_of`). The area load and the coverage measure both read a row through it.
 pub fn damage_row_of(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,

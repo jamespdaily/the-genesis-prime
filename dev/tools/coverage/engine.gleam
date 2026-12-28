@@ -486,7 +486,7 @@ fn spell_effects() -> EngineDeclaration {
       ),
       Missing(
         type_number: 5,
-        reason: "drain rows aimed by a flag the area load refuses, or with a formula parameter a player's value does not read: an equip spell whose Proxy starts such a row is left out whole, so its wearer gets nothing of it",
+        reason: "11 drain rows are left out of their spells, which keep their other rows: 5 whose aim is not read (99436, 99437, 159477, 187487, 187488) and 6 whose formula holds a parameter a player's value does not read (181677, 215321, 216644, 217733, 217814, 227950), among them the drains the equip spells 81833, 82334, 82723 and 82724 start",
         fact_key: "Spell4Effects.effectType.5",
       ),
       Missing(
