@@ -952,9 +952,15 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
         sequence: [[1869]],
         counts: dict.from_list([#(1869, 3)]),
       ),
-      Facts(..base_facts(), objectives: [
-        objective(1869, 14, 1, [48_588, 48_589, 48_591]),
-      ]),
+      Facts(
+        ..base_facts(),
+        creatures: dict.from_list([
+          creature(48_588, "\"Bonebreaker\" Zoragg"),
+          creature(48_589, "Fist"),
+          creature(48_591, "Goonbot"),
+        ]),
+        objectives: [objective(1869, 14, 1, [48_588, 48_589, 48_591])],
+      ),
     )
   assert !has_missing(squad, "counts", "1869")
 

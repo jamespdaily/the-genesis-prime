@@ -76,6 +76,52 @@ Spell4	55401		import the-gauntlet
 Spell4	55531		import the-gauntlet
 Spell4	74700		import the-gauntlet
 Spell4	74724		import the-gauntlet
+PublicEventObjective	1818		import the-gauntlet
+PublicEventObjective	1819		import the-gauntlet
+PublicEventObjective	1821		import the-gauntlet
+PublicEventObjective	1822		import the-gauntlet
+PublicEventObjective	1834		import the-gauntlet
+PublicEventObjective	1835		import the-gauntlet
+PublicEventObjective	1837		import the-gauntlet
+PublicEventObjective	1842		import the-gauntlet
+PublicEventObjective	1854		import the-gauntlet
+PublicEventObjective	1857		import the-gauntlet
+PublicEventObjective	1858		import the-gauntlet
+PublicEventObjective	1859		import the-gauntlet
+PublicEventObjective	1864		import the-gauntlet
+PublicEventObjective	1865		import the-gauntlet
+PublicEventObjective	1866		import the-gauntlet
+PublicEventObjective	1869		import the-gauntlet
+PublicEventObjective	1870		import the-gauntlet
+PublicEventObjective	1871		import the-gauntlet
+PublicEventObjective	1872		import the-gauntlet
+PublicEventObjective	1873		import the-gauntlet
+PublicEventObjective	1874		import the-gauntlet
+PublicEventObjective	1875		import the-gauntlet
+PublicEventObjective	1896		import the-gauntlet
+PublicEventObjective	1914		import the-gauntlet
+PublicEventObjective	1915		import the-gauntlet
+PublicEventObjective	1942		import the-gauntlet
+PublicEventObjective	1951		import the-gauntlet
+PublicEventObjective	1957		import the-gauntlet
+PublicEventObjective	1967		import the-gauntlet
+PublicEventObjective	1974		import the-gauntlet
+PublicEventObjective	1977		import the-gauntlet
+PublicEventObjective	2001		import the-gauntlet
+PublicEventObjective	4670		import the-gauntlet
+PublicEventObjective	4671		import the-gauntlet
+PublicEventObjective	4707		import the-gauntlet
+TargetGroup	6818		import the-gauntlet
+TargetGroup	6831		import the-gauntlet
+TargetGroup	6863		import the-gauntlet
+TargetGroup	6865		import the-gauntlet
+TargetGroup	6867		import the-gauntlet
+TargetGroup	6869		import the-gauntlet
+TargetGroup	6870		import the-gauntlet
+TargetGroup	6871		import the-gauntlet
+TargetGroup	6898		import the-gauntlet
+TargetGroup	6899		import the-gauntlet
+TargetGroup	7038		import the-gauntlet
 [Creature2]
 ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRaceId	creature2DifficultyId	creature2ArcheTypeId	creature2TierId	creature2ModelInfoId	creature2DisplayGroupId	creature2OutfitGroupId	prerequisiteIdVisibility	modelScale	spell4IdActivate00	spell4IdActivate01	spell4IdActivate02	spell4IdActivate03	prerequisiteIdActivateSpell00	prerequisiteIdActivateSpell01	prerequisiteIdActivateSpell02	prerequisiteIdActivateSpell03	activateSpellCastTime	activateSpellMinRange	activateSpellMaxRange	localizedTextIdActivateSpellText	spell4VisualGroupIdActivateSpell	trainerClassIdMask	tradeSkillIdTrainer	tradeSkillIdStation	questIdGiven00	questIdGiven01	questIdGiven02	questIdGiven03	questIdGiven04	questIdGiven05	questIdGiven06	questIdGiven07	questIdGiven08	questIdGiven09	questIdGiven10	questIdGiven11	questIdGiven12	questIdGiven13	questIdGiven14	questIdGiven15	questIdGiven16	questIdGiven17	questIdGiven18	questIdGiven19	questIdGiven20	questIdGiven21	questIdGiven22	questIdGiven23	questIdGiven24	questIdReceive00	questIdReceive01	questIdReceive02	questIdReceive03	questIdReceive04	questIdReceive05	questIdReceive06	questIdReceive07	questIdReceive08	questIdReceive09	questIdReceive10	questIdReceive11	questIdReceive12	questIdReceive13	questIdReceive14	questIdReceive15	questIdReceive16	questIdReceive17	questIdReceive18	questIdReceive19	questIdReceive20	questIdReceive21	questIdReceive22	questIdReceive23	questIdReceive24	questAnimStateId	prerequisiteIdAnimState	questAnimObjectiveIndex	flags	uiFlags	activationFlags	aimYawConstraint	aimPitchUpConstraint	aimPitchDownConstraint	item2IdMTXKey00	item2IdMTXKey01	creature2FamilyId	creature2TractId	bindPointId	resourceConversionGroupId	taxiNodeId	pathScientistExperimentationId	datacubeId	datacubeVolumeId	factionId	minLevel	maxLevel	rescanCooldownTypeEnum	rescanCooldown	creature2AffiliationId	itemIdDisplayItemRight	soundEventIdAggro	soundEventIdAware	soundImpactDescriptionIdOrigin	soundImpactDescriptionIdTarget	soundSwitchIdModel	soundCombatLoopId	randomTextLineIdGoodbye00	randomTextLineIdGoodbye01	randomTextLineIdGoodbye02	randomTextLineIdGoodbye03	randomTextLineIdGoodbye04	randomTextLineIdGoodbye05	randomTextLineIdGoodbye06	randomTextLineIdGoodbye07	randomTextLineIdGoodbye08	randomTextLineIdGoodbye09	randomTextLineIdHello00	randomTextLineIdHello01	randomTextLineIdHello02	randomTextLineIdHello03	randomTextLineIdHello04	randomTextLineIdHello05	randomTextLineIdHello06	randomTextLineIdHello07	randomTextLineIdHello08	randomTextLineIdHello09	randomTextLineIdIntro	localizedTextIdDefaultGreeting	randomTextLineIdReturn00	randomTextLineIdReturn01	randomTextLineIdReturn02	randomTextLineIdReturn03	randomTextLineIdReturn04	randomTextLineIdReturn05	randomTextLineIdReturn06	randomTextLineIdReturn07	randomTextLineIdReturn08	randomTextLineIdReturn09	localizedTextIdReturnGreeting	randomTextLineIdCompleted	localizedTextIdCompletedGreeting	unitVoiceTypeId	gossipSetId	unitVisualTypeId	spell4VisualGroupIdAttached	genericStringGroupsIdInteractContext	creature2ActionSetId	creature2ActionTextId	pathMissionIdSoldier	instancePortalId	modelSequenceIdAnimationPriority00	modelSequenceIdAnimationPriority01	modelSequenceIdAnimationPriority02	modelSequenceIdAnimationPriority03	modelSequenceIdAnimationPriority04	prerequisiteIdPriority00	prerequisiteIdPriority01	prerequisiteIdPriority02	prerequisiteIdPriority03	prerequisiteIdPriority04	donutDrawDistance	archiveArticleIdInteractUnlock	tradeskillHarvestingInfoId	ccStateImmunitiesFlags	creature2ResistId	unitVehicleId	creature2DisplayInfoIdPortraitOverride
 48461	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Chomper - x5 Horde Fodder Waves - KLW	441373	2	163	1	10	1	2024	32007	0	0	0x3f666666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1073758338	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
@@ -520,6 +566,43 @@ ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisit
 20318	1	118	0	0	2	1	0	1967	1656	0	1	2	0	0
 27883	0	177	0	0	4	0	0	0	0	0	30	0	0	0
 30166	0	1	0	0	4	0	0	0	0	0	39	0	0	0
+[PublicEventObjective]
+ID	publicEventId	publicEventObjectiveFlags	publicEventObjectiveTypeSpecificFlags	worldLocation2Id	publicEventTeamId	localizedTextId	localizedTextIdOtherTeam	localizedTextIdShort	localizedTextIdOtherTeamShort	publicEventObjectiveTypeEnum	count	objectId	failureTimeMs	targetGroupIdRewardPane	publicEventObjectiveCategoryEnum	liveEventIdCounter	publicEventObjectiveIdParent	questDirectionId	medalPointValue	localizedTextIdParticipantAdd	localizedTextIdStart	displayOrder
+1818	446	0	0	38909	1	441795	0	441796	0	6	0	5735	0	0	0	0	0	0	0	0	0	0
+1819	446	0	0	38925	1	441799	0	441800	0	9	1	0	0	0	0	0	0	0	0	0	0	0
+1821	446	1	0	38922	1	441903	0	441904	0	17	0	6818	0	0	0	0	0	0	0	0	0	0
+1822	446	0	0	0	1	442034	0	442035	0	8	2	0	0	0	0	0	0	0	0	0	0	0
+1834	446	0	0	0	1	442208	0	442209	0	8	3	0	0	0	0	0	0	0	0	0	0	0
+1835	446	0	0	0	1	442210	0	442211	0	8	3	0	0	0	0	0	0	0	0	0	0	0
+1837	446	0	0	0	1	442423	0	442424	0	3	3	6831	0	0	0	0	0	0	0	0	0	0
+1842	446	65536	0	39001	1	442550	0	442551	0	6	0	5753	0	0	0	0	0	0	0	0	0	0
+1854	446	33636352	0	39001	1	442730	0	442731	0	5	3	6871	0	12668	0	0	0	0	0	0	0	0
+1857	446	65536	0	38893	1	442826	0	442827	0	6	0	5755	0	0	0	0	0	0	0	0	0	0
+1858	446	65536	0	39109	1	443458	0	443459	0	6	0	5774	0	0	0	0	0	0	0	0	0	0
+1859	446	0	0	38847	1	442878	0	442879	0	6	0	5736	0	0	0	0	0	0	0	0	0	0
+1864	446	0	0	0	1	443088	0	443089	0	0	1	6855	0	0	0	0	0	0	0	0	0	0
+1865	446	0	0	0	1	443092	0	443093	0	0	1	6856	0	0	0	0	0	0	0	0	0	0
+1866	446	0	0	0	1	443096	0	443097	0	0	2	6854	0	0	0	0	0	0	0	0	0	0
+1869	446	0	0	0	1	443431	0	443432	0	14	1	6863	0	0	0	0	0	0	0	0	0	0
+1870	446	0	0	0	1	443434	0	443435	0	14	1	6864	0	0	0	0	0	0	0	0	0	0
+1871	446	0	0	0	1	443436	0	443437	0	14	1	6865	0	0	0	0	0	0	0	0	0	0
+1872	446	0	0	0	1	443438	0	443439	0	14	1	6868	0	0	0	0	0	0	0	0	0	0
+1873	446	0	0	0	1	443440	0	443441	0	0	1	6866	0	0	0	0	0	0	0	0	0	0
+1874	446	0	0	0	1	443442	0	443443	0	0	1	6867	0	0	0	0	0	0	0	0	0	0
+1875	446	33570816	0	0	1	443445	0	443446	0	5	3	6867	0	0	0	0	0	0	0	0	0	0
+1896	446	33554945	0	0	1	443969	0	443970	0	5	2	6867	0	0	0	0	0	0	0	0	0	0
+1914	446	65552	0	39166	1	444052	0	444053	0	17	0	6898	0	0	0	0	0	0	0	0	0	0
+1915	446	65552	0	39166	1	444055	0	444056	0	17	0	6899	0	6899	0	0	0	0	0	0	0	0
+1942	446	0	0	0	1	444827	0	444828	0	25	100	6867	0	0	0	0	0	0	0	0	0	0
+1951	446	66564	0	39287	1	445422	0	445423	0	16	3	0	0	6930	1	0	0	0	0	0	0	0
+1957	446	4	0	0	1	445672	0	445673	0	2	10	0	0	0	1	0	0	0	0	0	0	0
+1967	446	4	0	0	1	446305	0	446306	0	13	1	6867	132000	0	1	0	0	0	0	0	0	0
+1974	446	516	0	0	1	447454	0	447455	0	22	100	0	0	0	1	0	0	0	0	0	0	0
+1977	446	65536	0	39559	1	447661	0	447662	0	6	0	5894	0	0	0	0	0	0	0	0	0	0
+2001	446	132	0	0	1	448739	0	448740	0	3	1	7038	0	0	1	0	0	0	0	0	0	0
+4670	446	4	0	0	1	649366	0	649367	0	5	20	6867	0	0	1	0	0	0	0	0	0	0
+4671	446	33554432	0	0	1	650093	0	650094	0	8	1	0	0	0	0	0	0	0	0	0	0	0
+4707	446	5	0	0	1	656685	0	656686	0	25	0	0	1200000	0	1	0	0	0	0	0	0	0
 [Spell4]
 ID	description	spell4BaseIdBaseSpell	tierIndex	ravelInstanceId	castTime	spellDuration	spellCoolDown	targetMinRange	targetMaxRange	targetVerticalRange	casterInnateRequirement0	casterInnateRequirement1	casterInnateRequirementValue0	casterInnateRequirementValue1	casterInnateRequirementEval0	casterInnateRequirementEval1	targetBeginInnateRequirement	targetBeginInnateRequirementValue	targetBeginInnateRequirementEval	innateCostType0	innateCostType1	innateCost0	innateCost1	innateCostEMMId0	innateCostEMMId1	channelInitialDelay	channelMaxTime	channelPulseTime	localizedTextIdActionBarTooltip	stackPriority	spell4VisualGroupId	spell4IdCastEvent00	spell4IdCastEvent01	spell4IdCastEvent02	spell4IdCastEvent03	spell4ReagentId00	spell4ReagentId01	spell4ReagentId02	spell4RunnerId00	spell4RunnerId01	runnerTargetTypeEnum00	runnerTargetTypeEnum01	prerequisiteIdRunner00	prerequisiteIdRunner01	abilityChargeCount	abilityRechargeTime	abilityRechargeCount	thresholdTime	abilityPointCost	trainingCost	spellChannelFlags	ignoreFollowTimeMs	spell4IdMechanicAlternateSpell	spell4IdPetSwitch	spell4TagId00	spell4TagId01	spell4TagId02	spell4TagId03	spell4TagId04	localizedTextIdCasterIconSpellText	localizedTextIdPrimaryTargetIconSpellText	localizedTextIdSecondaryTargetIconSpellText	localizedTextIdLASTier	localizedTextIdTooltipCastInfo	localizedTextIdTooltipCostInfo	tooltipCastTime	spell4AoeTargetConstraintsId	spell4ConditionsIdCaster	spell4ConditionsIdTarget	spell4CCConditionsIdCaster	spell4CCConditionsIdTarget	spellCoolDownIdGlobal	spellCoolDownId00	spellCoolDownId01	spellCoolDownId02	spell4GroupListId	missileSpeed	minMissileSpeed	spell4ClientMissileId00	spell4ClientMissileId01	spell4ClientMissileId02	spell4ClientMissileId03	spell4ClientMissileId04	spell4ClientMissileId05	globalCooldownEnum	propertyFlags	uiFlags	spell4StackGroupId	prerequisiteIdCasterCast	prerequisiteIdTargetCast	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	castEventConditionEnum00	castEventConditionEnum01	castEventConditionEnum02	castEventConditionEnum03	castEventTargetFlags00	castEventTargetFlags01	castEventTargetFlags02	castEventTargetFlags03	spellCastStealthChange	prerequisiteIdAoeTarget	prerequisiteIdAoePreferredTarget
 34131	[TELEGRAPH](ct) Humanoid 2H Sword (Base - DPS) Hack and Slash - Prog - Tier 1	20104	1	0	2600	0	0	0x00000000	0x40e00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	667	3300	2633	0	100	5894	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	124	1	15	6	0	100	0	0	0	1038	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
@@ -875,6 +958,29 @@ ID	phaseDelay	phaseFlags	orderIndex	spell4IdOwner
 19173	500	0	5	74724
 19174	750	0	6	74724
 19175	500	4	7	74724
+[TargetGroup]
+ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+6818	0	1	48580	0	0	0	0	0	0
+6831	0	1	48682	48683	48684	0	0	0	0
+6854	443034	1	48511	48499	69258	69257	0	0	0
+6855	0	1	48491	69254	0	0	0	0	0
+6856	443039	1	48529	69255	0	0	0	0	0
+6863	0	1	48588	48589	48591	69309	69310	69311	0
+6865	0	1	48557	48558	69306	69307	0	0	0
+6866	0	1	48579	69308	0	0	0	0	0
+6867	0	1	48554	69305	0	0	0	0	0
+6869	0	1	48461	48765	48793	48833	48835	48842	0
+6870	0	1	48843	48844	48863	48865	48866	48867	0
+6871	0	11	6869	6870	0	0	0	0	0
+6898	0	1	48945	0	0	0	0	0	0
+6899	0	1	48950	0	0	0	0	0	0
+6930	0	9	49545	49544	49543	49542	0	0	0
+7038	448752	1	49218	49429	49486	49536	49573	0	0
+12664	0	1	48461	48765	48793	48833	48835	48842	48843
+12665	0	1	48844	48863	48865	48866	48867	0	0
+12666	0	1	69237	69239	69240	69241	69242	69243	69244
+12667	0	1	69246	69247	69248	69250	69251	0	0
+12668	0	11	12664	12665	12666	12667	0	0	0
 [TelegraphDamage]
 ID	telegraphSubtypeEnum	damageShapeEnum	param00	param01	param02	param03	param04	param05	telegraphTimeStartMs	telegraphTimeEndMs	telegraphTimeRampInMs	telegraphTimeRampOutMs	xPositionOffset	yPositionOffset	zPositionOffset	rotationDegrees	telegraphDamageFlags	targetTypeFlags	phaseFlags	prerequisiteIdCaster	spellThresholdRestrictionFlags	displayFlags	opacityModifier	displayGroup
 107	0	7	0x3f800000	0x41200000	0x41000000	0x00000000	0x00000000	0x00000000	0	0	0	0	0x00000000	0x00000000	0xbfc00000	0x00000000	20480	1	-1	0	-1	14	-1	0
@@ -935,11 +1041,27 @@ ID	telegraphSubtypeEnum	damageShapeEnum	param00	param01	param02	param03	param04	
 14869	0	0	0x3f800000	0x40a00000	0x42700000	0x00000000	0x00000000	0x00000000	0	933	0	0	0x00000000	0x00000000	0x00000000	0x00000000	4096	1	-1	0	-1	15	-1	0
 [WorldLocation2]
 ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
+38847	0x413f0c25	0x00000000	0xc469ec31	0xc02b9d37	0x4471cd73	0x00000000	0xbf3504ef	0x00000000	0x3f3504f7	2183	2617	-1
+38893	0x3f800000	0x00000000	0xc4831a37	0xbcc3d600	0x4471c2a8	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2614	-1
 38909	0x3f800000	0x00000000	0x4402c527	0x3e4c30c0	0xc3fdf8cc	0x00000000	0xbf3504ef	0x00000000	0x3f3504f7	2183	2623	-1
 38910	0x3f800000	0x00000000	0xc47bb5ae	0x40278300	0x44947fd6	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2615	-1
+38922	0x3f800001	0x00000000	0x440740bf	0x3e6452c0	0xc400674a	0x00000000	0x3f7aac31	0x00000000	0x3e4fd115	2183	2620	-1
+38925	0x41f00000	0x00000000	0xc47bb3da	0x40278300	0x44940877	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2615	-1
+39001	0x41100000	0x00000000	0xc47bc500	0x36ae0000	0x4484f913	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2609	-1
+39109	0x3f800000	0x00000000	0xc47bd656	0xbfc7c430	0x445c494c	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2612	-1
+39166	0x3f800000	0x00000000	0xc47b0465	0x36c00000	0x444af3d7	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2613	-1
+39287	0x42083ed5	0x00000000	0xc46adfbc	0x409e6bc0	0x447f8e6d	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2616	-1
+39559	0x3f800000	0x00000000	0xc47bc9ec	0x3e1be480	0x4471c3f8	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2611	-1
 [WorldZone]
 ID	localizedTextIdName	parentZoneId	allowAccess	color	soundZoneKitId	worldLocation2IdExit	flags	zonePvpRulesEnum	rewardRotationContentId
+2609	441493	2608	false	10070846	0	0	0	0	0
+2611	441495	2608	false	2276853	0	0	0	0	0
+2612	441496	2608	false	6739552	0	0	0	0	0
+2613	441497	2608	false	724960	832	0	0	0	0
+2614	441521	2608	false	5875574	831	0	0	0	0
 2615	441522	2608	false	10100955	1202	0	0	0	0
+2616	441523	2608	false	14568410	0	0	0	0	0
+2617	441524	2608	false	9320757	830	0	0	0	0
 2623	442098	2620	false	10500927	0	0	0	0	0
 [Creature2OutfitInfo]
 ID	itemDisplayId00	itemDisplayId01	itemDisplayId02	itemDisplayId03	itemDisplayId04	itemDisplayId05	itemColorSetId00	itemColorSetId01	itemColorSetId02	itemColorSetId03	itemColorSetId04	itemColorSetId05
