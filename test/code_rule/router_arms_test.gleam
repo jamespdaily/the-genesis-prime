@@ -1,7 +1,7 @@
-//// The router-arms rule. Each arm of `taken`, `event_taken` and `timer_fired` in the
-//// character's rule file is one call into a feature's step module, after the check that the
-//// message comes from the attached unit where there is one, or a `panic` with its reason. Every
-//// case is planted but the last, which reads the real tree.
+//// The router-arms rule. Each arm of `taken`, `event_taken`, `timer_fired`, `read_store` and
+//// `read_map` in the character's rule file is one call into a feature's step module, after the
+//// check that the message comes from the attached unit where there is one, or a `panic` with its
+//// reason. Every case is planted but the last, which reads the real tree.
 
 import code_rule/planted
 import code_rule/repository
@@ -32,6 +32,16 @@ fn breach_lines(arms arms: List(String)) -> List(Int) {
         "    MailTimer -> mail_step.mail_due(state:)",
         "  }",
         "}",
+        "fn read_store(state, reading) {",
+        "  case reading {",
+        "    ForMail(reading:) -> mail_step.answered(state:, reading:)",
+        "  }",
+        "}",
+        "fn read_map(state, reading) {",
+        "  case reading {",
+        "    ForTravel(reading:) -> travel_step.answered(state:, reading:)",
+        "  }",
+        "}",
       ],
     ])
   planted.lines(router_arms.breaches(file: planted.file(router, lines)))
@@ -53,6 +63,8 @@ pub fn router_arms_hold_one_call_test() -> Nil {
         ],
         [],
       ),
+      #("another router", ["    A(event:) -> event_taken(state:, event:)"], []),
+      #("a helper of the router's file", ["    A -> settled(state:)"], [3]),
       #("a panic with its reason", ["    A | B -> panic as \"neither\""], []),
       #("a panic with no reason", ["    A -> panic"], [3]),
       #(
@@ -97,7 +109,7 @@ pub fn router_arms_hold_one_call_test() -> Nil {
     },
   )
   let no_routers = planted.file(router, ["fn step() {", "  Nil", "}"])
-  assert list.length(router_arms.breaches(file: no_routers)) == 3
+  assert list.length(router_arms.breaches(file: no_routers)) == 5
     as "a router that is gone is a breach, so a rename cannot empty the rule"
   let before_the_case =
     planted.file(router, [
@@ -114,6 +126,16 @@ pub fn router_arms_hold_one_call_test() -> Nil {
       "}",
       "fn timer_fired(timer) {",
       "  case timer {",
+      "    A -> step.a()",
+      "  }",
+      "}",
+      "fn read_store(reading) {",
+      "  case reading {",
+      "    A -> step.a()",
+      "  }",
+      "}",
+      "fn read_map(reading) {",
+      "  case reading {",
       "    A -> step.a()",
       "  }",
       "}",

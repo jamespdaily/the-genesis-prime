@@ -28,6 +28,28 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None}
 
+/// The answer to an ask of this feature (`character_ask.RewardReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.RewardReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
+      daily_login_answered(state:, rules:, now:, placed:, answer:)
+    character_ask.ReadClaimingRewardTrack(grow:, credits_held:, answer:) ->
+      reward_track_claim_answered(
+        state:,
+        rules:,
+        now:,
+        grow:,
+        credits_held:,
+        answer:,
+      )
+  }
+}
+
 /// The account's daily login row at `now`, with the day counted, and the rewards the client
 /// counts (`daily_login.counted`).
 fn login_counted(

@@ -12,7 +12,7 @@
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character_ask.{
-  Answered, EndedBeforeAnswer, Lost, Mapped, Misdirected, NoAnswerInTime,
+  Answered, Ended, EndedBeforeAnswer, Lost, Mapped, Misdirected, NoAnswerInTime,
   NotAsked, NotRunning, ResettingAmps, StoppedWaiting,
 }
 import genesis_prime/map/message as map_message
@@ -33,7 +33,7 @@ pub fn a_lost_amp_reset_ask_ends_the_connection_test() -> Nil {
   ]
   list.each(lost, fn(row) {
     let #(name, outcome, cause) = row
-    let assert Lost(text:) = character_ask.next(kind:, outcome:)
+    let assert Ended(Lost(text:)) = character_ask.next(kind:, outcome:)
       as { name <> ": is lost" }
     assert string.contains(text, cause)
       as { name <> ": the line says what went wrong" }
@@ -54,13 +54,13 @@ pub fn a_lost_amp_reset_ask_ends_the_connection_test() -> Nil {
   ]
   list.each(not_asked, fn(row) {
     let #(name, outcome) = row
-    let assert NotAsked(text:) = character_ask.next(kind:, outcome:)
+    let assert Ended(NotAsked(text:)) = character_ask.next(kind:, outcome:)
       as { name <> ": is none the ask asked for" }
     assert string.contains(text, "an AMP reset")
       as { name <> ": and the line names the ask" }
   })
   assert character_ask.next(kind:, outcome: StoppedWaiting)
-    == character_ask.Stopped
+    == character_ask.Ended(character_ask.Stopped)
     as "a stop ends the wait"
   assert !character_ask.end_saves(kind:)
     as "the reset's transaction saves the place, so an end saves nothing"

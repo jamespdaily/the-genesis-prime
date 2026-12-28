@@ -47,6 +47,43 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set
 
+/// The answer to an ask of this feature (`character_ask.PathReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.PathReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
+      unlock_answered(state:, unlock:, seq:, answer:)
+    character_ask.ReadChanging(change:, seq:, place:, answer:) ->
+      change_answered(state:, rules:, change:, seq:, place:, answer:)
+    character_ask.ReadClaimingPathReward(path_reward_id:, grow:, answer:) ->
+      path_reward_answered(
+        state:,
+        rules:,
+        now:,
+        path_reward_id:,
+        grow:,
+        answer:,
+      )
+    character_ask.ReadSavingPathMissions(
+      missions:,
+      path_experience:,
+      total:,
+      answer:,
+    ) ->
+      path_missions_answered(
+        state:,
+        missions:,
+        path_experience:,
+        total:,
+        answer:,
+      )
+  }
+}
+
 /// The path episode of the zone the client reported, sent with its missions' stored progress
 /// when the client does not hold it, then named current (`path_log.zone_frames`).
 pub fn path_episode_entered(

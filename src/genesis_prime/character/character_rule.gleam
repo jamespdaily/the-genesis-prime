@@ -29,7 +29,7 @@ import genesis_prime/character/barrier
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{
-  type Out, Ends, Goes, Log, SaveDone, StopsWaiting, ToLink, ToUnit,
+  type Out, Ends, Goes, Log, SaveDone, StopsWaiting, ToLink,
 }
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
@@ -37,7 +37,6 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/chat_step
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/event_step
-import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship_step
 import genesis_prime/character/group/group
@@ -53,11 +52,9 @@ import genesis_prime/character/item/holding_step
 import genesis_prime/character/item/item_step
 import genesis_prime/character/item/rune_edit
 import genesis_prime/character/item_store/item_store_step
-import genesis_prime/character/keys/keys
 import genesis_prime/character/keys/keys_step
 import genesis_prime/character/loot_bag_step
 import genesis_prime/character/loot_step
-import genesis_prime/character/mail/mail
 import genesis_prime/character/mail/mail_step
 import genesis_prime/character/market/market_step
 import genesis_prime/character/message as character_message
@@ -73,15 +70,12 @@ import genesis_prime/character/reward/reward_step
 import genesis_prime/character/roll/roll_step
 import genesis_prime/character/save_step
 import genesis_prime/character/seat_step
-import genesis_prime/character/support/report
 import genesis_prime/character/support/report_step
 import genesis_prime/character/title_step
 import genesis_prime/character/trade/trade
 import genesis_prime/character/trade/trade_step
 import genesis_prime/character/tradeskill/craft_step
-import genesis_prime/character/tradeskill/tradeskill_step.{
-  TaughtByPlayer, TaughtByReward,
-}
+import genesis_prime/character/tradeskill/tradeskill_step
 import genesis_prime/character/travel_step
 import genesis_prime/character/vendor/vendor_step
 import genesis_prime/character/who_list
@@ -90,7 +84,6 @@ import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/guild_bank_asked
 import genesis_prime/data/message/repair_asked
 import genesis_prime/link/message as link_message
-import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step.{
   type Now, LogDebug, LogError, LogWarning,
@@ -98,8 +91,6 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/unit/unit_facts
-import genesis_prime/unit/message as unit_message
-import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -713,50 +704,10 @@ fn answered(
           read_store(state:, rules:, now:, reading:)
         character_ask.ReadWorld(..) ->
           panic as "not built: the character's load is the entry's own"
-        character_ask.ReadMap(answer:) ->
-          read_map(state:, rules:, kind:, answer:)
-        character_ask.ReadTrades(delivery:) ->
-          trade_step.trade_delivered(state:, rules:, now:, delivery:)
-        character_ask.ReadBank(guild:, seq:, answer:) ->
-          guild_step.bank_money_answered(state:, guild:, seq:, answer:)
-        character_ask.ReadGuildRepair(worn:, facts:, seq:, answer:) ->
-          vendor_step.guild_repair_answered(
-            state:,
-            rules:,
-            now:,
-            worn:,
-            facts:,
-            seq:,
-            answer:,
-          )
-        character_ask.ReadGuildItems(seq:, facts:, bag:) ->
-          guild_step.bank_items_answered(
-            state:,
-            rules:,
-            now:,
-            facts:,
-            seq:,
-            bag:,
-          )
-        character_ask.NoMapHolds -> travel_step.left_answered(state:, rules:)
-        character_ask.NotAnswered(text:) ->
-          travel_step.not_summoned(state:, text:)
-        character_ask.MailUnlisted(text:) ->
-          mail_step.mail_told(state:, effects: mail.unlisted(text:))
-        character_ask.AccountFriendsUnlisted(text:) -> #(
-          State(
-            ..state,
-            account_friends: account_friends.unlisted(
-              state: state.account_friends,
-            ),
-          ),
-          [Log(level: LogWarning, text:)],
-        )
-        character_ask.OwedAgain(text:) -> owed_again(state:, text:)
-        character_ask.MarketUnanswered(asking:, intent:, text:) ->
-          market_step.market_unanswered(state:, now:, asking:, intent:, text:)
-        character_ask.AuctionUnanswered(asking:, intent:, text:) ->
-          market_step.auction_unanswered(state:, now:, asking:, intent:, text:)
+        character_ask.ReadJoin(..) ->
+          panic as "world entry reads a join's answer, not the character"
+        character_ask.ReadMap(reading:) ->
+          read_map(state:, rules:, now:, reading:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_step.save_unanswered(
             state:,
@@ -766,64 +717,31 @@ fn answered(
             outcome:,
             saved:,
           )
-        character_ask.ExpiryUnanswered(text:) -> #(state, [
-          Log(level: LogWarning, text:),
-          ..holding_step.items_asked_later()
-        ])
-        character_ask.Lost(..) as next
-        | character_ask.Unanswered(..) as next
-        | character_ask.Stopped as next
-        | character_ask.NotAsked(..) as next ->
+        character_ask.Ended(ending:) ->
           case
             character_ask.saved_then(kind:),
             character_step.save_held(state:)
           {
             Some(_), _ -> #(
               State(..state, retry: None),
-              ended_without_a_save(kind:, next:),
+              ended_without_a_save(kind:, ending:),
             )
             // Another ask failing while an end's or a camp's save waits for its retry ends
             // nothing, so its line is logged and a stop of its wait leaves nothing: the held save
             // is the one the end or the leave waits for, and its retry ends it.
             None, True -> #(
               save_step.unsure_repair(state:, asked: Some(kind)),
-              failed_while_a_save_is_held(next:),
+              failed_while_a_save_is_held(ending:),
             )
-            None, False -> #(state, ended_without_a_save(kind:, next:))
+            None, False -> #(state, ended_without_a_save(kind:, ending:))
           }
       }
     }
   }
 }
 
-/// A save of the server's own that the next play owes again got no answer: one warning, and the
-/// titles and recipes still owed wait for that play too, so a store that is away is not asked at
-/// each input. While a judging has no answer (`character.StandsAsked`) the subjects owed to the
-/// achievements are dropped as well: the next boundary would otherwise ask the judging again at
-/// once, for as long as the store is away. The next event asks it.
-fn owed_again(state state: State, text text: String) -> #(State, List(Out)) {
-  let #(achievements_owed, dropped) = case state.stands {
-    character.StandsAsked(..) -> #(
-      [],
-      "; "
-        <> int.to_string(list.length(state.achievements_owed))
-        <> " subjects owed to the achievements are dropped",
-    )
-    character.StandsOwed(..) | character.StandsJudged -> #(
-      state.achievements_owed,
-      "",
-    )
-  }
-  #(State(..state, titles_owed: [], recipes_owed: [], achievements_owed:), [
-    Log(
-      level: LogWarning,
-      text: text <> "; the next play owes it again" <> dropped,
-    ),
-  ])
-}
-
-/// The store's answer, read by the rule of the kind that asked for it: the table gave the kind's
-/// data with the answer.
+/// The answer of the store, or of the guilds or trades service, read by the feature that asked:
+/// the table (`character_ask`) gave the ask's data with the answer.
 fn read_store(
   state state: State,
   rules rules: Rules,
@@ -831,580 +749,99 @@ fn read_store(
   reading reading: character_ask.Reading,
 ) -> #(State, List(Out)) {
   case reading {
-    character_ask.ReadHomeFound(by:, name:, seq:, facts:, answer:) ->
-      home_step.home_found(state:, rules:, by:, name:, seq:, facts:, answer:)
-    character_ask.ReadHomeRead(rows:, facts:, answer:) ->
-      home_step.home_read(state:, rules:, rows:, facts:, answer:)
-    character_ask.ReadPrivacySaved(level:, seq:, answer:) ->
-      home_step.privacy_saved(state:, level:, seq:, answer:)
-    character_ask.ReadHomesListed(seq:, answer:) ->
-      home_step.homes_listed(state:, rules:, seq:, answer:)
-    character_ask.ReadNeighbourFound(by:, name:, answer:) ->
-      friendship_step.neighbour_found(state:, by:, name:, answer:)
-    character_ask.ReadNeighbouring(asked:, answer:) ->
-      friendship_step.neighbouring_answered(
-        state:,
-        rules:,
-        now:,
-        asked:,
-        answer:,
-      )
-    character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) ->
-      quest_step.turn_in_answered(
-        state:,
-        rules:,
-        now:,
-        turn_in:,
-        facts:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadResettingAmps(saved:, frames:, seq:, answer:) ->
-      ability_step.amp_reset_answered(
-        state:,
-        rules:,
-        saved:,
-        frames:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadMovingItem(moving:, facts:, seq:, answer:) ->
-      item_step.move_answered(
-        state:,
-        rules:,
-        now:,
-        moving:,
-        facts:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadMovingSatchel(moving:, facts:, seq:, answer:) ->
-      item_step.satchel_move_answered(
-        state:,
-        rules:,
-        now:,
-        moving:,
-        facts:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadBuying(purchase:, facts:, seq:, answer:) ->
-      vendor_step.buy_answered(
-        state:,
-        rules:,
-        now:,
-        purchase:,
-        facts:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadSelling(sale:, facts:, seq:, answer:) ->
-      vendor_step.sale_answered(
-        state:,
-        rules:,
-        now:,
-        sale:,
-        facts:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadRepairing(repair:, facts:, seq:, answer:) ->
-      vendor_step.repair_answered(
-        state:,
-        rules:,
-        now:,
-        repair:,
-        facts:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadChangingRunes(change:, facts:, seq:, answer:) ->
-      item_step.runes_answered(
-        state:,
-        rules:,
-        now:,
-        change:,
-        facts:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadConverting(converting:, facts:, seq:, answer:) ->
-      item_step.conversion_answered(
-        state:,
-        rules:,
-        now:,
-        converting:,
-        facts:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadGranting(grant:, answer:) ->
-      currency_step.grant_answered(state:, rules:, grant:, answer:)
-    character_ask.ReadTakingCash(
-      loot_id:,
-      currency_type_id:,
-      held:,
-      looter_unit_id:,
-      taxing:,
-      answer:,
-    ) ->
-      loot_step.cash_taken_answered(
-        state:,
-        rules:,
-        now:,
-        loot_id:,
-        currency_type_id:,
-        held:,
-        looter_unit_id:,
-        taxing:,
-        answer:,
-      )
-    character_ask.ReadPayingFare(fare:, for:, answer:) ->
-      travel_step.fare_paid_answered(state:, fare:, for:, answer:)
-    character_ask.ReadSpending(ref:, item:, spend:, facts:, gives:, answer:) ->
-      item_step.spend_answered(
-        state:,
-        rules:,
-        now:,
-        ref:,
-        item:,
-        spend:,
-        facts:,
-        gives:,
-        answer:,
-      )
-    character_ask.ReadSave(then:, answer:) ->
-      save_step.save_answered(state:, rules:, now:, then:, answer:)
-    character_ask.ReadLearning(messages:, answer:) ->
-      tradeskill_step.learn_answered(
-        state:,
-        rules:,
-        messages:,
-        by: TaughtByPlayer,
-        answer:,
-      )
-    character_ask.ReadLearningReward(messages:, answer:) ->
-      tradeskill_step.learn_answered(
-        state:,
-        rules:,
-        messages:,
-        by: TaughtByReward(now_filetime: now.filetime),
-        answer:,
-      )
-    character_ask.ReadTradeskilling(changes:, facts:, seq:, answer:) ->
-      tradeskill_step.tradeskill_answered(
-        state:,
-        rules:,
-        now:,
-        facts:,
-        changes:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadChangingTalents(request:, seq:, answer:) ->
-      tradeskill_step.talents_answered(state:, rules:, request:, seq:, answer:)
-    character_ask.ReadSavingTaxiNode(node_id:, seq:, answer:) ->
-      travel_step.taxi_node_answered(state:, node_id:, seq:, answer:)
-    character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
-      path_step.unlock_answered(state:, unlock:, seq:, answer:)
-    character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
-      reward_step.daily_login_answered(state:, rules:, now:, placed:, answer:)
-    character_ask.ReadClaimingRewardTrack(grow:, credits_held:, answer:) ->
-      reward_step.reward_track_claim_answered(
-        state:,
-        rules:,
-        now:,
-        grow:,
-        credits_held:,
-        answer:,
-      )
-    character_ask.ReadTakingAccountItem(
-      seq:,
-      entry_id:,
-      keeps_entry:,
-      grant:,
-      answer:,
-    ) ->
-      item_store_step.account_item_take_answered(
-        state:,
-        rules:,
-        now:,
-        seq:,
-        entry_id:,
-        keeps_entry:,
-        grant:,
-        answer:,
-      )
-    character_ask.ReadGivingAccountItem(answer:) ->
-      item_store_step.account_item_given(state:, rules:, answer:)
-    character_ask.ReadBuyingOffer(seq:, account_currency_type_id:, answer:) ->
-      item_store_step.offer_bought_answered(
-        state:,
-        rules:,
-        seq:,
-        account_currency_type_id:,
-        answer:,
-      )
-    character_ask.ReadListingPurchases(seq:, answer:) ->
-      item_store_step.purchases_listed(state:, seq:, answer:)
-    character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
-      item_step.generic_unlock_answered(
-        state:,
-        rules:,
-        now:,
-        item:,
-        spend:,
-        entries:,
-        answer:,
-      )
-    character_ask.ReadCrafting(crafted:, facts:, answer:) ->
-      craft_step.craft_answered(state:, rules:, now:, crafted:, facts:, answer:)
-    character_ask.ReadGridCraft(save:, answer:) ->
-      craft_step.grid_answered(state:, rules:, now:, save:, answer:)
-    character_ask.ReadGathering(gain:, facts:, answer:) ->
-      craft_step.gather_answered(state:, rules:, now:, gain:, facts:, answer:)
-    character_ask.ReadOpeningBag(
-      bag:,
-      bag_after:,
-      yields:,
-      placed:,
-      satchel:,
-      answer:,
-    ) ->
-      loot_bag_step.loot_bag_answered(
-        state:,
-        rules:,
-        now:,
-        bag:,
-        bag_after:,
-        yields:,
-        placed:,
-        satchel:,
-        answer:,
-      )
-    character_ask.ReadChanging(change:, seq:, place:, answer:) ->
-      path_step.change_answered(state:, rules:, change:, seq:, place:, answer:)
-    character_ask.ReadSavingAchievements(changes:, answer:) ->
-      achievement_step.achievements_answered(
-        state:,
-        rules:,
-        now:,
-        changes:,
-        answer:,
-      )
-    character_ask.ReadClaimingPathReward(path_reward_id:, grow:, answer:) ->
-      path_step.path_reward_answered(
-        state:,
-        rules:,
-        now:,
-        path_reward_id:,
-        grow:,
-        answer:,
-      )
-    character_ask.ReadSavingPathMissions(
-      missions:,
-      path_experience:,
-      total:,
-      answer:,
-    ) ->
-      path_step.path_missions_answered(
-        state:,
-        missions:,
-        path_experience:,
-        total:,
-        answer:,
-      )
-    character_ask.ReadBinding(bind_point_id:, answer:) ->
-      travel_step.bind_answered(state:, bind_point_id:, answer:)
-    character_ask.ReadInfo(asked:, answer:) ->
-      info_step.info_read(state:, asked:, answer:)
-    character_ask.ReadFound(then:, answer:) ->
-      friendship_step.friendship_found(state:, rules:, then:, answer:)
-    character_ask.ReadListing(change:, answer:) ->
-      friendship_step.friendship_listed(state:, change:, answer:)
-    character_ask.ReadMailRecipient(draft:, facts:, seq:, answer:) ->
-      mail_step.mail_found(state:, rules:, draft:, facts:, seq:, answer:)
-    character_ask.ReadMailSent(parcel:, facts:, seq:, answer:) ->
-      mail_step.mail_sent(state:, rules:, now:, parcel:, facts:, seq:, answer:)
-    character_ask.ReadMailTaken(take:, facts:, seq:, answer:) ->
-      mail_step.mail_taken(state:, rules:, now:, take:, facts:, seq:, answer:)
-    character_ask.ReadMailListed(listing:, answer:) ->
-      mail_step.mail_listed(state:, rules:, listing:, answer:)
-    character_ask.ReadMailOpened(seq:, answer:) ->
-      mail_step.mail_opened(state:, seq:, answer:)
-    character_ask.ReadMailDeleted(mail_ids:, seq:, answer:) ->
-      mail_step.mail_deleted(state:, mail_ids:, seq:, answer:)
-    character_ask.ReadMarket(asking:, intent:, answer:) ->
-      market_step.market_answered(
-        state:,
-        rules:,
-        now:,
-        asking:,
-        intent:,
-        answer:,
-      )
-    character_ask.ReadAuction(asking:, intent:, answer:) ->
-      market_step.auction_answered(
-        state:,
-        rules:,
-        now:,
-        asking:,
-        intent:,
-        answer:,
-      )
-    character_ask.ReadSwap(invite:, attempt:, swap:, answer:) ->
-      trade_step.swap_answered(
-        state:,
-        rules:,
-        now:,
-        invite:,
-        attempt:,
-        swap:,
-        answer:,
-      )
-    character_ask.ReadReportSaved(answer:) ->
-      report_step.report_told(state:, effects: report.saved(answer:))
-    character_ask.ReadReportedPlayerFound(facts:, own_realm:, answer:) ->
-      case report.found_player(facts:, own: state.character_id, answer:) {
-        Ok(plan) -> report_step.report_planned(state:, plan:, own_realm:)
-        Error(Nil) -> #(state, [
-          Ends(
-            level: LogError,
-            text: "the find of the character a report names was answered with none a find has",
-          ),
-        ])
-      }
-    character_ask.ReadPlayerReportSaved(ignore:, own_realm:, answer:) ->
-      report_step.player_report_saved(
-        state:,
-        rules:,
-        ignore:,
-        own_realm:,
-        answer:,
-      )
-    character_ask.ReadKeySetLoaded(set_id:, answer:) ->
-      keys_step.keys_told(state:, effects: keys.loaded(set_id:, answer:))
-    character_ask.ReadKeySetSaved(answer:) ->
-      keys_step.keys_told(state:, effects: keys.saved(answer:))
-    character_ask.ReadKeySetKindSaved(kind:, answer:) ->
-      keys_step.key_set_kind_saved(state:, kind:, answer:)
-    character_ask.ReadOwnStatusSaved(write:, answer:) ->
-      friendship_step.own_status_saved(state:, rules:, write:, answer:)
-    character_ask.ReadAccountFriends(answer:) ->
-      friendship_step.account_friends_listed(state:, rules:, now:, answer:)
-    character_ask.ReadAccountFriendsWritten(sent:, answer:) ->
-      friendship_step.account_friends_written(state:, rules:, sent:, answer:)
-    character_ask.ReadAccepting(invite:, answer:) ->
-      friendship_step.friendship_accepted(state:, invite:, answer:)
-    character_ask.ReadDecor(save:, answer:) ->
-      decor_step.decor_answered(state:, rules:, now:, save:, answer:)
-    character_ask.ReadSettling(asker: character_ask.DevCommand, answer:) ->
-      home_step.settle_answered(state:, answer:)
-    character_ask.ReadSettling(asker: character_ask.HousingQuest, answer:) ->
-      home_step.home_answered(state:, answer:)
-    character_ask.ReadSavingTitle(
-      title_id:,
-      received_unix_seconds:,
-      source:,
-      answer:,
-    ) ->
-      title_step.titles_answered(
-        state:,
-        rules:,
-        title_id:,
-        received_unix_seconds:,
-        source:,
-        answer:,
-      )
-    character_ask.ReadRevokingTitle(title_id:, answer:) ->
-      title_step.title_revoke_answered(state:, title_id:, answer:)
-    character_ask.ReadSavingShownTitle(title_id:, answer:) ->
-      title_step.title_show_answered(state:, title_id:, answer:)
-    character_ask.ReadFoundingGuild(founding:, held:, seq:, answer:) ->
-      guild_step.guild_founded(
-        state:,
-        rules:,
-        now:,
-        founding:,
-        held:,
-        seq:,
-        answer:,
-      )
+    character_ask.ForHome(reading:) ->
+      home_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForFriendship(reading:) ->
+      friendship_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForQuest(reading:) ->
+      quest_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForAbility(reading:) ->
+      ability_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForItem(reading:) ->
+      item_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForVendor(reading:) ->
+      vendor_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForCurrency(reading:) ->
+      currency_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForLoot(reading:) ->
+      loot_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForTravel(reading:) ->
+      travel_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForSave(reading:) ->
+      save_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForTradeskill(reading:) ->
+      tradeskill_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForPath(reading:) ->
+      path_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForReward(reading:) ->
+      reward_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForItemStore(reading:) ->
+      item_store_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForCraft(reading:) ->
+      craft_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForLootBag(reading:) ->
+      loot_bag_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForAchievement(reading:) ->
+      achievement_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForInfo(reading:) ->
+      info_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForMail(reading:) ->
+      mail_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForMarket(reading:) ->
+      market_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForTrade(reading:) ->
+      trade_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForReport(reading:) ->
+      report_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForKeys(reading:) ->
+      keys_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForDecor(reading:) ->
+      decor_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForTitle(reading:) ->
+      title_step.answered(state:, rules:, now:, reading:)
+    character_ask.ForGuild(reading:) ->
+      guild_step.answered(state:, rules:, now:, reading:)
+    character_ask.OwedAgain(text:) -> owed_step.owed_again(state:, text:)
   }
 }
 
-/// The map's answer that is the ask's own, read by the rule of its kind: a summon's is one
-/// system line, a leave's is `left_answered`.
+/// The map's answer that is the ask's own, read by the feature that asked.
 fn read_map(
   state state: State,
   rules rules: Rules,
-  kind kind: character_ask.Kind,
-  answer answer: map_message.Outgoing,
+  now now: Now,
+  reading reading: character_ask.MapReading,
 ) -> #(State, List(Out)) {
-  case kind {
-    character_ask.LeavingMap(..) -> travel_step.left_answered(state:, rules:)
-    character_ask.Summoning(..) ->
-      case answer {
-        map_message.NotSummoned(reason:) ->
-          travel_step.not_summoned(
-            state:,
-            text: travel_step.not_summoned_text(reason:),
-          )
-        map_message.Summoned(..) -> #(state, [])
-        map_message.Joined(..)
-        | map_message.NotJoined(..)
-        | map_message.Left
-        | map_message.StartsUnit(..)
-        | map_message.UnitFailedToStart(..)
-        | map_message.Seen(..)
-        | map_message.Unseen(..)
-        | map_message.Relayed(..)
-        | map_message.Retire
-        | map_message.Walk(..)
-        | map_message.Approached(..)
-        | map_message.Withdrew(..)
-        | map_message.PlayerDied(..)
-        | map_message.CasterGone(..)
-        | map_message.ToldCreature(..)
-        | map_message.Looked(..)
-        | map_message.Noticed(..)
-        | map_message.CopyUse(..)
-        | map_message.CopyReset(..) ->
-          panic as "the table reads only a summon's own answers for a summon"
-      }
-    character_ask.Visiting(visit:) -> #(state, [
-      ToUnit(unit_message.EntranceAnswered(
-        from: state.address,
-        visit:,
-        in_use: answer == map_message.CopyUse(in_use: True),
-      )),
-    ])
-    character_ask.Resetting(asker:, world_id:, rest:, kept:) ->
-      instance_step.reset_answered(
-        state:,
-        asker:,
-        world_id:,
-        rest:,
-        kept:,
-        done: answer == map_message.CopyReset(reset: True),
-      )
-    character_ask.Joining ->
-      panic as "world entry reads a join's answer, not the character"
-    character_ask.TurningIn(..)
-    | character_ask.SavingPlace(..)
-    | character_ask.MovingItem(..)
-    | character_ask.MovingSatchel(..)
-    | character_ask.Buying(..)
-    | character_ask.Selling(..)
-    | character_ask.Repairing(..)
-    | character_ask.ChangingRunes(..)
-    | character_ask.Converting(..)
-    | character_ask.Granting(..)
-    | character_ask.TakingCash(..)
-    | character_ask.PayingFare(..)
-    | character_ask.Spending(..)
-    | character_ask.Learning(..)
-    | character_ask.LearningReward(..)
-    | character_ask.Tradeskilling(..)
-    | character_ask.ChangingTalents(..)
-    | character_ask.Unlocking(..)
-    | character_ask.ClaimingDailyLogin(..)
-    | character_ask.ClaimingRewardTrack(..)
-    | character_ask.TakingAccountItem(..)
-    | character_ask.GivingAccountItem
-    | character_ask.BuyingOffer(..)
-    | character_ask.ListingPurchases(..)
-    | character_ask.UnlockingGeneric(..)
-    | character_ask.OpeningBag(..)
-    | character_ask.Crafting(..)
-    | character_ask.GridCrafting(..)
-    | character_ask.Gathering(..)
-    | character_ask.Changing(..)
-    | character_ask.SavingAchievements(..)
-    | character_ask.JudgingAchievements(..)
-    | character_ask.SavingPathMissions(..)
-    | character_ask.ClaimingPathReward(..)
-    | character_ask.SavingTitle(..)
-    | character_ask.SavingTaxiNode(..)
-    | character_ask.RevokingTitle(..)
-    | character_ask.SavingShownTitle(..)
-    | character_ask.FoundingGuild(..)
-    | character_ask.ResettingAmps(..)
-    | character_ask.Binding(..)
-    | character_ask.Informing(..)
-    | character_ask.Finding(..)
-    | character_ask.Listing(..)
-    | character_ask.FindingMailRecipient(..)
-    | character_ask.SendingMail(..)
-    | character_ask.ListingMail(..)
-    | character_ask.OpeningMail(..)
-    | character_ask.TakingMail(..)
-    | character_ask.DeletingMail(..)
-    | character_ask.Marketing(..)
-    | character_ask.Auctioning(..)
-    | character_ask.SavingReport
-    | character_ask.FindingReportedPlayer(..)
-    | character_ask.SavingPlayerReport(..)
-    | character_ask.LoadingKeySet(..)
-    | character_ask.SavingKeySet
-    | character_ask.SavingKeySetKind(..)
-    | character_ask.SavingOwnStatus(..)
-    | character_ask.ListingAccountFriends
-    | character_ask.WritingAccountFriends(..)
-    | character_ask.Accepting(..)
-    | character_ask.Settling(..)
-    | character_ask.SavingPrivacy(..)
-    | character_ask.Decorating(..)
-    | character_ask.FindingHome(..)
-    | character_ask.ReadingHome(..)
-    | character_ask.ListingHomes(..)
-    | character_ask.FindingNeighbour(..)
-    | character_ask.Neighbouring(..)
-    | character_ask.Readying
-    | character_ask.Swapping(..)
-    | character_ask.BankingGuild(..)
-    | character_ask.Loading ->
-      panic as "the table reads a map's answer only for a kind that asks the map"
+  case reading {
+    character_ask.ForTravelMap(reading:) ->
+      travel_step.map_answered(state:, rules:, now:, reading:)
+    character_ask.ForInstanceMap(reading:) ->
+      instance_step.map_answered(state:, rules:, now:, reading:)
   }
 }
 
 /// What an ask of another kind that ended with no answer leaves while an end's or a camp's save
 /// is held: its line, and no end, for the held save's retry ends it. A stop of its wait
-/// leaves nothing, for the held save's wait goes on. It reads the same four answers as
+/// leaves nothing, for the held save's wait goes on. It reads the same endings as
 /// `ended_without_a_save`, which ends the connection with them.
-fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
-  case next {
+fn failed_while_a_save_is_held(
+  ending ending: character_ask.Ending,
+) -> List(Out) {
+  case ending {
     character_ask.Lost(text:) | character_ask.NotAsked(text:) -> [
       Log(level: LogError, text:),
     ]
     character_ask.Unanswered(text:) -> [Log(level: LogWarning, text:)]
     character_ask.Stopped -> []
-    character_ask.SaveUnanswered(..)
-    | character_ask.ReadStore(..)
-    | character_ask.ReadWorld(..)
-    | character_ask.ReadMap(..)
-    | character_ask.ReadTrades(..)
-    | character_ask.ReadBank(..)
-    | character_ask.ReadGuildItems(..)
-    | character_ask.ReadGuildRepair(..)
-    | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..)
-    | character_ask.MailUnlisted(..)
-    | character_ask.AccountFriendsUnlisted(..)
-    | character_ask.OwedAgain(..)
-    | character_ask.MarketUnanswered(..)
-    | character_ask.AuctionUnanswered(..)
-    | character_ask.ExpiryUnanswered(..) ->
-      panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
 
 /// What an ask that ended with no answer for its own rule to read leaves for the host.
 fn ended_without_a_save(
   kind kind: character_ask.Kind,
-  next next: character_ask.Next,
+  ending ending: character_ask.Ending,
 ) -> List(Out) {
-  case next {
+  case ending {
     character_ask.Stopped -> [StopsWaiting]
     character_ask.Lost(text:) -> [Ends(level: LogError, text:)]
     character_ask.Unanswered(text:) -> [Ends(level: LogWarning, text:)]
@@ -1422,23 +859,6 @@ fn ended_without_a_save(
           }
         None -> [Ends(level: LogError, text:)]
       }
-    character_ask.SaveUnanswered(..)
-    | character_ask.ReadStore(..)
-    | character_ask.ReadWorld(..)
-    | character_ask.ReadMap(..)
-    | character_ask.ReadTrades(..)
-    | character_ask.ReadBank(..)
-    | character_ask.ReadGuildItems(..)
-    | character_ask.ReadGuildRepair(..)
-    | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..)
-    | character_ask.MailUnlisted(..)
-    | character_ask.AccountFriendsUnlisted(..)
-    | character_ask.OwedAgain(..)
-    | character_ask.MarketUnanswered(..)
-    | character_ask.AuctionUnanswered(..)
-    | character_ask.ExpiryUnanswered(..) ->
-      panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
 
@@ -1804,38 +1224,12 @@ fn drawn(
         range:,
         entropy:,
       )
-    Some(character.Rolling(
-      waiting: character.WaitingAdditive(addition:, seq:),
-      ..,
-    )) ->
-      craft_step.additive_drawn(
+    Some(character.Rolling(waiting: character.WaitingCraft(waiting:), ..)) ->
+      craft_step.drawn(
         state: State(..state, rolling: None),
         rules:,
-        addition:,
-        seq:,
-        entropy:,
-      )
-    Some(character.Rolling(
-      waiting: character.WaitingCircuitStart(starting:, facts:),
-      ..,
-    )) ->
-      craft_step.circuit_start_drawn(
-        state: State(..state, rolling: None),
-        rules:,
-        starting:,
-        facts:,
-        entropy:,
-      )
-    Some(character.Rolling(
-      waiting: character.WaitingCircuitRoll(judged:, held:, facts:),
-      ..,
-    )) ->
-      craft_step.circuit_rolled(
-        state: State(..state, rolling: None),
-        rules:,
-        judged:,
-        held:,
-        facts:,
+        now:,
+        waiting:,
         entropy:,
       )
     Some(character.Rolling(
@@ -1848,18 +1242,6 @@ fn drawn(
         asked:,
         facts:,
         seq:,
-        entropy:,
-      )
-    Some(character.Rolling(
-      waiting: character.WaitingGather(gathered:, facts:),
-      ..,
-    )) ->
-      craft_step.gather_drawn(
-        state: State(..state, rolling: None),
-        rules:,
-        now:,
-        gathered:,
-        facts:,
         entropy:,
       )
   }

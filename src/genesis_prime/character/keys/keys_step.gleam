@@ -10,6 +10,23 @@ import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/platform/store/store
 import gleam/list
 
+/// The answer to an ask of this feature (`character_ask.KeysReading`).
+pub fn answered(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  reading reading: character_ask.KeysReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadKeySetLoaded(set_id:, answer:) ->
+      keys_told(state:, effects: keys.loaded(set_id:, answer:))
+    character_ask.ReadKeySetSaved(answer:) ->
+      keys_told(state:, effects: keys.saved(answer:))
+    character_ask.ReadKeySetKindSaved(kind:, answer:) ->
+      key_set_kind_saved(state:, kind:, answer:)
+  }
+}
+
 /// The client asked for a key set, saved one or chose the set it uses. A refusal is logged at
 /// once with no ask, and the client expects no answer to it; a request that passes asks the store,
 /// and the load's answer is the 0x056F the client is sent.

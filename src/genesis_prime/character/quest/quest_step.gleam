@@ -16,14 +16,14 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
 import genesis_prime/character/character_out.{
-  type Out, Ask, AskBy, AskCopy, AskMap, AsksGuildBank, AsksGuildItem, AsksGuildRepair,
-  AsksReady,
-  Breaks, CancelsReportDeadline, CancelsSaveRetry, CancelsStayTimers, Channelled,
-  Chatted, Draw, Ends, Fails, Goes, Grouped, Guilded, Invited, Joins, Listed,
-  Log, LooksUpInvited, MovesDeadline, Online, ReadFriends, RunCommand, SaveDone,
-  StartsAccountRound, StartsDailyLoginTimer, StartsFriendRound,
-  StartsQuestResetTimer, StartsReportDeadline, StartsSaveRetry, StartsSaveTimer,
-  StopsWaiting, ToLink, ToUnit, Traded, Visitors, WaitsForTheStop,
+  type Out, Ask, AskBy, AskCopy, AskMap, AsksGuildBank, AsksGuildItem,
+  AsksGuildRepair, AsksReady, Breaks, CancelsReportDeadline, CancelsSaveRetry,
+  CancelsStayTimers, Channelled, Chatted, Draw, Ends, Fails, Goes, Grouped,
+  Guilded, Invited, Joins, Listed, Log, LooksUpInvited, MovesDeadline, Online,
+  ReadFriends, RunCommand, SaveDone, StartsAccountRound, StartsDailyLoginTimer,
+  StartsFriendRound, StartsQuestResetTimer, StartsReportDeadline,
+  StartsSaveRetry, StartsSaveTimer, StopsWaiting, ToLink, ToUnit, Traded,
+  Visitors, WaitsForTheStop,
 }
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{Told}
@@ -71,6 +71,17 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+
+/// The answer to an ask of this feature (`character_ask.QuestReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.QuestReading,
+) -> #(State, List(Out)) {
+  let character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) = reading
+  turn_in_answered(state:, rules:, now:, turn_in:, facts:, seq:, answer:)
+}
 
 /// A request to talk to a unit: the dialog or the vendor's window opens (a tradeskill trainer's window
 /// is the client's own, so the server sends nothing), and a talk to a creature an objective names

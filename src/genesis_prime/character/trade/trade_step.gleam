@@ -24,6 +24,21 @@ import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{None, Some}
 
+/// The answer to an ask of this feature (`character_ask.TradeReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.TradeReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadSwap(invite:, attempt:, swap:, answer:) ->
+      swap_answered(state:, rules:, now:, invite:, attempt:, swap:, answer:)
+    character_ask.ReadTrades(delivery:) ->
+      trade_delivered(state:, rules:, now:, delivery:)
+  }
+}
+
 /// The store's answer to the swap this side asked for, or `Error(Nil)` when none says what
 /// became of it: the trade feature tells the service and, for a swap that was stored, moves what
 /// the character holds.

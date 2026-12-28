@@ -926,7 +926,7 @@ pub fn a_lost_market_answer_ends_the_connection_test() -> Nil {
     ],
     fn(asking) {
       list.each([NoAnswerInTime, EndedBeforeAnswer], fn(outcome) {
-        let assert character_ask.Lost(..) =
+        let assert character_ask.Ended(character_ask.Lost(..)) =
           character_ask.next(kind: kind(asking, Some(1)), outcome:)
         Nil
       })
@@ -982,8 +982,9 @@ pub fn a_settlement_without_an_answer_lets_the_player_play_on_test() -> Nil {
     fn(row) {
       let #(what, kind) = row
       list.each([NoAnswerInTime, EndedBeforeAnswer], fn(outcome) {
-        let assert character_ask.MarketUnanswered(..) =
-          character_ask.next(kind:, outcome:)
+        let assert character_ask.ReadStore(character_ask.ForMarket(
+          character_ask.MarketUnanswered(..),
+        )) = character_ask.next(kind:, outcome:)
           as what
         Nil
       })

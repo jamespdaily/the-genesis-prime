@@ -1,5 +1,5 @@
-//// The achievements a kill ticks, in the character's rule (`character_rule`: `Killed`,
-//// `read_store`; `owed_step`: `completing`) and the ask's table (`character_ask`). Expected values come from these places.
+//// The achievements a kill ticks, in the character's rule (`character_rule`: `Killed`;
+//// `achievement_step`: `answered`; `owed_step`: `completing`) and the ask's table (`character_ask`). Expected values come from these places.
 //// - `opcode.0xaf`, reader 0x14008c590: the message carries the entries whose words changed, each
 ////   with its whole new words; the client replaces them and, for a time that is not 0, raises
 ////   AchievementGranted and adds the points. So the entries sent are the changes only, all of a
@@ -915,9 +915,9 @@ pub fn an_answer_of_another_kind_is_not_read_test() -> Nil {
   let changes = [achievement_support.ticked(id: 20_001, word_a: 1)]
   let kind = SavingAchievements(changes:)
   let not_its_own =
-    character_ask.NotAsked(
+    character_ask.Ended(character_ask.NotAsked(
       text: "the save of the achievements 20001: the answer is none an achievement save asked for",
-    )
+    ))
   // The kind meeting the answer of every other family of the store.
   list.each(
     [
@@ -951,7 +951,9 @@ pub fn an_answer_of_another_kind_is_not_read_test() -> Nil {
           outcome: Answered(store.ForAchievements(answer)),
         )
         == character_ask.ReadStore(
-          reading: character_ask.ReadSavingAchievements(changes:, answer:),
+          reading: character_ask.ForAchievement(
+            character_ask.ReadSavingAchievements(changes:, answer:),
+          ),
         )
         as "the achievement save reads the answer of the achievements"
     },
@@ -998,7 +1000,7 @@ pub fn an_answer_of_another_kind_is_not_read_test() -> Nil {
           kind:,
           outcome: Answered(store.ForAchievements(store.AchievementsSaved)),
         )
-        == character_ask.NotAsked(text:)
+        == character_ask.Ended(character_ask.NotAsked(text:))
         as { "a kind that asked for none of the achievements: " <> text }
     },
   )

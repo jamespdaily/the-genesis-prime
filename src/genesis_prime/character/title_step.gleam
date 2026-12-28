@@ -15,6 +15,35 @@ import genesis_prime/shared/unit/copy.{TitleChanged}
 import gleam/int
 import gleam/list
 
+/// The answer to an ask of this feature (`character_ask.TitleReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  reading reading: character_ask.TitleReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadSavingTitle(
+      title_id:,
+      received_unix_seconds:,
+      source:,
+      answer:,
+    ) ->
+      titles_answered(
+        state:,
+        rules:,
+        title_id:,
+        received_unix_seconds:,
+        source:,
+        answer:,
+      )
+    character_ask.ReadRevokingTitle(title_id:, answer:) ->
+      title_revoke_answered(state:, title_id:, answer:)
+    character_ask.ReadSavingShownTitle(title_id:, answer:) ->
+      title_show_answered(state:, title_id:, answer:)
+  }
+}
+
 /// The warning for each title an earned achievement names that no CharacterTitle row holds.
 pub fn missing_title_logs(titled titled: achievement_earn.Titled) -> List(Out) {
   list.map(titled.missing, fn(source) {

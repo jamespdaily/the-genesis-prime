@@ -4,7 +4,7 @@
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{
-  type Out, Ends, Invited, LooksUpInvited, MovesDeadline, OfNeighbourInvite,
+  type Out, Ends, Invited, Log, LooksUpInvited, MovesDeadline, OfNeighbourInvite,
   Online, ReadFriends, StartsAccountRound, StartsFriendRound, ToLink,
 }
 import genesis_prime/character/character_settings.{type Rules}
@@ -28,7 +28,7 @@ import genesis_prime/data/message/neighbour_invite_request.{
   type NeighbourInviteRequest,
 }
 import genesis_prime/link/message as link_message
-import genesis_prime/platform/step/step.{type Now, LogError}
+import genesis_prime/platform/step/step.{type Now, LogError, LogWarning}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/who
@@ -39,6 +39,40 @@ import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+
+/// The answer to an ask of this feature (`character_ask.FriendshipReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.FriendshipReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadNeighbourFound(by:, name:, answer:) ->
+      neighbour_found(state:, by:, name:, answer:)
+    character_ask.ReadNeighbouring(asked:, answer:) ->
+      neighbouring_answered(state:, rules:, now:, asked:, answer:)
+    character_ask.ReadFound(then:, answer:) ->
+      friendship_found(state:, rules:, then:, answer:)
+    character_ask.ReadListing(change:, answer:) ->
+      friendship_listed(state:, change:, answer:)
+    character_ask.ReadOwnStatusSaved(write:, answer:) ->
+      own_status_saved(state:, rules:, write:, answer:)
+    character_ask.ReadAccountFriends(answer:) ->
+      account_friends_listed(state:, rules:, now:, answer:)
+    character_ask.ReadAccountFriendsWritten(sent:, answer:) ->
+      account_friends_written(state:, rules:, sent:, answer:)
+    character_ask.ReadAccepting(invite:, answer:) ->
+      friendship_accepted(state:, invite:, answer:)
+    character_ask.AccountFriendsUnlisted(text:) -> #(
+      State(
+        ..state,
+        account_friends: account_friends.unlisted(state: state.account_friends),
+      ),
+      [Log(level: LogWarning, text:)],
+    )
+  }
+}
 
 /// The ignored characters after a step that changed the held list, ahead of the who row that
 /// hides from them.

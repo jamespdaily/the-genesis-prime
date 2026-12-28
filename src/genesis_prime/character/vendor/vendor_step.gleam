@@ -31,6 +31,25 @@ import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
+/// The answer to an ask of this feature (`character_ask.VendorReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.VendorReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadBuying(purchase:, facts:, seq:, answer:) ->
+      buy_answered(state:, rules:, now:, purchase:, facts:, seq:, answer:)
+    character_ask.ReadSelling(sale:, facts:, seq:, answer:) ->
+      sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
+    character_ask.ReadRepairing(repair:, facts:, seq:, answer:) ->
+      repair_answered(state:, rules:, now:, repair:, facts:, seq:, answer:)
+    character_ask.ReadGuildRepair(worn:, facts:, seq:, answer:) ->
+      guild_repair_answered(state:, rules:, now:, worn:, facts:, seq:, answer:)
+  }
+}
+
 /// The client's 0x00BE.
 pub fn bought(
   state state: State,

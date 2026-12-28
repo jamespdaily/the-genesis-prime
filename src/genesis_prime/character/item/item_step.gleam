@@ -65,6 +65,67 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 
+/// The answer to an ask of this feature (`character_ask.ItemReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.ItemReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadMovingItem(moving:, facts:, seq:, answer:) ->
+      move_answered(state:, rules:, now:, moving:, facts:, seq:, answer:)
+    character_ask.ReadMovingSatchel(moving:, facts:, seq:, answer:) ->
+      satchel_move_answered(
+        state:,
+        rules:,
+        now:,
+        moving:,
+        facts:,
+        seq:,
+        answer:,
+      )
+    character_ask.ReadChangingRunes(change:, facts:, seq:, answer:) ->
+      runes_answered(state:, rules:, now:, change:, facts:, seq:, answer:)
+    character_ask.ReadConverting(converting:, facts:, seq:, answer:) ->
+      conversion_answered(
+        state:,
+        rules:,
+        now:,
+        converting:,
+        facts:,
+        seq:,
+        answer:,
+      )
+    character_ask.ReadSpending(ref:, item:, spend:, facts:, gives:, answer:) ->
+      spend_answered(
+        state:,
+        rules:,
+        now:,
+        ref:,
+        item:,
+        spend:,
+        facts:,
+        gives:,
+        answer:,
+      )
+    character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
+      generic_unlock_answered(
+        state:,
+        rules:,
+        now:,
+        item:,
+        spend:,
+        entries:,
+        answer:,
+      )
+    character_ask.ExpiryUnanswered(text:) -> #(state, [
+      Log(level: LogWarning, text:),
+      ..holding_step.items_asked_later()
+    ])
+  }
+}
+
 /// The client's 0x0182, 0x017D, 0x0149 or 0x00B6: a refusal is answered at once, an accepted
 /// change asks the store, and the intent stays unsettled until the answer.
 pub fn moved(

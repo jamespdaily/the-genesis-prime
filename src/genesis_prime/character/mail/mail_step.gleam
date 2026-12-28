@@ -20,6 +20,31 @@ import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{None, Some}
 
+/// The answer to an ask of this feature (`character_ask.MailReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.MailReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadMailRecipient(draft:, facts:, seq:, answer:) ->
+      mail_found(state:, rules:, draft:, facts:, seq:, answer:)
+    character_ask.ReadMailSent(parcel:, facts:, seq:, answer:) ->
+      mail_sent(state:, rules:, now:, parcel:, facts:, seq:, answer:)
+    character_ask.ReadMailTaken(take:, facts:, seq:, answer:) ->
+      mail_taken(state:, rules:, now:, take:, facts:, seq:, answer:)
+    character_ask.ReadMailListed(listing:, answer:) ->
+      mail_listed(state:, rules:, listing:, answer:)
+    character_ask.ReadMailOpened(seq:, answer:) ->
+      mail_opened(state:, seq:, answer:)
+    character_ask.ReadMailDeleted(mail_ids:, seq:, answer:) ->
+      mail_deleted(state:, mail_ids:, seq:, answer:)
+    character_ask.MailUnlisted(text:) ->
+      mail_told(state:, effects: mail.unlisted(text:))
+  }
+}
+
 /// The client's mail request with the facts the unit read. The rule answers a request it can
 /// judge at once (a refusal, or an open or delete that needs no write) with no ask; any other
 /// asks the store: the find of the recipient of a send, the take, the mark of the mail read, or

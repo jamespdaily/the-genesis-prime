@@ -23,6 +23,34 @@ import gleam/list
 import gleam/option
 import gleam/string
 
+/// The answer to an ask of this feature (`character_ask.LootBagReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.LootBagReading,
+) -> #(State, List(Out)) {
+  let character_ask.ReadOpeningBag(
+    bag:,
+    bag_after:,
+    yields:,
+    placed:,
+    satchel:,
+    answer:,
+  ) = reading
+  loot_bag_answered(
+    state:,
+    rules:,
+    now:,
+    bag:,
+    bag_after:,
+    yields:,
+    placed:,
+    satchel:,
+    answer:,
+  )
+}
+
 /// The client's salvage request for an item (0x015E), decided by `loot_bag.decide`. A request
 /// the client's sender never makes, and an item with nothing to give, are logged and answered
 /// with nothing; one the client's own check refuses is answered with the item error; a bag with a

@@ -1,4 +1,4 @@
-//// The file-lines rule. The character's rule file holds at most 2,500 lines and each
+//// The file-lines rule. The character's rule file holds at most 2,000 lines and each
 //// `*_step.gleam` under `character/` at most 2,000, so a change to one feature stays in that
 //// feature's file. Every case is planted but the last, which reads the real tree.
 
@@ -20,8 +20,8 @@ pub fn file_lines_ceilings_are_kept_test() -> Nil {
   use <- unitest.tag("code_rule")
   list.each(
     [
-      #(router, 2500, 0, "the router at its ceiling"),
-      #(router, 2501, 1, "the router one line past its ceiling"),
+      #(router, 2000, 0, "the router at its ceiling"),
+      #(router, 2001, 1, "the router one line past its ceiling"),
       #(step, 2000, 0, "a step module at its ceiling"),
       #(step, 2001, 1, "a step module one line past its ceiling"),
       #(
