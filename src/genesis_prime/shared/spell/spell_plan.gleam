@@ -1889,26 +1889,7 @@ fn bot_row_of(
 pub fn as_mount(kind kind: Kind) -> Result(MountRow, Nil) {
   case kind {
     MountEffect(mount:) -> Ok(mount)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -1916,26 +1897,7 @@ pub fn as_mount(kind kind: Kind) -> Result(MountRow, Nil) {
 pub fn as_summon(kind kind: Kind) -> Result(BotSummon, Nil) {
   case kind {
     SummonEffect(summon:) -> Ok(summon)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2168,26 +2130,7 @@ fn rank(kind kind: Kind) -> Int {
 pub fn as_proxy(kind kind: Kind) -> Result(Proxy, Nil) {
   case kind {
     ProxyEffect(proxy:) -> Ok(proxy)
-    ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2195,26 +2138,7 @@ pub fn as_proxy(kind kind: Kind) -> Result(Proxy, Nil) {
 pub fn as_return_proxy(kind kind: Kind) -> Result(ProxyOf(Spell4Id), Nil) {
   case kind {
     ReturnProxyEffect(proxy:) -> Ok(proxy)
-    ProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2257,26 +2181,7 @@ pub fn closed_over(spell spell: Spell, holder holder: Spell) -> Spell {
 pub fn as_gain(kind kind: Kind) -> Result(Gain, Nil) {
   case kind {
     GainEffect(gain:) -> Ok(gain)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2284,26 +2189,7 @@ pub fn as_gain(kind kind: Kind) -> Result(Gain, Nil) {
 pub fn as_lasting(kind kind: Kind) -> Result(Lasting, Nil) {
   case kind {
     LastingEffect(lasting:) -> Ok(lasting)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2311,26 +2197,7 @@ pub fn as_lasting(kind kind: Kind) -> Result(Lasting, Nil) {
 pub fn as_remove(kind kind: Kind) -> Result(ForceRemove, Nil) {
   case kind {
     RemoveEffect(remove:) -> Ok(remove)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2338,26 +2205,7 @@ pub fn as_remove(kind kind: Kind) -> Result(ForceRemove, Nil) {
 pub fn as_modifier(kind kind: Kind) -> Result(PropertyModifier, Nil) {
   case kind {
     ModifierEffect(modifier:) -> Ok(modifier)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2365,26 +2213,7 @@ pub fn as_modifier(kind kind: Kind) -> Result(PropertyModifier, Nil) {
 pub fn as_forced_move(kind kind: Kind) -> Result(ForcedMove, Nil) {
   case kind {
     ForcedMoveEffect(forced_move:) -> Ok(forced_move)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2392,26 +2221,7 @@ pub fn as_forced_move(kind kind: Kind) -> Result(ForcedMove, Nil) {
 pub fn as_struck_move(kind kind: Kind) -> Result(StruckMove, Nil) {
   case kind {
     StruckMoveEffect(struck_move:) -> Ok(struck_move)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2419,26 +2229,7 @@ pub fn as_struck_move(kind kind: Kind) -> Result(StruckMove, Nil) {
 pub fn as_despawn(kind kind: Kind) -> Result(Despawn, Nil) {
   case kind {
     DespawnEffect(despawn:) -> Ok(despawn)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2446,26 +2237,7 @@ pub fn as_despawn(kind kind: Kind) -> Result(Despawn, Nil) {
 pub fn as_unit_state(kind kind: Kind) -> Result(UnitState, Nil) {
   case kind {
     UnitStateEffect(unit_state:) -> Ok(unit_state)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | DespawnEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2473,26 +2245,7 @@ pub fn as_unit_state(kind kind: Kind) -> Result(UnitState, Nil) {
 pub fn as_cooldown_modifier(kind kind: Kind) -> Result(CooldownModifier, Nil) {
   case kind {
     CooldownEffect(modifier:) -> Ok(modifier)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2500,26 +2253,7 @@ pub fn as_cooldown_modifier(kind kind: Kind) -> Result(CooldownModifier, Nil) {
 pub fn as_stealth(kind kind: Kind) -> Result(StealthRow, Nil) {
   case kind {
     StealthEffect(stealth:) -> Ok(stealth)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2527,26 +2261,7 @@ pub fn as_stealth(kind kind: Kind) -> Result(StealthRow, Nil) {
 pub fn as_remove_stealth(kind kind: Kind) -> Result(RemoveStealthRow, Nil) {
   case kind {
     RemoveStealthEffect(remove:) -> Ok(remove)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2554,26 +2269,7 @@ pub fn as_remove_stealth(kind kind: Kind) -> Result(RemoveStealthRow, Nil) {
 pub fn as_proc(kind kind: Kind) -> Result(ProcRow, Nil) {
   case kind {
     ProcEffect(proc:) -> Ok(proc)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2581,26 +2277,7 @@ pub fn as_proc(kind kind: Kind) -> Result(ProcRow, Nil) {
 pub fn as_heal(kind kind: Kind) -> Result(Heal, Nil) {
   case kind {
     HealEffect(heal:) -> Ok(heal)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2608,26 +2285,7 @@ pub fn as_heal(kind kind: Kind) -> Result(Heal, Nil) {
 pub fn as_control(kind kind: Kind) -> Result(CrowdControl, Nil) {
   case kind {
     ControlEffect(control:) -> Ok(control)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2635,26 +2293,7 @@ pub fn as_control(kind kind: Kind) -> Result(CrowdControl, Nil) {
 pub fn as_delay(kind kind: Kind) -> Result(Delay, Nil) {
   case kind {
     DelayEffect(delay:) -> Ok(delay)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2662,26 +2301,7 @@ pub fn as_delay(kind kind: Kind) -> Result(Delay, Nil) {
 pub fn as_quest_advance(kind kind: Kind) -> Result(QuestAdvance, Nil) {
   case kind {
     QuestAdvanceEffect(quest_advance:) -> Ok(quest_advance)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | DelayEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2689,26 +2309,7 @@ pub fn as_quest_advance(kind kind: Kind) -> Result(QuestAdvance, Nil) {
 pub fn as_charge_give(kind kind: Kind) -> Result(ChargeGive, Nil) {
   case kind {
     ChargeGiveEffect(charge_give:) -> Ok(charge_give)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -4949,11 +4550,7 @@ fn proxy_of(
     threshold_costs: [],
     struck_by: case target {
       OnEachStruck -> Some(StruckBy(spell4_id:, proxy_effect_id: effect.id))
-      OnEachOtherStruck
-      | OnEachAlly
-      | OnEachAllyAndPrimaryTarget
-      | OnCaster
-      | OnPrimaryTarget -> None
+      _ -> None
     },
     returns_to:,
     pressed: False,
@@ -7146,7 +6743,7 @@ fn struck_aim_of(planned planned: ReadRow) -> Result(Aim, Nil) {
       list.find_map(effects, fn(effect) {
         struck_aim_of_kind(kind: effect.kind)
       })
-    ReadProc(..) | ReadProxy(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -8613,7 +8210,7 @@ pub fn proxy_persistences(spell spell: Spell) -> List(Prerequisite) {
   |> list.filter_map(fn(proxy) {
     case proxy.period {
       Some(Periodic(persistence: Some(persistence), ..)) -> Ok(persistence)
-      Some(Periodic(persistence: None, ..)) | None -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -8731,15 +8328,7 @@ fn cooldown_phase_of(
       })
       |> result.map(fn(pair) { pair.0 })
       |> option.from_result
-    Normal
-    | Channeled
-    | PressHold
-    | ChanneledField
-    | ClientSideInteraction
-    | RapidTap
-    | ChargeRelease
-    | Transactional
-    | OtherMethod(..) -> None
+    _ -> None
   }
 }
 
@@ -8829,17 +8418,7 @@ fn aura_of(
 ) -> Option(Int) {
   case method, spell_duration > 0 {
     OtherMethod(10), True -> Some(spell_duration)
-    OtherMethod(..), _
-    | Normal, _
-    | Channeled, _
-    | PressHold, _
-    | ChanneledField, _
-    | ClientSideInteraction, _
-    | RapidTap, _
-    | ChargeRelease, _
-    | Multiphase, _
-    | Transactional, _
-    -> None
+    _, _ -> None
   }
 }
 
