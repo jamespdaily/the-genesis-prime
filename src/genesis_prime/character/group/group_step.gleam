@@ -201,6 +201,14 @@ pub fn member_reported(
   )
 }
 
+/// The character's card as it is now, from its realm's number.
+pub fn card_of(
+  state state: State,
+  rules rules: Rules,
+) -> fn(Int) -> groups_rule.Card {
+  fn(own_realm) { group_player(state:, rules:, own_realm:).card }
+}
+
 /// The player entered the map `map`.
 pub fn group_entered(
   state state: State,

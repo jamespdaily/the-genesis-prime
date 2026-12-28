@@ -104,7 +104,16 @@ pub fn the_viewer_writes_public_event_news_to_its_own_connection_test() -> Nil {
       as { kind <> ": the goal the unit holds" }
     assert after == unit_state.State(..before, goals: after.goals)
       as { kind <> ": nothing else of the unit changes" }
-    assert outs
+    // What a dungeon's end tells the character is
+    // `a_dungeons_end_reaches_its_character_test`'s.
+    let frames =
+      list.filter(outs, fn(sent) {
+        case sent {
+          out.ToCharacter(..) -> False
+          _ -> True
+        }
+      })
+    assert frames
       == [out.Write(public_event_frame.of(fixture_tables.shared(), news))]
       as { kind <> ": its one frame" }
   })

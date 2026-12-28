@@ -463,10 +463,11 @@ pub fn finder_asked(
 /// The dungeon's event of the map the player stands in has ended.
 pub fn dungeon_ended(
   group group: State,
-  connection _connection: ConnectionId,
-  card _card: fn(Int) -> Card,
+  connection connection: ConnectionId,
+  card card: fn(Int) -> Card,
 ) -> #(State, List(Effect)) {
-  #(group, [])
+  let ask = finder.dungeon_ended(group.finder, stands: group.stands)
+  #(group, asked_of_finder(group:, connection:, card:, ask:))
 }
 
 /// The player is owed the move into its match's copy, or none (`finder.owes`).

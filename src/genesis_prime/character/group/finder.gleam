@@ -499,6 +499,22 @@ fn out_of_queue(result: MatchQueueResult) -> #(State, List(Effect)) {
   #(Nowhere, [result_frame(result, Nowhere), state_frame(Nowhere)])
 }
 
+/// The dungeon's event of the map the player stands in has ended: the match whose copy that
+/// is, is finished.
+pub fn dungeon_ended(
+  state state: State,
+  stands stands: Option(MapId),
+) -> Option(finder_rule.Ask(Identity)) {
+  case state {
+    Matched(match) ->
+      case stands == Some(match.copy) {
+        True -> Some(finder_rule.Finished)
+        False -> None
+      }
+    Nowhere | RoleChecking(..) | Queued | Checking -> None
+  }
+}
+
 /// The player entered `map`.
 pub fn arrived(state state: State, map map: MapId) -> #(State, List(Effect)) {
   case state {

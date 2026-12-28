@@ -470,13 +470,19 @@ pub fn gone(
   }
 }
 
-/// The player entered the world: it is shown the match it is in.
+/// The player entered the world: it is shown the match it is in, and that it is finished.
 pub fn shown(
   state state: State(id, card),
   player player: id,
 ) -> Done(id, card) {
   case match_rule.of(state.matches, player) {
-    Ok(match) -> #(state, [Tell(player, MatchShown(match.map))])
+    Ok(match) -> {
+      let finished = case match.finished {
+        True -> [Tell(player, MatchFinished)]
+        False -> []
+      }
+      #(state, [Tell(player, MatchShown(match.map)), ..finished])
+    }
     Error(Nil) -> #(state, [])
   }
 }
