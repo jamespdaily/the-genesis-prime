@@ -42,7 +42,6 @@ import platform/store/guild_store_support
 import pog
 import root/ask_support
 import support/already_there
-import support/character_tables
 import support/driven_time
 import support/facts_support
 import support/guilds_rule_support
@@ -413,14 +412,10 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
   let _second_pid = connect(settings:, number: 2, deliveries:)
   let of = fn(number, character) {
     Player(
-      connection: ConnectionId(number),
+      ..guilds_rule_support.player(number),
       character_id: character,
       name: "Member",
-      account_id: store.AccountId(number),
-      session_epoch: guilds_rule_support.session_epoch(),
       level: 12,
-      path: 0,
-      tables: character_tables.shared(),
     )
   }
   let first = of(1, leader)

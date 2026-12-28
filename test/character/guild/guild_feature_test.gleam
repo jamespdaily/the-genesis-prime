@@ -127,16 +127,7 @@ const exile = 167
 const now_unix_ms = 1_700_000_000_000
 
 fn player_at(level level: Int) -> Player {
-  Player(
-    connection: ConnectionId(1),
-    character_id: guilds.character(1),
-    name: "Member One",
-    account_id: store.AccountId(1),
-    session_epoch: guilds.session_epoch(),
-    level:,
-    path: 1,
-    tables: character_tables.shared(),
-  )
+  Player(..guilds.player(1), name: "Member One", level:, path: 1)
 }
 
 fn player() -> Player {

@@ -103,9 +103,9 @@ fn looked_up(id id: Int) -> #(game_connection.State, ConnectionStep(Request)) {
         taken:,
         outcome: step.Answer(
           FromGame(
-            FromFriends(
-              Ok(LookedUp(players: [], hidden: [], start: 1, age_ms: 0)),
-            ),
+            FromFriends(Ok(
+              LookedUp(..who_support.looked_up(players: []), start: 1),
+            )),
           ),
         ),
       )
@@ -187,13 +187,16 @@ pub fn a_hidden_player_reads_offline_by_the_presence_lookup_test() -> Nil {
       who_table.apply(
         name: young,
         from: process.self(),
-        change: Put(WhoRow(
-          character_id: id,
-          connection: ConnectionId(id),
-          player: who_support.player(character: id, name: name_of(id)),
-          hides:,
-          account_id: 1000 + id,
-        )),
+        change: Put(
+          WhoRow(
+            ..who_support.who_row(
+              character: id,
+              connection: ConnectionId(id),
+              player: who_support.player(character: id, name: name_of(id)),
+            ),
+            hides:,
+          ),
+        ),
       )
     Nil
   })

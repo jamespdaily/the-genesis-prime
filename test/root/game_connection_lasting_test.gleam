@@ -24,19 +24,18 @@ import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{OwnEvent}
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{
-  Appeared, CastFinished, CastStarted, CastWent, Removed,
+  CastFinished, CastStarted, CastWent, Removed,
 }
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import map/map_support
 import support/connection_rule_support as support
 import support/game_connection_support
 import support/unit_driver
 import tools/owned_test
 import unit/cast/cast_support
-import unit/life/player_life_support
 
 pub fn a_viewer_writes_0x811_and_0x813_only_for_a_cast_whose_start_it_wrote_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -63,11 +62,9 @@ pub fn a_viewer_writes_0x811_and_0x813_only_for_a_cast_whose_start_it_wrote_test
       game_connection_support.in_world(),
       game_connection_support.sent_by_a_peer(game_connection_support.news_of(
         unit_id: 9,
-        news: Appeared(
-          game_connection_support.another_unit(),
+        news: game_connection_support.appeared(
+          unit: game_connection_support.another_unit(),
           generation: generation.first(),
-          ride: None,
-          place: player_life_support.place(),
         ),
       )),
     )
@@ -138,11 +135,9 @@ pub fn a_cast_the_client_destroyed_with_a_0x811_is_forgotten_and_no_stale_finish
       game_connection_support.in_world(),
       game_connection_support.sent_by_a_peer(game_connection_support.news_of(
         unit_id: 9,
-        news: Appeared(
-          game_connection_support.another_unit(),
+        news: game_connection_support.appeared(
+          unit: game_connection_support.another_unit(),
           generation: generation.first(),
-          ride: None,
-          place: player_life_support.place(),
         ),
       )),
     )
@@ -236,11 +231,9 @@ pub fn a_viewer_gets_a_tick_only_for_a_cast_it_was_shown_test() -> Nil {
       game_connection_support.in_world(),
       game_connection_support.sent_by_a_peer(game_connection_support.news_of(
         unit_id: 9,
-        news: Appeared(
-          game_connection_support.another_unit(),
+        news: game_connection_support.appeared(
+          unit: game_connection_support.another_unit(),
           generation: generation.first(),
-          ride: None,
-          place: player_life_support.place(),
         ),
       )),
     )
@@ -302,11 +295,9 @@ pub fn a_cast_listed_in_a_unit_create_is_written_and_finished_like_a_watched_one
   let #(state, taken) =
     told(
       game_connection_support.in_world(),
-      Appeared(
-        created,
+      game_connection_support.appeared(
+        unit: created,
         generation: generation.first(),
-        ride: None,
-        place: player_life_support.place(),
       ),
     )
   assert game_connection_support.written_ids(taken) == [0x0262]
@@ -337,11 +328,9 @@ pub fn a_cast_listed_in_a_unit_create_is_written_and_finished_like_a_watched_one
   let #(state, taken) =
     told(
       state,
-      Appeared(
-        created,
+      game_connection_support.appeared(
+        unit: created,
         generation: generation.first(),
-        ride: None,
-        place: player_life_support.place(),
       ),
     )
   assert game_connection_support.written_ids(taken) == []
@@ -358,11 +347,9 @@ pub fn a_cast_listed_in_a_unit_create_is_written_and_finished_like_a_watched_one
   let #(shown, _) =
     told(
       game_connection_support.in_world(),
-      Appeared(
-        created,
+      game_connection_support.appeared(
+        unit: created,
         generation: generation.first(),
-        ride: None,
-        place: player_life_support.place(),
       ),
     )
   let #(_, taken) = told(shown, Removed)

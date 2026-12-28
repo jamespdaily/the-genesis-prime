@@ -23,12 +23,12 @@
 //// except the asks that are about a deadline passing.
 
 import character/ability/limited_action_set_support
+import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character_name
 import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reputation_standing
-import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/table/id.{
   CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
 }
@@ -1172,6 +1172,8 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
     )
     == ForSelect(Listed(character_support.unequipped([character]), []))
     as "world 0 is no World row, which 0xAD needs (opcode.0xad), so the list reads no place"
+  let assert CharacterLoaded(..) as bare =
+    world_entry_support.character_loaded(character:)
   assert account_store_support.with_saved_time_near_now(
       answer: account_store_support.ask(
         store:,
@@ -1183,54 +1185,16 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       ),
       limit: 600,
     )
-    == ForWorld(CharacterLoaded(
-      character,
-      character_support.epoch(1),
-      None,
-      None,
-      [],
-      [],
-      [],
-      [],
-      limited_action_set.rows(saved: limited_action_set.none()),
-      [],
-      [],
-      collected: [],
-      reward_tracks: [],
-      bind_point_id: 0,
-      account_currencies: [],
-      // Cooking, which a load gives a character that lacks it (`store/hobby`).
-      tradeskills: [
-        store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
-      ],
-      current_craft: None,
-      talent_picks: [],
-      hidden_centres: [],
-      achievements: [],
-      path_missions: [],
-      path_rewards: [],
-      titles: [],
-      materials: [],
-      daily_login: store.no_daily_login,
-      taxi_nodes: [],
-      generic_unlocks: [],
-      account_items: [],
-      account_entitlements: [],
-      own_status: store.no_own_status,
-      friendships: [],
-      friend_cards: [],
-      neighbours: [],
-      privacy: residence_privacy_level.Public,
-      residence: None,
-      decor: [],
-      rest_experience: 0,
-      path_experience: character_support.no_path_experience,
-      unlocked_paths: character_support.only_its_own_path(character:),
-      path_changed_at: None,
-      saved_at_unix_ms: 0,
-      return_place: None,
-      copy: None,
-    ))
+    == ForWorld(
+      CharacterLoaded(
+        ..bare,
+        // Cooking, which a load gives a character that lacks it (`store/hobby`).
+        tradeskills: [
+          store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+        ],
+        saved_at_unix_ms: 0,
+      ),
+    )
     as "the load reads the same row the same way, and raises the epoch of a character made at 0 to 1"
   account_store_support.stop(store)
 }
@@ -1299,6 +1263,29 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       class_id: 12,
       path: 2,
     )
+  let assert CharacterLoaded(..) as bare =
+    world_entry_support.character_loaded(Character(
+      character_id: store.character_id(mine),
+      name: "Zed Qu",
+      gender: 1,
+      race_id: RaceId(3),
+      class_id: ClassId(12),
+      faction_id: 166,
+      level: 9,
+      path: 2,
+      place: Some(place_support.at(
+        world_id: 1387,
+        world_zone_id: 1100,
+        x: 1.5,
+        y: 2.5,
+        z: 3.5,
+      )),
+      look: [],
+      bones: [],
+      naming: NameStands,
+      shown_title_id: 0,
+      input_key_set: 3,
+    ))
   assert account_store_support.with_saved_time_near_now(
       answer: account_store_support.ask(
         store:,
@@ -1306,75 +1293,17 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       ),
       limit: 600,
     )
-    == ForWorld(CharacterLoaded(
-      Character(
-        character_id: store.character_id(mine),
-        name: "Zed Qu",
-        gender: 1,
-        race_id: RaceId(3),
-        class_id: ClassId(12),
-        faction_id: 166,
-        level: 9,
-        path: 2,
-        place: Some(place_support.at(
-          world_id: 1387,
-          world_zone_id: 1100,
-          x: 1.5,
-          y: 2.5,
-          z: 3.5,
-        )),
-        look: [],
-        bones: [],
-        naming: NameStands,
-        shown_title_id: 0,
-        input_key_set: 3,
+    == ForWorld(
+      CharacterLoaded(
+        ..bare,
+        // Cooking, which a load gives a character that lacks it (`store/hobby`).
+        tradeskills: [
+          store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+        ],
+        unlocked_paths: 4,
+        saved_at_unix_ms: 0,
       ),
-      character_support.epoch(1),
-      None,
-      None,
-      [],
-      [],
-      [],
-      [],
-      limited_action_set.rows(saved: limited_action_set.none()),
-      [],
-      [],
-      collected: [],
-      reward_tracks: [],
-      bind_point_id: 0,
-      account_currencies: [],
-      // Cooking, which a load gives a character that lacks it (`store/hobby`).
-      tradeskills: [
-        store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
-      ],
-      current_craft: None,
-      talent_picks: [],
-      hidden_centres: [],
-      achievements: [],
-      path_missions: [],
-      path_rewards: [],
-      titles: [],
-      materials: [],
-      daily_login: store.no_daily_login,
-      taxi_nodes: [],
-      generic_unlocks: [],
-      account_items: [],
-      account_entitlements: [],
-      own_status: store.no_own_status,
-      friendships: [],
-      friend_cards: [],
-      neighbours: [],
-      privacy: residence_privacy_level.Public,
-      residence: None,
-      decor: [],
-      rest_experience: 0,
-      path_experience: character_support.no_path_experience,
-      unlocked_paths: 4,
-      path_changed_at: None,
-      saved_at_unix_ms: 0,
-      return_place: None,
-      copy: None,
-    ))
+    )
     as "the row as character_support inserted it: the saved world, zone and position come with it, the epoch the load raised from 0 to 1, and no saved health: a character never saved enters at full health"
   assert account_store_support.ask(
       store:,

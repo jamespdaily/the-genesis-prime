@@ -65,7 +65,7 @@ import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_casts.{type HeldEffect, EndsAt, HeldEffect}
 import genesis_prime/shared/unit/unit_news.{
-  type News, Absorption, Appeared, CastFinished, CastStarted, HeldCastEnded,
+  type News, Absorption, CastFinished, CastStarted, HeldCastEnded,
   HeldCastStarted, InterruptArmor, PropertiesChanged, Removed,
 }
 import genesis_prime/shared/unit/unit_properties.{type Source, Change, Source}
@@ -87,7 +87,6 @@ import support/place_support
 import support/planted_table
 import tools/owned_test
 import unit/cast/cast_support
-import unit/life/player_life_support
 
 /// UnitProperty2 161's default, 1.0, and the value row 203798 gives it, 0.86f.
 const one_bits = 0x3F800000
@@ -1108,11 +1107,9 @@ fn showing_casts(
         state:,
         event: from_caster(
           caster:,
-          news: Appeared(
+          news: support.appeared(
             unit: unit(caster),
             generation: generation.first(),
-            ride: None,
-            place: player_life_support.place(),
           ),
         ),
       )
@@ -1416,20 +1413,18 @@ pub fn the_end_of_a_kept_change_whose_caster_left_the_players_sight_writes_the_c
           CasterSeenAgain ->
             from_caster(
               caster: 3,
-              news: Appeared(
+              news: support.appeared(
                 unit: UnitCreatePlayer(
                   ..support.another_unit(),
                   unit_id: support.viewer_unit_id(3),
                 ),
                 generation: generation.first(),
-                ride: None,
-                place: player_life_support.place(),
               ),
             )
           CasterSeenListing(cast_id:) ->
             from_caster(
               caster: 3,
-              news: Appeared(
+              news: support.appeared(
                 unit: support.another_unit_casting(
                   casts: [
                     support.listed_cast(
@@ -1440,8 +1435,6 @@ pub fn the_end_of_a_kept_change_whose_caster_left_the_players_sight_writes_the_c
                   cast_id: 0,
                 ),
                 generation: generation.first(),
-                ride: None,
-                place: player_life_support.place(),
               ),
             )
           CasterFinishes ->
@@ -2314,11 +2307,9 @@ fn caster_shown_casting(
   feed_all(state:, events: [
     support.sent_by_a_peer(support.news_of(
       unit_id: caster_unit,
-      news: Appeared(
+      news: support.appeared(
         unit: UnitCreatePlayer(..support.another_unit(), unit_id: caster_unit),
         generation: support.viewer_sight(3),
-        ride: None,
-        place: player_life_support.place(),
       ),
     )),
     support.sent_by_a_peer(support.news_of(
