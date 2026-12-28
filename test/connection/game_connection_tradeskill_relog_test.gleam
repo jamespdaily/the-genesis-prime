@@ -13,7 +13,7 @@
 import character/world_entry_support
 import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{Ask, ToLink}
+import genesis_prime/character/character_out.{Ask, ToLink}
 import genesis_prime/data/message/profession_entry.{ProfessionEntry}
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/link/message as link_message

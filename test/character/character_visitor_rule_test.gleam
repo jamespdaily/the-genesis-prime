@@ -14,7 +14,9 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
@@ -730,14 +732,14 @@ pub fn a_visitor_inside_a_house_that_is_replaced_is_put_out_test() -> Nil {
       let moved =
         list.filter(outs, fn(out) {
           case out {
-            character_rule.ToUnit(unit_message.Place(..)) -> True
+            character_out.ToUnit(unit_message.Place(..)) -> True
             _ -> False
           }
         })
       assert moved
         == case put_out {
           True -> [
-            character_rule.ToUnit(unit_message.Place(
+            character_out.ToUnit(unit_message.Place(
               from: asking.address,
               place: arrival,
             )),
@@ -773,8 +775,8 @@ fn told_changed(
 fn visit_timers(outs: List(Out)) -> List(Int) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.MovesDeadline(
-        timer: character_rule.OfVisit,
+      character_out.MovesDeadline(
+        timer: character_out.OfVisit,
         move: deadline_timer.StartDeadlineTimer(after_ms:),
       ) -> Ok(after_ms)
       _ -> Error(Nil)
@@ -1103,7 +1105,7 @@ pub fn a_visitor_on_the_way_out_is_not_judged_test() -> Nil {
 fn tells_visitors(outs: List(Out)) -> List(Int) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Visitors(effect: visit.TellsVisitors(residence_id:)) ->
+      character_out.Visitors(effect: visit.TellsVisitors(residence_id:)) ->
         Ok(residence_id)
       _ -> Error(Nil)
     }
@@ -1354,8 +1356,8 @@ fn two_owners_who_visit_each_other(first: State, rules: Rules) -> Nil {
 fn group_outs(outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {
     case out {
-      character_rule.Visitors(effect: visit.JoinsVisitors(..))
-      | character_rule.Visitors(effect: visit.LeavesVisitors(..)) -> True
+      character_out.Visitors(effect: visit.JoinsVisitors(..))
+      | character_out.Visitors(effect: visit.LeavesVisitors(..)) -> True
       _ -> False
     }
   })
@@ -1365,8 +1367,8 @@ pub fn a_visitor_is_in_the_homes_group_while_it_visits_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, _, rules) = visit_support.a_resident()
   let visited = visit_support.visited_id
-  let joins = [character_rule.Visitors(visit.JoinsVisitors(visited))]
-  let leaves = [character_rule.Visitors(visit.LeavesVisitors(visited))]
+  let joins = [character_out.Visitors(visit.JoinsVisitors(visited))]
+  let leaves = [character_out.Visitors(visit.LeavesVisitors(visited))]
   let attached = fn(state) {
     let #(_, outs) = character_rule.attached(state:)
     assert path_unlock_support.asked(outs) == []
@@ -1433,7 +1435,7 @@ pub fn a_visitor_is_in_the_homes_group_while_it_visits_test() -> Nil {
     )
   let #(another, outs) = found(shown, other)
   assert group_outs(outs) == leaves as "another home"
-  assert attached(another) == [character_rule.Visitors(visit.JoinsVisitors(30))]
+  assert attached(another) == [character_out.Visitors(visit.JoinsVisitors(30))]
   let #(_, outs) =
     driver.steps(state: shown, rules:, messages: [
       character_message.Save(then: after_save.Camped),

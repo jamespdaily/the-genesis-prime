@@ -6,9 +6,9 @@ import character/character_take_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Invited,
-}
+import genesis_prime/character/character_out.{type Out, Ask, Invited}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
@@ -266,10 +266,10 @@ pub fn results(outs outs: List(Out)) -> List(#(String, Int)) {
 pub fn lines(outs outs: List(Out)) -> List(String) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Log(level: LogInfo, text:)
-      | character_rule.Log(level: LogWarning, text:)
-      | character_rule.Log(level: LogError, text:) -> Ok(text)
-      character_rule.Ends(text:, ..) -> Ok(text)
+      character_out.Log(level: LogInfo, text:)
+      | character_out.Log(level: LogWarning, text:)
+      | character_out.Log(level: LogError, text:) -> Ok(text)
+      character_out.Ends(text:, ..) -> Ok(text)
       _ -> Error(Nil)
     }
   })

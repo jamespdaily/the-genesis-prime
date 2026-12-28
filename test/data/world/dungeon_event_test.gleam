@@ -896,7 +896,7 @@ fn infestation_has_what_its_goals_need(
           >= row.count
           as int.to_string(row.id)
       }
-      Arrived(objective, place) -> {
+      Arrived(objective, place, _) -> {
         let row = objectives(objective)
         let location = case place {
           Some(location) -> location.value

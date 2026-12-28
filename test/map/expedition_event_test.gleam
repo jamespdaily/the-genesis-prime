@@ -11,6 +11,8 @@
 //// - `0x14007b2d0`: the count of a type 4 objective is a mask of the units' checklist
 ////   indexes. `0x1405f7a10`: the required count is the one the server sends when it is not
 ////   0, else the row's.
+//// - That 1005, whose row gives only a marker of radius 1, also counts within 50 of
+////   (0.03, 71) on the ground is bezgelor's.
 //// - The order of the steps is another server's (bezgelor), made simpler; a circle of at
 ////   least 5 and a row's count of 0 meaning every participant are its rules too.
 
@@ -286,4 +288,35 @@ pub fn a_run_keeps_its_uses_and_done_goals_until_the_reset_test() -> Nil {
   let #(_, news) = news_of.run_at_once(state, [moved(1, arrival)])
   assert news_of.told_of(news, 1, 228)
     == [news_of.Told(228, Active, 0, 0, 3, 0)]
+}
+
+/// What player 1 is told of 1005 when it moves to the place with the goal open.
+fn boarding_told(state: State, at: #(Float, Float)) -> List(news_of.Told) {
+  let #(_, news) = news_of.run_at_once(state, [moved(1, at)])
+  news_of.told_of(news, 1, 1005)
+}
+
+pub fn a_player_who_crosses_the_hall_beside_the_marker_counts_the_infestation_goal_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, _) = news_of.run_at_once(infestation(), [loaded(1, outside)])
+  // Each row: where the player crosses the hall, which is 26 units wide.
+  use at <- list.each([
+    // 13 units beside the marker.
+    #(12.8, 87.6),
+    // By the crates, long before the marker.
+    #(-9.0, 34.0),
+  ])
+  assert #(at, boarding_told(state, at))
+    == #(at, [news_of.Told(1005, Succeeded, 1, 1, 1, 1)])
+}
+
+pub fn a_player_outside_a_walk_to_area_counts_nothing_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, _) = news_of.run_at_once(infestation(), [loaded(1, outside)])
+  // 51 units from the area's centre.
+  let #(state, news) = news_of.run_at_once(state, [moved(1, #(0.0, 20.0))])
+  assert news_of.told_of(news, 1, 1005) == []
+  // The goal was open to count: 49 units from it does.
+  assert boarding_told(state, #(0.0, 22.0))
+    == [news_of.Told(1005, Succeeded, 1, 1, 1, 1)]
 }

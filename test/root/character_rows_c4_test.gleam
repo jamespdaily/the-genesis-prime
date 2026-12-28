@@ -37,9 +37,11 @@ import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, StartsQuestResetTimer, ToLink, ToUnit,
+import genesis_prime/character/character_out.{
+  type Out, StartsQuestResetTimer, ToLink, ToUnit,
 }
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/experience.{
   Credited, GainSent, LevelRose, Progress,
 }
@@ -458,7 +460,7 @@ fn killed_by(from from: unit_address.UnitAddress) -> character_message.Message {
 fn asks(outs outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {
     case out {
-      character_rule.Ask(..) -> True
+      character_out.Ask(..) -> True
       _ -> False
     }
   })
@@ -545,7 +547,7 @@ pub fn experience_flow_rows_1_test() -> Nil {
       #(0, character_message.Reported(from: unit, request:, report:)),
     ])
   let assert [
-    character_rule.Ask(
+    character_out.Ask(
       request: store.Move(store.SavePlace(experience:, level:, ..)),
       ..,
     ),
@@ -973,12 +975,12 @@ fn completed_by_the_server(
   tables tables: table_store.Tables,
 ) -> #(character.State, List(Frame)) {
   let rules =
-    character_rule.Rules(
+    character_settings.Rules(
       ..world_entry_support.character_rules(
         character: played.character,
         tables:,
       ),
-      quests: character_rule.QuestRules(
+      quests: character_settings.QuestRules(
         ..world_entry_support.quest_rules(),
         tutorial_chain: tutorial_support.chain(),
       ),
@@ -989,7 +991,7 @@ fn completed_by_the_server(
       #(0, character_message.Completing(facts:)),
     ])
   let #(asking, outs) = case outs {
-    [character_rule.Draw(count:)] -> {
+    [character_out.Draw(count:)] -> {
       let bits = count * 8
       stepped(state: asking, rules:, messages: [
         #(0, character_message.Drawn(entropy: <<0:size(bits)>>)),
@@ -998,7 +1000,7 @@ fn completed_by_the_server(
     _ -> #(asking, outs)
   }
   let assert [
-    character_rule.Ask(request: store.Items(store.TurnInQuest(..)), ..),
+    character_out.Ask(request: store.Items(store.TurnInQuest(..)), ..),
   ] = outs
     as "the server's completion asks the store like a turn-in"
   let #(done, outs) =
@@ -1221,7 +1223,7 @@ fn saved_action_sets(
     None -> #(pulling, [])
   }
   let assert [
-    character_rule.Ask(
+    character_out.Ask(
       request: store.Move(store.SavePlace(action_sets:, ..)),
       ..,
     ),
@@ -1579,7 +1581,7 @@ pub fn action_set_copy_rows_1_test() -> Nil {
 fn deadline_moves(outs outs: List(Out)) -> List(deadline_timer.DeadlineTimer) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.MovesDeadline(timer: character_rule.OfQuests, move:) ->
+      character_out.MovesDeadline(timer: character_out.OfQuests, move:) ->
         Ok(move)
       _ -> Error(Nil)
     }
@@ -1614,7 +1616,7 @@ fn saving_after(
       ),
     ])
   let assert [
-    character_rule.Ask(request: store.Move(store.SavePlace(quests:, ..)), ..),
+    character_out.Ask(request: store.Move(store.SavePlace(quests:, ..)), ..),
   ] = asks(outs:)
     as "the report is saved"
   #(saving, quests)

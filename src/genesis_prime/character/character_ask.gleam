@@ -449,7 +449,7 @@ pub type Kind {
   /// each of `messages`): the frames and the set change wait for the store's answer.
   Learning(messages: List(SchematicLearned))
   /// The learn of the recipes completed achievements reward
-  /// (`character_rule.recipes_reconciled`): as `Learning`, but nobody asked for it and the next
+  /// (`owed_step.recipes_reconciled`): as `Learning`, but nobody asked for it and the next
   /// play owes it again.
   LearningReward(messages: List(SchematicLearned))
   /// The entries `changes` of the character's tradeskill book the store is asked to save (a learn

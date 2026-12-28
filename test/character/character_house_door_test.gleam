@@ -15,7 +15,8 @@
 
 import character/world_entry_support as support
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
+import genesis_prime/character/character_out.{type Out, ToUnit}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message

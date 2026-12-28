@@ -40,7 +40,9 @@
 import character/character_loot_support as loot
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/message as character_message
@@ -473,7 +475,7 @@ pub fn salvage_request_below_the_level_gate_is_refused_test() -> Nil {
   )
   let #(state, rules) = player(level: 5, items: [gate])
   let #(_, outs) = request_for(state:, rules:, item: gate)
-  assert outs |> list.contains(character_rule.Draw(count: 4))
+  assert outs |> list.contains(character_out.Draw(count: 4))
     as "level 5 meets the gate, and the roll is asked for"
   // The client counts the required level as 1 when the Item2's flags hold bit 0 or the column is 0
   // (FillItemInfo 0x1404445d0), so the gate of an item with that bit never holds a player back.
@@ -486,7 +488,7 @@ pub fn salvage_request_below_the_level_gate_is_refused_test() -> Nil {
   let open = bag(guid: 9102, item2: bag_a, index: 5, count: 1)
   let #(state, rules) = player(level: 3, items: [open])
   let #(_, outs) = request_for(state:, rules:, item: open)
-  assert outs |> list.contains(character_rule.Draw(count: 4))
+  assert outs |> list.contains(character_out.Draw(count: 4))
     as "flags 1 holds no level gate"
   // An item with a Salvage row and no exception row is held to GameFormula 1034's level, 8.
   let by_button = bag(guid: 9103, item2: salvage_row_only, index: 6, count: 1)
@@ -543,7 +545,7 @@ pub fn salvage_request_for_a_flagged_item_is_refused_test() -> Nil {
     )
   let #(state, rules) = player(level: 12, items: [bound])
   let #(_, outs) = request_for(state:, rules:, item: bound)
-  assert outs |> list.contains(character_rule.Draw(count: 4))
+  assert outs |> list.contains(character_out.Draw(count: 4))
     as "a soulbound bag opens"
 }
 
@@ -586,7 +588,7 @@ pub fn salvage_request_for_a_salvage_row_item_salvages_it_test() -> Nil {
     let by_button = bag(guid: 9101, item2: salvage_row_only, index: 4, count: 1)
     let #(state, rules) = player(level:, items: [by_button])
     let #(_, outs) = request_for(state:, rules:, item: by_button)
-    assert outs == [character_rule.Draw(count: 4)]
+    assert outs == [character_out.Draw(count: 4)]
       as { "level " <> int.to_string(level) <> ": the roll is asked for" }
   })
 }
@@ -613,7 +615,7 @@ pub fn bag_with_a_retail_record_gives_one_recorded_item_test() -> Nil {
   let held = bag(guid: 9101, item2: bag_a, index: 5, count: 1)
   let #(state, rules) = player(level: 3, items: [held])
   let #(rolling, outs) = request_for(state:, rules:, item: held)
-  assert outs == [character_rule.Draw(count: 4)]
+  assert outs == [character_out.Draw(count: 4)]
     as "the roll is asked for one 32-bit word, and nothing is told or saved yet"
   let #(asked, outs) = drawn(state: rolling, rules:, word: 0)
   assert told(outs:) == [] as "nothing is told before the store saved"
@@ -937,7 +939,7 @@ pub fn bag_open_is_answered_only_after_the_store_saved_test() -> Nil {
     answered(state: asked, rules:, answer: store.CurrencySet(amount: 0))
   assert list.any(outs, fn(out) {
     case out {
-      character_rule.Ends(..) -> True
+      character_out.Ends(..) -> True
       _ -> False
     }
   })
@@ -976,7 +978,7 @@ fn salvaged(
   word word: Int,
 ) -> #(State, List(Out)) {
   let #(rolling, outs) = request_for(state:, rules:, item:)
-  assert outs == [character_rule.Draw(count: 4)] as "the roll is asked for"
+  assert outs == [character_out.Draw(count: 4)] as "the roll is asked for"
   drawn(state: rolling, rules:, word:)
 }
 
@@ -1099,7 +1101,7 @@ pub fn gear_the_client_would_refuse_is_refused_and_draws_nothing_test() -> Nil {
   let gear = bag(guid: 9101, item2: armor, index: 4, count: 1)
   let #(state, rules) = player(level: 8, items: [gear])
   let #(_, outs) = request_for(state:, rules:, item: gear)
-  assert outs == [character_rule.Draw(count: 4)]
+  assert outs == [character_out.Draw(count: 4)]
 }
 
 pub fn worn_or_banked_gear_is_not_salvaged_test() -> Nil {
@@ -1125,7 +1127,7 @@ pub fn worn_or_banked_gear_is_not_salvaged_test() -> Nil {
   list.each([at(armor, in_bags, 5), at(bag_a, 2, 5)], fn(item) {
     let #(state, rules) = player(level: 50, items: [item])
     let #(_, outs) = request_for(state:, rules:, item:)
-    assert outs == [character_rule.Draw(count: 4)]
+    assert outs == [character_out.Draw(count: 4)]
   })
 }
 
@@ -1234,7 +1236,7 @@ pub fn a_salvaged_material_counts_for_a_collect_objective_test() -> Nil {
   let assert [probe] =
     list.filter_map(outs, fn(out) {
       case out {
-        character_rule.ToUnit(unit_message.Probe(probe:, ..)) -> Ok(probe)
+        character_out.ToUnit(unit_message.Probe(probe:, ..)) -> Ok(probe)
         _ -> Error(Nil)
       }
     })

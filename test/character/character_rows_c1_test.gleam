@@ -20,9 +20,9 @@ import character/world_entry_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, AskMap, Log, Rules,
-}
+import genesis_prime/character/character_out.{type Out, Ask, AskMap, Log}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/item/currency
@@ -92,8 +92,8 @@ import unit/cast/cast_support
 fn written(outs: List(Out)) -> List(Frame) {
   list.flat_map(outs, fn(out) {
     case out {
-      character_rule.ToLink(link_message.Frames(frames:)) -> frames
-      character_rule.ToUnit(unit_message.Copy(before:, ..)) -> before
+      character_out.ToLink(link_message.Frames(frames:)) -> frames
+      character_out.ToUnit(unit_message.Copy(before:, ..)) -> before
       _ -> []
     }
   })
@@ -181,7 +181,7 @@ pub fn chat_rows_2_test() -> Nil {
         as { text <> ": the line is answered before the ask" }
       assert list.all(outs, fn(out) {
         case out {
-          character_rule.ToUnit(unit_message.TellMap(
+          character_out.ToUnit(unit_message.TellMap(
             told: map_message.Say(..),
             ..,
           )) -> False
@@ -277,7 +277,7 @@ pub fn chat_rows_2_test() -> Nil {
       assert logged(outs, LogError) == 0 as { name <> ": no error line" }
       assert !list.any(outs, fn(out) {
         case out {
-          character_rule.Ends(..) | character_rule.AskMap(..) -> True
+          character_out.Ends(..) | character_out.AskMap(..) -> True
           _ -> False
         }
       })
@@ -306,7 +306,7 @@ pub fn chat_rows_2_test() -> Nil {
         as { text <> ": opcode.0x1c2, the speaker's own line" }
       assert list.count(outs, fn(out) {
           case out {
-            character_rule.ToUnit(unit_message.TellMap(
+            character_out.ToUnit(unit_message.TellMap(
               told: map_message.Say(..),
               ..,
             )) -> True
@@ -317,7 +317,7 @@ pub fn chat_rows_2_test() -> Nil {
         as { text <> ": told to the map as a Say line" }
       assert !list.any(outs, fn(out) {
         case out {
-          character_rule.RunCommand(..) | AskMap(..) -> True
+          character_out.RunCommand(..) | AskMap(..) -> True
           _ -> False
         }
       })
@@ -517,14 +517,14 @@ fn a_camp_and_a_watch_that_ends_answer_each_pending_whisper() -> Nil {
       character_message.Save(then: after_save.Camped),
     ])
   let assert [
-    character_rule.Chatted(chat.LeaveGroup(name)),
-    character_rule.Chatted(chat.LeaveGroup(zone)),
-    character_rule.Chatted(chat.LeaveGroup(realm)),
-    character_rule.Chatted(chat.Unwatch(first_watch)),
-    character_rule.ToLink(link_message.Frames([first])),
-    character_rule.Chatted(chat.Unwatch(second_watch)),
-    character_rule.ToLink(link_message.Frames([second])),
-    character_rule.ToUnit(unit_message.Leave(..)),
+    character_out.Chatted(chat.LeaveGroup(name)),
+    character_out.Chatted(chat.LeaveGroup(zone)),
+    character_out.Chatted(chat.LeaveGroup(realm)),
+    character_out.Chatted(chat.Unwatch(first_watch)),
+    character_out.ToLink(link_message.Frames([first])),
+    character_out.Chatted(chat.Unwatch(second_watch)),
+    character_out.ToLink(link_message.Frames([second])),
+    character_out.ToUnit(unit_message.Leave(..)),
     ..after
   ] = camp
     as "the camp's chat comes first, one answer for each whisper, then the unit leaves"
@@ -632,7 +632,7 @@ pub fn dev_command_rows_1_test() -> Nil {
       assert logged(outs, LogError) == errors as why
       assert !list.any(outs, fn(out) {
         case out {
-          character_rule.Ends(..) | Ask(..) -> True
+          character_out.Ends(..) | Ask(..) -> True
           _ -> False
         }
       })
@@ -837,7 +837,7 @@ pub fn an_account_currency_line_asks_for_the_total_the_connection_holds_and_the_
       assert logged(outs, LogError) == row.errors as row.why
       assert !list.any(outs, fn(out) {
         case out {
-          character_rule.Ends(..) | Ask(..) -> True
+          character_out.Ends(..) | Ask(..) -> True
           _ -> False
         }
       })
@@ -1014,8 +1014,8 @@ pub fn dev_command_rows_2_test() -> Nil {
     as "opcode.0x111.time_left: the new item is sent with its whole lifetime"
   assert list.contains(
     outs,
-    character_rule.MovesDeadline(
-      timer: character_rule.OfItems,
+    character_out.MovesDeadline(
+      timer: character_out.OfItems,
       move: deadline_timer.StartDeadlineTimer(after_ms: 1_800_000),
     ),
   )
@@ -1137,15 +1137,15 @@ fn a_quest_done_by_command_is_completed_in_the_log_and_told_as_state_3() -> Nil 
         as why
       assert list.filter(outs, fn(out) {
           case out {
-            character_rule.MovesDeadline(timer: character_rule.OfQuests, ..) ->
+            character_out.MovesDeadline(timer: character_out.OfQuests, ..) ->
               True
             _ -> False
           }
         })
         == case cancels_timer {
           True -> [
-            character_rule.MovesDeadline(
-              timer: character_rule.OfQuests,
+            character_out.MovesDeadline(
+              timer: character_out.OfQuests,
               move: deadline_timer.CancelDeadlineTimer,
             ),
           ]

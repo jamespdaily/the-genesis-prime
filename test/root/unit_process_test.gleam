@@ -6,7 +6,9 @@ import character/world_entry_support
 import genesis_prime/character/barrier
 import genesis_prime/character/character.{State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{Rules, ToLink, ToUnit}
+import genesis_prime/character/character_out.{ToLink, ToUnit}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest

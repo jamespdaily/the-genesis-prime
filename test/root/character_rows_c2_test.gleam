@@ -25,9 +25,10 @@ import character/quest/tutorial_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, ToLink, ToUnit,
+import genesis_prime/character/character_out.{
+  type Out, Ask, Ends, ToLink, ToUnit,
 }
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective
@@ -1211,9 +1212,9 @@ fn uses_told(
 ) -> List(#(List(#(Int, BitArray)), List(Int))) {
   let #(entered, rules) = driver.a_player_with(quests: rows)
   let rules =
-    character_rule.Rules(
+    character_settings.Rules(
       ..rules,
-      quests: character_rule.QuestRules(
+      quests: character_settings.QuestRules(
         ..rules.quests,
         reused_unit_objectives: set.from_list(reusing),
       ),
@@ -1810,9 +1811,9 @@ fn arriving(
     )
   #(
     held,
-    character_rule.Rules(
+    character_settings.Rules(
       ..rules,
-      quests: character_rule.QuestRules(
+      quests: character_settings.QuestRules(
         ..rules.quests,
         arrival_objectives: set.from_list(arrival),
       ),

@@ -9,7 +9,7 @@
 
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{ToUnit}
+import genesis_prime/character/character_out.{ToUnit}
 import genesis_prime/character/group/group
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/visit
@@ -77,7 +77,7 @@ pub fn a_visit_joins_the_visited_homes_map_test() -> Nil {
       let assert [request] =
         list.filter_map(outs, fn(out) {
           case out {
-            character_rule.Ask(request:, ..) -> Ok(request)
+            character_out.Ask(request:, ..) -> Ok(request)
             _ -> Error(Nil)
           }
         })

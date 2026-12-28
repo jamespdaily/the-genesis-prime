@@ -1,5 +1,5 @@
 //// A play judges the achievements the saved state already proves, once, at its first idle
-//// boundary (`achievement_stands`, `character_rule.achievements_started`): a level, a reputation,
+//// boundary (`achievement_stands`, `owed_step.achievements_started`): a level, a reputation,
 //// a tier, a recipe, a quest, a completed achievement and a held item. An event that left no
 //// state (a kill, a craft, a use) is not judged. The judging, a reward recipe and an earned title
 //// are saves no player asked for, so one that gets no answer lets the player play on: the next play
@@ -13,7 +13,8 @@ import character/world_entry_support
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
 import genesis_prime/character/quest/quest_log
@@ -255,7 +256,7 @@ pub fn a_save_no_player_asked_for_that_gets_no_answer_lets_the_player_play_on_te
         driver.steps(state: asking, rules:, messages: [
           character_message.Answered(outcome:),
         ])
-      let assert [character_rule.Log(level: LogWarning, ..)] = outs
+      let assert [character_out.Log(level: LogWarning, ..)] = outs
         as { what <> ": one warning, and the connection goes on" }
       assert after.asking == option.None as { what <> ": the ask is free" }
       assert !character.owes_completion(state: after)
@@ -267,7 +268,7 @@ pub fn a_save_no_player_asked_for_that_gets_no_answer_lets_the_player_play_on_te
 /// The character after the store gave the ask that is out no answer, and what the rule did then.
 fn unanswered(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
 ) -> #(State, List(Out)) {
   driver.steps(state:, rules:, messages: [
     character_message.Answered(outcome: character_ask.NoAnswerInTime),
@@ -283,7 +284,7 @@ fn told(outs outs: List(Out)) {
 /// the play asked the store to save.
 fn lost_judging(
   tables tables: table_store.Tables,
-) -> #(State, character_rule.Rules, List(store.HeldAchievement)) {
+) -> #(State, character_settings.Rules, List(store.HeldAchievement)) {
   let #(state, rules, _) = played(tables:)
   let #(asking, first) = achievement_support.end_of_input_taken(state:, rules:)
   let assert [proved] = driver.achievement_changes(outs: first)
@@ -309,7 +310,7 @@ pub fn a_lost_judging_is_asked_again_alone_with_the_next_event_test() -> Nil {
   assert driver.achievement_saves(outs:) == []
     as "as a judging, which the player did not ask for"
   let #(silent, outs) = unanswered(state: again, rules:)
-  let assert [character_rule.Log(level: LogWarning, ..)] = outs
+  let assert [character_out.Log(level: LogWarning, ..)] = outs
     as "no answer again: one warning, and the player plays on"
   assert !character.owes_completion(state: silent)
     as "nothing more is asked until another event"
@@ -399,7 +400,7 @@ pub fn a_turn_in_after_a_judging_with_no_answer_judges_again_test() -> Nil {
         facts:,
       )
     let assert [
-      character_rule.Ask(kind: character_ask.TurningIn(turn_in:, ..), ..),
+      character_out.Ask(kind: character_ask.TurningIn(turn_in:, ..), ..),
     ] = outs
       as "the turn-in asks the store once"
     let #(state, _) =

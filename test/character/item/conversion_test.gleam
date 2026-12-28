@@ -19,7 +19,7 @@
 
 import genesis_prime/character/account_currency
 import genesis_prime/character/character
-import genesis_prime/character/character_rule.{Rules}
+import genesis_prime/character/character_settings.{Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/inventory
@@ -150,7 +150,7 @@ fn holding_essence(essence essence: Int, units units: Int) -> converters.Held {
 /// The window of the creature that converts items into items (rows of type 0, row 44).
 fn at_items(
   held held: converters.Held,
-) -> #(character.State, character_rule.Rules, Facts) {
+) -> #(character.State, character_settings.Rules, Facts) {
   converters.at_the_window(
     held:,
     creature_id: converters.item_to_item_converter,
@@ -161,7 +161,7 @@ fn at_items(
 /// The window of the creature that converts items into reputation (row 18).
 fn at_loftite(
   held held: converters.Held,
-) -> #(character.State, character_rule.Rules, Facts) {
+) -> #(character.State, character_settings.Rules, Facts) {
   converters.at_the_window(
     held:,
     creature_id: converters.item_to_reputation_converter,
@@ -172,7 +172,7 @@ fn at_loftite(
 /// The window of the creature that converts account currency into reputation (row 46).
 fn at_tokens(
   held held: converters.Held,
-) -> #(character.State, character_rule.Rules, Facts) {
+) -> #(character.State, character_settings.Rules, Facts) {
   converters.at_the_window(
     held:,
     creature_id: converters.note_to_reputation_converter,
@@ -183,7 +183,7 @@ fn at_tokens(
 /// Nothing is asked of the store, and the refusal is logged.
 fn refused(
   state state: character.State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   message message: character_message.Message,
   case_ case_: String,
 ) -> Nil {

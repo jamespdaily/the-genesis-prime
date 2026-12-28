@@ -1,13 +1,13 @@
 dev/bots/bot_frames 1
 dev/bots/frame_reader 2
-dev/bots/game_client 57
+dev/bots/game_client 58
 dev/bots/item_bot 6
 dev/bots/login_client 12
 dev/bots/quest_bot 1
 dev/bots/scripted_client 7
 dev/bots/sitting_bot 15
 dev/bots/sitting_bot/effects 4
-dev/bots/tutorial_bot 4
+dev/bots/tutorial_bot 3
 dev/load/load_deadline 2
 dev/load/load_fight 7
 dev/load/load_move_delay 3
@@ -32,8 +32,9 @@ dev/tools/terrain_walk 9
 dev/tools/wire_replay 10
 dev/tools/wire_replay/table 2
 genesis_prime 4
-genesis_prime/character/character_rule 2
+genesis_prime/character/character_rule 1
 genesis_prime/character/character_state 1
+genesis_prime/character/character_step 1
 genesis_prime/character/chat/dev_command 3
 genesis_prime/character/experience 8
 genesis_prime/character/interaction 1

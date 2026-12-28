@@ -14,7 +14,8 @@
 import character/event_pay_support as pay
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/data/message/disconnect_reason
@@ -41,7 +42,7 @@ const ends_by_ms = 5000
 fn asks(outs outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {
     case out {
-      character_rule.Ask(..) -> True
+      character_out.Ask(..) -> True
       _ -> False
     }
   })
@@ -50,7 +51,7 @@ fn asks(outs outs: List(Out)) -> List(Out) {
 fn pulls(outs outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {
     case out {
-      character_rule.ToUnit(unit_message.ReportNow(..)) -> True
+      character_out.ToUnit(unit_message.ReportNow(..)) -> True
       _ -> False
     }
   })
@@ -59,14 +60,14 @@ fn pulls(outs outs: List(Out)) -> List(Out) {
 fn starts_a_wait(outs outs: List(Out)) -> Bool {
   list.any(outs, fn(out) {
     case out {
-      character_rule.StartsSaveRetry(..) -> True
+      character_out.StartsSaveRetry(..) -> True
       _ -> False
     }
   })
 }
 
 fn cancels_the_wait(outs outs: List(Out)) -> Bool {
-  list.contains(outs, character_rule.CancelsSaveRetry)
+  list.contains(outs, character_out.CancelsSaveRetry)
 }
 
 fn the_report(
@@ -82,7 +83,7 @@ fn the_report(
 
 /// The save the step asks, as its request.
 fn asked_request(outs outs: List(Out)) -> store.Request {
-  let assert [character_rule.Ask(request:, ..)] = asks(outs:)
+  let assert [character_out.Ask(request:, ..)] = asks(outs:)
     as "the step asks one save"
   request
 }
@@ -149,7 +150,7 @@ fn end_wait(
   player player: driver.Player,
   rules rules: Rules,
 ) -> #(State, Rules, store.Request) {
-  let rules = character_rule.Rules(..rules, ending_by_ms: Some(ends_by_ms))
+  let rules = character_settings.Rules(..rules, ending_by_ms: Some(ends_by_ms))
   let #(waiting, asked, outs) =
     wait_after(
       player:,
@@ -160,7 +161,7 @@ fn end_wait(
   assert starts_a_wait(outs:)
     && !list.any(outs, fn(out) {
       case out {
-        character_rule.SaveDone(..) -> True
+        character_out.SaveDone(..) -> True
         _ -> False
       }
     })
@@ -221,19 +222,19 @@ pub fn a_save_tick_a_quest_botch_a_camp_a_lost_map_and_the_units_last_message_st
     assert after.pulling == None as { name <> ": no pull is out" }
     assert !list.any(outs, fn(out) {
       case out {
-        character_rule.SaveDone(..) | character_rule.Joins(..) -> True
+        character_out.SaveDone(..) | character_out.Joins(..) -> True
         _ -> False
       }
     })
       as { name <> ": the end's save is not ended or replaced" }
     assert !cancels_the_wait(outs:) as { name <> ": the end's wait is kept" }
-    assert !list.contains(outs, character_rule.CancelsStayTimers)
+    assert !list.contains(outs, character_out.CancelsStayTimers)
       as {
         name <> ": the stay's timers are not given up: the end's wait goes on"
       }
     assert !list.any(outs, fn(out) {
       case out {
-        character_rule.Log(text:, ..) -> string.contains(text, "is saved")
+        character_out.Log(text:, ..) -> string.contains(text, "is saved")
         _ -> False
       }
     })
@@ -371,9 +372,9 @@ pub fn an_ask_of_another_kind_that_fails_in_the_end_retry_wait_ends_nothing_and_
       )
     assert !list.any(outs, fn(out) {
       case out {
-        character_rule.Ends(..)
-        | character_rule.StopsWaiting
-        | character_rule.SaveDone(..) -> True
+        character_out.Ends(..)
+        | character_out.StopsWaiting
+        | character_out.SaveDone(..) -> True
         _ -> False
       }
     })
@@ -556,7 +557,7 @@ fn camp_wait(
 fn leaves_the_map(outs outs: List(Out)) -> Bool {
   list.any(outs, fn(out) {
     case out {
-      character_rule.AskMap(..) -> True
+      character_out.AskMap(..) -> True
       _ -> False
     }
   })
@@ -680,14 +681,14 @@ pub fn a_camp_save_that_waits_is_replaced_only_by_an_end_test() -> Nil {
     assert !leaves_the_map(outs:)
       && !list.any(outs, fn(out) {
         case out {
-          character_rule.Joins(..) | character_rule.SaveDone(..) -> True
+          character_out.Joins(..) | character_out.SaveDone(..) -> True
           _ -> False
         }
       })
       as { name <> ": no rejoin or leave" }
     // A tick the rule is given starts its timer again, as any tick does: the leave cancels the
     // stay's timers when the unit is gone, so it runs no further than the camp.
-    assert list.contains(outs, character_rule.StartsSaveTimer)
+    assert list.contains(outs, character_out.StartsSaveTimer)
       == {
         message == character_message.Timer(timer: character_message.SaveTimer)
       }
@@ -733,7 +734,7 @@ pub fn a_camp_save_that_waits_is_replaced_only_by_an_end_test() -> Nil {
 pub fn a_unit_that_fails_with_an_ends_pull_out_answers_the_pull_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(player, rules) = driver.a_player_with(quests: [])
-  let rules = character_rule.Rules(..rules, ending_by_ms: Some(ends_by_ms))
+  let rules = character_settings.Rules(..rules, ending_by_ms: Some(ends_by_ms))
   // A death's wear that no save holds yet.
   let worn =
     character.State(..player.character, items: [
@@ -767,7 +768,7 @@ pub fn a_unit_that_fails_with_an_ends_pull_out_answers_the_pull_test() -> Nil {
     as "the first end's own notice stands"
   assert list.contains(
     outs,
-    character_rule.Log(level: step.LogError, text: "the unit failed"),
+    character_out.Log(level: step.LogError, text: "the unit failed"),
   )
     as "the failure is still an error in the log"
 }

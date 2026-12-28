@@ -5,7 +5,8 @@
 //// ```
 //// movement message, unit state ─ take ─▶ #(state, outs)
 ////   the map told the player is ready, and the 0x638 of each creature that moves written again (a stay's first 0xF2),
-////   the zone the client reported, told to the character (the chat's zone channel follows it),
+////   the zone the client reported, told to the character (the chat's zone channel follows it)
+////   and, after a change, to the map as `Moved` (public events count players by zone),
 ////   the zone's welcome, the move told to the map, the viewers and the fighters,
 ////   and the `Moved` event for the character
 //// ```
@@ -50,6 +51,7 @@ import genesis_prime/unit/sight/frames
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -140,19 +142,12 @@ fn decided(
       held: held_states,
       stopped_by: crowd_control.stopping_mask(tables: unit_settings.tables),
     )
-  case movement, player_life.state(life: entered.life), entered.readiness {
-    intent_unit.PlayerMoved(moves:), player_life.Dead, _
-    | intent_unit.PlayerMoved(moves:),
-      player_life.Alive,
-      readiness.InWorldLoading
-    | intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.Placed(..)
-    -> dropped_moving(entered:, moves:, drop: movement.dropped_moved)
-    intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.ClientLoading
-    | intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.ClientReady
-      if held
-    -> dropped_moving(entered:, moves:, drop: movement.held_moved)
-    intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientLoading
-    | intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientReady
+  case movement, speaks_of_the_body(entered:), held {
+    intent_unit.PlayerMoved(moves:), False, _ ->
+      dropped_moving(entered:, moves:, drop: movement.dropped_moved)
+    intent_unit.PlayerMoved(moves:), True, True ->
+      dropped_moving(entered:, moves:, drop: movement.held_moved)
+    intent_unit.PlayerMoved(..), True, False
     | intent_unit.ControlEchoed(..), _, _
     | intent_unit.ZoneChanged(..), _, _
     | intent_unit.SpeedChosen(..), _, _
@@ -200,6 +195,34 @@ fn options_kept(
     zone: None,
     after: [],
   )
+}
+
+/// Whether what the client says of where it is concerns the player's body where the server
+/// keeps it: while the player is dead it speaks of its ghost, and one the server has placed,
+/// or that loads after a Holocrypt, may still speak of the old place (`dropped_moving`).
+fn speaks_of_the_body(entered entered: unit_state.State) -> Bool {
+  case player_life.state(life: entered.life), entered.readiness {
+    player_life.Alive, readiness.ClientLoading
+    | player_life.Alive, readiness.ClientReady
+    -> True
+    player_life.Alive, readiness.InWorldLoading
+    | player_life.Alive, readiness.Placed(..)
+    | player_life.Dead, _
+    -> False
+  }
+}
+
+/// The map is told the kept place in its new zone, as after a move, since a player who stands
+/// still sends no 0x637 (`opcode.0x637`). It sends nobody a movement.
+fn tells_the_map_the_zone(entered entered: unit_state.State) -> List(Out) {
+  use <- bool.guard(when: !speaks_of_the_body(entered:), return: [])
+  [
+    unit_tell.to_the_map(told: map_message.Moved(
+      unit: entered.address,
+      place: movement.place(state: entered.movement),
+      seq: entered.move_seq,
+    )),
+  ]
 }
 
 /// A movement message of the player's body, taken by the movement rule.
@@ -269,9 +292,11 @@ fn body_moving(
             )
           ],
         )
-        movement.ReportedByTerrainReady, True
-        | movement.ReportedByZoneChanged(..), _
-        -> #(moved, [])
+        movement.ReportedByZoneChanged(..), _ -> #(
+          moved,
+          tells_the_map_the_zone(entered: moved),
+        )
+        movement.ReportedByTerrainReady, True -> #(moved, [])
       }
       let welcomes = unit_settings.zone_welcomes
       let welcome = case by {

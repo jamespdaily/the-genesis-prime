@@ -8,7 +8,7 @@ import character/quest/dorian_support
 import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_frame
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_out
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id.{PublicEventId}
@@ -185,7 +185,7 @@ pub fn a_refused_pay_changes_nothing_test() -> Nil {
       driver.steps(state:, rules:, messages: [
         dorian_support.answered_with(answer:),
       ])
-    let assert [character_rule.Log(level: logged, text:)] = outs
+    let assert [character_out.Log(level: logged, text:)] = outs
       as { why <> ": one line and nothing else" }
     assert logged == level as why
     assert string.contains(text, "public event 262") as why

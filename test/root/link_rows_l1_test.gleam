@@ -39,7 +39,7 @@ import character/world_entry_support
 import connection/intent_support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
+import genesis_prime/character/character_out.{
   AskMap, Ends, SaveDone, StopsWaiting, ToLink, WaitsForTheStop,
 }
 import genesis_prime/character/chat/dev_command
@@ -695,7 +695,7 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
   let saving = fn(then) { character_ask.SavingPlace(then:) }
   let lost = after_save.Leaving(notice: Some(LostUserServer))
   let leaving = character_ask.LeavingMap(then: character_ask.ToCharacterSelect)
-  let warned = fn(text) { character_rule.Log(level: LogWarning, text:) }
+  let warned = fn(text) { character_out.Log(level: LogWarning, text:) }
   let to_leave = AskMap(message: map_message.Leave(unit:), kind: leaving)
   // The outcome, its reason and the warning: a store that never took the request saved nothing;
   // one that gave no answer in time may have committed the place.
@@ -791,7 +791,7 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
           saving(lost),
           wrong,
           [
-            character_rule.Log(level: LogError, text: not_a_saves),
+            character_out.Log(level: LogError, text: not_a_saves),
             SaveDone(then: lost),
           ],
         )
@@ -854,7 +854,7 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
     driver.steps(state: held(saving(after_save.Playing)), rules:, messages: [
       answered(character_ask.Answered(answer: ForMove(answer: NothingSaved))),
     ])
-  let assert [character_rule.Log(level: LogInfo, text:), SaveDone(..)] = outs
+  let assert [character_out.Log(level: LogInfo, text:), SaveDone(..)] = outs
     as "a save that changed nothing is an info line, then the player goes on"
   assert string.contains(text, "changed nothing")
   let #(_, outs) =
@@ -868,8 +868,8 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
       ),
     ])
   let assert [
-    character_rule.Log(level: LogError, text:),
-    character_rule.Log(level: LogWarning, ..),
+    character_out.Log(level: LogError, text:),
+    character_out.Log(level: LogWarning, ..),
     SaveDone(then: after_save.Playing),
   ] = outs
     as "a place the database refused is an error line naming the constraint and a warning that the place was not saved, then the player goes on"
@@ -968,7 +968,7 @@ pub fn a_camp_whose_save_got_no_answer_still_leaves_the_map_and_ends_in_0x594_wi
       // camp waited starts them again.
       assert outs
         == [
-          character_rule.CancelsStayTimers,
+          character_out.CancelsStayTimers,
           ToLink(
             link_message.ToSelect(frames: [
               frame.Frame(message_id: 0x0594, body: <<1>>),

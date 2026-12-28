@@ -13,7 +13,9 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered}
 import genesis_prime/character/character_name
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask, AskMap}
+import genesis_prime/character/character_out.{type Out, Ask, AskMap}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
@@ -385,9 +387,9 @@ pub fn saving(
 pub fn written(outs outs: List(Out)) -> List(Frame) {
   list.flat_map(outs, fn(out) {
     case out {
-      character_rule.ToLink(link_message.Frames(frames:)) -> frames
-      character_rule.ToLink(link_message.Settled(frames:, ..)) -> frames
-      character_rule.ToUnit(unit_message.Copy(before:, ..)) -> before
+      character_out.ToLink(link_message.Frames(frames:)) -> frames
+      character_out.ToLink(link_message.Settled(frames:, ..)) -> frames
+      character_out.ToUnit(unit_message.Copy(before:, ..)) -> before
       _ -> []
     }
   })
@@ -397,7 +399,7 @@ pub fn written(outs outs: List(Out)) -> List(Frame) {
 pub fn settled(outs outs: List(Out)) -> List(Int) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.ToLink(link_message.Settled(seq:, ..)) -> Ok(seq)
+      character_out.ToLink(link_message.Settled(seq:, ..)) -> Ok(seq)
       _ -> Error(Nil)
     }
   })

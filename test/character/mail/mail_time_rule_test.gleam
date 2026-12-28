@@ -19,9 +19,11 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, MovesDeadline, OfMail,
+import genesis_prime/character/character_out.{
+  type Out, Ask, MovesDeadline, OfMail,
 }
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/float32
@@ -176,7 +178,7 @@ pub fn a_listing_with_no_answer_lets_the_player_play_on_test() -> Nil {
           rules:,
           message: character_message.Answered(outcome:),
         )
-      let assert [character_rule.Log(level: LogWarning, ..), ..] = outs as what
+      let assert [character_out.Log(level: LogWarning, ..), ..] = outs as what
       assert timer_moves(outs:)
         == [CancelDeadlineTimer, StartDeadlineTimer(after_ms: 60_000)]
         as what
@@ -213,7 +215,7 @@ pub fn a_take_with_no_answer_still_ends_the_connection_test() -> Nil {
       )
     let #(_, outs) =
       step(state: asking, rules:, message: character_message.Answered(outcome:))
-    let assert [character_rule.Ends(level: LogError, ..)] = outs as how
+    let assert [character_out.Ends(level: LogError, ..)] = outs as how
   })
 }
 
@@ -246,7 +248,7 @@ pub fn an_expired_mail_leaves_the_open_inbox_test() -> Nil {
   assert done.mail == mail.Listed(own_realm: support.realm(), mails: [second])
   assert list.any(outs, fn(out) {
     case out {
-      character_rule.Log(..) -> True
+      character_out.Log(..) -> True
       _ -> False
     }
   })

@@ -17,7 +17,9 @@
 import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{type Out, type Rules, Draw, Rules}
+import genesis_prime/character/character_out.{type Out, Draw}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/supply_satchel
@@ -396,7 +398,7 @@ pub fn a_saved_gather_tells_the_satchel_counts_then_the_tradeskill_test() -> Nil
   assert opcodes(outs:) == [] as "nothing is told"
   assert list.all(outs, fn(out) {
     case out {
-      character_rule.Ends(..) -> False
+      character_out.Ends(..) -> False
       _ -> True
     }
   })

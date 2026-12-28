@@ -8,7 +8,8 @@
 
 import character/world_entry_support as support
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
+import genesis_prime/character/character_out.{type Out, ToUnit}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_decor_asked
 import genesis_prime/data/message/housing_decor_prop_report.{

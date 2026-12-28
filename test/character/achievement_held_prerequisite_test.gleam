@@ -31,7 +31,7 @@
 import character/item/equip_requirement_support
 import character/quest/dorian_support
 import genesis_prime/character/achievement_earn
-import genesis_prime/character/character_rule.{type Out, Ask, Log}
+import genesis_prime/character/character_out.{type Out, Ask, Log}
 import genesis_prime/character/interaction
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/quest/quest.{type Asker, Asker}

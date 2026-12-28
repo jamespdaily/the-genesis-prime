@@ -14,9 +14,8 @@
 ////   moved, are this project's guesses.
 
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, AskCopy, Grouped, ToUnit,
-}
+import genesis_prime/character/character_out.{type Out, AskCopy, Grouped, ToUnit}
+import genesis_prime/character/character_rule
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character

@@ -9,7 +9,7 @@
 //// - The place is the terminal's spawn row (World 51, the planted world data's spawn 25841)
 ////   moved three units in front of where it faces and 1.5 up, a marked server guess: the
 ////   client's tables give no place for a Teleport effect whose data is 0.
-//// - The move is the map's leave and join of any move to a place (`character_rule`
+//// - The move is the map's leave and join of any move to a place (`travel_step`
 ////   `map_change_taken`), so the client is sent the entry burst again, and the 0x0262 of its
 ////   own unit places it.
 //// - The Recall frame's button (`0x1405c9900`): it casts the first Spell4Base 7575 item of the

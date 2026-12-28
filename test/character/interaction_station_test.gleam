@@ -20,7 +20,9 @@
 
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{type Rules}
+import genesis_prime/character/character_out
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/interaction.{EngravingStation, Opens, Station}
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/intent
@@ -265,7 +267,7 @@ fn buy_with(
   state state: State,
   rules rules: Rules,
   window window: option.Option(interaction.OpenWindow),
-) -> #(List(character_rule.Out), set.Set(String)) {
+) -> #(List(character_out.Out), set.Set(String)) {
   let assert Ok(body) =
     vendor_purchase_message.encode(vendor_purchase_message.VendorPurchase(
       unique_id: 2,
@@ -293,10 +295,10 @@ fn buy_with(
 }
 
 /// The ids of the frames a forwarded message is settled with, in order.
-fn settled_ids(outs outs: List(character_rule.Out)) -> List(Int) {
+fn settled_ids(outs outs: List(character_out.Out)) -> List(Int) {
   list.flat_map(outs, fn(out) {
     case out {
-      character_rule.ToLink(link_message.Settled(frames:, ..)) ->
+      character_out.ToLink(link_message.Settled(frames:, ..)) ->
         cast_support.ids(frames:)
       _ -> []
     }

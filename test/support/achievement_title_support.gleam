@@ -9,7 +9,8 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{
   Answered, ByAchievement, SavingTitle,
 }
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character_out.{type Out, Ask}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store

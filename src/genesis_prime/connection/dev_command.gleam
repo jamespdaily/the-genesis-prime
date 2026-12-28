@@ -23,7 +23,7 @@
 ////   CompleteQuest                    ─▶ character `QuestDone`
 ////        finished ─▶ one system line, nothing changes
 ////        else ─▶ info log, 0x35C state 3, the deadline timer moved, the objectives settled,
-////                one system line (all the character's, genesis_prime/character/character_rule)
+////                one system line (all the character's, genesis_prime/character/event_step)
 ////   PathExperience                   ─▶ character `PathExperienceAdd`
 ////        added ─▶ 0x1aa with the new total, one system line
 ////        nothing to add ─▶ one system line, nothing changes
@@ -47,7 +47,7 @@
 ////   target at or below what the player holds changes nothing and is answered
 ////   with a line (`opcode.0x1ac`).
 //// - **A raise is a gain of kind 1, Cheat**, written as any gain is, with the
-////   level rise's frames when it crosses a level (genesis_prime/character/character_rule).
+////   level rise's frames when it crosses a level (genesis_prime/character/quest/quest_progress_step).
 //// - **Every accepted command is logged once** at info, naming the command and
 ////   what it changed; a refused one writes its line and no log, since the line is
 ////   its record.
@@ -134,7 +134,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
 
-/// What the chat messages do, decided by the character (genesis_prime/character/character_rule),
+/// What the chat messages do, decided by the character (genesis_prime/character/chat/chat_step),
 /// with a command line it hands back carried out here.
 pub fn chat_message(
   session session: Session,
@@ -319,7 +319,7 @@ fn given(
 }
 
 /// A `!quest N done` line: the character completes the quest in its log (genesis_prime/character/
-/// character_rule `QuestDone`), against the unit's facts. A status other than `InWorld` cannot
+/// event_step `quest_done`), against the unit's facts. A status other than `InWorld` cannot
 /// have taken the line, so it is a bug that ends the connection.
 fn completed(
   session session: Session,

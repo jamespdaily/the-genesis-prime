@@ -13,7 +13,8 @@
 ////   marked guess). [repo]
 
 import genesis_prime/character/character
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_out
+import genesis_prime/character/character_settings
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
@@ -391,17 +392,17 @@ pub fn a_cancel_or_decline_with_no_trade_changes_nothing_test() -> Nil {
 }
 
 /// What the rule has the connection carry out for the trade feature.
-fn carried(outs: List(character_rule.Out)) -> List(trade.ShellEffect) {
+fn carried(outs: List(character_out.Out)) -> List(trade.ShellEffect) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Traded(effect:) -> Ok(effect)
+      character_out.Traded(effect:) -> Ok(effect)
       _ -> Error(Nil)
     }
   })
 }
 
 /// Whether the rule told another player's connection of a trade.
-fn tells_partner(outs: List(character_rule.Out)) -> Bool {
+fn tells_partner(outs: List(character_out.Out)) -> Bool {
   list.any(carried(outs), fn(effect) {
     case effect {
       trade.TellPartner(..) -> True
@@ -459,7 +460,7 @@ fn leaving(unit: UnitAddress) -> List(#(String, character_message.Message)) {
 
 /// The character's rule after its client invited the player at the unit 102, who stands where
 /// it does, and the service answered that it holds the invite: the character and its rules.
-fn inviting() -> #(character.State, character_rule.Rules) {
+fn inviting() -> #(character.State, character_settings.Rules) {
   let #(player, rules) = driver.a_medic_at(level: 3)
   let #(invited, outs) =
     driver.steps(state: player.character, rules:, messages: [invites_bo()])
@@ -487,7 +488,7 @@ fn inviting() -> #(character.State, character_rule.Rules) {
 }
 
 /// The result code and end flag of each 0x196 among what the rule wrote.
-fn written_results(outs: List(character_rule.Out)) -> List(#(Int, Int)) {
+fn written_results(outs: List(character_out.Out)) -> List(#(Int, Int)) {
   game_connection_support.decoded(
     driver.all_frames(outs:),
     trade_result.message_id,
