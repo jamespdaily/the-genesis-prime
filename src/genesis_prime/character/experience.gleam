@@ -285,23 +285,23 @@ pub fn kill_gain(
   )
 }
 
-/// The progress after a credit, and what the connection sends for it: a gain that
+/// The progress after a kill of the unit `unit_id` that gives `base` (`kill_gain`), and what
+/// the connection sends for it: a gain that
 /// adds nothing (a level difference that gives 0, or the highest level) changes and sends nothing,
 /// the gain sent is what was added after the stop at the highest level's
 /// minXpForLevel, and a level never falls.
 pub fn credited(
   progress progress: Progress,
-  credit credit: Credit,
+  base base: Int,
+  unit_id unit_id: Int,
   tables tables: table_store.Tables,
-  numbers numbers: GameNumbers,
 ) -> Credited {
-  let base = kill_gain(credit:, player_level: progress.level, tables:, numbers:)
   gained_with_rest(
     progress:,
     base:,
     rest: rest_part(base:, pool: progress.rest_experience, tables:),
     kind: kill_kind,
-    unit_id: credit.unit_id,
+    unit_id:,
     tables:,
   )
 }

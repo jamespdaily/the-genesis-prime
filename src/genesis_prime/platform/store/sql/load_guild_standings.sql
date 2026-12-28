@@ -1,7 +1,7 @@
 -- The guild of each of the characters `$1` that is in one, with the character's own member
 -- record and what its row says of it, the guild's member count, the money in its bank, its
--- influence and what it has had of today's (UTC) bonus pool, and what the character took from
--- the bank today (UTC).
+-- influence, what it has had of today's (UTC) bonus pool and the names of its bank tabs in
+-- their order, and what the character took from the bank today (UTC).
 select
   member.character_id,
   guild.guild_id,
@@ -24,9 +24,13 @@ select
   member.note,
   guild.bank_money,
   guild.influence,
-  coalesce(
-    case when guild.bonus_day = (now() at time zone 'utc')::date then guild.bonus_used end, 0
-  ) as bonus_used,
+  "character".bonus_used_today(guild.bonus_day, guild.bonus_used) as bonus_used,
+  array(
+    select tab.name
+    from "character".guild_bank_tab as tab
+    where tab.guild_id = guild.guild_id
+    order by tab.tab
+  ) as bank_tabs,
   coalesce(used.money_taken, 0) as money_taken,
   coalesce(used.repair_spent, 0) as repair_spent
 from "character".guild_member as member

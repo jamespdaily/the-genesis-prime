@@ -9702,6 +9702,7 @@ pub type LoadGuildStandingsRow {
     bank_money: Int,
     influence: Int,
     bonus_used: Int,
+    bank_tabs: List(String),
     money_taken: Int,
     repair_spent: Int,
   )
@@ -9709,8 +9710,8 @@ pub type LoadGuildStandingsRow {
 
 /// The guild of each of the characters `$1` that is in one, with the character's own member
 /// record and what its row says of it, the guild's member count, the money in its bank, its
-/// influence and what it has had of today's (UTC) bonus pool, and what the character took from
-/// the bank today (UTC).
+/// influence, what it has had of today's (UTC) bonus pool and the names of its bank tabs in
+/// their order, and what the character took from the bank today (UTC).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -9738,8 +9739,9 @@ pub fn load_guild_standings(
     use bank_money <- decode.field(15, decode.int)
     use influence <- decode.field(16, decode.int)
     use bonus_used <- decode.field(17, decode.int)
-    use money_taken <- decode.field(18, decode.int)
-    use repair_spent <- decode.field(19, decode.int)
+    use bank_tabs <- decode.field(18, decode.list(decode.string))
+    use money_taken <- decode.field(19, decode.int)
+    use repair_spent <- decode.field(20, decode.int)
     decode.success(LoadGuildStandingsRow(
       character_id:,
       guild_id:,
@@ -9759,6 +9761,7 @@ pub fn load_guild_standings(
       bank_money:,
       influence:,
       bonus_used:,
+      bank_tabs:,
       money_taken:,
       repair_spent:,
     ))
@@ -9766,8 +9769,8 @@ pub fn load_guild_standings(
 
   "-- The guild of each of the characters `$1` that is in one, with the character's own member
 -- record and what its row says of it, the guild's member count, the money in its bank, its
--- influence and what it has had of today's (UTC) bonus pool, and what the character took from
--- the bank today (UTC).
+-- influence, what it has had of today's (UTC) bonus pool and the names of its bank tabs in
+-- their order, and what the character took from the bank today (UTC).
 select
   member.character_id,
   guild.guild_id,
@@ -9790,9 +9793,13 @@ select
   member.note,
   guild.bank_money,
   guild.influence,
-  coalesce(
-    case when guild.bonus_day = (now() at time zone 'utc')::date then guild.bonus_used end, 0
-  ) as bonus_used,
+  \"character\".bonus_used_today(guild.bonus_day, guild.bonus_used) as bonus_used,
+  array(
+    select tab.name
+    from \"character\".guild_bank_tab as tab
+    where tab.guild_id = guild.guild_id
+    order by tab.tab
+  ) as bank_tabs,
   coalesce(used.money_taken, 0) as money_taken,
   coalesce(used.repair_spent, 0) as repair_spent
 from \"character\".guild_member as member
@@ -11118,9 +11125,7 @@ pub fn lock_guilds(
 select
   guild_id,
   influence,
-  coalesce(
-    case when bonus_day = (now() at time zone 'utc')::date then bonus_used end, 0
-  ) as bonus_used
+  \"character\".bonus_used_today(bonus_day, bonus_used) as bonus_used
 from \"character\".guild
 where guild_id = any($1::bigint[])
 order by guild_id
@@ -17366,9 +17371,7 @@ set influence = influence - $2
 where guild_id = $1
 returning
   influence,
-  coalesce(
-    case when bonus_day = (now() at time zone 'utc')::date then bonus_used end, 0
-  ) as bonus_used;
+  \"character\".bonus_used_today(bonus_day, bonus_used) as bonus_used;
 "
   |> pog.query
   |> pog.parameter(pog.int(guild_id))

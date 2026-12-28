@@ -6,6 +6,7 @@
 
 import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/guilds/guild_change
+import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Delivery, type Message, type State,
   Addressed, Enter, FromCharacter,
@@ -40,8 +41,12 @@ pub type Stepped {
   )
 }
 
+/// The client's cap and daily bonus: GameFormula 744 and 1020.
+pub const influence =
+  guild_influence.Limits(cap: 2_500_000, pool: 200_000, bonus_factor: 1.0)
+
 pub fn new() -> State {
-  guilds_rule.new(guilds_rule.rule().settings)
+  guilds_rule.new(guilds_rule.rule(influence:).settings)
 }
 
 /// The step on `event` at `ms` milliseconds after the first moment.

@@ -978,7 +978,6 @@ pub fn delivered(
               guild_bank.tab_bought(
                 realm_id: state.realm_id,
                 guild_id: number(guild),
-                count: tab + 1,
                 tab:,
               ),
               Send,

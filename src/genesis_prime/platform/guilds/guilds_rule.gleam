@@ -107,7 +107,7 @@ const least_bank_ms = 1500
 /// `roster_part` is the most members one `RosterPart` carries; `batch_ms` how long the
 /// experience of kills is summed before the store is asked to add it. All are guesses the
 /// server makes. `influence` is the client's cap and daily bonus, which the server's start
-/// takes from its tables; `rule` holds the values of the tables it was built from.
+/// takes from its tables.
 pub type Settings {
   Settings(
     ask_ms: Int,
@@ -314,8 +314,10 @@ pub opaque type State {
   )
 }
 
-/// The rule as its service shell runs it.
-pub fn rule() -> step.ServiceRule(
+/// The rule as its service shell runs it, with the client's cap and daily bonus `influence`.
+pub fn rule(
+  influence influence: guild_influence.Limits,
+) -> step.ServiceRule(
   Settings,
   State,
   store.Request,
@@ -331,11 +333,7 @@ pub fn rule() -> step.ServiceRule(
       request_ms: 5000,
       roster_part: 100,
       batch_ms: 10_000,
-      influence: guild_influence.Limits(
-        cap: 2_500_000,
-        pool: 200_000,
-        bonus_factor: 1.0,
-      ),
+      influence:,
     ),
     new:,
     step:,
@@ -532,6 +530,13 @@ fn numbered(state: State) -> #(State, Int) {
   #(State(..state, next_number: state.next_number + 1), state.next_number)
 }
 
+/// A new timer of the service that ends `after_ms` from now, and the effect that starts it.
+fn new_timer(state: State, after_ms after_ms: Int) -> #(State, TimerId, Out) {
+  let #(state, number) = numbered(state)
+  let timer = TimerId(number)
+  #(state, timer, OwnEffect(StartServiceTimer(timer:, after_ms:)))
+}
+
 fn told(
   state state: State,
   message message: Message,
@@ -643,11 +648,9 @@ fn summed(state: State, guild: GuildId, experience: Int) -> Done {
 }
 
 fn batch_timer(state: State) -> Done {
-  let #(state, number) = numbered(state)
-  let timer = TimerId(number)
-  #(State(..state, batch_due: Some(timer)), [
-    OwnEffect(StartServiceTimer(timer:, after_ms: state.settings.batch_ms)),
-  ])
+  let #(state, timer, start) =
+    new_timer(state, after_ms: state.settings.batch_ms)
+  #(State(..state, batch_due: Some(timer)), [start])
 }
 
 /// One ask for every guild with a sum. While nothing is settled the sums wait for the next
@@ -678,6 +681,7 @@ fn batch(
 /// Each guild's members online are told its own influence, after one walk of everyone in the
 /// world for the whole batch.
 fn influence_told(state: State, guilds: List(store.GuildInfluence)) -> Done {
+  use <- bool.guard(guilds == [], #(state, []))
   let online = online_by_guild(state)
   let told =
     list.flat_map(guilds, fn(one) {
@@ -775,14 +779,8 @@ fn taken_in(
     )
     None, Some(_) -> #(state, effects)
     None, None -> {
-      let #(state, number) = numbered(state)
-      let timer = TimerId(number)
-      #(
-        State(..state, settle_due: Some(timer)),
-        list.append(effects, [
-          OwnEffect(StartServiceTimer(timer:, after_ms: 0)),
-        ]),
-      )
+      let #(state, timer, start) = new_timer(state, after_ms: 0)
+      #(State(..state, settle_due: Some(timer)), list.append(effects, [start]))
     }
   }
 }
@@ -1507,15 +1505,15 @@ fn guild_said(guild: GuildId, result: GuildResult, name: String) -> Delivery {
 /// Nothing certain is known: each owed character is told so and stays owed, and the retry
 /// timer asks again.
 fn settle_failed(state: State) -> Done {
-  let #(state, number) = numbered(state)
-  let timer = TimerId(number)
+  let #(state, timer, start) =
+    new_timer(state, after_ms: state.settings.retry_ms)
   let told = list.flat_map(state.owed, send(state, _, Unsettled))
   #(
     State(..state, retrying: Some(timer)),
     list.flatten([
       [
         warning("the guilds service could not settle its members"),
-        OwnEffect(StartServiceTimer(timer:, after_ms: state.settings.retry_ms)),
+        start,
       ],
       told,
     ]),

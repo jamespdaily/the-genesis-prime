@@ -367,7 +367,11 @@ pub fn main() -> Nil {
         list.index_map(players, fn(pid, player) { #(player, pid) })
         |> list.filter(fn(pair) { !process.is_alive(pair.1) })
         |> list.map(fn(pair) { pair.0 })
-      let earned = guilds_with_influence(pool: started.data, groups:)
+      let earned =
+        guilds_with_influence(
+          pool: started.data,
+          leaders: list.filter_map(groups, list.first),
+        )
       fn() {
         judged_requests(
           row:,
@@ -446,6 +450,22 @@ pub fn tell_kill(
   character character: Int,
   group group: List(Int),
 ) -> Nil {
+  let group = list.map(group, store.character_id)
+  tell(
+    settings:,
+    connection:,
+    character:,
+    command: guilds_rule.Earned(experience: kill_experience, group:),
+  )
+}
+
+/// Tells the service `command` as the connection of `character` does.
+pub fn tell(
+  settings settings: Settings,
+  connection connection: Int,
+  character character: Int,
+  command command: guilds_rule.Command,
+) -> Nil {
   let _sent =
     load_wait_lock.expect(
       service.send_by_name(
@@ -453,10 +473,7 @@ pub fn tell_kill(
         message: TellCall(message: guilds_rule.FromCharacter(
           connection: ConnectionId(connection),
           character: store.character_id(character),
-          command: guilds_rule.Earned(
-            experience: kill_experience,
-            group: list.map(group, store.character_id),
-          ),
+          command:,
         )),
       ),
       "the guilds service is running",
@@ -467,12 +484,11 @@ pub fn tell_kill(
 @external(erlang, "load_guilds_ffi", "connections")
 fn connections(service: process.Pid) -> List(#(Int, Int))
 
-/// How many of the guilds of the `groups` hold influence, read through their leaders.
+/// How many of the guilds of the `leaders` hold influence.
 pub fn guilds_with_influence(
   pool pool: pog.Connection,
-  groups groups: List(List(Int)),
+  leaders leaders: List(Int),
 ) -> Int {
-  let leaders = list.filter_map(groups, list.first)
   let read =
     load_wait_lock.expect(
       sql.load_guild_standings(pool, leaders),

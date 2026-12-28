@@ -12,7 +12,6 @@ import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, AsksGuildBank, Ends, Guilded, ToLink, ToUnit,
 }
 import genesis_prime/character/experience.{Credited, LevelRose, Progress}
-import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild.{
   type Effect, type Player, type ShellEffect, type State as Feature,
   CancelsRetry, JoinChannel, LeaveChannel, Player, Send, Shell, Shows,
@@ -78,6 +77,7 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/game_connection_support
+import support/group_feature_support as feature_support
 import support/guilds_rule_support as guilds
 import support/path_change_support
 import support/path_unlock_support
@@ -1473,10 +1473,12 @@ pub fn character_kill_at_the_highest_level_still_tells_its_experience_test() -> 
     State(
       ..medic.character,
       guild: a_member(),
-      group: group.State(..medic.character.group, members: [
-        Identity(realm_id: realm, character_id: own),
-        Identity(realm_id: realm, character_id: own + 1),
-      ]),
+      group: feature_support.in_group(
+        state: medic.character.group,
+        number: 1,
+        leader: Identity(realm_id: realm, character_id: own),
+        others: [Identity(realm_id: realm, character_id: own + 1)],
+      ),
     )
   // The weight of creature 1939's difficulty row is 0.2: 75,000 of level 50, a quarter of it
   // for a kill, a fifth of that.

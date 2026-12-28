@@ -25,6 +25,11 @@ pub type Held {
 /// amount.
 const experience_per_influence = 10
 
+/// What is left of the day's pool of which a guild has had `used`.
+pub fn bonus_left(limits limits: Limits, used used: Int) -> Int {
+  int.max(limits.pool - used, 0)
+}
+
 /// What the guild holds after kills of `experience` in all.
 pub fn gained(
   held held: Held,
@@ -32,7 +37,7 @@ pub fn gained(
   limits limits: Limits,
 ) -> Held {
   let base = experience / experience_per_influence
-  let pool_left = int.max(limits.pool - held.bonus_used, 0)
+  let pool_left = bonus_left(limits:, used: held.bonus_used)
   let bonus =
     int.min(float.round(int.to_float(base) *. limits.bonus_factor), pool_left)
   let added = int.min(base + bonus, int.max(limits.cap - held.influence, 0))

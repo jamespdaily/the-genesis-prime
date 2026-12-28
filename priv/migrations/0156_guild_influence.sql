@@ -8,6 +8,17 @@ alter table "character".guild
   add constraint guild_influence_in_bounds check (influence between 0 and 2500000),
   add constraint guild_bonus_in_bounds check (bonus_used between 0 and 200000);
 
+-- What a guild has had of today's (UTC) bonus pool, from its bonus_day and bonus_used.
+create function "character".bonus_used_today(bonus_day date, bonus_used integer)
+returns integer
+language sql stable
+as $$
+  select case
+    when bonus_day = (now() at time zone 'utc')::date then bonus_used
+    else 0
+  end
+$$;
+
 create table "character".guild_bank_tab (
   guild_id bigint not null,
   tab smallint not null,

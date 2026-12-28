@@ -686,10 +686,7 @@ fn fresh_connection(server: Server, number: Int) -> Server {
 fn took(server: Server, event: #(Int, Int, Int)) -> Server {
   let #(kind, a, b) = event
   let held = client(server, a)
-  let group_id = case held.feature.group {
-    Some(GroupId(number)) -> number
-    None -> 0
-  }
+  let group_id = group.held_id(group: held.feature)
   case kind {
     0 -> join(server, a, b)
     1 -> asked(server, a, group.Leaves(GroupLeave(group_id:, disband: 0)))

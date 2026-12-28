@@ -47,6 +47,7 @@ import root/ask_support
 import simplifile
 import support/database_support
 import support/event_wait
+import support/guilds_rule_support
 import support/login_settings_support
 import support/login_support
 import support/recording_support
@@ -235,7 +236,7 @@ pub fn main() -> Nil {
       guilds: process.new_name("guilds"),
       groups_shutdown_ms: 3000,
       guilds_shutdown_ms: 3000,
-      guilds_limits: guilds_rule.rule().settings,
+      guilds_limits: guilds_rule.rule(influence: guilds_rule_support.influence).settings,
       channels: process.new_name("channels"),
       channels_shutdown_ms: 3000,
       channels_limits: channels_rule.rule().settings,

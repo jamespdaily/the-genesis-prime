@@ -612,10 +612,7 @@ pub fn settings(
     guilds: process.new_name("guilds"),
     groups_shutdown_ms: 5000,
     guilds_shutdown_ms: 5000,
-    guilds_limits: guilds_rule.Settings(
-      ..guilds_rule.rule().settings,
-      influence: guild_bank.limits(tables:),
-    ),
+    guilds_limits: guilds_rule.rule(influence: guild_bank.limits(tables:)).settings,
     channels: process.new_name("channels"),
     channels_shutdown_ms: 5000,
     channels_limits: channels_rule.rule().settings,
