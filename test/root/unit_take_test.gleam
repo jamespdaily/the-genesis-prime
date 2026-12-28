@@ -112,6 +112,7 @@ import support/connection_rule_support as support
 import support/creature_news_support
 import support/fixture_tables
 import support/game_connection_support
+import support/kill_credit_support
 import support/place_support
 import support/route_walk_support as route_support
 import tools/owned_test
@@ -428,7 +429,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       level: 3,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
-      share: kill_credit.Full,
+      share: kill_credit_support.paid_in_full(),
       checklist_index: 0,
     )
   let moved =
@@ -1175,7 +1176,7 @@ fn the_matrix() -> List(
       level: 3,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
-      share: kill_credit.Full,
+      share: kill_credit_support.paid_in_full(),
       checklist_index: 0,
     )
   let camp_asked = intent_unit.CampAsked(request: CampRequest(start: 1))

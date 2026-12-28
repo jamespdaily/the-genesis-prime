@@ -1,0 +1,159 @@
+# Costumes: the messages of the look unlocks and costumes, and the client's wardrobe.
+
+# Messages
+
+["opcode.0xd8"]
+statement = "Message 0xd8 (216), world server to client: one costume of the player. Body in wire order: the costume index (32 bits, from 0), a mask of the shown slots (32 bits, bit n for slot n), a kind (2 bits: 0 the player's own costume, 1 a mannequin's), seven Item2 ids (32 bits each, 0 for none) and seven dyes (32 bits each); 514 bits. The slots are chest, legs, head, shoulder, feet, hands and weapon. The client keeps it in place of the costume it held at that index: 12 of its own and 5 mannequins; a negative index, one past the end and any other kind are skipped with no error. It draws nothing and raises no event."
+proof = "Reader 0x1400a4390 (saved C 8eb22adb6de47956): widths 0x20, 0x20, 2, seven of 0x20 and seven of 0x20. Handler 0x1403cc360 by llvm-objdump: 0x1403cc369 test eax, eax and 0x1403cc36b js to the return; 0x1403cc379 cmp eax, 0xc with kind 0 and 0x1403cc386 add rdx, 0x578; 0x1403cc398 cmp eax, 0x5 with kind 1 and 0x1403cc3a5 add rdx, 0x8d8; 0x1403cc3b5 mov dword ptr [rdx + 0x38], eax stores the mask, then item and dye in turn from 0x1403cc3bc."
+grade = "sure"
+
+["opcode.0xd9"]
+statement = "Message 0xd9 (217), world server to client: the player's costumes. Body: a count (32 bits) and that many bodies of message 0xd8. Each is kept as message 0xd8 keeps one. The list does not clear the costumes the client held before; a costume the list leaves out stays as it was. A play starts with 12 empty costumes that show every slot."
+proof = "Reader 0x1400a4430 (saved C 8eb22adb6de47956): a 0x20-bit count, then the reader of 0xd8 for each. Handler 0x1403cc270 by llvm-objdump (it has no saved C): 0x1403cc279 cmp dword ptr [rdx], r9d (the count), 0x1403cc293 imul rax, rax, 0x44 (the entry's size), 0x1403cc2ad cmp ecx, 0xc, 0x1403cc2c5 cmp ecx, 0x5, stores from 0x1403cc2de, loop at 0x1403cc34c; no write before the loop. New state per play: the constructor 0x1403e1400 (saved C 73a2c399c3faf4ef) empties 12 and then 5 costumes and sets each mask to 0xffffffff."
+grade = "sure"
+
+["opcode.0x255"]
+statement = "Message 0x255 (597), client to world server: save a costume. Body in wire order: the costume index (32 bits), the kind (2 bits: 0 own, 1 mannequin), the mannequin's decor id (64 bits), seven pieces of an Item2 id (18 bits, 0 for none) and three DyeColorRamp ids (32 bits each, 0 for no dye), the mask of the shown slots (32 bits) and whether to pay in service tokens (1 bit); 929 bits. The dyes are row ids here, not the packed ramp indexes message 0xd8 carries."
+proof = "Sender 0x14073fe40 (saved C 8eb22adb6de47956) fills the record and sends 0x255. Registered in 0x14006c290 with sizer 0x1400a6480 and writer 0x1400a64c0 (saved C 8eb22adb6de47956): WriteBitsSlow widths 0x20 and 2, then seven calls of 0x1400a63a0, which writes 0x12 bits and then 12 bytes of dyes, then a 0x20-bit word and a 1-bit one. The sizer agrees on the decor id: 0x1400a6480 add qword ptr [rdx], 0xd4 is 32 + 2 + 64 + one piece of 0x72 bits, and six more adds of 0x72 follow (0x1400a648b to 0x1400a64b3)."
+grade = "sure"
+
+["opcode.0x256"]
+statement = "Message 0x256 (598), client to world server: wear a costume. Body: the costume index (32 bits, signed; -1 for none). The client sets its own index and starts its 15 second wait as it sends, and it draws nothing: the new look comes only from the server's item visuals."
+proof = "Sender 0x1403b8dc0 (saved C 8eb22adb6de47956) lines 44 to 51: the index is stored at game 0xa40, SendWorldMessage with 0x256, then 0x140195960 with 15000. Writer 0x1400a6140 by llvm-objdump: one 0x20-bit write."
+grade = "sure"
+
+["opcode.0x257"]
+statement = "Message 0x257 (599), world server to client: the result of a costume save. Body: the costume index (32 bits), the kind (2 bits) and the result (4 bits). It raises the CostumeSaveResult event with the three, and does nothing else."
+proof = "Reader 0x1400a44f0 (saved C 8eb22adb6de47956): widths 0x20, 2, 4. Dispatched in 0x1403ec6a0 at 0x1403eddd2, which raises the event."
+grade = "fairly sure"
+gap = "The order of the event's three arguments was read from the dispatch and not seen live. A live save with result 0 shows the window's 'saved' text."
+
+["enum.CostumeSaveResult"]
+statement = "The results of a costume save: 0 Saved, 1 InvalidCostumeIndex, 2 CostumeIndexNotUnlocked, 3 InvalidMannequinIndex, 4 UnknownMannequinError, 5 ItemNotUnlocked, 6 InvalidItem, 7 UnusableItem, 8 InvalidDye, 9 DyeNotUnlocked, 10 NotEnoughTokens, 11 InsufficientFunds, 12 UnknownError, 13 Saving. The client raises 13 itself as it sends a save."
+proof = "The names are those the stock window handles, client-files/UI/Costumes/Costumes.lua lines 126 to 152. 13 is raised by 0x14051fe90. The other numbers are bezgelor's."
+grade = "fairly sure"
+gap = "The Lua enum table that gives each name its number was not read in the client. Read the registration of CodeEnumCostumeSaveResult."
+
+["opcode.0x90f"]
+statement = "Message 0x90f (2319), client to world server: unlock the look of a held item. Body: the item's place (a 9-bit location and a 32-bit bag index), the same body as message 0x400. Any item the client's lookup finds can be named: worn (index 0 to 30), in the bags, in the bank and in the realm bank among them (locations 0, 1, 2, 5, 8, 9 and 10)."
+proof = "Sender 0x1403b8f00 (saved C 73a2c399c3faf4ef) line 85: SendWorldMessage with 0x90f. Its writer 0x140088d70 calls 0x1400a8c80, the writer of 0x400 (record opcode.0x400). The place's limits are lines 19 and 20 of the sender; it finds the item with 0x1403ac780, whose saved C answers for the locations 0, 1, 2, 10, 5, 8 and 9 and no other. The item menu offers the unlock for any item with an inventory id: client-files/UI/ContextMenuItem/ContextMenuItem.lua, HelperValidateCostumeUnlock."
+grade = "sure"
+
+["opcode.0x38b"]
+statement = "Message 0x38b (907), client to world server: forget an unlocked look. Body: the Item2 id (18 bits)."
+proof = "Sender 0x1403b90b0 (saved C 8eb22adb6de47956): SendWorldMessage with 0x38b. Writer 0x140085420: one 0x12-bit write. 0x1403b9198 mov edx, 0x38b and 0x1403b91a4 call 0x1403f4900 send it; test/data/message/costume_message_test.gleam checks the bytes."
+grade = "sure"
+
+["opcode.0x259"]
+statement = "Message 0x259 (601), world server to client: the result of an unlock or a forget. Body: the Item2 id (18 bits) and the result (32 bits). Result 0 adds the item to the client's unlocked looks and 4 takes it out. Results 0, 1, 2, 3, 6 and 7 raise CostumeUnlockResult; 4, 5, 8 and 9 raise CostumeForgetResult; 10 and more raise nothing."
+proof = "Handler 0x1403cbdf0 (saved C 8eb22adb6de47956): the insert and the removal in the slot's sorted list, then the event by the result. 0x1403cbe0d cmp esi, 0x9 and 0x1403cbe10 ja: a result of 10 or more leaves; test/data/message/costume_message_test.gleam checks the bytes."
+grade = "sure"
+
+["enum.CostumeUnlockResult"]
+statement = "The results of an unlock or a forget: 0 UnlockSuccess, 1 AlreadyKnown, 2 OutOfSpace, 3 UnknownFailure, 4 ForgetItemSuccess, 5 ForgetItemFailed, 6 FailedPrerequisites, 7 InsufficientCredits, 8 ItemInUse, 9 ItemNotKnown, 10 UnlockRequested, 11 ForgetRequested, 12 InvalidItem."
+proof = "0, 1, 4, 7 to 12 by what the client's own code does at each number: the unlock sender 0x1403b8f00 returns 1, 6, 7, 10 and 12, the forget sender 0x1403b90b0 returns 8, 9, 11 and 12, and the handler 0x1403cbdf0 adds at 0 and removes at 4. The names are those of client-files/UI/Costumes/Costumes.lua."
+grade = "fairly sure"
+gap = "The numbers of OutOfSpace, UnknownFailure and ForgetItemFailed are bezgelor's. The registration of the Lua enum settles them."
+
+["opcode.0x258"]
+statement = "Message 0x258 (600), world server to client: message 0x259 for many items at once. Body: the result (32 bits), a count (32 bits) and that many Item2 ids (32 bits each)."
+proof = "Registered in 0x14006c290 line 1063 with reader 0x14007a550 (saved C 8eb22adb6de47956: a 0x20-bit word, a 0x20-bit count, then the raw 32-bit words). Handler 0x1403cc000 (saved C 2580df99bb1ce2aa)."
+grade = "sure"
+
+["opcode.0x25a"]
+statement = "Message 0x25a (602), world server to client: every look the account has unlocked. Body: a count (32 bits) and that many Item2 ids (32 bits each). The client clears what it held and files each item by its slot, armor 1 to 6 and weapon 20; an item of another slot is left out."
+proof = "Handler 0x1403cbd10 (saved C 8eb22adb6de47956): the lists are cleared, then filled and sorted. The reader is the shared counted array of 32-bit values. By llvm-objdump 0x1403cbd71 cmp eax, 0x5, 0x1403cbd78 cmp ecx, 0x7 and 0x1403cbd7f cmp ecx, 0x14 keep the slots; test/data/message/costume_message_test.gleam checks the bytes."
+grade = "sure"
+
+# Wardrobe
+
+["0x1403b8dc0"]
+statement = "Asks to wear a costume. It refuses, in this order: the index worn now (1), an index above 11 (2; any negative index passes), a player in combat (3), an index at or above the player's CostumeSlots reward property (4), and a second change within 15 seconds (5). It returns 0 when it sends."
+proof = "Saved C 0x1403b8dc0 (8eb22adb6de47956) lines 19 to 53; the slot count by 0x1403abfe0 with property 11 and data 0; the wait by 0x140195960 with 15000 ms. The combat flag is the one Unit:IsInCombat reads."
+grade = "sure"
+name = "RequestCostumeWear"
+
+["0x1403b8dc0.map_change"]
+statement = "A map change keeps the client's costumes, its unlocked looks, its worn index and the 15 second wait between two changes; only a play starts them new."
+proof = "All four are kept in the game object: 0x1403cc270, 0x1403cbd10 and 0x1403b8dc0 write them there. Record 0x1405dd5a0.lists_map_change: message 0xad in the world makes no new game object."
+grade = "fairly sure"
+gap = "A write to them in the map change's own handler was not searched for. A costume worn before a map change, then the window opened after it, settles it."
+
+["0x1403b8f00"]
+statement = "Asks to unlock a held item's look. It refuses a place where the client holds no item (it finds one in the bank and the realm bank as well as worn or in the bags) and an item of a slot other than armor 1 to 6 and weapon 20 (12), an item already unlocked (1), and a price above the player's credits (7); the price is 75 credits (GameFormula 1204) times the item's level. It returns 10 when it sends. It checks no limit on the number of unlocks and no equip requirement."
+proof = "Saved C 0x1403b8f00 (73a2c399c3faf4ef): lines 19 to 48 the place and the slot, 49 to 64 the search in the sorted list, 66 to 83 FindGameFormulaRow(0x4b4) and the credits, 84 to 86 the send. By llvm-objdump 0x1403b9011 mov ecx, 0x4b4 takes the formula row, 0x1403b9063 imul eax, edx the price and 0x1403b9066 cmp the credits."
+grade = "sure"
+name = "RequestCostumeItemUnlock"
+
+["0x1403b90b0"]
+statement = "Asks to forget an unlocked look. It refuses an item of a wrong slot (12), one that is not unlocked (9) and one any of the player's own 12 costumes holds (8). It returns 11 when it sends."
+proof = "Saved C 0x1403b90b0 (8eb22adb6de47956): the slot, the search in the sorted list, then the loop over 12 costumes of 7 items. By llvm-objdump 0x1403b9181 cmp edx, 0x7 and 0x1403b918d cmp r8d, 0xc bound the two loops, then 0x1403b9198 mov edx, 0x38b sends."
+grade = "sure"
+name = "RequestCostumeItemForget"
+
+["0x14041c210"]
+statement = "Gives the unlock state and price of an item for the item window. The price is 75 credits (GameFormula 1204, and 75 when the row is missing) times the item's level: its Item2 power level, its power core's for a crafted item, or the wearer's level when the row marks it as level-scaled. Only an item of armor slots 1 to 6 or weapon slot 20 can be unlocked."
+proof = "Saved C 0x14041c210 (b94a1e3e5c2b3902): line 49 the slots, line 172 FindGameFormulaRow(0x4b4) and the product. The level word is filled by 0x14040d060, and for an item made with a power core by 0x14040d5d0, which hands it the core's power level."
+grade = "fairly sure"
+gap = "The path from the Item2 row to the level word goes through the item property build and was read in the decompile, not seen live. The window's price of a level-scaled and of a crafted item settles it."
+name = "CostumeUnlockInfo"
+
+["0x140763690"]
+statement = "The Lua function that counts the unlocked looks: nCurrent is the sum over the seven slots, and nMax is 350 (GameFormula 1203) plus the account's count of entitlement 36, AdditionalCostumeUnlocks. It falls back to 1000 when the row is missing."
+proof = "Saved C 0x140763690: FindGameFormulaRow with 0x4b3, its first integer, and 0x1403d2140 with 0x24 added at the label 0x140763926. Row 1203 dataint0 = 350 by `gleam run -m tools/table_rows -- GameFormula 1203`."
+grade = "sure"
+name = "LuaCostumeUnlockItemCount"
+
+["RewardPropertyPremiumModifier.costume_slots"]
+statement = "A player of the Hybrid premium system has 4 costume slots (reward property 11, CostumeSlots), plus one for each count of entitlement 3, up to 8 more; the VIP system gives 12. The server's message 0x92c is where the client reads the number."
+proof = "`gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=11`: row 21 system 1 tier 0 value 4 flags 1, row 22 system 1 entitlement 3 factor 1.0, row 23 system 2 value 12. `Entitlement 3`: maxCount 8; text 483857. The client reads the sent value alone: 0x1403abfe0. By llvm-objdump of that function 0x1403ac046 dec edx and 0x1403ac048 jne give 0 for any form but 1, and 0x1403ac04a mov eax gives the value."
+grade = "sure"
+
+["0x1403abfe0"]
+statement = "Gives the whole-number value of a reward property for a data word, or 0 when the server sent none or sent it in another form."
+proof = "Saved C 0x1403abfe0 (8eb22adb6de47956): the search by property and data, then the value only when its form is 1. By llvm-objdump 0x1403ac043 mov edx takes the form, 0x1403ac046 dec edx and 0x1403ac048 jne give 0 for any form but 1, and 0x1403ac04a mov eax gives the value."
+grade = "sure"
+name = "RewardPropertyInteger"
+
+["0x14041f750"]
+statement = "Whether an item can be used in a costume. The item must be one that is dressed and of armor slots 1 to 6 or weapon slot 20, and the player must meet its equip requirements, with two of them forgiven: the level for every item, and the proficiency for every item but a weapon. A proxy item needs none of them, except that a weapon still needs its proficiency."
+proof = "Saved C 0x14041f750 (cc54e920d5411539): CheckEquipRequirements, code 0x2a turned to 0, code 0x29 turned to 0 unless the slot is 0x14; flag 0x4000 with HasItemProficiency for slot 0x14. Code 0x29 is Item_FailedProficiency and 0x2a Item_LevelToLow, the last two checks of CheckEquipRequirements. By llvm-objdump 0x14041f790 cmp eax, 0x29 with 0x14041f795 cmp dword ptr, 0x14 and 0x14041f7a6 cmp ecx, 0x2a forgive the two codes, and 0x14041f7ce test with 0x4000 asks the proficiency."
+grade = "sure"
+name = "CostumeUseError"
+
+["text.costume_soulbound"]
+statement = "Unlocking an item's look binds the item to the player and leaves it with them: 'Importing an item's appearance will Soulbind that item. Afterwards it may be deleted, sold, or equipped as desired.'"
+proof = "client_files.py text 682744. The client's sender 0x1403b8f00 changes no item itself."
+grade = "fairly sure"
+gap = "That the server binds the item is the text's word; no recording shows it."
+
+# Dyes and colours
+
+["0x14070c8c0"]
+statement = "The credit price of dyeing one channel of one costume slot: the channel's base (384, 256 and 128 for channels 0, 1 and 2, GameFormula 602), times the slot's factor (1.0 chest and legs, 0.7 head and shoulder, 0.8 feet and hands, GameFormula 1326), times the ramp's cost multiplier, times 5 to the power (player level - 10) / 10, each product and quotient a 32-bit float, rounded up and at least 1. The level is the unit's own (its word 0x38, record 0x1403d9a60). A weapon is free."
+proof = "Saved C 0x14070c8c0 (73a2c399c3faf4ef): FindGameFormulaRow(0x52e) at lines 51, 69 and 87, the return of 0 for another slot at line 102, FindGameFormulaRow(0x25a) at lines 119 to 139. The base by 0x14070cf60. Rows: `gleam run -m tools/table_rows -- GameFormula 602 1326`. By llvm-objdump 0x14070cb5f mov edi, dword ptr [rax + 0x38] the level; 0x14070cbf9 addss and 0x14070cbfe divss the exponent, 0x14070cc02 call 0x1408fbfc0 the power, 0x14070cc07 mulss factor times multiplier, 0x14070cc1f and 0x14070cc28 mulss the power and the base. Run in the CPU emulator with the two rows for levels 1 to 50, slots 1 to 6, 3 channels and the ramps' 4 multipliers: all 3,600 prices equal those of the same steps in the server's float32 module."
+grade = "sure"
+name = "DyeChannelCost"
+
+["0x14073faf0"]
+statement = "The price of a costume save. For each of the seven slots it takes the item shown (the costume's, else the worn one) and adds the price of each channel whose dye differs from the one the window opened with, when the item's display has that channel and the new ramp exists; taking a dye off is free. In service tokens the whole save costs 10 (GameFormula 1176) when the credit price is not 0, else nothing."
+proof = "Saved C 0x14073faf0 (73a2c399c3faf4ef): the loop over seven slots and three channels, the test of ItemDisplay's dyeChannelFlags and the call of 0x14070c8c0; GameFormula 0x498. llvm-objdump: 0x14073fcda test eax, esi (the display's flags against the channel's bit), 0x14073fd17 call 0x14070c8c0, 0x14073fd25 rol esi, 0x14073fd2e cmp r15d, 0x3 (three channels), 0x14073fd64 cmp edi, 0x7 (seven slots)."
+grade = "sure"
+name = "CostumeSaveCost"
+
+["0x14073f5c0"]
+statement = "Opens a costume for editing. Its first dyes are those of the saved costume laid over those of the worn items. A packed dye is a set top bit and three 10-bit DyeColorRamp ramp indexes, channel 0 lowest; an index of 0 is an undyed channel. A costume that was never saved shows every slot, as the constructor sets it."
+proof = "Saved C 0x14073f5c0 (8eb22adb6de47956): the held item's dye word, the overlay from the saved costume, the search of the ramp by its rampIndex, and the mask 0xffffffff, which 0x1403e1400 also sets."
+grade = "fairly sure"
+gap = "Read in the decompile; not seen live."
+name = "OpenCostumeForEdit"
+
+["ItemDisplay.itemColorSetId"]
+statement = "The colours of a model piece whose item visual came with no dye: the client takes the colour set of the display's own row. The colour set of the Item2 row is used only when the server sends it with the visual, so an item whose colours are in its Item2 row is drawn in the wrong ones when the server sends set 0."
+proof = "0x1401e4b9e jns (a colour with a clear top bit), 0x1401e4bad mov ecx, dword ptr [rax + 0xf4] (the display's itemColorSetId), 0x1401e4bb7 call 0x14020b8e0 (the row), 0x1401e4bbf call 0x1401dc0d0 (its colour). The sent set is read by 0x140458db0 and 0x1403dbb70."
+grade = "sure"
+
+["0x1401e4bad"]
+statement = "Reads the display's own colour set for a model piece with no colour of its own (record ItemDisplay.itemColorSetId)."
+proof = "0x1401e4bad mov ecx, dword ptr [rax + 0xf4]."
+grade = "sure"

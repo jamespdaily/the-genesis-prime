@@ -34,6 +34,7 @@ import genesis_prime/character/character_out.{type Out, Ask}
 import genesis_prime/character/character_rule
 import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/costume/costume
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry
@@ -60,6 +61,7 @@ import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/list
 import gleam/option
+import gleam/set
 import shared/quest/prerequisite_support
 import support/character_rule_driver_support as driver
 import support/facts_support
@@ -554,7 +556,7 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
     let state =
       State(
         ..with_held(full.character, items: held, currencies: []),
-        generic_unlocks: unlocks,
+        generic_unlocks: set.from_list(unlocks),
       )
     let #(after, outs) = stepped(state:, rules:, message: take(entry_id, facts))
     assert friendship_support.asks_of(outs:) == []
@@ -649,7 +651,7 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
   let #(free, free_rules) = holding(items: coins, currencies: [])
   let #(_, outs) =
     stepped(
-      state: State(..free, generic_unlocks: [12]),
+      state: State(..free, generic_unlocks: set.from_list([12])),
       rules: free_rules,
       message: take(entry, alive),
     )
@@ -673,7 +675,7 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
       let taken_with = fn(unlocks) {
         let #(_, outs) =
           stepped(
-            state: State(..free, generic_unlocks: unlocks),
+            state: State(..free, generic_unlocks: set.from_list(unlocks)),
             rules: Rules(..free_rules, tables: planted),
             message: take(entry, alive),
           )
@@ -682,6 +684,40 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
       let assert store.TakeAccountItem(..) =
         driver.account_items_asked(outs: taken_with([12]))
       let refused = taken_with([66])
+      assert friendship_support.asks_of(outs: refused) == []
+      assert results(settled(outs: refused)) == [result(result_prerequisite)]
+    },
+  )
+
+  // The same for a costume item: its row asks that the look is not unlocked yet (type 275,
+  // comparison 2), so the server refuses a take that a client asks for all the same.
+  fixture_tables.changes(
+    edits: [
+      #("AccountItem", 180, [#("prerequisiteId", Integer(40_550))]),
+      #("Prerequisite", 40_550, [
+        #("prerequisiteTypeId0", Integer(275)),
+        #("prerequisiteTypeId1", Integer(0)),
+        #("prerequisiteTypeId2", Integer(0)),
+        #("objectId0", Integer(77_686)),
+      ]),
+    ],
+    body: fn(planted) {
+      let held = [HeldAccountItem(entry_id: entry, account_item_id: 180)]
+      let #(free, free_rules) = holding(items: held, currencies: [])
+      let taken_with = fn(looks) {
+        let wardrobe =
+          costume.Wardrobe(..free.wardrobe, looks: set.from_list(looks))
+        let #(_, outs) =
+          stepped(
+            state: State(..free, wardrobe:),
+            rules: Rules(..free_rules, tables: planted),
+            message: take(entry, alive),
+          )
+        outs
+      }
+      let assert store.TakeAccountItem(..) =
+        driver.account_items_asked(outs: taken_with([]))
+      let refused = taken_with([77_686])
       assert friendship_support.asks_of(outs: refused) == []
       assert results(settled(outs: refused)) == [result(result_prerequisite)]
     },
@@ -932,18 +968,18 @@ pub fn a_contract_choice_of_an_account_item_goes_to_the_account_inventory_test()
 
 pub fn account_unlock_prerequisites_are_read_from_what_the_account_holds_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Type 190, a pet flair unlocked, and type 275, a costume item unlocked: comparison 1 asks
-  // that it is, comparison 2 that it is not, and any other comparison fails. The server stores
-  // no unlock of either, so none is held.
+  // Type 190, a pet flair unlocked: comparison 1 asks that it is, comparison 2 that it is not,
+  // and any other comparison fails. The server stores no flair's unlock, so none is held. Type
+  // 275, a costume look unlocked, is read from the account's looks (`look_prerequisite_test`).
   let subject = prerequisite_support.of_player(prerequisite_support.player())
+  assert prerequisite_support.comparisons(
+      type_id: 190,
+      object_id: 1,
+      value: 0,
+      subject:,
+    )
+    == [Fails, Passes, Fails, Fails, Fails, Fails]
   list.each([190, 275], fn(type_id) {
-    assert prerequisite_support.comparisons(
-        type_id:,
-        object_id: 1,
-        value: 0,
-        subject:,
-      )
-      == [Fails, Passes, Fails, Fails, Fails, Fails]
     assert !list.contains(prerequisite_support.unread_types(), type_id)
   })
 

@@ -63,6 +63,7 @@ import genesis_prime/unit/movement/portal
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/camp
 import genesis_prime/unit/player/copy as connection_copy
+import genesis_prime/unit/player/duel
 import genesis_prime/unit/player/forward
 import genesis_prime/unit/player/innate_choice
 import genesis_prime/unit/player/leave as connection_leave
@@ -599,6 +600,8 @@ fn intended(
         now:,
         input: ride.LeaveAsked,
       )
+    intent_unit.DuelRequested -> duel.requested(entered: state)
+    intent_unit.DuelDeclined -> duel.declined(entered: state)
     intent_unit.PetStancePicked(choice:) ->
       drive.stance_chosen(entered: state, now:, choice:)
     intent_unit.PetCommanded(press:) ->

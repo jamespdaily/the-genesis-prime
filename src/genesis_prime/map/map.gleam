@@ -12,7 +12,8 @@
 //// the players who see it (genesis_prime/connection/connection), and each creature's
 //// process everything about its own unit (genesis_prime/unit/creature/creature), so
 //// the work of a move is spread over the movers' processes, and the map's is one
-//// sight check per other player and creature.
+//// sight check per other player and creature. It owns its players' duels too, since it
+//// holds both players' places, lives and departures (genesis_prime/map/duel).
 ////
 //// This is the rule of a map's service shell (genesis_prime/platform/service/shell),
 //// started without a name by the map supervisor when Maps is first asked for
@@ -181,6 +182,9 @@
 ////                                 reset time; the events are told the copy's dead
 ////                                 A join into the fresh copy: new events, and a spawn that did
 ////                                 not start is tried again
+////                                 A copy made new sends `Retire` to each live stored
+////                                 creature, and a `Slain` of a life started before changes
+////                                 nothing
 //// ```
 ////
 //// A creature that lay dead until its corpse timer and the next life the map starts, in the
@@ -834,6 +838,11 @@
 //// | a `VisibilityChanged` with the set the map already holds | no effect (`a_late_or_unchanged_visibility_changed_gives_no_effect_test`) |
 //// | an `ObjectsSeen` while a hiding `VisibilityChanged` is still on its way | the client gets the 0x262, then the 0x355 (`visibility_changed_shows_and_hides_the_units_in_sight_test`, `objects_seen_writes_a_0x262_for_each_object_not_shown_and_not_gone_and_nothing_twice_test`, `objects_unseen_writes_a_0x355_for_each_shown_object_and_none_for_one_not_shown_test`) |
 //// | a creature is hidden in the middle of a fight | `Unseen` and `Withdrew`, as when a player leaves its sight (`a_hidden_hostile_spawn_takes_no_player_into_its_ring_test`, `unwatched_drops_the_player_from_the_threat_list_and_the_next_entry_is_the_target_test`) |
+//// | two players ask each other to a duel at once | the map takes one first, and the other is told it has a request pending (`two_requests_at_once_make_one_test`) |
+//// | a player in a challenge dies, leaves or its connection ends or crashes | the challenge is cancelled; a player gone from the map is sent nothing, and its move to another world clears its client's duel (`a_cancel_reaches_only_the_two_test`, `a_request_ends_once_with_its_reason_test`, `0x1403b6de0.duel`) |
+//// | the target left between the asker's click and the ask | the asker is told the target is invalid (`a_cancel_reaches_only_the_two_test`) |
+//// | a no and the end of the 30 s meet | whichever the map takes first ends the challenge; the other changes nothing (`a_request_ends_after_thirty_seconds_test`) |
+//// | the map crashes with a challenge open | it is gone with the map; the connection joins the rebuilt map, and the 0xad of that entry clears the client's duel (`0x1403b6de0.duel`); the rebuilt map holds nothing of the old run (`a_map_that_ended_is_started_again_with_a_new_incarnation_and_the_old_run_is_not_found_test`); no test kills a map that holds a challenge |
 //// | a move crosses an object's sight twice in one `Moved` batch | cannot happen: a `Moved` names one place, so an object is in sight or out of it after one (`a_move_that_changes_no_objects_sight_sends_no_object_notice_test`) |
 //// | a map restarts while a static object is released | `new` holds an empty `released_objects` and no timer: the object shows at once to whoever joins after, which only shortens the wait (`a_map_that_starts_again_shows_a_released_static_object_at_once_test`) |
 //// | a second `Released` for a released static object | the spawn is already in `released_objects`: no effect, no second timer; the return stays at the first release plus the release time (`a_second_release_of_a_released_static_object_changes_nothing_and_leaves_the_return_at_the_first_time_test`) |
@@ -864,6 +873,7 @@ import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
+import genesis_prime/map/duel
 import genesis_prime/map/dungeon_copy
 import genesis_prime/map/message.{
   type CharacterTold, type Inbound, type Landing, type Message, type NotJoined,
@@ -893,8 +903,8 @@ import genesis_prime/platform/step/step.{
   type CallerId, type ConnectionId, type Effect, type Now,
   type QuietServiceInput, type QuietServiceRule, type QuietServiceStep,
   type RingMember, type ServiceEffect, type TimerId, type WatchId, Asked,
-  CancelServiceTimer, ConnectionId, CreatureStart, Effects, Log, LogError,
-  LogInfo, LogLine, OwnEffect, OwnEvent, Reply, RingMember, Send,
+  CancelServiceTimer, ConnectionId, CreatureStart, Effects, Log, LogDebug,
+  LogError, LogInfo, LogLine, OwnEffect, OwnEvent, Reply, RingMember, Send,
   ServiceTimerFired, StartCreature, StartServiceTimer, StartUnit, Started, Stop,
   Stopping, TimerId, Told, Unit, Unwatch, WatchEnded, WatchId,
 }
@@ -920,6 +930,7 @@ import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/map_answer.{type HouseChange, type PlotChange}
+import genesis_prime/shared/player/zone_pvp
 import genesis_prime/shared/public_event/news as public_event_news
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit/faction_level
@@ -1028,7 +1039,10 @@ pub opaque type State {
     /// The stored spawn of each record's stored unit, by event and unit number, and back.
     event_stored: Dict(#(PublicEventId, Int), SpawnId),
     event_stored_of: Dict(SpawnId, #(PublicEventId, Int)),
-    event_timer: EventTimer,
+    event_timer: RunTimer,
+    /// The challenges to a duel that wait (genesis_prime/map/duel), and their one timer.
+    duels: duel.Duels,
+    duel_timer: RunTimer,
     copy: dungeon_copy.Copy,
     next_unit_id: Int,
     next_address: Int,
@@ -1200,11 +1214,11 @@ type Readiness {
   Loaded
 }
 
-/// The one timer the map's events have, for their earliest deadline: its id, taken from the
-/// run-only ids at the first deadline, and the deadline the running timer is set for, none
-/// when none runs.
-type EventTimer {
-  EventTimer(timer: Option(TimerId), set_for: Option(Int))
+/// A timer for the earliest of several deadlines, one for the map's events and one for its
+/// duels: its id, taken from the run-only ids at the first deadline, and the deadline the
+/// running timer is set for, none when none runs.
+type RunTimer {
+  RunTimer(timer: Option(TimerId), set_for: Option(Int))
 }
 
 /// The state of the spawn, or `Error(Nil)` for a dormant one.
@@ -1336,7 +1350,9 @@ pub fn new(settings: Settings) -> State {
       tables: settings.tables,
       world_id: settings.map.world_id,
     ),
-    event_timer: EventTimer(timer: None, set_for: None),
+    event_timer: RunTimer(timer: None, set_for: None),
+    duels: duel.new(),
+    duel_timer: RunTimer(timer: None, set_for: None),
     next_unit_id: 1,
     next_address: 1,
     next_watch: 1,
@@ -1365,7 +1381,12 @@ pub fn step(
     OwnEvent(step.ServiceAnswered(..)) ->
       panic as "a map makes no ask, so no outcome comes to it"
     OwnEvent(Started) -> {
-      let copy = dungeon_copy.reset(copy: state.copy, now: input.now)
+      let copy =
+        dungeon_copy.reset(
+          copy: state.copy,
+          now: input.now,
+          next_life: state.next_watch,
+        )
       started(State(..state, copy:, started_ms: input.now.monotonic_ms))
     }
     Stopping(..) -> #(state, Effects([Stop]))
@@ -1459,9 +1480,13 @@ fn told_by(
     Ready(unit:, seq:) -> ready(state:, unit:, seq:, now_ms:)
     StealthChanged(unit:, stealthed:) ->
       stealth_changed(state:, unit:, stealthed:)
-    LifeChanged(unit:, alive:) -> life_changed(state:, unit:, alive:)
+    LifeChanged(unit:, alive:) -> life_changed(state:, unit:, alive:, now_ms:)
     map_message.GroupChanged(unit:, group_id:) ->
       group_changed(state:, unit:, group_id:)
+    map_message.DuelAsked(from:, target:, in_combat:, target_in_combat:) ->
+      duel_asked(state:, from:, target:, in_combat:, target_in_combat:, now_ms:)
+    map_message.DuelDeclined(from:, challenger_unit_id:) ->
+      duel_declined(state:, from:, challenger_unit_id:, now_ms:)
     VisibilityChanged(unit:, hidden:) ->
       visibility_changed(state:, unit:, hidden:, now_ms:)
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
@@ -2238,7 +2263,8 @@ fn relayed(
 /// A creature's death with the players that hit it: each player the kill is owed to
 /// (genesis_prime/shared/combat/kill_share) is sent its credit, then the map's events take
 /// the kill once, by every hitter still in the map and every player paid in full, and owed to
-/// those paid in full. Dropped for a creature the map no longer runs.
+/// those paid in full. Dropped for a creature the map no longer runs, and for one of a life
+/// started before the dungeon's copy was made new.
 fn kill_shared(
   state state: State,
   life life: Int,
@@ -2249,7 +2275,8 @@ fn kill_shared(
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let unit_id = credit.unit_id
   use <- bool.guard(
-    when: result.is_error(running(state:, unit_id:, life:)),
+    when: result.is_error(running(state:, unit_id:, life:))
+      || !dungeon_copy.of_this_run(copy: state.copy, life:),
     return: #(state, Effects([])),
   )
   let members =
@@ -2298,7 +2325,7 @@ fn kill_shared(
   let paid =
     list.filter_map(owed, fn(one) {
       case one.1 {
-        kill_credit.Full -> Ok(one.0)
+        kill_credit.Full(..) -> Ok(one.0)
         kill_credit.QuestOnly -> Error(Nil)
       }
     })
@@ -2476,50 +2503,40 @@ fn events_step(
   let #(state, timed) = event_timer_moved(state:, now_ms:)
   let doors = doors_changed(state:, before:)
   // Before what is held: a creature started there is told its walk as it starts.
-  let #(state, walked) = walks_changed(state:, before:)
+  let walked = walks_changed(state:, before:)
   let #(state, held) = holding_changed(state:, before:, now_ms:)
   #(state, list.flatten([done, doors, walked, held, marks, timed]))
 }
 
 /// Carry out what changed in the walks of the events since they were `before`: the live
-/// creature of each walker whose path differs is sent it, and one whose walk is gone, which
-/// a run made new does, is told to retire, so it starts again at its spawn.
+/// creature of each walker whose path differs is sent it. A walk goes only with a run made
+/// new, which has retired the walker by then (`started_again`).
 fn walks_changed(
   state state: State,
   before before: public_event.State,
-) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+) -> List(Effect(ServiceEffect(Outgoing))) {
   // Every move of a player steps the events, and most change nothing.
-  use <- bool.guard(when: state.events == before, return: #(state, []))
+  use <- bool.guard(when: state.events == before, return: [])
   let was = public_event.walks(before)
   let now = public_event.walks(state.events)
-  use <- bool.guard(when: was == now, return: #(state, []))
+  use <- bool.guard(when: was == now, return: [])
   let changed =
     dict.filter(state.settings.spawns.by_id, fn(_, stored) {
       dict.get(was, stored.creature_id) != dict.get(now, stored.creature_id)
     })
   dict.to_list(changed)
   |> list.sort(fn(one, other) { spawn_id.compare(one.0, other.0) })
-  |> list.fold(#(state, []), fn(taken, entry) {
-    let #(state, done) = taken
+  |> list.filter_map(fn(entry) {
     let #(spawn, stored) = entry
     case dict.get(state.spawns, spawn), dict.get(now, stored.creature_id) {
-      Ok(Live(unit_id:, life:, ..)), Ok(path) -> #(
-        state,
-        list.append(done, [
-          tell_creature(
-            state:,
-            unit_id:,
-            life:,
-            message: map_message.Walk(path:),
-          ),
-        ]),
-      )
-      Ok(Live(unit_id:, life:, relations:, ..)), Error(Nil) -> {
-        let #(state, told) =
-          retired(state:, spawn:, unit_id:, life:, relations:)
-        #(state, list.append(done, told))
-      }
-      _, _ -> taken
+      Ok(Live(unit_id:, life:, ..)), Ok(path) ->
+        Ok(tell_creature(
+          state:,
+          unit_id:,
+          life:,
+          message: map_message.Walk(path:),
+        ))
+      _, _ -> Error(Nil)
     }
   })
 }
@@ -2987,10 +3004,27 @@ fn event_timer_moved(
   state state: State,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  let after = public_event.next_deadline(state.events)
-  let EventTimer(timer:, set_for:) = state.event_timer
+  let #(state, event_timer, effects) =
+    timer_moved(
+      state:,
+      held: state.event_timer,
+      after: public_event.next_deadline(state.events),
+      now_ms:,
+    )
+  #(State(..state, event_timer:), effects)
+}
+
+/// The timer `held` moved to the earliest deadline `after`, with the effects that move it;
+/// the state has a new run-only id taken when the timer had none.
+fn timer_moved(
+  state state: State,
+  held held: RunTimer,
+  after after: Option(Int),
+  now_ms now_ms: Int,
+) -> #(State, RunTimer, List(Effect(ServiceEffect(Outgoing)))) {
+  let RunTimer(timer:, set_for:) = held
   case deadline_timer.moved(before: set_for, after:, now_ms:) {
-    [] -> #(state, [])
+    [] -> #(state, held, [])
     moves -> {
       let #(state, timer) = case timer {
         Some(timer) -> #(state, timer)
@@ -3015,15 +3049,160 @@ fn event_timer_moved(
               OwnEffect(CancelServiceTimer(timer:))
           }
         })
-      #(
-        State(
-          ..state,
-          event_timer: EventTimer(timer: Some(timer), set_for: after),
-        ),
-        effects,
-      )
+      #(state, RunTimer(timer: Some(timer), set_for: after), effects)
     }
   }
+}
+
+/// A player asks the player of the unit `target` to a duel. An address that is no unit of
+/// the map is an error line and changes nothing, as for `Moved`; a target that is no player
+/// of the map is told to the duels as none.
+fn duel_asked(
+  state state: State,
+  from from: UnitAddress,
+  target target: Option(Int),
+  in_combat in_combat: Bool,
+  target_in_combat target_in_combat: Bool,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  case dict.get(state.players, from) {
+    Error(Nil) -> #(
+      state,
+      Effects([
+        log_error(
+          state:,
+          about: about_unit(state:, address: from),
+          text: "a unit asked for a duel in the map, but it is not in it",
+        ),
+      ]),
+    )
+    Ok(challenger) -> {
+      let target =
+        option.then(target, fn(unit_id) {
+          dict.values(state.players)
+          |> list.find(fn(player) {
+            player_unit.unit_id(unit: player.unit) == unit_id
+          })
+          |> option.from_result
+        })
+      let #(state, effects) =
+        duel_step(
+          state:,
+          input: duel.Asked(
+            challenger: duellist(state:, player: challenger),
+            target: option.map(target, duellist(state:, player: _)),
+            in_combat:,
+            target_in_combat:,
+          ),
+          now_ms:,
+        )
+      #(state, Effects(effects))
+    }
+  }
+}
+
+/// A player declines the challenge of the unit `challenger_unit_id`.
+fn duel_declined(
+  state state: State,
+  from from: UnitAddress,
+  challenger_unit_id challenger_unit_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let #(state, effects) =
+    duel_step(state:, input: duel.Declined(from:, challenger_unit_id:), now_ms:)
+  #(state, Effects(effects))
+}
+
+/// What the duels read of the player.
+fn duellist(state state: State, player player: Player) -> duel.Duellist {
+  let place = player_unit.place(player.unit)
+  duel.Duellist(
+    address: player.address,
+    unit_id: player_unit.unit_id(unit: player.unit),
+    faction_id: player_unit.faction_id(player.unit),
+    place:,
+    alive: player.life == Alive,
+    loaded: player.readiness == Loaded,
+    sanctuary: zone_pvp.rule(
+      tables: state.settings.tables,
+      world_zone_id: start_place.world_zone_id(place),
+    )
+      == zone_pvp.Sanctuary,
+  )
+}
+
+/// Put `input` to the map's duels, send what they answer to the players who are in the map,
+/// and set their timer to their earliest deadline.
+fn duel_step(
+  state state: State,
+  input input: duel.Input,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let #(duels, effects) = duel.step(duels: state.duels, input:, now_ms:)
+  let #(state, duel_timer, timed) =
+    timer_moved(
+      state: State(..state, duels:),
+      held: state.duel_timer,
+      after: duel.next_deadline(duels),
+      now_ms:,
+    )
+  let sent = list.flat_map(effects, duel_sends(state:, effect: _))
+  #(State(..state, duel_timer:), list.append(sent, timed))
+}
+
+/// The sends of one effect of the duels. A player that left the map is sent nothing: the
+/// move to another world clears its client's duel (`0x1403b6de0.duel`).
+fn duel_sends(
+  state state: State,
+  effect effect: duel.Effect,
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  let told = fn(addresses, news) {
+    list.filter(addresses, in_run(state:, address: _))
+    |> list.map(notice_to(address: _, notice: map_message.Duel(news:)))
+  }
+  case effect {
+    duel.Tell(to:, news:) -> told([to], news)
+    duel.Announce(first:, second:, news:) ->
+      told([first, second, ..seeing_both(state:, first:, second:)], news)
+    duel.NoChallenge(from:) -> [
+      log_line(
+        state:,
+        level: LogDebug,
+        about: about_unit(state:, address: from),
+        text: "a duel was declined with no challenge of that player waiting",
+      ),
+    ]
+  }
+}
+
+/// The players other than the two that see both, in the order of their addresses.
+fn seeing_both(
+  state state: State,
+  first first: UnitAddress,
+  second second: UnitAddress,
+) -> List(UnitAddress) {
+  case dict.get(state.players, first), dict.get(state.players, second) {
+    Ok(one), Ok(other) ->
+      dict.keys(one.sees)
+      |> list.filter(dict.has_key(other.sees, _))
+      |> list.sort(unit_address.compare)
+    Ok(_), Error(Nil) | Error(Nil), Ok(_) | Error(Nil), Error(Nil) -> []
+  }
+}
+
+/// The duels' timer fired: each challenge whose time is over ends.
+fn duels_due(
+  state state: State,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let fired = RunTimer(..state.duel_timer, set_for: None)
+  let #(state, effects) =
+    duel_step(
+      state: State(..state, duel_timer: fired),
+      input: duel.Due,
+      now_ms:,
+    )
+  #(state, Effects(effects))
 }
 
 /// The events' timer fired: each player whose client is ready is named where it stands when
@@ -3049,7 +3228,7 @@ fn events_due(
     True -> public_event.Ticked(standing:, living: living_places(state:))
     False -> public_event.Due(standing:)
   }
-  let fired = EventTimer(..state.event_timer, set_for: None)
+  let fired = RunTimer(..state.event_timer, set_for: None)
   let #(state, effects) =
     events_step(state: State(..state, event_timer: fired), input:, now_ms:)
   #(state, Effects(effects))
@@ -3364,9 +3543,9 @@ fn expired(
 /// A creature told it was killed: the spawn of that unit and life, in any state that runs
 /// one, is killed for a dungeon's copy, and the events are told the copy's dead in the same
 /// step. With no `KillShared` to follow (not `shared`), the event that uses the unit is told
-/// it was slain. A `Slain` of another life changes nothing, and neither does one of a spawn
-/// a goal holds back: no creature starts there before its goal opens, so that one is of the
-/// run before the copy was made new.
+/// it was slain. A `Slain` of another life changes nothing, and neither does one of a life
+/// started before the dungeon's copy was made new, or of a spawn a goal holds back, whose
+/// window has shut.
 fn killed(
   state state: State,
   unit_id unit_id: Int,
@@ -3377,7 +3556,8 @@ fn killed(
   case running(state:, unit_id:, life:) {
     Ok(#(spawn, _)) -> {
       use <- bool.guard(
-        when: held_back(state:, events: state.events, spawn:),
+        when: !dungeon_copy.of_this_run(copy: state.copy, life:)
+          || held_back(state:, events: state.events, spawn:),
         return: #(state, Effects([])),
       )
       let state =
@@ -3741,9 +3921,10 @@ fn restart_ms(state state: State, spawn spawn: SpawnId) -> Int {
   }
 }
 
-/// A timer fired: the sweep's, the events', a run-only spawn's summon settling, a released
-/// static object's return, or a creature spawn's restart, told apart by the timer's
-/// number (the sweep's own, the one the events took, then the spawn's).
+/// A timer fired: the sweep's, the events', the duels', a run-only spawn's summon settling,
+/// a released static object's return, or a creature spawn's restart, told apart by the
+/// timer's number (the sweep's own, the ones the events and the duels took, then the
+/// spawn's).
 fn timer_fired(
   state state: State,
   timer timer: TimerId,
@@ -3757,6 +3938,10 @@ fn timer_fired(
   use <- bool.lazy_guard(
     when: state.event_timer.timer == Some(timer),
     return: fn() { events_due(state:, now_ms:) },
+  )
+  use <- bool.lazy_guard(
+    when: state.duel_timer.timer == Some(timer),
+    return: fn() { duels_due(state:, now_ms:) },
   )
   // A released prop's id is a run-only one too, so the released objects are asked first.
   use <- bool.lazy_guard(
@@ -5244,6 +5429,18 @@ fn moved(
             now_ms:,
           )
       }
+      // Every move of a player comes here: the zone is looked up only for one in a duel.
+      let #(state, duelled) = case
+        duel.holds(duels: state.duels, player: unit)
+      {
+        True ->
+          duel_step(
+            state:,
+            input: duel.Moved(player: duellist(state:, player: mover)),
+            now_ms:,
+          )
+        False -> #(state, [])
+      }
       #(
         state,
         Effects(
@@ -5253,6 +5450,7 @@ fn moved(
             spawn_effects,
             ring_effects,
             told,
+            duelled,
           ]),
         ),
       )
@@ -5474,8 +5672,13 @@ fn life_changed(
   state state: State,
   unit unit: UnitAddress,
   alive alive: Bool,
+  now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let life = life_of(alive:)
+  let #(state, duelled) = case alive {
+    True -> #(state, [])
+    False -> duel_step(state:, input: duel.Died(player: unit), now_ms:)
+  }
   told_about_player(
     state:,
     unit:,
@@ -5485,7 +5688,8 @@ fn life_changed(
       case life, player.readiness {
         Dead, _ -> #(
           Player(..player, inside: set.new()),
-          players_told_of_death(state:, player:),
+          // A player whose life does not change holds no challenge, so none is dropped.
+          list.append(players_told_of_death(state:, player:), duelled),
         )
         Alive, StillLoading -> #(player, [])
         Alive, Loaded -> rings_decided(state:, player:)
@@ -5769,7 +5973,12 @@ fn joined_empty(
   state state: State,
   now now: Now,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  let copy = dungeon_copy.joined_empty(copy: state.copy, now:)
+  let copy =
+    dungeon_copy.joined_empty(
+      copy: state.copy,
+      now:,
+      next_life: state.next_watch,
+    )
   use <- bool.guard(when: copy == state.copy, return: #(state, []))
   started_again(state:, copy:, now_ms: now.monotonic_ms)
 }
@@ -5812,7 +6021,8 @@ fn reset_asked(
   let #(state, effects) = case refused {
     True -> #(state, [])
     False -> {
-      let copy = dungeon_copy.reset(copy: state.copy, now:)
+      let copy =
+        dungeon_copy.reset(copy: state.copy, now:, next_life: state.next_watch)
       started_again(state:, copy:, now_ms: now.monotonic_ms)
     }
   }
@@ -5820,8 +6030,9 @@ fn reset_asked(
   #(state, Effects(list.append(effects, [reply])))
 }
 
-/// The dungeon's copy as it now is, `copy`: the events are new and a spawn whose creature
-/// did not start is tried again.
+/// The dungeon's copy as it now is, `copy`, made new: each live creature of a stored spawn
+/// is retired, so none lives on with a life of the run before, the events are new and a spawn
+/// whose creature did not start is tried again.
 fn started_again(
   state state: State,
   copy copy: dungeon_copy.Copy,
@@ -5829,11 +6040,39 @@ fn started_again(
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   let spawns =
     dict.filter(state.spawns, fn(_, spawn_state) { spawn_state != Failed })
-  events_step(
-    state: State(..state, copy:, spawns:),
-    input: public_event.Reset,
-    now_ms:,
-  )
+  let #(state, retirements) =
+    stored_retired(state: State(..state, copy:, spawns:))
+  let #(state, events) = events_step(state:, input: public_event.Reset, now_ms:)
+  #(state, list.append(retirements, events))
+}
+
+/// Each live creature of a stored spawn `retired`, in the order of the spawns. A creature the
+/// events brought is not stored, and is theirs to remove.
+fn stored_retired(
+  state state: State,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  dict.to_list(state.spawns)
+  |> list.sort(fn(first, second) { spawn_id.compare(first.0, second.0) })
+  |> list.fold(#(state, []), fn(taken, entry) {
+    let #(state, done) = taken
+    let #(spawn, spawn_state) = entry
+    case spawn_state {
+      Live(unit_id:, life:, relations:, ..) -> {
+        use <- bool.guard(
+          when: !dict.has_key(state.settings.spawns.by_id, spawn),
+          return: taken,
+        )
+        let #(state, told) =
+          retired(state:, spawn:, unit_id:, life:, relations:)
+        #(state, list.append(done, told))
+      }
+      Retiring(..)
+      | Respawning(..)
+      | Releasing(..)
+      | WaitingForRestart
+      | Failed -> taken
+    }
+  })
 }
 
 /// The step with the effects of a removal carried out first.
@@ -6310,6 +6549,8 @@ fn without(
       input: public_event.Removed(player: address, why:),
       now_ms:,
     )
+  let #(state, duel_effects) =
+    duel_step(state:, input: duel.Left(player: address), now_ms:)
   // What each player that saw the unit's player is told of the end: the owner's
   // notice that the unit no longer sees it, and the viewer's that the unit is unseen.
   let sights_ended = fn(other: #(UnitAddress, Player)) {
@@ -6327,6 +6568,7 @@ fn without(
     list.flatten([
       // What a player is told of an event it leaves goes before `Left`.
       event_effects,
+      duel_effects,
       case why {
         Camped -> [
           OwnEffect(Send(to: Unit(address), message: Left)),
@@ -6408,11 +6650,7 @@ fn log_error(
   about about: step.About,
   text text: String,
 ) -> Effect(ServiceEffect(Outgoing)) {
-  Log(LogLine(
-    level: LogError,
-    text:,
-    about: step.About(..about, map: Some(state.settings.map)),
-  ))
+  log_line(state:, level: LogError, about:, text:)
 }
 
 /// An info line about the map, and what `about` adds.
@@ -6421,8 +6659,17 @@ fn log_info(
   about about: step.About,
   text text: String,
 ) -> Effect(ServiceEffect(Outgoing)) {
+  log_line(state:, level: LogInfo, about:, text:)
+}
+
+fn log_line(
+  state state: State,
+  level level: step.LogLevel,
+  about about: step.About,
+  text text: String,
+) -> Effect(ServiceEffect(Outgoing)) {
   Log(LogLine(
-    level: LogInfo,
+    level:,
     text:,
     about: step.About(..about, map: Some(state.settings.map)),
   ))

@@ -3,7 +3,7 @@
 -- (all eight columns NULL for a character that has left for none), the instance of the dungeon copy the saved place lies in (`copy_instance`, NULL for none, migration 0118) and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
 -- 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
--- (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095) and the time of the last save in Unix milliseconds
+-- (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095), the index of the costume it wears (`costume_index`, -1 for none, migration 0163) and the time of the last save in Unix milliseconds
 -- (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
 -- and a save write from the time they are given: the entry works out the time away
 -- from its own recorded clock and this time, so the database's clock enters it only
@@ -54,6 +54,7 @@ returning
   shown_title_id,
   input_key_set,
   active_action_set,
+  coalesce(costume_index::int, -1) as costume_index,
   return_world_id,
   return_world_zone_id,
   return_position_x,

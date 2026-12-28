@@ -1,0 +1,52 @@
+[roots]
+table	id	name	used_by
+Spell4	48117	Stalker Steadfast tier 1	must_reach_test
+Spell4	44471	Engineer Personal Defense Unit tier 1	must_reach_test
+Spell4	55730	Engineer Personal Defense Unit tier 9	must_reach_test
+[Prerequisite]
+ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisiteComparisonId0	prerequisiteComparisonId1	prerequisiteComparisonId2	objectId0	objectId1	objectId2	value0	value1	value2	localizedTextIdFailure
+40551	0	56	56	0	2	2	0	0	0	0	0	8	0	0
+44160	0	130	0	0	1	5	0	761	0	0	82535	50	0	0
+[Spell4]
+ID	description	spell4BaseIdBaseSpell	tierIndex	ravelInstanceId	castTime	spellDuration	spellCoolDown	targetMinRange	targetMaxRange	targetVerticalRange	casterInnateRequirement0	casterInnateRequirement1	casterInnateRequirementValue0	casterInnateRequirementValue1	casterInnateRequirementEval0	casterInnateRequirementEval1	targetBeginInnateRequirement	targetBeginInnateRequirementValue	targetBeginInnateRequirementEval	innateCostType0	innateCostType1	innateCost0	innateCost1	innateCostEMMId0	innateCostEMMId1	channelInitialDelay	channelMaxTime	channelPulseTime	localizedTextIdActionBarTooltip	stackPriority	spell4VisualGroupId	spell4IdCastEvent00	spell4IdCastEvent01	spell4IdCastEvent02	spell4IdCastEvent03	spell4ReagentId00	spell4ReagentId01	spell4ReagentId02	spell4RunnerId00	spell4RunnerId01	runnerTargetTypeEnum00	runnerTargetTypeEnum01	prerequisiteIdRunner00	prerequisiteIdRunner01	abilityChargeCount	abilityRechargeTime	abilityRechargeCount	thresholdTime	abilityPointCost	trainingCost	spellChannelFlags	ignoreFollowTimeMs	spell4IdMechanicAlternateSpell	spell4IdPetSwitch	spell4TagId00	spell4TagId01	spell4TagId02	spell4TagId03	spell4TagId04	localizedTextIdCasterIconSpellText	localizedTextIdPrimaryTargetIconSpellText	localizedTextIdSecondaryTargetIconSpellText	localizedTextIdLASTier	localizedTextIdTooltipCastInfo	localizedTextIdTooltipCostInfo	tooltipCastTime	spell4AoeTargetConstraintsId	spell4ConditionsIdCaster	spell4ConditionsIdTarget	spell4CCConditionsIdCaster	spell4CCConditionsIdTarget	spellCoolDownIdGlobal	spellCoolDownId00	spellCoolDownId01	spellCoolDownId02	spell4GroupListId	missileSpeed	minMissileSpeed	spell4ClientMissileId00	spell4ClientMissileId01	spell4ClientMissileId02	spell4ClientMissileId03	spell4ClientMissileId04	spell4ClientMissileId05	globalCooldownEnum	propertyFlags	uiFlags	spell4StackGroupId	prerequisiteIdCasterCast	prerequisiteIdTargetCast	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	castEventConditionEnum00	castEventConditionEnum01	castEventConditionEnum02	castEventConditionEnum03	castEventTargetFlags00	castEventTargetFlags01	castEventTargetFlags02	castEventTargetFlags03	spellCastStealthChange	prerequisiteIdAoeTarget	prerequisiteIdAoePreferredTarget
+44471	Engineer - Personal Defense Unit - Base - Tier 1	28614	1	0	0	0	45000	0x00000000	0x00000000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	419979	100	9059	0	0	0	0	0	0	0	0	0	0	0	0	0	0	45000	1	0	0	0	0	0	0	0	7	0	0	0	0	0	0	0	0	719550	0	0	0	1	15	1	0	0	0	0	0	1111	0	0	0	0	0	0	0	0	3	269484032	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+44521	Engineer - Personal Defense Unit - Buff - Tier 1	28664	1	0	0	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	9060	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	419956	419957	419958	0	0	0	0	0	4	4	2	0	125	0	0	0	1541	0	0	12917	0	0	0	0	0	3	0	0	2199	0	0	40551	0	0	0	0	0	0	0	0	0	2	0	0
+48117	Stalker - Steadfast - Base - Tier 1	31976	1	0	0	0	1000	0x00000000	0x00000000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	451998	100	12439	0	0	0	0	0	0	0	0	0	0	0	0	0	2	26000	1	3500	0	0	0	0	0	0	2	0	0	0	0	452479	451982	451983	0	0	0	0	0	43	15	1	0	115	0	0	0	1217	0	0	0	0	0	0	0	0	3	1	0	994	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0
+55730	Engineer - Personal Defense Unit - Base - Tier 9	28614	9	0	0	0	5000	0x00000000	0x00000000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	490226	900	9059	0	0	0	0	0	0	0	0	0	0	0	0	0	2	45000	1	0	5	0	0	0	0	0	7	0	0	0	0	0	0	0	491070	719560	0	0	0	1	15	1	0	0	0	0	0	1111	0	0	0	0	0	0	0	0	3	269484032	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+55746	Engineer - Personal Defense Unit - Buff - Tier 9	28664	9	0	0	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	900	9060	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	550282	490235	0	0	0	0	0	0	4	4	2	0	125	0	0	0	1541	0	0	12927	0	0	0	0	0	3	0	0	2199	0	0	40551	0	0	0	0	0	0	0	0	0	2	0	0
+[Spell4Base]
+ID	localizedTextIdName	spell4HitResultId	spell4TargetMechanicId	spell4TargetAngleId	spell4PrerequisiteId	spell4ValidTargetId	targetGroupIdCastGroup	creature2IdPositionalAoe	parameterAEAngle	parameterAEMaxAngle	parameterAEDistance	parameterAEMaxDistance	targetGroupIdAoeGroup	spell4BaseIdPrerequisiteSpell	worldZoneIdZoneRequired	spell4SpellTypesIdSpellType	icon	castMethod	school	spellClass	weaponSlot	castBarType	mechanicAggressionMagnitude	mechanicDominationMagnitude	modelSequencePriorityCaster	modelSequencePriorityTarget	classIdPlayer	clientSideInteractionId	targetingFlags	telegraphFlagsEnum	localizedTextIdLASTierPoint	lasTierPointTooltipData00	lasTierPointTooltipData01	lasTierPointTooltipData02	lasTierPointTooltipData03	lasTierPointTooltipData04	lasTierPointTooltipData05	lasTierPointTooltipData06	lasTierPointTooltipData07	lasTierPointTooltipData08	lasTierPointTooltipData09
+28614	418476	1	1	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	5	ClientSprites:Icon_SkillEngineer_Personal_Defense_Unit	0	0	37	0	1	0x00000000	0x00000000	4	2	2	0	1	0	518319	0x3d4d35a8	0x3cf5c28f	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+28664	419741	1	1	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	5	ClientSprites:Icon_SkillEngineer_Personal_Defense_Unit	0	0	36	0	0	0x00000000	0x00000000	4	2	2	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+31976	451984	1	1	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	5	Icon_SkillStalker_Steadfast	0	1	36	1	0	0x00000000	0x00000000	1	1	5	0	0	0	516036	0x3f800000	0x40400000	0x40000000	0x40a00000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+[Spell4Effects]
+ID	spellId	targetFlags	effectType	damageType	delayTime	tickTime	durationTime	flags	dataBits00	dataBits01	dataBits02	dataBits03	dataBits04	dataBits05	dataBits06	dataBits07	dataBits08	dataBits09	innateCostPerTickType0	innateCostPerTickType1	innateCostPerTick0	innateCostPerTick1	emmComparison	emmValue	threatMultiplier	spell4EffectGroupListId	prerequisiteIdCasterApply	prerequisiteIdTargetApply	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	prerequisiteIdTargetSuspend	parameterType00	parameterType01	parameterType02	parameterType03	parameterValue00	parameterValue01	parameterValue02	parameterValue03	phaseFlags	orderIndex
+102549	44471	1	26	0	0	0	0	0	44521	0	0	1065353216	1	120	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+102711	44521	2	11	0	0	0	5000	0	160	1	1060991140	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+102712	44521	2	11	0	0	0	5000	0	159	1	1060991140	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+133025	55730	1	26	0	0	0	0	0	55746	0	0	1065353216	1	120	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+133074	55746	2	11	0	0	0	5000	0	160	1	1056964608	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+133075	55746	2	11	0	0	0	5000	0	159	1	1056964608	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+133879	55746	1	10	0	1000	1000	5000	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	12	13	0	0	0x3e79db23	0x3e79db23	0x00000000	0x00000000	-1	3
+179326	44521	2	11	0	0	0	5000	0	161	1	1060991140	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+179334	55746	2	11	0	0	0	5000	0	161	1	1056964608	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+229951	48117	1	26	0	0	0	0	0	87860	0	0	1065353216	999	999	0	0	0	3	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+229998	48117	1	26	0	0	0	0	0	87860	0	0	1065353216	999	999	0	0	0	1	0	0	0	0	0	0	0x3f800000	0	44160	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+[Spell4GroupList]
+ID	spellGroupId00	spellGroupId01	spellGroupId02	spellGroupId03	spellGroupId04	spellGroupId05	spellGroupId06	spellGroupId07	spellGroupId08	spellGroupId09	spellGroupId10	spellGroupId11	spellGroupId12	spellGroupId13	spellGroupId14	spellGroupId15	spellGroupId16	spellGroupId17	spellGroupId18	spellGroupId19	spellGroupId20	spellGroupId21	spellGroupId22	spellGroupId23	spellGroupId24	spellGroupId25	spellGroupId26	spellGroupId27	spellGroupId28	spellGroupId29	spellGroupId30	spellGroupId31
+1111	189	277	8	27	456	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+1217	8	17	0	22	0	0	243	92	186	0	462	0	0	693	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+1541	742	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+[Spell4Telegraph]
+ID	spell4Id	telegraphDamageId
+7566	44471	4030
+7567	44471	4029
+16522	55730	4029
+16523	55730	4030
+21352	48117	9457
+28049	48117	10882
+28050	48117	10883
+[TelegraphDamage]
+ID	telegraphSubtypeEnum	damageShapeEnum	param00	param01	param02	param03	param04	param05	telegraphTimeStartMs	telegraphTimeEndMs	telegraphTimeRampInMs	telegraphTimeRampOutMs	xPositionOffset	yPositionOffset	zPositionOffset	rotationDegrees	telegraphDamageFlags	targetTypeFlags	phaseFlags	prerequisiteIdCaster	spellThresholdRestrictionFlags	displayFlags	opacityModifier	displayGroup
+4029	1	0	0x40000000	0x40d00000	0x41c00000	0x00000000	0x00000000	0x00000000	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	70176	8	-1	0	-1	2	-1	0
+4030	1	0	0x40000000	0x41f00000	0x41c00000	0x00000000	0x00000000	0x00000000	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	5920	8	-1	0	-1	0	-1	0

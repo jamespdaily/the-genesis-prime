@@ -42,6 +42,10 @@ pub const no_fortune_coins_id = 49
 /// (`trading.lua:350`).
 pub const economy_participation_id = 15
 
+/// Entitlement 36, `AdditionalCostumeUnlocks`: each count is one more look the account can
+/// unlock (`0x140763690`).
+pub const additional_costume_unlocks_id = 36
+
 /// The counts every account is given on a server of `character_slots`, by Entitlement id.
 pub fn given(character_slots character_slots: Int) -> Dict(Int, Int) {
   dict.from_list([

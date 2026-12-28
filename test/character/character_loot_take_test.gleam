@@ -37,9 +37,10 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_added
-import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id}
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/combat/kill_credit
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/unit/unit_id_range
 import gleam/int
@@ -50,6 +51,7 @@ import shared/item/item_expiry_support
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
+import support/kill_credit_support
 import support/place_support
 import tools/owned_test
 import unitest
@@ -286,13 +288,16 @@ pub fn a_take_of_a_loot_the_client_would_refuse_changes_nothing_test() -> Nil {
   })
 }
 
-pub fn a_click_take_beyond_five_is_refused_and_within_is_accepted_test() -> Nil {
+pub fn a_click_take_of_an_item_reaches_as_far_as_a_vacuum_test() -> Nil {
   use <- owned_test.run(10_000)
+  // The client measures its 5.0 from where it threw the pickup, 4 to 8 units or more from the
+  // corpse (0x14045f080), which the server never learns.
   // The edge gap is the distance less the player's hit radius, the pickup unit's radius being 0.
-  let reach = 5.0 +. place_support.player_hit_radius
+  let reach = 30.0 +. place_support.player_hit_radius
   let rows = [
-    #(reach -. 0.01, True, "just inside 5.0 between the edges"),
-    #(reach +. 0.01, False, "just outside 5.0 between the edges"),
+    #(13.0, True, "on a pickup thrown 13 units from its corpse"),
+    #(reach -. 0.01, True, "just inside 30.0 between the edges"),
+    #(reach +. 0.01, False, "just outside 30.0 between the edges"),
   ]
   list.each(rows, fn(row) {
     let #(distance, accepted, why) = row
@@ -311,9 +316,8 @@ pub fn a_click_take_beyond_five_is_refused_and_within_is_accepted_test() -> Nil 
   })
 }
 
-pub fn a_click_take_of_cash_beyond_five_is_refused_and_a_vacuum_takes_cash_at_any_range_test() -> Nil {
+pub fn a_click_and_a_vacuum_take_cash_at_any_range_test() -> Nil {
   use <- owned_test.run(10_000)
-  let reach = 5.0 +. place_support.player_hit_radius
   let cash_at = fn(distance) {
     let #(held, rules) = holding(drops: [#(credits, 1, distance)])
     let held =
@@ -331,35 +335,12 @@ pub fn a_click_take_of_cash_beyond_five_is_refused_and_a_vacuum_takes_cash_at_an
       _ -> False
     }
   }
-  // A click is held to 5.0 whatever the loot type (0x1403a6440 has no case for cash).
-  let rows = [
-    #(reach -. 0.01, True, "a click of cash just inside 5.0 between the edges"),
-    #(
-      reach +. 0.01,
-      False,
-      "a click of cash just outside 5.0 between the edges",
-    ),
-    #(500.0, False, "a click of cash 500 away"),
-  ]
-  list.each(rows, fn(row) {
-    let #(distance, accepted, why) = row
-    let #(held, rules, drop) = cash_at(distance)
-    let #(after, outs) =
-      take_support.input(state: held, rules:, message: take_support.take(drop:))
-    case accepted {
-      True -> {
-        assert asks_to_set(outs)
-          as { why <> ": the take is accepted and sets the currency" }
-        Nil
-      }
-      False -> take_support.unchanged(before: held, after:, outs:, why:)
-    }
-  })
-  // Only the vacuum takes cash at any range (0x1403a64f0 sets the can-vacuum flag).
-  let #(held, rules, _) = cash_at(500.0)
-  let #(_, outs) =
-    take_support.input(state: held, rules:, message: take_support.vacuum())
-  assert asks_to_set(outs) as "a vacuum takes the cash 500 away"
+  // 0x1403a64f0 has no range for cash; a click's own range is measured from the thrown pickup.
+  use distance <- list.each([7.0, 500.0])
+  let #(held, rules, drop) = cash_at(distance)
+  use message <- list.each([take_support.take(drop:), take_support.vacuum()])
+  let #(_, outs) = take_support.input(state: held, rules:, message:)
+  assert asks_to_set(outs) as "the take sets the currency"
 }
 
 pub fn a_take_with_the_one_bit_is_refused_and_listed_test() -> Nil {
@@ -447,6 +428,59 @@ pub fn a_second_take_of_one_id_changes_nothing_test() -> Nil {
     outs:,
     why: "a take of an id already taken",
   )
+  // Cash is paid once too.
+  let #(held, rules, drop) = money_of_a_kill()
+  let message = take_support.take(drop:)
+  let before = currency.credits(currencies: held.currencies)
+  let #(asked, first) = take_support.input(state: held, rules:, message:)
+  let #(asked, second) = take_support.input(state: asked, rules:, message:)
+  let #(done, answer) =
+    take_support.input(
+      state: asked,
+      rules:,
+      message: loot.answered(store.CurrencySet(amount: before + 400)),
+    )
+  let outs = list.flatten([first, second, answer])
+  assert list.count(outs, loot.is_ask) == 1 as "cash: the store is asked once"
+  assert list.length(take_support.taken_frames(outs:)) == 1
+    as "cash: one answer to the looter"
+  assert currency.credits(currencies: done.currencies) == before + 400
+    as "cash: paid once"
+  let #(again, outs) = take_support.input(state: done, rules:, message:)
+  take_support.unchanged(
+    before: done,
+    after: again,
+    outs:,
+    why: "a take of cash already taken",
+  )
+}
+
+/// A player whose kill has left 400 copper in the holder, where the player stands: Creature2
+/// 4148 (difficulty 4) at level 20, the middle word of the roll.
+fn money_of_a_kill() -> #(State, character_settings.Rules, loot_holder.Drop) {
+  let #(player, rules) = driver.a_player_with(quests: [])
+  let kill =
+    character_message.Event(
+      from: player.unit.address,
+      facts: facts_support.none(),
+      event: character_message.Killed(credit: kill_credit.Credit(
+        unit_id: take_support.first_corpse,
+        creature_id: Creature2Id(4148),
+        faction_id: Faction2Id(0),
+        level: 20,
+        place: take_support.east_of_the_player(distance: 1.0),
+        corpse_for_ms: take_support.corpse_ends_ms,
+        share: kill_credit_support.paid_in_full(),
+        checklist_index: 0,
+      )),
+    )
+  let #(held, _) =
+    take_support.inputs(state: player.character, rules:, messages: [
+      kill,
+      loot.drawn(<<0x80000000:32>>),
+    ])
+  let assert [drop] = held.loot_holder.drops as "the kill's money is held"
+  #(held, rules, drop)
 }
 
 pub fn a_take_of_another_players_loot_is_refused_test() -> Nil {
@@ -725,6 +759,33 @@ pub fn a_take_with_a_refused_store_keeps_the_item_in_the_holder_test() -> Nil {
       as { why <> ": no item frame and no answer to the looter" }
     assert list.length(loot.lines(outs:)) == 1
       as { why <> ": exactly one log line says why" }
+  })
+  // Cash: the pickup stays, and the next take pays.
+  let #(held, rules, drop) = money_of_a_kill()
+  let before = currency.credits(currencies: held.currencies)
+  let take = take_support.take(drop:)
+  let #(asked, _) = take_support.input(state: held, rules:, message: take)
+  list.each(rows, fn(row) {
+    let #(why, message) = row
+    let #(after, outs) = take_support.input(state: asked, rules:, message:)
+    assert after.loot_holder.drops == [drop]
+      as { why <> ": the cash stays in the holder" }
+    assert currency.credits(currencies: after.currencies) == before
+      && loot.written(outs:) == []
+      as { why <> ": nothing is paid or told" }
+    let #(again, outs) = take_support.input(state: after, rules:, message: take)
+    assert list.count(outs, loot.is_ask) == 1
+      as { why <> ": the next take asks again" }
+    let #(paid, outs) =
+      take_support.input(
+        state: again,
+        rules:,
+        message: loot.answered(store.CurrencySet(amount: before + 400)),
+      )
+    assert currency.credits(currencies: paid.currencies) == before + 400
+      && paid.loot_holder.drops == []
+      && list.length(take_support.taken_frames(outs:)) == 1
+      as { why <> ": and it pays" }
   })
 }
 

@@ -79,6 +79,7 @@ pub type Change {
     answered: Int,
     schematics: Set(Int),
     generic_unlocks: Set(Int),
+    looks: Set(Int),
     collected: List(ability_book.Collected),
     offered: Set(Int),
   )
