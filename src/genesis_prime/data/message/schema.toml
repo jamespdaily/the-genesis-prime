@@ -6630,7 +6630,7 @@ direction = "server_to_client"
 evidence = "opcode.0x399"
 summary = "characters of an account friend came online: the client stores the friend's presence and adds or updates each character; it does not clear the friend's last-online time"
 fields = [
-  { name = "account_id", kind = "unsigned", bits = 16, evidence = "opcode.0x399", named_by = "opcode.0x399" },
+  { name = "account_id", kind = "unsigned", bits = 32, evidence = "opcode.0x399", named_by = "opcode.0x399" },
   { name = "presence", kind = "unsigned", bits = 3, evidence = "opcode.0x399", named_by = "lua.FriendshipLib.AccountPresenceState", values_type = "FriendshipPresence", values = [ { value = 0, name = "available", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 1, name = "away", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 2, name = "busy", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 3, name = "invisible", evidence = "lua.FriendshipLib.AccountPresenceState" } ] },
   { name = "characters", kind = "array", count_bits = 32, element = "account_friend_character", evidence = "opcode.0x399", named_by = "opcode.0x399" },
 ]
@@ -6643,7 +6643,7 @@ evidence = "opcode.0x39a"
 summary = "one character of an account friend went offline: the client drops it"
 fields = [
   { name = "account_id", kind = "unsigned", bits = 32, evidence = "opcode.0x39a", named_by = "opcode.0x39a" },
-  { name = "realm_id", kind = "unsigned", bits = 16, evidence = "opcode.0x39a", named_by = "opcode.0x39a" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x39a", named_by = "opcode.0x39a" },
   { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x39a", named_by = "opcode.0x39a" },
 ]
 
@@ -6656,7 +6656,7 @@ process = "character_after_unit"
 evidence = "opcode.0x39d"
 summary = "the client sets the private note on an account friend, after it has checked the note against text rule 19"
 fields = [
-  { name = "friendship_id", kind = "unsigned", bits = 32, evidence = "opcode.0x39d", named_by = "opcode.0x39d" },
+  { name = "friendship_id", kind = "unsigned", bits = 64, evidence = "opcode.0x39d", named_by = "opcode.0x39d" },
   { name = "private_data_kind", kind = "unsigned", bits = 32, evidence = "opcode.0x39d", named_by = "opcode.0x39d" },
   { name = "note", kind = "wide_text", evidence = "opcode.0x39d", named_by = "opcode.0x39d" },
 ]
@@ -6744,7 +6744,7 @@ direction = "server_to_client"
 evidence = "opcode.0x3a4"
 summary = "the zones of characters of account friends: the client stores each on the friend's character"
 fields = [
-  { name = "zones", kind = "array", count_bits = 8, element = "account_friend_zone", evidence = "opcode.0x3a4", named_by = "opcode.0x3a4" },
+  { name = "zones", kind = "array", count_bits = 16, element = "account_friend_zone", evidence = "opcode.0x3a4", named_by = "opcode.0x3a4" },
 ]
 
 [[record]]
@@ -6765,7 +6765,7 @@ direction = "server_to_client"
 evidence = "opcode.0x3ae"
 summary = "the private note the player keeps on an account friend"
 fields = [
-  { name = "friendship_id", kind = "unsigned", bits = 32, evidence = "opcode.0x3ae", named_by = "opcode.0x3ae" },
+  { name = "friendship_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3ae", named_by = "opcode.0x3ae" },
   { name = "note", kind = "wide_text", evidence = "opcode.0x3ae", named_by = "opcode.0x3ae" },
 ]
 
@@ -6786,7 +6786,7 @@ direction = "server_to_client"
 evidence = "opcode.0x3b1"
 summary = "an account friend's last-online time: 0.0 shows the friend online, any other value takes the friend offline and drops its characters"
 fields = [
-  { name = "account_id", kind = "unsigned", bits = 16, evidence = "opcode.0x3b1", named_by = "opcode.0x3b1" },
+  { name = "account_id", kind = "unsigned", bits = 32, evidence = "opcode.0x3b1", named_by = "opcode.0x3b1" },
   { name = "days_since_online", kind = "float32", evidence = "opcode.0x3b1", named_by = "opcode.0x3b1" },
 ]
 
@@ -6800,7 +6800,7 @@ fields = [
   { name = "account_id", kind = "unsigned", bits = 32, evidence = "opcode.0x3b2", named_by = "opcode.0x3b2" },
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3b2", named_by = "opcode.0x3b2" },
   { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3b2", named_by = "opcode.0x3b2" },
-  { name = "level", kind = "unsigned", bits = 32, evidence = "opcode.0x3b2", named_by = "opcode.0x3b2" },
+  { name = "level", kind = "unsigned", bits = 8, evidence = "opcode.0x3b2", named_by = "opcode.0x3b2" },
 ]
 
 [[message]]

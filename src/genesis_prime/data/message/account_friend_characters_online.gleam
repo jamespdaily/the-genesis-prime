@@ -34,7 +34,7 @@ pub fn encode(
   message: AccountFriendCharactersOnline,
 ) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("account_id", message.account_id, 16)
+  |> bit_stream.write_unsigned("account_id", message.account_id, 32)
   |> bit_stream.write_unsigned(
     "presence",
     friendship_presence.to_value(message.presence),
@@ -54,7 +54,7 @@ pub fn decode(
   body: BitArray,
 ) -> Result(AccountFriendCharactersOnline, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(account_id, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(account_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(presence, reader) <- result.try(bit_stream.read_unsigned(reader, 3))
   let presence = friendship_presence.from_value(presence)
   use #(characters, reader) <- result.try(bit_stream.read_array(

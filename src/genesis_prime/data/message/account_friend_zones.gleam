@@ -27,7 +27,7 @@ pub fn encode(message: AccountFriendZones) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_array(
     "zones",
     message.zones,
-    8,
+    16,
     account_friend_zone.write,
   )
   |> bit_stream.finish
@@ -38,7 +38,7 @@ pub fn decode(body: BitArray) -> Result(AccountFriendZones, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(zones, reader) <- result.try(bit_stream.read_array(
     reader,
-    8,
+    16,
     account_friend_zone.read,
   ))
   use Nil <- result.try(bit_stream.finish_reading(reader))

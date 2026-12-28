@@ -30,7 +30,7 @@ pub fn encode(
 ) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("account_id", message.account_id, 32)
-  |> bit_stream.write_unsigned("realm_id", message.realm_id, 16)
+  |> bit_stream.write_unsigned("realm_id", message.realm_id, 14)
   |> bit_stream.write_unsigned("character_id", message.character_id, 64)
   |> bit_stream.finish
 }
@@ -41,7 +41,7 @@ pub fn decode(
 ) -> Result(AccountFriendCharacterOffline, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(account_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(AccountFriendCharacterOffline(account_id:, realm_id:, character_id:))

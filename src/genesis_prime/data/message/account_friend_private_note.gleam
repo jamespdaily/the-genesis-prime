@@ -25,7 +25,7 @@ pub fn encode(
   message: AccountFriendPrivateNote,
 ) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("friendship_id", message.friendship_id, 32)
+  |> bit_stream.write_unsigned("friendship_id", message.friendship_id, 64)
   |> bit_stream.write_wide_text("note", message.note)
   |> bit_stream.finish
 }
@@ -35,7 +35,7 @@ pub fn decode(body: BitArray) -> Result(AccountFriendPrivateNote, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(friendship_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    32,
+    64,
   ))
   use #(note, reader) <- result.try(bit_stream.read_wide_text(reader))
   use Nil <- result.try(bit_stream.finish_reading(reader))
