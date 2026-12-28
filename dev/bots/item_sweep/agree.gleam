@@ -28,8 +28,9 @@ pub type Gap {
   /// 180: the character knows the schematic: an item earlier in the run taught it, or a
   /// tradeskill the character holds teaches it by itself (every character holds Cooking).
   SchematicTaught
-  /// 320: the character owns the mount: an item earlier in the run gave the same one.
-  MountOwned
+  /// 320: the character owns the mount or vanity pet: an item earlier in the run gave the same
+  /// one.
+  CollectedOwned
   /// 6: six items (61514, 61735, 85543, 86550, 90286 and 91771) use a spell whose Proxy rows each
   /// sit behind a prerequisite of type 115 (Spell4 83602, 83566 or 87369), a type the server
   /// reads for no character, and the server started no child cast inside the reply window. A
@@ -66,7 +67,7 @@ pub type Hidden {
 
 /// The number of answers of each class of gap in the run.
 pub const gap_counts: List(#(Gap, Int)) = [
-  #(NotBuilt, 965),
+  #(NotBuilt, 684),
   #(NotBuiltBehind(first: 17), 72),
   #(NotBuiltBehind(first: 151), 156),
   #(NotBuiltBehind(first: 281), 18),
@@ -75,7 +76,7 @@ pub const gap_counts: List(#(Gap, Int)) = [
   #(NoGroundPicked, 1),
   #(OtherTargetGroup, 19),
   #(SchematicTaught, 2),
-  #(MountOwned, 15),
+  #(CollectedOwned, 24),
   #(NotInBag, 1),
   #(ToolOutOfSlot, 1),
   #(NoChildCastBehindUnreadGate, 6),
@@ -87,7 +88,7 @@ pub const hidden_counts: List(#(Hidden, Int)) = [
   #(LostBuff, 337),
   #(LostSchematic, 244),
   #(NoEffectRows, 119),
-  #(OtherEffects, 218),
+  #(OtherEffects, 490),
 ]
 
 /// The count of a class of gap in the run (0 for a class not counted).
@@ -97,7 +98,7 @@ pub fn gap_count(gap gap: Gap) -> Int {
 
 /// Of the "no target" answers, the items the use removed (the sweep's `Removed` item) and the items
 /// it left in the bag (`Kept`: Item2.maxCharges 0).
-pub const hidden_consumed = 888
+pub const hidden_consumed = 1160
 
 pub const hidden_kept = 30
 
@@ -218,13 +219,14 @@ fn other(
   not_named not_named: Agreement,
 ) -> Agreement {
   let teaches = list.contains(row.effect_types, schematic_effect)
-  let gives_a_mount = list.contains(row.effect_types, unlock_mount_effect)
+  let gives_one_to_keep =
+    list.any(row.effect_types, list.contains(unlock_effects, _))
   case result {
     105 if row.target_max_range <. distance -> Gap(gap: OutOfRange)
     91 if row.kind == target_mechanic.Ground -> Gap(gap: NoGroundPicked)
     89 if row.cast_group_id != 0 -> Gap(gap: OtherTargetGroup)
     180 if teaches -> Gap(gap: SchematicTaught)
-    320 if gives_a_mount -> Gap(gap: MountOwned)
+    320 if gives_one_to_keep -> Gap(gap: CollectedOwned)
     _ -> not_named
   }
 }
@@ -236,8 +238,8 @@ pub const distance = 12.0
 /// The effectType of a GiveSchematic effect.
 const schematic_effect = 38
 
-/// The effectType of an UnlockMount effect.
-const unlock_mount_effect = 125
+/// The effectTypes of an UnlockMount and an UnlockVanityPet effect.
+const unlock_effects = [125, 136]
 
 /// What a "no target" answer hides: the effects of the spell the sweep does not see. A Proxy
 /// buff first, then a schematic; a spell with no effect row hides nothing the rows can name.
