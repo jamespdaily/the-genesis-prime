@@ -301,7 +301,7 @@ pub fn a_no_target_use_shows_what_it_gave_on_the_real_server_test() -> Nil {
   }
   assert fate(answer.Removed) == agree.hidden_consumed
     && fate(answer.Kept) == agree.hidden_kept
-    as "the no target answers consumed the item 678 times and kept it 29 times"
+    as "the no target answers consumed and kept the item as often as counted"
 }
 
 fn sum(numbers numbers: List(Int)) -> Int {

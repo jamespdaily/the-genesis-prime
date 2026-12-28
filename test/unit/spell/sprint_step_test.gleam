@@ -26,16 +26,20 @@ import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/class_resource.{Payment}
 import genesis_prime/shared/spell/sprint as sprint_rule
+import genesis_prime/unit/cast/cast
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/spell/sprint_spell
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/string
 import root/unit_take_support
+import support/fixture_tables
 import support/resource_frames_support
+import support/ride_support
 import tools/owned_test
 
 /// The unit begun, with the effects of its entry.
@@ -238,4 +242,72 @@ pub fn the_shell_gives_a_persistence_end_back_to_the_rule_as_combat_cast_gone_te
   assert frames_among(outs: again, ids: combat_press_ids)
     == [0x07FF, 0x0935, 0x093A, 0x093A]
     as "with the energy back, the next press starts the cast again"
+}
+
+/// Property 191, the client's mount speed multiplier (`UnitProperty2.191`).
+const mount_speed = 191
+
+/// A mount's sprint, Spell4 80530, multiplies it by 1.5: the client's ride speed follows it
+/// (`0x1405b45e0`).
+pub fn a_mounts_sprint_raises_the_riders_property_191_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, _) = begun()
+  assert ride_support.property_is(unit, mount_speed, 1.0) as "on foot"
+  let #(riding, boarding) =
+    ride_support.mounted(unit:, spell4_id: ride_support.ground_spell)
+  assert ride_support.property_told(boarding, mount_speed) == [1.5]
+    as "opcode.0x93a: the rider's property 191 goes from 1.0 to 1.5"
+  let #(on_foot, leaving) = ride_support.dismounted(unit: riding)
+  assert ride_support.property_told(leaving, mount_speed) == [1.0]
+    as "off the mount its sprint ends"
+  assert ride_support.property_is(on_foot, 100, 1.5)
+    as "and the foot sprint runs again"
+}
+
+/// Riding Skill 3 (Spell4 75442) adds 0.35 before the sprint multiplies: the property's
+/// changes apply in the order they start, and the licence starts with the ride.
+pub fn a_licence_and_a_sprint_multiply_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, _) = begun()
+  let unit = ride_support.collecting(unit:, spell4_ids: [75_442])
+  let #(riding, _) =
+    ride_support.mounted(unit:, spell4_id: ride_support.ground_spell)
+  assert ride_support.property_is(riding, mount_speed, 2.025)
+    as "(1.0 + 0.35) x 1.5, not 1.0 x 1.5 + 0.35"
+}
+
+/// UnitVehicle 536 is of type 4, a hoverboard's (`0x14047be40`), and UnitVehicle 1 is not.
+pub fn a_hoverboard_is_told_from_another_mount_by_its_vehicle_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, _) = begun()
+  let riding_on = fn(mount) {
+    let #(riding, _) = ride_support.mounted_on(unit:, mount:)
+    sprint_rule.riding(state: riding.sprint)
+  }
+  assert riding_on(ride_support.board()) == sprint_rule.OnHoverboard
+  assert riding_on(ride_support.ground()) == sprint_rule.OnMount
+}
+
+pub fn a_running_mount_sprint_is_not_taken_for_gone_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(riding, _) =
+    ride_support.mounted(
+      unit: fighting(setting: 1),
+      spell4_id: ride_support.ground_spell,
+    )
+  let #(pressed, _) = key(state: riding, start: 1)
+  let #(once, first) = unit_take_support.settled(state: pressed)
+  let #(twice, second) = unit_take_support.settled(state: once)
+  assert sprint_frames(outs: list.append(first, second)) == []
+    as "neither input ends the cast or starts another"
+  assert sprint_rule.combat_cast(state: twice.sprint)
+    as "the rule still holds the mount's combat sprint as running"
+  assert cast.spell_stands(
+    cast: twice.cast,
+    spell: sprint_spell.combat_spell(
+      tables: fixture_tables.shared(),
+      riding: sprint_rule.OnMount,
+    ),
+  )
+    as "and it is Spell4 56476 that stands"
 }

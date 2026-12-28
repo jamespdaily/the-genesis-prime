@@ -9,7 +9,7 @@
 import character/world_entry_support
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/platform/store/store.{CollectedSpell}
-import genesis_prime/shared/spell/ability_book.{Collected}
+import genesis_prime/shared/spell/ability_book.{Collected, Mount}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/unit_settings
 import gleam/list
@@ -39,8 +39,18 @@ pub fn a_press_of_a_mount_index_casts_that_mount_test() -> Nil {
     )
   let caster =
     cast_state.Caster(..support.caster(), collected: [
-      Collected(spell4_id: 18_990, position: 0, base: Spell4BaseId(8740)),
-      Collected(spell4_id: 66_663, position: 2, base: Spell4BaseId(44_433)),
+      Collected(
+        spell4_id: 18_990,
+        position: 0,
+        base: Spell4BaseId(8740),
+        kind: Mount,
+      ),
+      Collected(
+        spell4_id: 66_663,
+        position: 2,
+        base: Spell4BaseId(44_433),
+        kind: Mount,
+      ),
     ])
   let press = fn(bag) {
     support.press_by(plans:, state: cast_state.new(), caster:, bag:, at: 1000).1

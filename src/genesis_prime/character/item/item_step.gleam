@@ -493,10 +493,10 @@ pub fn spend_taken(
 }
 
 /// The spend of the item the character holds: the store is asked, unless the row takes nothing
-/// or the character holds every mount the item gives. The unit refuses such an item at its
-/// press; one pressed before the unit heard of the mount arrives here, and stays. No item gives
-/// a mount the character holds beside one it lacks, or one mount twice: each of the 314 item
-/// spells that give a mount gives one (`mount_unlock_rows_test`).
+/// or the character holds every spell the item gives (mounts, riding licences). The unit refuses
+/// such an item at its press; one pressed before the unit heard of the spell arrives here, and
+/// stays. No item gives a mount the character holds beside one it lacks, or one mount twice:
+/// each of the 314 item spells that give a mount gives one (`mount_unlock_rows_test`).
 fn spend_asked(
   state state: State,
   rules rules: Rules,
@@ -516,7 +516,7 @@ fn spend_asked(
         ref:,
         why: "the item "
           <> int.to_string(item.item_guid)
-          <> " gives only mounts the character holds: its use is not charged",
+          <> " gives only spells the character holds: its use is not charged",
       )
     },
   )
@@ -631,8 +631,8 @@ pub fn spend_answered(
     store.ItemsSaved -> {
       let #(taught, logs, frames) =
         recipes_taught(state:, rules:, teaches: gives.recipes, because: what)
-      let #(given, broken, mounts) =
-        mounts_gained(
+      let #(given, broken, gained) =
+        collected_gained(
           state: taught,
           rules:,
           spell4_ids: gives.collected,
@@ -645,7 +645,7 @@ pub fn spend_answered(
           ]),
           item_charge.spent(items: state.items, item:, spend:).0,
           list.append(logs, broken),
-          list.append(frames, mounts),
+          list.append(frames, gained),
         )
       let #(opened, told) =
         action_sets_opened(state: spent, rules:, sets: gives.action_sets)
@@ -770,10 +770,10 @@ pub fn recipes_taught(
   )
 }
 
-/// The mounts a saved item use gave: the character holds them from here on, and the client is
-/// told each as a held ability and its tiers, then the chat line of each, so that the Mount key
-/// finds it in the book.
-fn mounts_gained(
+/// The collected spells a saved item use gave: the character holds them from here on, and the
+/// client is told them (`ability_book_frame.collected`), then the chat line of each mount, so
+/// that the Mount key finds it in the book. A riding licence has no chat line.
+fn collected_gained(
   state state: State,
   rules rules: Rules,
   spell4_ids spell4_ids: List(Int),
@@ -806,7 +806,7 @@ fn mounts_gained(
           character_number: store.character_id_number(state.loaded.character_id),
           collected: gained,
         ),
-        list.map(gained, fn(mount) {
+        list.map(ability_book.mounts(collected: gained), fn(mount) {
           ability_book_frame.mount_unlocked(spell4_id: mount.spell4_id)
         }),
       ),
