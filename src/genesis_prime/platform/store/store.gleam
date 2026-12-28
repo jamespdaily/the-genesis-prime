@@ -9,9 +9,7 @@ import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_standard.{
   type GuildStandard, GuildStandard,
 }
-import genesis_prime/data/message/guild_standard_part.{
-  type GuildStandardPart, GuildStandardPart,
-}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
 import genesis_prime/data/message/residence_privacy_level.{
   type ResidencePrivacyLevel,

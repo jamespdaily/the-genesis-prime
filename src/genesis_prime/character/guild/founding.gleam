@@ -3,19 +3,18 @@
 //// The checks, in order, each with the result the client is answered: the type is a guild's,
 //// the registrar's window is held within reach, the level (GameFormula 1044), no guild yet,
 //// the cost (GameFormula 764), the guild's name (text rule 2), the rank names (text rule 4 and
-//// no two alike), the standard's parts (GuildStandardPart) and no service token payment. That a
-//// character in a guild is answered AtMaxGuildCount is a guess the server makes.
-////
-//// A standard that passes is dropped: a guild has none yet.
+//// no two alike), the standard (`genesis_prime/character/guild/guild_banner`) and no service
+//// token payment. That a character in a guild is answered AtMaxGuildCount is a guess the server
+//// makes. The founder's standard is the new guild's, at no further cost.
 
+import genesis_prime/character/guild/guild_banner
 import genesis_prime/data/ascii
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/data/table/game_formula
-import genesis_prime/data/table/guild_standard_part
-import genesis_prime/data/table/id.{GameFormulaId, GuildStandardPartId}
+import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/text_rule
@@ -135,15 +134,15 @@ pub fn checked(
       != list.length(names),
     return: Error(guild_result.DuplicateRankName),
   )
-  use <- bool.guard(
-    when: !standard_is_of_the_tables(tables, request),
-    return: Error(guild_result.InvalidStandard),
-  )
+  use banner <- result.try(guild_banner.checked(
+    tables:,
+    standard: request.standard,
+  ))
   use <- bool.guard(
     when: request.alternate_cost != 0,
     return: Error(guild_result.UnableToProcess),
   )
-  Ok(Founding(name: request.name, ranks:, cost:, banner: store.no_banner))
+  Ok(Founding(name: request.name, ranks:, cost:, banner:))
 }
 
 /// 3 to 25 letters of the client's text rules and digits, with single spaces between words.
@@ -156,24 +155,6 @@ fn name_follows_rule_2(name: String) -> Bool {
       ascii.is_digit(character) || ascii.is_text_rule_letter(character)
     })
   })
-}
-
-/// Whether each part the standard names, 0 for none, is a row of GuildStandardPart.
-fn standard_is_of_the_tables(
-  tables: table_store.Tables,
-  request: GuildRegister,
-) -> Bool {
-  let standard = request.standard
-  list.all(
-    [standard.background_icon, standard.foreground_icon, standard.scan_lines],
-    fn(part) {
-      part.part_id == 0
-      || result.is_ok(guild_standard_part.get(
-        tables:,
-        id: GuildStandardPartId(part.part_id),
-      ))
-    },
-  )
 }
 
 fn formula(tables: table_store.Tables, id: Int) -> Int {
