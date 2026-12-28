@@ -45,6 +45,19 @@ import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{Some}
 
+/// The answer to an ask of this feature (`character_ask.AbilityReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  reading reading: character_ask.AbilityReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadResettingAmps(saved:, frames:, seq:, answer:) ->
+      amp_reset_answered(state:, rules:, saved:, frames:, seq:, answer:)
+  }
+}
+
 /// The client's 0x0151, judged by `amp_reset.take` against the level, the credits, the life and
 /// the fight and the AMPs the active set holds. A refusal is logged and answered with nothing. An
 /// accepted reset asks the store to save the lists it leaves and the credits left as one change:

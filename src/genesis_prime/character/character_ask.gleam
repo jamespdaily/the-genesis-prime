@@ -751,13 +751,8 @@ pub type Outcome {
 pub type Reading {
   /// What the store answers an ask of the quests with.
   ForQuest(reading: QuestReading)
-  /// The answer of the items to an AMP reset.
-  ReadResettingAmps(
-    saved: limited_action_set.Saved,
-    frames: List(Frame),
-    seq: Int,
-    answer: store.ItemsAnswer,
-  )
+  /// What the store answers an ask about the abilities with.
+  ForAbility(reading: AbilityReading)
   /// What an ask about a held item is answered with.
   ForItem(reading: ItemReading)
   /// The answer of the items to a buy or buy back.
@@ -859,6 +854,17 @@ pub type Reading {
     attempt: Int,
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
+  )
+}
+
+/// What the store answers an ask about the abilities with.
+pub type AbilityReading {
+  /// The answer of the items to an AMP reset.
+  ReadResettingAmps(
+    saved: limited_action_set.Saved,
+    frames: List(Frame),
+    seq: Int,
+    answer: store.ItemsAnswer,
   )
 }
 
@@ -1695,7 +1701,7 @@ fn expects(kind kind: Kind) -> Expects {
       })
     ResettingAmps(saved:, frames:, seq:) ->
       ExpectsItems(fn(answer) {
-        ReadResettingAmps(saved:, frames:, seq:, answer:)
+        ForAbility(ReadResettingAmps(saved:, frames:, seq:, answer:))
       })
     MovingItem(moving:, facts:, seq:) -> {
       let read = fn(answer) {
