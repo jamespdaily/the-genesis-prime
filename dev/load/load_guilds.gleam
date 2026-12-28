@@ -711,18 +711,13 @@ pub fn write_guild(
     pog.transaction(pool, fn(connection) {
       use inserted <- result.try(sql.insert_guild(connection, name))
       let guild_id =
-        load_wait_lock.expect(
-          list.first(inserted.rows),
-          "the guild has an id",
-        ).guild_id
+        load_wait_lock.expect(list.first(inserted.rows), "the guild has an id").guild_id
       use _ <- result.try(guild_requests.insert_ranks(
         connection,
         guild_id,
         ranks,
       ))
-      list.index_map(members, fn(character_id, place) {
-        #(place, character_id)
-      })
+      list.index_map(members, fn(character_id, place) { #(place, character_id) })
       |> list.try_each(fn(member) {
         let rank_index = case member.0 {
           0 -> 0
@@ -743,7 +738,7 @@ fn member_of(load: Load, player: Int) -> Member {
 }
 
 /// The numbers from 0 to `count - 1`.
-fn indices(count: Int) -> List(Int) {
+pub fn indices(count: Int) -> List(Int) {
   int.range(from: count - 1, to: -1, with: [], run: list.prepend)
 }
 

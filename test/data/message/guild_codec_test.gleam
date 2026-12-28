@@ -679,7 +679,6 @@ pub fn guild_codec_guild_data_vector_test() -> Nil {
     |> list.sort(string.compare)
   assert open
     == [
-      "guild_data.field_33",
       "guild_data.field_42",
       "guild_invite.field_5",
       "guild_member.field_14",

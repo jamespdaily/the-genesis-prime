@@ -132,7 +132,7 @@ pub fn main() -> Nil {
   let answers = process.new_subject()
   let begin_ms = runtime.monotonic_ms()
   let turns = seconds * 1000 / turn_ms
-  list.each(count(turns), fn(turn) {
+  list.each(load_guilds.indices(turns), fn(turn) {
     process.sleep(int.max(0, begin_ms + turn * turn_ms - runtime.monotonic_ms()))
     kills(settings:, members: by_number, turn:)
     moves(settings:, members: by_number, guild_of: sent, turn:, answers:)
@@ -145,7 +145,7 @@ pub fn main() -> Nil {
   let earned =
     load_guilds.guilds_with_influence(
       pool:,
-      groups: list.map(count(guilds), fn(guild) {
+      groups: list.map(load_guilds.indices(guilds), fn(guild) {
         [member_of(by_number, guild * members_per_guild + 1).character_id]
       }),
     )
@@ -263,11 +263,6 @@ fn member_of(members: Dict(Int, Member), number: Int) -> Member {
   load_wait_lock.expect(dict.get(members, number), "a member")
 }
 
-/// The numbers from 0 to `count - 1`.
-fn count(count: Int) -> List(Int) {
-  int.range(from: count - 1, to: -1, with: [], run: list.prepend)
-}
-
 /// The stand-in connection of the member, once it has joined the registry.
 fn stand_in(
   settings settings: server.Settings,
@@ -364,7 +359,7 @@ fn kills(
   turn turn: Int,
 ) -> Nil {
   let each = kills_per_second * turn_ms / 1000
-  list.each(count(each), fn(kill) {
+  list.each(load_guilds.indices(each), fn(kill) {
     let index = { turn * each + kill } % { guilds * members_per_guild }
     let first = index / members_per_guild * members_per_guild
     let partner = first + { index - first + 1 } % members_per_guild
@@ -390,7 +385,7 @@ fn moves(
   let every = 1000 / bank_asks_per_second
   let due = fn(ms: Int) { ms / every }
   let from = due(turn * turn_ms)
-  list.each(count(due({ turn + 1 } * turn_ms) - from), fn(step) {
+  list.each(load_guilds.indices(due({ turn + 1 } * turn_ms) - from), fn(step) {
     let move = from + step
     let number = move % guilds * members_per_guild + 2
     let member = member_of(members, number)
