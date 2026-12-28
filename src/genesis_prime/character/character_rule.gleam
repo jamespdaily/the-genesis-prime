@@ -28,8 +28,8 @@ import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{
-  type Out, Ends, Fails, Goes, Log, MovesDeadline, OfAuction, OfLoot, OfMarket,
-  SaveDone, StartsQuestResetTimer, StartsSaveTimer, StopsWaiting, ToLink, ToUnit,
+  type Out, Ends, Goes, Log, MovesDeadline, OfAuction, OfLoot, OfMarket,
+  SaveDone, StartsQuestResetTimer, StopsWaiting, ToLink, ToUnit,
 }
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{Told}
@@ -100,7 +100,6 @@ import genesis_prime/character/vendor/vendor_step
 import genesis_prime/character/who_list
 import genesis_prime/character/who_step
 import genesis_prime/data/message/conversion_asked
-import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/guild_bank_asked
 import genesis_prime/data/message/repair_asked
 import genesis_prime/data/table/creature2
@@ -525,81 +524,13 @@ fn taken(
     character_message.ReportLate(request:) ->
       save_step.report_late(state:, rules:, now:, request:)
     character_message.Camped(from:, report:) ->
-      save_step.final(
-        state:,
-        rules:,
-        now:,
-        from:,
-        report: Some(report),
-        then: after_save.Camped,
-        warning: None,
-      )
+      save_step.camped(state:, rules:, now:, from:, report:)
     character_message.MapEnded(from:, report:) ->
-      case save_step.unit_end_wanted(state:, from:) {
-        False -> character_step.dropped(state:, what: "an end")
-        True ->
-          save_step.last_report_taken(
-            state: State(..state, unit_ended: True),
-            report: Some(report),
-            then: fn(state) {
-              save_step.final(
-                state:,
-                rules:,
-                now:,
-                from:,
-                report: state.report,
-                then: after_save.Leaving(notice: Some(LostUserServer)),
-                warning: Some("the unit's map ended"),
-              )
-            },
-          )
-      }
+      save_step.map_ended(state:, rules:, now:, from:, report:)
     character_message.MapLost(from:, report:, ..) ->
-      case save_step.unit_end_wanted(state:, from:) {
-        False -> character_step.dropped(state:, what: "a map's loss")
-        True -> {
-          let pulling = state.pulling
-          save_step.last_report_taken(
-            state: State(..state, unit_ended: True),
-            report: Some(report),
-            then: fn(state) {
-              save_step.map_lost(state:, rules:, now:, from:, report:, pulling:)
-            },
-          )
-        }
-      }
+      save_step.map_loss_told(state:, rules:, now:, from:, report:)
     character_message.UnitEnded(from:, report:, ..) ->
-      case save_step.unit_end_wanted(state:, from:) {
-        False -> character_step.dropped(state:, what: "an end")
-        True ->
-          save_step.last_report_taken(
-            state: State(..state, unit_ended: True),
-            report:,
-            then: fn(state) {
-              case state.leaving, character.camp_held(state.retry) {
-                Some(leaving), _ if leaving.unit == from ->
-                  travel_step.leave_progressed(
-                    state:,
-                    rules:,
-                    leaving: character.Leaving(..leaving, ended: True),
-                  )
-                // The camp goes on: its save is held, and the leave that follows it finds the
-                // unit ended.
-                Some(_), True | None, True -> #(state, [])
-                Some(_), False | None, False ->
-                  save_step.final(
-                    state:,
-                    rules:,
-                    now:,
-                    from:,
-                    report: state.report,
-                    then: after_save.Leaving(notice: Some(LostUserServer)),
-                    warning: Some("the unit ended with no camp"),
-                  )
-              }
-            },
-          )
-      }
+      save_step.unit_ended(state:, rules:, now:, from:, report:)
     character_message.Applied(from:, kind:, revision:) -> {
       use <- from_unit(state:, from:, what: "an Applied")
       chat_step.barrier_applied(state:, rules:, now:, kind:, revision:)
@@ -736,7 +667,8 @@ fn taken(
           own: friendship_step.neighbour_sender(state:),
         ),
       )
-    character_message.FriendsEntered -> friendship_step.friends_entered(state)
+    character_message.FriendsEntered ->
+      friendship_step.friends_entered(state:, rules:, now:)
     character_message.FriendsRead(reading:, found:) ->
       friendship_step.friends_read(state:, rules:, now:, reading:, found:)
     character_message.WhoEntered ->
@@ -782,78 +714,19 @@ fn taken(
     character_message.Faced(from:, probe:, facts:) ->
       faced(state:, rules:, now:, from:, probe:, facts:)
     character_message.UnitFailed(from:, text:, notice:, report:) ->
-      case save_step.unit_end_wanted(state:, from:) {
-        False -> character_step.dropped(state:, what: "a failure")
-        True -> {
-          let pulling = state.pulling
-          save_step.last_report_taken(
-            state: State(..state, unit_ended: True),
-            report: Some(report),
-            then: fn(state) {
-              case pulling {
-                Some(character.Pulling(then: after_save.Leaving(..) as then, ..)) -> {
-                  let #(state, outs) =
-                    save_step.final(
-                      state:,
-                      rules:,
-                      now:,
-                      from:,
-                      report: state.report,
-                      then:,
-                      warning: None,
-                    )
-                  #(state, [Log(level: LogError, text:), ..outs])
-                }
-                Some(_) | None -> #(state, [Fails(text:, notice:)])
-              }
-            },
-          )
-        }
-      }
+      save_step.unit_failed(
+        state:,
+        rules:,
+        now:,
+        from:,
+        text:,
+        notice:,
+        report:,
+      )
     character_message.UnitLost(from:) ->
-      case save_step.unit_end_wanted(state:, from:) {
-        False -> character_step.dropped(state:, what: "a loss")
-        True ->
-          save_step.final(
-            state: State(..state, unit_ended: True),
-            rules:,
-            now:,
-            from:,
-            report: state.report,
-            then: after_save.Leaving(notice: Some(LostUserServer)),
-            warning: Some("the unit stopped with no last message"),
-          )
-      }
-    character_message.Pause -> {
-      // The pause cancelled the round's timer.
-      let paused =
-        State(
-          ..state,
-          paused: True,
-          friends: friend_status.left(state.friends),
-          account_status: account_status.left(state.account_status),
-        )
-      case state.asking {
-        // A periodic save waiting to be asked again is dropped with the stay: its claim begins
-        // a new one.
-        None -> character_step.periodic_retry_dropped(state: paused)
-        Some(_) -> #(paused, [])
-      }
-    }
-    character_message.Resume -> {
-      let #(state, listed) =
-        who_step.who_decided(
-          state: State(..state, paused: False),
-          decided: who_list.resumed(state: state.who),
-        )
-      let #(state, moved) =
-        group_step.group_decided(
-          state:,
-          decided: group.resumed(group: state.group),
-        )
-      let #(state, friends) = friendship_step.friends_entered(state)
-      #(state, list.flatten([listed, moved, friends]))
-    }
+      save_step.unit_lost(state:, rules:, now:, from:)
+    character_message.Pause -> save_step.pause(state:, rules:, now:)
+    character_message.Resume -> save_step.resume(state:, rules:, now:)
     character_message.Start(..) | character_message.Stop(..) ->
       panic as "link_host.to_character takes Start and Stop; the character takes neither"
   }
@@ -2218,11 +2091,8 @@ fn timer_fired(
     character_message.MailTimer -> mail_step.mail_waiting(state:, rules:)
     character_message.MarketTimer -> market_step.market_due(state:, rules:)
     character_message.AuctionTimer -> market_step.auction_due(state:, rules:)
-    character_message.SaveTimer -> {
-      let #(state, outs) =
-        save_step.pull(state:, rules:, now:, then: after_save.Playing)
-      #(state, [StartsSaveTimer, ..outs])
-    }
+    character_message.SaveTimer ->
+      save_step.save_timer_fired(state:, rules:, now:)
     character_message.QuestResetTimer ->
       case
         quest_log.reset_due(log: state.quests, numbers: rules.numbers, now:)

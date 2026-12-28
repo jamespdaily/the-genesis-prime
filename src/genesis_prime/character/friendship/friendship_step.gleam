@@ -129,7 +129,11 @@ fn account_status_carried(
 
 /// The character is in the world, or its stay goes on after a pause: the rounds of its friends',
 /// neighbours' and account friends' status start.
-pub fn friends_entered(state state: State) -> #(State, List(Out)) {
+pub fn friends_entered(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+) -> #(State, List(Out)) {
   let #(state, friends) =
     friends_decided(
       state:,
