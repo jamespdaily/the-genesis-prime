@@ -13,6 +13,9 @@
 ////
 //// - **An entry** is taken into a team whole or not at all, and waits `short_ms` of its own:
 ////   then it starts a team from itself, full or not.
+//// - **The wait** of 15 minutes before a player may queue again (`Spell4.pve_deserter`)
+////   falls on one who walks out of an unfinished match while another of it is connected, and
+////   on one voted out of it. It is held in memory alone.
 
 import genesis_prime/data/message/group_remove_reason.{type GroupRemoveReason}
 import genesis_prime/platform/groups/match_rule

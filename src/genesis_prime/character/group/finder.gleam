@@ -6,12 +6,16 @@
 //// finder_rule's notice ─▶ delivered ─▶ frames, and the move into the match's copy
 ////                                   └─▶ a role check of maps it may not play: an ask
 //// a map entered ─▶ arrived ─▶ inside or outside, and a move still owed
+//// the dungeon's event ended ─▶ dungeon_ended ─▶ an ask: the match is finished
 //// the link's claim is back ─▶ resumed ─▶ a move still owed
 //// ```
 ////
 //// - **Who checks what.** Here: what the client's tables say of the maps, the level, the
 ////   flags and the roles, for each member of a party when its role check comes, as each
 ////   connection holds its player's level. The service: parties and places.
+//// - **Votes** to kick and to disband start only from inside the match's copy and are cast
+////   from anywhere; the service judges them (`finder_rule`), and the windows are the
+////   client's.
 //// - **The maps** are those of the built dungeons (genesis_prime/data/world/dungeon); a
 ////   random queue holds the ones the player may play, and carries queue flag 1, which the
 ////   client never sends and reads as random (`0x14073bc90`).
@@ -671,15 +675,21 @@ pub fn gaps() -> List(gap.Entry) {
   [
     "The group finder queues for the four built dungeons alone: the built expeditions Infestation and Fragment Zero are reached only by their shuttles and transports, as no other match type is built, and no veteran queue or prime level.",
     "A player in a party cannot queue alone (0x05EF, 0x05F8): it is refused with result 14.",
-    "A match is left by one player at a time: no vote to disband or to kick and no replacement is built, so a matched party's leader can kick without a vote.",
-    "A match never finishes: 0x05BE is not sent.",
+    "No replacement is searched for: a match a player has left goes on short of one.",
+    "A match whose players all stand in an already finished copy when it starts is not marked finished, so leaving it bars.",
+    "A finished match is never closed by the server: each player leaves it itself.",
+    "A vote window stays open, with a press that does nothing, for a player outside the dungeon who had not voted on a passed disband, and after a lost groups service.",
+    "A vote that starts while a player loads in, or before it reconnects, is not shown to it.",
+    "A vote may start in combat: results 25 and 32 are never sent.",
     "A party whose member, or former member, still stands in its old copy of the dungeon joins that run: the copy refuses the match's reset.",
-    "A party that queued cannot queue again while one of its members is still in the match, a player the finder added to it included: it is refused with result 8 until that player leaves the match or the party.",
+    "A party cannot queue again while one of its players is still in a match, a player the finder added to it included. The client offers the button after a finish: it is refused with result 8, or 1 for a player alone, until each player has left the match (Leave Group in the match panel).",
     "A random queue gives no reward.",
     "A refusal of a ready check has no penalty: a player may queue and refuse again and again.",
     "The answer to a ready check (0x05C8) and the answer to a role check (0x05B2) name no check: one that crosses a cancelled check counts for the next one.",
     "The new average wait (0x0628) is not sent: the average wait of a queue is the one 0x05DF gave when it was joined.",
-    "Leaving a match applies no deserter effect (Spell4.pve_deserter).",
+    "The wait after walking out of a dungeon is lost at a server restart. Other group members are not told of it (0x0436), so a leader does not learn who is barred, and no PVE Deserter effect is shown.",
+    "0x0412, which sets a group's instance difficulty, is not handled: no stock add-on calls it and there is no veteran dungeon.",
+    "0x079A, which asks for the PvE leaderboard, is not handled: no leaderboard is built.",
   ]
   |> list.map(gap.Entry(area: "Group finder", missing: _))
 }
