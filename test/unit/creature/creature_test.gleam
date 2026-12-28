@@ -638,8 +638,8 @@ pub fn a_struck_destructible_dies_and_never_strikes_back_test() -> Nil {
     as "a player in aggro range starts no fight"
   let #(state, struck) =
     told_raw(state:, at_ms: 6000, message: strike_of(damage: 10, cast_id: 1))
-  assert creature_news_support.said_to_the_map(struck)
-    == ["answer to 2", "health to all"]
+  let assert ["answer to 2", "0x937(" <> _] =
+    creature_news_support.said_to_the_map(struck)
     as "it loses health and does nothing else: no target, no threat, no movement"
   assert timers_started(struck) == [] as "it starts no attack"
   let #(state, killed) =
@@ -662,8 +662,9 @@ pub fn a_struck_destructible_dies_and_never_strikes_back_test() -> Nil {
       at_ms: 67_000,
       event: OwnEvent(step.ServiceTimerFired(corpse_timer)),
     )
-  assert creature_news_support.said_to_the_map(fired) == ["expired 7 of life 3"]
-    as "the map starts its next life"
+  assert creature_news_support.said_to_the_map(fired)
+    == ["0x355 to all", "expired 7 of life 3"]
+    as "the corpse is removed (unit.destructible.death) and the map starts its next life"
 }
 
 pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {

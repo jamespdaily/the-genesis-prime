@@ -43,6 +43,7 @@ pub type Kind {
 pub fn kind_of(number: Int) -> Kind {
   case number {
     0 -> NonPlayer
+    2 -> Destructible
     5 -> Harvest
     12 -> Mailbox
     13 -> Turret

@@ -36,6 +36,9 @@
 ////   creature_kind row of its own starts as a creature as a NonPlayer row does, with
 ////   its 0x262 of type 13 and no movement (`Spawn.unit_type`); one without such a
 ////   row stays a static object.
+//// - **Destructibles.** A row of entity type 2 starts as a NonPlayer row does, with its
+////   0x262 of type 2, no movement and no fight: it picks none, strikes nobody and is
+////   struck and dies with a creature's health.
 //// - **Creatures placed with a map object.** A NonPlayer row whose `active_prop_id`
 ////   is not 0 starts as any NonPlayer row does, with run speed 0 and its link in
 ////   `Spawn.world_object_id`, and never moves (`creature_unit_type.can_move`).
@@ -1347,8 +1350,8 @@ pub fn starts_entity_type(entity_type entity_type: Int) -> Bool {
   || result.is_ok(static_object.unit_type_of(entity_type:))
 }
 
-/// The unit type a row starts as a creature with: a NonPlayer row as a NonPlayer,
-/// and a Turret row (type 13) as a Turret when its creature has a creature_kind row
+/// The unit type a row starts as a creature with: a NonPlayer row as a NonPlayer, a
+/// destructible and a harvest node row as its own, and a Turret row (type 13) as a Turret when its creature has a creature_kind row
 /// of its own, which says the server fights it. `Error` for any other row, among
 /// them a Turret row without one, which is a static object
 /// (genesis_prime/shared/creature/static_object).
@@ -3543,6 +3546,13 @@ fn vitals_of(
   Ok(#(Drawn(creature:, place:), vitals))
 }
 
+/// A destructible's part in a fight: a creature's, so areas pick it and it is struck
+/// with a creature's defence and armor, but it picks no fight and strikes nobody (a
+/// server choice: the client holds no rule for what a destructible does).
+fn destructible_combat(combat combat: Combat) -> Combat {
+  Combat(..combat, fights: False, alternates: [], specials: [])
+}
+
 /// A NonPlayer row through the client's checks (`client_checks`), with what the
 /// creature brings to a fight, shared by the spawns of one creature, level,
 /// display and faction.
@@ -3617,7 +3627,8 @@ fn load_checks(
   )
   let combat = case unit_type {
     Harvest -> harvest_node.combat(combat)
-    NonPlayer | Turret | Destructible -> combat
+    Destructible -> destructible_combat(combat)
+    NonPlayer | Turret -> combat
   }
   Ok(#(
     Checked(

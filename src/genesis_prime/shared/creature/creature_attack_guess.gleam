@@ -899,13 +899,18 @@ pub fn plan(
       creature2.get(tables:, id: id.Creature2Id(creature_id))
     })
     |> list.filter(fn(creature) {
-      // A Turret that no stored NonPlayer row stands starts as a fighting Turret only for a
-      // creature with a kind row (`nonplayer_spawns`), so a guess would change what it is.
-      dict.has_key(spawn_factions, creature.id)
-      || creature_unit_type.of_creation_type(
-        creation_type: creature.creation_type_enum,
-      )
-      != creature_unit_type.Turret
+      case
+        creature_unit_type.of_creation_type(
+          creation_type: creature.creation_type_enum,
+        )
+      {
+        // A destructible strikes nobody, so it has no attack to guess.
+        creature_unit_type.Destructible -> False
+        // A Turret that no stored NonPlayer row stands starts as a fighting Turret only for a
+        // creature with a kind row (`nonplayer_spawns`), so a guess would change what it is.
+        creature_unit_type.Turret -> dict.has_key(spawn_factions, creature.id)
+        creature_unit_type.NonPlayer | creature_unit_type.Harvest -> True
+      }
     })
     |> list.map(fn(creature) {
       let candidate =

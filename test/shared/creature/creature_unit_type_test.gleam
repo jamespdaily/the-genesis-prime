@@ -1,6 +1,7 @@
 //// Whether a creature may move (`genesis_prime/shared/creature/creature_unit_type`).
 //// Expected values are the rule itself, a server choice: a Turret
-//// never moves, and a NonPlayer moves unless it is placed as part of a map object,
+//// never moves, a destructible neither moves nor fights, and a NonPlayer moves unless it
+//// is placed as part of a map object,
 //// the world database's `active_prop_id` not 0.
 
 import genesis_prime/shared/creature/creature_unit_type.{

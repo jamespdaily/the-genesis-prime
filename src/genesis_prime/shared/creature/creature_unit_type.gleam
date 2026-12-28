@@ -3,14 +3,16 @@
 //// creature. A NonPlayer creature (type 0) moves and fights; a Turret (type 13)
 //// fights from where it stands and never moves; a harvest node (type 5,
 //// `opcode.0x262.harvest`) never moves and never fights, and gives its items to the
-//// player who breaks it. The client reads the type data of the first two alike
-//// (`opcode.0x262.simple`) and a node's as the Creature2 id alone (`0x140080d30`).
+//// player who breaks it; a destructible (type 2) never moves and never fights, and
+//// is struck and dies as a creature does (`unit.destructible.death`). The client
+//// reads the type data of the first two alike (`opcode.0x262.simple`) and that of
+//// the other two as the Creature2 id alone (`0x140080d30`).
 
 import genesis_prime/data/kind/creation_type
 
 /// The unit types a creature stands as.
 pub type CreatureUnitType {
-  /// Type 2: a creature that stands, is struck and dies.
+  /// Type 2: a destructible, which never moves, picks no fight and strikes nobody.
   Destructible
   /// Type 0: a creature that fights, and moves unless it is placed as part of a map
   /// object (`can_move`).
@@ -22,13 +24,14 @@ pub type CreatureUnitType {
   Harvest
 }
 
-/// The creature unit type of a unit type's number: types 0, 5 and 13 are the
+/// The creature unit type of a unit type's number: types 0, 2, 5 and 13 are the
 /// ones a creature stands as, and no other number is.
 pub fn of_entity_type(
   entity_type entity_type: Int,
 ) -> Result(CreatureUnitType, Nil) {
   case entity_type {
     0 -> Ok(NonPlayer)
+    2 -> Ok(Destructible)
     5 -> Ok(Harvest)
     13 -> Ok(Turret)
     _ -> Error(Nil)
@@ -36,25 +39,25 @@ pub fn of_entity_type(
 }
 
 /// Whether a unit type's number is one of a creature that fights: a NonPlayer and a
-/// Turret do, a harvest node never does.
+/// Turret do, a destructible and a harvest node never do.
 pub fn is_fighting(entity_type entity_type: Int) -> Bool {
   case of_entity_type(entity_type:) {
-    Ok(NonPlayer) | Ok(Turret) | Ok(Destructible) -> True
-    Ok(Harvest) | Error(Nil) -> False
+    Ok(NonPlayer) | Ok(Turret) -> True
+    Ok(Destructible) | Ok(Harvest) | Error(Nil) -> False
   }
 }
 
 /// The creature unit type of a Creature2 row's `CreationTypeEnum` for a creature
 /// placed with no spawn row of its own: 13 is a Turret, as the world database
 /// spawns such a creature (`Creature2.CreationTypeEnum`, `world_data.entity_type`),
-/// 5 a harvest node, and any other value a NonPlayer.
+/// 2 a destructible, 5 a harvest node, and any other value a NonPlayer.
 pub fn of_creation_type(creation_type number: Int) -> CreatureUnitType {
   case creation_type.kind_of(number) {
     creation_type.Turret -> Turret
     creation_type.Harvest -> Harvest
+    creation_type.Destructible -> Destructible
     creation_type.NonPlayer
     | creation_type.Mailbox
-    | creation_type.Destructible
     | creation_type.BindPoint
     | creation_type.SimpleCollidable
     | creation_type.Other(..)
@@ -65,13 +68,14 @@ pub fn of_creation_type(creation_type number: Int) -> CreatureUnitType {
 /// The number message 0x262 carries as the unit type.
 pub fn entity_type(unit_type unit_type: CreatureUnitType) -> Int {
   case unit_type {
-    NonPlayer | Destructible -> 0
+    NonPlayer -> 0
+    Destructible -> 2
     Harvest -> 5
     Turret -> 13
   }
 }
 
-/// Whether a creature moves: a Turret and a harvest node never do, whatever its display's run
+/// Whether a creature moves: a Turret, a destructible and a harvest node never do, whatever its display's run
 /// speed, and a NonPlayer placed as part of a map object (`world_object_id` not 0,
 /// the spawn row's `active_prop_id`) never does either, as a bush, a burrow or a
 /// nest does not (a server choice with no client
@@ -82,7 +86,7 @@ pub fn can_move(
   world_object_id world_object_id: Int,
 ) -> Bool {
   case unit_type {
-    NonPlayer | Destructible -> world_object_id == 0
-    Harvest | Turret -> False
+    NonPlayer -> world_object_id == 0
+    Destructible | Harvest | Turret -> False
   }
 }

@@ -555,7 +555,9 @@ pub fn a_type_10_or_11_object_carries_only_the_stats_its_row_records_test() -> N
 
 pub fn other_unit_types_stay_out_and_the_coverage_counts_static_objects_by_type_and_world_test() -> Nil {
   use <- owned_test.run(5000)
-  let others = [2, 5, 9]
+  // Types 1 and 9 are served as neither a creature nor a static object; 2, a
+  // destructible, is a creature's.
+  let others = [1, 5, 9]
   let selection =
     selected(
       rows: list.flatten([
@@ -584,7 +586,7 @@ pub fn other_unit_types_stay_out_and_the_coverage_counts_static_objects_by_type_
     as "only the static types load as objects"
   let assert [world_22, world_3460] = selection.coverage
     as "two worlds, in world order"
-  assert world_3460.other_types == [#(2, 1), #(9, 1)]
+  assert world_3460.other_types == [#(1, 1), #(9, 1)]
     as "each other type counted, by type"
   assert list.key_find(
       world_3460.left_out,

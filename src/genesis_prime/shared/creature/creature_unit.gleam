@@ -44,6 +44,9 @@ import genesis_prime/data/message/unit_create_cast.{type UnitCreateCast}
 import genesis_prime/data/message/unit_create_creature.{
   type UnitCreateCreature, UnitCreateCreature,
 }
+import genesis_prime/data/message/unit_create_destructible.{
+  UnitCreateDestructible,
+}
 import genesis_prime/data/message/unit_create_harvest.{UnitCreateHarvest}
 import genesis_prime/data/message/unit_create_static.{UnitCreateStatic}
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
@@ -114,14 +117,20 @@ pub fn create(
 /// The bytes of the creature's 0x262 of the creature's unit type: of type 0 as
 /// `create` built it, of type 13 (Turret), which the client reads with the same
 /// type data and the same values (`opcode.0x262.simple`), so only the type number
-/// differs, or of type 5 (a harvest node), whose type data is the Creature2 id alone
-/// (`0x140080d30`).
+/// differs, or of type 2 (a destructible) or type 5 (a harvest node), whose type data
+/// is the Creature2 id alone (`0x140080d30`).
 pub fn body(
   unit unit: UnitCreateCreature,
   unit_type unit_type: CreatureUnitType,
 ) -> Result(BitArray, EncodeError) {
   case unit_type {
-    NonPlayer | Destructible -> unit_create_creature.encode(unit)
+    NonPlayer -> unit_create_creature.encode(unit)
+    Destructible ->
+      unit_create_destructible.encode(UnitCreateDestructible(
+        unit_id: unit.unit_id,
+        creature_id: unit.creature_id,
+        tail: unit.tail,
+      ))
     Harvest ->
       unit_create_harvest.encode(UnitCreateHarvest(
         unit_id: unit.unit_id,
