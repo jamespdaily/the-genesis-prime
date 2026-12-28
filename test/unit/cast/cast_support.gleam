@@ -177,6 +177,7 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
     class: spell_plan.OtherSpellClass(id: 0),
     targeting: target_mechanic.at_the_caster,
     method: Normal,
+    hits_foes: False,
     cast_time_ms: 0,
     cooldown_ms: 0,
     cast_bar: spell_plan.HidesCastBar,
@@ -779,6 +780,15 @@ pub fn full_slot_1() -> class_resource.Resource {
     drain: None,
     empty_after_combat_ms: None,
     focus: None,
+  )
+}
+
+/// An Engineer (class 2) with nothing in its Volatility, in or out of combat.
+pub fn engineer(in_combat in_combat: Bool) -> Caster {
+  cast_state.Caster(
+    ..caster(),
+    resources: holding(class_id: 2, value: 0.0),
+    in_combat:,
   )
 }
 

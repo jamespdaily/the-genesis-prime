@@ -482,6 +482,8 @@ pub type Spell {
     /// Spell4ValidTargets rows), which a press at a unit is judged by.
     targeting: target_mechanic.Targeting,
     method: CastMethod,
+    /// Whether the spell's own rows strike a foe (`spell_hits_foes`).
+    hits_foes: Bool,
     /// Spell4.castTime; 0 goes at once.
     cast_time_ms: Int,
     /// Spell4.spellCoolDown: the spell's own cooldown, started where
@@ -1404,7 +1406,7 @@ pub type Kind {
   ReturnProxyEffect(proxy: ProxyOf(Spell4Id))
   /// A resource gain the caster is given at a go (`Gain`).
   GainEffect(gain: Gain)
-  /// A Fluff, Scale, ItemVisualSwap, RavelSignal, area ShieldOverload or caster-aimed FullScreenEffect row, which gives the spell a life on a unit (`Lasting`).
+  /// A Fluff, FacilityModification, Scale, ItemVisualSwap, RavelSignal, area ShieldOverload or caster-aimed FullScreenEffect row, which gives the spell a life on a unit (`Lasting`).
   LastingEffect(lasting: Lasting)
   /// A SpellForceRemove row, which takes casts off a unit (`ForceRemove`).
   RemoveEffect(remove: ForceRemove)
@@ -4265,11 +4267,12 @@ pub fn lacks_threshold_time(
 /// The effects of each spell, of every type, in the order they take effect
 /// (`Spell4Effects.orderIndex`, then the row id): the plans read the Proxies among
 /// them and the areas and the creatures' specials the damage, so the table is grouped once.
-/// A row of a channel's spell holds the phase_flags its pulses read (`pulse_phased`), which
-/// the table's column does not for the rows that function changes.
+/// A row holds the phase_flags the gos of its spell read (`go_phased`), which the table's
+/// column does not for the rows that function changes.
 pub fn effects_by_spell(
   tables tables: table_store.Tables,
 ) -> Dict(Int, List(spell4_effects.Spell4Effects)) {
+  let phases = phases_by_owner(tables:)
   spell4_effects.all(tables)
   |> list.group(fn(effect) { effect.spell_id })
   |> dict.map_values(fn(spell4_id, effects) {
@@ -4277,39 +4280,63 @@ pub fn effects_by_spell(
       int.compare(first.order_index, second.order_index)
       |> order.break_tie(int.compare(first.id, second.id))
     })
-    |> pulse_phased(tables:, spell4_id:)
+    |> go_phased(tables:, phases:, spell4_id:)
   })
 }
 
-/// The rows of the spell with the phase_flags its pulses read: in a Channeled or ChanneledField
-/// spell whose spellChannelFlags lacks bit 1 (`fires_every_pulse`), a row of phaseFlags 1 and no
-/// tickTime names every pulse (-1), where the client's column says 1. The client reads no effect
-/// row's phase (`opcode.0x7f4.phase`), and the texts of a Channeled spell's rows say every pulse
-/// (`Spell4Effects.phaseFlags.channel`); the texts of Energy Auger (263097)
-/// and Restraint (243885) say the same of their fields' rows. That every other field's rows do so
-/// is a guess, as their texts were not read. Any other row, and every row of a spell with no Spell4 or Spell4Base
-/// row, is left as the table holds it.
-fn pulse_phased(
+/// The rows of the spell with the phase_flags its gos read. The client reads no effect row's
+/// phase (`opcode.0x7f4.phase`), so two kinds of row name every go (-1) where the client's
+/// column does not:
+///
+/// - In a Channeled or ChanneledField spell whose spellChannelFlags lacks bit 1
+///   (`fires_every_pulse`), a row of phaseFlags 1 and no tickTime: the texts of a Channeled
+///   spell's rows say every pulse (`Spell4Effects.phaseFlags.channel`); the texts of Energy
+///   Auger (263097) and Restraint (243885) say the same of their fields' rows. That every
+///   other field's rows do so is a guess, as their texts were not read.
+/// - In a Normal cast with no SpellPhase row, which has one go, a row whose phaseFlags names
+///   only later goes (`names_only_later_gos`): 2 and 4 are read from the texts, and 8 agrees
+///   with one (`Spell4Effects.phaseFlags.normal`); every other such mask is a guess.
+///
+/// Any other row, and every row of a spell with no Spell4 or Spell4Base row, is left as the
+/// table holds it.
+fn go_phased(
   rows rows: List(spell4_effects.Spell4Effects),
   tables tables: table_store.Tables,
+  phases phases: Dict(Int, List(Phase)),
   spell4_id spell4_id: Int,
 ) -> List(spell4_effects.Spell4Effects) {
-  let channel_without_bit_1 =
-    result.try(spell4.get(tables:, id: Spell4Id(spell4_id)), fn(row) {
-      spell4_base.get(tables:, id: Spell4BaseId(row.spell4_base_id_base_spell))
-      |> result.map(fn(base) { fires_every_pulse(row:, base:) })
-    })
-    |> result.unwrap(False)
-  case channel_without_bit_1 {
-    True ->
+  let named = {
+    use row <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
+    use base <- result.map(spell4_base.get(
+      tables:,
+      id: Spell4BaseId(row.spell4_base_id_base_spell),
+    ))
+    #(row, base)
+  }
+  case named {
+    Error(..) -> rows
+    Ok(#(row, base)) -> {
+      let every_pulse = fires_every_pulse(row:, base:)
+      let one_go =
+        method_of(base.cast_method) == Normal
+        && !dict.has_key(phases, spell4_id)
       list.map(rows, fn(effect) {
-        case effect.phase_flags == 1 && effect.tick_time == 0 {
+        let of_every_pulse =
+          every_pulse && effect.phase_flags == 1 && effect.tick_time == 0
+        let of_the_one_go =
+          one_go && names_only_later_gos(phase_flags: effect.phase_flags)
+        case of_every_pulse || of_the_one_go {
           True -> spell4_effects.Spell4Effects(..effect, phase_flags: -1)
           False -> effect
         }
       })
-    False -> rows
+    }
   }
+}
+
+/// Whether the mask names a go but not the first one. A mask of 0 names none and stays unread.
+fn names_only_later_gos(phase_flags phase_flags: Int) -> Bool {
+  phase_flags != 0 && !spell_effect.names_phase(phase_flags:, phase: 0)
 }
 
 fn phases_by_owner(
@@ -4594,7 +4621,7 @@ fn proxy_of(
   // Every gain under a Proxy aimed at each struck unit in the client's level-1 trees fires
   // in phase 0 only (`spell_plan_gain_test` reads them all), so lifting by phase 0 loses
   // none to a later phase. A gain of a channel child under such a Proxy would fire at every
-  // pulse (`pulse_phased`) and be lifted to the first; no planned tree holds one. A periodic
+  // pulse (`go_phased`) and be lifted to the first; no planned tree holds one. A periodic
   // Proxy lifts none: each tick's child gives its own at its own go.
   let #(lifted, kept) = case target, period {
     OnEachStruck, None
@@ -4918,6 +4945,7 @@ fn spell_of(
         [effect_kind.VitalModifier],
         [
           effect_kind.Fluff,
+          effect_kind.FacilityModification,
           effect_kind.Scale,
           effect_kind.ItemVisualSwap,
           effect_kind.RavelSignal,
@@ -5058,6 +5086,7 @@ fn spell_of(
       class: spell_class_of(base.spell_class),
       targeting:,
       method:,
+      hits_foes: place.hits_foes,
       cast_time_ms: row.cast_time,
       cooldown_ms: row.spell_cool_down,
       cooldown_start: cooldown_start_of(method:, phases:),
@@ -5336,7 +5365,7 @@ fn heal_of(
   }
 }
 
-/// One Fluff, Scale, ItemVisualSwap, RavelSignal or area ShieldOverload row as a lasting row: aimed at a
+/// One Fluff, FacilityModification, Scale, ItemVisualSwap, RavelSignal or area ShieldOverload row as a lasting row: aimed at a
 /// unit the plan reads, with the columns that give its node a life (`Spell4Effects.effectType.17`,
 /// `.18`, `.76` and `.81`).
 fn lasting_of(
@@ -5641,6 +5670,7 @@ pub fn modifier_of(
       | effect_kind.Teleport
       | effect_kind.RapidTransport
       | effect_kind.UnlockActionBar
+      | effect_kind.FacilityModification
       | effect_kind.UnlockMount
       | effect_kind.Unread(..) ->
         change_of(tables:, spell4_id:, effect:)
@@ -6928,7 +6958,10 @@ fn kind_reading(
           TickingGain(..), False -> Held(read_as(GainEffect(gain:)))
         }
       })
-    effect_kind.Fluff | effect_kind.Scale | effect_kind.RavelSignal ->
+    effect_kind.Fluff
+    | effect_kind.FacilityModification
+    | effect_kind.Scale
+    | effect_kind.RavelSignal ->
       lasting_reading(tables:, place:, spell4_id:, effect:)
     effect_kind.ItemVisualSwap ->
       lasting_reading(tables:, place:, spell4_id:, effect:)
@@ -7365,7 +7398,7 @@ fn held_while_delayed(
   }
 }
 
-/// A Fluff, Scale, ItemVisualSwap, RavelSignal, area ShieldOverload or caster-aimed
+/// A Fluff, FacilityModification, Scale, ItemVisualSwap, RavelSignal, area ShieldOverload or caster-aimed
 /// FullScreenEffect row as a lasting row.
 fn lasting_reading(
   tables tables: table_store.Tables,
@@ -9954,6 +9987,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Proxy children",
       missing: "a Proxy row's dataBits00 is read as a Spell4 id, as the client's two readers do (`0x1403d3520` and `0x1405eda10`, through FindSpell), though a number may be the id of a Spell4 row and the Spell4Base id of another spell too, which the client has no class for; the server's own marked guess is a row with dataBits08 1, which no client code reads: it plans the tier 1 Spell4 of the Spell4Base its number names; a row with dataBits08 0 whose number names no Spell4 row is refused with NoRow, since the client's readers find no spell and keep the press's own, and what retail does for it is not known; the coverage run counts the rows of each class and lists the refused rows",
+    ),
+    gap.Entry(
+      area: "Facility modifications",
+      missing: "what a FacilityModification row (Spell4Effects type 71) modifies, such as on the foe of an Esper's Geist: the client gives the type no behaviour, so the server lists the row and keeps its time on the unit, and changes nothing else",
     ),
     gap.Entry(
       area: "Resource gains",

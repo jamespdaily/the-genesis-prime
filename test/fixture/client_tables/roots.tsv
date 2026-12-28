@@ -4321,6 +4321,20 @@ Item2	32896	first part the prototype salvages into	character_loot_bag_rule_test,
 Item2	32897	second part the prototype salvages into	character_loot_bag_rule_test, game_wire_pushed_item_test
 Creature2	22691	giver of quest 9035	pushed_item_test, game_wire_pushed_item_test
 Creature2	52678	receiver of quest 9035	game_wire_pushed_item_test
+Spell4	41429	Ricochet tier 1	cast_normal_go_test
+Spell4	54829	Ricochet tier 2	cast_normal_go_test
+Spell4	54830	Ricochet tier 3	cast_normal_go_test
+Spell4	54831	Ricochet tier 4	cast_normal_go_test
+Spell4	54832	Ricochet tier 5	cast_normal_go_test
+Spell4	54833	Ricochet tier 6	cast_normal_go_test
+Spell4	54834	Ricochet tier 7	cast_normal_go_test
+Spell4	54835	Ricochet tier 8	cast_normal_go_test
+Spell4	54836	Ricochet tier 9	cast_normal_go_test
+Spell4	35741	the 20 Volatility a Ricochet gives	cast_normal_go_test
+Spell4	78138	the buff Ricochet tier 9 starts	server_proxy_test
+Spell4	42277	Pulse Blast's tier 8 buff, a row of phaseFlags 2	normal_cast_phase_test
+Spell4	55895	Geist tier 9, a type 71 row on the caster	cast_normal_go_test
+SpellLevel	1201	Ricochet, an Engineer ability of level 20	server_proxy_test
 GuildPerk	36	BankTab1, the guild's bank tab 1	guild_bank.requirements
 GuildPerk	3	BankTab2, the guild's bank tab 2	guild_bank.requirements
 GuildPerk	7	BankTab3, the guild's bank tab 3	guild_bank.requirements

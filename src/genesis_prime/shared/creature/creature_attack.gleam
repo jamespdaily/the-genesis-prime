@@ -90,9 +90,6 @@ import gleam/string
 /// The prerequisite type of the unit's difficulty (`0x14049eeb0`).
 const difficulty_type = 179
 
-/// The effect type of a FacilityModification row, which `effect_kind` does not name.
-const facility_modification_type = 71
-
 /// The children no boss casts, each for an effect no creature's strike carries: Tugga's
 /// Burning (63270, periodic damage) and the debuff of Gruh'ar's Debilitating Barrage (41853,
 /// property modifiers).
@@ -1122,6 +1119,7 @@ fn only_strike_and_delay(
       | effect_kind.Teleport
       | effect_kind.RapidTransport
       | effect_kind.UnlockActionBar
+      | effect_kind.FacilityModification
       | effect_kind.UnlockMount
       | effect_kind.Unread(..) -> refused
     }
@@ -1178,7 +1176,7 @@ fn omitted(effect effect: Spell4Effects, reading reading: Reading) -> Bool {
   && {
     kind == effect_kind.RavelSignal
     || kind == effect_kind.ForceRemove
-    || kind == effect_kind.Unread(facility_modification_type)
+    || kind == effect_kind.FacilityModification
     || { kind == effect_kind.CrowdControl && effect.duration_time == 0 }
     || { kind == effect_kind.ForcedMove && !moves_itself(effect:) }
   }
