@@ -195,7 +195,11 @@ fn killed_in_full(
           rest_experience: state.rest_experience,
         ),
         base: guild_perk_bonus.raised(
-          guild.bonus(state: state.guild, tables: rules.tables),
+          guild.bonus(
+            state: state.guild,
+            tables: rules.tables,
+            now_unix_ms: step.unix_milliseconds(now:),
+          ),
           guild_perk_bonus.Experience,
           base,
         ),

@@ -600,7 +600,11 @@ pub fn start_turn_in(
   let turn_in =
     quest_turn_in.with_bonus(
       turn_in:,
-      bonus: guild.bonus(state: state.guild, tables: rules.tables),
+      bonus: guild.bonus(
+        state: state.guild,
+        tables: rules.tables,
+        now_unix_ms: step.unix_milliseconds(now:),
+      ),
       standings: state.standings,
       base_faction: state.loaded.faction_id,
       tables: rules.tables,

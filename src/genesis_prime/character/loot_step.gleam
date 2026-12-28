@@ -285,7 +285,11 @@ fn loot_take_started(
         currency.added(
           held:,
           paid: guild_perk_bonus.raised(
-            guild.bonus(state: state.guild, tables: rules.tables),
+            guild.bonus(
+              state: state.guild,
+              tables: rules.tables,
+              now_unix_ms: step.unix_milliseconds(now:),
+            ),
             guild_perk_bonus.Currency(currency_type_id),
             drop.count,
           ),

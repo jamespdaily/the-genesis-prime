@@ -167,6 +167,14 @@ pub fn guild_perk_needs_its_tier_its_price_and_its_achievement_test() -> Nil {
   ])
 }
 
+pub fn guild_perk_activation_is_taken_from_its_own_message_alone_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The client sends operation 26 in 0x4B2 alone (`opcode.0x4b2`).
+  assert asked(guild_operation.ActivatePerk, 10)
+    == #([], [guild_result.UnableToProcess])
+    as "operation 26 inside 0x4B1"
+}
+
 pub fn guild_perk_activation_checks_test() -> Nil {
   use <- owned_test.run(10_000)
   let activates = fn(perk, cost, lasts_ms) {

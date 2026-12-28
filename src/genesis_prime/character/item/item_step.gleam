@@ -275,7 +275,7 @@ pub fn conversion_taken(
         facts:,
         tables: rules.tables,
       ),
-      holdings: conversion_holdings(state:, rules:),
+      holdings: conversion_holdings(state:, rules:, now:),
       tables: rules.tables,
       now_unix_ms: step.unix_milliseconds(now:),
     )
@@ -333,6 +333,7 @@ pub fn conversion_taken(
 fn conversion_holdings(
   state state: State,
   rules rules: Rules,
+  now now: Now,
 ) -> conversion.Holdings {
   conversion.Holdings(
     items: state.items,
@@ -342,7 +343,11 @@ fn conversion_holdings(
     standings: state.standings,
     base_faction: state.loaded.faction_id,
     logged: state.logged,
-    bonus: guild.bonus(state: state.guild, tables: rules.tables),
+    bonus: guild.bonus(
+      state: state.guild,
+      tables: rules.tables,
+      now_unix_ms: step.unix_milliseconds(now:),
+    ),
   )
 }
 
@@ -1174,7 +1179,7 @@ fn conversion_saved(
   let held_before = state.items
   let after =
     conversion.applied(
-      holdings: conversion_holdings(state:, rules:),
+      holdings: conversion_holdings(state:, rules:, now:),
       converting:,
       made:,
     )

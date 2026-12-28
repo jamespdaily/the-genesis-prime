@@ -11,6 +11,7 @@
 
 import bots/bot_frames
 import character/character_take_support as take_support
+import character/world_entry_support
 import genesis_prime/character/character.{State}
 import genesis_prime/character/guild/guild.{type State as Feature}
 import genesis_prime/character/guild/guild_bank
@@ -29,6 +30,7 @@ import genesis_prime/platform/guilds/guilds_rule.{
   type Delivery, PerkActive, PerkEnded, Standing,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{
   type GuildPerkHeld, GuildId, GuildPerkHeld, GuildStanding,
 }
@@ -111,7 +113,16 @@ fn active(left_ms: Int) -> GuildPerkHeld {
 }
 
 fn experience_of(state: Feature) -> Int {
-  let bonus = guild.bonus(state:, tables: character_tables.shared())
+  experience_at(state, now_unix_ms)
+}
+
+fn experience_at(state: Feature, at_unix_ms: Int) -> Int {
+  let bonus =
+    guild.bonus(
+      state:,
+      tables: character_tables.shared(),
+      now_unix_ms: at_unix_ms,
+    )
   guild_perk_bonus.raised(bonus, Experience, 100)
 }
 
@@ -138,6 +149,10 @@ pub fn character_guild_bonus_follows_membership_test() -> Nil {
   let #(state, frames) = delivered(entered(), member_of([active(3 * day_ms)]))
   assert experience_of(state) == 110
   assert told_perks(frames) == [[GuildPerk(perk_id: 6, days_left: days(3.0))]]
+  // The same view just before the end and at it: the bonus ends on time, also while no
+  // end has come from the guilds service.
+  assert experience_at(state, now_unix_ms + 3 * day_ms - 1) == 110
+  assert experience_at(state, now_unix_ms + 3 * day_ms) == 100
 
   // A join: a character in no guild is told of one whose perk is active.
   let #(none, _) = delivered(entered(), guilds.of_none)
@@ -195,8 +210,10 @@ pub fn character_guild_bonus_follows_membership_test() -> Nil {
     |> take_support.made_cash(index: 0, currency_type_id: 1, amount: 500)
   let drop = take_support.drop_at(state: held, index: 0)
   let standing = guilds.standing(1, guild: 7, rank: 0, members: 1)
+  // The character's rule reads its own step's time.
+  let taken_at = step.unix_milliseconds(now: world_entry_support.now())
   let money =
-    GuildPerkHeld(perk_id: 20, active_until_ms: Some(now_unix_ms + day_ms))
+    GuildPerkHeld(perk_id: 20, active_until_ms: Some(taken_at + day_ms))
   let member =
     State(
       ..held,

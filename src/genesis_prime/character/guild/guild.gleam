@@ -2194,6 +2194,7 @@ fn sent(
 pub fn bonus(
   state state: State,
   tables tables: table_store.Tables,
+  now_unix_ms _now_unix_ms: Int,
 ) -> guild_perk_bonus.Bonus {
   guild_perk_bonus.of(
     tables:,
