@@ -9,11 +9,12 @@
 //// The schema refuses what a row alone, or a key, settles (migration 0158). A row is refused
 //// here for what takes the client's rows or several rows to see.
 
-import genesis_prime/data/content/refusal.{type Refusal}
+import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId, RowName}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type PublicEventObjectiveId, Creature2Id, Faction2Id, MatchingGameMapId,
-  PublicEventId, PublicEventObjectiveId, WorldLocation2Id, WorldZoneId,
+  PublicEventId, PublicEventObjectiveId, Spline2Id, WorldLocation2Id,
+  WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/matching_game_map
@@ -21,6 +22,8 @@ import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective.{
   type PublicEventObjective,
 }
+import genesis_prime/data/table/spline2
+import genesis_prime/data/table/spline2_node
 import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/dungeon.{type Dungeon, type Pad, Dungeon}
 import genesis_prime/data/world/dungeon_event.{
@@ -32,6 +35,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/string
 
 /// A row of `dungeon`.
 pub type DungeonRow {
@@ -206,59 +210,71 @@ pub fn select(
 ) -> Result(Selected, List(Refusal)) {
   let refusals =
     list.flatten([
-      refused("dungeon", rows.dungeons, fn(row) { row.world_id }, dungeon_rule(
-        rows,
-        tables,
-        _,
-      )),
+      refused(
+        "dungeon",
+        rows.dungeons,
+        fn(row) { RowId(row.world_id) },
+        dungeon_rule(rows, tables, _),
+      ),
       refused(
         "dungeon_entrance",
         rows.entrances,
-        fn(row) { row.creature_id },
+        fn(row) { RowId(row.creature_id) },
         entrance_rule(tables, _),
       ),
       refused(
         "dungeon_event",
         rows.events,
-        fn(row) { row.event_id },
+        fn(row) { RowId(row.event_id) },
         event_rule(rows, tables, _),
       ),
       refused(
         "dungeon_goal",
         rows.goals,
-        fn(row) { row.objective_id },
+        fn(row) { RowId(row.objective_id) },
         goal_rule(rows, tables, _),
       ),
-      refused("dungeon_pad", rows.pads, fn(row) { row.creature_id }, pad_rule(
-        rows,
-        tables,
-        _,
-      )),
+      refused(
+        "dungeon_pad",
+        rows.pads,
+        fn(row) { RowId(row.creature_id) },
+        pad_rule(rows, tables, _),
+      ),
       refused(
         "dungeon_door",
         rows.doors,
-        fn(row) { row.creature_id },
+        fn(row) { key([row.event_id, row.creature_id, row.prop]) },
         door_rule(rows, tables, _),
       ),
-      refused("dungeon_walk", rows.walks, fn(row) { row.creature_id }, fn(row) {
-        creature(tables, row.creature_id)
-      }),
+      refused(
+        "dungeon_walk",
+        rows.walks,
+        fn(row) { key([row.event_id, row.creature_id]) },
+        fn(row) { creature(tables, row.creature_id) },
+      ),
       refused(
         "dungeon_walk_part",
         rows.parts,
-        fn(row) { row.creature_id },
+        fn(row) { key([row.event_id, row.creature_id, row.position]) },
         part_rule(rows, tables, _),
       ),
       refused(
         "dungeon_walk_ambush",
         rows.ambushes,
-        fn(row) { row.creature_id },
+        fn(row) {
+          key([
+            row.event_id,
+            row.creature_id,
+            row.position,
+            row.node_event_id,
+          ])
+        },
         ambush_rule(rows, tables, _),
       ),
       refused(
         "dungeon_window",
         rows.windows,
-        fn(row) { row.creature_id },
+        fn(row) { key([row.event_id, row.creature_id]) },
         fn(row) { creature(tables, row.creature_id) },
       ),
     ])
@@ -268,18 +284,92 @@ pub fn select(
   }
 }
 
+/// `select` for the content load, whose tables hold the client's splines too: a walk along a
+/// spline the client lacks is refused with the other rows.
+pub fn select_with_splines(
+  rows rows: Rows,
+  tables tables: table_store.Tables,
+) -> Result(Selected, List(Refusal)) {
+  let part_refusals =
+    refused(
+      "dungeon_walk_part",
+      rows.parts,
+      fn(row) { key([row.event_id, row.creature_id, row.position]) },
+      fn(row) {
+        case row.spline_id {
+          Some(spline_id) ->
+            holds(
+              result.is_ok(spline2.get(tables, Spline2Id(spline_id))),
+              "Spline2 " <> int.to_string(spline_id) <> " has no row",
+            )
+          None -> Ok(Nil)
+        }
+      },
+    )
+  // Read once, since the client has 380,576 node rows.
+  let nodes =
+    list.filter(spline2_node.all(tables), fn(node) { node.event_id != 0 })
+  let ambush_refusals =
+    refused(
+      "dungeon_walk_ambush",
+      rows.ambushes,
+      fn(row) {
+        key([row.event_id, row.creature_id, row.position, row.node_event_id])
+      },
+      fn(row) {
+        case spline_of(rows, row) {
+          Ok(spline_id) ->
+            holds(
+              list.any(nodes, fn(node) {
+                node.spline_id == spline_id
+                && node.event_id == row.node_event_id
+              }),
+              "Spline2 "
+                <> int.to_string(spline_id)
+                <> " has no node of eventId "
+                <> int.to_string(row.node_event_id),
+            )
+          // `select` refuses it.
+          Error(Nil) -> Ok(Nil)
+        }
+      },
+    )
+  case select(rows:, tables:), list.append(part_refusals, ambush_refusals) {
+    selected, [] -> selected
+    Ok(_), refusals -> Error(refusals)
+    Error(others), refusals -> Error(list.append(others, refusals))
+  }
+}
+
+/// The spline of the part the ambush is on, `Error(Nil)` for a part that is none.
+fn spline_of(rows: Rows, row: AmbushRow) -> Result(Int, Nil) {
+  use part <- list.find_map(rows.parts)
+  case
+    part.event_id == row.event_id
+    && part.creature_id == row.creature_id
+    && part.position == row.position
+  {
+    True -> option.to_result(part.spline_id, Nil)
+    False -> Error(Nil)
+  }
+}
+
 fn refused(
   table: String,
   rows: List(row),
-  id_of: fn(row) -> Int,
+  key_of: fn(row) -> refusal.Row,
   check: fn(row) -> Result(Nil, Broken),
 ) -> List(Refusal) {
-  refusal.of_rows(table:, rows:, id_of:, rule: fn(row) {
-    case check(row) {
-      Ok(Nil) -> Error(Nil)
-      Error(Broken(rule:)) -> Ok(rule)
-    }
-  })
+  use row <- list.filter_map(rows)
+  case check(row) {
+    Ok(Nil) -> Error(Nil)
+    Error(Broken(rule:)) -> Ok(Refusal(table:, row: key_of(row), rule:))
+  }
+}
+
+/// A key of several columns, in the order of the table's own.
+fn key(columns: List(Int)) -> refusal.Row {
+  RowName(string.join(list.map(columns, int.to_string), "/"))
 }
 
 fn holds(held: Bool, broken: String) -> Result(Nil, Broken) {
@@ -422,11 +512,17 @@ fn event_rule(
     row.timer_objective_id,
     row.event_id,
   ))
-  holds(
+  use Nil <- result.try(holds(
     list.any(rows.goals, fn(goal) {
       goal.event_id == row.event_id && goal.step != None
     }),
     "the event has no step",
+  ))
+  holds(
+    !list.any(rows.goals, fn(goal) {
+      goal.objective_id == row.timer_objective_id
+    }),
+    "its timer's objective is a goal too",
   )
 }
 
@@ -436,6 +532,13 @@ fn goal_rule(
   row: GoalRow,
 ) -> Result(Nil, Broken) {
   use found <- result.try(objective(tables, row.objective_id, row.event_id))
+  // The run would take a goal that needs -1 as done when it opens.
+  use Nil <- result.try(holds(
+    found.count != -1,
+    "PublicEventObjective "
+      <> int.to_string(row.objective_id)
+      <> " never completes",
+  ))
   use Nil <- result.try(creatures(tables, row.creature_ids))
   use Nil <- result.try(case row.kind {
     Arrival -> arrival_place(rows, tables, row, found)
@@ -465,6 +568,14 @@ fn goal_rule(
       )
     _, _ -> Ok(Nil)
   })
+  use Nil <- result.try(holds(
+    list.all(rows.walks, fn(walk) {
+      walk.event_id != row.event_id
+      || Some(walk.creature_id) != row.walker_id
+      || sets_out_in_time(rows, walk, row)
+    }),
+    "its walk does not set out before it is needed",
+  ))
   // Bonus goals are judged in their order, so one waits only for one judged before it.
   let waited = option.or(row.opens_with_id, row.opens_after_id)
   holds(
@@ -475,6 +586,23 @@ fn goal_rule(
     }),
     "it waits for a bonus goal that is judged after it",
   )
+}
+
+/// Whether the walk opens with a goal that opens without `row`: a step waits for a walk that
+/// sets out in it or in an earlier step, and only a walked goal may be the one its walk opens
+/// with.
+fn sets_out_in_time(rows: Rows, walk: WalkRow, row: GoalRow) -> Bool {
+  let opens_with_itself = walk.opens_goal_id == row.objective_id
+  let sets_out =
+    list.find(rows.goals, fn(goal) { goal.objective_id == walk.opens_goal_id })
+    |> result.map(fn(goal) { goal.step })
+    |> result.unwrap(None)
+  case row.step, sets_out {
+    Some(own), Some(first) -> first <= own
+    Some(_), None -> False
+    None, Some(_) | None, None -> True
+  }
+  && { !opens_with_itself || row.kind == WalkToMark }
 }
 
 /// The circle of an arrival is the row's place, else its objective row's.
@@ -569,15 +697,10 @@ fn ambush_rule(
   tables: table_store.Tables,
   row: AmbushRow,
 ) -> Result(Nil, Broken) {
-  use Nil <- result.try(holds(
-    list.any(rows.parts, fn(part) {
-      part.event_id == row.event_id
-      && part.creature_id == row.creature_id
-      && part.position == row.position
-      && part.spline_id != None
-    }),
-    "its part is no spline",
-  ))
+  use _spline <- result.try(
+    spline_of(rows, row)
+    |> result.replace_error(Broken("its part is no spline")),
+  )
   use Nil <- result.try(creatures(tables, row.ambusher_ids))
   // An ambusher of two ambushes of an event would stand at the first.
   let earlier =
