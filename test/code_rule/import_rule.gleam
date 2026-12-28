@@ -630,6 +630,7 @@ pub const unit_fact_features = [
     0x00B3,
     0x0943,
     0x0096,
+    0x01AF,
   ]),
   #("unit/summon/drive", [0x0073, 0x068A, 0x068E]),
   #("unit/life/resurrection", [0x015A]),

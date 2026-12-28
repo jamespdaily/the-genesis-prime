@@ -321,6 +321,7 @@ pub fn death_leaves_the_passive_with_its_nodes_and_modifiers_where_it_ends_an_or
     Spell(
       ..support.child(spell4_id: 250_900, base: 250_900),
       caster_death: spell_plan.AliveOrDead,
+      caster_bits: spell_plan.ConditionBits(mask: 0, value: 0),
     )
   let holder =
     support.standing_holder(

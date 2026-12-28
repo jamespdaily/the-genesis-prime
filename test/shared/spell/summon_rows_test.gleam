@@ -2,6 +2,7 @@
 //// tables: its class (`spell_plan.summon_class`), and what the bot spells plan. A bot spell
 //// holds a type 98 row behind the faction prerequisite 30100 or 30101.
 
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
@@ -70,9 +71,12 @@ pub fn every_summon_row_falls_in_one_class_with_the_designs_counts_test() -> Nil
   use <- unitest.guard(client_tables.present())
   let effects =
     spell4_effects.all(client_tables.shared())
-    |> list.filter(fn(row) { list.contains(summon_types, row.effect_type) })
-  assert list.length(effects) == 2731
-    as "table_rows -- Spell4Effects effectType=21, 36, 98 and 137"
+    |> list.filter(fn(row) {
+      // Type 36, a mount, is judged row by row below.
+      list.contains(summon_types, row.effect_type) && row.effect_type != 36
+    })
+  assert list.length(effects) == 2383
+    as "table_rows -- Spell4Effects effectType=21, 98 and 137"
   let classes =
     list.map(effects, fn(row) {
       let assert Ok(class) = spell_plan.summon_class(row)
@@ -84,18 +88,64 @@ pub fn every_summon_row_falls_in_one_class_with_the_designs_counts_test() -> Nil
       one.0 == effect_type && one.1 != SummonCovered
     })
   }
-  assert #(refused(21), refused(36), refused(98), refused(137))
-    == #(744, 348, 8, 1)
+  assert #(refused(21), refused(98), refused(137)) == #(744, 8, 1)
   assert list.count(classes, fn(one) { one.1 == SummonCovered }) == 1630
   let by_reason = fn(why: LeftOutReason) {
     list.count(classes, fn(one) { one.1 == SummonRefused(why:) })
   }
-  assert by_reason(spell_plan.SummonMountNotRead) == 348
   assert by_reason(spell_plan.SummonAimedPastCaster) == 692
   assert by_reason(spell_plan.SummonWithoutLife) == 46
   assert by_reason(spell_plan.SummonUnderPersistence) == 7
   assert by_reason(spell_plan.SummonGatedOnTarget) == 4
   assert by_reason(spell_plan.SummonTicks) == 4
+}
+
+/// The class of a SummonMount row by its own columns: a row not aimed at the caster alone,
+/// and one with no life (no duration and no flags bit 2), is refused; its target persistence
+/// is the ride's end condition, so it refuses nothing.
+fn mount_class(row: Spell4Effects) -> spell_plan.SummonClass {
+  let lasts = row.duration_time != 0 || int.bitwise_and(row.flags, 2) != 0
+  case row.target_flags == 1, lasts {
+    False, _ -> SummonRefused(why: spell_plan.SummonAimedPastCaster)
+    True, False -> SummonRefused(why: spell_plan.SummonWithoutLife)
+    True, True -> SummonCovered
+  }
+}
+
+pub fn every_mount_row_falls_in_the_class_its_columns_give_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  list.each(rows(tables, 36), fn(read) {
+    let #(row, reading) = read
+    let why = "SummonMount row " <> int.to_string(row.id)
+    assert spell_plan.summon_class(row) == Ok(mount_class(row)) as why
+    case mount_class(row), reading {
+      SummonRefused(why: reason), _ -> {
+        assert reading == Ok(LeftOut(why: reason)) as why
+      }
+      SummonCovered, Ok(spell_plan.Applied(spell_plan.ReadEffects(effects:))) -> {
+        let assert [mount] =
+          list.filter_map(effects, fn(planned) {
+            spell_plan.as_mount(planned.kind)
+          })
+          as why
+        assert mount.creature_id == Creature2Id(row.data_bits00) as why
+        assert mount.board_display_id == row.data_bits04 as why
+        let vehicle = case row.data_bits01 {
+          0 -> {
+            let assert Ok(creature) = creature2.get(tables, mount.creature_id)
+              as why
+            creature.unit_vehicle_id
+          }
+          named -> named
+        }
+        assert mount.vehicle_id == vehicle && vehicle != 0 as why
+      }
+      SummonCovered, _ -> panic as why
+    }
+  })
 }
 
 pub fn a_refused_summon_row_is_left_out_by_name_and_the_rest_of_the_spell_plans_test() -> Nil {

@@ -64,6 +64,7 @@ import support/game_connection_support
 import support/place_support
 import support/shown_creature_support
 import tools/owned_test
+import unit/life/player_life_support
 
 fn now_at(ms: Int) -> Now {
   Now(..world_entry_support.now(), monotonic_ms: ms)
@@ -134,6 +135,7 @@ fn peer(
 /// monotonic time `now_ms`.
 fn player_at(
   entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
   now_ms now_ms: Int,
   unit_id unit_id: Int,
   place place: Place,
@@ -141,6 +143,7 @@ fn player_at(
 ) -> unit_state.State {
   viewers.move_sent(
     entered:,
+    unit_settings:,
     now: now_at(now_ms),
     move: game_connection_support.moving(
       unit_id:,
@@ -166,6 +169,7 @@ fn player_in_sight(
   place place: Place,
 ) -> unit_state.State {
   player_at(
+    unit_settings:,
     entered: player_appeared(
       entered:,
       unit_settings:,
@@ -213,6 +217,8 @@ fn player_appearing(
       tail: UnitCreateTail(..unit.tail, movement_commands: []),
     ),
     generation:,
+    ride: None,
+    place: player_life_support.place(),
   )
 }
 
@@ -431,6 +437,7 @@ pub fn a_move_resolves_the_creatures_that_face_the_mover_only_test() -> Nil {
     #(
       "player 9 moves, faced by two creatures",
       player_at(
+        unit_settings:,
         now_ms: 0,
         entered: before,
         unit_id: 9,
@@ -442,6 +449,7 @@ pub fn a_move_resolves_the_creatures_that_face_the_mover_only_test() -> Nil {
     #(
       "player 10 moves, faced by one creature",
       player_at(
+        unit_settings:,
         now_ms: 0,
         entered: before,
         unit_id: 10,
@@ -453,6 +461,7 @@ pub fn a_move_resolves_the_creatures_that_face_the_mover_only_test() -> Nil {
     #(
       "player 11 moves, faced by none",
       player_at(
+        unit_settings:,
         now_ms: 0,
         entered: before,
         unit_id: 11,
@@ -793,6 +802,7 @@ pub fn a_removed_creature_leaves_the_index_and_a_removed_faced_unit_keeps_its_ke
   let sight = generation.after(generation: generation.first())
   let back =
     player_at(
+      unit_settings:,
       now_ms: 0,
       entered: player_appeared(
         unit_settings:,
@@ -824,6 +834,7 @@ pub fn a_dead_mover_and_a_dead_creature_are_resolved_like_live_ones_test() -> Ni
     name: "a dead player moves",
     before: dead_player,
     after: player_at(
+      unit_settings:,
       now_ms: 0,
       entered: dead_player,
       unit_id: 9,
@@ -989,6 +1000,7 @@ fn real_step(world world: World, event event: Event) -> World {
       World(
         ..world,
         state: player_at(
+          unit_settings:,
           entered: state,
           now_ms:,
           unit_id: player,

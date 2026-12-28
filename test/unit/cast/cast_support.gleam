@@ -189,6 +189,7 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
     channel_max_time_ms: 0,
     weapon: NoWeaponNeeded,
     caster_death: spell_plan.CannotBeDead,
+    caster_bits: spell_plan.ConditionBits(mask: 0, value: 0),
     target_death: spell_plan.AliveOrDead,
     caster_cc_mask: 0,
     target_cc_mask: 0,

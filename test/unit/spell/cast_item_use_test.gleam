@@ -2051,8 +2051,8 @@ pub fn an_item_whose_caster_prerequisite_fails_is_refused_151_before_its_quest_2
   }
   assert pressed(False) == #(25_506, 28)
     as "Item2 7227's spell 25506 has caster prerequisite 390, type 28 comparison 2: it passes out of combat, where quest 4071 objective 0 is not held: 28"
-  assert pressed(True) == #(25_506, 151)
-    as "in combat Prerequisite 390 fails: 151 comes before the quest's 28"
+  assert pressed(True) == #(25_506, 59)
+    as "in combat the spell's caster conditions row 7 (mask 227, value 0) refuses 59: CheckCastCaster runs before the cast prerequisites, so before 390's 151, and before the quest's 28 (`0x1403ace00`)"
 }
 
 pub fn an_item_whose_target_prerequisite_fails_is_refused_281_before_its_quest_28_test() -> Nil {

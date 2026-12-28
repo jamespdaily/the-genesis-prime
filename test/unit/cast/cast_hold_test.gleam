@@ -686,3 +686,101 @@ pub fn the_player_leaving_the_world_mid_hold_ends_the_hold_and_every_timer_test(
   let #(_, fired) = support.fired_raw(state:, timer:, at: 2250)
   assert fired == [] as "a firing that comes anyway starts nothing"
 }
+
+/// Mind Burst with the caster condition bit 8 wanted unset, so a press refuses a moving
+/// caster 63 (CheckCastCaster, `0x1403afb10`).
+fn plans_refusing_a_moving_caster() -> Plans {
+  support.with_spells(plans: support.plans(), spells: [
+    Spell(
+      ..support.ability(base: 19_019),
+      costs: [],
+      caster_bits: spell_plan.ConditionBits(mask: 8, value: 0),
+    ),
+  ])
+}
+
+/// The caster whose client last said it is moving (state flag 0x2).
+fn moving_caster() -> cast_state.Caster {
+  cast_state.Caster(..support.caster(), state_flags: 2)
+}
+
+/// Mind Burst's key goes down at 1000 while the caster's last word says it is moving.
+fn key_down_moving() -> #(cast_state.State, List(cast_state.Effect)) {
+  support.key_raw_in(
+    plans: plans_refusing_a_moving_caster(),
+    state: cast_state.new(),
+    caster: moving_caster(),
+    bag_index: mind_burst,
+    held: 1,
+    at: 1000,
+  )
+}
+
+pub fn a_held_press_waits_for_the_caster_to_stand_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, down) = key_down_moving()
+  assert support.writes(effects: down) == []
+    as "the client may have stopped since its last move, which it has not sent yet"
+  assert support.delays_of(effects: down) == [50]
+  let assert [#(timer, _)] = support.started_timers(effects: down)
+  let #(state, still) =
+    support.fired_raw_as(caster: moving_caster(), state:, timer:, at: 1050)
+  assert support.writes(effects: still) == []
+  let assert [#(timer, _)] = support.started_timers(effects: still)
+  let #(_, stopped) = support.fired(state:, timer:, at: 1100)
+  assert support.ids(frames: support.writes(effects: stopped))
+    == [0x07FF, 0x07F4, 0x07FE]
+    as "the move that says it stands has arrived, so the cast starts"
+}
+
+pub fn a_held_press_still_moving_after_200_ms_is_refused_once_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, down) = key_down_moving()
+  let #(state, effects) =
+    list.fold([1050, 1100, 1150, 1200], #(state, down), fn(so_far, ms) {
+      let #(state, before) = so_far
+      assert support.writes(effects: before) == []
+        as "nothing is refused before 200 ms have passed"
+      let assert [#(timer, _)] = support.started_timers(effects: before)
+        as "the hold asks again"
+      support.fired_raw_as(caster: moving_caster(), state:, timer:, at: ms)
+    })
+  assert support.refusals(effects:) == [cast_result.CasterCannotBeMoving]
+  assert support.started_timers(effects:) == [] && state.holding == None
+    as "and the hold is over"
+}
+
+pub fn a_key_up_during_the_wait_casts_and_refuses_nothing_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, down) = key_down_moving()
+  let assert [#(timer, _)] = support.started_timers(effects: down)
+  let #(state, up) =
+    support.key_raw_in(
+      plans: plans_refusing_a_moving_caster(),
+      state:,
+      caster: moving_caster(),
+      bag_index: mind_burst,
+      held: 0,
+      at: 1040,
+    )
+  assert support.cancelled_timers(effects: up) == [timer]
+    && support.writes(effects: up) == []
+  let #(_, late) = support.fired_raw(state:, timer:, at: 1050)
+  assert support.writes(effects: late) == []
+}
+
+pub fn a_pressed_ability_of_a_moving_caster_is_refused_at_once_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A 0x9a press follows the client's waiting moves (`0x1403988d0`), so the flag is current.
+  let #(_, effects) =
+    support.pressed_in(
+      plans: plans_refusing_a_moving_caster(),
+      state: cast_state.new(),
+      caster: moving_caster(),
+      bag_index: mind_burst,
+      target: 0,
+      at: 1000,
+    )
+  assert support.refusals(effects:) == [cast_result.CasterCannotBeMoving]
+    && support.started_timers(effects:) == []
+}

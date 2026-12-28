@@ -104,6 +104,8 @@ pub type Intent {
   ShortcutPressed(press: CastObjectiveAbility)
   /// 0x0096, the press of a button of a bar that places its spell on the ground.
   BarShortcutPressed(press: CastBarShortcut)
+  /// 0x01AF, the ask to get off a mount. It carries no field.
+  RideLeaveAsked
   /// 0x068E, the choice of a pet's stance.
   PetStancePicked(choice: PetStanceChosen)
   /// 0x0073, the press of a pet command button.

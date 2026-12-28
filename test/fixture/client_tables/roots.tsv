@@ -4335,3 +4335,4 @@ Spell4	78138	the buff Ricochet tier 9 starts	server_proxy_test
 Spell4	42277	Pulse Blast's tier 8 buff, a row of phaseFlags 2	spell_phase_rule_test
 Spell4	55895	Geist tier 9, a type 71 row on the caster	facility_modification_test
 SpellLevel	1201	Ricochet, an Engineer ability of level 20	server_proxy_test
+Spell4	2823	ground mount summon, a SummonMount row	ride_step_test

@@ -175,6 +175,7 @@ import support/unit_driver
 import support/world_support
 import unit/cast/cast_support
 import unit/cast/class_resource_support
+import unit/life/player_life_support
 import unit/movement/pad_support
 import unit/movement/projector_support
 import unit/spell/strike_support
@@ -2539,21 +2540,32 @@ pub fn moving(
   server_time_ms server_time_ms: Int,
   commands commands: List(relayed_movement.RelayedMovement),
 ) -> move_stamp.Move {
-  move_stamp.Move(unit_id:, generation:, server_time_ms:, commands:)
+  move_stamp.Move(
+    unit_id:,
+    generation:,
+    server_time_ms:,
+    commands:,
+    ride: None,
+    place: player_life_support.place(),
+  )
 }
 
-/// A chunk of a move of the tests' player's unit as its connection sends it to the player of
-/// connection `viewer`, for the sight the map gave that viewer.
+/// A chunk of a move of the tests' player's unit, which ends at `place`, as its connection
+/// sends it to the player of connection `viewer`, for the sight the map gave that viewer.
 pub fn moved_for(
   viewer viewer: Int,
   server_time_ms server_time_ms: Int,
   commands commands: List(relayed_movement.RelayedMovement),
+  place place: Place,
 ) -> move_stamp.Move {
-  moving(
-    unit_id: own_unit_id,
-    generation: viewer_sight(viewer),
-    server_time_ms:,
-    commands:,
+  move_stamp.Move(
+    ..moving(
+      unit_id: own_unit_id,
+      generation: viewer_sight(viewer),
+      server_time_ms:,
+      commands:,
+    ),
+    place:,
   )
 }
 
@@ -2682,7 +2694,12 @@ pub fn event_of(step: Step) -> Event(ConnectionEvent(Message, Answer)) {
     Appears ->
       sent_by_a_peer(news_of(
         unit_id: 9,
-        news: Appeared(unit: another_unit(), generation: generation.first()),
+        news: Appeared(
+          unit: another_unit(),
+          generation: generation.first(),
+          ride: None,
+          place: player_life_support.place(),
+        ),
       ))
     AppearsLater ->
       sent_by_a_peer(news_of(
@@ -2690,6 +2707,8 @@ pub fn event_of(step: Step) -> Event(ConnectionEvent(Message, Answer)) {
         news: Appeared(
           unit: another_unit(),
           generation: generation.after(generation: generation.first()),
+          ride: None,
+          place: player_life_support.place(),
         ),
       ))
     Moves ->
@@ -3856,14 +3875,47 @@ pub fn creature_tells(
 
 /// The sequence numbers of the step's tells of a move to the map.
 pub fn moves_told(taken: ConnectionStep(Request)) -> List(Int) {
+  list.map(moved_told(taken), fn(moved) { moved.1 })
+}
+
+/// The places of the moves a step tells the map, in order.
+pub fn places_told(taken: ConnectionStep(Request)) -> List(Place) {
+  list.map(moved_told(taken), fn(moved) { moved.0 })
+}
+
+/// The place and sequence number of each move a step tells the map, in order.
+fn moved_told(taken: ConnectionStep(Request)) -> List(#(Place, Int)) {
   list.filter_map(told_the_map(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: AskGame(exchange.TellMap(told: map_message.Moved(seq:, ..))),
+        request: AskGame(exchange.TellMap(told: map_message.Moved(
+          place:,
+          seq:,
+          ..,
+        ))),
         ..,
-      )) -> Ok(seq)
+      )) -> Ok(#(place, seq))
       OwnEffect(_) | Watch(..) | step.Log(..) | step.Stop | Unwatch(..) ->
         Error(Nil)
+    }
+  })
+}
+
+/// The places of the player a step tells the creatures that fight it, in order.
+pub fn targets_told(taken: ConnectionStep(Request)) -> List(Place) {
+  list.filter_map(creature_tells(taken), fn(told) {
+    case told {
+      #(_, _, map_message.TargetMoved(place:, ..)) -> Ok(place)
+      #(_, _, map_message.Strike(..))
+      | #(_, _, map_message.StrikeAnswered(..))
+      | #(_, _, map_message.ModifierStarts(..))
+      | #(_, _, map_message.ModifierEnds(..))
+      | #(_, _, map_message.Thrown(..))
+      | #(_, _, map_message.Despawn(..))
+      | #(_, _, map_message.UnitStates(..))
+      | #(_, _, map_message.CastViewSet(..))
+      | #(_, _, map_message.CastViewEnds(..))
+      | #(_, _, map_message.ControlsEnd(..)) -> Error(Nil)
     }
   })
 }
@@ -4141,6 +4193,14 @@ pub fn a_killing_strike() -> Event(ConnectionEvent(Message, Answer)) {
 pub fn a_strike_dealing(
   damage damage: Int,
 ) -> Event(ConnectionEvent(Message, Answer)) {
+  a_strike_carrying(damage:, controls: [])
+}
+
+/// The same, carrying these crowd-control states.
+pub fn a_strike_carrying(
+  damage damage: Int,
+  controls controls: List(strike_tell.ControlTell),
+) -> Event(ConnectionEvent(Message, Answer)) {
   let offence = spawn_support.beast_attack().offence
   foe(
     strike_tell.Attacks(tell: strike_tell.Strike(
@@ -4152,7 +4212,7 @@ pub fn a_strike_dealing(
       from: fighter(),
       striker: spawn_support.beast_striker(),
       offence: spawn_support.dealing(offence:, damage:),
-      controls: [],
+      controls:,
       gates: [],
       stack: None,
     )),
@@ -4835,6 +4895,8 @@ pub fn armor_pressed_at_the_ally(
         news: Appeared(
           unit: UnitCreatePlayer(..another_unit(), unit_id: ally_unit),
           generation: generation.first(),
+          ride: None,
+          place: player_life_support.place(),
         ),
       )),
     )
