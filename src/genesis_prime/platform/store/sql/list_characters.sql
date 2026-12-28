@@ -34,7 +34,8 @@ select
   ) as worn_item2_ids,
   coalesce(worn.costume_index::int, -1) as worn_costume_index,
   coalesce(worn.shown_slots, 0) as worn_shown_slots,
-  coalesce(worn.item2_ids, '{}') as worn_costume_item2_ids
+  coalesce(worn.item2_ids, '{}') as worn_costume_item2_ids,
+  coalesce(worn.dyes, '{}') as worn_costume_dyes
 from character
 left join character_costume as worn
   on worn.character_id = character.character_id

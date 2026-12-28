@@ -22,6 +22,7 @@ import genesis_prime/character/account_currency
 import genesis_prime/character/costume/costume.{type Wardrobe, Wardrobe}
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
+import genesis_prime/character/item/wearer
 import genesis_prime/data/message/code_enum_costume_save_result as save_result
 import genesis_prime/data/message/code_enum_costume_unlock_result as look_result
 import genesis_prime/data/message/costume_look_result.{CostumeLookResult}
@@ -33,7 +34,8 @@ import genesis_prime/data/message/costume_save_result.{CostumeSaveResult}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  type HeldItem, CurrencyChange, HeldCostume, HeldItem,
+  type HeldItem, CurrencyChange, HeldAccountCurrency, HeldCostume, HeldItem,
+  PaidInCredits, PaidInTokens,
 }
 import gleam/dict
 import gleam/int
@@ -367,11 +369,13 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
   use <- owned_test.run(60_000)
   let wardrobe = holding([chest, legs, weapon, foreign_weapon])
   let good = request(chest:, legs: 0, weapon: 0)
-  let dyed =
+  // DyeColorRamp 2 (rampIndex 1) on channel 0 of the chest.
+  let dyed = fn(item2_id) {
     CostumeSaveRequest(
       ..good,
-      chest: CostumePiece(item2_id: chest, dye_1: 1, dye_2: 0, dye_3: 0),
+      chest: CostumePiece(item2_id:, dye_1: 2, dye_2: 0, dye_3: 0),
     )
+  }
   list.each(
     [
       #("a mannequin's costume", CostumeSaveRequest(..good, kind: 1), 4),
@@ -389,7 +393,7 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
         request(chest: 0, legs: 0, weapon: foreign_weapon),
         7,
       ),
-      #("a dye", dyed, 9),
+      #("a look not unlocked is judged before its dye", dyed(light_chest), 5),
       #(
         "a mannequin and an index of 12: the kind is first",
         CostumeSaveRequest(..good, kind: 1, index: 12),
@@ -431,6 +435,62 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
       paid: None,
     ))
     as "a costume of unlocked looks is saved"
+  // The dyes are paid from what is held: ramp 2 on the chest costs 32 credits at level 1
+  // (384 x 0.35 x 5 to the power -0.9, `0x14070c8c0`), or 10 service tokens.
+  let learned =
+    wearer.with_unlocks(
+      wearer: warrior(),
+      generic_unlocks: set.from_list([101]),
+      looks: set.new(),
+    )
+  let paying = fn(in_tokens, credits, tokens) {
+    costume.save(
+      tables: character_tables.shared(),
+      wardrobe:,
+      wearer: learned,
+      items: [],
+      currencies: currency.Currencies(
+        dict.from_list([#(currency.credits_type, credits)]),
+      ),
+      account_currencies: account_currency.from_held(held: [
+        HeldAccountCurrency(account_currency_type_id: 9, amount: tokens),
+      ]),
+      open: 4,
+      request: CostumeSaveRequest(..dyed(chest), service_token: in_tokens),
+    )
+  }
+  assert paying(0, 31, 10)
+    == Error(costume.CostumeRefused(result: 11, index: 0, kind: 0))
+    as "a credit short"
+  assert paying(1, 32, 9)
+    == Error(costume.CostumeRefused(result: 10, index: 0, kind: 0))
+    as "a token short"
+  let paid = fn(change) {
+    let assert Ok(costume.Saved(costume:, paid:)) = change
+      as "the dyed costume is saved"
+    #(costume.dyes, paid)
+  }
+  let dyes = [0x8000_0001, 0, 0, 0, 0, 0, 0]
+  assert paid(paying(0, 40, 0))
+    == #(
+      dyes,
+      Some(
+        PaidInCredits(CurrencyChange(
+          currency_type_id: currency.credits_type,
+          held: 40,
+          after: 8,
+        )),
+      ),
+    )
+    as "paid in credits"
+  assert paid(paying(1, 0, 12))
+    == #(
+      dyes,
+      Some(
+        PaidInTokens(CurrencyChange(currency_type_id: 9, held: 12, after: 2)),
+      ),
+    )
+    as "paid in service tokens"
   // A look forgotten since the save stays in that costume, and a new use of it is refused.
   let kept =
     Wardrobe(

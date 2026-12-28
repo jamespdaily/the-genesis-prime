@@ -86,7 +86,14 @@ fn change(
       )
       |> unit_of_work.changed
       |> result.replace(Nil)
-    store.SaveCostume(costume:, paid: _, ..) ->
+    store.SaveCostume(costume:, paid:, ..) -> {
+      // What pays, as save_costume.sql reads it: nothing, the character's currency or the
+      // account's.
+      let #(kind, change) = case paid {
+        None -> #(0, store.CurrencyChange(0, 0, 0))
+        Some(store.PaidInCredits(change:)) -> #(1, change)
+        Some(store.PaidInTokens(change:)) -> #(2, change)
+      }
       sql.save_costume(
         connection,
         character_id,
@@ -95,9 +102,15 @@ fn change(
         costume.index,
         costume.shown_slots,
         costume.pieces,
+        costume.dyes,
+        kind,
+        change.currency_type_id,
+        change.held,
+        change.after,
       )
       |> unit_of_work.changed
       |> result.replace(Nil)
+    }
     store.WearCostume(index:, ..) ->
       sql.wear_costume(
         connection,
@@ -117,10 +130,11 @@ pub fn worn_row(
   index index: Int,
   shown_slots shown_slots: Int,
   pieces pieces: List(Int),
+  dyes dyes: List(Int),
 ) -> Option(store.HeldCostume) {
   case index == no_costume {
     True -> None
-    False -> Some(store.HeldCostume(index:, shown_slots:, pieces:, dyes: []))
+    False -> Some(store.HeldCostume(index:, shown_slots:, pieces:, dyes:))
   }
 }
 
@@ -138,7 +152,7 @@ pub fn wardrobe(
         index: row.costume_index,
         shown_slots: row.shown_slots,
         pieces: row.item2_ids,
-        dyes: [],
+        dyes: row.dyes,
       )
     }),
     worn: case worn == no_costume {
