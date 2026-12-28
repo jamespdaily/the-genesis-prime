@@ -5,8 +5,8 @@
 //// player, and it has at most one vote at a time.
 ////
 //// ```
-//// start_kick, start_disband ──▶ cast ──▶ tallied ──▶ Passed, Failed
-////                      timed_out, removed, finished ──▶ the vote is over
+//// start_disband, cast ──▶ Open, Passed, Failed
+//// start_kick ──▶ cast;  timed_out, removed, finished ──▶ the vote is over
 //// ```
 ////
 //// - **A vote to kick** takes 3 players and asks all but its target; its starter then waits 5
@@ -153,11 +153,12 @@ pub fn of(
   dict.get(matches.by_number, number)
 }
 
-/// How the player came into the match.
+/// How the player came into the match it is in.
 pub fn came(
-  match match: Match(id, came),
+  matches matches: Matches(id, came),
   player player: id,
 ) -> Result(came, Nil) {
+  use match <- result.try(of(matches:, player:))
   list.key_find(match.players, player)
 }
 
@@ -239,14 +240,15 @@ pub fn start_kick(
   Ok(opened(matches, match, number, Kick(target:), starter, voters))
 }
 
-/// The starter asks to vote the match over; those of it that are `connected` are asked.
+/// The starter asks to vote the match over; those of it that are `connected` are asked. The
+/// vote, and what the starter's yes has made of it.
 pub fn start_disband(
   matches matches: Matches(id, came),
   starter starter: id,
   connected connected: fn(id) -> Bool,
   number number: Int,
   now_ms now_ms: Int,
-) -> Result(#(Matches(id, came), Vote(id)), DisbandRefusal) {
+) -> Result(#(Matches(id, came), Vote(id), Tally(id)), DisbandRefusal) {
   use match <- result.try(result.replace_error(
     of(matches:, player: starter),
     DisbandUnmatched,
@@ -256,15 +258,19 @@ pub fn start_disband(
   let own_wait = left_of(match.disband_waits, starter, now_ms)
   use <- bool.guard(own_wait > 0, Error(DisbandStarterWaits(own_wait)))
   let voters = list.filter(players(match), connected)
-  Ok(opened(matches, match, number, Disband, starter, voters))
+  let #(matches, vote) =
+    opened(matches, match, number, Disband, starter, voters)
+  let #(matches, tally) = tallied(matches, match, vote, now_ms)
+  Ok(#(matches, vote, tally))
 }
 
-/// The player's answer to the vote of its match.
+/// The player's answer to the vote of its match, and what the vote has come to with it.
 pub fn cast(
   matches matches: Matches(id, came),
   player player: id,
   ballot ballot: Ballot(id),
-) -> Result(Matches(id, came), Miscast) {
+  now_ms now_ms: Int,
+) -> Result(#(Matches(id, came), Tally(id)), Miscast) {
   use match <- result.try(result.replace_error(
     of(matches:, player:),
     NoSuchVote,
@@ -285,34 +291,27 @@ pub fn cast(
     Error(NoSuchVote),
   )
   let vote = Vote(..vote, answers: dict.insert(vote.answers, player, yes))
-  Ok(put(matches, Match(..match, vote: Some(vote))))
+  Ok(tallied(matches, match, vote, now_ms))
 }
 
-/// What the vote of the player's match has come to: passed with more than half of its voters,
-/// failed once that cannot be, and then over.
-pub fn tallied(
-  matches matches: Matches(id, came),
-  player player: id,
-  now_ms now_ms: Int,
+/// What `vote` of `match` has come to: passed with more than half of its voters, failed once
+/// that cannot be, and then over.
+fn tallied(
+  matches: Matches(id, came),
+  match: Match(id, came),
+  vote: Vote(id),
+  now_ms: Int,
 ) -> #(Matches(id, came), Tally(id)) {
-  case of(matches:, player:) {
-    Ok(Match(vote: Some(vote), ..) as match) -> {
-      let #(yes, no) =
-        list.partition(dict.values(vote.answers), fn(answer) { answer })
-      let voters = list.length(vote.voters)
-      case
-        list.length(yes) * 2 > voters,
-        { voters - list.length(no) } * 2 <= voters
-      {
-        True, _ -> #(closed(matches, match, vote, now_ms, True), Passed(vote))
-        False, True -> #(
-          closed(matches, match, vote, now_ms, False),
-          Failed(vote),
-        )
-        False, False -> #(matches, Open)
-      }
-    }
-    Ok(Match(vote: None, ..)) | Error(Nil) -> #(matches, Open)
+  let yes = list.count(dict.values(vote.answers), fn(answer) { answer })
+  let no = dict.size(vote.answers) - yes
+  let voters = list.length(vote.voters)
+  case yes * 2 > voters, { voters - no } * 2 <= voters {
+    True, _ -> #(closed(matches, match, vote, now_ms, Carried), Passed(vote))
+    False, True -> #(
+      closed(matches, match, vote, now_ms, Defeated),
+      Failed(vote),
+    )
+    False, False -> #(put(matches, Match(..match, vote: Some(vote))), Open)
   }
 }
 
@@ -326,7 +325,7 @@ pub fn timed_out(
   list.find_map(dict.values(matches.by_number), fn(match) {
     case match.vote {
       Some(vote) if vote.number == number ->
-        Ok(#(closed(matches, match, vote, now_ms, False), vote))
+        Ok(#(closed(matches, match, vote, now_ms, Defeated), vote))
       Some(_) | None -> Error(Nil)
     }
   })
@@ -356,28 +355,35 @@ fn opened(
   #(put(matches, Match(..match, vote: Some(vote))), vote)
 }
 
-/// The vote is over, `passed` or not, and the waits it leaves begin.
+/// How a vote ended.
+type Outcome {
+  Carried
+  /// Its noes or its time.
+  Defeated
+}
+
+/// The vote is over, and the waits it leaves begin.
 fn closed(
   matches: Matches(id, came),
   match: Match(id, came),
   vote: Vote(id),
   now_ms: Int,
-  passed: Bool,
+  outcome: Outcome,
 ) -> Matches(id, came) {
   let until = now_ms + starter_wait_ms
-  let match = case vote.kind, passed {
+  let match = case vote.kind, outcome {
     Kick(..), _ ->
       Match(
         ..match,
         kick_waits: dict.insert(match.kick_waits, vote.starter, until),
         kick_wait_until_ms: Some(now_ms + match_wait_ms),
       )
-    Disband, False ->
+    Disband, Defeated ->
       Match(
         ..match,
         disband_waits: dict.insert(match.disband_waits, vote.starter, until),
       )
-    Disband, True -> match
+    Disband, Carried -> match
   }
   put(matches, Match(..match, vote: None))
 }

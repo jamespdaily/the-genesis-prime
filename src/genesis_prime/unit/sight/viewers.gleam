@@ -335,41 +335,39 @@ fn bot_news(
   })
 }
 
-/// The character told how an event ended for its player: an open-world event's end, which it
-/// pays for, or a dungeon's, which holds no standing and pays nothing.
-fn event_ended(
+/// What the character is told of news that ends an event for its player: an open-world
+/// event's end, which it pays for, or that its dungeon is done. A dungeon's end holds no
+/// standing and pays nothing, and a player who arrives in a finished dungeon is told of it
+/// only by the done goals of its `Left`.
+fn end_told(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
-  end end: public_event_news.End,
+  news news: public_event_news.News,
 ) -> List(Out) {
-  case end.standing {
-    None -> dungeon_ended(entered:, unit_settings:, now:)
-    Some(standing) ->
-      objective.told(
-        entered:,
-        unit_settings:,
-        now:,
-        event: character_message.EventEnded(
-          event_id: end.event_id,
-          won: end.won,
-          reward: standing.reward,
-        ),
-      ).1
+  let told = fn(event) {
+    objective.told(entered:, unit_settings:, now:, event:).1
   }
-}
-
-fn dungeon_ended(
-  entered entered: unit_state.State,
-  unit_settings unit_settings: UnitSettings,
-  now now: Now,
-) -> List(Out) {
-  objective.told(
-    entered:,
-    unit_settings:,
-    now:,
-    event: character_message.DungeonEnded,
-  ).1
+  case news {
+    public_event_news.Ended(end: public_event_news.End(
+      standing: Some(standing),
+      event_id:,
+      won:,
+      ..,
+    )) ->
+      told(character_message.EventEnded(
+        event_id:,
+        won:,
+        reward: standing.reward,
+      ))
+    public_event_news.Ended(end: public_event_news.End(standing: None, ..))
+    | public_event_news.Left(done: [_, ..], ..) ->
+      told(character_message.DungeonEnded)
+    public_event_news.Left(done: [], ..)
+    | public_event_news.Joined(..)
+    | public_event_news.ObjectiveChanged(..)
+    | public_event_news.Marked(..) -> []
+  }
 }
 
 /// The unit with the goals `news` tells it of, as its client holds them
@@ -590,23 +588,12 @@ pub fn map_sent(
           public_event_frame.of(tables: unit_settings.tables, news:)
         },
       )
-    map_message.PublicEvent(news: public_event_news.Ended(end:) as news) -> #(
+    map_message.PublicEvent(news:) -> #(
       news_heard(entered:, unit_settings:, news:),
       [
         out.Write(public_event_frame.of(tables: unit_settings.tables, news:)),
-        ..event_ended(entered:, unit_settings:, now:, end:)
+        ..end_told(entered:, unit_settings:, now:, news:)
       ],
-    )
-    // A player who arrives in a finished dungeon is told of its end by this alone.
-    map_message.PublicEvent(
-      news: public_event_news.Left(done: [_, ..], ..) as news,
-    ) -> #(news_heard(entered:, unit_settings:, news:), [
-      out.Write(public_event_frame.of(tables: unit_settings.tables, news:)),
-      ..dungeon_ended(entered:, unit_settings:, now:)
-    ])
-    map_message.PublicEvent(news:) -> #(
-      news_heard(entered:, unit_settings:, news:),
-      [out.Write(public_event_frame.of(tables: unit_settings.tables, news:))],
     )
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),

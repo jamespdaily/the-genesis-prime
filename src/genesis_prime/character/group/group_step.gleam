@@ -277,7 +277,7 @@ pub fn group_delivered(
     decided: group.delivered(
       group: state.group,
       connection: rules.connection,
-      card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
+      card: card_of(state:, rules:),
       addressed:,
       may_play: finder.may_play(rules.tables, state.loaded.level, _),
       world_of: finder.world_of(rules.tables, _),
@@ -306,7 +306,7 @@ pub fn group_retry_fired(
     decided: group.retry_due(
       group: state.group,
       connection: rules.connection,
-      card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
+      card: card_of(state:, rules:),
     ),
   )
 }

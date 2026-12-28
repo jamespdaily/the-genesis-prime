@@ -111,9 +111,9 @@ pub type Entering {
 }
 
 /// The match the player is in: its MatchingGameMap row and dungeon copy, whether the player
-/// arrived in it, whether it is leaving it by the match panel and, while a move into it is
-/// owed, how. A move is owed from its start until it is made
-/// or refused, so a map change or a leave of the match in between cannot lose or repeat it.
+/// arrived in it, whether it is leaving it, by the match panel or a passed vote, and, while
+/// a move into it is owed, how. A move is owed from its start until it is made or refused,
+/// so a map change or a leave of the match in between cannot lose or repeat it.
 pub type Match {
   Match(
     matching_game_map_id: Int,
@@ -653,8 +653,9 @@ pub fn may_play(
   result.is_ok(map_allowed(tables, level, match_type.Dungeon, map))
 }
 
-/// Whether the player is leaving, by the match panel, the match whose copy is `map`.
-pub fn leaves_by_panel(state state: State, map map: MapId) -> Bool {
+/// Whether the player is leaving, by the match panel or a passed vote, the match whose copy
+/// is `map`.
+pub fn is_leaving(state state: State, map map: MapId) -> Bool {
   case state {
     Matched(match) -> match.leaving && match.copy == map
     Nowhere | RoleChecking(..) | Queued | Checking -> False

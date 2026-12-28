@@ -1421,23 +1421,24 @@ fn kick(
         ])
       })
     Ok(roster) ->
-      // A player in the world of an unfinished match is put out by the match's vote alone.
-      case is_member(roster, member), kept_for_a_vote(state, member) {
-        True, False ->
+      case
+        is_member(roster, member)
+        && !finder_rule.kept_for_a_vote(
+          state: state.finder,
+          player: member,
+          online: dict.has_key(state.online, _),
+        )
+      {
+        True ->
           remove_member(
             state:,
             roster:,
             identity: member,
             reason: group_remove_reason.Kicked,
           )
-        True, True | False, _ -> refuse(state:, from:, group:, member:, result:)
+        False -> refuse(state:, from:, group:, member:, result:)
       }
   }
-}
-
-fn kept_for_a_vote(state: State, identity: Identity) -> Bool {
-  dict.has_key(state.online, identity)
-  && finder_rule.in_unfinished_match(state.finder, identity)
 }
 
 fn promote(

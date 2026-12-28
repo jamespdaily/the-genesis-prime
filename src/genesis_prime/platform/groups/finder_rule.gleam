@@ -233,7 +233,7 @@ type Place(id, card) {
   Waiting(entry: Entry(id, card))
   /// In the ready check, by its entry of it.
   Checked(check: Check(id, card), entry: Entry(id, card))
-  Holding(match: match_rule.Match(id, Came), came: Came)
+  Holding(came: Came)
 }
 
 /// The wait of a player who walked out of a match, and the number of its timer.
@@ -308,18 +308,19 @@ pub fn held(state state: State(id, card), player player: id) -> Held {
     RoleChecked(..) -> InRoleCheck
     Waiting(..) -> InQueue
     Checked(..) -> InCheck
-    Holding(came:, ..) -> Matched(came)
+    Holding(came:) -> Matched(came)
   }
 }
 
-/// Whether the player is in a match whose dungeon is not done, where a player in the world
-/// is put out by a vote alone.
-pub fn in_unfinished_match(
+/// Whether the player is put out of its party by its match's vote alone: a player in the
+/// world, as `online` says, of a match whose dungeon is not done.
+pub fn kept_for_a_vote(
   state state: State(id, card),
   player player: id,
+  online online: fn(id) -> Bool,
 ) -> Bool {
   case match_rule.of(state.matches, player) {
-    Ok(match) -> !match.finished
+    Ok(match) -> !match.finished && online(player)
     Error(Nil) -> False
   }
 }
@@ -463,7 +464,7 @@ pub fn timer(
         )
       {
         Ok(#(matches, vote)) ->
-          Ok(#(State(..state, matches:), vote_failed(vote)))
+          Ok(#(State(..state, matches:), vote_over(vote, kick: KickFailed)))
         Error(Nil) -> penalty_over(state, number)
       }
   }
@@ -491,11 +492,8 @@ pub fn joined(
           why: Withdrew(offline: False),
           silent: [],
         )
-      Holding(came: Alone, ..) -> unmatched(state, player)
-      Holding(came: WithParty, ..) | Holding(came: Added, ..) | Free -> #(
-        state,
-        [],
-      )
+      Holding(came: Alone) -> unmatched(state, player)
+      Holding(came: WithParty) | Holding(came: Added) | Free -> #(state, [])
     }
   })
 }
@@ -513,9 +511,8 @@ pub fn parted(
       party_unqueued(state, entry, offline: False, silent: [])
     Checked(check:, entry: Entry(as_party: True, ..) as entry) ->
       dropped(state:, check:, entry:, why: Withdrew(offline: False), silent: [])
-    Holding(came: WithParty, ..) | Holding(came: Added, ..) ->
-      unmatched(state, player)
-    Holding(came: Alone, ..) | Waiting(..) | Checked(..) | Free -> #(state, [])
+    Holding(came: WithParty) | Holding(came: Added) -> unmatched(state, player)
+    Holding(came: Alone) | Waiting(..) | Checked(..) | Free -> #(state, [])
   }
 }
 
@@ -541,10 +538,7 @@ pub fn gone(
         why: Withdrew(offline: !replaced),
         silent: [player],
       )
-    Holding(came: Alone, ..) if !replaced -> #(
-      State(..state, matches: match_rule.removed(state.matches, player).0),
-      [],
-    )
+    Holding(came: Alone) if !replaced -> taken_out(state, player)
     Holding(..) | Free -> #(state, [])
   }
 }
@@ -627,19 +621,12 @@ fn place(state: State(id, card), player: id) -> Place(id, card) {
     Ok(entry), _ -> Waiting(entry)
     Error(Nil), Ok(check) -> RoleChecked(check)
     Error(Nil), Error(Nil) ->
-      case check_of(state, player), holding(state, player) {
+      case check_of(state, player), match_rule.came(state.matches, player) {
         Ok(#(check, entry)), _ -> Checked(check:, entry:)
-        Error(Nil), Ok(place) -> place
+        Error(Nil), Ok(came) -> Holding(came:)
         Error(Nil), Error(Nil) -> Free
       }
   }
-}
-
-/// The match the player is in, as its place.
-fn holding(state: State(id, card), player: id) -> Result(Place(id, card), Nil) {
-  use match <- result.try(match_rule.of(state.matches, player))
-  use came <- result.map(match_rule.came(match:, player:))
-  Holding(match:, came:)
 }
 
 fn everybody(entries: List(Entry(id, card))) -> List(Player(id, card)) {
@@ -970,13 +957,16 @@ fn queue_left(
   }
 }
 
-/// The player is out of its match, and the vote that runs in it is cancelled first.
+/// The player is out of its match, and told so.
 fn unmatched(state: State(id, card), player: id) -> Done(id, card) {
+  use state <- then(taken_out(state, player))
+  #(state, [Tell(player, MatchLeft)])
+}
+
+/// The player is out of its match, and the vote that runs in it is cancelled.
+fn taken_out(state: State(id, card), player: id) -> Done(id, card) {
   let #(matches, vote) = match_rule.removed(state.matches, player)
-  #(
-    State(..state, matches:),
-    list.append(vote_cancelled(vote), [Tell(player, MatchLeft)]),
-  )
+  #(State(..state, matches:), vote_cancelled(vote))
 }
 
 // ---- the votes of a match ----
@@ -1025,13 +1015,14 @@ fn disband_asked(
     )
   {
     Error(why) -> #(state, [Tell(player, Voting(DisbandRefused(why:)))])
-    Ok(#(matches, vote)) ->
-      case match_rule.tallied(matches:, player:, now_ms: now.monotonic_ms) {
-        #(matches, match_rule.Passed(..)) ->
-          disbanded(State(..state, matches:), player)
-        #(_, match_rule.Open) | #(_, match_rule.Failed(..)) ->
-          vote_opened(State(..state, matches:), vote, DisbandStarted)
+    Ok(#(matches, vote, tally)) -> {
+      let state = State(..state, matches:)
+      case tally {
+        match_rule.Passed(..) -> disbanded(state, player)
+        match_rule.Open | match_rule.Failed(..) ->
+          vote_opened(state, vote, DisbandStarted)
       }
+    }
   }
 }
 
@@ -1056,20 +1047,25 @@ fn cast_taken(
   online: fn(id) -> Bool,
   now: Now,
 ) -> Done(id, card) {
-  case match_rule.cast(matches: state.matches, player:, ballot:) {
+  case
+    match_rule.cast(
+      matches: state.matches,
+      player:,
+      ballot:,
+      now_ms: now.monotonic_ms,
+    )
+  {
     Error(match_rule.StartersOwn) -> #(state, [])
     Error(match_rule.NoSuchVote) -> #(state, [
       Ignored("an answer to no vote of the player's"),
     ])
-    Ok(matches) -> {
-      let #(matches, tally) =
-        match_rule.tallied(matches:, player:, now_ms: now.monotonic_ms)
+    Ok(#(matches, tally)) -> {
       let state = State(..state, matches:)
       case tally {
         match_rule.Open -> #(state, [])
         match_rule.Failed(vote:) -> #(state, [
           CancelTimer(vote.number),
-          ..vote_failed(vote)
+          ..vote_over(vote, kick: KickFailed)
         ])
         match_rule.Passed(vote:) -> {
           use state <- then(#(state, [CancelTimer(vote.number)]))
@@ -1084,9 +1080,14 @@ fn cast_taken(
   }
 }
 
-fn vote_failed(vote: match_rule.Vote(id)) -> List(Effect(id, card)) {
+/// The voters are told their vote is over without passing: one to kick by `kick`, one to
+/// disband as failed.
+fn vote_over(
+  vote: match_rule.Vote(id),
+  kick kick: VoteNews(id),
+) -> List(Effect(id, card)) {
   let news = case vote.kind {
-    match_rule.Kick(..) -> KickFailed
+    match_rule.Kick(..) -> kick
     match_rule.Disband -> DisbandFailed
   }
   told(vote.voters, [], fn(_) { Voting(news) })
@@ -1097,16 +1098,10 @@ fn vote_failed(vote: match_rule.Vote(id)) -> List(Effect(id, card)) {
 fn vote_cancelled(vote: Option(match_rule.Vote(id))) -> List(Effect(id, card)) {
   case vote {
     None -> []
-    Some(vote) -> {
-      let news = case vote.kind {
-        match_rule.Kick(..) -> KickCancelled
-        match_rule.Disband -> DisbandFailed
-      }
-      [
-        CancelTimer(vote.number),
-        ..told(vote.voters, [], fn(_) { Voting(news) })
-      ]
-    }
+    Some(vote) -> [
+      CancelTimer(vote.number),
+      ..vote_over(vote, kick: KickCancelled)
+    ]
   }
 }
 

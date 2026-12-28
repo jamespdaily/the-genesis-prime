@@ -546,7 +546,7 @@ fn judged(group group: State) -> #(State, List(Effect)) {
         True, _ -> countdown_ended(group:)
         False, Some(removal) if removal.copy == map -> #(group, [])
         False, _ ->
-          case finder.leaves_by_panel(group.finder, map:) {
+          case finder.is_leaving(group.finder, map:) {
             True -> #(group, [])
             False -> countdown_began(group:, map:)
           }
