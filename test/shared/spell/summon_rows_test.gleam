@@ -384,3 +384,27 @@ pub fn each_repairbot_tier_restores_shield_after_its_shot_test() -> Nil {
     },
   )
 }
+
+/// One pet spell, 79635, holds a second row, of type 92 (AchievementAdvance), which no rule
+/// plays (genesis_prime/shared/player/achievement_book states it); the others hold their summon
+/// alone.
+pub fn one_pet_spell_holds_a_row_beside_its_summon_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let spells =
+    rows(tables, 137)
+    |> list.map(fn(read) { { read.0 }.spell_id })
+    |> list.unique
+  let others =
+    list.flat_map(spells, fn(spell4_id) {
+      spell4_effects.all(tables)
+      |> list.filter(fn(row) {
+        row.spell_id == spell4_id && row.effect_type != 137
+      })
+    })
+  assert list.unique(list.map(others, fn(row) { row.effect_type })) == [92]
+  assert #(list.length(spells), list.map(others, fn(row) { row.spell_id }))
+    == #(280, [79_635])
+}
