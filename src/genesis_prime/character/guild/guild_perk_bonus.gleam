@@ -118,19 +118,15 @@ fn read(row: Spell4Effects) -> Result(Given, Nil) {
         7 -> Ok(Reputation)
         _ -> Error(Nil)
       })
-      use share <- result.map(float_of(row.data_bits02))
+      use share <- result.map(float32.of_column(row.data_bits02))
       Raises(gain:, percent: percent(share), lasts_ms:)
     }
     False, True -> {
-      use factor <- result.map(float_of(row.data_bits02))
+      use factor <- result.map(float32.of_column(row.data_bits02))
       Raises(gain: Influence, percent: percent(factor -. 1.0), lasts_ms:)
     }
     False, False -> Error(Nil)
   }
-}
-
-fn float_of(number: Int) -> Result(Float, Nil) {
-  float32.bits(number:) |> result.try(float32.value)
 }
 
 fn percent(share: Float) -> Int {

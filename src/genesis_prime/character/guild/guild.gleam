@@ -2102,9 +2102,7 @@ fn data(
     pvp_draws: 0,
     pvp_rating: 0,
     field_42: <<0:size(64)>>,
-    creation_date_days: float32.to_bits(
-      last_online.days_ago(int.max(now_unix_ms - guild.created_ms, 0)),
-    ),
+    creation_date_days: guild_bank.age_days(guild.created_ms, now_unix_ms),
   )
 }
 
@@ -2353,8 +2351,6 @@ fn news_entry(line: store.GuildNewsLine, now_unix_ms: Int) -> GuildLogEntry {
     entry_id: line.entry_id,
     entry_type:,
     data:,
-    age_days: float32.to_bits(
-      last_online.days_ago(int.max(now_unix_ms - line.at_ms, 0)),
-    ),
+    age_days: guild_bank.age_days(line.at_ms, now_unix_ms),
   )
 }

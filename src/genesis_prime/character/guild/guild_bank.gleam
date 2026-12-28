@@ -99,6 +99,11 @@ pub fn unlocked(count count: Int, perks perks: List(Int)) -> BitArray {
   <<bits:little-size(64), int.bitwise_shift_right(bits, 64):little-size(64)>>
 }
 
+/// The age of what happened at `at_ms` as the client keeps it: in days, below 0.0.
+pub fn age_days(at_ms: Int, now_unix_ms: Int) -> Int {
+  float32.to_bits(last_online.days_ago(int.max(now_unix_ms - at_ms, 0)))
+}
+
 /// The cap and the daily bonus of the tables.
 pub fn limits(tables tables: table_store.Tables) -> guild_influence.Limits {
   let cap = formula_requirement.required_row(tables:, id: cap_formula)
@@ -327,9 +332,7 @@ pub fn log(
         entry_id: entry.entry_id,
         entry_type:,
         data:,
-        age_days: float32.to_bits(
-          last_online.days_ago(int.max(now_unix_ms - entry.at_ms, 0)),
-        ),
+        age_days: age_days(entry.at_ms, now_unix_ms),
       )
     })
   frame.of(

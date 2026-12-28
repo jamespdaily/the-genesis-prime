@@ -15,7 +15,7 @@ import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/platform/guilds/guild_change.{
-  type Facts, type Write, ActivatePerk, BankFacts, Facts, Membership, UnlockPerk,
+  type Facts, ActivatePerk, BankFacts, Facts, Membership, UnlockPerk,
 }
 import genesis_prime/platform/guilds/guilds_rule.{Change, FromCharacter}
 import genesis_prime/platform/store/store.{
@@ -61,15 +61,6 @@ fn facts_of(
       perks:,
     ),
   )
-}
-
-fn check(
-  rows: List(#(String, Facts, GuildChange, Result(Write, GuildResult))),
-) -> Nil {
-  list.each(rows, fn(row) {
-    let #(name, facts, change, expected) = row
-    assert guild_change.decide(facts:, change:) == expected as name
-  })
 }
 
 /// What the leader's connection does with the operation on the perk: the changes it tells the
@@ -147,7 +138,7 @@ pub fn guild_perk_needs_its_tier_its_price_and_its_achievement_test() -> Nil {
   let unlocked = fn(perk) {
     GuildPerkHeld(perk_id: perk, active_until_ms: None)
   }
-  check([
+  guilds.check_decisions([
     #(
       "too little influence",
       facts(199_999, []),
@@ -207,7 +198,7 @@ pub fn guild_perk_activation_checks_test() -> Nil {
     == #([], [guild_result.PerkDoesNotExist])
 
   let unlocked = GuildPerkHeld(perk_id: 10, active_until_ms: None)
-  check([
+  guilds.check_decisions([
     #(
       "not bought",
       facts(150_000, []),

@@ -5,8 +5,9 @@
 //// makes.
 
 import genesis_prime/character/guild/guild
+import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/table/id.{ClassId}
-import genesis_prime/platform/guilds/guild_change
+import genesis_prime/platform/guilds/guild_change.{type Facts, type Write}
 import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Delivery, type Message, type State,
@@ -17,8 +18,9 @@ import genesis_prime/platform/step/step.{
   type WatchId, ConnectionId, Input, Now, OwnEvent,
 }
 import genesis_prime/platform/store/store.{
-  type CharacterStanding, type GuildMemberRow, type GuildStanding,
-  CharacterStanding, GuildId, GuildMemberRow, GuildRank, GuildStanding,
+  type CharacterStanding, type GuildChange, type GuildMemberRow,
+  type GuildStanding, CharacterStanding, GuildId, GuildMemberRow, GuildRank,
+  GuildStanding,
 }
 import gleam/int
 import gleam/list
@@ -328,4 +330,14 @@ pub fn present(
       outcome: settled([standing]),
     )
   #(done.state, done, watch)
+}
+
+/// Each row's facts decide its change as it expects, named for the failure.
+pub fn check_decisions(
+  rows: List(#(String, Facts, GuildChange, Result(Write, GuildResult))),
+) -> Nil {
+  list.each(rows, fn(row) {
+    let #(name, facts, change, expected) = row
+    assert guild_change.decide(facts:, change:) == expected as name
+  })
 }
