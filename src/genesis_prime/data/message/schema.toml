@@ -8,10 +8,69 @@
 #                                      with the player in the world, after the unit read its facts
 #   reads = ["picture", "life"]        the unit facts the feature reads for it, of picture, life,
 #                                      place and control; left out when it reads none
+# A feature has one `[[feature]]` entry, above the first message: its name and the path of its
+# module under `src/genesis_prime/`.
+#
 # The generator writes its reader and its route. The feature's rule decides it, in the arm the
 # compiler asks for, and the rule's test holds one sample of the client's bytes written by hand,
 # which checks the layout a second time. No check asks for that sample: without it, a wrong field
 # width here passes every test.
+
+[[feature]]
+name = "auction"
+module = "character/market/auction"
+
+[[feature]]
+name = "market"
+module = "character/market/commodity"
+
+[[feature]]
+name = "trade"
+module = "character/trade/trade"
+
+[[feature]]
+name = "repair"
+module = "character/vendor/vendor_repair"
+
+[[feature]]
+name = "conversion"
+module = "character/item/conversion"
+
+[[feature]]
+name = "friend_window"
+module = "character/friendship/friend_status"
+
+[[feature]]
+name = "housing_plug"
+module = "character/residence/house"
+
+[[feature]]
+name = "housing_decor"
+module = "character/residence/decor"
+
+[[feature]]
+name = "housing_visit"
+module = "character/residence/visit"
+
+[[feature]]
+name = "instance"
+module = "character/instance"
+
+[[feature]]
+name = "finder"
+module = "character/group/finder"
+
+[[feature]]
+name = "item_store"
+module = "character/item_store/item_store"
+
+[[feature]]
+name = "rune_slots"
+module = "character/item/rune_edit"
+
+[[feature]]
+name = "guild_bank"
+module = "character/guild/guild"
 
 [[message]]
 id = 0x0003

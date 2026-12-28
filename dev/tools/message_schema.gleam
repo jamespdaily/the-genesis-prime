@@ -44,11 +44,12 @@ pub type Message {
 }
 
 /// Who takes a message of the client: the feature it joins (`feature`, in snake
-/// case) and the facts of the unit the feature reads for it (`reads`, none when
-/// the key is absent). The entry's `process` is not held, since it takes one
-/// word, `character_after_unit`.
+/// case), the path of the feature's module under `src/genesis_prime/` (`module`,
+/// which the feature's `[[feature]]` entry gives) and the facts of the unit the
+/// feature reads for it (`reads`, none when the key is absent). The entry's
+/// `process` is not held, since it takes one word, `character_after_unit`.
 pub type Route {
-  Route(feature: String, reads: List(Fact))
+  Route(feature: String, module: String, reads: List(Fact))
 }
 
 /// A fact of the unit that a feature reads for a message.
@@ -331,8 +332,18 @@ pub fn parse(text: String) -> Result(Schema, SchemaError) {
     list.try_map(record_tables, parse_record(_, item_names)),
   )
   use unions <- result.try(list.try_map(union_tables, parse_union(_, records)))
+  use feature_tables <- result.try(optional_tables(
+    table: document,
+    owner: "schema",
+    key: "feature",
+  ))
+  use modules <- result.try(list.try_map(feature_tables, parse_feature))
   use messages <- result.try(
-    list.try_map(message_tables, parse_message(_, item_names)),
+    list.try_map(message_tables, parse_message(
+      _,
+      item_names,
+      dict.from_list(modules),
+    )),
   )
   use Nil <- result.try(check_values_types(messages:, records:))
   Ok(Schema(messages:, records:, unions:))
@@ -400,6 +411,16 @@ fn parse_union(
     never_tags:,
     open_tags:,
   ))
+}
+
+/// A `[[feature]]` entry: the feature's name and the path of its module under
+/// `src/genesis_prime/`.
+fn parse_feature(
+  table: Dict(String, Toml),
+) -> Result(#(String, String), SchemaError) {
+  use name <- result.try(string_of(table:, owner: "feature", key: "name"))
+  use module <- result.map(string_of(table:, owner: name, key: "module"))
+  #(name, module)
 }
 
 /// The tables of an array key, none when the key is absent.
@@ -607,6 +628,7 @@ const message_keys = [
 fn parse_message(
   table: Dict(String, Toml),
   record_names: List(String),
+  modules: Dict(String, String),
 ) -> Result(Message, SchemaError) {
   use name <- result.try(string_of(table:, owner: "message", key: "name"))
   use Nil <- result.try(
@@ -631,7 +653,12 @@ fn parse_message(
   })
   use evidence <- result.try(string_of(table:, owner: name, key: "evidence"))
   use summary <- result.try(string_of(table:, owner: name, key: "summary"))
-  use route <- result.try(parse_route(table:, message: name, direction:))
+  use route <- result.try(parse_route(
+    table:,
+    message: name,
+    direction:,
+    modules:,
+  ))
   use gaps <- result.try(parse_gaps(table:, owner: name))
   use fields <- result.try(parse_fields(
     owner: table,
@@ -660,6 +687,7 @@ fn parse_route(
   table table: Dict(String, Toml),
   message message: String,
   direction direction: Direction,
+  modules modules: Dict(String, String),
 ) -> Result(Option(Route), SchemaError) {
   use feature <- result.try(optional_text(
     table:,
@@ -683,8 +711,12 @@ fn parse_route(
         "character_after_unit" -> Ok(Nil)
         word -> Error(UnknownRouteWord(message:, key: "process", word:))
       })
-      use reads <- result.map(parse_reads(table:, message:))
-      Some(Route(feature:, reads:))
+      use reads <- result.try(parse_reads(table:, message:))
+      use module <- result.map(
+        dict.get(modules, feature)
+        |> result.replace_error(FeatureWithoutModule(message:, feature:)),
+      )
+      Some(Route(feature:, module:, reads:))
     }
   }
 }
@@ -1347,7 +1379,11 @@ pub fn describe(error: SchemaError) -> String {
     UnknownKey(message:, key:) -> message <> " has the unknown key " <> key
     RouteOfServerMessage(message:) ->
       message <> " names a feature, and no client sends it"
-    FeatureWithoutModule(..) -> "a feature has no module"
+    FeatureWithoutModule(message:, feature:) ->
+      message
+      <> " names the feature "
+      <> feature
+      <> ", which no [[feature]] entry gives a module"
     UnknownRouteWord(message:, key:, word:) ->
       message <> " has the unknown " <> key <> " " <> word
     UnknownRecord(field:, record:) ->

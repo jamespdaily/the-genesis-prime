@@ -19,6 +19,7 @@ import genesis_prime/character/residence/neighbours
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/friend_window_asked
 import genesis_prime/data/message/friendship_level_changed
 import genesis_prime/data/message/friendship_locations
@@ -719,13 +720,15 @@ pub fn friend_locations_test() -> Nil {
       state,
       rules,
       character_take_support.forwarded(
-        intent: intent_character.FriendWindow(
-          asked: friend_window_asked.FriendshipLocationsRequest(
-            message: FriendshipLocationsRequest(
-              identities: [
-                GroupIdentity(realm_id: rules.realm_id, character_id: 8),
-              ],
-              account_friendship_ids: [107],
+        intent: intent_character.AfterUnit(
+          client_request.FriendWindow(
+            asked: friend_window_asked.FriendshipLocationsRequest(
+              message: FriendshipLocationsRequest(
+                identities: [
+                  GroupIdentity(realm_id: rules.realm_id, character_id: 8),
+                ],
+                account_friendship_ids: [107],
+              ),
             ),
           ),
         ),

@@ -25,6 +25,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
 import genesis_prime/character/reputation_standing
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_count_changed
@@ -349,7 +350,11 @@ fn an_offered_stack_is_refused_as_busy() -> Nil {
   let #(state, outs) =
     driver.steps(state:, rules:, messages: [
       converters.click(kind: converters.convert_item_kind, facts:),
-      sends(intent_character.Trade(trade_asked.TradeInvite(TradeInvite(102)))),
+      sends(
+        intent_character.AfterUnit(
+          client_request.Trade(trade_asked.TradeInvite(TradeInvite(102))),
+        ),
+      ),
     ])
   let assert [trades_rule.Inviting(invite:)] = driver.traded(outs)
     as "the service is told of the invite"
@@ -358,7 +363,11 @@ fn an_offered_stack_is_refused_as_busy() -> Nil {
     driver.steps(state:, rules:, messages: [
       deliver(trades_rule.Registered(invite:)),
       deliver(trades_rule.Resulted(invite, trades_rule.PlayerAcceptedInvite)),
-      sends(intent_character.Trade(trade_asked.TradeItemAdd(TradeItemAdd(1)))),
+      sends(
+        intent_character.AfterUnit(
+          client_request.Trade(trade_asked.TradeItemAdd(TradeItemAdd(1))),
+        ),
+      ),
     ])
   let assert [trades_rule.OfferItem(..)] = driver.traded(outs)
     as "the offer is told"

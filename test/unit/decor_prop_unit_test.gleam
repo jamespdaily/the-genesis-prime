@@ -14,7 +14,7 @@ import character/world_entry_support
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/intent
-import genesis_prime/data/message/client_route
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/housing_decor_asked
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -149,8 +149,10 @@ pub fn the_props_report_carries_the_players_own_facts_alone_test() {
     )
   assert forwarded_facts(
       entered:,
-      intent: intent_character.Decor(
-        asked: housing_decor_asked.HousingDecorPropReport(message: report),
+      intent: intent_character.AfterUnit(
+        client_request.HousingDecor(
+          asked: housing_decor_asked.HousingDecorPropReport(message: report),
+        ),
       ),
     )
     == unit_state.own_facts_of(entered:)
@@ -170,14 +172,14 @@ pub fn every_message_after_the_unit_carries_the_facts_its_route_names_test() {
   list.each(routed_message.bodies(), fn(sample) {
     let #(message, body) = sample
     let assert Ok(route) =
-      list.find(client_route.after_unit, fn(route) {
+      list.find(client_request.after_unit, fn(route) {
         route.message_id == message.id
       })
       as { message.name <> " has a route" }
     let assert Ok(intent) = intent.for_character(message_id: message.id, body:)
       as { message.name <> " is the character's" }
     let facts = forwarded_facts(entered:, intent:)
-    let seen = case list.contains(route.reads, client_route.PictureFact) {
+    let seen = case list.contains(route.reads, client_request.PictureFact) {
       True -> [20]
       False -> []
     }

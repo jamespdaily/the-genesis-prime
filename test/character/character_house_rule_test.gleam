@@ -27,6 +27,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/residence/decor
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/housing_decor.{HousingDecor}
 import genesis_prime/data/message/housing_plot.{type HousingPlot}
 import genesis_prime/data/message/housing_plots
@@ -97,8 +98,10 @@ fn sends_from(
   decor_rule_support.intends(
     state:,
     rules:,
-    intent: intent_character.HousingPlug(
-      asked: housing_plug_asked.HousingPlugUpdate(order),
+    intent: intent_character.AfterUnit(
+      client_request.HousingPlug(asked: housing_plug_asked.HousingPlugUpdate(
+        order,
+      )),
     ),
     place:,
   )
@@ -218,12 +221,14 @@ pub fn the_plug_list_names_the_listed_house_designs_test() {
       decor_rule_support.intends(
         state:,
         rules:,
-        intent: intent_character.HousingPlug(
-          asked: housing_plug_asked.HousingVendorListRequest(
-            HousingVendorListRequest(
-              residence_realm: realm,
-              residence_id:,
-              kind:,
+        intent: intent_character.AfterUnit(
+          client_request.HousingPlug(
+            asked: housing_plug_asked.HousingVendorListRequest(
+              HousingVendorListRequest(
+                residence_realm: realm,
+                residence_id:,
+                kind:,
+              ),
             ),
           ),
         ),

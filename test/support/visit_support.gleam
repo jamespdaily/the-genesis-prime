@@ -11,6 +11,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/residence/visit.{type Visit}
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/housing_result
 import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
 import genesis_prime/data/message/residence_privacy_level
@@ -150,7 +151,7 @@ pub fn pressed_at(
   decor_rule_support.intends(
     state:,
     rules:,
-    intent: intent_character.HousingVisit(asked:),
+    intent: intent_character.AfterUnit(client_request.HousingVisit(asked:)),
     place:,
   )
 }

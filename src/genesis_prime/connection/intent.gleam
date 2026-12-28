@@ -124,8 +124,8 @@ fn read(
   }
 }
 
-/// The one list. A message whose entry in the message schema names its feature comes in its
-/// feature's one arm; every other has an arm of its own.
+/// The one list. Every message whose entry in the message schema names its feature comes in
+/// one arm; every other has an arm of its own.
 fn taken(message message: ClientMessage) -> Taken {
   case client_request.of(message) {
     client_request.GameHelloReply(message: reply) ->
@@ -156,19 +156,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByLink(link.Dropped(dropped.Setting(option:)))
     client_request.ScanbotRequest(message: request) ->
       ByLink(link.Dropped(dropped.Scanbot(request:)))
-    client_request.Trade(asked:) -> ByCharacter(character.Trade(asked:))
-    client_request.Repair(asked:) -> ByCharacter(character.Repair(asked:))
-    client_request.RuneSlots(asked:) -> ByCharacter(character.RuneSlots(asked:))
-    client_request.Conversion(asked:) ->
-      ByCharacter(character.Conversion(asked:))
-    client_request.Market(asked:) -> ByCharacter(character.Market(asked:))
-    client_request.Auction(asked:) -> ByCharacter(character.Auction(asked:))
-    client_request.FriendWindow(asked:) ->
-      ByCharacter(character.FriendWindow(asked:))
-    client_request.ItemStore(asked:) -> ByCharacter(character.ItemStore(asked:))
-    client_request.HousingDecor(asked:) -> ByCharacter(character.Decor(asked:))
-    client_request.HousingPlug(asked:) ->
-      ByCharacter(character.HousingPlug(asked:))
+    client_request.AfterUnit(request:) ->
+      ByCharacter(character.AfterUnit(request:))
     client_request.GroupInvite(message: invite) ->
       ByCharacter(character.Group(asked: group.Invites(invite:)))
     client_request.GroupRequestJoin(message: request) ->
@@ -255,8 +244,6 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.InstanceSettingsClosed(..) -> ByUnit(unit.PortalDialogClosed)
     client_request.InstanceResetRequest(message: choice) ->
       ByUnit(unit.PortalReset(choice:))
-    client_request.Instance(asked:) -> ByCharacter(character.Instance(asked:))
-    client_request.Finder(asked:) -> ByCharacter(character.Finder(asked:))
     client_request.CastBindPoint(message: press) -> ByUnit(unit.Binding(press:))
     client_request.StuckRecall(message: press) -> ByUnit(unit.Recalling(press:))
     client_request.RapidTransportRequest(message: press) ->
@@ -455,8 +442,6 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_request.CreateCharacter(..)
     | client_request.ChooseRealm(..)
     | client_request.PremiumLockboxKeyRequest(..) -> Outside
-    client_request.HousingVisit(asked:) ->
-      ByCharacter(character.HousingVisit(asked:))
     client_request.ChatChannelJoinRequest(message:) ->
       ByCharacter(
         character.Channel(asked: channel_rule.Join(
@@ -530,6 +515,5 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.GuildOperation(request: message))
     client_request.GuildBankTabRequest(message:) ->
       ByCharacter(character.GuildBankTab(request: message))
-    client_request.GuildBank(asked:) -> ByCharacter(character.GuildBank(asked:))
   }
 }

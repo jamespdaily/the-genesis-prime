@@ -18,6 +18,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/bag_item_to_bank.{BagItemToBank}
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/code_enum_tradeskill_result.{MissingRune}
 import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
 import genesis_prime/data/message/item_delete.{ItemDelete}
@@ -120,7 +121,11 @@ fn offering(as_held: fn(store.HeldItem) -> store.HeldItem) {
   let state = character.State(..played, items:)
   let #(state, outs) =
     driver.steps(state:, rules:, messages: [
-      sends(intent_character.Trade(asked.TradeInvite(TradeInvite(102)))),
+      sends(
+        intent_character.AfterUnit(
+          client_request.Trade(asked.TradeInvite(TradeInvite(102))),
+        ),
+      ),
     ])
   let assert [trades_rule.Inviting(invite:)] = traded(outs)
     as "the service is told of the invite"
@@ -132,7 +137,11 @@ fn offering(as_held: fn(store.HeldItem) -> store.HeldItem) {
     ])
   let #(state, outs) =
     driver.steps(state:, rules:, messages: [
-      sends(intent_character.Trade(asked.TradeItemAdd(TradeItemAdd(offered)))),
+      sends(
+        intent_character.AfterUnit(
+          client_request.Trade(asked.TradeItemAdd(TradeItemAdd(offered))),
+        ),
+      ),
     ])
   let assert [trades_rule.OfferItem(item:, ..)] = traded(outs)
     as "the offer is told"
@@ -221,9 +230,11 @@ fn fills(
   item_guid item_guid: Int,
   rune_item2_id rune_item2_id: Int,
 ) -> intent_character.Intent {
-  intent_character.RuneSlots(
-    rune_slots_asked.RuneInstallRequest(
-      RuneInstallRequest(item_guid:, rune_item_ids: [rune_item2_id]),
+  intent_character.AfterUnit(
+    client_request.RuneSlots(
+      rune_slots_asked.RuneInstallRequest(
+        RuneInstallRequest(item_guid:, rune_item_ids: [rune_item2_id]),
+      ),
     ),
   )
 }

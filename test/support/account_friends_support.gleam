@@ -33,6 +33,7 @@ import genesis_prime/data/message/account_friend_invites_received
 import genesis_prime/data/message/account_friend_remove.{AccountFriendRemove}
 import genesis_prime/data/message/account_friend_removed
 import genesis_prime/data/message/account_friends_received
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError, LogInfo, LogWarning}
@@ -117,7 +118,7 @@ pub fn asked(
     state:,
     rules:,
     message: character_take_support.forwarded(
-      intent: intent_character.FriendWindow(asked:),
+      intent: intent_character.AfterUnit(client_request.FriendWindow(asked:)),
       facts: facts_support.none(),
     ),
   )

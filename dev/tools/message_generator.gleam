@@ -3,9 +3,9 @@
 //// for a message `encode` and `decode`, for a record or a union `write` and
 //// `read`; and the `client_message` and `server_message` modules, which decode
 //// a message the client or the server sends by its number. For the messages
-//// that name their feature it writes a union of each feature's (`trade_asked`),
-//// the `client_request` module, which gives a client's message as its feature's,
-//// and the `client_route` module, which lists who takes each. A message or record
+//// that name their feature it writes a union of each feature's (`trade_asked`) and
+//// the `client_request` module, which gives a client's message as its feature's
+//// and lists who takes each. A message or record
 //// whose schema entry has a `gaps` list also gets `pub fn gaps() -> List(gap.Entry)`,
 //// which the coverage measure's registry calls. The text is
 //// already in `gleam format`'s layout, so a regenerated file equals the
@@ -143,10 +143,6 @@ pub fn generate(schema: Schema) -> List(GeneratedFile) {
       GeneratedFile(
         path: directory <> "/client_request.gleam",
         text: client_request_module(schema.messages),
-      ),
-      GeneratedFile(
-        path: directory <> "/client_route.gleam",
-        text: client_route_module(schema.messages),
       ),
     ],
     list.map(features(schema.messages), fn(feature) {
@@ -579,19 +575,24 @@ fn asked_module(feature: String, messages: List(Message)) -> String {
   )
 }
 
-/// The module that gives a decoded message of the client as its feature's: a
-/// variant for each feature, and one for each message that names none, so a
-/// message that joins a feature adds no arm to the server's list of who takes
-/// what.
+/// The module that gives a decoded message of the client as its feature's and
+/// lists who takes each. Every message that names a feature comes in the one
+/// variant `AfterUnit`, so a message or feature that joins adds no arm to the
+/// server's list of who takes what; each message that names none has a variant
+/// of its own.
 fn client_request_module(messages: List(Message)) -> String {
   let sent = sent_by(messages, ClientSends)
   let features = features(sent)
   let bare = list.filter(sent, fn(message) { message.route == None })
+  let after_unit = case features {
+    [] -> []
+    [_, ..] -> ["  AfterUnit(request: AfterUnit)"]
+  }
   lines_to_text(
     list.flatten([
       header(wrap(
         "////",
-        "A message of the client as the feature that takes it has it: one variant for each feature that messages of `schema.toml` name, and one for each message whose entry names none.",
+        "A message of the client as the server takes it: `AfterUnit` for one whose entry in `schema.toml` names its feature, given as its feature's, and a variant of its own for each other. `after_unit` lists, for each message that names its feature, the feature's module and the unit facts it reads.",
       )),
       sorted_message_imports(
         bit_stream: [],
@@ -613,18 +614,14 @@ fn client_request_module(messages: List(Message)) -> String {
         ]),
       ),
       [""],
-      ["/// A message of the client, given to its feature."],
+      ["/// A message of the client, as the server takes it."],
       ["pub type ClientRequest {"],
-      list.map(features, fn(feature) {
-        "  "
-        <> message_schema.type_name(feature.0)
-        <> "(asked: "
-        <> message_schema.type_name(asked_module_name(feature.0))
-        <> ")"
-      }),
+      after_unit,
       list.map(bare, holding_variant),
       ["}", ""],
-      ["/// The message as its feature's."],
+      after_unit_type(features),
+      route_types(messages),
+      ["/// The message as the server takes it."],
       ["pub fn of(message: ClientMessage) -> ClientRequest {"],
       ["  case message {"],
       list.flat_map(features, fn(feature) {
@@ -632,9 +629,14 @@ fn client_request_module(messages: List(Message)) -> String {
           let name = message_schema.type_name(message.name)
           case_arm(
             pattern: "client_message." <> name <> "(message:)",
-            head: message_schema.type_name(feature.0),
+            head: "AfterUnit",
             arguments: [
-              asked_module_name(feature.0) <> "." <> name <> "(message:)",
+              message_schema.type_name(feature.0)
+              <> "("
+              <> asked_module_name(feature.0)
+              <> "."
+              <> name
+              <> "(message:))",
             ],
           )
         })
@@ -652,60 +654,110 @@ fn client_request_module(messages: List(Message)) -> String {
   )
 }
 
-/// The module that lists, for each message that names its feature, the feature
-/// and the unit facts it reads. `process` takes one word, so the messages are
-/// one list, of those the character takes after its unit.
-fn client_route_module(messages: List(Message)) -> String {
-  lines_to_text(
-    list.flatten([
-      header(wrap(
-        "////",
-        "Who takes each message of the client whose entry in `schema.toml` names its feature.",
-      )),
-      ["/// A feature that takes messages.", "pub type Feature {"],
-      list.map(features(messages), fn(feature) {
-        "  " <> message_schema.type_name(feature.0)
-      }),
-      ["}", ""],
-      ["/// A fact about the unit that a rule of the character reads."],
-      ["pub type Fact {"],
-      list.flat_map(facts, fn(fact) {
-        list.append(wrap("  ///", fact.1), ["  " <> fact_name(fact.0)])
-      }),
-      ["}", ""],
-      [
-        "/// One message, the feature that takes it and the unit facts it reads.",
-        "pub type Route {",
-        "  Route(message_id: Int, feature: Feature, reads: List(Fact))",
-        "}",
-        "",
-      ],
-      wrap(
-        "///",
-        "The messages the character takes after its unit, which arrive inside 0x038C with the player in the world, in the schema's order.",
-      ),
-      ["pub const after_unit = ["],
-      list.flat_map(messages, fn(message) {
-        case message.route {
-          Some(route) ->
-            call(
-              indent: 2,
-              head: "Route",
-              arguments: [
-                hex_id(message.id),
-                message_schema.type_name(route.feature),
-                "["
-                  <> string.join(list.map(route.reads, fact_name), ", ")
-                  <> "]",
-              ],
-              tail: ",",
-            )
-          None -> []
-        }
-      }),
-      ["]"],
-    ]),
-  )
+/// The type of a message that names its feature, a variant for each feature, and
+/// the function that gives the unit facts its route names. None for a schema
+/// with no feature.
+fn after_unit_type(features: List(#(String, List(Message)))) -> List(String) {
+  case features {
+    [] -> []
+    [_, ..] ->
+      list.flatten([
+        wrap(
+          "///",
+          "A message the character takes after its unit, as its feature's.",
+        ),
+        ["pub type AfterUnit {"],
+        list.map(features, fn(feature) {
+          "  "
+          <> message_schema.type_name(feature.0)
+          <> "(asked: "
+          <> message_schema.type_name(asked_module_name(feature.0))
+          <> ")"
+        }),
+        ["}", ""],
+        ["/// The unit facts the route of this message names."],
+        ["pub fn reads(request: AfterUnit) -> List(Fact) {"],
+        ["  case request {"],
+        list.flat_map(features, fn(feature) {
+          list.flat_map(feature.1, fn(message) {
+            case message.route {
+              Some(route) ->
+                value_arm(
+                  pattern: message_schema.type_name(feature.0)
+                    <> "("
+                    <> asked_module_name(feature.0)
+                    <> "."
+                    <> message_schema.type_name(message.name)
+                    <> "(..))",
+                  value: fact_list(route.reads),
+                )
+              None -> []
+            }
+          })
+        }),
+        ["  }", "}", ""],
+      ])
+  }
+}
+
+/// A case arm `pattern -> value` as `gleam format` lays it out: on one line when
+/// it fits, else with the value alone on the next line.
+fn value_arm(pattern pattern: String, value value: String) -> List(String) {
+  let one = "    " <> pattern <> " -> " <> value
+  case string.length(one) <= width {
+    True -> [one]
+    False -> ["    " <> pattern <> " ->", "      " <> value]
+  }
+}
+
+fn fact_list(reads: List(Fact)) -> String {
+  "[" <> string.join(list.map(reads, fact_name), ", ") <> "]"
+}
+
+/// The unit facts and, for each message that names its feature, its number, the
+/// feature's module and the facts it reads. `process` takes one word, so the
+/// messages are one list, of those the character takes after its unit.
+fn route_types(messages: List(Message)) -> List(String) {
+  list.flatten([
+    ["/// A fact about the unit that a rule of the character reads."],
+    ["pub type Fact {"],
+    list.flat_map(facts, fn(fact) {
+      list.append(wrap("  ///", fact.1), ["  " <> fact_name(fact.0)])
+    }),
+    ["}", ""],
+    wrap(
+      "///",
+      "One message, the path of its feature's module under `src/genesis_prime/` and the unit facts it reads.",
+    ),
+    [
+      "pub type Route {",
+      "  Route(message_id: Int, module: String, reads: List(Fact))",
+      "}",
+      "",
+    ],
+    wrap(
+      "///",
+      "The messages the character takes after its unit, which arrive inside 0x038C with the player in the world, in the schema's order.",
+    ),
+    ["pub const after_unit = ["],
+    list.flat_map(messages, fn(message) {
+      case message.route {
+        Some(route) ->
+          call(
+            indent: 2,
+            head: "Route",
+            arguments: [
+              hex_id(message.id),
+              string_literal(route.module),
+              fact_list(route.reads),
+            ],
+            tail: ",",
+          )
+        None -> []
+      }
+    }),
+    ["]", ""],
+  ])
 }
 
 /// The unit facts, each with what its variant says of it.

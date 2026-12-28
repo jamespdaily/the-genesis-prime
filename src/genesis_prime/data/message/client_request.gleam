@@ -1,9 +1,10 @@
 //// Generated from `schema.toml` by `tools/generate_messages`;
 //// never edited by hand.
 ////
-//// A message of the client as the feature that takes it has it: one variant
-//// for each feature that messages of `schema.toml` name, and one for each
-//// message whose entry names none.
+//// A message of the client as the server takes it: `AfterUnit` for one whose
+//// entry in `schema.toml` names its feature, given as its feature's, and a
+//// variant of its own for each other. `after_unit` lists, for each message
+//// that names its feature, the feature's module and the unit facts it reads.
 
 import genesis_prime/data/message/ability_hold.{type AbilityHold}
 import genesis_prime/data/message/account_item_take_request.{
@@ -273,22 +274,9 @@ import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
 import genesis_prime/data/message/world_message.{type WorldMessage}
 import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 
-/// A message of the client, given to its feature.
+/// A message of the client, as the server takes it.
 pub type ClientRequest {
-  Auction(asked: AuctionAsked)
-  Market(asked: MarketAsked)
-  Trade(asked: TradeAsked)
-  Repair(asked: RepairAsked)
-  Conversion(asked: ConversionAsked)
-  FriendWindow(asked: FriendWindowAsked)
-  HousingPlug(asked: HousingPlugAsked)
-  HousingDecor(asked: HousingDecorAsked)
-  HousingVisit(asked: HousingVisitAsked)
-  Instance(asked: InstanceAsked)
-  Finder(asked: FinderAsked)
-  ItemStore(asked: ItemStoreAsked)
-  RuneSlots(asked: RuneSlotsAsked)
-  GuildBank(asked: GuildBankAsked)
+  AfterUnit(request: AfterUnit)
   Ping(message: Ping)
   Pong(message: Pong)
   CloseNotice(message: CloseNotice)
@@ -449,163 +437,435 @@ pub type ClientRequest {
   InstanceResetRequest(message: InstanceResetRequest)
 }
 
-/// The message as its feature's.
+/// A message the character takes after its unit, as its feature's.
+pub type AfterUnit {
+  Auction(asked: AuctionAsked)
+  Market(asked: MarketAsked)
+  Trade(asked: TradeAsked)
+  Repair(asked: RepairAsked)
+  Conversion(asked: ConversionAsked)
+  FriendWindow(asked: FriendWindowAsked)
+  HousingPlug(asked: HousingPlugAsked)
+  HousingDecor(asked: HousingDecorAsked)
+  HousingVisit(asked: HousingVisitAsked)
+  Instance(asked: InstanceAsked)
+  Finder(asked: FinderAsked)
+  ItemStore(asked: ItemStoreAsked)
+  RuneSlots(asked: RuneSlotsAsked)
+  GuildBank(asked: GuildBankAsked)
+}
+
+/// The unit facts the route of this message names.
+pub fn reads(request: AfterUnit) -> List(Fact) {
+  case request {
+    Auction(auction_asked.OwnAuctionsRequest(..)) -> []
+    Auction(auction_asked.CreddExchangeRequest(..)) -> []
+    Auction(auction_asked.ItemAuctionCancel(..)) -> []
+    Auction(auction_asked.ItemAuctionBid(..)) -> [PictureFact, PlaceFact]
+    Auction(auction_asked.ItemAuctionPost(..)) -> [PictureFact, PlaceFact]
+    Auction(auction_asked.ItemAuctionSearch(..)) -> []
+    Market(market_asked.OwnCommodityOrdersRequest(..)) -> []
+    Market(market_asked.CommodityOrderCancel(..)) -> []
+    Market(market_asked.CommodityInfoRequest(..)) -> []
+    Market(market_asked.CommodityOrderPost(..)) -> [PictureFact, PlaceFact]
+    Trade(trade_asked.TradeItemAdd(..)) -> []
+    Trade(trade_asked.TradeCommit(..)) -> []
+    Trade(trade_asked.TradeItemRemove(..)) -> []
+    Trade(trade_asked.TradeMoneySet(..)) -> []
+    Trade(trade_asked.TradeCancel(..)) -> []
+    Trade(trade_asked.TradeAccept(..)) -> []
+    Trade(trade_asked.TradeDecline(..)) -> []
+    Trade(trade_asked.TradeInvite(..)) -> [PictureFact, PlaceFact, LifeFact]
+    Repair(repair_asked.VendorRepair(..)) -> [PictureFact, LifeFact, PlaceFact]
+    Conversion(conversion_asked.ResourceConvert(..)) -> [PictureFact, PlaceFact]
+    FriendWindow(friend_window_asked.FriendshipLocationsRequest(..)) -> []
+    FriendWindow(friend_window_asked.FriendshipSetNoteByName(..)) -> []
+    FriendWindow(friend_window_asked.FriendshipSetLock(..)) -> []
+    FriendWindow(friend_window_asked.AccountSetDisplayName(..)) -> []
+    FriendWindow(friend_window_asked.AccountSetIgnoreStrangers(..)) -> []
+    FriendWindow(friend_window_asked.AccountSetPresence(..)) -> []
+    FriendWindow(friend_window_asked.AccountSetPublicNote(..)) -> []
+    FriendWindow(friend_window_asked.AccountSetAutoReplies(..)) -> []
+    FriendWindow(friend_window_asked.AccountFriendInviteByEmail(..)) -> []
+    FriendWindow(friend_window_asked.AccountFriendInviteByFriend(..)) -> []
+    FriendWindow(friend_window_asked.AccountFriendInviteAnswer(..)) -> []
+    FriendWindow(friend_window_asked.AccountFriendInviteSeen(..)) -> []
+    FriendWindow(friend_window_asked.AccountFriendRemove(..)) -> []
+    FriendWindow(friend_window_asked.AccountFriendPrivateNoteSet(..)) -> []
+    FriendWindow(friend_window_asked.NeighbourInviteRequest(..)) -> []
+    FriendWindow(friend_window_asked.NeighbourInviteAnswer(..)) -> []
+    FriendWindow(friend_window_asked.NeighbourEvictRequest(..)) -> []
+    FriendWindow(friend_window_asked.NeighbourLevelRequest(..)) -> []
+    HousingPlug(housing_plug_asked.HousingVendorListRequest(..)) -> []
+    HousingPlug(housing_plug_asked.HousingDoorUse(..)) -> [LifeFact, PlaceFact]
+    HousingPlug(housing_plug_asked.HousingPlugUpdate(..)) -> [PlaceFact]
+    HousingDecor(housing_decor_asked.HousingDecorUpdate(..)) ->
+      [PictureFact, LifeFact, PlaceFact]
+    HousingDecor(housing_decor_asked.HousingDecorItemUse(..)) ->
+      [PictureFact, LifeFact, PlaceFact]
+    HousingDecor(housing_decor_asked.HousingEditMode(..)) ->
+      [PictureFact, LifeFact, PlaceFact]
+    HousingDecor(housing_decor_asked.HousingDecorCrateAll(..)) ->
+      [PictureFact, LifeFact, PlaceFact]
+    HousingDecor(housing_decor_asked.HousingDecorPropReport(..)) -> []
+    HousingVisit(housing_visit_asked.VisitHomeRequest(..)) ->
+      [LifeFact, PlaceFact]
+    HousingVisit(housing_visit_asked.ResidencePrivacyRequest(..)) -> []
+    HousingVisit(housing_visit_asked.RandomHomesRequest(..)) -> []
+    HousingVisit(housing_visit_asked.TakeMeHomeRequest(..)) ->
+      [LifeFact, PlaceFact]
+    Instance(instance_asked.GroupInstanceGoto(..)) -> [LifeFact]
+    Instance(instance_asked.PendingRemovalLeave(..)) -> [LifeFact]
+    Instance(instance_asked.SavedInstancesRequest(..)) -> [LifeFact]
+    Instance(instance_asked.SavedInstancesResetRequest(..)) -> [LifeFact]
+    Finder(finder_asked.FinderQueue(..)) -> [LifeFact]
+    Finder(finder_asked.FinderQueueAsGroup(..)) -> [LifeFact]
+    Finder(finder_asked.FinderQueueRandom(..)) -> [LifeFact]
+    Finder(finder_asked.FinderQueueRandomAsGroup(..)) -> [LifeFact]
+    Finder(finder_asked.FinderLeaveQueueAsGroup(..)) -> [LifeFact]
+    Finder(finder_asked.FinderRoleAnswer(..)) -> [LifeFact]
+    Finder(finder_asked.FinderLeaveAllQueues(..)) -> [LifeFact]
+    Finder(finder_asked.FinderLeaveQueue(..)) -> [LifeFact]
+    Finder(finder_asked.FinderReadyAnswer(..)) -> [LifeFact]
+    Finder(finder_asked.FinderLeaveMatch(..)) -> [LifeFact]
+    Finder(finder_asked.FinderTeleport(..)) -> [LifeFact]
+    ItemStore(item_store_asked.StoreCatalogRequest(..)) -> []
+    ItemStore(item_store_asked.StorePurchase(..)) -> []
+    ItemStore(item_store_asked.StorePurchaseForCharacter(..)) -> []
+    ItemStore(item_store_asked.StoreHistoryRequest(..)) -> []
+    RuneSlots(rune_slots_asked.RuneInstallRequest(..)) ->
+      [PictureFact, LifeFact, PlaceFact]
+    RuneSlots(rune_slots_asked.RuneSlotAddRequest(..)) ->
+      [PictureFact, LifeFact, PlaceFact]
+    RuneSlots(rune_slots_asked.RuneSlotClearRequest(..)) ->
+      [PictureFact, LifeFact, PlaceFact]
+    RuneSlots(rune_slots_asked.RuneSlotRerollRequest(..)) ->
+      [PictureFact, LifeFact, PlaceFact]
+    GuildBank(guild_bank_asked.GuildBankMoneyRequest(..)) ->
+      [PictureFact, PlaceFact]
+    GuildBank(guild_bank_asked.GuildBankTabOpen(..)) -> [PictureFact, PlaceFact]
+    GuildBank(guild_bank_asked.GuildBankItemMove(..)) ->
+      [PictureFact, PlaceFact]
+    GuildBank(guild_bank_asked.GuildBankBagMove(..)) -> [PictureFact, PlaceFact]
+  }
+}
+
+/// A fact about the unit that a rule of the character reads.
+pub type Fact {
+  /// The units the player has in view.
+  PictureFact
+  /// Whether the player is alive, and how.
+  LifeFact
+  /// Where the player is.
+  PlaceFact
+  /// What controls the player's own unit: whether the client moves it, and the
+  /// crowd control states it is held in.
+  ControlFact
+}
+
+/// One message, the path of its feature's module under `src/genesis_prime/` and
+/// the unit facts it reads.
+pub type Route {
+  Route(message_id: Int, module: String, reads: List(Fact))
+}
+
+/// The messages the character takes after its unit, which arrive inside 0x038C
+/// with the player in the world, in the schema's order.
+pub const after_unit = [
+  Route(0x03ED, "character/market/auction", []),
+  Route(0x03EC, "character/market/commodity", []),
+  Route(0x0269, "character/market/auction", []),
+  Route(0x0093, "character/market/commodity", []),
+  Route(0x03E6, "character/market/commodity", []),
+  Route(0x06DA, "character/market/commodity", [PictureFact, PlaceFact]),
+  Route(0x0094, "character/market/auction", []),
+  Route(0x055E, "character/market/auction", [PictureFact, PlaceFact]),
+  Route(0x06DC, "character/market/auction", [PictureFact, PlaceFact]),
+  Route(0x07DC, "character/market/auction", []),
+  Route(0x018D, "character/trade/trade", []),
+  Route(0x0190, "character/trade/trade", []),
+  Route(0x0194, "character/trade/trade", []),
+  Route(0x0197, "character/trade/trade", []),
+  Route(0x018F, "character/trade/trade", []),
+  Route(0x018C, "character/trade/trade", []),
+  Route(0x0191, "character/trade/trade", []),
+  Route(0x0192, "character/trade/trade", [PictureFact, PlaceFact, LifeFact]),
+  Route(
+    0x014C,
+    "character/vendor/vendor_repair",
+    [PictureFact, LifeFact, PlaceFact],
+  ),
+  Route(0x00D7, "character/item/conversion", [PictureFact, PlaceFact]),
+  Route(0x03BF, "character/friendship/friend_status", []),
+  Route(0x03C8, "character/friendship/friend_status", []),
+  Route(0x00B8, "character/friendship/friend_status", []),
+  Route(0x039B, "character/friendship/friend_status", []),
+  Route(0x039E, "character/friendship/friend_status", []),
+  Route(0x03A7, "character/friendship/friend_status", []),
+  Route(0x03AC, "character/friendship/friend_status", []),
+  Route(0x03B7, "character/friendship/friend_status", []),
+  Route(0x0525, "character/residence/house", []),
+  Route(0x052F, "character/residence/house", [LifeFact, PlaceFact]),
+  Route(0x0510, "character/residence/house", [PlaceFact]),
+  Route(
+    0x050B,
+    "character/residence/decor",
+    [PictureFact, LifeFact, PlaceFact],
+  ),
+  Route(
+    0x04E7,
+    "character/residence/decor",
+    [PictureFact, LifeFact, PlaceFact],
+  ),
+  Route(
+    0x053C,
+    "character/residence/decor",
+    [PictureFact, LifeFact, PlaceFact],
+  ),
+  Route(
+    0x04EC,
+    "character/residence/decor",
+    [PictureFact, LifeFact, PlaceFact],
+  ),
+  Route(0x04E6, "character/residence/decor", []),
+  Route(0x0531, "character/residence/visit", [LifeFact, PlaceFact]),
+  Route(0x0397, "character/friendship/friend_status", []),
+  Route(0x0398, "character/friendship/friend_status", []),
+  Route(0x03A1, "character/friendship/friend_status", []),
+  Route(0x03A2, "character/friendship/friend_status", []),
+  Route(0x03AF, "character/friendship/friend_status", []),
+  Route(0x039D, "character/friendship/friend_status", []),
+  Route(0x0512, "character/friendship/friend_status", []),
+  Route(0x0513, "character/friendship/friend_status", []),
+  Route(0x0515, "character/friendship/friend_status", []),
+  Route(0x0518, "character/friendship/friend_status", []),
+  Route(0x00C9, "character/residence/visit", []),
+  Route(0x052D, "character/residence/visit", []),
+  Route(0x052E, "character/residence/visit", [LifeFact, PlaceFact]),
+  Route(0x0411, "character/instance", [LifeFact]),
+  Route(0x057C, "character/instance", [LifeFact]),
+  Route(0x0719, "character/instance", [LifeFact]),
+  Route(0x07B4, "character/instance", [LifeFact]),
+  Route(0x05EF, "character/group/finder", [LifeFact]),
+  Route(0x05F3, "character/group/finder", [LifeFact]),
+  Route(0x05F8, "character/group/finder", [LifeFact]),
+  Route(0x05F9, "character/group/finder", [LifeFact]),
+  Route(0x05B6, "character/group/finder", [LifeFact]),
+  Route(0x05B2, "character/group/finder", [LifeFact]),
+  Route(0x05B4, "character/group/finder", [LifeFact]),
+  Route(0x05B5, "character/group/finder", [LifeFact]),
+  Route(0x05C8, "character/group/finder", [LifeFact]),
+  Route(0x05DA, "character/group/finder", [LifeFact]),
+  Route(0x0606, "character/group/finder", [LifeFact]),
+  Route(0x082D, "character/item_store/item_store", []),
+  Route(0x082A, "character/item_store/item_store", []),
+  Route(0x0828, "character/item_store/item_store", []),
+  Route(0x082E, "character/item_store/item_store", []),
+  Route(0x085B, "character/item/rune_edit", [PictureFact, LifeFact, PlaceFact]),
+  Route(0x0859, "character/item/rune_edit", [PictureFact, LifeFact, PlaceFact]),
+  Route(0x085A, "character/item/rune_edit", [PictureFact, LifeFact, PlaceFact]),
+  Route(0x085C, "character/item/rune_edit", [PictureFact, LifeFact, PlaceFact]),
+  Route(0x04A8, "character/guild/guild", [PictureFact, PlaceFact]),
+  Route(0x0477, "character/guild/guild", [PictureFact, PlaceFact]),
+  Route(0x0471, "character/guild/guild", [PictureFact, PlaceFact]),
+  Route(0x0473, "character/guild/guild", [PictureFact, PlaceFact]),
+]
+
+/// The message as the server takes it.
 pub fn of(message: ClientMessage) -> ClientRequest {
   case message {
     client_message.OwnAuctionsRequest(message:) ->
-      Auction(auction_asked.OwnAuctionsRequest(message:))
+      AfterUnit(Auction(auction_asked.OwnAuctionsRequest(message:)))
     client_message.CreddExchangeRequest(message:) ->
-      Auction(auction_asked.CreddExchangeRequest(message:))
+      AfterUnit(Auction(auction_asked.CreddExchangeRequest(message:)))
     client_message.ItemAuctionCancel(message:) ->
-      Auction(auction_asked.ItemAuctionCancel(message:))
+      AfterUnit(Auction(auction_asked.ItemAuctionCancel(message:)))
     client_message.ItemAuctionBid(message:) ->
-      Auction(auction_asked.ItemAuctionBid(message:))
+      AfterUnit(Auction(auction_asked.ItemAuctionBid(message:)))
     client_message.ItemAuctionPost(message:) ->
-      Auction(auction_asked.ItemAuctionPost(message:))
+      AfterUnit(Auction(auction_asked.ItemAuctionPost(message:)))
     client_message.ItemAuctionSearch(message:) ->
-      Auction(auction_asked.ItemAuctionSearch(message:))
+      AfterUnit(Auction(auction_asked.ItemAuctionSearch(message:)))
     client_message.OwnCommodityOrdersRequest(message:) ->
-      Market(market_asked.OwnCommodityOrdersRequest(message:))
+      AfterUnit(Market(market_asked.OwnCommodityOrdersRequest(message:)))
     client_message.CommodityOrderCancel(message:) ->
-      Market(market_asked.CommodityOrderCancel(message:))
+      AfterUnit(Market(market_asked.CommodityOrderCancel(message:)))
     client_message.CommodityInfoRequest(message:) ->
-      Market(market_asked.CommodityInfoRequest(message:))
+      AfterUnit(Market(market_asked.CommodityInfoRequest(message:)))
     client_message.CommodityOrderPost(message:) ->
-      Market(market_asked.CommodityOrderPost(message:))
+      AfterUnit(Market(market_asked.CommodityOrderPost(message:)))
     client_message.TradeItemAdd(message:) ->
-      Trade(trade_asked.TradeItemAdd(message:))
+      AfterUnit(Trade(trade_asked.TradeItemAdd(message:)))
     client_message.TradeCommit(message:) ->
-      Trade(trade_asked.TradeCommit(message:))
+      AfterUnit(Trade(trade_asked.TradeCommit(message:)))
     client_message.TradeItemRemove(message:) ->
-      Trade(trade_asked.TradeItemRemove(message:))
+      AfterUnit(Trade(trade_asked.TradeItemRemove(message:)))
     client_message.TradeMoneySet(message:) ->
-      Trade(trade_asked.TradeMoneySet(message:))
+      AfterUnit(Trade(trade_asked.TradeMoneySet(message:)))
     client_message.TradeCancel(message:) ->
-      Trade(trade_asked.TradeCancel(message:))
+      AfterUnit(Trade(trade_asked.TradeCancel(message:)))
     client_message.TradeAccept(message:) ->
-      Trade(trade_asked.TradeAccept(message:))
+      AfterUnit(Trade(trade_asked.TradeAccept(message:)))
     client_message.TradeDecline(message:) ->
-      Trade(trade_asked.TradeDecline(message:))
+      AfterUnit(Trade(trade_asked.TradeDecline(message:)))
     client_message.TradeInvite(message:) ->
-      Trade(trade_asked.TradeInvite(message:))
+      AfterUnit(Trade(trade_asked.TradeInvite(message:)))
     client_message.VendorRepair(message:) ->
-      Repair(repair_asked.VendorRepair(message:))
+      AfterUnit(Repair(repair_asked.VendorRepair(message:)))
     client_message.ResourceConvert(message:) ->
-      Conversion(conversion_asked.ResourceConvert(message:))
+      AfterUnit(Conversion(conversion_asked.ResourceConvert(message:)))
     client_message.FriendshipLocationsRequest(message:) ->
-      FriendWindow(friend_window_asked.FriendshipLocationsRequest(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.FriendshipLocationsRequest(message:)),
+      )
     client_message.FriendshipSetNoteByName(message:) ->
-      FriendWindow(friend_window_asked.FriendshipSetNoteByName(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.FriendshipSetNoteByName(message:)),
+      )
     client_message.FriendshipSetLock(message:) ->
-      FriendWindow(friend_window_asked.FriendshipSetLock(message:))
+      AfterUnit(FriendWindow(friend_window_asked.FriendshipSetLock(message:)))
     client_message.AccountSetDisplayName(message:) ->
-      FriendWindow(friend_window_asked.AccountSetDisplayName(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.AccountSetDisplayName(message:)),
+      )
     client_message.AccountSetIgnoreStrangers(message:) ->
-      FriendWindow(friend_window_asked.AccountSetIgnoreStrangers(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.AccountSetIgnoreStrangers(message:)),
+      )
     client_message.AccountSetPresence(message:) ->
-      FriendWindow(friend_window_asked.AccountSetPresence(message:))
+      AfterUnit(FriendWindow(friend_window_asked.AccountSetPresence(message:)))
     client_message.AccountSetPublicNote(message:) ->
-      FriendWindow(friend_window_asked.AccountSetPublicNote(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.AccountSetPublicNote(message:)),
+      )
     client_message.AccountSetAutoReplies(message:) ->
-      FriendWindow(friend_window_asked.AccountSetAutoReplies(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.AccountSetAutoReplies(message:)),
+      )
     client_message.AccountFriendInviteByEmail(message:) ->
-      FriendWindow(friend_window_asked.AccountFriendInviteByEmail(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.AccountFriendInviteByEmail(message:)),
+      )
     client_message.AccountFriendInviteByFriend(message:) ->
-      FriendWindow(friend_window_asked.AccountFriendInviteByFriend(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.AccountFriendInviteByFriend(message:)),
+      )
     client_message.AccountFriendInviteAnswer(message:) ->
-      FriendWindow(friend_window_asked.AccountFriendInviteAnswer(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.AccountFriendInviteAnswer(message:)),
+      )
     client_message.AccountFriendInviteSeen(message:) ->
-      FriendWindow(friend_window_asked.AccountFriendInviteSeen(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.AccountFriendInviteSeen(message:)),
+      )
     client_message.AccountFriendRemove(message:) ->
-      FriendWindow(friend_window_asked.AccountFriendRemove(message:))
+      AfterUnit(FriendWindow(friend_window_asked.AccountFriendRemove(message:)))
     client_message.AccountFriendPrivateNoteSet(message:) ->
-      FriendWindow(friend_window_asked.AccountFriendPrivateNoteSet(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.AccountFriendPrivateNoteSet(message:)),
+      )
     client_message.NeighbourInviteRequest(message:) ->
-      FriendWindow(friend_window_asked.NeighbourInviteRequest(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.NeighbourInviteRequest(message:)),
+      )
     client_message.NeighbourInviteAnswer(message:) ->
-      FriendWindow(friend_window_asked.NeighbourInviteAnswer(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.NeighbourInviteAnswer(message:)),
+      )
     client_message.NeighbourEvictRequest(message:) ->
-      FriendWindow(friend_window_asked.NeighbourEvictRequest(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.NeighbourEvictRequest(message:)),
+      )
     client_message.NeighbourLevelRequest(message:) ->
-      FriendWindow(friend_window_asked.NeighbourLevelRequest(message:))
+      AfterUnit(
+        FriendWindow(friend_window_asked.NeighbourLevelRequest(message:)),
+      )
     client_message.HousingVendorListRequest(message:) ->
-      HousingPlug(housing_plug_asked.HousingVendorListRequest(message:))
+      AfterUnit(
+        HousingPlug(housing_plug_asked.HousingVendorListRequest(message:)),
+      )
     client_message.HousingDoorUse(message:) ->
-      HousingPlug(housing_plug_asked.HousingDoorUse(message:))
+      AfterUnit(HousingPlug(housing_plug_asked.HousingDoorUse(message:)))
     client_message.HousingPlugUpdate(message:) ->
-      HousingPlug(housing_plug_asked.HousingPlugUpdate(message:))
+      AfterUnit(HousingPlug(housing_plug_asked.HousingPlugUpdate(message:)))
     client_message.HousingDecorUpdate(message:) ->
-      HousingDecor(housing_decor_asked.HousingDecorUpdate(message:))
+      AfterUnit(HousingDecor(housing_decor_asked.HousingDecorUpdate(message:)))
     client_message.HousingDecorItemUse(message:) ->
-      HousingDecor(housing_decor_asked.HousingDecorItemUse(message:))
+      AfterUnit(HousingDecor(housing_decor_asked.HousingDecorItemUse(message:)))
     client_message.HousingEditMode(message:) ->
-      HousingDecor(housing_decor_asked.HousingEditMode(message:))
+      AfterUnit(HousingDecor(housing_decor_asked.HousingEditMode(message:)))
     client_message.HousingDecorCrateAll(message:) ->
-      HousingDecor(housing_decor_asked.HousingDecorCrateAll(message:))
+      AfterUnit(
+        HousingDecor(housing_decor_asked.HousingDecorCrateAll(message:)),
+      )
     client_message.HousingDecorPropReport(message:) ->
-      HousingDecor(housing_decor_asked.HousingDecorPropReport(message:))
+      AfterUnit(
+        HousingDecor(housing_decor_asked.HousingDecorPropReport(message:)),
+      )
     client_message.VisitHomeRequest(message:) ->
-      HousingVisit(housing_visit_asked.VisitHomeRequest(message:))
+      AfterUnit(HousingVisit(housing_visit_asked.VisitHomeRequest(message:)))
     client_message.ResidencePrivacyRequest(message:) ->
-      HousingVisit(housing_visit_asked.ResidencePrivacyRequest(message:))
+      AfterUnit(
+        HousingVisit(housing_visit_asked.ResidencePrivacyRequest(message:)),
+      )
     client_message.RandomHomesRequest(message:) ->
-      HousingVisit(housing_visit_asked.RandomHomesRequest(message:))
+      AfterUnit(HousingVisit(housing_visit_asked.RandomHomesRequest(message:)))
     client_message.TakeMeHomeRequest(message:) ->
-      HousingVisit(housing_visit_asked.TakeMeHomeRequest(message:))
+      AfterUnit(HousingVisit(housing_visit_asked.TakeMeHomeRequest(message:)))
     client_message.GroupInstanceGoto(message:) ->
-      Instance(instance_asked.GroupInstanceGoto(message:))
+      AfterUnit(Instance(instance_asked.GroupInstanceGoto(message:)))
     client_message.PendingRemovalLeave(message:) ->
-      Instance(instance_asked.PendingRemovalLeave(message:))
+      AfterUnit(Instance(instance_asked.PendingRemovalLeave(message:)))
     client_message.SavedInstancesRequest(message:) ->
-      Instance(instance_asked.SavedInstancesRequest(message:))
+      AfterUnit(Instance(instance_asked.SavedInstancesRequest(message:)))
     client_message.SavedInstancesResetRequest(message:) ->
-      Instance(instance_asked.SavedInstancesResetRequest(message:))
+      AfterUnit(Instance(instance_asked.SavedInstancesResetRequest(message:)))
     client_message.FinderQueue(message:) ->
-      Finder(finder_asked.FinderQueue(message:))
+      AfterUnit(Finder(finder_asked.FinderQueue(message:)))
     client_message.FinderQueueAsGroup(message:) ->
-      Finder(finder_asked.FinderQueueAsGroup(message:))
+      AfterUnit(Finder(finder_asked.FinderQueueAsGroup(message:)))
     client_message.FinderQueueRandom(message:) ->
-      Finder(finder_asked.FinderQueueRandom(message:))
+      AfterUnit(Finder(finder_asked.FinderQueueRandom(message:)))
     client_message.FinderQueueRandomAsGroup(message:) ->
-      Finder(finder_asked.FinderQueueRandomAsGroup(message:))
+      AfterUnit(Finder(finder_asked.FinderQueueRandomAsGroup(message:)))
     client_message.FinderLeaveQueueAsGroup(message:) ->
-      Finder(finder_asked.FinderLeaveQueueAsGroup(message:))
+      AfterUnit(Finder(finder_asked.FinderLeaveQueueAsGroup(message:)))
     client_message.FinderRoleAnswer(message:) ->
-      Finder(finder_asked.FinderRoleAnswer(message:))
+      AfterUnit(Finder(finder_asked.FinderRoleAnswer(message:)))
     client_message.FinderLeaveAllQueues(message:) ->
-      Finder(finder_asked.FinderLeaveAllQueues(message:))
+      AfterUnit(Finder(finder_asked.FinderLeaveAllQueues(message:)))
     client_message.FinderLeaveQueue(message:) ->
-      Finder(finder_asked.FinderLeaveQueue(message:))
+      AfterUnit(Finder(finder_asked.FinderLeaveQueue(message:)))
     client_message.FinderReadyAnswer(message:) ->
-      Finder(finder_asked.FinderReadyAnswer(message:))
+      AfterUnit(Finder(finder_asked.FinderReadyAnswer(message:)))
     client_message.FinderLeaveMatch(message:) ->
-      Finder(finder_asked.FinderLeaveMatch(message:))
+      AfterUnit(Finder(finder_asked.FinderLeaveMatch(message:)))
     client_message.FinderTeleport(message:) ->
-      Finder(finder_asked.FinderTeleport(message:))
+      AfterUnit(Finder(finder_asked.FinderTeleport(message:)))
     client_message.StoreCatalogRequest(message:) ->
-      ItemStore(item_store_asked.StoreCatalogRequest(message:))
+      AfterUnit(ItemStore(item_store_asked.StoreCatalogRequest(message:)))
     client_message.StorePurchase(message:) ->
-      ItemStore(item_store_asked.StorePurchase(message:))
+      AfterUnit(ItemStore(item_store_asked.StorePurchase(message:)))
     client_message.StorePurchaseForCharacter(message:) ->
-      ItemStore(item_store_asked.StorePurchaseForCharacter(message:))
+      AfterUnit(ItemStore(item_store_asked.StorePurchaseForCharacter(message:)))
     client_message.StoreHistoryRequest(message:) ->
-      ItemStore(item_store_asked.StoreHistoryRequest(message:))
+      AfterUnit(ItemStore(item_store_asked.StoreHistoryRequest(message:)))
     client_message.RuneInstallRequest(message:) ->
-      RuneSlots(rune_slots_asked.RuneInstallRequest(message:))
+      AfterUnit(RuneSlots(rune_slots_asked.RuneInstallRequest(message:)))
     client_message.RuneSlotAddRequest(message:) ->
-      RuneSlots(rune_slots_asked.RuneSlotAddRequest(message:))
+      AfterUnit(RuneSlots(rune_slots_asked.RuneSlotAddRequest(message:)))
     client_message.RuneSlotClearRequest(message:) ->
-      RuneSlots(rune_slots_asked.RuneSlotClearRequest(message:))
+      AfterUnit(RuneSlots(rune_slots_asked.RuneSlotClearRequest(message:)))
     client_message.RuneSlotRerollRequest(message:) ->
-      RuneSlots(rune_slots_asked.RuneSlotRerollRequest(message:))
+      AfterUnit(RuneSlots(rune_slots_asked.RuneSlotRerollRequest(message:)))
     client_message.GuildBankMoneyRequest(message:) ->
-      GuildBank(guild_bank_asked.GuildBankMoneyRequest(message:))
+      AfterUnit(GuildBank(guild_bank_asked.GuildBankMoneyRequest(message:)))
     client_message.GuildBankTabOpen(message:) ->
-      GuildBank(guild_bank_asked.GuildBankTabOpen(message:))
+      AfterUnit(GuildBank(guild_bank_asked.GuildBankTabOpen(message:)))
     client_message.GuildBankItemMove(message:) ->
-      GuildBank(guild_bank_asked.GuildBankItemMove(message:))
+      AfterUnit(GuildBank(guild_bank_asked.GuildBankItemMove(message:)))
     client_message.GuildBankBagMove(message:) ->
-      GuildBank(guild_bank_asked.GuildBankBagMove(message:))
+      AfterUnit(GuildBank(guild_bank_asked.GuildBankBagMove(message:)))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)

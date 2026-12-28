@@ -40,6 +40,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/grid_craft
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_added
@@ -615,7 +616,7 @@ fn offering(
   let sends = fn(asked) {
     character_message.Forwarded(
       seq: 1,
-      intent: intent_character.Trade(asked),
+      intent: intent_character.AfterUnit(client_request.Trade(asked)),
       facts: unit_facts.Facts(
         ..facts,
         units: dict.insert(facts.units, 102, partner),

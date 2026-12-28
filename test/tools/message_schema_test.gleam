@@ -109,15 +109,9 @@ pub fn a_fixed_value_is_written_by_the_encoder_and_is_no_field_of_the_type_test(
   { name = \"id\", kind = \"unsigned\", bits = 32, evidence = \"x\" },",
     ))
     as "the planted schema parses"
-  let assert [
-    file,
-    _record,
-    _client_message,
-    _server_message,
-    _client_request,
-    _client_route,
-  ] = message_generator.generate(schema)
-    as "one message and one record are two modules, then come the four modules that dispatch by message"
+  let assert [file, _record, _client_message, _server_message, _client_request] =
+    message_generator.generate(schema)
+    as "one message and one record are two modules, then come the three modules that dispatch by message"
   assert string.contains(
     file.text,
     "bit_stream.write_constant(\"kind\", 20, 6)",
@@ -150,15 +144,9 @@ pub fn the_reader_knows_a_value_below_a_limit_and_a_message_sent_both_ways_test(
   let assert [message] = schema.messages as "one message"
   assert message.direction == Both
     as "a message either side sends has the direction both"
-  let assert [
-    file,
-    _record,
-    _client_message,
-    _server_message,
-    _client_request,
-    _client_route,
-  ] = message_generator.generate(schema)
-    as "one message and one record are two modules, then come the four modules that dispatch by message"
+  let assert [file, _record, _client_message, _server_message, _client_request] =
+    message_generator.generate(schema)
+    as "one message and one record are two modules, then come the three modules that dispatch by message"
   assert string.contains(file.text, "either direction")
   assert string.contains(
     file.text,
@@ -1256,6 +1244,7 @@ pub fn a_value_the_client_sends_and_the_server_writes_back_has_one_width_both_wa
 fn routed_schema(keys: String, direction: String) -> String {
   schema_with_gaps(keys, "")
   |> string.replace("client_to_server", direction)
+  <> "\n[[feature]]\nname = \"planted\"\nmodule = \"character/planted\"\n"
 }
 
 pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Nil {
@@ -1273,16 +1262,28 @@ pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Ni
   assert read(feature <> process <> reads, sent)
     == Ok([
       Some(
-        message_schema.Route(feature: "planted", reads: [
-          message_schema.PictureFact,
-          message_schema.LifeFact,
-          message_schema.PlaceFact,
-          message_schema.ControlFact,
-        ]),
+        message_schema.Route(
+          feature: "planted",
+          module: "character/planted",
+          reads: [
+            message_schema.PictureFact,
+            message_schema.LifeFact,
+            message_schema.PlaceFact,
+            message_schema.ControlFact,
+          ],
+        ),
       ),
     ])
   assert read(feature <> process, sent)
-    == Ok([Some(message_schema.Route(feature: "planted", reads: []))])
+    == Ok([
+      Some(
+        message_schema.Route(
+          feature: "planted",
+          module: "character/planted",
+          reads: [],
+        ),
+      ),
+    ])
   assert read("", sent) == Ok([None])
   assert read(feature <> process, "server_to_client")
     == Error(message_schema.RouteOfServerMessage("planted"))
