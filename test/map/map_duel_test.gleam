@@ -93,16 +93,6 @@ fn duel_sends(taken: Taken) -> List(#(Int, String)) {
   })
 }
 
-/// The line of the news that names the two units: "challenge", "countdown" or "start".
-fn line(news: String, first: Int, second: Int) -> String {
-  "Duel "
-  <> news
-  <> " "
-  <> int.to_string(first)
-  <> " of "
-  <> int.to_string(second)
-}
-
 fn ended(winner: Int, loser: Int, reason: Int) -> String {
   "Duel ended "
   <> int.to_string(winner)
@@ -167,9 +157,9 @@ pub fn a_cancel_reaches_only_the_two_test() -> Nil {
   let #(state, asked) = asks(state, 8000, 1, Some(two))
   assert duel_sends(asked)
     == [
-      #(1, line("challenge", one, two)),
-      #(2, line("challenge", one, two)),
-      #(3, line("challenge", one, two)),
+      #(1, spawns.duel_pair("challenge", one, two)),
+      #(2, spawns.duel_pair("challenge", one, two)),
+      #(3, spawns.duel_pair("challenge", one, two)),
     ]
 
   // Its end reaches the two only: declined, then cancelled by each other cause.
@@ -241,7 +231,10 @@ pub fn a_player_whose_client_loads_cannot_be_asked_test() -> Nil {
   let #(state, _) = spawns.ready(state:, at_ms: 7100, connection: 2)
   let #(_, asked) = asks(state, 7200, 1, Some(two))
   assert duel_sends(asked)
-    == [#(1, line("challenge", one, two)), #(2, line("challenge", one, two))]
+    == [
+      #(1, spawns.duel_pair("challenge", one, two)),
+      #(2, spawns.duel_pair("challenge", one, two)),
+    ]
 }
 
 /// Players 1 and 2 near each other with 3, who sees both, and 4 far off: the state, the two
@@ -278,12 +271,18 @@ pub fn the_countdown_and_the_start_reach_only_the_two_test() -> Nil {
   let #(state, _) = asks(state, 7000, 1, Some(two))
   let #(state, counted) = yes(state, 8000, one)
   assert duel_sends(counted)
-    == [#(1, line("countdown", one, two)), #(2, line("countdown", one, two))]
+    == [
+      #(1, spawns.duel_pair("countdown", one, two)),
+      #(2, spawns.duel_pair("countdown", one, two)),
+    ]
   let assert [#(timer, 5000)] = spawns.timers(counted)
     as "GameFormula 896's 5000 ms"
   let #(_, begun) = spawns.start_settled(state:, at_ms: 13_000, spawn: timer)
   assert duel_sends(begun)
-    == [#(1, line("start", one, two)), #(2, line("start", one, two))]
+    == [
+      #(1, spawns.duel_pair("start", one, two)),
+      #(2, spawns.duel_pair("start", one, two)),
+    ]
 }
 
 pub fn the_result_reaches_the_one_who_stays_before_the_leaver_is_removed_test() -> Nil {

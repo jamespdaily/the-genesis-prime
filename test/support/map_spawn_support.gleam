@@ -769,7 +769,7 @@ pub fn player_sends(
 }
 
 /// A duel's news that names its two units, as `said` words it.
-fn duel_pair(news: String, first: Int, second: Int) -> String {
+pub fn duel_pair(news: String, first: Int, second: Int) -> String {
   "Duel "
   <> news
   <> " "
