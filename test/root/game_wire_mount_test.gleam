@@ -11,17 +11,14 @@ import bots/bot_frames
 import bots/game_client
 import bots/item_bot
 import genesis_prime/character/ability/ability_book_frame
-import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/item_use
 import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/mount_unlocked
 import genesis_prime/data/message/unit_create_mount
 import genesis_prime/platform/store/store.{AccountId}
-import genesis_prime/root/server
 import gleam/list
 import pog
-import shared/creature/spawn_support
 import shared/item/item_charge_support
 import support/driven_time
 import support/game_wire_support
@@ -29,7 +26,6 @@ import support/login_support
 import support/mail_store_support
 import support/path_unlock_support
 import support/ride_support
-import support/vendor_support
 import tools/owned_test
 
 const mount_item = 4101
@@ -38,40 +34,14 @@ const mount_item = 4101
 pub fn a_character_buys_uses_and_rides_a_mount_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
-  let vendors =
-    vendor_support.stocking_items(creature_ids: [28_739], items: [mount_item])
-  let ingavak = game_wire_support.supplier_ingavak(vendors:, ahead: False)
-  let started =
-    login_support.start_with(time:, change: fn(settings) {
-      server.Settings(
-        ..settings,
-        game: server.Served(..settings.game, settings: fn() {
-          connection_state.Settings(..settings.game.settings(), vendors:)
-        }),
-        world: server.World(
-          ..settings.world,
-          spawns: spawn_support.key_in(
-            world_id: 1387,
-            spawns: [ingavak],
-            respawn_ms: 1000,
-          ),
-        ),
-      )
-    })
+  let started = game_wire_support.ingavak_selling(time:, item: mount_item)
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
-    game_wire_support.new_player_at_level(
+    game_wire_support.ingavak_buyer(
       started:,
       number: 1,
       character_name: "Mia Tallis",
-      class_id: 4,
-      level: 3,
     )
-  let assert Ok(_) =
-    pog.query("update character set faction_id = 167 where character_id = $1")
-    |> pog.parameter(pog.int(character))
-    |> pog.execute(pool)
-    as "the character is of the faction Ingavak is friendly to"
   mail_store_support.set_credits_in(
     pool:,
     character_id: character,
