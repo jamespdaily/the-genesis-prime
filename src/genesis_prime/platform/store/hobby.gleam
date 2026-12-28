@@ -1,6 +1,6 @@
 //// The hobbies a character gets by its level, with no trainer: Cooking from level 1 and
 //// Runecrafting from level 15. The store's load of a character gives those it lacks, new or old,
-//// and a level-up in play gives the one it unlocks (`character_rule`).
+//// and a level-up in play gives the one it unlocks (`tradeskill_step`).
 ////
 //// - No client code or table names when a character gets Cooking, so level 1 is bezgelor's rule
 ////   (`tradeskills/rules.ex:41`), marked.

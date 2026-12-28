@@ -19,7 +19,8 @@
 import character/character_loot_support as loot
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, Draw, QuestRules, Rules}
+import genesis_prime/character/character_out.{type Out, Draw}
+import genesis_prime/character/character_settings.{QuestRules, Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/world/spawn_id
@@ -252,7 +253,7 @@ fn placed_spawn() -> Int {
 /// The step of a use of the creature, then of the end of the input, and the outs of the second.
 fn used_then_ended(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   from from: unit_address.UnitAddress,
   creature creature: Int,
   spawn spawn: Int,

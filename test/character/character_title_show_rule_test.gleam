@@ -1,5 +1,5 @@
 //// How a title the player picks in the character window (0x078E) is decided and ends
-//// (`character_rule` `title_show_requested` and `title_show_answered`, `title_grant.can_show`,
+//// (`title_step` `title_show_requested` and `title_show_answered`, `title_grant.can_show`,
 //// `character_ask` `SavingShownTitle`). Expected values come from these places.
 //// - The client sends 0x78E only for a title it holds (`IsOwnedTitleHeld` 0x1403d6d10) or 0 for
 ////   none, and sets the shown title only from 0x189, so nothing is sent to the client from the
@@ -16,9 +16,8 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{
   Answered, EndedBeforeAnswer, SavingShownTitle,
 }
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, ToUnit,
-}
+import genesis_prime/character/character_out.{type Out, Ask, Ends, ToUnit}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store.{

@@ -7,9 +7,11 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered, SavingAchievements}
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, AskMap, Breaks, Ends, Log, ToLink, ToUnit,
+import genesis_prime/character/character_out.{
+  type Out, Ask, AskMap, Breaks, Ends, Log, ToLink, ToUnit,
 }
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective
@@ -101,9 +103,9 @@ pub fn a_hunter() -> #(Player, Rules) {
     )
   #(
     Player(character: held, unit: entered.unit),
-    character_rule.Rules(
+    character_settings.Rules(
       ..rules,
-      quests: character_rule.QuestRules(
+      quests: character_settings.QuestRules(
         ..rules.quests,
         script_rows: objective.ScriptRows(
           ..objective.no_rows(),
@@ -274,7 +276,7 @@ pub fn moves(outs outs: List(Out)) -> List(Out) {
 pub fn traded(outs outs: List(Out)) -> List(trades_rule.Command) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Traded(effect: trade.TellTrades(message:, ..)) ->
+      character_out.Traded(effect: trade.TellTrades(message:, ..)) ->
         Ok(message.command)
       _ -> Error(Nil)
     }
@@ -699,13 +701,13 @@ pub fn seen(outs: List(Out)) -> Seen {
     }),
     chatted: list.filter_map(outs, fn(out) {
       case out {
-        character_rule.Chatted(effect:) -> Ok(effect)
+        character_out.Chatted(effect:) -> Ok(effect)
         _ -> Error(Nil)
       }
     }),
     command: list.any(outs, fn(out) {
       case out {
-        character_rule.RunCommand(..) -> True
+        character_out.RunCommand(..) -> True
         _ -> False
       }
     }),

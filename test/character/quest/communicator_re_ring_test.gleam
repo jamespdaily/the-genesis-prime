@@ -18,7 +18,9 @@
 import character/quest/dorian_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
+import genesis_prime/character/character_out.{type Out, ToUnit}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/experience.{
   Credited, GainSent, LevelRose, Progress,
 }
@@ -217,7 +219,7 @@ pub fn a_quest_state_change_sends_the_due_calls_after_its_frame_test() -> Nil {
           facts:,
         )
       let assert [
-        character_rule.Ask(kind: character_ask.TurningIn(turn_in:, ..), ..),
+        character_out.Ask(kind: character_ask.TurningIn(turn_in:, ..), ..),
       ] = outs
         as "the turn-in asks the store once"
       dorian_support.after(

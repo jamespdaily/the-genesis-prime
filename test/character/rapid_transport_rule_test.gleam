@@ -27,9 +27,9 @@ import genesis_prime/character/character_ask.{
   EndedBeforeAnswer, JoinAt, LeavingMap, NoAnswerInTime, NotRunning, PayingFare,
   RapidTransport,
 }
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, AskMap, Ends, ToUnit,
-}
+import genesis_prime/character/character_out.{type Out, AskMap, Ends, ToUnit}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/cast_result

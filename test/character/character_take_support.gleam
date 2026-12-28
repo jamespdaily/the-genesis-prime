@@ -5,7 +5,9 @@
 import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/loot_holder.{type Drop, Corpse}
 import genesis_prime/character/message as character_message
@@ -241,7 +243,7 @@ pub fn unchanged(
   assert !list.any(outs, loot.is_ask) as { why <> ": the store is not asked" }
   assert list.all(outs, fn(out) {
     case out {
-      character_rule.Ends(..) -> False
+      character_out.Ends(..) -> False
       _ -> True
     }
   })
@@ -252,7 +254,7 @@ pub fn unchanged(
 /// refusal beside it is of the one thing that was changed.
 pub fn asks_for(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   message message: character_message.Message,
   item2_id item2_id: Int,
   why why: String,

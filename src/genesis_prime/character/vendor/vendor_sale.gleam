@@ -1,7 +1,7 @@
 //// The player's sale to the open vendor: the client's 0x0166 (one stack, or part of one)
 //// and 0x0167 (all junk), a feature of the game connection's rule
 //// (genesis_prime/connection/connection) taken from inside 0x038C with the player in the world.
-//// The sequence is genesis_prime/character/character_rule's.
+//// The sequence is genesis_prime/character/vendor/vendor_step's.
 ////
 //// ```
 //// 0x166 {place, quantity} | 0x167 {} ─▶ take(request, items, currencies, opened, ...)

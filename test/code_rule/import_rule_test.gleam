@@ -1849,3 +1849,34 @@ pub fn the_real_tree_has_no_listed_pair_that_matches_nothing_test() -> Nil {
     == []
     as "each listed pair is a pair of types that mirror each other"
 }
+
+pub fn no_decode_modules_hold_every_character_step_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  // The files present, listed apart from the rule's own listing.
+  let assert Ok(present) = simplifile.get_files("src/genesis_prime/character")
+    as "the character's folder is listed"
+  let steps = list.filter(present, string.ends_with(_, "_step.gleam"))
+  assert steps != [] as "the character has step modules"
+  let listed = import_rule.no_decode_modules(owner: routing.CharacterAfterUnit)
+  assert list.filter(steps, fn(path) { !list.contains(listed, path) }) == []
+    as "every step module of the character is read by the no-decode rule"
+  let planted_step =
+    planted.file("src/genesis_prime/character/planted_step.gleam", [
+      "import genesis_prime/data/message/play_character",
+      "pub fn taken(body) {",
+      "  play_character.decode(body)",
+      "}",
+    ])
+  let assert Ok(rule) =
+    list.find(import_rule.rules(), fn(rule) {
+      case rule {
+        import_rule.NoDecode(owner: routing.CharacterAfterUnit, ..) -> True
+        _ -> False
+      }
+    })
+    as "the character's row after the unit is enforced"
+  assert planted.lines(import_rule.breaches(rule:, files: [planted_step]))
+    == [3]
+    as "a step module that decodes a client message is a breach"
+}

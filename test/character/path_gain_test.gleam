@@ -1,5 +1,5 @@
 //// The experience a development command adds to a character's active path
-//// (`genesis_prime/character/path_gain`, and its rule `character_rule` `path_gain_chosen`).
+//// (`genesis_prime/character/path_gain`, and its rule `path_step` `path_gain_chosen`).
 //// Expected values come from these places.
 //// - `opcode.0x1aa` (handler `0x14056e610`): the message carries the new total of the current
 ////   path in one 32-bit value, not a gain; the client derives the level from it, so the server
@@ -19,7 +19,8 @@
 ////   the other development commands' are.
 
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain.{
   AddedNothing, AmountIsNotPositive, PathIsAtItsHighestLevel,

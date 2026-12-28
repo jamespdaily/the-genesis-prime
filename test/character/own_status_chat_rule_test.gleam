@@ -11,7 +11,7 @@
 ////   guesses).
 
 import genesis_prime/character/character
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/own_status
 import genesis_prime/character/message as character_message
@@ -63,7 +63,7 @@ fn target(presence: FriendshipPresence) -> #(character.State, _) {
 /// What the target answers the whisper with by itself.
 fn replied(
   state: character.State,
-  rules: character_rule.Rules,
+  rules: character_settings.Rules,
   tell: chat_tell.Tell,
 ) -> Option(chat_tell.AutoReply) {
   let #(_, outs) =

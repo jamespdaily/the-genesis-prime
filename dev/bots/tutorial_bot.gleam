@@ -61,7 +61,6 @@ import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_static
-import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{Creature2Id, Quest2Id, Spline2Id}
@@ -2780,26 +2779,11 @@ fn project(
       let zone = start_place.world_zone_id(landing)
       game_client.echo_control(game: bot.game, echo_value: granted.echo_value)
       let bot = move(bot, to: game_client.point_of(place: landing))
-      report_zone(bot, new: zone)
+      game_client.report_zone(game: bot.game, old: bot.zone, new: zone)
       load_terrain(bot, zone:)
       Ok(settle(Bot(..bot, zone:)))
     }
   }
-}
-
-/// The client's 0x63A: the zone it left and the zone it entered.
-fn report_zone(bot: Bot, new new: Int) -> Nil {
-  let assert Ok(body) =
-    world_zone_changed.encode(WorldZoneChanged(
-      old_world_zone_id: bot.zone,
-      new_world_zone_id: new,
-    ))
-    as "0x063A encodes"
-  game_client.send_world(
-    game: bot.game,
-    message_id: world_zone_changed.message_id,
-    body:,
-  )
 }
 
 /// The client's 0xF2: the terrain of the zone is loaded.

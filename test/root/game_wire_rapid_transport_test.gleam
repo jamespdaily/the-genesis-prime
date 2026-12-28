@@ -14,7 +14,7 @@
 ////   132.75, and for another world than the player's the tier times 1310's 2500.0 more, cut to
 ////   a whole number: 7 times 40 times 132.75 is 37170 and 7 times 2500 is 17500, so 54670.
 //// - `opcode.0x919`: the client's credits are set by a 0x0919 with the new total.
-//// - The move is the map's leave and join of any move to a place (`character_rule`
+//// - The move is the map's leave and join of any move to a place (`travel_step`
 ////   `map_change_taken`), so the client is sent the entry burst again, and the 0x0262 of its
 ////   own unit places it.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.

@@ -25,7 +25,8 @@ import genesis_prime/character/achievement_earn.{
   Achievement, ItemGained, ItemUsed, Quest,
 }
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{type Out}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
@@ -544,7 +545,7 @@ const item_guid = 501
 /// A player holding `used_item`, on these tables, with the development commands on.
 fn holding_the_used_item(
   tables tables: table_store.Tables,
-) -> #(State, character_rule.Rules, UnitAddress) {
+) -> #(State, character_settings.Rules, UnitAddress) {
   let held =
     support_items.held(
       guid: item_guid,
@@ -568,7 +569,7 @@ fn holding_the_used_item(
     character.State(..played, items: [held], schematics: set.new())
     |> world_entry_support.judged
   let rules =
-    character_rule.Rules(
+    character_settings.Rules(
       ..world_entry_support.character_rules(character: played, tables:),
       dev_commands: True,
     )
@@ -579,7 +580,7 @@ fn holding_the_used_item(
 /// held.
 fn given(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   item2 item2: Int,
 ) -> State {
   let #(asking, _) =
@@ -610,7 +611,7 @@ fn given(
 /// The state after the character uses up the held `used_item` and the store saves the spend.
 fn spent(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   address address: UnitAddress,
 ) -> State {
   let #(asking, _) =
@@ -630,7 +631,10 @@ fn spent(
   answered
 }
 
-fn drained(state state: State, rules rules: character_rule.Rules) -> List(Out) {
+fn drained(
+  state state: State,
+  rules rules: character_settings.Rules,
+) -> List(Out) {
   let #(_, outs) = driver.steps(state:, rules:, messages: [loot.end_of_input()])
   driver.achievement_saves(outs:)
 }

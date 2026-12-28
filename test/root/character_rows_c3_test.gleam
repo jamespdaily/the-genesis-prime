@@ -21,9 +21,11 @@ import character/quest/quest_turn_in_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Draw, ToLink, ToUnit,
+import genesis_prime/character/character_out.{
+  type Out, Ask, Draw, ToLink, ToUnit,
 }
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/experience.{
   type Credited, Credited, LevelRose, Progress,
 }
@@ -626,13 +628,13 @@ pub fn a_timed_reward_is_made_with_its_lifetime_and_starts_the_expiry_timer_test
   let outs = answered_turn_in(state: waiting, rules:, unit:, asked:)
   assert list.filter(outs, fn(out) {
       case out {
-        character_rule.MovesDeadline(timer: character_rule.OfItems, ..) -> True
+        character_out.MovesDeadline(timer: character_out.OfItems, ..) -> True
         _ -> False
       }
     })
     == [
-      character_rule.MovesDeadline(
-        timer: character_rule.OfItems,
+      character_out.MovesDeadline(
+        timer: character_out.OfItems,
         move: deadline_timer.StartDeadlineTimer(after_ms: 60_000),
       ),
     ]
@@ -694,7 +696,7 @@ pub fn the_outcomes_of_a_turn_in_ask_rows_test() -> Nil {
       let #(after, outs) = answering(outcome)
       assert list.filter_map(outs, fn(out) {
           case out {
-            character_rule.Log(level:, ..) -> Ok(level)
+            character_out.Log(level:, ..) -> Ok(level)
             _ -> Error(Nil)
           }
         })
@@ -751,7 +753,7 @@ pub fn the_outcomes_of_a_turn_in_ask_rows_test() -> Nil {
       let #(ended, outs) = answering(outcome)
       assert outs
         == [
-          character_rule.Ends(
+          character_out.Ends(
             level: LogError,
             text: "the turn-in of quest 10520: " <> why,
           ),
@@ -762,7 +764,7 @@ pub fn the_outcomes_of_a_turn_in_ask_rows_test() -> Nil {
     },
   )
   let #(_, stopped) = answering(character_ask.StoppedWaiting)
-  assert stopped == [character_rule.StopsWaiting]
+  assert stopped == [character_out.StopsWaiting]
     as "a stop while the turn-in is out ends the wait and asks the store nothing more"
 }
 
@@ -866,7 +868,7 @@ pub fn the_server_completion_rows_test() -> Nil {
     ])
   assert lost
     == [
-      character_rule.Ends(
+      character_out.Ends(
         level: LogError,
         text: "the turn-in of quest 5859: the store was not running",
       ),
@@ -930,7 +932,7 @@ pub fn the_server_completion_rows_test() -> Nil {
     driver.steps(state: player, rules:, messages: [completing])
   assert !list.any(outs, is_ask) && written(outs:) == []
     as "nothing is asked of the store and nothing is sent"
-  let assert [character_rule.Log(level: LogWarning, text:)] = outs
+  let assert [character_out.Log(level: LogWarning, text:)] = outs
     as "one warning says why"
   assert string.contains(text, "tradeskill")
     as "the warning names the tradeskill reward, so no other check made the refusal"
@@ -1013,7 +1015,7 @@ fn at(
 fn expiry_moves(outs outs: List(Out)) -> List(deadline_timer.DeadlineTimer) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.MovesDeadline(timer: character_rule.OfItems, move:) ->
+      character_out.MovesDeadline(timer: character_out.OfItems, move:) ->
         Ok(move)
       _ -> Error(Nil)
     }
@@ -1196,7 +1198,7 @@ pub fn item_expiry_rows_1_test() -> Nil {
         }
       assert list.any(outs, fn(out) {
         case out {
-          character_rule.Log(text:, ..) ->
+          character_out.Log(text:, ..) ->
             string.contains(text, "the item was not deleted")
           _ -> False
         }
@@ -1243,12 +1245,12 @@ pub fn item_expiry_rows_1_test() -> Nil {
         )
       assert outs
         == [
-          character_rule.Log(
+          character_out.Log(
             level: LogWarning,
             text: "the item was not deleted: " <> why,
           ),
           ..list.map(asked_later, fn(move) {
-            character_rule.MovesDeadline(timer: character_rule.OfItems, move:)
+            character_out.MovesDeadline(timer: character_out.OfItems, move:)
           })
         ]
         as "a warning and the timer: nothing says the store deleted the item"
@@ -1504,7 +1506,7 @@ fn written_ids(outs outs: List(Out)) -> List(Int) {
 fn warnings(outs outs: List(Out)) -> List(String) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Log(level: LogWarning, text:) -> Ok(text)
+      character_out.Log(level: LogWarning, text:) -> Ok(text)
       _ -> Error(Nil)
     }
   })
@@ -1634,7 +1636,7 @@ pub fn interaction_rows_1_test() -> Nil {
     assert string.contains(line, words) as { what <> " says why: " <> words }
     assert !list.any(first, fn(out) {
       case out {
-        character_rule.Ends(..) -> True
+        character_out.Ends(..) -> True
         _ -> False
       }
     })
@@ -1696,9 +1698,9 @@ fn a_player_among_vendors(
     a_player_holding(tables: character_tables.shared(), quests:, items: [])
   #(
     state,
-    character_rule.Rules(
+    character_settings.Rules(
       ..rules,
-      quests: character_rule.QuestRules(
+      quests: character_settings.QuestRules(
         ..rules.quests,
         vendors: vendor_support.stocking(creature_ids:),
       ),
@@ -2007,9 +2009,9 @@ fn at_the_window(
   let #(state, rules, unit) =
     a_player_holding(tables:, quests: [], items: [stack])
   let rules =
-    character_rule.Rules(
+    character_settings.Rules(
       ..rules,
-      quests: character_rule.QuestRules(
+      quests: character_settings.QuestRules(
         ..rules.quests,
         vendors: vendor_support.stocking(creature_ids: [74_812]),
       ),
@@ -2619,7 +2621,7 @@ pub fn the_spend_rows_test() -> Nil {
         )
       assert list.filter_map(outs, fn(out) {
           case out {
-            character_rule.Log(level: logged, ..) -> Ok(logged)
+            character_out.Log(level: logged, ..) -> Ok(logged)
             _ -> Error(Nil)
           }
         })
@@ -2680,7 +2682,7 @@ pub fn the_spend_rows_test() -> Nil {
         )
       assert outs
         == [
-          character_rule.Ends(
+          character_out.Ends(
             level: LogError,
             text: "the spend of a charge of the item 4000001: " <> why,
           ),

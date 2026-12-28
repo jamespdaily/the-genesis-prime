@@ -5,9 +5,8 @@
 import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, AskMap, Joins, ToUnit,
-}
+import genesis_prime/character/character_out.{type Out, AskMap, Joins, ToUnit}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/world/spawn_id.{SpawnId}

@@ -3,7 +3,7 @@
 //// deadline back. The numbers are the connection's own (`state.quest_deadline_timer`, `state.item_expiry_timer`
 //// `state.loot_holder_timer` and `state.challenge_timer`).
 
-import genesis_prime/character/character_rule.{
+import genesis_prime/character/character_out.{
   OfChallenge, OfItems, OfLoot, OfQuests,
 }
 import genesis_prime/character/friendship/friend_invite

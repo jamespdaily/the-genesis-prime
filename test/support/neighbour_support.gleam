@@ -6,7 +6,8 @@
 import bots/bot_frames
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character_out.{type Out, Ask}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/neighbour_invite
@@ -273,7 +274,7 @@ pub fn shown(outs outs: List(Out)) -> List(NeighbourInvited) {
 pub fn tells(outs outs: List(Out)) -> List(neighbour_tell.Tell) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Invited(effect: friend_invite.TellWatched(
+      character_out.Invited(effect: friend_invite.TellWatched(
         tell: friend_tell.Neighbour(tell:),
         ..,
       )) -> Ok(tell)
@@ -298,10 +299,8 @@ pub fn telling(
 pub fn timers(outs outs: List(Out)) -> List(DeadlineTimer) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.MovesDeadline(
-        timer: character_rule.OfNeighbourInvite,
-        move:,
-      ) -> Ok(move)
+      character_out.MovesDeadline(timer: character_out.OfNeighbourInvite, move:) ->
+        Ok(move)
       _ -> Error(Nil)
     }
   })
@@ -331,7 +330,7 @@ pub fn finds(outs outs: List(Out)) -> List(store.HomeBy) {
 pub fn settled(outs outs: List(Out)) -> Bool {
   list.any(outs, fn(out) {
     case out {
-      character_rule.ToLink(link_message.Settled(seq: 1, ..)) -> True
+      character_out.ToLink(link_message.Settled(seq: 1, ..)) -> True
       _ -> False
     }
   })

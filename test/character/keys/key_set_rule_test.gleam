@@ -17,7 +17,9 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, Ask, Log, ToLink}
+import genesis_prime/character/character_out.{type Out, Ask, Log, ToLink}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/keys/keys
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/input_key_set.{InputKeySet}
@@ -64,7 +66,7 @@ fn binding(action_id action_id: Int) -> KeyBinding {
 /// The rule's step on the client's request: the state it holds and what it carries out.
 fn taken(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   asked asked: keys.Asked,
 ) -> #(State, List(Out)) {
   character_rule.step(
@@ -78,7 +80,7 @@ fn taken(
 /// The rule's step on the store's answer to the ask it made.
 fn answered(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   answer answer: store.KeySetsAnswer,
 ) -> List(Out) {
   let #(_, outs) =

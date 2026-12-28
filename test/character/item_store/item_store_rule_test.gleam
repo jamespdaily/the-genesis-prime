@@ -34,7 +34,9 @@ import character/world_entry_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item_store/item_store.{Log, Send}
 import genesis_prime/character/item_store/store_catalog.{
@@ -178,7 +180,7 @@ pub fn a_client_that_asks_without_end_is_sent_five_catalogs_and_then_one_a_secon
   use <- owned_test.run(60_000)
   let #(player, rules) = driver.a_medic_at(level: 3)
   let rules =
-    character_rule.Rules(..rules, store_catalog: catalog_of(support.rows()))
+    character_settings.Rules(..rules, store_catalog: catalog_of(support.rows()))
   let #(_, answers) =
     list.append(list.repeat(0, 100), [999, 1000, 1000])
     |> list.map_fold(from: player.character, with: fn(state, after_ms) {
@@ -824,7 +826,7 @@ pub fn a_purchase_not_held_or_not_answered_ends_the_connection_test() -> Nil {
     let #(_, outs) = answered(asking, rules, outcome)
     assert list.filter_map(outs, fn(out) {
         case out {
-          character_rule.Ends(level:, ..) -> Ok(level)
+          character_out.Ends(level:, ..) -> Ok(level)
           _ -> Error(Nil)
         }
       })

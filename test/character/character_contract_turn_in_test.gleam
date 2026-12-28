@@ -1,5 +1,5 @@
 //// The character's rule for a contract turn-in at the Protostar Contract Dispenser
-//// (`character_rule`: `ask_turn_in`, `turn_in_answered`) and the quest turn-in's answer
+//// (`quest_step`: `ask_turn_in`, `turn_in_answered`) and the quest turn-in's answer
 //// (`quest_turn_in.answered`). Expected values come from these places.
 //// - The turn-in of a contract adds the points of its quality to the held reward track of its
 ////   type (client 0x1406a3340 and 0x1406a31e0); the PvP contracts of the fixture tables are
@@ -12,7 +12,7 @@
 
 import character/quest/dorian_support
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, Ask}
+import genesis_prime/character/character_out.{type Out, Ask}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/reward_track_progress
 import genesis_prime/platform/socket/frame.{type Frame}

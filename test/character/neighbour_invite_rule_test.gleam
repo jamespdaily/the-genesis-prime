@@ -13,7 +13,8 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/neighbours
 import genesis_prime/connection/character as connection_character
@@ -267,7 +268,7 @@ pub fn an_invite_is_judged_in_order_test() -> Nil {
           )
         assert list.contains(
           found,
-          character_rule.LooksUpInvited(
+          character_out.LooksUpInvited(
             name: neighbour_support.friend_name,
             target: neighbour_support.friend_id,
           ),

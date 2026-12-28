@@ -37,7 +37,7 @@
 ////   outlives each map and each character state, counts the recoveries: at most 3, and the count restarts when 60 s have
 ////   passed since the last recovery began (both numbers this project's guesses). A `MapLost` past
 ////   the budget ends the connection with reason 8, as a world's end does, the report saved.
-//// - **A 0xC0 leaves the world in this order** (the character's rule, `character_rule` `pull`
+//// - **A 0xC0 leaves the world in this order** (the character's rule, `save_step` `pull`
 ////   and `after_save`): its chat groups left, its timers cancelled and its unit's casts and
 ////   strikes left (the 0x355 of its unit is sent to each viewer), the watch on the map dropped,
 ////   the place saved (the character's `SavingPlace` with `Camped`), the map's run asked to take the player out
@@ -83,6 +83,7 @@ import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
+import genesis_prime/character/character_out
 import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
@@ -405,40 +406,40 @@ pub fn daily_login_due(
 pub fn deadline_due(
   session session: Session,
   now now: Now,
-  deadline deadline: character_rule.Deadline,
+  deadline deadline: character_out.Deadline,
 ) -> exchange.Handled(Session) {
   let message = case deadline {
-    character_rule.OfQuests ->
+    character_out.OfQuests ->
       character_message.Timer(timer: character_message.QuestDeadlineTimer)
-    character_rule.OfItems ->
+    character_out.OfItems ->
       character_message.Fired(trigger: character_message.ItemExpiry)
-    character_rule.OfLoot ->
+    character_out.OfLoot ->
       character_message.Timer(timer: character_message.LootHolderTimer)
-    character_rule.OfChallenge ->
+    character_out.OfChallenge ->
       character_message.Timer(timer: character_message.ChallengeTimer)
-    character_rule.OfMail ->
+    character_out.OfMail ->
       character_message.Timer(timer: character_message.MailTimer)
-    character_rule.OfMarket ->
+    character_out.OfMarket ->
       character_message.Timer(timer: character_message.MarketTimer)
-    character_rule.OfAuction ->
+    character_out.OfAuction ->
       character_message.Timer(timer: character_message.AuctionTimer)
-    character_rule.OfVisit ->
+    character_out.OfVisit ->
       character_message.Fired(trigger: character_message.VisitDue)
-    character_rule.OfNeighbourInvite ->
+    character_out.OfNeighbourInvite ->
       character_message.Timer(timer: character_message.NeighbourInviteTimer)
   }
   case deadline {
     // The invite outlasts a map change, so its wait may end with the player between two maps.
-    character_rule.OfNeighbourInvite ->
+    character_out.OfNeighbourInvite ->
       connection_character.taken(session:, now:, message:)
-    character_rule.OfQuests
-    | character_rule.OfItems
-    | character_rule.OfLoot
-    | character_rule.OfChallenge
-    | character_rule.OfMail
-    | character_rule.OfMarket
-    | character_rule.OfAuction
-    | character_rule.OfVisit -> fired_in_the_world(session:, now:, message:)
+    character_out.OfQuests
+    | character_out.OfItems
+    | character_out.OfLoot
+    | character_out.OfChallenge
+    | character_out.OfMail
+    | character_out.OfMarket
+    | character_out.OfAuction
+    | character_out.OfVisit -> fired_in_the_world(session:, now:, message:)
   }
 }
 
@@ -458,26 +459,26 @@ fn stay_timers_started(
         after: quest_log.next_deadline(log: character.quests),
         now_ms: now.monotonic_ms,
       ),
-      connection_effects.MovesDeadlineTimer(character_rule.OfQuests, _),
+      connection_effects.MovesDeadlineTimer(character_out.OfQuests, _),
     ),
     item_expiry_started(character:, now:),
     list.map(
       mail.timer_started(state: character.mail),
-      connection_effects.MovesDeadlineTimer(character_rule.OfMail, _),
+      connection_effects.MovesDeadlineTimer(character_out.OfMail, _),
     ),
     list.map(
       commodity.timer_started(state: character.market, now_ms: now.monotonic_ms),
-      connection_effects.MovesDeadlineTimer(character_rule.OfMarket, _),
+      connection_effects.MovesDeadlineTimer(character_out.OfMarket, _),
     ),
     list.map(visit.timer_started(visit: character.visiting), fn(after_ms) {
       connection_effects.MovesDeadlineTimer(
-        character_rule.OfVisit,
+        character_out.OfVisit,
         deadline_timer.StartDeadlineTimer(after_ms:),
       )
     }),
     list.map(
       auction.timer_started(state: character.auction, now_ms: now.monotonic_ms),
-      connection_effects.MovesDeadlineTimer(character_rule.OfAuction, _),
+      connection_effects.MovesDeadlineTimer(character_out.OfAuction, _),
     ),
     list.map(
       deadline_timer.moved(
@@ -485,7 +486,7 @@ fn stay_timers_started(
         after: loot_holder.next_deadline(holder: character.loot_holder),
         now_ms: now.monotonic_ms,
       ),
-      connection_effects.MovesDeadlineTimer(character_rule.OfLoot, _),
+      connection_effects.MovesDeadlineTimer(character_out.OfLoot, _),
     ),
     list.map(
       deadline_timer.moved(
@@ -493,7 +494,7 @@ fn stay_timers_started(
         after: challenge.next_deadline(book: character.challenges),
         now_ms: now.monotonic_ms,
       ),
-      connection_effects.MovesDeadlineTimer(character_rule.OfChallenge, _),
+      connection_effects.MovesDeadlineTimer(character_out.OfChallenge, _),
     ),
   ])
 }
@@ -510,7 +511,7 @@ fn item_expiry_started(
       after: character.items,
       now_unix_ms: step.unix_milliseconds(now:),
     ),
-    connection_effects.MovesDeadlineTimer(character_rule.OfItems, _),
+    connection_effects.MovesDeadlineTimer(character_out.OfItems, _),
   )
 }
 
@@ -845,7 +846,7 @@ fn in_world_status(session session: Session, holder holder: Holder) -> Status {
 }
 
 /// A player in the world moves to `place`, which may be in another world: the character asks
-/// the map to take it out (`character_rule` `map_change_taken`: its chat groups and timers and
+/// the map to take it out (`travel_step` `map_change_taken`: its chat groups and timers and
 /// its unit's casts and strikes leave first), and the join at `place` follows the unit's end
 /// (`ask_answered`), with `health` as its saved health (`None` is a full one) and the system
 /// line `told` after the entry burst. Nothing is saved: the next stay's timer saves the new
@@ -1558,15 +1559,15 @@ fn in_the_world(
     written: [],
   )
   |> then_character(now:, outs: [
-    character_rule.ToLink(link_message.UnitNamed(unit: placement.address)),
-    character_rule.ToUnit(unit_message.Begin(
+    character_out.ToLink(link_message.UnitNamed(unit: placement.address)),
+    character_out.ToUnit(unit_message.Begin(
       from: character.address,
       block:,
       quests: character.sent_quests,
     )),
     ..list.append(attached, case frames {
       [] -> []
-      [_, ..] -> [character_rule.ToLink(link_message.Frames(frames:))]
+      [_, ..] -> [character_out.ToLink(link_message.Frames(frames:))]
     })
   ])
   // Before any other step of the character, which would tell the row as a change.
@@ -1629,7 +1630,7 @@ fn chat_frames(burst: List(chat.Effect)) -> #(List(Frame), List(chat.Effect)) {
 fn then_character(
   handled handled: exchange.Handled(Session),
   now now: Now,
-  outs outs: List(character_rule.Out),
+  outs outs: List(character_out.Out),
 ) -> exchange.Handled(Session) {
   use session <- client_connection.then(handled)
   connection_character.entering(session:, now:, outs:)

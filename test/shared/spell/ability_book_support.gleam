@@ -6,7 +6,7 @@
 import character/experience_support
 import character/world_entry_support
 import genesis_prime/character/character
-import genesis_prime/character/character_rule.{ToUnit}
+import genesis_prime/character/character_out.{ToUnit}
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/ability_tier.{type AbilityTier}
 import genesis_prime/data/message/ability_tiers

@@ -375,7 +375,7 @@ pub fn put_bind_places(
 }
 
 /// The bind places the load put under the key: what a recall from the Stuck window reads
-/// (genesis_prime/character/character_rule `recall_taken`). The load puts the term before the
+/// (genesis_prime/character/travel_step `recall_taken`). The load puts the term before the
 /// tree starts, so a reader that finds none is a bug and crashes.
 pub fn bind_places(key key: Key) -> Dict(Int, start_place.Place) {
   store.content(key:, table: bind_places_table, id: 0)

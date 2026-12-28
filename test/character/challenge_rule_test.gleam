@@ -20,7 +20,8 @@
 //// start with no cooldown and no check of the start location.
 
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/challenge_choice

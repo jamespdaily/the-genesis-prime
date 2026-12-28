@@ -20,6 +20,7 @@
 import character/item/equip_requirement_support
 import character/world_entry_support
 import genesis_prime/character/character
+import genesis_prime/character/character_out
 import genesis_prime/character/character_rule
 import genesis_prime/character/item/bank
 import genesis_prime/character/item/inventory.{
@@ -292,7 +293,7 @@ pub fn move_from_the_bank_without_an_open_window_is_refused_test() -> Nil {
 
 /// The character rule's outs for a drag from the bags into the bank, with the banker the
 /// window was opened on `gap` from the player's edge when the move arrives.
-fn drag_with_banker_at(gap gap: Float) -> List(character_rule.Out) {
+fn drag_with_banker_at(gap gap: Float) -> List(character_out.Out) {
   dragged_with_banker(gap:, kind: 66, to: #(banked, 0), entitlements: [])
 }
 
@@ -303,7 +304,7 @@ fn dragged_with_banker(
   kind kind: Int,
   to to: #(Int, Int),
   entitlements entitlements: List(#(Int, Int)),
-) -> List(character_rule.Out) {
+) -> List(character_out.Out) {
   let #(entered, rules) = driver.a_medic_at(level: 10)
   // Each window is opened by its own banker.
   let creature_id = case kind {

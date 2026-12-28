@@ -1219,7 +1219,7 @@ pub fn an_end_while_the_periodic_pull_is_out_supersedes_the_pull_and_saves_witho
   // (recording `genesis_prime.game.connection-1593931.jsonl`, `timer_fired` at sequence 1754829,
   // `peer_closed` at 1754832) or 1.86 ms later (`genesis_prime.game.connection-755906.jsonl`, 933342
   // and 933345), with no report between. The end's save supersedes the pull that is out
-  // (`character_rule.pull`: the old deadline is cancelled, the new one starts, the unit is told
+  // (`save_step.pull`: the old deadline is cancelled, the new one starts, the unit is told
   // again) and the connection waits for the new report.
   let ends = [
     #("the peer closing", OwnEvent(step.PeerClosed)),
@@ -1253,7 +1253,7 @@ pub fn an_end_while_the_periodic_pull_is_out_supersedes_the_pull_and_saves_witho
 
 pub fn a_late_report_of_the_superseded_pull_is_dropped_after_the_end_test() -> Nil {
   use <- owned_test.run(20_000)
-  // `character_rule.reported` drops a report for a request the character does not wait for: the
+  // `save_step.reported` drops a report for a request the character does not wait for: the
   // unit answers request 1 after the end's save superseded it with request 2.
   let #(state, address) = with_the_second_pull_out()
   let #(after, late) =
@@ -1383,7 +1383,7 @@ pub fn a_unit_lost_while_the_second_pull_is_out_saves_the_held_report_test() -> 
 
 pub fn the_deadline_of_the_second_pull_gives_a_late_report_and_the_save_uses_the_held_report_test() -> Nil {
   use <- owned_test.run(20_000)
-  // `character_rule.report_late`: the deadline of request 2 fires with no report, and the report the
+  // `save_step.report_late`: the deadline of request 2 fires with no report, and the report the
   // character holds is saved with a warning.
   let #(state, _) = with_the_second_pull_out()
   let #(saving, late) =

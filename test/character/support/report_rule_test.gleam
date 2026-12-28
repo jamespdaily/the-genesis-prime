@@ -15,7 +15,8 @@
 
 import character/world_entry_support
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, Ask, Log}
+import genesis_prime/character/character_out.{type Out, Ask, Log}
+import genesis_prime/character/character_rule
 import genesis_prime/character/message as character_message
 import genesis_prime/character/support/report
 import genesis_prime/data/message/bug_report.{BugReport}

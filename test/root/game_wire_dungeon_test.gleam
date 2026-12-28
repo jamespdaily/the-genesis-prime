@@ -1439,7 +1439,7 @@ fn ran(walker: Walker, unit_id: Int) -> Bool {
 }
 
 // Whole server: a talk joins the unit's mark, the character's answer and the map's count, and Hugo's walk the map's clock and his creature's sends, which no lower test joins, from the transport's click to the exit
-pub fn hugo_runs_to_the_ship_and_the_event_ends_test() -> Nil {
+pub fn a_walk_past_the_marker_still_frees_captain_hugo_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let time = driven_time.new()
@@ -1523,8 +1523,14 @@ pub fn hugo_runs_to_the_ship_and_the_event_ends_test() -> Nil {
 
   // The Creche: its airlock, the overseer and Hugo's three goals, two of them talks.
   let walker = walk_to(walker, 10_117.3, -774.7, -6117.8)
-  let walker = walk_to(walker, 9831.4, -780.8, -6313.7)
-  let walker = walk_to(walker, 9627.4, -816.4, -6447.3)
+  // Past the markers of the two goals on the way to Hugo: the walker crosses a room of the
+  // Creche far from both and stands, and only then does its client name the room, as it does
+  // after the move that took it there.
+  let walker = walk_to(walker, 9752.8, -817.2, -6443.3)
+  game_client.report_zone(game: walker.game, old: 4619, new: 4633)
+  let walker = settle(walker)
+  assert list.contains(succeeded(walker), 4430)
+    && list.contains(succeeded(walker), 4443)
   let walker = walk_to(walker, 9618.2, -815.5, -6481.9) |> kill_all(67_522)
   let walker = walk_to(walker, 9597.2, -817.0, -6525.6)
   let assert [hugo] = shown_of(walker, 67_961)

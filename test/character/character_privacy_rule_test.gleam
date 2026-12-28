@@ -12,7 +12,8 @@ import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/residence/visit
 import genesis_prime/character/world_entry
@@ -406,7 +407,7 @@ pub fn a_closed_home_refuses_a_visit_with_its_code_test() -> Nil {
     )
   assert list.contains(
     outs,
-    character_rule.LooksUpInvited(
+    character_out.LooksUpInvited(
       name: neighbour_support.friend_name,
       target: neighbour_support.friend_id,
     ),
