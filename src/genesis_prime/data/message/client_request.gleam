@@ -569,7 +569,11 @@ pub type Route {
 pub const after_unit = [
   Route(0x0255, "character/costume/costume", [PlaceFact]),
   Route(0x0256, "character/costume/costume", [LifeFact]),
-  Route(0x090F, "character/costume/costume", []),
+  Route(
+    0x090F,
+    "character/costume/costume",
+    [PictureFact, LifeFact, PlaceFact],
+  ),
   Route(0x038B, "character/costume/costume", []),
   Route(0x03ED, "character/market/auction", []),
   Route(0x03EC, "character/market/commodity", []),

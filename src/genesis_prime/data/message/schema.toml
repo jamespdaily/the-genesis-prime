@@ -481,6 +481,7 @@ name = "costume_look_unlock_request"
 direction = "client_to_server"
 feature = "costume"
 process = "character_after_unit"
+reads = ["picture", "life", "place"]
 evidence = "opcode.0x90f"
 summary = "the client unlocks the look of a held item: the item's place"
 fields = [
