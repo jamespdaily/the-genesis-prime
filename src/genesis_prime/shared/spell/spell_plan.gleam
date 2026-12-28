@@ -4294,8 +4294,8 @@ pub fn effects_by_spell(
 ///   Auger (263097) and Restraint (243885) say the same of their fields' rows. That every
 ///   other field's rows do so is a guess, as their texts were not read.
 /// - In a Normal cast with no SpellPhase row, which has one go, a row whose phaseFlags names
-///   only later goes (`names_only_later_gos`): 2 is read from the texts
-///   (`Spell4Effects.phaseFlags.normal`); every other such mask is a guess.
+///   only later goes (`names_only_later_gos`): 2 and 4 are read from the texts, and 8 agrees
+///   with one (`Spell4Effects.phaseFlags.normal`); every other such mask is a guess.
 ///
 /// Any other row, and every row of a spell with no Spell4 or Spell4Base row, is left as the
 /// table holds it.

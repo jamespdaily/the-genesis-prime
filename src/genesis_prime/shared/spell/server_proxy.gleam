@@ -109,7 +109,7 @@ fn describe(not_planned not_planned: NotPlanned) -> String {
     HostDiffers(phase:) ->
       "phase "
       <> int.to_string(phase)
-      <> " starts no spell at once on the caster in this plan, though the other plans of the ability do (or the other way round), so the Proxy would go with another go"
+      <> " starts no spell at once on the caster that strikes a foe in this plan, though the other plans of the ability do (or the other way round), so the Proxy would go with another go"
     CannotPlan(error:) ->
       "its spell cannot be planned: " <> spell_plan.describe(error:)
     InTier(tier:, spell4_id:, why:) ->
