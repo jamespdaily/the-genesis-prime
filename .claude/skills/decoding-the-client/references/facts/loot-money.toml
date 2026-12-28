@@ -1,0 +1,42 @@
+["0x14039d230"]
+statement = "Whether the unit the player controls is within the vacuum's range of a loot unit: the first float of GameFormula 326 (30.0) between the two units' edges, with no least distance. False when the player controls no unit. CanTakeLoot asks it for every loot type but cash."
+proof = "Listing: 0x14039d23a mov rbx, [rcx + 0x6490]; 0x14039d244 test / jne, else return 0; 0x14039d263 mov ecx, 0x146; 0x14039d26e call 0x140200220 (FindGameFormulaRow); 0x14039d278 movss xmm3, [rax + 0x18]; 0x14039d2a1 xorps xmm2, xmm2; 0x14039d2b0 call 0x1403ad690 (UnitsWithinRange). Its caller 0x1403a64f0: 0x1403a6558 cmp dword ptr [rax + 0xc], 0x2; 0x1403a655c je past the call at 0x1403a6564. `gleam run -m tools/table_rows -- GameFormula 326`: datafloat0 30.0."
+grade = "sure"
+name = "IsUnitInVacuumRange"
+
+["0x1405fe2f0.cash"]
+statement = "A cash loot (loot type 2) in message 0x7f2 names its CurrencyType in the item id: the loot manager keeps that id as the entry's currency, and 15 for every other loot type. It looks up no Item2 row for cash."
+proof = "Saved C 0x1405fe2f0.c: local_98 = 0xf, then local_98 = uVar2 (the item's word 8, its item id) when the item's word 4 (its loot type) is 2, stored at the entry's 0x40; the Item2 lookup 0x1400b5df0 runs only when the loot type is 0. 0x1405ff500 files a loot of message 0x8a6 the same way (local_38)."
+grade = "fairly sure"
+gap = "Read from the saved C only. No reader of the entry's currency word was traced, so what a wrong id would show is not known."
+
+["0x1403a6440.amount"]
+statement = "A loot whose amount is 0 cannot be taken by a click or by walking over it: the check that a unit is lootable in range asks that the loot entry's amount is not 0, unless the unit is a Chest (1) or a Collectible (8). So a drop of cash must be of at least 1."
+proof = "Saved C 0x1403a6440.c: *(entry + 0x44) != 0, or the unit type at 0x80 is 1 or 8. The entry's 0x44 is the item's fourth word, its amount: 0x1405fe2f0.c, uStack_94 = *(item + 0xc), stored at entry + 0x44. Listing: 0x1403a64b4 cmp dword ptr [rax + 0x44], 0x0. LootUnit 0x14039cff0 and the walk-over in 0x140459330 (0x1404597de call 0x1403a6440) both ask it."
+grade = "sure"
+
+["opcode.0x8a6"]
+statement = "Message 0x8a6 (2214), game server to client: another unit looted something. Body: the loot id, the item id, the amount, the looter's unit id and the loot type (32 bits each), a 64-bit value and two 32-bit values. The client does nothing when the looter is the player. Otherwise it prints the party's loot line, with the looter's name, only for a loot of type 0 that has an Item2 row, so cash prints nothing."
+proof = "Registered in 0x14006c290 line 1076: id 0x8a6, record 40 bytes, reader 0x1400a4cb0 (saved C: five ReadBits32 of 0x20 at 0, 4, 8, 0xc and 0x10, ReadUint64 at 0x18, ReadBits32 of 0x20 at 0x20 and 0x24), no writer. HandleWorldMessage's case 0x1403ef6a5 (client_trace.py 0x8a6): 0x1403ef6ab call 0x1403db1f0. 0x1403db1f0: 0x1403db220 cmp dword ptr [rdx + 0xc], ecx (the looter against the player's unit id); 0x1403db238 call 0x1405ff500 (files the loot when it is not known, its word 4 as the item id and its word 0x10 as the loot type); 0x1403db2bc cmp dword ptr [rdx + 0xc], esi (the loot type against 0); 0x1403db2c5 cmp qword ptr [rdx + 0x10], rsi (the Item2 row); then RaiseChannelUpdateLoot of type 1. ChatLog.lua 757 to 769: CombatLog_PartyMemberLootReceived when unitLooter is set."
+grade = "fairly sure"
+gap = "What the 64-bit value and the last two 32-bit values mean was not traced."
+
+["0x1403db1f0"]
+statement = "Handles message 0x8a6: prints that another unit looted an item (opcode.0x8a6). It shows nothing for cash and changes no currency."
+proof = "client_trace.py 0x8a6: 0x1403ef6ab calls it. Saved C 0x1403db1f0.c; the instructions are in opcode.0x8a6."
+grade = "fairly sure"
+gap = "As opcode.0x8a6."
+name = "HandleLootTakenByOther"
+
+["0x140656b30"]
+statement = "The Lua method Unit:GetClusterContributionValue: the clusterContributionValueDifficulty of the unit's Creature2Difficulty row; with no row, the value kept with the unit's creature; 0 with neither. The client's own Lua documentation says of it only 'Unknown'. No Lua file of the client calls it."
+proof = "Name pair at 0x140c5b0a0: name 0x140b2adc0 'GetClusterContributionValue', function 0x140656b30. Saved C 0x140656b30.c: *(float *)(*(unit + 0x100) + 0xc), else *(float *)(*(unit + 0x18) + 0x30), else 0. UI/LuaDocData/data.xml 8369. The column is the row's fourth word (Creature2Difficulty's columns)."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "LuaUnitGetClusterContributionValue"
+
+["Creature2Difficulty.clusterContributionValueDifficulty"]
+statement = "A creature's weight by rank and group size, above 0 in all 24 rows and rising with the rank inside each group size. The client adds the weights of the units of a cluster and turns the sum into a grade of 0 to 7. It multiplies no money and no experience by it. No client table was found that holds an amount of money, a chance or a weight for the loot of a kill."
+proof = "`gleam run -m tools/table_rows -- Creature2Difficulty` (24 rows, read whole). 0x140625e00 (saved C) sums the float at the difficulty row's 0xc over a cluster's units and compares the sum with seven constants; its callers are 0x1403de8c0 and 0x1403dea10. A grep of the saved C for a read of 0xc through a unit's difficulty row finds only 0x140625e00 and 0x140656b30. Column search for the tables: the server's generated table modules, every column whose name holds loot, money, cash, copper, credits, contribution or currency: none belongs to Creature2, CreatureLevel, Creature2Tier or Creature2ArcheType; Creature2Difficulty has this one."
+grade = "fairly sure"
+gap = "The search for other readers covers reads through a unit's row only, not a copy of the value (0x1404852b0 copies it into the creature's info)."

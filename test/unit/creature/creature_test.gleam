@@ -92,6 +92,7 @@ import shared/spell/crowd_control_support
 import support/connection_rule_support as support
 import support/creature_news_support
 import support/inbound_support
+import support/kill_credit_support
 import support/map_spawn_support
 import support/place_support
 import support/route_walk_support as route_support
@@ -696,7 +697,7 @@ pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {
           level: 1,
           place: spawn_support.battle_beast(number: 1, x: 0.0).place,
           corpse_for_ms: 60_000,
-          share: kill_credit.Full,
+          share: kill_credit_support.paid_in_full(),
           checklist_index: 0,
         ),
         hits: [striker_of_two()],
@@ -5669,7 +5670,7 @@ pub fn a_kill_tells_the_map_the_death_then_the_answer_then_the_share_test() -> N
       level: 1,
       place: spawn.place,
       corpse_for_ms: 60_000,
-      share: kill_credit.Full,
+      share: kill_credit_support.paid_in_full(),
       checklist_index: 5,
     )
     as "the credit names the creature's row, level and faction, where its corpse lies, for how long, and its checklist bit"

@@ -39,6 +39,7 @@ import character/quest/quest_turn_in_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_out.{type Out, Draw, Ends, Log}
 import genesis_prime/character/character_settings.{type Rules, Rules}
+import genesis_prime/character/loot_holder
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store
@@ -77,19 +78,19 @@ pub fn a_kill_of_a_creature_with_a_list_draws_and_grants_one_item_test() -> Nil 
     driver.steps(state: killed, rules: listed, messages: [loot.end_of_input()])
   assert outs == [Draw(count: 4)]
     as "a kill of a creature with a list is followed by one draw of 4 bytes for the pick"
-  let #(_, none) =
+  let #(plain_rolling, _) =
     driver.steps(state: plain, rules:, messages: [loot.end_of_input()])
-  assert !list.any(none, loot.is_draw)
-    as "a creature with no list drops nothing: no draw"
+  assert loot.money_waits(plain_rolling)
+    as "a creature with no list drops no item: its one draw is the kill's money"
   // Another creature's list does not make this kill draw.
   let #(other, _) =
     driver.steps(state: entered.character, rules: listed, messages: [
       driver.a_kill_of(creature: 28_739, from: entered.unit.address),
     ])
-  let #(_, other) =
+  let #(other, _) =
     driver.steps(state: other, rules: listed, messages: [loot.end_of_input()])
-  assert !list.any(other, loot.is_draw)
-    as "a creature that is not on the list drops nothing"
+  assert loot.money_waits(other)
+    as "a creature that is not on the list drops no item"
   // The draw is answered: the item is in the holder, sent as a loot notify and a pickup unit,
   // and the store is not asked.
   let #(done, outs) =
@@ -99,10 +100,11 @@ pub fn a_kill_of_a_creature_with_a_list_draws_and_grants_one_item_test() -> Nil 
   assert loot.ids(outs:) == [0x07F2, 0x0262]
     as "the loot notify, then the pickup unit, and no 0x111: nothing reached the bags"
   let assert [drop] = done.loot_holder.drops
-  assert drop.item2_id == Item2Id(14_838) && drop.count == 1
+  assert drop.loot_type == loot_holder.ItemLoot(Item2Id(14_838))
+    && drop.count == 1
     as "one Item2 of the list, a count of the game number's count"
   assert done.items == rolling.items as "the bags are as they were"
-  assert done.rolling == None && done.asking == None
+  assert done.asking == None && loot.money_waits(done)
 }
 
 pub fn a_kill_while_a_draw_waits_for_entropy_is_not_lost_test() -> Nil {
@@ -129,22 +131,23 @@ pub fn a_kill_while_a_draw_waits_for_entropy_is_not_lost_test() -> Nil {
     as "no second draw is asked while one is out: the host would answer the wrong decision"
   assert both.rolling == waiting.rolling
     as "the decision that waits is not overwritten"
-  // The first draw is answered: the first drop is held, and the second decision starts at once,
-  // as the holder asks nothing that would make it wait.
-  let #(held, outs) =
-    driver.steps(state: both, rules: listed, messages: [loot.drawn(<<0:32>>)])
-  assert list.length(held.loot_holder.drops) == 1
-    as "the first decision is carried out"
-  assert list.last(outs) == Ok(Draw(count: 4))
-    as "the second kill's decision is drawn right after the first's drop is held"
-  let #(both_held, _) =
-    driver.steps(state: held, rules: listed, messages: [loot.drawn(<<0:32>>)])
-  assert list.length(both_held.loot_holder.drops) == 2
-    as "both kills' drops are held, each with its own loot id"
-  assert list.map(both_held.loot_holder.drops, fn(drop) { drop.loot_id })
+  // Each answered draw holds one drop and asks for the next at once, as the holder asks
+  // nothing that would make it wait: the first kill's item and money, then the second's.
+  let #(all_held, asked) =
+    list.map_fold([1, 2, 3, 4], both, fn(state, held) {
+      let #(state, outs) =
+        driver.steps(state:, rules: listed, messages: [loot.drawn(<<0:32>>)])
+      assert list.length(state.loot_holder.drops) == held
+        as "each answer carries out the decision that waited"
+      #(state, list.last(outs) == Ok(Draw(count: 4)))
+    })
+  assert asked == [True, True, True, False]
+    as "each next draw is asked right after the drop before it is held"
+  assert list.map(all_held.loot_holder.drops, fn(drop) { drop.loot_id })
     |> list.unique
     |> list.length
-    == 2
+    == 4
+    as "both kills' drops are held, each with its own loot id"
 }
 
 /// Eldan Scrap, a quest item (Item2Family 24) that quest 6571's objective 10224 names.
@@ -242,7 +245,7 @@ pub fn a_kill_without_the_quest_never_drops_its_quest_item_test() -> Nil {
       )
     assert loot.held_item(state: after) == Ok(14_838)
       as { "the word " <> int.to_string(word) <> " gives the one item left" }
-    assert after.rolling == None
+    assert loot.money_waits(after)
   })
   // A quest that is not 6571 does not make the scrap needed.
   let #(after, _, _) =
@@ -375,8 +378,8 @@ pub fn a_list_of_only_quest_items_drops_nothing_and_is_not_an_error_test() -> Ni
       held: [],
       word: 0,
     )
-  assert !list.any(outs, loot.is_ask) && !list.any(outs, loot.is_draw)
-    as "no item is left to pick: nothing is asked of the store"
+  assert !list.any(outs, loot.is_ask) && loot.money_waits(after)
+    as "no item is left to pick: nothing is asked of the store, and the kill's money is rolled"
   assert loot.ids(outs:) == [] as "no frame"
   assert list.all(outs, fn(out) {
     case out {
@@ -386,8 +389,7 @@ pub fn a_list_of_only_quest_items_drops_nothing_and_is_not_an_error_test() -> Ni
     }
   })
     as "a list the player may not draw from is not an error and not a warning"
-  assert after.rolling == None && after.loot_owed == []
-    as "nothing is left waiting"
+  assert after.loot_owed == [] as "no item is left waiting"
 }
 
 pub fn a_refused_list_lets_the_next_owed_drop_start_test() -> Nil {
@@ -411,12 +413,16 @@ pub fn a_refused_list_lets_the_next_owed_drop_start_test() -> Nil {
       loot.end_of_input(),
     ])
   assert both.loot_owed != [] as "the second waits its turn"
-  let #(_, outs) =
+  let #(refused, outs) =
     driver.steps(state: both, rules: listed, messages: [
       loot.drawn(<<0:size(32)>>),
     ])
-  assert outs == [Draw(count: 4)]
-    as "the first is refused, so the second starts at once"
+  assert outs == [Draw(count: 4)] && loot.money_waits(refused)
+    as "the first pick is refused, so the first kill's money is rolled at once"
+  let #(next, outs) =
+    driver.steps(state: refused, rules: listed, messages: [loot.drawn(<<0:32>>)])
+  assert list.last(outs) == Ok(Draw(count: 4)) && !loot.money_waits(next)
+    as "then the second kill's pick starts"
 }
 
 pub fn the_need_is_judged_when_the_entropy_arrives_not_when_the_kill_happened_test() -> Nil {
@@ -647,9 +653,12 @@ pub fn a_list_whose_items_are_all_withheld_grants_nothing_and_the_next_owed_drop
     driver.steps(state: both, rules: listed, messages: [
       loot.drawn(<<0:size(32)>>),
     ])
-  assert outs == [Draw(count: 4)]
-    as "the Head is withheld, nothing is granted, no log, and the second starts at once"
-  assert after.rolling != None
+  assert outs == [Draw(count: 4)] && loot.money_waits(after)
+    as "the Head is withheld, nothing is granted, no log, and the first kill's money is rolled at once"
+  let #(after, outs) =
+    driver.steps(state: after, rules: listed, messages: [loot.drawn(<<0:32>>)])
+  assert list.last(outs) == Ok(Draw(count: 4)) && !loot.money_waits(after)
+    as "then the second kill's pick starts"
   // The same list for an Exile player grants the Head.
   let #(exile, _, _) =
     xenobreeder_kill(faction: 167, page: [#(head, 3)], word: 0)
@@ -659,7 +668,7 @@ pub fn a_list_whose_items_are_all_withheld_grants_nothing_and_the_next_owed_drop
   // no error.
   let #(after, _, outs) =
     xenobreeder_kill(faction: 166, page: [#(head, 3)], word: 0)
-  assert after.rolling == None && after.loot_owed == []
+  assert loot.money_waits(after) && after.loot_owed == []
   assert !list.any(outs, loot.is_ask)
   assert list.all(outs, fn(out) {
     case out {
@@ -738,9 +747,11 @@ pub fn only_stand_ins_gives_nothing_test() -> Nil {
       driver.a_kill_of(creature: xenobreeder, from: entered.unit.address),
       loot.end_of_input(),
     ])
-  assert first == []
-    as "a list of deprecated items only is no list: nothing is owed"
-  assert waiting.loot_owed == [] && waiting.rolling == None
+  assert first == [Draw(count: 4)] && loot.money_waits(waiting)
+    as "a list of deprecated items only is no list: no item is owed, the money alone"
+  assert waiting.loot_owed == []
+  let #(waiting, _) =
+    driver.steps(state: waiting, rules: listed, messages: [loot.drawn(<<0:32>>)])
   let #(_, second) =
     driver.steps(state: waiting, rules: listed, messages: [
       driver.a_kill_of(creature: beast, from: entered.unit.address),

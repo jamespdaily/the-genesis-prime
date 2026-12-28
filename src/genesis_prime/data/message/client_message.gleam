@@ -144,6 +144,8 @@ import genesis_prime/data/message/delete_character.{type DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
 }
+import genesis_prime/data/message/duel_decline.{type DuelDecline}
+import genesis_prime/data/message/duel_request.{type DuelRequest}
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
 import genesis_prime/data/message/finder_disband_vote.{type FinderDisbandVote}
@@ -679,6 +681,8 @@ pub type ClientMessage {
   GuildBankTabOpen(message: GuildBankTabOpen)
   GuildBankItemMove(message: GuildBankItemMove)
   GuildBankBagMove(message: GuildBankBagMove)
+  DuelRequest(message: DuelRequest)
+  DuelDecline(message: DuelDecline)
 }
 
 /// Why a body is not a message the client sends.
@@ -1558,6 +1562,8 @@ pub fn decode(
       decoded(body, message_id, guild_bank_item_move.decode, GuildBankItemMove)
     0x0473 ->
       decoded(body, message_id, guild_bank_bag_move.decode, GuildBankBagMove)
+    0x00EC -> decoded(body, message_id, duel_request.decode, DuelRequest)
+    0x00E9 -> decoded(body, message_id, duel_decline.decode, DuelDecline)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1848,6 +1854,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     GuildBankTabOpen(message:) -> guild_bank_tab_open.encode(message)
     GuildBankItemMove(message:) -> guild_bank_item_move.encode(message)
     GuildBankBagMove(message:) -> guild_bank_bag_move.encode(message)
+    DuelRequest(message:) -> duel_request.encode(message)
+    DuelDecline(message:) -> duel_decline.encode(message)
   }
 }
 
@@ -2099,6 +2107,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     GuildBankTabOpen(..) -> guild_bank_tab_open.message_id
     GuildBankItemMove(..) -> guild_bank_item_move.message_id
     GuildBankBagMove(..) -> guild_bank_bag_move.message_id
+    DuelRequest(..) -> duel_request.message_id
+    DuelDecline(..) -> duel_decline.message_id
   }
 }
 
@@ -2349,7 +2359,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | GuildBankMoneyRequest(..)
     | GuildBankTabOpen(..)
     | GuildBankItemMove(..)
-    | GuildBankBagMove(..) -> None
+    | GuildBankBagMove(..)
+    | DuelRequest(..)
+    | DuelDecline(..) -> None
   }
 }
 
@@ -2601,6 +2613,8 @@ pub fn name(message: ClientMessage) -> String {
     GuildBankTabOpen(..) -> "guild_bank_tab_open"
     GuildBankItemMove(..) -> "guild_bank_item_move"
     GuildBankBagMove(..) -> "guild_bank_bag_move"
+    DuelRequest(..) -> "duel_request"
+    DuelDecline(..) -> "duel_decline"
   }
 }
 

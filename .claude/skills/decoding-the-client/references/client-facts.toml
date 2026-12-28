@@ -22087,8 +22087,8 @@ grade = "fairly sure"
 gap = "Read from the decompile."
 
 ["0x140459330.walk_over_loot"]
-statement = "Walking over a pickup takes it (LootUnit) only when the unit is type 18, IsUnitLootableInRange holds, its loot record exists and the record is cash (type 2) or has a LootSpell row whose flag byte 8 lacks bit 4; and the centre distance is within the player's race radius (or scale x model radius) times GameFormula 428 field 0x18. A loot type 0 (Item2) pickup is never taken by walking."
-proof = "Saved C 0x140459330.c UpdateUnit (73a2c399c3faf4ef) lines 178-213: unit 0x80 == 0x12; IsUnitLootableInRange; 0x1403967f0; (rec + 0x30 != 0 and (byte (rec + 0x30) + 8 & 0x10) == 0) or rec + 0xc == 2; the distance test; LootUnit."
+statement = "Walking over a pickup takes it (LootUnit) only when the unit is type 18, IsUnitLootableInRange holds, its loot record exists and the record is cash (type 2) or has a LootSpell row whose flag byte 8 lacks the bit 0x4; and the centre distance is within the player's race radius (or scale x model radius) times GameFormula 428 field 0x18. A loot type 0 (Item2) pickup is never taken by walking."
+proof = "Saved C 0x140459330.c UpdateUnit (73a2c399c3faf4ef) lines 178-213: unit 0x80 == 0x12; IsUnitLootableInRange; 0x1403967f0; (rec + 0x30 != 0 and (byte (rec + 0x30) + 8 & 0x4) == 0; listing 0x140459813 test byte ptr [rcx + 0x8], 0x4) or rec + 0xc == 2; the distance test; LootUnit."
 grade = "fairly sure"
 gap = "The radius source (race row against 0xd08 + 0x8c) was not run."
 

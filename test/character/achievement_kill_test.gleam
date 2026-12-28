@@ -202,8 +202,8 @@ pub fn a_kill_of_a_creature_no_slot_names_is_not_owed_test() -> Nil {
     ])
   assert killed.achievements_owed == []
     as "a creature no type 5 slot names owes nothing, so the end of the input has nothing to take"
-  assert !character.owes_completion(state: killed)
-    as "and the connection fires no completion for the kill"
+  let assert [character.Money(..)] = killed.loot_owed
+    as "the completion the connection fires for the kill is for its money alone"
   assert outs == [] as "and the kill writes and logs nothing"
 }
 
@@ -224,7 +224,8 @@ pub fn an_owed_credit_that_ticks_nothing_empties_the_queue_without_an_ask_test()
     driver.steps(state: killed, rules:, messages: [end_of_input()])
   assert drained.achievements_owed == []
     as "the end of the input empties the queue"
-  assert outs == [] as "and asks, writes and logs nothing, the bit being held"
+  assert outs == [Draw(count: 4)]
+    as "and asks, writes and logs nothing, the bit being held: the one draw is the kill's money"
   assert drained.asking == None as "no ask is open"
   assert drained.achievements == [pair_entry(word_a: 3)]
     as "and the held entry is unchanged"
@@ -705,10 +706,15 @@ pub fn a_row_behind_an_unread_prerequisite_is_logged_once_and_asks_nothing_test(
   let #(entered, state, rules) =
     driver.a_player_holding_achievements(tables:, held: [])
   let drained = fn(state) {
-    driver.steps(state:, rules:, messages: [
-      driver.a_kill_of(creature: beast, from: entered.unit.address),
-      end_of_input(),
-    ])
+    let #(state, outs) =
+      driver.steps(state:, rules:, messages: [
+        driver.a_kill_of(creature: beast, from: entered.unit.address),
+        end_of_input(),
+      ])
+    // The kill's money is rolled, so the next input's completion is not held behind it.
+    let #(state, _) =
+      driver.steps(state:, rules:, messages: [loot.drawn(<<0:32>>)])
+    #(state, outs)
   }
   let #(state, outs) = drained(state)
   let unread =
