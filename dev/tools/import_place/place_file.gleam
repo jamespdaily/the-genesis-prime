@@ -678,23 +678,52 @@ fn shiphand_entries(part: String, value: Dynamic) -> List(Missing) {
 }
 
 fn credit() -> Decoder(Read(Credit)) {
-  let read = ["kill", "activate", "interact"]
+  let read = ["kill", "amounts", "activate", "interact"]
   object(
     prefix: "credit.",
     what: fn(_) { "" },
     read:,
     also_silent: [],
     decoder: {
-      let ids = fn(name, wrap) {
+      let uses = fn(name) {
         use ids <- decode.field(name, decode.list(decode.int))
-        decode.success(#(wrap(ids), []))
+        use amounts <- amounts()
+        decode.success(#(Use(ids), unheld(amounts, listed: [])))
       }
-      decode.one_of(ids("kill", Kill), or: [
-        ids("activate", Use),
-        ids("interact", Use),
-      ])
+      decode.one_of(kill_credit(), or: [uses("activate"), uses("interact")])
     },
   )
+}
+
+/// What a kill of each creature adds to the goal, where the file says.
+fn amounts(next: fn(Dict(Int, Int)) -> Decoder(b)) -> Decoder(b) {
+  decode.optional_field("amounts", dict.new(), by_id(of: decode.int), next)
+}
+
+/// An amount of a creature the goal's `kill` does not list has no home. The goal names
+/// the line.
+fn unheld(amounts: Dict(Int, Int), listed listed: List(Int)) -> List(Missing) {
+  case list.all(dict.keys(amounts), list.contains(listed, _)) {
+    True -> []
+    False -> [Missing("credit.amounts", "")]
+  }
+}
+
+/// A `kill`, with its `amounts` where it has them: one they leave out adds 1 (bezgelor's
+/// rule).
+fn kill_credit() -> Decoder(#(Credit, List(Missing))) {
+  use kill <- decode.field("kill", decode.list(decode.int))
+  use amounts <- amounts()
+  let credit = case dict.is_empty(amounts) {
+    True -> Kill(kill)
+    False ->
+      WeighedKill(
+        list.map(kill, fn(id) {
+          #(id, dict.get(amounts, id) |> result.unwrap(1))
+        }),
+      )
+  }
+  decode.success(#(credit, unheld(amounts, listed: kill)))
 }
 
 fn trigger() -> Decoder(#(Int, Trigger)) {
@@ -715,13 +744,13 @@ fn trigger() -> Decoder(#(Int, Trigger)) {
   decode.success(#(phase, on))
 }
 
-/// An object keyed by objective ids.
-fn by_objective(of value: Decoder(a)) -> Decoder(Dict(Int, a)) {
+/// An object keyed by ids.
+fn by_id(of value: Decoder(a)) -> Decoder(Dict(Int, a)) {
   let key = {
     use word <- decode.then(decode.string)
     case int.parse(word) {
       Ok(id) -> decode.success(id)
-      Error(Nil) -> decode.failure(0, "an objective id")
+      Error(Nil) -> decode.failure(0, "an id")
     }
   }
   decode.dict(key, value)
@@ -747,33 +776,33 @@ fn event_decoder() -> Decoder(Event) {
     use credits <- decode.optional_field(
       "credit",
       dict.new(),
-      by_objective(of: credit()),
+      by_id(of: credit()),
     )
     use counts <- decode.optional_field(
       "counts",
       dict.new(),
-      by_objective(of: decode.int),
+      by_id(of: decode.int),
     )
     use enter <- ids("enter")
     use enter_zones <- decode.optional_field(
       "enter_zones",
       dict.new(),
-      by_objective(of: decode.int),
+      by_id(of: decode.int),
     )
     use locations <- decode.optional_field(
       "locations",
       dict.new(),
-      by_objective(of: decode.int),
+      by_id(of: decode.int),
     )
     use centers <- decode.optional_field(
       "centers",
       dict.new(),
-      by_objective(of: point()),
+      by_id(of: point()),
     )
     use radii <- decode.optional_field(
       "radii",
       dict.new(),
-      by_objective(of: jabbithole_location.number()),
+      by_id(of: jabbithole_location.number()),
     )
     use phases <- decode.optional_field("phase_on", [], decode.list(trigger()))
     use early_kills <- ids("early_kills")

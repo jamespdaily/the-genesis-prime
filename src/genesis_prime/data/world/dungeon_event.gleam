@@ -3,7 +3,7 @@
 //// goal, the time of its timer bonus, the points of its medals and what opens each door. The
 //// map's event rule (genesis_prime/map/public_event) runs a record with the event's own rows.
 ////
-//// The records are the rows of the dungeon tables (migration 0158), which hold each value's
+//// The records are the rows of the dungeon tables (migrations 0158 and 0161), which hold each value's
 //// evidence; the content load puts them (genesis_prime/root/content/dungeon).
 ////
 //// ```

@@ -82,6 +82,10 @@ fn boolean(value: Bool) -> String {
   }
 }
 
+fn array(numbers: List(Int)) -> String {
+  quoted("{" <> string.join(list.map(numbers, int.to_string), ",") <> "}")
+}
+
 /// A coordinate or a turn to the fourth place, more than a `real` holds.
 fn number(value: Float) -> String {
   float.to_precision(value, 4) |> float.to_string
@@ -244,15 +248,13 @@ fn goal_rows(plan: Plan) -> String {
       maybe(row.step, int.to_string),
       int.to_string(row.position),
       quoted(kind(row.kind)),
-      quoted(
-        "{"
-        <> string.join(list.map(row.creature_ids, int.to_string), ",")
-        <> "}",
-      ),
+      array(row.creature_ids),
       case row.creature_ids {
         [] -> "null"
         _ -> quoted(goal.source)
       },
+      maybe(row.creature_weights, array),
+      maybe(row.creature_weights, fn(_) { quoted(goal.source) }),
       maybe(row.location_id, int.to_string),
       maybe(row.location_id, fn(_) { quoted(plan.goals.source) }),
       maybe(row.area_zone_id, int.to_string),
@@ -268,7 +270,7 @@ fn goal_rows(plan: Plan) -> String {
   })
   |> insert(
     "dungeon_goal",
-    "objective_id, event_id, step, position, kind, creature_ids, creature_source, location_id, location_source, area_zone_id, area_x, area_z, area_radius, area_source, source",
+    "objective_id, event_id, step, position, kind, creature_ids, creature_source, creature_weights, weight_source, location_id, location_source, area_zone_id, area_x, area_z, area_radius, area_source, source",
     _,
   )
 }

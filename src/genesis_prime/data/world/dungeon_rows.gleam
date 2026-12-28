@@ -6,7 +6,7 @@
 ////                                                                  the records
 //// ```
 ////
-//// The schema refuses what a row alone, or a key, settles (migration 0158). A row is refused
+//// The schema refuses what a row alone, or a key, settles (migrations 0158 and 0161). A row is refused
 //// here for what takes the client's rows or several rows to see.
 
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId, RowName}
@@ -887,10 +887,11 @@ fn goal_of(row: GoalRow) -> Goal {
   case row.kind, row.walker_id, row.walk_mark {
     KillsOfItsGroup, _, _ -> dungeon_event.Counted(objective)
     DeathsOfNamed, _, _ ->
-      dungeon_event.Named(
-        objective,
-        creatures: dungeon_event.each_once(creatures),
-      )
+      dungeon_event.Named(objective, creatures: case row.creature_weights {
+        // The schema holds one weight for each creature.
+        Some(weights) -> list.map2(creatures, weights, dungeon_event.Weighed)
+        None -> dungeon_event.each_once(creatures)
+      })
     UsesOfNamed, _, _ ->
       dungeon_event.UsedOf(objective, creatures:, spent: row.spent)
     UsesOfItsGroup, _, _ -> dungeon_event.Used(objective)

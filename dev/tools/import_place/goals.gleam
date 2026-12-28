@@ -251,12 +251,21 @@ fn home(objective: Objective, event: Event, place: Place) -> Result(Goal, Nil) {
     dict.get(event.credit, id)
   {
     True, _ -> Ok(arrival(made(dungeon_rows.Arrival, [], filed), event))
-    False, Ok(place_file.WeighedKill(weighed)) ->
-      Ok(made(
-        dungeon_rows.DeathsOfNamed,
-        list.map(weighed, fn(one) { one.0 }),
-        filed,
-      ))
+    // Only a goal that names its creatures holds weights, so one with weights names them
+    // even where they are its TargetGroup's.
+    False, Ok(place_file.WeighedKill(weighed)) -> {
+      let #(ids, weights) = list.unzip(weighed)
+      let named = made(dungeon_rows.DeathsOfNamed, ids, filed)
+      Ok(
+        Goal(
+          ..named,
+          row: dungeon_rows.GoalRow(
+            ..named.row,
+            creature_weights: Some(weights),
+          ),
+        ),
+      )
+    }
     False, Ok(place_file.Kill(ids)) ->
       case kills_its_group && is_group(ids) {
         True -> Ok(made(dungeon_rows.KillsOfItsGroup, [], filed))
@@ -347,7 +356,7 @@ pub fn kills(goal goal: Goal) -> Bool {
   }
 }
 
-/// How many the server's rule needs for the goal with `stands` units stored
+/// How much the server's rule needs for the goal with stored units worth `stands`
 /// (`genesis_prime/map/public_event`).
 pub fn needed(goal goal: Goal, stands stands: Int) -> Int {
   let Objective(type_number:, count:, ..) = goal.objective
@@ -369,6 +378,17 @@ pub fn needed(goal goal: Goal, stands stands: Int) -> Int {
   }
 }
 
+/// What the file's stands of the goal's creatures are worth, each by its weight.
+pub fn worth(goal goal: Goal, stands stands: List(Stand)) -> Int {
+  case goal.row.creature_weights {
+    None -> standing(stands, creatures(goal:))
+    Some(weights) ->
+      list.zip(goal.row.creature_ids, weights)
+      |> list.map(fn(one) { standing(stands, [one.0]) * one.1 })
+      |> int.sum
+  }
+}
+
 /// How many of the file's stands name one of the creatures.
 pub fn standing(
   stands stands: List(Stand),
@@ -386,7 +406,7 @@ fn counts(event: Event, place: Place, run: List(Goal)) -> List(Missing) {
   list.filter_map(run, fn(goal) {
     let id = goal.row.objective_id
     use says <- result.try(dict.get(event.counts, id))
-    let ours = needed(goal:, stands: standing(place.stands, creatures(goal:)))
+    let ours = needed(goal:, stands: worth(goal:, stands: place.stands))
     use <- bool.guard(ours == says, Error(Nil))
     Ok(Missing(
       "counts",

@@ -109,7 +109,7 @@ pub fn rows(
         position: row.position,
         kind: kind_of(row.kind),
         creature_ids: row.creature_ids,
-        creature_weights: option.None,
+        creature_weights: row.creature_weights,
         location_id: row.location_id,
         area_zone_id: row.area_zone_id,
         area_x: row.area_x,
