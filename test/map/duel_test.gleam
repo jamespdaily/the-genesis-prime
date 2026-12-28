@@ -718,3 +718,15 @@ pub fn the_countdown_has_no_circle_test() -> Nil {
   assert effects == list.append(started_news, warned(2))
   assert duel.next_deadline(running) == Some(17_000)
 }
+
+pub fn the_flag_stands_in_the_middle_of_the_two_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Height is halved too: a flag with no ground under it stands between the two heights.
+  let duels =
+    after(duel.new(), [
+      #(1000, ask(player(1), Some(at(2, x: 10.0, y: 4.0, z: 6.0)))),
+    ])
+  let #(_, effects) = duel.step(duels:, input: yes(2, 10), now_ms: 2000)
+  let assert [_, _, StandFlag(place:, ..)] = effects as "the flag stands"
+  assert place == at(1, x: 5.0, y: 2.0, z: 3.0).place
+}
