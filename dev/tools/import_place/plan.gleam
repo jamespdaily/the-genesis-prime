@@ -40,6 +40,31 @@ pub type Failure {
   Event(goals.Stop)
 }
 
+/// The sentence the command prints for a place it cannot plan.
+pub fn describe(failure failure: Failure) -> String {
+  case failure {
+    NoRow(what:) ->
+      "a client row is missing, or is of another world or event: " <> what
+    NoProp(prop:, name:) ->
+      "the claimed prop "
+      <> int.to_string(prop)
+      <> " of "
+      <> name
+      <> " is not in the client's area files at its place"
+    Event(goals.GoalTwice(id)) ->
+      "goal " <> int.to_string(id) <> " is named twice"
+    Event(goals.TimerRows(ids)) ->
+      "the event has more than one timer, the type 25 rows with no count "
+      <> string.join(list.map(ids, int.to_string), ", ")
+    Event(goals.NotOfEvent(id)) ->
+      "goal " <> int.to_string(id) <> " is no row of the event"
+    Event(goals.NoTimerTime(id)) ->
+      "the timer "
+      <> int.to_string(id)
+      <> " has no failure time, and the file gives no timer_bonus_minutes"
+  }
+}
+
 /// What a dry run names and goes on past, and a written run does not.
 pub type Stop {
   NoExit

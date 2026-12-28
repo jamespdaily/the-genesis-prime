@@ -56,6 +56,7 @@ import tools/import_place/plan.{type Plan}
 import tools/import_place/report
 import tools/import_place/scan
 import tools/jabbithole_location
+import tools/jabbithole_page
 import tools/retail_giver_spawn
 import tools/table_folder
 
@@ -78,6 +79,68 @@ const arrival_within = 5.0
 
 const hanging_within = 3.0
 
+/// Why a run stops.
+type Stopped {
+  Usage
+  FileExists(path: String)
+  NotSet(variable: String)
+  FileFailed(path: String, reason: simplifile.FileError)
+  PlaceRefused(refusal: place_file.Refusal)
+  NoEventsFile
+  CommandFailed(command: String, reason: String)
+  DatabaseFailed(table: String, failure: dev_database.Failure)
+  SpawnsUnread(failure: content_spawn.ReadFailure)
+  KindRowsRefused(count: Int)
+  NotImported
+  Built(world_id: Int)
+  TablesUnloaded(error: table_store.LoadError)
+  LanguageUnread(failure: language_file.ReadFailure)
+  RecordRefused(refusal: jabbithole_page.Refusal)
+  Unplanned(failure: plan.Failure)
+  RowsRefused(refusals: List(refusal.Refusal))
+  FloorsRefused(refusal: scan.Refusal)
+  ScriptAnswered(script: String, output: String)
+  Stands(path: String)
+}
+
+fn describe(stopped: Stopped) -> String {
+  case stopped {
+    Usage ->
+      "usage: <slug> (--dry-run | <new file.sql>) [--leave-out <goals>] [--exit <Creature2>] [--entrance <Creature2>]"
+    FileExists(path:) -> path <> " exists: the import writes a new file only"
+    NotSet(variable:) -> variable <> " is not set"
+    FileFailed(path:, reason:) ->
+      path <> ": " <> simplifile.describe_error(reason)
+    PlaceRefused(refusal:) ->
+      refusal.file <> ": " <> refusal.field <> ": " <> refusal.why
+    NoEventsFile -> "no events file"
+    CommandFailed(command:, reason:) -> command <> " failed: " <> reason
+    DatabaseFailed(table:, failure:) ->
+      dev_database.describe(failure:, change: "read " <> table)
+    SpawnsUnread(failure:) -> content_spawn.describe_failure(failure:)
+    KindRowsRefused(count:) ->
+      "creature_kind holds "
+      <> int.to_string(count)
+      <> " rows its checks refuse"
+    NotImported ->
+      "the database holds no import of the world database: run tools/import_world_data"
+    Built(world_id:) ->
+      "World "
+      <> int.to_string(world_id)
+      <> " has a dungeon row: the import does not write a built place again"
+    TablesUnloaded(error:) ->
+      "the client's tables did not load: " <> table_store.describe(error)
+    LanguageUnread(failure:) -> language_file.describe_failure(failure:)
+    RecordRefused(refusal:) -> jabbithole_page.describe(refusal:)
+    Unplanned(failure:) -> plan.describe(failure:)
+    RowsRefused(refusals:) ->
+      string.join(list.map(refusals, refusal.describe), "\n")
+    FloorsRefused(refusal:) -> scan.describe(refusal:)
+    ScriptAnswered(script:, output:) -> script <> " answered " <> output
+    Stands(path:) -> "the run stops, so " <> path <> " was not written"
+  }
+}
+
 /// What the command line asks for.
 type Command {
   Command(slug: String, target: migration_text.Target, options: plan.Options)
@@ -85,17 +148,17 @@ type Command {
 
 pub fn main() -> Nil {
   dev_database.finish(result: run(argv.load().arguments), describe: fn(why) {
-    "import_place: " <> why
+    "import_place: " <> describe(why)
   })
 }
 
-fn run(arguments: List(String)) -> Result(String, String) {
+fn run(arguments: List(String)) -> Result(String, Stopped) {
   use command <- result.try(parse(arguments))
   use Nil <- result.try(case command.target {
     migration_text.ToFile(path) ->
       case simplifile.is_file(path) {
         Ok(False) -> Ok(Nil)
-        _ -> Error(path <> " exists: the import writes a new file only")
+        _ -> Error(FileExists(path))
       }
     migration_text.DryRun -> Ok(Nil)
   })
@@ -108,14 +171,11 @@ fn run(arguments: List(String)) -> Result(String, String) {
   )
   use db <- result.try(
     dev_database.connect()
-    |> result.replace_error("the database cannot be reached"),
+    |> result.map_error(DatabaseFailed("the database", _)),
   )
   use stored <- result.try(read_database(db, place))
   use tables <- result.try(
-    table.read(from: table_folder.path())
-    |> result.map_error(fn(error) {
-      "the client's tables did not load: " <> string.inspect(error)
-    }),
+    table.read(from: table_folder.path()) |> result.map_error(TablesUnloaded),
   )
   use facts <- result.try(gather(
     tables,
@@ -127,7 +187,7 @@ fn run(arguments: List(String)) -> Result(String, String) {
   ))
   use planned <- result.try(
     plan.plan(place:, event:, facts:, options: command.options)
-    |> result.map_error(fn(failure) { string.inspect(failure) }),
+    |> result.map_error(Unplanned),
   )
   use Nil <- result.try(select(planned, tables))
   use walk <- result.try(walk(planned, place, event, facts))
@@ -158,19 +218,15 @@ fn run(arguments: List(String)) -> Result(String, String) {
     migration_text.ToFile(path), Some(text) ->
       simplifile.write(path, text)
       |> result.map(fn(_) { said <> "wrote " <> path })
-      |> result.map_error(fn(error) {
-        path <> ": " <> simplifile.describe_error(error)
-      })
+      |> result.map_error(FileFailed(path, _))
     migration_text.ToFile(path), None -> {
       io.println(said)
-      Error("the run stops, so " <> path <> " was not written")
+      Error(Stands(path))
     }
   }
 }
 
-fn parse(arguments: List(String)) -> Result(Command, String) {
-  let usage =
-    "usage: <slug> (--dry-run | <new file.sql>) [--leave-out <goals>] [--exit <Creature2>] [--entrance <Creature2>]"
+fn parse(arguments: List(String)) -> Result(Command, Stopped) {
   case arguments {
     [slug, target, ..rest] -> {
       let target = case target {
@@ -179,9 +235,9 @@ fn parse(arguments: List(String)) -> Result(Command, String) {
       }
       options(rest, plan.Options(leave_out: [], exit: None, entrance: None))
       |> result.map(Command(slug, target, _))
-      |> result.replace_error(usage)
+      |> result.replace_error(Usage)
     }
-    _ -> Error(usage)
+    _ -> Error(Usage)
   }
 }
 
@@ -207,41 +263,35 @@ fn options(
   }
 }
 
-fn variable(name: String) -> Result(String, String) {
-  envoy.get(name) |> result.replace_error(name <> " is not set")
+fn variable(name: String) -> Result(String, Stopped) {
+  envoy.get(name) |> result.replace_error(NotSet(name))
 }
 
-fn read_text(path: String) -> Result(String, String) {
-  simplifile.read(path)
-  |> result.map_error(fn(error) {
-    path <> ": " <> simplifile.describe_error(error)
-  })
+fn read_text(path: String) -> Result(String, Stopped) {
+  simplifile.read(path) |> result.map_error(FileFailed(path, _))
 }
 
 fn read_files(
   bezgelor: String,
   slug: String,
-) -> Result(#(Place, Event), String) {
+) -> Result(#(Place, Event), Stopped) {
   let data = bezgelor <> "/apps/bezgelor_data/priv/data/"
-  let refused = fn(refusal: place_file.Refusal) {
-    refusal.file <> ": " <> refusal.field <> ": " <> refusal.why
-  }
   let path = data <> "instances/" <> slug <> ".json"
   use text <- result.try(read_text(path))
   use place <- result.try(
-    place_file.place(file: path, text:) |> result.map_error(refused),
+    place_file.place(file: path, text:) |> result.map_error(PlaceRefused),
   )
   use found <- result.try(
     list.try_map(events_files, fn(name) {
       use text <- result.map(read_text(data <> name))
       place_file.event(file: data <> name, text:, event_ids: place.event_ids)
-      |> result.map_error(refused)
+      |> result.map_error(PlaceRefused)
     }),
   )
   case result.values(found), found {
     [event, ..], _ -> Ok(#(place, event))
     [], [Error(why), ..] -> Error(why)
-    [], _ -> Error("no events file")
+    [], _ -> Error(NoEventsFile)
   }
 }
 
@@ -250,44 +300,37 @@ type Stored {
   Stored(spawns: List(spawn.Row), kind_creature_ids: List(Int))
 }
 
-fn read_database(db: pog.Connection, place: Place) -> Result(Stored, String) {
+fn read_database(db: pog.Connection, place: Place) -> Result(Stored, Stopped) {
   let failed = fn(table) {
-    fn(error) {
-      table
-      <> " could not be read: "
-      <> string.inspect(dev_database.failure_of(error:))
-    }
+    fn(error) { DatabaseFailed(table, dev_database.failure_of(error:)) }
   }
   use imported <- result.try(
-    content_spawn.import_row(db:)
-    |> result.map_error(content_spawn.describe_failure),
+    content_spawn.import_row(db:) |> result.map_error(SpawnsUnread),
   )
   use Nil <- result.try(case imported {
     Some(_) -> Ok(Nil)
-    None ->
-      Error(
-        "the database holds no import of the world database: run tools/import_world_data",
-      )
+    None -> Error(NotImported)
   })
   use rows <- result.try(content_dungeon.rows(db:, failed:))
   use Nil <- result.try(
     case list.any(rows.dungeons, fn(row) { row.world_id == place.world_id }) {
-      True ->
-        Error(
-          "World "
-          <> int.to_string(place.world_id)
-          <> " has a dungeon row: the import does not write a built place again",
-        )
+      True -> Error(Built(place.world_id))
       False -> Ok(Nil)
     },
   )
   use spawns <- result.try(
-    content_spawn.rows(db:)
-    |> result.map_error(content_spawn.describe_failure),
+    content_spawn.rows(db:) |> result.map_error(SpawnsUnread),
   )
   use kinds <- result.map(
     content_creature_kind.rows(db:)
-    |> result.map_error(string.inspect),
+    |> result.map_error(fn(error) {
+      case error {
+        content_creature_kind.QueryFailed(reason:) ->
+          failed("creature_kind")(reason)
+        content_creature_kind.RowsRefused(refusals:) ->
+          KindRowsRefused(list.length(refusals))
+      }
+    }),
   )
   Stored(
     spawns:,
@@ -304,10 +347,10 @@ fn gather(
   options: plan.Options,
   stored: Stored,
   jabbithole: String,
-) -> Result(Facts, String) {
+) -> Result(Facts, Stopped) {
   use language <- result.try(
     language_file.read_file(file: client_folder.language_path())
-    |> result.map_error(string.inspect),
+    |> result.map_error(LanguageUnread),
   )
   let text = fn(id) {
     case language_file.text(file: language, text_id: id) {
@@ -317,7 +360,7 @@ fn gather(
   }
   use record <- result.try(read_text(jabbithole <> "/npcs.jsonl"))
   use pages <- result.try(
-    jabbithole_location.read(record) |> result.map_error(string.inspect),
+    jabbithole_location.read(record) |> result.map_error(RecordRefused),
   )
   let sightings = sightings(tables, place.world_id, pages, text)
   let stands = list.append(place.stands, list.map(place.doors, plan.door_stand))
@@ -405,25 +448,24 @@ fn sightings(
 fn command_output(
   run: String,
   arguments: List(String),
-) -> Result(String, String) {
+) -> Result(String, Stopped) {
   shellout.command(run:, with: arguments, in: ".", opt: [])
   |> result.map_error(fn(failed) {
-    run
-    <> " "
-    <> string.join(list.take(arguments, 3), " ")
-    <> " failed: "
-    <> failed.1
+    CommandFailed(
+      run <> " " <> string.join(list.take(arguments, 3), " "),
+      failed.1,
+    )
   })
 }
 
-fn script(name: String, arguments: List(String)) -> Result(String, String) {
+fn script(name: String, arguments: List(String)) -> Result(String, Stopped) {
   command_output(python, ["-I", "scripts/data/" <> name, ..arguments])
 }
 
 fn floors(
   world_id: Int,
   places: List(#(Float, Float)),
-) -> Result(Dict(#(Float, Float), List(Float)), String) {
+) -> Result(Dict(#(Float, Float), List(Float)), Stopped) {
   case places {
     [] -> Ok(dict.new())
     _ -> {
@@ -434,7 +476,7 @@ fn floors(
           ..list.map(places, scan.argument)
         ]),
       )
-      scan.floors(output:, asked: places)
+      scan.floors(output:, asked: places) |> result.map_error(FloorsRefused)
     }
   }
 }
@@ -443,7 +485,7 @@ fn floors(
 fn props(
   world_id: Int,
   wanted: List(Int),
-) -> Result(Dict(Int, #(String, Point)), String) {
+) -> Result(Dict(Int, #(String, Point)), Stopped) {
   case wanted {
     [] -> Ok(dict.new())
     _ -> {
@@ -469,7 +511,7 @@ fn props(
         }
       })
       |> result.map(dict.from_list)
-      |> result.replace_error("the prop scan answered " <> output)
+      |> result.replace_error(ScriptAnswered("the prop scan", output))
     }
   }
 }
@@ -493,14 +535,12 @@ fn prop_at(
 }
 
 /// The server's own check of the dungeon rows, for a plan that is whole.
-fn select(planned: Plan, tables: table_store.Tables) -> Result(Nil, String) {
+fn select(planned: Plan, tables: table_store.Tables) -> Result(Nil, Stopped) {
   case planned.stops {
     [] ->
       dungeon_rows.select(rows: planned.rows, tables:)
       |> result.map(fn(_) { Nil })
-      |> result.map_error(fn(refusals) {
-        string.join(list.map(refusals, refusal.describe), "\n")
-      })
+      |> result.map_error(RowsRefused)
     _ -> Ok(Nil)
   }
 }
@@ -512,7 +552,7 @@ fn walk(
   place: Place,
   event: Event,
   facts: Facts,
-) -> Result(List(String), String) {
+) -> Result(List(String), Stopped) {
   let location = fn(id) {
     dict.get(facts.locations, id)
     |> result.map(fn(found) { found.at })
@@ -617,13 +657,12 @@ fn walk(
     <> ".json"
   use Nil <- result.try(
     simplifile.write(path, json.to_string(request))
-    |> result.map_error(fn(error) {
-      path <> ": " <> simplifile.describe_error(error)
-    }),
+    |> result.map_error(FileFailed(path, _)),
   )
   let output =
     script("place_way.py", ["way", int.to_string(place.world_id), path])
-  let _ = simplifile.delete(path)
+  // A request file left behind does no harm: the next run writes it anew.
+  let _left = simplifile.delete(path)
   use output <- result.try(output)
   let said = string.split(output, "\n") |> list.filter(fn(line) { line != "" })
   case said {
@@ -632,8 +671,8 @@ fn walk(
         string.starts_with(way, "way ") && string.starts_with(doors, "doors ")
       {
         True -> Ok(said)
-        False -> Error("the walk answered " <> output)
+        False -> Error(ScriptAnswered("the walk", output))
       }
-    _ -> Error("the walk answered " <> output)
+    _ -> Error(ScriptAnswered("the walk", output))
   }
 }

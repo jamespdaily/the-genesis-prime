@@ -12,6 +12,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set
 import gleam/string
 import qcheck
@@ -190,7 +191,12 @@ fn activating(entry: #(Int, facts.Creature)) -> #(Int, facts.Creature) {
   #(entry.0, Creature(..entry.1, activates: True))
 }
 
-fn location(id: Int, world_id: Int, x: Float, z: Float) {
+fn location(
+  id: Int,
+  world_id: Int,
+  x: Float,
+  z: Float,
+) -> #(Int, facts.Location) {
   #(id, Location(id:, world_id:, at: Point(x, 0.0, z), area_id: id + 1))
 }
 
@@ -639,10 +645,7 @@ pub fn a_spawn_is_graded_by_the_client_then_the_sightings_test() -> Nil {
 }
 
 fn result_length(found: Result(List(a), b)) -> Int {
-  case found {
-    Ok(items) -> list.length(items)
-    Error(_) -> 0
-  }
+  result.map(found, list.length) |> result.unwrap(0)
 }
 
 // ---------------------------------------------------------------------------

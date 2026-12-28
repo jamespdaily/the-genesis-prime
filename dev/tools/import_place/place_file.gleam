@@ -202,10 +202,9 @@ pub fn event(
   let found =
     list.index_map(rows, fn(row, index) { #(index, row) })
     |> list.find(fn(entry) {
-      case decode.run(entry.1, decode.at(["id"], decode.int)) {
-        Ok(id) -> list.contains(event_ids, id)
-        Error(_) -> False
-      }
+      decode.run(entry.1, decode.at(["id"], decode.int))
+      |> result.map(list.contains(event_ids, _))
+      |> result.unwrap(False)
     })
   case found {
     Error(Nil) ->
@@ -637,16 +636,17 @@ fn shiphand() -> Decoder(#(List(Int), List(Missing))) {
 fn shiphand_entries(part: String, value: Dynamic) -> List(Missing) {
   use <- bool.guard(part == "teleports" || list.contains(silent, part), [])
   let key = "shiphand." <> part
-  case decode.run(value, decode.list(decode.dynamic)) {
-    Error(_) -> [Missing(key, "")]
-    Ok(entries) ->
-      list.index_map(entries, fn(entry, index) {
-        let id =
-          decode.run(entry, decode.at(["id"], decode.string))
-          |> result.unwrap(int.to_string(index + 1))
-        Missing(key, id)
-      })
-  }
+  decode.run(value, decode.list(decode.dynamic))
+  |> result.map(
+    list.index_map(_, fn(entry, index) {
+      let id =
+        decode.run(entry, decode.at(["id"], decode.string))
+        |> result.unwrap(int.to_string(index + 1))
+      Missing(key, id)
+    }),
+  )
+  // A part that is no list is one thing with no home.
+  |> result.unwrap([Missing(key, "")])
 }
 
 fn credit() -> Decoder(#(Credit, List(Missing))) {

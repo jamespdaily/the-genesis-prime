@@ -259,8 +259,9 @@ fn move(
         [] -> [one.stand.at.y]
         _ -> beside
       }
-      let y = nearest_to([floor, ..others], heights) |> option.unwrap(floor)
-      let at = Point(sighting.x, y, sighting.z)
+      let height =
+        nearest_to([floor, ..others], heights) |> option.unwrap(floor)
+      let at = Point(sighting.x, height, sighting.z)
       Ok(Placed(
         stand: one.stand,
         creature: one.creature,
