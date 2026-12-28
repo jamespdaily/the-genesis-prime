@@ -14,6 +14,9 @@
 //// map ─▶ mover ─▶ viewer: Departed(n)        ─▶ departed: Departed(n), the held moves <= n are dropped
 //// ```
 ////
+//// - A move also says the ride its unit is on, and the place the unit stands at after its
+////   commands. The rule here reads neither: the viewer that applies a move shows a change of
+////   the ride before it (genesis_prime/unit/sight/viewers).
 //// - A move carries the generation of the relation (genesis_prime/platform/address/generation)
 ////   the mover's copy of its viewers holds for that viewer, which only the map makes.
 //// - A viewer applies a move only for the generation it holds, drops an older one,
