@@ -19169,10 +19169,10 @@ gap = "Not run. 0x14039df50's unit (player unit 0xc0, unit type 3) is taken as a
 name = "StopSprint"
 
 ["0x1403982a0"]
-statement = "The sprint spell's Spell4 id: GameFormula 415 in combat, 1227 out of combat, its dataint chosen by the player's mount state (0 on foot, 1 to 3 the mount and hoverboard cases)."
-proof = "Saved C 0x1403982a0.c (8eb22adb6de47956): 0x4cb for argument 0, 0x19f for 1; row word 4 + 4 x index; index 1 from 0x14047be40, 2 from 0x14039e1a0, 3 when the linked unit's type is 7. `gleam run -m tools/table_rows -- GameFormula 415 1227`."
+statement = "The sprint spell's Spell4 id: GameFormula 415 in combat, 1227 out of combat, its dataint chosen by what the player rides: 0 on foot (dataint0), 1 on a hoverboard (dataint01), 2 in a vehicle of type 7 (dataint02), 3 on any other mount (dataint03)."
+proof = "Saved C 0x1403982a0.c (73a2c399c3faf4ef): 0x4cb for argument 0, 0x19f for 1; row word 4 + 4 x index; index 1 from 0x14047be40 (vehicle type 4), 2 from 0x14039e1a0 (vehicle type 7), 3 when the linked unit's type is 7. `gleam run -m tools/table_rows -- GameFormula 415 1227`."
 grade = "fairly sure"
-gap = "What 0x14047be40 and 0x14039e1a0 test is read from the row names (Mount Sprint, Hoverboard Sprint), not their code."
+gap = "Read from the decompile, not run."
 name = "GetSprintSpellId"
 
 ["opcode.0x262.stat_12"]

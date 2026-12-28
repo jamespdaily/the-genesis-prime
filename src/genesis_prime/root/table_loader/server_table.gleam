@@ -158,6 +158,7 @@ import genesis_prime/data/table/tradeskill_talent_tier
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/tutorial
 import genesis_prime/data/table/unit_property2
+import genesis_prime/data/table/unit_vehicle
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/table/world_socket
@@ -491,6 +492,7 @@ pub fn entries() -> List(store.Entry) {
     tradeskill_talent_tier.entry(),
     tradeskill_tier.entry(),
     unit_property2.entry(),
+    unit_vehicle.entry(),
     world.entry(),
     world_location2.entry(),
     world_socket.entry(),

@@ -131,6 +131,10 @@ pub const base_health = UnitProperty2Id(7)
 /// HealthRegenMultiplier (8): what a player's health regeneration is multiplied by.
 pub const health_regen_multiplier = UnitProperty2Id(8)
 
+/// MountSpeedMultiplier (191): what the rider's ride speed is multiplied by
+/// (`UnitProperty2.191`), which a mount's sprint and a riding licence raise.
+pub const mount_speed_multiplier = UnitProperty2Id(191)
+
 /// Rating_AvoidReduce (32): the rating the strikethrough formula takes, worn gear's sum
 /// (`0x140462ef0`).
 pub const strikethrough_rating = UnitProperty2Id(32)
@@ -332,6 +336,7 @@ const named = [
   intensity_base,
   base_health,
   health_regen_multiplier,
+  mount_speed_multiplier,
   strikethrough_rating,
   crit_chance_rating,
   assault_rating,
