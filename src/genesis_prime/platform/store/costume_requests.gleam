@@ -82,13 +82,7 @@ fn change(
       |> unit_of_work.changed
       |> result.replace(Nil)
     store.SaveCostume(costume:, paid:, ..) -> {
-      // What pays, as save_costume.sql reads it: nothing, the character's currency or the
-      // account's.
-      let #(kind, change) = case paid {
-        None -> #(0, store.CurrencyChange(0, 0, 0))
-        Some(store.PaidInCredits(change:)) -> #(1, change)
-        Some(store.PaidInTokens(change:)) -> #(2, change)
-      }
+      let #(kind, change) = payment_columns(paid)
       sql.save_costume(
         connection,
         character_id,
@@ -116,6 +110,18 @@ fn change(
       )
       |> unit_of_work.changed
       |> result.replace(Nil)
+  }
+}
+
+/// What pays, as save_costume.sql and save_look.sql read it: 0 nothing, 1 the character's
+/// currency, 2 the account's, with the change of the amount.
+pub fn payment_columns(
+  paid paid: Option(store.Payment),
+) -> #(Int, store.CurrencyChange) {
+  case paid {
+    None -> #(0, store.CurrencyChange(0, 0, 0))
+    Some(store.PaidInCredits(change:)) -> #(1, change)
+    Some(store.PaidInTokens(change:)) -> #(2, change)
   }
 }
 

@@ -123,6 +123,9 @@
 ////   - A `LookChanged` for a unit the viewer does not show, or no longer shows, is dropped
 ////     and writes nothing; a viewer that shows the owner again gets a new `Appeared`
 ////     with the overlay.
+////   - A look bought at a stylist can change the unit's bones: the owner's connection writes
+////     0x931 to its own client and tells each viewer `BonesChanged`, which the viewer writes
+////     for a unit it shows; a viewer that shows the owner later reads them from its 0x262.
 ////   - The owner dying ends its disguise in the death's step (the 0x933 restore); a camp
 ////     or the Holocrypt sends the viewers `Removed` and no 0x933.
 //// - **A rider** is told by its moves and its 0x262, not by the map: each says the ride its
@@ -1384,7 +1387,12 @@ pub fn viewer_takes(
         out.Write(connection_frames.unit_title_frame(unit_id:, title_id:)),
       ])
     }
-    unit_news.BonesChanged(..) -> #(entered, [])
+    unit_news.BonesChanged(bones:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(entered, [
+        out.Write(connection_frames.unit_bones_frame(unit_id:, bones:)),
+      ])
+    }
     unit_news.GroupChanged(group_id:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       let entered =

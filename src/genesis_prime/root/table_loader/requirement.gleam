@@ -20,6 +20,7 @@ import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/residence/decor
+import genesis_prime/character/stylist/stylist
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/start_place
@@ -110,6 +111,8 @@ import gleam/list
 ///   (genesis_prime/shared/tradeskill/talent_bonus).
 /// - GameFormula rows 1203 and 1204, the most looks an account unlocks and the price of one
 ///   (genesis_prime/character/costume/costume).
+/// - GameFormula rows 1175 and 1176, what moved bones cost at a stylist and the tokens of a
+///   change (genesis_prime/character/stylist/stylist).
 /// - GameFormula row 896, the countdown of a duel (genesis_prime/map/duel).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
@@ -153,5 +156,6 @@ pub fn all() -> List(store.Requirement) {
     costume.requirements(),
     duel.requirements(),
     dye.requirements(),
+    stylist.requirements(),
   ])
 }

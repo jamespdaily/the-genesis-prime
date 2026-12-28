@@ -34,6 +34,7 @@ import genesis_prime/data/message/player_health.{PlayerHealth}
 import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/data/message/resurrection_window.{ResurrectionWindow}
 import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/unit_bones_changed.{UnitBonesChanged}
 import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
 import genesis_prime/data/message/unit_create_bind_point
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
@@ -393,6 +394,17 @@ pub fn item_visuals_frame(
       unit_item_visuals_changed.encode,
     )
   Frame(message_id: unit_item_visuals_changed.message_id, body:)
+}
+
+/// 0x931 {unit, bones}: the bone values that take the place of the ones the client holds for
+/// the unit (`opcode.0x931`).
+pub fn unit_bones_frame(unit_id unit_id: Int, bones bones: List(Int)) -> Frame {
+  let body =
+    bit_stream.must(
+      UnitBonesChanged(unit_id:, bone_values: bones),
+      unit_bones_changed.encode,
+    )
+  Frame(message_id: unit_bones_changed.message_id, body:)
 }
 
 /// 0x4ae {unit, name, type} and 0x4d4 {unit, ids}: the guild a unit in view shows on its

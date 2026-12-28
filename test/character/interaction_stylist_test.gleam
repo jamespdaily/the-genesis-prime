@@ -1,7 +1,7 @@
 //// A click on a stylist: the request 0x7EA {unit, kind} (`interaction.take`) and whether the
 //// window it opens is still held. Expected values come from these places.
 //// - `Creature2.activationFlags.stylist`: the client marks a creature with flag 0x1000 with
-////   kind 69, and sends it within 6.0 of the unit.
+////   kind 69, and sends it within 6.0 of the unit; a request may add 3.0 (`opcode.0x7ea`).
 //// - The client opens its own window on the click, so the server writes nothing.
 //// - The rows (the fixture): Creature2 51913, the Exiles' stylist, and 45058, an auctioneer,
 ////   which has no stylist flag.
@@ -53,9 +53,9 @@ pub fn a_stylist_click_opens_its_window_test() -> Nil {
   assert click(creature_id: auctioneer, gap: 1.0)
     != Opens(opened: Stylist(unit_id: trainers.unit))
     as "Creature2 45058 has no stylist flag"
-  assert click(creature_id: stylist, gap: 7.0)
+  assert click(creature_id: stylist, gap: 10.0)
     != Opens(opened: Stylist(unit_id: trainers.unit))
-    as "the stylist is farther than 6.0"
+    as "the stylist is farther than the 9.0 a click is answered within"
   assert held(gap: 1.0) as "the window is held beside the stylist"
-  assert !held(gap: 7.0) as "the player walked away"
+  assert !held(gap: 10.0) as "the player walked away"
 }

@@ -22,6 +22,9 @@
 //// Copy(revision, GuildChanged(nameplate, holomark), before)
 ////   ─▶ `before`; for a changed name or id, 0x4ae and 0x4d4 for the player and the news `GuildChanged` to
 ////      each viewer, and the record holds them; then the holomark's visuals that changed, as the look's
+//// Copy(revision, BodyChanged(visuals, bones), before)
+////   ─▶ `before`, the look 0x933 and its news for the slots that changed, then 0x931 and
+////      `BonesChanged` when the bones did; the unit's record holds both
 //// Copy(revision, GroupChanged(id), before)
 ////   ─▶ `before`, 0x936 for the player, the news `GroupChanged` to each viewer, `GroupChanged`
 ////      to the map; the unit's record holds id
@@ -43,7 +46,9 @@
 ////   properties, the warnings and the standing spells, in that order.
 
 import genesis_prime/data/kind/guild_kind
+import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -128,8 +133,8 @@ pub fn applied(
         // The title is the unit's record's own: the player's client is told 0x189, each viewer
         // is told by the news, and a viewer or ghost made later reads the record.
         TitleChanged(title_id:) -> Ok(titled(held:, title_id:, written:))
-        BodyChanged(..) ->
-          Ok(Copied(state: held, outs: written, standing: False))
+        BodyChanged(visuals:, bones:) ->
+          Ok(bodied(entered:, held:, visuals:, bones:, written:))
         GuildChanged(nameplate:, holomark: worn) ->
           Ok(guilded(
             held:,
@@ -182,6 +187,48 @@ fn titled(
     news: unit_news.TitleChanged(title_id:),
     also: [],
   )
+}
+
+/// A copy of a new body applied: the unit's record holds the body's visuals under the worn
+/// items' and the bone values, so a viewer or ghost made later is created with them; the slots
+/// that changed are 0x933 to the player and the news to each viewer (a disguise's and the
+/// guild's marks' slots stay), then, for changed bones, 0x931 and its news.
+fn bodied(
+  entered entered: unit_state.State,
+  held held: unit_state.State,
+  visuals visuals: List(ItemVisual),
+  bones bones: List(Int),
+  written written: List(Out),
+) -> Copied {
+  let unit =
+    UnitCreatePlayer(
+      ..held.unit,
+      bone_values: bones,
+      tail: UnitCreateTail(
+        ..held.unit.tail,
+        item_visuals: list.append(visuals, held.copies.gear.visuals),
+      ),
+    )
+  let #(state, drawn) =
+    connection_look.rebased(
+      entered: unit_state.State(..held, unit:),
+      base: unit.tail.item_visuals,
+    )
+  let written = list.append(written, drawn)
+  case bones == entered.unit.bone_values {
+    True -> Copied(state:, outs: written, standing: False)
+    False ->
+      seen_by_others(
+        state:,
+        written:,
+        frame: connection_frames.unit_bones_frame(
+          unit_id: state.unit_id,
+          bones:,
+        ),
+        news: unit_news.BonesChanged(bones:),
+        also: [],
+      )
+  }
 }
 
 /// A copy of the guild applied: the name and the ids as `renamed` tells them, then the

@@ -50,7 +50,10 @@ import genesis_prime/data/table/id.{
   type RaceId, CharacterCustomizationLabelId, Faction2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/store/store.{type Character, type LookEntry}
+import genesis_prime/platform/store/store.{
+  type Character, type LookEntry, LookEntry,
+}
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -240,21 +243,97 @@ pub fn body_visuals(
   })
 }
 
+/// The look the client's stylist window opens with for a character of this stored look: every
+/// label of the race, sex and faction's index in increasing order, with its value. The client
+/// keeps no look, so it rebuilds one from the displays on the model (InitActorCustomization
+/// 0x14002e510, RebuildLookFromDisplays 0x1400314d0): the display of each slot of the index's
+/// rows, 0 for none, gives a vote to each label value of every indexed row of the race and sex
+/// that shows that display and whose labels are all the index's. The most votes wins and the
+/// lowest value wins a tie; a label with no vote, or whose winner the faction cannot set, stays
+/// at its lowest value.
+pub fn opening_look(
+  index index: Index,
+  race_id race_id: RaceId,
+  sex sex: Int,
+  faction_id faction_id: Int,
+  look look: List(LookEntry),
+) -> List(LookEntry) {
+  let faction = Faction2Id(faction_id)
+  let candidates = candidate_rows(index:, race_id:, sex:, faction:)
+  let held = held_values(candidates)
+  let drawn =
+    body_visuals(index:, race_id:, sex:, faction_id:, look:)
+    |> list.map(fn(visual) { #(visual.slot, visual.display_id) })
+    |> dict.from_list
+  let displays =
+    list.map(candidates, fn(row) { character_customization.item_slot_id(row) })
+    |> list.unique
+    |> list.map(fn(slot) { dict.get(drawn, slot.value) |> result.unwrap(0) })
+  let voting =
+    dict.get(index.rows, #(race_id, sex))
+    |> result.unwrap([])
+    |> list.filter(fn(filed) {
+      list.all(labelled(filed.row), fn(pair) { dict.has_key(held, pair.0) })
+    })
+    |> list.group(fn(filed) { filed.row.item_display_id })
+  let votes =
+    list.flat_map(displays, fn(display) {
+      dict.get(voting, display) |> result.unwrap([])
+    })
+    |> list.flat_map(fn(filed) { labelled(filed.row) })
+    |> list.fold(dict.new(), fn(votes, pair) {
+      dict.upsert(votes, pair, fn(count) { option.unwrap(count, 0) + 1 })
+    })
+  let count = fn(label, value) {
+    dict.get(votes, #(label, value)) |> result.unwrap(0)
+  }
+  dict.to_list(lowest_values(held))
+  |> list.sort(fn(first, second) {
+    int.compare({ first.0 }.value, { second.0 }.value)
+  })
+  |> list.map(fn(entry) {
+    let #(label, lowest) = entry
+    let values = held_for(held, label)
+    let winner =
+      list.sort(values, int.compare)
+      |> list.fold(lowest, fn(winner, value) {
+        case count(label, value) > count(label, winner) {
+          True -> value
+          False -> winner
+        }
+      })
+    case label_allowed(label:, label_factions: index.label_factions, faction:) {
+      True -> LookEntry(label:, value: winner)
+      False -> LookEntry(label:, value: lowest)
+    }
+  })
+}
+
 /// Why bone values are not the race and sex's.
 pub type BoneFault {
   WrongBoneCount(expected: Int, got: Int)
+  /// A NaN or an infinity, which the real client's bone export never writes.
   BoneNotFinite
 }
 
-/// The look the client's stylist window opens with for a character of this stored look.
-pub fn opening_look(
-  index _index: Index,
-  race_id _race_id: RaceId,
-  sex _sex: Int,
-  faction_id _faction_id: Int,
-  look look: List(LookEntry),
-) -> List(LookEntry) {
-  look
+/// Checks that bone values, each a float's 32 bits, are as many as the race and sex has
+/// (`bone_count`) and each a finite float.
+pub fn check_bones(
+  tables tables: table_store.Tables,
+  race_id race_id: RaceId,
+  sex sex: Int,
+  bones bones: List(Int),
+) -> Result(Nil, BoneFault) {
+  let expected = bone_count(tables:, race_id:, sex:)
+  let got = list.length(bones)
+  use <- bool.guard(got != expected, Error(WrongBoneCount(expected:, got:)))
+  use <- bool.guard(list.any(bones, is_not_finite), Error(BoneNotFinite))
+  Ok(Nil)
+}
+
+/// Whether a 32-bit float's bits are a NaN or an infinity (every exponent bit set).
+fn is_not_finite(bits: Int) -> Bool {
+  int.bitwise_and(bits, 0x7F800000) == 0x7F800000
 }
 
 /// The body visuals of a stored character's look: `body_visuals` for its race,

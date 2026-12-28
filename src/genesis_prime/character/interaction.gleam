@@ -148,6 +148,10 @@
 ////   marks a unit so when its Creature2 activationFlags hold bit 0x40000
 ////   (`Creature2.activationFlags.market`). A post and a bid are taken only while the window is
 ////   held (`auctioneer_held`); a cancel, a search and the player's own auctions need no window.
+//// - **A stylist's click** (kind 69) is as the broker's: the client opens its own window and
+////   marks a unit so when its Creature2 activationFlags hold bit 0x1000
+////   (`Creature2.activationFlags.stylist`). A new look is taken only while the window is held
+////   (`stylist_held`).
 //// - **A flight path creature's click** (kinds 45 to 48) opens no window. The client sends the one
 ////   kind it marks the creature with for this player (`taxi_unlock.chosen`), so a request of
 ////   another kind, of a creature with no node or of a node the client keeps out of its taxi graph
@@ -159,7 +163,7 @@
 ////   client sends no click of the quest, trainer and station kinds that fails a check, so the
 ////   order of theirs is the server's own choice; each kind keeps its own refusals.
 //// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31, 40, 41, 43 to 48, 66 to
-////   68, 70, 75 and 76 waits for a step of its own.
+////   70, 75 and 76 waits for a step of its own.
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
 
@@ -442,6 +446,9 @@ const guild_bank_flag = 0x8000
 /// The kind of a request to open a stylist's window (`Creature2.activationFlags.stylist`).
 pub const stylist_kind = 69
 
+/// The Creature2 activationFlags bit of a stylist (`Creature2.activationFlags.stylist`).
+const stylist_flag = 0x1000
+
 /// The kind of a request to open the commodity exchange's window (`0x1403a71f0`).
 pub const commodity_kind = 75
 
@@ -703,6 +710,8 @@ fn flagged_window(
         "an auctioneer",
         Auctioneer(unit_id:),
       )
+    _ if kind == stylist_kind ->
+      window(StylistClick, Flag(stylist_flag), "a stylist", Stylist(unit_id:))
     _ if kind == engraving_kind ->
       window(
         StationClick,
@@ -817,12 +826,12 @@ pub fn auctioneer_held(
 
 /// Whether the stylist's window is held and its unit still passes the click's check.
 pub fn stylist_held(
-  window _window: Option(OpenWindow),
-  player _player: interaction_player.Player,
-  facts _facts: Facts,
-  tables _tables: table_store.Tables,
+  window window: Option(OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
 ) -> Bool {
-  False
+  unit_window_held(window:, kind: stylist_kind, player:, facts:, tables:)
 }
 
 /// Whether a guild bank's window is held and its unit still passes the click's check.
@@ -848,7 +857,8 @@ fn unit_window_held(
   case window {
     Some(Broker(unit_id:))
     | Some(Auctioneer(unit_id:))
-    | Some(GuildBanker(unit_id:)) ->
+    | Some(GuildBanker(unit_id:))
+    | Some(Stylist(unit_id:)) ->
       flagged_held(window:, kind:, unit_id:, player:, facts:, tables:)
     None
     | Some(Vendor(..))
@@ -858,8 +868,7 @@ fn unit_window_held(
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
-    | Some(Converter(..))
-    | Some(Stylist(..)) -> False
+    | Some(Converter(..)) -> False
   }
 }
 
@@ -1034,6 +1043,7 @@ pub type Click {
   BankClick
   RegistrarClick
   MarketClick
+  StylistClick
   /// A creature whose window converts resources.
   ConverterClick
 }
@@ -1080,6 +1090,7 @@ pub fn click_check(
     | unit_facts.Object(talkable:), BankClick
     | unit_facts.Object(talkable:), RegistrarClick
     | unit_facts.Object(talkable:), MarketClick
+    | unit_facts.Object(talkable:), StylistClick
     | unit_facts.Object(talkable:), ConverterClick
     -> Ok(talkable)
     unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer(..), _ ->
@@ -1129,6 +1140,7 @@ pub fn click_check(
     | BankClick
     | RegistrarClick
     | MarketClick
+    | StylistClick
     | ConverterClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())

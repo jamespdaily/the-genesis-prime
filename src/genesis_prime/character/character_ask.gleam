@@ -2313,7 +2313,7 @@ fn what(kind kind: Kind) -> String {
     SavingShownTitle(title_id:) ->
       "the save of the shown title " <> int.to_string(title_id)
     Costuming(..) -> "a change of the costumes"
-    Styling(..) -> ""
+    Styling(..) -> "a change of the look"
     FoundingGuild(founding:, ..) ->
       "the founding of the guild " <> founding.name
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
@@ -2542,8 +2542,8 @@ fn without_answer(
           )
       }
     }
-    ExpectsStylist(..) -> not_asked(kind:)
     ExpectsCostumes(..)
+    | ExpectsStylist(..)
     | ExpectsItems(..)
     | ExpectsGridCraft(..)
     | ExpectsMove(..)
