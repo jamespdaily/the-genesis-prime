@@ -223,6 +223,7 @@ fn home(objective: Objective, event: Event, place: Place) -> Result(Goal, Nil) {
       creature_ids: [],
       creature_weights: None,
       location_id: None,
+      landing_location_id: None,
       area_zone_id: None,
       area_x: None,
       area_z: None,

@@ -50,7 +50,9 @@ import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/table/id.{
   PublicEventId, PublicEventObjectiveId, WorldLocation2Id,
 }
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
@@ -70,6 +72,7 @@ import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/leave
 import genesis_prime/unit/sight/viewers
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import genesis_prime/unit/unit_timer
 import gleam/float
 import gleam/list
@@ -80,6 +83,7 @@ import root/unit_take_support
 import support/dungeon_scene_support
 import support/fixture_tables
 import support/message_support
+import support/owned_key
 import support/portal_support
 import tools/owned_test
 import unit/life/player_life_support
@@ -546,6 +550,7 @@ fn departs_inside_the_copy(
   leaving leaving: unit_state.State,
   landing landing: Place,
   copy copy: MapId,
+  tables tables: table_store.Tables,
 ) -> Nil {
   let #(_, outs) = fired(unit: leaving, timer: departures.timer)
   let assert [out.ToCharacter(character_message.MapChange(move:, ..))] = outs
@@ -554,7 +559,7 @@ fn departs_inside_the_copy(
   list.each([#("alone", 0), #("grouped", 7)], fn(row) {
     let #(why, group_id) = row
     assert residence_map.map_of(
-        tables: fixture_tables.shared(),
+        tables:,
         place: move.place,
         residence: None,
         character_id: store.character_id(7),
@@ -595,7 +600,12 @@ pub fn a_teleport_pad_moves_its_user_inside_the_copy_test() -> Nil {
     assert casting.departing == None as "the cast's start moves nobody"
     let #(leaving, _) = fired(unit: casting, timer:)
     assert leaving.departing == Some(landing) as "the finished cast moves it"
-    departs_inside_the_copy(leaving:, landing:, copy:)
+    departs_inside_the_copy(
+      leaving:,
+      landing:,
+      copy:,
+      tables: fixture_tables.shared(),
+    )
   })
 
   let #(casting, timer, server_cast_id) =
@@ -1117,6 +1127,7 @@ pub fn the_lift_works_only_after_its_goal_test() -> Nil {
     leaving:,
     landing:,
     copy: MapId(world_id: 1263, instance: 3),
+    tables: fixture_tables.shared(),
   )
 
   let #(casting, timer, _) =
@@ -1126,4 +1137,247 @@ pub fn the_lift_works_only_after_its_goal_test() -> Nil {
       cast_ms: 500,
     )
   stays_leaving_for(casting:, timer:, elsewhere: place_of_row(17_870))
+}
+
+/// The unit settings over Deep Space Exploration (World 2188, PublicEvent 447) alone: its
+/// start, WorldLocation2 38906, and the four landings of another server's data (a marked
+/// guess), each with the goal that opens it. Nothing reads its entrances or its exit.
+fn deep_space_settings() -> UnitSettings {
+  let key = owned_key.new_fixture_key()
+  let landings =
+    [#(1851, 39_183), #(1965, 39_172), #(1853, 39_178), #(1968, 39_512)]
+    |> list.map(fn(one) {
+      dungeon.Landing(PublicEventObjectiveId(one.0), one.1)
+    })
+  table_store.put_content(
+    key:,
+    table: dungeon.content_table,
+    id: 0,
+    value: dungeon.indexed(pads: [], records: [
+      dungeon.Dungeon(
+        world_id: 2188,
+        entrances: [],
+        exit_creature_id: 0,
+        start_location_id: 38_906,
+        entry: dungeon.WalkedInto(None),
+        fall_height: None,
+        finder_map_id: None,
+        landings:,
+      ),
+    ]),
+  )
+  let settings = unit_take_support.the_unit_settings()
+  UnitSettings(
+    ..settings,
+    tables: table_store.with_content(tables: settings.tables, key:),
+  )
+}
+
+/// A player that entered the world at `place` and stands there.
+fn entered_at(place: Place) -> unit_state.State {
+  unit_state.State(..standing_at(place), entered_at: place)
+}
+
+fn dead(unit: unit_state.State) -> unit_state.State {
+  unit_state.State(..unit, life: player_life_support.dead())
+}
+
+fn leaving_for(unit: unit_state.State, place: Place) -> unit_state.State {
+  unit_state.State(..unit, departing: Some(place))
+}
+
+fn hears(
+  unit: unit_state.State,
+  unit_settings: UnitSettings,
+  news: news.News,
+) -> #(unit_state.State, List(Out)) {
+  viewers.map_sent(
+    entered: unit,
+    unit_settings:,
+    now: world_entry_support.now(),
+    notice: map_message.PublicEvent(news:),
+  )
+}
+
+/// Deep Space Exploration as a player that enters finds it, with these goals opened.
+fn joining(goals: List(#(Int, PublicEventObjectiveStatus))) -> news.News {
+  news.Joined(
+    Snapshot(
+      event_id: PublicEventId(447),
+      team_id: 1,
+      elapsed_ms: 0,
+      objectives: list.map(goals, fn(goal) {
+        objective_news(objective: goal.0, status: goal.1)
+      }),
+      places: [],
+    ),
+  )
+}
+
+fn changed(objective: Int, status: PublicEventObjectiveStatus) -> news.News {
+  ObjectiveChanged(objective_news(objective:, status:))
+}
+
+/// Whether the unit asks for the timer that starts its departure.
+fn departing_asked(outs: List(Out)) -> Bool {
+  list.contains(outs, out.StartTimer(timer: departures.timer, after_ms: 0))
+}
+
+/// PublicEventObjective 1844 is the goal before the first move and 1851 the one that opens
+/// with it, landing at WorldLocation2 39183; 2118 is a goal with no landing.
+pub fn a_goal_that_opens_moves_the_player_to_its_landing_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let settings = deep_space_settings()
+  let start = place_of_row(38_906)
+  let landing = place_of_row(39_183)
+  let in_the_event = fn(unit, goals) { hears(unit, settings, joining(goals)).0 }
+  let player = in_the_event(entered_at(start), [#(1844, Active)])
+  assert player.departing == None as "no landing has opened"
+  let #(leaving, _) = hears(player, settings, changed(1851, Active))
+  let walked_on =
+    unit_state.State(
+      ..in_the_event(entered_at(landing), [#(1851, Active)]),
+      movement: player.movement,
+    )
+  let elsewhere = place_of_row(39_172)
+  // #(why, the unit, the news, where it is leaving for after it, whether it asks to leave)
+  list.each(
+    [
+      #("a living player", player, changed(1851, Active), Some(landing), True),
+      #(
+        "a goal that is done as it opens",
+        player,
+        changed(1851, Succeeded),
+        Some(landing),
+        True,
+      ),
+      #("a dead player", dead(player), changed(1851, Active), None, False),
+      #(
+        "a player already leaving",
+        leaving_for(player, elsewhere),
+        changed(1851, Active),
+        Some(elsewhere),
+        False,
+      ),
+      #("a goal with no landing", player, changed(2118, Active), None, False),
+      #(
+        "the news twice, the player leaving",
+        leaving,
+        changed(1851, Active),
+        Some(landing),
+        False,
+      ),
+      #(
+        "the news again at the landing",
+        in_the_event(entered_at(landing), [#(1851, Active)]),
+        changed(1851, Active),
+        None,
+        False,
+      ),
+      #(
+        "a count of the open goal, the player walked on",
+        walked_on,
+        changed(1851, Active),
+        None,
+        False,
+      ),
+      #(
+        "a goal of an event the player takes no part in",
+        entered_at(start),
+        changed(1851, Active),
+        None,
+        False,
+      ),
+    ],
+    fn(row) {
+      let #(why, unit, news, departing, asked) = row
+      let #(after, outs) = hears(unit, settings, news)
+      assert #(why, after.departing, departing_asked(outs))
+        == #(why, departing, asked)
+    },
+  )
+  departs_inside_the_copy(
+    leaving:,
+    landing:,
+    copy: MapId(world_id: 2188, instance: 3),
+    tables: settings.tables,
+  )
+}
+
+/// Deep Space Exploration's start, WorldLocation2 38906, and its four landings: 39183 as
+/// 1851 opens, 39172 as 1965 does, 39178 as 1853 does and 39512 as 1968 does.
+pub fn a_player_behind_the_group_is_taken_after_it_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let settings = deep_space_settings()
+  let start = place_of_row(38_906)
+  let starlab_on_end = place_of_row(39_183)
+  let chamber = place_of_row(39_172)
+  let airlock = place_of_row(39_178)
+  let starlab = place_of_row(39_512)
+  let near_the_first =
+    start_place.moved(
+      place: starlab_on_end,
+      x: start_place.x(starlab_on_end) +. 30.0,
+      y: start_place.y(starlab_on_end),
+      z: start_place.z(starlab_on_end),
+    )
+  let before_any = joining([#(1844, Active)])
+  let first = joining([#(1844, Succeeded), #(1851, Active)])
+  let second =
+    joining([#(1851, Succeeded), #(2000, Succeeded), #(1965, Active)])
+  let last =
+    joining([
+      #(1851, Succeeded),
+      #(1965, Succeeded),
+      #(1853, Succeeded),
+      #(1968, Active),
+    ])
+  // All a player who arrives at a finished run is told.
+  let finished = fn(done) {
+    news.Left(
+      event_id: PublicEventId(447),
+      reason: LeftArea,
+      done: list.map(done, PublicEventObjectiveId),
+    )
+  }
+  // #(why, the unit, what it is told on arrival, where it is leaving for after it)
+  list.each(
+    [
+      #("before the first landing", entered_at(start), before_any, None),
+      #(
+        "at the start, one landing open",
+        entered_at(start),
+        first,
+        Some(starlab_on_end),
+      ),
+      #("at that landing", entered_at(starlab_on_end), first, None),
+      #("nearer to that landing", entered_at(near_the_first), first, None),
+      #("at the start, two open", entered_at(start), second, Some(chamber)),
+      #("in an earlier part", entered_at(starlab_on_end), second, Some(chamber)),
+      #("at the second landing", entered_at(chamber), second, None),
+      #("in the part before the last", entered_at(airlock), last, Some(starlab)),
+      #("at the last landing", entered_at(starlab), last, None),
+      #("a dead player", dead(entered_at(start)), first, None),
+      #(
+        "a player already leaving",
+        leaving_for(entered_at(start), airlock),
+        first,
+        Some(airlock),
+      ),
+      #(
+        "a finished run",
+        entered_at(start),
+        finished([1844, 1851, 1965, 1853, 1968]),
+        Some(starlab),
+      ),
+      #("an area left with nothing done", entered_at(start), finished([]), None),
+    ],
+    fn(row) {
+      let #(why, unit, news, departing) = row
+      let #(after, outs) = hears(unit, settings, news)
+      let asked = departing != None && departing != unit.departing
+      assert #(why, after.departing, departing_asked(outs))
+        == #(why, departing, asked)
+    },
+  )
 }

@@ -105,6 +105,7 @@ fn goal_row(
     creature_ids: [],
     creature_weights: None,
     location_id: None,
+    landing_location_id: None,
     area_zone_id: None,
     area_x: None,
     area_z: None,
@@ -311,6 +312,7 @@ pub fn stored_rows_become_the_dungeon_they_describe_test() -> Nil {
         entry: dungeon.WalkedInto(None),
         fall_height: None,
         finder_map_id: None,
+        landings: [],
       ),
     ]
     as "a dungeon with no event and no finder map loads"
@@ -578,6 +580,20 @@ pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
       "a landing in another world",
       pad_to(PadRow(..pad, landing_location_id: 17_697)),
       [#("dungeon_pad", elsewhere)],
+    ),
+    #(
+      "a goal's landing has no WorldLocation2 row",
+      goal(base(), 4425, fn(row) {
+        GoalRow(..row, landing_location_id: Some(999_999))
+      }),
+      [#("dungeon_goal", "WorldLocation2 999999 has no row")],
+    ),
+    #(
+      "a goal's landing in another world",
+      goal(base(), 4425, fn(row) {
+        GoalRow(..row, landing_location_id: Some(17_697))
+      }),
+      [#("dungeon_goal", elsewhere)],
     ),
     #(
       "an arrival in another world",
@@ -997,6 +1013,38 @@ pub fn the_dungeon_tables_refuse_a_row_that_breaks_their_shape_test() -> Nil {
         "1, 2, 'named', '{5}', 'server_choice', '{1}'",
       ),
       "dungeon_goal_weights_have_their_source",
+    ),
+    #(
+      "a landing with no source",
+      goal_insert(
+        "step, position, kind, landing_location_id",
+        "1, 2, 'counted', 5",
+      ),
+      "dungeon_goal_landings_have_their_source",
+    ),
+    #(
+      "a source with no landing",
+      goal_insert(
+        "step, position, kind, landing_source",
+        "1, 2, 'counted', 'server_choice'",
+      ),
+      "dungeon_goal_landings_have_their_source",
+    ),
+    #(
+      "a landing id of 0",
+      goal_insert(
+        "step, position, kind, landing_location_id, landing_source",
+        "1, 2, 'counted', 0, 'server_choice'",
+      ),
+      "dungeon_goal_landing_id_is_positive",
+    ),
+    #(
+      "a landing on a bonus goal",
+      goal_insert(
+        "position, kind, landing_location_id, landing_source",
+        "2, 'counted', 5, 'server_choice'",
+      ),
+      "dungeon_goal_only_a_step_has_a_landing",
     ),
     #(
       "a step and an opener together",

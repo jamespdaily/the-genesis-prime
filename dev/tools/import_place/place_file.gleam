@@ -100,6 +100,12 @@ pub type Encounter {
   )
 }
 
+/// An entry of `shiphand.teleports`: the phase of the event that takes the group, and the
+/// WorldLocation2 row it is taken to.
+pub type Teleport {
+  Teleport(phase: Int, location_id: Int, mark: Mark)
+}
+
 /// A thing the file holds that the server has no home for.
 pub type Missing {
   Missing(key: String, what: String)
@@ -116,7 +122,7 @@ pub type Place {
     doors: List(Door),
     stands: List(Stand),
     encounters: List(Encounter),
-    teleports: List(Int),
+    teleports: List(Teleport),
     missing: List(Missing),
   )
 }
@@ -626,36 +632,25 @@ fn ability(prefix: String) -> Decoder(Read(Ability)) {
   )
 }
 
-/// The WorldLocation2 rows the `shiphand` block takes the group to, and every entry of
-/// the block as missing: the server has no home for any of it.
-fn shiphand() -> Decoder(Read(List(Int))) {
+/// The teleports of the `shiphand` block, by their phase, and every other entry of it as
+/// missing. A teleport of a block with no mark is a guess.
+fn shiphand() -> Decoder(Read(List(Teleport))) {
   use block <- decode.then(decode.dict(decode.string, decode.dynamic))
+  use mark <- decode.optional_field("provenance", Guess, mark())
   use teleports <- decode.optional_field(
     "teleports",
     dict.new(),
-    decode.dict(decode.string, decode.int),
+    by_id(of: decode.int),
   )
-  let landings =
-    dict.to_list(teleports)
-    |> list.sort(fn(one, other) { string.compare(one.0, other.0) })
   let others =
     dict.to_list(block)
     |> list.sort(fn(one, other) { string.compare(one.0, other.0) })
     |> list.flat_map(fn(entry) { shiphand_entries(entry.0, entry.1) })
   decode.success(#(
-    list.map(landings, fn(landing) { landing.1 }),
-    list.append(
-      list.map(landings, fn(landing) {
-        Missing(
-          "shiphand.teleports",
-          "phase "
-            <> landing.0
-            <> " to WorldLocation2 "
-            <> int.to_string(landing.1),
-        )
-      }),
-      others,
-    ),
+    dict.to_list(teleports)
+      |> list.sort(fn(one, other) { int.compare(one.0, other.0) })
+      |> list.map(fn(one) { Teleport(phase: one.0, location_id: one.1, mark:) }),
+    others,
   ))
 }
 

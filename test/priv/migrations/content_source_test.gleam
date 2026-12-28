@@ -474,6 +474,12 @@ pub fn every_source_column_of_the_dungeon_tables_refuses_an_unknown_source_test(
     ),
     #(
       "dungeon_goal",
+      "landing_source",
+      "landing_location_id = 1, landing_source = 'nobody'",
+      " where step is not null",
+    ),
+    #(
+      "dungeon_goal",
       "area_source",
       "area_zone_id = 1, area_x = null, area_z = null, area_radius = null, area_source = 'nobody'",
       " where kind = 'arrived'",

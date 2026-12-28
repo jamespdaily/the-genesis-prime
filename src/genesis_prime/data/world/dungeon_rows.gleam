@@ -99,6 +99,8 @@ pub type GoalRow {
     /// `None` for a goal where each counts 1.
     creature_weights: Option(List(Int)),
     location_id: Option(Int),
+    /// The WorldLocation2 row the group is taken to when the goal opens.
+    landing_location_id: Option(Int),
     area_zone_id: Option(Int),
     area_x: Option(Float),
     area_z: Option(Float),
@@ -786,6 +788,7 @@ fn dungeon_of(rows: Rows, row: DungeonRow) -> Dungeon {
     },
     fall_height: row.fall_height,
     finder_map_id: row.finder_map_id,
+    landings: [],
   )
 }
 

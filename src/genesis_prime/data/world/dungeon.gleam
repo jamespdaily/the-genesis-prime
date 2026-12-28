@@ -90,7 +90,14 @@ pub type Dungeon {
     /// The MatchingGameMap row the group finder queues for it by, `None` for an expedition,
     /// which the finder has no queue for.
     finder_map_id: Option(Int),
+    /// Where the group is taken as its goals open, in the order the run reaches them.
+    landings: List(Landing),
   )
+}
+
+/// Where the group is taken when a goal opens: the WorldLocation2 row of the copy it is in.
+pub type Landing {
+  Landing(goal: PublicEventObjectiveId, landing_location_id: Int)
 }
 
 /// An object whose use moves its user to a WorldLocation2 row of the copy it is in: a
@@ -281,6 +288,26 @@ pub fn pad_place(
       start_place.place_of_row(tables:, location_id: pad.landing_location_id)
     False -> Error(Nil)
   }
+}
+
+/// The landing of the last of the goals `opened` that has one, in the world's dungeon.
+/// `Error(Nil)` for goals with none.
+pub fn landing_of(
+  tables _tables: table_store.Tables,
+  world_id _world_id: Int,
+  opened _opened: Set(PublicEventObjectiveId),
+) -> Result(Place, Nil) {
+  Error(Nil)
+}
+
+/// Where a player that stands at `place` is taken after the group, whose goals `opened` have
+/// opened. `Error(Nil)` for a player that is not behind.
+pub fn landing_now(
+  tables _tables: table_store.Tables,
+  opened _opened: Set(PublicEventObjectiveId),
+  place _place: Place,
+) -> Result(Place, Nil) {
+  Error(Nil)
 }
 
 /// Whether a lift waits for the objective.

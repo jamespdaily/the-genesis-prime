@@ -61,6 +61,7 @@ const dungeons: List(dungeon.Dungeon) = [
     entry: dungeon.WalkedInto(None),
     fall_height: None,
     finder_map_id: Some(11),
+    landings: [],
   ),
   dungeon.Dungeon(
     world_id: 382,
@@ -72,6 +73,7 @@ const dungeons: List(dungeon.Dungeon) = [
     ),
     fall_height: None,
     finder_map_id: Some(10),
+    landings: [],
   ),
   dungeon.Dungeon(
     world_id: 1271,
@@ -84,6 +86,7 @@ const dungeons: List(dungeon.Dungeon) = [
     ),
     fall_height: Some(-900.0),
     finder_map_id: Some(12),
+    landings: [],
   ),
   dungeon.Dungeon(
     world_id: 1263,
@@ -93,6 +96,7 @@ const dungeons: List(dungeon.Dungeon) = [
     entry: dungeon.Clicked(reach: 9.0),
     fall_height: None,
     finder_map_id: Some(8),
+    landings: [],
   ),
   dungeon.Dungeon(
     world_id: 1232,
@@ -113,6 +117,7 @@ const dungeons: List(dungeon.Dungeon) = [
     entry: dungeon.Clicked(reach: 9.0),
     fall_height: None,
     finder_map_id: None,
+    landings: [],
   ),
   dungeon.Dungeon(
     world_id: 3180,
@@ -143,6 +148,7 @@ const dungeons: List(dungeon.Dungeon) = [
     entry: dungeon.Clicked(reach: 9.0),
     fall_height: None,
     finder_map_id: None,
+    landings: [],
   ),
 ]
 
