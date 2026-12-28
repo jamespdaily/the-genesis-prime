@@ -29,8 +29,25 @@ import genesis_prime/character/residence/residence_map
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
+import genesis_prime/data/message/finder_disband_refused.{FinderDisbandRefused}
+import genesis_prime/data/message/finder_disband_vote_failed.{
+  FinderDisbandVoteFailed,
+}
+import genesis_prime/data/message/finder_disband_vote_started.{
+  FinderDisbandVoteStarted,
+}
+import genesis_prime/data/message/finder_kick_refused.{FinderKickRefused}
+import genesis_prime/data/message/finder_kick_vote_cancelled.{
+  FinderKickVoteCancelled,
+}
+import genesis_prime/data/message/finder_kick_vote_failed.{FinderKickVoteFailed}
+import genesis_prime/data/message/finder_kick_vote_passed.{FinderKickVotePassed}
+import genesis_prime/data/message/finder_kick_vote_started.{
+  FinderKickVoteStarted,
+}
 import genesis_prime/data/message/finder_match_entered.{FinderMatchEntered}
 import genesis_prime/data/message/finder_match_exited.{FinderMatchExited}
+import genesis_prime/data/message/finder_match_finished.{FinderMatchFinished}
 import genesis_prime/data/message/finder_match_joined.{FinderMatchJoined}
 import genesis_prime/data/message/finder_match_left.{FinderMatchLeft}
 import genesis_prime/data/message/finder_match_ready.{FinderMatchReady}
@@ -52,6 +69,7 @@ import genesis_prime/data/world/dungeon
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule.{type Identity}
+import genesis_prime/platform/groups/match_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
 import gleam/bool
@@ -341,9 +359,138 @@ pub fn delivered(
         start: None,
         world_of:,
       ))
-    finder_rule.MatchFinished | finder_rule.Voting(..) -> unasked(#(state, []))
+    finder_rule.MatchFinished ->
+      unasked(
+        #(state, [
+          sent(
+            finder_match_finished.message_id,
+            FinderMatchFinished,
+            finder_match_finished.encode,
+          ),
+        ]),
+      )
+    finder_rule.Voting(news:) -> unasked(voting(state, news, stands))
     finder_rule.MatchLeft ->
       unasked(#(Nowhere, [match_left(), state_frame(Nowhere)]))
+  }
+}
+
+/// What the player is told of its match's votes.
+fn voting(
+  state: State,
+  news: finder_rule.VoteNews(Identity),
+  stands: Option(MapId),
+) -> #(State, List(Effect)) {
+  let told = fn(frame) { #(state, [frame]) }
+  case news {
+    finder_rule.KickStarted(starter:, target:) ->
+      told(sent(
+        finder_kick_vote_started.message_id,
+        FinderKickVoteStarted(
+          starter_realm_id: starter.realm_id,
+          starter_character_id: starter.character_id,
+          target_realm_id: target.realm_id,
+          target_character_id: target.character_id,
+        ),
+        finder_kick_vote_started.encode,
+      ))
+    finder_rule.KickCancelled ->
+      told(sent(
+        finder_kick_vote_cancelled.message_id,
+        FinderKickVoteCancelled,
+        finder_kick_vote_cancelled.encode,
+      ))
+    finder_rule.KickFailed ->
+      told(sent(
+        finder_kick_vote_failed.message_id,
+        FinderKickVoteFailed,
+        finder_kick_vote_failed.encode,
+      ))
+    finder_rule.KickPassed ->
+      told(sent(
+        finder_kick_vote_passed.message_id,
+        FinderKickVotePassed,
+        finder_kick_vote_passed.encode,
+      ))
+    finder_rule.KickRefused(why:) -> told(kick_refused(why))
+    finder_rule.DisbandStarted ->
+      told(sent(
+        finder_disband_vote_started.message_id,
+        FinderDisbandVoteStarted,
+        finder_disband_vote_started.encode,
+      ))
+    finder_rule.DisbandFailed ->
+      told(sent(
+        finder_disband_vote_failed.message_id,
+        FinderDisbandVoteFailed,
+        finder_disband_vote_failed.encode,
+      ))
+    finder_rule.DisbandRefused(why:) -> told(disband_refused(why))
+    finder_rule.PutOut -> moved_out(state, stands)
+  }
+}
+
+/// 0x0616 with the client's result, and the wait of the two it keeps one for.
+fn kick_refused(why: match_rule.KickRefusal) -> Effect {
+  let #(result, cooldown_ms) = case why {
+    match_rule.KickUnmatched -> #(match_queue_result.VoteKickMustBeOnWorld, 0)
+    match_rule.KickDisabled -> #(match_queue_result.VoteKickDisabled, 0)
+    match_rule.KickOneself -> #(match_queue_result.CannotKickYourself, 0)
+    match_rule.KickStranger -> #(match_queue_result.InvalidTeamMember, 0)
+    match_rule.KickRunning -> #(match_queue_result.KickAlreadyActive, 0)
+    match_rule.KickStarterWaits(left_ms:) -> #(
+      match_queue_result.PersonalKickCooldown,
+      left_ms,
+    )
+    match_rule.KickMatchWaits(left_ms:) -> #(
+      match_queue_result.GlobalKickCooldown,
+      left_ms,
+    )
+  }
+  sent(
+    finder_kick_refused.message_id,
+    FinderKickRefused(result:, cooldown_ms:),
+    finder_kick_refused.encode,
+  )
+}
+
+/// 0x0623, as `kick_refused` for a vote to disband.
+fn disband_refused(why: match_rule.DisbandRefusal) -> Effect {
+  let #(result, cooldown_ms) = case why {
+    match_rule.DisbandUnmatched -> #(
+      match_queue_result.SurrenderMustBeOnWorld,
+      0,
+    )
+    match_rule.DisbandFinished -> #(
+      match_queue_result.SurrenderPermissionDenied,
+      0,
+    )
+    match_rule.DisbandRunning -> #(match_queue_result.SurrenderAlreadyActive, 0)
+    match_rule.DisbandStarterWaits(left_ms:) -> #(
+      match_queue_result.PersonalSurrenderCooldown,
+      left_ms,
+    )
+  }
+  sent(
+    finder_disband_refused.message_id,
+    FinderDisbandRefused(result:, cooldown_ms:),
+    finder_disband_refused.encode,
+  )
+}
+
+/// A player inside its match's copy is moved out of it at once, as it leaves the match; one
+/// still on its way in is not inside, and whether it may stay is judged at its arrival.
+fn moved_out(state: State, stands: Option(MapId)) -> #(State, List(Effect)) {
+  case state {
+    Matched(match) ->
+      case match.inside && stands == Some(match.copy) {
+        True -> #(
+          Matched(Match(..match, inside: False, leaving: True, owed: None)),
+          [match_exited(), MovesOut],
+        )
+        False -> #(Matched(Match(..match, leaving: False, owed: None)), [])
+      }
+    Nowhere | RoleChecking(..) | Queued | Checking -> #(state, [])
   }
 }
 
@@ -361,13 +508,7 @@ pub fn arrived(state state: State, map map: MapId) -> #(State, List(Effect)) {
     )
     Matched(match) -> {
       let exited = case match.inside {
-        True -> [
-          sent(
-            finder_match_exited.message_id,
-            FinderMatchExited,
-            finder_match_exited.encode,
-          ),
-        ]
+        True -> [match_exited()]
         False -> []
       }
       let state = Matched(Match(..match, inside: False, leaving: False))
@@ -769,24 +910,15 @@ fn role_answer(
   }
 }
 
-/// The match panel's Leave Group. A player inside the match's copy is moved out of it at once;
-/// one still on its way in is not inside, and whether it may stay is judged at its arrival.
+/// The match panel's Leave Group.
 fn leave_match(
   state: State,
   player: Player,
 ) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   case state {
-    Matched(match) -> {
-      let inside = match.inside && player.stands == Some(match.copy)
-      let out = case inside {
-        True -> [MovesOut]
-        False -> []
-      }
-      #(
-        Matched(Match(..match, leaving: inside, owed: None)),
-        Some(finder_rule.LeaveMatch),
-        out,
-      )
+    Matched(..) -> {
+      let #(state, out) = moved_out(state, player.stands)
+      #(state, Some(finder_rule.LeaveMatch), out)
     }
     Nowhere | RoleChecking(..) | Queued | Checking -> #(state, None, [
       Log(LogWarning, "a leave of a match by a player in none"),
@@ -919,6 +1051,14 @@ fn match_entered(map: Int) -> Effect {
     finder_match_entered.message_id,
     FinderMatchEntered(matching_game_map_id: map),
     finder_match_entered.encode,
+  )
+}
+
+fn match_exited() -> Effect {
+  sent(
+    finder_match_exited.message_id,
+    FinderMatchExited,
+    finder_match_exited.encode,
   )
 }
 

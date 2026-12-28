@@ -7,11 +7,14 @@
 //// ```
 //// a player alone ─────────────────────▶ entry of one ─┐
 //// a leader ─▶ role check, every yes ──▶ entry of all ─┴▶ queue ─▶ ready check ─▶ match
+//// match ─▶ vote (match_rule) ─▶ passed: the target, or every player, is out
+////       ─▶ finished: its dungeon's event has ended
 //// ```
 ////
 //// - **An entry** is taken into a team whole or not at all, and waits `short_ms` of its own:
 ////   then it starts a team from itself, full or not.
 
+import genesis_prime/data/message/group_remove_reason.{type GroupRemoveReason}
 import genesis_prime/platform/groups/match_rule
 import genesis_prime/platform/step/step.{type Now}
 import gleam/bool
@@ -173,6 +176,8 @@ pub type Effect(id, card) {
   /// The players of a match of two or more that starts, whom the groups service puts in one
   /// party: the `others` join the party of `party`, or make a new one when it is empty.
   Form(party: List(card), others: List(card))
+  /// A passed vote put the player out: the groups service takes it out of its party.
+  Removes(player: id, reason: GroupRemoveReason)
   Ignored(why: String)
 }
 
@@ -290,13 +295,27 @@ pub fn held(state state: State(id, card), player player: id) -> Held {
   }
 }
 
-/// What the player asks at `now`. `party` is the party it is in, if any.
+/// Whether the player is in a match whose dungeon is not done, where a player in the world
+/// is put out by a vote alone.
+pub fn in_unfinished_match(
+  state state: State(id, card),
+  player player: id,
+) -> Bool {
+  case match_rule.of(state.matches, player) {
+    Ok(match) -> !match.finished
+    Error(Nil) -> False
+  }
+}
+
+/// What the player asks at `now`. `party` is the party it is in, if any, and `online` whether
+/// a player is in the world.
 pub fn ask(
   state state: State(id, card),
   player player: id,
   card card: card,
   ask ask: Ask(id),
   party party: Option(Party(id, card)),
+  online online: fn(id) -> Bool,
   now now: Now,
 ) -> Done(id, card) {
   let place = place(state, player)
@@ -327,10 +346,13 @@ pub fn ask(
           [Ignored("an answer with no ready check")],
         )
       }
-    StartKick(..) | CastKick(..) | StartDisband | CastDisband(..) | Finished -> #(
-      state,
-      [],
-    )
+    StartKick(target:) -> kick_asked(state:, player:, target:, now:)
+    CastKick(target:, yes:) ->
+      cast_taken(state, player, match_rule.OnKick(target:, yes:), now)
+    StartDisband -> disband_asked(state:, player:, online:, now:)
+    CastDisband(yes:) ->
+      cast_taken(state, player, match_rule.OnDisband(yes:), now)
+    Finished -> marked_finished(state, player)
     LeaveMatch ->
       case place {
         Holding(..) -> unmatched(state, player)
@@ -341,11 +363,12 @@ pub fn ask(
   }
 }
 
-/// The timer numbered `number` ran out: an entry's wait, a role check or a ready
-/// window. An error when the finder holds none of that number.
+/// The timer numbered `number` ran out: an entry's wait, a role check, a ready window or a
+/// vote. An error when the finder holds none of that number.
 pub fn timer(
   state state: State(id, card),
   number number: Int,
+  now now: Now,
 ) -> Result(Done(id, card), Nil) {
   let waiting = list.find(state.queue, fn(entry) { entry.wait == number })
   let role_check =
@@ -356,7 +379,14 @@ pub fn timer(
     Error(Nil), Ok(check), _ ->
       Ok(role_check_failed(state:, check:, why: Unanswered, silent: []))
     Error(Nil), Error(Nil), Ok(check) -> Ok(unanswered(state, check))
-    Error(Nil), Error(Nil), Error(Nil) -> Error(Nil)
+    Error(Nil), Error(Nil), Error(Nil) -> {
+      use #(matches, vote) <- result.map(match_rule.timed_out(
+        matches: state.matches,
+        number:,
+        now_ms: now.monotonic_ms,
+      ))
+      #(State(..state, matches:), vote_failed(vote))
+    }
   }
 }
 
@@ -433,7 +463,7 @@ pub fn gone(
         silent: [player],
       )
     Holding(came: Alone, ..) if !replaced -> #(
-      State(..state, matches: match_rule.removed(state.matches, player)),
+      State(..state, matches: match_rule.removed(state.matches, player).0),
       [],
     )
     Holding(..) | Free -> #(state, [])
@@ -834,10 +864,200 @@ fn queue_left(
   }
 }
 
+/// The player is out of its match, and the vote that runs in it is cancelled first.
 fn unmatched(state: State(id, card), player: id) -> Done(id, card) {
-  #(State(..state, matches: match_rule.removed(state.matches, player)), [
-    Tell(player, MatchLeft),
-  ])
+  let #(matches, vote) = match_rule.removed(state.matches, player)
+  #(
+    State(..state, matches:),
+    list.append(vote_cancelled(vote), [Tell(player, MatchLeft)]),
+  )
+}
+
+// ---- the votes of a match ----
+
+fn kick_asked(
+  state state: State(id, card),
+  player player: id,
+  target target: id,
+  now now: Now,
+) -> Done(id, card) {
+  let #(state, number) = numbered(state)
+  case
+    match_rule.start_kick(
+      matches: state.matches,
+      starter: player,
+      target:,
+      number:,
+      now_ms: now.monotonic_ms,
+    )
+  {
+    Error(why) -> #(state, [Tell(player, Voting(KickRefused(why:)))])
+    Ok(#(matches, vote)) ->
+      vote_opened(
+        State(..state, matches:),
+        vote,
+        KickStarted(starter: player, target:),
+      )
+  }
+}
+
+/// A vote of those connected, which a starter alone among them passes as it starts.
+fn disband_asked(
+  state state: State(id, card),
+  player player: id,
+  online online: fn(id) -> Bool,
+  now now: Now,
+) -> Done(id, card) {
+  let #(state, number) = numbered(state)
+  case
+    match_rule.start_disband(
+      matches: state.matches,
+      starter: player,
+      connected: online,
+      number:,
+      now_ms: now.monotonic_ms,
+    )
+  {
+    Error(why) -> #(state, [Tell(player, Voting(DisbandRefused(why:)))])
+    Ok(#(matches, vote)) ->
+      case match_rule.tallied(matches:, player:, now_ms: now.monotonic_ms) {
+        #(matches, match_rule.Passed(..)) ->
+          disbanded(State(..state, matches:), player)
+        #(_, match_rule.Open) | #(_, match_rule.Failed(..)) ->
+          vote_opened(State(..state, matches:), vote, DisbandStarted)
+      }
+  }
+}
+
+/// Each voter is asked, and the vote's time begins.
+fn vote_opened(
+  state: State(id, card),
+  vote: match_rule.Vote(id),
+  news: VoteNews(id),
+) -> Done(id, card) {
+  #(
+    state,
+    list.append(told(vote.voters, [], fn(_) { Voting(news) }), [
+      StartTimer(number: vote.number, after_ms: match_rule.vote_ms),
+    ]),
+  )
+}
+
+fn cast_taken(
+  state: State(id, card),
+  player: id,
+  ballot: match_rule.Ballot(id),
+  now: Now,
+) -> Done(id, card) {
+  case match_rule.cast(matches: state.matches, player:, ballot:) {
+    Error(match_rule.StartersOwn) -> #(state, [])
+    Error(match_rule.NoSuchVote) -> #(state, [
+      Ignored("an answer to no vote of the player's"),
+    ])
+    Ok(matches) -> {
+      let #(matches, tally) =
+        match_rule.tallied(matches:, player:, now_ms: now.monotonic_ms)
+      let state = State(..state, matches:)
+      case tally {
+        match_rule.Open -> #(state, [])
+        match_rule.Failed(vote:) -> #(state, [
+          CancelTimer(vote.number),
+          ..vote_failed(vote)
+        ])
+        match_rule.Passed(vote:) -> {
+          use state <- then(#(state, [CancelTimer(vote.number)]))
+          case vote.kind {
+            match_rule.Kick(target:) -> voted_out(state, vote, target)
+            match_rule.Disband -> disbanded(state, player)
+          }
+        }
+      }
+    }
+  }
+}
+
+fn vote_failed(vote: match_rule.Vote(id)) -> List(Effect(id, card)) {
+  let news = case vote.kind {
+    match_rule.Kick(..) -> KickFailed
+    match_rule.Disband -> DisbandFailed
+  }
+  told(vote.voters, [], fn(_) { Voting(news) })
+}
+
+/// The vote a change of its match ends, if one ran: a vote to kick is cancelled, one to
+/// disband fails.
+fn vote_cancelled(vote: Option(match_rule.Vote(id))) -> List(Effect(id, card)) {
+  case vote {
+    None -> []
+    Some(vote) -> {
+      let news = case vote.kind {
+        match_rule.Kick(..) -> KickCancelled
+        match_rule.Disband -> DisbandFailed
+      }
+      [
+        CancelTimer(vote.number),
+        ..told(vote.voters, [], fn(_) { Voting(news) })
+      ]
+    }
+  }
+}
+
+/// A passed vote to kick: the target is moved out and taken out of the party, which ends its
+/// match.
+fn voted_out(
+  state: State(id, card),
+  vote: match_rule.Vote(id),
+  target: id,
+) -> Done(id, card) {
+  let news = told(vote.voters, [], fn(_) { Voting(KickPassed) })
+  #(
+    state,
+    list.append(news, [
+      Tell(target, Voting(PutOut)),
+      Removes(player: target, reason: group_remove_reason.VoteKicked),
+    ]),
+  )
+}
+
+/// A passed vote to disband ends the match of `player` for everyone. In three passes, so that
+/// no player is taken out of a party before it was moved out: every player is moved out, those
+/// the finder added leave the party, and every player is told its match is over.
+fn disbanded(state: State(id, card), player: id) -> Done(id, card) {
+  case match_rule.of(state.matches, player) {
+    Error(Nil) -> #(state, [])
+    Ok(match) -> {
+      let players = match_rule.players(match)
+      let added =
+        list.filter_map(match.players, fn(held) {
+          case held.1 {
+            Added -> Ok(Removes(held.0, group_remove_reason.Disband))
+            Alone | WithParty -> Error(Nil)
+          }
+        })
+      #(
+        State(..state, matches: match_rule.ended(state.matches, match)),
+        list.flatten([
+          told(players, [], fn(_) { Voting(PutOut) }),
+          added,
+          told(players, [], fn(_) { MatchLeft }),
+        ]),
+      )
+    }
+  }
+}
+
+/// The dungeon's event of the player's match ended.
+fn marked_finished(state: State(id, card), player: id) -> Done(id, card) {
+  case match_rule.finished(state.matches, player) {
+    Error(Nil) -> #(state, [])
+    Ok(#(matches, match, vote)) -> #(
+      State(..state, matches:),
+      list.append(
+        vote_cancelled(vote),
+        told(match_rule.players(match), [], fn(_) { MatchFinished }),
+      ),
+    )
+  }
 }
 
 // ---- the ready check ----
@@ -973,7 +1193,9 @@ fn started(
   let matches =
     match_rule.started(
       matches: state.matches,
-      match: match_rule.Match(number: check.number, map:, players: matched),
+      number: check.number,
+      map:,
+      players: matched,
     )
   let checks =
     list.filter(state.checks, fn(other) { other.number != check.number })

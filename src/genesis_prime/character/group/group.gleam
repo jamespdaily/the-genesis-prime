@@ -144,8 +144,9 @@ const removal_ms = 30_000
 /// break-up and a login into another group's copy too, is a marked guess.
 const removal_reason = 0
 
-/// The group flags of an ordinary party: bit 0 set, bit 1 (a raid) clear (`GroupFlags.bits`).
-const party_flags = 1
+/// The group flags of an ordinary party: bit 0 set, bit 1 (a raid) clear (`GroupFlags.bits`),
+/// and bit 3, without which the client's Vote to kick sends nothing (`GroupFlags.kick_vote`).
+const party_flags = 9
 
 /// The flag of 0x469 for a member in PvE combat: bit 1 (`0x140426bc0`).
 const pve_combat_flag = 2

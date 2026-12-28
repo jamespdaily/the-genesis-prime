@@ -416,7 +416,7 @@ pub fn step(
     step.OwnEvent(step.Told(message:)) ->
       stepped(told(state:, message:, now: input.now))
     step.OwnEvent(step.ServiceTimerFired(timer:)) ->
-      stepped(timer_fired(state:, timer:))
+      stepped(timer_fired(state:, timer:, now: input.now))
     step.WatchEnded(watch:, end:) -> stepped(watch_ended(state:, watch:, end:))
     step.OwnEvent(step.Asked(..)) ->
       panic as "the groups service takes tells only; nothing asks it"
@@ -1077,13 +1077,13 @@ fn cancel_requests(state: State, which: fn(JoinRequest) -> Bool) -> Done {
 /// Any other is an invite's or a join request's: all are numbered from the counter they share
 /// and their timer has that number, so it names at most one of them; an answered one's names
 /// none.
-fn timer_fired(state state: State, timer timer: TimerId) -> Done {
+fn timer_fired(state state: State, timer timer: TimerId, now now: Now) -> Done {
   let TimerId(number) = timer
   case state.news_timer == Some(number) {
     True -> send_news(State(..state, news_timer: None))
     False -> {
       let finder = finder_rule.numbering(state.finder, state.next_number)
-      case finder_rule.timer(state: finder, number:) {
+      case finder_rule.timer(state: finder, number:, now:) {
         Ok(done) -> finder_decided(state, done)
         Error(Nil) ->
           end_invite(state, InviteId(number))
@@ -1405,17 +1405,23 @@ fn kick(
         ])
       })
     Ok(roster) ->
-      case is_member(roster, member) {
-        True ->
+      // A player in the world of an unfinished match is put out by the match's vote alone.
+      case is_member(roster, member), kept_for_a_vote(state, member) {
+        True, False ->
           remove_member(
             state:,
             roster:,
             identity: member,
             reason: group_remove_reason.Kicked,
           )
-        False -> refuse(state:, from:, group:, member:, result:)
+        True, True | False, _ -> refuse(state:, from:, group:, member:, result:)
       }
   }
+}
+
+fn kept_for_a_vote(state: State, identity: Identity) -> Bool {
+  dict.has_key(state.online, identity)
+  && finder_rule.in_unfinished_match(state.finder, identity)
 }
 
 fn promote(
@@ -1608,6 +1614,7 @@ fn found(
         card:,
         ask:,
         party: party_of(state:, identity:),
+        online: dict.has_key(state.online, _),
         now:,
       ))
   }
@@ -1672,11 +1679,25 @@ fn finder_decided(
       ])
       finder_rule.CancelTimer(number:) -> #(state, [cancel_timer(number)])
       finder_rule.Form(party:, others:) -> formed(state, party, others)
+      finder_rule.Removes(player:, reason:) -> put_out(state:, player:, reason:)
       finder_rule.Ignored(why:) -> #(state, [
         log(LogInfo, "the groups service ignored " <> why),
       ])
     }
   })
+}
+
+/// A player a passed vote put out of its match, taken out of the party it is in. The finder
+/// is told it has none, also when it was in no party.
+fn put_out(
+  state state: State,
+  player player: Identity,
+  reason reason: GroupRemoveReason,
+) -> Done {
+  case group_of(state:, identity: player) {
+    Ok(roster) -> remove_member(state:, roster:, identity: player, reason:)
+    Error(Nil) -> finding(state, finder_rule.parted(_, player))
+  }
 }
 
 // ---- the state ----
