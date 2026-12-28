@@ -11,13 +11,13 @@
 ////   ended there has committed nothing.
 
 import genesis_prime/platform/service/service.{ToWorker}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   type HeldItem, type SessionEpoch, CharacterLoaded, DeleteItem, ForItems,
   ForWorld, ItemsNotSaved, ItemsSaved, LoadCharacter, SaveRefused, SpendItem,
   World,
 }
 import genesis_prime/platform/store/worker
-import genesis_prime/shared/item/item_gives
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/list

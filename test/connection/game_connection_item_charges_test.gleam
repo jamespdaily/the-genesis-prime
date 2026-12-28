@@ -42,11 +42,11 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionStep, type Outcome, OwnEvent,
 }
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   type HeldItem, type ItemsRequest, type NewItem, AccountId, DeleteItem,
   ForItems, ItemsSaved, SpendItem,
 }
-import genesis_prime/shared/item/item_gives
 import genesis_prime/unit/exchange.{type Answer, type Request}
 import gleam/int
 import gleam/list

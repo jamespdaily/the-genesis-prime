@@ -19,8 +19,8 @@ import genesis_prime/data/table/item_special
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/platform/store/item_gives
 import genesis_prime/shared/combat/player_change
-import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/effect_kind

@@ -46,8 +46,8 @@ import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{type HeldAchievement}
-import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/player/achievement_book
 import gleam/int
 import gleam/list

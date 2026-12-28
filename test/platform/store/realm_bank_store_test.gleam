@@ -11,13 +11,13 @@
 
 import genesis_prime/data/message/item_place
 import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemMove,
   CharacterCreated, CharacterLoaded, DeleteItem, ForItems, ForWorld, ItemMade,
   ItemMove, ItemPlace, Items, ItemsNotSaved, ItemsSaved, LoadCharacter,
   MergeItems, MoveItems, NewItem, SpendItem, SplitItem, World,
 }
-import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/item/item_lookup
 import gleam/dynamic/decode
 import gleam/int

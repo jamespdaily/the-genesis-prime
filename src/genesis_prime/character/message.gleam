@@ -64,6 +64,7 @@ import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/store
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_table.{type LookedUp}
@@ -74,7 +75,6 @@ import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/guild/guild_tell
-import genesis_prime/shared/item/item_gives.{type ItemGives}
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/quest/objective_advance.{type Advance}

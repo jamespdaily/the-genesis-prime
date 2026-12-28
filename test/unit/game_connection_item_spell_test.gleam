@@ -26,9 +26,9 @@ import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_go
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{AccountId, SpendItem}
 import genesis_prime/shared/combat/strike_tell
-import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/int

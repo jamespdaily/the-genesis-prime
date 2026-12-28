@@ -65,6 +65,7 @@ import genesis_prime/data/table/id.{type Item2Id, Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemMove,
   type ItemsAnswer, type SessionEpoch, Bought, CurrencySet, ItemMade,
@@ -73,7 +74,6 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_frame
-import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund

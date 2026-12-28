@@ -14,10 +14,10 @@
 
 import character/world_entry_support
 import genesis_prime/data/message/generic_unlock_list
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   CharacterLoaded, DeleteItem, ForItems, ItemsNotSaved, ItemsSaved, SaveRefused,
 }
-import genesis_prime/shared/item/item_gives
 import gleam/dynamic/decode
 import gleam/list
 import platform/store/account_store_support.{type Stored}

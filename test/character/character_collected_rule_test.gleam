@@ -22,8 +22,8 @@ import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{ForItems, ItemsSaved}
-import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/unit/message as unit_message
 import gleam/list

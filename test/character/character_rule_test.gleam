@@ -58,6 +58,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
   ConnectionId, LogDebug, LogError, LogInfo, LogWarning,
 }
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{type Line, Line, Said, Speaker}
@@ -67,7 +68,6 @@ import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
-import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/item/worn_gear
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/save_retry

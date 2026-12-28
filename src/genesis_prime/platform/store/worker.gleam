@@ -131,6 +131,7 @@ import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/store/auction_requests
 import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/hobby
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/item_rows
 import genesis_prime/platform/store/item_store_requests
 import genesis_prime/platform/store/market_requests
@@ -180,7 +181,6 @@ import genesis_prime/platform/store/unit_of_work.{
   type Failure, type Pool, type RolledBack, Failed, Pool, Refused, Unchanged,
   Unexpected, Unreachable,
 }
-import genesis_prime/shared/item/item_gives.{type ItemGives}
 import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode

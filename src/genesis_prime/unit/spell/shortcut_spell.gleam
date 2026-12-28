@@ -63,7 +63,7 @@ import genesis_prime/data/table/spell4_conditions
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/spell4_target_mechanics
 import genesis_prime/data/table/tradeskill_schematic2
-import genesis_prime/shared/item/item_gives.{type ItemGives, ItemGives}
+import genesis_prime/platform/store/item_gives.{type ItemGives, ItemGives}
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan.{type Spell}

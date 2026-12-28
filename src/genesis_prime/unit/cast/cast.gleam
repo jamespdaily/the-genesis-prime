@@ -76,13 +76,13 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{
   type Now, type TimerId, LogDebug, LogInfo, LogWarning,
 }
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/shared/combat/ability_charges.{type Charges}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/strike_tell
-import genesis_prime/shared/item/item_gives.{type ItemGives}
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/ability_book

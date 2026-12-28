@@ -9,13 +9,13 @@
 //// - storing-data: a request holds the item as the connection holds it, so the statement
 ////   changes the row only while it is as held.
 
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   type HeldItem, AccountId, DeleteItem, Items, SpendItem,
 }
 import genesis_prime/shared/item/item_charge.{
   ChargeLowered, Gone, NothingToSpend, StackLowered,
 }
-import genesis_prime/shared/item/item_gives
 import gleam/list
 import gleam/option.{None, Some}
 import qcheck

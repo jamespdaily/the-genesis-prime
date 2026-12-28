@@ -36,6 +36,7 @@ import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/migration
 import genesis_prime/platform/service/service.{ToWorker}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, type ActionSlotRow, type ActiveQuest, type QuestRow, Abandoned,
@@ -54,7 +55,6 @@ import genesis_prime/platform/store/store.{
   SpendItem, SplitItem, Unavailable, UsedSpawn, World,
 }
 import genesis_prime/platform/store/worker
-import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/player/top_zone
 import gleam/bool
 import gleam/dict

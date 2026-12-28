@@ -40,11 +40,11 @@ import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   type HeldAchievement, ForItems, ForSchematics, ItemsNotSaved, ItemsSaved,
   Learned, NotHeld, SaveRefused, SchematicRefused,
 }
-import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/message as unit_message
 import gleam/list

@@ -37,11 +37,11 @@
 
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type SessionEpoch, HeldItem,
 }
 import genesis_prime/shared/item/item_frame
-import genesis_prime/shared/item/item_gives.{type ItemGives}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 

@@ -19,7 +19,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/login/guid.{type Guid}
 import genesis_prime/platform/market/auction
 import genesis_prime/platform/market/order_book
-import genesis_prime/shared/item/item_gives.{type ItemGives}
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}

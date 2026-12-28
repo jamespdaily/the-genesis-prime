@@ -313,6 +313,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/store.{
   type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
   HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
@@ -320,7 +321,6 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/platform/trades/trades_rule.{type InviteRef}
 import genesis_prime/shared/friendship/neighbour_tell
 import genesis_prime/shared/item/item_charge
-import genesis_prime/shared/item/item_gives.{type ItemGives}
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/save_retry

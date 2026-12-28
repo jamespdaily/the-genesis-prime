@@ -11,11 +11,11 @@ import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered}
 import genesis_prime/character/character_rule.{Ask, Rules}
 import genesis_prime/character/message as character_message
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/store.{
   type HeldItem, CharacterLoaded, CollectedSpell, ForItems, ForWorld, ItemsSaved,
   LoadCharacter, SaveRefused, World,
 }
-import genesis_prime/shared/item/item_gives.{type ItemGives}
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/list
 import platform/store/account_store_support.{type Stored}

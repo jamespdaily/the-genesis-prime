@@ -57,13 +57,13 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError, LogWarning}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   type HeldItem, type QuestRow, ForItems, TurnInQuest, TurnedIn,
 }
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/deadline_timer
-import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/place_save
 import genesis_prime/shared/unit/copy

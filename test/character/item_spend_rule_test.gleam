@@ -33,12 +33,12 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   type HeldItem, DeleteItem, ForItems, ItemsNotSaved, ItemsSaved, SpendItem,
 }
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/item_frame
-import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/unit/copy.{BarsChanged, ItemsChanged, ItemsKind}
 import genesis_prime/unit/message as unit_message

@@ -35,7 +35,7 @@ import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/step/step.{LogWarning}
-import genesis_prime/shared/item/item_gives
+import genesis_prime/platform/store/item_gives
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/ability_book

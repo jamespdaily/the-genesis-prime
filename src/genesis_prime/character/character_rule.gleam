@@ -355,6 +355,7 @@ import genesis_prime/platform/step/step.{
   LogWarning,
 }
 import genesis_prime/platform/store/hobby
+import genesis_prime/platform/store/item_gives.{type ItemGives, ItemGives}
 import genesis_prime/platform/store/store.{
   type AccountId, type HeldItem, AccountId,
 }
@@ -384,7 +385,6 @@ import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_frame
-import genesis_prime/shared/item/item_gives.{type ItemGives, ItemGives}
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
