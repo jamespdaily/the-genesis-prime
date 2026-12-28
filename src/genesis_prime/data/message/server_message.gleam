@@ -386,6 +386,9 @@ import genesis_prime/data/message/public_event_leave.{type PublicEventLeave}
 import genesis_prime/data/message/public_event_objective.{
   type PublicEventObjective,
 }
+import genesis_prime/data/message/public_event_own_stats.{
+  type PublicEventOwnStats,
+}
 import genesis_prime/data/message/quest_log.{type QuestLog}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
@@ -826,6 +829,7 @@ pub type ServerMessage {
   PublicEventJoin(message: PublicEventJoin)
   PublicEventLeave(message: PublicEventLeave)
   PublicEventObjective(message: PublicEventObjective)
+  PublicEventOwnStats(message: PublicEventOwnStats)
   PublicEventEnd(message: PublicEventEnd)
   UnitPublicEvents(message: UnitPublicEvents)
   FinderRoleCheck(message: FinderRoleCheck)
@@ -1785,6 +1789,13 @@ pub fn decode(
         public_event_objective.decode,
         PublicEventObjective,
       )
+    0x0137 ->
+      decoded(
+        body,
+        message_id,
+        public_event_own_stats.decode,
+        PublicEventOwnStats,
+      )
     0x00D6 -> decoded(body, message_id, public_event_end.decode, PublicEventEnd)
     0x08BB ->
       decoded(body, message_id, unit_public_events.decode, UnitPublicEvents)
@@ -2247,6 +2258,7 @@ pub fn name(message: ServerMessage) -> String {
     PublicEventJoin(..) -> "public_event_join"
     PublicEventLeave(..) -> "public_event_leave"
     PublicEventObjective(..) -> "public_event_objective"
+    PublicEventOwnStats(..) -> "public_event_own_stats"
     PublicEventEnd(..) -> "public_event_end"
     UnitPublicEvents(..) -> "unit_public_events"
     FinderRoleCheck(..) -> "finder_role_check"

@@ -354,10 +354,17 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
 /// measure counts from the stored rows.
 pub fn gaps() -> List(gap.Entry) {
   [
-    "the points of the medals of the dungeons' events are another server's guess",
+    "the limits of the medals of the dungeons' events are the server's choice, worked out from the goals that run",
+    "that goal 556 of Stormtalon's Lair opens with its event is this project's guess",
+    "no challenge goal of a dungeon's event runs, so its Gold medal is reached without one",
+    "no dungeon's \"Kill Enemies\" goal is run, since which creatures count for it is not known",
+    "a player above or below a dungeon's level range earns none of its medal achievements, since the other way to them is a prerequisite (type 193) that always fails",
+    "no guild achievement is earned for a dungeon's medal by a group of one guild",
+    "the end window of a dungeon's event gives every player the award for the fewest deaths, first place with 0 deaths, since no deaths and no other participants are sent",
+    "a dungeon has no lockout, so it can be made new and won for pay without limit",
     // Read from the client's Lua (PublicEventStats.lua, `BuildDungeonMedalScreen`), not seen
     // in the client.
-    "the medals button of the end window of a dungeon's event opens a list with no goals, because the goals it lists are among those not run",
+    "that the medals button of the end window of a dungeon's event lists its optional goals is not seen on a live client",
     "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
     "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
     "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",

@@ -28,8 +28,12 @@
 ////
 //// An open-world run's end also says how each participant **stands**: the points the kills
 //// owed to it made, which leave with it, and the medal they earn by the event's reward type
-//// (genesis_prime/data/world/event_medal). A dungeon's end holds none. Whoever takes part as
-//// an event is won is paid for it, however little it did (a guess).
+//// (genesis_prime/data/world/event_medal). Whoever takes part as an event is won is paid for
+//// it, however little it did (a guess).
+////
+//// A dungeon's **points** are the sum of `medalPointValue` of its succeeded goals, the same
+//// for every participant. Each is told them when they rise and after a join, and the end of
+//// an event with limits gives each the medal they earn (`opcode.0x137`, `opcode.0xd6`).
 ////
 //// When an event starts, how it is joined and left, when it fails and when it ends are the
 //// server's choices, marked as guesses where each is fixed: the client's rows give an event's
@@ -74,7 +78,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/dungeon_event.{type DungeonEvent}
-import genesis_prime/data/world/event_medal.{NoMedal, Reward, Showing}
+import genesis_prime/data/world/event_medal.{NoMedal, Reward, Script, Showing}
 import genesis_prime/data/world/public_event.{
   type Event, type Objective, type Record, type Start, type UnitRecord, Area,
   Brought, Clock, Exterminate, KillOwnUnits, KillTargetGroup, Objective,
@@ -93,7 +97,7 @@ import genesis_prime/shared/creature/static_object.{
 import genesis_prime/shared/public_event/news.{
   type News, type ObjectiveNews, type Standing, type Who, End,
   Ended as EventEnded, Joined, Left, ObjectiveChanged, ObjectiveNews,
-  Participant, Snapshot, Standing,
+  Participant, PointsChanged, Snapshot, Standing,
 }
 import genesis_prime/shared/public_event/records
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
@@ -233,13 +237,14 @@ type Tracked {
 type Rules {
   OpenWorld(record: Record, plans: List(Plan), found: Set(Int))
   /// Its steps in order, each with its goals, its bonus goals, `goals`, which is all of both,
-  /// its timer bonus where it has one, its doors and the goals whose stored units are held back
-  /// until they open.
+  /// its timer bonus and its medals' limits where it has them, its doors and the goals whose
+  /// stored units are held back until they open.
   DungeonRun(
     steps: List(List(Goal)),
     bonus: List(Bonus),
     goals: List(Goal),
     timer: Option(Timer),
+    medals: Option(dungeon_event.Medals),
     doors: List(dungeon_event.Door),
     held: List(PublicEventObjectiveId),
     walks: List(dungeon_event.Walk),
@@ -553,6 +558,7 @@ fn dungeon_rules(
             within_ms: timer.within_ms,
           )
         }),
+        medals: record.medals,
         doors: record.doors,
         held: record.held,
         walks: record.walks,
@@ -2170,13 +2176,40 @@ fn join(
         None -> []
       },
     )
+  // The join clears the client's own stats (`0x1405f2ae0`), so 0 points need no message.
+  let points = dungeon_points(tracked, live.objectives)
   #(
     Tracked(..tracked, run: Running(live)),
-    list.append(asked, [
-      Tell(player, leave(tracked)),
-      Tell(player, Joined(snapshot:)),
+    list.flatten([
+      asked,
+      [Tell(player, leave(tracked)), Tell(player, Joined(snapshot:))],
+      case points > 0 {
+        True -> points_told(tracked, [player], points)
+        False -> []
+      },
     ]),
   )
+}
+
+/// The points a dungeon's run has made: each succeeded goal's. 0 in the open world, whose
+/// participants each have their own.
+fn dungeon_points(tracked: Tracked, objectives: List(Progress)) -> Int {
+  case tracked.rules {
+    OpenWorld(..) -> 0
+    DungeonRun(..) ->
+      list.filter(objectives, fn(progress) { progress.status == Succeeded })
+      |> list.map(fn(progress) { progress.objective.points })
+      |> int.sum
+  }
+}
+
+/// Each of these players told the event's points.
+fn points_told(
+  tracked: Tracked,
+  players: List(UnitAddress),
+  points: Int,
+) -> List(Effect) {
+  list.map(players, Tell(_, PointsChanged(event_id: tracked.event.id, points:)))
 }
 
 /// The team the player takes part for: its faction's in an event whose objectives have teams.
@@ -2381,8 +2414,8 @@ fn empty_since(participants: List(UnitAddress), now_ms: Int) -> Option(Int) {
 }
 
 /// Take each objective's progress as `changed` answers it, open what that opens and count the
-/// slain units, tell each participant of each of its team's that differs, and end the event
-/// when that wins or fails it.
+/// slain units, tell each participant of each of its team's that differs and then of a dungeon's
+/// points where they rose, and end the event when that wins or fails it.
 fn advance(
   state: State,
   tracked: Tracked,
@@ -2439,6 +2472,12 @@ fn advance(
         }
       })
     })
+  // The points go before the end, which ends the event for the client.
+  let points = dungeon_points(tracked, objectives)
+  let told = case points > dungeon_points(tracked, before) {
+    True -> list.append(told, points_told(tracked, live.participants, points))
+    False -> told
+  }
   case failed, changes != [] && won(tracked, objectives) {
     True, _ -> end(state, tracked, live, at_ms, False, told)
     False, True -> end(state, tracked, live, at_ms, True, told)
@@ -2485,8 +2524,8 @@ fn end(
   )
 }
 
-/// How each participant of a run that ends at `at_ms` stands, `None` in a dungeon's. A
-/// failed run earns no medal.
+/// How each participant of a run that ends at `at_ms` stands, `None` in a dungeon's whose
+/// event has no medals. A failed run earns no medal.
 fn standing_at(
   state: State,
   tracked: Tracked,
@@ -2495,7 +2534,25 @@ fn standing_at(
   won: Bool,
 ) -> fn(UnitAddress) -> Option(Standing) {
   case tracked.rules {
-    DungeonRun(..) -> fn(_player) { None }
+    DungeonRun(medals: None, ..) -> fn(_player) { None }
+    DungeonRun(medals: Some(limits), ..) -> {
+      let points = dungeon_points(tracked, live.objectives)
+      let tier =
+        event_medal.points_tier(
+          won:,
+          points:,
+          bronze: limits.bronze,
+          silver: limits.silver,
+          gold: limits.gold,
+        )
+      let standing =
+        Standing(
+          reward: Reward(kind: Script, tier:),
+          own_points: points,
+          participants: [],
+        )
+      fn(_player) { Some(standing) }
+    }
     OpenWorld(record:, ..) -> {
       // A participant no `Loaded` named, which only a `Due` for a player that left makes,
       // is no one the results can name, so it has no entry.
@@ -2664,7 +2721,7 @@ pub fn gaps() -> List(gap.Entry) {
         "the boss of event 540 stands behind doors of its cave that no walk of the client's model passes, so a player may not reach the boss",
         "the six creatures of event 265 stand in the entrance chamber of its cave, a guess, since rocks close the way to the hall in the client's files",
         "the exit pad of event 542 stands 1.8 under the floor of its cave, at the client's own marker, so it may not be seen",
-        "there are no votes, medal points or live scoreboard, and the end lists no team and no stat but each player's contribution, so the results window shows 0 for damage and healing",
+        "there are no votes or live scoreboard, and an open-world event's end lists no team and no stat but each player's contribution, so the results window shows 0 for damage and healing",
         "a kill gives the same points to every player it is owed to, whatever damage or healing each did",
         "an event's join tells the client reward type 0, whatever the event's type; none of the client's own windows reads it during an event (`opcode.0x112`)",
         "a participant's path in the results is the one it entered the map with, also after a path change; the results window shows no path",

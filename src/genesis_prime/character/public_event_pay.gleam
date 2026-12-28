@@ -4,7 +4,8 @@
 //// turn-in, so it is asked of the store and told to the client as a quest's rewards are.
 ////
 //// That an event pays as a quest of a difficulty, and which difficulty each medal takes, are
-//// the project's guesses (the difficulties of bezgelor's `public_event/rewards.ex`).
+//// the project's guesses (the difficulties of bezgelor's `public_event/rewards.ex`), for a
+//// won dungeon as for a world event.
 
 import genesis_prime/character/experience
 import genesis_prime/character/guild/guild_perk_bonus
@@ -76,8 +77,8 @@ pub fn turn_in(
 /// The difficulty the pay is read at: a ranked event's by its medal, one higher for each.
 fn difficulty(reward: Reward) -> Quest2DifficultyId {
   Quest2DifficultyId(case reward.kind {
-    Unranked | Script -> ordinary
-    Individual | Speed | Completion ->
+    Unranked -> ordinary
+    Individual | Speed | Completion | Script ->
       case reward.tier {
         NoMedal -> ordinary - 1
         Bronze -> ordinary

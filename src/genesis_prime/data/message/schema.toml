@@ -8906,6 +8906,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0137
+name = "public_event_own_stats"
+direction = "server_to_client"
+evidence = "opcode.0x137"
+summary = "the player's own stats in a public event it takes part in, which replace those the client holds"
+fields = [
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "opcode.0x137", named_by = "opcode.0x137" },
+  { name = "stats", kind = "record", record = "public_event_stats", evidence = "0x14007b930", named_by = "opcode.0x137" },
+]
+
+[[message]]
 id = 0x00D6
 name = "public_event_end"
 direction = "server_to_client"

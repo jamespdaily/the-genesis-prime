@@ -13,6 +13,7 @@ import genesis_prime/data/message/public_event_objective_outcome.{
 import genesis_prime/data/message/public_event_objective_update.{
   type PublicEventObjectiveUpdate, PublicEventObjectiveUpdate,
 }
+import genesis_prime/data/message/public_event_own_stats.{PublicEventOwnStats}
 import genesis_prime/data/message/public_event_participant_stats.{
   type PublicEventParticipantStats, PublicEventParticipantStats,
 }
@@ -43,9 +44,12 @@ const succeeded = 1
 
 const failed = 2
 
-/// The stat id of a participant's contribution, the bit of the mask that says it is held
-/// (`0x14007b930`). The results window shows 0 for each stat left out.
+/// The stat ids of a participant's contribution and of the player's medal points, each the
+/// bit of the mask that says it is held (`0x14007b930`). The results window shows 0 for each
+/// stat left out.
 const contributions = 6
+
+const medal_points = 13
 
 /// The frame that tells `news`, an event's medals as the tables' load has them.
 pub fn of(tables tables: table_store.Tables, news news: News) -> Frame {
@@ -90,14 +94,20 @@ pub fn of(tables tables: table_store.Tables, news news: News) -> Frame {
       )
     news.Ended(end:) -> {
       let medals = dungeon_event.medals(tables:, event_id: end.event_id)
-      // The results window needs a participant (`lua.PublicEventStats.InitializeZombie`),
-      // which a dungeon's end has none of.
+      // The results window of an open-world event needs a participant
+      // (`lua.PublicEventStats.InitializeZombie`). A dungeon's end lists none.
       let #(own_stats, participants, reward_tier, reward_type) = case
         end.standing
       {
         None -> #(PublicEventStats(mask: 0, values: []), [], 0, 0)
         Some(Standing(reward:, own_points:, participants:)) -> #(
-          contributed(own_points),
+          case reward.kind {
+            event_medal.Script -> one_stat(medal_points, own_points)
+            event_medal.Unranked
+            | event_medal.Individual
+            | event_medal.Speed
+            | event_medal.Completion -> one_stat(contributions, own_points)
+          },
           list.map(participants, participant),
           event_medal.tier_number(reward.tier),
           event_medal.kind_number(reward.kind),
@@ -132,7 +142,17 @@ pub fn of(tables tables: table_store.Tables, news news: News) -> Frame {
         ),
       )
     }
-    news.PointsChanged(..) -> Frame(message_id: 0, body: <<>>)
+    news.PointsChanged(event_id:, points:) ->
+      Frame(
+        message_id: public_event_own_stats.message_id,
+        body: bit_stream.must(
+          PublicEventOwnStats(
+            event_id: event_id.value,
+            stats: one_stat(medal_points, points),
+          ),
+          public_event_own_stats.encode,
+        ),
+      )
     news.Marked(unit_id:, event_id:, objectives:) ->
       Frame(
         message_id: unit_public_events.message_id,
@@ -155,11 +175,9 @@ pub fn of(tables tables: table_store.Tables, news news: News) -> Frame {
   }
 }
 
-/// The stats block that holds a contribution and no other stat.
-fn contributed(points: Int) -> PublicEventStats {
-  PublicEventStats(mask: int.bitwise_shift_left(1, contributions), values: [
-    points,
-  ])
+/// The stats block that holds the stat `id` and no other.
+fn one_stat(id: Int, value: Int) -> PublicEventStats {
+  PublicEventStats(mask: int.bitwise_shift_left(1, id), values: [value])
 }
 
 fn participant(taken: Participant) -> PublicEventParticipantStats {
@@ -170,7 +188,7 @@ fn participant(taken: Participant) -> PublicEventParticipantStats {
     character_id: taken.who.character_id,
     class_id: taken.who.class_id,
     path_id: taken.who.path_id,
-    stats: contributed(taken.points),
+    stats: one_stat(contributions, taken.points),
   )
 }
 

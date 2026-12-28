@@ -31,7 +31,8 @@ pub type News {
   ObjectiveChanged(objective: ObjectiveNews)
   /// An event the player takes part in ended.
   Ended(end: End)
-  /// The player's points in an event it takes part in.
+  /// The player's points in a dungeon's event it takes part in, which its medal bars show
+  /// (`0x14068bd60`).
   PointsChanged(event_id: PublicEventId, points: Int)
   /// The unit `unit_id` belongs to the event and counts for these of its objectives.
   Marked(
@@ -84,7 +85,7 @@ pub type End {
     elapsed_ms: Int,
     /// Each objective with its status at the end.
     objectives: List(#(PublicEventObjectiveId, PublicEventObjectiveStatus)),
-    /// An open-world event's alone: a dungeon's end rewards nothing.
+    /// An open-world event's, and a dungeon's that has medals; `None` for every other end.
     standing: Option(Standing),
   )
 }
@@ -108,7 +109,7 @@ pub type Participant {
   Participant(who: Who, team_id: Int, points: Int)
 }
 
-/// How an open-world event's end stands for the player told.
+/// How an event's end stands for the player told. A dungeon's lists no participant.
 pub type Standing {
   Standing(reward: Reward, own_points: Int, participants: List(Participant))
 }

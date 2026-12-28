@@ -218,6 +218,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/event_medal
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -337,10 +338,10 @@ fn bot_news(
   })
 }
 
-/// What the character is told of news that ends an event for its player: an open-world
-/// event's end, which it pays for, or that its dungeon is done. A dungeon's end holds no
-/// standing and pays nothing, and a player who arrives in a finished dungeon is told of it
-/// only by the done goals of its `Left`.
+/// What the character is told of news that ends an event for its player: an end with a
+/// standing, which it pays for, and that its dungeon is done. A dungeon's end with medals is
+/// told as both. A player who arrives in a finished dungeon is told of it only by the done
+/// goals of its `Left`.
 fn end_told(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -356,12 +357,22 @@ fn end_told(
       event_id:,
       won:,
       ..,
-    )) ->
-      told(character_message.EventEnded(
-        event_id:,
-        won:,
-        reward: standing.reward,
-      ))
+    )) -> {
+      let paid =
+        told(character_message.EventEnded(
+          event_id:,
+          won:,
+          reward: standing.reward,
+        ))
+      case standing.reward.kind {
+        event_medal.Script ->
+          list.append(paid, told(character_message.DungeonEnded))
+        event_medal.Unranked
+        | event_medal.Individual
+        | event_medal.Speed
+        | event_medal.Completion -> paid
+      }
+    }
     public_event_news.Ended(end: public_event_news.End(standing: None, ..))
     | public_event_news.Left(done: [_, ..], ..) ->
       told(character_message.DungeonEnded)

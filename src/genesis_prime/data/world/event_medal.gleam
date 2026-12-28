@@ -1,7 +1,9 @@
-//// The medal of a player in an open-world public event that ends won, worked out from how the
-//// event is rewarded and how the run went. The client's message holds the reward type and tier
-//// (`opcode.0xd6`, their numbers `0x140687d40`) and nothing of how either is chosen: each
-//// event's type is its retail record's (migration 0125), and every limit is a marked guess.
+//// The medal of a player in a public event that ends won: in the open world from how the event
+//// is rewarded and how the run went, in a dungeon from the points of its run against the
+//// event's limits. The client's message holds the reward type and tier (`opcode.0xd6`, their
+//// numbers `0x140687d40`) and nothing of how either is chosen: an open-world event's type is
+//// its retail record's (migration 0125) and every limit of one is a marked guess; a dungeon's
+//// limits are stored with its event.
 
 import gleam/bool
 
@@ -95,14 +97,19 @@ pub fn tier(kind kind: Kind, showing showing: Showing) -> Tier {
   }
 }
 
-/// The medal of a dungeon's run.
+/// The medal of a dungeon's run that made `points`, each limit the points at which its medal
+/// is reached. A lost run has none.
 pub fn points_tier(
-  won _won: Bool,
-  points _points: Int,
-  bronze _bronze: Int,
-  silver _silver: Int,
-  gold _gold: Int,
+  won won: Bool,
+  points points: Int,
+  bronze bronze: Int,
+  silver silver: Int,
+  gold gold: Int,
 ) -> Tier {
+  use <- bool.guard(when: !won, return: NoMedal)
+  use <- bool.guard(when: points >= gold, return: Gold)
+  use <- bool.guard(when: points >= silver, return: Silver)
+  use <- bool.guard(when: points >= bronze, return: Bronze)
   NoMedal
 }
 
