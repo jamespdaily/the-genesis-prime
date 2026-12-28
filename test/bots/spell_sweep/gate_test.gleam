@@ -63,11 +63,6 @@ fn run_of(seated seated: List(Int), lines lines: List(Line)) -> gate.Run {
   )
 }
 
-/// The run with what spell 3000 calls for set to `called`.
-fn calling(run run: gate.Run, called called: must_reach.CalledFor) -> gate.Run {
-  Run(..run, expected: dict.insert(run.expected, 3000, called))
-}
-
 /// The verdict where the baseline holds spell 3000 of class 3 with `was` and `cause`, the run
 /// with `now`, and the spell calls for `parts`.
 fn reach_verdict(
@@ -76,17 +71,11 @@ fn reach_verdict(
   now now: String,
   parts parts: List(answer.Part),
 ) -> sweep_gate.Verdict {
-  let spell = fn(lines: List(Line), result, cause) {
-    list.map(lines, fn(line) {
-      case line.spell4_id == 3000 {
-        True -> Line(..line, result:, cause:)
-        False -> line
-      }
-    })
-  }
-  let baseline = spell(whole_run(result: "foe"), was, cause)
-  let run = run_of(seated: gate.classes, lines: spell(baseline, now, None))
-  gate.compare(baseline:, run: calling(run:, called: must_reach.Parts(parts:)))
+  one_line_held_to(
+    was: with_cause(result: was, cause:),
+    now: fn(line) { Line(..line, result: now, cause: None) },
+    called: must_reach.Parts(parts:),
+  )
 }
 
 fn string_has(text text: String, part part: String) -> Bool {
@@ -155,6 +144,15 @@ fn one_line_changes(
   was was: fn(Line) -> Line,
   now now: fn(Line) -> Line,
 ) -> sweep_gate.Verdict {
+  one_line_held_to(was:, now:, called: must_reach.Parts(parts: []))
+}
+
+/// The verdict of `one_line_changes` where spell 3000 calls for `called`.
+fn one_line_held_to(
+  was was: fn(Line) -> Line,
+  now now: fn(Line) -> Line,
+  called called: must_reach.CalledFor,
+) -> sweep_gate.Verdict {
   let changed = fn(lines: List(Line), change) {
     list.map(lines, fn(line: Line) {
       case line.spell4_id == 3000 {
@@ -165,7 +163,11 @@ fn one_line_changes(
   }
   let baseline = changed(whole_run(result: "foe"), was)
   let run = changed(baseline, now)
-  gate.compare(baseline:, run: run_of(seated: gate.classes, lines: run))
+  let held = run_of(seated: gate.classes, lines: run)
+  gate.compare(
+    baseline:,
+    run: Run(..held, expected: dict.insert(held.expected, 3000, called)),
+  )
 }
 
 /// A line holds the first go's word beside whom the press reached, and the gate judges both:
