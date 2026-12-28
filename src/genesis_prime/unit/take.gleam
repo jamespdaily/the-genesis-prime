@@ -38,13 +38,13 @@ import genesis_prime/data/world/target_group
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogDebug}
-import genesis_prime/shared/spell/ride
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/player/path_target
 import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/entry
