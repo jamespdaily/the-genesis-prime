@@ -301,14 +301,14 @@ fn map_answered(
   ))
 }
 
-/// The news of the player's bots for one new viewer, after the player's own: each bot as it
-/// was made, at where it is now, then what is left of the path it runs.
+/// The news of the player's bots and vanity pet for one new viewer, after the player's own:
+/// each as it was made, at where it is now, then what is left of the path it runs.
 fn bot_news(
   entered entered: unit_state.State,
   now now: Now,
 ) -> List(unit_news.PeerNews) {
   let now_ms = now.monotonic_ms
-  summoned_unit.bots(state: entered.summoned)
+  summoned_unit.out(state: entered.summoned)
   |> list.flat_map(fn(running) {
     let unit_id = running.summon.unit_id
     let path = running.bot.path

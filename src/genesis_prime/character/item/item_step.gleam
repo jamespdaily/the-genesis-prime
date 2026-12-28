@@ -806,9 +806,7 @@ fn collected_gained(
           character_number: store.character_id_number(state.loaded.character_id),
           collected: gained,
         ),
-        list.map(ability_book.mounts(collected: gained), fn(mount) {
-          ability_book_frame.mount_unlocked(spell4_id: mount.spell4_id)
-        }),
+        list.filter_map(gained, ability_book_frame.unlocked),
       ),
     )
   }

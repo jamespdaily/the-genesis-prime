@@ -1907,7 +1907,7 @@ pub fn fired_raw_rolling(
   |> then_procs(caster:, at: ms)
 }
 
-/// The combat sprint's press at `ms` for this caster and spell (`cast.sprint_started`) with
+/// The combat sprint's press at `ms` for this caster and spell (`cast.unnumbered_press`) with
 /// its go answered by a round that struck nobody: the refusal, or the state and the effects.
 pub fn sprint_pressed(
   state state: State,
@@ -1915,7 +1915,7 @@ pub fn sprint_pressed(
   spell spell: Spell,
   at ms: Int,
 ) -> Result(#(State, List(Effect)), cast_state.PressRefusal) {
-  case cast.sprint_started(cast: state, caster:, spell:, now: at(ms:)) {
+  case cast.unnumbered_press(cast: state, caster:, spell:, now: at(ms:)) {
     Ok(#(state, effects)) ->
       Ok(answered_with_no_targets(state:, effects:, at: ms))
     Error(refusal) -> Error(refusal)

@@ -46,6 +46,8 @@
 //// - **A mount item** gives the mounts its own spell's UnlockMount rows name
 ////   (`ItemGives.collected`), when the row has no duration and the server plans the mount's
 ////   ride (`spell_plan.plans_mount`). Any other such row stays unread, so its item is refused.
+//// - **A vanity pet item** gives the pets its UnlockVanityPet rows name in the same list, when
+////   the server plans the pet (`spell_plan.plans_pet`).
 //// - **A riding licence item** gives the licence its own spell's AddSpell row names, in the
 ////   same list (`ItemGives.collected`, `spell_plan.licence_speed`); any other AddSpell row
 ////   stays unread.
@@ -106,7 +108,8 @@ pub type Shortcuts {
     item_refusals: Dict(Int, String),
     /// For an item's spell, what the item's use gives, by the rows of its own, in orderIndex
     /// order: the recipes its type 38 rows name, the action sets its UnlockActionBar rows name
-    /// and the spells the player keeps that its UnlockMount and AddSpell rows name. Built
+    /// and the spells the player keeps that its UnlockMount, UnlockVanityPet and AddSpell rows
+    /// name. Built
     /// from the items' spells alone, so an objective's cast of the same spell gives nothing.
     giving: Dict(Int, ItemGives),
     /// The gathering tools' spells.
@@ -363,23 +366,23 @@ fn opens_a_set(row: spell4_effects.Spell4Effects) -> Bool {
   && effect_kind.names_action_set(data_bits00: row.data_bits00)
 }
 
-/// Whether the row gives a spell the player keeps: a mount the player keeps, whose ride the
-/// server plans, or a riding licence.
+/// Whether the row gives a spell the player keeps: a mount or a vanity pet the player keeps,
+/// whose ride or pet the server plans, or a riding licence.
 fn gives_a_spell_to_keep(
   tables: table_store.Tables,
   row: spell4_effects.Spell4Effects,
 ) -> Bool {
-  case
-    effect_kind.kind_of(effect_type: row.effect_type) == effect_kind.AddSpell
-  {
-    True ->
-      result.is_ok(spell_plan.licence_speed(tables:, spell4_id: row.data_bits00))
-    False ->
-      effect_kind.keeps_mount(
-        effect_type: row.effect_type,
-        duration_time: row.duration_time,
-      )
-      && spell_plan.plans_mount(tables:, spell4_id: row.data_bits00)
+  let kind = effect_kind.kind_of(effect_type: row.effect_type)
+  use <- bool.lazy_guard(when: kind == effect_kind.AddSpell, return: fn() {
+    result.is_ok(spell_plan.licence_speed(tables:, spell4_id: row.data_bits00))
+  })
+  effect_kind.keeps_collected(
+    effect_type: row.effect_type,
+    duration_time: row.duration_time,
+  )
+  && case kind == effect_kind.UnlockVanityPet {
+    True -> spell_plan.plans_pet(tables:, spell4_id: row.data_bits00)
+    False -> spell_plan.plans_mount(tables:, spell4_id: row.data_bits00)
   }
 }
 

@@ -5383,6 +5383,34 @@ fn dismounts_applied(
   ride_applied(cast:, input: ride.LeaveAsked, now_ms:)
 }
 
+/// The vanity pet rows that passed this go, each given to the summon rule, whose pet the cast
+/// holds. Their gates were checked with the go's other rows on the caster, as a mount row's are.
+fn pets_applied(
+  cast cast: State,
+  caster caster: Caster,
+  cast_id cast_id: Int,
+  live live: Live,
+  phase phase: Int,
+  applied applied: Applied,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let inputs =
+    list.filter_map(applied.passed, fn(planned) {
+      spell_plan.as_pet(kind: planned.kind)
+    })
+    |> list.map(fn(row) {
+      summon.PetSummoned(
+        owner: caster.unit_id,
+        key: summon.Key(cast_id:, effect_id: row.effect_id, phase:),
+        spell4_id: live.spell.spell4_id,
+        spell4_base: live.spell.spell4_base_id,
+        creature_id: row.creature_id,
+        alive: !caster.dead,
+      )
+    })
+  summons_stepped(cast:, inputs:, now_ms:)
+}
+
 /// The mount rows that passed this go, each given to the ride rule. Their gates were checked
 /// with the go's other rows on the caster (`cast_control.lasting_applied`).
 fn mounts_applied(
@@ -5453,15 +5481,58 @@ fn holds_mount_row(
   |> result.unwrap(False)
 }
 
-/// The client's 0x82f for the pet of `base`.
+/// The client's 0x82f for the vanity pet of `base` (`opcode.0x82f`). Both buttons of the
+/// collection window send it: the pet of that base being out, it goes, as a dismiss from a bar
+/// would take it; else its own spell is cast, checked as a press is (`unnumbered_press`). A base
+/// the caster holds no pet of, and a press the check refuses, write a debug line and nothing to
+/// the client, which the message gives no cast id to answer.
 pub fn pet_asked(
   cast cast: State,
-  caster _caster: Caster,
-  base _base: Spell4BaseId,
-  plans _plans: spell_plan.Plans,
-  now _now: Now,
+  caster caster: Caster,
+  base base: Spell4BaseId,
+  plans plans: spell_plan.Plans,
+  now now: Now,
 ) -> #(State, List(Effect)) {
-  #(cast, [])
+  case summon.pet(cast.summons) {
+    Some(pet) if pet.spell4_base == base ->
+      dismissed(cast:, unit_ids: [pet.unit_id], now:)
+    Some(_) | None -> pet_called(cast:, caster:, base:, plans:, now:)
+  }
+}
+
+/// The cast of the spell of the pet of `base` that the caster holds.
+fn pet_called(
+  cast cast: State,
+  caster caster: Caster,
+  base base: Spell4BaseId,
+  plans plans: spell_plan.Plans,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  let refused = fn(why) {
+    #(cast, [
+      Log(
+        level: LogDebug,
+        text: "the vanity pet of Spell4Base "
+          <> int.to_string(base.value)
+          <> " is not summoned: "
+          <> why,
+      ),
+    ])
+  }
+  let held =
+    list.any(caster.collected, fn(held) {
+      held.base == base && held.kind == ability_book.Pet
+    })
+  case held, spell_plan.in_plans(plans:, base:) {
+    True, Ok(spell) ->
+      case unnumbered_press(cast:, caster:, spell:, now:) {
+        Ok(started) -> started
+        Error(PressRefused(result:)) ->
+          refused("result " <> int.to_string(cast_result.to_value(result)))
+        Error(PressNotBuilt(why:, ..)) -> refused("the spell " <> why)
+      }
+    _, _ -> refused("the caster holds no such pet")
+  }
 }
 
 /// The caster dismissed these summoned units from its pet bar: each ends, with its limiter.
@@ -6033,15 +6104,17 @@ pub fn level_up_started(
   own_cast_started(cast:, caster:, spell:, now:, reserved: [])
 }
 
-/// The combat sprint's press, which the client's key frame 0x17E 1 in combat asks for: the press
-/// check of any press (`press.verdict`: dead, a running cast, the caster's held states, the
-/// cooldowns, the caster requirements and the costs) and then the cast of Spell4 1316 as the
-/// server's own start (`level_up_started`), whose go pays the 25 of slot 0 the check reserved.
-/// A press the check holds for a moment (a cooldown or a cast about to end) is refused as
-/// `press_checked` refuses it, since the client's key frame is not sent again. The spell's TargetCast
-/// prerequisite 35864 (type 56, comparison 2, value 12) is checked on the player's own unit, which
-/// the client's key frame passes as both units: a player held under Disable is refused.
-pub fn sprint_started(
+/// The press of a message that names no client cast id: the combat sprint's, which the client's
+/// key frame 0x17E 1 in combat asks for, and a vanity pet's, which its 0x82f asks for
+/// (`pet_asked`). The press check of any press (`press.verdict`: dead, a running cast, the
+/// caster's held states, the cooldowns, the caster requirements and the costs) and then the cast
+/// of the spell as the server's own start (`level_up_started`), whose go pays what the check
+/// reserved: the sprint's 25 of slot 0. A press the check holds for a moment (a cooldown or a
+/// cast about to end) is refused as `press_checked` refuses it, since neither message is sent
+/// again by itself. The sprint's TargetCast prerequisite 35864 (type 56, comparison 2, value 12)
+/// is checked on the player's own unit, which the client's key frame passes as both units: a
+/// player held under Disable is refused.
+pub fn unnumbered_press(
   cast cast: State,
   caster caster: Caster,
   spell spell: Spell,
@@ -7218,6 +7291,8 @@ fn go(
         dismounts_applied(cast:, caster:, live:, applied:, now_ms:)
       let #(cast, mounting) =
         mounts_applied(cast:, caster:, cast_id:, applied:, now_ms:)
+      let #(cast, calling) =
+        pets_applied(cast:, caster:, cast_id:, live:, phase:, applied:, now_ms:)
       let before_children = cast
       let #(cast, children, _) =
         list.fold(starting, #(cast, [], rolls_left), fn(so_far, one) {
@@ -7413,6 +7488,7 @@ fn go(
           summoned,
           dismounting,
           mounting,
+          calling,
           children,
           limiting,
           fielded,
@@ -7520,7 +7596,10 @@ fn limiters_reconciled(
   cast cast: State,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  summon.summons(cast.summons)
+  list.append(
+    summon.summons(cast.summons),
+    option.values([summon.pet(cast.summons)]),
+  )
   |> list.filter_map(fn(one) { option.to_result(one.limiter, Nil) })
   |> list.filter(fn(limiter) {
     !dict.has_key(cast.casts, limiter) && !dict.has_key(cast.lingering, limiter)
@@ -7853,6 +7932,7 @@ fn reached_by(
         | spell_plan.ChargeGiveEffect(..)
         | spell_plan.SummonEffect(..)
         | spell_plan.MountEffect(..)
+        | spell_plan.PetEffect(..)
         | spell_plan.DismountEffect(..)
         | spell_plan.StealthEffect(..) ->
           Walk(
@@ -8143,6 +8223,7 @@ fn products_made(
         | spell_plan.ChargeGiveEffect(..)
         | spell_plan.SummonEffect(..)
         | spell_plan.MountEffect(..)
+        | spell_plan.PetEffect(..)
         | spell_plan.DismountEffect(..) -> #(rolls, #(entry, []))
       }
     })
@@ -8370,6 +8451,7 @@ fn reached_listed(reached reached: List(Reached)) -> List(#(Int, Listed)) {
       | spell_plan.ChargeGiveEffect(..), _
       | spell_plan.SummonEffect(..), _
       | spell_plan.MountEffect(..), _
+      | spell_plan.PetEffect(..), _
       | spell_plan.DismountEffect(..), _
       | spell_plan.ControlEffect(..), _
       -> Error(Nil)
@@ -8806,6 +8888,7 @@ fn cooldowns_started_at_node_end(
       | spell_plan.ChargeGiveEffect(..)
       | spell_plan.SummonEffect(..)
       | spell_plan.MountEffect(..)
+      | spell_plan.PetEffect(..)
       | spell_plan.DismountEffect(..) -> #(cast, effects)
     }
   })

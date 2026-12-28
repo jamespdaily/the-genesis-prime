@@ -24,6 +24,7 @@ import genesis_prime/data/message/amp_reset_result.{AmpResetResult}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/mount_unlocked.{MountUnlocked}
 import genesis_prime/data/message/spell_update.{SpellUpdate}
+import genesis_prime/data/message/vanity_pet_unlocked.{VanityPetUnlocked}
 import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/item/item_frame
@@ -272,8 +273,8 @@ pub fn first_tier_of(_set: Int, _ability: Spell4BaseId) -> Int {
   first_tier
 }
 
-/// The frames of collected spells, at a play and when one is gained: 0x0111 of each mount at
-/// the bag index of its place (a riding licence has no bag slot, `ability_book.Kept`), then one
+/// The frames of collected spells, at a play and when one is gained: 0x0111 of each mount and
+/// pet at the bag index of its place (a riding licence has no bag slot, `ability_book.Kept`), then one
 /// 0x01A0 of them all at the first tier in each set; none for none.
 pub fn collected(
   character_number character_number: Int,
@@ -283,7 +284,7 @@ pub fn collected(
     [] -> []
     [_, ..] ->
       list.append(
-        list.map(ability_book.mounts(collected:), fn(held) {
+        list.map(ability_book.in_bag(collected:), fn(held) {
           held_ability(
             character_number:,
             bag_index: ability_book.collected_index(position: held.position),
@@ -301,14 +302,28 @@ pub fn collected(
   }
 }
 
-/// 0x0129 of a mount the player gained: the chat line of a new collectible and the collection
-/// window's reload (`opcode.0x129`). The client reads an id with no spell unchecked, so only a
-/// spell with a Spell4 row is named.
-pub fn mount_unlocked(spell4_id spell4_id: Int) -> Frame {
-  Frame(
-    message_id: mount_unlocked.message_id,
-    body: bit_stream.must(MountUnlocked(spell4_id:), mount_unlocked.encode),
-  )
+/// The chat line of a new collectible the player gained: 0x0129 of a mount, which also reloads
+/// the collection window (`opcode.0x129`), or 0x01AE of a vanity pet (`opcode.0x1ae`); none for
+/// a riding licence. The client reads an id with no spell unchecked, so only a spell with a
+/// Spell4 row is named.
+pub fn unlocked(held held: ability_book.Collected) -> Result(Frame, Nil) {
+  let spell4_id = held.spell4_id
+  case held.kind {
+    ability_book.Mount ->
+      Ok(Frame(
+        message_id: mount_unlocked.message_id,
+        body: bit_stream.must(MountUnlocked(spell4_id:), mount_unlocked.encode),
+      ))
+    ability_book.Pet ->
+      Ok(Frame(
+        message_id: vanity_pet_unlocked.message_id,
+        body: bit_stream.must(
+          VanityPetUnlocked(spell4_id:),
+          vanity_pet_unlocked.encode,
+        ),
+      ))
+    ability_book.Licence(..) -> Error(Nil)
+  }
 }
 
 /// The frames of a level rise: 0x0111 of each ability it grants, at the bag indexes after

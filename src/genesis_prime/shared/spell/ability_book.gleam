@@ -8,7 +8,7 @@
 //// ```
 //// Loadout (abilities, innate, later) + level ─▶ bag(level) ─▶ 0x0111 per slot, 0x01A0 of the book
 //// a level rise old ─▶ new                   ─▶ granted(old, new) ─▶ 0x0111 from slot length(bag(old)), 0x01A0
-//// the stored collected spells (mounts)      ─▶ 0x0111 at 256 + position, 0x01A0
+//// the stored collected spells (mounts, pets) ─▶ 0x0111 at 256 + position, 0x01A0
 //// ```
 ////
 //// - **The bag** is the level-1 abilities in bar order, the innate at the index the
@@ -143,7 +143,7 @@ pub fn available(
 }
 
 /// The bag index of the first collected spell. Every class's bag stays below it, so a level
-/// rise moves no mount.
+/// rise moves no mount or pet.
 pub const first_collected_index = 256
 
 /// A collected spell of the character's bag: its Spell4, its place in the collection, the
@@ -178,22 +178,30 @@ pub fn collected_of(
   list.try_map(stored, fn(held) {
     case spell4.get(tables:, id: Spell4Id(held.spell4_id)) {
       Ok(row) ->
-        Ok(
-          Collected(
-            spell4_id: held.spell4_id,
-            position: held.position,
-            base: spell4.spell4_base_id_base_spell(row),
-            kind: case
-              spell_plan.licence_speed(tables:, spell4_id: held.spell4_id)
-            {
-              Ok(speed) -> Licence(speed:)
-              Error(Nil) -> Mount
-            },
-          ),
-        )
+        Ok(Collected(
+          spell4_id: held.spell4_id,
+          position: held.position,
+          base: spell4.spell4_base_id_base_spell(row),
+          kind: kind_of(tables:, spell4_id: held.spell4_id),
+        ))
       Error(Nil) -> Error(held.spell4_id)
     }
   })
+}
+
+/// What the collected spell is, by its own rows.
+fn kind_of(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Kept {
+  case spell_plan.licence_speed(tables:, spell4_id:) {
+    Ok(speed) -> Licence(speed:)
+    Error(Nil) ->
+      case spell_plan.plans_pet(tables:, spell4_id:) {
+        True -> Pet
+        False -> Mount
+      }
+  }
 }
 
 /// The Spell4Bases the collected spells add to the ability book, in position order.
@@ -211,17 +219,22 @@ pub fn with_collected(
   list.append(book, collected_bases(collected:))
 }
 
-/// The mounts among the collected spells: those with a bag index.
-pub fn mounts(collected collected: List(Collected)) -> List(Collected) {
-  list.filter(collected, fn(held) { held.kind == Mount })
+/// The mounts and pets among the collected spells: those with a bag index.
+pub fn in_bag(collected collected: List(Collected)) -> List(Collected) {
+  list.filter(collected, fn(held) {
+    case held.kind {
+      Mount | Pet -> True
+      Licence(..) -> False
+    }
+  })
 }
 
-/// The mount a press of the bag index names.
+/// The mount or pet a press of the bag index names.
 pub fn collected_at(
   collected collected: List(Collected),
   bag_index bag_index: Int,
 ) -> Result(Collected, Nil) {
-  list.find(mounts(collected:), fn(held) {
+  list.find(in_bag(collected:), fn(held) {
     collected_index(position: held.position) == bag_index
   })
 }

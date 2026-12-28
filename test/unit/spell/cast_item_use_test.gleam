@@ -2443,6 +2443,25 @@ pub fn a_known_mount_is_not_learned_twice_test() -> Nil {
   assert support.refusal_results(effects:) == [320]
 }
 
+/// Item2 53776 casts Spell4 78799, whose one row is the UnlockVanityPet of Spell4 78503. The
+/// item of a pet the character holds is refused as a known mount's is, and stays.
+pub fn a_held_pets_item_is_not_used_up_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(cast_state.Started(..)) = mount_item_used(53_776, [])
+    as "an unknown pet's item is used"
+  let assert Ok(cast_state.Frames(effects:, ..)) =
+    mount_item_used(53_776, [
+      ability_book.Collected(
+        spell4_id: 78_503,
+        position: 0,
+        base: Spell4BaseId(54_313),
+        kind: ability_book.Pet,
+      ),
+    ])
+    as "a held pet's item is not"
+  assert support.refusal_results(effects:) == [320]
+}
+
 /// Item2 92905 casts Spell4 88673, whose CasterCast is Prerequisite 16018, the mounts' own: its
 /// nested 35184 asks for a place where a mount may be called (type 194), which WorldZone flag
 /// 0x10 forbids. The item sweep stands in such a zone, 5967.

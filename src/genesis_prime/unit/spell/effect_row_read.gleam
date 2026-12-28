@@ -200,7 +200,7 @@ fn unplayed_why(
   case
     kind == effect_kind.GiveSchematic,
     kind == effect_kind.UnlockActionBar,
-    kind == effect_kind.UnlockMount,
+    kind == effect_kind.UnlockMount || kind == effect_kind.UnlockVanityPet,
     kind == effect_kind.AddSpell
     && result.is_ok(spell_plan.licence_speed(
       tables:,
@@ -209,7 +209,7 @@ fn unplayed_why(
   {
     True, _, _, _ -> Some(row <> " " <> recipe_why(tables:, effect:))
     _, True, _, _ -> Some(row <> " " <> unlock_why(effect:))
-    _, _, True, _ -> Some(row <> " " <> mount_why(tables:, effect:))
+    _, _, True, _ -> Some(row <> " " <> collected_why(tables:, effect:))
     _, _, _, True -> Some(row <> " " <> licence_why(effect:))
     False, False, False, False ->
       unplayed_row(
@@ -263,30 +263,50 @@ fn unlock_why(effect effect: Spell4Effects) -> String {
   }
 }
 
-/// Why an UnlockMount row is not played where it is met: it rents its mount, the server does
-/// not plan the mount's ride, or the spell is not an item's own and nothing but the item's
-/// press gives a mount.
-fn mount_why(
+/// Why an UnlockMount or UnlockVanityPet row is not played where it is met: it rents its mount,
+/// the server does not plan the mount's ride or the pet, or the spell is not an item's own and
+/// nothing but the item's press gives one.
+fn collected_why(
   tables tables: store.Tables,
   effect effect: Spell4Effects,
 ) -> String {
   let named = int.to_string(effect.data_bits00)
-  case
-    effect.duration_time,
-    spell_plan.plans_mount(tables:, spell4_id: effect.data_bits00)
+  let #(gives, made, planned) = case
+    effect_kind.kind_of(effect_type: effect.effect_type)
+    == effect_kind.UnlockVanityPet
   {
+    True -> #(
+      "vanity pet",
+      "pet",
+      spell_plan.plans_pet(tables:, spell4_id: effect.data_bits00),
+    )
+    False -> #(
+      "mount",
+      "ride",
+      spell_plan.plans_mount(tables:, spell4_id: effect.data_bits00),
+    )
+  }
+  case effect.duration_time, planned {
     0, True ->
-      "gives the mount spell "
+      "gives the "
+      <> gives
+      <> " spell "
       <> named
       <> ", which only the press of an item that casts its spell gives"
     0, False ->
-      "gives the mount spell "
+      "gives the "
+      <> gives
+      <> " spell "
       <> named
-      <> ", whose ride the server does not plan"
+      <> ", whose "
+      <> made
+      <> " the server does not plan"
     rented_ms, _ ->
-      "rents the mount for "
+      "rents the "
+      <> gives
+      <> " for "
       <> int.to_string(rented_ms)
-      <> " ms, and the server gives no rented mount"
+      <> " ms, and the server gives no rented one"
   }
 }
 

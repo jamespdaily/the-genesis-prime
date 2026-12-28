@@ -1,5 +1,5 @@
-//// The bots of a player unit run: after each input of the owner, each bot's turn
-//// (genesis_prime/unit/summon/pet_order) is given what its owner sees, and what its step
+//// The bots and the vanity pet of a player unit run: after each input of the owner, each bot's
+//// turn (genesis_prime/unit/summon/pet_order) is given what its owner sees, and what its step
 //// (genesis_prime/unit/summon/bot_step) decides is written to the owner and told to the map.
 //// The owner's presses of its pet bar and its stance picks change the bots' orders here.
 ////
@@ -12,6 +12,8 @@
 ////      a channel's pulse: a child cast on each foe in the area, then `bot_strikes`
 ////      a shield due: a child cast on the owner (genesis_prime/unit/spell/casting `bot_shields`)
 //// ```
+////
+//// A vanity pet has no turn of orders: its step alone follows the owner (`pet_settled`).
 ////
 //// The bot's `Wait` sets its own timer anew, whose firing is an input like any other.
 
@@ -51,7 +53,7 @@ import gleam/set
 /// client's GameFormula 747 factor and its display's run speed in combat.
 const run_speed = 8.0
 
-/// Each bot's turn, after an input of its owner.
+/// Each bot's turn and then the vanity pet's, after an input of their owner.
 pub fn settled(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -59,6 +61,24 @@ pub fn settled(
 ) -> #(unit_state.State, List(Out)) {
   let #(summoned, jumped) = summoned_unit.jump_taken(state: entered.summoned)
   let entered = unit_state.State(..entered, summoned:)
+  let #(entered, done) = bots_settled(entered:, unit_settings:, now:, jumped:)
+  case summoned_unit.pet(state: entered.summoned) {
+    None -> #(entered, done)
+    Some(running) -> {
+      let #(entered, more) =
+        pet_settled(entered:, unit_settings:, now:, running:, jumped:)
+      #(entered, list.append(done, more))
+    }
+  }
+}
+
+fn bots_settled(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  jumped jumped: Bool,
+) -> #(unit_state.State, List(Out)) {
+  let summoned = entered.summoned
   case summoned_unit.bots(state: summoned) {
     [] -> #(entered, [])
     [_, ..] as bots -> {
@@ -113,6 +133,57 @@ fn bot_settled(
       cast_id: next_cast_id(entered:),
       now_ms: now.monotonic_ms,
     )
+  turned(entered:, unit_settings:, now:, running:, orders:, bot:, effects:)
+}
+
+/// A vanity pet takes no order and has no attack: it follows its owner at a pace its distance
+/// sets (`bot_step.pet_speed`), and is placed beside one the server placed.
+fn pet_settled(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  running running: Running,
+  jumped jumped: Bool,
+) -> #(unit_state.State, List(Out)) {
+  let owner = movement.place(entered.movement)
+  let now_ms = now.monotonic_ms
+  let #(bot, effects) = case jumped {
+    True -> bot_step.beside(bot: running.bot, owner:)
+    False ->
+      bot_step.step(
+        bot: running.bot,
+        attack: None,
+        seen: bot_step.Seen(
+          owner:,
+          speed: bot_step.pet_speed(bot: running.bot, owner:, now_ms:),
+          target: None,
+          spot: None,
+          cast_id: next_cast_id(entered:),
+          now_ms:,
+        ),
+      )
+  }
+  turned(
+    entered:,
+    unit_settings:,
+    now:,
+    running:,
+    orders: running.orders,
+    bot:,
+    effects:,
+  )
+}
+
+/// The state with what the turn left of the bot or pet, and its effects carried out.
+fn turned(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  running running: Running,
+  orders orders: pet_order.Orders,
+  bot bot: bot_step.Bot,
+  effects effects: List(bot_step.Effect),
+) -> #(unit_state.State, List(Out)) {
   let entered =
     unit_state.State(
       ..entered,
