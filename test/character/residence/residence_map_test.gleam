@@ -21,13 +21,13 @@ import genesis_prime/character/residence/residence_map.{
 }
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
-import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{HeldResidence}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import qcheck
 import support/fixture_tables
+import support/group_feature_support as feature_support
 import support/groups_rule_support as groups
 import support/place_support
 import support/visit_support
@@ -292,12 +292,17 @@ fn rejoins(map map: MapId, group_id group_id: Int) -> MapId {
       card: groups.card(1),
       map:,
     )
-  let held = case group_id {
-    0 -> None
-    _ -> Some(groups_rule.GroupId(group_id))
+  let group = case group_id {
+    0 -> feature
+    _ ->
+      feature_support.in_group(
+        state: feature,
+        number: group_id,
+        leader: groups.id(1),
+        others: [],
+      )
   }
-  let played =
-    character.State(..played, group: group.State(..feature, group: held))
+  let played = character.State(..played, group:)
   let assert [asked] =
     support.rejoin_maps(
       character: played,

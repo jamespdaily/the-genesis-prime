@@ -16,6 +16,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/login/guid.{type Guid}
 import genesis_prime/platform/market/auction
 import genesis_prime/platform/market/order_book
@@ -1234,6 +1235,21 @@ pub type GuildsRequest {
     session_epoch: SessionEpoch,
     change: GuildChange,
   )
+  /// Adds each guild's influence for the kills of `experience` in all since the last such ask,
+  /// with the day's bonus, up to the cap (`guild_influence`), in one transaction that writes
+  /// nothing once a settle raised the writer's epoch past `epoch`. Answered by `ForGuilds` with
+  /// `GuildInfluenceAdded`, which has no entry for a guild that is gone or that nothing changed,
+  /// or with `StaleWriter`.
+  AddGuildInfluence(
+    epoch: Int,
+    experience: List(#(GuildId, Int)),
+    limits: guild_influence.Limits,
+  )
+}
+
+/// A guild's influence and what it has had of today's bonus.
+pub type GuildInfluence {
+  GuildInfluence(guild_id: GuildId, influence: Int, bonus_used: Int)
 }
 
 /// A change of one guild's members, asked by a character.
@@ -1272,6 +1288,10 @@ pub type GuildChange {
   MoveMoney(guild: GuildId, amount: Int, held: Int, cap: Int)
   /// The character sets one of the bank values of the rank in the slot.
   SetRankBank(guild: GuildId, rank_index: Int, value: BankValue)
+  /// The character buys the guild's bank tab `tab` (0 to 4) for `cost` influence.
+  BuyTab(guild: GuildId, tab: Int, cost: Int)
+  /// The character names the guild's bank tab `tab`.
+  NameTab(guild: GuildId, tab: Int, name: String)
 }
 
 /// The bank value of a rank that a change sets.
@@ -1300,6 +1320,10 @@ pub type GuildChangeDone {
   /// The character's purse holds `purse` and the bank `bank_money`; `own_use` is what the
   /// character has taken from the bank today.
   MoneyMoved(purse: Int, bank_money: Int, own_use: BankUse)
+  /// The guild has the tab now, and `influence` and `bonus_used` are what it holds.
+  TabBought(tab: Int, influence: Int, bonus_used: Int)
+  /// The names of the guild's tabs, in their order.
+  TabNamed(names: List(String))
 }
 
 /// One rank of a guild: its place (0 the leader's), its name and its permission bits.
@@ -1388,6 +1412,11 @@ pub type GuildStanding {
     bank_money: Int,
     /// What the character has taken from the bank today.
     bank_use: BankUse,
+    influence: Int,
+    /// What the guild has had of today's bonus (UTC).
+    bonus_used: Int,
+    /// The names of the guild's bank tabs in their order, one for each it has bought.
+    bank_tabs: List(String),
   )
 }
 
@@ -1403,6 +1432,7 @@ pub type GuildsAnswer {
   GuildRosterRead(members: List(GuildMemberRow))
   GuildMembersCounted(member_count: Int)
   GuildBankLogRead(entries: List(BankLogEntry))
+  GuildInfluenceAdded(guilds: List(GuildInfluence))
   GuildFounded(guild_id: GuildId)
   /// The founder is in a guild already: nothing was changed.
   FounderInGuild

@@ -143,6 +143,7 @@ fn reads_own_facts_alone(intent intent: intent_character.Intent) -> Bool {
     | intent_character.Channel(..)
     | intent_character.GuildRegister(..)
     | intent_character.GuildOperation(..)
+    | intent_character.GuildBankTab(..)
     | intent_character.GuildInviteResponse(..)
     | intent_character.Trade(..)
     | intent_character.Market(..)

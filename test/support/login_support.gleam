@@ -44,6 +44,7 @@ import support/driven_time
 import support/event_wait
 import support/fixed_seed
 import support/game_connection_support
+import support/guilds_rule_support
 import support/login_settings_support
 import support/login_vectors as vector
 import tools/add_account/sql
@@ -170,7 +171,7 @@ pub fn settings_over(
       guilds: process.new_name("guilds"),
       groups_shutdown_ms: 1500,
       guilds_shutdown_ms: 1500,
-      guilds_limits: guilds_rule.rule().settings,
+      guilds_limits: guilds_rule.rule(influence: guilds_rule_support.influence).settings,
       channels: process.new_name("channels"),
       channels_shutdown_ms: 1500,
       channels_limits: channels_rule.rule().settings,

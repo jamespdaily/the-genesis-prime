@@ -30355,3 +30355,85 @@ proof = "Saved C 2580df99bb1ce2aa: copies the state into the guild; called from 
 grade = "fairly sure"
 gap = "Read from Ghidra's saved decompile only, not run."
 name = "HandleOwnGuildBankState"
+
+# Guild influence and bank tabs: buying and naming a tab (2026-12-27)
+
+["opcode.0x4b3"]
+statement = "Message 0x4b3, client to world server: a guild operation with the same body as 0x4b1. Its one sender found is operation 22, rename a bank tab; the data value is the tab's item location (100 + tab) and the text its new name."
+proof = "Registered in 0x14006c290 with writer WriteGuildOperation; sender 0x14057f920 (operation 0x16)."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x478"]
+statement = "Message 0x478, world server to client: how many bank tabs the guild has. Body: the guild identity (realm 14 bits, guild id 64 bits), then the count (u32). The client only lets the number grow."
+proof = "Registered in 0x14006c290 with reader 0x140086e70; world handler 0x14057d6e0."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x479"]
+statement = "Message 0x479, world server to client: the names of the guild bank tabs. Body: the guild identity (realm 14 bits, guild id 64 bits), then ten wide texts, one for each tab in order. The client raises GuildBankTabRename."
+proof = "Registered in 0x14006c290 with reader 0x1400926e0; world handler 0x14057d5b0 raises 'GuildBankTabRename'."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["0x14057fb80"]
+statement = "Sends guild operation 25, unlock a perk, as message 0x4b1; the data value is the GuildPerk id."
+proof = "Saved C 8eb22adb6de47956: operation 0x19."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildPerkPurchase"
+
+["0x14057f920"]
+statement = "Sends guild operation 22 (rename a bank tab) as message 0x4b3: the data value is the tab's location, the text the new name."
+proof = "Saved C 8eb22adb6de47956: operation 0x16, SendWorldMessage 0x4b3."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildBankTabRename"
+
+["0x14057d6e0"]
+statement = "Handles message 0x478: it makes the guild's list of bank tabs longer; a smaller number changes nothing."
+proof = "Saved C 2580df99bb1ce2aa: allocates only when the new count is above the held one."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildBankTabCount"
+
+["0x14057d5b0"]
+statement = "Handles message 0x479: it stores the name of each tab the guild has and raises GuildBankTabRename."
+proof = "Saved C 2580df99bb1ce2aa: a loop of ten; an index outside the tab count is skipped; RaiseUiEvent 'GuildBankTabRename'."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildBankTabNames"
+
+["0x14057d900"]
+statement = "Handles message 0x4bd: it sets the perk's bit in the guild's unlocked perks."
+proof = "Saved C 2580df99bb1ce2aa: called from the world dispatcher's case for 0x4bd."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildPerkUnlocked"
+
+["0x140086e70"]
+statement = "Reads an identity and a 32-bit value: the body of messages 0x478 (the tab count) and 0x48b (the guild's flags)."
+proof = "Saved C 8eb22adb6de47956: registered as the reader of both in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadIdentityAndU32"
+
+["0x1400926e0"]
+statement = "Reads message 0x479: the guild identity and ten wide texts."
+proof = "Saved C 8eb22adb6de47956: a loop of ten ReadWideText calls behind the identity."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildBankTabNames"
+
+["0x140092830"]
+statement = "Reads the body of messages 0x4bd (perk unlocked) and 0x4ba (perk ended): the guild identity and a 14-bit GuildPerk id."
+proof = "Saved C 8eb22adb6de47956: registered as the reader of both in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildPerk"
+
+["0x1403e0b60.rule_5"]
+statement = "Text rule 5 is GameLib.CodeEnumUserText.GuildBankTabName: flags 0x2 (no space first or last, any printable character), at least 1 and below 21, so 1 to 20 UTF-16 units, no line break. The bank window checks it before it enables its rename button; the function that sends a tab name (0x14057f920) checks no rule, so the server must."
+proof = "InitTextRules 0x1403e0b60, saved C: rule slot 0x140c897a8 (table base 0x140c89730, stride 0x18, index 5): flags 2, least 1, bound 0x15. CheckTextRule 0x1403e1170 gives the flags their meaning; GameLib.CodeEnumUserText has GuildBankTabName = 5; GuildBank.lua OnLeaderOptionsEditBoxChanged calls GameLib.IsTextValid with it."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."

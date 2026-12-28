@@ -39,6 +39,7 @@ import gleam/string
 import support/character_intent_support
 import support/character_rule_driver_support as driver
 import support/chat_support
+import support/group_feature_support as feature_support
 import support/groups_rule_support as groups
 import tools/owned_test
 import unitest
@@ -64,8 +65,8 @@ fn a_member() -> #(State, Rules) {
     group.State(
       ..group.new(),
       service: group.Up(watch: WatchId(service_watch), me: me()),
-      group: Some(groups_rule.GroupId(the_group)),
     )
+    |> feature_support.in_group(number: the_group, leader: me(), others: [])
   #(State(..state, group:), rules)
 }
 
@@ -201,7 +202,8 @@ pub fn a_party_line_without_a_group_or_a_service_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules) = a_member()
   let refused = fn(slot) { [#(slot, party, 0, NotInGroup)] }
-  let alone = State(..state, group: group.State(..state.group, group: None))
+  let alone =
+    State(..state, group: group.State(..state.group, membership: None))
   let #(_, none) = says(state: alone, rules:, text: "Hi", slot: 1)
   assert refusals(driver.link_frames(none)) == refused(1) && told(none) == []
     as "a player with no group is told so, and the service hears nothing"
@@ -311,10 +313,19 @@ pub fn a_party_line_of_a_group_the_reader_does_not_hold_is_dropped_test() -> Nil
   ]
   list.each(rows, fn(row) {
     let #(what, held, written) = row
-    let held = option.map(held, groups_rule.GroupId)
+    let group = case held {
+      Some(number) ->
+        feature_support.in_group(
+          state: state.group,
+          number:,
+          leader: me(),
+          others: [],
+        )
+      None -> group.State(..state.group, membership: None)
+    }
     let #(_, outs) =
       delivered(
-        state: State(..state, group: group.State(..state.group, group: held)),
+        state: State(..state, group:),
         rules:,
         delivery: groups_rule.Heard(
           group: groups_rule.GroupId(the_group),

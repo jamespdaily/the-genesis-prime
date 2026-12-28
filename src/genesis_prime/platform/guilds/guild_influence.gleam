@@ -1,0 +1,49 @@
+//// The influence a guild's kills earn it: a pure rule the store runs on what it reads under the
+//// guild's row lock.
+////
+//// - A guild earns 1 influence for each 10 experience its members' kills give while another
+////   member is in their group, and as much again (GameFormula 1020's factor) while the day's
+////   bonus lasts. The client says that such kills give influence (texts 304490 and 521713) and
+////   holds no amount: the pace is bezgelor's, taken as this project's marked guess.
+//// - A guild holds at most GameFormula 744's influence, and a day's bonus is at most the pool of
+////   GameFormula 1020. What the cap leaves no room for is lost, and uses none of the pool.
+
+import gleam/float
+import gleam/int
+
+/// GameFormula 744's cap, and the pool and factor of GameFormula 1020's daily bonus.
+pub type Limits {
+  Limits(cap: Int, pool: Int, bonus_factor: Float)
+}
+
+/// What a guild holds: its influence and what it has had of the day's bonus.
+pub type Held {
+  Held(influence: Int, bonus_used: Int)
+}
+
+/// The experience that earns 1 influence. A guess, bezgelor's number: the client holds no
+/// amount.
+const experience_per_influence = 10
+
+/// What is left of the day's pool of which a guild has had `used`.
+pub fn bonus_left(limits limits: Limits, used used: Int) -> Int {
+  int.max(limits.pool - used, 0)
+}
+
+/// What the guild holds after kills of `experience` in all.
+pub fn gained(
+  held held: Held,
+  experience experience: Int,
+  limits limits: Limits,
+) -> Held {
+  let base = experience / experience_per_influence
+  let pool_left = bonus_left(limits:, used: held.bonus_used)
+  let bonus =
+    int.min(float.round(int.to_float(base) *. limits.bonus_factor), pool_left)
+  let added = int.min(base + bonus, int.max(limits.cap - held.influence, 0))
+  // What the cap leaves no room for comes off the bonus first, so it uses none of the pool.
+  Held(
+    influence: held.influence + added,
+    bonus_used: held.bonus_used + int.max(added - base, 0),
+  )
+}
