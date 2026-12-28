@@ -153,7 +153,7 @@ fn save_paying(
   character_id character_id: store.CharacterId,
   epoch epoch: store.SessionEpoch,
   costume costume: store.HeldCostume,
-  paid paid: option.Option(store.CostumePayment),
+  paid paid: option.Option(store.Payment),
 ) -> store.CostumesAnswer {
   asked(
     stored:,

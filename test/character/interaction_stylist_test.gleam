@@ -1,0 +1,61 @@
+//// A click on a stylist: the request 0x7EA {unit, kind} (`interaction.take`) and whether the
+//// window it opens is still held. Expected values come from these places.
+//// - `Creature2.activationFlags.stylist`: the client marks a creature with flag 0x1000 with
+////   kind 69, and sends it within 6.0 of the unit.
+//// - The client opens its own window on the click, so the server writes nothing.
+//// - The rows (the fixture): Creature2 51913, the Exiles' stylist, and 45058, an auctioneer,
+////   which has no stylist flag.
+
+import genesis_prime/character/interaction.{Opens, Stylist}
+import genesis_prime/shared/unit/player_faction.{Exile}
+import gleam/option.{Some}
+import gleam/set
+import support/character_tables
+import support/facts_support
+import support/trainer_support as trainers
+import tools/owned_test
+
+const stylist_kind = 69
+
+const stylist = 51_913
+
+const auctioneer = 45_058
+
+/// What the rule says of a click of kind 69 on the creature `gap` from the player.
+fn click(creature_id creature_id: Int, gap gap: Float) -> interaction.Window {
+  trainers.taken(
+    player: trainers.player(faction: Exile, level: 10),
+    picture: trainers.picture(creature_id:, gap:, alive: True),
+    unit_id: trainers.unit,
+    kind: stylist_kind,
+    logged: set.new(),
+  ).window
+}
+
+/// Whether the stylist's window is still held with the stylist `gap` from the player.
+fn held(gap gap: Float) -> Bool {
+  interaction.stylist_held(
+    window: Some(Stylist(unit_id: trainers.unit)),
+    player: trainers.player(faction: Exile, level: 10),
+    facts: facts_support.at(
+      picture: trainers.picture(creature_id: stylist, gap:, alive: True),
+      now_ms: 0,
+    ),
+    tables: character_tables.shared(),
+  )
+}
+
+pub fn a_stylist_click_opens_its_window_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert click(creature_id: stylist, gap: 1.0)
+    == Opens(opened: Stylist(unit_id: trainers.unit))
+    as "Creature2 51913 has the stylist flag"
+  assert click(creature_id: auctioneer, gap: 1.0)
+    != Opens(opened: Stylist(unit_id: trainers.unit))
+    as "Creature2 45058 has no stylist flag"
+  assert click(creature_id: stylist, gap: 7.0)
+    != Opens(opened: Stylist(unit_id: trainers.unit))
+    as "the stylist is farther than 6.0"
+  assert held(gap: 1.0) as "the window is held beside the stylist"
+  assert !held(gap: 7.0) as "the player walked away"
+}

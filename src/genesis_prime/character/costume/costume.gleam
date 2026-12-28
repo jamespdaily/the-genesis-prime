@@ -52,8 +52,8 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  type CostumePayment, type CurrencyChange, type HeldCostume, type HeldItem,
-  type HeldWardrobe, CurrencyChange, HeldCostume, PaidInCredits, PaidInTokens,
+  type CurrencyChange, type HeldCostume, type HeldItem, type HeldWardrobe,
+  type Payment, CurrencyChange, HeldCostume, PaidInCredits, PaidInTokens,
 }
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_lookup
@@ -104,7 +104,7 @@ pub type Change {
   Unlocked(item: HeldItem, flags_set: Int, paid: Option(CurrencyChange))
   Forgot(item2_id: Int)
   /// The costume, with what its dyes cost.
-  Saved(costume: HeldCostume, paid: Option(CostumePayment))
+  Saved(costume: HeldCostume, paid: Option(Payment))
   Wore(index: Option(Int))
 }
 
@@ -400,7 +400,7 @@ fn payment(
   price price: dye.Price,
   currencies currencies: currency.Currencies,
   account_currencies account_currencies: account_currency.AccountCurrencies,
-) -> Result(Option(CostumePayment), save_result.CodeEnumCostumeSaveResult) {
+) -> Result(Option(Payment), save_result.CodeEnumCostumeSaveResult) {
   case price {
     dye.Free -> Ok(None)
     dye.Credits(amount:) ->

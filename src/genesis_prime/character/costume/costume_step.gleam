@@ -24,7 +24,7 @@ import genesis_prime/data/message/costume_asked.{type CostumeAsked}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogError, LogWarning}
 import genesis_prime/platform/store/store.{
-  type CostumePayment, type CurrencyChange, type HeldItem, HeldItem, ItemWords,
+  type CurrencyChange, type HeldItem, type Payment, HeldItem, ItemWords,
   PaidInCredits, PaidInTokens,
 }
 import genesis_prime/shared/item/reward_property
@@ -311,7 +311,7 @@ fn settled(
 /// The character once a save's dyes are paid, and the frame that tells the client the total.
 fn paid_for(
   state state: State,
-  paid paid: Option(CostumePayment),
+  paid paid: Option(Payment),
 ) -> #(State, List(Frame)) {
   case paid {
     None -> #(state, [])

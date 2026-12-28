@@ -54,9 +54,9 @@ import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/copy.{
-  type Bars, type Change, BarsChanged, GearChanged, GroupChanged, GuildChanged,
-  ItemsChanged, LevelChanged, PathChanged, QuestsChanged, TitleChanged,
-  TradeskillsChanged,
+  type Bars, type Change, BarsChanged, BodyChanged, GearChanged, GroupChanged,
+  GuildChanged, ItemsChanged, LevelChanged, PathChanged, QuestsChanged,
+  TitleChanged, TradeskillsChanged,
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -128,6 +128,8 @@ pub fn applied(
         // The title is the unit's record's own: the player's client is told 0x189, each viewer
         // is told by the news, and a viewer or ghost made later reads the record.
         TitleChanged(title_id:) -> Ok(titled(held:, title_id:, written:))
+        BodyChanged(..) ->
+          Ok(Copied(state: held, outs: written, standing: False))
         GuildChanged(nameplate:, holomark: worn) ->
           Ok(guilded(
             held:,

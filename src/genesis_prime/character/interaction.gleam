@@ -259,6 +259,8 @@ pub type OpenWindow {
   Auctioneer(unit_id: Int)
   /// The converter's window is open on this creature, opened by a click of `kind`.
   Converter(unit_id: Int, kind: Int)
+  /// The stylist's window is open on this unit.
+  Stylist(unit_id: Int)
 }
 
 /// What a message does to the window the player has open.
@@ -436,6 +438,9 @@ pub const guild_bank_kind = 72
 
 /// The Creature2 activationFlags bit of a guild banker (`0x140479560`).
 const guild_bank_flag = 0x8000
+
+/// The kind of a request to open a stylist's window (`Creature2.activationFlags.stylist`).
+pub const stylist_kind = 69
 
 /// The kind of a request to open the commodity exchange's window (`0x1403a71f0`).
 pub const commodity_kind = 75
@@ -810,6 +815,16 @@ pub fn auctioneer_held(
   unit_window_held(window:, kind: auction_kind, player:, facts:, tables:)
 }
 
+/// Whether the stylist's window is held and its unit still passes the click's check.
+pub fn stylist_held(
+  window _window: Option(OpenWindow),
+  player _player: interaction_player.Player,
+  facts _facts: Facts,
+  tables _tables: table_store.Tables,
+) -> Bool {
+  False
+}
+
 /// Whether a guild bank's window is held and its unit still passes the click's check.
 pub fn guild_banker_held(
   window window: Option(OpenWindow),
@@ -843,7 +858,8 @@ fn unit_window_held(
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
-    | Some(Converter(..)) -> False
+    | Some(Converter(..))
+    | Some(Stylist(..)) -> False
   }
 }
 
@@ -1316,6 +1332,7 @@ pub fn bank_held(
     | Some(Broker(..))
     | Some(Auctioneer(..))
     | Some(Converter(..))
+    | Some(Stylist(..))
     | None -> None
   }
   use #(unit_id, kind, bank) <- option.then(held)

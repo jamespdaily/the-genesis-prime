@@ -71,6 +71,7 @@ import genesis_prime/character/reward/reward_step
 import genesis_prime/character/roll/roll_step
 import genesis_prime/character/save_step
 import genesis_prime/character/seat_step
+import genesis_prime/character/stylist/stylist_step
 import genesis_prime/character/support/report_step
 import genesis_prime/character/title_step
 import genesis_prime/character/trade/trade
@@ -810,6 +811,8 @@ fn read_store(
         change:,
         answer:,
       )
+    character_ask.ForStylist(change:, seq:, answer:) ->
+      stylist_step.answered(state:, rules:, seq:, change:, answer:)
     character_ask.ForGuild(reading:) ->
       guild_step.answered(state:, rules:, now:, reading:)
     character_ask.OwedAgain(text:) -> owed_step.owed_again(state:, text:)
@@ -1091,6 +1094,8 @@ fn forwarded(
     ))) -> friendship_step.holomark_asked(state:, rules:, seq:, message:)
     intent_character.AfterUnit(client_request.Costume(asked:)) ->
       costume_step.asked(state:, rules:, now:, seq:, facts:, asked:)
+    intent_character.AfterUnit(client_request.Stylist(asked:)) ->
+      stylist_step.asked(state:, rules:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.RuneSlots(asked:)) ->
       case rune_edit.received(asked:) {
         rune_edit.Fill(message:) ->

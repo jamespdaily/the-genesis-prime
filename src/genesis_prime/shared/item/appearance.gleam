@@ -240,6 +240,23 @@ pub fn body_visuals(
   })
 }
 
+/// Why bone values are not the race and sex's.
+pub type BoneFault {
+  WrongBoneCount(expected: Int, got: Int)
+  BoneNotFinite
+}
+
+/// The look the client's stylist window opens with for a character of this stored look.
+pub fn opening_look(
+  index _index: Index,
+  race_id _race_id: RaceId,
+  sex _sex: Int,
+  faction_id _faction_id: Int,
+  look look: List(LookEntry),
+) -> List(LookEntry) {
+  look
+}
+
 /// The body visuals of a stored character's look: `body_visuals` for its race,
 /// sex, faction and look.
 pub fn character_body_visuals(
