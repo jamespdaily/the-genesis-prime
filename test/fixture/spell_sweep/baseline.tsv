@@ -63,7 +63,7 @@
 1	58601	effect	foe	-	-	-
 1	50218	refused 51	refused 51	-	-	-
 1	59120	no target	foe+self	-	-	-
-1	61061	no target	foe	-	-	-
+1	61061	no target	foe	-	-	Its second strike kills the sweep's creature, so the third strike, whose child spell heals the caster, finds nobody: a limit of the sweep's scene.
 1	50122	unplanned	unplanned	-	-	-
 1	70026	no target	foe	-	-	-
 1	49553	effect	self	-	-	-
@@ -256,12 +256,12 @@
 2	34836	refused 51	refused 51	-	-	-
 2	41477	refused 151	refused 151	-	-	-
 2	41864	refused 151	refused 151	-	-	-
-2	44471	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so nobody gets the buff.
+2	44471	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 2	51605	cast	foe	-	-	-
 2	41543	refused 51	refused 51	-	-	-
 2	42894	no target	self+summon	-	-	-
 2	41341	cast	foe+self	-	sample	-
-2	41623	cast	foe	-	-	-
+2	41623	cast	foe	-	-	Its child spell's ThreatTransfer row does nothing: the server reads no effect type 47.
 2	42803	effect	self	-	-	-
 2	52133	refused 51	refused 51	-	-	-
 2	41429	cast	foe	-	-	-
@@ -283,7 +283,7 @@
 2	55339	cast	foe+self	-	-	-
 2	56156	cast	foe+self	-	-	-
 2	56199	no target	foe+self	-	-	-
-2	54836	cast	foe	-	-	-
+2	54836	cast	foe	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 2	55549	refused 51	refused 51	-	-	-
 2	54940	effect	foe	-	-	-
 2	55411	refused 151	refused 151	-	-	-
@@ -291,7 +291,7 @@
 2	56389	cast	foe+self	-	-	-
 2	55508	refused 51	refused 51	-	-	-
 2	55650	refused 51	refused 51	-	-	-
-2	55095	cast	foe	-	-	-
+2	55095	cast	foe	-	-	Its child spell's ThreatTransfer row does nothing: the server reads no effect type 47.
 2	55195	cast	ally+self	-	-	-
 2	55336	cast	foe+self	-	-	-
 2	56109	refused 151	refused 151	-	-	-
@@ -329,7 +329,7 @@
 2	56388	refused 51	refused 51	-	-	-
 2	55507	refused 51	refused 51	-	-	-
 2	56155	cast	foe+self	-	-	-
-2	55094	cast	foe	-	-	-
+2	55094	cast	foe	-	-	Its child spell's ThreatTransfer row does nothing: the server reads no effect type 47.
 2	55194	cast	ally+self	-	-	-
 2	56108	refused 151	refused 151	-	-	-
 2	55548	refused 51	refused 51	-	-	-
@@ -342,7 +342,7 @@
 2	56027	no target	self+summon	-	-	-
 2	55649	refused 51	refused 51	-	-	-
 2	56316	no target	self+summon	-	-	-
-2	55729	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so nobody gets the buff.
+2	55729	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 2	55135	cast	foe	-	-	-
 2	55335	cast	foe+self	-	-	-
 2	54864	refused 51	refused 51	-	-	-
@@ -362,7 +362,7 @@
 2	55409	refused 151	refused 151	-	-	-
 2	56387	refused 51	refused 51	-	-	-
 2	55506	refused 51	refused 51	-	-	-
-2	55093	cast	foe	-	-	-
+2	55093	cast	foe	-	-	Its child spell's ThreatTransfer row does nothing: the server reads no effect type 47.
 2	56095	refused 51	refused 51	-	-	-
 2	55193	cast	ally+self	-	-	-
 2	56107	refused 151	refused 151	-	-	-
@@ -375,12 +375,12 @@
 2	56026	no target	self+summon	-	-	-
 2	55545	refused 51	refused 51	-	-	-
 2	56315	no target	self+summon	-	-	-
-2	55728	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so nobody gets the buff.
+2	55728	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 2	55134	cast	foe	-	-	-
 2	54863	refused 51	refused 51	-	-	-
 2	54924	cast	foe+self	-	-	-
 2	55505	refused 51	refused 51	-	-	-
-2	55092	cast	foe	-	-	-
+2	55092	cast	foe	-	-	Its child spell's ThreatTransfer row does nothing: the server reads no effect type 47.
 2	55192	cast	ally+self	-	-	-
 2	56106	refused 151	refused 151	-	-	-
 2	54756	cast	foe+ally+self	-	-	-
@@ -394,7 +394,7 @@
 2	56253	no target	self+summon	-	-	-
 2	56025	no target	self+summon	-	-	-
 2	56314	refused 151	refused 151	-	-	-
-2	55727	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so nobody gets the buff.
+2	55727	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 2	56154	cast	foe+self	-	-	-
 2	56096	refused 51	refused 51	-	-	-
 2	55133	cast	foe	-	-	-
@@ -408,7 +408,7 @@
 2	55406	refused 151	refused 151	-	-	-
 2	56385	refused 51	refused 51	-	-	-
 2	55504	refused 51	refused 51	-	-	-
-2	55091	cast	foe	-	-	-
+2	55091	cast	foe	-	-	Its child spell's ThreatTransfer row does nothing: the server reads no effect type 47.
 2	55332	cast	foe+self	-	-	-
 2	55191	cast	ally+self	-	-	-
 2	56105	refused 151	refused 151	-	-	-
@@ -420,7 +420,7 @@
 2	56252	no target	self+summon	-	-	-
 2	56024	no target	self+summon	-	-	-
 2	56313	refused 151	refused 151	-	-	-
-2	55726	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so nobody gets the buff.
+2	55726	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 2	54829	cast	foe	-	-	-
 2	55132	cast	foe	-	-	-
 2	54861	refused 51	refused 51	-	-	-
@@ -432,8 +432,8 @@
 2	55405	refused 151	refused 151	-	-	-
 2	56384	refused 51	refused 51	-	-	-
 2	55503	refused 51	refused 51	-	-	-
-2	55088	cast	foe	-	-	-
-2	55090	cast	foe	-	-	-
+2	55088	cast	foe	-	-	Its child spell's ThreatTransfer row does nothing: the server reads no effect type 47.
+2	55090	cast	foe	-	-	Its child spell's ThreatTransfer row does nothing: the server reads no effect type 47.
 2	55190	effect	ally+self	-	-	-
 2	56104	refused 151	refused 151	-	-	-
 2	56139	no target	foe	-	-	-
@@ -443,7 +443,7 @@
 2	56251	no target	self+summon	-	-	-
 2	56019	no target	self+summon	-	-	-
 2	56312	refused 151	refused 151	-	-	-
-2	55725	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so nobody gets the buff.
+2	55725	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 2	55131	cast	foe	-	-	-
 2	54860	refused 51	refused 51	-	-	-
 2	56153	cast	foe+self	-	-	-
@@ -457,7 +457,7 @@
 2	55404	refused 151	refused 151	-	-	-
 2	56383	refused 51	refused 51	-	-	-
 2	55502	refused 51	refused 51	-	-	-
-2	55089	cast	foe	-	-	-
+2	55089	cast	foe	-	-	Its child spell's ThreatTransfer row does nothing: the server reads no effect type 47.
 2	55188	effect	ally+self	-	-	-
 2	56103	refused 151	refused 151	-	-	-
 2	56138	no target	foe	-	-	-
@@ -467,7 +467,7 @@
 2	56250	no target	self+summon	-	-	-
 2	56018	no target	self+summon	-	-	-
 2	56311	refused 151	refused 151	-	-	-
-2	55724	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so nobody gets the buff.
+2	55724	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 2	55130	cast	foe	-	-	-
 2	54859	refused 51	refused 51	-	-	-
 2	54933	effect	foe	-	-	-
@@ -483,7 +483,7 @@
 2	56249	no target	self+summon	-	-	-
 2	56017	no target	self+summon	-	-	-
 2	56310	refused 151	refused 151	-	-	-
-2	55723	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so nobody gets the buff.
+2	55723	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 2	55129	cast	foe	-	-	-
 2	54858	refused 51	refused 51	-	-	-
 3	32893	cast	foe	-	sample	-
@@ -496,7 +496,7 @@
 3	32823	cast	ally	-	-	-
 3	33181	unplanned	unplanned	-	-	-
 3	32821	cast	ally	-	-	-
-3	36155	cast	foe+self	-	-	-
+3	36155	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 3	32814	refused 151	refused 151	-	-	-
 3	36233	cast	ally+self	-	-	-
 3	36821	cast	foe+ally+self	-	-	-
@@ -521,7 +521,7 @@
 3	54537	unplanned	unplanned	-	-	-
 3	51370	refused 51	refused 51	-	-	-
 3	55272	effect	self	-	-	-
-3	52091	effect	foe	-	-	-
+3	52091	effect	foe	-	-	Its CCStateBreak row on the caster does nothing: the server reads no effect type 27.
 3	52054	effect	foe	-	-	-
 3	54904	effect	ally+self	-	-	-
 3	52142	cast	ally	-	-	-
@@ -533,13 +533,13 @@
 3	55127	cast	foe+self	-	-	-
 3	52088	effect	foe	-	-	-
 3	54360	refused 51	refused 51	-	-	-
-3	54324	effect	foe+self	-	-	-
+3	54324	effect	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 3	54901	cast	ally	-	-	-
 3	54254	confirmed	ally+self	-	-	-
 3	52245	unplanned	unplanned	-	-	-
 3	52139	cast	ally	-	-	-
 3	55929	refused 51	refused 51	-	-	-
-3	55221	no target	ally+self	-	-	-
+3	55221	no target	ally+self	-	-	Its SpellDispel row on the foes does nothing: the server reads no effect type 53.
 3	52342	cast	ally	-	-	-
 3	54425	refused 51	refused 51	-	-	-
 3	55085	cast	foe	-	-	-
@@ -547,7 +547,7 @@
 3	55804	cast	ally+self	-	-	-
 3	55381	cast	foe+self	-	-	-
 3	55446	refused 151	refused 151	-	-	-
-3	55895	cast	foe+self	-	-	-
+3	55895	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 3	55166	cast	ally+self	-	-	-
 3	55124	cast	foe+self	-	-	-
 3	61126	cast	foe+ally+self	-	-	-
@@ -583,7 +583,7 @@
 3	52087	effect	foe	-	-	-
 3	55803	cast	ally+self	-	-	-
 3	55380	cast	foe+self	-	-	-
-3	55894	cast	foe+self	-	-	-
+3	55894	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 3	54900	effect	ally	-	-	-
 3	55165	cast	ally+self	-	-	-
 3	61125	cast	foe+ally+self	-	-	-
@@ -616,7 +616,7 @@
 3	55083	cast	foe	-	-	-
 3	55802	cast	ally+self	-	-	-
 3	55379	cast	foe+self	-	-	-
-3	55893	cast	foe+self	-	-	-
+3	55893	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 3	55265	effect	self	-	-	-
 3	55164	cast	ally+self	-	-	-
 3	61124	cast	foe+ally+self	-	-	-
@@ -636,7 +636,7 @@
 3	52052	effect	foe	-	-	-
 3	51359	refused 51	refused 51	-	-	-
 3	55378	cast	foe+self	-	-	-
-3	55892	cast	foe+self	-	-	-
+3	55892	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 3	55163	cast	ally+self	-	-	-
 3	61123	cast	foe+ally+self	-	-	-
 3	54532	cast	foe	-	-	-
@@ -662,7 +662,7 @@
 3	52338	cast	ally	-	-	-
 3	55800	cast	ally+self	-	-	-
 3	55377	cast	foe+self	-	-	-
-3	55891	cast	foe+self	-	-	-
+3	55891	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 3	55162	cast	ally+self	-	-	-
 3	61122	cast	foe+ally+self	-	-	-
 3	52351	cast	foe	-	-	-
@@ -685,7 +685,7 @@
 3	55080	effect	foe	-	-	-
 3	55799	cast	ally+self	-	-	-
 3	55376	cast	foe+self	-	-	-
-3	55890	cast	foe+self	-	-	-
+3	55890	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 3	55161	cast	ally+self	-	-	-
 3	61121	cast	foe+ally+self	-	-	-
 3	51894	unplanned	unplanned	-	-	-
@@ -709,7 +709,7 @@
 3	55079	effect	foe	-	-	-
 3	55798	cast	ally+self	-	-	-
 3	55375	cast	foe+self	-	-	-
-3	55889	cast	foe+self	-	-	-
+3	55889	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 3	55160	cast	ally+self	-	-	-
 3	61120	cast	foe+ally+self	-	-	-
 3	51893	unplanned	unplanned	-	-	-
@@ -725,7 +725,7 @@
 3	55078	effect	foe	-	-	-
 3	55797	cast	ally+self	-	-	-
 3	55374	cast	foe+self	-	-	-
-3	55888	cast	foe+self	-	-	-
+3	55888	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 3	55159	cast	ally+self	-	-	-
 3	61119	cast	foe+ally+self	-	-	-
 3	51892	unplanned	unplanned	-	-	-
@@ -743,7 +743,7 @@
 4	41551	effect	self	-	-	-
 4	70757	no target	foe+self	-	-	-
 4	41470	cast	foe	-	-	-
-4	29888	effect	self	-	-	-
+4	29888	effect	self	-	-	Its heal picks one unit, the one missing most health, counting the caster, and in the sweep both are at full health, so the ally is not picked: a limit of the sweep's scene.
 4	42338	effect	foe	-	-	-
 4	41926	effect	ally+self	-	-	-
 4	41866	effect	foe+self	-	-	-
@@ -755,7 +755,7 @@
 4	70953	no target	foe	-	-	-
 4	41603	cast	foe+self	-	-	-
 4	41539	cast	foe	-	-	-
-4	41533	cast	ally	-	-	-
+4	41533	cast	ally	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 4	41398	cast	foe+ally+self	-	-	-
 4	42241	effect	ally+self	-	-	-
 4	52427	cast	foe	-	-	-
@@ -916,7 +916,7 @@
 4	52479	effect	ally+self	-	-	-
 4	52295	cast	foe	-	-	-
 4	59808	refused 151	refused 151	-	-	-
-4	60422	cast	ally	-	-	-
+4	60422	cast	ally	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 4	52494	cast	foe	-	-	-
 4	52384	effect	self	-	-	-
 4	52457	cast	foe+self	-	-	-
@@ -941,7 +941,7 @@
 4	52478	effect	ally+self	-	-	-
 4	52294	cast	foe	-	-	-
 4	59807	refused 151	refused 151	-	-	-
-4	60421	cast	ally	-	-	-
+4	60421	cast	ally	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 4	52493	cast	foe	-	-	-
 4	52383	effect	self	-	-	-
 4	52456	cast	foe+self	-	-	-
@@ -958,7 +958,7 @@
 4	70957	no target	foe	-	-	-
 4	70977	refused 151	refused 151	-	-	-
 4	78099	cast	ally+self	-	-	-
-4	60420	cast	ally	-	-	-
+4	60420	cast	ally	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 4	52492	cast	foe	-	-	-
 4	52382	effect	self	-	-	-
 4	52455	cast	foe+self	-	-	-
@@ -987,8 +987,8 @@
 5	48117	no target	self	-	-	-
 5	38838	no target	foe	-	-	-
 5	38841	cast	foe	-	sample	-
-5	48033	no target	foe	-	-	-
-5	39246	effect	self	-	-	-
+5	48033	no target	foe	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
+5	39246	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 5	39361	effect	foe	-	-	-
 5	38860	unplanned	unplanned	-	sample	-
 5	39268	no target	foe	-	-	-
@@ -1020,7 +1020,7 @@
 5	59941	cast	foe	-	-	-
 5	60247	cast	foe+self	-	-	-
 5	59531	no target	foe	-	-	-
-5	60287	effect	self	-	-	-
+5	60287	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 5	59559	no target	foe+self	-	-	-
 5	59503	cast	foe	-	-	-
 5	60357	cast	foe	-	-	-
@@ -1036,11 +1036,11 @@
 5	59718	effect	foe+self	-	-	-
 5	59938	cast	foe	-	-	-
 5	60526	cast	foe+self	-	-	-
-5	59671	no target	foe	-	-	-
+5	59671	no target	foe	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 5	60244	no target	foe+self	-	-	-
 5	59647	no target	self	-	-	-
 5	59626	cast	foe+self	-	-	-
-5	60284	effect	self	-	-	-
+5	60284	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 5	60147	cast	self	-	-	-
 5	59235	no target	foe	-	-	-
 5	59361	no target	foe+self	-	-	-
@@ -1058,7 +1058,7 @@
 5	59940	cast	foe+self	-	-	-
 5	59469	no target	foe+self	-	-	-
 5	60246	no target	foe+self	-	-	-
-5	60286	effect	self	-	-	-
+5	60286	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 5	59558	no target	foe+self	-	-	-
 5	60125	refused 151	refused 151	-	-	-
 5	60356	cast	foe	-	-	-
@@ -1073,7 +1073,7 @@
 5	59717	effect	foe+self	-	-	-
 5	60525	cast	foe+self	-	-	-
 5	59502	cast	foe	-	-	-
-5	59670	no target	foe	-	-	-
+5	59670	no target	foe	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 5	59646	no target	self	-	-	-
 5	59625	cast	foe+self	-	-	-
 5	59915	unplanned	unplanned	-	-	-
@@ -1092,7 +1092,7 @@
 5	59939	cast	foe	-	-	-
 5	59354	no target	foe+self	-	-	-
 5	60245	no target	foe+self	-	-	-
-5	60285	effect	self	-	-	-
+5	60285	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 5	59557	no target	foe+self	-	-	-
 5	60355	cast	foe	-	-	-
 5	59466	no target	foe	-	-	-
@@ -1106,7 +1106,7 @@
 5	59716	effect	foe+self	-	-	-
 5	60524	cast	foe+self	-	-	-
 5	60186	no target	foe	-	-	-
-5	59669	no target	foe	-	-	-
+5	59669	no target	foe	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 5	59645	no target	self	-	-	-
 5	59624	cast	foe+self	-	-	-
 5	60145	effect	self	-	-	-
@@ -1125,7 +1125,7 @@
 5	59230	no target	foe	-	-	-
 5	59715	effect	foe+self	-	-	-
 5	60523	cast	foe+self	-	-	-
-5	59668	no target	foe	-	-	-
+5	59668	no target	foe	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 5	59644	no target	self	-	-	-
 5	60124	refused 151	refused 151	-	-	-
 5	59467	no target	foe	-	-	-
@@ -1138,7 +1138,7 @@
 5	59499	cast	foe	-	-	-
 5	59937	cast	foe	-	-	-
 5	60243	no target	foe+self	-	-	-
-5	60283	effect	self	-	-	-
+5	60283	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 5	59555	no target	foe+self	-	-	-
 5	60353	cast	foe	-	-	-
 5	59912	unplanned	unplanned	-	-	-
@@ -1151,7 +1151,7 @@
 5	59861	effect	foe+self	-	-	-
 5	59714	effect	foe+self	-	-	-
 5	60522	cast	foe+self	-	-	-
-5	59667	no target	foe	-	-	-
+5	59667	no target	foe	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 5	59643	no target	self	-	-	-
 5	59725	unplanned	unplanned	-	-	-
 5	59622	cast	foe+self	-	-	-
@@ -1162,7 +1162,7 @@
 5	59727	unplanned	unplanned	-	-	-
 5	59936	cast	foe	-	-	-
 5	60242	no target	foe+self	-	-	-
-5	60282	effect	self	-	-	-
+5	60282	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 5	59554	no target	foe	-	-	-
 5	60350	effect	foe	-	-	-
 5	60352	effect	foe	-	-	-
@@ -1174,7 +1174,7 @@
 5	59860	effect	foe	-	-	-
 5	59713	effect	foe	-	-	-
 5	60521	cast	foe+self	-	-	-
-5	59666	no target	foe	-	-	-
+5	59666	no target	foe	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 5	59642	no target	self	-	-	-
 5	59621	effect	foe+self	-	-	-
 5	60142	no target	nothing	-	-	It changes only its caster's resource, which the sweep does not read; this is not shown to be a server fault.
@@ -1187,7 +1187,7 @@
 5	59726	unplanned	unplanned	-	-	-
 5	59935	cast	foe	-	-	-
 5	60241	no target	foe+self	-	-	-
-5	60281	effect	self	-	-	-
+5	60281	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 5	59553	no target	foe	-	-	-
 5	60351	effect	foe	-	-	-
 5	59825	effect	foe	-	-	-
@@ -1198,13 +1198,13 @@
 5	59859	effect	foe	-	-	-
 5	59712	effect	foe	-	-	-
 5	60520	cast	foe+self	-	-	-
-5	59665	no target	foe	-	-	-
+5	59665	no target	foe	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 5	59641	no target	self	-	-	-
 5	59620	effect	foe+self	-	-	-
 5	60141	no target	nothing	-	-	It changes only its caster's resource, which the sweep does not read; this is not shown to be a server fault.
 5	59934	cast	foe	-	-	-
 5	60240	no target	foe+self	-	-	-
-5	60280	effect	self	-	-	-
+5	60280	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
 5	59552	no target	foe	-	-	-
 5	59824	effect	foe	-	-	-
 5	59782	effect	foe+self	-	-	-
@@ -1214,7 +1214,7 @@
 5	59858	effect	foe	-	-	-
 5	59711	effect	foe	-	-	-
 5	60519	cast	foe+self	-	-	-
-5	59664	no target	foe	-	-	-
+5	59664	no target	foe	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
 5	59640	no target	self	-	-	-
 5	59619	effect	foe+self	-	-	-
 5	60140	no target	nothing	-	-	It changes only its caster's resource, which the sweep does not read; this is not shown to be a server fault.
@@ -1226,7 +1226,7 @@
 7	46690	refused 151	refused 151	-	sample	-
 7	39092	cast	ally+self	-	sample	-
 7	39132	confirmed	ally+self	-	-	-
-7	38507	effect	self	-	-	-
+7	38507	effect	self	-	-	Its heal picks one unit, the one missing most health, counting the caster, and in the sweep both are at full health, so the ally is not picked: a limit of the sweep's scene.
 7	34353	cast	foe	-	-	-
 7	39068	cast	foe+ally+self	-	sample	-
 7	34772	no target	foe	-	-	-

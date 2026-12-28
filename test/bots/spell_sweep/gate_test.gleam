@@ -656,7 +656,10 @@ pub fn a_caster_line_that_reaches_nothing_fails_the_gate_test() -> Nil {
   use <- owned_test.run(10_000)
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the baseline file is committed"
-  let assert Ok(baseline) = gate.parse(text:) as "the baseline file parses"
+  let assert Ok(lines) = gate.parse(text:) as "the baseline file parses"
+  // A line with a cause holds only against what its spell calls for, which test
+  // `each_baseline_line_reaches_what_its_rows_call_for_or_gives_its_cause_test` reads.
+  let baseline = list.filter(lines, fn(line) { line.cause == None })
   list.each(caster_lines, fn(held_to) {
     let #(class_id, spell4_id, word) = held_to
     let assert Ok(held) =
