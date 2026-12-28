@@ -23,12 +23,19 @@
 //// - **Not walked:** the spell a Proc casts, which waits for an event, and a spell's later taps
 ////   and charge stages (Spell4Thresholds).
 
-import bots/spell_sweep/answer.{type Part}
+import bots/spell_sweep/answer.{type Part, Ally, Foe, Self, Summon}
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
+import genesis_prime/data/table/spell4_thresholds
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/target_mechanic
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/result
+import gleam/set.{type Set}
 
 /// What a press of a spell has to reach.
 pub type CalledFor {
@@ -95,11 +102,21 @@ pub fn describe(failure failure: Failure) -> String {
 
 /// The rows the walk reads, grouped once for every spell.
 pub opaque type Source {
-  Source(tables: table_store.Tables)
+  Source(
+    tables: table_store.Tables,
+    effects: Dict(Int, List(Spell4Effects)),
+    staged: Set(Int),
+  )
 }
 
 pub fn source(tables tables: table_store.Tables) -> Source {
-  Source(tables:)
+  Source(
+    tables:,
+    effects: spell_plan.effects_by_spell(tables:),
+    staged: spell4_thresholds.all(tables)
+      |> list.map(fn(row) { row.spell4_id_parent })
+      |> set.from_list,
+  )
 }
 
 /// What each of these spells calls for, by its Spell4 id, or the first row the tables lack.
@@ -109,23 +126,209 @@ pub fn of_spells(
 ) -> Result(Dict(Int, CalledFor), Failure) {
   let source = source(tables:)
   list.try_map(spell4_ids, fn(spell4_id) {
-    case of_spell(source:, spell4_id:) {
-      Ok(called) -> Ok(#(spell4_id, called))
-      Error(failure) -> Error(failure)
-    }
+    use called <- result.map(of_spell(source:, spell4_id:))
+    #(spell4_id, called)
   })
-  |> fn(found) {
-    case found {
-      Ok(entries) -> Ok(dict.from_list(entries))
-      Error(failure) -> Error(failure)
-    }
-  }
+  |> result.map(dict.from_list)
 }
 
 /// What a press of the Spell4 row `spell4_id` has to reach.
 pub fn of_spell(
-  source _source: Source,
+  source source: Source,
   spell4_id spell4_id: Int,
 ) -> Result(CalledFor, Failure) {
-  Error(NoSpellRow(spell4_id:))
+  use mechanics <- result.try(mechanics_of(source:, spell4_id:))
+  let target = case target_mechanic.kind_of(mechanics.target_type) {
+    target_mechanic.Targeted ->
+      case target_mechanic.passes_friendly_only(flags: mechanics.flags) {
+        True -> Ally
+        False -> Foe
+      }
+    target_mechanic.Caster
+    | target_mechanic.Ground
+    | target_mechanic.Unread(..) -> Self
+  }
+  use walked <- result.map(walk(
+    source:,
+    casts: [#(spell4_id, target)],
+    walked: Walked(seen: set.new(), called: set.new(), passed: set.new()),
+  ))
+  case list.filter(answer.parts, set.contains(walked.called, _)) {
+    [] -> {
+      let passed = case set.contains(source.staged, spell4_id) {
+        True -> set.insert(walked.passed, OnlyStages)
+        False -> walked.passed
+      }
+      Nobody(
+        why: list.find(reasons, set.contains(passed, _))
+        |> result.unwrap(NoRows),
+      )
+    }
+    [_, ..] as parts -> Parts(parts:)
+  }
+}
+
+/// The casts read so far, each a spell and the unit it is cast on, the parts their rows call
+/// for and the reasons rows were passed over for.
+type Walked {
+  Walked(seen: Set(#(Int, Part)), called: Set(Part), passed: Set(Why))
+}
+
+/// Reads each cast once, so spells that start each other end.
+fn walk(
+  source source: Source,
+  casts casts: List(#(Int, Part)),
+  walked walked: Walked,
+) -> Result(Walked, Failure) {
+  case casts {
+    [] -> Ok(walked)
+    [cast, ..rest] ->
+      case set.contains(walked.seen, cast) {
+        True -> walk(source:, casts: rest, walked:)
+        False -> {
+          let #(spell4_id, target) = cast
+          use mechanics <- result.try(mechanics_of(source:, spell4_id:))
+          let effects = dict.get(source.effects, spell4_id) |> result.unwrap([])
+          let area = area_part(flags: mechanics.flags, effects:)
+          let #(walked, children) =
+            list.fold(
+              effects,
+              #(Walked(..walked, seen: set.insert(walked.seen, cast)), []),
+              fn(state, effect) {
+                let #(walked, children) = state
+                case read_row(source:, effect:, target:, area:) {
+                  Calls(parts:) -> #(
+                    Walked(
+                      ..walked,
+                      called: list.fold(parts, walked.called, set.insert),
+                    ),
+                    children,
+                  )
+                  Starts(casts:) -> #(walked, list.append(children, casts))
+                  Passed(why:) -> #(
+                    Walked(..walked, passed: set.insert(walked.passed, why)),
+                    children,
+                  )
+                }
+              },
+            )
+          walk(source:, casts: list.append(children, rest), walked:)
+        }
+      }
+  }
+}
+
+/// The Spell4TargetMechanics row of a spell.
+fn mechanics_of(source source: Source, spell4_id spell4_id: Int) {
+  use row <- result.try(
+    spell4.get(tables: source.tables, id: Spell4Id(spell4_id))
+    |> result.replace_error(NoSpellRow(spell4_id:)),
+  )
+  target_mechanic.rows_of_base(
+    tables: source.tables,
+    base_id: Spell4BaseId(row.spell4_base_id_base_spell),
+  )
+  |> result.map(fn(rows) { rows.1 })
+  |> result.map_error(NoMechanics(spell4_id:, missing: _))
+}
+
+/// The effect types the client's damage and crowd-control results come from: 4, and the
+/// damage types of `Spell.CodeEnumSpellEffectType.damage`.
+const harming_types = [4, 5, 8, 12, 33, 138]
+
+const resource_type = 1
+
+/// Fluff, Scale, FacilityModification, ItemVisualSwap, RavelSignal and FullScreenEffect.
+const mark_types = [17, 18, 71, 76, 81, 95]
+
+/// SummonCreature, SummonPet and SummonVanityPet.
+const summon_types = [21, 98, 137]
+
+const proxy_type = 26
+
+/// The faction prerequisites, 30100 an Exile's and 30101 a Dominion player's
+/// (`Prerequisite.prerequisiteTypeId.243`).
+const faction_gates = [30_100, 30_101]
+
+/// The unit a row of this spell that aims at the area reaches.
+fn area_part(flags flags: Int, effects effects: List(Spell4Effects)) -> Part {
+  let harms =
+    list.any(effects, fn(effect) {
+      list.contains(harming_types, effect.effect_type)
+      && case spell_plan.aim_of(target_flags: effect.target_flags) {
+        Ok(aim) -> spell_plan.reaches_past_caster(aim:)
+        Error(Nil) -> False
+      }
+    })
+  case target_mechanic.is_beneficial(flags:) && !harms {
+    True -> Ally
+    False -> Foe
+  }
+}
+
+/// What the walk does with one effect row.
+type Read {
+  Calls(parts: List(Part))
+  Starts(casts: List(#(Int, Part)))
+  Passed(why: Why)
+}
+
+fn read_row(
+  source source: Source,
+  effect effect: Spell4Effects,
+  target target: Part,
+  area area: Part,
+) -> Read {
+  let type_ = effect.effect_type
+  let units = case spell_plan.aim_of(target_flags: effect.target_flags) {
+    Error(Nil) -> []
+    Ok(aim) ->
+      [
+        #(spell_plan.reaches_caster(aim:), Self),
+        #(spell_plan.reaches_primary_target(aim:), target),
+        #(spell_plan.reaches_area(aim:), area),
+      ]
+      |> list.key_filter(True)
+  }
+  case
+    list.contains(mark_types, type_),
+    type_ == resource_type,
+    gated(effect:)
+  {
+    True, _, _ -> Passed(why: OnlyMarks)
+    False, True, _ -> Passed(why: OnlyResource)
+    False, False, True -> Passed(why: OnlyGated)
+    False, False, False ->
+      case list.contains(summon_types, type_), type_ == proxy_type {
+        True, _ -> Calls(parts: [Summon])
+        False, True -> {
+          let child = spell_plan.proxy_named(tables: source.tables, effect:)
+          case spell4.get(tables: source.tables, id: Spell4Id(child)) {
+            Ok(_) -> Starts(casts: list.map(units, fn(unit) { #(child, unit) }))
+            Error(Nil) -> Calls(parts: [])
+          }
+        }
+        False, False -> Calls(parts: units)
+      }
+  }
+}
+
+/// Whether the row waits for something the scene may not meet.
+fn gated(effect effect: Spell4Effects) -> Bool {
+  let proxy_gate = case effect.effect_type == proxy_type {
+    True -> effect.data_bits06
+    False -> 0
+  }
+  effect.phase_flags == 0
+  || list.any(
+    [
+      effect.prerequisite_id_caster_apply,
+      effect.prerequisite_id_target_apply,
+      effect.prerequisite_id_caster_persistence,
+      effect.prerequisite_id_target_persistence,
+      effect.prerequisite_id_target_suspend,
+      proxy_gate,
+    ],
+    fn(gate) { gate != 0 && !list.contains(faction_gates, gate) },
+  )
 }
