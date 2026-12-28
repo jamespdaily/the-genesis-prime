@@ -24,6 +24,11 @@ import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/data/message/client_request
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
+import genesis_prime/data/message/finder_disband_vote
+import genesis_prime/data/message/finder_disband_vote_start
+import genesis_prime/data/message/finder_kick_vote
+import genesis_prime/data/message/finder_kick_vote_start
+import genesis_prime/data/message/finder_match_exited
 import genesis_prime/data/message/group_instance_goto.{GroupInstanceGoto}
 import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/instance_asked
@@ -571,16 +576,20 @@ pub fn teleport_to_instance_takes_a_living_member_in_test() -> Nil {
 }
 
 fn tells_leave(outs: List(Out)) -> Bool {
-  list.any(outs, fn(out) {
+  list.contains(asked_of_the_groups(outs), finder_rule.LeaveMatch)
+}
+
+/// What the outs ask the groups service's finder, in order.
+fn asked_of_the_groups(
+  outs: List(Out),
+) -> List(finder_rule.Ask(groups_rule.Identity)) {
+  list.filter_map(outs, fn(out) {
     case out {
       Grouped(effect: group.TellGroups(
-        message: groups_rule.Message(
-          command: groups_rule.Finds(ask: finder_rule.LeaveMatch, ..),
-          ..,
-        ),
+        message: groups_rule.Message(command: groups_rule.Finds(ask:, ..), ..),
         ..,
-      )) -> True
-      _ -> False
+      )) -> Ok(ask)
+      _ -> Error(Nil)
     }
   })
 }
@@ -614,6 +623,8 @@ pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
         dungeon_scene_support.orders_move_out(scene, outs),
       )
       == #(dead, True, True)
+    assert #(dead, frames(outs, finder_match_exited.message_id)) == #(dead, 1)
+      as "0x05C0: the player is out of the dungeon"
     let #(_, outs) = ended_party(scene)
     assert #(dead, frames(outs, pending_removal_start.message_id)) == #(dead, 0)
       as "no countdown for a player on its way out"
@@ -626,6 +637,7 @@ pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
     ])
   assert tells_leave(outs)
     && !dungeon_scene_support.orders_move_out(scene, outs)
+    && frames(outs, finder_match_exited.message_id) == 0
     as "outside: not moved"
 
   let #(scene, outs) = ended_party(inside)
@@ -650,6 +662,92 @@ pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
   let #(_, outs) = lands(scene, dungeon_scene_support.group_copy(9))
   assert frames(outs, pending_removal_start.message_id) == 1
     as "on the way in: the 30 seconds run from the arrival"
+}
+
+// The client sends a vote's messages from anywhere its buttons and its `/votekick` are, so
+// each is refused or asked here (`0x14063d070`, `ui.vote_windows`).
+pub fn a_vote_from_outside_the_match_or_its_dungeon_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let fresh = dungeon_scene_support.new_scene()
+  let matched = fn(map) {
+    let scene =
+      dungeon_scene_support.arrives(fresh, map)
+      |> dungeon_scene_support.in_group(9, fresh.me)
+    dungeon_scene_support.steps(scene, [
+      finder(scene, finder_rule.MatchShown(11)),
+    ]).0
+  }
+  let target = groups_rule.Identity(..fresh.me, character_id: 77)
+  let kick_start =
+    finder_asked.FinderKickVoteStart(
+      message: finder_kick_vote_start.FinderKickVoteStart(
+        realm_id: target.realm_id,
+        character_id: target.character_id,
+      ),
+    )
+  let disband_start =
+    finder_asked.FinderDisbandVoteStart(
+      message: finder_disband_vote_start.FinderDisbandVoteStart,
+    )
+  let pressed = fn(scene, asked) {
+    let #(_, outs) =
+      dungeon_scene_support.steps(scene, [presses(asked, dead: False)])
+    #(
+      driver.all_frames(outs),
+      asked_of_the_groups(outs),
+      driver.warnings(outs:),
+    )
+  }
+  let in_no_match = dungeon_scene_support.arrives(fresh, open_world)
+  list.each(
+    [#("in no match", in_no_match), #("outside", matched(open_world))],
+    fn(row) {
+      let #(why, scene) = row
+      assert #(why, pressed(scene, kick_start))
+        == #(why, #([scenes.kick_refused_frame(result: 40, wait: 0)], [], []))
+      assert #(why, pressed(scene, disband_start))
+        == #(
+          why,
+          #([scenes.disband_refused_frame(result: 42, wait: 0)], [], []),
+        )
+    },
+  )
+
+  let inside = matched(dungeon_scene_support.group_copy(9))
+  assert pressed(inside, kick_start)
+    == #([], [finder_rule.StartKick(target)], [])
+  assert pressed(inside, disband_start) == #([], [finder_rule.StartDisband], [])
+  // A vote is cast from anywhere: the service knows who may.
+  let kick_yes =
+    finder_asked.FinderKickVote(message: finder_kick_vote.FinderKickVote(
+      realm_id: target.realm_id,
+      character_id: target.character_id,
+      vote: 1,
+    ))
+  let disband_no =
+    finder_asked.FinderDisbandVote(
+      message: finder_disband_vote.FinderDisbandVote(vote: 0),
+    )
+  list.each([inside, matched(open_world)], fn(scene) {
+    assert pressed(scene, kick_yes)
+      == #([], [finder_rule.CastKick(target:, yes: True)], [])
+    assert pressed(scene, disband_no)
+      == #([], [finder_rule.CastDisband(yes: False)], [])
+  })
+
+  // A vote passed: the player is put out, and only one inside is told and moved.
+  list.each([#(inside, 1, True), #(matched(open_world), 0, False)], fn(row) {
+    let #(scene, exits, moves) = row
+    let #(scene, outs) =
+      dungeon_scene_support.steps(scene, [
+        finder(scene, finder_rule.Voting(finder_rule.PutOut)),
+      ])
+    assert #(
+        frames(outs, finder_match_exited.message_id),
+        dungeon_scene_support.orders_move_out(scene, outs),
+      )
+      == #(exits, moves)
+  })
 }
 
 /// How the player is moved into the copy.
