@@ -64,12 +64,8 @@ pub fn reach(
         effects.CastWent(cast_id:, rows:, ..) ->
           case list.contains(ours, cast_id) {
             True ->
-              list.filter_map(rows, fn(target) {
-                case target.1 {
-                  [] -> Error(Nil)
-                  [_, ..] -> Ok(target.0)
-                }
-              })
+              list.filter(rows, fn(target) { target.1 != [] })
+              |> list.map(fn(target) { target.0 })
             False -> []
           }
         effects.CastTicked(cast_id:, unit_id:, ..) ->
