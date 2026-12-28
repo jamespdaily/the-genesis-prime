@@ -26,7 +26,6 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/platform/store/store
-import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/player/after_save
@@ -979,18 +978,6 @@ fn joining_with(
     as "the store holds the character, its place and its level's row"
   #(
     state,
-    world_entry.Origin(
-      play: 1,
-      move_seq: 0,
-      report_seq: 0,
-      unrelayed_logged: set.new(),
-      sprint_setting: sprint_rule.sprint_setting,
-      charges: ability_charges.new(),
-      camping: False,
-      seed: <<1, 2, 3>>,
-      stay: 1,
-      ordinal: 1,
-      stamp: world_entry_support.now(),
-    ),
+    world_entry.Origin(..world_entry_support.origin(), seed: <<1, 2, 3>>),
   )
 }

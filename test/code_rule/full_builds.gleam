@@ -1,7 +1,8 @@
 //// The one-builder rule for the records of `test` whose fields change often. A record written
 //// in full has to be edited when it gains a field; one written over its builder's record with
 //// `..` does not. So a call of a listed constructor or function outside its builder's file is
-//// reported. A record update and a pattern are no calls.
+//// reported. A record update and a pattern are no calls. `dev` is not read: one load
+//// tool there writes a `WhoRow`.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
@@ -18,6 +19,11 @@ pub const listed = [
   Listed(
     "genesis_prime/platform/store/store",
     "CharacterLoaded",
+    "test/character/world_entry_support.gleam",
+  ),
+  Listed(
+    "genesis_prime/character/world_entry",
+    "Origin",
     "test/character/world_entry_support.gleam",
   ),
   Listed(
@@ -91,7 +97,13 @@ pub fn breaches(
     list.filter(rows, fn(row) { row.builder != file.path })
     |> list.flat_map(fn(row) {
       list.map(built_at(row, file), fn(line) {
-        Breach(path: file.path, line:, rule: row.name <> " built in full")
+        Breach(
+          path: file.path,
+          line:,
+          rule: row.name
+            <> " built in full: write it over its builder in "
+            <> row.builder,
+        )
       })
     })
   })
