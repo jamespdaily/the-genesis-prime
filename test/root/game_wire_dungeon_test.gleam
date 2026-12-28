@@ -721,7 +721,10 @@ pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
   )
   let #(_, have) = read_settled(time:, game:, have:)
 
-  let #(_, frames) = kill_each(time:, game:, have:, beasts: pit_units)
+  let #(_, frames) =
+    kill_each(time:, game:, have:, beasts: pit_units, approach: fn(_, have) {
+      #(have, [])
+    })
   assert list.map(
       game_wire_support.of_id(frames, unit_stand_state.message_id),
       fn(frame) { unit_stand_state.decode(frame.body) },
@@ -732,19 +735,21 @@ pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
   login_support.stop(started)
 }
 
-/// Kills each of the units that still lives, one after another: the bytes left to read and
-/// every frame of the fights.
+/// Kills each of the units that still lives, one after another, `approach` called with its
+/// place in the list first: the bytes left to read and every frame of the fights.
 fn kill_each(
   time time: driven_time.Time,
   game game: game_client.Game,
   have have: BitArray,
   beasts beasts: List(Int),
+  approach approach: fn(Int, BitArray) -> #(BitArray, List(Frame)),
 ) -> #(BitArray, List(Frame)) {
   list.index_fold(beasts, #(have, []), fn(held, beast, index) {
     let #(have, frames) = held
     case list.contains(game_wire_support.destroyed_units(frames), beast) {
       True -> held
       False -> {
+        let #(have, near) = approach(index, have)
         let #(have, _, fight) =
           game_wire_support.press_until_dead_reading(
             time:,
@@ -758,7 +763,7 @@ fn kill_each(
           )
         driven_time.advance(time:, ms: 5000)
         let #(later, have) = read_settled(time:, game:, have:)
-        #(have, list.flatten([frames, fight, later]))
+        #(have, list.flatten([frames, near, fight, later]))
       }
     }
   })
@@ -783,6 +788,9 @@ pub fn a_dungeons_points_and_medal_reach_the_client_test() -> Nil {
   use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let time = driven_time.new()
   let #(x, y, z) = start
+  // Where the player stands for each: the three gladiators together, then each boss 30 m
+  // from the next, so no strike reaches the one after.
+  let stands = [0.0, 0.0, 0.0, 30.0, 60.0, -30.0, -60.0]
   let creature = fn(number, creature_id, across) {
     creature_spawn.Spawn(
       ..spawn_support.beast_without_deflect_at(
@@ -802,8 +810,13 @@ pub fn a_dungeons_points_and_medal_reach_the_client_test() -> Nil {
   // front of the player, killed in this order.
   let ids = [51_068, 51_068, 51_068, 32_534, 33_049, 32_536, 32_531]
   let spawns =
-    list.index_map(ids, fn(creature_id, index) {
-      creature(index + 1, creature_id, int.to_float(index - 3))
+    list.index_map(list.zip(ids, stands), fn(one, index) {
+      // The gladiators stand side by side.
+      let beside = case index < 3 {
+        True -> int.to_float(index - 1)
+        False -> 0.0
+      }
+      creature(index + 1, one.0, one.1 +. beside)
     })
   let started =
     game_wire_support.world_with_objects_in(
@@ -849,7 +862,19 @@ pub fn a_dungeons_points_and_medal_reach_the_client_test() -> Nil {
   )
   let #(_, have) = read_settled(time:, game:, have:)
 
-  let #(_, frames) = kill_each(time:, game:, have:, beasts: units)
+  let #(_, frames) =
+    kill_each(time:, game:, have:, beasts: units, approach: fn(index, have) {
+      let assert [across, ..] = list.drop(stands, index)
+      game_client.send_world(
+        game:,
+        message_id: 0x0637,
+        body: game_client.moves_body(client_clock: index, commands: [
+          game_client.position_command(x: x +. across, y:, z: z +. 40.0),
+        ]),
+      )
+      let #(seen, have) = read_settled(time:, game:, have:)
+      #(have, seen)
+    })
   // Each points message, the goal 453's success and the event's end, in the order sent.
   let told =
     list.filter_map(frames, fn(frame) {
