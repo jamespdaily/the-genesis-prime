@@ -12,9 +12,10 @@
 ////
 //// - **What is kept** is the last position and the last rotation the client
 ////   sent while it stood in the world's own frame (kind 1 is 0); a position or
-////   rotation sent while kind 1 names a platform unit is in that unit's frame
-////   and is not kept (opcode.0x637). The frame is kept between messages, since
-////   the client sends only the commands that changed.
+////   rotation sent while kind 1 names a platform unit is in that unit's frame,
+////   and is kept apart from the place, for a placement on that unit
+////   (opcode.0x637). The frame is kept between messages, since the client sends
+////   only the commands that changed.
 //// - **What is refused** is what the client's own code never sends: a position
 ////   or rotation that is not finite, a height below -2048 in the world's frame
 ////   (the client raises it to -2048 before it sends,
@@ -75,6 +76,7 @@ import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The frame the client's position is in: the world's, or the frame of the
@@ -98,10 +100,11 @@ pub fn footing(unit_id unit_id: Int) -> Result(Footing, Nil) {
 
 /// Where the player stands and how it is held: the last place the client's
 /// commands put it, in the world's own frame, the frame the client's later
-/// commands are in and the word of state flags the client last sent (bit 0x2 of it says it is
-/// moving, bit 0x40 that it jumps).
+/// commands are in, the word of state flags the client last sent (bit 0x2 of it says it is
+/// moving, bit 0x40 that it jumps) and, while it stands on a platform, where it stands there
+/// in the platform's own frame, once a position has come.
 pub opaque type State {
-  State(place: Place, footing: Footing, state_flags: Int)
+  State(place: Place, footing: Footing, state_flags: Int, aboard: Option(Place))
 }
 
 /// One command of a 0x637 the rule acts on. The floats are the 32 bits the
@@ -180,17 +183,18 @@ pub type Refusal {
 /// The movement of a player that enters the world at `place`: in the world's own
 /// frame.
 pub fn entered(place place: Place) -> State {
-  State(place:, footing: OnTheWorld, state_flags: 0)
+  State(place:, footing: OnTheWorld, state_flags: 0, aboard: None)
 }
 
 /// The movement of a player that enters the world at `place` from a stay that ended `moving`
 /// (a join from inside the world keeps it), in the world's own frame. A join carries the moving
 /// bit alone, so the word holds that bit and no other.
 pub fn entered_moving(place place: Place, moving moving: Bool) -> State {
-  State(place:, footing: OnTheWorld, state_flags: case moving {
+  let state_flags = case moving {
     True -> moving_bit
     False -> 0
-  })
+  }
+  State(..entered(place:), state_flags:)
 }
 
 /// Whether the player is moving (the client's state flags carry the moving bit).
@@ -215,7 +219,17 @@ const moving_bit = 0x2
 /// The movement of a player placed at `place` by the server, in the world's own
 /// frame (the Holocrypt).
 pub fn placed(state state: State, place place: Place) -> State {
-  State(..state, place:, footing: OnTheWorld)
+  State(..state, place:, footing: OnTheWorld, aboard: None)
+}
+
+/// The platform unit the player stands on and where it stands there, in that unit's own
+/// frame; none in the world's frame, and none until a position has come on the platform.
+pub fn aboard(state state: State) -> Option(#(Int, Place)) {
+  case state.footing {
+    OnPlatform(unit_id:) ->
+      option.map(state.aboard, fn(place) { #(unit_id, place) })
+    OnTheWorld -> None
+  }
 }
 
 /// Whether the player went from not moving to moving between two states: the client's state
@@ -477,24 +491,35 @@ pub fn held(
   crowd_control.first_masked(mask: stopped_by, held:) |> result.is_ok
 }
 
-/// A 0x637 that is dropped: a dead player's client, whose controlled unit is its
-/// ghost, a client that has not taken the server's move of its player, or a player held by a
-/// state that stops movement (`held`).
+/// A 0x637 that is dropped whole: a dead player's client, whose controlled unit is its
+/// ghost, or a client that is loading or has not taken the server's move of its player.
 /// It is checked as `take` checks the body's, from the body's footing `state`, so
-/// a command its code never sends is the refusal; else dropped. The client writes
+/// a command its code never sends is the refusal; else the state stays. The client writes
 /// the ghost's moves as the body's and expects no answer (`ghost.movement`,
 /// `opcode.0x637`), and the body stays where it fell.
 pub fn dropped_moved(
   state state: State,
   moves decoded: PlayerMovement,
-) -> Result(Nil, Refusal) {
+) -> Result(State, Refusal) {
   moved(state:, moves: moves(message: decoded))
-  |> result.replace(Nil)
+  |> result.replace(state)
+}
+
+/// A 0x637 of a player held by a state that stops movement (`held`): checked and dropped as
+/// `dropped_moved` does, but for its state flags, which are kept. The client sends them
+/// again only when they change (`0x140799e80`), so a dropped word would leave the player
+/// moving after the state ends.
+pub fn held_moved(
+  state state: State,
+  moves decoded: PlayerMovement,
+) -> Result(State, Refusal) {
+  use after <- result.map(moved(state:, moves: moves(message: decoded)))
+  State(..state, state_flags: after.state_flags)
 }
 
 /// What a 0x637 does to where the player stands, command by command in the
 /// order sent: the frame of kind 1 holds for the commands after it and for later
-/// messages; a position or rotation in the world's frame is kept; a command
+/// messages; a position or rotation is kept in the frame it is in; a command
 /// the client's own code never sends, in a kind or a value, is refused, and then
 /// nothing of the message is kept.
 pub fn moved(state state: State, moves moves: Moves) -> Result(State, Refusal) {
@@ -504,7 +529,9 @@ pub fn moved(state state: State, moves moves: Moves) -> Result(State, Refusal) {
 /// What one command does to the state, or why it is refused.
 fn apply(state: State, command: Command) -> Result(State, Refusal) {
   case command {
-    Standing(footing:) -> Ok(State(..state, footing:))
+    Standing(footing:) if footing == state.footing -> Ok(state)
+    // Another frame: the position kept on the last platform says nothing about this one.
+    Standing(footing:) -> Ok(State(..state, footing:, aboard: None))
     Position(x:, y:, z:) -> {
       use x <- result.try(finite(x, kind: 2))
       use y <- result.try(finite(y, kind: 2))
@@ -513,7 +540,10 @@ fn apply(state: State, command: Command) -> Result(State, Refusal) {
         OnTheWorld if y <. -2048.0 -> Error(BelowTheWorld(y:))
         OnTheWorld ->
           Ok(State(..state, place: start_place.moved(state.place, x:, y:, z:)))
-        OnPlatform(..) -> Ok(state)
+        OnPlatform(..) -> {
+          let at = option.unwrap(state.aboard, state.place)
+          Ok(State(..state, aboard: Some(start_place.moved(at, x:, y:, z:))))
+        }
       }
     }
     Rotation(yaw:, pitch:, roll:) -> {
@@ -531,7 +561,16 @@ fn apply(state: State, command: Command) -> Result(State, Refusal) {
               ),
             ),
           )
-        OnPlatform(..) -> Ok(state)
+        OnPlatform(..) ->
+          Ok(
+            State(
+              ..state,
+              aboard: option.map(state.aboard, start_place.turned(
+                _,
+                Facing(yaw:, pitch:, roll:),
+              )),
+            ),
+          )
       }
     }
     StateFlags(flags:) if flags > 0x3ffff -> Error(UnknownStateFlags(flags:))

@@ -145,11 +145,11 @@ fn decided(
       player_life.Alive,
       readiness.InWorldLoading
     | intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.Placed(..)
-    -> dropped_moving(entered:, moves:)
+    -> dropped_moving(entered:, moves:, drop: movement.dropped_moved)
     intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.ClientLoading
     | intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.ClientReady
       if held
-    -> dropped_moving(entered:, moves:)
+    -> dropped_moving(entered:, moves:, drop: movement.held_moved)
     intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientLoading
     | intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientReady
     | intent_unit.ControlEchoed(..), _, _
@@ -455,17 +455,26 @@ fn changed_position(from from: Place, to to: Place) -> Bool {
 /// a state that stops movement (`movement.held`) its client moves nothing, so a move that
 /// still arrives was sent before the state took hold (guess: it is dropped as a ghost's
 /// is, not refused with the connection ended; the client's own movement check is
-/// `0x14045e630`). It is checked as the
-/// body's and dropped (`movement.dropped_moved`), so the body's place,
-/// the map, the viewers and the fighters are told nothing and the move sequence number
-/// does not grow. A command its code never sends ends the connection.
+/// `0x14045e630`). `drop` checks it as the body's and drops it
+/// (`movement.dropped_moved`, or `movement.held_moved` for a held player, which keeps the
+/// state flags), so the body's place, the map, the viewers and the fighters are told
+/// nothing and the move sequence number does not grow. A command its code never sends ends
+/// the connection.
 fn dropped_moving(
   entered entered: unit_state.State,
   moves moves: PlayerMovement,
+  drop drop: fn(movement.State, PlayerMovement) ->
+    Result(movement.State, movement.Refusal),
 ) -> Taken {
-  case movement.dropped_moved(state: entered.movement, moves:) {
-    Ok(Nil) ->
-      Taken(chosen: None, state: entered, before: [], zone: None, after: [])
+  case drop(entered.movement, moves) {
+    Ok(state) ->
+      Taken(
+        chosen: None,
+        state: unit_state.State(..entered, movement: state),
+        before: [],
+        zone: None,
+        after: [],
+      )
     Error(refusal) -> refused(entered:, refusal:)
   }
 }
