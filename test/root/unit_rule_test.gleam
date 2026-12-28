@@ -71,6 +71,7 @@ import gleam/option.{None, Some}
 import gleam/set
 import root/unit_take_support
 import support/character_tables
+import support/kill_credit_support
 import support/place_support
 import support/quest_support
 import support/shown_creature_support
@@ -572,7 +573,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
       level: 3,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
-      share: kill_credit.Full,
+      share: kill_credit_support.paid_in_full(),
       checklist_index: 0,
     )
   let target =
@@ -1060,7 +1061,7 @@ pub fn a_send_to_an_earlier_units_address_is_dropped_and_one_to_its_own_is_taken
       level: 3,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
-      share: kill_credit.Full,
+      share: kill_credit_support.paid_in_full(),
       checklist_index: 0,
     )
   let sends = [

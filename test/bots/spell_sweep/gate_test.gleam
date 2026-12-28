@@ -2,8 +2,11 @@
 //// baseline's and not a rise in rank fails, one that rises is a line to re-baseline, and a run
 //// that is not whole (a missing spell, a new one, fewer than six classes) fails.
 
+import bots/spell_sweep/answer.{Ally, Foe, Self, Summon}
 import bots/spell_sweep/gate.{type Line, Line, Run}
+import bots/spell_sweep/must_reach
 import bots/sweep_gate
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -48,6 +51,33 @@ fn whole_run(result result: String) -> List(Line) {
   })
 }
 
+/// A run that calls for nothing of any line.
+fn run_of(seated seated: List(Int), lines lines: List(Line)) -> gate.Run {
+  Run(
+    seated:,
+    lines:,
+    expected: list.map(lines, fn(line) {
+      #(line.spell4_id, must_reach.Parts(parts: []))
+    })
+      |> dict.from_list,
+  )
+}
+
+/// The verdict where the baseline holds spell 3000 of class 3 with `was` and `cause`, the run
+/// with `now`, and the spell calls for `parts`.
+fn reach_verdict(
+  was was: String,
+  cause cause: Option(String),
+  now now: String,
+  parts parts: List(answer.Part),
+) -> sweep_gate.Verdict {
+  one_line_held_to(
+    was: with_cause(result: was, cause:),
+    now: fn(line) { Line(..line, result: now, cause: None) },
+    called: must_reach.Parts(parts:),
+  )
+}
+
 fn string_has(text text: String, part part: String) -> Bool {
   string.contains(text, part)
 }
@@ -57,7 +87,7 @@ pub fn gate_equal_run_passes_test() -> Nil {
   use <- owned_test.run(10_000)
   let lines = whole_run(result: "foe")
   let verdict =
-    gate.compare(baseline: lines, run: Run(seated: gate.classes, lines:))
+    gate.compare(baseline: lines, run: run_of(seated: gate.classes, lines:))
   assert verdict == sweep_gate.Verdict(failures: [], notes: [])
     as "nothing changed, so nothing fails and nothing is noted"
 }
@@ -75,7 +105,7 @@ pub fn gate_cast_to_refused_fails_naming_spell_test() -> Nil {
       }
     })
   let verdict =
-    gate.compare(baseline:, run: Run(seated: gate.classes, lines: run))
+    gate.compare(baseline:, run: run_of(seated: gate.classes, lines: run))
   let assert [failure] = verdict.failures
     as "one spell did worse, so one failure"
   assert string_has(failure, "class 3") as "the message names the class"
@@ -91,7 +121,7 @@ pub fn gate_refused_to_cast_passes_with_rebaseline_line_test() -> Nil {
   let baseline = whole_run(result: "refused 15")
   let run = whole_run(result: "foe")
   let verdict =
-    gate.compare(baseline:, run: Run(seated: gate.classes, lines: run))
+    gate.compare(baseline:, run: run_of(seated: gate.classes, lines: run))
   assert verdict.failures == [] as "an improvement never fails"
   assert list.length(verdict.notes) == 6
     as "one re-baseline line for each of the six spells that improved"
@@ -114,6 +144,15 @@ fn one_line_changes(
   was was: fn(Line) -> Line,
   now now: fn(Line) -> Line,
 ) -> sweep_gate.Verdict {
+  one_line_held_to(was:, now:, called: must_reach.Parts(parts: []))
+}
+
+/// The verdict of `one_line_changes` where spell 3000 calls for `called`.
+fn one_line_held_to(
+  was was: fn(Line) -> Line,
+  now now: fn(Line) -> Line,
+  called called: must_reach.CalledFor,
+) -> sweep_gate.Verdict {
   let changed = fn(lines: List(Line), change) {
     list.map(lines, fn(line: Line) {
       case line.spell4_id == 3000 {
@@ -124,7 +163,11 @@ fn one_line_changes(
   }
   let baseline = changed(whole_run(result: "foe"), was)
   let run = changed(baseline, now)
-  gate.compare(baseline:, run: Run(seated: gate.classes, lines: run))
+  let held = run_of(seated: gate.classes, lines: run)
+  gate.compare(
+    baseline:,
+    run: Run(..held, expected: dict.insert(held.expected, 3000, called)),
+  )
 }
 
 /// A line holds the first go's word beside whom the press reached, and the gate judges both:
@@ -301,7 +344,7 @@ pub fn gate_missing_or_new_spell_fails_test() -> Nil {
   let baseline = whole_run(result: "foe")
   let lacking = list.filter(baseline, fn(line) { line.spell4_id != 7000 })
   let verdict =
-    gate.compare(baseline:, run: Run(seated: gate.classes, lines: lacking))
+    gate.compare(baseline:, run: run_of(seated: gate.classes, lines: lacking))
   assert list.length(verdict.failures) == 1
     as "the spell 7000 is in the baseline and not in the run"
   let assert [missing] = verdict.failures
@@ -312,7 +355,7 @@ pub fn gate_missing_or_new_spell_fails_test() -> Nil {
       line(class_id: 1, spell4_id: 1999, result: "foe", sample: False),
     ])
   let verdict =
-    gate.compare(baseline:, run: Run(seated: gate.classes, lines: extra))
+    gate.compare(baseline:, run: run_of(seated: gate.classes, lines: extra))
   let assert [new] = verdict.failures
     as "the spell 1999 is in the run and not in the baseline"
   assert string_has(new, "1999") && string_has(new, "class 1")
@@ -325,7 +368,7 @@ pub fn gate_fewer_than_six_classes_fails_test() -> Nil {
   let baseline = whole_run(result: "foe")
   let five = [1, 2, 3, 4, 5]
   let run = list.filter(baseline, fn(line) { line.class_id != 7 })
-  let verdict = gate.compare(baseline:, run: Run(seated: five, lines: run))
+  let verdict = gate.compare(baseline:, run: run_of(seated: five, lines: run))
   assert verdict.failures != [] as "a run of five classes fails"
   assert list.any(verdict.failures, fn(failure) {
     string_has(failure, "5 of 6")
@@ -374,6 +417,43 @@ pub fn a_line_that_does_nothing_fails_until_the_baseline_gives_its_cause_test() 
   )
 }
 
+/// A line that misses a part its spell's rows call for fails, naming the spell and the parts,
+/// until the baseline gives its cause. A refusal and an unplanned line are not judged by parts.
+pub fn a_line_that_misses_a_part_its_rows_call_for_fails_until_the_baseline_gives_its_cause_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let cause = Some("a cause")
+  list.each(
+    [
+      #("self", None, [Foe, Self], Some("misses foe")),
+      #("foe+self", None, [Self, Summon], Some("misses summon")),
+      #("self", None, [Foe, Ally, Self], Some("misses foe+ally")),
+      #("self", cause, [Foe, Self], None),
+      #("foe+self", cause, [Self, Summon], None),
+      #("foe", None, [Foe], None),
+      #("foe+self", None, [Foe], None),
+      #("refused 51", None, [Foe], None),
+      #("unplanned", None, [Foe], None),
+    ],
+    fn(row) {
+      let #(word, cause, parts, failure) = row
+      let verdict = reach_verdict(was: word, cause:, now: word, parts:)
+      let what = word <> " for " <> answer.parts_word(parts:)
+      case failure {
+        None -> {
+          assert verdict.failures == []
+            as { what <> ": " <> string.inspect(verdict) }
+        }
+        Some(named) -> {
+          let assert [said] = verdict.failures
+            as { what <> ": " <> string.inspect(verdict) }
+          assert string_has(said, "3000") && string_has(said, named)
+            as { "the message names the spell and the parts: " <> said }
+        }
+      }
+    },
+  )
+}
+
 /// A listed line that now reaches a unit fails, so the list cannot go stale, and one that is now
 /// refused or unplanned fails as a worse result does.
 pub fn a_line_with_a_cause_fails_when_it_works_or_is_refused_test() -> Nil {
@@ -391,9 +471,52 @@ pub fn a_line_with_a_cause_fails_when_it_works_or_is_refused_test() -> Nil {
     assert string_has(failure, "3000") && string_has(failure, now)
       as { "the message names the spell and the word: " <> failure }
   })
+  let cause = Some("a cause")
+  let called = [Foe, Ally, Self]
+  let meets = reach_verdict(was: "self", cause:, now: "self", parts: [Self])
+  let assert [failure] = meets.failures
+    as { "a line that meets its rows: " <> string.inspect(meets) }
+  assert string_has(failure, "take its cause out")
+    as { "the message says to take the cause out: " <> failure }
+  let gains = reach_verdict(was: "self", cause:, now: "foe+self", parts: called)
+  assert gains.failures == []
+    as { "a line that gains a part and misses one: " <> string.inspect(gains) }
+  assert list.any(gains.notes, string_has(_, "re-baseline"))
+    as { "it says to re-baseline: " <> string.inspect(gains) }
+  let loses = reach_verdict(was: "foe+self", cause:, now: "self", parts: called)
+  let assert [failure] = loses.failures
+    as { "a line that loses a part fails once: " <> string.inspect(loses) }
+  assert string_has(failure, "does worse")
+    as { "the message says it does worse: " <> failure }
 }
 
-/// The gate notes each cause the baseline gives once, with the number of casts that have it.
+/// A run's line the run holds no expectation of fails, with a cause and without one.
+pub fn a_run_line_with_no_expectation_fails_the_gate_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each([#("foe", None), #("nothing", Some("a cause"))], fn(row) {
+    let #(word, cause) = row
+    let lines =
+      list.map(whole_run(result: "foe"), fn(line) {
+        case line.spell4_id == 3000 {
+          True -> Line(..line, result: word, cause:)
+          False -> line
+        }
+      })
+    let run = run_of(seated: gate.classes, lines:)
+    let verdict =
+      gate.compare(
+        baseline: lines,
+        run: Run(..run, expected: dict.delete(run.expected, 3000)),
+      )
+    let assert [failure] = verdict.failures
+      as { word <> ": " <> string.inspect(verdict) }
+    assert string_has(failure, "3000") && string_has(failure, "expectation")
+      as { "the message names the spell and what is missing: " <> failure }
+  })
+}
+
+/// The gate notes each cause the baseline gives once, with the number of casts that have it,
+/// and each reason a spell calls for no unit with its number of casts, not counting a refused one.
 pub fn the_gate_notes_each_cause_once_with_its_number_of_casts_test() -> Nil {
   use <- owned_test.run(10_000)
   let causes = fn(line: Line) {
@@ -401,16 +524,35 @@ pub fn the_gate_notes_each_cause_once_with_its_number_of_casts_test() -> Nil {
       1000 | 2000 ->
         Line(..line, result: "nothing", cause: Some("the first cause"))
       3000 -> Line(..line, result: "nothing", cause: Some("the second cause"))
+      4000 -> Line(..line, result: "refused 15")
       _ -> line
     }
   }
   let baseline = list.map(whole_run(result: "foe"), causes)
   let run = list.map(baseline, fn(line) { Line(..line, cause: None) })
+  let nobody =
+    dict.from_list([
+      #(1000, must_reach.Nobody(why: must_reach.OnlyGated)),
+      #(2000, must_reach.Nobody(why: must_reach.OnlyGated)),
+      #(3000, must_reach.Nobody(why: must_reach.OnlyResource)),
+      #(4000, must_reach.Nobody(why: must_reach.OnlyGated)),
+    ])
+  let held = run_of(seated: gate.classes, lines: run)
   let verdict =
-    gate.compare(baseline:, run: Run(seated: gate.classes, lines: run))
+    gate.compare(
+      baseline:,
+      run: Run(..held, expected: dict.merge(held.expected, nobody)),
+    )
   assert verdict.failures == [] as string.inspect(verdict.failures)
-  let assert [first, second] = verdict.notes
-    as { "one note for each cause: " <> string.inspect(verdict.notes) }
+  let assert [first, second, gated, resource] = verdict.notes
+    as {
+      "one note for each cause and each reason: "
+      <> string.inspect(verdict.notes)
+    }
+  assert string_has(gated, "gated") && string_has(gated, "2")
+    as { "two casts have only gated rows: " <> gated }
+  assert string_has(resource, "resource") && string_has(resource, "1")
+    as { "one cast has only a resource: " <> resource }
   assert string_has(first, "the first cause") && string_has(first, "2")
     as { "the first cause has two casts: " <> first }
   assert string_has(second, "the second cause") && string_has(second, "1")
@@ -418,7 +560,7 @@ pub fn the_gate_notes_each_cause_once_with_its_number_of_casts_test() -> Nil {
   let without = whole_run(result: "foe")
   assert gate.compare(
       baseline: without,
-      run: Run(seated: gate.classes, lines: without),
+      run: run_of(seated: gate.classes, lines: without),
     ).notes
     == []
     as "no cause gives no note"
@@ -448,25 +590,25 @@ pub fn a_baseline_line_with_an_empty_cause_or_a_missing_column_does_not_parse_te
     as "render writes the column back"
 }
 
-/// The committed baseline gives a cause on each line that does nothing to any unit, and on no
-/// other line.
-pub fn each_baseline_line_that_does_nothing_has_a_cause_and_no_other_line_has_one_test() -> Nil {
-  use <- owned_test.run(10_000)
+/// The committed baseline gives a cause on each line that falls short of what its spell's
+/// rows call for, and on no other line.
+pub fn each_baseline_line_reaches_what_its_rows_call_for_or_gives_its_cause_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the baseline file is committed"
   let assert Ok(lines) = gate.parse(text:) as "the baseline file parses"
-  let wrong =
-    list.filter(lines, fn(line) {
-      let nothing =
-        list.contains(["nothing", "confirmed", "started", "none"], line.result)
-      nothing != option.is_some(line.cause)
-    })
-    |> list.map(fn(line) { #(line.class_id, line.spell4_id, line.result) })
-  assert wrong == []
-    as {
-      "a cause is on each line that does nothing and on no other: "
-      <> string.inspect(wrong)
-    }
+  let run = list.map(lines, fn(line) { Line(..line, cause: None) })
+  let verdict =
+    gate.compare(
+      baseline: lines,
+      run: Run(
+        seated: gate.classes,
+        lines: run,
+        expected: spell_sweep_support.expected_of(lines:),
+      ),
+    )
+  assert verdict.failures == [] as string.join(verdict.failures, "\n")
 }
 
 /// The committed baseline holds a line for the tier-1 row of each of the class's abilities and
@@ -518,7 +660,10 @@ pub fn a_caster_line_that_reaches_nothing_fails_the_gate_test() -> Nil {
   use <- owned_test.run(10_000)
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the baseline file is committed"
-  let assert Ok(baseline) = gate.parse(text:) as "the baseline file parses"
+  let assert Ok(lines) = gate.parse(text:) as "the baseline file parses"
+  // A line with a cause holds only against what its spell calls for, which test
+  // `each_baseline_line_reaches_what_its_rows_call_for_or_gives_its_cause_test` reads.
+  let baseline = list.filter(lines, fn(line) { line.cause == None })
   list.each(caster_lines, fn(held_to) {
     let #(class_id, spell4_id, word) = held_to
     let assert Ok(held) =
@@ -545,7 +690,7 @@ pub fn a_caster_line_that_reaches_nothing_fails_the_gate_test() -> Nil {
         }
       })
     let assert [failure] =
-      gate.compare(baseline:, run: Run(seated: gate.classes, lines: run)).failures
+      gate.compare(baseline:, run: run_of(seated: gate.classes, lines: run)).failures
       as "a run that reaches nothing with the line is one failure"
     assert string_has(failure, "does worse")
       && string_has(failure, int.to_string(spell4_id))

@@ -168,7 +168,8 @@ pub fn the_map_sends_each_player_owed_its_own_credit_once_test() -> Nil {
       fights: True,
       life_offset: 0,
     )
-  assert #(sent.share, sent.checklist_index) == #(Full, 3)
+  assert #(sent.share, sent.checklist_index) == #(Full(1), 3)
+    as "a member paid alone shares with nobody"
   the_shares_by_world()
   the_first_hitters_life()
 }
@@ -202,8 +203,8 @@ fn the_first_hitters_life() -> Nil {
 /// player 4 is near.
 fn the_shares_by_world() -> Nil {
   let rows = [
-    #(1336, [#(1, Full), #(2, QuestOnly), #(3, QuestOnly), #(4, Full)]),
-    #(3460, [#(1, Full), #(4, Full)]),
+    #(1336, [#(1, Full(2)), #(2, QuestOnly), #(3, QuestOnly), #(4, Full(2))]),
+    #(3460, [#(1, Full(2)), #(4, Full(2))]),
   ]
   list.each(rows, fn(row) {
     let #(world_id, expected) = row

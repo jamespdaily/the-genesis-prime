@@ -277,7 +277,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "a kill drops no cash: the retail record of drops holds none, so no drop sends a pickup unit for cash, though the creature the client chooses for an amount of cash is built (genesis_prime/shared/unit/pinata_look); a take of cash and the vacuum of cash have no producer and run only on a drop edited to cash, since the holder makes every drop an item (genesis_prime/character/loot_holder)",
+      missing: "a kill's money is not from the client or a retail record: the amount, the spread of its roll and the split between the members of a party are a guess (genesis_prime/shared/creature/kill_money), and the money of a creature far below the player's level is not lowered, also a guess",
     ),
     gap.Entry(
       area: "Loot drops",
@@ -305,7 +305,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "kinds 6 to 9 of the loot the client's chooser names (a virtual item, a loot spell, an account item and an account currency) have no drop: the server rolls item drops only, so no pickup unit is built for them",
+      missing: "kinds 6 to 9 of the loot the client's chooser names (a virtual item, a loot spell, an account item and an account currency) have no drop: a kill drops items and cash only, so no pickup unit is built for them",
     ),
     gap.Entry(
       area: "Loot drops",
@@ -317,11 +317,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "the range of a take: a click is held to 5.0 between the edges (IsUnitLootableInRange, 0x1403a6440) and a vacuum to 30.0 (GameFormula 326, CanTakeLoot 0x1403a64f0, which sets the client's can-vacuum flag); the pickup unit's radius is taken as 0.0 and the vacuum's range is counted between the same edges, both guesses; only a vacuum takes a drop of currency at any range, a click holds it to 5.0 too",
+      missing: "the client's own range of a click, 5.0 between the edges (IsUnitLootableInRange, 0x1403a6440), is not judged: the client measures it from the spot it threw the pickup to, which it draws at random and tells nobody (0x14045f080). A click is held to the vacuum's reach of the corpse instead: an item to 30.0 (GameFormula 326, CanTakeLoot 0x1403a64f0), currency at any range. The pickup unit's radius is taken as 0.0 and the range is counted between the edges, both guesses",
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "an owed take is judged on arrival only: a player's death and the range are judged when a take arrives, not judged again when it starts behind earlier takes, so a death or a move while earlier takes are owed does not stop it (the owed entry holds no take kind, so a click's range and a vacuum's cannot be told apart then)",
+      missing: "an owed take is judged on arrival only: a player's death and the range are judged when a take arrives, not judged again when it starts behind earlier takes, so a death or a move while earlier takes are owed does not stop it",
     ),
     gap.Entry(
       area: "Loot drops",

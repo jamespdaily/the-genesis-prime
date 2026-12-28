@@ -57,6 +57,14 @@ pub fn quest_frames(outs outs: List(Out)) -> List(#(Int, BitArray)) {
   |> list.map(fn(frame) { #(frame.message_id, frame.body) })
 }
 
+/// Whether the draw that waits is a kill's money, so no pick of an item waits for its word.
+pub fn money_waits(state state: State) -> Bool {
+  case state.rolling {
+    Some(character.Rolling(waiting: character.WaitingMoney(..), ..)) -> True
+    _ -> False
+  }
+}
+
 /// The end of an input, which starts the first drop owed.
 pub fn end_of_input() -> character_message.Message {
   character_message.Completing(facts: facts_support.none())
@@ -116,7 +124,12 @@ pub fn asked_item(outs outs: List(Out)) -> Result(Int, Nil) {
 /// where the pick shows.
 pub fn held_item(state state: State) -> Result(Int, Nil) {
   list.first(state.loot_holder.drops)
-  |> result.map(fn(drop) { drop.item2_id.value })
+  |> result.try(fn(drop) {
+    case drop.loot_type {
+      loot_holder.ItemLoot(item2_id:) -> Ok(item2_id.value)
+      loot_holder.CashLoot(..) -> Error(Nil)
+    }
+  })
 }
 
 /// The log lines among the outs, with the connection's end counted as the line it carries.

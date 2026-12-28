@@ -49,6 +49,7 @@ import support/character_intent_support
 import support/character_tables
 import support/facts_support
 import support/game_connection_support
+import support/kill_credit_support
 import support/place_support
 import support/quest_support
 import unit/cast/cast_support
@@ -455,7 +456,7 @@ pub fn a_kill_told_with(
       level: 1,
       place: place_support.live_character_place(),
       corpse_for_ms:,
-      share: kill_credit.Full,
+      share: kill_credit_support.paid_in_full(),
       checklist_index: 0,
     )),
   )
