@@ -127,12 +127,15 @@ fn change(
 }
 
 /// One ability whose child on the caster holds property rows aimed at the primary target:
-/// each row's id, property, mode and multiplier, and the rows' one durationTime.
+/// the time of the go that starts the child, after the press (the castTime of Spell4 54836,
+/// the phaseDelay of SpellPhase 8549 of 48033), each row's id, property, mode and
+/// multiplier, and the rows' one durationTime.
 type SelfChild {
   SelfChild(
     name: String,
     spell4_id: Int,
     caster: Caster,
+    go_after_ms: Int,
     rows: List(#(Int, Int, Int, Int)),
     duration_ms: Int,
   )
@@ -148,6 +151,7 @@ pub fn a_child_started_on_its_caster_changes_it_by_its_rows_aimed_at_the_primary
       name: "Decimate",
       spell4_id: 48_033,
       caster: caster_of(class_id: stalker, points: 100.0),
+      go_after_ms: 250,
       rows: [
         #(113_225, 159, 3, 1_063_675_494),
         #(113_226, 160, 3, 1_063_675_494),
@@ -159,6 +163,7 @@ pub fn a_child_started_on_its_caster_changes_it_by_its_rows_aimed_at_the_primary
       name: "Empowering Probes",
       spell4_id: 41_533,
       caster: caster_of(class_id: medic, points: 4.0),
+      go_after_ms: 0,
       rows: [
         #(93_343, 138, 3, 1_065_772_646),
         #(104_257, 139, 3, 1_065_772_646),
@@ -171,6 +176,7 @@ pub fn a_child_started_on_its_caster_changes_it_by_its_rows_aimed_at_the_primary
       name: "Ricochet tier 9",
       spell4_id: 54_836,
       caster: caster_of(class_id: spellslinger, points: 100.0),
+      go_after_ms: 1250,
       rows: [
         #(204_774, 159, 1, 1_063_675_494),
         #(204_775, 160, 1, 1_063_675_494),
@@ -182,6 +188,7 @@ pub fn a_child_started_on_its_caster_changes_it_by_its_rows_aimed_at_the_primary
       name: "Personal Defense Unit",
       spell4_id: 44_471,
       caster: caster_of(class_id: engineer, points: 100.0),
+      go_after_ms: 0,
       rows: [
         #(102_711, 160, 1, 1_060_991_140),
         #(102_712, 159, 1, 1_060_991_140),
@@ -195,7 +202,7 @@ pub fn a_child_started_on_its_caster_changes_it_by_its_rows_aimed_at_the_primary
     assert given(steps:)
       == list.map(ability.rows, fn(row) {
         Given(
-          at: press_ms,
+          at: press_ms + ability.go_after_ms,
           row: row.0,
           change: change(property: row.1, mode: row.2, multiplier: row.3),
         )
@@ -203,7 +210,7 @@ pub fn a_child_started_on_its_caster_changes_it_by_its_rows_aimed_at_the_primary
       as { ability.name <> ": each row changes the caster once, at the go" }
     assert ended(steps:, rows: list.map(ability.rows, fn(row) { row.0 }))
       == list.map(ability.rows, fn(row) {
-        #(press_ms + ability.duration_ms, row.0)
+        #(press_ms + ability.go_after_ms + ability.duration_ms, row.0)
       })
       as { ability.name <> ": each change ends with its row's durationTime" }
   })
@@ -238,15 +245,87 @@ pub fn a_tick_of_a_proxy_at_its_caster_names_the_caster_test() -> Nil {
   })
 }
 
-/// Bolster's child 82438 gives this row, property 42 by 1066192077 for 7000 ms (text 243895
-/// is Bolster's; `table_rows -- Spell4Effects 216950`).
+/// Bolster's child 82438 gives this row, property 42 by 1066192077 for 7000 ms, to a caster
+/// that holds the rune set spell 82431 (its caster apply Prerequisite 38543, type 50;
+/// `table_rows -- Spell4Effects 216950`).
 const bolster_row = 216_950
+
+const bolster = 32_821
+
+const rune_set = 82_431
+
+/// The planted base of the rune set's standing spell.
+const rune_set_base = 1
+
+/// Bolster as the planted base 3 and the rune set the caster holds, with the state after the
+/// rune set was started.
+fn holding_the_rune_set(caster caster: Caster) -> #(spell_plan.Plans, State) {
+  let plans =
+    support.plans_of([
+      Spell(
+        ..spell_tables.client_spell(spell4_id: bolster),
+        spell4_base_id: id.Spell4BaseId(3),
+      ),
+      Spell(
+        ..spell_tables.client_spell(spell4_id: rune_set),
+        spell4_base_id: id.Spell4BaseId(rune_set_base),
+      ),
+    ])
+  let #(state, effects) =
+    support.standing_started(
+      cast: cast_state.new(),
+      caster:,
+      plans:,
+      base: id.Spell4BaseId(rune_set_base),
+      now: support.at(ms: 500),
+    )
+  let #(state, _) =
+    support.answered_as(
+      caster:,
+      state:,
+      effects:,
+      at: 500,
+      struck: [],
+      rolls: [],
+    )
+  #(plans, state)
+}
 
 pub fn a_child_of_a_press_at_oneself_lands_its_target_rows_on_the_caster_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 32821 (Bolster): Proxy 216947, aimed at the primary target, starts 82438.
   let caster = caster_of(class_id: esper, points: 0.0)
-  let steps = pressed(spell4_id: 32_821, caster:)
+  let #(plans, state) = holding_the_rune_set(caster:)
+  let #(state, raw) =
+    support.pressed_raw_in(
+      plans:,
+      state:,
+      caster:,
+      bag_index: support.started_bag_index,
+      target: caster.unit_id,
+      at: press_ms,
+    )
+  let #(state, answered) =
+    support.answered_as(
+      caster:,
+      state:,
+      effects: raw,
+      at: press_ms,
+      struck: [],
+      rolls: [],
+    )
+  let effects = list.append(raw, answered)
+  assert support.refusal_results(effects:) == []
+    as "the press at oneself is taken"
+  let #(_, later) =
+    support.run_timers_until_as(
+      caster:,
+      state:,
+      effects:,
+      from_ms: press_ms,
+      until_ms:,
+    )
+  let steps = [#(press_ms, effects), ..later]
   assert given(steps:)
     == [
       Given(
@@ -259,7 +338,8 @@ pub fn a_child_of_a_press_at_oneself_lands_its_target_rows_on_the_caster_test() 
   assert ended(steps:, rows: [bolster_row]) == [#(press_ms + 7000, bolster_row)]
     as "the change ends with its durationTime"
 
-  let effects = pressed_at_a_player(spell4_id: 32_821, caster:)
+  let #(plans, state) = holding_the_rune_set(caster:)
+  let effects = pressed_at_a_player(plans:, state:, caster:)
   assert support.property_starts(effects:) == []
     as "pressed at an ally it changes the caster by nothing"
   assert told_rows(effects:) |> list.filter(fn(row) { row.1 == bolster_row })
@@ -269,9 +349,10 @@ pub fn a_child_of_a_press_at_oneself_lands_its_target_rows_on_the_caster_test() 
 
 const ally = 40
 
-/// Every effect of the client's spell pressed at the player `ally`, whom the caster sees.
+/// Every effect of Bolster pressed at the player `ally`, whom the caster sees.
 fn pressed_at_a_player(
-  spell4_id spell4_id: Int,
+  plans plans: spell_plan.Plans,
+  state state: State,
   caster caster: Caster,
 ) -> List(Effect) {
   let caster =
@@ -282,14 +363,9 @@ fn pressed_at_a_player(
         #(ally, player_address(unit_id: ally)),
       ]),
     )
-  let spell =
-    Spell(
-      ..spell_tables.client_spell(spell4_id:),
-      spell4_base_id: id.Spell4BaseId(3),
-    )
   let assert Ok(#(state, effects)) =
     cast.take(
-      cast: cast_state.new(),
+      cast: state,
       asked: intent_support.pressed(body: support.press_body(
         client_cast_id: 9,
         bag_index: support.started_bag_index,
@@ -297,7 +373,7 @@ fn pressed_at_a_player(
         press: 1,
       )),
       caster:,
-      plans: support.plans_of([spell]),
+      plans:,
       target_of: fn(_) { activate.AnotherPlayer },
       now: support.at(ms: press_ms),
     )
