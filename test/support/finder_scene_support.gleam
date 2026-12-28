@@ -46,6 +46,7 @@ import genesis_prime/data/message/finder_match_left.{FinderMatchLeft}
 import genesis_prime/data/message/finder_match_ready.{FinderMatchReady}
 import genesis_prime/data/message/finder_member_accepted.{FinderMemberAccepted}
 import genesis_prime/data/message/finder_member_roles.{FinderMemberRoles}
+import genesis_prime/data/message/finder_penalties.{FinderPenalties}
 import genesis_prime/data/message/finder_queue.{type FinderQueue, FinderQueue}
 import genesis_prime/data/message/finder_queue_as_group.{FinderQueueAsGroup}
 import genesis_prime/data/message/finder_queue_joined.{FinderQueueJoined}
@@ -514,7 +515,14 @@ fn fire_until(scene: Scene, until: Int) -> Scene {
           timers: list.filter(scene.timers, fn(timer) { timer.1 != number }),
           over: [number, ..scene.over],
         )
-      served(scene, groups.fired(state: scene.service, timer: TimerId(number)))
+      served(
+        scene,
+        groups.fired_at(
+          state: scene.service,
+          timer: TimerId(number),
+          at_ms: due,
+        ),
+      )
       |> fire_until(until)
     }
     _ -> Scene(..scene, now_ms: until)
@@ -1113,6 +1121,31 @@ pub fn member_removed_frame(
       realm_id: groups.realm,
       character_id: number,
       reason:,
+    )),
+  )
+}
+
+/// 0x5d9 with `left_ms` in the dungeon's slot, MatchType 1, and nothing in the others.
+pub fn penalty_frame(left_ms: Int) -> Frame {
+  message_support.encoded_frame(
+    finder_penalties.message_id,
+    finder_penalties.encode(FinderPenalties(
+      battleground_ms: 0,
+      dungeon_ms: left_ms,
+      adventure_ms: 0,
+      arena_ms: 0,
+      warplot_ms: 0,
+      rated_battleground_ms: 0,
+      open_arena_ms: 0,
+      event_ms: 0,
+      shiphand_ms: 0,
+      world_story_ms: 0,
+      prime_level_dungeon_ms: 0,
+      prime_level_expedition_ms: 0,
+      prime_level_adventure_ms: 0,
+      scaled_prime_level_adventure_ms: 0,
+      scaled_prime_level_dungeon_ms: 0,
+      scaled_prime_level_expedition_ms: 0,
     )),
   )
 }

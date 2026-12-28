@@ -129,6 +129,16 @@ pub fn fired(state state: State, timer timer: TimerId) -> #(State, Step) {
   )
 }
 
+/// The step on the timer `timer` firing at the time `at_ms`.
+pub fn fired_at(
+  state state: State,
+  timer timer: TimerId,
+  at_ms at_ms: Int,
+) -> #(State, Step) {
+  let event = step.OwnEvent(step.ServiceTimerFired(timer:))
+  groups_rule.step(state, support.input_at_time(ms: at_ms, event:))
+}
+
 /// The step on the end of the watch `watch`.
 pub fn ended(
   state state: State,
