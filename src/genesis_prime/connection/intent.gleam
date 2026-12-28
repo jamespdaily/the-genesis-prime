@@ -225,6 +225,7 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.ShortcutPressed(press:))
     client_request.CastBarShortcut(message: press) ->
       ByUnit(unit.BarShortcutPressed(press:))
+    client_request.LeaveRideRequest(message: _) -> ByUnit(unit.RideLeaveAsked)
     client_request.PetStanceChosen(message: choice) ->
       ByUnit(unit.PetStancePicked(choice:))
     client_request.PetCommandPressed(message: press) ->
@@ -527,6 +528,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.GuildRegister(register: message))
     client_request.GuildOperationRequest(message:) ->
       ByCharacter(character.GuildOperation(request: message))
+    client_request.GuildBankTabRequest(message:) ->
+      ByCharacter(character.GuildBankTab(request: message))
     client_request.GuildBank(asked:) -> ByCharacter(character.GuildBank(asked:))
   }
 }

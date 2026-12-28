@@ -30182,6 +30182,61 @@ statement = "Message 0x84c's body read by the client. Two entries: kind 6, filte
 proof = "The client's own reader 0x1400a3ba0 run through scripts/client_oracle.py check 0x84c on these bytes (2026-12-27): both results 'ACCEPTED whole', bits_read 416 of 416 and 32 of 32. The bytes are the values packed in the reader's order and widths (record opcode.0x84c); test/data/message/tradeskill_bonus_list_message_test.gleam asserts them. The reader reads seven words of 32 bits, so it cannot tell the fields apart: what each means is record 0x1405e57f0's."
 grade = "sure"
 
+["opcode.0x262.mount"]
+statement = "Message 0x262's data for unit type 7 (Mount), in wire order: a Creature2 id (18 bits), a UnitVehicle id (14 bits), the owner's unit id (32 bits), a seat count (3 bits) and that many seats, each a seat type (2 bits), a seat position (3 bits) and the passenger's unit id (32 bits). The client keeps the owner and the UnitVehicle row, and seats each passenger whose unit it already holds, with its weapon put away. A passenger it does not hold yet is not seated, so a rider must be created before a mount that names it. The mount needs stat 0 (health) above 0, or it is created dead."
+proof = "Reader 0x140096850 (saved C 8eb22adb6de47956): ReadBits32 0x12, 0xe, 0x20, 3, then 0x1400966e0 for each seat (ReadBits32 2, 3, 0x20). InitUnitFromCreate 0x140456960 (b94a1e3e5c2b3902) case 7: the owner and the UnitVehicle row (looked up through 0x140248240) kept, each seat's passenger found by FindUnit, then its vehicle, seat type and position set. The dead test there has the mask 0x1042ce5d12, whose bit 7 is clear, as bit 24 is (record opcode.0x262.pet)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. What a seat count above the vehicle's own seats does is not read."
+
+["0x140096850"]
+statement = "Reads the type data of message 0x262 for unit type 7 (Mount): the creature, the UnitVehicle, the owner, and up to seven seats."
+proof = "Saved C 8eb22adb6de47956: ReadBits32 0x12, 0xe, 0x20, 3, then 0x1400966e0 per seat. The fields are in opcode.0x262.mount."
+grade = "sure"
+name = "ReadUnitCreateMount"
+
+["0x1400966e0"]
+statement = "Reads one seat of a vehicle or mount: the seat type (2 bits: 0 pilot, 1 passenger, 2 gunner), the seat position (3 bits) and the passenger's unit id (32 bits)."
+proof = "Saved C 8eb22adb6de47956: ReadBits32 2, 3, 0x20."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "ReadVehicleSeat"
+
+["opcode.0x86f"]
+statement = "Message 0x86f, world server to client: a unit takes a seat. Body: the vehicle's or mount's unit id (32 bits), the seat type (2 bits), the seat position (3 bits), the passenger's unit id (32 bits). The client adds the seat to the vehicle, puts the passenger's weapon away, and sets the passenger's vehicle and seat. For the player's own unit it raises the UI event Mount with 1."
+proof = "Reader 0x140097990 (8eb22adb6de47956): ReadBits32 0x20 then 0x1400966e0. HandleWorldMessage's case 0x1403ed5d4 calls 0x14047b820 (73a2c399c3faf4ef)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x140097990"]
+statement = "Reads message 0x86f: the vehicle's unit id and one seat."
+proof = "Saved C 8eb22adb6de47956: ReadBits32 0x20, then 0x1400966e0."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "ReadMessage086FBody"
+
+["opcode.0x8c7"]
+statement = "Message 0x8c7, world server to client: a passenger leaves its seat. Body: the vehicle's unit id and the passenger's unit id (32 bits each). The passenger's vehicle becomes none and its seat type 3. For the player's own unit the client raises Mount with 0 and writes the combat log's dismount line itself, so the server need not send that line to the rider."
+proof = "Reader 0x14007a040 ReadTwoUint32Body (8eb22adb6de47956). HandleWorldMessage's case 0x1403ed5f9 calls 0x14047b9b0 (8eb22adb6de47956), which raises CombatLogMount for the player's own unit, and 0x14047bac0 (2580df99bb1ce2aa), which takes the passenger off."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["opcode.0x1af"]
+statement = "Message 0x1af, client to world server: the player asks to leave its mount or vehicle. It has no body. The client sends it for the Dismount key and the Dismount button; for a press of the mount spell it already rides, in which case it casts nothing; before it retries an action that riding refused (a cast, an item use, the default attack, a bind, crafting, sitting); when the ride ends up swimming, in a zone that forbids mounts, or without room around the rider."
+proof = "Sender 0x14039e400 RequestLeaveVehicle (b94a1e3e5c2b3902). Callers: CastAbilityBagSpell 0x14039a040, UpdatePlayerMovement 0x1403a25c0 (saved C line 2492), 0x1403a6590, 0x14039e4d0, the Dismount key 0x14077eff0 and the Lua method 0x1406f73c0 (all b94a1e3e5c2b3902)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The movement state that UpdatePlayerMovement tests is taken as swimming by its place in the code, not named by it."
+
+["Spell4Effects.effectType.36"]
+statement = "SummonMount: the caster gets a mount and rides it. dataBits00 is the mount's Creature2 row, dataBits01 its UnitVehicle row, dataBits03 the creature the collection window previews (hoverboards only) and dataBits04 the ItemDisplay of the board (hoverboards only). 348 rows, one per spell; 10 of the spells have no Spell4 row, so 338 can be cast. Of the 348, 345 aim at the caster alone, 334 hold flags 2 (until removed) and 347 have no duration. 327 end by prerequisite 29564 (not under spell group 343)."
+proof = "Enum name: bytes at 0x140c34140. `table_rows -- Spell4Effects effectType=36`. Columns: GetMountList 0x140766e20 (cabfc399c345589f) reads dataBits00, 03 and 04; CastAbilityBagSpell 0x14039a040 compares dataBits00 with the ridden mount's creature. dataBits01 names a UnitVehicle row on 342 rows and 0 on 6."
+grade = "fairly sure"
+gap = "dataBits02 is 1 on 9 rows and 0 on the rest, and nothing read says what it means."
+
+["ItemSlot.mount_slots"]
+statement = "The model slots of a ride: 65 Mount, 66 MountFront, 67 MountBack, 68 MountLeft and 69 MountRight. They are slots for message 0x262's item visuals and message 0x933; no item is worn in them."
+proof = "`table_rows -- ItemSlot`: the EnumName of rows 65 to 69; their equippedSlotFlags are 0."
+grade = "fairly sure"
+gap = "Which unit wears each slot, the mount or its rider, is not read."
 # Guild bank money: the moves, the limits and the money log (2026-12-27)
 
 ["opcode.0x4a8"]
@@ -30300,3 +30355,85 @@ proof = "Saved C 2580df99bb1ce2aa: copies the state into the guild; called from 
 grade = "fairly sure"
 gap = "Read from Ghidra's saved decompile only, not run."
 name = "HandleOwnGuildBankState"
+
+# Guild influence and bank tabs: buying and naming a tab (2026-12-27)
+
+["opcode.0x4b3"]
+statement = "Message 0x4b3, client to world server: a guild operation with the same body as 0x4b1. Its one sender found is operation 22, rename a bank tab; the data value is the tab's item location (100 + tab) and the text its new name."
+proof = "Registered in 0x14006c290 with writer WriteGuildOperation; sender 0x14057f920 (operation 0x16)."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x478"]
+statement = "Message 0x478, world server to client: how many bank tabs the guild has. Body: the guild identity (realm 14 bits, guild id 64 bits), then the count (u32). The client only lets the number grow."
+proof = "Registered in 0x14006c290 with reader 0x140086e70; world handler 0x14057d6e0."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x479"]
+statement = "Message 0x479, world server to client: the names of the guild bank tabs. Body: the guild identity (realm 14 bits, guild id 64 bits), then ten wide texts, one for each tab in order. The client raises GuildBankTabRename."
+proof = "Registered in 0x14006c290 with reader 0x1400926e0; world handler 0x14057d5b0 raises 'GuildBankTabRename'."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["0x14057fb80"]
+statement = "Sends guild operation 25, unlock a perk, as message 0x4b1; the data value is the GuildPerk id."
+proof = "Saved C 8eb22adb6de47956: operation 0x19."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildPerkPurchase"
+
+["0x14057f920"]
+statement = "Sends guild operation 22 (rename a bank tab) as message 0x4b3: the data value is the tab's location, the text the new name."
+proof = "Saved C 8eb22adb6de47956: operation 0x16, SendWorldMessage 0x4b3."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildBankTabRename"
+
+["0x14057d6e0"]
+statement = "Handles message 0x478: it makes the guild's list of bank tabs longer; a smaller number changes nothing."
+proof = "Saved C 2580df99bb1ce2aa: allocates only when the new count is above the held one."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildBankTabCount"
+
+["0x14057d5b0"]
+statement = "Handles message 0x479: it stores the name of each tab the guild has and raises GuildBankTabRename."
+proof = "Saved C 2580df99bb1ce2aa: a loop of ten; an index outside the tab count is skipped; RaiseUiEvent 'GuildBankTabRename'."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildBankTabNames"
+
+["0x14057d900"]
+statement = "Handles message 0x4bd: it sets the perk's bit in the guild's unlocked perks."
+proof = "Saved C 2580df99bb1ce2aa: called from the world dispatcher's case for 0x4bd."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildPerkUnlocked"
+
+["0x140086e70"]
+statement = "Reads an identity and a 32-bit value: the body of messages 0x478 (the tab count) and 0x48b (the guild's flags)."
+proof = "Saved C 8eb22adb6de47956: registered as the reader of both in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadIdentityAndU32"
+
+["0x1400926e0"]
+statement = "Reads message 0x479: the guild identity and ten wide texts."
+proof = "Saved C 8eb22adb6de47956: a loop of ten ReadWideText calls behind the identity."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildBankTabNames"
+
+["0x140092830"]
+statement = "Reads the body of messages 0x4bd (perk unlocked) and 0x4ba (perk ended): the guild identity and a 14-bit GuildPerk id."
+proof = "Saved C 8eb22adb6de47956: registered as the reader of both in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildPerk"
+
+["0x1403e0b60.rule_5"]
+statement = "Text rule 5 is GameLib.CodeEnumUserText.GuildBankTabName: flags 0x2 (no space first or last, any printable character), at least 1 and below 21, so 1 to 20 UTF-16 units, no line break. The bank window checks it before it enables its rename button; the function that sends a tab name (0x14057f920) checks no rule, so the server must."
+proof = "InitTextRules 0x1403e0b60, saved C: rule slot 0x140c897a8 (table base 0x140c89730, stride 0x18, index 5): flags 2, least 1, bound 0x15. CheckTextRule 0x1403e1170 gives the flags their meaning; GameLib.CodeEnumUserText has GuildBankTabName = 5; GuildBank.lua OnLeaderOptionsEditBoxChanged calls GameLib.IsTextValid with it."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."

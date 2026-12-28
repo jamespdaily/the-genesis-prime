@@ -31,11 +31,11 @@ import support/driven_time
 import support/login_support
 import support/mailbox_support
 import support/number_support
-import support/stand_in_support
 import support/supervisor_children
 import tools/open_wait
 import tools/owned_test
 import tools/pad_characters
+import tools/stand_in
 
 /// Starts a stand-in connection of this number, which passes on what the service sends it.
 fn connect(
@@ -44,7 +44,7 @@ fn connect(
   deliveries deliveries: Subject(#(Int, Addressed)),
 ) -> Nil {
   let _connection =
-    stand_in_support.connect(
+    stand_in.connect(
       registry: settings.registry,
       number:,
       deliveries:,

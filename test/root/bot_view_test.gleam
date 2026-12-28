@@ -138,6 +138,7 @@ pub fn the_bot_takes_a_static_objects_0x262_as_an_object_and_not_a_creature_test
         | Ok(game_client.HarvestCreated(..))
         | Ok(game_client.PlugCreated(..))
         | Ok(game_client.PetCreated(..))
+        | Ok(game_client.MountCreated(..))
         | Error(Nil) -> Error(Nil)
       }
     })

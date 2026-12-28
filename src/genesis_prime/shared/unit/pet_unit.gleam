@@ -7,11 +7,55 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/unit_create_pet.{
   type UnitCreatePet, UnitCreatePet,
 }
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{type Creature2Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news.{type Pet}
 import gleam/option.{None, Some}
+import gleam/result
+
+/// Why the create of a unit that stands at its owner's level, a bot or a mount, cannot be
+/// made from its creature's rows.
+pub type BodyError {
+  NoCreatureRow
+  NoHealthAtLevel
+  NoDisplay
+}
+
+/// The row such a create lacks, for its log line.
+pub fn body_error_text(error error: BodyError) -> String {
+  case error {
+    NoCreatureRow -> "Creature2 holds no row of it"
+    NoHealthAtLevel -> "it has no health at this level"
+    NoDisplay -> "its display group holds no display"
+  }
+}
+
+/// The health and the display of a creature that stands at another unit's level: its own
+/// health at that level and the first display of its group.
+pub fn body_at(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+  level level: Int,
+) -> Result(#(Int, Int), BodyError) {
+  use row <- result.try(
+    creature2.get(tables, creature_id)
+    |> result.replace_error(NoCreatureRow),
+  )
+  use health <- result.try(
+    spawn.health_at(tables:, row:, level:)
+    |> result.replace_error(NoHealthAtLevel),
+  )
+  use display_info_id <- result.map(
+    spawn.group_display(tables:, group: row.creature2_display_group_id)
+    |> result.replace_error(NoDisplay),
+  )
+  #(health, display_info_id)
+}
 
 /// Message 0x262 for the bot as unit `unit_id`, standing at the pet's place and stamped with
 /// the server's time, which the client takes a sample of from each create

@@ -45,6 +45,9 @@ import genesis_prime/data/message/flight_purchase_request.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/guild_bank_tab_request.{
+  type GuildBankTabRequest,
+}
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
@@ -406,6 +409,8 @@ pub type Message {
   /// The client's guild operation request (0x04B1), read. `own_realm` is the realm this server
   /// serves, which the request must name.
   GuildAsked(request: GuildOperationRequest, own_realm: Int)
+  /// The client's 0x4B3 of a bank tab.
+  GuildTabAsked(request: GuildBankTabRequest, own_realm: Int)
   /// The guilds service's delivery to this connection.
   GuildDelivered(addressed: guilds_rule.Addressed)
   /// The player entered the world: the custom channels feature watches the channels service and

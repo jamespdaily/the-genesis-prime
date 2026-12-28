@@ -16,7 +16,6 @@ import genesis_prime/data/message/pet_added.{PetAdded}
 import genesis_prime/data/message/pet_removed.{PetRemoved}
 import genesis_prime/data/message/pet_stance_changed.{PetStanceChanged}
 import genesis_prime/data/table/action_bar_shortcut_set
-import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Spell4Id, ActionBarShortcutSetId, Spell4Id,
 }
@@ -25,7 +24,6 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/creature/creature_path
-import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/summon.{type Key, type Summon}
 import genesis_prime/shared/unit/pet_unit
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
@@ -190,22 +188,6 @@ pub fn jump_taken(state state: State) -> #(State, Bool) {
   #(State(..state, jumped: False), state.jumped)
 }
 
-/// Why the create of a bot's unit cannot be made from its creature's rows.
-pub type PetError {
-  NoCreatureRow
-  NoHealthAtLevel
-  NoDisplay
-}
-
-/// The row a bot's create lacks, for its log line.
-pub fn pet_error_text(error error: PetError) -> String {
-  case error {
-    NoCreatureRow -> "Creature2 holds no row of it"
-    NoHealthAtLevel -> "it has no health at this level"
-    NoDisplay -> "its display group holds no display"
-  }
-}
-
 /// The bot of `summon` as its create needs it, at `place`, at its owner's level: its
 /// creature's own health at that level and the first display of its creature's group. It
 /// takes its owner's faction, a guess.
@@ -216,20 +198,13 @@ pub fn pet_of(
   level level: Int,
   faction_id faction_id: Int,
   place place: Place,
-) -> Result(Pet, PetError) {
+) -> Result(Pet, pet_unit.BodyError) {
   let creature_id = summon.bot.creature_id
-  use row <- result.try(
-    creature2.get(tables, creature_id)
-    |> result.replace_error(NoCreatureRow),
-  )
-  use health <- result.try(
-    spawn.health_at(tables:, row:, level:)
-    |> result.replace_error(NoHealthAtLevel),
-  )
-  use display_info_id <- result.map(
-    spawn.group_display(tables:, group: row.creature2_display_group_id)
-    |> result.replace_error(NoDisplay),
-  )
+  use #(health, display_info_id) <- result.map(pet_unit.body_at(
+    tables:,
+    creature_id:,
+    level:,
+  ))
   Pet(
     owner_unit_id:,
     creature_id:,

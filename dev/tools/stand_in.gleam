@@ -1,6 +1,6 @@
-//// A stand-in connection for the tests of a running service: a process that joins the
+//// A stand-in connection for a test or a load run of a running service: a process that joins the
 //// connection registry under a connection id, as the connection shell does, and passes each
-//// message the test keeps on to the test.
+//// message its caller keeps on to the caller.
 
 import genesis_prime/platform/socket/registry.{type Registry}
 import genesis_prime/platform/step/step.{ConnectionId}

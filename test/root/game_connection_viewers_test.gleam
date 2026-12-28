@@ -126,6 +126,7 @@ import support/unit_driver
 import support/world_watch_support
 import tools/owned_test
 import unit/cast/cast_support
+import unit/life/player_life_support
 import unitest
 
 // ---- other players' units ----
@@ -289,6 +290,8 @@ pub fn a_0x262_or_0x355_naming_the_viewers_own_unit_or_unit_0_is_refused_with_an
             unit_id:,
           ),
           generation: generation.first(),
+          ride: None,
+          place: player_life_support.place(),
         ),
         Removed,
       ],
@@ -531,7 +534,7 @@ pub fn a_watched_makes_the_owner_send_the_viewer_its_0x262_at_its_current_place_
         generation: game_connection_support.viewer_sight(2),
       )),
     )
-  let assert [PeerNews(news: Appeared(unit: created, ..), ..)] =
+  let assert [PeerNews(news: Appeared(unit: created, place: told_at, ..), ..)] =
     game_connection_support.snapshot_items(taken)
     as "the viewer's snapshot, told to the map at once, holds the unit"
   let without_the_sprint =
@@ -544,6 +547,8 @@ pub fn a_watched_makes_the_owner_send_the_viewer_its_0x262_at_its_current_place_
       game_connection_support.told(news: Appeared(
         unit: without_the_sprint,
         generation: game_connection_support.viewer_sight(2),
+        ride: None,
+        place: told_at,
       )),
     ]
     == [
@@ -556,6 +561,8 @@ pub fn a_watched_makes_the_owner_send_the_viewer_its_0x262_at_its_current_place_
           ),
         ),
         generation: game_connection_support.viewer_sight(2),
+        ride: None,
+        place: game_connection_support.entry_place(),
       )),
     ]
     as "the snapshot holds the unit at once, from the origin the map's Joined carried, and its copy lists the passive's buffs"
@@ -911,26 +918,22 @@ pub fn a_move_is_sent_to_each_viewer_in_the_owners_copy_with_its_own_generation_
       "a viewer's move",
     ]
     as "the map is told the place first, then each viewer's chunks"
+  // Each chunk says the place the whole move ends at, which the map is told too.
+  let assert [place] = game_connection_support.places_told(taken)
+  let chunk = fn(viewer, commands) {
+    #(
+      viewer,
+      game_connection_support.moved_for(
+        viewer:,
+        server_time_ms: 1000,
+        commands:,
+        place:,
+      ),
+    )
+  }
   assert game_connection_support.move_tells(taken:)
     == list.flat_map([2, 3], fn(viewer) {
-      [
-        #(
-          viewer,
-          game_connection_support.moved_for(
-            viewer:,
-            server_time_ms: 1000,
-            commands: first,
-          ),
-        ),
-        #(
-          viewer,
-          game_connection_support.moved_for(
-            viewer:,
-            server_time_ms: 1000,
-            commands: second,
-          ),
-        ),
-      ]
+      [chunk(viewer, first), chunk(viewer, second)]
     })
     as "to each viewer of the copy, in its stay and stamped with its own sight, the relayed commands in order as 31 and then 9, from the map's clock at the input (the first 0x637 of a connection at 1000 ms from origin 0); none to connection 4 or to the owner itself"
   assert unit_movement.encode(UnitMovement(
@@ -1991,6 +1994,8 @@ pub fn a_unit_create_lists_the_casts_of_the_unit_and_the_casts_of_others_it_hold
               news: Appeared(
                 game_connection_support.another_unit_casting(casts:, cast_id:),
                 generation: generation.first(),
+                ride: None,
+                place: player_life_support.place(),
               ),
             ),
           ),
@@ -2086,6 +2091,8 @@ fn created_listing(
       unit_id:,
     ),
     generation: generation.first(),
+    ride: None,
+    place: player_life_support.place(),
   )
 }
 
@@ -2834,6 +2841,8 @@ pub fn a_creatures_entry_is_kept_only_for_a_cast_the_viewer_was_given_test() -> 
         cast_id: given,
       ),
       generation: generation.first(),
+      ride: None,
+      place: player_life_support.place(),
     ))
   list.each(
     [
@@ -3308,6 +3317,8 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
           place: there,
         ),
         generation: generation.first(),
+        ride: None,
+        place: player_life_support.place(),
       ),
     )
   }
@@ -4041,6 +4052,8 @@ fn appeared(
           unit_id:,
         ),
         generation: sight(n: sight_number),
+        ride: None,
+        place: player_life_support.place(),
       ),
     ),
   )
@@ -4429,6 +4442,8 @@ pub fn a_viewer_holds_at_most_sixteen_chunks_of_a_unit_drops_the_oldest_with_one
           news: Appeared(
             unit: game_connection_support.another_unit(),
             generation: sight(n: 6),
+            ride: None,
+            place: player_life_support.place(),
           ),
         )),
       ),

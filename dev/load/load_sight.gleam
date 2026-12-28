@@ -219,6 +219,7 @@ fn created(sight sight: Sight, frame frame: Frame, at_us at_us: Int) -> Sight {
     | game_client.HarvestCreated(..)
     | game_client.PlugCreated(..)
     | game_client.PetCreated(..)
+    | game_client.MountCreated(..)
     | game_client.ObjectCreated(..) -> sight
   }
 }

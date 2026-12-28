@@ -95,9 +95,9 @@ import support/login_support
 import support/path_unlock_support
 import support/place_support
 import support/quest_plan_support
-import support/stand_in_support
 import tools/open_wait
 import tools/owned_test
+import tools/stand_in
 
 const folder = "test/fixture/world_data_dungeon"
 
@@ -328,7 +328,7 @@ fn saved_in_its_copy_in_use(
     })
     as "the copy's map runs"
   let _stand_in =
-    stand_in_support.connect(
+    stand_in.connect(
       registry: started.settings.registry,
       number: 999,
       deliveries: process.new_subject(),

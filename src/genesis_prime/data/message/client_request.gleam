@@ -136,6 +136,9 @@ import genesis_prime/data/message/group_promote.{type GroupPromote}
 import genesis_prime/data/message/group_request_answer.{type GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{type GroupRequestJoin}
 import genesis_prime/data/message/guild_bank_asked.{type GuildBankAsked}
+import genesis_prime/data/message/guild_bank_tab_request.{
+  type GuildBankTabRequest,
+}
 import genesis_prime/data/message/guild_invite_response.{
   type GuildInviteResponse,
 }
@@ -168,6 +171,7 @@ import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{type ItemSplit}
 import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
 import genesis_prime/data/message/item_use.{type ItemUse}
+import genesis_prime/data/message/leave_ride_request.{type LeaveRideRequest}
 import genesis_prime/data/message/login_request.{type LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
 import genesis_prime/data/message/mail_delete.{type MailDelete}
@@ -294,6 +298,7 @@ pub type ClientRequest {
   RealmSelectStart(message: RealmSelectStart)
   ClientWrapper(message: ClientWrapper)
   WorldMessage(message: WorldMessage)
+  LeaveRideRequest(message: LeaveRideRequest)
   CreateCharacter(message: CreateCharacter)
   CreateCharacterCarrier(message: CreateCharacterCarrier)
   BagItemToBank(message: BagItemToBank)
@@ -421,6 +426,7 @@ pub type ClientRequest {
   GuildRegister(message: GuildRegister)
   GuildInviteResponse(message: GuildInviteResponse)
   GuildOperationRequest(message: GuildOperationRequest)
+  GuildBankTabRequest(message: GuildBankTabRequest)
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
   MailDelete(message: MailDelete)
@@ -598,6 +604,7 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.RealmSelectStart(message:) -> RealmSelectStart(message:)
     client_message.ClientWrapper(message:) -> ClientWrapper(message:)
     client_message.WorldMessage(message:) -> WorldMessage(message:)
+    client_message.LeaveRideRequest(message:) -> LeaveRideRequest(message:)
     client_message.CreateCharacter(message:) -> CreateCharacter(message:)
     client_message.CreateCharacterCarrier(message:) ->
       CreateCharacterCarrier(message:)
@@ -765,6 +772,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       GuildInviteResponse(message:)
     client_message.GuildOperationRequest(message:) ->
       GuildOperationRequest(message:)
+    client_message.GuildBankTabRequest(message:) ->
+      GuildBankTabRequest(message:)
     client_message.MailSend(message:) -> MailSend(message:)
     client_message.MailOpen(message:) -> MailOpen(message:)
     client_message.MailDelete(message:) -> MailDelete(message:)
