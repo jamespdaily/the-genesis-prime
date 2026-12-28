@@ -132,6 +132,8 @@ pub type Cast {
 /// makes beside its other casts, which holds it for the cast time alone and whose gos are the
 /// field's pulses. `finish_after_ms` is when the cast ends, counted from its start, when
 /// that is after the last pulse (`spell_plan.finish_after_ms`); none ends it with the last go.
+/// `unit` is the unit it is cast on at its spot (genesis_prime/shared/creature/field_unit),
+/// none for a field whose Spell4Base names no creature, which is cast on its target.
 pub type Field {
   Field(finish_after_ms: Option(Int), unit: Option(FieldUnit))
 }

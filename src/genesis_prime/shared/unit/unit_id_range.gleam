@@ -1,5 +1,5 @@
 //// The unit ids of a map: how many a map gives, the id of a player's ghost, the loot ids
-//// and the ids of a player's bots, vanity pet and mounts.
+//// and the ids of a creature's field units and a player's bots, vanity pet and mounts.
 
 import gleam/result
 
@@ -68,12 +68,27 @@ pub fn bot_cast_id(owner owner: Int, count count: Int) -> Int {
   of_owner(first: bot_id_first, owner:, count:)
 }
 
-/// The unit id of a field's unit.
+/// The first id of a field's unit: 0x20000000, above every ghost and loot id (loot ids
+/// reach it after 534,773,760 drops of one character) and below the bots', whose range
+/// begins where this one ends.
+const field_id_first = 536_870_912
+
+/// The ids each creature has for its fields' units.
+const fields_per_creature = 512
+
+/// The unit id of the unit of the field the creature whose unit is `creature` casts with its
+/// cast number `cast_number`: 0x20000000 + the creature's unit id x 512 + the number mod
+/// 512. Worked out from the cast, as no map gives it. The server's choice: an id comes back
+/// after 512 more casts of the creature, and no field lasts that many.
 pub fn field_unit_id(
-  creature _creature: Int,
-  cast_number _cast_number: Int,
+  creature creature: Int,
+  cast_number cast_number: Int,
 ) -> Int {
-  0
+  field_id_first
+  + creature
+  * fields_per_creature
+  + cast_number
+  % fields_per_creature
 }
 
 /// Whether `unit_id` is a vanity pet's.

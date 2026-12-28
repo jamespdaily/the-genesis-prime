@@ -118,6 +118,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/unit_property2
@@ -159,6 +160,7 @@ import genesis_prime/shared/creature/creature_spawn.{
 import genesis_prime/shared/creature/creature_unit_type.{
   type CreatureUnitType, Destructible, Harvest, NonPlayer, Turret,
 }
+import genesis_prime/shared/creature/field_unit
 import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn_cell.{type Cells}
 import genesis_prime/shared/creature/spawn_ground
@@ -674,6 +676,14 @@ pub type SpawnError {
   /// The creature's auto-attack has a cast time and no area row, so a charge would have
   /// nothing to strike (a special with none strikes its cast's own target, `TargetAlone`).
   ChargeHasNoArea(creature_id: Creature2Id, spell4_id: Int)
+  /// The unit of the creature's field (`Spell4Base.creature2IdPositionalAoe`) needs a row
+  /// that is missing: its Creature2 row, its display group's entry or its display.
+  FieldUnitNotRead(
+    creature_id: Creature2Id,
+    spell4_id: Int,
+    table: String,
+    id: Int,
+  )
   /// A special of the creature's kind could not be planned for its gos and hold
   /// (genesis_prime/shared/spell/spell_plan `spell_alone`); the special's own check refuses such a
   /// row at the load, so this is the plan failing for a spell it read before.
@@ -2432,7 +2442,7 @@ fn attack_of(
         Some(spell_area.CreatureArea(inside:, ..)) -> inside
         None -> area.InsideRow
       }
-      use #(gos, hold_ms) <- result.map(timeline_of(
+      use #(gos, hold_ms) <- result.try(timeline_of(
         catalog:,
         role:,
         creature_id:,
@@ -2443,6 +2453,10 @@ fn attack_of(
         children:,
         planned:,
       ))
+      use field <- result.map(case area_read {
+        Some(_) -> field_of(catalog:, creature_id:, plan:)
+        None -> Ok(None)
+      })
       case area_read {
         Some(spell_area.CreatureArea(row: area_row, inside:, anchor:)) ->
           creature_combat.Charged(
@@ -2460,7 +2474,7 @@ fn attack_of(
             ),
             gos:,
             hold_ms:,
-            field: option.then(plan, field_of),
+            field:,
           )
         None ->
           creature_combat.TargetAlone(cast_ms: spell.cast_time, gos:, hold_ms:)
@@ -2542,18 +2556,74 @@ fn attack_of(
   ))
 }
 
-/// The field a special's cast leaves: a ChanneledField's, with the finish its channel has.
-fn field_of(plan: SpecialPlan) -> Option(creature_combat.Field) {
-  use <- bool.guard(
-    when: plan.spell.method != spell_plan.ChanneledField,
-    return: None,
+/// The field a special's cast leaves: a ChanneledField's, with the finish its channel has
+/// and the unit its Spell4Base names. A named creature the tables lack, or lack a display
+/// of, fails the load.
+fn field_of(
+  catalog catalog: Catalog,
+  creature_id creature_id: Creature2Id,
+  plan plan: Option(SpecialPlan),
+) -> Result(Option(creature_combat.Field), SpawnError) {
+  case plan {
+    Some(SpecialPlan(spell:, ..)) if spell.method == spell_plan.ChanneledField -> {
+      use unit <- result.map(field_unit_of(catalog:, creature_id:, spell:))
+      Some(creature_combat.Field(
+        finish_after_ms: spell_plan.finish_after_ms(spell:),
+        unit:,
+      ))
+    }
+    Some(_) | None -> Ok(None)
+  }
+}
+
+/// The unit of the creature the spell's Spell4Base names
+/// (`Spell4Base.creature2IdPositionalAoe`), none for a base that names none.
+fn field_unit_of(
+  catalog catalog: Catalog,
+  creature_id creature_id: Creature2Id,
+  spell spell: spell_plan.Spell,
+) -> Result(Option(field_unit.FieldUnit), SpawnError) {
+  use base <- result.try(
+    spell4_base.get(catalog.tables, spell.spell4_base_id)
+    |> result.replace_error(NoPropertyRow(
+      creature_id:,
+      table: "Spell4Base",
+      id: spell.spell4_base_id.value,
+    )),
   )
-  Some(
-    creature_combat.Field(
-      finish_after_ms: spell_plan.finish_after_ms(spell: plan.spell),
-      unit: None,
-    ),
+  let Creature2Id(named) = spell4_base.creature2_id_positional_aoe(base)
+  use <- bool.guard(when: named == 0, return: Ok(None))
+  let missing = fn(table, id) {
+    FieldUnitNotRead(
+      creature_id:,
+      spell4_id: spell.spell4_id.value,
+      table:,
+      id:,
+    )
+  }
+  use row <- result.try(
+    creature2.get(catalog.tables, Creature2Id(named))
+    |> result.replace_error(missing("Creature2", named)),
   )
+  use display_info_id <- result.try(
+    first_display(looks: catalog.looks, group: row.creature2_display_group_id)
+    |> result.replace_error(missing(
+      "Creature2DisplayGroupEntry of group",
+      row.creature2_display_group_id,
+    )),
+  )
+  use _display <- result.map(
+    creature2_display_info.get(
+      catalog.tables,
+      Creature2DisplayInfoId(display_info_id),
+    )
+    |> result.replace_error(missing("Creature2DisplayInfo", display_info_id)),
+  )
+  Some(field_unit.FieldUnit(
+    creature_id: Creature2Id(named),
+    display_info_id:,
+    faction_id: row.faction_id,
+  ))
 }
 
 /// An attack as `attack_of` builds it: the creature's damage scaling and the attack's damage
@@ -4171,6 +4241,21 @@ pub fn describe(error error: SpawnError) -> String {
       <> " row "
       <> int.to_string(id)
       <> " for its properties"
+    FieldUnitNotRead(
+      creature_id: Creature2Id(creature_id),
+      spell4_id:,
+      table:,
+      id:,
+    ) ->
+      "Spell4 "
+      <> int.to_string(spell4_id)
+      <> " of Creature2 "
+      <> int.to_string(creature_id)
+      <> " is a field whose unit needs the "
+      <> table
+      <> " row "
+      <> int.to_string(id)
+      <> ", which is missing"
     DisplayNotInGroup(creature_id: Creature2Id(creature_id), display_info_id:) ->
       "display "
       <> int.to_string(display_info_id)
