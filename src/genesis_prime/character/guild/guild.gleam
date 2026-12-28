@@ -36,9 +36,11 @@
 ////   nameplate again.
 //// - A delivery is taken only while the watch is up, and only for the character played. A
 ////   notice (a member's change) that comes while the view is unsettled is dropped.
-//// - A tab is loaded from its content until the guild changes, the rank may no longer see it
-////   or the view was unsettled, when changes may have been missed: then 0x495 goes before
-////   0x493, on which the client drops what its tabs hold.
+//// - A tab is loaded from its content until the guild changes or the view is unsettled. Then
+////   0x495 goes before 0x493, on which the client drops what its tabs hold.
+//// - The view is unsettled when changes may have been missed, and when the rank no longer
+////   sees a loaded tab: the client never asks again for a tab it holds (`0x14057ee50`), so
+////   the service is told Enter again.
 //// - One change or invite is out at a time, and the roster and the log requests apart from
 ////   them. An operation that changes the guild, asked while a change is out, waits its turn, at
 ////   most `waiting_changes` of them; a rank's tab rights take the place of those of the same
@@ -755,16 +757,26 @@ fn told_of(
   }
 }
 
-/// The state with no tab loaded that the rank no longer sees.
-fn pruned(state: State) -> State {
-  let loaded =
-    dict.filter(state.loaded, fn(tab, _) {
-      case state.guild {
-        Some(guild) -> sees(guild, tab)
-        None -> False
-      }
-    })
-  State(..state, loaded:)
+/// After a delivery that leaves a loaded tab out of the rank's sight, the view is unsettled
+/// with no tab loaded and the service is told Enter again. The standing that answers makes
+/// the client drop its tabs, so it asks for one anew once the rank sees it (`0x14057ee50`).
+fn unsettled_by_hidden_tab(
+  state: State,
+  player: Player,
+) -> #(State, List(Effect)) {
+  let hidden = case state.guild {
+    Some(guild) ->
+      list.any(dict.keys(state.loaded), fn(tab) { !sees(guild, tab) })
+    None -> False
+  }
+  case hidden {
+    False -> #(state, [])
+    True -> {
+      let unsettled = State(..state, settled: False, loaded: dict.new())
+      let #(state, told) = entering(unsettled, player, False)
+      #(state, [told])
+    }
+  }
 }
 
 /// The view's guild when it is the one a request names, else the result the request is
@@ -1031,7 +1043,8 @@ pub fn delivered(
   now_unix_ms now_unix_ms: Int,
 ) -> #(State, List(Effect)) {
   let #(state, effects) = taken(state, player, addressed, now_unix_ms)
-  #(pruned(state), effects)
+  let #(state, entered) = unsettled_by_hidden_tab(state, player)
+  #(state, list.append(effects, entered))
 }
 
 fn taken(
@@ -1769,7 +1782,6 @@ pub fn gaps() -> List(gap.Entry) {
       "The guild operations of a vote, the nameplate, the member flags and recruitment (0x04B1) are answered UnableToProcess.",
       "Of the guild perks only the five bank tabs are bought (0x04B1 operation 25); any other is answered UnableToProcess, and no perk is activated (0x04B6, 0x04BA).",
       "An item dragged between the bags and a bank tab onto another item is refused, not swapped (0x0473).",
-      "A tab that leaves a rank's sight stays on that character's screen until the bank is opened anew.",
       "That one withdrawal of an item counts one against a rank's daily limit, whatever its count, is a guess.",
       "A repair paid with the guild's money (0x014C) is refused; a rank's repair limit is stored and nothing counts against it.",
       "The authenticator bit of a rank's tab rights is stored and never asked for.",

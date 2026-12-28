@@ -2058,10 +2058,16 @@ pub fn guild_character_a_tab_that_leaves_sight_is_loaded_anew_test() -> Nil {
       ranks: ranks(own),
     )
   }
+  let #(played, _) = at_the_bank([])
   let own_record = fn(rank) {
+    let row =
+      store.GuildMemberRow(
+        ..guilds.member(1, rank:),
+        character_id: played.character_id,
+      )
     MemberChanged(
       guild: GuildId(7),
-      member: Member(row: guilds.member(1, rank:), last_online_days: 0.0),
+      member: Member(row:, last_online_days: 0.0),
       member_count: 2,
       online_count: 1,
     )
