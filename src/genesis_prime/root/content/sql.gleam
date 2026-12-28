@@ -782,6 +782,7 @@ pub type LoadDungeonGoalsRow {
     creature_ids: List(Int),
     creature_weights: Option(List(Int)),
     location_id: Option(Int),
+    landing_location_id: Option(Int),
     area_zone_id: Option(Int),
     area_x: Option(Float),
     area_z: Option(Float),
@@ -816,16 +817,17 @@ pub fn load_dungeon_goals(
       decode.optional(decode.list(decode.int)),
     )
     use location_id <- decode.field(7, decode.optional(decode.int))
-    use area_zone_id <- decode.field(8, decode.optional(decode.int))
-    use area_x <- decode.field(9, decode.optional(decode.float))
-    use area_z <- decode.field(10, decode.optional(decode.float))
-    use area_radius <- decode.field(11, decode.optional(decode.float))
-    use spent <- decode.field(12, decode.bool)
-    use held <- decode.field(13, decode.bool)
-    use walker_id <- decode.field(14, decode.optional(decode.int))
-    use walk_mark <- decode.field(15, decode.optional(decode.string))
-    use opens_with_id <- decode.field(16, decode.optional(decode.int))
-    use opens_after_id <- decode.field(17, decode.optional(decode.int))
+    use landing_location_id <- decode.field(8, decode.optional(decode.int))
+    use area_zone_id <- decode.field(9, decode.optional(decode.int))
+    use area_x <- decode.field(10, decode.optional(decode.float))
+    use area_z <- decode.field(11, decode.optional(decode.float))
+    use area_radius <- decode.field(12, decode.optional(decode.float))
+    use spent <- decode.field(13, decode.bool)
+    use held <- decode.field(14, decode.bool)
+    use walker_id <- decode.field(15, decode.optional(decode.int))
+    use walk_mark <- decode.field(16, decode.optional(decode.string))
+    use opens_with_id <- decode.field(17, decode.optional(decode.int))
+    use opens_after_id <- decode.field(18, decode.optional(decode.int))
     decode.success(LoadDungeonGoalsRow(
       objective_id:,
       event_id:,
@@ -835,6 +837,7 @@ pub fn load_dungeon_goals(
       creature_ids:,
       creature_weights:,
       location_id:,
+      landing_location_id:,
       area_zone_id:,
       area_x:,
       area_z:,
@@ -852,7 +855,7 @@ pub fn load_dungeon_goals(
 -- goals.
 select
   objective_id, event_id, step, position, kind, creature_ids, creature_weights, location_id,
-  area_zone_id, area_x, area_z, area_radius, spent, held, walker_id, walk_mark, opens_with_id,
+  landing_location_id, area_zone_id, area_x, area_z, area_radius, spent, held, walker_id, walk_mark, opens_with_id,
   opens_after_id
 from content.dungeon_goal
 order by event_id, step, position;

@@ -111,7 +111,7 @@ pub fn rows(
         creature_ids: row.creature_ids,
         creature_weights: row.creature_weights,
         location_id: row.location_id,
-        landing_location_id: option.None,
+        landing_location_id: row.landing_location_id,
         area_zone_id: row.area_zone_id,
         area_x: row.area_x,
         area_z: row.area_z,
