@@ -261,6 +261,7 @@ fn sent_by(
     | character_message.ChannelDelivered(..)
     | character_message.GuildEntered(..)
     | character_message.GuildAsked(..)
+    | character_message.GuildPerkAsked(..)
     | character_message.GuildTabAsked(..)
     | character_message.GuildDelivered(..)
     | character_message.GuildTold(..)
@@ -573,6 +574,8 @@ fn taken(
         request:,
         own_realm:,
       )
+    character_message.GuildPerkAsked(request:, own_realm:) ->
+      guild_step.guild_perk_asked(state:, rules:, now:, request:, own_realm:)
     character_message.GuildTabAsked(request:, own_realm:) ->
       guild_step.guild_tab_asked(state:, rules:, now:, request:, own_realm:)
     character_message.GuildDelivered(addressed:) ->
@@ -986,7 +989,9 @@ fn forwarded(
       friendship_step.friend_window_asked(state:, rules:, seq:, asked:)
     intent_character.Group(..) ->
       panic as "the group request is the character's own and is not forwarded by the unit"
-    intent_character.GuildOperation(..) | intent_character.GuildBankTab(..) ->
+    intent_character.GuildOperation(..)
+    | intent_character.GuildPerkActivation(..)
+    | intent_character.GuildBankTab(..) ->
       panic as "the guild request is the character's own and is not forwarded by the unit"
     intent_character.Channel(..) ->
       panic as "the channel request is the character's own and is not forwarded by the unit"
@@ -1167,6 +1172,8 @@ fn event_taken(
         won:,
         reward:,
       )
+    character_message.DungeonEnded ->
+      instance_step.dungeon_ended(state:, rules:)
     character_message.MapAnswered(answer:) ->
       event_step.map_answered(state:, rules:, now:, facts:, answer:)
     character_message.TerrainReady(world_zone_id:) ->

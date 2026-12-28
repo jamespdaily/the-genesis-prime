@@ -146,6 +146,14 @@ import genesis_prime/data/message/dialog_responses_shown.{
 }
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/finder_disband_vote.{type FinderDisbandVote}
+import genesis_prime/data/message/finder_disband_vote_start.{
+  type FinderDisbandVoteStart,
+}
+import genesis_prime/data/message/finder_kick_vote.{type FinderKickVote}
+import genesis_prime/data/message/finder_kick_vote_start.{
+  type FinderKickVoteStart,
+}
 import genesis_prime/data/message/finder_leave_all_queues.{
   type FinderLeaveAllQueues,
 }
@@ -223,6 +231,7 @@ import genesis_prime/data/message/guild_invite_response.{
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
+import genesis_prime/data/message/guild_perk_activate.{type GuildPerkActivate}
 import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/housing_decor_crate_all.{
   type HousingDecorCrateAll,
@@ -409,6 +418,7 @@ import genesis_prime/data/message/tradeskill_talent_pick.{
 import genesis_prime/data/message/tradeskill_talent_reset.{
   type TradeskillTalentReset,
 }
+import genesis_prime/data/message/vanity_pet_request.{type VanityPetRequest}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/vendor_repair.{type VendorRepair}
@@ -434,6 +444,7 @@ pub type ClientMessage {
   ClientWrapper(message: ClientWrapper)
   WorldMessage(message: WorldMessage)
   LeaveRideRequest(message: LeaveRideRequest)
+  VanityPetRequest(message: VanityPetRequest)
   CostumeSaveRequest(message: CostumeSaveRequest)
   CostumeWearRequest(message: CostumeWearRequest)
   CostumeLookUnlockRequest(message: CostumeLookUnlockRequest)
@@ -615,6 +626,7 @@ pub type ClientMessage {
   GuildRegister(message: GuildRegister)
   GuildInviteResponse(message: GuildInviteResponse)
   GuildOperationRequest(message: GuildOperationRequest)
+  GuildPerkActivate(message: GuildPerkActivate)
   GuildBankTabRequest(message: GuildBankTabRequest)
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
@@ -651,6 +663,10 @@ pub type ClientMessage {
   FinderReadyAnswer(message: FinderReadyAnswer)
   FinderLeaveMatch(message: FinderLeaveMatch)
   FinderTeleport(message: FinderTeleport)
+  FinderKickVoteStart(message: FinderKickVoteStart)
+  FinderKickVote(message: FinderKickVote)
+  FinderDisbandVoteStart(message: FinderDisbandVoteStart)
+  FinderDisbandVote(message: FinderDisbandVote)
   StoreCatalogRequest(message: StoreCatalogRequest)
   StorePurchase(message: StorePurchase)
   StorePurchaseForCharacter(message: StorePurchaseForCharacter)
@@ -698,6 +714,8 @@ pub fn decode(
     0x038C -> decoded(body, message_id, world_message.decode, WorldMessage)
     0x01AF ->
       decoded(body, message_id, leave_ride_request.decode, LeaveRideRequest)
+    0x082F ->
+      decoded(body, message_id, vanity_pet_request.decode, VanityPetRequest)
     0x0255 ->
       decoded(body, message_id, costume_save_request.decode, CostumeSaveRequest)
     0x0256 ->
@@ -1339,6 +1357,8 @@ pub fn decode(
         guild_operation_request.decode,
         GuildOperationRequest,
       )
+    0x04B2 ->
+      decoded(body, message_id, guild_perk_activate.decode, GuildPerkActivate)
     0x04B3 ->
       decoded(
         body,
@@ -1463,6 +1483,23 @@ pub fn decode(
     0x05DA ->
       decoded(body, message_id, finder_leave_match.decode, FinderLeaveMatch)
     0x0606 -> decoded(body, message_id, finder_teleport.decode, FinderTeleport)
+    0x05D1 ->
+      decoded(
+        body,
+        message_id,
+        finder_kick_vote_start.decode,
+        FinderKickVoteStart,
+      )
+    0x0617 -> decoded(body, message_id, finder_kick_vote.decode, FinderKickVote)
+    0x05D3 ->
+      decoded(
+        body,
+        message_id,
+        finder_disband_vote_start.decode,
+        FinderDisbandVoteStart,
+      )
+    0x0624 ->
+      decoded(body, message_id, finder_disband_vote.decode, FinderDisbandVote)
     0x082D ->
       decoded(
         body,
@@ -1538,6 +1575,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     ClientWrapper(message:) -> client_wrapper.encode(message)
     WorldMessage(message:) -> world_message.encode(message)
     LeaveRideRequest(message:) -> leave_ride_request.encode(message)
+    VanityPetRequest(message:) -> vanity_pet_request.encode(message)
     CostumeSaveRequest(message:) -> costume_save_request.encode(message)
     CostumeWearRequest(message:) -> costume_wear_request.encode(message)
     CostumeLookUnlockRequest(message:) ->
@@ -1752,6 +1790,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     GuildRegister(message:) -> guild_register.encode(message)
     GuildInviteResponse(message:) -> guild_invite_response.encode(message)
     GuildOperationRequest(message:) -> guild_operation_request.encode(message)
+    GuildPerkActivate(message:) -> guild_perk_activate.encode(message)
     GuildBankTabRequest(message:) -> guild_bank_tab_request.encode(message)
     MailSend(message:) -> mail_send.encode(message)
     MailOpen(message:) -> mail_open.encode(message)
@@ -1791,6 +1830,11 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     FinderReadyAnswer(message:) -> finder_ready_answer.encode(message)
     FinderLeaveMatch(message:) -> finder_leave_match.encode(message)
     FinderTeleport(message:) -> finder_teleport.encode(message)
+    FinderKickVoteStart(message:) -> finder_kick_vote_start.encode(message)
+    FinderKickVote(message:) -> finder_kick_vote.encode(message)
+    FinderDisbandVoteStart(message:) ->
+      finder_disband_vote_start.encode(message)
+    FinderDisbandVote(message:) -> finder_disband_vote.encode(message)
     StoreCatalogRequest(message:) -> store_catalog_request.encode(message)
     StorePurchase(message:) -> store_purchase.encode(message)
     StorePurchaseForCharacter(message:) ->
@@ -1820,6 +1864,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     ClientWrapper(..) -> client_wrapper.message_id
     WorldMessage(..) -> world_message.message_id
     LeaveRideRequest(..) -> leave_ride_request.message_id
+    VanityPetRequest(..) -> vanity_pet_request.message_id
     CostumeSaveRequest(..) -> costume_save_request.message_id
     CostumeWearRequest(..) -> costume_wear_request.message_id
     CostumeLookUnlockRequest(..) -> costume_look_unlock_request.message_id
@@ -2001,6 +2046,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     GuildRegister(..) -> guild_register.message_id
     GuildInviteResponse(..) -> guild_invite_response.message_id
     GuildOperationRequest(..) -> guild_operation_request.message_id
+    GuildPerkActivate(..) -> guild_perk_activate.message_id
     GuildBankTabRequest(..) -> guild_bank_tab_request.message_id
     MailSend(..) -> mail_send.message_id
     MailOpen(..) -> mail_open.message_id
@@ -2037,6 +2083,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     FinderReadyAnswer(..) -> finder_ready_answer.message_id
     FinderLeaveMatch(..) -> finder_leave_match.message_id
     FinderTeleport(..) -> finder_teleport.message_id
+    FinderKickVoteStart(..) -> finder_kick_vote_start.message_id
+    FinderKickVote(..) -> finder_kick_vote.message_id
+    FinderDisbandVoteStart(..) -> finder_disband_vote_start.message_id
+    FinderDisbandVote(..) -> finder_disband_vote.message_id
     StoreCatalogRequest(..) -> store_catalog_request.message_id
     StorePurchase(..) -> store_purchase.message_id
     StorePurchaseForCharacter(..) -> store_purchase_for_character.message_id
@@ -2066,6 +2116,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | CharacterSelectStart(..)
     | RealmSelectStart(..)
     | LeaveRideRequest(..)
+    | VanityPetRequest(..)
     | CostumeSaveRequest(..)
     | CostumeWearRequest(..)
     | CostumeLookUnlockRequest(..)
@@ -2246,6 +2297,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | GuildRegister(..)
     | GuildInviteResponse(..)
     | GuildOperationRequest(..)
+    | GuildPerkActivate(..)
     | GuildBankTabRequest(..)
     | MailSend(..)
     | MailOpen(..)
@@ -2282,6 +2334,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | FinderReadyAnswer(..)
     | FinderLeaveMatch(..)
     | FinderTeleport(..)
+    | FinderKickVoteStart(..)
+    | FinderKickVote(..)
+    | FinderDisbandVoteStart(..)
+    | FinderDisbandVote(..)
     | StoreCatalogRequest(..)
     | StorePurchase(..)
     | StorePurchaseForCharacter(..)
@@ -2310,6 +2366,7 @@ pub fn name(message: ClientMessage) -> String {
     ClientWrapper(..) -> "client_wrapper"
     WorldMessage(..) -> "world_message"
     LeaveRideRequest(..) -> "leave_ride_request"
+    VanityPetRequest(..) -> "vanity_pet_request"
     CostumeSaveRequest(..) -> "costume_save_request"
     CostumeWearRequest(..) -> "costume_wear_request"
     CostumeLookUnlockRequest(..) -> "costume_look_unlock_request"
@@ -2491,6 +2548,7 @@ pub fn name(message: ClientMessage) -> String {
     GuildRegister(..) -> "guild_register"
     GuildInviteResponse(..) -> "guild_invite_response"
     GuildOperationRequest(..) -> "guild_operation_request"
+    GuildPerkActivate(..) -> "guild_perk_activate"
     GuildBankTabRequest(..) -> "guild_bank_tab_request"
     MailSend(..) -> "mail_send"
     MailOpen(..) -> "mail_open"
@@ -2527,6 +2585,10 @@ pub fn name(message: ClientMessage) -> String {
     FinderReadyAnswer(..) -> "finder_ready_answer"
     FinderLeaveMatch(..) -> "finder_leave_match"
     FinderTeleport(..) -> "finder_teleport"
+    FinderKickVoteStart(..) -> "finder_kick_vote_start"
+    FinderKickVote(..) -> "finder_kick_vote"
+    FinderDisbandVoteStart(..) -> "finder_disband_vote_start"
+    FinderDisbandVote(..) -> "finder_disband_vote"
     StoreCatalogRequest(..) -> "store_catalog_request"
     StorePurchase(..) -> "store_purchase"
     StorePurchaseForCharacter(..) -> "store_purchase_for_character"

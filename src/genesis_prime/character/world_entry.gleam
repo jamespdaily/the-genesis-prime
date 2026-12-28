@@ -577,7 +577,7 @@ pub type Loaded {
   /// The character is not entered; character select refuses the play.
   Refused(character_id: Int, warning: String)
   /// The character's saved quest log holds an entry the client would refuse, or a spell it
-  /// collected has no Spell4 row, which no gift can store (`spell_plan.plans_mount`). Only
+  /// collected has no Spell4 row, which no gift can store (`spell_plan.plans_collected`). Only
   /// the server writes these rows, so it is a bug of the server's, and nothing
   /// repairs the row: the connection is ended and the text is logged as an error.
   Fault(text: String)

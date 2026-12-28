@@ -1,0 +1,102 @@
+# The group finder's votes, a finished match and the queue penalty.
+
+["opcode.0x5d1"]
+statement = "Message 0x5d1, client to world server: the player starts a vote to kick. Sent only with no kick vote held, with bit 3 of the group's flags set, and for another player than oneself. Body: the target's realm id (14 bits) and character id (64 bits)."
+proof = "Registered at 0x14007583c mov edx, 0x5d1 with 0x140075818 lea rcx, [0x1400867f0]. Writer 0x1400867f0: 0x1400867f2 jmp 0x140085170; 0x14008521e mov r8d, 0xe; 0x1400852c6 mov r8d, 0x40. Sender: 0x1405c13d0: 0x1405c13d4 cmp dword ptr [rcx + 0x30], 0x0; 0x1405c13fb shr eax, 0x3 and 0x1405c13fe and eax, 0x1; 0x1405c1409 cmp dword ptr [rcx + 0x1a0], eax; 0x1405c1461 mov edx, 0x5d1."
+grade = "sure"
+
+["opcode.0x617"]
+statement = "Message 0x617, client to world server: a vote in a kick vote, for the target 0x614 named. The client then forgets the target, so it votes once. Body: the target's realm id (14 bits) and character id (64 bits), the vote (1 bit)."
+proof = "Registered at 0x140075873 mov edx, 0x617 with 0x14007584f lea rcx, [0x140099030]. Writer 0x140099030: 0x140099040 call 0x140085170 (0x14008521e mov r8d, 0xe; 0x1400852c6 mov r8d, 0x40); 0x1400990f4 mov r8d, 0x1. Sender: 0x140769500: 0x140769554 mov edx, 0x617; 0x14076956f mov dword ptr [rsp + 0x30], ecx; 0x140769590 mov dword ptr [rbx + 0x138], 0x0."
+grade = "sure"
+
+["opcode.0x5d3"]
+statement = "Message 0x5d3, client to world server: the player starts a vote to disband. Sent only with no such vote running, in a match of type Dungeon, Adventure, Warplot or Shiphand, and after the last cooldown has passed. Body: empty."
+proof = "Registered at 0x1400758aa mov edx, 0x5d3 with 0x140075897 lea rcx, [0x140001ba0]. WriteEmptyBody 0x140001ba0: 0x140001ba0 xor eax, eax. Sender: 0x1405c1480: 0x1405c1484 cmp dword ptr [rcx + 0x40], 0x0; 0x1405c1492 mov edx, 0x116 and 0x1405c1497 bt edx, eax; 0x1405c14b4 cmp eax, r8d (the cooldown); 0x1405c14ee mov edx, 0x5d3."
+grade = "sure"
+
+["opcode.0x624"]
+statement = "Message 0x624, client to world server: a vote in a disband vote. Sent only while the vote is held, and once. Body: the vote (1 bit)."
+proof = "Registered at 0x1400758e1 mov edx, 0x624 with 0x1400758bd lea rcx, [0x14007e610]. Writer 0x14007e610: 0x14007e61a setne dl; 0x14007e6af mov r8d, 0x1. Sender: 0x1407695b0: 0x1407695ea cmp dword ptr [rbx + 0x148], 0x0; 0x1407695ff mov edx, 0x624; 0x14076960d mov dword ptr [rbx + 0x148], 0x0."
+grade = "sure"
+
+["opcode.0x614"]
+statement = "Message 0x614, world server to client: a vote to kick starts. Every client but the starter's keeps the target and raises MatchVoteKickBegin with it; all print text 394062 with the target's name. Body: the starter's realm id (14 bits) and character id (64 bits), the target's realm id (14 bits) and character id (64 bits)."
+proof = "Registered at 0x140075e18 mov edx, 0x614 with 0x140075dfa lea rcx, [0x140099840]. Reader 0x140099840: 0x140099855 mov r8d, 0xe; 0x14009986e call 0x14006c120; 0x14009988d mov r8d, 0xe; 0x1400998a9 call 0x14006c120. HandleWorldMessage's table sends it to 0x1403efb64. Handler 0x1405c1cb0: 0x1405c1cd2 cmp dword ptr [rdx + 0x1a0], eax; 0x1405c1cde cmp qword ptr [rdx + 0x1a8], rax; 0x1405c1cf7 mov qword ptr [rcx + 0x30], rax; 0x1405c1cff lea rdx, [0x140afae08]; 0x1405c1df2 mov edx, 0x6034e."
+grade = "sure"
+
+["opcode.0x60d"]
+statement = "Message 0x60d, world server to client: a vote to kick is over. The client forgets the target, raises MatchVoteKickEnd and prints text 394064 ('Vote kick canceled.'). Body: empty."
+proof = "Registered at 0x140075e49 mov edx, 0x60d with 0x140075e2b lea rcx, [0x14007d8e0]. ReadEmptyBody 0x14007d8e0. HandleWorldMessage's table sends it to 0x1403efb81. Handler 0x1405c1ea0: 0x1405c1eb6 mov dword ptr [rcx + 0x30], ebx; 0x1405c1eaf lea rdx, [0x140afae28]; 0x1405c1ed0 mov edx, 0x60350."
+grade = "sure"
+
+["opcode.0x612"]
+statement = "Message 0x612, world server to client: a vote to kick is over. The client forgets the target, raises MatchVoteKickEnd and prints text 394063 ('Vote kick failed.'). Body: empty."
+proof = "Registered at 0x140075e7a mov edx, 0x612 with 0x140075e5c lea rcx, [0x14007d8e0]. ReadEmptyBody 0x14007d8e0. HandleWorldMessage's table sends it to 0x1403efb9b. Handler 0x1405c1f00: 0x1405c1f16 mov dword ptr [rcx + 0x30], ebx; 0x1405c1f0f lea rdx, [0x140afae28]; 0x1405c1f30 mov edx, 0x6034f."
+grade = "sure"
+
+["opcode.0x61a"]
+statement = "Message 0x61a, world server to client: a vote to kick is over. The client forgets the target, raises MatchVoteKickEnd and prints text 394065 ('Vote kick succeeded.'). Body: empty."
+proof = "Registered at 0x140075eab mov edx, 0x61a with 0x140075e8d lea rcx, [0x14007d8e0]. ReadEmptyBody 0x14007d8e0. HandleWorldMessage's table sends it to 0x1403efbb5. Handler 0x1405c1f60: 0x1405c1f76 mov dword ptr [rcx + 0x30], ebx; 0x1405c1f6f lea rdx, [0x140afae28]; 0x1405c1f90 mov edx, 0x60351."
+grade = "sure"
+
+["opcode.0x616"]
+statement = "Message 0x616, world server to client: a vote to kick is refused. For results 20 and 24 the client keeps the cooldown from now and prints it (texts 406777 and 421178); for any other it prints the text of the result. Body: result (6 bits, a MatchQueueResult), cooldown in milliseconds (32 bits)."
+proof = "Registered at 0x140076033 mov edx, 0x616 with 0x140076015 lea rcx, [0x14007fcf0]. Reader 0x14007fcf0: 0x14007fd15 mov r8d, 0x6; 0x14007fd2b mov r8d, 0x20. HandleWorldMessage's table sends it to 0x1403efb47. Handler 0x1405c1ab0: 0x1405c1ac7 lea eax, [rcx - 0x14]; 0x1405c1aca test eax, 0xfffffffb; 0x1405c1ad1 call 0x1405c42c0; 0x1405c1b1f mov dword ptr [rdx + 0x18], ecx; 0x1405c1b27 mov dword ptr [rdx + 0x1c], eax (now); 0x1405c1be4 mov edx, 0x66d3a; 0x1405c1be9 mov eax, 0x634f9."
+grade = "sure"
+
+["opcode.0x623"]
+statement = "Message 0x623, world server to client: a vote to disband is refused. For results 30 and 31 the client keeps the cooldown from now, prints it, and sends no 0x5d3 before its end; for any other it prints the text of the result. Body: result (6 bits, a MatchQueueResult), cooldown in milliseconds (32 bits)."
+proof = "Registered at 0x140076069 mov edx, 0x623 with 0x140076046 lea rcx, [0x14007fcf0]. Reader 0x14007fcf0: 0x14007fd15 mov r8d, 0x6; 0x14007fd2b mov r8d, 0x20. HandleWorldMessage's table sends it to 0x1403efbcf. Handler 0x1405c1fc0: 0x1405c1fdb lea eax, [rcx - 0x1e]; 0x1405c1fe3 call 0x1405c42c0; 0x1405c2022 mov dword ptr [rbp + 0x20], ecx; 0x1405c202a mov dword ptr [rbp + 0x24], eax; 0x1405c2038 mov dword ptr [rbp + 0x28], eax. The check: 0x1405c14b4 cmp eax, r8d."
+grade = "sure"
+
+["opcode.0x621"]
+statement = "Message 0x621, world server to client: a vote to disband starts. The client marks it as held and raises MatchVoteSurrenderBegin. Body: empty."
+proof = "Registered at 0x140075ede mov edx, 0x621 with 0x140075ec6 lea rcx, [0x14007d8e0]. ReadEmptyBody 0x14007d8e0. HandleWorldMessage's table sends it to 0x1403efbec. Handler 0x1405c21d0: 0x1405c21e2 mov dword ptr [rcx + 0x40], 0x1; 0x1405c21fe lea rdx, [0x140afadc8]."
+grade = "sure"
+
+["opcode.0x61f"]
+statement = "Message 0x61f, world server to client: a vote to disband is over. The client clears its mark, raises MatchVoteSurrenderEnd and prints text 496194 ('Vote to disband failed.') in a player-against-world match. Body: empty."
+proof = "Registered at 0x140075f0d mov edx, 0x61f with 0x140075eef lea rcx, [0x14007d8e0]. ReadEmptyBody 0x14007d8e0. HandleWorldMessage's table sends it to 0x1403efc06. Handler 0x1405c2310: 0x1405c232b mov dword ptr [rcx + 0x40], esi; 0x1405c2335 lea rdx, [0x140afade8]; 0x1405c237f mov edx, 0x79242."
+grade = "sure"
+
+["opcode.0x5be"]
+statement = "Message 0x5be, world server to client: the match is finished. The client marks it so and raises MatchFinished. Body: empty."
+proof = "Registered at 0x140075fd1 mov edx, 0x5be with 0x140075fb3 lea rcx, [0x14007d8e0]. ReadEmptyBody 0x14007d8e0. HandleWorldMessage's table sends it to 0x1403ef928. The case: 0x1403ef93d mov dword ptr [rax + 0x154], 0x1; 0x1403ef936 lea rdx, [0x140afafa0]."
+grade = "sure"
+
+["opcode.0x5d9"]
+statement = "Message 0x5d9, world server to client: the player's penalties. The client keeps the sixteen, raises MatchingPenaltyUpdated and does not count them down; 0 is no penalty. Its Lua gets the value in seconds as fPenaltyDuration: in a group, the longest of the player's and the members'. Body: sixteen 32-bit values in milliseconds, indexed by match type."
+proof = "Registered at 0x140076095 mov edx, 0x5d9 with 0x140076077 lea rcx, [0x140099920]. Reader 0x140099920: 0x14009992e mov r8d, 0x40 (64 bytes). HandleWorldMessage's table sends it to 0x1403ef8d0. Handler 0x1405c0ad0: 0x1405c0add mov dword ptr [rcx + 0x60], eax and on by four. Read by match type in 0x14076bd30: 0x14076bd66 cmp r14d, 0x10; 0x14076be89 mov eax, dword ptr [rcx + 4*r14 + 0x60]; 0x14076be9b test eax, eax. To Lua: 0x14076bfc6 cmp r14d, eax and 0x14076bfce cmovb r14d, eax (the longest); 0x14076c08e lea rdx, [0x140b4ea38] (fPenaltyDuration); 0x14076c0e9 cvtsi2ss xmm0, rbx; 0x14076c0ee mulss (bytes at 0x140b79d04: 0.001)."
+grade = "sure"
+
+["GroupFlags.kick_vote"]
+statement = "Bit 3 (value 8) of the group's flags word lets a member start a vote to kick; with it clear the client sends no 0x5d1."
+proof = "0x1405c13d0: 0x1405c13f8 mov eax, dword ptr [rax + 0x8]; 0x1405c13fb shr eax, 0x3; 0x1405c13fe and eax, 0x1; 0x1405c1401 je 0x1405c1470 (past the send at 0x1405c1461)."
+grade = "sure"
+
+["Spell4.pve_deserter"]
+statement = "The client has a spell 'PVE Deserter' in three tiers (Spell4 45453, 45553 and 45554, base 29493), each with one effect of 900000 ms, and a 'PVP Deserter' spell (45444, base 29484) with one of 600000 ms."
+proof = "`gleam run -m tools/table_rows -- Spell4 spell4BaseIdBaseSpell=29493` and `=29484`; `-- Spell4Effects spellId=45453` gives row 105746, durationTime 900000 (rows 106041 and 106042 for the other tiers, 105719 for 45444). Texts 429028 and 428990 name the bases."
+grade = "fairly sure"
+gap = "What gives the spell is not in the rows: no reader was looked for in the client's code, and that the group finder's penalty is this spell is inferred from its name."
+
+["0x1405c0760"]
+name = "ApplyFinderState"
+statement = "The client ends the match it holds when a state message gives status 0 or 10 and above, or, when it already holds a match type, a different joined type. Ending it clears the finished mark, the held kick vote and the held disband vote. A new match id (0x5c6) clears none of them."
+proof = "Saved C of 0x1405c0760 (hash 2580df99bb1ce2aa): the switch's default case (lines 124 to 141) writes 0 to the finished mark, the kick vote's target and the disband vote's mark, then raises MatchLeft. Saved C of 0x1405c3e40, the handler of 0x5e3 (same hash, lines 17 to 33): the same writes, only when a joined type is held and the new one differs. The handler of 0x5c6 (0x1405c4140) writes to none of the three."
+grade = "fairly sure"
+gap = "Read in the saved C, not in the instructions, and the functions the 0x5c6 handler calls were not read. The disassembly of the stores and a read of those callees settle it."
+
+["0x14063d070"]
+name = "SlashVoteKick"
+statement = "The slash command votekick sends a kick vote's start (0x5d1) for the target or a named member from any group whose flags have bit 3, when no kick vote is held. It does not ask whether the player is in a match."
+proof = "Registered by 0x14063ae00 (saved C line 93). Saved C of 0x14063d070 (hash 13906f95d07bb7f9): it returns when a kick vote is held, when there is no group and when flags bit 3 is clear, then calls 0x1405c13d0. Neither function reads the joined match type."
+grade = "fairly sure"
+gap = "Read in the saved C, not in the instructions, and not typed on a client. Typing the command in an ordinary party settles it."
+
+["ui.vote_windows"]
+statement = "The player's menu offers a vote to kick and a vote to disband only inside a match that is not finished. The finder add-on closes a vote's window on the end of that vote, and closes all its windows when the player enters the match (0x5bf) or exits it (0x5c0). Leaving the match (0x5dc) closes neither vote window."
+proof = "UI/ContextMenuPlayer/ContextMenuPlayer.lua lines 502 to 515 (IsInGameInstance and not IsFinished). UI/MatchMaker/MatchMaker.lua: line 365 registers MatchEntered as OnMatchEntered, which calls CleanUpAll at line 3653; line 366 registers MatchExited as CleanUpAll (lines 3559 to 3566, every window destroyed); line 370 registers MatchLeft as UpdateInMatchControls only; lines 383 and 385 register the two vote ends."
+grade = "fairly sure"
+gap = "Read in the add-on, not seen on a client. The live check watches both windows through a passed disband vote."

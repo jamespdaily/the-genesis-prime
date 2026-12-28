@@ -29,6 +29,7 @@ import genesis_prime/character/character_out.{type Out, Breaks, Ends, Log}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{Told}
 import genesis_prime/character/generic_unlock
+import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
 import genesis_prime/character/item/conversion
 import genesis_prime/character/item/holding_step.{ItemsLeft}
@@ -274,7 +275,7 @@ pub fn conversion_taken(
         facts:,
         tables: rules.tables,
       ),
-      holdings: conversion_holdings(state:),
+      holdings: conversion_holdings(state:, rules:, now:),
       tables: rules.tables,
       now_unix_ms: step.unix_milliseconds(now:),
     )
@@ -329,7 +330,11 @@ pub fn conversion_taken(
 }
 
 /// What the character holds that a conversion reads and changes.
-fn conversion_holdings(state state: State) -> conversion.Holdings {
+fn conversion_holdings(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+) -> conversion.Holdings {
   conversion.Holdings(
     items: state.items,
     materials: state.materials,
@@ -338,6 +343,11 @@ fn conversion_holdings(state state: State) -> conversion.Holdings {
     standings: state.standings,
     base_faction: state.loaded.faction_id,
     logged: state.logged,
+    bonus: guild.bonus(
+      state: state.guild,
+      tables: rules.tables,
+      now_unix_ms: step.unix_milliseconds(now:),
+    ),
   )
 }
 
@@ -493,10 +503,11 @@ pub fn spend_taken(
 }
 
 /// The spend of the item the character holds: the store is asked, unless the row takes nothing
-/// or the character holds every spell the item gives (mounts, riding licences). The unit refuses
-/// such an item at its press; one pressed before the unit heard of the spell arrives here, and
-/// stays. No item gives a mount the character holds beside one it lacks, or one mount twice:
-/// each of the 314 item spells that give a mount gives one (`mount_unlock_rows_test`).
+/// or the character holds every spell the item gives (mounts, vanity pets, riding licences). The
+/// unit refuses such an item at its press; one pressed before the unit heard of the spell arrives
+/// here, and stays. No item gives a mount the character holds beside one it lacks, or one mount
+/// twice: each of the 314 item spells that give a mount gives one (`mount_unlock_rows_test`). No
+/// test reads the pet items' rows for that; one character uses them all in the item sweep.
 fn spend_asked(
   state state: State,
   rules rules: Rules,
@@ -771,8 +782,9 @@ pub fn recipes_taught(
 }
 
 /// The collected spells a saved item use gave: the character holds them from here on, and the
-/// client is told them (`ability_book_frame.collected`), then the chat line of each mount, so
-/// that the Mount key finds it in the book. A riding licence has no chat line.
+/// client is told them (`ability_book_frame.collected`), then the chat line of each mount and
+/// vanity pet, so that the Mount key and the collection window find it in the book. A riding
+/// licence has no chat line.
 fn collected_gained(
   state state: State,
   rules rules: Rules,
@@ -806,9 +818,7 @@ fn collected_gained(
           character_number: store.character_id_number(state.loaded.character_id),
           collected: gained,
         ),
-        list.map(ability_book.mounts(collected: gained), fn(mount) {
-          ability_book_frame.mount_unlocked(spell4_id: mount.spell4_id)
-        }),
+        list.filter_map(gained, ability_book_frame.unlocked),
       ),
     )
   }
@@ -1169,7 +1179,7 @@ fn conversion_saved(
   let held_before = state.items
   let after =
     conversion.applied(
-      holdings: conversion_holdings(state:),
+      holdings: conversion_holdings(state:, rules:, now:),
       converting:,
       made:,
     )

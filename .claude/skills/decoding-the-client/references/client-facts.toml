@@ -27287,22 +27287,19 @@ grade = "fairly sure"
 gap = "The layout is from the saved C of the reader; no vector has run it."
 
 ["opcode.0x4bd"]
-statement = "Message 0x4bd, world server to client: a guild perk unlocked. Body: the guild identity and the GuildPerk id (14 bits). The handler sets the perk's bit in the guild's unlocked perks and raises GuildPerkUnlocked. The bit is in the first 64-bit value for ids 0 to 63 and in the second for ids 64 to 127, at the id's low 6 bits."
-proof = "Reader 0x140092830. Handler 0x14057d900: 0x14057d91c shr r8, 0x6; 0x14057d926 and al, 0x3f; 0x14057d930 shl rdx, cl; 0x14057d933 or qword ptr [r9 + r8*0x8], rdx; 0x14057d950 raises GuildPerkUnlocked."
-grade = "fairly sure"
-gap = "The layout is from the saved C of the reader; no vector has run it."
+statement = "Message 0x4bd, world server to client: a guild perk unlocked. Body: the guild identity (realm 14 bits, guild id 64 bits) and the GuildPerk id (14 bits); 92 bits in all. The client sets the perk's bit in the guild's unlocked perks and raises GuildPerkUnlocked. The bit is in the first 64-bit value for ids 0 to 63 and in the second for ids 64 to 127, at the id's low 6 bits; a larger id sets none."
+proof = "Reader 0x140092830: 0x140092855 mov r8d, 0xe; 0x14009286e call ReadUint64; 0x14009287b mov r8d, 0xe. Handler 0x14057d900: 0x14057d91c shr r8, 0x6; 0x14057d926 and al, 0x3f; 0x14057d930 shl rdx, cl; 0x14057d933 or qword ptr [r9 + r8*0x8], rdx; 0x14057d950 raises GuildPerkUnlocked."
+grade = "sure"
 
 ["opcode.0x4b6"]
-statement = "Message 0x4b6, world server to client: a guild perk activated. Body: the guild identity, the GuildPerk id (14 bits) and the days from now until it ends (float). The handler raises GuildPerkActivated."
-proof = "Reader 0x1400928a0. Handler 0x14057d970: 0x14057d97a movss xmm1, dword ptr [rdx + 0x14]; 0x14057d993 call FileTimeFromDays; 0x14057d9c8 lea rdx, [0x140afe280] ('GuildPerkActivated')."
-grade = "fairly sure"
-gap = "The layout is from the saved C of the reader; no vector has run it."
+statement = "Message 0x4b6, world server to client: a guild perk is active. Body: the guild identity (realm 14 bits, guild id 64 bits), the GuildPerk id (14 bits) and the time left as a float of days from now, positive while the perk runs: 7.0 is seven days, ten minutes is 0.0069444; 124 bits in all. A second message for the same perk replaces its end. The client never ends the perk itself: past the end the perks window still shows it active until 0x4ba."
+proof = "Reader 0x1400928a0: 0x1400928b5 mov r8d, 0xe; 0x1400928ce call ReadUint64; 0x1400928ed mov r8d, 0xe; 0x140092909 call ReadFloat. Handler 0x14057d970: 0x14057d97a movss xmm1, dword ptr [rdx + 0x14]; 0x14057d993 call FileTimeFromDays, which adds the whole days times 864000000000 (0x1401e8378 mov rax, 0xc92a69c000) and the fraction to now (0x1401e8366 add rcx, qword ptr [rsp + local_res8]); 0x14057d9a3 call 0x140055be0 finds or makes the perk's slot; 0x14057d9b4 mov qword ptr [rax], rdx. GuildPerks.lua lines 413 and 673: active is fDurationInDays neither 0 nor nil."
+grade = "sure"
 
 ["opcode.0x4ba"]
-statement = "Message 0x4ba, world server to client: a guild perk ended. Body: the guild identity and the GuildPerk id (14 bits). The handler removes the active perk and raises GuildPerkDeactivated."
-proof = "Reader 0x140092830, the one 0x4bd uses. Handler 0x140582720: 0x140582763 raises GuildPerkDeactivated."
-grade = "fairly sure"
-gap = "The layout is from the saved C of the reader; no vector has run it."
+statement = "Message 0x4ba, world server to client: a guild perk ended. Body: the guild identity (realm 14 bits, guild id 64 bits) and the GuildPerk id (14 bits), read as 0x4bd's; 92 bits in all. The client removes the active perk and raises GuildPerkDeactivated."
+proof = "0x14006c290 registers it with 0x4bd's reader 0x140092830. Handler 0x140582720: 0x140582731 call 0x1405845f0 finds the guild; 0x140582749 call 0x14048fc60 removes the perk; 0x140582763 lea rdx, 'GuildPerkDeactivated'."
+grade = "sure"
 
 ["lua.GuildRoster.permission_gates"]
 statement = "The client refuses guild actions only in its windows. The Lua methods and the senders behind them check only that the guild exists, so the server must check every permission. The window's rules: invite needs bInvite and GuildLib.CanInvite; kick needs bKick and a target rank below the player's own; promote and demote need bChangeMemberRank and a target rank below the player's own, with no demote at rank 10; promoting a member of rank 2 asks first and sends PromoteMaster; adding a rank needs bRankCreate and takes the first rank slot that is not valid; deleting a rank needs bRankCreate and a rank with no members; rank 1's permissions are locked; a rank's name can be edited only with bRankRename and its permissions only with bChangeRankPermissions, while the save button itself tests only for a valid name and a change; the message of the day and the info text need bMessageOfTheDay; the tax button needs bChangeRankPermissions; a member's own note has no gate. The window does not stop the deletion of a default rank: the server answers that with result 115."
@@ -30354,10 +30351,9 @@ grade = "fairly sure"
 gap = "Read from Ghidra's saved decompile only, not run."
 
 ["opcode.0x489"]
-statement = "Message 0x489, world server to client: a guild log. Body: the guild identity (realm 14 bits, guild id 64 bits), one bit (1 for the bank's log, 0 for the event log), a count (u32), then that many log entries."
-proof = "Registered in 0x14006c290 with reader 0x140092ab0; world handler 0x14057dbd0. The server's own frame run through scripts/client_oracle.py check 0x489 (2026-12-27) is 'ACCEPTED whole', bits_read 480 of 480 with one entry, and 111 of 112 with none, the last bit padding."
-grade = "fairly sure"
-gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only. The content of the 32 raw bytes of an event log entry was not read for each type."
+statement = "Message 0x489, world server to client: a whole guild log. Body: the guild identity (realm 14 bits, guild id 64 bits), one bit (1 the bank's log, 0 the news list), a count (32 bits), then that many log entries laid out as in 0x487. With the bit clear it replaces every news line the client holds of the guild. For types 3, 4 and 5 the client asks for each name it does not keep and redraws the window when they have come, or after 60 seconds."
+proof = "Reader 0x140092ab0: 0x140092ae4 mov r8d, 0xe; 0x140092b04 call ReadUint64; 0x140092b18 mov r8d, 0x1; 0x140092b30 mov r8d, 0x20; 0x140092b7e call 0x140091140 in the loop to 0x140092b8b cmp ebx, dword ptr [rsi + 0x14]. Handler 0x14057dbd0, called with 1 as its third argument (0x1403f03bf mov r8d, 0x1; 0x1403f03cb): 0x14057dc3b cmp dword ptr [rsi + 0x10], r14d; 0x14057e2b1 call 0x140008410; 0x14057e33e sub eax, 0x3, 0x14057e341 cmp eax, 0x2, then 0x14057acf0, which arms a timer of 60000 ms."
+grade = "sure"
 
 ["0x14057fb20"]
 statement = "Sends message 0x4a8 with a signed amount of money."
@@ -30430,25 +30426,23 @@ gap = "The run shows the widths of the fields; what each one means is read from 
 name = "ReadGuildFunds"
 
 ["0x140091140"]
-statement = "Reads one guild log entry: an id (u64), a type (17 bits), 32 raw bytes and how many days ago it happened (float)."
-proof = "Saved C 8eb22adb6de47956: ReadUint64, ReadBits32 0x11, ReadBytesAsBits 0x20, ReadFloat. The server's own frame run through scripts/client_oracle.py check 0x489 (2026-12-27) is 'ACCEPTED whole', bits_read 480 of 480 for a log of one entry."
-grade = "fairly sure"
-gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only."
+statement = "Reads one guild log entry: an id (64 bits), a type (17 bits, GuildLib.CodeEnumGuildEventType), 32 raw bytes and the time it happened as a float of days from now, negative for the past: -1.5 is a day and a half ago."
+proof = "0x140091168 call ReadUint64; 0x140091175 mov r8d, 0x11, 0x14009117e call ReadBits32; 0x14009118b mov r8d, 0x20, 0x140091194 call ReadBytesAsBits; 0x1400911a4 call ReadFloat. The sign: 0x14057e4b2 call FileTimeFromDays adds the days to now, and the bank log shows the negated value as fOccuredAgoDays (0x14057dddd xorps xmm6, xmm7, the sign bit at 0x140b7b530)."
+grade = "sure"
 name = "ReadGuildLogEntry"
 
 ["0x14057dbd0"]
-statement = "Handles message 0x489: it hands the entries to the bank log or to the event log, by the bit."
-proof = "Saved C 2580df99bb1ce2aa: called from the world dispatcher's case for 0x489 (0x1403f03cb)."
-grade = "fairly sure"
-gap = "Read from Ghidra's saved decompile only, not run."
+statement = "Handles message 0x489. With the bit clear it replaces the guild's news lines and raises GuildEventLogChange. With the bit set it builds the bank log for Lua. A bank entry's raw bytes are the character id (64 bits at byte 0), the Item2 id (32 bits at byte 8, item types) and at byte 16 the money (64 bits) or the stack count (32 bits); its type is 1000 money in, 1001 money out, 2000 repairs, and from 100000 on 0 (item in) or 1 (item out) in the last three digits."
+proof = "0x14057dc3b cmp dword ptr [rsi + 0x10], r14d; 0x14057dcfb mov rdx, qword ptr [rdx + r15*0x1 + 0x10]; 0x14057dea3 lea eax, [rcx - 0x3e8]; 0x14057dec0 mov rbx, qword ptr [rbx + r15*0x1 + 0x20]; 0x14057e11d mov edx, dword ptr [rax + r15*0x1 + 0x18]; 0x14057e15e mov r10d, dword ptr [rax + r15*0x1 + 0x20]. Raw byte 0 is at 0x10 of a log entry. Saved C (2580df99bb1ce2aa): (type - 100000) % 1000."
+grade = "sure"
 name = "HandleGuildLog"
 
 ["0x14057acf0"]
-statement = "Turns a bank log entry into what Lua shows. The raw bytes hold the character id (u64), then the Item2 id, then the amount of money (u64) or the count (u32). The types are 1000 money in, 1001 money out, 2000 repairs, and 100000 + 1000 times the tab for an item in, one more for an item out."
-proof = "Saved C 13906f95d07bb7f9: reads the raw bytes by type and asks 0x1403f82f0 for the character's name. 0x14057dbd0 reads them little-endian from the entry: the character id at byte 0 of the 32, the Item2 id at byte 8, the amount at byte 16; it gives the age as fOccuredAgoDays with its sign flipped."
+statement = "Asks for the character name of one guild log entry, given the 64-bit character id, and counts the names still missing; at the first missing one it arms a timer of 60 seconds. When the last name comes, or the timer fires, the log is handled again."
+proof = "Saved C 0x14057acf0.c (13906f95d07bb7f9): LookUpCharacterName with request type 8 and the callback 0x14057ae00; the timer of 60000 calls 0x14057add0; both call 0x14057dbd0 with a third argument of 0."
 grade = "fairly sure"
-gap = "Read from Ghidra's saved decompile only, not run."
-name = "FillGuildBankLogEntry"
+gap = "Read from the decompile; not run. A 0x489 naming a character the client does not know would show the two redraws. It reads no entry fields but the character id, unlike the older record says."
+name = "RequestGuildLogName"
 
 ["0x14057cce0"]
 statement = "Handles message 0x48d: it stores the influence, the bonus left, the bank's money and the war coins, and tells the windows."
