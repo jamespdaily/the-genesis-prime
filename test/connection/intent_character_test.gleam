@@ -1244,16 +1244,9 @@ fn rows() -> List(Row) {
     Row(
       0x04B2,
       bit_stream.must(activation, guild_perk_activate.encode),
-      character.GuildOperation(request: GuildOperationRequest(
-        realm_id: 1,
-        guild_id: 7,
-        rank: 0,
-        data: 10,
-        name: "",
-        operation: ActivatePerk,
-      )),
+      character.GuildPerkActivation(request: activation),
       Refused,
-      "0x04B2, the activation of guild 7's perk 10, taken as the operation it carries",
+      "0x04B2, the activation of guild 7's perk 10",
     ),
     Row(
       0x04B3,

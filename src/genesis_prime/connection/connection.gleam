@@ -877,6 +877,15 @@ fn character_intent(
           own_realm: session.settings.realm_id,
         ),
       )
+    intent_character.GuildPerkActivation(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.GuildPerkAsked(
+          request:,
+          own_realm: session.settings.realm_id,
+        ),
+      )
     intent_character.GuildBankTab(request:) ->
       connection_character.taken(
         session:,

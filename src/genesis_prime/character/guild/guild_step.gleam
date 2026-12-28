@@ -32,6 +32,7 @@ import genesis_prime/data/message/guild_bank_tab_request.{
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
+import genesis_prime/data/message/guild_perk_activate.{type GuildPerkActivate}
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
 import genesis_prime/map/message as map_message
@@ -677,6 +678,25 @@ pub fn guild_operation_asked(
 ) -> #(State, List(Out)) {
   guild_asked(state:, asked: fn() {
     guild.operated(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      request:,
+      realm_id: own_realm,
+      now_ms: now.monotonic_ms,
+    )
+  })
+}
+
+/// The client's activation of a guild perk.
+pub fn guild_perk_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  request request: GuildPerkActivate,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  guild_asked(state:, asked: fn() {
+    guild.activation_asked(
       state: state.guild,
       player: guild_player(state:, rules:),
       request:,

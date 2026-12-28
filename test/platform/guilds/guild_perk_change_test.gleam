@@ -12,6 +12,7 @@
 import genesis_prime/character/guild/guild
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_perk_activate.{GuildPerkActivate}
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/platform/guilds/guild_change.{
   type Facts, ActivatePerk, BankFacts, Facts, Membership, UnlockPerk,
@@ -62,29 +63,14 @@ fn facts_of(
   )
 }
 
-/// What the leader's connection does with the operation on the perk: the changes it tells the
-/// service and the results it shows.
-fn asked(
-  operation: GuildOperation,
-  perk: Int,
+/// What the leader's connection does with the message `takes` gives its guild feature: the
+/// changes it tells the service and the results it shows.
+fn made_of(
+  takes: fn(guild.State) -> #(guild.State, List(guild.Effect)),
 ) -> #(List(GuildChange), List(GuildResult)) {
   let state =
     guilds.view(standing: guilds.standing(1, guild: 7, rank: 0, members: 1))
-  let #(_, effects) =
-    guild.operated(
-      state:,
-      player: guilds.player(1),
-      request: GuildOperationRequest(
-        realm_id: 1,
-        guild_id: 7,
-        rank: 0,
-        data: perk,
-        name: "",
-        operation:,
-      ),
-      realm_id: 1,
-      now_ms: 0,
-    )
+  let #(_, effects) = takes(state)
   let changes =
     list.filter_map(guilds.told(effects), fn(command) {
       case command {
@@ -94,6 +80,48 @@ fn asked(
     })
   let results = guilds.results(guilds.frames(effects))
   #(changes, results)
+}
+
+/// What an 0x4B1 of the operation on the perk makes.
+fn asked(
+  operation: GuildOperation,
+  perk: Int,
+) -> #(List(GuildChange), List(GuildResult)) {
+  made_of(guild.operated(
+    state: _,
+    player: guilds.player(1),
+    request: GuildOperationRequest(
+      realm_id: 1,
+      guild_id: 7,
+      rank: 0,
+      data: perk,
+      name: "",
+      operation:,
+    ),
+    realm_id: 1,
+    now_ms: 0,
+  ))
+}
+
+/// What an 0x4B2 of the operation on the perk makes.
+fn activated(
+  operation: GuildOperation,
+  perk: Int,
+) -> #(List(GuildChange), List(GuildResult)) {
+  made_of(guild.activation_asked(
+    state: _,
+    player: guilds.player(1),
+    request: GuildPerkActivate(
+      realm_id: 1,
+      guild_id: 7,
+      rank: 0,
+      data: perk,
+      name: "",
+      operation:,
+    ),
+    realm_id: 1,
+    now_ms: 0,
+  ))
 }
 
 pub fn guild_perk_needs_its_tier_its_price_and_its_achievement_test() -> Nil {
@@ -173,6 +201,9 @@ pub fn guild_perk_activation_is_taken_from_its_own_message_alone_test() -> Nil {
   assert asked(guild_operation.ActivatePerk, 10)
     == #([], [guild_result.UnableToProcess])
     as "operation 26 inside 0x4B1"
+  assert activated(guild_operation.Leave, 10)
+    == #([], [guild_result.UnableToProcess])
+    as "another operation inside 0x4B2"
 }
 
 pub fn guild_perk_activation_checks_test() -> Nil {
@@ -181,11 +212,11 @@ pub fn guild_perk_activation_checks_test() -> Nil {
     store.ActivatePerk(guild: ours, perk:, cost:, lasts_ms:)
   }
   let influence_bonus = activates(10, 150_000, Some(seven_days_ms))
-  assert asked(guild_operation.ActivatePerk, 10) == #([influence_bonus], [])
-  assert asked(guild_operation.ActivatePerk, 31)
+  assert activated(guild_operation.ActivatePerk, 10) == #([influence_bonus], [])
+  assert activated(guild_operation.ActivatePerk, 31)
     == #([activates(31, 0, None)], [])
     as "a tier perk has no spell"
-  assert asked(guild_operation.ActivatePerk, 999)
+  assert activated(guild_operation.ActivatePerk, 999)
     == #([], [guild_result.PerkDoesNotExist])
 
   let unlocked = GuildPerkHeld(perk_id: 10, active_until_ms: None)

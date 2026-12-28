@@ -91,6 +91,7 @@ import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
 import genesis_prime/data/message/guild_perk.{GuildPerk} as _
+import genesis_prime/data/message/guild_perk_activate.{type GuildPerkActivate}
 import genesis_prime/data/message/guild_perk_activated.{GuildPerkActivated}
 import genesis_prime/data/message/guild_perk_ended.{GuildPerkEnded}
 import genesis_prime/data/message/guild_rank.{type GuildRank, GuildRank}
@@ -410,7 +411,7 @@ pub fn left(
 }
 
 /// The client's 0x4B1. A vote, the nameplate and recruitment are operations the server has not
-/// built.
+/// built. A bank tab's name and a perk's activation have messages of their own.
 pub fn operated(
   state state: State,
   player player: Player,
@@ -514,7 +515,8 @@ pub fn operated(
       perk_asked(
         state,
         player,
-        request,
+        request.guild_id,
+        request.data,
         fn(perk) {
           case guild_bank.tab_of(perk: perk.id) {
             Ok(tab) ->
@@ -539,32 +541,13 @@ pub fn operated(
         now_ms,
       )
     }
-    guild_operation.ActivatePerk -> {
-      use <- built
-      perk_asked(
-        state,
-        player,
-        request,
-        fn(perk) {
-          store.ActivatePerk(
-            guild:,
-            perk: perk.id,
-            cost: perk.activate_influence_cost,
-            lasts_ms: guild_perk_bonus.lasts_ms(
-              tables: player.tables,
-              perk: perk.id,
-            ),
-          )
-        },
-        now_ms,
-      )
-    }
     guild_operation.RequestEventLog -> {
       use <- built
       news_requested(state, player, request, now_ms)
     }
-    // A tab's name is asked with 0x4B3 alone.
-    guild_operation.NominateOrVote
+    // A tab's name is asked with 0x4B3 alone, a perk's activation with 0x4B2 alone.
+    guild_operation.ActivatePerk
+    | guild_operation.NominateOrVote
     | guild_operation.SetNameplate
     | guild_operation.SetRecruitment
     | guild_operation.RenameBankTab
@@ -572,21 +555,22 @@ pub fn operated(
   }
 }
 
-/// The change `of` makes of the perk the request names, whose row the tables must hold.
+/// The change `of` makes of the perk `perk_id`, whose row the tables must hold.
 fn perk_asked(
   state: State,
   player: Player,
-  request: GuildOperationRequest,
+  guild_id: Int,
+  perk_id: Int,
   of: fn(PerkRow) -> store.GuildChange,
   now_ms: Int,
 ) -> #(State, List(Effect)) {
-  case guild_perk.get(tables: player.tables, id: GuildPerkId(request.data)) {
+  case guild_perk.get(tables: player.tables, id: GuildPerkId(perk_id)) {
     Ok(perk) -> asked_change(state, player, of(perk), now_ms)
     Error(Nil) ->
       refusal(
         state,
         state.realm_id,
-        request.guild_id,
+        guild_id,
         "",
         guild_result.PerkDoesNotExist,
       )
@@ -631,6 +615,60 @@ fn answered_here(
   }
 }
 
+/// As `answered_here`, for a message the client sends for one operation alone, which `takes`
+/// says the request names: any other is refused.
+fn answered_for_one_operation(
+  state: State,
+  realm_id realm_id: Int,
+  asked_realm asked_realm: Int,
+  guild_id guild_id: Int,
+  takes takes: Bool,
+  carry_out carry_out: fn() -> #(State, List(Effect)),
+) -> #(State, List(Effect)) {
+  use <- answered_here(state, realm_id:, asked_realm:, guild_id:)
+  case takes {
+    True -> carry_out()
+    False ->
+      refusal(state, realm_id, guild_id, "", guild_result.UnableToProcess)
+  }
+}
+
+/// The client's 0x4B2, the activation of a guild perk: its data is the GuildPerk id
+/// (`opcode.0x4b2`).
+pub fn activation_asked(
+  state state: State,
+  player player: Player,
+  request request: GuildPerkActivate,
+  realm_id realm_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  use <- answered_for_one_operation(
+    state,
+    realm_id:,
+    asked_realm: request.realm_id,
+    guild_id: request.guild_id,
+    takes: request.operation == guild_operation.ActivatePerk,
+  )
+  perk_asked(
+    state,
+    player,
+    request.guild_id,
+    request.data,
+    fn(perk) {
+      store.ActivatePerk(
+        guild: GuildId(request.guild_id),
+        perk: perk.id,
+        cost: perk.activate_influence_cost,
+        lasts_ms: guild_perk_bonus.lasts_ms(
+          tables: player.tables,
+          perk: perk.id,
+        ),
+      )
+    },
+    now_ms,
+  )
+}
+
 /// The client's 0x4B3, the operation that carries a text for a bank tab: its data is the tab,
 /// counted from 0, plus 100 (`0x14057f920`). Only the name of a tab is taken this way.
 pub fn tab_asked(
@@ -640,23 +678,12 @@ pub fn tab_asked(
   realm_id realm_id: Int,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  use <- answered_here(
+  use <- answered_for_one_operation(
     state,
     realm_id:,
     asked_realm: request.realm_id,
     guild_id: request.guild_id,
-  )
-  use <- bool.lazy_guard(
-    when: request.operation != guild_operation.RenameBankTab,
-    return: fn() {
-      refusal(
-        state,
-        realm_id,
-        request.guild_id,
-        "",
-        guild_result.UnableToProcess,
-      )
-    },
+    takes: request.operation == guild_operation.RenameBankTab,
   )
   asked_change(
     state,
@@ -1970,6 +1997,8 @@ pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
       "The guild operations of a vote, the nameplate and recruitment (0x04B1) are answered UnableToProcess.",
+      "A paid guild summon that does not appear (the map refuses the creature, the store's answer is lost, or the member who activated it is gone before the answer) leaves its influence spent and the perk active for its ten minutes.",
+      "A member whose character is deleted leaves its guild without a line in the guild's news list.",
       "A guild perk that needs a guild achievement (the money bonus, the repair vendor and the flask perks 16, 21 and 25) cannot be bought: guild achievements are not built.",
       "The other guild flask perks can be bought and do nothing: the flasks are not built.",
       "No achievement line (type 0) is sent in a guild's news list.",
@@ -2084,14 +2113,13 @@ fn data(
       perks: list.map(guild.perks, fn(perk) { perk.perk_id }),
     ),
     perks: list.filter_map(guild.perks, fn(perk) {
-      case perk.active_until_ms {
-        Some(until) if until > now_unix_ms ->
-          Ok(GuildPerk(
-            perk_id: perk.perk_id,
-            days_left: days_left(until, now_unix_ms),
-          ))
-        _ -> Error(Nil)
-      }
+      running_until(perk, now_unix_ms)
+      |> result.map(fn(until) {
+        GuildPerk(
+          perk_id: perk.perk_id,
+          days_left: days_left(until, now_unix_ms),
+        )
+      })
     }),
     message_of_the_day: guild.message_of_the_day,
     info_message: guild.info_message,
@@ -2190,21 +2218,28 @@ fn sent(
   Send(frame.of(message_id:, message:, encode:))
 }
 
-/// The bonuses the character has of its guild's active perks.
+/// The bonuses the character has of its guild's active perks. A perk whose end has passed
+/// gives none, so a bonus ends on time also while the guilds service is down and sends no end.
 pub fn bonus(
   state state: State,
   tables tables: table_store.Tables,
-  now_unix_ms _now_unix_ms: Int,
+  now_unix_ms now_unix_ms: Int,
 ) -> guild_perk_bonus.Bonus {
   guild_perk_bonus.of(
     tables:,
     perks: list.filter_map(perks_of(state.guild), fn(perk) {
-      case perk.active_until_ms {
-        Some(_) -> Ok(perk.perk_id)
-        None -> Error(Nil)
-      }
+      running_until(perk, now_unix_ms)
+      |> result.replace(perk.perk_id)
     }),
   )
+}
+
+/// The end of the perk, while it is still to come.
+fn running_until(perk: GuildPerkHeld, now_unix_ms: Int) -> Result(Int, Nil) {
+  case perk.active_until_ms {
+    Some(until) if until > now_unix_ms -> Ok(until)
+    Some(_) | None -> Error(Nil)
+  }
 }
 
 /// The perks a standing holds; none without a guild.

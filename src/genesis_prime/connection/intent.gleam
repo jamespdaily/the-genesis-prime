@@ -33,9 +33,6 @@ import genesis_prime/data/message/client_request
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
 }
-import genesis_prime/data/message/guild_operation
-import genesis_prime/data/message/guild_operation_request
-import genesis_prime/data/message/guild_perk_activate
 import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/link/dropped
 import genesis_prime/link/intent/link
@@ -517,27 +514,8 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.GuildOperationRequest(message:) ->
       ByCharacter(character.GuildOperation(request: message))
     client_request.GuildPerkActivate(message:) ->
-      ByCharacter(character.GuildOperation(request: perk_request(message)))
+      ByCharacter(character.GuildPerkActivation(request: message))
     client_request.GuildBankTabRequest(message:) ->
       ByCharacter(character.GuildBankTab(request: message))
   }
-}
-
-/// The activation of a guild perk (0x4B2) as the operation it carries. The client sends it for
-/// no other operation than 26, so any other is one the guild refuses.
-fn perk_request(
-  message: guild_perk_activate.GuildPerkActivate,
-) -> guild_operation_request.GuildOperationRequest {
-  guild_operation_request.GuildOperationRequest(
-    realm_id: message.realm_id,
-    guild_id: message.guild_id,
-    rank: message.rank,
-    data: message.data,
-    name: message.name,
-    operation: case message.operation == guild_operation.ActivatePerk {
-      True -> message.operation
-      False ->
-        guild_operation.Other(guild_operation.to_value(message.operation))
-    },
-  )
 }
