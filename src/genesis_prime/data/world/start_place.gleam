@@ -344,6 +344,16 @@ pub fn squared_distance(first first: Place, second second: Place) -> Float {
   dx *. dx +. dy *. dy +. dz *. dz
 }
 
+/// The square of the distance between two places on the ground, height left out.
+pub fn squared_ground_distance(
+  first first: Place,
+  second second: Place,
+) -> Float {
+  let dx = first.x -. second.x
+  let dz = first.z -. second.z
+  dx *. dx +. dz *. dz
+}
+
 /// The place of a WorldLocation2 row: its world, zone, position and facing.
 /// `Error(Nil)` for a row the tables lack or one in world 0.
 pub fn place_of_row(

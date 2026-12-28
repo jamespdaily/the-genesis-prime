@@ -27,6 +27,7 @@ pub fn unit_applies_the_dye_entries_of_the_items_copy_test() -> Nil {
       answered: 0,
       schematics: held.schematics,
       generic_unlocks: set.from_list([101, 7]),
+      looks: held.looks,
       collected: held.collected,
       offered: set.new(),
     )

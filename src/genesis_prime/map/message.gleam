@@ -11,6 +11,8 @@
 ////                                     ToldCreature(Inbound) to a creature)
 //// ```
 
+import genesis_prime/data/message/duel_end_reason.{type DuelEndReason}
+import genesis_prime/data/message/duel_failure.{type DuelFailure}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{type Creature2Id, type PrerequisiteId}
@@ -270,6 +272,19 @@ pub type Told {
   /// run of the map, also one that has just left, for the map's events
   /// (genesis_prime/map/public_event).
   UsedInCopy(from: UnitAddress, spawn: SpawnId)
+  /// The player of the unit `from` asks the player its target names to a duel (0xEC).
+  /// `target` is the unit id its client's target is, `None` for none, and the two combat
+  /// flags are the unit's own and the one its picture holds of the target. A tell, from a
+  /// connection (genesis_prime/map/duel).
+  DuelAsked(
+    from: UnitAddress,
+    target: Option(Int),
+    in_combat: Bool,
+    target_in_combat: Bool,
+  )
+  /// The player of the unit `from` declines the challenge of the unit
+  /// `challenger_unit_id` (0xE9). A tell, from a connection.
+  DuelDeclined(from: UnitAddress, challenger_unit_id: Int)
   /// A tell of a player's character, which its unit passes on as the character built it
   /// (genesis_prime/unit/message `TellMap`): the map handles it by its kind (`character_told`).
   FromCharacter(told: CharacterTold)
@@ -578,6 +593,16 @@ pub type SpawnLookState {
   SpawnFailed
 }
 
+/// What a map tells a player of a duel, each a message of its client, in unit ids.
+pub type DuelNews {
+  /// The player's challenge cannot be made (0xEB).
+  DuelFailed(reason: DuelFailure)
+  /// A player challenged another (0x896).
+  DuelChallenged(challenger_unit_id: Int, opponent_unit_id: Int)
+  /// A challenge is over (0x894).
+  DuelEnded(winner_unit_id: Int, loser_unit_id: Int, reason: DuelEndReason)
+}
+
 /// What a map tells the connection of a player in it about who sees whom, sent to the
 /// player's `Unit` (`Noticed`).
 pub type Notice {
@@ -632,6 +657,8 @@ pub type Notice {
   DoorStands(unit_id: Int, stand: static_object.DoorStand)
   /// What the map tells the player about a public event.
   PublicEvent(news: News)
+  /// What the map tells the player about a duel.
+  Duel(news: DuelNews)
   /// The map's answer to a tell of the player's character, sent to the asker's unit only (a
   /// chair claim's answer goes before the `ChairInUse` of the same step): the unit adds the
   /// facts it holds and hands `answer` to the character unchanged

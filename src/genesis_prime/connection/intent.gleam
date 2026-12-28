@@ -217,6 +217,8 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.VanityPetRequest(message: request) ->
       ByUnit(unit.PetAsked(request:))
     client_request.LeaveRideRequest(message: _) -> ByUnit(unit.RideLeaveAsked)
+    client_request.DuelRequest(message: _) -> ByUnit(unit.DuelRequested)
+    client_request.DuelDecline(message: _) -> ByUnit(unit.DuelDeclined)
     client_request.PetStanceChosen(message: choice) ->
       ByUnit(unit.PetStancePicked(choice:))
     client_request.PetCommandPressed(message: press) ->

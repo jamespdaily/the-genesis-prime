@@ -679,6 +679,7 @@ pub fn checker(
     bar: None,
     achievements: None,
     generic_unlocks: None,
+    looks: None,
     amps: None,
     entitlements: None,
     materials: [],

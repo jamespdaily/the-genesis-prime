@@ -396,9 +396,9 @@ pub opaque type State {
     status: own_status.State,
     /// The account's daily login row as the store held it at login, as the character keeps it.
     daily_login: store.HeldDailyLogin,
-    /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
-    /// character keeps them and a play's 0x981 is built from them.
-    generic_unlocks: List(Int),
+    /// The GenericUnlockEntry ids the account holds as the store held them: the character keeps
+    /// them and a play's 0x981 is built from them.
+    generic_unlocks: Set(Int),
     wardrobe: costume.Wardrobe,
     account_items: List(store.HeldAccountItem),
     /// The account's stored entitlement counts, by Entitlement id.
@@ -506,9 +506,9 @@ pub opaque type State {
     reward_tracks: List(store.HeldRewardTrack),
     /// The account's daily login row as the store held it at login, as the character keeps it.
     daily_login: store.HeldDailyLogin,
-    /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
-    /// character keeps them and a play's 0x981 is built from them.
-    generic_unlocks: List(Int),
+    /// The GenericUnlockEntry ids the account holds as the store held them: the character keeps
+    /// them and a play's 0x981 is built from them.
+    generic_unlocks: Set(Int),
     wardrobe: costume.Wardrobe,
     account_items: List(store.HeldAccountItem),
     /// The account's stored entitlement counts, by Entitlement id.
@@ -700,7 +700,8 @@ fn start_or_fault(
         items:,
         schematics:,
         collected:,
-        generic_unlocks: set.from_list(generic_unlocks),
+        generic_unlocks:,
+        looks: wardrobe.looks,
         worn: gear.of_dressed(
           tables:,
           items:,
@@ -763,6 +764,7 @@ fn unit_start_of(
   schematics schematics: Set(Int),
   collected collected: List(ability_book.Collected),
   generic_unlocks generic_unlocks: Set(Int),
+  looks looks: Set(Int),
   worn worn: gear.Gear,
   tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
   group_id group_id: Int,
@@ -789,6 +791,7 @@ fn unit_start_of(
     schematics:,
     collected:,
     generic_unlocks:,
+    looks:,
     gear: worn,
     path: character.path,
     tradeskill_tiers:,
@@ -1255,6 +1258,7 @@ pub fn loaded(
       let neighbouring = neighbour_invite.loaded(held: held_neighbours)
       let status = own_status.loaded(stored: stored_status)
       let wardrobe = costume.loaded(held: stored_wardrobe)
+      let generic_unlocks = set.from_list(generic_unlocks)
       let account_entitlements =
         account_entitlement.stored_counts(held: account_entitlements)
       let hidden_centres = discovery.stored_centres(held: hidden_centres)
@@ -1622,7 +1626,7 @@ fn charges_asked(
   neighbouring neighbouring: neighbour_invite.State,
   status status: own_status.State,
   daily_login daily_login: store.HeldDailyLogin,
-  generic_unlocks generic_unlocks: List(Int),
+  generic_unlocks generic_unlocks: Set(Int),
   wardrobe wardrobe: costume.Wardrobe,
   account_items account_items: List(store.HeldAccountItem),
   account_entitlements account_entitlements: Dict(Int, Int),
@@ -1790,7 +1794,7 @@ fn joining_a_play(
   neighbouring neighbouring: neighbour_invite.State,
   status status: own_status.State,
   daily_login daily_login: store.HeldDailyLogin,
-  generic_unlocks generic_unlocks: List(Int),
+  generic_unlocks generic_unlocks: Set(Int),
   wardrobe wardrobe: costume.Wardrobe,
   account_items account_items: List(store.HeldAccountItem),
   account_entitlements account_entitlements: Dict(Int, Int),
@@ -2207,7 +2211,8 @@ pub fn joined(
               items:,
               schematics:,
               collected:,
-              generic_unlocks: set.from_list(generic_unlocks),
+              generic_unlocks:,
+              looks: wardrobe.looks,
               worn:,
               tradeskill_tiers: tradeskill_book.tiers(
                 book: tradeskills,
@@ -3106,12 +3111,12 @@ fn costumes_sent(
 /// join from inside the world sends none.
 fn generic_unlocks_sent(
   entry entry: Entry,
-  entries entries: List(Int),
+  entries entries: Set(Int),
 ) -> List(Effect) {
   use <- at_a_play(entry)
-  case entries {
+  case list.sort(set.to_list(entries), int.compare) {
     [] -> []
-    _ -> [Send(generic_unlock.list_frame(entries:))]
+    entries -> [Send(generic_unlock.list_frame(entries:))]
   }
 }
 
@@ -3348,7 +3353,7 @@ fn joining(
   who who: who_list.State,
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   daily_login daily_login: store.HeldDailyLogin,
-  generic_unlocks generic_unlocks: List(Int),
+  generic_unlocks generic_unlocks: Set(Int),
   wardrobe wardrobe: costume.Wardrobe,
   account_items account_items: List(store.HeldAccountItem),
   account_entitlements account_entitlements: Dict(Int, Int),

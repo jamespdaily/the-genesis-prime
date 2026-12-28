@@ -7236,6 +7236,7 @@ fn list_characters(
           index: row.worn_costume_index,
           shown_slots: row.worn_shown_slots,
           pieces: row.worn_costume_item2_ids,
+          dyes: row.worn_costume_dyes,
         ),
       )
     }),
