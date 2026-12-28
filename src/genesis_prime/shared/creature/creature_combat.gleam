@@ -276,6 +276,13 @@ pub type Combat {
   )
 }
 
+/// The combat of a creature that is struck and never fights back: `fights` is False and it
+/// holds no auto-attack after its own and no special. A destructible and a harvest node
+/// start from it.
+pub fn without_fight(combat combat: Combat) -> Combat {
+  Combat(..combat, fights: False, alternates: [], specials: [])
+}
+
 /// The property-44 value an armor stands for: -1 is infinite, 0 none, else its points.
 pub fn interrupt_armor_points(armor armor: InterruptArmor) -> Int {
   case armor {
