@@ -47,6 +47,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/random_stat_word
+import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/tradeskill/circuit
 import genesis_prime/shared/tradeskill/talent_bonus
@@ -75,11 +76,6 @@ const core_places = [
 const overcharge_entitlement = 39
 
 const risk_entitlement = 22
-
-/// The elements a socket is drawn among: Air, Water, Earth, Fire, Logic and Life. Fusion, the
-/// seventh group, is not drawn: a guess, as is that each of the six, or of those a talent leaves,
-/// is as likely as another.
-const all_elements = [1, 2, 3, 4, 5, 6]
 
 /// Why a circuit craft's start or finish changes nothing.
 pub type Refusal {
@@ -266,7 +262,9 @@ pub fn start(
       socket_groups: 0,
     ),
     sockets: slots,
-    drawable: list.filter(all_elements, fn(element) {
+    // The six elements are drawn among. Fusion, the seventh group, is not drawn: a guess,
+    // as is that each of the six, or of those a talent leaves, is as likely as another.
+    drawable: list.filter(sent_words.elements, fn(element) {
       !talent_bonus.held(
         bonuses:,
         flag: talent_bonus.ElementBlocked,
@@ -701,10 +699,7 @@ pub fn rolled(
   judged judged: Judged,
   entropy entropy: BitArray,
 ) -> #(craft_spell.Outcome, craft.Crafted) {
-  let word = case random.words(entropy) {
-    [word, ..] -> word
-    [] -> panic as "a roll takes a word"
-  }
+  let word = random.first_word(bytes: entropy)
   case random.fraction(word) <. judged.figures.chance {
     True -> #(craft_spell.Failed, judged.failure)
     False -> #(craft_spell.Passed(craft_spell.NoHint), judged.success)

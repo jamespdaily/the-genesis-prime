@@ -185,10 +185,10 @@ pub type ItemWords {
   )
 }
 
-/// The runes of an item that has had one put into it, as the item_runes table keeps them: the
-/// rune slot word as the client is sent it, and the Item2 id of the rune in each slot, in slot
-/// order, 0 for an empty one. `None` in an item's words is an item never changed, whose slot
-/// word is worked out from its row (genesis_prime/shared/item/sent_words).
+/// The rune slots of an item whose slots or runes were changed, as the item_runes table
+/// keeps them: the rune slot word as the client is sent it, and the Item2 id of the rune in
+/// each slot, in slot order, 0 for an empty one. `None` in an item's words is an item never
+/// changed, whose slot word is worked out from its row (genesis_prime/shared/item/sent_words).
 pub type ItemRunes {
   ItemRunes(slot_word: Int, rune_item_ids: List(Int))
 }
@@ -491,9 +491,10 @@ pub type HeldCurrency {
   HeldCurrency(currency_type_id: Int, amount: Int)
 }
 
-/// One currency a turn-in changes: the currency type (`HeldCurrency`'s), the amount the
-/// rule read as held (the fence: the store changes it only while the character holds exactly
-/// that, a missing row reading as 0) and the amount after the reward.
+/// One currency a change of the store gives or takes with the rest of its write (a turn-in's
+/// reward, a price paid): the currency type (`HeldCurrency`'s), the amount the rule read as
+/// held (the fence: the store changes it only while the character holds exactly that, a
+/// missing row reading as 0) and the amount after.
 pub type CurrencyChange {
   CurrencyChange(currency_type_id: Int, held: Int, after: Int)
 }
@@ -3091,11 +3092,14 @@ pub type ItemsRequest {
     cost: Int,
     repaired: List(DurabilityChange),
   )
-  /// Puts runes into the item `item`, all or none, in one statement: each stack of `taken` is
-  /// lowered by its `sold_count` and deleted when that empties it, the bits `flags_set` are set
-  /// in the item's flags byte, and its runes are stored as `runes`, only while the item is at
-  /// its location with the runes `item` holds and each stack is held as `taken` names it.
-  /// Answered by `ItemsSaved`.
+  /// Changes the rune slots of the item `item`, all or none, in one statement: a rune put
+  /// in, or a slot added, emptied or rerolled. Each stack of `taken` is lowered by its
+  /// `sold_count` and deleted when that empties it, the bits `flags_set` are set in the
+  /// item's flags byte, its slots are stored as `runes`, `paid` leaves its currency at
+  /// `after` and `made`, the rune that comes out of a slot, is a new item; only while the
+  /// item is at its location with the slot word and runes `item` holds, each stack is held
+  /// as `taken` names it and the currency as `paid` does. Answered by `ItemsSaved`, or with
+  /// a `made` by `ItemMade`, the new item's guid.
   ChangeItemRunes(
     account_id: AccountId,
     character_id: CharacterId,
@@ -3104,6 +3108,8 @@ pub type ItemsRequest {
     flags_set: Int,
     runes: ItemRunes,
     taken: List(SoldStack),
+    paid: Option(CurrencyChange),
+    made: Option(Returned),
   )
   /// Destroys the whole stack `item`: one statement that deletes its row while it holds
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
@@ -3435,6 +3441,11 @@ pub type SoldStack {
 /// holds `new_count` after the purchase.
 pub type StackGrowth {
   StackGrowth(item_guid: Int, held_count: Int, new_count: Int)
+}
+
+/// A rune that comes out of a slot: the item it is made as.
+pub type Returned {
+  Returned(item2_id: Item2Id, stack: NewStack)
 }
 
 /// A stack a purchase or a reward makes, at a place that holds no item: the place, the

@@ -329,6 +329,13 @@ import genesis_prime/data/message/reward_track_claim_request.{
   type RewardTrackClaimRequest,
 }
 import genesis_prime/data/message/rune_install_request.{type RuneInstallRequest}
+import genesis_prime/data/message/rune_slot_add_request.{type RuneSlotAddRequest}
+import genesis_prime/data/message/rune_slot_clear_request.{
+  type RuneSlotClearRequest,
+}
+import genesis_prime/data/message/rune_slot_reroll_request.{
+  type RuneSlotRerollRequest,
+}
 import genesis_prime/data/message/saved_instances_request.{
   type SavedInstancesRequest,
 }
@@ -637,6 +644,9 @@ pub type ClientMessage {
   StorePurchaseForCharacter(message: StorePurchaseForCharacter)
   StoreHistoryRequest(message: StoreHistoryRequest)
   RuneInstallRequest(message: RuneInstallRequest)
+  RuneSlotAddRequest(message: RuneSlotAddRequest)
+  RuneSlotClearRequest(message: RuneSlotClearRequest)
+  RuneSlotRerollRequest(message: RuneSlotRerollRequest)
   GuildBankMoneyRequest(message: GuildBankMoneyRequest)
   GuildBankTabOpen(message: GuildBankTabOpen)
   GuildBankItemMove(message: GuildBankItemMove)
@@ -1447,6 +1457,27 @@ pub fn decode(
       )
     0x085B ->
       decoded(body, message_id, rune_install_request.decode, RuneInstallRequest)
+    0x0859 ->
+      decoded(
+        body,
+        message_id,
+        rune_slot_add_request.decode,
+        RuneSlotAddRequest,
+      )
+    0x085A ->
+      decoded(
+        body,
+        message_id,
+        rune_slot_clear_request.decode,
+        RuneSlotClearRequest,
+      )
+    0x085C ->
+      decoded(
+        body,
+        message_id,
+        rune_slot_reroll_request.decode,
+        RuneSlotRerollRequest,
+      )
     0x04A8 ->
       decoded(
         body,
@@ -1730,6 +1761,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       store_purchase_for_character.encode(message)
     StoreHistoryRequest(message:) -> store_history_request.encode(message)
     RuneInstallRequest(message:) -> rune_install_request.encode(message)
+    RuneSlotAddRequest(message:) -> rune_slot_add_request.encode(message)
+    RuneSlotClearRequest(message:) -> rune_slot_clear_request.encode(message)
+    RuneSlotRerollRequest(message:) -> rune_slot_reroll_request.encode(message)
     GuildBankMoneyRequest(message:) -> guild_bank_money_request.encode(message)
     GuildBankTabOpen(message:) -> guild_bank_tab_open.encode(message)
     GuildBankItemMove(message:) -> guild_bank_item_move.encode(message)
@@ -1968,6 +2002,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     StorePurchaseForCharacter(..) -> store_purchase_for_character.message_id
     StoreHistoryRequest(..) -> store_history_request.message_id
     RuneInstallRequest(..) -> rune_install_request.message_id
+    RuneSlotAddRequest(..) -> rune_slot_add_request.message_id
+    RuneSlotClearRequest(..) -> rune_slot_clear_request.message_id
+    RuneSlotRerollRequest(..) -> rune_slot_reroll_request.message_id
     GuildBankMoneyRequest(..) -> guild_bank_money_request.message_id
     GuildBankTabOpen(..) -> guild_bank_tab_open.message_id
     GuildBankItemMove(..) -> guild_bank_item_move.message_id
@@ -2206,6 +2243,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | StorePurchaseForCharacter(..)
     | StoreHistoryRequest(..)
     | RuneInstallRequest(..)
+    | RuneSlotAddRequest(..)
+    | RuneSlotClearRequest(..)
+    | RuneSlotRerollRequest(..)
     | GuildBankMoneyRequest(..)
     | GuildBankTabOpen(..)
     | GuildBankItemMove(..)
@@ -2444,6 +2484,9 @@ pub fn name(message: ClientMessage) -> String {
     StorePurchaseForCharacter(..) -> "store_purchase_for_character"
     StoreHistoryRequest(..) -> "store_history_request"
     RuneInstallRequest(..) -> "rune_install_request"
+    RuneSlotAddRequest(..) -> "rune_slot_add_request"
+    RuneSlotClearRequest(..) -> "rune_slot_clear_request"
+    RuneSlotRerollRequest(..) -> "rune_slot_reroll_request"
     GuildBankMoneyRequest(..) -> "guild_bank_money_request"
     GuildBankTabOpen(..) -> "guild_bank_tab_open"
     GuildBankItemMove(..) -> "guild_bank_item_move"
