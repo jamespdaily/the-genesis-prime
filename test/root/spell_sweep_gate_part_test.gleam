@@ -7,6 +7,8 @@
 import bots/spell_sweep
 import bots/spell_sweep/gate
 import bots/spell_sweep/unplanned
+import gleam/bool
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/string
@@ -162,4 +164,46 @@ pub fn the_gate_part_fails_on_a_planted_crash_flag_test() -> Nil {
   assert crashes(spell_sweep_support.part_failures(baseline:, runs: outside))
     == []
     as "a line outside a press is not given to a row"
+}
+
+// Whole server: the gate part's bots stand with a creature and a grouped ally on a real connection, and only the server's frames say where each stands and who is grouped
+/// Each press of the part's run was made with the creature alive and within 3 m of the
+/// character, and the ally in the group: a scene that drifted would read as a press that
+/// reached nothing.
+pub fn every_press_was_made_with_the_creature_near_and_the_ally_grouped_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("spell_sweep")
+  use <- unitest.guard(client_tables.present())
+  let runs =
+    spell_sweep_support.tiered_run_of(
+      faction_id: spell_sweep_support.gate_faction,
+    ).0
+  let drifted =
+    list.flat_map(runs, fn(run) {
+      list.filter_map(run.sweep.rows, fn(row) {
+        let dx = row.scene.caster.0 -. row.scene.creature.0
+        let dz = row.scene.caster.2 -. row.scene.creature.2
+        case
+          row.scene.creature_alive
+          && row.scene.ally_grouped
+          && dx *. dx +. dz *. dz <=. 9.0
+        {
+          True -> Error(Nil)
+          False ->
+            Ok(
+              "class "
+              <> int.to_string(run.class_id)
+              <> " spell "
+              <> int.to_string(row.expected.spell4_id)
+              <> ": creature alive "
+              <> bool.to_string(row.scene.creature_alive)
+              <> ", ally grouped "
+              <> bool.to_string(row.scene.ally_grouped)
+              <> ", squared distance "
+              <> float.to_string(dx *. dx +. dz *. dz),
+            )
+        }
+      })
+    })
+  assert drifted == [] as string.join(drifted, "\n")
 }

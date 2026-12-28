@@ -8,9 +8,19 @@
 ////   open: in the active list, not done, reachable). Quest 10527's objective 3 is
 ////   QuestObjective 21323 (flags 3: it waits for the earlier objectives without flag 0x20,
 ////   which are 21321 and 21324 at indexes 0 and 2, so a done mask of 0b101 opens it).
+//// - `Prerequisite 36456` and `36463` (`table_rows -- Prerequisite 36456 36463`), which
+////   Fragment Zero's eggs (Creature2 68811, 68812) and its found Captain Hugo (67961) name
+////   as their visibility: type 118, the status of a public event objective
+////   (`Prerequisite.prerequisiteTypeId.118`); 1 is open and 2 done.
 
-import genesis_prime/data/message/public_event_objective_status.{Active}
-import genesis_prime/data/table/id.{PrerequisiteId}
+import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
+import genesis_prime/data/message/public_event_objective_status.{
+  Active, Inactive, Succeeded,
+}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, PrerequisiteId, PublicEventId}
+import genesis_prime/shared/public_event/goals
+import genesis_prime/shared/public_event/news.{type News, type ObjectiveNews}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite, Subject}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/quest/visibility
@@ -20,6 +30,7 @@ import gleam/option.{Some}
 import gleam/set
 import shared/quest/prerequisite_support
 import support/character_tables
+import support/fixture_tables
 import support/quest_support
 import tools/owned_test
 
@@ -126,8 +137,8 @@ pub fn visibility_hides_a_failing_prerequisite_and_shows_a_passing_or_unread_one
     )
     == set.new()
     as "a type-188 condition reads as not read, which does not hide the unit"
-  // A goal the player is told of is not read by visibility: types 118 and 119 show and hide
-  // as they do with no goal, while a gate reads the goal.
+  // Visibility reads the status of a goal the player is told of, as a gate does, and not
+  // whether it counts a bit.
   let status_gate =
     prerequisite_support.single(id: 8, condition: #(118, 1, 228, 1))
   let bit_gate =
@@ -142,11 +153,104 @@ pub fn visibility_hides_a_failing_prerequisite_and_shows_a_passing_or_unread_one
     && prerequisite.check(prerequisite: bit_gate, subject: told)
     == prerequisite.Passes
     as "a gate reads goal 228 as open with no bit counted"
-  list.each([without, told], fn(subject) {
-    assert visibility.hidden([status_gate, bit_gate], subject)
-      == set.from_list([PrerequisiteId(8)])
-      as "type 118 reads inactive and type 119 is not read, so only the first hides"
+  assert visibility.hidden([status_gate, bit_gate], without)
+    == set.from_list([PrerequisiteId(8)])
+    as "a player told of no event reads goal 228 as inactive"
+  assert visibility.hidden([status_gate, bit_gate], told) == set.new()
+    as "type 118 reads goal 228 as open and type 119 is not read"
+}
+
+/// The visibility prerequisite of each of these creatures' rows, loaded: they name one.
+fn gate_of(creatures: List(Int)) -> Prerequisite {
+  let tables = fixture_tables.shared()
+  let assert [id] =
+    list.map(creatures, fn(creature) {
+      let assert Ok(row) = creature2.get(tables:, id: Creature2Id(creature))
+        as int.to_string(creature)
+      row.prerequisite_id_visibility
+    })
+    |> list.unique
+    as "they wait for one prerequisite"
+  let assert Ok(loaded) =
+    prerequisite.load(
+      id: PrerequisiteId(id),
+      lookups: prerequisite.lookups_of(tables:),
+    )
+    as int.to_string(id)
+  loaded
+}
+
+/// The player, told it takes part in Fragment Zero's event with these goals.
+fn in_the_event(objectives: List(ObjectiveNews)) -> goals.Goals {
+  prerequisite_support.goals_held(event_id: 680, objectives:)
+}
+
+fn after_news(held: goals.Goals, news: News) -> goals.Goals {
+  goals.told(goals: held, news:, event_of: fn(_) { Ok(PublicEventId(680)) })
+}
+
+/// Whether a player that holds these goals sees a unit behind the gate.
+fn shows(gate: Prerequisite, held: goals.Goals) -> Bool {
+  let player =
+    Subject(..player_with(log: quest_support.view_of(rows: [])), goals: held)
+  set.is_empty(visibility.hidden([gate], player))
+}
+
+pub fn a_unit_that_waits_for_an_event_goal_shows_only_while_it_is_open_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The small and the large Xenobite egg wait for goal 4632 to be open (Prerequisite
+  // 36456: type 118, comparison 1, object 4632, value 1).
+  let egg = gate_of([68_811, 68_812])
+  let goal = fn(status) {
+    prerequisite_support.goal(id: 4632, status:, count: 0)
+  }
+  let open = in_the_event([goal(Active)])
+  let left =
+    after_news(
+      open,
+      news.Left(event_id: PublicEventId(680), reason: LeftArea, done: []),
+    )
+  let ended =
+    after_news(
+      open,
+      news.Ended(end: news.End(
+        event_id: PublicEventId(680),
+        won: True,
+        elapsed_ms: 0,
+        objectives: [],
+        standing: option.None,
+      )),
+    )
+  [
+    #("a player told of no event", goals.none(), False),
+    #("a goal not open yet", in_the_event([goal(Inactive)]), False),
+    #("the goal open", open, True),
+    #(
+      "the goal as it opens during the run",
+      after_news(in_the_event([]), news.ObjectiveChanged(goal(Active))),
+      True,
+    ),
+    #("the goal done", in_the_event([goal(Succeeded)]), False),
+    #("a player that left the event", left, False),
+    #("the event ended", ended, False),
+  ]
+  |> list.each(fn(row) {
+    let #(why, held, shown) = row
+    assert #(why, shows(egg, held)) == #(why, shown)
   })
+}
+
+pub fn the_found_hugo_leaves_sight_once_he_is_found_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Captain Hugo as he is found waits for goal 4445 not to be done (Prerequisite 36463:
+  // type 118, comparison 2, object 4445, value 2).
+  let hugo = gate_of([67_961])
+  let goal = fn(status) {
+    in_the_event([prerequisite_support.goal(id: 4445, status:, count: 0)])
+  }
+  assert shows(hugo, goals.none())
+  assert shows(hugo, goal(Active))
+  assert !shows(hugo, goal(Succeeded)) as "he is found"
 }
 
 pub fn a_mount_display_is_hidden_from_a_dominion_character_and_shown_to_an_exile_test() -> Nil {

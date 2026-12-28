@@ -11,6 +11,7 @@ import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step
 import genesis_prime/shared/spell/target_mechanic
 import gleam/list
+import gleam/option.{None}
 import gleam/string
 import support/scripted_sweep_support
 import support/tutorial_bot_support
@@ -54,6 +55,7 @@ fn swept(
         }),
         advance: fn(_) { Nil },
         crashes: fn() { crash.lines(watch:) },
+        mate: None,
       ),
       have: <<>>,
       abilities: abilities(),

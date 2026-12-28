@@ -62,13 +62,6 @@ import gleam/option.{type Option, None, Some}
 /// A placed point has it too, because the margin the client adds to the maximum is not decoded.
 const range_allowance_metres = 2.0
 
-/// The Spell4TargetMechanics.flags values the checks test (the fact file's
-/// `Spell4TargetMechanics.flags`); the Spell4ValidTargets.targetBitmask bits are named in
-/// `target_mechanic`.
-const mechanics_friendly_passes = 8
-
-const mechanics_hostile_passes = 16
-
 fn refused_as(result result: cast_result.CastResult) -> Option(Verdict) {
   Some(Refuse(result:))
 }
@@ -94,10 +87,11 @@ pub fn faction_precheck(
     True -> False
     False ->
       case player_state.is_friendly(group_id: caster.group_id, state: target) {
-        True -> !has(flags:, bit: mechanics_friendly_passes)
+        True -> !has(flags:, bit: target_mechanic.mechanics_friendly_passes)
         False ->
           case target.disposition {
-            Hostile -> !has(flags:, bit: mechanics_hostile_passes)
+            Hostile ->
+              !has(flags:, bit: target_mechanic.mechanics_hostile_passes)
             Neutral -> target_mechanic.is_beneficial(flags:)
             Friendly -> False
           }
@@ -285,7 +279,9 @@ fn second_faction_refusal(
       case target.pvp_flagged && !caster.pvp_flagged {
         True -> refused_as(result: cast_result.CasterMustBePvpFlagged)
         False ->
-          case skips || has(flags:, bit: mechanics_friendly_passes) {
+          case
+            skips || has(flags:, bit: target_mechanic.mechanics_friendly_passes)
+          {
             True -> None
             False -> refused_as(result: cast_result.TargetFaction)
           }
@@ -306,7 +302,7 @@ fn second_faction_refusal(
               case
                 !skips
                 && target_mechanic.is_beneficial(flags:)
-                && !has(flags:, bit: mechanics_hostile_passes)
+                && !has(flags:, bit: target_mechanic.mechanics_hostile_passes)
               {
                 True -> refused_as(result: cast_result.TargetFaction)
                 False -> None

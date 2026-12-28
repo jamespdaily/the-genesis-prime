@@ -993,13 +993,20 @@ fn use_unit(walker: Walker, unit: #(Int, #(Float, Float, Float))) -> Walker {
   settle(walker)
 }
 
-/// The objectives the walker was told succeeded, in the order told.
-fn succeeded(walker: Walker) -> List(Int) {
+/// Each objective message the walker was sent, in the order sent.
+fn objectives_told(
+  walker: Walker,
+) -> List(public_event_objective.PublicEventObjective) {
   bot_frames.decoded(
     walker.frames,
     public_event_objective.message_id,
     public_event_objective.decode,
   )
+}
+
+/// The objectives the walker was told succeeded, in the order told.
+fn succeeded(walker: Walker) -> List(Int) {
+  objectives_told(walker)
   |> list.filter_map(fn(told) {
     case told.objective.status {
       public_event_objective_status.Succeeded -> Ok(told.objective.objective_id)
@@ -1007,6 +1014,30 @@ fn succeeded(walker: Walker) -> List(Int) {
     }
   })
   |> list.unique
+}
+
+/// Each status and count the walker was told of the objective, in the order told.
+fn counts_told(
+  walker: Walker,
+  objective_id: Int,
+) -> List(#(public_event_objective_status.PublicEventObjectiveStatus, Int)) {
+  objectives_told(walker)
+  |> list.filter(fn(told) { told.objective.objective_id == objective_id })
+  |> list.map(fn(told) { #(told.objective.status, told.objective.count) })
+}
+
+/// The units, the nearest to the place first.
+fn nearest(
+  units: List(#(Int, #(Float, Float, Float))),
+  x: Float,
+  z: Float,
+) -> List(#(Int, #(Float, Float, Float))) {
+  list.sort(units, fn(first, second) {
+    let away = fn(unit: #(Int, #(Float, Float, Float))) {
+      float.absolute_value(unit.1.0 -. x) +. float.absolute_value(unit.1.2 -. z)
+    }
+    float.compare(away(first), away(second))
+  })
 }
 
 /// The unit ids of the doors the walker was told have opened.
@@ -1027,14 +1058,7 @@ fn opened(walker: Walker) -> List(Int) {
 /// The door of the creature shown nearest the place.
 fn door_at(walker: Walker, creature_id: Int, x: Float, z: Float) -> Int {
   let assert [#(unit_id, _), ..] =
-    shown_of(walker, creature_id)
-    |> list.sort(fn(first, second) {
-      let away = fn(unit: #(Int, #(Float, Float, Float))) {
-        float.absolute_value(unit.1.0 -. x)
-        +. float.absolute_value(unit.1.2 -. z)
-      }
-      float.compare(away(first), away(second))
-    })
+    shown_of(walker, creature_id) |> nearest(x, z)
     as "a door is shown"
   unit_id
 }
@@ -1405,6 +1429,16 @@ pub fn fragment_zero_is_walked_from_a_transport_to_its_exit_on_the_wire_test() -
 
   // The Biomatics chamber: its airlock, the find, the creature and Syrus's gear.
   let walker = walk_to(walker, 9685.9, -767.6, -6098.4)
+  // 4429 is open now, and the cargo crates' goal with it: a crate's click reaches the count
+  // the client is told, and the crate leaves sight. 10049, -6011 is where one stands.
+  let walker = walk_to(walker, 10_049.0, -757.68, -6011.0)
+  let assert [crate, ..] =
+    shown_of(walker, 67_965) |> nearest(10_049.0, -6011.0)
+    as "the cargo crates stand"
+  let walker = use_unit(walker, crate)
+  assert list.last(counts_told(walker, 4431))
+    == Ok(#(public_event_objective_status.Active, 1))
+  assert !dict.has_key(walker.units, crate.0) as "the crate leaves sight"
   let walker = walk_to(walker, 10_121.3, -776.5, -6117.8)
   let walker = walk_to(walker, 10_474.8, -841.8, -6171.1)
   assert list.contains(succeeded(walker), 4420)

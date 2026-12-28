@@ -5,7 +5,9 @@ name: nightly
 # file of the world database or the ground (every spawn, every route, every quest
 # objective) and needs several GiB of literals in one VM; a pull request's check does not
 # run that part (GENESIS_WHOLE_DATA unset); this run starts the sweeps, in shares that run
-# at the same time, each a job of its own, because one job did not end in time. Bot measures: a
+# at the same time, each a job of its own, because one job did not end in time. Among them is
+# the spell sweep from 12 m with no ally (test/root/spell_sweep_wire_test.gleam); a pull
+# request's spell-sweep part makes only the sweep from 2 m. Bot measures: a
 # pull request runs the two bot-measure parts only when it changes a file the bots
 # exercise, so a change that did not is tested here. The run is red when a job fails and
 # is the report: nothing writes an issue. Run it by hand from the Actions tab.

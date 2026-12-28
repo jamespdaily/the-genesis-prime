@@ -34,7 +34,7 @@
 //// - Type 143: the checker's world difficulty (`Prerequisite.prerequisiteTypeId.143`).
 //// - Types 118 and 119: the status of a public event objective the player is told of, and
 ////   whether it counts the creature's checklist bit (`Prerequisite.prerequisiteTypeId.118`,
-////   `.119`). Visibility reads neither.
+////   `.119`). Visibility reads the status and not the bit.
 //// - Type 117: a public event being active, never (`Prerequisite.prerequisiteTypeId.117`).
 //// - Type 123: how many of a public event objective are counted, always 0
 ////   (`Prerequisite.prerequisiteTypeId.123`).
@@ -388,7 +388,7 @@ type Condition {
   HealthyGamingState(relation: Relation, object_id: Int)
   /// Type 118: the status of a public event objective against the value
   /// (`Prerequisite.prerequisiteTypeId.118`, `0x1404a0590`), read from the goals the subject
-  /// is told of; visibility reads every objective as status 0.
+  /// is told of.
   ObjectiveStatus(comparison: Comparison, objective: Int, value: Int)
   /// Type 119: whether the public event objective counts the bit of the check's creature
   /// (`Prerequisite.prerequisiteTypeId.119`, `0x1404a0650`); the value is not read, and
@@ -3468,15 +3468,9 @@ fn condition_decided(
           ))
       },
     )
-    // Visibility reads no goal, so a creature shown or hidden by a status is as for a
-    // player told of no event.
     ObjectiveStatus(comparison:, objective:, value:) -> {
-      let held = case purpose {
-        Gating -> subject.goals
-        Showing -> goals.none()
-      }
       let status =
-        goals.status(goals: held, objective:)
+        goals.status(goals: subject.goals, objective:)
         |> public_event_objective_status.to_value
       #(rolls, equality_verdict(comparison:, equal: status == value))
     }
@@ -4145,7 +4139,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a public event (types 117, 118, 119 and 123): to every check none is active (type 117: comparison 1 fails, comparison 2 passes) and every goal counts 0 (type 123); the visibility of a creature reads every event goal as inactive (type 118) and leaves type 119 not read, so such a creature stays shown; the character's checks (quests, gossip and equipment), and a creature's own gates, read every goal as inactive and no bit as counted; and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
+      missing: "a public event (types 117, 118, 119 and 123): to every check none is active (type 117: comparison 1 fails, comparison 2 passes) and every goal counts 0 (type 123); the visibility of a creature reads the goals its player is told of (type 118), each inactive again once the event ends or is left, and leaves type 119 not read, so such a creature stays shown; the character's checks (quests, gossip and equipment), and a creature's own gates, read every goal as inactive and no bit as counted; and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
     ),
     gap.Entry(
       area: "Prerequisites",

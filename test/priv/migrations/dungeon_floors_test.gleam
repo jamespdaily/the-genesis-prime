@@ -74,8 +74,8 @@ pub fn each_stored_creature_of_fragment_zero_stands_on_a_floor_a_walk_reaches_te
   assert list.map(standing, fn(row) { row.entity_type })
     |> list.unique
     |> list.sort(int.compare)
-    == [0, 10, 14]
-    as "the world stores creatures, a use object and an exit"
+    == [0, 8, 10, 14]
+    as "the world stores creatures, the cargo crates a player collects, use objects and an exit"
   let floors = floors()
   let units = spawn_ground.units(places: list.map(rows, place_of))
   list.each(standing, fn(row) {

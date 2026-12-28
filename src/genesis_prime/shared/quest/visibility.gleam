@@ -21,10 +21,12 @@
 ////   visibility prerequisite of the world reads only the faction, the quest log and
 ////   the casts on the player. It holds no checker, so a condition on the player's
 ////   items, ability book or world difficulty is not read there, and the first
-////   end-of-step check decides it.
+////   end-of-step check decides it. It is told of no public event yet, so a condition on an
+////   event's goal (type 118) reads it as inactive.
 //// - **At a step** the subject is the one the cast rule holds for the player
 ////   (`cast_tick.subject_of`), with the checker: the items, the ability book and the
-////   world difficulty.
+////   world difficulty, and with the goals of the public events the player is told of, so a
+////   unit can appear and go as its event's goals open and finish.
 
 import genesis_prime/data/table/id.{type PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
