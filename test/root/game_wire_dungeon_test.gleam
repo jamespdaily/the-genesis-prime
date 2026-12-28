@@ -1112,7 +1112,7 @@ fn kill_all(walker: Walker, creature_id: Int) -> Walker {
             cast_id: casts,
           )
         let walker = saw(Walker(..walker, casts:), frames, have)
-        driven_time.advance(time: walker.time, ms: 5000)
+        driven_time.advance(time: walker.time, ms: 1000)
         settle(walker)
       }
     }
