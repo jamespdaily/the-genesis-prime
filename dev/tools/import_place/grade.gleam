@@ -5,8 +5,9 @@
 //// 1. it names no Normal creature: left out;
 //// 2. its phase waits for a goal that is not run: left out;
 //// 3. it is a guess that claims no prop, its name was seen but nowhere within
-////    `near` units of it, and no stand of that name that keeps its place is near a
-////    sighting: it moves to the free sighting with the most others near it;
+////    `near` units of it, and no stand of that name that is written where the
+////    file has it is near a sighting: it moves to the free sighting with the most
+////    others near it;
 //// 4. it claims no prop, its height is not to be kept, and the client has no floor
 ////    within `floor_within` of its height: left out;
 //// 5. it is derived and a WorldLocation2 row or its claimed prop is there: `client`;
@@ -119,20 +120,30 @@ pub fn stands(
     && seen != []
     && !list.any(seen, is_near(_, one.stand.at))
   }
-  // A name that one of its stands which stays already holds where it was seen
-  // moves none of the others.
+  let graded = fn(one: Standing) { #(one.stand.id, keep(one, facts)) }
+  let stayers =
+    list.filter(standing, fn(one) { !movable(one) })
+    |> list.map(graded)
+  // A name that one of its stands which is written already holds where it was
+  // seen moves none of the others.
   let held =
-    list.filter(standing, fn(one) {
-      !movable(one)
-      && list.any(facts.sightings(one.name), is_near(_, one.stand.at))
+    list.filter_map(stayers, fn(stayer) {
+      case stayer.1 {
+        Ok(placed) -> {
+          let name = key(placed.creature.name)
+          case list.any(facts.sightings(name), is_near(_, placed.stand.at)) {
+            True -> Ok(name)
+            False -> Error(Nil)
+          }
+        }
+        Error(_) -> Error(Nil)
+      }
     })
-    |> list.map(fn(one) { one.name })
     |> set.from_list
-  let moves = fn(one: Standing) {
-    movable(one) && !set.contains(held, one.name)
-  }
-  let #(movers, keepers) = list.partition(standing, moves)
-  let kept = list.map(keepers, fn(one) { #(one.stand.id, keep(one, facts)) })
+  let #(staying, movers) =
+    list.filter(standing, movable)
+    |> list.partition(fn(one) { set.contains(held, one.name) })
+  let kept = list.append(stayers, list.map(staying, graded))
   let settled =
     list.fold(movers, dict.from_list(kept), fn(settled, one) {
       let taken =

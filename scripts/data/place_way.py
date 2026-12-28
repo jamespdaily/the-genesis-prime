@@ -18,7 +18,8 @@ unclaimed doors, reaches a stand that no walk reached with it shut; opening is l
 of its own when its model's name holds "door" or opening it changes what the walks reach; the other props whose model
 can change shape are counted by model.
 
-The script refuses a file it cannot read and a start with no floor under it, naming it.
+A start with no floor under it is named and no walk begins there; a door that bars nothing is then "not on the way
+walked". The script refuses a file it cannot read and a place where no start has a floor, naming it.
 """
 
 import json
@@ -175,18 +176,31 @@ class Way:
         floors = dungeon_scan.Scene(self.client, self.asset, [p for p in kept if p.id not in doors])
         self.cave = Walls(floors, fixed, layers)
         self.floods: list[Flood] = []
-        for _, x, y, z in self.starts:
+        self.floorless: list[str] = []
+        refusals = []
+        for name, x, y, z in self.starts:
             if any(flood.reaches(x, y, z) for flood in self.floods):
                 continue
-            near = [f for f in self.floods if math.hypot(x - f.x, z - f.z) <= f.far]
-            if near:
-                near[0].grow([near[0].seed((x, y, z))])
-                continue
-            # No farther than the farthest stand of this part of the world, and a way round it.
-            away = [math.hypot(s[2] - x, s[4] - z) for s in self.stands]
-            far = min(stored_floors.FAR, max([a for a in away if a <= stored_floors.FAR], default=0.0) + MARGIN)
-            self.floods.append(Flood(self.cave, (x, y, z), stored_floors.STEP, far))
+            try:
+                self._walk_from((x, y, z))
+            except Refused as refused:
+                self.floorless.append(name)
+                refusals.append("%s (%s)" % (refused, name))
+        if not self.floods:
+            raise Refused("; ".join(refusals) or "the place has no start")
         self.walked = {frozenset(): self.stands_of(self.floods)}
+
+    def _walk_from(self, start: tuple[float, float, float]):
+        """Grows the walk that is near the start, or begins one there; raises Refused for no floor under it."""
+        x, _, z = start
+        near = [f for f in self.floods if math.hypot(x - f.x, z - f.z) <= f.far]
+        if near:
+            near[0].grow([near[0].seed(start)])
+            return
+        # No farther than the farthest stand of this part of the world, and a way round it.
+        away = [math.hypot(s[2] - x, s[4] - z) for s in self.stands]
+        far = min(stored_floors.FAR, max([a for a in away if a <= stored_floors.FAR], default=0.0) + MARGIN)
+        self.floods.append(Flood(self.cave, start, stored_floors.STEP, far))
 
     def stands_of(self, floods: list[Flood]) -> frozenset:
         return frozenset(
@@ -262,11 +276,12 @@ def lines(client: dungeon_scan.Client, asset: str, request: dict) -> list[str]:
         if numbers:
             unreached.append("%s (%s)" % (stand_names([way.stands[n] for n in sorted(numbers)]), why))
     said = [
-        "way      from %s: %d of %d goal stands reached%s"
+        "way      from %s: %d of %d goal stands reached%s%s"
         % (
-            ", ".join(start[0] for start in way.starts),
+            ", ".join(start[0] for start in way.starts if start[0] not in way.floorless),
             len(shut),
             len(way.stands),
+            "".join("; no walk from %s, which has no floor under it" % name for name in way.floorless),
             "; not reached: " + "; ".join(unreached) if unreached else "",
         ),
         "doors    %d claimed; %d more are shut and solid:"
@@ -277,7 +292,8 @@ def lines(client: dungeon_scan.Client, asset: str, request: dict) -> list[str]:
         if prop.id in barring:
             verdict = "bars the way to " + stand_names([way.stands[n] for n in sorted(barring[prop.id])])
         else:
-            verdict = "not on the way"
+            # Where a start has no floor, part of the place may not have been walked.
+            verdict = "not on the way walked" if way.floorless else "not on the way"
         if prop.id in way.held:
             verdict = "claimed, with no door row: " + verdict
         said.append("         %d %s (%.1f %.1f %.1f): %s" % (prop.id, name_of(prop), *origin(prop), verdict))

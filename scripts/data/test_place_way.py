@@ -18,12 +18,17 @@ SHUT = quad((0.0, 0.0, -1.0), (0.0, 4.0, -1.0), (0.0, 4.0, 1.0), (0.0, 0.0, 1.0)
 DOOR = 101
 
 
-def said(room, claimed: list[int]) -> str:
+START = ["the start", 0.0, 1.0, 0.0]
+# A teleport whose place has no floor anywhere under it.
+AIR = ["teleport WorldLocation2 7", 6.0, 1.0, 40.0]
+
+
+def said(room, claimed: list[int], starts=(START,)) -> str:
     """The lines for a player who lands at x = 0 and a goal's creature at x = 10, a door at x = 5."""
     files = cave(*room, props=[("prp_door_test", SHUT, 5.0)])
     request = {
         "claimed": claimed,
-        "starts": [["the start", 0.0, 1.0, 0.0]],
+        "starts": list(starts),
         "stands": [[312, "the boss", 10.0, 0.0, 0.0, 0.0]],
     }
     return "\n".join(place_way.lines(client_of(files), "Map\\Test", request))
@@ -53,6 +58,14 @@ class PlaceWay(unittest.TestCase):
         opened = said(only_way, [DOOR])
         self.assertIn("1 of 1 goal stands reached", opened)
         self.assertIn("1 claimed; 0 more are shut and solid", opened)
+
+        # A start with no floor under it is named, and no door is called clear of a part that was not walked.
+        partly = said(round_about, [], [START, AIR])
+        self.assertIn("1 of 1 goal stands reached", partly)
+        self.assertIn("no walk from teleport WorldLocation2 7, which has no floor under it", partly)
+        self.assertIn("not on the way walked", partly)
+        with self.assertRaisesRegex(place_way.Refused, "no floor under the start .*teleport WorldLocation2 7"):
+            said(only_way, [], [AIR])
 
 
 if __name__ == "__main__":

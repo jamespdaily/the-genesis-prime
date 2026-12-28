@@ -87,7 +87,7 @@ pub type Ability {
 }
 
 /// An entry of `encounters` or `trash`: its auto-attack spells (none where the file
-/// says `true`) and its timetable.
+/// says `true` or `false`) and its timetable.
 pub type Encounter {
   Encounter(
     id: String,
@@ -299,13 +299,25 @@ fn mark() -> Decoder(Mark) {
 
 /// A creature id, or the Normal one of `{normal, veteran}`.
 fn creature_id() -> Decoder(Option(Int)) {
-  decode.one_of(decode.map(decode.int, Some), or: [
+  or_of_normal(decode.map(decode.int, Some), None)
+}
+
+/// The auto-attack spells, none for `true` or `false`; or the Normal ones of
+/// `{normal, veteran}`.
+fn auto_spells() -> Decoder(List(Int)) {
+  let spells =
+    decode.one_of(decode.list(decode.int), or: [
+      decode.map(decode.bool, fn(_) { [] }),
+    ])
+  or_of_normal(spells, [])
+}
+
+/// A value, or the Normal one of `{normal, veteran}`; `none` where that names
+/// none.
+fn or_of_normal(value: Decoder(a), none: a) -> Decoder(a) {
+  decode.one_of(value, or: [
     {
-      use normal <- decode.optional_field(
-        "normal",
-        None,
-        decode.map(decode.int, Some),
-      )
+      use normal <- decode.optional_field("normal", none, value)
       decode.success(normal)
     },
   ])
@@ -542,13 +554,7 @@ fn script(prefix: String) -> Decoder(#(Kit, List(Missing))) {
       read: ["auto_attack", "abilities"],
       also_silent: silent_script,
       decoder: {
-        use autos <- decode.optional_field(
-          "auto_attack",
-          [],
-          decode.one_of(decode.list(decode.int), or: [
-            decode.map(decode.bool, fn(_) { [] }),
-          ]),
-        )
+        use autos <- decode.optional_field("auto_attack", [], auto_spells())
         use abilities <- decode.optional_field(
           "abilities",
           [],

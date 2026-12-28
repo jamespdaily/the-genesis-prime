@@ -99,6 +99,19 @@ pub fn a_place_file_is_read_whole_or_refused_by_name_test() -> Nil {
   let assert [rorgh, queen] = outpost.encounters
   assert rorgh.autos == [32_867, 32_868]
   assert queen.autos == []
+  // Spells given for Normal and Veteran give the Normal ones (Iruki of
+  // Protogames Academy).
+  let assert Ok(both) =
+    place_file.place(
+      file: "outpost-m-13",
+      text: changed(
+        "outpost-m-13",
+        "\"auto_attack\": true,",
+        "\"auto_attack\": {\"normal\": [76263], \"veteran\": [82273]},",
+      ),
+    )
+  let assert [_, hive_queen] = both.encounters
+  assert hive_queen.autos == [76_263]
 
   let storm_event = read_event(145)
   assert storm_event.sequence == [[539], [312], [313], [540], [314]]
@@ -196,6 +209,7 @@ fn objective(
     failure_time_ms: 0,
     medal_points: 0,
     group:,
+    location_id: 0,
   )
 }
 
@@ -507,11 +521,13 @@ fn graded_facts() -> Facts {
       creature(23_453, "Novaburn Corsair"),
       creature(17_191, "Thundercall Cage"),
       creature(17_163, "Stormtalon"),
+      creature(36_758, "Thundercall Sentinel"),
     ]),
     locations: dict.from_list([location(1, 1319, -402.0, 117.0)]),
     floors: fn(x, _) {
       case x {
         54.0 -> [-11.58]
+        -905.0 -> [-30.0]
         _ -> [0.0]
       }
     },
@@ -523,6 +539,7 @@ fn graded_facts() -> Facts {
         "captain milo" -> [seen(900.0, 900.0)]
         // The cages' two places: two ids of one name must not share one.
         "thundercall cage" -> [seen(-700.0, 0.0), seen(-800.0, 0.0)]
+        "thundercall sentinel" -> [seen(-900.0, 0.0)]
         _ -> []
       }
     },
@@ -571,6 +588,10 @@ pub fn a_spawn_is_graded_by_the_client_then_the_sightings_test() -> Nil {
       guess("cage-1", 17_191, 0.0, 0.0),
       guess("cage-2", 17_191, 1.0, 0.0),
       Stand(..guess("reference", 23_453, 60.0, 0.0), mark: place_file.Reference),
+      // A stand near a sighting that is left out does not stand there, so it
+      // holds its name for no other (the ramp Sentinel of Stormtalon's Lair).
+      guess("sentinel-seen", 36_758, -905.0, 0.0),
+      guess("sentinel-ramp", 36_758, 42.0, 0.0),
     ])
   let source_of = fn(id) {
     let assert Ok(placed) =
@@ -604,6 +625,8 @@ pub fn a_spawn_is_graded_by_the_client_then_the_sightings_test() -> Nil {
   assert moved == grade.RetailRecord(seen(500.0, 0.0))
   assert x == 500.0
   assert facing
+  assert source_of("sentinel-ramp")
+    == #(grade.RetailRecord(seen(-900.0, 0.0)), -900.0, True)
   // Two cages of one name take two places.
   assert source_of("cage-1").1 != source_of("cage-2").1
   assert source_of("cage-1").2
@@ -613,6 +636,7 @@ pub fn a_spawn_is_graded_by_the_client_then_the_sightings_test() -> Nil {
       #("veteran", grade.NoNormalCreature),
       #("camp", grade.WaitsFor(4697)),
       #("stl-stormtalon", grade.NoFloor(Some(-11.58))),
+      #("sentinel-seen", grade.NoFloor(Some(-30.0))),
     ]
   // A Veteran page repeats a name and gives no sighting.
   let assert Ok(pages) =

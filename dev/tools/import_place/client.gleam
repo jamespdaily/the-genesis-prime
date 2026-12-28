@@ -24,6 +24,7 @@ import gleam/result
 import gleam/set.{type Set}
 import tools/import_place/facts.{type Facts, type Sighting, Facts}
 import tools/import_place/place_file.{type Event, type Place, type Point, Point}
+import tools/retail_zone_match
 
 /// What the client's tables do not say.
 pub type Reads {
@@ -128,7 +129,9 @@ fn creature_facts(
       id,
       facts.Creature(
         id:,
-        name: reads.text(row.localized_text_id_name),
+        name: retail_zone_match.without_plural_marks(reads.text(
+          row.localized_text_id_name,
+        )),
         display_info_id: spawn.first_display(
           looks:,
           group: row.creature2_display_group_id,

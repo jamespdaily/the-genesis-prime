@@ -107,7 +107,7 @@ fn rows(label: String, graded: grade.Graded) -> List(String) {
 }
 
 fn entry(label: String, parts: List(String)) -> String {
-  "  " <> string.pad_end(label, 11, " ") <> string.join(parts, ", ")
+  "  " <> string.pad_end(label <> " ", 11, " ") <> string.join(parts, ", ")
 }
 
 fn named(stand: Stand) -> String {
@@ -176,7 +176,7 @@ pub fn text(plan plan: Plan, context context: Context) -> String {
         entry("unattackable", [
           name(one.creature_id),
           "goal " <> int.to_string(one.objective_id),
-          "faction " <> int.to_string(one.faction_id),
+          "by players of faction " <> int.to_string(one.faction_id),
         ])
       }),
     )
