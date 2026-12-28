@@ -52,13 +52,13 @@ import genesis_prime/unit/cast/state.{
   type TargetVerdict, type TickAsked, type TickKey, type Ticking, type TickingOn,
   type Verdict, Accept, Broadcast, CancelTimer, Caster, CasterChangeStarts,
   CasterSide, ChargeLevel, ChargeStep, CooldownModifierEnds,
-  CooldownModifierStarts, Deflected, FieldLook, FindProxyTickUnits, Finish,
-  ForcedMoveStart, Gain, Go, Heal, Healed, HeldChange, Hit, HitOtherPlayer,
-  Immune, Lingering, Live, Look, ModifierEnd, ModifierStart, NodesEnd, NotBuilt,
-  PlayerChangeEnd, ProcDue, ProxyTickAsked, QuestAdvanceDue, Refuse, RepeatHeld,
-  RestrictionEnd, Send, StartChild, StartHeld, Starts, State, StateEnd,
-  StrikeWithBlow, TargetModifierStart, TellHeal, Tick, TickAsked, TickStrike,
-  TickingOn, UnitSide, WindowEnd,
+  CooldownModifierStarts, Deflected, DrainDue, FieldLook, FindProxyTickUnits,
+  Finish, ForcedMoveStart, Gain, Go, Heal, Healed, HeldChange, Hit,
+  HitOtherPlayer, Immune, Lingering, Live, Look, ModifierEnd, ModifierStart,
+  NodesEnd, NotBuilt, PlayerChangeEnd, ProcDue, ProxyTickAsked, QuestAdvanceDue,
+  Refuse, RepeatHeld, RestrictionEnd, Send, StartChild, StartHeld, Starts, State,
+  StateEnd, StrikeWithBlow, TargetModifierStart, TellHeal, Tick, TickAsked,
+  TickStrike, TickingOn, UnitSide, WindowEnd,
 } as cast_state
 import genesis_prime/unit/sight/held_state
 import gleam/bool
@@ -342,6 +342,7 @@ fn tick_timers_cancelled(
       | CooldownModifierEnds(..)
       | ProcDue(..)
       | QuestAdvanceDue(..)
+      | DrainDue(..)
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)
@@ -1345,6 +1346,7 @@ pub fn cancel_nodes_end(
       | CooldownModifierEnds(..)
       | ProcDue(..)
       | QuestAdvanceDue(..)
+      | DrainDue(..)
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)
@@ -1513,6 +1515,7 @@ pub fn pending_heals_cancelled(
       | NodesEnd(..)
       | StateEnd(..)
       | QuestAdvanceDue(..)
+      | DrainDue(..)
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)

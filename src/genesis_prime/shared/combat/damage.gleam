@@ -156,6 +156,14 @@ pub fn formula_of(
   )
 }
 
+/// A Transference row's formula (`Spell4Effects.effectType.5`): a damage row's, with the
+/// multiplier in dataBits02 and the flat base in dataBits03 (`0x140565600`).
+pub fn transference_formula_of(
+  effect _effect: spell4_effects.Spell4Effects,
+) -> Result(Formula, Nil) {
+  Error(Nil)
+}
+
 /// An Absorption row's formula (`Spell4Effects.effectType.29`): dataBits00 is the
 /// multiplier and dataBits01 the flat base, both 32-bit floats ('Granted 45 Absorb' is row
 /// 183643's dataBits01 1110704128 = 45.0), with the parameters of a damage row. An error

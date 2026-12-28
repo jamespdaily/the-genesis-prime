@@ -157,7 +157,7 @@ fn kind_name(
 fn outcomes_of(kind kind: effect_kind.Kind) -> List(String) {
   case kind {
     effect_kind.Proxy -> ["ReadProxy"]
-    effect_kind.Damage -> ["ReadByArea"]
+    effect_kind.Damage | effect_kind.Transference -> ["ReadByArea"]
     effect_kind.VitalModifier -> ["GainEffect"]
     effect_kind.Fluff
     | effect_kind.Scale

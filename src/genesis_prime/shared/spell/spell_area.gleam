@@ -312,9 +312,9 @@ pub type AreaError {
   /// A periodic damage effect lives shorter than one tick (genesis_prime/shared/spell/ticking
   /// `NoTick`).
   TickingNoTick(spell4_id: Int, effect_id: Int, tick_ms: Int, duration_ms: Int)
-  /// A damage effect's multiplier (`dataBits00`, read as 32 bits) is an infinity or a
-  /// number that is not one.
-  MultiplierNotFinite(spell4_id: Int, effect_id: Int, bits: Int)
+  /// A damage effect's multiplier, the column named (`dataBits00`, a Transference row's
+  /// `dataBits02`), read as 32 bits, is an infinity or a number that is not one.
+  MultiplierNotFinite(spell4_id: Int, effect_id: Int, column: String, bits: Int)
   /// A damage effect is behind an apply prerequisite the strike cannot check for the units
   /// it reaches (`spell_plan.row_condition_of`).
   ApplyGateNotRead(error: spell_plan.PlanError)
@@ -459,12 +459,14 @@ pub fn describe(error error: AreaError) -> String {
       <> int.to_string(duration_ms)
       <> ", shorter than one tick"
     ApplyGateNotRead(error:) -> spell_plan.describe(error:)
-    MultiplierNotFinite(spell4_id:, effect_id:, bits:) ->
+    MultiplierNotFinite(spell4_id:, effect_id:, column:, bits:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
       <> " has a damage effect "
       <> int.to_string(effect_id)
-      <> " whose multiplier, dataBits00 "
+      <> " whose multiplier, "
+      <> column
+      <> " "
       <> int.to_string(bits)
       <> ", is not a finite 32-bit float"
   }
@@ -1484,6 +1486,7 @@ pub fn damage_row_of(
     |> result.replace_error(MultiplierNotFinite(
       spell4_id:,
       effect_id: effect.id,
+      column: "dataBits00",
       bits: effect.data_bits00,
     )),
   )

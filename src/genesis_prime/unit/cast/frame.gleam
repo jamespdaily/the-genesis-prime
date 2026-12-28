@@ -18,11 +18,17 @@ import genesis_prime/data/message/combat_log_interrupted.{CombatLogInterrupted}
 import genesis_prime/data/message/combat_log_modify_interrupt_armor.{
   CombatLogModifyInterruptArmor,
 }
+import genesis_prime/data/message/combat_log_transference.{
+  type CombatLogTransference, CombatLogTransference,
+}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_result
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/miss_reason
 import genesis_prime/data/message/spell_cast_confirmed.{SpellCastConfirmed}
+import genesis_prime/data/message/spell_damage_description.{
+  type SpellDamageDescription,
+}
 import genesis_prime/data/message/spell_effect_damage.{SpellEffectDamage}
 import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_effect_tick.{type SpellEffectTick}
@@ -40,6 +46,7 @@ import genesis_prime/data/message/spell_targets_removed.{
 import genesis_prime/data/message/spell_threshold_closed.{SpellThresholdClosed}
 import genesis_prime/data/message/spell_threshold_index.{SpellThresholdIndex}
 import genesis_prime/data/message/spell_threshold_opened.{SpellThresholdOpened}
+import genesis_prime/data/message/transference_heal.{type TransferenceHeal}
 import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
 import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
 import genesis_prime/data/message/unit_tether_anchor.{UnitTetherAnchor}
@@ -893,6 +900,46 @@ fn struck_target(
         )
       }),
     ),
+  )
+}
+
+/// The type 15 entry of a drain's blow: the damage as the client's damage line reads it, the
+/// heals it paid and the cast data.
+pub fn transference_log(
+  caster_unit_id caster_unit_id: Int,
+  unit_id unit_id: Int,
+  spell4_id spell4_id: Spell4Id,
+  damage damage: SpellDamageDescription,
+  heals heals: List(TransferenceHeal),
+) -> CombatLogTransference {
+  CombatLogTransference(
+    damage_amount: 0,
+    damage_type: damage.damage_type,
+    shield: 0,
+    absorption: 0,
+    overkill: 0,
+    glance_amount: 0,
+    target_vulnerable: 0,
+    heals:,
+    caster_unit_id:,
+    target_unit_id: unit_id,
+    spell4_id: spell4_id.value,
+    combat_result: damage.combat_result,
+  )
+}
+
+/// 0x247 of type 15 (`opcode.0x247.transference`).
+pub fn transference_logged_frame(log _log: CombatLogTransference) -> Frame {
+  Frame(message_id: combat_log.message_id, body: <<>>)
+}
+
+/// The effect that writes the type 15 entry to the caster, unless its combat log options hide
+/// the kind.
+pub fn transference_logged(log log: CombatLogTransference) -> Effect {
+  SendLogged(
+    frame: transference_logged_frame(log:),
+    kind: combat_log_options.transference,
+    unit_id: log.caster_unit_id,
   )
 }
 

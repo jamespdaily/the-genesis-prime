@@ -7,12 +7,16 @@
 import bots/game_client
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/combat_log
+import genesis_prime/data/message/combat_log_entry
 import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/player_health
 import genesis_prime/data/message/quest_objective_progress.{
   QuestObjectiveProgress,
 }
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/transference_heal.{TransferenceHeal}
 import genesis_prime/data/message/unit_cc_state_applied
 import genesis_prime/data/message/unit_cc_state_ended
 import genesis_prime/data/message/unit_create_creature
@@ -630,4 +634,115 @@ fn removed_units(frames: List(Frame)) -> List(Int) {
     unit_destroyed.decode,
   )
   |> list.map(fn(removed) { removed.unit_id })
+}
+
+// Whole server: the press, the cast's go, the creature's answer through the map, the row's timer in the player's unit, and the 0x247 of type 15 with the health it raises need the connection, the unit, the map and the creature under a listener and the driven clock
+pub fn a_stalkers_nano_virus_hurts_a_creature_and_heals_the_stalker_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let dagun = spawn_support.dagun(number: 1, x: 0.0)
+  let time = driven_time.new()
+  let started =
+    world_with_spawns_respawning(
+      spawns: [
+        creature_spawn.Spawn(..dagun, place: beast_place(x: -44.5, z: -96.5)),
+      ],
+      respawn_ms: 60_000,
+      tables: fixture_tables.shared(),
+      time:,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(player, character) =
+    new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 5,
+      level: 10,
+    )
+  // A hurt Stalker: one at full health is healed nothing.
+  let assert Ok(_) =
+    pog.query("update character set health = 100 where character_id = $1")
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the character is saved with 100 health"
+  send_play(game: player, character_id: character)
+  let #(entry, have) = game_client.read_entry_kept(game: player, have: <<>>)
+  let assert Ok(loaded) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1100))
+  game_client.send_world(
+    game: player,
+    message_id: terrain_loaded.message_id,
+    body: loaded,
+  )
+  let #(entered, have) = read_settled(time:, game: player, have:)
+  // 4 units from the Dagun, facing it.
+  game_client.move_to(game: player, clock: 100, x: -48.5, y: 2.5, z: -96.5)
+  game_client.face(
+    game: player,
+    yaw: game_client.yaw_toward(from: #(-48.5, -96.5), target: #(-44.5, -96.5)),
+    clock: 110,
+  )
+  let #(moved, have) = read_settled(time:, game: player, have:)
+  let assert [creature] =
+    planted_creatures_in(frames: list.flatten([entry, entered, moved]))
+    as "the player's client is shown the Dagun"
+  game_client.press_ability(
+    game: player,
+    client_cast_id: 1,
+    // Spell4Base 23694, Nano Virus, which SpellLevel 1165 gives a Stalker at level 10.
+    bag_index: game_connection_support.bag_index_of(
+      tables: fixture_tables.shared(),
+      class_id: 5,
+      level: 10,
+      ability: 23_694,
+    ),
+    target: creature.unit_id,
+  )
+  let #(pressed, have) = read_settled(time:, game: player, have:)
+  assert list.any(
+    game_connection_support.decoded(pressed, 0x07F4, spell_go.decode),
+    fn(go) {
+      list.any(go.targets, fn(target) { target.unit_id == creature.unit_id })
+    },
+  )
+    as "the go names the Dagun"
+  // Row 86082's delayTime.
+  driven_time.advance(time:, ms: 300)
+  let #(landed, _) = read_settled(time:, game: player, have:)
+  let assert [drained] =
+    game_connection_support.decoded(landed, 0x0247, combat_log.decode)
+    |> list.filter_map(fn(log) {
+      case log.entry {
+        combat_log_entry.Transference(drain) -> Ok(drain)
+        _ -> Error(Nil)
+      }
+    })
+    as "one type 15 entry 300 ms after the go"
+  assert drained.target_unit_id == creature.unit_id && drained.damage_amount > 0
+    as "the Dagun is hurt"
+  assert drained.heals
+    == [
+      TransferenceHeal(
+        unit_healed: drained.caster_unit_id,
+        heal_amount: drained.damage_amount,
+        vital_type: 1,
+        overheal: 0,
+        absorption: 0,
+      ),
+    ]
+    as "row 86082 gives back all of the health part as health"
+  assert list.contains(
+    list.map(
+      game_connection_support.decoded(
+        landed,
+        player_health.message_id,
+        player_health.decode,
+      ),
+      fn(told) { told.health },
+    ),
+    100 + drained.damage_amount,
+  )
+    as "and the Stalker's health rises by it"
+  game_client.close(game: player)
+  login_support.stop(started)
 }

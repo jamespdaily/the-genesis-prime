@@ -20,7 +20,9 @@ import genesis_prime/shared/unit/player_faction.{Exile}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/shown.{ShownCreature}
-import genesis_prime/unit/spell/strike.{type Attacker, Attacker}
+import genesis_prime/unit/spell/strike.{
+  type Attacker, type Selection, Aimed, Attacker, Selection,
+}
 import gleam/bit_array
 import gleam/dict
 import gleam/list
@@ -152,6 +154,32 @@ pub fn damage_effect() -> spell_area.DamageEffect {
     threat_multiplier: 1.0,
     condition: spell_plan.Always,
     tag: spend.always,
+  )
+}
+
+/// The strike of one go on these units, each a creature in its third life: with
+/// `damaging`, it holds one blow, so the round waits for their answers.
+pub fn selection(
+  asked asked: cast_state.GoAsked,
+  units units: List(Int),
+  damaging damaging: Bool,
+) -> Selection {
+  Selection(
+    asked:,
+    units: list.map(units, fn(unit_id) { Aimed(unit_id:, life: 3) }),
+    area: units,
+    blows: case damaging {
+      True -> [damage_effect()]
+      False -> []
+    },
+    controls: [],
+    ticking: [],
+    gates: [],
+    players: [],
+    acts_on_each_unit: False,
+    leaves_out_primary: False,
+    heals: [],
+    stacks: [],
   )
 }
 

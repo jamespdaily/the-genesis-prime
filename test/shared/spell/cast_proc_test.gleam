@@ -28,6 +28,8 @@
 
 import connection/intent_support
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/combat_log
+import genesis_prime/data/message/combat_log_entry
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/damage_type
@@ -6618,4 +6620,107 @@ pub fn real_rows_of_the_six_chaining_kinds_fire_once_for_one_event_test() -> Nil
     })
   assert failures == []
     as "each row: its effect id, whether it has no gate and a chance of 1.0, the casts started"
+}
+
+/// The times a step writes a 0x247 of type 15, a drain's blow.
+fn drains_logged_at(steps steps: List(#(Int, List(Effect)))) -> List(Int) {
+  list.flat_map(steps, fn(step) {
+    support.frames_of(message_id: combat_log.message_id, effects: step.1)
+    |> list.filter_map(fn(frame) {
+      case combat_log.decode(frame.body) {
+        Ok(combat_log.CombatLog(entry: combat_log_entry.Transference(..))) ->
+          Ok(step.0)
+        _ -> Error(Nil)
+      }
+    })
+  })
+}
+
+pub fn a_delayed_drain_raises_the_events_of_its_cast_after_the_cast_ended_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let drain =
+    spell_plan.Drain(
+      effect_id: Spell4EffectsId(1),
+      counts: spell_plan.HealthPart,
+      restores: effect_kind.Health,
+      share: 1.0,
+    )
+  // A heal row that answers only the heals of one spell, so the event names it.
+  let heals_of = fn(spell4_id) {
+    ProcRow(
+      ..firing(
+        id: 1,
+        trigger: spell_plan.LandsHeal,
+        casts: 250_201,
+        aim: spell_plan.AtHolder,
+      ),
+      filter: spell_plan.OneSpell(spell4_id: Spell4Id(spell4_id)),
+    )
+  }
+  let drainer =
+    spell_plan.Spell(..support.child(spell4_id: 250_303, base: 3), drains: [
+      drain,
+    ])
+  // The same drain in a cast that a use of the plain ability fires.
+  let fires_a_drainer =
+    ProcRow(
+      ..firing(
+        id: 2,
+        trigger: spell_plan.UsesAbility,
+        casts: 250_305,
+        aim: spell_plan.AtHolder,
+      ),
+      spell: spell_plan.Spell(..cast_of_proc(spell4_id: 250_305), drains: [
+        drain,
+      ]),
+    )
+  let plain = support.child(spell4_id: 250_304, base: 3)
+  let drained =
+    support.hit_with(
+      unit_id: 31,
+      unit: cast_state.HitCreature(life: 3),
+      descriptions: [
+        hit.Description(
+          ..blow(result: combat_result.Hit, killed: 0),
+          spell4_effects_id: 1,
+          delay_ms: 200,
+        ),
+      ],
+      controls: [],
+      ticking: [],
+    )
+  let chain =
+    Chain(
+      ..chain_of(struck_of: fn(asked: cast_state.GoAsked) {
+        case asked.spell4_id.value {
+          250_303 | 250_305 -> [drained]
+          _ -> []
+        }
+      }),
+      fired: [250_305],
+    )
+  let rows = [
+    #("a pressed cast", drainer, [heals_of(250_303)], [1200]),
+    #("a fired cast", plain, [heals_of(250_305), fires_a_drainer], []),
+  ]
+  list.each(rows, fn(case_) {
+    let #(name, spell, procs, fires_at) = case_
+    let #(plans, state) = holder_and_spells(procs:, spells: [spell])
+    let #(_, steps) =
+      pressed_through(
+        plans:,
+        state:,
+        caster: healer(health: 500),
+        chain:,
+        bag: bag_of_base_3,
+        at: 1000,
+      )
+    assert drains_logged_at(steps:) == [1200]
+      as { name <> ": the drain lands after its row's delay, the cast over" }
+    assert started_when(spell4_id: 250_201, steps:) == fires_at
+      as {
+        name
+        <> ": the delayed heal raises its events with the cast's spell, and a fired cast raises none"
+      }
+  })
 }

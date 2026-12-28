@@ -209,7 +209,7 @@ import genesis_prime/unit/cast/state.{
   CasterChangeEnds, CasterChangeStarts, ChargeLevel, ChargeStep, Completed,
   CooldownEnding, CooldownModifierEnds, CooldownModifierStarts,
   CreatureControlsEnd, CreatureDespawns, CreatureHoldsUnitStates, Deflected,
-  FieldLook, FindFieldUnits, FindProxyTickUnits, Finish, FinishTold,
+  DrainDue, FieldLook, FindFieldUnits, FindProxyTickUnits, Finish, FinishTold,
   ForcedMoveStart, ForcedMoveStarts, Gain, Go, Heal, HeldChange, HeldProc, Hit,
   HitCaster, HitCreature, HitOtherPlayer, HitPlayer, Immune, Log, Look,
   ModifierEnd, ModifierStart, NodesEnd, OtherPlayerCastWent,
@@ -547,6 +547,7 @@ pub fn timer_fired(cast cast: State, timer timer: TimerId) -> Bool {
         | CooldownModifierEnds(..)
         | ProcDue(..)
         | QuestAdvanceDue(..)
+        | DrainDue(..)
         | StartHeld
         | RepeatHeld
         | WindowEnd(..)
@@ -876,6 +877,7 @@ pub fn unit_removed(
         | CooldownModifierEnds(..)
         | ProcDue(..)
         | QuestAdvanceDue(..)
+        | DrainDue(..)
         | StartHeld
         | RepeatHeld
         | WindowEnd(..)
@@ -935,6 +937,7 @@ pub fn proc_fires_dropped(
             | StartChild(..)
             | StateEnd(..)
             | QuestAdvanceDue(..)
+            | DrainDue(..)
             | StartHeld
             | RepeatHeld
             | WindowEnd(..)
@@ -1168,6 +1171,7 @@ fn belongs_to_standing(
     StartChild(root:, ..) -> root == spell4_id
     StateEnd(..)
     | QuestAdvanceDue(..)
+    | DrainDue(..)
     | StartHeld
     | RepeatHeld
     | WindowEnd(..)
@@ -1325,6 +1329,7 @@ pub fn effects_ended(
         | CooldownModifierStarts(..)
         | CooldownModifierEnds(..)
         | QuestAdvanceDue(..)
+        | DrainDue(..)
         | StartHeld
         | RepeatHeld
         | WindowEnd(..)

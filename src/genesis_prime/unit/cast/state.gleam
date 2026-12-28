@@ -707,8 +707,23 @@ pub type Refusal {
   UnknownTransportNode(node_id: Int)
 }
 
+/// A blow of a Transference row that landed: the unit it struck, what its description says
+/// and the row's `Drain`.
+pub type Dealt {
+  Dealt(unit_id: Int, damage: SpellDamageDescription, drain: spell_plan.Drain)
+}
+
 /// What a timer of the rule is for, which `State` keeps by the timer's id.
 pub type Due {
+  /// The drains of a go of the cast `cast_id` whose rows wait for their delay: what was dealt,
+  /// whether the cast was fired and the spell the heal's events name, since the cast can be gone.
+  /// Neither the cast's end, the struck unit's death nor the caster's cancels it.
+  DrainDue(
+    cast_id: Int,
+    spell: proc_event.EventSpell,
+    dealt: List(Dealt),
+    fired: Bool,
+  )
   /// The go of phase `phase` of the live cast `cast_id`.
   Go(cast_id: Int, phase: Int)
   /// The live channel `cast_id`'s finish timer: the channel ends at the later of
@@ -2290,6 +2305,7 @@ pub fn source_of(due due: Due) -> Option(unit_properties.Source) {
     | CooldownModifierEnds(source:) -> Some(source)
     TargetModifierStart(on:, ..) | ForcedMoveStart(on:, ..) -> Some(on.source)
     PlayerChangeEnd(..)
+    | DrainDue(..)
     | Go(..)
     | Finish(..)
     | StartChild(..)
@@ -2359,7 +2375,8 @@ pub fn without_cancels(
 pub fn survives_death(due due: Due) -> Bool {
   case due {
     QuestAdvanceDue(..) | ChargeStep(..) -> True
-    Go(..)
+    DrainDue(..)
+    | Go(..)
     | Finish(..)
     | StartChild(..)
     | NodesEnd(..)
@@ -2398,6 +2415,7 @@ pub fn waits_for_caster_change(
     | CooldownModifierStarts(..)
     | CooldownModifierEnds(..)
     | PlayerChangeEnd(..)
+    | DrainDue(..)
     | Go(..)
     | Finish(..)
     | StartChild(..)

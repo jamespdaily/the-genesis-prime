@@ -749,6 +749,7 @@ pub fn viewer_takes(
     | unit_news.CastWent(..)
     | unit_news.CastMissed(..)
     | unit_news.CastTicked(..)
+    | unit_news.DrainLogged(..)
     | unit_news.CastTargetsRemoved(..)
     | unit_news.CastStackRemoved(..)
     | unit_news.CastFinished(..)
@@ -1032,6 +1033,7 @@ pub fn viewer_takes(
         frame: cast_frame.missed_frame(missed:),
         forgetting: False,
       )
+    unit_news.DrainLogged(..) -> #(entered, [])
     unit_news.CastTicked(tick:) ->
       written_cast_frame(
         entered:,
@@ -1790,6 +1792,7 @@ fn creature_news(
     | unit_news.CastWent(..)
     | unit_news.CastMissed(..)
     | unit_news.CastTicked(..)
+    | unit_news.DrainLogged(..)
     | unit_news.CastTargetsRemoved(..)
     | unit_news.CastStackRemoved(..)
     | unit_news.CastFinished(..)
@@ -1884,6 +1887,7 @@ fn life_news(
     | unit_news.CastWent(..)
     | unit_news.CastMissed(..)
     | unit_news.CastTicked(..)
+    | unit_news.DrainLogged(..)
     | unit_news.CastTargetsRemoved(..)
     | unit_news.CastStackRemoved(..)
     | unit_news.CastFinished(..)

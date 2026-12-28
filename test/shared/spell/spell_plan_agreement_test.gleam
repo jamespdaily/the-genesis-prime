@@ -114,6 +114,7 @@ fn effect_row_of(error: PlanError) -> Refusal {
     | spell_plan.GainAimNotRead(effect_id:, ..)
     | spell_plan.GainVitalNotRead(effect_id:, ..)
     | spell_plan.GainShareNotRead(effect_id:, ..)
+    | spell_plan.DrainNotRead(effect_id:, ..)
     | spell_plan.ApplyPrerequisiteNotRead(effect_id:, ..)
     | spell_plan.TargetPrerequisiteReadsStruckUnit(effect_id:, ..)
     | spell_plan.SpendComparisonNotRead(effect_id:, ..)
@@ -401,6 +402,7 @@ fn children_of(
           effect_kind.Proxy -> Ok(spell_plan.proxy_named(tables:, effect:))
           effect_kind.Proc -> Ok(effect.data_bits01)
           effect_kind.Damage
+          | effect_kind.Transference
           | effect_kind.VitalModifier
           | effect_kind.Fluff
           | effect_kind.ForceRemove

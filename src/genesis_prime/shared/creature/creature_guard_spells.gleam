@@ -125,6 +125,7 @@ fn applied(kind kind: effect_kind.Kind) -> Bool {
     | effect_kind.Fluff
     | effect_kind.Proxy -> True
     effect_kind.Damage
+    | effect_kind.Transference
     | effect_kind.VitalModifier
     | effect_kind.PropertyModifier
     | effect_kind.ForcedMove
@@ -179,6 +180,7 @@ fn listed(effect effect: Spell4Effects) -> Result(OpeningEffect, Nil) {
     | effect_kind.ForceRemove
     | effect_kind.Proxy
     | effect_kind.Damage
+    | effect_kind.Transference
     | effect_kind.VitalModifier
     | effect_kind.PropertyModifier
     | effect_kind.ForcedMove

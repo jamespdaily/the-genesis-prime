@@ -126,11 +126,11 @@ import genesis_prime/unit/cast/state.{
   AwaitingAnswer, Base, Bound, Broadcast, CannotTell, CastClears,
   CasterChangeEnds, CasterChangeStarts, ChargeLevel, ChargeStep, Child,
   ClientCast, Completed, CooldownEnds, CooldownKept, CooldownModifierEnds,
-  CooldownModifierStarts, Craft, Deflected, Described, Escape, Field, FieldAsked,
-  FieldLook, FindFieldUnits, Finish, FinishTold, ForcedMoveStart, Frames,
-  GateFails, Go, GoAsked, GoTo, GridFinish, Healing, Held, HeldKey, HeldProc,
-  Hit, HitCaster, HitOtherPlayer, Hold, HoldForCast, Holding, Immune, Item,
-  ItemAtPlace, ItemPress, Lingering, Listed, Live, Log, ModifierEnd,
+  CooldownModifierStarts, Craft, Deflected, Described, DrainDue, Escape, Field,
+  FieldAsked, FieldLook, FindFieldUnits, Finish, FinishTold, ForcedMoveStart,
+  Frames, GateFails, Go, GoAsked, GoTo, GridFinish, Healing, Held, HeldKey,
+  HeldProc, Hit, HitCaster, HitOtherPlayer, Hold, HoldForCast, Holding, Immune,
+  Item, ItemAtPlace, ItemPress, Lingering, Listed, Live, Log, ModifierEnd,
   ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell,
   NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer,
   Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt,
@@ -4643,6 +4643,7 @@ fn fire(
           charge_level_reached(cast:, spell4_id:, level:)
         ChargeStep(base:) -> charge_step_ended(cast:, caster:, base:)
         FieldLook(cast_id:) -> field_look_due(cast:, cast_id:, now_ms:)
+        DrainDue(..) -> #(cast, [])
       }
     }
   }
@@ -6727,6 +6728,7 @@ fn close_threshold(
             | CooldownModifierEnds(..)
             | ProcDue(..)
             | QuestAdvanceDue(..)
+            | DrainDue(..)
             | StartHeld
             | RepeatHeld
             | ChargeStep(..)

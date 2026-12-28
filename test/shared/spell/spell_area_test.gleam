@@ -1818,6 +1818,7 @@ pub fn a_damage_multiplier_that_is_not_a_finite_float_fails_the_load_naming_the_
         == Error(MultiplierNotFinite(
           spell4_id: 58_591,
           effect_id: 140_383,
+          column: "dataBits00",
           bits: planted.1,
         ))
         as "a quiet NaN, an infinity and the negative of each (the column reads as a signed 32-bit number) cannot be a float of the VM: the load names the effect instead of crashing"
@@ -2300,6 +2301,7 @@ pub fn a_damage_row_the_area_load_refuses_is_not_read_test() -> Nil {
         MultiplierNotFinite(
           spell4_id: 58_591,
           effect_id: 140_383,
+          column: "dataBits00",
           bits: 0x7F800000,
         ),
         "dataBits00 0x7F800000 is an infinity, not a multiplier",

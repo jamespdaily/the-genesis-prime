@@ -233,6 +233,7 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
     cooldown_start: AtFirstGo,
     cooldown_phase: None,
     struck_gates: [],
+    drains: [],
   )
 }
 

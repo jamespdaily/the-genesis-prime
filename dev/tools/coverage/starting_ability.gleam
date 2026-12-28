@@ -666,6 +666,7 @@ fn counted_namings(
       let gate = case effect_kind.kind_of(effect.effect_type) {
         effect_kind.Proxy -> [#("dataBits06", effect.data_bits06)]
         effect_kind.Damage
+        | effect_kind.Transference
         | effect_kind.VitalModifier
         | effect_kind.Fluff
         | effect_kind.ForceRemove
