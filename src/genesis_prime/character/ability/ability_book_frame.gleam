@@ -38,7 +38,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The location of the held items that are abilities (`opcode.0x111.ability_bag`).
-const ability_location = 4
+pub const ability_location = 4
 
 /// The reason an item is added for when it is held from the start: 49, which adds an
 /// ability without raising the ability book's change (`opcode.0x111.ability_level_up`)

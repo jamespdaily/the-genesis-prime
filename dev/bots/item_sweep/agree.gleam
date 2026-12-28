@@ -28,6 +28,8 @@ pub type Gap {
   /// 180: the character knows the schematic: an item earlier in the run taught it, or a
   /// tradeskill the character holds teaches it by itself (every character holds Cooking).
   SchematicTaught
+  /// 17: the character owns the mount: an item earlier in the run gave the same one.
+  MountOwned
   /// 6: six items (61514, 61735, 85543, 86550, 90286 and 91771) use a spell whose Proxy rows each
   /// sit behind a prerequisite of type 115 (Spell4 83602, 83566 or 87369), a type the server
   /// reads for no character, and the server started no child cast inside the reply window. A
@@ -64,15 +66,16 @@ pub type Hidden {
 
 /// The number of answers of each class of gap in the run.
 pub const gap_counts: List(#(Gap, Int)) = [
-  #(NotBuilt, 1195),
+  #(NotBuilt, 972),
   #(NotBuiltBehind(first: 17), 72),
-  #(NotBuiltBehind(first: 151), 260),
+  #(NotBuiltBehind(first: 151), 156),
   #(NotBuiltBehind(first: 281), 18),
   #(NotBuiltBehind(first: 28), 49),
   #(OutOfRange, 11),
   #(NoGroundPicked, 1),
   #(OtherTargetGroup, 19),
   #(SchematicTaught, 2),
+  #(MountOwned, 15),
   #(NotInBag, 1),
   #(ToolOutOfSlot, 1),
   #(NoChildCastBehindUnreadGate, 6),
@@ -84,7 +87,7 @@ pub const hidden_counts: List(#(Hidden, Int)) = [
   #(LostBuff, 337),
   #(LostSchematic, 244),
   #(NoEffectRows, 119),
-  #(OtherEffects, 7),
+  #(OtherEffects, 215),
 ]
 
 /// The count of a class of gap in the run (0 for a class not counted).
@@ -94,7 +97,7 @@ pub fn gap_count(gap gap: Gap) -> Int {
 
 /// Of the "no target" answers, the items the use removed (the sweep's `Removed` item) and the items
 /// it left in the bag (`Kept`: Item2.maxCharges 0).
-pub const hidden_consumed = 678
+pub const hidden_consumed = 886
 
 pub const hidden_kept = 29
 
@@ -220,6 +223,11 @@ fn other(
     91 if row.kind == target_mechanic.Ground -> Gap(gap: NoGroundPicked)
     89 if row.cast_group_id != 0 -> Gap(gap: OtherTargetGroup)
     180 if teaches -> Gap(gap: SchematicTaught)
+    17 ->
+      case list.contains(row.effect_types, unlock_mount_effect) {
+        True -> Gap(gap: MountOwned)
+        False -> not_named
+      }
     _ -> not_named
   }
 }
@@ -230,6 +238,9 @@ pub const distance = 12.0
 
 /// The effectType of a GiveSchematic effect.
 const schematic_effect = 38
+
+/// The effectType of an UnlockMount effect.
+const unlock_mount_effect = 125
 
 /// What a "no target" answer hides: the effects of the spell the sweep does not see. A Proxy
 /// buff first, then a schematic; a spell with no effect row hides nothing the rows can name.

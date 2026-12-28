@@ -10,6 +10,7 @@
 import bots/bot_frames
 import bots/game_client
 import bots/item_bot
+import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/cast_ability.{CastAbility}
 import genesis_prime/data/message/item_use
@@ -174,7 +175,8 @@ pub fn a_character_buys_uses_and_rides_a_mount_test() -> Nil {
     frame.message_id == mount_unlocked.message_id
   })
   assert !list.any(item_bot.answer_in(frames: reentry).added, fn(held) {
-    held.item.location != 4 && held.item.item_id == mount_item
+    held.item.location != ability_book_frame.ability_location
+    && held.item.item_id == mount_item
   })
     as "the item is gone"
   game_client.close(game: again)
