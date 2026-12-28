@@ -829,6 +829,30 @@ pub fn a_reset_copy_starts_its_slain_spawns_and_its_event_again_test() -> Nil {
     as "the run starts again with the player who comes"
 }
 
+pub fn an_ordinary_death_told_after_a_reset_counts_in_no_run_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let state = in_kel_voreth()
+  let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
+  let #(empty, _) = spawns.leave(state:, at_ms: 9000, connection: 1)
+  let #(fresh, _) = reset(empty, 9100)
+
+  // It died of a damage over time before it took any word to retire, lay dead and ended.
+  let #(state, _) = spawns.slain(state: fresh, at_ms: 9101, unit_id:, life:)
+  let #(state, _) = spawns.expired(state:, at_ms: 9200, unit_id:, life:)
+  let #(state, _) =
+    spawns.creature_ended(state:, at_ms: 9200, watch: WatchId(life))
+
+  let #(state, joined) =
+    spawns.join(state:, at_ms: 12_000, connection: 1, x: 95.0)
+  let #(state, told) = spawns.ready(state:, at_ms: 12_000, connection: 1)
+  // The spawn starts again, and the Blood Pit's count is 0.
+  assert #(
+      list.contains(started(joined), first),
+      news_of.noticed_to(told, state, 1),
+    )
+    == #(True, news_of.fresh_kel_voreth_join(0))
+}
+
 const infestation_copy = MapId(world_id: 1232, instance: 7)
 
 const panel = 31
