@@ -76,9 +76,8 @@ pub opaque type State {
 }
 
 /// The timer of the bot in slot 0; the slot 1's is the next id and the vanity pet's the one
-/// after. The numbers are none of the
-/// connection's (genesis_prime/connection/state), since the test driver runs both processes'
-/// timers side by side.
+/// after. The numbers are none of the connection's (genesis_prime/connection/state), since the
+/// test driver runs both processes' timers side by side.
 const first_timer = 50
 
 /// The slot of the vanity pet's timer, after the two bots'.
@@ -170,12 +169,7 @@ pub fn removed(state state: State, key key: Key) -> State {
   State(
     ..state,
     bots: list.filter(state.bots, kept),
-    pet: option.then(state.pet, fn(one) {
-      case kept(one) {
-        True -> Some(one)
-        False -> None
-      }
-    }),
+    pet: option.from_result(list.find(option.values([state.pet]), kept)),
   )
 }
 

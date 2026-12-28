@@ -127,6 +127,11 @@ pub fn pet(state state: State) -> Option(Summon) {
   state.pet
 }
 
+/// The bots in the order they were made, then the vanity pet.
+pub fn out(state state: State) -> List(Summon) {
+  list.append(state.summons, option.values([state.pet]))
+}
+
 /// The most summons out at once: the stacks Spell4StackGroup 1189 lets the limiter 56487
 /// hold. The rule keeps the limit itself, since Artillerybot tier 4's own caster check
 /// (Prerequisite 15375) passes with two out.
@@ -212,9 +217,7 @@ pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
       )
     }
     Dismissed(unit_ids:) ->
-      ending_all(state:, which: fn(one) {
-        list.contains(unit_ids, one.unit_id)
-      })
+      ending_all(state:, which: fn(one) { list.contains(unit_ids, one.unit_id) })
     OwnerDied | OwnerLeft -> ending_all(state:, which: fn(_) { True })
     ActionSetChanged(bases:) ->
       ending(state:, which: fn(one) { !set.contains(bases, one.spell4_base) })
@@ -265,14 +268,8 @@ fn split_pet(
   pet: Option(Summon),
   which: fn(Summon) -> Bool,
 ) -> #(List(Summon), Option(Summon)) {
-  case pet {
-    Some(one) ->
-      case which(one) {
-        True -> #([one], None)
-        False -> #([], pet)
-      }
-    None -> #([], None)
-  }
+  let #(ended, kept) = list.partition(option.values([pet]), which)
+  #(ended, option.from_result(list.first(kept)))
 }
 
 fn taken(one: Summon) -> List(Effect) {

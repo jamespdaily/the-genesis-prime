@@ -7597,10 +7597,7 @@ fn limiters_reconciled(
   cast cast: State,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  list.append(
-    summon.summons(cast.summons),
-    option.values([summon.pet(cast.summons)]),
-  )
+  summon.out(cast.summons)
   |> list.filter_map(fn(one) { option.to_result(one.limiter, Nil) })
   |> list.filter(fn(limiter) {
     !dict.has_key(cast.casts, limiter) && !dict.has_key(cast.lingering, limiter)
