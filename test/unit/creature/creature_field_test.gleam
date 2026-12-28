@@ -28,6 +28,11 @@ const storm = 39_826
 
 const splatter = 43_316
 
+const forge_lava = 47_977
+
+/// A charge of Stormtalon's kit with a cast bar.
+const later_cast = 39_596
+
 /// Stormtalon's auto-attack in his kit (migration 0128).
 const stormtalon_auto = 39_579
 
@@ -356,6 +361,48 @@ pub fn a_stun_breaks_a_field_only_before_its_first_go_test() -> Nil {
       }
     },
   )
+}
+
+pub fn a_stun_drops_only_the_hold_of_the_field_it_breaks_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Forge Lava (Spell4 47977: castTime 0, first pulse at 1000) and Plague Splatter (castTime
+  // 1500, first pulse at 500), cast in one moment: at 700 the first is broken, and the second,
+  // past its first go, goes on in its hold.
+  let taken =
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(ondu, forge_lava, 0),
+      boss_fight_support.kit_special(ondu, splatter, 1),
+    ])
+    |> boss_fight_support.run(cast_at + 700)
+    |> hit(Stun)
+  let cast_id = fn(spell4_id) {
+    boss_fight_support.one_cast(taken, spell4_id).cast_id
+  }
+  assert boss_fight_support.interrupted(taken, cast_id(forge_lava))
+    == [cast_at + 700]
+    && boss_fight_support.interrupted(taken, cast_id(splatter)) == []
+  assert ticks_armed(taken, at_ms: cast_at + 700) == []
+    && attack_ticks(taken) == [cast_at + 1500]
+    as "the second field's cast time still ends at its own time"
+}
+
+pub fn a_stun_breaks_a_later_cast_and_not_the_field_that_pulses_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Lightning Strikes (Spell4 39596) is cast at the tick that ends the field's cast time.
+  let charge =
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(stormtalon, storm, 0),
+      boss_fight_support.kit_special(stormtalon, later_cast, 1),
+    ])
+    |> boss_fight_support.run(cast_at + 1600)
+  let later = boss_fight_support.one_cast(charge, later_cast).cast_id
+  let field = boss_fight_support.one_cast(charge, storm).cast_id
+  let ran = charge |> hit(Stun) |> boss_fight_support.run(20_000)
+  assert boss_fight_support.interrupted(ran, later) == [cast_at + 1600]
+  assert boss_fight_support.interrupted(ran, field) == []
+    && list.length(boss_fight_support.went(ran, field)) == 9
+    && list.length(boss_fight_support.finished(ran, field)) == 1
+    as "the field goes on to its end"
 }
 
 pub fn a_field_ends_once_with_its_boss_test() -> Nil {

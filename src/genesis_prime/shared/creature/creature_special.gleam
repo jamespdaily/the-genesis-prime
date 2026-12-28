@@ -19,7 +19,7 @@
 //// - **The load refuses** a Spell4 the client lacks; a cooldown below the strike deadline
 ////   (`strike_tell.deadline_ms`), since two rounds would be open at once; and a spell
 ////   `creature_attack.special_checked` refuses: a Channeled cast with a finish after its last
-////   pulse (`creature_attack.channel_carried`), no readable area (rows
+////   pulse or a field with no area row (`creature_attack.channel_carried`), no readable area (rows
 ////   placed apart, on the caster and the target or drawn where the cast starts and following a
 ////   unit, are not readable: `spell_area.PlacedApart`; a row on each struck unit, the ground or
 ////   two units: `spell_area.TelegraphOnStruckUnits`, `spell_area.TelegraphNotOnCaster`; an area
@@ -242,10 +242,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Creature specials",
       missing: "a creature's field counts its pulses from the cast's start, and a stun or a throw after its first pulse does not end it: both are server choices",
-    ),
-    gap.Entry(
-      area: "Creature specials",
-      missing: "a ChanneledField special with no area row is cast as any charge aimed at its target: it holds its caster to its last go and ends with it, not at its channelMaxTime",
     ),
     gap.Entry(
       area: "Creature specials",

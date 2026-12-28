@@ -166,6 +166,8 @@ pub type Unevaluated {
     max_time_ms: Int,
     last_pulse_ms: Int,
   )
+  /// The special is a field (ChanneledField) with no area row, so it has no ground to lie on.
+  FieldWithNoArea(spell4_id: Int)
   /// The special's Spell4 names a target conditions row (`spell4CCConditionsIdTarget`) whose
   /// ccStateMask names states: a target that holds one refuses the cast
   /// (`CheckSpellCCConditions`, `0x1403b2c40`), and no creature special learns the states its
@@ -471,7 +473,12 @@ fn checked(
   )
   let times_ms = spell_plan.go_times_ms(spell:)
   use Nil <- result.try(gos_rise(spell4_id:, times_ms:))
-  use Nil <- result.try(channel_carried(spell4_id:, spell:, times_ms:))
+  use Nil <- result.try(channel_carried(
+    spell4_id:,
+    spell:,
+    times_ms:,
+    has_area: row.spell4_aoe_target_constraints_id != 0,
+  ))
   let go_count = list.length(times_ms)
   use #(_, left_out) <- result.try(proxies(
     tables:,
@@ -955,16 +962,21 @@ pub fn creature_spell(
 
 /// A channel the creature's round can carry, given the spell's go times (`times_ms`, which
 /// `gos_rise` has found to hold a go). A field (ChanneledField) is carried whatever its
-/// finish, which the creature's fight writes (`creature_combat.Field`). A Channeled spell with a
-/// finish after its last pulse (`spell_plan.finish_after_ms`) is refused.
+/// finish, which the creature's fight writes (`creature_combat.Field`); it lies where its area
+/// row places it, so one with no area row is refused. A Channeled spell with a finish after its
+/// last pulse (`spell_plan.finish_after_ms`) is refused.
 fn channel_carried(
   spell4_id spell4_id: Int,
   spell spell: spell_plan.Spell,
   times_ms times_ms: List(Int),
+  has_area has_area: Bool,
 ) -> Result(Nil, Unevaluated) {
   use <- bool.guard(
     when: spell.method == spell_plan.ChanneledField,
-    return: Ok(Nil),
+    return: case has_area {
+      True -> Ok(Nil)
+      False -> Error(FieldWithNoArea(spell4_id:))
+    },
   )
   case spell_plan.finish_after_ms(spell:), list.last(times_ms) {
     Some(max_time_ms), Ok(last_pulse_ms) ->
@@ -1968,6 +1980,10 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       <> " ms and whose cast ends at channelMaxTime "
       <> int.to_string(max_time_ms)
       <> " ms, which the creature's round has no finish for"
+    FieldWithNoArea(spell4_id:) ->
+      "Spell4 "
+      <> int.to_string(spell4_id)
+      <> " is a field (ChanneledField) with no area row (spell4AoeTargetConstraintsId 0), so it has no ground to lie on"
     TargetStatesNotRead(spell4_id:, conditions_id:, mask:) ->
       "Spell4 "
       <> int.to_string(spell4_id)

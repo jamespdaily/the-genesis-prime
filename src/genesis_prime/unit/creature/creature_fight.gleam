@@ -618,7 +618,8 @@ pub type Status {
   /// On a fight: its threat list, never empty, the target it last named, the
   /// strike round it waits on, the generation of its attack tick and the hold it stands in
   /// (it ends with the tick it names, and with the fight). `children` are the open rounds of
-  /// the child casts its casts started, `waiting` those not due yet, and `under` the monotonic
+  /// the child casts its casts started and of the fields it cast itself, which have no parent,
+  /// `waiting` the child casts not due yet, and `under` the monotonic
   /// time until which a unit a go selected stays under a spell (`Attack.holds_ms`), by its
   /// address and the Spell4 id.
   Fighting(
@@ -760,7 +761,7 @@ pub type Stage {
   /// index of that go in the attack's `Charged.gos` (the phase its 0x7f4 carries), and the
   /// monotonic time the cast started. A go is due `started_ms + at_ms`, and its timer is
   /// armed for `max(0, due - now_ms)`, so a late timer does not push the later gos. A state
-  /// that takes hold while it lasts breaks it (`held`).
+  /// that takes hold while it lasts breaks it (`held`), but a field only before its first go.
   Charging(ends: Int, go: Int, started_ms: Int)
   /// Every go is reached and the finish timer, of generation `ends`, is still to fire.
   Finishing(ends: Int)
@@ -828,10 +829,10 @@ pub type KeptRoute {
 }
 
 /// A creature standing still after a special (`Charged.hold_ms`, from the strike's
-/// NpcExecutionDelay rows, a server choice): the generation of the `AttackTick` that ends it
+/// NpcExecutionDelay rows, a server choice) or for the cast time of its field: the generation of the `AttackTick` that ends it
 /// and the monotonic time that tick is due. While it lasts the creature starts no path
 /// (`chase`, whether a target moved, a new target was named, `ControlEnded` or `SpeedChanged`
-/// asked) and casts and strikes nothing, since the tick is its only driver. The creature
+/// asked) and starts no cast, since the tick is its only driver; a field it cast pulses on. The creature
 /// already stands: its path was turned in place when the cast began (`turned_to_face`) and
 /// `chase` starts none while a charge is open or its strikes are out (`casting_or_holding`). The tick that ends it clears it; so do the
 /// leash, a death and a new fight, by leaving `Fighting`.
@@ -3296,8 +3297,8 @@ fn cast_ends(
 /// channel ends later. Whatever is ready is then written (`settled`), so a go is
 /// written only after every go before it, and the cast finishes after its last entry. A go that
 /// turns the creature starts the turn, and its children are cast or wait for their delay. A
-/// state is held then only for a child with no cast bar: one that took hold between the gos broke
-/// every other cast (`charge_broken`), and its `CastEnds` is stale.
+/// state is held then only for a child with no cast bar or a field past its first go: one that
+/// took hold between the gos broke every other cast (`charge_broken`), and its `CastEnds` is stale.
 fn go_reached(
   state state: State,
   fighter fighter: Fighter,
@@ -4356,6 +4357,30 @@ fn casting_or_holding(state state: State, fighter fighter: Fighter) -> Bool {
   }
 }
 
+/// Whether the hold the creature stands in is the one this field, still before its first go,
+/// started: it lasts for the field's cast time.
+fn holds_now(
+  state state: State,
+  fighter fighter: Fighter,
+  field field: Round,
+) -> Bool {
+  case state.status {
+    Fighting(hold: Some(Hold(until_ms:, ..)), ..) ->
+      in_a_hold(state:)
+      && case field.stage, round_attack(fighter:, round: field).cast {
+        Charging(started_ms:, ..), Charged(cast_ms:, ..) ->
+          until_ms == started_ms + cast_ms
+        Charging(..), TargetAlone(..)
+        | Charging(..), Instant
+        | Charging(..), InCone(..)
+        | Finishing(..), _
+        | Striking, _
+        -> False
+      }
+    Fighting(hold: None, ..) | Resting | Returning(..) -> False
+  }
+}
+
 /// Whether the attack tick still to fire ends a hold (`Hold`).
 fn in_a_hold(state state: State) -> Bool {
   case state.status {
@@ -4802,7 +4827,7 @@ fn held(
 /// With the attack's charge open, it and every child it started are broken. Of the children
 /// whose parent has closed, each still charging that shows a cast bar (`Attack.cast_bar`) is
 /// broken, and one with none runs on. The creature's own field is broken before its first go,
-/// and the hold it started ends; from that go on it runs on. A broken
+/// and the hold it started, its cast time, ends; from that go on it runs on. A broken
 /// charge: every timer it waits on is cancelled, the entries it reached are written at once in
 /// go order with what was struck so far (the viewers' connections forget a cast at its 0x7f9,
 /// so a go listed after it would be lost), then 0x7f9 of result 11 and 0x7fe of its cast. The
@@ -4852,8 +4877,11 @@ fn charge_broken(
             charging(child) && round_attack(fighter:, round: child).cast_bar
           }
         })
-      // A field broken in a hold is broken in its own, which its cast time is: the hold goes too.
-      let hold_dropped = list.any(broken, unstarted_field) && in_a_hold(state:)
+      // The hold goes with the broken field that started it, and stays when a later cast did.
+      let hold_dropped =
+        list.any(broken, fn(round) {
+          unstarted_field(round) && holds_now(state:, fighter:, field: round)
+        })
       let left = case main_broken {
         True -> None
         False ->

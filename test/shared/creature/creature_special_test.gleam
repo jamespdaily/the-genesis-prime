@@ -405,6 +405,17 @@ pub fn a_channel_with_no_pulse_is_refused_for_having_no_go_test() -> Nil {
     as "a channel with no pulse is refused for having no go"
 }
 
+pub fn a_field_with_no_area_row_is_refused_by_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Forge Lava's area row is taken away, so nothing places its field.
+  let rule =
+    refused_when(spell4_id: 47_977, table: "Spell4", id: 47_977, cells: [
+      #("spell4AoeTargetConstraintsId", Integer(0)),
+    ])
+  assert string.contains(rule, "Spell4 47977 is a field")
+    && string.contains(rule, "no area row")
+}
+
 pub fn a_spell_with_another_effect_type_is_refused_naming_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let rule = rule_of(row: special(spell4_id: 42_764))
