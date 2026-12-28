@@ -719,8 +719,8 @@ pub type LoadDungeonEventsRow {
   LoadDungeonEventsRow(
     event_id: Int,
     world_id: Int,
-    timer_objective_id: Int,
-    timer_within_ms: Int,
+    timer_objective_id: Option(Int),
+    timer_within_ms: Option(Int),
     medal_bronze: Option(Int),
     medal_silver: Option(Int),
     medal_gold: Option(Int),
@@ -738,8 +738,8 @@ pub fn load_dungeon_events(
   let decoder = {
     use event_id <- decode.field(0, decode.int)
     use world_id <- decode.field(1, decode.int)
-    use timer_objective_id <- decode.field(2, decode.int)
-    use timer_within_ms <- decode.field(3, decode.int)
+    use timer_objective_id <- decode.field(2, decode.optional(decode.int))
+    use timer_within_ms <- decode.field(3, decode.optional(decode.int))
     use medal_bronze <- decode.field(4, decode.optional(decode.int))
     use medal_silver <- decode.field(5, decode.optional(decode.int))
     use medal_gold <- decode.field(6, decode.optional(decode.int))
@@ -895,7 +895,7 @@ pub fn load_dungeon_pads(
   "-- Every teleport pad and lift.
 select creature_id, world_id, landing_location_id, after_goal_id
 from content.dungeon_pad
-order by creature_id;
+order by world_id, creature_id;
 "
   |> pog.query
   |> pog.returning(decoder)

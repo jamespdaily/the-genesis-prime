@@ -37,8 +37,8 @@ import genesis_prime/data/table/target_group as target_group_rows
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
-  type DungeonEvent, type Goal, AfterGoals, AfterUse, Arrived, AtEnd, AtPause,
-  Counted, Named, Pause, PropDoor, Spline, Straight, Used, UsedOf, Walked,
+  type DungeonEvent, AfterGoals, AfterUse, Arrived, AtEnd, AtPause, Counted,
+  Named, Pause, PropDoor, Spline, Straight, Used, UsedOf, Walked,
 }
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/start_place
@@ -70,10 +70,6 @@ import tools/coverage/dungeon_unrun
 import tools/owned_test
 import unitest
 
-fn goal_objective(goal: Goal) -> Int {
-  goal.objective.value
-}
-
 fn rows_of(
   record: DungeonEvent,
 ) -> List(public_event_objective.PublicEventObjective) {
@@ -97,10 +93,8 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
   let assert [_, ..] = dungeon_event.all(tables:) as "a dungeon's event is run"
   list.each(dungeon_event.all(tables:), fn(record) {
     let rows = list.map(rows_of(record), fn(row) { row.id })
-    let named = [
-      record.timer.objective.value,
-      ..list.map(dungeon_event.goals(record), goal_objective)
-    ]
+    let named =
+      list.map(dungeon_event.objectives_run(record), fn(id) { id.value })
     list.each(named, fn(id) {
       assert list.contains(rows, id) as int.to_string(id)
     })
@@ -182,10 +176,8 @@ pub fn every_row_of_a_run_dungeon_event_is_run_once_never_completes_or_is_counte
   let counts = dungeon_unrun.counts(events:, tables:)
   list.each(events, fn(record) {
     let why = "PublicEvent " <> int.to_string(record.event_id.value)
-    let run = [
-      record.timer.objective.value,
-      ..list.map(dungeon_event.goals(record), goal_objective)
-    ]
+    let run =
+      list.map(dungeon_event.objectives_run(record), fn(id) { id.value })
     let never =
       rows_of(record)
       |> list.filter(fn(row) { row.count == -1 })

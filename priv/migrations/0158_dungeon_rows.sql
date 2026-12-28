@@ -56,8 +56,8 @@ create table content.dungeon_entrance (
 create table content.dungeon_event (
   event_id integer not null,
   world_id integer not null,
-  timer_objective_id integer not null,
-  timer_within_ms integer not null,
+  timer_objective_id integer,
+  timer_within_ms integer,
   medal_bronze integer,
   medal_silver integer,
   medal_gold integer,
@@ -72,6 +72,8 @@ create table content.dungeon_event (
     foreign key (medal_source) references content.content_source (name),
   constraint dungeon_event_numbers_are_positive check (
     event_id > 0 and timer_objective_id > 0 and timer_within_ms > 0),
+  constraint dungeon_event_timer_is_whole check (
+    (timer_objective_id is null) = (timer_within_ms is null)),
   constraint dungeon_event_medals_are_whole_with_their_source check (
     num_nulls(medal_bronze, medal_silver, medal_gold, medal_source) in (0, 4)),
   constraint dungeon_event_medals_rise check (
@@ -159,7 +161,7 @@ create table content.dungeon_pad (
   landing_location_id integer not null,
   after_goal_id integer,
   source text not null,
-  constraint dungeon_pad_pkey primary key (creature_id),
+  constraint dungeon_pad_pkey primary key (world_id, creature_id),
   constraint dungeon_pad_dungeon_is_stored
     foreign key (world_id) references content.dungeon (world_id),
   constraint dungeon_pad_waits_for_a_goal
@@ -314,13 +316,13 @@ comment on column content.dungeon_entrance.source is 'Where the portal and its r
 comment on table content.dungeon_event is 'The public event of a dungeon or built expedition, with its time limit and medals.';
 comment on column content.dungeon_event.event_id is 'The PublicEvent id.';
 comment on column content.dungeon_event.world_id is 'The dungeon whose event it is.';
-comment on column content.dungeon_event.timer_objective_id is 'The PublicEventObjective id that succeeds when the event ends in time.';
+comment on column content.dungeon_event.timer_objective_id is 'The PublicEventObjective id that succeeds when the event ends in time; null for none.';
 comment on column content.dungeon_event.timer_within_ms is 'The event ends in time when it ends in less than this.';
 comment on column content.dungeon_event.medal_bronze is 'The points at which the bronze medal shows as reached; null for no medals.';
 comment on column content.dungeon_event.medal_silver is 'The points of the silver medal.';
 comment on column content.dungeon_event.medal_gold is 'The points of the gold medal.';
 comment on column content.dungeon_event.medal_source is 'Where the medal points come from.';
-comment on column content.dungeon_event.source is 'Where its time limit comes from.';
+comment on column content.dungeon_event.source is 'Where the event and its time limit come from.';
 
 comment on table content.dungeon_goal is 'One goal of a dungeon event: a step of it, or a bonus goal beside the steps.';
 comment on column content.dungeon_goal.objective_id is 'The PublicEventObjective id.';

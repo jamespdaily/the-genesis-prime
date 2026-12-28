@@ -709,7 +709,7 @@ pub fn two_refused_rows_are_both_logged_with_table_id_and_rule_and_stop_the_load
   assert list.all(refusals, fn(refused) {
     case refused.row {
       refusal.RowId(id:) -> id > 0
-      refusal.RowName(..) -> False
+      refusal.RowName(name:) -> name == "1271/42801"
     }
   })
   let logged =

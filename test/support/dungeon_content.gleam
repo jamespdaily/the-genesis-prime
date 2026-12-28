@@ -147,10 +147,10 @@ const dungeons: List(dungeon.Dungeon) = [
 ]
 
 const pads = [
-  dungeon.Pad(42_801, 22_069, after: None),
-  dungeon.Pad(42_803, 22_069, after: None),
-  dungeon.Pad(42_804, 22_069, after: None),
-  dungeon.Pad(25_368, 18_120, after: Some(PublicEventObjectiveId(323))),
+  dungeon.Pad(1271, 42_801, 22_069, after: None),
+  dungeon.Pad(1271, 42_803, 22_069, after: None),
+  dungeon.Pad(1271, 42_804, 22_069, after: None),
+  dungeon.Pad(1263, 25_368, 18_120, after: Some(PublicEventObjectiveId(323))),
 ]
 
 const incubation_airlock =
@@ -189,7 +189,7 @@ const kel_voreth =
       ],
     ],
     bonus: [],
-    timer: TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000),
+    timer: Some(TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000)),
     medals: Some(Medals(bronze: 4250, silver: 6750, gold: 8350)),
     held: [],
     doors: [
@@ -212,7 +212,7 @@ const stormtalons_lair =
       [Named(PublicEventObjectiveId(314), creatures: [Creature2Id(17_163)])],
     ],
     bonus: [],
-    timer: TimerBonus(PublicEventObjectiveId(3201), within_ms: 2_400_000),
+    timer: Some(TimerBonus(PublicEventObjectiveId(3201), within_ms: 2_400_000)),
     medals: Some(Medals(bronze: 1500, silver: 6000, gold: 7600)),
     held: [],
     doors: [
@@ -239,7 +239,7 @@ const swordmaiden =
       [Counted(PublicEventObjectiveId(492))],
     ],
     bonus: [],
-    timer: TimerBonus(PublicEventObjectiveId(3204), within_ms: 3_600_000),
+    timer: Some(TimerBonus(PublicEventObjectiveId(3204), within_ms: 3_600_000)),
     medals: Some(Medals(bronze: 9400, silver: 11_600, gold: 14_300)),
     held: [],
     doors: [
@@ -277,7 +277,7 @@ const skullcano =
       ],
     ],
     bonus: [],
-    timer: TimerBonus(PublicEventObjectiveId(3203), within_ms: 2_700_000),
+    timer: Some(TimerBonus(PublicEventObjectiveId(3203), within_ms: 2_700_000)),
     medals: Some(Medals(bronze: 6300, silver: 8800, gold: 10_600)),
     held: [],
     doors: [
@@ -318,7 +318,7 @@ const infestation =
       ],
     ],
     bonus: [],
-    timer: TimerBonus(PublicEventObjectiveId(4703), within_ms: 1_080_000),
+    timer: Some(TimerBonus(PublicEventObjectiveId(4703), within_ms: 1_080_000)),
     medals: None,
     held: [
       PublicEventObjectiveId(1007),
@@ -489,7 +489,7 @@ const fragment_zero =
         WithGoal(PublicEventObjectiveId(4420)),
       ),
     ],
-    timer: TimerBonus(PublicEventObjectiveId(4690), within_ms: 1_800_000),
+    timer: Some(TimerBonus(PublicEventObjectiveId(4690), within_ms: 1_800_000)),
     medals: None,
     held: [PublicEventObjectiveId(4425)],
     doors: [

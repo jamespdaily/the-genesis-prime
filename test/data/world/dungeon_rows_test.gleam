@@ -3,10 +3,13 @@
 //// Swordmaiden (World 1271, PublicEvent 166), Skullcano (1263, 148), Kel Voreth (1336, 161),
 //// Infestation (1232, 95) and Fragment Zero (3180, 680).
 
-import genesis_prime/data/content/refusal.{Refusal, RowId, RowName}
+import genesis_prime/data/content/refusal.{Refusal, RowName}
 import genesis_prime/data/table/id.{
   Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId,
 }
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spline2
+import genesis_prime/data/table/spline2_node
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{AfterGoal, Bonus, Counted, Door}
 import genesis_prime/data/world/dungeon_rows.{
@@ -15,15 +18,20 @@ import genesis_prime/data/world/dungeon_rows.{
   WindowRow,
 }
 import genesis_prime/data/world/public_event
+import genesis_prime/data/world/start_place
+import genesis_prime/root/content/dungeon as content_dungeon
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
 import gleam/string
 import support/character_tables
 import support/content_support
 import support/database_support
 import support/dungeon_content
 import support/fixture_tables
+import support/owned_key
+import support/planted_table.{Integer}
 import tools/owned_test
 
 /// No rows at all, which each scene adds to.
@@ -71,8 +79,8 @@ fn event_row(
   EventRow(
     event_id:,
     world_id:,
-    timer_objective_id: timer,
-    timer_within_ms: 1000,
+    timer_objective_id: Some(timer),
+    timer_within_ms: Some(1000),
     medal_bronze: None,
     medal_silver: None,
     medal_gold: None,
@@ -279,7 +287,21 @@ pub fn stored_rows_become_the_dungeon_they_describe_test() -> Nil {
     ]
     as "a dungeon with no event and no finder map loads"
 
-  // The generic boss door stands in both, each event with its own rule.
+  let untimed =
+    selected(
+      Rows(..base(), events: [
+        EventRow(
+          ..event_row(680, 3180, 4690),
+          timer_objective_id: None,
+          timer_within_ms: None,
+        ),
+      ]),
+    )
+  assert list.map(untimed.events, fn(record) { record.timer }) == [None]
+    as "an event with no timed goal loads"
+
+  // The generic boss door stands in both, each event with its own rule, and one pad creature
+  // lands in each.
   let two =
     selected(
       Rows(
@@ -302,8 +324,28 @@ pub fn stored_rows_become_the_dungeon_they_describe_test() -> Nil {
           DoorRow(148, 44_332, 0, None),
         ],
         door_goals: [DoorGoalRow(148, 44_332, 0, 322)],
+        pads: [
+          PadRow(42_801, 1271, 22_069, None),
+          PadRow(42_801, 1263, 18_120, None),
+        ],
       ),
     )
+  let key = owned_key.new_fixture_key()
+  content_dungeon.put(key:, selected: two)
+  let tables = store.with_content(tables: fixture_tables.shared(), key:)
+  list.each([#(1271, 22_069), #(1263, 18_120)], fn(pad) {
+    let #(world_id, location_id) = pad
+    let assert Ok(landing) = start_place.place_of_row(tables:, location_id:)
+      as int.to_string(location_id)
+    assert dungeon.pad_place(
+        tables:,
+        world_id:,
+        creature_id: Creature2Id(42_801),
+        done: set.new(),
+      )
+      == Ok(landing)
+      as "one pad creature lands in each dungeon's own place"
+  })
   assert list.map(two.events, fn(record) { #(record.event_id, record.doors) })
     == [
       #(PublicEventId(166), [Door(Creature2Id(44_332), [])]),
@@ -480,7 +522,9 @@ pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
     ),
     #(
       "a timer's objective is missing",
-      Rows(..base(), events: [EventRow(..event, timer_objective_id: 999_999)]),
+      Rows(..base(), events: [
+        EventRow(..event, timer_objective_id: Some(999_999)),
+      ]),
       [
         #(
           "dungeon_event",
@@ -650,7 +694,11 @@ pub fn a_walk_along_a_spline_the_client_lacks_is_refused_with_the_other_rows_tes
     )
   assert refusals
     == [
-      Refusal("dungeon_pad", RowId(999_999), "Creature2 999999 has no row"),
+      Refusal(
+        "dungeon_pad",
+        RowName("3180/999999"),
+        "Creature2 999999 has no row",
+      ),
       Refusal(
         "dungeon_walk_part",
         RowName("680/68886/4"),
@@ -664,12 +712,71 @@ pub fn a_walk_along_a_spline_the_client_lacks_is_refused_with_the_other_rows_tes
     ]
 }
 
+pub fn an_ambush_at_a_node_before_the_one_met_earlier_is_refused_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let walk =
+    Rows(
+      ..base(),
+      parts: [
+        PartRow(680, 68_886, 1, Some(21_842), None, None),
+        PartRow(680, 68_886, 2, None, None, Some(5000)),
+      ],
+      ambushes: [
+        AmbushRow(680, 68_886, 1, 1, [69_062], 90_000),
+        AmbushRow(680, 68_886, 1, 2, [69_063], 90_000),
+      ],
+    )
+  let assert Ok(_) =
+    dungeon_rows.select_with_splines(
+      rows: walk,
+      tables: character_tables.content_tables(),
+    )
+    as "eventId 1 stands before eventId 2 on the client's spline 21842"
+  // The same spline with the eventIds of its nodes 704805 and 704808 changed over.
+  let nodes =
+    list.map(fixture_tables.committed_rows(spline2_node.schema), fn(row) {
+      let swap = fn(event_id) {
+        let assert Ok(row) =
+          fixture_tables.with_cells(schema: spline2_node.schema, row:, with: [
+            #("eventId", Integer(event_id)),
+          ])
+        row
+      }
+      case row {
+        [Integer(704_805), ..] -> swap(2)
+        [Integer(704_808), ..] -> swap(1)
+        _ -> row
+      }
+    })
+  let tables = {
+    use folder <- planted_table.in_folder([
+      fixture_tables.file(spline2.schema),
+      planted_table.file(schema: spline2_node.schema, rows: nodes),
+    ])
+    let assert Ok(splines) =
+      store.read_without_digest(folder:, entries: [
+        spline2.entry(),
+        spline2_node.entry(),
+      ])
+    store.merge(tables: fixture_tables.shared(), more: splines)
+  }
+  assert dungeon_rows.select_with_splines(rows: walk, tables:)
+    == Error([
+      Refusal(
+        "dungeon_walk_ambush",
+        RowName("680/68886/1/2"),
+        "its node lies before that of an ambush met earlier",
+      ),
+    ])
+}
+
 /// The records with what has no order sorted: entrances, steps, bonus goals and a walk's parts
 /// keep theirs.
 fn normalised(records: Selected) -> Selected {
   Selected(
     dungeons: sorted(records.dungeons, fn(record) { record.world_id }),
-    pads: sorted(records.pads, fn(pad) { pad.creature_id }),
+    pads: sorted(records.pads, fn(pad) { pad.creature_id })
+      |> sorted(fn(pad) { pad.world_id }),
     events: sorted(
       list.map(records.events, fn(record) {
         dungeon_event.DungeonEvent(
@@ -780,6 +887,16 @@ pub fn the_dungeon_tables_refuse_a_row_that_breaks_their_shape_test() -> Nil {
       "a goal that waits for another event's goal",
       goal_insert("position, kind, opens_after_id", "2, 'counted', 2"),
       "dungeon_goal_opens_after_a_goal_of_its_event",
+    ),
+    #(
+      "a goal that opens with another event's goal",
+      goal_insert("position, kind, opens_with_id", "2, 'counted', 2"),
+      "dungeon_goal_opens_with_a_goal_of_its_event",
+    ),
+    #(
+      "a timer with no time",
+      "insert into dungeon_event (event_id, world_id, timer_objective_id, source) values (3, 1, 1, 'server_choice')",
+      "dungeon_event_timer_is_whole",
     ),
     #(
       "a mark on a walker with no walk",

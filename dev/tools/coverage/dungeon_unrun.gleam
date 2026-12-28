@@ -25,10 +25,9 @@ pub fn counts(
   let own =
     list.filter(rows, fn(row) { row.public_event_id == record.event_id.value })
   let run =
-    set.from_list([
-      record.timer.objective.value,
-      ..list.map(dungeon_event.goals(record), fn(goal) { goal.objective.value })
-    ])
+    set.from_list(
+      list.map(dungeon_event.objectives_run(record), fn(id) { id.value }),
+    )
   Count(
     event_id: record.event_id.value,
     rows: list.length(own),

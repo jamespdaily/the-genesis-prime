@@ -97,6 +97,8 @@ pub type Dungeon {
 /// teleport pad or a lift. `after` is the PublicEventObjective it waits for.
 pub type Pad {
   Pad(
+    /// The World of the dungeon it stands in: one creature may stand in several.
+    world_id: Int,
     creature_id: Int,
     landing_location_id: Int,
     after: Option(PublicEventObjectiveId),
@@ -112,7 +114,8 @@ pub opaque type Dungeons {
     by_world: Dict(Int, Dungeon),
     by_entrance: Dict(Int, Dungeon),
     by_finder_map: Dict(Int, Dungeon),
-    pads: Dict(Int, Pad),
+    /// By its World and its creature.
+    pads: Dict(#(Int, Int), Pad),
   )
 }
 
@@ -143,7 +146,7 @@ pub fn indexed(
       })
       |> dict.from_list,
     pads: pads
-      |> list.map(fn(pad) { #(pad.creature_id, pad) })
+      |> list.map(fn(pad) { #(#(pad.world_id, pad.creature_id), pad) })
       |> dict.from_list,
   )
 }
@@ -258,14 +261,17 @@ pub fn serves(entrance: Entrance, faction: Faction2Id) -> Bool {
 /// How far a kept place may lie from a return row, on each of x and z.
 const kept_reach = 1.0
 
-/// Where the pad or lift of this Creature2 row moves its user, when the objective it waits
-/// for is among `done`. `Error(Nil)` for any other creature, and while it waits.
+/// Where the pad or lift of this Creature2 row in the World moves its user, when the objective
+/// it waits for is among `done`. `Error(Nil)` for any other creature, and while it waits.
 pub fn pad_place(
   tables tables: table_store.Tables,
+  world_id world_id: Int,
   creature_id creature_id: Creature2Id,
   done done: Set(PublicEventObjectiveId),
 ) -> Result(Place, Nil) {
-  use pad <- result.try(dict.get(read(tables).pads, creature_id.value))
+  use pad <- result.try(
+    dict.get(read(tables).pads, #(world_id, creature_id.value)),
+  )
   let open = case pad.after {
     Some(objective) -> set.contains(done, objective)
     None -> True
