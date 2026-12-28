@@ -213,6 +213,18 @@ fn limits() -> List(Limit) {
     Limit(
       cast.gaps(),
       "Casting",
+      ["primary target of a cast on a struck unit", "other unit"],
+      "a child of a struck unit's or a proc's cast at its primary target starts on the caster and changes nobody, nor does a proc the caster's heal on itself fires",
+    ),
+    Limit(
+      cast.gaps(),
+      "Casting",
+      ["Personal Defense Unit", "absorb"],
+      "Personal Defense Unit gives no absorb when its Defense runs out",
+    ),
+    Limit(
+      cast.gaps(),
+      "Casting",
       ["periodic Proxy", "target apply prerequisite"],
       "a periodic Proxy aimed at the caster starts its child at each tick without reading its target apply prerequisite",
     ),

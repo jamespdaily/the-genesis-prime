@@ -448,7 +448,8 @@ pub fn rows_with_units(
 /// - An absorb lands on the caster, and a property modifier aimed at struck units
 ///   (`StruckChange`) on a creature the go hit, and on the caster when the aim names it
 ///   through the primary target, which a press at oneself makes the caster (Phantasmal
-///   Armor's modifier rows, Spell4Effects 130474 and 203798 to 203801), or through the area
+///   Armor's modifier rows, Spell4Effects 130474 and 203798 to 203801), as does a child truly
+///   started on it (Decimate's row 113225), or through the area
 ///   of a spell that counts it (Defense Grid's row 129039).
 /// - An absorb, an Interrupt Armor row (a `PropertyChange` with `armor` set) or a
 ///   `StruckChange` row whose aim names the primary target also lands on the player the press
