@@ -40,6 +40,7 @@ import tools/owned_test
 /// The rows of the spawn table of a migrated database of the test's own.
 fn rows_of_a_migrated_database() -> List(spawn.Row) {
   let database = database_support.new_database(on: database_support.shared())
+  content_support.empty_later_places(database:)
   let assert Ok(rows) =
     content_spawn.rows(db: content_support.connect(database:))
     as "the query ran"
