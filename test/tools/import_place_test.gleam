@@ -806,9 +806,11 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
         [1439],
         [5134],
         [254],
+        [256],
       ],
       enter: [1439],
       credit: dict.from_list([
+        #(256, place_file.WeighedKill([#(23_536, 5), #(23_514, 1)])),
         #(312, place_file.Kill([17_160, 33_405])),
         #(253, place_file.Kill([23_453, 23_454])),
         #(262, place_file.Use([23_470])),
@@ -844,6 +846,23 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
   let plan = planned(place, event, facts)
   let kind = fn(id) { goal_of(plan, id).kind }
   assert kind(312) == dungeon_rows.KillsOfItsGroup
+  // `amounts` of goal 256 are each creature's weight, in the order of its `kill`, and a
+  // creature it leaves out counts 1.
+  assert read_event(108).credit |> dict.get(256)
+    == Ok(
+      place_file.WeighedKill([
+        #(23_536, 5),
+        #(23_514, 3),
+        #(23_500, 1),
+        #(69_080, 5),
+        #(69_079, 3),
+        #(69_077, 1),
+      ]),
+    )
+  assert goal_of(plan, 256).kind == dungeon_rows.DeathsOfNamed
+  assert goal_of(plan, 256).creature_ids == [23_536, 23_514]
+  assert goal_of(plan, 256).creature_weights == Some([5, 1])
+  assert goal_of(plan, 253).creature_weights == None
   assert kind(253) == dungeon_rows.DeathsOfNamed
   assert goal_of(plan, 253).creature_ids == [23_453, 23_454]
   assert kind(262) == dungeon_rows.UsesOfItsGroup
@@ -879,6 +898,61 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
   // A stand with a prop and `open` is a door that stands open from the start.
   assert plan.rows.doors == [DoorRow(108, 22_494, 5, None)]
   assert plan.rows.door_goals == []
+  // A `teleports` entry is the landing of the goal that opens its phase. Phase 1 of
+  // PublicEvent 446 waits for goal 1818 to succeed, so it is goal 1819's. A phase whose
+  // goal is not run, and one the event has no rule for, stay missing.
+  let gauntlet =
+    planned(
+      Place(..base_place(), teleports: [
+        place_file.Teleport(1, 38_910, place_file.Guess),
+        place_file.Teleport(2, 39_172, place_file.Guess),
+        place_file.Teleport(3, 39_178, place_file.Guess),
+      ]),
+      Event(
+        ..base_event(),
+        sequence: [[1818], [1819]],
+        credit: dict.from_list([
+          #(1818, place_file.Use([29_468])),
+          #(1819, place_file.Use([23_470])),
+        ]),
+        locations: dict.new(),
+        phases: [#(1, Succeeded(1818)), #(2, Active(9999))],
+      ),
+      Facts(..base_facts(), objectives: [
+        objective(1818, 3, 1, [29_468]),
+        objective(1819, 3, 1, [23_470]),
+      ]),
+    )
+  assert goal_of(gauntlet, 1819).landing_location_id == Some(38_910)
+  assert goal_of(gauntlet, 1818).landing_location_id == None
+  assert !has_missing(gauntlet, "shiphand.teleports", "38910")
+  assert report.landings(gauntlet.goals)
+    == ["  landing    goal 1819, to WorldLocation2 38910, bezgelor_guess"]
+  assert has_missing(gauntlet, "shiphand.teleports", "phase 2")
+  assert has_missing(gauntlet, "shiphand.teleports", "phase 3")
+  let assert Some(sql) =
+    migration_text.text(
+      plan: gauntlet,
+      header: [],
+      target: migration_text.ToFile("m.sql"),
+    )
+  assert string.contains(sql, "38910, 'bezgelor_guess'")
+
+  // A goal that is not run gives its landing to the next one that is, and the report says so.
+  let assert Ok(shifted) =
+    plan.plan(
+      place: Place(..place, teleports: [
+        place_file.Teleport(2, 39_512, place_file.Guess),
+      ]),
+      event:,
+      facts:,
+      options: plan.Options(..no_options(), leave_out: [1440, 4697]),
+    )
+  assert report.landings(shifted.goals)
+    == [
+      "  landing    goal 656, to WorldLocation2 39512, bezgelor_guess, in place of goal 1440, which is not run",
+    ]
+
   // With the next step left out, `succeeded` opens with the next goal run.
   let assert Ok(left) =
     plan.plan(

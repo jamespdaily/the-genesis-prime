@@ -154,7 +154,8 @@ pub fn text(plan plan: Plan, context context: Context) -> String {
       <> int.to_string(list.length(found.not_run))
       <> " not run: "
       <> ids(found.not_run),
-    ..list.append(
+    ..list.flatten([
+      landings(found),
       list.map(plan.short, fn(one) {
         entry("short", [
           int.to_string(one.objective_id)
@@ -171,7 +172,7 @@ pub fn text(plan plan: Plan, context context: Context) -> String {
           "by players of faction " <> int.to_string(one.faction_id),
         ])
       }),
-    )
+    ])
   ]
   let kits = [
     "kits     "
@@ -269,6 +270,27 @@ pub fn text(plan plan: Plan, context context: Context) -> String {
   <> "\n"
 }
 
+/// A line for each goal that moves the group: a guess, and one more when the goal that the
+/// event's file means is not run.
+pub fn landings(found: goals.Goals) -> List(String) {
+  list.map(found.landings, fn(one) {
+    let taken = [
+      "goal " <> int.to_string(one.goal),
+      "to WorldLocation2 " <> int.to_string(one.location_id),
+      found.landing_source,
+    ]
+    entry(
+      "landing",
+      list.append(taken, case one.instead_of {
+        Some(goal) -> [
+          "in place of goal " <> int.to_string(goal) <> ", which is not run",
+        ]
+        None -> []
+      }),
+    )
+  })
+}
+
 /// The client rows the written place names, by table and id.
 fn client_rows(plan: Plan) -> List(#(String, Int)) {
   let creatures =
@@ -286,6 +308,7 @@ fn client_rows(plan: Plan) -> List(#(String, Int)) {
       list.filter_map(plan.rows.goals, fn(row) {
         option.to_result(row.location_id, Nil)
       }),
+      list.map(plan.goals.landings, fn(one) { one.location_id }),
     ])
   let of = fn(table, ids) {
     list.unique(ids)

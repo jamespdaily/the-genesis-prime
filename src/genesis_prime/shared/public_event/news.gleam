@@ -6,7 +6,7 @@ import genesis_prime/data/message/public_event_leave_reason.{
   type PublicEventLeaveReason,
 }
 import genesis_prime/data/message/public_event_objective_status.{
-  type PublicEventObjectiveStatus, Succeeded,
+  type PublicEventObjectiveStatus, Inactive, Succeeded,
 }
 import genesis_prime/data/table/id.{
   type PublicEventId, type PublicEventObjectiveId, type WorldLocation2Id,
@@ -113,7 +113,23 @@ pub type Standing {
 
 /// The objectives the news tells the player are done.
 pub fn succeeded(news news: News) -> List(PublicEventObjectiveId) {
-  let told = case news {
+  told(news)
+  |> list.filter(fn(one) { one.1 == Succeeded })
+  |> list.map(pair.first)
+}
+
+/// The objectives the news tells the player have opened: each open, done or failed.
+pub fn opened(news news: News) -> List(PublicEventObjectiveId) {
+  told(news)
+  |> list.filter(fn(one) { one.1 != Inactive })
+  |> list.map(pair.first)
+}
+
+/// Each objective the news names, with the status it tells.
+fn told(
+  news: News,
+) -> List(#(PublicEventObjectiveId, PublicEventObjectiveStatus)) {
+  case news {
     Joined(snapshot:) ->
       list.map(snapshot.objectives, fn(one) { #(one.id, one.status) })
     ObjectiveChanged(objective:) -> [#(objective.id, objective.status)]
@@ -121,6 +137,4 @@ pub fn succeeded(news news: News) -> List(PublicEventObjectiveId) {
     Left(done:, ..) -> list.map(done, fn(id) { #(id, Succeeded) })
     Marked(..) -> []
   }
-  list.filter(told, fn(one) { one.1 == Succeeded })
-  |> list.map(pair.first)
 }

@@ -685,7 +685,7 @@ fn short(found: goals.Goals, placed: List(grade.Placed)) -> List(Short) {
   let stands = list.map(placed, fn(one) { one.stand })
   list.filter_map(found.goals, fn(goal) {
     use <- bool.guard(goal.row.kind == dungeon_rows.Arrival, Error(Nil))
-    let standing = goals.standing(stands, goals.creatures(goal:))
+    let standing = goals.worth(goal:, stands:)
     let needed = goals.needed(goal:, stands: standing)
     use <- bool.guard(standing >= needed, Error(Nil))
     Ok(Short(goal.row.objective_id, needed, standing))

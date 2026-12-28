@@ -550,7 +550,8 @@ fn walk(
           _, _ -> Error(Nil)
         }
       }),
-      list.filter_map(place.teleports, fn(id) {
+      list.filter_map(place.teleports, fn(teleport) {
+        let id = teleport.location_id
         location(id)
         |> result.map(fn(at) {
           #("teleport WorldLocation2 " <> int.to_string(id), at)

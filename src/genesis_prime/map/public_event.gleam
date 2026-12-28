@@ -45,7 +45,8 @@
 ////
 //// ```
 //// goal            what counts                                    the client is told
-//// kill, script    the units the copy holds as dead (`Dead`)      the count, or the number left
+//// kill, script    the units the copy holds as dead (`Dead`),     the count, or the number left
+////                 each by its weight where the goal has weights
 //// use, types 3, 4 the stored units used or talked to while it    the count, or a mask of their
 //// 5, 17 and 22    was open (`UsedUnit`), each once               checklist indexes (type 4)
 //// arrive, types   the players standing in one of its areas       the count and the number needed
@@ -305,8 +306,9 @@ type Goal {
 
 /// What counts for a dungeon's goal.
 type By {
-  /// The copy's dead units that the function takes.
-  Slain(counts: fn(target_group.Unit) -> Bool)
+  /// The copy's dead units, each worth what the function gives it: 0 for a unit that does
+  /// not count.
+  Slain(worth: fn(target_group.Unit) -> Int)
   /// The uses of the stored units that the function takes; a `spent` unit leaves sight once
   /// its use is counted.
   Uses(counts: fn(target_group.Unit) -> Bool, spent: Bool)
@@ -502,8 +504,8 @@ fn shown_as(objective: Objective) -> Shows {
   }
 }
 
-/// A dungeon's event runs when, for each goal of its steps of kills and uses, at least as many
-/// stored spawns count as the goal needs: a dungeon's dead do not come back. A bonus goal with
+/// A dungeon's event runs when, for each goal of its steps of kills and uses, the stored
+/// spawns are worth at least what the goal needs: a dungeon's dead do not come back. A bonus goal with
 /// too few is left out of the run, which goes on without it. A row its
 /// record names that the event lacks crashes the map's start; the content load refuses such a
 /// row (`dungeon_rows.select`).
@@ -525,7 +527,8 @@ fn dungeon_rules(
   let steps = list.map(record.steps, list.map(_, built))
   let enough = fn(goal: Goal) {
     case goal.by {
-      Slain(counts:) | Uses(counts:, ..) ->
+      Slain(worth:) -> spawns_worth(stored, worth) >= goal.objective.needed
+      Uses(counts:, ..) ->
         spawns_counting(stored, counts) >= goal.objective.needed
       Stand(..) | Reached(..) -> True
     }
@@ -566,14 +569,32 @@ fn spawns_counting(
   stored: List(Stored),
   counts: fn(target_group.Unit) -> Bool,
 ) -> Int {
-  list.filter(stored, fn(kind) { counts(kind.unit) })
-  |> list.map(fn(kind) { kind.spawns })
+  spawns_worth(stored, one_each(_, counts))
+}
+
+/// What the stored spawns are worth together.
+fn spawns_worth(
+  stored: List(Stored),
+  worth: fn(target_group.Unit) -> Int,
+) -> Int {
+  list.map(stored, fn(kind) { kind.spawns * worth(kind.unit) })
   |> int.sum
 }
 
-/// A goal that names its creatures counts their deaths up to its row's count, and needs one
-/// where the row has none: all of those stored, for a kill the client shows as the number
-/// left. A goal of uses needs its row's count of the units of its row's TargetGroup, or of
+/// The worth of a unit of a goal that gives no weights: 1 when the function takes it.
+fn one_each(
+  unit: target_group.Unit,
+  counts: fn(target_group.Unit) -> Bool,
+) -> Int {
+  case counts(unit) {
+    True -> 1
+    False -> 0
+  }
+}
+
+/// A goal that names its creatures counts their deaths, each by its weight, up to its row's
+/// count, and needs one where the row has none: the worth of all of those stored, for a kill
+/// the client shows as the number left. A goal of uses needs its row's count of the units of its row's TargetGroup, or of
 /// those it names.
 fn goal(
   tables tables: table_store.Tables,
@@ -585,28 +606,31 @@ fn goal(
     Objective(..objective, needed: int.max(objective.needed, 1))
   case named {
     dungeon_event.Named(creatures:, ..) -> {
-      let counts = one_of(creatures)
+      let worth = weight_of(creatures, _)
       let all_stored =
         objective.objective_type == Exterminate && objective.needed == 0
       let needed = case all_stored {
-        True -> int.max(spawns_counting(stored, counts), 1)
+        True -> int.max(spawns_worth(stored, worth), 1)
         False -> at_least_one.needed
       }
       Goal(
         objective: Objective(..objective, needed:),
-        by: Slain(counts:),
+        by: Slain(worth:),
         shows: shown_as(objective),
       )
     }
     dungeon_event.Counted(..) ->
       Goal(
         objective:,
-        by: Slain(counts: fn(unit) {
-          case objective.objective_type {
-            KillTargetGroup(targets:) -> target_group.holds(targets, unit)
-            KillOwnUnits | Exterminate | TimedWin | OtherObjective(..) -> False
-          }
-        }),
+        by: Slain(
+          worth: one_each(_, fn(unit) {
+            case objective.objective_type {
+              KillTargetGroup(targets:) -> target_group.holds(targets, unit)
+              KillOwnUnits | Exterminate | TimedWin | OtherObjective(..) ->
+                False
+            }
+          }),
+        ),
         shows: CountAlone,
       )
     dungeon_event.Used(..) -> {
@@ -668,6 +692,16 @@ fn goal(
       )
     }
   }
+}
+
+/// What one death of the unit counts for among these creatures, 0 for a unit of none.
+fn weight_of(
+  creatures: List(dungeon_event.Weighed),
+  unit: target_group.Unit,
+) -> Int {
+  list.find(creatures, fn(one) { one.creature == unit.creature_id })
+  |> result.map(fn(one) { one.weight })
+  |> result.unwrap(0)
 }
 
 /// Whether the unit is one of these creatures.
@@ -934,7 +968,8 @@ fn held_goals(tracked: Tracked, unit: target_group.Unit) -> List(Goal) {
       list.filter(goals, fn(goal) {
         list.contains(held, goal.objective.id)
         && case goal.by {
-          Slain(counts:) | Uses(counts:, ..) -> counts(unit)
+          Slain(worth:) -> worth(unit) > 0
+          Uses(counts:, ..) -> counts(unit)
           Stand(..) | Reached(..) -> False
         }
       })
@@ -1628,7 +1663,10 @@ fn judged_goal(
   at_ms: Int,
 ) -> Progress {
   let #(needed, count) = case goal.by {
-    Slain(counts:) -> #(goal.objective.needed, list.count(live.dead, counts))
+    Slain(worth:) -> #(
+      goal.objective.needed,
+      list.map(live.dead, worth) |> int.sum,
+    )
     Uses(counts:, ..) -> #(
       goal.objective.needed,
       list.length(used_by(live, counts)),
