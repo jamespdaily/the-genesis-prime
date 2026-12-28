@@ -51,6 +51,7 @@ import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/half_float
 import genesis_prime/data/message/interaction_result.{type InteractionResult}
+import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
@@ -77,6 +78,7 @@ import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/spell_plan.{type Limits}
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/sight
+import genesis_prime/shared/unit/unit_id_range
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
@@ -1196,6 +1198,24 @@ fn carry_out(
   }
   use bot <- result.try(result.map_error(carried, heard_by_halt(_, began:)))
   judged(bot: heard_since(bot:, began:), action:, before:)
+  |> result.map(mounted(_, since: began))
+}
+
+/// The bot with the control of a mount answered, when a read since `began` chunks ago gave
+/// one: the server drops the rider's moves until it is.
+fn mounted(bot bot: Bot, since began: Int) -> Bot {
+  let granted =
+    list.take(bot.chunks, list.length(bot.chunks) - began)
+    |> list.reverse
+    |> list.flatten
+    |> controls_in(frames: _)
+    |> list.filter(fn(granted) {
+      unit_id_range.is_mount(unit_id: granted.unit_id)
+    })
+  case granted {
+    [] -> bot
+    [_, ..] -> echoed_and_settled(bot, granted:)
+  }
 }
 
 /// The halt with its bot's log holding the frames the bot read since `began` chunks ago, as
@@ -1854,16 +1874,59 @@ fn settle_answering_controls(bot: Bot) -> Bot {
 
 /// Sends a 0x635 for each 0x636 among the frames, in order: the same echo value.
 fn echo_controls(bot bot: Bot, frames frames: List(Frame)) -> Nil {
-  list.each(
-    bot_frames.decoded(
-      frames,
-      client_control_granted.message_id,
-      client_control_granted.decode,
-    ),
-    fn(granted) {
-      game_client.echo_control(game: bot.game, echo_value: granted.echo_value)
-    },
+  list.each(controls_in(frames:), fn(granted) {
+    game_client.echo_control(game: bot.game, echo_value: granted.echo_value)
+  })
+}
+
+/// Answers each of the 0x636s, then reads what that brought.
+fn echoed_and_settled(
+  bot: Bot,
+  granted granted: List(client_control_granted.ClientControlGranted),
+) -> Bot {
+  list.each(granted, fn(granted) {
+    game_client.echo_control(game: bot.game, echo_value: granted.echo_value)
+  })
+  settle(bot)
+}
+
+/// The 0x636s among the frames, in order.
+fn controls_in(
+  frames frames: List(Frame),
+) -> List(client_control_granted.ClientControlGranted) {
+  bot_frames.decoded(
+    frames,
+    client_control_granted.message_id,
+    client_control_granted.decode,
   )
+}
+
+/// Off the mount, when the last 0x636 gave the bot the control of one: a rider's press of a
+/// projector is refused. It asks to leave (0x01AF) and answers the 0x636 of its own unit.
+fn dismounted(bot: Bot) -> Bot {
+  let riding = case list.last(controls_in(frames: frames_of(bot))) {
+    Ok(granted) -> unit_id_range.is_mount(unit_id: granted.unit_id)
+    Error(Nil) -> False
+  }
+  case riding {
+    True -> {
+      game_client.send_world(
+        game: bot.game,
+        message_id: leave_ride_request.message_id,
+        body: game_client.encoded_body(leave_ride_request.encode(
+          leave_ride_request.LeaveRideRequest,
+        )),
+      )
+      let bot =
+        read_until(bot, what: "0x636 of the bot's own unit", found: fn(frames) {
+          list.any(controls_in(frames:), fn(granted) {
+            granted.unit_id == bot.own
+          })
+        })
+      echoed_and_settled(bot, granted: controls_in(frames: newest_read(bot:)))
+    }
+    False -> bot
+  }
 }
 
 /// Reads until the frames read here satisfy `found`, which waits for `what`: the name
@@ -2686,6 +2749,7 @@ fn project(
   landing landing: Place,
   cast_ms cast_ms: Int,
 ) -> Result(Bot, Halt) {
+  let bot = dismounted(bot)
   use #(bot, _, _) <- result.try(pressed(bot, creatures: [creature]))
   bot.env.advance(cast_ms)
   let bot =
