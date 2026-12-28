@@ -179,14 +179,18 @@ import unit/movement/pad_support
 import unit/movement/projector_support
 import unit/spell/strike_support
 
-/// The cancels of every timer that runs while the player stays in the world, in the order the
-/// connection sends them when a stay pauses or ends: one row for each stay timer.
+/// Every timer that runs while the player stays in the world, in the order the connection
+/// cancels them when a stay pauses or ends: save, quest reset, quest deadline, item expiry, loot
+/// holder, challenge, daily login, who list, mail, commodity exchange, friend status, auction
+/// house, visit and account friends' status. The save retry's timer (19) is none of them: the
+/// character's rule cancels a periodic wait and keeps an end's.
+pub const stay_timers = [2, 10, 11, 13, 17, 21, 18, 23, 25, 27, 28, 29, 30, 32]
+
+/// The cancels of the stay's timers.
 pub fn stay_timers_cancelled() -> List(
   step.Effect(step.ConnectionEffect(Request)),
 ) {
-  list.map([2, 10, 11, 13, 17, 21, 18, 23, 25, 27, 28, 29, 30], fn(number) {
-    OwnEffect(CancelTimer(TimerId(number)))
-  })
+  list.map(stay_timers, fn(number) { OwnEffect(CancelTimer(TimerId(number))) })
 }
 
 /// What the tests' game connections are made with: a realm id and a
