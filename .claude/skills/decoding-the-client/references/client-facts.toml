@@ -30382,3 +30382,154 @@ statement = "Text rule 5 is GameLib.CodeEnumUserText.GuildBankTabName: flags 0x2
 proof = "InitTextRules 0x1403e0b60, saved C: rule slot 0x140c897a8 (table base 0x140c89730, stride 0x18, index 5): flags 2, least 1, bound 0x15. CheckTextRule 0x1403e1170 gives the flags their meaning; GameLib.CodeEnumUserText has GuildBankTabName = 5; GuildBank.lua OnLeaderOptionsEditBoxChanged calls GameLib.IsTextValid with it."
 grade = "fairly sure"
 gap = "Read from Ghidra's saved decompile only, not run."
+
+# Guild bank items: the moves, the tab content and its news (2026-12-27)
+
+["opcode.0x477"]
+statement = "Message 0x477, client to world server: open a guild bank tab. Body: the guild identity (realm 14 bits, guild id 64 bits), then the tab's item location (9 bits; 100 + tab for a guild, 200 + tab for a war party). Sent only when the client has not loaded that tab."
+proof = "Registered in 0x14006c290 with writer 0x140091750; sender 0x14057ee50 calls SendWorldMessage with 0x477 when the tab object is absent or not loaded."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x471"]
+statement = "Message 0x471, client to world server: move an item inside the guild bank. Body: the guild identity (realm 14 bits, guild id 64 bits), the moved item's guid (u64), the guid of the item at the destination (u64, 0 when empty), the source location, the destination location (each 9 bits of location and 32 bits of slot), and a count (u32, 0 for the whole stack)."
+proof = "Registered in 0x14006c290 with writer 0x140091980; sender 0x14057f0b0, the branch where both locations are bank tabs."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x473"]
+statement = "Message 0x473, client to world server: move an item between the bag and the guild bank. Body: the guild identity (realm 14 bits, guild id 64 bits), the bank item's guid (u64; for a deposit the item at the destination, or 0), the bag item's guid (u64; 0 for a withdrawal), the bank item's Item2 id (18 bits), the destination location, the source location (each 9 bits of location and 32 bits of slot), one bit (1 for a move to any free bag slot, with destination location 1 and slot 0), and a count (u32, 0 for the whole stack)."
+proof = "Registered in 0x14006c290 with writer 0x140091840; sender 0x14057f0b0, the branches where one location is the bag."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run. What the Item2 id holds for a deposit onto an empty slot was not checked in a capture."
+
+["opcode.0x470"]
+statement = "Message 0x470, world server to client: an item left the guild bank. Body: the guild identity (realm 14 bits, guild id 64 bits), then the item's guid (u64)."
+proof = "Registered in 0x14006c290 with reader 0x140092600; world handler 0x14057d370."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x476"]
+statement = "Message 0x476, world server to client: a guild bank stack has a new count. Body: the guild identity (realm 14 bits, guild id 64 bits), the item's guid (u64), the count (u32)."
+proof = "Registered in 0x14006c290 with reader 0x140092660; world handler 0x14057d530."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["0x14057ee50"]
+statement = "Opens a guild bank tab: when the tab is not loaded it sends message 0x477 with the tab's location; when it is loaded it only marks the tab as the open one."
+proof = "Saved C 2580df99bb1ce2aa: the location is 100 + tab for guild type 1 and 200 + tab for the other type; SendWorldMessage 0x477."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "OpenGuildBankTab"
+
+["0x140091750"]
+statement = "Writes the body of message 0x477: the guild identity and a 9-bit item location."
+proof = "Saved C 73a2c399c3faf4ef: registered as the writer of 0x477 in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "WriteGuildBankTabOpen"
+
+["0x14057f0b0"]
+statement = "Moves an item that touches the guild bank: it sends message 0x471 when both places are bank tabs, and message 0x473 when one place is the bag. An empty source is refused in the client."
+proof = "Saved C 2580df99bb1ce2aa: tests each location against 100 to 299 and the bag, then fills and sends 0x471 or 0x473."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "MoveGuildBankItem"
+
+["0x140091980"]
+statement = "Writes the body of message 0x471."
+proof = "Saved C 73a2c399c3faf4ef: registered as the writer of 0x471 in 0x14006c290; calls 0x140090fb0 for the part behind the identity."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "WriteGuildBankItemMove"
+
+["0x140090fb0"]
+statement = "Writes the part of message 0x471 behind the guild identity: two item guids, two item locations and a count."
+proof = "Saved C b94a1e3e5c2b3902: called by 0x140091980."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "WriteGuildBankItemMoveBody"
+
+["0x140091840"]
+statement = "Writes the body of message 0x473."
+proof = "Saved C b94a1e3e5c2b3902: registered as the writer of 0x473 in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "WriteGuildBankBagMove"
+
+["0x140092470"]
+statement = "Reads message 0x47a: the guild identity, a 9-bit tab location, a count and that many shared item records."
+proof = "Saved C c46bd29540ae9b90: registered as the reader of 0x47a in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildBankTab"
+
+["0x14057cdc0"]
+statement = "Handles message 0x47a: it fills the tab, skipping an item whose guid it already holds, marks the tab as loaded and raises GuildBankTab. A tab outside the guild's tab count gives the player result 64."
+proof = "Saved C b94a1e3e5c2b3902: RaiseUiEvent 'GuildBankTab'; result 0x40 outside the count; called from the world dispatcher's case for 0x47a."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildBankTab"
+
+["0x140092580"]
+statement = "Reads message 0x46f: the guild identity and one shared item record."
+proof = "Saved C c46bd29540ae9b90: registered as the reader of 0x46f in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildBankItemAdded"
+
+["0x14057d190"]
+statement = "Handles message 0x46f: it puts the item in its tab. An item whose guid the tab already holds is ignored."
+proof = "Saved C b94a1e3e5c2b3902: called from the world dispatcher's case for 0x46f (0x1403f021b)."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildBankItemAdded"
+
+["0x140092600"]
+statement = "Reads the guild identity and a 64-bit value: the body of messages 0x470 (an item's guid) and 0x48a (a log entry's id)."
+proof = "Saved C 8eb22adb6de47956: registered as the reader of both in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildIdentityAndU64"
+
+["0x14057d370"]
+statement = "Handles message 0x470: it takes the item with this guid out of the guild bank."
+proof = "Saved C 8eb22adb6de47956: called from the world dispatcher's case for 0x470."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildBankItemRemoved"
+
+["0x140092660"]
+statement = "Reads message 0x476: the guild identity, an item's guid and its new count."
+proof = "Saved C 8eb22adb6de47956: registered as the reader of 0x476 in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildBankItemCount"
+
+["0x14057d530"]
+statement = "Handles message 0x476: it sets the count of the guild bank item with this guid."
+proof = "Saved C 8eb22adb6de47956: called from the world dispatcher's case for 0x476."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildBankItemCount"
+
+["0x140584b00"]
+statement = "Handles message 0x495: it takes the guild off the player's list and destroys it, with its bank tabs and their items."
+proof = "Saved C 8eb22adb6de47956: calls the destructor 0x14057b140."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildRemoved"
+
+["0x14057b140"]
+statement = "Destroys a guild object and frees its bank tabs and their items."
+proof = "Saved C 73a2c399c3faf4ef: walks the tab list and frees each tab."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "DestroyGuild"
+
+["0x1405848f0"]
+statement = "Adds a guild from the data of message 0x493: it makes a new guild object, so its bank tabs are not loaded."
+proof = "Saved C 8eb22adb6de47956: called by 0x140584190; calls the constructor 0x14057b840."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "AddGuild"

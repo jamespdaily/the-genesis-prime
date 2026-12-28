@@ -84,6 +84,7 @@ pub fn run(
       )
       store.GuildBankLogRead(list.map(rows, log_entry))
     }
+    store.ReadGuildBankTab(..) -> Ok(store.GuildBankTabRead(items: []))
     store.AddGuildInfluence(epoch:, experience:, limits:) ->
       fenced(
         pool:,
@@ -137,6 +138,7 @@ fn log_entry(row: sql.LoadGuildBankLogRow) -> store.BankLogEntry {
     character_id: store.character_id(row.character_id),
     amount: row.amount,
     at_ms: row.at_ms,
+    item2_id: row.item2_id,
   )
 }
 
@@ -213,6 +215,7 @@ fn standing(
     bank_use: store.BankUse(
       money_taken: row.money_taken,
       repair_spent: row.repair_spent,
+      items_taken: row.items_taken,
     ),
     influence: row.influence,
     bonus_used: row.bonus_used,
@@ -414,7 +417,8 @@ fn changed(
     | store.MoveMoney(..)
     | store.SetRankBank(..)
     | store.BuyTab(..)
-    | store.NameTab(..) -> Ok(option.None)
+    | store.NameTab(..)
+    | store.MoveItem(..) -> Ok(option.None)
   })
   use bank <- result.try(case change {
     store.MoveMoney(..) -> {
@@ -432,11 +436,13 @@ fn changed(
               store.BankUse(
                 money_taken: row.money_taken,
                 repair_spent: row.repair_spent,
+                items_taken: row.items_taken,
               ),
             )),
             today: row.today,
             influence:,
             tabs: [],
+            items: [],
           )
         _ -> panic as "the read of a day's use gives one row"
       }
@@ -455,7 +461,8 @@ fn changed(
     | store.SetMessageOfTheDay(..)
     | store.SetInfo(..)
     | store.SetNote(..)
-    | store.SetRankBank(..) -> Ok(untabbed(money, influence))
+    | store.SetRankBank(..)
+    | store.MoveItem(..) -> Ok(untabbed(money, influence))
     store.BuyTab(..) | store.NameTab(..) -> {
       use rows <- result.map(sql.load_guild_tabs(connection, [guild_id]))
       let tabs = list.map(rows.rows, fn(row) { row.tab })
@@ -496,6 +503,7 @@ fn untabbed(money: Int, influence: Int) -> guild_change.BankFacts {
     today: 0,
     influence:,
     tabs: [],
+    items: [],
   )
 }
 
@@ -540,6 +548,7 @@ fn money_moved(
           store.BankUse(
             money_taken: row.money_taken,
             repair_spent: row.repair_spent,
+            items_taken: row.items_taken,
           )
         _ -> panic as "an upsert gives the row it wrote"
       }
@@ -556,6 +565,7 @@ fn money_moved(
     store.bank_move_number(kind),
     login.actor,
     int.absolute_value(delta),
+    0,
   ))
   store.GuildChanged(store.MoneyMoved(purse: after, bank_money:, own_use:))
 }
@@ -624,7 +634,9 @@ fn written(
         False -> store.MemberLeft(before.member, member_count:)
       }
     }
-    guild_change.Delete(guild: store.GuildId(guild_id), money:) -> {
+    guild_change.MoveItem(..) ->
+      Ok(store.ItemsMoved(bag: [], bank: [], own_use: option.None))
+    guild_change.Delete(guild: store.GuildId(guild_id), money:, items: _) -> {
       use _ <- result.try(case money > 0 {
         False -> Ok(Nil)
         True ->

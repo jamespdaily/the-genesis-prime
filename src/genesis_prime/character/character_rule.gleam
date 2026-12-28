@@ -566,6 +566,15 @@ pub type Out {
   /// The character's money move with its guild's bank: the host asks the guilds service, with
   /// the moment it stops waiting, and the answer is the next message (`Answered`). It ends the
   /// step.
+  /// An item move with the guild bank, asked of the guilds service with the player held.
+  AsksGuildItem(
+    connection: ConnectionId,
+    guild: store.GuildId,
+    move: store.BankItemMove,
+    limits: store.BankItemLimits,
+    account_id: store.AccountId,
+    session_epoch: store.SessionEpoch,
+  )
   AsksGuildBank(
     connection: step.ConnectionId,
     guild: store.GuildId,
@@ -6135,6 +6144,8 @@ fn guild_founded(
     | store.GuildChanged(..)
     | store.GuildChangeRefused(..)
     | store.GuildBankLogRead(..)
+    | store.GuildBankTabRead(..)
+    | store.GuildStackNotHeld
     | store.GuildInfluenceAdded(..)
     | store.GuildPurseNotHeld
     | store.StaleWriter -> #(state, [
@@ -6644,6 +6655,12 @@ fn forwarded(
     intent_character.GuildBank(asked: guild_bank_asked.GuildBankMoneyRequest(
       message:,
     )) -> bank_money_asked(state:, rules:, seq:, facts:, message:)
+    intent_character.GuildBank(asked: guild_bank_asked.GuildBankTabOpen(..))
+    | intent_character.GuildBank(asked: guild_bank_asked.GuildBankItemMove(..))
+    | intent_character.GuildBank(asked: guild_bank_asked.GuildBankBagMove(..)) -> #(
+      state,
+      [],
+    )
   }
 }
 
@@ -10293,6 +10310,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Channelled(..)
     | Traded(..)
     | AsksGuildBank(..)
+    | AsksGuildItem(..)
     | Listed(..)
     | RunCommand(..)
     | Goes(..)

@@ -1,0 +1,630 @@
+//// Items in a guild's bank on the real store, against a migrated database of the test's own.
+//// The expected values come from the contract of `store.MoveItem` and of the disband in
+//// `genesis_prime/platform/store/store`, and the tables of migrations 0108, 0122, 0146 and
+//// 0157. Ten stacks a mail and the leader as their reader are a server choice. A tab has
+//// GameFormula 644's 128 slots. The rows a test starts from are written straight to the tables.
+
+import genesis_prime/data/message/guild_result
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/platform/guilds/guild_change
+import genesis_prime/platform/store/store.{
+  type BankItemMove, type HeldItem, BagCounted, BagGone, BagGot, BankAdded,
+  BankCounted, BankItemLimits, BankPlace, BankRemoved, ForGuilds, FromBag,
+  GuildId, HeldItem, ToBag, WithinBank,
+}
+import genesis_prime/platform/store/worker
+import gleam/dynamic/decode
+import gleam/erlang/process
+import gleam/int
+import gleam/list
+import gleam/option.{None, Some}
+import platform/store/account_store_support.{type Store}
+import platform/store/guild_store_support.{type Founder}
+import pog
+import tools/open_wait
+import tools/owned_test
+
+/// A guild of a leader, at rank 0, and a member at rank 9, which has every right on the bank
+/// too, with two tabs.
+type Bank {
+  Bank(
+    store: Store,
+    leader: Founder,
+    member: Founder,
+    guild: store.GuildId,
+    number: Int,
+    epoch: Int,
+  )
+}
+
+fn a_bank(pool_size pool_size: Int) -> Bank {
+  let store = account_store_support.start_store(pool_size:)
+  let #(account, first, second) =
+    account_store_support.two_characters(store:, class_id: 4)
+  let leader = guild_store_support.founder(store:, account:, number: first)
+  let member = guild_store_support.founder(store:, account:, number: second)
+  let guild =
+    guild_store_support.founded(store:, founder: leader, name: "Iron Oak")
+  guild_store_support.joins(store:, number: member.number, guild:)
+  let GuildId(number) = guild
+  let n = int.to_string(number)
+  write(
+    store,
+    "insert into guild_bank_tab (guild_id, tab) select " <> n <> ", tab from
+     generate_series(0, 1) tab",
+  )
+  write(
+    store,
+    "update guild_rank set bank_tab_rights = "
+      <> int.to_string(guild_change.full_bank.tab_rights)
+      <> " where rank_index = 9",
+  )
+  let assert ForGuilds(store.GuildsSettled(epoch:, ..)) =
+    account_store_support.ask(
+      store:,
+      request: store.Guilds(store.SettleGuilds([leader.character])),
+    )
+    as "the settle is answered"
+  Bank(store:, leader:, member:, guild:, number:, epoch:)
+}
+
+fn write(store: Store, query: String) -> Nil {
+  let assert Ok(_) = pog.query(query) |> pog.execute(store.pool)
+    as { "written by " <> query }
+  Nil
+}
+
+/// Each row of the query, as its one text column.
+fn texts(store: Store, query: String) -> List(String) {
+  let assert Ok(pog.Returned(rows:, ..)) =
+    pog.query(query)
+    |> pog.returning(decode.at([0], decode.string))
+    |> pog.execute(store.pool)
+    as { "the rows are read by " <> query }
+  rows
+}
+
+fn words() -> store.ItemWords {
+  store.ItemWords(
+    random_stats: 0,
+    charges: 0,
+    item_flags: 0,
+    expires_at_unix_ms: None,
+    refund: None,
+    durability_lost: 0,
+    crafted: None,
+    runes: None,
+  )
+}
+
+/// A stack in the bag, as the connection holds it.
+fn stack(guid: Int, item2: Int, slot: Int, count: Int) -> HeldItem {
+  HeldItem(
+    item_guid: guid,
+    item2_id: Item2Id(item2),
+    location: 1,
+    bag_index: slot,
+    stack_count: count,
+    words: words(),
+  )
+}
+
+/// Writes the stack into the character's bag, under its guid.
+fn carries(bank: Bank, founder: Founder, held: HeldItem) -> Nil {
+  let values =
+    list.map(
+      [
+        held.item_guid,
+        founder.number,
+        held.item2_id.value,
+        held.location,
+        held.bag_index,
+        held.stack_count,
+        held.words.random_stats,
+        held.words.charges,
+        held.words.item_flags,
+        held.words.durability_lost,
+      ],
+      int.to_string,
+    )
+  let joined = case values {
+    [first, ..rest] ->
+      list.fold(rest, first, fn(text, value) { text <> ", " <> value })
+    [] -> ""
+  }
+  write(
+    bank.store,
+    "insert into character_item (item_guid, character_id, item2_id, location, bag_index,
+     stack_count, random_stats, charges, item_flags, durability_lost)
+     overriding system value values ("
+      <> joined
+      <> ")",
+  )
+}
+
+/// Writes a stack into a slot of a tab.
+fn holds(
+  bank: Bank,
+  guid guid: Int,
+  item2 item2: Int,
+  tab tab: Int,
+  slot slot: Int,
+  count count: Int,
+) -> Nil {
+  let values =
+    list.map([guid, bank.number, tab, slot, item2, count], int.to_string)
+  let assert [a, b, c, d, e, f] = values
+  write(
+    bank.store,
+    "insert into guild_bank_item (item_guid, guild_id, tab, slot, item2_id, stack_count,
+     random_stats, charges, item_flags, durability_lost) values ("
+      <> a
+      <> ", "
+      <> b
+      <> ", "
+      <> c
+      <> ", "
+      <> d
+      <> ", "
+      <> e
+      <> ", "
+      <> f
+      <> ", 0, 0, 0, 0)",
+  )
+}
+
+fn request(
+  bank: Bank,
+  founder: Founder,
+  change: store.GuildChange,
+) -> store.Request {
+  store.Guilds(store.ChangeGuild(
+    epoch: bank.epoch,
+    account_id: founder.account,
+    character_id: founder.character,
+    session_epoch: founder.epoch,
+    change:,
+  ))
+}
+
+/// The change that moves an item, of which a stack holds 100 at most, with no daily limit
+/// below 50.
+fn move(bank: Bank, move: BankItemMove) -> store.GuildChange {
+  store.MoveItem(
+    guild: bank.guild,
+    move:,
+    limits: BankItemLimits(stack: 100, daily: [1, 2, 5, 10, 25, 50]),
+  )
+}
+
+fn asks(
+  bank: Bank,
+  founder: Founder,
+  change: store.GuildChange,
+) -> store.Answer {
+  account_store_support.ask(
+    store: bank.store,
+    request: request(bank, founder, change),
+  )
+}
+
+fn moves(bank: Bank, founder: Founder, item: BankItemMove) -> store.Answer {
+  asks(bank, founder, move(bank, item))
+}
+
+fn moved(
+  answer: store.Answer,
+) -> #(List(store.BagChange), List(store.BankNews)) {
+  let assert ForGuilds(store.GuildChanged(store.ItemsMoved(bag:, bank:, ..))) =
+    answer
+  #(bag, bank)
+}
+
+fn refused(result: guild_result.GuildResult) -> store.Answer {
+  ForGuilds(store.GuildChangeRefused(result))
+}
+
+fn bags(bank: Bank) -> List(String) {
+  texts(
+    bank.store,
+    "select concat_ws(' ', character_id, item_guid, item2_id, bag_index, stack_count,
+     item_flags, charges, durability_lost) from character_item where location = 1
+     order by item_guid",
+  )
+}
+
+fn vault(bank: Bank) -> List(String) {
+  texts(
+    bank.store,
+    "select concat_ws(' ', item_guid, item2_id, tab, slot, stack_count, item_flags, charges,
+     durability_lost) from guild_bank_item order by item_guid",
+  )
+}
+
+/// Every row an item move writes.
+fn tables(bank: Bank) -> List(List(String)) {
+  [
+    bags(bank),
+    vault(bank),
+    texts(
+      bank.store,
+      "select concat_ws(' ', character_id, items_taken) from guild_bank_use order by character_id",
+    ),
+    texts(
+      bank.store,
+      "select concat_ws(' ', log, kind, character_id, item2_id, amount) from guild_bank_log
+       order by entry_id",
+    ),
+  ]
+}
+
+fn row(values: List(Int)) -> String {
+  let assert [first, ..rest] = list.map(values, int.to_string)
+  list.fold(rest, first, fn(text, value) { text <> " " <> value })
+}
+
+fn place(tab: Int, slot: Int) -> store.BankPlace {
+  BankPlace(tab:, slot:)
+}
+
+fn takes(guid: Int, slot: Int) -> BankItemMove {
+  ToBag(
+    item_guid: guid,
+    from: place(0, 0),
+    count: 0,
+    bag_index: slot,
+    onto: None,
+  )
+}
+
+pub fn guild_store_two_members_take_one_item_and_one_gets_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bank = a_bank(pool_size: 4)
+  holds(bank, guid: 1001, item2: 9, tab: 0, slot: 0, count: 5)
+  let answers = process.new_subject()
+  list.each([bank.leader, bank.member], fn(founder) {
+    let assert Ok(_) =
+      worker.ask(
+        bank.store.name,
+        request(bank, founder, move(bank, takes(1001, 3))),
+        account_store_support.ask_deadline(),
+        fn(answer) { process.send(answers, #(founder, answer)) },
+      )
+      as "the store started a worker"
+  })
+  let answered =
+    list.map([1, 2], fn(_) {
+      open_wait.selected(
+        selector: process.new_selector() |> process.select(answers),
+        what: "an answer of the store",
+      )
+    })
+  let assert [#(winner, _)] =
+    list.filter(answered, fn(one) {
+      case one.1 {
+        ForGuilds(store.GuildChanged(store.ItemsMoved(..))) -> True
+        _ -> False
+      }
+    })
+    as "one takes it"
+  assert list.contains(
+    list.map(answered, fn(one) { one.1 }),
+    refused(guild_result.BankItemMoved),
+  )
+    as "the other finds it gone"
+  assert bags(bank) == [row([winner.number, 1001, 9, 3, 5, 0, 0, 0])]
+  assert vault(bank) == []
+  assert list.length(texts(bank.store, "select 1::text from guild_bank_log"))
+    == 1
+  account_store_support.stop(bank.store)
+}
+
+pub fn guild_store_deposit_needs_the_exact_stack_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bank = a_bank(pool_size: 2)
+  let member = bank.member
+  let real = stack(1001, 9, 2, 6)
+  carries(bank, member, real)
+  let deposit = fn(held, count) {
+    moves(bank, member, FromBag(held:, count:, to: place(0, 0)))
+  }
+  let not_held = ForGuilds(store.GuildStackNotHeld)
+  let before = tables(bank)
+  let flagged = fn(flags) {
+    HeldItem(..real, words: store.ItemWords(..words(), item_flags: flags))
+  }
+  list.each(
+    [
+      #("another count", HeldItem(..real, stack_count: 7)),
+      #("another slot", HeldItem(..real, bag_index: 3)),
+      #("another item", HeldItem(..real, item2_id: Item2Id(10))),
+      #("another flag", flagged(1)),
+    ],
+    fn(one) {
+      assert deposit(one.1, 0) == not_held as one.0
+      assert tables(bank) == before as one.0
+    },
+  )
+  write(bank.store, "update character_item set expires_at_unix_ms = 1")
+  assert deposit(real, 0) == not_held as "a stack that runs out"
+  assert tables(bank) == before
+  write(bank.store, "update character_item set expires_at_unix_ms = null")
+
+  // The connection does not say the bit 8 the row holds: the stack is the same.
+  write(bank.store, "update character_item set item_flags = 8")
+  let assert #([BagGone(1001)], [BankAdded(_)]) = moved(deposit(real, 0))
+  assert vault(bank) == [row([1001, 9, 0, 0, 6, 8, 0, 0])]
+
+  // The bank's stack grows before the bag is read: nothing of it stays.
+  let more = stack(1002, 9, 4, 3)
+  carries(bank, member, more)
+  let before = tables(bank)
+  assert deposit(HeldItem(..more, stack_count: 2), 0) == not_held
+  assert tables(bank) == before
+
+  // A withdrawal leaves the bank, the day's count and the log before the bag is read.
+  let onto = Some(HeldItem(..more, stack_count: 2))
+  let out =
+    ToBag(item_guid: 1001, from: place(0, 0), count: 1, bag_index: 4, onto:)
+  assert moves(bank, member, out) == not_held
+  assert tables(bank) == before
+  account_store_support.stop(bank.store)
+}
+
+pub fn guild_store_item_keeps_its_guid_words_and_runes_through_the_bank_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bank = a_bank(pool_size: 2)
+  let crafted =
+    store.Crafted(
+      core_item2_id: Item2Id(84_107),
+      property_ids: [32, 5, 0, 0, 0],
+      charges: [1, -4, 0, 0, 0],
+      charge_step: 32,
+      split: 255,
+      crafter_character_id: bank.member.number,
+    )
+  let held =
+    HeldItem(
+      ..stack(1001, 9, 2, 1),
+      words: store.ItemWords(
+        ..words(),
+        charges: 3,
+        item_flags: 1,
+        durability_lost: 5,
+      ),
+    )
+  carries(bank, bank.member, held)
+  write(
+    bank.store,
+    "insert into crafted_item (item_guid, core_item2_id, property_ids, charges, charge_step,
+     split, crafter_character_id) values (1001, 84107, '{32,5,0,0,0}', '{1,-4,0,0,0}', 32, 255, "
+      <> int.to_string(bank.member.number)
+      <> ")",
+  )
+  write(
+    bank.store,
+    "insert into item_runes (item_guid, slot_word, rune_item_ids) values (1001, 2229634, '{78320,0}')",
+  )
+  let item_runes =
+    "select concat_ws(' ', slot_word, rune_item_ids) from item_runes where item_guid = 1001"
+  let runes_before = texts(bank.store, item_runes)
+  let _in =
+    moved(moves(bank, bank.member, FromBag(held:, count: 0, to: place(1, 127))))
+  assert vault(bank) == [row([1001, 9, 1, 127, 1, 9, 3, 5])]
+
+  let assert ForGuilds(store.GuildBankTabRead(items: [read])) =
+    account_store_support.ask(
+      store: bank.store,
+      request: store.Guilds(store.ReadGuildBankTab(bank.guild, 1)),
+    )
+  assert #(read.item_guid, read.location, read.bag_index, read.words.charges)
+    == #(1001, 101, 127, 3)
+  assert read.words.crafted == Some(crafted)
+  assert read.words.runes != None
+
+  let assert #([BagGot(got)], [BankRemoved(1, 1001)]) =
+    moved(moves(
+      bank,
+      bank.leader,
+      ToBag(
+        item_guid: 1001,
+        from: place(1, 127),
+        count: 0,
+        bag_index: 7,
+        onto: None,
+      ),
+    ))
+  assert got
+    == HeldItem(
+      ..read,
+      location: 1,
+      bag_index: 7,
+      words: store.ItemWords(..read.words, item_flags: 9),
+    )
+  assert bags(bank) == [row([bank.leader.number, 1001, 9, 7, 1, 9, 3, 5])]
+  assert texts(bank.store, item_runes) == runes_before
+  assert texts(bank.store, "select item_guid::text from crafted_item")
+    == ["1001"]
+  account_store_support.stop(bank.store)
+}
+
+pub fn guild_store_part_of_a_stack_gets_a_new_guid_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bank = a_bank(pool_size: 2)
+  let member = bank.member
+  let held = stack(1001, 9, 2, 10)
+  carries(bank, member, held)
+  let #(bag, news) =
+    moved(moves(bank, member, FromBag(held:, count: 4, to: place(0, 5))))
+  let assert [BankAdded(part)] = news
+  assert bag == [BagCounted(1001, 6)]
+  assert part.item_guid != 1001
+  assert bags(bank) == [row([member.number, 1001, 9, 2, 6, 0, 0, 0])]
+  assert vault(bank) == [row([part.item_guid, 9, 0, 5, 4, 8, 0, 0])]
+
+  let #(bag, news) =
+    moved(moves(
+      bank,
+      member,
+      ToBag(
+        item_guid: part.item_guid,
+        from: place(0, 5),
+        count: 3,
+        bag_index: 9,
+        onto: None,
+      ),
+    ))
+  let assert [BagGot(got)] = bag
+  assert news == [BankCounted(0, part.item_guid, 1)]
+  assert got.item_guid != 1001 && got.item_guid != part.item_guid
+  assert bags(bank)
+    == [
+      row([member.number, 1001, 9, 2, 6, 0, 0, 0]),
+      row([member.number, got.item_guid, 9, 9, 3, 8, 0, 0]),
+    ]
+  assert vault(bank) == [row([part.item_guid, 9, 0, 5, 1, 8, 0, 0])]
+
+  // Inside the bank too.
+  holds(bank, guid: 2001, item2: 9, tab: 1, slot: 0, count: 8)
+  let #(_, news) =
+    moved(moves(
+      bank,
+      member,
+      WithinBank(item_guid: 2001, from: place(1, 0), to: place(1, 1), count: 2),
+    ))
+  let assert [BankCounted(1, 2001, 6), BankAdded(split)] = news
+  assert split.item_guid != 2001 && split.stack_count == 2
+  account_store_support.stop(bank.store)
+}
+
+pub fn guild_store_disband_mails_every_item_and_the_money_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let mails =
+    "select concat_ws(' ', recipient_id, kind, gift_credits, subject = '', sender_id is null)
+     from character_mail order by mail_id"
+  let in_mail =
+    "select concat_ws(' ', count(*), count(distinct mail_id), max(position), count(distinct item_guid))
+     from mail_item"
+  list.each([#(640, 64), #(1, 1)], fn(one) {
+    let #(stacks, letters) = one
+    let bank = a_bank(pool_size: 2)
+    let n = int.to_string(bank.number)
+    write(
+      bank.store,
+      "insert into guild_bank_tab (guild_id, tab) select "
+        <> n
+        <> ", tab from generate_series(2, 4) tab",
+    )
+    write(
+      bank.store,
+      "insert into guild_bank_item (item_guid, guild_id, tab, slot, item2_id, stack_count,
+       random_stats, charges, item_flags, durability_lost)
+       select 5000 + line, "
+        <> n
+        <> ", line / 128, line % 128, 9, 1, 0, 0, 0, 0
+       from generate_series(0, "
+        <> int.to_string(stacks - 1)
+        <> ") line",
+    )
+    write(bank.store, "update guild set bank_money = 700")
+    let assert Error(_) =
+      pog.query("delete from guild") |> pog.execute(bank.store.pool)
+      as "a guild cannot go while its bank holds an item"
+    assert asks(bank, bank.leader, store.Disband(bank.guild))
+      == ForGuilds(store.GuildChanged(store.Disbanded(mailed: True)))
+    let leader = int.to_string(bank.leader.number)
+    assert texts(bank.store, mails)
+      == [
+        leader <> " 13 700 t t",
+        ..list.repeat(leader <> " 13 0 t t", letters - 1)
+      ]
+    assert texts(bank.store, in_mail)
+      == [
+        row([stacks, letters, int.min(stacks, 10) - 1, stacks]),
+      ]
+    assert vault(bank) == []
+    assert texts(bank.store, "select count(*)::text from guild") == ["0"]
+    account_store_support.stop(bank.store)
+  })
+}
+
+pub fn guild_store_kick_and_item_withdrawal_hold_in_both_orders_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let setup = fn(pool_size) {
+    let bank = a_bank(pool_size:)
+    holds(bank, guid: 1001, item2: 9, tab: 0, slot: 0, count: 5)
+    let assert [name] =
+      texts(
+        bank.store,
+        "select name from character where character_id = "
+          <> int.to_string(bank.member.number),
+      )
+    #(bank, store.Kick(guild: bank.guild, name:))
+  }
+  let kicked = fn(answer) {
+    case answer {
+      ForGuilds(store.GuildChanged(store.MemberKicked(..))) -> True
+      _ -> False
+    }
+  }
+  let gone = refused(guild_result.NotInAGuild)
+
+  // The withdrawal first: both stand.
+  let #(bank, kick) = setup(2)
+  let _taken = moved(moves(bank, bank.member, takes(1001, 3)))
+  assert kicked(asks(bank, bank.leader, kick))
+  assert bags(bank) == [row([bank.member.number, 1001, 9, 3, 5, 0, 0, 0])]
+  account_store_support.stop(bank.store)
+
+  // The kick first: the withdrawal is refused and changes nothing.
+  let #(bank, kick) = setup(2)
+  assert kicked(asks(bank, bank.leader, kick))
+  let before = tables(bank)
+  assert moves(bank, bank.member, takes(1001, 3)) == gone
+  assert tables(bank) == before
+  account_store_support.stop(bank.store)
+
+  // Both at once: the item is where the answer says it is.
+  let #(bank, kick) = setup(4)
+  let answers = process.new_subject()
+  list.each(
+    [
+      request(bank, bank.leader, kick),
+      request(bank, bank.member, move(bank, takes(1001, 3))),
+    ],
+    fn(ask) {
+      let assert Ok(_) =
+        worker.ask(
+          bank.store.name,
+          ask,
+          account_store_support.ask_deadline(),
+          fn(answer) { process.send(answers, answer) },
+        )
+        as "the store started a worker"
+    },
+  )
+  let answered =
+    list.map([1, 2], fn(_) {
+      open_wait.selected(
+        selector: process.new_selector() |> process.select(answers),
+        what: "an answer of the store",
+      )
+    })
+  assert list.any(answered, kicked)
+  let took = !list.contains(answered, gone)
+  assert #(bags(bank) != [], vault(bank) != []) == #(took, !took)
+  account_store_support.stop(bank.store)
+}
+
+pub fn guild_store_withdrawal_to_a_taken_slot_is_refused_and_writes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bank = a_bank(pool_size: 2)
+  holds(bank, guid: 1001, item2: 9, tab: 0, slot: 0, count: 5)
+  carries(bank, bank.member, stack(1002, 10, 3, 1))
+  let before = tables(bank)
+  // The connection holds the slot as empty, as after a grant it has not read.
+  assert moves(bank, bank.member, takes(1001, 3))
+    == refused(guild_result.CannotWithdrawBankItem)
+  assert tables(bank) == before
+  account_store_support.stop(bank.store)
+}

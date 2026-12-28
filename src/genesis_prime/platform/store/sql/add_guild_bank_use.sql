@@ -18,4 +18,4 @@ on conflict (guild_id, character_id) do update set
     when guild_bank_use.day = excluded.day then guild_bank_use.items_taken
     else '{0,0,0,0,0}'
   end
-returning money_taken, repair_spent;
+returning money_taken, repair_spent, items_taken;

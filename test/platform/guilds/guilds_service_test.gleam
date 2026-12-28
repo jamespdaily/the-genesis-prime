@@ -16,6 +16,7 @@ import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_result_notice
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, Change, ChangeRequest, Done, Enter, FromCharacter, Notice,
   Standing, Unsettled,
@@ -37,14 +38,15 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/string
 import platform/store/account_store_support.{type Store}
 import platform/store/guild_store_support
+import pog
 import root/ask_support
 import support/already_there
+import support/character_tables
 import support/driven_time
 import support/guilds_rule_support
 import support/login_support
 import support/mailbox_support
 import tools/open_wait
-import support/character_tables
 import tools/owned_test
 
 const realm = 1
@@ -589,4 +591,98 @@ pub fn guild_service_answers_no_one_twice_after_its_restart_test() -> Nil {
     )
     == 1
     as "the money moved once"
+}
+
+pub fn guild_service_killed_during_a_deposit_leaves_one_item_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The store commits the move and the service is killed before it reads the answer.
+  let held = process.new_subject()
+  let running =
+    running(fn(answer, to_service) {
+      let release = process.new_subject()
+      process.send(held, release)
+      let Nil = process.receive_forever(release)
+      to_service(answer)
+    })
+  let Running(store:, settings:, leader:, guild_id:, time:, ..) = running
+  list.each(
+    [
+      "insert into guild_bank_tab (guild_id, tab) values ("
+        <> int.to_string(guild_id)
+        <> ", 0)",
+      "insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, charges) overriding system value values (1001, "
+        <> int.to_string(leader.number)
+        <> ", 9, 1, 2, 5, 0)",
+    ],
+    fn(query) {
+      let assert Ok(_) = pog.query(query) |> pog.execute(store.pool)
+        as { "written by " <> query }
+    },
+  )
+  let item =
+    store.HeldItem(
+      item_guid: 1001,
+      item2_id: Item2Id(9),
+      location: 1,
+      bag_index: 2,
+      stack_count: 5,
+      words: store.plain_words,
+    )
+  let replies = process.new_subject()
+  let assert Ok(service.ToService(pid:)) =
+    service.call(
+      name: settings.guilds,
+      message: FromCharacter(
+        connection: ConnectionId(1),
+        character: leader.character,
+        command: guilds_rule.BankItem(
+          guild: GuildId(guild_id),
+          move: store.FromBag(
+            held: item,
+            count: 0,
+            to: store.BankPlace(tab: 0, slot: 0),
+          ),
+          limits: store.BankItemLimits(stack: 10, daily: [1, 2, 5, 10, 25, 50]),
+          account_id: leader.account,
+          session_epoch: leader.epoch,
+          answer_by_ms: driven_time.now(time:).monotonic_ms + beyond_the_test_ms,
+        ),
+      ),
+      reply: process.send(replies, _),
+    )
+    as "the guilds service is running"
+  let first =
+    open_wait.selected(
+      selector: process.new_selector()
+        |> process.select_map(held, Ok)
+        |> process.select_map(replies, Error),
+      what: "the move to commit, or an answer",
+    )
+  let assert Ok(release) = first
+    as "the move commits before the service answers"
+  let ended = process.monitor(pid)
+  process.kill(pid)
+  let _reason =
+    ask_support.ended(watched: ended, what: "the killed service to end")
+  let new = ask_support.await_new_pid(name: settings.guilds, not: pid)
+  process.send(release, Nil)
+  mailbox_support.settled(new)
+
+  // The asker's call ends with no answer, on which its connection ends.
+  assert already_there.look(
+      from: replies,
+      because: "the old service's end was taken and the new one answered after it, so what either replied is here",
+    )
+    == Error(Nil)
+    as "no one is answered"
+  // What a new login reads: the item once, in the bank, as the store committed it.
+  let held_in = fn(table) {
+    guild_store_support.count(
+      store:,
+      query: "select count(*)::bigint from "
+        <> table
+        <> " where item_guid = 1001",
+    )
+  }
+  assert #(held_in("character_item"), held_in("guild_bank_item")) == #(0, 1)
 }

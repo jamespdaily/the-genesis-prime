@@ -554,7 +554,14 @@ fn log_requested(
           Log(LogInfo, "a log request while one is out is dropped"),
         ])
         Ok(guild_bank.MoneyLog) -> #(State(..state, log_out: True), [
-          tell(player, BankLog(guild: guild.guild_id, sent_ms: now_ms)),
+          tell(
+            player,
+            BankLog(
+              guild: guild.guild_id,
+              log: store.guild_money_log,
+              sent_ms: now_ms,
+            ),
+          ),
         ])
         Ok(guild_bank.EmptyLog) -> #(state, [
           Send(guild_bank.log(
@@ -709,7 +716,8 @@ fn rights_word_of(change: store.GuildChange) -> Option(#(GuildId, Int)) {
     | store.SetNote(..)
     | store.MoveMoney(..)
     | store.BuyTab(..)
-    | store.NameTab(..) -> None
+    | store.NameTab(..)
+    | store.MoveItem(..) -> None
   }
 }
 
@@ -1019,7 +1027,9 @@ pub fn delivered(
             )),
           ])
         }
-        BankLogRead(guild:, entries:) ->
+        guilds_rule.TabRead(..) -> #(state, [])
+        guilds_rule.BankItemsChanged(..) -> #(state, [])
+        BankLogRead(guild:, log: _, entries:) ->
           noticed(state, guild, [
             Send(guild_bank.log(
               realm_id: state.realm_id,

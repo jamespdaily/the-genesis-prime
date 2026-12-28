@@ -28,7 +28,8 @@ select
     case when guild.bonus_day = (now() at time zone 'utc')::date then guild.bonus_used end, 0
   ) as bonus_used,
   coalesce(used.money_taken, 0) as money_taken,
-  coalesce(used.repair_spent, 0) as repair_spent
+  coalesce(used.repair_spent, 0) as repair_spent,
+  coalesce(used.items_taken, '{0,0,0,0,0}') as items_taken
 from "character".guild_member as member
 join "character".guild as guild on guild.guild_id = member.guild_id
 join character on character.character_id = member.character_id

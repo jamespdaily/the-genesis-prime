@@ -22,6 +22,10 @@ import bots/game_client.{type Game}
 import bots/guild_bot
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
+import genesis_prime/data/message/guild_bank_bag_move.{GuildBankBagMove}
+import genesis_prime/data/message/guild_bank_item_added
+import genesis_prime/data/message/guild_bank_item_removed
+import genesis_prime/data/message/guild_bank_tab
 import genesis_prime/data/message/guild_bank_tab_count
 import genesis_prime/data/message/guild_bank_tab_names
 import genesis_prime/data/message/guild_funds
@@ -35,14 +39,18 @@ import genesis_prime/data/message/guild_message_of_the_day
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
 import genesis_prime/data/message/guild_own_bank_state
 import genesis_prime/data/message/guild_perk_unlocked
+import genesis_prime/data/message/guild_ranks
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
 import genesis_prime/data/message/guild_roster
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_removed
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{AccountId}
 import gleam/dynamic/decode
 import gleam/function
+import gleam/int
 import gleam/list
 import gleam/string
 import pog
@@ -196,6 +204,8 @@ type TwoInAGuild {
     created: GuildResultNotice,
     /// The unit the Guild Banker is, as the founder sees it.
     banker_unit: Int,
+    /// The frames of "Zed Qu"'s entry.
+    zed_seen: List(Frame),
     /// An operation of the guild that "Ab Cd" asks, on the named character.
     operate: fn(GuildOperation, String) -> Nil,
   )
@@ -203,6 +213,14 @@ type TwoInAGuild {
 
 /// Founds the guild at the content load's registrar, and invites and accepts.
 fn two_in_a_guild(time time: Time) -> TwoInAGuild {
+  two_prepared(time:, prepare: fn(_, _, _) { Nil })
+}
+
+/// `two_in_a_guild`, with `prepare` run on the two characters' ids before either enters.
+fn two_prepared(
+  time time: Time,
+  prepare prepare: fn(pog.Connection, Int, Int) -> Nil,
+) -> TwoInAGuild {
   let started =
     game_wire_support.world_on(
       folder:,
@@ -235,6 +253,7 @@ fn two_in_a_guild(time time: Time) -> TwoInAGuild {
     world_zone_id: 2546,
     position: beside,
   )
+  prepare(pool, ab_id, zed_id)
   let #(seen, ab_have) = entered(time:, game: ab, character: ab_id)
   let assert Ok(unit) =
     list.find(game_client.creatures_created_in(frames: seen), fn(unit) {
@@ -246,7 +265,7 @@ fn two_in_a_guild(time time: Time) -> TwoInAGuild {
       unit.creature_id == banker
     })
     as "the banker is in sight"
-  let #(_, zed_have) = entered(time:, game: zed, character: zed_id)
+  let #(zed_seen, zed_have) = entered(time:, game: zed, character: zed_id)
 
   game_client.click(game: ab, unit_id: unit.unit_id, kind: 70)
   guild_bot.found(game: ab, unit_id: unit.unit_id, name: "Iron Oak")
@@ -308,6 +327,7 @@ fn two_in_a_guild(time time: Time) -> TwoInAGuild {
     zed_have:,
     created:,
     banker_unit: teller.unit_id,
+    zed_seen:,
     operate:,
   )
 }
@@ -721,4 +741,208 @@ pub fn guild_bank_tab_bought_by_one_member_shows_for_the_other_test() -> Nil {
   game_client.close(game: zed)
   game_client.close(game: ab)
   login_support.stop(started)
+}
+
+/// Item2 1139, which may be traded.
+const tradable = 1139
+
+/// Every right and no limit on each tab (`0x140699e60`).
+const all_tabs = 0x1F7DF7DF
+
+// Whole server: one member puts an item into a bank tab and another takes it out over two real connections, with the tab's content, the item's news and the tab's log, which holds the four new messages' routing, both connections, the guilds service, the store and the client's layouts together as no layer below does
+pub fn guild_bank_item_goes_from_one_player_to_the_other_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let time = driven_time.new()
+  let item = 900_001
+  let TwoInAGuild(
+    started:,
+    ab:,
+    ab_id:,
+    ab_have:,
+    zed:,
+    zed_id:,
+    zed_have:,
+    created:,
+    banker_unit:,
+    zed_seen:,
+    ..,
+  ) =
+    two_prepared(time:, prepare: fn(pool, ab_id, zed_id) {
+      exile(pool:, character: zed_id)
+      character_support.move_to(
+        pool:,
+        character_id: zed_id,
+        world_id: 51,
+        world_zone_id: 2546,
+        position: beside,
+      )
+      let assert Ok(_) =
+        pog.query(
+          "insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, charges) overriding system value values ($1, $2, $3, 1, 15, 1, 0)",
+        )
+        |> pog.parameter(pog.int(item))
+        |> pog.parameter(pog.int(ab_id))
+        |> pog.parameter(pog.int(tradable))
+        |> pog.execute(pool)
+        as "the founder carries an item"
+      Nil
+    })
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let assert Ok(_) =
+    pog.query("update \"character\".guild set influence = 200000")
+    |> pog.execute(pool)
+    as "the guild is given the influence a tab costs and more"
+  let asks = fn(game, operation, rank, data) {
+    guild_bot.operate_rank(
+      game:,
+      realm_id: created.realm_id,
+      guild_id: created.guild_id,
+      operation:,
+      rank:,
+      data:,
+      name: "",
+    )
+  }
+  asks(ab, guild_operation.SetBankTabRights, 9, all_tabs)
+  let #(_, zed_have) =
+    until(time:, game: zed, have: zed_have, message_id: guild_ranks.message_id)
+  asks(ab, guild_operation.UnlockPerk, 0, 36)
+  let bought = fn(game, have) {
+    until_result(time:, game:, have:, result: guild_result.BankTabBought)
+  }
+  let #(_, ab_have) = bought(ab, ab_have)
+  let #(_, zed_have) = bought(zed, zed_have)
+
+  let assert Ok(zeds_banker) =
+    list.find(game_client.creatures_created_in(frames: zed_seen), fn(unit) {
+      unit.creature_id == banker
+    })
+    as "the second member sees the banker"
+  game_client.click(game: ab, unit_id: banker_unit, kind: 72)
+  game_client.click(game: zed, unit_id: zeds_banker.unit_id, kind: 72)
+  let opened = fn(game, have) {
+    guild_bot.open_tab(
+      game:,
+      realm_id: created.realm_id,
+      guild_id: created.guild_id,
+      location: 100,
+    )
+    let #(frames, have) =
+      until(time:, game:, have:, message_id: guild_bank_tab.message_id)
+    let tab =
+      only(
+        frames:,
+        message_id: guild_bank_tab.message_id,
+        decode: guild_bank_tab.decode,
+      )
+    assert #(tab.location, tab.items) == #(100, [])
+    have
+  }
+  let ab_have = opened(ab, ab_have)
+  let zed_have = opened(zed, zed_have)
+
+  let move = fn(game, move) { guild_bot.move_bag_item(game:, move:) }
+  let carried = ItemPlace(location: 1, bag_index: 15)
+  let banked = ItemPlace(location: 100, bag_index: 0)
+  let message =
+    GuildBankBagMove(
+      realm_id: created.realm_id,
+      guild_id: created.guild_id,
+      bank_item_guid: 0,
+      bag_item_guid: item,
+      item_id: 0,
+      destination: banked,
+      source: carried,
+      any_free_slot: 0,
+      count: 1,
+    )
+  move(ab, message)
+  let added = fn(game, have) {
+    let #(frames, have) =
+      until(time:, game:, have:, message_id: guild_bank_item_added.message_id)
+    let added =
+      only(
+        frames:,
+        message_id: guild_bank_item_added.message_id,
+        decode: guild_bank_item_added.decode,
+      )
+    assert #(
+        added.item.item_guid,
+        added.item.item_id,
+        added.item.location,
+        added.item.bag_index,
+      )
+      == #(item, tradable, 100, 0)
+    #(frames, have)
+  }
+  let #(own, ab_have) = added(ab, ab_have)
+  assert list.any(own, fn(frame) { frame.message_id == item_removed.message_id })
+    as "the founder's bag loses the item"
+  let #(_, zed_have) = added(zed, zed_have)
+
+  move(
+    zed,
+    GuildBankBagMove(
+      ..message,
+      bank_item_guid: item,
+      bag_item_guid: 0,
+      item_id: tradable,
+      destination: ItemPlace(location: 1, bag_index: 0),
+      source: banked,
+      any_free_slot: 1,
+    ),
+  )
+  let removed = fn(game, have) {
+    let #(frames, have) =
+      until(time:, game:, have:, message_id: guild_bank_item_removed.message_id)
+    let removed =
+      only(
+        frames:,
+        message_id: guild_bank_item_removed.message_id,
+        decode: guild_bank_item_removed.decode,
+      )
+    assert removed.item_guid == item
+    #(frames, have)
+  }
+  let #(_, _zed_have) = removed(zed, zed_have)
+  let #(_, ab_have) = removed(ab, ab_have)
+  assert counted_rows(
+      pool,
+      "select count(*)::bigint from character_item where item_guid = 900001 and character_id = "
+        <> int.to_string(zed_id),
+    )
+    == 1
+
+  asks(ab, guild_operation.RequestBankLog, 0, 100_000)
+  let #(read, _ab_have) =
+    until(time:, game: ab, have: ab_have, message_id: guild_log.message_id)
+  let log =
+    only(
+      frames: read,
+      message_id: guild_log.message_id,
+      decode: guild_log.decode,
+    )
+  assert list.map(log.entries, fn(entry) {
+      let assert <<
+        character:little-size(64),
+        item2:little-size(64),
+        count:little-size(32),
+        _:bits,
+      >> = entry.data
+        as "the entry's 32 bytes"
+      #(entry.entry_type, character, item2, count)
+    })
+    == [#(100_001, zed_id, tradable, 1), #(100_000, ab_id, tradable, 1)]
+  game_client.close(game: zed)
+  game_client.close(game: ab)
+  login_support.stop(started)
+}
+
+fn counted_rows(pool: pog.Connection, query: String) -> Int {
+  let assert Ok(pog.Returned(rows: [number], ..)) =
+    pog.query(query)
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(pool)
+    as { "one number is read by " <> query }
+  number
 }

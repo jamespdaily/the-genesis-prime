@@ -1122,8 +1122,8 @@ pub fn guild_store_ranks_and_texts_survive_a_restart_test() -> Nil {
       #(9, guild_change.no_bank),
     ]
   assert #(first.bank_money, other.bank_money) == #(460, 460)
-  assert first.bank_use == store.BankUse(money_taken: 0, repair_spent: 0)
-  assert other.bank_use == store.BankUse(money_taken: 40, repair_spent: 0)
+  assert first.bank_use == store.no_bank_use
+  assert other.bank_use == store.BankUse(..store.no_bank_use, money_taken: 40)
   account_store_support.stop(store)
 }
 
@@ -1201,7 +1201,7 @@ fn moved(purse: Int, bank_money: Int, taken: Int) -> store.Answer {
     store.GuildChanged(store.MoneyMoved(
       purse:,
       bank_money:,
-      own_use: store.BankUse(money_taken: taken, repair_spent: 0),
+      own_use: store.BankUse(..store.no_bank_use, money_taken: taken),
     )),
   )
 }
@@ -1493,7 +1493,8 @@ pub fn guild_store_rejoin_keeps_the_days_use_test() -> Nil {
     ))
   let assert [store.CharacterStanding(standing: Some(standing), ..)] =
     settle(store:, characters: [member.character]).1
-  assert standing.bank_use == store.BankUse(money_taken: 100, repair_spent: 0)
+  assert standing.bank_use
+    == store.BankUse(..store.no_bank_use, money_taken: 100)
   account_store_support.stop(store)
 }
 

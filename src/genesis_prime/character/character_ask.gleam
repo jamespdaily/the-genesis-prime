@@ -1425,6 +1425,7 @@ fn next_of_the_guilds(
     Banked(delivery: guilds_rule.BankAnswered(answer:)) ->
       case answer {
         guilds_rule.Moved(purse:) -> read(Ok(purse))
+        guilds_rule.ItemMoved(..) -> read(Error(guild_result.UnableToProcess))
         guilds_rule.Refused(result:) -> read(Error(result))
         guilds_rule.Unknown -> lost("whether the store moved it is unknown")
       }

@@ -9,7 +9,8 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered, StoppedWaiting}
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, AsksGuildBank, Ends, Guilded, ToLink, ToUnit,
+  type Out, type Rules, Ask, AsksGuildBank, AsksGuildItem, Ends, Guilded, ToLink,
+  ToUnit,
 }
 import genesis_prime/character/experience.{Credited, LevelRose, Progress}
 import genesis_prime/character/group/group
@@ -22,12 +23,20 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
+import genesis_prime/character/trade/trade
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/experience_gained
 import genesis_prime/data/message/guild_bank_asked
+import genesis_prime/data/message/guild_bank_bag_move.{
+  type GuildBankBagMove, GuildBankBagMove,
+}
+import genesis_prime/data/message/guild_bank_item_added
+import genesis_prime/data/message/guild_bank_item_count
+import genesis_prime/data/message/guild_bank_item_removed
 import genesis_prime/data/message/guild_bank_money_request.{
   GuildBankMoneyRequest,
 }
+import genesis_prime/data/message/guild_bank_tab
 import genesis_prime/data/message/guild_bank_tab_count
 import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
 import genesis_prime/data/message/guild_funds
@@ -51,6 +60,10 @@ import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/trade_asked
+import genesis_prime/data/message/trade_invite.{TradeInvite}
+import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
 import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/groups/groups_rule.{Identity}
@@ -63,17 +76,21 @@ import genesis_prime/platform/guilds/guilds_rule.{
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
-import genesis_prime/platform/store/store.{GuildId}
+import genesis_prime/platform/store/store.{type HeldItem, GuildId, HeldItem}
+import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/unit/copy.{type Nameplate, GuildChanged, Nameplate}
+import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/message as unit_message
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import map/map_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
@@ -83,6 +100,7 @@ import support/path_change_support
 import support/path_unlock_support
 import support/place_support
 import support/trainer_support as trainers
+import support/worn_item_support
 import tools/owned_test
 
 /// How long a connection waits to watch the guilds service again, a guess the server makes.
@@ -857,6 +875,23 @@ pub fn guild_character_create_with_no_certain_answer_ends_the_connection_test() 
   )
   let #(_, outs) = answered(state, rules, StoppedWaiting)
   assert written(outs) == []
+
+  // An item ask too.
+  let #(state, rules) = at_the_bank([carried(10, tradable, 2)])
+  let #(state, outs) =
+    bag_moved(state:, rules:, move: deposit(10, slot: 2, tab: 0, to: 0))
+  let assert [_] = item_asks(outs) as "the item is asked of the service"
+  list.each(
+    [
+      character_ask.EndedBeforeAnswer,
+      character_ask.NoAnswerInTime,
+      banked(guilds_rule.Unknown),
+    ],
+    fn(outcome) {
+      let #(_, outs) = answered(state, rules, outcome)
+      let assert [Ends(..)] = outs as "the item may have moved"
+    },
+  )
 }
 
 // ---- the bank ----
@@ -1039,7 +1074,7 @@ pub fn guild_character_money_answer_sends_purse_use_and_no_result_test() -> Nil 
           rules,
           guilds_rule.BankUseChanged(
             guild: GuildId(7),
-            bank_use: store.BankUse(money_taken: taken, repair_spent: 0),
+            bank_use: store.BankUse(..store.no_bank_use, money_taken: taken),
           ),
         )
       assert used(written(outs)) == [#(realm, 7, taken, 0)] as name
@@ -1059,7 +1094,7 @@ pub fn guild_character_day_use_outlives_an_older_standing_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) = a_member_at_the_banker()
   let #(state, _) = moved_money(state:, rules:, amount: 60, gap: 1.0)
-  let used = store.BankUse(money_taken: 60, repair_spent: 0)
+  let used = store.BankUse(..store.no_bank_use, money_taken: 60)
   let #(state, _) =
     answered(state, rules, banked(guilds_rule.Moved(purse + 60)))
   let older =
@@ -1707,4 +1742,366 @@ pub fn guild_character_refuses_a_perk_that_is_no_tab_and_an_operation_in_the_wro
       assert told(effects) == [] as name
     },
   )
+}
+
+// ---- the bank's items ----
+
+/// Item2 1139, which may be traded, and 49969, which is bound to the account.
+const tradable = 1139
+
+const account_bound = 49_969
+
+/// Every right and no limit on each tab, and the same with tab 0 unseen (`0x140699e60`).
+const all_tabs = 0x1F7DF7DF
+
+const first_tab_unseen = 0x1F7DF7D7
+
+/// The standing of the guild 7 with two tabs, its leader's rank holding the word `rights`.
+fn with_tabs(rights: Int) -> store.GuildStanding {
+  let standing = guilds.standing(1, guild: 7, rank: 0, members: 2)
+  store.GuildStanding(..standing, bank_tabs: ["", ""], ranks: [
+    store.GuildRank(
+      rank_index: 0,
+      name: "Leader",
+      permissions: 0,
+      bank: store.RankBank(tab_rights: rights, money_limit: 0, repair_limit: 0),
+    ),
+  ])
+}
+
+fn standing_of_tabs(state: State, rights: Int) -> Delivery {
+  Standing(
+    guild: Some(with_tabs(rights)),
+    online_count: 1,
+    enter_number: state.guild.enter_number,
+  )
+}
+
+/// A member of the guild with two tabs at the banker's window, holding `items`.
+fn at_the_bank(items: List(HeldItem)) -> #(State, Rules) {
+  let #(state, rules) = a_member_at_the_banker()
+  let #(state, _) =
+    sent_by_guilds(state, rules, standing_of_tabs(state, all_tabs))
+  #(State(..state, items:), rules)
+}
+
+fn carried(guid: Int, item2: Int, slot: Int) -> HeldItem {
+  worn_item_support.held(
+    item2_id: item2,
+    item_guid: guid,
+    location: 1,
+    bag_index: slot,
+  )
+}
+
+fn kept_in(guid: Int, tab: Int, slot: Int) -> HeldItem {
+  HeldItem(..carried(guid, tradable, slot), location: store.bank_location(tab))
+}
+
+fn bag_moved(
+  state state: State,
+  rules rules: Rules,
+  move move: GuildBankBagMove,
+) -> #(State, List(Out)) {
+  item_intent(state, rules, guild_bank_asked.GuildBankBagMove(message: move))
+}
+
+fn item_intent(
+  state: State,
+  rules: Rules,
+  asked: guild_bank_asked.GuildBankAsked,
+) -> #(State, List(Out)) {
+  let picture = trainers.picture(creature_id: banker, gap: 1.0, alive: True)
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.now(),
+    message: character_message.Forwarded(
+      seq: 1,
+      intent: intent_character.GuildBank(asked:),
+      facts: facts_support.at(picture:, now_ms: 0),
+    ),
+  )
+}
+
+/// The client's move of the whole stack `guid` from the bag slot into a tab's slot.
+fn deposit(
+  guid: Int,
+  slot slot: Int,
+  tab tab: Int,
+  to to: Int,
+) -> GuildBankBagMove {
+  GuildBankBagMove(
+    realm_id: realm,
+    guild_id: 7,
+    bank_item_guid: 0,
+    bag_item_guid: guid,
+    item_id: 0,
+    destination: ItemPlace(location: store.bank_location(tab), bag_index: to),
+    source: ItemPlace(location: 1, bag_index: slot),
+    any_free_slot: 0,
+    count: 0,
+  )
+}
+
+/// The client's move of the bank item in tab 0's slot 0 to a bag slot, or to any free one.
+fn withdrawal(
+  guid: Int,
+  slot slot: Int,
+  any_free any_free: Int,
+) -> GuildBankBagMove {
+  GuildBankBagMove(
+    realm_id: realm,
+    guild_id: 7,
+    bank_item_guid: guid,
+    bag_item_guid: 0,
+    item_id: tradable,
+    destination: ItemPlace(location: 1, bag_index: slot),
+    source: ItemPlace(location: 100, bag_index: 0),
+    any_free_slot: any_free,
+    count: 0,
+  )
+}
+
+fn item_asks(
+  outs: List(Out),
+) -> List(#(store.BankItemMove, store.BankItemLimits)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      AsksGuildItem(move:, limits:, ..) -> Ok(#(move, limits))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The ids of the messages about tabs and their items, and about the guild itself, among what
+/// was written, in order.
+fn bank_messages(outs: List(Out)) -> List(Int) {
+  list.filter_map(written(outs), fn(frame) {
+    let ids = [
+      guild_bank_tab.message_id,
+      guild_bank_item_added.message_id,
+      guild_bank_item_removed.message_id,
+      guild_bank_item_count.message_id,
+      guild_removed.message_id,
+      guild_joined.message_id,
+    ]
+    case list.contains(ids, frame.message_id) {
+      True -> Ok(frame.message_id)
+      False -> Error(Nil)
+    }
+  })
+}
+
+fn news(news: List(store.BankNews)) -> Delivery {
+  guilds_rule.BankItemsChanged(guild: GuildId(7), news:)
+}
+
+/// The content of tab `tab` as the service reads it.
+fn content(tab: Int, items: List(HeldItem)) -> Delivery {
+  guilds_rule.TabRead(guild: GuildId(7), tab:, read: Ok(items))
+}
+
+pub fn guild_character_writes_changes_only_for_loaded_tabs_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = at_the_bank([])
+  let item = kept_in(500, 0, 0)
+  let told = fn(state, delivery) {
+    let #(state, outs) = sent_by_guilds(state, rules, delivery)
+    #(state, bank_messages(outs), written(outs))
+  }
+  let #(state, ids, _) = told(state, news([store.BankAdded(item)]))
+  assert ids == [] as "no tab is loaded"
+  let #(state, ids, frames) = told(state, content(0, [item]))
+  assert ids == [guild_bank_tab.message_id]
+  let assert [read] =
+    bot_frames.decoded(frames, guild_bank_tab.message_id, guild_bank_tab.decode)
+  assert #(read.realm_id, read.guild_id, read.location) == #(realm, 7, 100)
+  assert list.map(read.items, fn(item) {
+      #(item.item_guid, item.item_id, item.location, item.bag_index)
+    })
+    == [#(500, tradable, 100, 0)]
+
+  let moved = HeldItem(..item, bag_index: 3)
+  let #(state, ids, frames) =
+    told(state, news([store.BankRemoved(0, 500), store.BankAdded(moved)]))
+  assert ids
+    == [guild_bank_item_removed.message_id, guild_bank_item_added.message_id]
+    as "a changed slot is removed and then added"
+  let assert [added] =
+    bot_frames.decoded(
+      frames,
+      guild_bank_item_added.message_id,
+      guild_bank_item_added.decode,
+    )
+  assert #(added.item.item_guid, added.item.location, added.item.bag_index)
+    == #(500, 100, 3)
+  let #(state, ids, _) = told(state, news([store.BankCounted(0, 500, 1)]))
+  assert ids == [guild_bank_item_count.message_id]
+  let #(state, ids, _) =
+    told(state, news([store.BankAdded(kept_in(501, 1, 0))]))
+  assert ids == [] as "tab 1 is not loaded"
+
+  // A tab the rank may no longer see is not loaded when it may see it again.
+  let #(state, _, _) = told(state, standing_of_tabs(state, first_tab_unseen))
+  let #(state, ids, _) = told(state, news([store.BankRemoved(0, 500)]))
+  assert ids == []
+  let #(state, _, _) = told(state, standing_of_tabs(state, all_tabs))
+  let #(_, ids, _) = told(state, news([store.BankRemoved(0, 500)]))
+  assert ids == []
+}
+
+pub fn guild_character_clears_its_tabs_after_an_unknown_change_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = at_the_bank([])
+  let #(loaded, _) = sent_by_guilds(state, rules, content(0, []))
+  let dropped = fn(state) {
+    let #(_, outs) =
+      sent_by_guilds(state, rules, news([store.BankAdded(kept_in(500, 0, 0))]))
+    bank_messages(outs)
+  }
+  assert dropped(loaded) == [guild_bank_item_added.message_id]
+  let anew = [guild_removed.message_id, guild_joined.message_id]
+
+  let #(state, _) = sent_by_guilds(loaded, rules, Unsettled)
+  let #(state, outs) =
+    sent_by_guilds(state, rules, standing_of_tabs(state, all_tabs))
+  assert bank_messages(outs) == anew as "the client drops its tabs"
+  assert dropped(state) == []
+
+  // The service ended, and the watch opened again is answered.
+  let assert Ok(#(state, _)) =
+    character_rule.watch_ended(
+      state: loaded,
+      rules:,
+      watch: guild.service_watch,
+      end: step.Crashed,
+    )
+  let #(state, outs) =
+    sent_by_guilds(state, rules, standing_of_tabs(state, all_tabs))
+  assert bank_messages(outs) == anew
+  assert dropped(state) == []
+}
+
+/// The state after the character offers the stack `guid` in a trade with the player of the
+/// unit 102.
+fn offering(state: State, rules: Rules, guid: Int) -> State {
+  let picture = trainers.picture(creature_id: banker, gap: 1.0, alive: True)
+  let near = facts_support.at(picture:, now_ms: 0)
+  let partner =
+    unit_facts.AnotherPlayer(
+      address: Some(map_support.address(number: 2)),
+      place: Some(near.place),
+      hit_radius: place_support.player_hit_radius,
+      faction_id: exile,
+    )
+  let facts =
+    unit_facts.Facts(..near, units: dict.insert(near.units, 102, partner))
+  let step = fn(state, message) {
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message:,
+    )
+  }
+  let asks = fn(state, asked) {
+    step(
+      state,
+      character_message.Forwarded(
+        seq: 1,
+        intent: intent_character.Trade(asked),
+        facts:,
+      ),
+    )
+  }
+  let #(state, outs) = asks(state, trade_asked.TradeInvite(TradeInvite(102)))
+  let assert [trades_rule.Inviting(invite:)] = traded(outs)
+    as "the service is told of the invite"
+  let delivered = fn(state, delivery) {
+    step(state, character_message.TradeDelivered(delivery)).0
+  }
+  let state = delivered(state, trades_rule.Registered(invite:))
+  let state =
+    delivered(
+      state,
+      trades_rule.Resulted(invite, trades_rule.PlayerAcceptedInvite),
+    )
+  let #(state, outs) = asks(state, trade_asked.TradeItemAdd(TradeItemAdd(guid)))
+  let assert [trades_rule.OfferItem(..)] = traded(outs) as "the offer is told"
+  state
+}
+
+fn traded(outs: List(Out)) -> List(trades_rule.Command) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.Traded(effect: trade.TellTrades(message:, ..)) ->
+        Ok(message.command)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn guild_character_refuses_soulbound_and_expiring_goods_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let item = carried(10, tradable, 2)
+  let worded = fn(change: fn(store.ItemWords) -> store.ItemWords) {
+    HeldItem(..item, words: change(item.words))
+  }
+  let move = deposit(10, slot: 2, tab: 0, to: 0)
+  let tried = fn(items, prepare: fn(State, Rules) -> State) {
+    let #(state, rules) = at_the_bank(items)
+    let #(_, outs) = bag_moved(state: prepare(state, rules), rules:, move:)
+    #(item_asks(outs), results(written(outs)))
+  }
+  let as_is = fn(state, _) { state }
+  let assert #([#(store.FromBag(held:, to:, ..), _)], []) = tried([item], as_is)
+    as "a tradable item is asked of the service"
+  assert #(held, to) == #(item, store.BankPlace(tab: 0, slot: 0))
+  let refused = #([], [guild_result.CannotDepositBankItem])
+  list.each(
+    [
+      #("soulbound", worded(fn(w) { store.ItemWords(..w, item_flags: 1) })),
+      #("never given", worded(fn(w) { store.ItemWords(..w, item_flags: 128) })),
+      #(
+        "runs out",
+        worded(fn(w) {
+          store.ItemWords(..w, expires_at_unix_ms: Some(2 * now_unix_ms))
+        }),
+      ),
+      #("bound to the account", carried(10, account_bound, 2)),
+    ],
+    fn(row) {
+      let #(name, item) = row
+      assert tried([item], as_is) == refused as name
+    },
+  )
+  assert tried([item], fn(state, rules) { offering(state, rules, 10) })
+    == refused
+    as "offered in an open trade"
+}
+
+pub fn guild_character_full_bag_is_refused_without_an_ask_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The 16 usable slots of a character with no bag (`player.inventory_capacity`).
+  let full =
+    int.range(from: 0, to: 16, with: [], run: fn(items, slot) {
+      [carried(10 + slot, tradable, slot), ..items]
+    })
+  let tried = fn(items, move) {
+    let #(state, rules) = at_the_bank(items)
+    let #(state, _) =
+      sent_by_guilds(state, rules, content(0, [kept_in(500, 0, 0)]))
+    let #(_, outs) = bag_moved(state:, rules:, move:)
+    #(list.map(item_asks(outs), fn(ask) { ask.0 }), results(written(outs)))
+  }
+  let refused = #([], [guild_result.CannotWithdrawBankItem])
+  assert tried(full, withdrawal(500, slot: 0, any_free: 1)) == refused
+  assert tried(full, withdrawal(500, slot: 0, any_free: 0)) == refused
+    as "the named slot holds a stack that takes no other"
+  let but_one = list.filter(full, fn(item) { item.bag_index != 7 })
+  let assert #([store.ToBag(bag_index:, onto:, ..)], []) =
+    tried(but_one, withdrawal(500, slot: 0, any_free: 1))
+    as "one free slot is found"
+  assert #(bag_index, onto) == #(7, None)
 }

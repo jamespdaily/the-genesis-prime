@@ -151,8 +151,20 @@ pub type Command {
     session_epoch: store.SessionEpoch,
     answer_by_ms: Int,
   )
-  /// 0x4B1, operation 31 with 1000: the money log of the character's guild.
-  BankLog(guild: GuildId, sent_ms: Int)
+  /// 0x473 or 0x471: an item moves into, out of or inside the bank of the guild. It is asked,
+  /// not told, and answered once with `BankAnswered`, as `BankMoney` is.
+  BankItem(
+    guild: GuildId,
+    move: store.BankItemMove,
+    limits: store.BankItemLimits,
+    account_id: store.AccountId,
+    session_epoch: store.SessionEpoch,
+    answer_by_ms: Int,
+  )
+  /// 0x477: what the guild's bank tab `tab` holds.
+  BankTab(guild: GuildId, tab: Int, sent_ms: Int)
+  /// 0x4B1, operation 31: the log `log` of the character's guild (`guild_bank_log.log`).
+  BankLog(guild: GuildId, log: Int, sent_ms: Int)
   /// The character left the world for character select.
   Absent
   /// 0x4B1, operation 11: the members of the character's guild.
@@ -183,6 +195,8 @@ pub type Request {
 pub type BankAnswer {
   /// The credits moved, and the purse holds `purse`.
   Moved(purse: Int)
+  /// The item moved: what the asker's bag and the bank's tabs became.
+  ItemMoved(bag: List(store.BagChange), bank: List(store.BankNews))
   /// Nothing was written, and `result` says why.
   Refused(result: GuildResult)
   /// The store may or may not have committed the move.
@@ -219,8 +233,16 @@ pub type Delivery {
   /// 0x4A1: the character has taken `bank_use` from the bank today. The asker of a move is sent
   /// it here and not in the answer, which it reads before a `Standing` sent earlier.
   BankUseChanged(guild: GuildId, bank_use: store.BankUse)
-  /// 0x489: the newest lines of the guild's money log, the newest first.
-  BankLogRead(guild: GuildId, entries: List(store.BankLogEntry))
+  /// 0x489: the newest lines of the guild's bank log `log`, the newest first.
+  BankLogRead(guild: GuildId, log: Int, entries: List(store.BankLogEntry))
+  /// 0x47a: what the guild's bank tab `tab` holds, or why it cannot be read.
+  TabRead(
+    guild: GuildId,
+    tab: Int,
+    read: Result(List(store.HeldItem), GuildResult),
+  )
+  /// 0x470, 0x46f and 0x476: the tabs' items changed, in this order.
+  BankItemsChanged(guild: GuildId, news: List(store.BankNews))
   /// The money of the bank of the guild the character disbanded has gone to it by mail.
   BankMailed
   /// 0x4A3: a member's record.
@@ -278,7 +300,7 @@ type Asking {
   /// The settle of every owed character.
   Settling
   ReadingRoster(character: CharacterId, guild: GuildId)
-  ReadingLog(character: CharacterId, guild: GuildId)
+  ReadingLog(character: CharacterId, guild: GuildId, log: Int)
   /// A bank move, whose `caller` waits for the answer.
   MovingMoney(actor: CharacterId, caller: step.CallerId, guild: GuildId)
   /// The count of the members left after `character` was deleted.
@@ -418,6 +440,12 @@ pub fn step(
               done(#(state, [answer(caller, character, Refused(refusal))]))
           }
         }
+        FromCharacter(character:, command: BankItem(..), ..) ->
+          done(
+            #(state, [
+              answer(caller, character, Refused(guild_result.UnableToProcess)),
+            ]),
+          )
         FromCharacter(..) | CharacterGone(..) ->
           panic as "only a bank move is asked of the guilds service"
       }
@@ -585,7 +613,8 @@ fn told(
                 now:,
               )
             Enter(..) -> panic as "an entry is taken from any connection"
-            BankLog(guild:, sent_ms:) ->
+            BankTab(..) -> done(#(state, []))
+            BankLog(guild:, log: _, sent_ms:) ->
               read_asked(
                 state:,
                 character:,
@@ -595,9 +624,14 @@ fn told(
                 now:,
                 ends: LogRequest,
                 request: store.ReadGuildBankLog(guild, store.guild_money_log),
-                asking: ReadingLog(character:, guild:),
+                asking: ReadingLog(
+                  character:,
+                  guild:,
+                  log: store.guild_money_log,
+                ),
               )
-            BankMoney(..) -> panic as "a bank move is asked, never told"
+            BankMoney(..) | BankItem(..) ->
+              panic as "a bank move is asked, never told"
             Earned(experience:, group:) ->
               done(earned(state, character, presence, experience:, group:))
           }
@@ -863,17 +897,17 @@ fn answered(
           warning("the guilds service could not add its guilds' influence"),
         ]),
       )
-    ReadingLog(character:, guild:),
+    ReadingLog(character:, guild:, log:),
       step.Answer(store.ForGuilds(store.GuildBankLogRead(entries:)))
     ->
       done(#(
         state,
         list.append(
-          send(state, character, BankLogRead(guild:, entries:)),
+          send(state, character, BankLogRead(guild:, log:, entries:)),
           send(state, character, request_done(LogRequest, guild, None)),
         ),
       ))
-    ReadingLog(character:, guild:), _ ->
+    ReadingLog(character:, guild:, ..), _ ->
       unread(state, character, LogRequest, guild, "a bank's log")
     ReadingRoster(character:, guild:),
       step.Answer(store.ForGuilds(store.GuildRosterRead(members:)))
@@ -925,7 +959,8 @@ fn shown(change: store.GuildChange, guild_name: String) -> String {
     | store.MoveMoney(..)
     | store.SetRankBank(..)
     | store.BuyTab(..)
-    | store.NameTab(..) -> guild_name
+    | store.NameTab(..)
+    | store.MoveItem(..) -> guild_name
   }
 }
 
@@ -996,7 +1031,8 @@ fn change_asked(
     | store.MoveMoney(..)
     | store.SetRankBank(..)
     | store.BuyTab(..)
-    | store.NameTab(..) -> own_guild(state, actor, presence, change.guild)
+    | store.NameTab(..)
+    | store.MoveItem(..) -> own_guild(state, actor, presence, change.guild)
   }
   case write_epoch(state, late:, view:) {
     Ok(epoch) ->
@@ -1080,7 +1116,8 @@ fn change_answered(
           members_changed(state, change, named, others, now_ms)
           |> ending(actor, change, name, None)
         }
-        store.MoneyMoved(..) -> panic as "a bank move is asked, not a change"
+        store.MoneyMoved(..) | store.ItemsMoved(..) ->
+          panic as "a bank move is asked, not a change"
         store.TabBought(tab:, influence:, bonus_used:) ->
           tab_bought(state, actor, change.guild, tab:, influence:, bonus_used:)
           |> ending(actor, change, name, None)
@@ -1441,7 +1478,8 @@ fn announced(change: store.GuildChange) -> Option(#(GuildResult, Int)) {
     | store.MoveMoney(..)
     | store.SetRankBank(..)
     | store.BuyTab(..)
-    | store.NameTab(..) -> None
+    | store.NameTab(..)
+    | store.MoveItem(..) -> None
   }
 }
 
