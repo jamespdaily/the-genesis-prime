@@ -1,10 +1,10 @@
-//// The bots and the vanity pet of a player unit run: after each input of the owner, each bot's
+//// The summons of a player unit run: after each input of the owner, each bot's and the Geist's
 //// turn (genesis_prime/unit/summon/pet_order) is given what its owner sees, and what its step
 //// (genesis_prime/unit/summon/bot_step) decides is written to the owner and told to the map.
 //// The owner's presses of its pet bar and its stance picks change the bots' orders here.
 ////
 //// ```
-//// an input of the owner ─▶ settled ─▶ each bot: Sight ─▶ pet_order.turn ─▶ its effects
+//// an input of the owner ─▶ settled ─▶ each of `attackers`: Sight ─▶ turn ─▶ its effects
 ////                                       │
 ////                                       ▼
 ////      path, place and cast: to the owner as frames, to the map as `OwnedNews`
@@ -14,7 +14,8 @@
 //// ```
 ////
 //// A vanity pet takes the same turn with the orders of a new bot, which nothing changes, no
-//// attack and no creature in sight, so it only follows its owner (`pet_settled`).
+//// attack and no creature in sight, so it only follows its owner (`pet_settled`). The Geist's
+//// orders stay a new bot's too, since no press names it. A standing unit takes no turn.
 ////
 //// The bot's `Wait` sets its own timer anew, whose firing is an input like any other.
 
@@ -54,7 +55,8 @@ import gleam/set
 /// client's GameFormula 747 factor and its display's run speed in combat.
 const run_speed = 8.0
 
-/// Each bot's turn and then the vanity pet's, after an input of their owner.
+/// The turn of each bot and of the Geist, then the vanity pet's, after an input of their
+/// owner.
 pub fn settled(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -74,9 +76,9 @@ fn bots_settled(
   jumped jumped: Bool,
 ) -> #(unit_state.State, List(Out)) {
   let summoned = entered.summoned
-  case summoned_unit.bots(state: summoned) {
+  case summoned_unit.attackers(state: summoned) {
     [] -> #(entered, [])
-    [_, ..] as bots -> {
+    [_, ..] as attackers -> {
       let sight =
         pet_order.Sight(
           owner: movement.place(entered.movement),
@@ -96,7 +98,7 @@ fn bots_settled(
             owner: movement.place(entered.movement),
           ),
         )
-      list.fold(bots, #(entered, []), fn(so_far, running) {
+      list.fold(attackers, #(entered, []), fn(so_far, running) {
         let #(entered, done) = so_far
         let speed =
           run_speed
@@ -438,10 +440,14 @@ fn carried(
     }
     // The step says when to wake at each input, so the bot's timer often runs already, and
     // the service shell ends a process that starts a running timer.
-    bot_step.Wait(after_ms:) -> {
-      let timer = summoned_unit.timer(running:)
-      #(entered, [out.CancelTimer(timer:), out.StartTimer(timer:, after_ms:)])
-    }
+    bot_step.Wait(after_ms:) ->
+      case summoned_unit.timer(running:) {
+        Some(timer) -> #(entered, [
+          out.CancelTimer(timer:),
+          out.StartTimer(timer:, after_ms:),
+        ])
+        None -> #(entered, [])
+      }
   }
 }
 

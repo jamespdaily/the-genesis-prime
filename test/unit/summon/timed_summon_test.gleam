@@ -99,6 +99,13 @@ fn gone(effects: List(cast_state.Effect)) -> List(Summon) {
   })
 }
 
+/// Whether a cast of the spell is on the caster.
+fn holds(state: cast_state.State, spell4_id: Int) -> Bool {
+  list.any(cast_state.views(cast: state, caster_unit_id: 7), fn(view) {
+    view.spell4_id.value == spell4_id
+  })
+}
+
 /// The state and the one summon of a press at 1 s.
 fn summoned(timed: Timed) -> #(cast_state.State, Summon) {
   let #(state, effects) = press(cast_state.new(), timed, at: 1000)
@@ -176,14 +183,32 @@ pub fn a_timed_summon_ends_with_its_cast_its_owners_death_leaving_and_the_same_s
       let #(after, effects) = ended
       assert gone(effects) == [one] as why
       assert summon.out(cast_state.summons(after)) == [] as why
-      assert cast_state.views(cast: after, caster_unit_id: 7) == [] as why
+      assert !holds(after, timed.spell4_id) as why
     },
   )
-  // The same spell again (a guess, as for a bot).
-  let #(after, effects) = press(state, timed, at: 2000)
-  assert gone(effects) == [one] as why
-  let assert [second] = made(effects) as why
-  assert summon.out(cast_state.summons(after)) == [second] as why
+  // The same spell again, past the global cooldown.
+  again(state, timed, one)
+}
+
+/// The same button with the unit out. The same spell replaces its unit (a guess, as for a
+/// bot). The client's rows give the second press of False Retreat to its return, Spell4
+/// 39252, so the marker is neither replaced nor taken.
+fn again(state: cast_state.State, timed: Timed, one: Summon) -> Nil {
+  let why = "Spell4 " <> int.to_string(timed.spell4_id)
+  let #(after, effects) = press(state, timed, at: 3000)
+  case timed == marker {
+    True -> {
+      let assert [#(39_252, _, _), ..] = support.started_told(effects:) as why
+      assert gone(effects) == [] as why
+      assert made(effects) == [] as why
+      assert summon.out(cast_state.summons(after)) == [one] as why
+    }
+    False -> {
+      assert gone(effects) == [one] as why
+      let assert [second] = made(effects) as why
+      assert summon.out(cast_state.summons(after)) == [second] as why
+    }
+  }
 }
 
 pub fn a_timed_summon_outlasts_an_action_set_change_test() -> Nil {
@@ -205,18 +230,14 @@ pub fn the_geists_buff_lasts_its_15_s_with_no_foe_struck_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 70277 stays only while a spell of Spell4Group 487 is on its caster
   // (Prerequisite 29516), and the Geist's summon is one.
-  let holds = fn(state) {
-    list.any(cast_state.views(cast: state, caster_unit_id: 7), fn(view) {
-      view.spell4_id.value == geist_buff
-    })
-  }
   let #(state, _) = press(cast_state.new(), geist, at: 1000)
   let #(state, _) = persisted(state, geist, at: 1000)
-  assert holds(state) as "the press struck nobody and the buff stays"
+  assert holds(state, geist_buff)
+    as "the press struck nobody and the buff stays"
   let #(late, _) = run(geist, until_ms: 15_999)
-  assert holds(late)
+  assert holds(late, geist_buff)
   let #(over, _) = run(geist, until_ms: 16_000)
-  assert !holds(over)
+  assert !holds(over, geist_buff)
 }
 
 /// The cast state of a press at 1 s once its timers have run past its time, before the unit's
@@ -424,8 +445,10 @@ pub fn a_timed_summon_that_cannot_be_made_ends_its_cast_test() -> Nil {
     )
   assert summon.out(cast_state.summons(unit.cast)) == []
     as "no unit is held out that nobody sees"
-  assert cast_state.views(cast: unit.cast, caster_unit_id: 7) == []
-    as "its cast is over"
+  assert !holds(unit.cast, timed.spell4_id) as "its cast is over"
+  // The Geist's buff needs that cast, so it goes at the unit's last step.
+  let #(after, _) = persisted(unit.cast, timed, at: 1000)
+  assert cast_state.views(cast: after, caster_unit_id: 7) == []
   assert list.count(outs, fn(each) {
       case each {
         out.Log(level: LogError, ..) -> True

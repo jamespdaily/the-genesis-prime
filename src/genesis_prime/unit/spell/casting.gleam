@@ -184,7 +184,6 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/summon
 import genesis_prime/shared/spell/unit_state as held_unit_state
 import genesis_prime/shared/unit/player_faction
-import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
@@ -1270,8 +1269,8 @@ pub fn cast_due(
 
 /// What an input decided, with the casts whose persistence stopped holding ended after the
 /// input's own effects (genesis_prime/unit/cast/cast `persisted`), and a rider thrown off by the
-/// states it holds now. With no ride and no cast whose spell has a persistence column it
-/// changes nothing and draws nothing.
+/// states it holds now. With no ride, no summon and no cast whose spell has a persistence
+/// column it changes nothing and draws nothing.
 pub fn persisted(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -1279,6 +1278,7 @@ pub fn persisted(
 ) -> #(unit_state.State, List(Out)) {
   use <- bool.guard(
     when: ride.riding(state: entered.cast.ride) == None
+      && summon.out(entered.cast.summons) == []
       && !cast_persist.persists(cast: entered.cast),
     return: #(entered, []),
   )
@@ -2814,8 +2814,8 @@ fn tick_strike_begins(
   )
 }
 
-/// A bot or vanity pet the summon rule made: it stands beside its owner, who is told its unit
-/// and pet, and the map its news. One that cannot be made ends, with its limiter and one error
+/// A unit the summon rule made: it stands beside its owner, who is told its unit and pet, and
+/// the map its news. One that cannot be made ends, with its limiter and one error
 /// line, so that the rule holds none out that nobody sees.
 fn bot_made(
   entered entered: unit_state.State,
@@ -2865,9 +2865,11 @@ fn bot_made(
         out.Log(
           level: LogError,
           text: "no "
-            <> case unit_id_range.is_pet(unit_id: summon.unit_id) {
-            True -> "vanity pet"
-            False -> "bot"
+            <> case summon.kind {
+            spell_plan.EngineerBot -> "bot"
+            spell_plan.VanityPet -> "vanity pet"
+            spell_plan.Fights -> "fighting pet"
+            spell_plan.Stands -> "standing unit"
           }
             <> " of Creature2 "
             <> int.to_string(summon.bot.creature_id.value)
@@ -2880,8 +2882,8 @@ fn bot_made(
   }
 }
 
-/// A bot or vanity pet the summon rule ended: its timer is cancelled, and its owner is told the
-/// pet and the unit are gone, and the map. A summon that made no unit writes nothing.
+/// A unit the summon rule ended: its timer is cancelled, and its owner is told the pet and
+/// the unit are gone, and the map. A summon that made no unit writes nothing.
 fn bot_gone(
   entered entered: unit_state.State,
   summon summon: summon.Summon,
@@ -2897,7 +2899,10 @@ fn bot_gone(
         ),
       ),
       list.flatten([
-        [out.CancelTimer(timer: summoned_unit.timer(running:))],
+        case summoned_unit.timer(running:) {
+          Some(timer) -> [out.CancelTimer(timer:)]
+          None -> []
+        },
         // The cast the bot holds open ends before its unit does.
         case running.bot.phase {
           bot_step.Casting(cast_id:, ..) -> [
@@ -3091,8 +3096,8 @@ pub fn bot_told(
   ]
 }
 
-/// The round of a bot's blow closed: the owner and the viewers are told the go of the
-/// bot's cast and its end. For a bot that is gone by then the owner is told the end alone,
+/// The round of a summon's blow closed: the owner and the viewers are told the go of the
+/// summon's cast and its end. For one that is gone by then the owner is told the end alone,
 /// so its client holds no cast of it.
 fn bot_went(
   entered entered: unit_state.State,
@@ -3102,7 +3107,7 @@ fn bot_went(
 ) -> #(unit_state.State, List(Out)) {
   let cast_id = asked.cast_id
   let gone =
-    result.is_error(summoned_unit.bot(
+    result.is_error(summoned_unit.running(
       state: entered.summoned,
       unit_id: asked.bot_unit_id,
     ))

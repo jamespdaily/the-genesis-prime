@@ -5384,8 +5384,8 @@ fn dismounts_applied(
   ride_applied(cast:, input: ride.LeaveAsked, now_ms:)
 }
 
-/// The vanity pet rows that passed this go, each given to the summon rule, whose pet the cast
-/// holds. Their gates were checked with the go's other rows on the caster, as a mount row's are.
+/// The pet rows that passed this go, each given to the summon rule, whose pet the cast holds.
+/// Their gates were checked with the go's other rows on the caster, as a mount row's are.
 fn pets_applied(
   cast cast: State,
   caster caster: Caster,
@@ -5400,12 +5400,13 @@ fn pets_applied(
       spell_plan.as_pet(kind: planned.kind)
     })
     |> list.map(fn(row) {
-      summon.PetSummoned(
+      summon.Summoned(
         owner: caster.unit_id,
         key: summon.Key(cast_id:, effect_id: row.effect_id, phase:),
         spell4_id: live.spell.spell4_id,
         spell4_base: live.spell.spell4_base_id,
-        creature_id: row.creature_id,
+        kind: row.kind,
+        bot: summon.Bot(creature_id: row.creature_id, attack: row.attack),
         alive: !caster.dead,
       )
     })
@@ -7544,6 +7545,7 @@ fn summons_applied(
         key: summon.Key(cast_id:, effect_id: row.effect_id, phase:),
         spell4_id: spell.spell4_id,
         spell4_base: spell.spell4_base_id,
+        kind: spell_plan.EngineerBot,
         bot: summon.Bot(creature_id: row.creature_id, attack: row.attack),
         alive: !caster.dead,
       )
