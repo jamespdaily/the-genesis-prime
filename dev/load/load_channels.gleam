@@ -7,7 +7,8 @@
 //// gleam run -m load/load_channels -- held       20 changes and lists a second for 60 s; the
 ////                                               full channel's line, kick and member list, and
 ////                                               then an 8 s lock on the service's writes
-//// gleam run -m load/load_channels -- who        a /who that 5,000 rows match
+//// gleam run -m load/load_channels -- who        a /who that 5,000 rows match, and the round of
+////                                               100 account friends among them
 //// ```
 ////
 //// The environment is the other load runs' (`load/load_run`): PGDATABASE names a migrated
@@ -31,6 +32,8 @@
 import argv
 import genesis_prime
 import genesis_prime/character/chat/custom_channels
+import genesis_prime/character/friendship/account_friends
+import genesis_prime/character/friendship/account_status
 import genesis_prime/character/who_list
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/friendship_presence
@@ -842,22 +845,18 @@ fn who_reads(settings settings: server.Settings, tables tables: Tables) -> Nil {
     |> supervisor.add(who_table.supervised(settings.who.table)),
   )
   let rows = list.map(load_group_news.count(from: 1, to: players), who_row)
-  list.each(rows, fn(row) {
-    load_wait_lock.expect(
-      who_table.apply(
-        name: settings.who.table,
-        from: process.self(),
-        change: who_index.Put(row: who_index.WhoRow(
-          character_id: row.character_id,
-          connection: ConnectionId(row.character_id),
-          player: row,
-          hides: who_index.hides_nobody(),
-        )),
-      ),
-      "the who table took a row",
+  list.each(rows, put_row(
+    table: settings.who.table,
+    player: _,
+    hides: who_index.hides_nobody(),
+  ))
+  let held =
+    table_rows(
+      settings.who.table,
+      meets: fn(_) { True },
+      wanted: players,
+      until_ms: runtime.monotonic_ms() + lists_ms,
     )
-  })
-  let held = table_rows(settings.who.table, runtime.monotonic_ms() + lists_ms)
   let asker = who_row(1)
   let request = WhoRequest(terms: [], group_values: [])
   let read = fn() {
@@ -931,23 +930,126 @@ fn who_reads(settings settings: server.Settings, tables tables: Tables) -> Nil {
       conditions: who_conditions(times, rows: sizes),
     )
   list.each(verdict.lines, io.println)
+  list.each([0, 100], account_rounds(
+    table: settings.who.table,
+    rows:,
+    ignoring: _,
+  ))
   load_judged.require(verdict: verdict)
 }
 
-/// The rows in the table, once each the driver sent is there. The table is read itself: its
-/// `rows` waits for a writer to end, and the driver is the writer.
+/// Gives the who table the player's row, hidden from whom `hides` says.
+fn put_row(
+  table table: Name(who_table.Command(who.WhoPlayer)),
+  player player: who.WhoPlayer,
+  hides hides: who_index.Hides,
+) -> Nil {
+  load_wait_lock.expect(
+    who_table.apply(
+      name: table,
+      from: process.self(),
+      change: who_index.Put(row: who_index.WhoRow(
+        character_id: player.character_id,
+        connection: ConnectionId(player.character_id),
+        player:,
+        hides:,
+        account_id: player.account_id,
+      )),
+    ),
+    "the who table took a row",
+  )
+}
+
+/// The rounds of an account that has as many account friends as it may, all in the world: the
+/// read of their rows by account and the status rule's step on it, with nothing changed since
+/// the round before. Each friend's row ignores `ignoring` other characters, none of them the
+/// asker, which the read copies with the row. Printed, and judged by no condition.
+fn account_rounds(
+  table table: Name(who_table.Command(who.WhoPlayer)),
+  rows rows: List(who.WhoPlayer),
+  ignoring ignoring: Int,
+) -> Nil {
+  let friends = rows |> list.drop(1) |> list.take(account_friends.friend_limit)
+  let ignored =
+    int.range(from: 0, to: ignoring, with: dict.new(), run: fn(ignored, n) {
+      dict.insert(ignored, players + 1 + n, Nil)
+    })
+  list.each(friends, put_row(
+    table:,
+    player: _,
+    hides: who_index.Hides(invisible: False, ignored:),
+  ))
+  let ignoring_rows =
+    table_rows(
+      table,
+      meets: fn(row) { dict.size(row.hides.ignored) == ignoring },
+      wanted: account_friends.friend_limit,
+      until_ms: runtime.monotonic_ms() + lists_ms,
+    )
+  case ignoring_rows >= account_friends.friend_limit {
+    True -> Nil
+    False -> panic as "the who table took every friend's row"
+  }
+  let account_ids = list.map(friends, fn(friend) { friend.account_id })
+  let #(status, _) =
+    account_status.listed(
+      state: account_status.new(),
+      friends: list.map(friends, fn(friend) {
+        store.AccountFriend(
+          friendship_id: friend.account_id,
+          account_id: store.AccountId(friend.account_id),
+          name: friend.name,
+          public_note: "",
+          last_played_unix_ms: None,
+          private_note: "",
+        )
+      }),
+    )
+  let round = fn(status) {
+    let found =
+      who_table.look_up_accounts(table, 1, account_ids)
+      |> result.replace_error(Nil)
+    account_status.round(state: status, found:, now_ms: 0, realm_id: 1)
+  }
+  // The first round tells every friend online.
+  let #(status, _) = round(status)
+  let times =
+    list.map(load_group_news.count(from: 1, to: who_reads_in_turn), fn(_) {
+      let started = load_sample.microseconds()
+      let #(_, effects) = round(status)
+      let took = load_sample.microseconds() - started
+      case effects {
+        [] -> took
+        [_, ..] -> panic as "a round with no change sends nothing"
+      }
+    })
+  report_times(
+    "a round of "
+      <> int.to_string(list.length(friends))
+      <> " account friends, each ignoring "
+      <> int.to_string(ignoring)
+      <> ", microseconds",
+    times,
+  )
+}
+
+/// How many rows of the table `meets` holds for, once that is `wanted`, as each the driver sent
+/// is there, or the time is past. The table is read itself: its `rows` waits for a writer to
+/// end, and the driver is the writer.
 fn table_rows(
   name: Name(who_table.Command(who.WhoPlayer)),
-  until_ms: Int,
+  meets meets: fn(who_index.WhoRow(who.WhoPlayer)) -> Bool,
+  wanted wanted: Int,
+  until_ms until_ms: Int,
 ) -> Int {
-  let held =
+  let rows =
     load_wait_lock.expect(who_table.read_all(name), "the who table is there")
-  let held = list.length(held)
-  case held >= players || runtime.monotonic_ms() > until_ms {
+  let held = list.count(rows, meets)
+  case held >= wanted || runtime.monotonic_ms() > until_ms {
     True -> held
     False -> {
       process.sleep(50)
-      table_rows(name, until_ms)
+      table_rows(name, meets:, wanted:, until_ms:)
     }
   }
 }
@@ -965,6 +1067,10 @@ fn who_row(number: Int) -> who.WhoPlayer {
     faction_id: 166,
     path: number % 4,
     world_zone_id: who_zone,
+    account_id: number,
+    nickname: "",
+    public_note: "",
+    presence: friendship_presence.Available,
   )
 }
 

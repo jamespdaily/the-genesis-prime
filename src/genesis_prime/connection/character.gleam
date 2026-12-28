@@ -1057,11 +1057,11 @@ fn carried_out(
         rest:,
         written:,
       )
-    [character_rule.ReadFriends(character_ids:, reading:), ..rest] ->
+    [character_rule.ReadFriends(named:, reading:), ..rest] ->
       looked_up(
         session:,
         now:,
-        what: connection_state.FriendRows(character_ids:, reading:),
+        what: connection_state.FriendRows(named:, reading:),
         rest:,
         written:,
       )
@@ -1074,6 +1074,19 @@ fn carried_out(
         written: list.append(written, [
           OwnEffect(StartTimer(
             timer: connection_state.friend_round_timer,
+            after_ms:,
+          )),
+        ]),
+      )
+    [character_rule.StartsAccountRound(after_ms:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(StartTimer(
+            timer: connection_state.account_round_timer,
             after_ms:,
           )),
         ]),

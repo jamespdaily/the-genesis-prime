@@ -24,7 +24,8 @@ import support/account_friends_support
 import support/character_support
 import support/driven_time
 import support/game_wire_support.{
-  await_settled, connected_again, new_player_at_level, read_settled, send_play,
+  await_settled, connected_again, new_player_at_level, plays_until_quiet,
+  read_settled,
 }
 import support/login_support
 import support/path_unlock_support
@@ -35,19 +36,6 @@ fn invites_gone(frames: List(Frame)) -> List(Int) {
   list.map(account_friends_support.invites_gone_framed(frames), fn(gone) {
     gone.1
   })
-}
-
-/// The character plays: every frame of the entry and of what follows it until the server is
-/// quiet.
-fn plays(
-  time time: driven_time.Time,
-  game game: Game,
-  character_id character_id: Int,
-) -> #(List(Frame), BitArray) {
-  send_play(game:, character_id:)
-  let #(burst, have) = game_client.read_entry_kept(game:, have: <<>>)
-  let #(after, have) = read_settled(time:, game:, have:)
-  #(list.append(burst, after), have)
 }
 
 /// The account's next login, on the character given.
@@ -64,7 +52,7 @@ fn plays_again(
       number:,
       character_id:,
     )
-  let #(frames, have) = plays(time:, game:, character_id:)
+  let #(frames, have) = plays_until_quiet(time:, game:, character_id:)
   #(game, frames, have)
 }
 
@@ -99,9 +87,10 @@ pub fn game_wire_account_friends_test() -> Nil {
   let other_second = second(other_first, "Yan Ro")
 
   let #(entry, asker_have) =
-    plays(time:, game: asker, character_id: asker_first)
+    plays_until_quiet(time:, game: asker, character_id: asker_first)
   assert account_friends_support.friends_framed(entry) == []
-  let #(_, other_have) = plays(time:, game: other, character_id: other_first)
+  let #(_, other_have) =
+    plays_until_quiet(time:, game: other, character_id: other_first)
 
   // The invite by the other account's address.
   let assert Ok(invite) =

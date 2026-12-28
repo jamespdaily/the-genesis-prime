@@ -580,7 +580,12 @@ pub fn a_neighbour_who_comes_or_goes_is_told_test() -> Nil {
         own_realm: rules.realm_id,
       ),
     )
-  let assert [character_rule.ReadFriends(character_ids:, ..)] = outs
+  let assert [
+    character_rule.ReadFriends(
+      named: who_table.Characters(ids: character_ids),
+      ..,
+    ),
+  ] = outs
     as "the who table is read, and the store is not"
   assert character_ids == [neighbour_support.friend_id]
 }

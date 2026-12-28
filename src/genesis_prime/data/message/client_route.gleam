@@ -85,6 +85,7 @@ pub const after_unit = [
   Route(0x03A1, FriendWindow, []),
   Route(0x03A2, FriendWindow, []),
   Route(0x03AF, FriendWindow, []),
+  Route(0x039D, FriendWindow, []),
   Route(0x0512, FriendWindow, []),
   Route(0x0513, FriendWindow, []),
   Route(0x0515, FriendWindow, []),
