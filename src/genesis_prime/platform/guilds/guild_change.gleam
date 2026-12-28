@@ -138,7 +138,7 @@ pub type BankFacts {
     influence: Int,
     /// The bank tabs the guild has bought, 0 to 4.
     tabs: List(Int),
-    /// What the tabs the change names hold; a disband names them all.
+    /// What the slots an item move names hold; for a disband, all the tabs hold.
     items: List(store.HeldItem),
   )
 }

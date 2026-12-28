@@ -254,7 +254,8 @@ pub type Delivery {
   )
   /// 0x470, 0x46f and 0x476: the tabs' items changed, in this order.
   BankItemsChanged(guild: GuildId, news: List(store.BankNews))
-  /// The money of the bank of the guild the character disbanded has gone to it by mail.
+  /// What the bank of the guild the character disbanded held, its money and items, has gone
+  /// to it by mail.
   BankMailed
   /// 0x4A3: a member's record.
   MemberChanged(
