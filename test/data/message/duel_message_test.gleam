@@ -1,0 +1,47 @@
+//// The messages of a challenge to a duel. Expected values come from these places.
+//// - `opcode.0xec` and `opcode.0xe9`: the client's two have no body.
+//// - `opcode.0xeb`: the reason in 5 bits, 16 for a dead player (`enum.DuelFailure`).
+//// - `opcode.0x896`: the challenger's unit id and the opponent's, 32 bits each.
+//// - `opcode.0x894`: the winner's, the loser's and a reason of 3 bits, 4 for declined.
+////
+//// Gap: no vector is a client's or a recording's bytes. The live sitting of this step shows
+//// the client taking them.
+
+import genesis_prime/data/message/client_message
+import genesis_prime/data/message/duel_end_reason
+import genesis_prime/data/message/duel_failure
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/unit/player/duel
+import gleam/result
+import support/message_support
+import tools/owned_test
+
+pub fn each_duel_request_message_has_the_clients_bytes_test() -> Nil {
+  use <- owned_test.run(5000)
+  let named = fn(message_id) {
+    client_message.decode(message_id:, body: <<>>)
+    |> result.map(client_message.name)
+  }
+  assert named(0x00EC) == Ok("duel_request") as "0xEC has no body"
+  assert named(0x00E9) == Ok("duel_decline") as "0xE9 has no body"
+  assert duel.frame_of(map_message.DuelFailed(reason: duel_failure.Dead))
+    == Frame(message_id: 0x00EB, body: message_support.packed([#(5, 16)]))
+  assert duel.frame_of(map_message.DuelChallenged(
+      challenger_unit_id: 0x8000_0001,
+      opponent_unit_id: 9,
+    ))
+    == Frame(
+      message_id: 0x0896,
+      body: message_support.packed([#(32, 0x8000_0001), #(32, 9)]),
+    )
+  assert duel.frame_of(map_message.DuelEnded(
+      winner_unit_id: 0x8000_0001,
+      loser_unit_id: 9,
+      reason: duel_end_reason.Declined,
+    ))
+    == Frame(
+      message_id: 0x0894,
+      body: message_support.packed([#(32, 0x8000_0001), #(32, 9), #(3, 4)]),
+    )
+}

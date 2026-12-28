@@ -693,6 +693,7 @@ pub fn caster() -> Caster {
       achievements: None,
       materials: [],
       generic_unlocks: None,
+      looks: None,
       amps: None,
       entitlements: None,
     ),
@@ -3870,7 +3871,12 @@ pub fn real_spell(spell4_id spell4_id: Int) -> Spell {
 /// A disguise of one worn visual in slot 64.
 pub fn disguise_of(display display: Int) -> Disguise {
   Disguise(shown: [
-    WornVisual(slot: ItemSlotId(64), display: ItemDisplayId(display)),
+    WornVisual(
+      slot: ItemSlotId(64),
+      display: ItemDisplayId(display),
+      color_set: 0,
+      dye: 0,
+    ),
   ])
 }
 

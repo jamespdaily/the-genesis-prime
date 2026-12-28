@@ -94,14 +94,15 @@ pub fn a_kill_of_the_scientist_sends_the_type_5_kill_objectives_progress_and_ach
 
   let #(state, stranger) =
     experience_support.credited(state:, creature_id: a_beast, level: 1)
-  assert list.map(written(taken: stranger), fn(frame) { frame.0 }) == [0x01AC]
-    as "the kill of a creature outside the pane tells the experience and nothing of the objective, and the settle after it completes nothing"
+  assert list.map(written(taken: stranger), fn(frame) { frame.0 })
+    == [0x01AC, 0x07F2, 0x0262]
+    as "the kill of a creature outside the pane tells the experience, its money's notify and pickup unit, and nothing of the objective, and the settle after it completes nothing"
 
   let #(state, killed) =
     experience_support.credited(state:, creature_id: the_scientist, level: 1)
   assert list.map(written(taken: killed), fn(frame) { frame.0 })
-    == [0x01AC, 0x0361]
-    as "the experience is written first, then the objective's progress: objective 8936 still waits, so the quest is not Achieved"
+    == [0x01AC, 0x0361, 0x07F2, 0x0262]
+    as "the experience is written first, then the objective's progress: objective 8936 still waits, so the quest is not Achieved; the kill's money, its notify and pickup unit, comes last"
   assert quest_frames(taken: killed) == [progress_frame(index: 0, progress: 1)]
     as "opcode.0x361: objective 0 (8866) is at 1 of 1"
 

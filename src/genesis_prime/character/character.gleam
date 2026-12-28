@@ -210,10 +210,10 @@ pub type State {
     /// rewards were claimed through, as the store held them at login and as the rule counted
     /// them since (genesis_prime/character/daily_login).
     daily_login: store.HeldDailyLogin,
-    /// The GenericUnlockEntry ids the account holds, in id order, as the store held them at login
-    /// and as an unlock saved them since; a play's 0x981 is built from them and an item whose set
-    /// gives only entries listed here is already acquired (genesis_prime/character/generic_unlock).
-    generic_unlocks: List(Int),
+    /// The GenericUnlockEntry ids the account holds, as the store held them at login and as an
+    /// unlock saved them since; a play's 0x981 is built from them and an item whose set gives only
+    /// entries listed here is already acquired (genesis_prime/character/generic_unlock).
+    generic_unlocks: Set(Int),
     /// The looks the account has unlocked, the character's costumes and the one it wears.
     wardrobe: costume.Wardrobe,
     /// The entries of the account's inventory, in entry id order, as the store held them at
@@ -385,6 +385,9 @@ pub type Owed {
   /// One pick of a creature's drop list, which the host's entropy rolls, lying at the corpse of
   /// the creature the kill left.
   Rolled(drops: DropList, corpse: Corpse)
+  /// A kill's money: the player's share before the roll (`kill_money.share`), which the host's
+  /// entropy rolls, lying at the corpse.
+  Money(share: Float, corpse: Corpse)
   /// One of a collect objective's item (`collect_source`): no roll, and the grant asks again
   /// whether the objective is still short. A kill's lies at its corpse; a use's has none and
   /// goes into the bags.
@@ -455,10 +458,12 @@ pub type Rolling {
 }
 
 /// The decision that waits for entropy: a turn-in, a purchase whose made stacks roll their
-/// random stats, the pick of a drop, or the number of a random roll. `seq` is the client's intent that asked it, none for one
+/// random stats, the pick of a drop, a kill's money, or the number of a random roll. `seq` is the client's intent that asked it, none for one
 /// the server made (a completed quest, a development command's gift).
 pub type Waiting {
   WaitingLoot(drops: DropList, corpse: Corpse, facts: unit_facts.Facts)
+  /// The roll of a kill's money.
+  WaitingMoney(share: Float, corpse: Corpse, facts: unit_facts.Facts)
   WaitingTurnIn(
     turn_in: quest_turn_in.TurnIn,
     facts: unit_facts.Facts,

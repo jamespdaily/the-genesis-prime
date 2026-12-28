@@ -258,6 +258,7 @@ import genesis_prime/unit/movement/departures
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/duel
 import genesis_prime/unit/player/objective
 import genesis_prime/unit/ride/ride_step
 import genesis_prime/unit/sight/frames as connection_frames
@@ -665,6 +666,7 @@ pub fn map_sent(
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),
     ])
+    map_message.Duel(news:) -> duel.told(entered:, news:)
     // The client does nothing for a unit it does not hold (opcode.0x755).
     map_message.ChairInUse(chair_unit_id:, in_use:) ->
       shown_frame(

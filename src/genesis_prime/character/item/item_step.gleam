@@ -64,6 +64,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 import gleam/string
 
 /// The answer to an ask of this feature (`character_ask.ItemReading`).
@@ -1284,9 +1285,8 @@ fn generic_unlock_result_told(
   )
 }
 
-/// The store is asked to use up one of `item` and give the account `entries`. An item whose row
-/// takes nothing to use up is a gap: the grant is not saved without a use, so it is answered as
-/// invalid and logged.
+/// The store is asked to use up one of `item` and give the account `entries`: the grant is saved
+/// with the use, never without one.
 fn generic_unlock_asked(
   state state: State,
   rules rules: Rules,
@@ -1302,7 +1302,7 @@ fn generic_unlock_asked(
         <> string.inspect(error),
       ),
     ])
-    Ok(spend) -> {
+    Ok(spend) ->
       case
         item_charge.request(
           spend:,
@@ -1319,24 +1319,15 @@ fn generic_unlock_asked(
             request:,
             kind: character_ask.UnlockingGeneric(item:, spend:, entries:),
           )
-        None -> {
-          let #(state, told) =
-            generic_unlock_result_told(
-              state:,
-              result: generic_unlock.result_invalid,
-            )
-          #(state, [
-            Log(
-              level: LogWarning,
-              text: "the item "
-                <> int.to_string(item.item_guid)
-                <> " has a generic unlock but its row holds no charges to use up, so the unlock is not given",
-            ),
-            ..told
-          ])
-        }
+        // The load refuses an item with a set and no charge (`generic_unlock.derivation`).
+        None -> #(state, [
+          Breaks(
+            text: "the item "
+            <> int.to_string(item.item_guid)
+            <> " of a generic unlock holds no charge to use up",
+          ),
+        ])
       }
-    }
   }
 }
 
@@ -1357,13 +1348,7 @@ pub fn generic_unlock_answered(
     store.ItemsSaved -> {
       let before = state.items
       let #(items, item_frame) = item_charge.spent(items: before, item:, spend:)
-      let held =
-        list.append(
-          state.generic_unlocks,
-          list.filter(entries, fn(entry) {
-            !list.contains(state.generic_unlocks, entry)
-          }),
-        )
+      let held = set.union(state.generic_unlocks, set.from_list(entries))
       let state =
         character_step.achievements_owed_by(
           state: State(..state, items:, generic_unlocks: held),

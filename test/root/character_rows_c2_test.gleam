@@ -111,6 +111,7 @@ import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support
+import support/kill_credit_support
 import support/place_support
 import support/planted_table
 import support/player_state_support
@@ -1460,7 +1461,7 @@ fn kills_told(
               level: 1,
               place: place_support.live_character_place(),
               corpse_for_ms: 60_000,
-              share: kill_credit.Full,
+              share: kill_credit_support.paid_in_full(),
               checklist_index: 0,
             )),
           ),

@@ -564,7 +564,14 @@ pub fn strike(
 
 /// A knockback of 10 units, 375 ms in flight, away from x = `from_x`.
 pub fn knockback(from_x from_x: Float) -> creature.Message {
-  creature.Thrown(throw: forced_move.Throw(
+  creature.Thrown(throw: knockback_throw(unit_at: at(from_x)))
+}
+
+/// The throw of `knockback`, away from a unit at `unit_at`.
+pub fn knockback_throw(
+  unit_at unit_at: start_place.Place,
+) -> forced_move.Throw {
+  forced_move.Throw(
     move: forced_move.Move(
       way: forced_move.Away,
       mover: forced_move.Flight,
@@ -576,8 +583,8 @@ pub fn knockback(from_x from_x: Float) -> creature.Message {
       height: 0.0,
     ),
     draws: forced_move.Draws(distance: 0.0, angle: 0.0),
-    reference: forced_move.Reference(place: at(from_x), radius: 0.0),
-  ))
+    reference: forced_move.Reference(place: unit_at, radius: 0.0),
+  )
 }
 
 /// A strike for no damage, with these states, that no unit sent (its `from` is the registry of maps): it lands the

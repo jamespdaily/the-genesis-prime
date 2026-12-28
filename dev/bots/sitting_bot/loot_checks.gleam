@@ -30,7 +30,8 @@ pub type Check {
 pub type Sent {
   /// 0x014F naming the corpse and the loot id.
   Took(owner_unit_id: Int, loot_id: Int)
-  /// 0x01AD, expected to take the drops of these loot ids in this order.
+  /// 0x01AD, expected to take the drops of these loot ids in this order. It may also take
+  /// cash whose notice the bot had not read when it sent this.
   Vacuumed(loot_ids: List(Int))
 }
 
@@ -57,11 +58,14 @@ pub opaque type State {
     own_unit_id: Int,
     kills: List(Int),
     notices: List(#(Int, List(Int), Int)),
+    /// The loot ids the notices named as cash.
+    cash: set.Set(Int),
     shown: set.Set(Int),
     told: List(Told),
     held: List(#(Int, Int)),
     took: Option(#(Int, Int, Int, Int)),
-    vacuumed: Option(#(List(Int), Int, Int)),
+    /// With it, the loot ids the notices had named when the vacuum was sent.
+    vacuumed: Option(#(List(Int), Int, Int, set.Set(Int))),
     closed: Option(String),
     last_ms: Int,
   )
@@ -73,6 +77,7 @@ pub fn new(own_unit_id own_unit_id: Int) -> State {
     own_unit_id:,
     kills: [],
     notices: [],
+    cash: set.new(),
     shown: set.new(),
     told: [],
     held: [],
@@ -97,10 +102,20 @@ pub fn sent(state state: State, sent sent: Sent, at_ms at_ms: Int) -> State {
             took: Some(#(owner_unit_id, loot_id, at_ms, told_so_far)),
           )
         Vacuumed(loot_ids:) ->
-          State(..state, vacuumed: Some(#(loot_ids, at_ms, told_so_far)))
+          State(
+            ..state,
+            vacuumed: Some(#(loot_ids, at_ms, told_so_far, noticed(state))),
+          )
       }
     }
   }
+}
+
+/// The loot ids every notice read so far has named.
+fn noticed(state: State) -> set.Set(Int) {
+  list.fold(state.notices, set.new(), fn(ids, notice) {
+    list.fold(notice.1, ids, set.insert)
+  })
 }
 
 /// The checks after the server told something at `at_ms` since the sitting began.
@@ -122,6 +137,12 @@ pub fn heard(
         loot.Notified(owner_unit_id:, items:, ..) ->
           State(
             ..state,
+            cash: list.fold(items, state.cash, fn(cash, item) {
+              case item.loot_type == loot.cash_loot_type {
+                True -> set.insert(cash, item.loot_id)
+                False -> cash
+              }
+            }),
             notices: list.append(state.notices, [
               #(
                 owner_unit_id,
@@ -272,7 +293,7 @@ fn take_outcome(state: State, now_ms: Int) -> Outcome {
     None -> Outcome(NotSeen, "no take was sent")
     Some(#(owner, loot_id, sent_ms, count)) -> {
       let vacuum_count = case state.vacuumed {
-        Some(#(_, _, vacuum_count)) -> Some(vacuum_count)
+        Some(#(_, _, vacuum_count, _)) -> Some(vacuum_count)
         None -> None
       }
       let own_gots =
@@ -337,7 +358,9 @@ fn take_outcome(state: State, now_ms: Int) -> Outcome {
 fn vacuum_outcome(state: State) -> Outcome {
   case state.vacuumed {
     None -> Outcome(NotSeen, "no vacuum was sent")
-    Some(#(expected, _, count)) -> {
+    Some(#(expected, _, count, known)) -> {
+      // Cash first noticed after the send: the server held it, the bot could not name it.
+      let unread = set.difference(state.cash, known)
       let got =
         list.filter_map(told_between(state, count, None), fn(told) {
           case told {
@@ -347,6 +370,7 @@ fn vacuum_outcome(state: State) -> Outcome {
             Got(..) | Added(..) -> Error(Nil)
           }
         })
+        |> list.filter(fn(id) { !set.contains(unread, id) })
       let extra = list.find(got, fn(id) { !list.contains(expected, id) })
       let missing = list.find(expected, fn(id) { !list.contains(got, id) })
       case got, extra, missing {
@@ -388,10 +412,18 @@ fn vacuum_outcome(state: State) -> Outcome {
   }
 }
 
-/// The bag message of each of the bot's own 0x08A5: an item added before it, with reason 15.
+/// The bag message of each of the bot's own 0x08A5 of an item: an item added before it, with
+/// reason 15. Cash goes to the purse, so its 0x08A5 has no bag message.
 fn bag_outcome(state: State) -> Outcome {
+  let of_items =
+    list.filter(state.told, fn(told) {
+      case told {
+        Got(loot_id:, ..) -> !set.contains(state.cash, loot_id)
+        Added(..) -> True
+      }
+    })
   let judged =
-    list.fold(state.told, #([], [], 0), fn(kept, told) {
+    list.fold(of_items, #([], [], 0), fn(kept, told) {
       let #(pending, verdicts, goods) = kept
       case told {
         Added(item_id:, reason:) -> #(
@@ -429,7 +461,8 @@ fn bag_outcome(state: State) -> Outcome {
       }
     })
   case judged {
-    #(_, [], 0) -> Outcome(NotSeen, "no 0x08A5 of the bot's own came")
+    #(_, [], 0) ->
+      Outcome(NotSeen, "no 0x08A5 of an item of the bot's own came")
     #(_, [], goods) ->
       Outcome(
         Pass,

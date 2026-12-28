@@ -42,9 +42,8 @@
 ////   an answer while no such ask is out is refused.
 //// - The game connection holds the client's frames while an ask is out (`waiting`).
 //// - A character's entry is drawn under the costume it wears (`worn_visual.dressed`): each slot
-////   of the mask names the item drawn there. Item colour sets stay unsent; `gaps` lists them.
+////   of the mask names the item drawn there, with the item's colour set and the costume's dye.
 
-import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_list.{CharacterList}
 import genesis_prime/data/message/character_list_entry.{
@@ -476,11 +475,11 @@ fn list_effects(
   let index = appearance.index(tables:)
   let worns =
     list.map(characters, fn(listed) {
-      #(
-        listed,
+      let worn =
         worn_visual.of_items(tables:, item2_ids: listed.worn)
-          |> worn_visual.dressed(tables:, worn: _, costume: listed.costume),
-      )
+        |> worn_visual.dressed(tables:, worn: _, costume: listed.costume)
+      let drawn = worn_visual.channels_filled(tables:, drawn: worn.drawn)
+      #(listed, worn_visual.Worn(..worn, drawn:))
     })
   let body =
     bit_stream.must(
@@ -582,14 +581,4 @@ fn entry(
       False -> 0
     },
   )
-}
-
-/// What the character list leaves undone, for the coverage measure.
-pub fn gaps() -> List(gap.Entry) {
-  [
-    gap.Entry(
-      area: "Character select",
-      missing: "an item's itemColorSetId is not sent: at select an item with its own display is coloured from its colour set (0x140027380 passes Item2 +0xa8 to 0x140445140), while the list's dyes and the world's 0x262 give colour 0",
-    ),
-  ]
 }

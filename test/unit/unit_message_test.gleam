@@ -61,6 +61,7 @@ import gleam/set
 import map/map_support
 import root/unit_take_support
 import support/character_tables
+import support/kill_credit_support
 import support/place_support
 import support/quest_support
 import tools/owned_test
@@ -228,7 +229,7 @@ pub fn a_kill_credit_while_entering_reads_the_loaded_quest_view_and_the_login_do
       level: 1,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
-      share: kill_credit.Full,
+      share: kill_credit_support.paid_in_full(),
       checklist_index: 0,
     )
   // A kill taken while the unit is entering carries the units of the picture only when the view

@@ -33,6 +33,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import map/map_support
 import support/fixture_tables
+import support/kill_credit_support
 import support/map_spawn_support as spawns
 import support/place_support
 
@@ -216,7 +217,7 @@ pub fn credit(
     level: 1,
     place: place_support.live_character_place(),
     corpse_for_ms: 60_000,
-    share: kill_credit.Full,
+    share: kill_credit_support.paid_in_full(),
     checklist_index: 0,
   )
 }

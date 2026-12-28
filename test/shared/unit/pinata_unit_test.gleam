@@ -29,7 +29,8 @@ pub fn a_pickup_unit_for_item_7439_names_creature_29195_and_display_26493_test()
   let look = pinata_look.choose(tables:, loot: Item(Item2Id(7439)))
   let message =
     pinata_unit.create(
-      item2_id: Item2Id(7439),
+      item_id: 7439,
+      loot_type: 0,
       count: 1,
       loot_id: 0xC000_0001,
       place: place_support.live_character_place(),
@@ -52,7 +53,8 @@ pub fn a_pickup_unit_keeps_its_item_count_loot_id_and_place_and_sends_faction_ze
   let place = place_support.live_character_place()
   let message =
     pinata_unit.create(
-      item2_id: Item2Id(14_838),
+      item_id: 14_838,
+      loot_type: 0,
       count: 3,
       loot_id: 0xC000_0007,
       place:,

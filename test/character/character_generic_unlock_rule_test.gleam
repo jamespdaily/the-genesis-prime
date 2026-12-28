@@ -108,7 +108,7 @@ fn player_holding(
     State(
       ..player.character,
       items: list.append(player.character.items, items),
-      generic_unlocks: held,
+      generic_unlocks: set.from_list(held),
     ),
     rules,
   )
@@ -232,7 +232,8 @@ pub fn dye_use_sends_entry_then_granted_result_test() -> Nil {
     })
   assert ids == [opcode_unlock_added, opcode_unlock_result]
     as "the entry is sent before the result"
-  assert done.generic_unlocks == [101] as "the account holds the entry"
+  assert done.generic_unlocks == set.from_list([101])
+    as "the account holds the entry"
 }
 
 pub fn generic_unlock_grant_sends_the_new_entry_test() -> Nil {
@@ -246,7 +247,7 @@ pub fn generic_unlock_grant_sends_the_new_entry_test() -> Nil {
     )
   let #(asked, _) = requesting(state:, rules:, location: in_bags, bag_index: 40)
   let #(done, outs) = saved(state: asked, rules:)
-  assert done.generic_unlocks == [101, 7] || done.generic_unlocks == [7, 101]
+  assert done.generic_unlocks == set.from_list([101, 7])
     as "the account holds the entry it had and the new one"
   let copies =
     list.filter_map(outs, fn(out) {
@@ -386,6 +387,26 @@ pub fn unlock_request_beyond_the_clients_item_place_is_refused_test() -> Nil {
   )
 }
 
+/// Why the load of the sets fails once the row `id` of `table` is changed.
+fn load_refusal(
+  table table: String,
+  id id: Int,
+  changes changes: List(#(String, planted_table.Cell)),
+) -> String {
+  let assert Ok(rows) =
+    fixture_tables.change(
+      rows: fixture_tables.rows(),
+      table:,
+      id:,
+      with: changes,
+    )
+  let assert Error(table_store.DerivationFailed(name:, reason:)) =
+    fixture_tables.load(rows:)
+    as "a row the unlock rule cannot use fails the load"
+  assert name == "GenericUnlockSets"
+  reason
+}
+
 pub fn every_shipped_set_has_one_account_scope_entry_test() -> Nil {
   use <- owned_test.run(60_000)
   // Every set of the client's table is scope 0 with one entry, so the load holds them.
@@ -399,18 +420,7 @@ pub fn every_shipped_set_has_one_account_scope_entry_test() -> Nil {
       as "the shipped sets give one entry each"
   })
   let planted = fn(changes) {
-    let assert Ok(rows) =
-      fixture_tables.change(
-        rows: fixture_tables.rows(),
-        table: "GenericUnlockSet",
-        id: 101,
-        with: changes,
-      )
-    let assert Error(table_store.DerivationFailed(name:, reason:)) =
-      fixture_tables.load(rows:)
-      as "a set the rule cannot give fails the load"
-    assert name == "GenericUnlockSets"
-    reason
+    load_refusal(table: "GenericUnlockSet", id: 101, changes:)
   }
   assert planted([#("genericUnlockScopeEnum", Integer(1))])
     == "the GenericUnlockSet row 101 has scope 1, and only scope 0 (the account) is built"
@@ -418,4 +428,14 @@ pub fn every_shipped_set_has_one_account_scope_entry_test() -> Nil {
     == "the GenericUnlockSet row 101 gives 2 entries, and only one entry is built"
   assert planted([#("genericUnlockEntryId00", Integer(0))])
     == "the GenericUnlockSet row 101 gives 0 entries, and only one entry is built"
+}
+
+/// Every Item2 row with a GenericUnlockSet holds a charge (all 418 are type 332 with maxCharges
+/// 1), which the use of one takes: Item2 29004 with no charge is a changed row.
+pub fn the_load_refuses_a_dye_item_with_no_charge_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert load_refusal(table: "Item2", id: 29_004, changes: [
+      #("maxCharges", Integer(0)),
+    ])
+    == "the Item2 row 29004 names a GenericUnlockSet and holds no charge for a use to take"
 }

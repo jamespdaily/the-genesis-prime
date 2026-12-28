@@ -10,9 +10,10 @@
 ////   itself on 0xD8 (`opcode.0xd8`) or on a wear (`0x1403b8dc0`).
 //// - 81344 is a Warrior's legs with the display 3840; 81359 is a Warrior's chest of the power level 2, so its look costs 150 credits.
 
+import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_out.{type Out, ToUnit}
+import genesis_prime/character/character_out.{type Out, ToLink, ToUnit}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/costume/costume
 import genesis_prime/character/experience.{
@@ -21,6 +22,7 @@ import genesis_prime/character/experience.{
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
+import genesis_prime/character/path_window
 import genesis_prime/data/message/client_request
 import genesis_prime/data/message/code_enum_costume_save_result as save_result
 import genesis_prime/data/message/code_enum_costume_unlock_result as look_result
@@ -37,17 +39,22 @@ import genesis_prime/data/message/costume_piece.{CostumePiece}
 import genesis_prime/data/message/costume_save_request.{CostumeSaveRequest}
 import genesis_prime/data/message/costume_save_result.{CostumeSaveResult}
 import genesis_prime/data/message/costume_wear_request.{CostumeWearRequest}
+import genesis_prime/data/message/item_flags_changed
 import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/gear.{type Gear}
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/message as unit_message
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/set
+import gleam/set.{type Set}
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/costume_support
@@ -298,4 +305,120 @@ fn gear_copies(outs outs: List(Out)) -> List(#(Gear, List(Frame))) {
       _ -> Error(Nil)
     }
   })
+}
+
+/// The looks each items copy gives the unit, with the ids of the frames
+/// that go before it.
+fn looks_copied(outs outs: List(Out)) -> List(#(Set(Int), List(Int))) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Copy(
+        change: copy.ItemsChanged(looks:, ..),
+        before:,
+        ..,
+      )) -> Ok(#(looks, list.map(before, fn(frame) { frame.message_id })))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Type 275 reads the looks on the unit too, so the unit is given them, and the client's ask
+/// settles once the unit holds them: its next message is judged on the new looks.
+pub fn a_changed_look_reaches_the_unit_before_the_ask_settles_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(entered, rules) = holding_a_chest()
+  // An item bound and past its refund already: the unlock changes no flag of it.
+  let bound =
+    State(
+      ..entered,
+      items: list.map(entered.items, fn(item) {
+        let item_flags =
+          int.bitwise_or(item_property.soulbound_bit, item_refund.no_refund_bit)
+        store.HeldItem(
+          ..item,
+          words: store.ItemWords(..item.words, item_flags:),
+        )
+      }),
+    )
+  let unlock =
+    costume_asked.CostumeLookUnlockRequest(
+      CostumeLookUnlockRequest(place: ItemPlace(location: 1, bag_index: 0)),
+    )
+  let forget =
+    costume_asked.CostumeLookForgetRequest(CostumeLookForgetRequest(
+      item2_id: legs,
+    ))
+  let paid = currency.changed_frame(currency_type_id: 1, total: 850).message_id
+  let told = costume_look_result.message_id
+  list.each(
+    [
+      #("an unlock", entered, unlock, [legs, chest], [
+        item_flags_changed.message_id,
+        paid,
+        told,
+      ]),
+      #("an unlock of a bound item", bound, unlock, [legs, chest], [paid, told]),
+      #("a forget", entered, forget, [], [told]),
+    ],
+    fn(row) {
+      let #(name, before, asked, looks, frames) = row
+      let #(after, outs) = stored(state: before, rules:, asked:)
+      assert looks_copied(outs:) == [#(set.from_list(looks), frames)]
+        as { name <> ": one copy with the looks, after the client's frames" }
+      assert settles(outs:) == 0 && driver.all_frames(outs:) == []
+        as { name <> ": the ask waits for the unit, and no frame goes twice" }
+      let #(_, then) = driver.applied_each(state: after, rules:, outs:)
+      assert settles(outs: then) == 1
+        as { name <> ": the ask settles once the unit applied the copy" }
+    },
+  )
+}
+
+fn settles(outs outs: List(Out)) -> Int {
+  list.count(outs, fn(out) {
+    case out {
+      ToLink(link_message.Settled(..)) -> True
+      _ -> False
+    }
+  })
+}
+
+/// GameFormula 1176: a dyed save costs 10 service tokens (account currency 9).
+pub fn a_save_paid_in_tokens_lowers_the_tokens_the_character_holds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(entered, rules) = holding_a_chest()
+  let holding =
+    State(
+      ..entered,
+      wardrobe: costume.Wardrobe(
+        ..entered.wardrobe,
+        looks: set.from_list([chest]),
+      ),
+      // GenericUnlockEntry 101 unlocks DyeColorRamp 2.
+      generic_unlocks: set.from_list([101]),
+      account_currencies: account_currency.from_held(held: [
+        store.HeldAccountCurrency(account_currency_type_id: 9, amount: 12),
+      ]),
+    )
+  let assert costume_asked.CostumeSaveRequest(message:) = save_of_the_legs()
+  let #(after, outs) =
+    stored(
+      state: holding,
+      rules:,
+      asked: costume_asked.CostumeSaveRequest(
+        CostumeSaveRequest(
+          ..message,
+          chest: CostumePiece(item2_id: chest, dye_1: 2, dye_2: 0, dye_3: 0),
+          legs: message.head,
+          service_token: 1,
+        ),
+      ),
+    )
+  assert path_window.tokens_held(account_currencies: after.account_currencies)
+    == 2
+    as "the character holds what the store holds"
+  assert list.first(driver.all_frames(outs:))
+    == Ok(account_currency.total_frame(account_currency_type_id: 9, total: 2))
+    as "the client is told the total before the save's answer"
+  assert after.currencies == holding.currencies as "no credits are taken"
 }

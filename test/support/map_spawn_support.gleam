@@ -3,6 +3,8 @@
 //// and the effects of a step by kind. A rule's test drives the clock through the
 //// inputs' times, so no test waits.
 
+import genesis_prime/data/message/duel_end_reason
+import genesis_prime/data/message/duel_failure
 import genesis_prime/data/table/id.{type PrerequisiteId, Spell4Id}
 import genesis_prime/data/world/public_event.{type Record}
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -814,6 +816,23 @@ pub fn said(message: map_message.Outgoing) -> String {
             map_answer.HouseNow(..) -> " house"
             map_answer.SameHouse -> ""
           }
+      }
+    map_message.Noticed(notice: map_message.Duel(news:)) ->
+      case news {
+        map_message.DuelFailed(reason:) ->
+          "Duel failed " <> int.to_string(duel_failure.to_value(reason))
+        map_message.DuelChallenged(challenger_unit_id:, opponent_unit_id:) ->
+          "Duel challenge "
+          <> int.to_string(challenger_unit_id)
+          <> " of "
+          <> int.to_string(opponent_unit_id)
+        map_message.DuelEnded(winner_unit_id:, loser_unit_id:, reason:) ->
+          "Duel ended "
+          <> int.to_string(winner_unit_id)
+          <> " over "
+          <> int.to_string(loser_unit_id)
+          <> " reason "
+          <> int.to_string(duel_end_reason.to_value(reason))
       }
     map_message.Noticed(notice: map_message.DoorStands(unit_id:, stand:)) ->
       "Door "

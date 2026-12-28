@@ -988,15 +988,20 @@ pub fn a_costume_changes_no_stat_and_no_weapon_test() -> Nil {
       items:,
       level: 1,
       costume: Some(
-        HeldCostume(index: 0, shown_slots: 0x7F, pieces: [
-          69_754,
-          0,
-          0,
-          0,
-          0,
-          0,
-          81_348,
-        ]),
+        HeldCostume(
+          index: 0,
+          shown_slots: 0x7F,
+          pieces: [
+            69_754,
+            0,
+            0,
+            0,
+            0,
+            0,
+            81_348,
+          ],
+          dyes: [0, 0, 0, 0, 0, 0, 0],
+        ),
       ),
     )
   assert dressed.visuals != worn.visuals as "the costume is drawn"

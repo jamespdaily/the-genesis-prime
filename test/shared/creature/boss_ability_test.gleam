@@ -16,7 +16,6 @@
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
 import genesis_prime/data/table/id.{Spell4Id}
-import genesis_prime/root/content/boss_ability as content_boss_ability
 import genesis_prime/shared/creature/boss_ability.{type Row, Auto, Row, Special}
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_auto_attack
@@ -204,21 +203,13 @@ pub fn a_boss_kit_with_a_facility_modification_row_still_loads_test() -> Nil {
   Nil
 }
 
-/// The rows of the database's boss_ability table, read as the load reads them.
-fn committed_rows(database database: String) -> List(Row) {
-  let assert Ok(rows) =
-    content_boss_ability.rows(db: content_support.connect(database:))
-    as "the query ran"
-  rows
-}
-
 pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.with_content_tables()
   let database = database_support.new_database(on: database_support.shared())
-  let rows = committed_rows(database:)
+  let rows = content_support.boss_ability_rows(database:)
   // The creatures whose kit this project chose. A kit of another mark is judged by the load
   // and the starts alone.
   let chosen =

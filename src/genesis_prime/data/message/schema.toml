@@ -10040,3 +10040,52 @@ fields = [
   { name = "dye_hands", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
   { name = "dye_weapon", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
 ]
+
+[[message]]
+id = 0x00EC
+name = "duel_request"
+direction = "client_to_server"
+evidence = "opcode.0xec"
+summary = "the client's challenge to a duel; its body is empty, so the opponent is the player's target"
+fields = []
+
+[[message]]
+id = 0x00E9
+name = "duel_decline"
+direction = "client_to_server"
+evidence = "opcode.0xe9"
+summary = "the client's no to the challenge made to its player; its body is empty"
+fields = []
+
+[[message]]
+id = 0x00EB
+name = "duel_failed"
+direction = "server_to_client"
+evidence = "opcode.0xeb"
+summary = "why a challenge to a duel failed; the client prints one text for each reason and changes no duel state"
+fields = [
+  { name = "reason", kind = "unsigned", bits = 5, evidence = "opcode.0xeb", named_by = "opcode.0xeb", values_type = "DuelFailure", values = [ { value = 1, name = "request_pending", evidence = "enum.DuelFailure" }, { value = 2, name = "target_request_pending", evidence = "enum.DuelFailure" }, { value = 3, name = "in_combat", evidence = "enum.DuelFailure" }, { value = 4, name = "target_in_combat", evidence = "enum.DuelFailure" }, { value = 5, name = "already_dueling", evidence = "enum.DuelFailure" }, { value = 6, name = "target_already_dueling", evidence = "enum.DuelFailure" }, { value = 7, name = "cannot_duel_now", evidence = "enum.DuelFailure" }, { value = 8, name = "too_far", evidence = "enum.DuelFailure" }, { value = 9, name = "other_faction", evidence = "enum.DuelFailure" }, { value = 10, name = "other_phase", evidence = "enum.DuelFailure" }, { value = 11, name = "ignored_by_target", evidence = "enum.DuelFailure" }, { value = 12, name = "invalid_target", evidence = "enum.DuelFailure" }, { value = 13, name = "not_allowed_here", evidence = "enum.DuelFailure" }, { value = 14, name = "not_allowed_where_target_is", evidence = "enum.DuelFailure" }, { value = 15, name = "target_takes_no_requests", evidence = "enum.DuelFailure" }, { value = 16, name = "dead", evidence = "enum.DuelFailure" }, { value = 17, name = "target_dead", evidence = "enum.DuelFailure" }, { value = 18, name = "cross_faction_group", evidence = "enum.DuelFailure" } ] },
+]
+
+[[message]]
+id = 0x0896
+name = "duel_challenged"
+direction = "server_to_client"
+evidence = "opcode.0x896"
+summary = "a player challenged another to a duel: the two are asked and wait, and any other client prints a line with both names"
+fields = [
+  { name = "challenger_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x896" },
+  { name = "opponent_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x896" },
+]
+
+[[message]]
+id = 0x0894
+name = "duel_ended"
+direction = "server_to_client"
+evidence = "opcode.0x894"
+summary = "a duel or a challenge ended; with reason 5 every client that receives it clears its duel"
+fields = [
+  { name = "winner_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007bf40", named_by = "opcode.0x894" },
+  { name = "loser_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007bf40", named_by = "opcode.0x894" },
+  { name = "reason", kind = "unsigned", bits = 3, evidence = "0x14007bf40", named_by = "opcode.0x894", values_type = "DuelEndReason", values = [ { value = 0, name = "defeated", evidence = "opcode.0x894" }, { value = 4, name = "declined", evidence = "opcode.0x894" }, { value = 5, name = "cancelled", evidence = "opcode.0x894" } ] },
+]
