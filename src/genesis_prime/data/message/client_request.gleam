@@ -136,6 +136,9 @@ import genesis_prime/data/message/group_promote.{type GroupPromote}
 import genesis_prime/data/message/group_request_answer.{type GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{type GroupRequestJoin}
 import genesis_prime/data/message/guild_bank_asked.{type GuildBankAsked}
+import genesis_prime/data/message/guild_bank_tab_request.{
+  type GuildBankTabRequest,
+}
 import genesis_prime/data/message/guild_invite_response.{
   type GuildInviteResponse,
 }
@@ -423,6 +426,7 @@ pub type ClientRequest {
   GuildRegister(message: GuildRegister)
   GuildInviteResponse(message: GuildInviteResponse)
   GuildOperationRequest(message: GuildOperationRequest)
+  GuildBankTabRequest(message: GuildBankTabRequest)
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
   MailDelete(message: MailDelete)
@@ -768,6 +772,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       GuildInviteResponse(message:)
     client_message.GuildOperationRequest(message:) ->
       GuildOperationRequest(message:)
+    client_message.GuildBankTabRequest(message:) ->
+      GuildBankTabRequest(message:)
     client_message.MailSend(message:) -> MailSend(message:)
     client_message.MailOpen(message:) -> MailOpen(message:)
     client_message.MailDelete(message:) -> MailDelete(message:)

@@ -760,18 +760,7 @@ pub fn listed(
         ])
       Ok(Listed(state:, effects:, friends:))
     }
-    store.AccountInviteJudged(..)
-    | store.AccountInviteAccepted(..)
-    | store.AccountInviteOwnFull
-    | store.AccountInviteInviterFull
-    | store.AccountInviteRanOut
-    | store.AccountInviteMissing
-    | store.AccountInviteDeclined
-    | store.AccountInviteSeen
-    | store.AccountFriendRemoved(..)
-    | store.AccountFriendMissing
-    | store.AccountFriendNoted(..)
-    | store.AccountFriendsNotHeld -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

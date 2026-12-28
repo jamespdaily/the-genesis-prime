@@ -890,6 +890,15 @@ fn character_intent(
           own_realm: session.settings.realm_id,
         ),
       )
+    intent_character.GuildBankTab(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.GuildTabAsked(
+          request:,
+          own_realm: session.settings.realm_id,
+        ),
+      )
     intent_character.Channel(asked:) ->
       connection_character.taken(
         session:,

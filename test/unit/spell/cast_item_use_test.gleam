@@ -22,18 +22,23 @@
 //// - `opcode.0x7fc`: the refusal carries the client's cast id, the spell and the result.
 
 import connection/intent_support
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse} as use_message
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_go
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id, UnitRaceId}
+import genesis_prime/data/table/id.{
+  Creature2Id, Faction2Id, Item2Id, Spell4BaseId, UnitRaceId,
+}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate.{type Target, Usable}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
@@ -423,7 +428,8 @@ pub fn the_recipe_items_played_by_the_cast_are_the_non_proxy_ones_test() -> Nil 
       at: 1000,
     )
     as "a recipe item that is no proxy starts its cast, as the refusals answer with Frames"
-  assert press.teaches == [982] as "and its press carries the recipe to teach"
+  assert press.gives.recipes == [982]
+    as "and its press carries the recipe to teach"
   Nil
 }
 
@@ -1061,11 +1067,10 @@ pub fn an_item_use_spends_only_when_its_cast_starts_test() -> Nil {
     as "an accepted press starts a cast"
   assert press
     == cast_state.ItemPress(
-      open_sets: [],
       client_cast_id: clients_cast_id,
       spell4_id: 26_663,
       place: the_item_place,
-      teaches: [],
+      gives: item_gives.nothing,
     )
     as "the press names the client's cast id, the item's spell and the place"
   let #(started, effects) =
@@ -1944,10 +1949,11 @@ pub fn pressing_a_known_recipe_is_refused_180_before_cost_and_spend_test() -> Ni
   }
   let assert Ok(cast_state.Started(press:, ..)) = used([])
     as "a recipe the player lacks starts the cast"
-  assert press.teaches == [982] as "and the press carries the recipe to teach"
+  assert press.gives.recipes == [982]
+    as "and the press carries the recipe to teach"
   let assert Ok(cast_state.Started(press:, ..)) = used([374])
     as "another recipe held changes nothing"
-  assert press.teaches == [982]
+  assert press.gives.recipes == [982]
   let assert Ok(cast_state.Frames(cast: after, effects:)) = used([982])
     as "a recipe the player holds is answered, not started"
   assert support.refused_with(effects:) == [#(clients_cast_id, 36_956, 180)]
@@ -2392,6 +2398,95 @@ pub fn an_unlock_item_for_an_open_set_is_refused_before_the_spend_test() -> Nil 
     as "it takes no press id and starts nothing, so no spend follows and the item is kept"
   let assert Ok(cast_state.Started(press:, ..)) = used([0])
     as "an item for a set not open starts its cast"
-  assert press.open_sets == [1] && press.teaches == []
+  assert press.gives.action_sets == [1] && press.gives.recipes == []
     as "and the press carries the set to open"
+}
+
+/// The press of the mount item `item2` by a caster that collected `collected`.
+fn mount_item_used(
+  item2 item2: Int,
+  collected collected: List(ability_book.Collected),
+) -> Result(cast_state.Used, cast_state.Refusal) {
+  used_with(
+    tables: tables(),
+    state: cast_state.new(),
+    caster: cast_state.Caster(..throwing(), collected:),
+    held: Some(item2),
+    charges: 1,
+    body: the_body(
+      client_cast_id: clients_cast_id,
+      item: the_item_place,
+      target_unit_id: 0,
+    ),
+    target: activate.Unseen,
+    at: 1000,
+  )
+}
+
+/// Item2 4101 casts Spell4 47437, whose one row is the UnlockMount of Spell4 18990. A known
+/// mount's item is refused at the press, before the costs and the spend, with 320
+/// (ItemAlreadyUnlocked), as the client's own check of the press refuses it (`0x1403b1f40`).
+pub fn a_known_mount_is_not_learned_twice_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(cast_state.Started(..)) = mount_item_used(4101, [])
+    as "an unknown mount's item is used"
+  let assert Ok(cast_state.Frames(effects:, ..)) =
+    mount_item_used(4101, [
+      ability_book.Collected(
+        spell4_id: 18_990,
+        position: 0,
+        base: Spell4BaseId(8740),
+      ),
+    ])
+    as "a known mount's item is not: no spend follows, so it stays"
+  assert support.refusal_results(effects:) == [320]
+}
+
+/// Item2 92905 casts Spell4 88673, whose CasterCast is Prerequisite 16018, the mounts' own: its
+/// nested 35184 asks for a place where a mount may be called (type 194), which WorldZone flag
+/// 0x10 forbids. The item sweep stands in such a zone, 5967.
+pub fn a_mount_item_with_the_mounts_gate_is_used_where_a_mount_may_be_called_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let caster = questless()
+  let used = fn(flags) {
+    used_with(
+      tables: client_tables.shared(),
+      state: cast_state.new(),
+      caster: cast_state.Caster(
+        ..caster,
+        player: prerequisite.Player(..caster.player, zone_flags: [flags]),
+      ),
+      held: Some(92_905),
+      charges: 1,
+      body: the_body(
+        client_cast_id: clients_cast_id,
+        item: the_item_place,
+        target_unit_id: 0,
+      ),
+      target: activate.Unseen,
+      at: 1000,
+    )
+  }
+  let assert Ok(cast_state.Frames(effects:, ..)) = used(0x10)
+    as "it is refused in a zone that forbids mounts"
+  assert support.refusal_results(effects:) == [151]
+  let assert Ok(cast_state.Started(press:, ..)) = used(0)
+    as "it is used in a zone that does not"
+  let assert [_] = press.gives.collected as "and gives its mount"
+  Nil
+}
+
+/// Item2 49854 casts Spell4 77357, whose UnlockMount row has a duration of 7,200,000 ms: a
+/// rental, which the server does not give.
+pub fn a_rented_mount_item_is_refused_with_its_reason_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(cast_state.Frames(effects:, ..)) = mount_item_used(49_854, [])
+    as "no cast starts, so the item stays"
+  assert support.refusals(effects:) == [cast_result.IllegalSpellCast]
+  assert list.any(support.logs(effects:), fn(line) {
+    string.contains(line.1, "rents the mount for 7200000 ms")
+  })
+    as "the log names what is missing"
 }

@@ -1182,7 +1182,7 @@ fn unit_checklist_group(kind kind: objective_kind.Kind) -> Result(Int, Nil) {
   case objective_kind.checklist_target(kind) {
     Ok(objective_kind.UnitsOfGroup(target_group_id:)) ->
       Ok(target_group_id.value)
-    Ok(objective_kind.UnitOfSoldier(_)) | Error(Nil) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

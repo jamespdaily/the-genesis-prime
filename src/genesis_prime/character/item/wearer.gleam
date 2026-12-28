@@ -44,6 +44,15 @@ pub fn with_entitlements(
   )
 }
 
+/// `wearer` with the mounts the character collected in its ability book, which type 214 reads.
+pub fn with_collected(
+  wearer wearer: Wearer,
+  collected collected: List(ability_book.Collected),
+) -> Wearer {
+  let book = ability_book.with_collected(book: wearer.checker.book, collected:)
+  Wearer(..wearer, checker: prerequisite.Checker(..wearer.checker, book:))
+}
+
 /// The wearer of a character with these facts at a world and zone: its faction and level, the
 /// facts the prerequisites read (race and class among them, and the world and the zone with its
 /// parents), the class's item proficiencies and the checker of what it holds (`checker_of`),

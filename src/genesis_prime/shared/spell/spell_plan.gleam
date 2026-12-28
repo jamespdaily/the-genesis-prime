@@ -1509,8 +1509,7 @@ pub type MountRow {
     tag: spend.Tag,
     /// dataBits00.
     creature_id: Creature2Id,
-    /// dataBits01, else the creature's own unitVehicleId (a guess: the client's stand-in is
-    /// not read).
+    /// The creature's unitVehicleId, else dataBits01 (`mount_reading`).
     vehicle_id: Int,
     /// dataBits04, the ItemDisplay of a hoverboard's board; 0 for none.
     board_display_id: Int,
@@ -1601,9 +1600,11 @@ fn makes_a_bot(effect effect: spell4_effects.Spell4Effects) -> Bool {
   && effect.delay_time == 0
 }
 
-/// A covered SummonMount row as the ride it puts under its caster. A row that names no
-/// UnitVehicle (dataBits01 0) takes its creature's unitVehicleId: a guess, since the client's
-/// own stand-in is not read.
+/// A covered SummonMount row as the ride it puts under its caster. The mount's UnitVehicle,
+/// which gives the rider's posture, is its creature's unitVehicleId; the one the row names
+/// (dataBits01) counts only for a creature with none. bezgelor's order, by its sight of the
+/// client: Spell4 18990 names vehicle 1, with no posture, for a bike whose creature names 167.
+/// Which of the two the retail server sent is a guess.
 fn mount_reading(
   tables tables: table_store.Tables,
   effect effect: spell4_effects.Spell4Effects,
@@ -1618,13 +1619,14 @@ fn mount_reading(
     lookups: prerequisite.lookups_of(tables:),
   ))
   let creature_id = Creature2Id(effect.data_bits00)
-  use vehicle_id <- result.map(case effect.data_bits01 {
-    0 ->
-      creature2.get(tables:, id: creature_id)
-      |> result.map(fn(row) { row.unit_vehicle_id })
-      |> result.replace_error(NoRow(table: "Creature2", id: creature_id.value))
-    named -> Ok(named)
-  })
+  use creature <- result.map(
+    creature2.get(tables:, id: creature_id)
+    |> result.replace_error(NoRow(table: "Creature2", id: creature_id.value)),
+  )
+  let vehicle_id = case creature.unit_vehicle_id {
+    0 -> effect.data_bits01
+    own -> own
+  }
   case vehicle_id {
     0 -> LeftOut(why: SummonWithoutVehicle)
     _ ->
@@ -1891,26 +1893,7 @@ fn bot_row_of(
 pub fn as_mount(kind kind: Kind) -> Result(MountRow, Nil) {
   case kind {
     MountEffect(mount:) -> Ok(mount)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -1918,26 +1901,7 @@ pub fn as_mount(kind kind: Kind) -> Result(MountRow, Nil) {
 pub fn as_summon(kind kind: Kind) -> Result(BotSummon, Nil) {
   case kind {
     SummonEffect(summon:) -> Ok(summon)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2170,26 +2134,7 @@ fn rank(kind kind: Kind) -> Int {
 pub fn as_proxy(kind kind: Kind) -> Result(Proxy, Nil) {
   case kind {
     ProxyEffect(proxy:) -> Ok(proxy)
-    ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2197,26 +2142,7 @@ pub fn as_proxy(kind kind: Kind) -> Result(Proxy, Nil) {
 pub fn as_return_proxy(kind kind: Kind) -> Result(ProxyOf(Spell4Id), Nil) {
   case kind {
     ReturnProxyEffect(proxy:) -> Ok(proxy)
-    ProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2259,26 +2185,7 @@ pub fn closed_over(spell spell: Spell, holder holder: Spell) -> Spell {
 pub fn as_gain(kind kind: Kind) -> Result(Gain, Nil) {
   case kind {
     GainEffect(gain:) -> Ok(gain)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2286,26 +2193,7 @@ pub fn as_gain(kind kind: Kind) -> Result(Gain, Nil) {
 pub fn as_lasting(kind kind: Kind) -> Result(Lasting, Nil) {
   case kind {
     LastingEffect(lasting:) -> Ok(lasting)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2313,26 +2201,7 @@ pub fn as_lasting(kind kind: Kind) -> Result(Lasting, Nil) {
 pub fn as_remove(kind kind: Kind) -> Result(ForceRemove, Nil) {
   case kind {
     RemoveEffect(remove:) -> Ok(remove)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2340,26 +2209,7 @@ pub fn as_remove(kind kind: Kind) -> Result(ForceRemove, Nil) {
 pub fn as_modifier(kind kind: Kind) -> Result(PropertyModifier, Nil) {
   case kind {
     ModifierEffect(modifier:) -> Ok(modifier)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2367,26 +2217,7 @@ pub fn as_modifier(kind kind: Kind) -> Result(PropertyModifier, Nil) {
 pub fn as_forced_move(kind kind: Kind) -> Result(ForcedMove, Nil) {
   case kind {
     ForcedMoveEffect(forced_move:) -> Ok(forced_move)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2394,26 +2225,7 @@ pub fn as_forced_move(kind kind: Kind) -> Result(ForcedMove, Nil) {
 pub fn as_struck_move(kind kind: Kind) -> Result(StruckMove, Nil) {
   case kind {
     StruckMoveEffect(struck_move:) -> Ok(struck_move)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2421,26 +2233,7 @@ pub fn as_struck_move(kind kind: Kind) -> Result(StruckMove, Nil) {
 pub fn as_despawn(kind kind: Kind) -> Result(Despawn, Nil) {
   case kind {
     DespawnEffect(despawn:) -> Ok(despawn)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2448,26 +2241,7 @@ pub fn as_despawn(kind kind: Kind) -> Result(Despawn, Nil) {
 pub fn as_unit_state(kind kind: Kind) -> Result(UnitState, Nil) {
   case kind {
     UnitStateEffect(unit_state:) -> Ok(unit_state)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | DespawnEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2475,26 +2249,7 @@ pub fn as_unit_state(kind kind: Kind) -> Result(UnitState, Nil) {
 pub fn as_cooldown_modifier(kind kind: Kind) -> Result(CooldownModifier, Nil) {
   case kind {
     CooldownEffect(modifier:) -> Ok(modifier)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2502,26 +2257,7 @@ pub fn as_cooldown_modifier(kind kind: Kind) -> Result(CooldownModifier, Nil) {
 pub fn as_stealth(kind kind: Kind) -> Result(StealthRow, Nil) {
   case kind {
     StealthEffect(stealth:) -> Ok(stealth)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2529,26 +2265,7 @@ pub fn as_stealth(kind kind: Kind) -> Result(StealthRow, Nil) {
 pub fn as_remove_stealth(kind kind: Kind) -> Result(RemoveStealthRow, Nil) {
   case kind {
     RemoveStealthEffect(remove:) -> Ok(remove)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2556,26 +2273,7 @@ pub fn as_remove_stealth(kind kind: Kind) -> Result(RemoveStealthRow, Nil) {
 pub fn as_proc(kind kind: Kind) -> Result(ProcRow, Nil) {
   case kind {
     ProcEffect(proc:) -> Ok(proc)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2583,26 +2281,7 @@ pub fn as_proc(kind kind: Kind) -> Result(ProcRow, Nil) {
 pub fn as_heal(kind kind: Kind) -> Result(Heal, Nil) {
   case kind {
     HealEffect(heal:) -> Ok(heal)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2610,26 +2289,7 @@ pub fn as_heal(kind kind: Kind) -> Result(Heal, Nil) {
 pub fn as_control(kind kind: Kind) -> Result(CrowdControl, Nil) {
   case kind {
     ControlEffect(control:) -> Ok(control)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2637,26 +2297,7 @@ pub fn as_control(kind kind: Kind) -> Result(CrowdControl, Nil) {
 pub fn as_delay(kind kind: Kind) -> Result(Delay, Nil) {
   case kind {
     DelayEffect(delay:) -> Ok(delay)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2664,26 +2305,7 @@ pub fn as_delay(kind kind: Kind) -> Result(Delay, Nil) {
 pub fn as_quest_advance(kind kind: Kind) -> Result(QuestAdvance, Nil) {
   case kind {
     QuestAdvanceEffect(quest_advance:) -> Ok(quest_advance)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | DelayEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | ChargeGiveEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2691,26 +2313,7 @@ pub fn as_quest_advance(kind kind: Kind) -> Result(QuestAdvance, Nil) {
 pub fn as_charge_give(kind kind: Kind) -> Result(ChargeGive, Nil) {
   case kind {
     ChargeGiveEffect(charge_give:) -> Ok(charge_give)
-    ProxyEffect(..)
-    | ReturnProxyEffect(..)
-    | GainEffect(..)
-    | LastingEffect(..)
-    | RemoveEffect(..)
-    | ModifierEffect(..)
-    | ForcedMoveEffect(..)
-    | StruckMoveEffect(..)
-    | DespawnEffect(..)
-    | UnitStateEffect(..)
-    | CooldownEffect(..)
-    | StealthEffect(..)
-    | RemoveStealthEffect(..)
-    | ProcEffect(..)
-    | HealEffect(..)
-    | ControlEffect(..)
-    | DelayEffect(..)
-    | QuestAdvanceEffect(..)
-    | SummonEffect(..)
-    | MountEffect(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2977,10 +2580,11 @@ pub type RowReading {
   /// and the plan holds it in no list.
   ReadByArea
   /// An Activate row, the Teleport row of a recall spell, the RapidTransport row of a
-  /// transport spell or an UnlockActionBar row: the activate plan lists the first
-  /// (genesis_prime/shared/spell/activate), the recall and rapid transport casts play the next
-  /// two (genesis_prime/unit/cast/cast `recall`) and an item's press opens the set of the last
-  /// (genesis_prime/unit/spell/shortcut_spell). The ability's plan holds none in a list.
+  /// transport spell, an UnlockActionBar row or an UnlockMount row with no duration: the
+  /// activate plan lists the first (genesis_prime/shared/spell/activate), the recall and rapid
+  /// transport casts play the next two (genesis_prime/unit/cast/cast `recall`) and an item's
+  /// press gives what the last two name (genesis_prime/unit/spell/shortcut_spell). The
+  /// ability's plan holds none in a list.
   ReadByActivation
 }
 
@@ -3099,7 +2703,7 @@ pub type LeftOutReason {
   /// when its delay is 0 (`0x1405d6880.delayed_apply`) and its own handling of the delay for this
   /// type is not read, so the row gives nothing (a guess).
   ChargeGiveDelayed
-  /// A mount row that names no UnitVehicle, of a creature with no unitVehicleId.
+  /// A mount row whose creature has no unitVehicleId and which names no UnitVehicle itself.
   SummonWithoutVehicle
   /// A row of a summoned unit whose targetFlags is not 1: it reaches past the caster.
   SummonAimedPastCaster
@@ -3817,9 +3421,15 @@ pub type Plans =
   Dict(Int, Spell)
 
 /// What the plans' derivation holds: the plans of the level-1 abilities and the innates,
-/// and the same with each later ability of a class that the server can plan.
+/// the same with each later ability of a class that the server can plan, those with the mount
+/// spells an item gives, and the equip spells' plans.
 type PlanSet {
-  PlanSet(starting: Plans, with_later: Plans, standing: Dict(Int, Spell))
+  PlanSet(
+    starting: Plans,
+    with_later: Plans,
+    pressable: Plans,
+    standing: Dict(Int, Spell),
+  )
 }
 
 const plans_key: table_store.DerivedKey(PlanSet) =
@@ -4339,7 +3949,9 @@ fn left_out_unexplained(fact fact: String) -> PlanRefusal {
 /// of every worn item's equip spell
 /// (`equip_spell.roots`): each of those a row `refusal_of` says leaves out is left out of its plans
 /// and listed, the later abilities' list first and the equip spells' second. A worn item whose
-/// table row is missing fails the load (`EquipItemNotRead`).
+/// table row is missing fails the load (`EquipItemNotRead`). The mount spells
+/// (`given_mount_spells`) are planned the same way, and one that is left out is not listed: its
+/// item is refused (`plans_mount`).
 fn plan_all(
   tables tables: table_store.Tables,
   checker checker: Checker,
@@ -4388,23 +4000,48 @@ fn plan_all(
   use roots <- result.try(
     equip_spell.roots(tables:) |> result.map_error(EquipItemNotRead),
   )
-  use #(standing_planned, standing_left_out) <- result.map(planned_or_left_out(
+  use #(standing_planned, standing_left_out) <- result.try(planned_or_left_out(
     tables:,
     sources:,
     checker:,
     spell4_ids: roots,
   ))
+  use #(mounts_planned, _) <- result.map(planned_or_left_out(
+    tables:,
+    sources:,
+    checker:,
+    spell4_ids: given_mount_spells(tables:),
+  ))
+  let all_added = fn(plans, spells) {
+    list.fold(spells, plans, fn(plans, spell) { plan_added(plans:, spell:) })
+  }
+  let with_later = all_added(plans, later_planned)
   #(
     PlanSet(
       starting: plans,
-      with_later: list.fold(later_planned, plans, fn(plans, spell) {
-        plan_added(plans:, spell:)
-      }),
+      with_later:,
+      // An ability keeps its Spell4Base from a mount of the same one.
+      pressable: dict.merge(all_added(dict.new(), mounts_planned), with_later),
       standing: by_spell4_id(spells: standing_planned),
     ),
     left_out,
     standing_left_out,
   )
+}
+
+/// The mount spells an item gives: dataBits00 of each UnlockMount row with no duration whose
+/// spell has a Spell4 row.
+fn given_mount_spells(tables tables: table_store.Tables) -> List(Int) {
+  spell4_effects.all(tables)
+  |> list.filter(fn(row) {
+    effect_kind.keeps_mount(
+      effect_type: row.effect_type,
+      duration_time: row.duration_time,
+    )
+    && result.is_ok(spell4.get(tables:, id: Spell4Id(row.data_bits00)))
+  })
+  |> list.map(fn(row) { row.data_bits00 })
+  |> list.unique
 }
 
 /// The spells by the Spell4 id of each.
@@ -4976,11 +4613,7 @@ fn proxy_of(
     threshold_costs: [],
     struck_by: case target {
       OnEachStruck -> Some(StruckBy(spell4_id:, proxy_effect_id: effect.id))
-      OnEachOtherStruck
-      | OnEachAlly
-      | OnEachAllyAndPrimaryTarget
-      | OnCaster
-      | OnPrimaryTarget -> None
+      _ -> None
     },
     returns_to:,
     pressed: False,
@@ -6038,6 +5671,7 @@ pub fn modifier_of(
       | effect_kind.RapidTransport
       | effect_kind.UnlockActionBar
       | effect_kind.FacilityModification
+      | effect_kind.UnlockMount
       | effect_kind.Unread(..) ->
         change_of(tables:, spell4_id:, effect:)
         |> result.map(PropertyChange)
@@ -7413,6 +7047,16 @@ fn kind_reading(
         True -> Ok(ReadByActivation)
         False -> Ok(LeftOut(why: TypeNotRead))
       }
+    effect_kind.UnlockMount ->
+      case
+        effect_kind.keeps_mount(
+          effect_type: effect.effect_type,
+          duration_time: effect.duration_time,
+        )
+      {
+        True -> Ok(ReadByActivation)
+        False -> Ok(LeftOut(why: TypeNotRead))
+      }
     effect_kind.Despawn -> despawn_reading(tables:, place:, effect:)
     effect_kind.UnitState -> unit_state_reading(tables:, place:, effect:)
     effect_kind.NpcExecutionDelay -> Ok(delay_reading(reaches:, effect:))
@@ -8646,7 +8290,7 @@ pub fn proxy_persistences(spell spell: Spell) -> List(Prerequisite) {
   |> list.filter_map(fn(proxy) {
     case proxy.period {
       Some(Periodic(persistence: Some(persistence), ..)) -> Ok(persistence)
-      Some(Periodic(persistence: None, ..)) | None -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -8764,15 +8408,7 @@ fn cooldown_phase_of(
       })
       |> result.map(fn(pair) { pair.0 })
       |> option.from_result
-    Normal
-    | Channeled
-    | PressHold
-    | ChanneledField
-    | ClientSideInteraction
-    | RapidTap
-    | ChargeRelease
-    | Transactional
-    | OtherMethod(..) -> None
+    _ -> None
   }
 }
 
@@ -8862,17 +8498,7 @@ fn aura_of(
 ) -> Option(Int) {
   case method, spell_duration > 0 {
     OtherMethod(10), True -> Some(spell_duration)
-    OtherMethod(..), _
-    | Normal, _
-    | Channeled, _
-    | PressHold, _
-    | ChanneledField, _
-    | ClientSideInteraction, _
-    | RapidTap, _
-    | ChargeRelease, _
-    | Multiphase, _
-    | Transactional, _
-    -> None
+    _, _ -> None
   }
 }
 
@@ -9981,6 +9607,33 @@ pub fn plans(tables tables: table_store.Tables) -> Plans {
 /// holds reads by `in_plans`.
 pub fn plans_with_later(tables tables: table_store.Tables) -> Plans {
   table_store.derived(tables:, key: plans_key).with_later
+}
+
+/// What a press reads: `plans_with_later`'s with the plan of each mount spell an item gives,
+/// for every player. The bag the press names decides which mounts the player holds
+/// (genesis_prime/unit/cast/press `ability_at`).
+pub fn pressable_plans(tables tables: table_store.Tables) -> Plans {
+  table_store.derived(tables:, key: plans_key).pressable
+}
+
+/// Whether the server plans the ride of the mount spell: the plan under its Spell4Base is this
+/// spell's and holds a SummonMount row.
+pub fn plans_mount(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  spell4.get(tables:, id: Spell4Id(spell4_id))
+  |> result.try(fn(row) {
+    in_plans(
+      plans: pressable_plans(tables:),
+      base: spell4.spell4_base_id_base_spell(row),
+    )
+  })
+  |> result.map(fn(spell) {
+    spell.spell4_id == Spell4Id(spell4_id)
+    && !list.is_empty(payloads(spell:, as_kind: as_mount))
+  })
+  |> result.unwrap(False)
 }
 
 /// The ability book as the client holds it: the bag, then the alternate each bag

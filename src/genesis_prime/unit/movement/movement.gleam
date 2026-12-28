@@ -390,13 +390,13 @@ fn relayed(
     list.filter_map(relays, fn(relay) {
       case relay {
         Sent(command:) -> Ok(command)
-        Clock | Unrelayed(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     }),
     list.filter_map(relays, fn(relay) {
       case relay {
         Unrelayed(kind:) -> Ok(kind)
-        Sent(..) | Clock -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
       |> list.unique,

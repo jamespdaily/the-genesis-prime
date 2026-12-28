@@ -35,6 +35,12 @@
 ////                    BankUseChanged ──▶ the asker
 //// log:     conn ── BankLog ──▶ guilds ── ReadGuildBankLog ──▶ store
 ////          guilds ── BankLogRead, Done ──▶ conn
+//// kill:    conn ── Earned ──▶ guilds: summed by guild; the first after a batch starts 10 s
+////          guilds ── AddGuildInfluence(epoch, every sum) ──▶ store ── GuildInfluenceAdded
+////          guilds ── InfluenceChanged ──▶ the members online of each guild that gained
+//// tab:     the changes BuyTab and NameTab, as a change above:
+////          bought: InfluenceChanged, TabBought, Notice ──▶ the members online
+////          named:  TabNamesChanged ──▶ the members online
 //// delete:  link ── CharacterGone ──▶ guilds ── CountGuildMembers ──▶ store
 ////          store ── GuildMembersCounted ──▶ guilds ── MemberGone ──▶ the members online
 //// ```
@@ -52,6 +58,11 @@
 ////   not running, when nothing is settled or when less than 1.5 s of the connection's wait is
 ////   left. One that may or may not have committed is answered `Unknown`, on which the
 ////   connection ends, and then the guild's members online are unsettled and settled.
+//// - **A batch of influence gets no certain answer:** it is dropped and never asked again, so
+////   it is not added twice, and nobody is unsettled. One that was certainly not written, for
+////   want of a store or under an old epoch, which a settle then renews, keeps its sums for
+////   the next. While the last settle failed, none is asked and the sums wait. The sums of the
+////   last 10 s are lost when the service stops.
 //// - **A roster read gets no certain answer:** `Done(UnableToProcess)`. Nothing was written,
 ////   so nothing is owed.
 //// - **A count after a delete gets no certain answer,** or the last settle failed: nobody is
@@ -68,6 +79,7 @@
 ////   so nobody is told that a member came online.
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/last_online
 import genesis_prime/platform/step/step.{
   type ConnectionId, type Now, type ServiceInput, type ServiceStep, type TimerId,
@@ -94,10 +106,19 @@ const least_bank_ms = 1500
 
 /// How long the service waits, in milliseconds: for the store's answer, before it settles
 /// again, and at most between a connection sending a request and the service taking it.
-/// `roster_part` is the most members one `RosterPart` carries. All are guesses the server
-/// makes.
+/// `roster_part` is the most members one `RosterPart` carries; `batch_ms` how long the
+/// experience of kills is summed before the store is asked to add it. All are guesses the
+/// server makes. `influence` is the client's cap and daily bonus, which the server's start
+/// takes from its tables.
 pub type Settings {
-  Settings(ask_ms: Int, retry_ms: Int, request_ms: Int, roster_part: Int)
+  Settings(
+    ask_ms: Int,
+    retry_ms: Int,
+    request_ms: Int,
+    roster_part: Int,
+    batch_ms: Int,
+    influence: guild_influence.Limits,
+  )
 }
 
 /// What the service is told.
@@ -138,6 +159,9 @@ pub type Command {
   Absent
   /// 0x4B1, operation 11: the members of the character's guild.
   Roster(guild: GuildId, sent_ms: Int)
+  /// The character was paid a kill in full, of `experience` before the stop at the highest
+  /// level, in a group of the characters `group`.
+  Earned(experience: Int, group: List(CharacterId))
   /// A change of a guild: an invite accepted, or an operation of 0x4B1. `guild_name` is the
   /// name the result shows; `account_id` and `session_epoch` are the login the store holds the
   /// write to.
@@ -188,6 +212,12 @@ pub type Delivery {
   BankAnswered(answer: BankAnswer)
   /// 0x48D: the money in the guild's bank is now `money`.
   FundsChanged(guild: GuildId, money: Int)
+  /// 0x48D: the guild's influence and what it has had of today's bonus.
+  InfluenceChanged(guild: GuildId, influence: Int, bonus_used: Int)
+  /// 0x478 and 0x4BD: the guild bought its bank tab `tab`.
+  TabBought(guild: GuildId, tab: Int)
+  /// 0x479: the names of the guild's tabs, in their order.
+  TabNamesChanged(guild: GuildId, names: List(String))
   /// 0x4A1: the character has taken `bank_use` from the bank today. The asker of a move is sent
   /// it here and not in the answer, which it reads before a `Standing` sent earlier.
   BankUseChanged(guild: GuildId, bank_use: store.BankUse)
@@ -256,6 +286,8 @@ type Asking {
   /// The count of the members left after `character` was deleted.
   Counting(guild: GuildId, character: CharacterId)
   Changing(actor: CharacterId, change: store.GuildChange, guild_name: String)
+  /// The batch of the guilds' influence, for these `sums`.
+  AddingInfluence(sums: Dict(GuildId, Int))
   /// The settle after a change nobody knows the end of, whose actor still has it out.
   SettlingAfter(actor: CharacterId, change: store.GuildChange, name: String)
 }
@@ -275,13 +307,19 @@ pub opaque type State {
     settle_due: Option(TimerId),
     /// The last settle failed, and the retry timer runs.
     retrying: Option(TimerId),
+    /// The experience of each guild's kills that no batch has asked the store to add.
+    sums: Dict(GuildId, Int),
+    /// The batch's timer runs.
+    batch_due: Option(TimerId),
     /// The number of the next watch and the next ask.
     next_number: Int,
   )
 }
 
-/// The rule as its service shell runs it.
-pub fn rule() -> step.ServiceRule(
+/// The rule as its service shell runs it, with the client's cap and daily bonus `influence`.
+pub fn rule(
+  influence influence: guild_influence.Limits,
+) -> step.ServiceRule(
   Settings,
   State,
   store.Request,
@@ -296,6 +334,8 @@ pub fn rule() -> step.ServiceRule(
       retry_ms: 5000,
       request_ms: 5000,
       roster_part: 100,
+      batch_ms: 10_000,
+      influence:,
     ),
     new:,
     step:,
@@ -313,6 +353,8 @@ pub fn new(settings: Settings) -> State {
     asking: None,
     settle_due: None,
     retrying: None,
+    sums: dict.new(),
+    batch_due: None,
     next_number: 1,
   )
 }
@@ -490,6 +532,13 @@ fn numbered(state: State) -> #(State, Int) {
   #(State(..state, next_number: state.next_number + 1), state.next_number)
 }
 
+/// A new timer of the service that ends `after_ms` from now, and the effect that starts it.
+fn new_timer(state: State, after_ms after_ms: Int) -> #(State, TimerId, Out) {
+  let #(state, number) = numbered(state)
+  let timer = TimerId(number)
+  #(state, timer, OwnEffect(StartServiceTimer(timer:, after_ms:)))
+}
+
 fn told(
   state state: State,
   message message: Message,
@@ -556,10 +605,119 @@ fn told(
                 asking: ReadingLog(character:, guild:),
               )
             BankMoney(..) -> panic as "a bank move is asked, never told"
+            Earned(experience:, group:) ->
+              done(earned(state, character, presence, experience:, group:))
           }
         _ -> done(dropped(state))
       }
   }
+}
+
+/// A kill counts for the actor's guild only while another character of its group is a member
+/// of that guild in the world.
+fn earned(
+  state: State,
+  actor: CharacterId,
+  presence: Presence,
+  experience experience: Int,
+  group group: List(CharacterId),
+) -> Done {
+  case presence.member {
+    Some(#(guild, _)) -> {
+      let with_a_member =
+        list.any(group, fn(other) {
+          other != actor && known_member(state, other, guild)
+        })
+      case with_a_member {
+        True -> summed(state, guild, experience)
+        False -> #(state, [])
+      }
+    }
+    None -> #(state, [])
+  }
+}
+
+fn summed(state: State, guild: GuildId, experience: Int) -> Done {
+  let sums =
+    dict.upsert(state.sums, guild, fn(sum) {
+      option.unwrap(sum, 0) + experience
+    })
+  let state = State(..state, sums:)
+  case state.batch_due {
+    Some(_) -> #(state, [])
+    None -> batch_timer(state)
+  }
+}
+
+fn batch_timer(state: State) -> Done {
+  let #(state, timer, start) =
+    new_timer(state, after_ms: state.settings.batch_ms)
+  #(State(..state, batch_due: Some(timer)), [start])
+}
+
+/// One ask for every guild with a sum. While nothing is settled the sums wait for the next
+/// timer.
+fn batch(
+  state: State,
+  now: Now,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
+  use <- bool.guard(dict.is_empty(state.sums), done(#(state, [])))
+  // While nothing may be written the sums stay, and the next timer tries again.
+  write_epoch(state, late: False, view: Ok(Nil))
+  |> result.map(fn(epoch) {
+    ask(
+      state: State(..state, sums: dict.new()),
+      effects: [],
+      request: store.AddGuildInfluence(
+        epoch:,
+        experience: dict.to_list(state.sums),
+        limits: state.settings.influence,
+      ),
+      asking: AddingInfluence(sums: state.sums),
+      now:,
+    )
+  })
+  |> result.lazy_unwrap(fn() { done(batch_timer(state)) })
+}
+
+/// A batch was asked under an epoch a later settle has raised, so nothing of it was written: a
+/// settle takes the epoch anew, and the sums wait for the next timer.
+fn epoch_renewed(
+  state: State,
+  now: Now,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
+  let #(state, timed) = batch_timer(state)
+  ask(
+    // The settle asked here answers for those the timer was to settle.
+    state: State(..state, settle_due: None),
+    effects: [
+      warning(
+        "the guilds service held an old writer epoch for its guilds' influence, and settles",
+      ),
+      ..timed
+    ],
+    request: store.SettleGuilds(state.owed),
+    asking: Settling,
+    now:,
+  )
+}
+
+/// Each guild's members online are told its own influence, after one walk of everyone in the
+/// world for the whole batch.
+fn influence_told(state: State, guilds: List(store.GuildInfluence)) -> Done {
+  use <- bool.guard(guilds == [], #(state, []))
+  let online = online_by_guild(state)
+  let told =
+    list.flat_map(guilds, fn(one) {
+      to_each(state, members_of(online, one.guild_id), [
+        InfluenceChanged(
+          guild: one.guild_id,
+          influence: one.influence,
+          bonus_used: one.bonus_used,
+        ),
+      ])
+    })
+  #(state, told)
 }
 
 fn dropped(state: State) -> Done {
@@ -645,24 +803,29 @@ fn taken_in(
     )
     None, Some(_) -> #(state, effects)
     None, None -> {
-      let #(state, number) = numbered(state)
-      let timer = TimerId(number)
-      #(
-        State(..state, settle_due: Some(timer)),
-        list.append(effects, [
-          OwnEffect(StartServiceTimer(timer:, after_ms: 0)),
-        ]),
-      )
+      let #(state, timer, start) = new_timer(state, after_ms: 0)
+      #(State(..state, settle_due: Some(timer)), list.append(effects, [start]))
     }
   }
 }
 
-/// The settle of the entries, or the retry of a failed one. With nobody owed any more, nothing
-/// is asked.
+/// The batch of influence, the settle of the entries or the retry of a failed one. With
+/// nobody owed any more, no settle is asked.
 fn timer_fired(
   state state: State,
   timer timer: TimerId,
   now now: Now,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
+  case state.batch_due == Some(timer) {
+    True -> batch(State(..state, batch_due: None), now)
+    False -> settle_timer_fired(state, timer, now)
+  }
+}
+
+fn settle_timer_fired(
+  state: State,
+  timer: TimerId,
+  now: Now,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
   let settles = state.settle_due == Some(timer)
   let retries = state.retrying == Some(timer)
@@ -711,6 +874,30 @@ fn answered(
       change_answered(state:, actor:, change:, guild_name:, outcome:, now:)
     MovingMoney(actor:, caller:, guild:), _ ->
       money_answered(state:, actor:, caller:, guild:, outcome:, now:)
+    AddingInfluence(..),
+      step.Answer(store.ForGuilds(store.GuildInfluenceAdded(guilds:)))
+    -> done(influence_told(state, guilds))
+    // The server is stopping, and nothing more is sent.
+    AddingInfluence(..), step.StoppedWaiting -> done(#(state, []))
+    AddingInfluence(sums:), step.NotRunning -> {
+      let #(state, effects) = batch_timer(State(..state, sums:))
+      done(
+        #(state, [
+          warning(
+            "the guilds service found no store for its guilds' influence, and asks again",
+          ),
+          ..effects
+        ]),
+      )
+    }
+    AddingInfluence(sums:), step.Answer(store.ForGuilds(store.StaleWriter)) ->
+      epoch_renewed(State(..state, sums:), now)
+    AddingInfluence(..), _ ->
+      done(
+        #(state, [
+          warning("the guilds service could not add its guilds' influence"),
+        ]),
+      )
     ReadingLog(character:, guild:),
       step.Answer(store.ForGuilds(store.GuildBankLogRead(entries:)))
     ->
@@ -771,7 +958,9 @@ fn shown(change: store.GuildChange, guild_name: String) -> String {
     | store.SetInfo(..)
     | store.SetNote(..)
     | store.MoveMoney(..)
-    | store.SetRankBank(..) -> guild_name
+    | store.SetRankBank(..)
+    | store.BuyTab(..)
+    | store.NameTab(..) -> guild_name
   }
 }
 
@@ -840,7 +1029,9 @@ fn change_asked(
     | store.SetInfo(..)
     | store.SetNote(..)
     | store.MoveMoney(..)
-    | store.SetRankBank(..) -> own_guild(state, actor, presence, change.guild)
+    | store.SetRankBank(..)
+    | store.BuyTab(..)
+    | store.NameTab(..) -> own_guild(state, actor, presence, change.guild)
   }
   case write_epoch(state, late:, view:) {
     Ok(epoch) ->
@@ -925,6 +1116,16 @@ fn change_answered(
           |> ending(actor, change, name, None)
         }
         store.MoneyMoved(..) -> panic as "a bank move is asked, not a change"
+        store.TabBought(tab:, influence:, bonus_used:) ->
+          tab_bought(state, actor, change.guild, tab:, influence:, bonus_used:)
+          |> ending(actor, change, name, None)
+        store.TabNamed(names:) ->
+          text_written(
+            state,
+            change.guild,
+            TabNamesChanged(guild: change.guild, names:),
+          )
+          |> ending(actor, change, name, None)
         store.MessageWritten(text:) ->
           text_written(
             state,
@@ -1212,7 +1413,11 @@ fn disbanded(state: State, guild: GuildId, guild_name: String) -> Done {
   let members = online_members(state, guild)
   let state = list.fold(members, state, without_guild)
   let state =
-    State(..state, member_counts: dict.delete(state.member_counts, guild))
+    State(
+      ..state,
+      member_counts: dict.delete(state.member_counts, guild),
+      sums: dict.delete(state.sums, guild),
+    )
   let notice = guild_said(guild, guild_result.GuildDisbanded, guild_name)
   let told =
     list.flat_map(members, fn(member) {
@@ -1222,6 +1427,28 @@ fn disbanded(state: State, guild: GuildId, guild_name: String) -> Done {
       )
     })
   #(state, told)
+}
+
+/// The members online are told the influence left, the new tab and who bought it.
+fn tab_bought(
+  state: State,
+  actor: CharacterId,
+  guild: GuildId,
+  tab tab: Int,
+  influence influence: Int,
+  bonus_used bonus_used: Int,
+) -> Done {
+  let row = case dict.get(state.online, actor) {
+    Ok(Presence(member: Some(#(_, row)), ..)) -> row
+    Ok(Presence(member: None, ..)) | Error(Nil) ->
+      panic as "the member that asked a purchase is known in the world"
+  }
+  let deliveries = [
+    InfluenceChanged(guild:, influence:, bonus_used:),
+    TabBought(guild:, tab:),
+    guild_said(guild, guild_result.BankTabBought, row.name),
+  ]
+  #(state, to_each(state, online_members(state, guild), deliveries))
 }
 
 /// The result the members online are told of a change to a rank or to a member's rank, with
@@ -1247,7 +1474,9 @@ fn announced(change: store.GuildChange) -> Option(#(GuildResult, Int)) {
     | store.SetInfo(..)
     | store.SetNote(..)
     | store.MoveMoney(..)
-    | store.SetRankBank(..) -> None
+    | store.SetRankBank(..)
+    | store.BuyTab(..)
+    | store.NameTab(..) -> None
   }
 }
 
@@ -1313,15 +1542,15 @@ fn guild_said(guild: GuildId, result: GuildResult, name: String) -> Delivery {
 /// Nothing certain is known: each owed character is told so and stays owed, and the retry
 /// timer asks again.
 fn settle_failed(state: State) -> Done {
-  let #(state, number) = numbered(state)
-  let timer = TimerId(number)
+  let #(state, timer, start) =
+    new_timer(state, after_ms: state.settings.retry_ms)
   let told = list.flat_map(state.owed, send(state, _, Unsettled))
   #(
     State(..state, retrying: Some(timer)),
     list.flatten([
       [
         warning("the guilds service could not settle its members"),
-        OwnEffect(StartServiceTimer(timer:, after_ms: state.settings.retry_ms)),
+        start,
       ],
       told,
     ]),

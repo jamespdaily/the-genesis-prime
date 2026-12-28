@@ -284,7 +284,7 @@ pub fn armor_now(
   case armor {
     creature_combat.Armor(points: maximum) ->
       Some(option.unwrap(state.armor, maximum))
-    creature_combat.NoArmor | creature_combat.InfiniteArmor -> None
+    _ -> None
   }
 }
 

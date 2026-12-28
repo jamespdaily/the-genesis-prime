@@ -1,8 +1,8 @@
 //// The ride rule (genesis_prime/shared/spell/ride): none or one ride, and the one way each
 //// cause ends it; and the mount's unit id. Expected values come from these places:
-//// - Spell4Effects 224965 (85562, type 36): Creature2 58424 (dataBits00), UnitVehicle 411
-////   (dataBits01), ItemDisplay 8581 (dataBits04). Spell4Effects 4742 (2823, type 36): the
-////   ground mount Creature2 8725, UnitVehicle 1.
+//// - Spell4Effects 224965 (85562, type 36): Creature2 58424 (dataBits00), whose
+////   UnitVehicle is 536, and ItemDisplay 8581 (dataBits04). Spell4Effects 4742 (2823, type
+////   36): the ground mount Creature2 8725, UnitVehicle 1.
 //// - `opcode.0x1af`: the client asks to get off. Spell4 56476 (Daze) takes a player off.
 //// - `0x14047f0c0`: the client makes ids of its own from 0xC0000000.
 //// - That every cause ends the ride and its cast, and that one hit does not, are the server's

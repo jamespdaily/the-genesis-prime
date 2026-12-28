@@ -29,7 +29,6 @@
 ////   prints.
 
 import argv
-import genesis_prime
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/groups/groups_rule.{
   type Card, type Command, type GroupId,
@@ -47,6 +46,7 @@ import gleam/io
 import gleam/list
 import gleam/otp/static_supervisor as supervisor
 import load/load_queue
+import load/load_run
 import load/load_step
 import load/load_wait_lock
 import tools/group_details
@@ -121,9 +121,7 @@ pub fn main() -> Nil {
 
 /// The connection registry and the groups service, as the server's tree starts them.
 fn started() -> server.Settings {
-  let #(tables, _count) = genesis_prime.load_tables()
-  let spawns = genesis_prime.load_content(tables:)
-  let settings = genesis_prime.settings(tables:, spawns:)
+  let settings = load_run.loaded_settings()
   let _tree =
     load_wait_lock.expect(
       supervisor.new(supervisor.OneForOne)

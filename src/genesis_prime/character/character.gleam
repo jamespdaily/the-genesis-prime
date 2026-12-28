@@ -76,6 +76,7 @@ import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/player/place_save
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report.{type Report}
@@ -139,6 +140,9 @@ pub type State {
     /// The crafting recipes the character has learned, TradeskillSchematic2 ids
     /// (genesis_prime/character/tradeskill/schematic_book).
     schematics: Set(Int),
+    /// The mounts the character has collected, by their place in its collection, as the store
+    /// held them at login or as a saved item use added them since.
+    collected: List(ability_book.Collected),
     /// The tradeskills the character knows, as the store held them at login, by tradeskill id
     /// (genesis_prime/character/tradeskill/tradeskill_book).
     tradeskills: List(store.HeldTradeskill),

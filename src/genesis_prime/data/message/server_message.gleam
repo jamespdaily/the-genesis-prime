@@ -206,6 +206,8 @@ import genesis_prime/data/message/group_operation_result.{
 }
 import genesis_prime/data/message/group_remove.{type GroupRemove}
 import genesis_prime/data/message/group_request_result.{type GroupRequestResult}
+import genesis_prime/data/message/guild_bank_tab_count.{type GuildBankTabCount}
+import genesis_prime/data/message/guild_bank_tab_names.{type GuildBankTabNames}
 import genesis_prime/data/message/guild_funds.{type GuildFunds}
 import genesis_prime/data/message/guild_info_message.{type GuildInfoMessage}
 import genesis_prime/data/message/guild_invite.{type GuildInvite}
@@ -221,6 +223,7 @@ import genesis_prime/data/message/guild_nameplate_change.{
   type GuildNameplateChange,
 }
 import genesis_prime/data/message/guild_own_bank_state.{type GuildOwnBankState}
+import genesis_prime/data/message/guild_perk_unlocked.{type GuildPerkUnlocked}
 import genesis_prime/data/message/guild_ranks.{type GuildRanks}
 import genesis_prime/data/message/guild_removed.{type GuildRemoved}
 import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
@@ -295,6 +298,7 @@ import genesis_prime/data/message/mail_inbox.{type MailInbox}
 import genesis_prime/data/message/mail_item_result.{type MailItemResult}
 import genesis_prime/data/message/mail_result.{type MailResult}
 import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
+import genesis_prime/data/message/mount_unlocked.{type MountUnlocked}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
 }
@@ -549,6 +553,7 @@ pub type ServerMessage {
   PetStanceChanged(message: PetStanceChanged)
   QuestSpellShortcut(message: QuestSpellShortcut)
   ItemAdded(message: ItemAdded)
+  MountUnlocked(message: MountUnlocked)
   ItemCountChanged(message: ItemCountChanged)
   ItemRemoved(message: ItemRemoved)
   ItemChargesChanged(message: ItemChargesChanged)
@@ -792,6 +797,9 @@ pub type ServerMessage {
   StorePurchaseHistory(message: StorePurchaseHistory)
   ItemRunesChanged(message: ItemRunesChanged)
   RuneResult(message: RuneResult)
+  GuildBankTabCount(message: GuildBankTabCount)
+  GuildBankTabNames(message: GuildBankTabNames)
+  GuildPerkUnlocked(message: GuildPerkUnlocked)
   GuildFunds(message: GuildFunds)
   GuildOwnBankState(message: GuildOwnBankState)
   GuildLog(message: GuildLog)
@@ -1030,6 +1038,7 @@ pub fn decode(
     0x0176 ->
       decoded(body, message_id, quest_spell_shortcut.decode, QuestSpellShortcut)
     0x0111 -> decoded(body, message_id, item_added.decode, ItemAdded)
+    0x0129 -> decoded(body, message_id, mount_unlocked.decode, MountUnlocked)
     0x017F ->
       decoded(body, message_id, item_count_changed.decode, ItemCountChanged)
     0x0148 -> decoded(body, message_id, item_removed.decode, ItemRemoved)
@@ -1754,6 +1763,12 @@ pub fn decode(
     0x056D ->
       decoded(body, message_id, item_runes_changed.decode, ItemRunesChanged)
     0x085D -> decoded(body, message_id, rune_result.decode, RuneResult)
+    0x0478 ->
+      decoded(body, message_id, guild_bank_tab_count.decode, GuildBankTabCount)
+    0x0479 ->
+      decoded(body, message_id, guild_bank_tab_names.decode, GuildBankTabNames)
+    0x04BD ->
+      decoded(body, message_id, guild_perk_unlocked.decode, GuildPerkUnlocked)
     0x048D -> decoded(body, message_id, guild_funds.decode, GuildFunds)
     0x04A1 ->
       decoded(body, message_id, guild_own_bank_state.decode, GuildOwnBankState)
@@ -1829,6 +1844,7 @@ pub fn name(message: ServerMessage) -> String {
     PetStanceChanged(..) -> "pet_stance_changed"
     QuestSpellShortcut(..) -> "quest_spell_shortcut"
     ItemAdded(..) -> "item_added"
+    MountUnlocked(..) -> "mount_unlocked"
     ItemCountChanged(..) -> "item_count_changed"
     ItemRemoved(..) -> "item_removed"
     ItemChargesChanged(..) -> "item_charges_changed"
@@ -2072,6 +2088,9 @@ pub fn name(message: ServerMessage) -> String {
     StorePurchaseHistory(..) -> "store_purchase_history"
     ItemRunesChanged(..) -> "item_runes_changed"
     RuneResult(..) -> "rune_result"
+    GuildBankTabCount(..) -> "guild_bank_tab_count"
+    GuildBankTabNames(..) -> "guild_bank_tab_names"
+    GuildPerkUnlocked(..) -> "guild_perk_unlocked"
     GuildFunds(..) -> "guild_funds"
     GuildOwnBankState(..) -> "guild_own_bank_state"
     GuildLog(..) -> "guild_log"

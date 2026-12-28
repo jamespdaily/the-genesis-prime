@@ -20,9 +20,9 @@ import root/ask_support
 import support/driven_time
 import support/groups_rule_support as rule
 import support/login_support
-import support/stand_in_support
 import support/supervisor_children
 import tools/open_wait
+import tools/stand_in
 
 /// The running tree: the settings it was started with, its driven clock, the tree's pid and
 /// where the stand-ins send what they receive, each with its connection's number.
@@ -60,7 +60,7 @@ pub fn supervisor_pid(groups: Groups) -> Pid {
 
 /// Starts the stand-in connection of this number and gives its process.
 pub fn connect(groups groups: Groups, connection number: Int) -> Pid {
-  stand_in_support.connect(
+  stand_in.connect(
     registry: groups.settings.registry,
     number:,
     deliveries: groups.deliveries,

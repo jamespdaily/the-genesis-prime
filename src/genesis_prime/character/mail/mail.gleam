@@ -512,7 +512,7 @@ pub fn mailboxes_in_reach(
           True -> Ok(unit_id)
           False -> Error(Nil)
         }
-      unit_facts.Creature(..) | unit_facts.AnotherPlayer(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }

@@ -1391,7 +1391,7 @@ fn locked_tier_fault(
 }
 
 /// The first slot that holds an id it may not: a gadget or path slot, a slot not open at the
-/// player's level, an id the book does not hold, or one of the bag's three items (Recall
+/// player's level, an id the book does not hold (a collected mount is not in it), or one of the bag's three items (Recall
 /// Ability, House, Escape House), which the book holds but which are no Class - Ability spell
 /// (Spell4SpellTypes 4), so the client's own check of an action set refuses it in slots 0 to 7
 /// (`0x1404aacb0`; for the House and Escape House items a marked guess from their type).
@@ -1509,6 +1509,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Ability builder",
       missing: "A PvP restriction and the Update Action Set cast never apply, so a save is never refused for either.",
+    ),
+    gap.Entry(
+      area: "Ability builder",
+      missing: "A mount on a bar button: the client's own check allows no mount in the eight ability slots, so a save of one is refused with 18, and how the client keeps the buttons of slots 12 to 47 is not read, so nothing of them is saved. The Mount key and the collection window call a mount.",
     ),
     gap.Entry(
       area: "Ability builder",

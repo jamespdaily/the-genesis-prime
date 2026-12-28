@@ -197,7 +197,7 @@ pub fn active_ids(view view: QuestView) -> List(Int) {
   |> list.filter_map(fn(pair) {
     case pair.1 {
       Active(..) -> Ok(pair.0)
-      Completed(..) | Known(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
   |> list.sort(int.compare)

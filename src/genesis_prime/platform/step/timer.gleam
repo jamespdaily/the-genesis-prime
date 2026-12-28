@@ -83,6 +83,6 @@ pub fn fired(
   case dict.get(timers.running, timer) {
     Ok(Started(reference: current, ..)) if current == reference ->
       Ok(Timers(running: dict.delete(timers.running, timer)))
-    Ok(Started(..)) | Error(Nil) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }

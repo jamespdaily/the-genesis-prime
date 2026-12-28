@@ -181,10 +181,7 @@ pub fn creature_controls_ended(
           case hold.node.held_until_ms, hold.node.struck {
             Some(lasts.EndsAtMs(..)), Some(lasting.StruckCreature(life:)) ->
               Ok(CreatureControlsEnd(unit_id:, life:, cast_id:))
-            Some(lasts.EndsAtMs(..)), None
-            | Some(lasts.EndsUntilRemoved), _
-            | None, _
-            -> Error(Nil)
+            _, _ -> Error(Nil)
           }
         })
       lasting.StackOff(..) -> Error(Nil)
@@ -210,10 +207,7 @@ pub fn until_removed_ended(
     case { entry.1 }.held_until_ms, { entry.1 }.struck {
       Some(lasts.EndsUntilRemoved), Some(lasting.StruckCreature(life:)) ->
         Ok(CreatureControlsEnd(unit_id: entry.0, life:, cast_id:))
-      Some(lasts.EndsUntilRemoved), None
-      | Some(lasts.EndsAtMs(..)), _
-      | None, _
-      -> Error(Nil)
+      _, _ -> Error(Nil)
     }
   })
 }
@@ -1180,7 +1174,7 @@ pub fn others_on(
               stack:,
               started_ms:,
             ))
-          HeldOnPlayer(..) | HeldOnCreature(..) -> Error(Nil)
+          _ -> Error(Nil)
         }
       })
     })

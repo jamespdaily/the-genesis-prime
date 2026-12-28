@@ -267,11 +267,7 @@ pub fn placed_spells(tables tables: table_store.Tables) -> List(Int) {
   list.filter_map([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], fn(slot) {
     case button(tables:, bar: command_bar, slot:) {
       Ok(GoToButton(spell4_id:)) -> Ok(spell4_id.value)
-      Ok(AttackButton)
-      | Ok(StopButton)
-      | Ok(DismissAllButton)
-      | Ok(DismissButton)
-      | Error(Nil) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -317,11 +313,7 @@ pub fn own_dismiss(
   )
   case button(tables:, bar:, slot:) {
     Ok(DismissButton) -> Ok(running.summon.unit_id)
-    Ok(AttackButton)
-    | Ok(StopButton)
-    | Ok(DismissAllButton)
-    | Ok(GoToButton(..))
-    | Error(Nil) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -334,11 +326,7 @@ pub fn go_to_spell(
 ) -> Result(Spell4Id, Nil) {
   case shown_command(state:, tables:, bar:, slot:) {
     Ok(GoToButton(spell4_id:)) -> Ok(spell4_id)
-    Ok(AttackButton)
-    | Ok(StopButton)
-    | Ok(DismissAllButton)
-    | Ok(DismissButton)
-    | Error(Nil) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

@@ -65,6 +65,7 @@ import genesis_prime/data/table/id.{type Item2Id, Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemMove,
   type ItemsAnswer, type SessionEpoch, Bought, CurrencySet, ItemMade,
@@ -1555,13 +1556,11 @@ pub fn request(
       )
     Deleted(item:, ..) ->
       store.DeleteItem(
-        open_sets: [],
         account_id:,
         character_id:,
         session_epoch:,
         item:,
-        learn: [],
-        unlock: [],
+        gives: item_gives.nothing,
       )
   })
 }

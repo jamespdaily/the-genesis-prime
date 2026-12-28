@@ -188,7 +188,8 @@ fn outcomes_of(kind kind: effect_kind.Kind) -> List(String) {
     effect_kind.Activate
     | effect_kind.Teleport
     | effect_kind.RapidTransport
-    | effect_kind.UnlockActionBar -> ["ReadByActivation"]
+    | effect_kind.UnlockActionBar
+    | effect_kind.UnlockMount -> ["ReadByActivation"]
     effect_kind.Despawn -> ["DespawnEffect"]
     effect_kind.NpcExecutionDelay -> ["DelayEffect"]
     effect_kind.QuestAdvance -> ["QuestAdvanceEffect"]
@@ -210,8 +211,8 @@ pub fn every_read_effect_kind_plans_one_variant_or_names_why_not_test() -> Nil {
     list.map(effects, fn(effect) { effect_kind.kind_of(effect.effect_type) })
     |> list.unique
     |> list.filter(fn(kind) { outcomes_of(kind:) != [] })
-  assert list.length(kinds) == 32
-    as "the client's table holds a row of each of the 32 kinds the plan reads (Teleport joins: its row is read for the recall spells alone; ChargeChange: a give row of a cast with a charge base; RapidTransport joins: its row is read for the two transport spells alone; UnlockActionBar: its row is read for the unlock items alone; SummonPet: an Engineer bot's row; SummonMount: a mount's row)"
+  assert list.length(kinds) == 33
+    as "the client's table holds a row of each of the 33 kinds the plan reads (Teleport joins: its row is read for the recall spells alone; ChargeChange: a give row of a cast with a charge base; RapidTransport joins: its row is read for the two transport spells alone; UnlockActionBar: its row is read for the unlock items alone; SummonPet: an Engineer bot's row; SummonMount: a mount's row; UnlockMount: its row is read for the mount items alone)"
   list.each(kinds, fn(kind) {
     let outcome =
       list.find_map(effects, fn(effect) {

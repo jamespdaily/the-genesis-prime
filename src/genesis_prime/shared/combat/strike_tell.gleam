@@ -329,25 +329,7 @@ pub fn player_sender(tell tell: Tell) -> Result(UnitAddress, Nil) {
         PlayerStriker(..) -> Ok(address)
         CreatureStriker(..) -> Error(Nil)
       }
-    step.Connection(..)
-    | step.Creature(..)
-    | step.Sessions
-    | step.HandOff
-    | step.Store
-    | step.Maps
-    | step.Map(..)
-    | step.CharacterNamed(..)
-    | step.ZoneChannel(..)
-    | step.RealmChannel(..)
-    | step.GuildChannel(..)
-    | step.HomeVisitors(..)
-    | step.CustomChannel(..)
-    | step.WhoIndex
-    | step.WhoTable
-    | step.Groups
-    | step.Guilds
-    | step.Channels
-    | step.Trades -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
