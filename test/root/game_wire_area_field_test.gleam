@@ -79,6 +79,18 @@ fn read(time: driven_time.Time, player: Player) -> #(List(Frame), Player) {
   #(frames, Player(..player, have:))
 }
 
+/// Walks the player to `z` and reads what it is sent before the clock moves again: a walk the
+/// server takes only after the next step misses that step's tick of a field.
+fn walked(
+  time: driven_time.Time,
+  player: Player,
+  z z: Float,
+  clock clock: Int,
+) -> #(List(Frame), Player) {
+  walk_to(game: player.game, z:, clock:)
+  read(time, player)
+}
+
 fn loaded(game: game_client.Game) -> Nil {
   let assert Ok(body) =
     terrain_loaded.encode(TerrainLoaded(world_zone_id: 1100))
@@ -607,8 +619,9 @@ pub fn power_link_reaches_a_party_member_on_the_wire_test() -> Nil {
     as "opcode.0x7f4: the Medic is given the damage bonus"
 
   // The Medic walks 30 m from the Warrior, outside the 25 m of the area.
-  walk_to(game: { players.1 }.game, z: near +. 30.0, clock: 200)
-  let #(_, walking, players) = over(time, players, steps: 2)
+  let #(walking, medic) = walked(time, players.1, z: near +. 30.0, clock: 200)
+  let #(_, more, players) = over(time, #(players.0, medic), steps: 2)
+  let walking = list.append(walking, more)
   assert taken(walking, mark, unit)
     as "opcode.0x811: the Medic that walks out loses the mark"
   let held = list.append(inside, walking)
@@ -620,8 +633,9 @@ pub fn power_link_reaches_a_party_member_on_the_wire_test() -> Nil {
   assert taken(list.append(held, outside), bonus, unit)
     as "opcode.0x811 or 0x7fe: and the one it held is taken off"
 
-  walk_to(game: { players.1 }.game, z: near +. 1.0, clock: 300)
-  let #(_, back, players) = over(time, players, steps: 2)
+  let #(back, medic) = walked(time, players.1, z: near +. 1.0, clock: 300)
+  let #(_, more, players) = over(time, #(players.0, medic), steps: 2)
+  let back = list.append(back, more)
   assert casts_giving(back, unit, power_link_mark) != []
     as "opcode.0x7f4: back inside, the Medic is marked again"
   let assert Ok(bonus) = list.last(casts_giving(back, unit, power_link_bonus))

@@ -729,6 +729,7 @@ fn with_proc(delay_ms delay_ms: Int) -> Spell {
     Spell(
       ..support.child(spell4_id: proc_spell4_id, base: proc_spell4_id),
       caster_death: spell_plan.AliveOrDead,
+      caster_bits: spell_plan.ConditionBits(mask: 0, value: 0),
       target_death: spell_plan.AliveOrDead,
     )
   support.with_effects(spell: planted(), kinds: [

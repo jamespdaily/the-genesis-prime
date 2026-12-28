@@ -715,7 +715,8 @@ fn passed_with(
         | spell_plan.DelayEffect(..)
         | spell_plan.QuestAdvanceEffect(..)
         | spell_plan.ChargeGiveEffect(..)
-        | spell_plan.SummonEffect(..) -> -1
+        | spell_plan.SummonEffect(..)
+        | spell_plan.MountEffect(..) -> -1
       }
     }),
     left,

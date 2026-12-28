@@ -122,6 +122,7 @@ import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_salvage_request
 import genesis_prime/data/message/item_split
 import genesis_prime/data/message/item_use
+import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/loot_vacuum
 import genesis_prime/data/message/mail_delete
 import genesis_prime/data/message/mail_open
@@ -247,6 +248,8 @@ pub type Feature {
   Shortcut
   /// The pet bar's stances and commands (genesis_prime/unit/summon/drive).
   PetBar
+  /// The ask to get off a mount, 0x01AF.
+  Ride
   /// The use of a unit whose creature has no activate spell, which the client sends at
   /// once with no cast (genesis_prime/unit/cast/cast `activate_unit`).
   UnitActivation
@@ -714,6 +717,16 @@ const table = [
     cast_bar_shortcut.message_id,
     InsideWorldMessage,
     Cast,
+    Unit,
+    [],
+    [
+      AtWorld,
+    ],
+  ),
+  Row(
+    leave_ride_request.message_id,
+    InsideWorldMessage,
+    Ride,
     Unit,
     [],
     [

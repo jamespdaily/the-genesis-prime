@@ -91,6 +91,7 @@ import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/recall_spells
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Proxy, type Spell}
 import genesis_prime/shared/spell/summon
@@ -132,15 +133,15 @@ import genesis_prime/unit/cast/state.{
   NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer,
   Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt,
   ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, RapidTransport, Reached,
-  Recall, Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send,
-  Shortcut, ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld,
-  Started, StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
-  SummonGone, SummonMade, TargetModifierStart, Threshold, Tick, UnbuiltItemSpell,
-  UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer,
-  UnknownCancel, UnknownRecallAction, UnknownTransportNode,
-  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
-  UnreadShortcutPick, UsedUnit, UsedUnitDespawns, WindowEnd, WithCast,
-  WithNothing, WithUse, WrongAnswerSpell,
+  Recall, Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd,
+  RideBoarded, RideLeft, Send, Shortcut, ShortcutCast, Stage, Standing,
+  StandingKey, StartChild, StartHeld, Started, StartedMoving, Starts, State,
+  StateEnd, StealthChanged, Strike, SummonGone, SummonMade, TargetModifierStart,
+  Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut, UnbuiltSpell,
+  UnbuiltStandingSpell, UnknownAnswer, UnknownCancel, UnknownRecallAction,
+  UnknownTransportNode, UnreadItemPrerequisite, UnreadLinkPrerequisite,
+  UnreadPrerequisite, UnreadShortcutPick, UsedUnit, UsedUnitDespawns, WindowEnd,
+  WithCast, WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/cast/tool_press
@@ -157,6 +158,15 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set.{type Set}
+
+/// How long a held key's first press waits for a moving caster to stand, from the first such
+/// refusal. This server's choice: above the client's movement send interval, 125 ms
+/// (opcode.0x637), and above the longest time the client's recordings took from a held press
+/// to the move that says it stands, 151 ms.
+const standing_wait_ms = 200
+
+/// How often the waiting press is asked again.
+const standing_ask_ms = 50
 
 /// The caster's 0x9a, 0x4DB, 0x801 or 0x805, decided: the new state and what
 /// the connection must do, or the refusal that ends the connection. `now` is the
@@ -3753,7 +3763,7 @@ fn continued(
   let #(cast, effects) = taken
   let caster = cast_cost.after_payments(caster:, effects:)
   case cast.holding {
-    Some(Holding(ability:, target:, repeat_timer: None, last_cast:)) -> {
+    Some(Holding(ability:, target:, repeat_timer: None, last_cast:, ..)) -> {
       let #(cast, more) =
         repeated(cast:, caster:, now_ms:, ability:, target:, last_cast:)
       #(cast, list.append(effects, more))
@@ -4006,14 +4016,18 @@ fn press_resolved(
       #(cast, list.append(taken, started))
     }
     Refuse(result:) ->
-      refused_press(
-        cast:,
-        origin:,
-        spell:,
-        ability: resolution.ability,
-        refusal: PressRefused(result:),
-        release_at: closes_at,
-      )
+      case waiting_to_stand(cast:, origin:, result:, now_ms:) {
+        Ok(waiting) -> waiting
+        Error(Nil) ->
+          refused_press(
+            cast:,
+            origin:,
+            spell:,
+            ability: resolution.ability,
+            refusal: PressRefused(result:),
+            release_at: closes_at,
+          )
+      }
     NotBuilt(result:, why:) ->
       refused_press(
         cast:,
@@ -4052,6 +4066,38 @@ fn press_resolved(
           [],
         )
       }
+  }
+}
+
+/// A held key's press refused for a moving caster, before its hold has started a cast, waits
+/// and asks again instead: the client sends a held key's press without the moves it has
+/// waiting (`0x1403bd3d0`; a 0x9a press follows them, `0x1403988d0`), so the server's flag can
+/// be one send interval old. `Error(Nil)` for a refusal that stands.
+fn waiting_to_stand(
+  cast cast: State,
+  origin origin: PressOrigin,
+  result result: cast_result.CastResult,
+  now_ms now_ms: Int,
+) -> Result(#(State, List(Effect)), Nil) {
+  use <- bool.guard(
+    when: result != cast_result.CasterCannotBeMoving,
+    return: Error(Nil),
+  )
+  case origin, cast.holding {
+    HeldKey, Some(Holding(last_cast: None, standing_due_ms:, ..) as holding) -> {
+      let due_ms = option.unwrap(standing_due_ms, now_ms + standing_wait_ms)
+      use <- bool.guard(when: now_ms >= due_ms, return: Error(Nil))
+      let holding = Holding(..holding, standing_due_ms: Some(due_ms))
+      Ok(repeat_after(
+        cast: State(..cast, holding: Some(holding)),
+        wait_ms: standing_ask_ms,
+      ))
+    }
+    HeldKey, Some(Holding(last_cast: Some(_), ..))
+    | HeldKey, None
+    | ClientCast(..), _
+    | AutoAttack, _
+    -> Error(Nil)
   }
 }
 
@@ -5220,8 +5266,10 @@ pub fn died(
   ])
   let #(cast, unsummoned) =
     summon_stepped(cast:, input: summon.OwnerDied, now_ms: now.monotonic_ms)
+  let #(cast, dismounted) =
+    ride_applied(cast:, input: ride.OwnerDied, now_ms: now.monotonic_ms)
   let #(cast, ended) = all_ended(cast:, now:)
-  #(cast, list.append(unsummoned, ended))
+  #(cast, list.flatten([unsummoned, dismounted, ended]))
 }
 
 /// The caster left combat: the combat flag of its life (genesis_prime/unit/life/player_life
@@ -5253,6 +5301,108 @@ pub fn action_set_changed(
   summons_told(cast:, input: summon.ActionSetChanged(bases:), now:)
 }
 
+/// One input of the ride rule that comes from outside a cast: what it ends, and the casts
+/// that end with it.
+pub fn ride_stepped(
+  cast cast: State,
+  input input: ride.Input,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  use <- settled(cast:, fired: False, own: [])
+  ride_applied(cast:, input:, now_ms: now.monotonic_ms)
+}
+
+/// One input to the ride rule, carried out: a mount made or left is told to the unit, and the
+/// ride's cast ends early when the rule says so.
+fn ride_applied(
+  cast cast: State,
+  input input: ride.Input,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(ride, effects) = ride.step(state: cast.ride, input:)
+  list.fold(effects, #(State(..cast, ride:), []), fn(so_far, effect) {
+    let #(cast, done) = so_far
+    let #(cast, more) = case effect {
+      ride.Boarded(ride:) -> #(cast, [RideBoarded(ride:)])
+      ride.Left(ride:) -> #(cast, [RideLeft(ride:)])
+      ride.EndCast(cast_id:) ->
+        cast_ended_by_id(cast:, cast_id:, now_ms:)
+        |> result.unwrap(#(cast, []))
+    }
+    #(cast, list.append(done, more))
+  })
+}
+
+/// The mount rows that passed this go, each given to the ride rule. Their gates were checked
+/// with the go's other rows on the caster (`cast_control.lasting_applied`).
+fn mounts_applied(
+  cast cast: State,
+  caster caster: Caster,
+  cast_id cast_id: Int,
+  applied applied: Applied,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  list.filter_map(applied.passed, fn(planned) {
+    spell_plan.as_mount(kind: planned.kind)
+  })
+  |> list.fold(#(cast, []), fn(so_far, row) {
+    let #(cast, done) = so_far
+    let #(cast, more) =
+      ride_applied(
+        cast:,
+        input: ride.Mounted(
+          owner: caster.unit_id,
+          key: ride.Key(cast_id:, effect_id: row.effect_id),
+          mount: ride.Mount(
+            creature_id: row.creature_id,
+            vehicle_id: row.vehicle_id,
+            board_display_id: row.board_display_id,
+          ),
+          alive: !caster.dead,
+        ),
+        now_ms:,
+      )
+    #(cast, list.append(done, more))
+  })
+}
+
+/// A ride whose cast no longer holds its mount row on the caster ends: the buff was taken
+/// off, a row removed it or its persistence failed.
+fn rides_reconciled(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case ride.riding(state: cast.ride) {
+    Some(ride.Ride(key:, ..)) ->
+      case holds_mount_row(cast:, unit_id: caster.unit_id, key:) {
+        True -> #(cast, [])
+        False ->
+          ride_applied(cast:, input: ride.CastEnded(key.cast_id), now_ms:)
+      }
+    None -> #(cast, [])
+  }
+}
+
+/// Whether the ride's cast still lists its mount row in its node on the unit.
+fn holds_mount_row(
+  cast cast: State,
+  unit_id unit_id: Int,
+  key key: ride.Key,
+) -> Bool {
+  {
+    use holder <- result.try(cast_state.holder_of(cast:, cast_id: key.cast_id))
+    use node <- result.map(dict.get(holder.nodes, unit_id))
+    list.any(node.effects, fn(effect) {
+      case effect {
+        lasting.Listed(effect_id:, ..) -> effect_id == key.effect_id
+        lasting.LifeOnly(..) -> False
+      }
+    })
+  }
+  |> result.unwrap(False)
+}
+
 /// The caster dismissed these summoned units from its pet bar: each ends, with its limiter.
 pub fn dismissed(
   cast cast: State,
@@ -5262,9 +5412,14 @@ pub fn dismissed(
   summons_told(cast:, input: summon.Dismissed(unit_ids:), now:)
 }
 
-/// The caster leaves its map: every summon ends, with its limiter.
+/// The caster leaves its map: every summon ends, with its limiter, and its ride.
 pub fn owner_left(cast cast: State, now now: Now) -> #(State, List(Effect)) {
-  summons_told(cast:, input: summon.OwnerLeft, now:)
+  use <- settled(cast:, fired: False, own: [])
+  let now_ms = now.monotonic_ms
+  let #(cast, unsummoned) =
+    summon_stepped(cast:, input: summon.OwnerLeft, now_ms:)
+  let #(cast, dismounted) = ride_applied(cast:, input: ride.OwnerLeft, now_ms:)
+  #(cast, list.append(unsummoned, dismounted))
 }
 
 /// An input of the summon rule that no cast's own go brings.
@@ -5381,13 +5536,9 @@ fn go_to_pressed(
 /// the casts they start are checked in turn. A condition
 /// of a type not read, a roll (none is drawn) and a creature target keep the cast, with
 /// one debug line for the spell. `place_of` gives where a unit the player sees stands,
-/// which the arc of a caster persistence reads of the cast's primary target.
-///
-/// The hoverboard's ride 85563 holds Ability Restriction under a persistence
-/// of "under 85562" (Prerequisite 41771), and 85562's SummonMount (type 36) is not read,
-/// so no node of 85562 is held and the ride ends in the input of its own go: the client
-/// is shown 0x87f, 0x7f9 and 0x880 at once, and a press is refused 302 only while the
-/// go's own input is taken.
+/// which the arc of a caster persistence reads of the cast's primary target. A ride ends
+/// when its cast no longer holds its mount row (`rides_reconciled`), before and after the
+/// persistence checks.
 pub fn persisted(
   cast cast: State,
   caster caster: Caster,
@@ -5397,8 +5548,15 @@ pub fn persisted(
   use <- settled(cast:, fired: False, own: [])
   let now_ms = now.monotonic_ms
   let #(cast, unlimited) = limiters_reconciled(cast:, now_ms:)
+  let #(cast, dismounted) = rides_reconciled(cast:, caster:, now_ms:)
   let #(cast, ended) =
-    persistence_ended(cast:, caster:, now_ms:, place_of:, done: unlimited)
+    persistence_ended(
+      cast:,
+      caster:,
+      now_ms:,
+      place_of:,
+      done: list.append(unlimited, dismounted),
+    )
   let #(cast, effects) =
     released(taken: #(cast, ended), caster:, now_ms:)
     |> continued(caster:, now_ms:)
@@ -5412,7 +5570,8 @@ pub fn persisted(
       place_of:,
       done: [],
     )
-  #(cast, list.append(effects, more))
+  let #(cast, thrown) = rides_reconciled(cast:, caster:, now_ms:)
+  #(cast, list.flatten([effects, more, thrown]))
 }
 
 /// The casts that fail their persistence ended one at a time, the lowest cast id first,
@@ -5976,7 +6135,7 @@ pub fn blow_taken(
   now now: Now,
   blow blow: cast_proc.BlowTaken,
 ) -> #(State, List(Effect)) {
-  stealth_after_blow(
+  after_blow(
     cast:,
     caster:,
     now:,
@@ -5994,12 +6153,12 @@ pub fn blow_taken_without_spell(
   now now: Now,
   lowered lowered: Bool,
 ) -> #(State, List(Effect)) {
-  stealth_after_blow(cast:, caster:, now:, events: [], lowered:)
+  after_blow(cast:, caster:, now:, events: [], lowered:)
 }
 
-/// The stealth rule of a blow taken, shared by both: only a blow that lowered something
-/// breaks the sources damage breaks.
-fn stealth_after_blow(
+/// The stealth and ride rules of a blow taken, shared by both: only a blow that lowered
+/// something breaks the sources damage breaks, and is a hit to the ride rule.
+fn after_blow(
   cast cast: State,
   caster caster: Caster,
   now now: Now,
@@ -6007,8 +6166,13 @@ fn stealth_after_blow(
   lowered lowered: Bool,
 ) -> #(State, List(Effect)) {
   use <- settled(cast:, fired: False, own: events)
+  let now_ms = now.monotonic_ms
   case lowered {
-    True -> cast_proc.broken_by_damage(cast:, caster:, now_ms: now.monotonic_ms)
+    True -> {
+      let #(cast, broken) = cast_proc.broken_by_damage(cast:, caster:, now_ms:)
+      let #(cast, thrown) = ride_applied(cast:, input: ride.HitTaken, now_ms:)
+      #(cast, list.append(broken, thrown))
+    }
     False -> #(cast, [])
   }
 }
@@ -6978,6 +7142,8 @@ fn go(
           rolls: aimed.rolls_left,
           now_ms:,
         )
+      let #(cast, mounting) =
+        mounts_applied(cast:, caster:, cast_id:, applied:, now_ms:)
       let before_children = cast
       let #(cast, children, _) =
         list.fold(starting, #(cast, [], rolls_left), fn(so_far, one) {
@@ -7170,6 +7336,7 @@ fn go(
           lasting_logs,
           aimed.reach_logs,
           summoned,
+          mounting,
           children,
           limiting,
           fielded,
@@ -7609,6 +7776,7 @@ fn reached_by(
         | spell_plan.CooldownEffect(..)
         | spell_plan.ChargeGiveEffect(..)
         | spell_plan.SummonEffect(..)
+        | spell_plan.MountEffect(..)
         | spell_plan.StealthEffect(..) ->
           Walk(
             ..walk,
@@ -7896,7 +8064,8 @@ fn products_made(
         | spell_plan.DelayEffect(..)
         | spell_plan.QuestAdvanceEffect(..)
         | spell_plan.ChargeGiveEffect(..)
-        | spell_plan.SummonEffect(..) -> #(rolls, #(entry, []))
+        | spell_plan.SummonEffect(..)
+        | spell_plan.MountEffect(..) -> #(rolls, #(entry, []))
       }
     })
   #(
@@ -8122,6 +8291,7 @@ fn reached_listed(reached reached: List(Reached)) -> List(#(Int, Listed)) {
       | spell_plan.QuestAdvanceEffect(..), _
       | spell_plan.ChargeGiveEffect(..), _
       | spell_plan.SummonEffect(..), _
+      | spell_plan.MountEffect(..), _
       | spell_plan.ControlEffect(..), _
       -> Error(Nil)
     }
@@ -8555,7 +8725,8 @@ fn cooldowns_started_at_node_end(
       | spell_plan.DelayEffect(..)
       | spell_plan.QuestAdvanceEffect(..)
       | spell_plan.ChargeGiveEffect(..)
-      | spell_plan.SummonEffect(..) -> #(cast, effects)
+      | spell_plan.SummonEffect(..)
+      | spell_plan.MountEffect(..) -> #(cast, effects)
     }
   })
 }
@@ -9380,10 +9551,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Casting",
       missing: "A switch of action set or of stance does not end a toggle the player pressed: Power Link stays on, with its bonus on the party members inside, until it is pressed again, Kinetic Energy runs low, or the Warrior dies or leaves. Whether the client expects the switch to end it is not known.",
-    ),
-    gap.Entry(
-      area: "Casting",
-      missing: "A cast whose persistence is that the caster holds a mount, the hoverboard's ride, ends in the input of its own go, because the server does not read a mount summon: the client is shown the ride's Ability Restriction and its end at once.",
     ),
     gap.Entry(
       area: "Spells",

@@ -22,9 +22,11 @@ import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/out
 import genesis_prime/unit/sight/unit_sent
 import gleam/list
+import gleam/option.{None}
 import root/unit_take_support
 import support/game_connection_support as support
 import tools/owned_test
+import unit/life/player_life_support
 
 pub fn a_viewer_writes_0x189_only_for_a_shown_unit_in_its_current_stay_test() -> Nil {
   use <- owned_test.run(30_000)
@@ -80,6 +82,8 @@ pub fn a_viewer_writes_0x189_only_for_a_shown_unit_in_its_current_stay_test() ->
           news: Appeared(
             unit: support.another_unit(),
             generation: generation.first(),
+            ride: None,
+            place: player_life_support.place(),
           ),
         ),
       ],

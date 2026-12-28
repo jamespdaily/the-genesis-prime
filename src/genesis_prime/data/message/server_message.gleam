@@ -441,6 +441,7 @@ import genesis_prime/data/message/unit_create_door.{type UnitCreateDoor}
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
 import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
 import genesis_prime/data/message/unit_create_mailbox.{type UnitCreateMailbox}
+import genesis_prime/data/message/unit_create_mount.{type UnitCreateMount}
 import genesis_prime/data/message/unit_create_pet.{type UnitCreatePet}
 import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
@@ -474,6 +475,8 @@ import genesis_prime/data/message/unit_target.{type UnitTarget}
 import genesis_prime/data/message/unit_tether_anchor.{type UnitTetherAnchor}
 import genesis_prime/data/message/unit_threat.{type UnitThreat}
 import genesis_prime/data/message/unit_title.{type UnitTitle}
+import genesis_prime/data/message/vehicle_seat_left.{type VehicleSeatLeft}
+import genesis_prime/data/message/vehicle_seat_taken.{type VehicleSeatTaken}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
 import genesis_prime/data/message/vendor_repair_done.{type VendorRepairDone}
 import genesis_prime/data/message/whisper_failed.{type WhisperFailed}
@@ -498,6 +501,9 @@ pub type ServerMessage {
   PremiumTier(message: PremiumTier)
   AccountEntitlements(message: AccountEntitlements)
   UnitCreatePet(message: UnitCreatePet)
+  UnitCreateMount(message: UnitCreateMount)
+  VehicleSeatTaken(message: VehicleSeatTaken)
+  VehicleSeatLeft(message: VehicleSeatLeft)
   PetAdded(message: PetAdded)
   PetRemoved(message: PetRemoved)
   AccountCurrencyList(message: AccountCurrencyList)
@@ -840,6 +846,9 @@ pub fn decode(
     0x0262 ->
       decoded(body, message_id, unit_create_pet.decode, UnitCreatePet)
       |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_mount.decode, UnitCreateMount)
+      })
+      |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_player.decode, UnitCreatePlayer)
       })
       |> result.lazy_or(fn() {
@@ -882,6 +891,10 @@ pub fn decode(
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_static.decode, UnitCreateStatic)
       })
+    0x086F ->
+      decoded(body, message_id, vehicle_seat_taken.decode, VehicleSeatTaken)
+    0x08C7 ->
+      decoded(body, message_id, vehicle_seat_left.decode, VehicleSeatLeft)
     0x0068 -> decoded(body, message_id, pet_added.decode, PetAdded)
     0x077F -> decoded(body, message_id, pet_removed.decode, PetRemoved)
     0x0966 ->
@@ -1777,6 +1790,9 @@ pub fn name(message: ServerMessage) -> String {
     PremiumTier(..) -> "premium_tier"
     AccountEntitlements(..) -> "account_entitlements"
     UnitCreatePet(..) -> "unit_create_pet"
+    UnitCreateMount(..) -> "unit_create_mount"
+    VehicleSeatTaken(..) -> "vehicle_seat_taken"
+    VehicleSeatLeft(..) -> "vehicle_seat_left"
     PetAdded(..) -> "pet_added"
     PetRemoved(..) -> "pet_removed"
     AccountCurrencyList(..) -> "account_currency_list"

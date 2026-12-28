@@ -52,6 +52,7 @@ import genesis_prime/data/message/instance_settings_closed.{
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
+import genesis_prime/data/message/leave_ride_request.{LeaveRideRequest}
 import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
 import genesis_prime/data/message/pet_button_pressed.{PetButtonPressed}
 import genesis_prime/data/message/pet_command_pressed.{PetCommandPressed}
@@ -64,10 +65,10 @@ import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
-import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/tradeskill_circuit_finish.{
   TradeskillCircuitFinish,
 }
+import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/tradeskill_grid_finish.{TradeskillGridFinish}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
@@ -316,6 +317,12 @@ fn rows() -> List(Row) {
         z: 0,
       )),
       why: "0x0096 is the press of a pet bar button that places its spell",
+    ),
+    row(
+      message_id: 0x01AF,
+      encoded: leave_ride_request.encode(LeaveRideRequest),
+      expected: unit.RideLeaveAsked,
+      why: "0x01AF is the ask to get off a mount, with no field",
     ),
     row(
       message_id: 0x0073,

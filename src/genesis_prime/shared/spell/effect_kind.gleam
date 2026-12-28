@@ -121,6 +121,10 @@ pub type Kind {
   /// row's own class (`spell_plan.summon_class`), so the type is not read as a whole
   /// (`is_read`).
   SummonPet
+  /// A SummonMount effect (36): the mount of the creature `dataBits00` names, which the
+  /// caster rides while the cast holds the row (`Spell4Effects.effectType.36`,
+  /// `opcode.0x262.mount`).
+  SummonMount
   /// A DespawnUnit effect (97): removes the creatures it aims at past the caster after its
   /// delay (`Spell4Effects.effectType.97`).
   Despawn
@@ -196,6 +200,7 @@ pub fn kind_of(effect_type effect_type: Int) -> Kind {
     7 -> Activate
     79 -> Immunity
     98 -> SummonPet
+    36 -> SummonMount
     97 -> Despawn
     15 -> UnitState
     35 -> NpcExecutionDelay
@@ -245,7 +250,8 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
     | ChargeChange
     | Teleport
     | RapidTransport
-    | UnlockActionBar -> True
+    | UnlockActionBar
+    | SummonMount -> True
     Immunity | SummonPet | GiveSchematic | Unread(..) -> False
   }
 }
@@ -303,7 +309,7 @@ pub fn is_row_read(
       int.bitwise_and(target_flags, 1) == 1 || target_flags == 2
     ShieldOverload -> target_flags == 4
     Despawn | UnitState -> target_flags >= 2 && target_flags <= 7
-    NpcExecutionDelay -> target_flags == 1
+    NpcExecutionDelay | SummonMount -> target_flags == 1
     Proxy
     | Damage
     | VitalModifier
