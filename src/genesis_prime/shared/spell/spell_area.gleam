@@ -471,7 +471,7 @@ pub fn describe(error error: AreaError) -> String {
 }
 
 /// Every spell of every ability tree the plans hold, by Spell4 id, as the load keeps them: the
-/// level-1 abilities' and the later abilities' trees, the equip spells', each tier's of
+/// level-1 abilities' and the later abilities' trees, the mounts', the equip spells', each tier's of
 /// those (`spell_plan.tier_plans`), and the trees of the item spells the derivation is given.
 pub type Areas =
   Dict(Int, SpellArea)
@@ -511,7 +511,7 @@ fn build_with(
   let started =
     list.append(
       list.flatten([
-        dict.values(spell_plan.plans_with_later(tables:)),
+        dict.values(spell_plan.pressable_plans(tables:)),
         dict.values(spell_plan.standing_plans(tables:)),
         spells,
       ])

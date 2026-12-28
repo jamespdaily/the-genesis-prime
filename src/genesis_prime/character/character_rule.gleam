@@ -7863,8 +7863,7 @@ fn builder_player(
     level:,
     class_id: state.loaded.class_id,
     points_total: ability_points.total(tables:, level:),
-    book: ability_book.book(tables:, loadout: rules.loadout, level:)
-      |> ability_book.with_collected(collected: state.collected),
+    book: ability_book.book(tables:, loadout: rules.loadout, level:),
     gates: ability_book.gates(loadout: rules.loadout, level:),
     dead: facts.life.dead,
     in_combat: facts.life.in_combat,

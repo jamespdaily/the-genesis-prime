@@ -4,7 +4,7 @@
 ////   Spell4Base 8740.
 //// - `opcode.0x111.ability_bag`: an ability is an item of location 4; `opcode.0x1a0`: its tier
 ////   in each of the four action sets; `opcode.0x129`: the chat line of a new mount.
-//// - `opcode.0xb1`, `opcode.0x19d`: a save of an action set and its answer, 1 for saved.
+//// - `opcode.0xb1`, `opcode.0x19d`: a save of an action set and its answer.
 //// - The bag index 256 of the first mount is the server's choice.
 
 import character/ability/limited_action_set_support as limited
@@ -149,7 +149,10 @@ pub fn a_second_item_of_one_mount_before_the_answer_stays_test() -> Nil {
     == []
 }
 
-pub fn a_mount_is_saved_on_an_action_bar_test() -> Nil {
+/// `0x1404aacb0`: the client's own check allows only Class - Ability spells in slots 0 to 7, and
+/// Spell4Base 8740 is of type 30, Misc - Mount. The result 18 is the server's for a spell the
+/// slot may not hold.
+pub fn a_mount_is_refused_in_an_ability_slot_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(player, rules) =
     driver.a_character_of(class_id: limited.spellslinger, level: 10)
@@ -185,5 +188,6 @@ pub fn a_mount_is_saved_on_an_action_bar_test() -> Nil {
       ).body,
     )
     as "0x19d decodes"
-  assert answer.result == 1 as "saved"
+  assert answer.result == 18
+  assert path_unlock_support.asked(outs:) == [] as "nothing is saved"
 }

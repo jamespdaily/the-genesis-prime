@@ -298,7 +298,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item use",
-      missing: "the refund of an item whose cast is cancelled after its press: the spend, and the recipes a recipe item taught, are saved at the press and stay",
+      missing: "the refund of an item whose cast is cancelled after its press: the spend, and the recipes or the mount the item gave, are saved at the press and stay",
     ),
     gap.Entry(
       area: "Item use",

@@ -16,9 +16,11 @@ import genesis_prime/platform/store/store.{
   type HeldItem, CharacterLoaded, CollectedSpell, ForItems, ItemsSaved,
   SaveRefused,
 }
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/list
 import platform/store/account_store_support.{type Stored}
+import pog
 import shared/item/item_charge_support
 import support/facts_support
 import support/fixture_tables
@@ -185,5 +187,46 @@ pub fn a_lost_answer_shows_the_mount_at_the_next_login_test() -> Nil {
   let #(_, items, collected) = load(stored:)
   assert collected == [CollectedSpell(spell4_id: mount, position: 0)]
   assert list.map(items, fn(item) { item.item_guid }) == [second.item_guid]
+  account_store_support.stop(stored.store)
+}
+
+pub fn a_mount_takes_the_place_the_rule_tells_the_client_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The rule works the place out for the client's bag index, and the insert works it out for
+  // the row: both take the one after the highest, over a gap too.
+  let stored = two_items()
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_collected_spell (character_id, spell4_id, position) values ($1, 66663, 3)",
+    )
+    |> pog.parameter(pog.int(store.character_id_number(stored.character_id)))
+    |> pog.execute(stored.store.pool)
+    as "the character holds a mount at place 3"
+  let #(epoch, items, held) = load(stored:)
+  let assert [first, ..] = items as "the character holds the item"
+  let assert ForItems(ItemsSaved) =
+    account_store_support.ask(
+      store: stored.store,
+      request: store.Items(store.DeleteItem(
+        account_id: stored.account,
+        character_id: stored.character_id,
+        session_epoch: epoch,
+        item: first,
+        gives: gives(),
+      )),
+    )
+    as "the write commits"
+  let #(_, _, after) = load(stored:)
+  let tables = fixture_tables.shared()
+  let assert Ok(told) = ability_book.collected_of(tables:, stored: held)
+    as "the held mount has a row"
+  let assert Ok([gained]) =
+    ability_book.collected_added(tables:, held: told, spell4_ids: [mount])
+    as "the rule adds the mount"
+  assert after
+    == list.append(held, [
+      CollectedSpell(spell4_id: mount, position: gained.position),
+    ])
+  assert gained.position == 4
   account_store_support.stop(stored.store)
 }

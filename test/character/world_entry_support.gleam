@@ -433,6 +433,17 @@ pub fn entry_collecting(
   character character: Character,
   collected collected: List(store.CollectedSpell),
 ) -> Played {
+  let loaded = loaded_collecting(tables:, character:, collected:)
+  played_in(joined_after_the_load(tables:, character:, loaded:))
+}
+
+/// What the store's answer to a play of the character leads to when it holds these collected
+/// spells.
+pub fn loaded_collecting(
+  tables tables: table_store.Tables,
+  character character: Character,
+  collected collected: List(store.CollectedSpell),
+) -> world_entry.Loaded {
   let #(_, loaded) =
     loaded_after_pools(
       tables:,
@@ -450,7 +461,7 @@ pub fn entry_collecting(
       now: now(),
       collected:,
     )
-  played_in(joined_after_the_load(tables:, character:, loaded:))
+  loaded
 }
 
 /// What the store's answer to a play of the character leads to when its stored recipes are

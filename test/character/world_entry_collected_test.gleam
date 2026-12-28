@@ -6,10 +6,12 @@
 //// - Spell4 18990 and 66663 are mounts of Spell4Base 8740 and 44433.
 
 import character/world_entry_support
+import genesis_prime/character/world_entry
 import genesis_prime/data/message/ability_tier.{type AbilityTier}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{CollectedSpell}
 import gleam/list
+import gleam/string
 import shared/spell/ability_book_support
 import support/character_tables
 import tools/owned_test
@@ -65,4 +67,20 @@ pub fn an_entry_gives_back_each_mount_at_its_own_index_test() -> Nil {
     ),
     at: "at a map change",
   )
+}
+
+pub fn a_stored_mount_with_no_spell_row_ends_the_play_by_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Only a gift whose spell has a row is stored, so such a row is the server's own fault.
+  let assert world_entry.Fault(text:) =
+    world_entry_support.loaded_collecting(
+      tables: character_tables.shared(),
+      character: world_entry_support.character(
+        class: 4,
+        faction: 167,
+        level: 12,
+      ),
+      collected: [CollectedSpell(spell4_id: 9_999_999, position: 0)],
+    )
+  assert string.contains(text, "9999999")
 }

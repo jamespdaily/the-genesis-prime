@@ -572,8 +572,9 @@ pub type Loaded {
   Fill(state: State, effects: List(Effect))
   /// The character is not entered; character select refuses the play.
   Refused(character_id: Int, warning: String)
-  /// The character's saved quest log holds an entry the client would refuse. Only
-  /// the server writes the log, so it is a bug of the server's, and nothing
+  /// The character's saved quest log holds an entry the client would refuse, or a spell it
+  /// collected has no Spell4 row, which no gift can store (`spell_plan.plans_mount`). Only
+  /// the server writes these rows, so it is a bug of the server's, and nothing
   /// repairs the row: the connection is ended and the text is logged as an error.
   Fault(text: String)
 }
@@ -667,7 +668,6 @@ fn start_or_fault(
           tables:,
           character:,
           book:,
-          collected:,
           gates: ability_book.gates(loadout:, level: character.level),
           rows: action_sets,
         )
@@ -2130,7 +2130,6 @@ pub fn joined(
             tables:,
             character:,
             book:,
-            collected:,
             gates: ability_book.gates(loadout:, level: character.level),
             rows: action_sets,
           )
@@ -2642,13 +2641,13 @@ fn with_max_health(
 }
 
 /// The character's saved action slots, tiers and AMPs judged as at entry against the player's
-/// `book` with the mounts they collected, and level: the one judgement of the join's character
-/// side and of the unit's start.
+/// `book` and level: the one judgement of the join's character side and of the unit's start.
+/// The mounts they collected are not in it: the client allows none in these slots
+/// (`0x1404aacb0`).
 fn judged_bars(
   tables tables: table_store.Tables,
   character character: Character,
   book book: List(Spell4BaseId),
-  collected collected: List(ability_book.Collected),
   gates gates: List(ability_book.Gate),
   rows rows: store.ActionSets,
 ) -> Result(limited_action_set.Judged, limited_action_set.RowError) {
@@ -2659,7 +2658,7 @@ fn judged_bars(
     class_id: character.class_id,
     points_total: ability_points.total(tables:, level: character.level),
     level: character.level,
-    book: ability_book.with_collected(book:, collected:),
+    book:,
     gates:,
     rows:,
   )
@@ -2672,12 +2671,11 @@ fn with_saved_bars(
   tables tables: table_store.Tables,
   character character: Character,
   book book: List(Spell4BaseId),
-  collected collected: List(ability_book.Collected),
   gates gates: List(ability_book.Gate),
   rows rows: store.ActionSets,
   next next: fn(limited_action_set.Judged) -> Result(Joined, Nil),
 ) -> Result(Joined, Nil) {
-  case judged_bars(tables:, character:, book:, collected:, gates:, rows:) {
+  case judged_bars(tables:, character:, book:, gates:, rows:) {
     Ok(judged) -> next(judged)
     Error(error) ->
       Ok(
