@@ -13,13 +13,14 @@ import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type PublicEventObjectiveId, Creature2Id, Faction2Id, MatchingGameMapId,
-  PublicEventId, PublicEventObjectiveId, WorldLocation2Id,
+  PublicEventId, PublicEventObjectiveId, WorldLocation2Id, WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/matching_game_map
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/dungeon.{type Dungeon, type Pad, Dungeon}
 import genesis_prime/data/world/dungeon_event.{
   type DungeonEvent, type Goal, type Mark, DungeonEvent,
@@ -80,6 +81,10 @@ pub type GoalRow {
     kind: String,
     creature_ids: List(Int),
     location_id: Option(Int),
+    area_zone_id: Option(Int),
+    area_x: Option(Float),
+    area_z: Option(Float),
+    area_radius: Option(Float),
     spent: Bool,
     held: Bool,
     walker_id: Option(Int),
@@ -421,6 +426,14 @@ fn goal_rule(
     "arrived" -> arrival_place(rows, tables, row)
     _ -> Ok(Nil)
   })
+  use Nil <- result.try(case row.area_zone_id {
+    None -> Ok(Nil)
+    Some(zone) ->
+      holds(
+        result.is_ok(world_zone.get(tables:, id: WorldZoneId(zone))),
+        "WorldZone " <> int.to_string(zone) <> " has no row",
+      )
+  })
   use Nil <- result.try(case row.walk_mark, row.walker_id {
     Some("pause"), Some(walker) ->
       holds(
@@ -716,6 +729,7 @@ fn goal_of(row: GoalRow) -> Goal {
       dungeon_event.Arrived(
         objective,
         place: option.map(row.location_id, WorldLocation2Id),
+        further: further_of(row),
       )
     "walked", Some(walker), Some(mark) ->
       dungeon_event.Walked(
@@ -724,6 +738,16 @@ fn goal_of(row: GoalRow) -> Goal {
         mark: mark_of(mark),
       )
     _, _, _ -> panic as "the schema's checks allow no other goal row"
+  }
+}
+
+/// The schema's checks let an arrival have a zone, a whole circle or neither.
+fn further_of(row: GoalRow) -> Option(dungeon_event.ArrivalArea(Int)) {
+  case row.area_zone_id, row.area_x, row.area_z, row.area_radius {
+    Some(zone), _, _, _ -> Some(dungeon_event.InZone(zone))
+    None, Some(x), Some(z), Some(radius) ->
+      Some(dungeon_event.InCircle(event_rows.Circle(x:, z:, radius:)))
+    None, _, _, _ -> None
   }
 }
 

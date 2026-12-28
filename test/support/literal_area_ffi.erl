@@ -58,9 +58,9 @@ persistent_term_count() ->
 %% persistent terms First reads that Second does not, and the tables First holds
 %% in its edits that are not the same words in Second's: 0 when Second shares
 %% every table of First. A `Tables` is {tables, Stored, StoredDerived, {EditedTables,
-%% EditedDerived}, Digest}.
-tables_not_shared({tables, FirstStored, _, {FirstEdits, _}, _},
-                  {tables, SecondStored, _, {SecondEdits, _}, _}) ->
+%% EditedDerived}, Digest, Content}.
+tables_not_shared({tables, FirstStored, _, {FirstEdits, _}, _, _},
+                  {tables, SecondStored, _, {SecondEdits, _}, _, _}) ->
     length([Key || Key <- FirstStored, not lists:member(Key, SecondStored)]) +
         length([Name || {Name, Table} <- maps:to_list(FirstEdits),
                         not erts_debug:same(Table, maps:get(Name, SecondEdits, none))]).

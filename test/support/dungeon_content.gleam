@@ -10,9 +10,9 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
   AfterGoal, AfterGoals, AfterUse, Alone, Ambush, Arrived, AtEnd, AtPause, Bonus,
-  Counted, Door, DungeonEvent, Medals, Named, Pause, PropDoor, Spline, Straight,
-  TimerBonus, Used, UsedOf, Wait, Walk, Walked, Window, WithEvent, WithGoal,
-  WithTheGroup,
+  Counted, Door, DungeonEvent, InCircle, InZone, Medals, Named, Pause, PropDoor,
+  Spline, Straight, TimerBonus, Used, UsedOf, Wait, Walk, Walked, Window,
+  WithEvent, WithGoal, WithTheGroup,
 }
 import genesis_prime/data/world/dungeon_rows.{type Selected, Selected}
 import genesis_prime/data/world/public_event
@@ -153,6 +153,17 @@ const pads = [
   dungeon.Pad(25_368, 18_120, after: Some(PublicEventObjectiveId(323))),
 ]
 
+const incubation_airlock =
+  Some(InCircle(public_event.Circle(x: 9680.8, z: -6098.5, radius: 16.0)))
+
+const biomatics_airlock =
+  Some(InCircle(public_event.Circle(x: 10_117.7, z: -6117.8, radius: 16.0)))
+
+const life_overseers_creche = Some(InZone(4623))
+
+const infestation_first_hall =
+  Some(InCircle(public_event.Circle(x: 0.03, z: 71.0, radius: 50.0)))
+
 const kel_voreth =
   DungeonEvent(
     event_id: PublicEventId(161),
@@ -284,13 +295,20 @@ const infestation =
   DungeonEvent(
     event_id: PublicEventId(95),
     steps: [
-      [Arrived(PublicEventObjectiveId(1005), place: None)],
+      [
+        Arrived(
+          PublicEventObjectiveId(1005),
+          place: None,
+          further: infestation_first_hall,
+        ),
+      ],
       [Used(PublicEventObjectiveId(228))],
       [Used(PublicEventObjectiveId(1007))],
       [
         Arrived(
           PublicEventObjectiveId(1438),
           place: Some(WorldLocation2Id(32_902)),
+          further: None,
         ),
       ],
       [Used(PublicEventObjectiveId(230))],
@@ -333,19 +351,26 @@ const fragment_zero =
   DungeonEvent(
     event_id: PublicEventId(680),
     steps: [
-      [Arrived(PublicEventObjectiveId(4397), place: None)],
-      [Arrived(PublicEventObjectiveId(4422), place: None)],
+      [Arrived(PublicEventObjectiveId(4397), place: None, further: None)],
+      [Arrived(PublicEventObjectiveId(4422), place: None, further: None)],
       [
         Named(
           PublicEventObjectiveId(4425),
           creatures: [Creature2Id(67_999), Creature2Id(68_000)],
         ),
       ],
-      [Arrived(PublicEventObjectiveId(4426), place: None)],
+      [
+        Arrived(
+          PublicEventObjectiveId(4426),
+          place: None,
+          further: incubation_airlock,
+        ),
+      ],
       [
         Arrived(
           PublicEventObjectiveId(4421),
           place: Some(WorldLocation2Id(48_716)),
+          further: None,
         ),
       ],
       [
@@ -354,21 +379,46 @@ const fragment_zero =
         Counted(PublicEventObjectiveId(4450)),
         Used(PublicEventObjectiveId(4424)),
       ],
-      [Arrived(PublicEventObjectiveId(4427), place: None)],
-      [Arrived(PublicEventObjectiveId(4429), place: None)],
+      [
+        Arrived(
+          PublicEventObjectiveId(4427),
+          place: None,
+          further: incubation_airlock,
+        ),
+      ],
+      [
+        Arrived(
+          PublicEventObjectiveId(4429),
+          place: None,
+          further: biomatics_airlock,
+        ),
+      ],
       [
         Arrived(
           PublicEventObjectiveId(4420),
           place: Some(WorldLocation2Id(48_726)),
+          further: None,
         ),
       ],
       [
         Counted(PublicEventObjectiveId(4417)),
         Used(PublicEventObjectiveId(4432)),
       ],
-      [Arrived(PublicEventObjectiveId(4418), place: None)],
-      [Arrived(PublicEventObjectiveId(4430), place: None)],
-      [Arrived(PublicEventObjectiveId(4443), place: None)],
+      [Arrived(PublicEventObjectiveId(4418), place: None, further: None)],
+      [
+        Arrived(
+          PublicEventObjectiveId(4430),
+          place: None,
+          further: life_overseers_creche,
+        ),
+      ],
+      [
+        Arrived(
+          PublicEventObjectiveId(4443),
+          place: None,
+          further: life_overseers_creche,
+        ),
+      ],
       [Counted(PublicEventObjectiveId(4444))],
       [Used(PublicEventObjectiveId(4445))],
       [
@@ -378,7 +428,7 @@ const fragment_zero =
           mark: AtPause,
         ),
       ],
-      [Arrived(PublicEventObjectiveId(4446), place: None)],
+      [Arrived(PublicEventObjectiveId(4446), place: None, further: None)],
       [Used(PublicEventObjectiveId(4641))],
       [
         Walked(

@@ -14,6 +14,7 @@ import genesis_prime/data/world/dungeon_rows.{
   EntranceRow, EventRow, GoalRow, PadRow, PartRow, Rows, Selected, WalkRow,
   WindowRow,
 }
+import genesis_prime/data/world/public_event
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -92,6 +93,10 @@ fn goal_row(
     kind: "counted",
     creature_ids: [],
     location_id: None,
+    area_zone_id: None,
+    area_x: None,
+    area_z: None,
+    area_radius: None,
     spent: False,
     held: False,
     walker_id: None,
@@ -206,6 +211,42 @@ pub fn stored_rows_become_the_dungeon_they_describe_test() -> Nil {
       ),
     ]
     as "a tier comes after the goal it waits for"
+
+  // An arrival counts in its row's further area: a zone, a circle or none.
+  let areas =
+    selected(
+      goals(base(), fn(row) {
+        case row.objective_id {
+          4397 -> GoalRow(..row, area_zone_id: Some(4623))
+          4421 ->
+            GoalRow(
+              ..row,
+              area_x: Some(9680.8),
+              area_z: Some(-6098.5),
+              area_radius: Some(16.0),
+            )
+          _ -> row
+        }
+      }),
+    )
+  let assert [record] = areas.events
+  assert list.filter_map(dungeon_event.goals(record), fn(goal) {
+      case goal {
+        dungeon_event.Arrived(further:, ..) -> Ok(further)
+        _ -> Error(Nil)
+      }
+    })
+    == [
+      Some(dungeon_event.InZone(4623)),
+      Some(
+        dungeon_event.InCircle(public_event.Circle(
+          x: 9680.8,
+          z: -6098.5,
+          radius: 16.0,
+        )),
+      ),
+    ]
+    as "each arrival holds its row's area"
 
   // Infestation has no finder map, and a dungeon may have no event yet.
   let infestation =
@@ -434,6 +475,11 @@ pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
     #("an event with no step", with_kel_voreth(base(), None), [
       #("dungeon_event", "the event has no step"),
     ]),
+    #(
+      "an area in a zone with no WorldZone row",
+      goal(base(), 4397, fn(row) { GoalRow(..row, area_zone_id: Some(999_999)) }),
+      [#("dungeon_goal", "WorldZone 999999 has no row")],
+    ),
     #(
       "an arrival with no place",
       goal(base(), 4655, fn(row) { GoalRow(..row, kind: "arrived") }),

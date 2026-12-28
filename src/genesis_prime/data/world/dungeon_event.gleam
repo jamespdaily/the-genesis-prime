@@ -26,6 +26,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective
+import genesis_prime/data/world/public_event.{type Circle} as _
 import genesis_prime/data/world/target_group
 import gleam/dict.{type Dict}
 import gleam/list
@@ -53,11 +54,24 @@ pub type Goal {
   )
   /// Uses of the units its row's TargetGroup lists count for it.
   Used(objective: PublicEventObjectiveId)
-  /// The players who stand at its row's WorldLocation2 count for it; `place` is where a row
-  /// that names none is held.
-  Arrived(objective: PublicEventObjectiveId, place: Option(WorldLocation2Id))
+  /// The players who stand at its row's WorldLocation2, or in `further`, count for it;
+  /// `place` is where a row that names none is held.
+  Arrived(
+    objective: PublicEventObjectiveId,
+    place: Option(WorldLocation2Id),
+    further: Option(ArrivalArea(Int)),
+  )
   /// It is done when the walk of `creature` has reached `mark`.
   Walked(objective: PublicEventObjectiveId, creature: Creature2Id, mark: Mark)
+}
+
+/// Where an arrival goal counts a player. A record names a zone by its WorldZone id; the
+/// map's run holds the ids of that zone and of those inside it.
+pub type ArrivalArea(zone) {
+  /// Within the circle on the ground.
+  InCircle(circle: Circle)
+  /// In the zone, or in one inside it.
+  InZone(zone: zone)
 }
 
 /// A point of a creature's walk that a goal reads.
@@ -359,6 +373,7 @@ pub fn gaps() -> List(gap.Entry) {
     "Infestation's boss strikes with the creatures' guessed attack",
     "one player who stands still elsewhere holds up Infestation's Medical Bay goal for the whole group",
     "the circle of an arrival goal of Infestation ignores height",
+    "that Infestation's first goal also counts within 50 of (0.03, 71), a circle whose middle is 16.6 from its marker, is another server's guess",
     "the parasites of Infestation's last step (goals 229 and 1500) are not marked as targets",
     "that a player can walk Infestation from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
     "Captain Hugo cannot be hurt and his way back cannot fail, and the Skeech that lie in wait for him attack only players",
@@ -378,6 +393,8 @@ pub fn gaps() -> List(gap.Entry) {
     "a player above level 9 enters Fragment Zero at its own level, where the client's documentation says retail scaled it down",
     "no Ambusher or Trapper of Fragment Zero stands anywhere but at the ambush",
     "the arrival circles of Fragment Zero ignore height, so a player on a floor above or below a circle counts",
+    "that any room of the Life-Overseer's Creche counts for the two goals on the way to Captain Hugo is another server's guess, and so the second (4443) is done together with the first (4430) and never shows as open",
+    "that goals 4426, 4427 and 4429 also count within 16 of the middle of their airlock is this project's guess",
     "the first step of Fragment Zero shows no number of players waited for, since the client reads no needed count for its type",
     "one player who stands still elsewhere holds up each goal of Fragment Zero that waits for all",
     "the creatures of Fragment Zero's wings chase in straight lines",
