@@ -233,7 +233,7 @@ pub fn asked(
             now_ms:,
           )
       }
-    Up(again: True) | Down | Unwatched -> Error(Nil)
+    _ -> Error(Nil)
   }
   case taken {
     Ok(requests) -> {
@@ -609,7 +609,7 @@ pub fn watch_ended(
             |> list.filter_map(fn(wait) {
               case wait {
                 JoinWait(name:) -> Ok(name)
-                LeaveWait | ListWait | ChangeWait(..) -> Error(Nil)
+                _ -> Error(Nil)
               }
             })
           let state =
@@ -629,7 +629,7 @@ pub fn watch_ended(
           }
         }
       }
-    Up(..), False | Down, _ | Unwatched, _ -> Error(Nil)
+    _, _ -> Error(Nil)
   }
 }
 

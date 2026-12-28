@@ -483,9 +483,7 @@ fn open_trade(
         False, False -> Error(Nil)
       }
     }
-    Ok(Invite(stage: Sent(..), ..))
-    | Ok(Invite(stage: Shown(..), ..))
-    | Error(Nil) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -950,7 +948,7 @@ fn offered(
         removed_where(state, fn(_, sent) {
           case sent.stage {
             Sent(..) if sent.inviter.connection == teller -> Ok([])
-            Sent(..) | Shown(..) | Open(..) -> Error(Nil)
+            _ -> Error(Nil)
           }
         })
       let watch = WatchId(state.next)

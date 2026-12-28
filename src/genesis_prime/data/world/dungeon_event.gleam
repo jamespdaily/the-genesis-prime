@@ -810,7 +810,7 @@ fn arrival_locations(
     Arrived(objective:, place:) ->
       public_event_objective.get(tables:, id: objective)
       |> result.map(arrival_location(row: _, place:))
-    Counted(..) | Named(..) | UsedOf(..) | Used(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

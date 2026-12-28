@@ -975,7 +975,7 @@ pub fn new(home home: Place) -> State {
 pub fn on_path(home home: Place, path path: Path) -> State {
   State(..new(home:), path:, route: case path {
     Routed(key:, base_ms:, ..) -> Some(KeptRoute(key:, base_ms:))
-    Standing(..) | Running(..) | Timed(..) -> None
+    _ -> None
   })
 }
 
@@ -2387,7 +2387,7 @@ fn released(
   let entry = case state.status {
     Fighting(threat: entries, ..) ->
       dict.get(entries, by) |> result.map(fn(entry) { #(entries, entry) })
-    Resting | Returning(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
   case entry {
     Error(Nil) -> #(state, [])
@@ -4212,7 +4212,7 @@ fn chase(
   )
   let target = case state.status {
     Fighting(target:, ..) -> dict.get(state.sightings, target)
-    Resting | Returning(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
   case target {
     Error(Nil) -> #(state, [])
@@ -4573,11 +4573,7 @@ fn walk_home(
   let news = path_news(was: state.path, now: path, now_ms:)
   let on_route = case path, state.route, aim {
     Standing(..), Some(kept), Some(_) -> Some(kept)
-    Standing(..), _, _
-    | Running(..), _, _
-    | Timed(..), _, _
-    | Routed(..), _, _
-    -> None
+    _, _, _ -> None
   }
   case on_route {
     Some(KeptRoute(key:, base_ms:)) -> {

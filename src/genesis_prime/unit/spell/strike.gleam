@@ -2390,7 +2390,7 @@ fn left_out_by(
   case answer {
     Some(strike_tell.Declined(result:)) ->
       Some(strike_tell.StackRefused(result:))
-    Some(strike_tell.Lodged) | None -> None
+    _ -> None
   }
 }
 

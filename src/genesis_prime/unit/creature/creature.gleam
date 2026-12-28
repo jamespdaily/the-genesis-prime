@@ -2531,11 +2531,7 @@ fn fought_breaking(
     list.find_map(effects, fn(effect) {
       case effect {
         creature_fight.ChargeInterrupted(spell4_id:, ..) -> Ok(spell4_id)
-        creature_fight.ToViewers(..)
-        | creature_fight.ToPlayer(..)
-        | creature_fight.RestoreHealth
-        | creature_fight.StartTimer(..)
-        | creature_fight.CancelTimer(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
     |> option.from_result

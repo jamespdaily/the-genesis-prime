@@ -88,13 +88,7 @@ pub fn of_row(row: Quest2Reward) -> Kind {
 pub fn given_item(kind: Kind) -> Result(Item2Id, Nil) {
   case kind {
     Item(item2_id:) -> Ok(item2_id)
-    Reputation
-    | Money(_)
-    | TradeskillExperience
-    | TradeskillGrant
-    | AccountCurrency
-    | RotationEssence
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -147,13 +141,7 @@ pub fn is_account_currency(kind: Kind) -> Bool {
 pub fn unread_type(kind: Kind) -> Result(Int, Nil) {
   case kind {
     Unread(type_number:) -> Ok(type_number)
-    Item(_)
-    | Reputation
-    | Money(_)
-    | TradeskillExperience
-    | TradeskillGrant
-    | AccountCurrency
-    | RotationEssence -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

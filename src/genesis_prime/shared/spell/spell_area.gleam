@@ -830,7 +830,7 @@ fn area_of(
   })
   let area_row = case read {
     Some(Ordered(row:)) -> Some(row)
-    Some(ByHealth(..)) | None -> None
+    _ -> None
   }
   use placed <- result.try(placed_rows(
     id:,
@@ -1585,9 +1585,7 @@ pub fn stack_nodes(
                 ))
               False -> Error(Nil)
             }
-          spell_plan.PropertyChange(..)
-          | spell_plan.LookChange(..)
-          | spell_plan.AbsorbChange(..) -> Error(Nil)
+          _ -> Error(Nil)
         }
       },
     ),
@@ -1639,9 +1637,7 @@ fn phase_of(
         fn(modifier) {
           case modifier.change {
             spell_plan.StruckChange(aim:, ..) -> Ok(aim)
-            spell_plan.PropertyChange(..)
-            | spell_plan.LookChange(..)
-            | spell_plan.AbsorbChange(..) -> Error(Nil)
+            _ -> Error(Nil)
           }
         },
       ),
@@ -1657,8 +1653,7 @@ fn phase_of(
         fn(proc) {
           case proc.holder {
             spell_plan.HeldByAreaAllies -> Ok(spell_plan.AimsAtArea)
-            spell_plan.HeldByCaster | spell_plan.HeldByPrimaryTarget ->
-              Error(Nil)
+            _ -> Error(Nil)
           }
         },
       ),
@@ -1775,12 +1770,7 @@ fn phase_of(
               ))
             False -> Error(Nil)
           }
-        spell_plan.Heal(..), spell_plan.ToldAtEachTick
-        | spell_plan.Heal(..), spell_plan.NotTold
-        | spell_plan.TickingHeal(..), spell_plan.ToldAtGo
-        | spell_plan.TickingHeal(..), spell_plan.ToldAtEachTick
-        | spell_plan.TickingHeal(..), spell_plan.NotTold
-        -> Error(Nil)
+        _, _ -> Error(Nil)
       }
     })
   let starts_children =

@@ -256,7 +256,7 @@ pub fn listed(
           ),
         ]),
       ))
-    Resting | Creating | Deleting(..) | Renaming(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -286,7 +286,7 @@ pub fn created(
           create_result(character_id: 0, result: create_result.CreateFailed),
         ])
       })
-    Resting | Listing(..) | Deleting(..) | Renaming(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -330,7 +330,7 @@ pub fn deleted(
       }
       Ok(#(Resting, list.append(extra, [delete_result(result:, data: led)])))
     }
-    Resting | Listing(..) | Creating | Renaming(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -372,7 +372,7 @@ pub fn renamed(
         list.append(warning, [rename_result(character_id:, name:, result:)]),
       ))
     }
-    Resting | Listing(..) | Creating | Deleting(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

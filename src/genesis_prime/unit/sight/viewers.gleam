@@ -694,23 +694,7 @@ pub fn player_appeared(
       commands: list.filter_map(unit.tail.movement_commands, fn(command) {
         case command {
           start_movement.Position(position) -> Ok(position)
-          start_movement.Rotation(_)
-          | start_movement.Time(_)
-          | start_movement.Platform(_)
-          | start_movement.TimedPath(_)
-          | start_movement.Path(_)
-          | start_movement.SplineWalk(_)
-          | start_movement.Velocity(_)
-          | start_movement.VelocityDefault(_)
-          | start_movement.MoveAsked(_)
-          | start_movement.MoveDefault(_)
-          | start_movement.FaceUnit(_)
-          | start_movement.FacePoint(_)
-          | start_movement.Spin(_)
-          | start_movement.RotationDefault(_)
-          | start_movement.StateFlags(_)
-          | start_movement.StateDefault(_)
-          | start_movement.Mode(_) -> Error(Nil)
+          _ -> Error(Nil)
         }
       }),
       world_place: movement.place(entered.movement),
@@ -1682,23 +1666,7 @@ fn position_commands(
   list.filter_map(commands, fn(command) {
     case command {
       relayed_movement.Position(position) -> Ok(position)
-      relayed_movement.Time(..)
-      | relayed_movement.Platform(..)
-      | relayed_movement.SplineWalk(..)
-      | relayed_movement.TimedPath(..)
-      | relayed_movement.Path(..)
-      | relayed_movement.Velocity(..)
-      | relayed_movement.VelocityDefault(..)
-      | relayed_movement.MoveAsked(..)
-      | relayed_movement.MoveDefault(..)
-      | relayed_movement.Rotation(..)
-      | relayed_movement.Spin(..)
-      | relayed_movement.RotationDefault(..)
-      | relayed_movement.FaceUnit(..)
-      | relayed_movement.FacePoint(..)
-      | relayed_movement.StateFlags(..)
-      | relayed_movement.StateDefault(..)
-      | relayed_movement.Mode(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }

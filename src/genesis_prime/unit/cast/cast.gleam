@@ -3902,7 +3902,7 @@ fn press_resolved(
         True -> dict.get(caster.other_players, unit_id) |> option.from_result
         False -> None
       }
-    OnCaster | OnNamedCreature(..) -> None
+    _ -> None
   }
   let target_unseen = case resolution.primary_target {
     OnPlayer(..) -> option.is_none(target_state)
@@ -3910,7 +3910,7 @@ fn press_resolved(
   }
   let creature_seen = case resolution.primary_target {
     OnNamedCreature(seen:, ..) -> Some(seen)
-    OnCaster | OnPlayer(..) -> None
+    _ -> None
   }
   // The press of an ability that uses charges and holds none is refused before the target
   // is picked and the cooldowns are read (`CastAbilityBagSpell` 0x14039a040); a stage of
@@ -4093,11 +4093,7 @@ fn waiting_to_stand(
         wait_ms: standing_ask_ms,
       ))
     }
-    HeldKey, Some(Holding(last_cast: Some(_), ..))
-    | HeldKey, None
-    | ClientCast(..), _
-    | AutoAttack, _
-    -> Error(Nil)
+    _, _ -> Error(Nil)
   }
 }
 
@@ -6285,15 +6281,14 @@ fn start(
       started_ms: now_ms,
       stage_of: case role {
         Stage(ability:, ..) -> Some(ability)
-        Child(..) | Base(..) | Passive(..) | Activation(..) | Shortcut(..) ->
-          None
+        _ -> None
       },
       closes_threshold: cast_press.closes_threshold(role:),
       nodes: dict.new(),
       ticking: dict.new(),
       activation: case role {
         Activation(activating:, ..) -> Some(activating)
-        Child(..) | Base(..) | Stage(..) | Passive(..) | Shortcut(..) -> None
+        _ -> None
       },
       interaction: case role {
         Activation(interaction:, ..) | Shortcut(interaction:, ..) -> interaction
@@ -6302,7 +6297,7 @@ fn start(
       pressed:,
       aimed: case role {
         Shortcut(aimed:, ..) -> aimed
-        Child(..) | Base(..) | Stage(..) | Passive(..) | Activation(..) -> None
+        _ -> None
       },
       counted_with: case role {
         Activation(activating:, ..) -> activation_counted_with(activating:)
@@ -7037,7 +7032,7 @@ fn go(
                 unit_id:,
                 spell4_id: spell.spell4_id,
               ))
-            Hit(..) | Deflected(..) -> Error(Nil)
+            _ -> Error(Nil)
           }
         })
       let armor_logged =

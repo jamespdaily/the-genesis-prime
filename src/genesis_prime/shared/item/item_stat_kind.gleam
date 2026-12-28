@@ -99,7 +99,7 @@ pub fn number_of(kind: Kind) -> Int {
 pub fn property_of(kind: Kind) -> Result(UnitProperty2Id, Nil) {
   case kind {
     Property(unit_property2_id:) -> Ok(unit_property2_id)
-    NoStat | RandomGroup(_) | CraftingSocket | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -107,7 +107,7 @@ pub fn property_of(kind: Kind) -> Result(UnitProperty2Id, Nil) {
 pub fn random_group_of(kind: Kind) -> Result(ItemRandomStatGroupId, Nil) {
   case kind {
     RandomGroup(item_random_stat_group_id:) -> Ok(item_random_stat_group_id)
-    NoStat | Property(_) | CraftingSocket | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

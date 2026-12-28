@@ -833,8 +833,7 @@ pub fn frames_of(effects effects: List(Effect)) -> List(Frame) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Send(frame:) -> Ok(frame)
-      AskStore(..) | AskMap(..) | AskCopy(..) | AskHome(..) | Warn(..) ->
-        Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -844,8 +843,7 @@ pub fn warnings_of(effects effects: List(Effect)) -> List(String) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Warn(text:) -> Ok(text)
-      AskStore(..) | AskMap(..) | AskCopy(..) | AskHome(..) | Send(..) ->
-        Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -885,7 +883,7 @@ pub fn take(
 pub fn group_held(entry entry: State) -> Result(group.State, Nil) {
   case entry {
     Joining(group:, ..) -> Ok(group)
-    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -896,7 +894,7 @@ pub fn channels_held(
   case entry {
     Joining(channels:, character:, ..) ->
       Ok(#(channels, character.character_id, character.name))
-    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -906,7 +904,7 @@ pub fn guild_held(
 ) -> Result(#(guild.State, store.CharacterId), Nil) {
   case entry {
     Joining(guild:, character:, ..) -> Ok(#(guild, character.character_id))
-    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -924,7 +922,7 @@ pub fn neighbour_invite_held(
           name: character.name,
         ),
       ))
-    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -932,7 +930,7 @@ pub fn neighbour_invite_held(
 pub fn invites_held(entry entry: State) -> Result(Invites, Nil) {
   case entry {
     Joining(invites:, ..) -> Ok(invites)
-    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -981,7 +979,7 @@ pub fn refused_save(
         )
       Ok(save)
     }
-    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -1008,7 +1006,7 @@ pub fn copy_answered(
         True -> enter(place, Some(copy))
         False -> enter(outside, None)
       })
-    Loading(..) | Finding(..) | Filling(..) | Joining(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -1020,7 +1018,7 @@ pub fn home_answered(
 ) -> Result(Loaded, Nil) {
   case state {
     Finding(then:) -> Ok(then(answer, bind_places))
-    Loading(..) | Placing(..) | Filling(..) | Joining(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -1052,11 +1050,7 @@ fn at_the_saved_home(
         )
         |> result.replace(home)
         |> option.from_result
-      Some(store.HomeRead(..))
-      | Some(store.NoHome(..))
-      | Some(store.NoOwner)
-      | Some(store.OpenHomes(..))
-      | None -> None
+      _ -> None
     }
     case lets_in, residence {
       Some(home), _ ->
@@ -2504,7 +2498,7 @@ pub fn joined(
         | map_message.CopyReset(..) -> Error(Nil)
       }
     }
-    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

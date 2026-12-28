@@ -821,11 +821,7 @@ fn started_in(
             ),
           ),
         )
-      Other(..)
-      | Excluded(..)
-      | Refused(..)
-      | ObjectSent(..)
-      | ObjectDead(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -844,8 +840,7 @@ fn sent_in(
             checklist_index: index_of(indexes, object.id),
           ),
         )
-      Started(..) | Other(..) | Excluded(..) | Refused(..) | ObjectDead(..) ->
-        Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -854,11 +849,7 @@ fn refusals_in(judged: List(Judged)) -> List(Refusal) {
   list.filter_map(judged, fn(one) {
     case one {
       Refused(refusal) -> Ok(refusal)
-      Other(..)
-      | Excluded(..)
-      | Started(..)
-      | ObjectSent(..)
-      | ObjectDead(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -3204,11 +3195,7 @@ fn coverage_of(judged: List(Judged)) -> List(WorldCoverage) {
       other_types: list.filter_map(ones, fn(one) {
         case one {
           Other(row:) -> Ok(row.entity_type)
-          Excluded(..)
-          | Started(..)
-          | Refused(..)
-          | ObjectSent(..)
-          | ObjectDead(..) -> Error(Nil)
+          _ -> Error(Nil)
         }
       })
         |> list.group(fn(entity_type) { entity_type })
@@ -3986,14 +3973,7 @@ fn left_out_counts(ones ones: List(Judged)) -> List(#(LeftOut, Int)) {
     list.filter_map(ones, fn(one) {
       case one {
         Excluded(reason: UnservedNode(..) as reason, ..) -> Ok(reason)
-        Excluded(reason: FriendlyToBoth, ..)
-        | Excluded(reason: ServiceLink, ..)
-        | Excluded(reason: Dead, ..)
-        | Other(..)
-        | Started(..)
-        | Refused(..)
-        | ObjectSent(..)
-        | ObjectDead(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
     |> list.unique

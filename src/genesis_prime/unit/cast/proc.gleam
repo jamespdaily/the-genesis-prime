@@ -347,40 +347,7 @@ pub fn resources_spent(
           spell: None,
           holder: None,
         ))
-      Send(..)
-      | SendLogged(..)
-      | Broadcast(..)
-      | StartTimer(..)
-      | CancelTimer(..)
-      | Log(..)
-      | Strike(..)
-      | TickStrike(..)
-      | FindProxyTickUnits(..)
-      | FindFieldUnits(..)
-      | Gain(..)
-      | CasterChangeStarts(..)
-      | CasterChangeEnds(..)
-      | OtherPlayerChangeStarts(..)
-      | OtherPlayerChangeEnds(..)
-      | OtherPlayerCastWent(..)
-      | TargetChangeStarts(..)
-      | TargetChangeEnds(..)
-      | CreatureControlsEnd(..)
-      | ForcedMoveStarts(..)
-      | CreatureDespawns(..)
-      | UsedUnitDespawns(..)
-      | CreatureHoldsUnitStates(..)
-      | Activated(..)
-      | Bound(..)
-      | Completed(..)
-      | FinishTold(..)
-      | ShortcutCast(..)
-      | QuestAdvanced(..)
-      | StealthChanged(..)
-      | SummonMade(..)
-      | SummonGone(..)
-      | RideBoarded(..)
-      | RideLeft(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -483,7 +450,7 @@ pub fn landed_events(
     list.filter_map(landings, fn(landing) {
       case landing {
         LandsOn(unit_id:) -> Ok(unit_id)
-        LandsNowhere | LandsOnNobody -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   let hit_a_unit =
@@ -1259,27 +1226,7 @@ pub fn modifiers_pending(cast cast: State) -> List(Effect) {
     |> list.filter_map(fn(entry) {
       case entry.1 {
         ModifierEnd(source:) -> Ok(source)
-        ModifierStart(..)
-        | TargetModifierStart(..)
-        | ForcedMoveStart(..)
-        | PlayerChangeEnd(..)
-        | ProcDue(..)
-        | RestrictionEnd(..)
-        | CooldownModifierStarts(..)
-        | CooldownModifierEnds(..)
-        | Go(..)
-        | Finish(..)
-        | StartChild(..)
-        | NodesEnd(..)
-        | FieldLook(..)
-        | StateEnd(..)
-        | QuestAdvanceDue(..)
-        | StartHeld
-        | RepeatHeld
-        | WindowEnd(..)
-        | ChargeStep(..)
-        | ChargeLevel(..)
-        | Tick(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   list.unique(list.append(held, waiting))

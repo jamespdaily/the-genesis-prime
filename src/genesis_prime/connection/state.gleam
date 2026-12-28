@@ -604,7 +604,7 @@ pub fn in_the_world(
 ) -> Option(#(Holder, character.State, unit_handle.Unit)) {
   case status {
     InWorld(holder:, character:, unit:) -> Some(#(holder, character, unit))
-    NotPlaying | Waiting(..) -> None
+    _ -> None
   }
 }
 
@@ -733,7 +733,7 @@ pub fn held_in_the_world(
         True -> None
         False -> Some(#(holder, unit))
       }
-    NotPlaying | Waiting(..) -> None
+    _ -> None
   }
 }
 

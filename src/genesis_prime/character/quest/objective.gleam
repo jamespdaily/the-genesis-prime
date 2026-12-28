@@ -361,7 +361,7 @@ pub fn advance(
               case event {
                 Killed(target:, ..) ->
                   group_member(tables:, objective:, target:)
-                TalkedTo(..) | Used(..) | Cast(..) -> Error(Nil)
+                _ -> Error(Nil)
               }
             },
             checklist_index: case event {
