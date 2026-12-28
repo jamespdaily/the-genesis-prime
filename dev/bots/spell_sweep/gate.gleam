@@ -11,6 +11,7 @@ import bots/sweep_gate.{type BadLine, type Verdict, BadLine, Verdict}
 import gleam/bool
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None}
 import gleam/order
 import gleam/string
 
@@ -26,6 +27,7 @@ pub type Line {
     result: String,
     pressed_again: Bool,
     sample: Bool,
+    cause: Option(String),
   )
 }
 
@@ -100,6 +102,7 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
               result:,
               pressed_again:,
               sample:,
+              cause: None,
             ))
           _, _, _, _ -> Error(BadLine(line:))
         }

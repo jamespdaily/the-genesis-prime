@@ -251,6 +251,64 @@ fn word_of(
   answer.baseline_word(answer: classified(seen:), reach:)
 }
 
+/// A go (0x7f4) reaches a unit only when it lists an effect row on it: a unit it only names is
+/// not reached, though a later go, a child's go or a tick on it still reaches it.
+pub fn a_unit_a_go_names_with_no_effect_is_not_reached_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let opened = [confirmed(at_ms: 10_020), started(at_ms: 10_030)]
+  let named = fn(cast_id, targets) {
+    Timed(
+      at_ms: 11_000,
+      effect: sitting_effect_support.cast_went(
+        cast_id:,
+        spell4_id: spell,
+        rows: targets,
+      ),
+    )
+  }
+  let no_row = named(server_cast_id, [#(creature, [])])
+  list.each(
+    [
+      #("the creature alone", [no_row], "nothing"),
+      #("the ally alone", [named(server_cast_id, [#(ally, [])])], "nothing"),
+      #(
+        "the creature with none and the caster with one",
+        [
+          named(server_cast_id, [
+            #(creature, []),
+            ..list_of_rows(units: [player])
+          ]),
+        ],
+        "self",
+      ),
+      #(
+        "then a later go on the creature",
+        [no_row, gone(cast_id: server_cast_id, phase: 1, units: [creature])],
+        "foe",
+      ),
+      #(
+        "then a tick on the creature",
+        [no_row, ticked(cast_id: server_cast_id, unit_id: creature)],
+        "foe",
+      ),
+      #(
+        "then a child's go with a row on it",
+        [
+          no_row,
+          child_started(at_ms: 10_500),
+          gone(cast_id: child_cast_id, phase: 0, units: [creature]),
+        ],
+        "foe",
+      ),
+    ],
+    fn(row) {
+      let #(what, more, word) = row
+      assert word_of(seen: list.append(opened, more), summoned: []) == word
+        as { what <> " reads " <> word }
+    },
+  )
+}
+
 /// The press is judged on everything its casts did: a go of the pressed spell, a child's go
 /// after an empty first go, a later go and a tick each reach the unit they name. A tick of a
 /// cast an earlier press started is not this press's.
@@ -261,22 +319,8 @@ pub fn a_press_reads_foe_when_any_of_its_casts_strikes_the_creature_test() -> Ni
     word_of(seen: list.append(opened, more), summoned: [])
   }
   let empty_first = gone(cast_id: server_cast_id, phase: 0, units: [])
-  let no_effect_row =
-    Timed(
-      at_ms: 11_000,
-      effect: sitting_effect_support.cast_went(
-        cast_id: server_cast_id,
-        spell4_id: spell,
-        rows: [#(creature, [])],
-      ),
-    )
   list.each(
     [
-      #(
-        "a go that names the creature with no effect row",
-        [no_effect_row],
-        "foe",
-      ),
       #(
         "the first go",
         [

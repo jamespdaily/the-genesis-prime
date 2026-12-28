@@ -479,13 +479,8 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
       let target =
         game_client.picked_target(kind: row.kind, caster: bot.player, selected:)
       let first_press = press(bot:, row:, bag_index:, target:)
-      let Pressed(
-        bot:,
-        answer: first,
-        seen:,
-        client_cast_id: sent_cast_id,
-        ..,
-      ) = first_press
+      let Pressed(bot:, answer: first, seen:, client_cast_id: sent_cast_id, ..) =
+        first_press
       let bot = released(bot:, after: first_press, row:, bag_index:, target:)
       let bot = waited(bot:)
       let #(bot, reach) = reached(bot:, row:, client_cast_id: sent_cast_id)
@@ -1038,6 +1033,7 @@ pub fn lines(
       result:,
       pressed_again: row.pressed_again,
       sample: is_sample(rows:, row:),
+      cause: None,
     )
   })
 }
