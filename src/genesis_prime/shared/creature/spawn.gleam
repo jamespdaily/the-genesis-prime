@@ -2460,6 +2460,7 @@ fn attack_of(
             ),
             gos:,
             hold_ms:,
+            field: option.then(plan, field_of),
           )
         None ->
           creature_combat.TargetAlone(cast_ms: spell.cast_time, gos:, hold_ms:)
@@ -2539,6 +2540,19 @@ fn attack_of(
       #({ child.1 }.attack.spell4_id.value, { child.1 }.effects)
     }),
   ))
+}
+
+/// The field a special's cast leaves: a ChanneledField's, with the finish its channel has.
+fn field_of(plan: SpecialPlan) -> Option(creature_combat.Field) {
+  use <- bool.guard(
+    when: plan.spell.method != spell_plan.ChanneledField,
+    return: None,
+  )
+  Some(
+    creature_combat.Field(finish_after_ms: spell_plan.finish_after_ms(
+      spell: plan.spell,
+    )),
+  )
 }
 
 /// An attack as `attack_of` builds it: the creature's damage scaling and the attack's damage

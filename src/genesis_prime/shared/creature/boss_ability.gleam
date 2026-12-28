@@ -242,7 +242,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
-      missing: "a boss casts no spell that needs periodic damage, a summon or a target gate the server does not read: Forgemaster's Call (Spell4 52512) summons no Flame Sphere, and Trogun casts no Flame Sphere Explosion (Spell4 58767), Exanite Shards (Spell4 51860) or Exanite Weapon (Spell4 52521); Drokk casts no Tracking Beacon (Spell4 39293), Suppression Field (Spell4 63131) or Lockdown (Spell4 63143); Grond casts no Scratch Itch (Spell4 58769)",
+      missing: "a boss casts no spell that needs periodic damage, a summon or a target gate the server does not read: Forgemaster's Call (Spell4 52512) summons no Flame Sphere, and Trogun casts no Flame Sphere Explosion (Spell4 58767), Exanite Shards (Spell4 51860) or Exanite Weapon (Spell4 52521); Drokk casts no Tracking Beacon (Spell4 39293) or Lockdown (Spell4 63143); Grond casts no Scratch Itch (Spell4 58769)",
     ),
     gap.Entry(
       area: "Boss fights",
@@ -255,6 +255,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Boss fights",
       missing: "a boss's cast names his current target as its target whatever its targeting kind, where the client picks the caster for kinds 0, 2, 6 and 7 (0x14055bdc0), so the circle of Bellow (Spell4 37585) and of Spell4 38458, 38459, 38461 and 42345 is drawn and strikes around the target and not around the boss",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "a boss casts no aura that ticks on who stands inside it: Rayna's Smoldering (Spell4 42323), Drokk's Suppression Field (Spell4 63131) and Mordechai's Molten Gold (Spell4 38567)",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Ondu's Plague Splatter (Spell4 43316) strikes 500 ms after its circles appear, with no burst to warn first: his burst (Spell4 42424) is missing, and so is the rest of Stormtalon's storm (Spell4 39825)",
     ),
     gap.Entry(
       area: "Boss fights",
@@ -274,7 +282,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
-      missing: "Octog casts no Ink (Spell4 36613 and 36614) and no Monkey Drop Pod (Spell4 41455), Mordechai casts no Molten Gold (Spell4 38567), fires no terraformer laser and places no turret with his Turret Grenade (Spell4 39493)",
+      missing: "Octog casts no Ink (Spell4 36613 and 36614) and no Monkey Drop Pod (Spell4 41455), Mordechai fires no terraformer laser and places no turret with his Turret Grenade (Spell4 39493)",
     ),
     gap.Entry(
       area: "Boss fights",
