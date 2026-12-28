@@ -781,23 +781,16 @@ fn goal_unit(creature_id: Int) -> target_group.Unit {
 /// Kel Voreth with as many units stored as the four goals that use or kill them count: 18
 /// Slaves, 10 War Supplies, 6 Data Storages and 6 Forges.
 fn kel_voreth_with_goal_units() -> State {
-  let stored =
+  begun(
+    1336,
     list.flatten([
       [trogun(), ..all_but_trogun()],
       list.repeat(goal_unit(32_621), 18),
       list.repeat(goal_unit(33_334), 10),
       list.repeat(goal_unit(33_155), 6),
       list.repeat(goal_unit(33_302), 6),
-    ])
-  let state =
-    events.new(
-      tables: fixture_tables.shared(),
-      events: [news_of.kel_voreth()],
-      records: [],
-      stored: news_of.stored(stored),
-      found: set.new(),
-    )
-  news_of.run(state, [#(start, loaded(1))]).0
+    ]),
+  )
 }
 
 /// A finished use of the stored unit of the creature whose checklist index is `index`.
@@ -809,18 +802,13 @@ fn use_of_index(creature_id: Int, index: Int) -> Input {
   )
 }
 
-/// The dead after which Grond and Drokk are killed.
-fn blood_pit_grond_and_drokk() -> List(target_group.Unit) {
-  [osun(), osun(), osun(), grond(), drokk()]
-}
-
 /// Goal 461 is of type 4, whose tracker reads a mask of the used units' checklist indexes
 /// (`0x14007b2d0`): each forge sets its bit once.
 pub fn a_goal_of_uses_counts_each_unit_once_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, _) =
     news_of.run(kel_voreth_with_goal_units(), [
-      #(2000, Dead(blood_pit_grond_and_drokk())),
+      #(2000, Dead(all_but_trogun())),
     ])
   let forge = fn(state, at_ms, index) {
     let #(state, news) =
@@ -876,7 +864,7 @@ pub fn the_forges_and_the_data_storage_wait_for_their_boss_test() -> Nil {
     as "the Slave killed before Grond counts"
   let #(state, news) =
     news_of.run(state, [
-      #(4000, Dead([goal_unit(32_621), ..blood_pit_grond_and_drokk()])),
+      #(4000, Dead([goal_unit(32_621), ..all_but_trogun()])),
     ])
   assert opened(news) == [#(451, Active), #(461, Active)]
   assert news_of.told_of(news, number: 1, id: 451)
