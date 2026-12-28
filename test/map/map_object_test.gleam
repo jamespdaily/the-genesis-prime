@@ -108,6 +108,7 @@ fn object_notices(
       | map_message.Unseen(..)
       | map_message.Relayed(..)
       | map_message.Retire
+      | map_message.Walk(..)
       | map_message.Approached(..)
       | map_message.Withdrew(..)
       | map_message.PlayerDied(..)
@@ -230,6 +231,7 @@ pub fn objects_creatures_and_players_share_one_id_space_test() -> Nil {
           | map_message.Unseen(..)
           | map_message.Relayed(..)
           | map_message.Retire
+          | map_message.Walk(..)
           | map_message.Approached(..)
           | map_message.Withdrew(..)
           | map_message.PlayerDied(..)

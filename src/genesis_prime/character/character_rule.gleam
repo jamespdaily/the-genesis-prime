@@ -4905,6 +4905,7 @@ fn read_map(
         | map_message.Unseen(..)
         | map_message.Relayed(..)
         | map_message.Retire
+        | map_message.Walk(..)
         | map_message.Approached(..)
         | map_message.Withdrew(..)
         | map_message.PlayerDied(..)

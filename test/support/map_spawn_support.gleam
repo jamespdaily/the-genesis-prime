@@ -849,6 +849,7 @@ pub fn said(message: map_message.Outgoing) -> String {
     map_message.Relayed(..) -> "Relayed"
     map_message.Left -> "Left"
     map_message.Retire -> "Retire"
+    map_message.Walk(..) -> "Walk"
     map_message.Approached(member: step.RingMember(by:, ..)) ->
       "Approached by " <> int.to_string(unit_address.rank(address: by))
     map_message.Withdrew(by:) ->
@@ -1139,6 +1140,7 @@ pub fn joined_unit_id(taken: QuietServiceStep(map_message.Outgoing)) -> Int {
         | map_message.Unseen(..)
         | map_message.Relayed(..)
         | map_message.Retire
+        | map_message.Walk(..)
         | map_message.Approached(..)
         | map_message.Withdrew(..)
         | map_message.PlayerDied(..)

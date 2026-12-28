@@ -662,6 +662,7 @@ fn creature_message_name(message: creature.Message) -> String {
     | creature.ModifierEnds(..)
     | creature.Thrown(..)
     | creature.Despawn(..)
+    | creature.Walk(..)
     | creature.UnitStates(..)
     | creature.CastViewSet(..)
     | creature.CastViewEnds(..)
@@ -718,6 +719,7 @@ fn map_outgoing_name(message: map_message.Outgoing) -> String {
     | map_message.Seen(..)
     | map_message.Unseen(..)
     | map_message.Retire
+    | map_message.Walk(..)
     | map_message.Approached(..)
     | map_message.Withdrew(..)
     | map_message.PlayerDied(..)
