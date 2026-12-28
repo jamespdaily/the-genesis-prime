@@ -45,6 +45,7 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/cc_state_additional_data
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/guild_perk
 import genesis_prime/data/table/id.{
   type Creature2Id, type ItemSlotId, type Spell4BaseId, type Spell4EffectsId,
   type Spell4Id, type UnitProperty2Id, CCStateAdditionalDataId, Creature2Id,
@@ -1618,7 +1619,7 @@ pub fn summon_class(
 
 /// The other types of a summoned unit: 21, SummonPet (98) and 137.
 const unit_summon_kinds = [
-  effect_kind.Unread(effect_type: 21),
+  effect_kind.SummonCreature,
   effect_kind.SummonPet,
   effect_kind.Unread(effect_type: 137),
 ]
@@ -5752,6 +5753,8 @@ pub fn modifier_of(
       | effect_kind.UnlockActionBar
       | effect_kind.FacilityModification
       | effect_kind.UnlockMount
+      | effect_kind.SummonCreature
+      | effect_kind.RewardPropertyModifier
       | effect_kind.Unread(..) ->
         change_of(tables:, spell4_id:, effect:)
         |> result.map(PropertyChange)
@@ -7150,15 +7153,40 @@ fn kind_reading(
       use <- when_reached(reaches:)
       charge_change_reading(tables:, effect:)
     }
-    effect_kind.SummonPet | effect_kind.SummonMount | effect_kind.Unread(..) ->
-      case summon_class(effect:) {
-        Ok(class) ->
+    effect_kind.SummonCreature
+    | effect_kind.RewardPropertyModifier
+    | effect_kind.SummonPet
+    | effect_kind.SummonMount
+    | effect_kind.Unread(..) ->
+      case
+        of_a_guild_perk(tables:, effect:, spell4_id:),
+        summon_class(effect:)
+      {
+        True, _ -> Ok(ReadByActivation)
+        False, Ok(class) ->
           summon_reading(tables:, sources:, spell4_id:, effect:, class:)
-        Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
+        False, Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
       }
     effect_kind.Immunity | effect_kind.GiveSchematic ->
       Ok(LeftOut(why: TypeNotRead))
   }
+}
+
+/// Whether a SummonCreature or RewardPropertyModifier row is of a guild perk's spell, the
+/// one kind of either that a rule plays (`GuildPerk.spell4IdActivate`).
+fn of_a_guild_perk(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  let kind = effect_kind.kind_of(effect_type: effect.effect_type)
+  {
+    kind == effect_kind.SummonCreature
+    || kind == effect_kind.RewardPropertyModifier
+  }
+  && list.any(guild_perk.all(tables), fn(perk) {
+    perk.spell4_id_activate == spell4_id
+  })
 }
 
 /// A ModifyAbilityCharges row (`Spell4Effects.effectType.90`) as a `ChargeGive` on the caster,

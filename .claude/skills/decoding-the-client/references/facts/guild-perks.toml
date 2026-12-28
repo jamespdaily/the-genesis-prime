@@ -72,3 +72,9 @@ statement = "The client can show a buff with less than its full time left. The f
 proof = "InitSpellEffect 0x1405d6880 (saved C, e9b6b6af37d00314): info 0xc when not 0 replaces delay plus durationTime at effect 0xbc, and arms the timer. SetBuffTimeFromNode 0x1407180c0 (2580df99bb1ce2aa): buff 0x20 = now, buff 0x24 = node 0x48. GetBuffTimeRemaining 0x140453ee0 (cabfc399c345589f): buff 0x24 less the time since 0x20. InitCastTargetNode 0x140717990: record 0x10c & 1 returns before the buff. opcode.0x7f4.effect_time, opcode.0x262.casts."
 grade = "fairly sure"
 gap = "Read from the decompile, not run. A go with a lifetime below the row's durationTime, for a spell without uiFlags 0x4, seen in a client would make it sure."
+
+["Spell4Effects.effectType.21"]
+statement = "SummonCreature. The client has no class of its own for it and makes the default object, so the creature is the server's to make. dataBits00 is its Creature2 id and durationTime how long it stands: the guild perks' two rows are 124923 (spell 52770, creature 51698) and 124970 (spell 52787, creature 51704), both 600000 ms with targetFlags 1."
+proof = "The enum bytes at 0x140c34140 give 21 the name SummonCreature (record Spell4Effects.effectType.20). CreateSpellEffect 0x140718120 (saved C, b94a1e3e5c2b3902) has no case 0x15, so type 21 takes the default object. `gleam run -m tools/table_rows -- Spell4Effects 124923 124970`."
+grade = "fairly sure"
+gap = "What the other columns of a row select (dataBits01 to dataBits09) is not read; both perk rows were read for dataBits00, durationTime, targetFlags and flags."

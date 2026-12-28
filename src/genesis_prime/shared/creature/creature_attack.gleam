@@ -1122,6 +1122,8 @@ fn only_strike_and_delay(
       | effect_kind.UnlockActionBar
       | effect_kind.FacilityModification
       | effect_kind.UnlockMount
+      | effect_kind.SummonCreature
+      | effect_kind.RewardPropertyModifier
       | effect_kind.Unread(..) -> refused
     }
   })

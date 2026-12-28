@@ -157,6 +157,8 @@ fn applied(kind kind: effect_kind.Kind) -> Bool {
     | effect_kind.UnlockActionBar
     | effect_kind.FacilityModification
     | effect_kind.UnlockMount
+    | effect_kind.SummonCreature
+    | effect_kind.RewardPropertyModifier
     | effect_kind.Unread(..) -> False
   }
 }
@@ -212,6 +214,8 @@ fn listed(effect effect: Spell4Effects) -> Result(OpeningEffect, Nil) {
     | effect_kind.UnlockActionBar
     | effect_kind.FacilityModification
     | effect_kind.UnlockMount
+    | effect_kind.SummonCreature
+    | effect_kind.RewardPropertyModifier
     | effect_kind.Unread(..) -> Error(Nil)
   }
 }
