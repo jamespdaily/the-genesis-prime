@@ -31,17 +31,8 @@ import tools/owned_test
 /// Item2 20791, rations, which may be given away.
 const rations = 20_791
 
-fn execute(pool: pog.Connection, sql: String, values: List(Int)) -> Nil {
-  let query =
-    list.fold(values, pog.query(sql), fn(query, value) {
-      pog.parameter(query, pog.int(value))
-    })
-  let assert Ok(_) = pog.execute(query, pool) as "the row is stored"
-  Nil
-}
-
 fn set_credits(pool: pog.Connection, character: Int, amount: Int) -> Nil {
-  execute(
+  game_wire_support.stored_row(
     pool,
     "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, $2) on conflict (character_id, currency_type_id) do update set amount = excluded.amount",
     [character, amount],
@@ -135,7 +126,7 @@ pub fn two_players_swap_an_item_for_credits_and_keep_them_over_a_relog_test() ->
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let entered =
     two_players_enter_seeded(started:, seed: fn(first, second) {
-      execute(
+      game_wire_support.stored_row(
         pool,
         "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, 10, 3, 0)",
         [first, rations],

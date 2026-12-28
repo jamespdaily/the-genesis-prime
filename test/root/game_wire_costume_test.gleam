@@ -41,15 +41,6 @@ const chest_costume = 69_754
 /// 75 credits (GameFormula 1204) times the power level 100.
 const price = 7500
 
-fn execute(pool: pog.Connection, sql: String, values: List(Int)) -> Nil {
-  let query =
-    list.fold(values, pog.query(sql), fn(query, value) {
-      pog.parameter(query, pog.int(value))
-    })
-  let assert Ok(_) = pog.execute(query, pool) as "the row is stored"
-  Nil
-}
-
 fn ids(frames: List(Frame)) -> List(Int) {
   list.map(frames, fn(frame) { frame.message_id })
 }
@@ -75,12 +66,12 @@ pub fn a_player_unlocks_saves_and_wears_a_costume_another_player_sees_test() -> 
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let entered =
     two_players_enter_seeded(started:, seed: fn(first, _) {
-      execute(
+      game_wire_support.stored_row(
         pool,
         "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, 10, 1, 0)",
         [first, chest_costume],
       )
-      execute(
+      game_wire_support.stored_row(
         pool,
         "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, $2) on conflict (character_id, currency_type_id) do update set amount = excluded.amount",
         [first, 10_000],

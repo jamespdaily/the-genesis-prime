@@ -2302,3 +2302,18 @@ pub fn results_in(frames: List(Frame)) -> List(#(Int, String)) {
   bot_frames.decoded(frames, housing_result.message_id, housing_result.decode)
   |> list.map(fn(sent) { #(sent.result, sent.name) })
 }
+
+/// Writes a row a whole-server test starts from: the statement with these numbers as its
+/// parameters.
+pub fn stored_row(
+  pool pool: pog.Connection,
+  sql sql: String,
+  values values: List(Int),
+) -> Nil {
+  let query =
+    list.fold(values, pog.query(sql), fn(query, value) {
+      pog.parameter(query, pog.int(value))
+    })
+  let assert Ok(_) = pog.execute(query, pool) as "the row is stored"
+  Nil
+}
