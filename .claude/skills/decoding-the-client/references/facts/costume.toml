@@ -138,7 +138,7 @@ name = "DyeChannelCost"
 
 ["0x14073faf0"]
 statement = "The price of a costume save. For each of the seven slots it takes the item shown (the costume's, else the worn one) and adds the price of each channel whose dye differs from the one the window opened with, when the item's display has that channel and the new ramp exists; taking a dye off is free. In service tokens the whole save costs 10 (GameFormula 1176) when the credit price is not 0, else nothing."
-proof = "Saved C 0x14073faf0 (73a2c399c3faf4ef): the loop over seven slots and three channels, the test of ItemDisplay's dyeChannelFlags and the call of 0x14070c8c0; GameFormula 0x498."
+proof = "Saved C 0x14073faf0 (73a2c399c3faf4ef): the loop over seven slots and three channels, the test of ItemDisplay's dyeChannelFlags and the call of 0x14070c8c0; GameFormula 0x498. llvm-objdump: 0x14073fcda test eax, esi (the display's flags against the channel's bit), 0x14073fd17 call 0x14070c8c0, 0x14073fd25 rol esi, 0x14073fd2e cmp r15d, 0x3 (three channels), 0x14073fd64 cmp edi, 0x7 (seven slots)."
 grade = "sure"
 name = "CostumeSaveCost"
 

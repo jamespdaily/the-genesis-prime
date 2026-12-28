@@ -181,22 +181,22 @@ fn has_channel(
   shown shown: Option(Int),
   channel channel: Int,
 ) -> Bool {
-  case shown {
-    None -> False
-    Some(item2_id) ->
-      case worn_visual.of_item(tables:, item2_id:) {
-        Ok(Some(visual)) ->
-          case item_display.get(tables:, id: visual.display) {
-            Ok(display) ->
-              int.bitwise_and(
-                display.dye_channel_flags,
-                int.bitwise_shift_left(1, channel),
-              )
-              != 0
-            Error(Nil) -> False
-          }
-        Ok(None) | Error(_) -> False
-      }
+  let display = {
+    use item2_id <- result.try(option.to_result(shown, Nil))
+    use visual <- result.try(
+      worn_visual.of_item(tables:, item2_id:) |> result.replace_error(Nil),
+    )
+    use visual <- result.try(option.to_result(visual, Nil))
+    item_display.get(tables:, id: visual.display)
+  }
+  case display {
+    Ok(display) ->
+      int.bitwise_and(
+        display.dye_channel_flags,
+        int.bitwise_shift_left(1, channel),
+      )
+      != 0
+    Error(Nil) -> False
   }
 }
 
@@ -207,17 +207,15 @@ fn unlocked(
   wearer wearer: equip_requirement.Wearer,
   ramp_id ramp_id: Int,
 ) -> Bool {
-  case
-    prerequisite.dye_gate(ramp_id:, lookups: prerequisite.lookups_of(tables:))
-  {
-    Ok(gate) ->
-      prerequisite.check(
-        prerequisite: gate,
-        subject: equip_requirement.subject_of(wearer:),
-      )
-      == prerequisite.Passes
-    Error(_) -> False
-  }
+  prerequisite.dye_gate(ramp_id:, lookups: prerequisite.lookups_of(tables:))
+  |> result.map(fn(gate) {
+    prerequisite.check(
+      prerequisite: gate,
+      subject: equip_requirement.subject_of(wearer:),
+    )
+    == prerequisite.Passes
+  })
+  |> result.unwrap(False)
 }
 
 fn channel_price(
