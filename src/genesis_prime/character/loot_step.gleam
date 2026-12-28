@@ -54,6 +54,36 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
+/// The answer to an ask of this feature (`character_ask.LootReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.LootReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadTakingCash(
+      loot_id:,
+      currency_type_id:,
+      held:,
+      looter_unit_id:,
+      taxing:,
+      answer:,
+    ) ->
+      cash_taken_answered(
+        state:,
+        rules:,
+        now:,
+        loot_id:,
+        currency_type_id:,
+        held:,
+        looter_unit_id:,
+        taxing:,
+        answer:,
+      )
+  }
+}
+
 /// The first owed item is started. A drop asks the host for the entropy its pick takes, with
 /// the facts the unit gave at this end of input. A collect item is asked of the bags at once,
 /// when an open objective is still short of it; an item the bags filled meanwhile is not given.

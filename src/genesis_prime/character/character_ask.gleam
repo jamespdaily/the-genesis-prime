@@ -778,15 +778,8 @@ pub type Reading {
   )
   /// What the store answers an ask about the currencies with.
   ForCurrency(reading: CurrencyReading)
-  /// The answer of the items to the take of cash.
-  ReadTakingCash(
-    loot_id: Int,
-    currency_type_id: Int,
-    held: Int,
-    looter_unit_id: Int,
-    taxing: Option(Taxing),
-    answer: store.ItemsAnswer,
-  )
+  /// What the store answers an ask of the loot with.
+  ForLoot(reading: LootReading)
   /// What the store answers an ask of travel with.
   ForTravel(reading: TravelReading)
   /// The answer of a save of the player's place, with what follows the save.
@@ -854,6 +847,19 @@ pub type Reading {
     attempt: Int,
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
+  )
+}
+
+/// What the store answers an ask of the loot with.
+pub type LootReading {
+  /// The answer of the items to the take of cash.
+  ReadTakingCash(
+    loot_id: Int,
+    currency_type_id: Int,
+    held: Int,
+    looter_unit_id: Int,
+    taxing: Option(Taxing),
+    answer: store.ItemsAnswer,
   )
 }
 
@@ -1740,14 +1746,14 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ForCurrency(ReadGranting(grant:, answer:)) })
     TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:, taxing:) ->
       ExpectsItems(fn(answer) {
-        ReadTakingCash(
+        ForLoot(ReadTakingCash(
           loot_id:,
           currency_type_id:,
           held:,
           looter_unit_id:,
           taxing:,
           answer:,
-        )
+        ))
       })
     PayingFare(fare:, for:) ->
       ExpectsItems(fn(answer) {

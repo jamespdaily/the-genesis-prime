@@ -850,25 +850,8 @@ fn read_store(
       )
     character_ask.ForCurrency(reading:) ->
       currency_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadTakingCash(
-      loot_id:,
-      currency_type_id:,
-      held:,
-      looter_unit_id:,
-      taxing:,
-      answer:,
-    ) ->
-      loot_step.cash_taken_answered(
-        state:,
-        rules:,
-        now:,
-        loot_id:,
-        currency_type_id:,
-        held:,
-        looter_unit_id:,
-        taxing:,
-        answer:,
-      )
+    character_ask.ForLoot(reading:) ->
+      loot_step.answered(state:, rules:, now:, reading:)
     character_ask.ForTravel(reading:) ->
       travel_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadSave(then:, answer:) ->
