@@ -39,6 +39,8 @@ import genesis_prime/character/quest/quest_progress_step
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/reward/good_contract
+import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/save_step
 import genesis_prime/character/title_step
 import genesis_prime/character/tradeskill/talents
@@ -58,6 +60,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/player/after_save
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/unit/unit_facts
@@ -941,4 +944,83 @@ fn next_tutorial_quest(
     ])
     None -> #(state, [])
   }
+}
+
+/// The quest reset timer ran out: a reset that is due is told, and the timer starts again.
+pub fn reset_timer_fired(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+) -> #(State, List(Out)) {
+  case quest_log.reset_due(log: state.quests, numbers: rules.numbers, now:) {
+    quest_log.NotYet(after_ms:) -> #(state, [StartsQuestResetTimer(after_ms:)])
+    quest_log.Reset(log:, frame:, after_ms:) -> {
+      let state = State(..state, quests: log)
+      // The reset time of the new day decides the day's Good contracts, which the client
+      // is told after the reset (`good_contract`).
+      let good =
+        good_contract.good_contracts(
+          tables: rules.tables,
+          reset_time: quest_log.told_reset(log:),
+        )
+      // The rotation of the new day follows the Good contracts: the new reset time is its
+      // entry id and the day's pick (`reward_rotation`).
+      let rotation =
+        reward_rotation.frames_at(
+          tables: rules.tables,
+          numbers: rules.numbers,
+          quests: state.quests,
+          level: state.loaded.level,
+          at_ms: step.unix_milliseconds(now:),
+          content_type: reward_rotation.quest_reward_content_type,
+        )
+      let #(state, written) =
+        character_step.writing(state:, frames: [
+          frame,
+          good_contract.frame(good:),
+          ..rotation
+        ])
+      let #(state, tail, _) =
+        character_step.tail_outs(state:, told: character_step.quiet)
+      #(
+        state,
+        list.flatten([written, [StartsQuestResetTimer(after_ms:)], tail]),
+      )
+    }
+  }
+}
+
+/// The quest deadline timer ran out: each quest past its time is botched.
+pub fn deadline_timer_fired(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+) -> #(State, List(Out)) {
+  let #(log, botched) =
+    quest_log.expire(log: state.quests, now_ms: now.monotonic_ms)
+  let state = State(..state, quests: log)
+  let frames =
+    list.map(botched, fn(quest_id) {
+      quest_log.quest_state_frame(quest_id:, state: 4, objective_id: 0)
+    })
+  let #(state, written) = character_step.writing(state:, frames:)
+  let #(state, tail, _) =
+    character_step.tail_outs(
+      state:,
+      told: Told(
+        frames: [],
+        moves: deadline_timer.moved(
+          before: None,
+          after: quest_log.next_deadline(log:),
+          now_ms: now.monotonic_ms,
+        ),
+        released: [],
+      ),
+    )
+  // A quest that ran out is saved, so the botch outlasts the connection.
+  let #(state, saved) = case botched {
+    [] -> #(state, [])
+    [_, ..] -> save_step.pull(state:, rules:, now:, then: after_save.Playing)
+  }
+  #(state, list.flatten([written, tail, saved]))
 }

@@ -29,10 +29,10 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{
   type Out, Ends, Goes, Log, MovesDeadline, OfAuction, OfLoot, OfMarket,
-  SaveDone, StartsQuestResetTimer, StopsWaiting, ToLink, ToUnit,
+  SaveDone, StopsWaiting, ToLink, ToUnit,
 }
 import genesis_prime/character/character_settings.{type Rules}
-import genesis_prime/character/character_step.{Told}
+import genesis_prime/character/character_step
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/chat_step
 import genesis_prime/character/chat/custom_channels
@@ -67,24 +67,17 @@ import genesis_prime/character/market/commodity
 import genesis_prime/character/market/market_step
 import genesis_prime/character/message as character_message
 import genesis_prime/character/owed_step
-import genesis_prime/character/path_mission
 import genesis_prime/character/path_step
-import genesis_prime/character/quest/quest_advance
-import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_progress_step
 import genesis_prime/character/quest/quest_step
-import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/residence/decor_step
 import genesis_prime/character/residence/home_step
 import genesis_prime/character/residence/neighbour_invite
 import genesis_prime/character/residence/visit
 import genesis_prime/character/residence/visit_step
-import genesis_prime/character/reward/good_contract
-import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/reward/reward_step
 import genesis_prime/character/roll/roll_step
 import genesis_prime/character/save_step
-import genesis_prime/character/seat
 import genesis_prime/character/seat_step
 import genesis_prime/character/support/report
 import genesis_prime/character/support/report_step
@@ -102,7 +95,6 @@ import genesis_prime/character/who_step
 import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/guild_bank_asked
 import genesis_prime/data/message/repair_asked
-import genesis_prime/data/table/creature2
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address
@@ -111,13 +103,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
-import genesis_prime/shared/combat/kill_credit
-import genesis_prime/shared/creature/killed_unit
-import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/player/after_save
-import genesis_prime/shared/player/map_answer
-import genesis_prime/shared/player/top_zone
-import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import gleam/int
@@ -482,7 +468,7 @@ fn taken(
         True -> craft_step.grid_finish_told(state:, rules:, now:, cast:, facts:)
       }
     character_message.Credited(credited:) ->
-      quest_progress_step.gained(state:, rules:, now:, credited:, told: None)
+      quest_progress_step.credited(state:, rules:, now:, credited:)
     character_message.MatchMoved(copy:, facts:) ->
       instance_step.match_moved(state:, rules:, now:, facts:, copy:)
     character_message.HeldChanged(facts:) ->
@@ -1754,204 +1740,41 @@ fn event_taken(
 ) -> #(State, List(Out)) {
   case event {
     character_message.TradeTold(tell:) ->
-      trade_step.trade_decided(
-        state:,
-        decided: trade.told(
-          trade: state.trade,
-          player: trade_step.trade_player(state:, rules:, facts:),
-          tell:,
-        ),
-      )
+      trade_step.trade_told(state:, rules:, now:, facts:, tell:)
     character_message.Gathered(gathered:) ->
-      craft_step.gather_taken(state:, rules:, gathered:, facts:)
-    character_message.Killed(credit:) -> {
-      let assert Ok(row) =
-        creature2.get(tables: rules.tables, id: credit.creature_id)
-        as "a kill's creature row is in the tables the map spawned it from"
-      let slain =
-        killed_unit.of(
-          sets: rules.quests.creature_sets,
-          creature_id: credit.creature_id,
-          faction_id: credit.faction_id,
-          row:,
-        )
-      let event =
-        objective_event.Killed(
-          target: slain,
-          checklist_index: credit.checklist_index,
-          difficulty: creature2.creature2_difficulty_id(row),
-          hostile: event_step.killed_hostile(state:, rules:, credit:),
-        )
-      let before = state.quests
-      let #(state, told) =
-        quest_progress_step.counted_by(state:, rules:, now:, facts:, event:)
-      let state =
-        path_step.path_subjects_owed(state:, rules:, subjects: [
-          path_mission.Killed(unit: slain),
-        ])
-      case credit.share {
-        // A collect item of such a kill has no corpse to lie on: it goes to the bags, as for
-        // a use.
-        kill_credit.QuestOnly -> {
-          let state =
-            event_step.collect_owed_by(
-              state:,
-              rules:,
-              log: before,
-              event:,
-              corpse: None,
-            )
-          character_step.event_outs(state:, told:)
-        }
-        kill_credit.Full ->
-          event_step.killed_in_full(
-            state:,
-            rules:,
-            now:,
-            credit:,
-            slain:,
-            before:,
-            event:,
-            told:,
-          )
-      }
-    }
-    character_message.Counted(event: counted) -> {
-      let before = state.quests
-      let #(state, told) =
-        quest_progress_step.counted_by(
-          state:,
-          rules:,
-          now:,
-          facts:,
-          event: counted,
-        )
-      let state =
-        event_step.collect_owed_by(
-          state:,
-          rules:,
-          log: before,
-          event: counted,
-          corpse: None,
-        )
-      let state =
-        character_step.achievements_owed_by(
-          state:,
-          rules:,
-          subjects: event_step.used_creatures(event: counted),
-        )
-      let state =
-        path_step.path_subjects_owed(
-          state:,
-          rules:,
-          subjects: event_step.used_units(event: counted),
-        )
-      character_step.event_outs(state:, told:)
-    }
-    character_message.Advanced(advances:, with:) -> {
-      let #(state, told) =
-        quest_progress_step.advanced_by(
-          state:,
-          rules:,
-          now:,
-          facts:,
-          advancing: fn(log) {
-            quest_advance.advance(
-              log:,
-              tables: rules.tables,
-              advances:,
-              with:,
-              now_ms: now.monotonic_ms,
-            )
-          },
-        )
-      character_step.event_outs(state:, told:)
-    }
-    character_message.Moved -> {
-      let #(state, told) =
-        quest_progress_step.settled_by(state:, rules:, now:, facts:)
-      character_step.event_outs(state:, told:)
-    }
-    character_message.ZoneChanged(world_zone_id:) ->
-      event_step.zone_reported(
+      craft_step.gather_taken(state:, rules:, now:, facts:, gathered:)
+    character_message.Killed(credit:) ->
+      event_step.killed(state:, rules:, now:, facts:, credit:)
+    character_message.Counted(event:) ->
+      event_step.counted(state:, rules:, now:, facts:, event:)
+    character_message.Advanced(advances:, with:) ->
+      quest_progress_step.advanced(
         state:,
         rules:,
         now:,
-        world_zone_id:,
-        place: facts.place,
-        chat_step: chat.world_zone_reported(
-          chat: state.chat,
-          world_zone_id:,
-          top_zones: top_zone.top_zones(rules.tables),
-        ),
+        facts:,
+        advances:,
+        with:,
       )
-    // Marked guess: the client's own behaviour for a dead sitter is not checked, and the
-    // server stands the player up on death.
-    // A claim the map has not answered is dropped with it: its answer gives the chair back.
-    character_message.Died -> {
-      let #(state, stands) = case seat.stood_by_death(seated: state.seat) {
-        Some(frame) -> seat_step.stood(state:, frame:)
-        None -> #(State(..state, claiming: None), [])
-      }
-      let #(state, worn) = item_step.worn_by_death(state:, rules:, now:, facts:)
-      #(state, list.append(stands, worn))
-    }
-    character_message.EventEnded(event_id:, won: True, reward:) -> #(
-      State(
-        ..state,
-        events_won: list.append(state.events_won, [
-          character.Won(event_id:, reward:),
-        ]),
-      ),
-      [],
-    )
-    character_message.EventEnded(won: False, ..) -> #(state, [])
+    character_message.Moved ->
+      quest_progress_step.moved(state:, rules:, now:, facts:)
+    character_message.ZoneChanged(world_zone_id:) ->
+      event_step.zone_changed(state:, rules:, now:, facts:, world_zone_id:)
+    character_message.Died -> event_step.died(state:, rules:, now:, facts:)
+    character_message.EventEnded(event_id:, won:, reward:) ->
+      event_step.event_ended(
+        state:,
+        rules:,
+        now:,
+        facts:,
+        event_id:,
+        won:,
+        reward:,
+      )
     character_message.MapAnswered(answer:) ->
-      case answer {
-        map_answer.ChairClaimed(chair_unit_id:) ->
-          seat_step.chair_claimed(state:, facts:, chair_unit_id:)
-        map_answer.ChairRefused(chair_unit_id: _) -> #(
-          State(..state, claiming: None),
-          [],
-        )
-        map_answer.PlotChanged(change:) ->
-          visit_step.visit_changed(state:, change:)
-        map_answer.PropStood(decor_id:, unit_id:) ->
-          character_step.writing(
-            state,
-            decor_prop.attached(
-              held: state.props,
-              realm_id: rules.realm_id,
-              residence: visit.stood_on(
-                visit: state.visiting,
-                own: state.residence,
-              ),
-              decor_id:,
-              unit_id:,
-            ),
-          )
-      }
-    character_message.TerrainReady(world_zone_id:) -> {
-      let #(state, zoned) =
-        event_step.zone_reported(
-          state:,
-          rules:,
-          now:,
-          world_zone_id:,
-          place: facts.place,
-          chat_step: chat.terrain_ready(
-            chat: state.chat,
-            world_zone_id:,
-            top_zones: top_zone.top_zones(rules.tables),
-          ),
-        )
-      let #(state, channelled) =
-        chat_step.channels_decided(
-          state:,
-          decided: custom_channels.terrain_ready(state: state.channels),
-        )
-      #(state, list.append(zoned, channelled))
-    }
+      event_step.map_answered(state:, rules:, now:, facts:, answer:)
+    character_message.TerrainReady(world_zone_id:) ->
+      event_step.terrain_ready(state:, rules:, now:, facts:, world_zone_id:)
   }
 }
 
@@ -2094,46 +1917,7 @@ fn timer_fired(
     character_message.SaveTimer ->
       save_step.save_timer_fired(state:, rules:, now:)
     character_message.QuestResetTimer ->
-      case
-        quest_log.reset_due(log: state.quests, numbers: rules.numbers, now:)
-      {
-        quest_log.NotYet(after_ms:) -> #(state, [
-          StartsQuestResetTimer(after_ms:),
-        ])
-        quest_log.Reset(log:, frame:, after_ms:) -> {
-          let state = State(..state, quests: log)
-          // The reset time of the new day decides the day's Good contracts, which the client
-          // is told after the reset (`good_contract`).
-          let good =
-            good_contract.good_contracts(
-              tables: rules.tables,
-              reset_time: quest_log.told_reset(log:),
-            )
-          // The rotation of the new day follows the Good contracts: the new reset time is its
-          // entry id and the day's pick (`reward_rotation`).
-          let rotation =
-            reward_rotation.frames_at(
-              tables: rules.tables,
-              numbers: rules.numbers,
-              quests: state.quests,
-              level: state.loaded.level,
-              at_ms: step.unix_milliseconds(now:),
-              content_type: reward_rotation.quest_reward_content_type,
-            )
-          let #(state, written) =
-            character_step.writing(state:, frames: [
-              frame,
-              good_contract.frame(good:),
-              ..rotation
-            ])
-          let #(state, tail, _) =
-            character_step.tail_outs(state:, told: character_step.quiet)
-          #(
-            state,
-            list.flatten([written, [StartsQuestResetTimer(after_ms:)], tail]),
-          )
-        }
-      }
+      quest_step.reset_timer_fired(state:, rules:, now:)
     character_message.DailyLoginTimer ->
       reward_step.daily_login_due(state:, rules:, now:)
     character_message.InviteTimer(invite:) -> {
@@ -2215,36 +1999,8 @@ fn timer_fired(
         ),
       )
     }
-    character_message.QuestDeadlineTimer -> {
-      let #(log, botched) =
-        quest_log.expire(log: state.quests, now_ms: now.monotonic_ms)
-      let state = State(..state, quests: log)
-      let frames =
-        list.map(botched, fn(quest_id) {
-          quest_log.quest_state_frame(quest_id:, state: 4, objective_id: 0)
-        })
-      let #(state, written) = character_step.writing(state:, frames:)
-      let #(state, tail, _) =
-        character_step.tail_outs(
-          state:,
-          told: Told(
-            frames: [],
-            moves: deadline_timer.moved(
-              before: None,
-              after: quest_log.next_deadline(log:),
-              now_ms: now.monotonic_ms,
-            ),
-            released: [],
-          ),
-        )
-      // A quest that ran out is saved, so the botch outlasts the connection.
-      let #(state, saved) = case botched {
-        [] -> #(state, [])
-        [_, ..] ->
-          save_step.pull(state:, rules:, now:, then: after_save.Playing)
-      }
-      #(state, list.flatten([written, tail, saved]))
-    }
+    character_message.QuestDeadlineTimer ->
+      quest_step.deadline_timer_fired(state:, rules:, now:)
   }
 }
 
