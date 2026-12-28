@@ -30453,10 +30453,10 @@ grade = "fairly sure"
 gap = "Read from Ghidra's saved decompile only, not run."
 
 ["opcode.0x473"]
-statement = "Message 0x473, client to world server: move an item between the bag and the guild bank. Body: the guild identity (realm 14 bits, guild id 64 bits), the bank item's guid (u64; for a deposit the item at the destination, or 0), the bag item's guid (u64; 0 for a withdrawal), the bank item's Item2 id (18 bits), the destination location, the source location (each 9 bits of location and 32 bits of slot), one bit (1 for a move to any free bag slot, with destination location 1 and slot 0), and a count (u32, 0 for the whole stack)."
-proof = "Registered in 0x14006c290 with writer 0x140091840; sender 0x14057f0b0, the branches where one location is the bag."
+statement = "Message 0x473, client to world server: move an item between the bag and the guild bank. Body: the guild identity (realm 14 bits, guild id 64 bits), the bank item's guid (u64; for a deposit the item at the destination, or 0), the bag item's guid (u64; 0 for a withdrawal), the Item2 id of the bank item the first guid names (18 bits; 0 for a deposit whose destination is empty), the destination location, the source location (each 9 bits of location and 32 bits of slot), one bit (1 for a move to any free bag slot, with destination location 1 and slot 0), and a count (u32, 0 for the whole stack)."
+proof = "Registered in 0x14006c290 with writer 0x140091840; sender 0x14057f0b0, the branches where one location is the bag. Saved C 2580df99bb1ce2aa: from the bag to the bank, the first guid and the Item2 field are both read from the item at the destination, and each is the 0 it starts as when there is none."
 grade = "fairly sure"
-gap = "Read from Ghidra's saved decompile only, not run. What the Item2 id holds for a deposit onto an empty slot was not checked in a capture."
+gap = "Read from Ghidra's saved decompile only, not run."
 
 ["opcode.0x470"]
 statement = "Message 0x470, world server to client: an item left the guild bank. Body: the guild identity (realm 14 bits, guild id 64 bits), then the item's guid (u64)."

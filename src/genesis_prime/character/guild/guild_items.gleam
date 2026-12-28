@@ -127,21 +127,29 @@ fn deposit(
       || set.contains(holds.offered, held.item_guid),
     Error(guild_result.CannotDepositBankItem),
   )
+  // A deposit's Item2 field is that of the item at the destination, 0 for none
+  // (`0x14057f0b0`).
+  let there =
+    dict.get(holds.loaded, to.tab)
+    |> result.try(fn(items) {
+      item_lookup.held_at(items: dict.values(items), place: message.destination)
+    })
+    |> result.map(fn(item) { item.item2_id.value })
+    |> result.unwrap(0)
   asked(holds, held.item2_id, store.FromBag(held:, count: message.count, to:))
-  |> result.map(noted(_, message, held.item2_id))
+  |> result.map(noted(_, message, there))
 }
 
-/// The server reads its own item, and logs a 0x473 whose Item2 field names another: what the
-/// client puts there for a deposit onto an empty slot is not known.
-fn noted(asked: Asked, message: GuildBankBagMove, item2_id: Item2Id) -> Asked {
-  case message.item_id == item2_id.value {
+/// The server reads its own items, and logs a 0x473 whose Item2 field is not `expected`.
+fn noted(asked: Asked, message: GuildBankBagMove, expected: Int) -> Asked {
+  case message.item_id == expected {
     True -> asked
     False ->
       Asked(..asked, notes: [
         "0x0473 names the Item2 id "
         <> int.to_string(message.item_id)
-        <> " for a move of an item of "
-        <> int.to_string(item2_id.value),
+        <> " where the server reads "
+        <> int.to_string(expected),
       ])
   }
 }
@@ -179,7 +187,7 @@ fn withdrawal(
       onto:,
     ),
   )
-  |> result.map(noted(_, message, bank.item2_id))
+  |> result.map(noted(_, message, bank.item2_id.value))
 }
 
 /// The bag slot the client named, with the stack it holds: one of the same item with room,

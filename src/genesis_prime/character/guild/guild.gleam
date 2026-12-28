@@ -1771,7 +1771,6 @@ pub fn gaps() -> List(gap.Entry) {
       "An item dragged between the bags and a bank tab onto another item is refused, not swapped (0x0473).",
       "A tab that leaves a rank's sight stays on that character's screen until the bank is opened anew.",
       "That one withdrawal of an item counts one against a rank's daily limit, whatever its count, is a guess.",
-      "What the client puts in the Item2 field of 0x0473 for a deposit onto an empty slot is not seen in a capture: the server reads its own item and logs a difference.",
       "A repair paid with the guild's money (0x014C) is refused; a rank's repair limit is stored and nothing counts against it.",
       "The authenticator bit of a rank's tab rights is stored and never asked for.",
       "The bank window's own use of today is not renewed at midnight (UTC): it shows the old day's until the next money move or item withdrawal.",
