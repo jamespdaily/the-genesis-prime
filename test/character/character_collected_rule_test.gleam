@@ -278,4 +278,17 @@ pub fn a_licence_item_teaches_and_takes_the_rider_off_test() -> Nil {
     == ability_book_support.tiers_of(bases: [51_704])
     as "the book entry alone"
   assert list.map(after.collected, fn(held) { held.spell4_id }) == [75_441]
+  // A licence that is held is refused at the press with 320, ItemAlreadyUnlocked, as a known
+  // mount is, so the item stays.
+  let assert Ok(#(_, again)) =
+    cast_item_use_test.use_item_in(
+      tables:,
+      state: cast_state.new(),
+      caster: cast_state.Caster(..support.caster(), collected: after.collected),
+      item: advanced_licence,
+      target: activate.Unseen,
+      at: 20_000,
+    )
+    as "a known licence's item is answered"
+  assert support.refusal_results(effects: again) == [320]
 }
