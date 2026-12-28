@@ -41,7 +41,10 @@ pub fn offered(
   body body: Place,
 ) -> List(Choice) {
   let world_id = start_place.world_id(body)
-  case dungeon.by_world(world_id:), dungeon.is_dungeon(tables:, world_id:) {
+  case
+    dungeon.by_world(tables:, world_id:),
+    dungeon.is_dungeon(tables:, world_id:)
+  {
     Ok(_), _ -> [Holocrypt, ExitInstance]
     Error(Nil), True -> [Holocrypt]
     Error(Nil), False -> [WakeHere, Holocrypt]

@@ -82,6 +82,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/otp/system
+import gleam/result
 import gleam/set
 import pog
 import root/ask_support
@@ -475,7 +476,7 @@ fn created(frames frames: List(Frame)) -> List(Int) {
 // Whole server: the kill, the death, the Holocrypt's leave and join of the copy and its reset cross the creature, the map, the unit and the character, which no rule test joins
 pub fn what_a_player_kills_in_its_copy_stays_dead_until_the_copy_has_stood_empty_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
+  use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let time = driven_time.new()
   let #(x, y, z) = start
   let at = fn(along) {
@@ -638,7 +639,7 @@ pub fn a_dead_player_who_exits_the_dungeon_enters_the_world_outside_alive_test()
 // Whole server: a new message, 0x93c, which the map sends the player's unit and its connection writes
 pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
+  use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let time = driven_time.new()
   let #(x, y, z) = start
   let at = fn(across, along) {
@@ -1065,6 +1066,22 @@ fn door_at(walker: Walker, creature_id: Int, x: Float, z: Float) -> Int {
   unit_id
 }
 
+/// Where the creature of the unit id stands: the end of its last move, else where it was
+/// shown.
+fn stands_at(
+  walker: Walker,
+  unit_id: Int,
+  shown_at shown_at: #(Float, Float, Float),
+) -> #(Float, Float, Float) {
+  game_client.moves_of(
+    events: game_client.fight_in(frames: walker.frames),
+    unit: unit_id,
+  )
+  |> list.filter_map(fn(move) { option.to_result(move.1, Nil) })
+  |> list.last
+  |> result.unwrap(shown_at)
+}
+
 /// Kills each creature shown of this Creature2 id that still lives, one after another. A dead
 /// one stands until its body is removed, the boss's for longer than the walk to the next place.
 fn kill_all(walker: Walker, creature_id: Int) -> Walker {
@@ -1078,6 +1095,9 @@ fn kill_all(walker: Walker, creature_id: Int) -> Walker {
     {
       True -> walker
       False -> {
+        // Beside where the creature stands now: one that ran at the walker has left its first
+        // place, a step there can pass it, and a press after a miss then touches nobody.
+        let #(x, y, z) = stands_at(walker, unit_id, shown_at: #(x, y, z))
         let walker = walk_to(walker, x, y, z +. 3.0)
         let casts = walker.casts + 100
         let #(have, _, frames) =
@@ -1092,7 +1112,7 @@ fn kill_all(walker: Walker, creature_id: Int) -> Walker {
             cast_id: casts,
           )
         let walker = saw(Walker(..walker, casts:), frames, have)
-        driven_time.advance(time: walker.time, ms: 5000)
+        driven_time.advance(time: walker.time, ms: 1000)
         settle(walker)
       }
     }
@@ -1259,7 +1279,7 @@ fn event_ended(walker: Walker, event_id event_id: Int) -> Nil {
 // Whole server: the use's cast, the map's tell and the tracker's message are one client flow that no rule test joins, from the shuttle's click to the exit
 pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
+  use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
@@ -1421,7 +1441,7 @@ fn ran(walker: Walker, unit_id: Int) -> Bool {
 // Whole server: a talk joins the unit's mark, the character's answer and the map's count, and Hugo's walk the map's clock and his creature's sends, which no lower test joins, from the transport's click to the exit
 pub fn hugo_runs_to_the_ship_and_the_event_ends_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
+  use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(folder:, tables:, time:, tutorial: False)

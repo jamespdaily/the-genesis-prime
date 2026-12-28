@@ -1278,7 +1278,9 @@ pub fn new(settings: Settings) -> State {
       tables: settings.tables,
       world_id: settings.map.world_id,
     )
-  let stored = case public_event.reads_stored(events) {
+  let stored = case
+    public_event.reads_stored(tables: settings.tables, events:)
+  {
     True -> stored_units(settings)
     False -> []
   }

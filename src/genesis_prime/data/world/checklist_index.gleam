@@ -103,7 +103,7 @@ fn event_checklists(
   tables tables: table_store.Tables,
   candidates candidates: List(Candidate),
 ) -> List(Checklist) {
-  use record <- list.flat_map(dungeon_event.all())
+  use record <- list.flat_map(dungeon_event.all(tables:))
   use goal <- list.filter_map(dungeon_event.goals(record))
   case goal {
     dungeon_event.Used(objective:) -> {

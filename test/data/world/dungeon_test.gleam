@@ -139,12 +139,13 @@ pub fn each_built_dungeon_names_its_entrance_exit_start_and_return_place_test() 
   let database = database_support.new_database(on: database_support.shared())
   let stored = content_support.stored_spawns(database:)
   let lines = lines()
-  assert list.sort(dungeon.worlds(), int.compare)
+  assert list.sort(dungeon.worlds(tables), int.compare)
     == list.sort(list.map(lines, fn(line) { line.world_id }), int.compare)
     as "these are the built dungeons"
   list.each(lines, fn(line) {
     let why = "World " <> int.to_string(line.world_id)
-    let assert Ok(built) = dungeon.by_world(world_id: line.world_id) as why
+    let assert Ok(built) = dungeon.by_world(tables:, world_id: line.world_id)
+      as why
     let #(exit, exit_portal, stands) = line.exit
     assert #(built.exit_creature_id, built.start_location_id)
       == #(exit, line.start_location_id)
@@ -167,7 +168,7 @@ pub fn each_built_dungeon_names_its_entrance_exit_start_and_return_place_test() 
         let assert Ok(row) = creature2.get(tables:, id: Creature2Id(portal.0))
           as why
         assert creature2.instance_portal_id(row).value == portal.1 as why
-        assert dungeon.by_entrance(creature_id: Creature2Id(portal.0))
+        assert dungeon.by_entrance(tables:, creature_id: Creature2Id(portal.0))
           == Ok(built)
           || portal.0 == exit
           as why

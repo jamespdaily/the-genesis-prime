@@ -12,9 +12,11 @@
 
 import bots/bot_frames
 import genesis_prime/character/barrier.{type Barrier}
+import genesis_prime/character/group/finder
 import genesis_prime/character/group/group.{
   type Effect, type Player, type State, Player, Send, Shell, TellGroups, Watch,
 }
+import genesis_prime/character/residence/residence_map
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/group_add
 import genesis_prime/data/message/group_identity.{GroupIdentity}
@@ -46,6 +48,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import qcheck
 import support/connection_rule_support as support
+import support/fixture_tables
 import support/group_feature_support as feature_support
 import support/groups_rule_support as groups
 import support/message_support
@@ -628,6 +631,7 @@ fn deliver(server: Server, number: Int) -> Server {
               card: fn(_) { groups.card(number) },
               addressed:,
               may_play: fn(_) { False },
+              world_of: finder.world_of(fixture_tables.shared(), _),
             ),
           )
         ServiceGone(watch:) ->
@@ -667,6 +671,7 @@ fn enter(server: Server, number: Int) -> Server {
           connection: ConnectionId(held.connection),
           card: groups.card(number),
           map: map_id.MapId(world_id: 870, instance: 0),
+          stand: residence_map.NoDungeonCopy,
         ),
       )
   }

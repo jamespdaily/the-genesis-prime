@@ -940,7 +940,8 @@ fn game_connection_settings(
     max_characters: 12,
     game:,
     realm_name:,
-    tables:,
+    // Naming the load's key, so the rules read the built dungeons the load put.
+    tables: store.with_content(tables:, key: spawns),
     ask_deadline_ms:,
     rate:,
     class_resources: content_class_resource.classes(key: spawns),

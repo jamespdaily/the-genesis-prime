@@ -43,6 +43,7 @@ import genesis_prime/data/table/map_zone_world_join
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn.{GoalCreatureStored}
@@ -124,6 +125,7 @@ pub type Context {
     call_only: Set(Int),
     grounds: fn(List(Int)) -> Dict(Int, Ground),
     load: fn(pog.Connection) -> Result(Load, Failure),
+    built_worlds: List(Int),
   )
 }
 
@@ -189,7 +191,8 @@ type Incoming {
 
 /// The context over the client's tables: the quests with a creature giver, the names the
 /// client's text file `language_file` gives, and the ground each world's asset holds in the
-/// terrain `folder`, or the failure that says what could not be read.
+/// terrain `folder`, or the failure that says what could not be read. The placement reads the
+/// built dungeons, so the tables hold a content key (`content/dungeon.beside`).
 pub fn read_context(
   tables tables: store.Tables,
   language_file language_path: String,
@@ -277,6 +280,7 @@ pub fn read_context(
     ),
     grounds: grounds_of(tables:, folder:),
     load: load_of(tables:, names:),
+    built_worlds: dungeon.worlds(tables),
   )
 }
 
@@ -508,6 +512,7 @@ pub fn planned(
       call_only: context.call_only,
       unstarted: set.new(),
       circled: set.new(),
+      built_worlds: context.built_worlds,
     )
   let grounds = context.grounds(retail_giver_spawn.worlds(inputs: bare))
   retail_giver_spawn.plan_with_standing_circles(

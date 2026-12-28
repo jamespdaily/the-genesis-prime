@@ -1045,6 +1045,11 @@ pub fn with_world_data_added(
       game: server.Served(..settings.game, settings: fn() {
         connection_state.Settings(
           ..settings.game.settings(),
+          // The dungeons of this load, not of the key the settings were made over.
+          tables: table_store.with_content(
+            tables: settings.game.settings().tables,
+            key:,
+          ),
           visibility: content_spawn.visibility(key:),
           reused_unit_objectives: content_spawn.reused_unit_objectives(key:),
           loaded_spawns: content_spawn.loaded_spawns(key:),
@@ -2030,6 +2035,26 @@ pub fn on_rows_without_paralytic_surges_recharge(
         without_paralytic_surges_recharge,
       ],
     ),
+  )
+}
+
+/// Paralytic Surge's damage (Spell4Effects 96125) at a thousand times its share of the caster's
+/// power, so one press kills an ordinary creature. For a walk through a whole expedition, whose
+/// creatures only have to die: with the client's own damage one took up to 3.3 s of presses.
+const paralytic_surge_that_kills = #("Spell4Effects", 96_125, [
+  #("parameterValue00", planted_table.Float(100.0)),
+  #("parameterValue01", planted_table.Float(100.0)),
+])
+
+/// `on_rows_without_paralytic_surges_recharge` with `paralytic_surge_that_kills`.
+pub fn on_rows_with_a_paralytic_surge_that_kills(
+  body body: fn(table_store.Tables) -> a,
+) -> a {
+  body(
+    fixture_tables.stored_changes(name: "paralytic_surge_that_kills", edits: [
+      without_paralytic_surges_recharge,
+      paralytic_surge_that_kills,
+    ]),
   )
 }
 
