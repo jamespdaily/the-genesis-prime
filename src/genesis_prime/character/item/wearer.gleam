@@ -10,6 +10,7 @@
 ////
 //// level, items, house item, tradeskills, achievements, loadout
 ////   ─▶ the checker: items, ability bag, tradeskill tiers, achievements
+////      (`with_unlocks`, `with_entitlements`: what only the connection holds)
 ////
 //// both ─▶ Wearer
 //// ```
@@ -49,10 +50,17 @@ pub fn with_entitlements(
 /// 275 reads.
 pub fn with_unlocks(
   wearer wearer: Wearer,
-  generic_unlocks _generic_unlocks: Set(Int),
-  looks _looks: Set(Int),
+  generic_unlocks generic_unlocks: Set(Int),
+  looks looks: Set(Int),
 ) -> Wearer {
-  wearer
+  Wearer(
+    ..wearer,
+    checker: prerequisite.Checker(
+      ..wearer.checker,
+      generic_unlocks: Some(generic_unlocks),
+      looks: Some(looks),
+    ),
+  )
 }
 
 /// `wearer` with the mounts the character collected in its ability book, which type 214 reads.

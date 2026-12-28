@@ -566,7 +566,8 @@ pub fn entitlement_counts(
 
 /// The player the equip checks and the quest checks read, from the shared builder
 /// (`wearer.of`), which the session's equip comparison and the bots' reward prediction build
-/// their wearer with as well, with the account's entitlement counts added for type 273.
+/// their wearer with as well, with the account's entitlement counts added for type 273 and what it has unlocked for types
+/// 245 and 275.
 pub fn wearer_of(
   state state: State,
   rules rules: Rules,
@@ -591,6 +592,10 @@ pub fn wearer_of(
     open_sets: limited_action_set.open_sets(saved: state.action_sets),
   )
   |> wearer.with_entitlements(counts: entitlement_counts(state:, rules:))
+  |> wearer.with_unlocks(
+    generic_unlocks: state.generic_unlocks,
+    looks: state.wardrobe.looks,
+  )
   |> wearer.with_collected(collected: state.collected)
 }
 

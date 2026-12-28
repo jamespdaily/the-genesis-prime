@@ -20,8 +20,9 @@
 ////   no request is partial: the client's confirm of a partial unlock (result 3), the character's
 ////   list of entries (0x0983) and the refresh of an entry (0x0984) are not built.
 //// - Marked guess: a used dye is used up, one of its stack, in the same store write that gives
-////   the entries; the client's sender does not say what the server does with the item. An item
-////   whose row holds no charges has nothing to use up and is answered as invalid.
+////   the entries; the client's sender does not say what the server does with the item. The
+////   tables' load refuses an item with a set and no charge (`derivation`): it would have nothing
+////   to use up.
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/generic_unlock_added.{GenericUnlockAdded}
@@ -36,10 +37,12 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/item/item_lookup
+import genesis_prime/shared/item/item_property
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/set.{type Set}
 
 /// The result 0 of 0x0985: the account holds every entry of the item's set.
 pub const result_already_acquired = 0
@@ -55,7 +58,7 @@ pub type Decision {
   /// The place is one the client's own lookup never finds an item at, so the client does not send
   /// it: the request ends with no effect.
   NotSent
-  /// The place holds no item, or the item's set gives no entry: the result is `result_invalid`.
+  /// The place holds no item, or the item names no set: the result is `result_invalid`.
   Invalid
   /// The account holds every entry of the item's set: the result is `result_already_acquired`.
   AlreadyHeld
@@ -67,21 +70,37 @@ const sets_key: table_store.DerivedKey(Dict(Int, List(Int))) =
   table_store.DerivedKey("GenericUnlockSets")
 
 /// The entries of every GenericUnlockSet row, by the row's id, built once at the tables' load. The
-/// load fails for a set of any scope but 0, one that does not give exactly one entry, or one that
-/// names an entry the GenericUnlockEntry table has no row for.
+/// load fails for a set of any scope but 0, one that does not give exactly one entry, one that
+/// names an entry the GenericUnlockEntry table has no row for, and an Item2 row that names a set
+/// and holds no charge.
 pub fn derivation() -> table_store.Derivation {
   table_store.derivation(key: sets_key, build: fn(tables) {
-    generic_unlock_set.all(tables)
-    |> list.try_map(fn(set) {
-      built(tables:, set:)
-      |> result.map(fn(entries) { #(set.id, entries) })
-      |> result.map_error(described)
-    })
-    |> result.map(dict.from_list)
+    use sets <- result.try(
+      generic_unlock_set.all(tables)
+      |> list.try_map(fn(set) {
+        built(tables:, set:)
+        |> result.map(fn(entries) { #(set.id, entries) })
+      })
+      |> result.map_error(described),
+    )
+    use Nil <- result.map(items_charged(tables:) |> result.map_error(described))
+    dict.from_list(sets)
   })
 }
 
-/// Why a set row is not built.
+/// Every Item2 row that names a set holds a charge, so a use of it has something to take.
+fn items_charged(tables tables: table_store.Tables) -> Result(Nil, NotBuilt) {
+  item2.all(tables)
+  |> list.filter(fn(row) { row.generic_unlock_set_id != 0 })
+  |> list.try_each(fn(row) {
+    case item_property.max_charges(tables:, item2_id: row.id) {
+      Ok(charges) if charges > 0 -> Ok(Nil)
+      Ok(_) | Error(_) -> Error(ItemHoldsNoCharge(item2_id: row.id))
+    }
+  })
+}
+
+/// Why the sets are not built.
 type NotBuilt {
   /// The row's scope is not 0, the account.
   ScopeNotBuilt(set_id: Int, scope: Int)
@@ -89,23 +108,31 @@ type NotBuilt {
   NotOneEntry(set_id: Int, entries: Int)
   /// The row names an entry the GenericUnlockEntry table has no row for.
   EntryHasNoRow(set_id: Int, entry: Int)
+  /// An Item2 row names a set and holds no charge.
+  ItemHoldsNoCharge(item2_id: Int)
 }
 
 fn described(why why: NotBuilt) -> String {
-  let named = "the GenericUnlockSet row " <> int.to_string(why.set_id)
+  let named = fn(set_id) {
+    "the GenericUnlockSet row " <> int.to_string(set_id)
+  }
   case why {
-    ScopeNotBuilt(scope:, ..) ->
-      named
+    ItemHoldsNoCharge(item2_id:) ->
+      "the Item2 row "
+      <> int.to_string(item2_id)
+      <> " names a GenericUnlockSet and holds no charge for a use to take"
+    ScopeNotBuilt(set_id:, scope:) ->
+      named(set_id)
       <> " has scope "
       <> int.to_string(scope)
       <> ", and only scope 0 (the account) is built"
-    NotOneEntry(entries:, ..) ->
-      named
+    NotOneEntry(set_id:, entries:) ->
+      named(set_id)
       <> " gives "
       <> int.to_string(entries)
       <> " entries, and only one entry is built"
-    EntryHasNoRow(entry:, ..) ->
-      named
+    EntryHasNoRow(set_id:, entry:) ->
+      named(set_id)
       <> " names the entry "
       <> int.to_string(entry)
       <> ", which the GenericUnlockEntry table has no row for"
@@ -148,7 +175,7 @@ pub fn entries_of(set set: GenericUnlockSet) -> List(Int) {
 pub fn decide(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
-  held held: List(Int),
+  held held: Set(Int),
   place place: ItemPlace,
 ) -> Decision {
   case list.contains(item_lookup.searched_locations, place.location) {
@@ -164,12 +191,12 @@ pub fn decide(
 fn decided(
   tables tables: table_store.Tables,
   item item: HeldItem,
-  held held: List(Int),
+  held held: Set(Int),
 ) -> Decision {
   case entries_of_item(tables:, item2_id: item.item2_id) {
     Error(Nil) -> Invalid
     Ok(entries) ->
-      case list.all(entries, list.contains(held, _)) {
+      case list.all(entries, set.contains(held, _)) {
         True -> AlreadyHeld
         False -> Grants(item:, entries:)
       }

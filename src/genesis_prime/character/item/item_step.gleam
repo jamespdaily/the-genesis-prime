@@ -63,6 +63,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 import gleam/string
 
 /// The answer to an ask of this feature (`character_ask.ItemReading`).
@@ -1293,7 +1294,9 @@ fn generic_unlock_asked(
       ),
     ])
     Ok(spend) -> {
-      case
+      // The load refuses an item with a set and no charge (`generic_unlock.derivation`), so
+      // there is always something to spend.
+      let assert Some(request) =
         item_charge.request(
           spend:,
           item:,
@@ -1302,30 +1305,11 @@ fn generic_unlock_asked(
           session_epoch: state.saves.session_epoch,
           gives: ItemGives(..item_gives.nothing, account_unlocks: entries),
         )
-      {
-        Some(request) ->
-          character_step.asks_store(
-            state:,
-            request:,
-            kind: character_ask.UnlockingGeneric(item:, spend:, entries:),
-          )
-        None -> {
-          let #(state, told) =
-            generic_unlock_result_told(
-              state:,
-              result: generic_unlock.result_invalid,
-            )
-          #(state, [
-            Log(
-              level: LogWarning,
-              text: "the item "
-                <> int.to_string(item.item_guid)
-                <> " has a generic unlock but its row holds no charges to use up, so the unlock is not given",
-            ),
-            ..told
-          ])
-        }
-      }
+      character_step.asks_store(
+        state:,
+        request:,
+        kind: character_ask.UnlockingGeneric(item:, spend:, entries:),
+      )
     }
   }
 }
@@ -1347,13 +1331,7 @@ pub fn generic_unlock_answered(
     store.ItemsSaved -> {
       let before = state.items
       let #(items, item_frame) = item_charge.spent(items: before, item:, spend:)
-      let held =
-        list.append(
-          state.generic_unlocks,
-          list.filter(entries, fn(entry) {
-            !list.contains(state.generic_unlocks, entry)
-          }),
-        )
+      let held = set.union(state.generic_unlocks, set.from_list(entries))
       let state =
         character_step.achievements_owed_by(
           state: State(..state, items:, generic_unlocks: held),

@@ -77,6 +77,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, Some}
 import gleam/result
+import gleam/set.{type Set}
 
 /// How long after an answer its offers and prices end: 14 days in FILETIME's units of
 /// 100 ns. A server choice, under the 24.8 days the client's wait can count (`0x14044da90`).
@@ -131,7 +132,7 @@ pub type Buyer {
     realm_id: Int,
     character_id: Int,
     held: List(store.HeldAccountItem),
-    generic_unlocks: List(Int),
+    generic_unlocks: Set(Int),
     counts: Dict(Int, Int),
   )
 }

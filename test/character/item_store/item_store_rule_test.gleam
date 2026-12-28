@@ -76,6 +76,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
 import gleam/string
 import support/character_rule_driver_support as driver
 import support/character_tables
@@ -113,7 +114,7 @@ fn nobody() -> item_store.Buyer {
     realm_id: 1,
     character_id: 1,
     held: [],
-    generic_unlocks: [],
+    generic_unlocks: set.new(),
     counts: dict.new(),
   )
 }
@@ -644,7 +645,7 @@ pub fn an_offer_with_nothing_left_to_take_is_refused_test() -> Nil {
       State(
         ..state,
         account_entitlements: dict.from_list([#(48, stored)]),
-        generic_unlocks: unlocks,
+        generic_unlocks: set.from_list(unlocks),
       )
     let #(_, outs) = bought(state, rules, purchase(state, rules))
     case sold {

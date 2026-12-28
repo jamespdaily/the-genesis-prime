@@ -108,7 +108,7 @@ fn player_holding(
     State(
       ..player.character,
       items: list.append(player.character.items, items),
-      generic_unlocks: held,
+      generic_unlocks: set.from_list(held),
     ),
     rules,
   )
@@ -232,7 +232,8 @@ pub fn dye_use_sends_entry_then_granted_result_test() -> Nil {
     })
   assert ids == [opcode_unlock_added, opcode_unlock_result]
     as "the entry is sent before the result"
-  assert done.generic_unlocks == [101] as "the account holds the entry"
+  assert done.generic_unlocks == set.from_list([101])
+    as "the account holds the entry"
 }
 
 pub fn generic_unlock_grant_sends_the_new_entry_test() -> Nil {
@@ -246,7 +247,7 @@ pub fn generic_unlock_grant_sends_the_new_entry_test() -> Nil {
     )
   let #(asked, _) = requesting(state:, rules:, location: in_bags, bag_index: 40)
   let #(done, outs) = saved(state: asked, rules:)
-  assert done.generic_unlocks == [101, 7] || done.generic_unlocks == [7, 101]
+  assert done.generic_unlocks == set.from_list([101, 7])
     as "the account holds the entry it had and the new one"
   let copies =
     list.filter_map(outs, fn(out) {

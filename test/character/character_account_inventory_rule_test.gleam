@@ -60,6 +60,7 @@ import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/list
 import gleam/option
+import gleam/set
 import shared/quest/prerequisite_support
 import support/character_rule_driver_support as driver
 import support/facts_support
@@ -554,7 +555,7 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
     let state =
       State(
         ..with_held(full.character, items: held, currencies: []),
-        generic_unlocks: unlocks,
+        generic_unlocks: set.from_list(unlocks),
       )
     let #(after, outs) = stepped(state:, rules:, message: take(entry_id, facts))
     assert friendship_support.asks_of(outs:) == []
@@ -649,7 +650,7 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
   let #(free, free_rules) = holding(items: coins, currencies: [])
   let #(_, outs) =
     stepped(
-      state: State(..free, generic_unlocks: [12]),
+      state: State(..free, generic_unlocks: set.from_list([12])),
       rules: free_rules,
       message: take(entry, alive),
     )
@@ -673,7 +674,7 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
       let taken_with = fn(unlocks) {
         let #(_, outs) =
           stepped(
-            state: State(..free, generic_unlocks: unlocks),
+            state: State(..free, generic_unlocks: set.from_list(unlocks)),
             rules: Rules(..free_rules, tables: planted),
             message: take(entry, alive),
           )

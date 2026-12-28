@@ -213,7 +213,7 @@ pub type State {
     /// The GenericUnlockEntry ids the account holds, in id order, as the store held them at login
     /// and as an unlock saved them since; a play's 0x981 is built from them and an item whose set
     /// gives only entries listed here is already acquired (genesis_prime/character/generic_unlock).
-    generic_unlocks: List(Int),
+    generic_unlocks: Set(Int),
     /// The looks the account has unlocked, the character's costumes and the one it wears.
     wardrobe: costume.Wardrobe,
     /// The entries of the account's inventory, in entry id order, as the store held them at

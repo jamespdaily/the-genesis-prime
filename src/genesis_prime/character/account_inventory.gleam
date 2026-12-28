@@ -59,7 +59,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 import gleam/string
 
 /// The operation of 0x0970 that answers a take (`AccountItemLib.CodeEnumAccountOperationResult`).
@@ -214,7 +214,7 @@ pub fn take(
   entry_id entry_id: Int,
   asker asker: quest.Asker,
   dead dead: Bool,
-  generic_unlocks generic_unlocks: List(Int),
+  generic_unlocks generic_unlocks: Set(Int),
   counts counts: Dict(Int, Int),
 ) -> Result(Take, Refusal) {
   use entry <- result.try(
@@ -229,7 +229,7 @@ pub fn take(
   let checker =
     prerequisite.Checker(
       ..asker.checker,
-      generic_unlocks: Some(set.from_list(generic_unlocks)),
+      generic_unlocks: Some(generic_unlocks),
     )
   use Nil <- result.try(
     quest.prerequisite_told(
@@ -260,7 +260,7 @@ pub fn allowed(
   tables tables: table_store.Tables,
   row row: AccountItem,
   grant grant: Grant,
-  generic_unlocks generic_unlocks: List(Int),
+  generic_unlocks generic_unlocks: Set(Int),
   counts counts: Dict(Int, Int),
   waiting waiting: List(store.HeldAccountItem),
 ) -> Result(Nil, Refusal) {
@@ -272,7 +272,7 @@ pub fn allowed(
   case unlock {
     Ok(entries) -> {
       use <- bool.guard(
-        when: list.all(entries, list.contains(generic_unlocks, _)),
+        when: list.all(entries, set.contains(generic_unlocks, _)),
         return: Error(UnlockAlreadyHeld),
       )
       use <- bool.guard(when: same_waits, return: Error(EntryWaits))
