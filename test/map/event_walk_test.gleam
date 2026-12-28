@@ -2,8 +2,8 @@
 //// pure rule it is: legs, a time and who stands where in, the path out. Expected values come
 //// from these places.
 ////
-//// - The speed of 7 units a second, "close" as 45 units and the 90 seconds of an ambush are
-////   bezgelor's. That a walker with nobody close stops and goes on from there is this
+//// - "Close" as 45 units and the 90 seconds of an ambush are bezgelor's. The run speed of 7
+////   units a second is planted. That a walker with nobody close stops and goes on from there is this
 ////   project's choice.
 //// - The path is straight from each point to the next, as the client draws a kind 4 run
 ////   (`movement_command.kind_4`, `0x1407813d0`).
@@ -28,7 +28,8 @@ fn point(x: Float, z: Float) -> Place {
 }
 
 fn started(company: dungeon_event.Company, legs: List(WalkLeg)) {
-  let assert Ok(walk) = event_walk.start(company:, legs:, now_ms: 0)
+  let assert Ok(walk) =
+    event_walk.start(company:, way: spawn.Way(run_speed: 7.0, legs:), now_ms: 0)
     as "the legs begin with a way"
   walk
 }
@@ -88,7 +89,9 @@ pub fn hugo_goes_on_from_where_he_stopped_test() -> Nil {
   let assert Ok(walk) =
     event_walk.start(
       company: WithTheGroup,
-      legs: [Along([point(0.0, 0.0), point(100.0, 0.0)])],
+      way: spawn.Way(run_speed: 7.0, legs: [
+        Along([point(0.0, 0.0), point(100.0, 0.0)]),
+      ]),
       now_ms: start,
     )
   let here =

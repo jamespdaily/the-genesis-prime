@@ -900,7 +900,7 @@ const fragment_zero =
     gaps: [
       "Captain Hugo cannot be hurt and his way back cannot fail, and the Skeech that lie in wait for him attack only players",
       "Captain Hugo does not run on into the ship after his last talk (spline 21963), says none of his lines and casts no Life-Overseer's Boon, and the Veteran version's runner (Creature2 69695) is not used",
-      "Captain Hugo's speed of 7 units a second, the 45 units beyond which he waits and the ambushes' 90 s are another server's, though the client's rows give his model a run speed of 10 (Creature2DisplayInfo 28898) and Creature2 68886 a multiplier of 1.5 (Creature2OverrideProperties 22467); his pause of 5 s, where the Skeech lie in wait and which of them do are this project's guesses or that server's",
+      "the 45 units beyond which Captain Hugo waits and the ambushes' 90 s are another server's; that he runs his way at his creature's own run speed (15 units a second out, 10 on the way back) is this project's guess, as the client takes a path's speed from the server; his pause of 5 s, where the Skeech lie in wait and which of them do are this project's guesses or that server's",
       "Fragment Zero's goals of 100 cargo crates (4684) and of 250 Skeech (4686) are not run: 100 crates do not stand, and whether they belong to the Veteran version is not known",
       "Fragment Zero's goal of the ship's Black Box (4693) is not run: no unit of it was found among the Creature2 rows its \"Black Box\" texts name, ids 69764 to 69860 and 70380 to 70420, and the loot tables of item 1190",
       "a recording of Fragment Zero does not enter the lore collection",

@@ -340,8 +340,14 @@ pub type WorldSpawns {
     cells: Cells,
     bounds: Dict(SpawnId, RouteBound),
     /// The way each creature that a dungeon's event has walk goes, by its Creature2 row.
-    walks: Dict(Creature2Id, List(WalkLeg)),
+    walks: Dict(Creature2Id, Way),
   )
+}
+
+/// The whole way a dungeon's event has a creature go, and the creature's own run speed on it in
+/// units a second (`run_speed_of`).
+pub type Way {
+  Way(run_speed: Float, legs: List(WalkLeg))
 }
 
 /// One part of the way a dungeon's event has a creature go.
@@ -357,7 +363,7 @@ pub type WalkLeg {
 /// and every point of its way, as a routed creature is found by its route's.
 pub fn with_walks(
   world world: WorldSpawns,
-  walks walks: Dict(Creature2Id, List(WalkLeg)),
+  walks walks: Dict(Creature2Id, Way),
 ) -> WorldSpawns {
   use <- bool.guard(when: dict.is_empty(walks), return: world)
   let bound_of = fn(id, place) {
@@ -365,7 +371,7 @@ pub fn with_walks(
       dict.get(world.by_id, id)
       |> result.try(fn(spawn) { dict.get(walks, spawn.creature_id) })
     case walked {
-      Ok(legs) -> Some(walk_bound(place, legs))
+      Ok(way) -> Some(walk_bound(place, way.legs))
       Error(Nil) -> dict.get(world.bounds, id) |> option.from_result
     }
   }

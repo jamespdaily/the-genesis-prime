@@ -1240,9 +1240,13 @@ fn fragment_zero_state(crates crates: List(Int)) -> State {
 
 /// A walk that is over a moment after it starts, for each of the two walkers that steps wait
 /// for.
-fn short_walks() -> Dict(Creature2Id, List(spawn.WalkLeg)) {
-  let legs = [spawn.Along([in_wing(hall_48682)]), spawn.Pause(100)]
-  dict.from_list([#(Creature2Id(68_886), legs), #(Creature2Id(68_860), legs)])
+fn short_walks() -> Dict(Creature2Id, spawn.Way) {
+  let way =
+    spawn.Way(run_speed: 7.0, legs: [
+      spawn.Along([in_wing(hall_48682)]),
+      spawn.Pause(100),
+    ])
+  dict.from_list([#(Creature2Id(68_886), way), #(Creature2Id(68_860), way)])
 }
 
 /// The events' timer that the step `taken` set fires, so a walk of `short_walks` is over.
@@ -1261,7 +1265,7 @@ fn walk_over(
 /// The same with these walks for its walkers.
 fn fragment_zero_walking(
   crates crates: List(Int),
-  walks walks: Dict(Creature2Id, List(spawn.WalkLeg)),
+  walks walks: Dict(Creature2Id, spawn.Way),
 ) -> State {
   let state =
     map_support.in_map_with_walks(
@@ -1565,7 +1569,7 @@ const hugo_at = #(9831.7, -6313.0)
 
 /// A way long enough that he is still on it minutes later: 700 units, the pause, then 700
 /// more.
-fn long_way() -> Dict(Creature2Id, List(spawn.WalkLeg)) {
+fn long_way() -> Dict(Creature2Id, spawn.Way) {
   let along = fn(from: Float, to: Float) {
     spawn.Along([
       in_wing(#(from, hugo_at.1)),
@@ -1573,11 +1577,14 @@ fn long_way() -> Dict(Creature2Id, List(spawn.WalkLeg)) {
     ])
   }
   dict.from_list([
-    #(Creature2Id(68_886), [
-      along(hugo_at.0, hugo_at.0 +. 700.0),
-      spawn.Pause(5000),
-      along(hugo_at.0 +. 700.0, hugo_at.0 +. 1400.0),
-    ]),
+    #(
+      Creature2Id(68_886),
+      spawn.Way(run_speed: 7.0, legs: [
+        along(hugo_at.0, hugo_at.0 +. 700.0),
+        spawn.Pause(5000),
+        along(hugo_at.0 +. 700.0, hugo_at.0 +. 1400.0),
+      ]),
+    ),
   ])
 }
 
@@ -1716,11 +1723,14 @@ pub fn a_walker_is_in_sight_along_its_whole_way_test() -> Nil {
   use <- owned_test.run(30_000)
   let way =
     dict.from_list([
-      #(Creature2Id(68_886), [
-        spawn.Along([spawns.at(100.0), spawns.at(3000.0)]),
-        spawn.Pause(5000),
-        spawn.Along([spawns.at(3000.0), spawns.at(5000.0)]),
-      ]),
+      #(
+        Creature2Id(68_886),
+        spawn.Way(run_speed: 7.0, legs: [
+          spawn.Along([spawns.at(100.0), spawns.at(3000.0)]),
+          spawn.Pause(5000),
+          spawn.Along([spawns.at(3000.0), spawns.at(5000.0)]),
+        ]),
+      ),
     ])
   let walker =
     Spawn(
@@ -1794,11 +1804,14 @@ pub fn a_live_walker_is_told_each_change_and_starts_again_on_a_new_copy_test() -
     fragment_zero_walking(
       crates: [],
       walks: dict.from_list([
-        #(Creature2Id(67_991), [
-          along(9000.0, 9700.0),
-          spawn.Pause(5000),
-          along(9700.0, 10_400.0),
-        ]),
+        #(
+          Creature2Id(67_991),
+          spawn.Way(run_speed: 7.0, legs: [
+            along(9000.0, 9700.0),
+            spawn.Pause(5000),
+            along(9700.0, 10_400.0),
+          ]),
+        ),
       ]),
     )
   let #(state, joined, readied) = boards(state, 6000, 1, in_wing(start_48725))

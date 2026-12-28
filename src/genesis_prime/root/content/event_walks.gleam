@@ -316,15 +316,20 @@ fn walk_of(
   nodes: List(Spline2Node),
   stored: Result(Spawn, Nil),
   walk: Walk,
-) -> Result(#(Creature2Id, List(WalkLeg)), List(Refusal)) {
+) -> Result(#(Creature2Id, spawn.Way), List(Refusal)) {
   use stored <- result.try(
     result.replace_error(stored, [
       refused(walk.creature.value, "walks but has no stored spawn"),
     ]),
   )
+  let run_speed = stored.combat.attack.run_speed
+  use <- bool.guard(
+    when: run_speed <=. 0.0,
+    return: Error([refused(walk.creature.value, "walks but has no run speed")]),
+  )
   use legs <- result.try(legs_along(tables, nodes, stored.place, walk.parts))
   case legs {
-    [Along(..), ..] -> Ok(#(walk.creature, legs))
+    [Along(..), ..] -> Ok(#(walk.creature, spawn.Way(run_speed:, legs:)))
     // The rule reads from the first way where the walker stands (`event_walk.start`).
     [spawn.Pause(..), ..] | [spawn.Ambush(..), ..] | [] ->
       Error([refused(walk.creature.value, "has a walk that begins with no way")])

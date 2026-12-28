@@ -12,7 +12,8 @@
 ////   nobody living within 45 units ─▶ it stands ─▶ one is close again ─▶ the rest of the way
 //// ```
 ////
-//// The speed of 7 units a second, "close" as 45 units and an ambush's time are bezgelor's.
+//// A walker goes at its creature's own run speed (`spawn.Way`). "Close" as 45 units and an
+//// ambush's time are bezgelor's.
 //// That a walker with nobody close stops and goes on from there is this project's guess.
 
 import genesis_prime/data/table/id.{type Creature2Id}
@@ -27,9 +28,6 @@ import genesis_prime/shared/creature/spawn.{type WalkLeg, Along, Ambush, Pause}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
-/// Units a second (bezgelor).
-const speed = 7.0
-
 /// How near one of the living keeps a walker going, in units (bezgelor).
 const company_units = 45.0
 
@@ -37,6 +35,8 @@ const company_units = 45.0
 pub opaque type State {
   State(
     company: Company,
+    /// Units a second.
+    speed: Float,
     /// The legs done.
     done: List(WalkLeg),
     /// The leg under way and those after it.
@@ -57,16 +57,17 @@ type Doing {
   Over
 }
 
-/// The walk of `legs`, started at `now_ms`; `Error` for legs that do not begin with a way.
+/// The walk of `way`, started at `now_ms`; `Error` for one whose legs do not begin with a way.
 pub fn start(
   company company: Company,
-  legs legs: List(WalkLeg),
+  way way: spawn.Way,
   now_ms now_ms: Int,
 ) -> Result(State, Nil) {
+  let spawn.Way(run_speed: speed, legs:) = way
   case legs {
     [Along(points: [from, ..]), ..] ->
       Ok(enter(
-        State(company:, done: [], ahead: legs, doing: Over, at: from),
+        State(company:, speed:, done: [], ahead: legs, doing: Over, at: from),
         now_ms,
       ))
     _ -> Error(Nil)
@@ -82,7 +83,9 @@ fn enter(state: State, now_ms: Int) -> State {
         [] -> #([], from)
         [to, ..before] -> #(list.reverse(before), to)
       }
-      case creature_path.through(from:, via:, to:, speed:, now_ms:) {
+      case
+        creature_path.through(from:, via:, to:, speed: state.speed, now_ms:)
+      {
         Ok(Running(..) as path) -> State(..state, doing: Walking(path))
         // A way of no length is over as it begins.
         Ok(Standing(..)) | Ok(Timed(..)) | Ok(Routed(..)) ->
@@ -183,7 +186,13 @@ pub fn accompanied(
         True ->
           State(
             ..state,
-            doing: Walking(Running(from:, via:, to:, started_ms: now_ms, speed:)),
+            doing: Walking(Running(
+              from:,
+              via:,
+              to:,
+              started_ms: now_ms,
+              speed: state.speed,
+            )),
           )
         False -> state
       }

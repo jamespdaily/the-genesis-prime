@@ -82,7 +82,7 @@ pub fn in_map_with_walks(
   map map: MapId,
   spawns spawns: List(Spawn),
   objects objects: List(StaticObject),
-  walks walks: Dict(Creature2Id, List(spawn.WalkLeg)),
+  walks walks: Dict(Creature2Id, spawn.Way),
 ) -> State {
   built(
     map:,

@@ -5629,7 +5629,7 @@ pub fn a_kill_tells_the_map_the_death_then_the_answer_then_the_share_test() -> N
     as "the credit names the creature's row, level and faction, where its corpse lies, for how long, and its checklist bit"
 }
 
-/// A way of 70 units from the spawn at bezgelor's 7 units a second, begun at 6 s.
+/// A way of 70 units from the spawn at 7 units a second, begun at 6 s.
 fn walk_of_70() -> creature_path.Path {
   creature_path.Running(
     from: map_spawn_support.at(0.0),

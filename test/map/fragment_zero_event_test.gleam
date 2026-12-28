@@ -13,7 +13,7 @@
 //// - A goal of type 4 counts a mask of the used units' checklist indexes (`0x14007b2d0`).
 //// - 4655 (type 25) waits for Captain Hugo until the pause at his room's door is over, and
 ////   4447 until he reaches the ship. The walks' ways in these tests are made-up straight
-////   lines of 70 units, ten seconds at bezgelor's 7 units a second; an ambush holds him for
+////   lines of 70 units, ten seconds at a planted 7 units a second; an ambush holds him for
 ////   bezgelor's 90 seconds.
 //// - 4641 and 4642 (type 17) are talks with the units of TargetGroups 12471 (Creature2
 ////   68886) and 12458 (Creature2 68854) (`0x1405f5860`).
@@ -161,7 +161,7 @@ fn fragment_zero_storing(
     ),
     found: set.new(),
   )
-  |> events.walking(legs())
+  |> events.walking(ways())
 }
 
 /// A point of a test's way, `x` units along it.
@@ -176,13 +176,16 @@ fn along(x: Float) -> spawn.WalkLeg {
 
 /// The ways of the walkers: Hugo out of the Creche (Creature2 68886), Hugo on the way back
 /// (68860) and the friendly Skeech (67991).
-fn legs() -> dict.Dict(Creature2Id, List(spawn.WalkLeg)) {
+fn ways() -> dict.Dict(Creature2Id, spawn.Way) {
   let ambush = fn(creatures) {
     Ambush(creatures: list.map(creatures, Creature2Id), at_most_ms: 90_000)
   }
+  let way = fn(creature, legs) {
+    #(Creature2Id(creature), spawn.Way(run_speed: 7.0, legs:))
+  }
   dict.from_list([
-    #(Creature2Id(68_886), [along(0.0), Pause(5000), along(70.0)]),
-    #(Creature2Id(68_860), [
+    way(68_886, [along(0.0), Pause(5000), along(70.0)]),
+    way(68_860, [
       along(0.0),
       ambush([69_062]),
       along(70.0),
@@ -191,7 +194,7 @@ fn legs() -> dict.Dict(Creature2Id, List(spawn.WalkLeg)) {
       ambush([69_064, 69_065]),
       along(210.0),
     ]),
-    #(Creature2Id(67_991), [along(0.0)]),
+    way(67_991, [along(0.0)]),
   ])
 }
 

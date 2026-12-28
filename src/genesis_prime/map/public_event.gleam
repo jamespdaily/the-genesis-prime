@@ -243,8 +243,8 @@ type Rules {
     walks: List(dungeon_event.Walk),
     windows: List(dungeon_event.Window),
     waits: List(dungeon_event.Wait),
-    /// The legs of each walker's walk (`walking`).
-    legs: Dict(Creature2Id, List(spawn.WalkLeg)),
+    /// The way of each walker's walk (`walking`).
+    ways: Dict(Creature2Id, spawn.Way),
     /// The world's stored creatures and objects, which an ambush counts its dead against.
     stored: List(Stored),
   )
@@ -539,7 +539,7 @@ fn dungeon_rules(
         walks: record.walks,
         windows: record.windows,
         waits: record.waits,
-        legs: dict.new(),
+        ways: dict.new(),
         stored:,
       ))
     False -> Error(Nil)
@@ -674,17 +674,17 @@ fn table_row(
   }
 }
 
-/// The state with the legs of the walkers' walks, from the world's spawns
+/// The state with the ways of the walkers' walks, from the world's spawns
 /// (`spawn.WorldSpawns`).
 pub fn walking(
   state state: State,
-  legs legs: Dict(Creature2Id, List(spawn.WalkLeg)),
+  ways ways: Dict(Creature2Id, spawn.Way),
 ) -> State {
   let events =
     list.map(state.events, fn(tracked) {
       case tracked.rules {
         DungeonRun(..) as rules ->
-          Tracked(..tracked, rules: DungeonRun(..rules, legs:))
+          Tracked(..tracked, rules: DungeonRun(..rules, ways:))
         OpenWorld(..) -> tracked
       }
     })
@@ -765,10 +765,10 @@ pub fn door_stand(
 pub fn holds_any(state: State) -> Bool {
   list.any(state.events, fn(tracked) {
     case tracked.rules {
-      DungeonRun(goals:, held:, windows:, legs:, ..) ->
+      DungeonRun(goals:, held:, windows:, ways:, ..) ->
         held != []
         || windows != []
-        || ambushes(legs) != []
+        || ambushes(ways) != []
         || list.any(goals, spends_units)
       OpenWorld(..) -> False
     }
@@ -815,9 +815,9 @@ pub fn held(
 fn walk_holds(tracked: Tracked, unit: target_group.Unit) -> Bool {
   case tracked.rules {
     OpenWorld(..) -> False
-    DungeonRun(windows:, legs:, ..) ->
+    DungeonRun(windows:, ways:, ..) ->
       list.any(windows, fn(window) { window.creature == unit.creature_id })
-      || list.any(ambushes(legs), fn(ambush) {
+      || list.any(ambushes(ways), fn(ambush) {
         list.contains(ambush.1, unit.creature_id)
       })
   }
@@ -827,11 +827,11 @@ fn walk_holds(tracked: Tracked, unit: target_group.Unit) -> Bool {
 fn kept_away(tracked: Tracked, unit: target_group.Unit) -> Bool {
   case tracked.rules {
     OpenWorld(..) -> False
-    DungeonRun(windows:, legs:, ..) ->
+    DungeonRun(windows:, ways:, ..) ->
       list.any(windows, fn(window) {
         window.creature == unit.creature_id && !window_open(window, tracked.run)
       })
-      || list.any(ambushes(legs), fn(ambush) {
+      || list.any(ambushes(ways), fn(ambush) {
         let #(walker, creatures) = ambush
         list.contains(creatures, unit.creature_id)
         && !come_to(tracked.run, walker, creatures)
@@ -853,10 +853,10 @@ fn window_open(window: dungeon_event.Window, run: Run) -> Bool {
 
 /// Each ambush of the walks: the walker and the creatures that lie in wait for it.
 fn ambushes(
-  legs: Dict(Creature2Id, List(spawn.WalkLeg)),
+  ways: Dict(Creature2Id, spawn.Way),
 ) -> List(#(Creature2Id, List(Creature2Id))) {
-  use walker <- list.flat_map(dict.to_list(legs))
-  use leg <- list.filter_map(walker.1)
+  use walker <- list.flat_map(dict.to_list(ways))
+  use leg <- list.filter_map({ walker.1 }.legs)
   case leg {
     spawn.Ambush(creatures:, ..) -> Ok(#(walker.0, creatures))
     spawn.Along(..) | spawn.Pause(..) -> Error(Nil)
@@ -1391,7 +1391,7 @@ fn ambushes_cleared(live: Live, stored: List(Stored), at_ms: Int) -> Live {
 /// stopped when nobody takes part, and their next tick.
 fn walks_kept(
   named: List(dungeon_event.Walk),
-  legs: Dict(Creature2Id, List(spawn.WalkLeg)),
+  ways: Dict(Creature2Id, spawn.Way),
   live: Live,
   at_ms: Int,
 ) -> Live {
@@ -1400,9 +1400,9 @@ fn walks_kept(
       let sets_out =
         !dict.has_key(walks, walk.creature)
         && opening_holds(dungeon_event.WithGoal(walk.opens), live)
-      case sets_out, dict.get(legs, walk.creature) {
-        True, Ok(legs) -> {
-          case event_walk.start(company: walk.company, legs:, now_ms: at_ms) {
+      case sets_out, dict.get(ways, walk.creature) {
+        True, Ok(way) -> {
+          case event_walk.start(company: walk.company, way:, now_ms: at_ms) {
             Ok(started) -> dict.insert(walks, walk.creature, started)
             Error(Nil) -> panic as "a walk's legs begin with a way"
           }
@@ -2137,10 +2137,10 @@ fn begin(
       tick_ms: None,
     )
   let live = case tracked.rules {
-    DungeonRun(steps:, bonus:, timer:, waits:, walks:, legs:, ..) -> {
+    DungeonRun(steps:, bonus:, timer:, waits:, walks:, ways:, ..) -> {
       let objectives =
         judged(steps:, bonus:, timer:, waits:, live:, at_ms: now_ms)
-      walks_kept(walks, legs, Live(..live, objectives:), now_ms)
+      walks_kept(walks, ways, Live(..live, objectives:), now_ms)
     }
     OpenWorld(..) -> live
   }
@@ -2314,10 +2314,10 @@ fn advance(
   let before = live.objectives
   let objectives = list.map(before, changed)
   let live = case tracked.rules {
-    DungeonRun(steps:, bonus:, timer:, waits:, walks:, legs:, stored:, ..) -> {
+    DungeonRun(steps:, bonus:, timer:, waits:, walks:, ways:, stored:, ..) -> {
       let live = ambushes_cleared(Live(..live, objectives:), stored, at_ms)
       let objectives = judged(steps:, bonus:, timer:, waits:, live:, at_ms:)
-      walks_kept(walks, legs, Live(..live, objectives:), at_ms)
+      walks_kept(walks, ways, Live(..live, objectives:), at_ms)
     }
     OpenWorld(plans:, ..) -> {
       let objectives =

@@ -10,6 +10,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node.{type Spline2Node}
 import genesis_prime/data/world/dungeon_event.{Spline}
+import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/root/content/event_walks
 import genesis_prime/shared/creature/creature_path
@@ -219,6 +220,34 @@ pub fn the_run_is_cut_at_its_event_nodes_test() -> Nil {
       assert length >=. units -. 0.1 && length <=. units *. 1.01
     },
   )
+}
+
+/// The walkers of Fragment Zero run at their creature's own speed, their model's runLand times
+/// property 100: Hugo on his way out (68886) at 10 times 1.5 (Creature2DisplayInfo 28898,
+/// Creature2OverrideProperties 22467), and back (68860) at 10; the friendly Skeech (67991) at
+/// 10 (Creature2DisplayInfo 36881).
+pub fn each_walker_goes_at_its_creatures_own_run_speed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let spawns =
+    list.map([68_886, 68_860, 67_991], fn(creature_id) {
+      Spawn(
+        ..spawn_support.loaded(creature_id:, level: 50),
+        id: spawn_id.SpawnId(creature_id),
+        place: place_support.in_fragment_zero(x: 9597.45, z: -6524.18),
+      )
+    })
+  let assert Ok(world) =
+    event_walks.added(
+      tables: character_tables.content_tables(),
+      world_id: 3180,
+      spawns: spawn.world_spawns(spawns:, objects: []),
+    )
+  assert dict.map_values(world.walks, fn(_, way) { way.run_speed })
+    == dict.from_list([
+      #(Creature2Id(68_886), 15.0),
+      #(Creature2Id(68_860), 10.0),
+      #(Creature2Id(67_991), 10.0),
+    ])
 }
 
 /// A world that stores no walker is a database with no world content; one that lacks some of
