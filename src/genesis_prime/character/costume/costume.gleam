@@ -111,7 +111,8 @@ pub type Refusal {
   LookRefused(result: Int, item2_id: Int)
   /// A save, refused with the client's result of 0x0257.
   CostumeRefused(result: Int, index: Int, kind: Int)
-  /// A save whose piece could not be checked for a row the tables lack: refused as unusable.
+  /// A save whose piece could not be checked, for a row the tables lack or a prerequisite the
+  /// server does not read: refused as unusable.
   PieceUnchecked(why: String, index: Int, kind: Int)
   /// A wear the client's own check refuses; it is answered with nothing.
   WearRefused(why: String)
@@ -273,8 +274,8 @@ pub fn forget(
   Ok(Forgot(item2_id:))
 }
 
-/// What a save of one costume changes, for a player with `open` costume slots. A dye is refused:
-/// no look of a dye is unlocked yet.
+/// What a save of one costume changes, for a player with `open` costume slots. A dye is
+/// refused (`gaps`).
 pub fn save(
   tables tables: table_store.Tables,
   wardrobe wardrobe: Wardrobe,
@@ -385,9 +386,15 @@ fn may_wear(
       if code == equip_requirement.failed_proficiency
       && slot != worn_visual.weapon_slot
     -> Ok(Nil)
-    Ok(equip_requirement.Refused(..))
-    | Ok(equip_requirement.PrerequisiteNotRead(..)) ->
-      Error(Unfit(save_result.UnusableItem))
+    Ok(equip_requirement.Refused(..)) -> Error(Unfit(save_result.UnusableItem))
+    Ok(equip_requirement.PrerequisiteNotRead(prerequisite_type:)) ->
+      Error(Unchecked(
+        "Item2 "
+        <> int.to_string(item2_id)
+        <> " asks a prerequisite of type "
+        <> int.to_string(prerequisite_type)
+        <> ", which the server does not read",
+      ))
     Error(error) -> Error(Unchecked(equip_requirement.describe(error:)))
   }
 }

@@ -23,6 +23,10 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
 import genesis_prime/data/message/code_enum_costume_save_result as save_result
 import genesis_prime/data/message/code_enum_costume_unlock_result as look_result
+import genesis_prime/data/message/costume_changed.{CostumeChanged}
+import genesis_prime/data/message/costume_entry.{CostumeEntry}
+import genesis_prime/data/message/costume_list.{CostumeList}
+import genesis_prime/data/message/costume_look_list.{CostumeLookList}
 import genesis_prime/data/message/costume_look_result.{CostumeLookResult}
 import genesis_prime/data/message/costume_piece.{type CostumePiece, CostumePiece}
 import genesis_prime/data/message/costume_save_request.{
@@ -33,7 +37,7 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  type HeldItem, CurrencyChange, HeldItem,
+  type HeldItem, CurrencyChange, HeldCostume, HeldItem,
 }
 import gleam/dict
 import gleam/int
@@ -421,6 +425,40 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
         ),
       ]),
     )
+  // The chest with a prerequisite of a type the server does not read (Prerequisite 39240, one
+  // condition of type 270): refused as unusable, and the log is told why.
+  fixture_tables.changed(
+    table: "Item2",
+    id: chest,
+    with: [#("prerequisiteId", Integer(39_240))],
+    body: fn(tables) {
+      let assert Error(
+        costume.PieceUnchecked(why:, index: 0, kind: 0) as refusal,
+      ) =
+        costume.save(
+          tables:,
+          wardrobe:,
+          wearer: warrior(),
+          open: 4,
+          request: good,
+        )
+        as "a piece the server cannot judge is refused"
+      assert why
+        == "Item2 81359 asks a prerequisite of type 270, which the server does not read"
+      assert costume.refusal_frames(refusal)
+        == [
+          message_support.encoded_frame(
+            costume_save_result.message_id,
+            costume_save_result.encode(CostumeSaveResult(
+              index: 0,
+              kind: 0,
+              result: save_result.UnusableItem,
+            )),
+          ),
+        ]
+        as "and the client is told it is unusable"
+    },
+  )
   let assert Ok(costume.Saved(..)) = save(wardrobe: kept, request: good)
     as "the costume that holds it keeps it"
   assert save(wardrobe: kept, request: CostumeSaveRequest(..good, index: 1))
@@ -527,4 +565,90 @@ pub fn a_costume_is_worn_once_in_15_seconds_and_not_in_combat_test() -> Nil {
         as name
     },
   )
+}
+
+pub fn a_costume_is_sent_with_each_piece_in_its_own_field_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Seven items that differ, so that no two fields can change places unseen.
+  let worn =
+    HeldCostume(index: 3, shown_slots: 0x55, pieces: [
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+    ])
+  let entry =
+    CostumeEntry(
+      index: 3,
+      shown_slots: 0x55,
+      kind: 0,
+      item_chest: 11,
+      item_legs: 12,
+      item_head: 13,
+      item_shoulder: 14,
+      item_feet: 15,
+      item_hands: 16,
+      item_weapon: 17,
+      dye_chest: 0,
+      dye_legs: 0,
+      dye_head: 0,
+      dye_shoulder: 0,
+      dye_feet: 0,
+      dye_hands: 0,
+      dye_weapon: 0,
+    )
+  assert costume.answer_frames(costume.Saved(costume: worn))
+    == [
+      message_support.encoded_frame(
+        costume_changed.message_id,
+        costume_changed.encode(CostumeChanged(costume: entry)),
+      ),
+      message_support.encoded_frame(
+        costume_save_result.message_id,
+        costume_save_result.encode(CostumeSaveResult(
+          index: 3,
+          kind: 0,
+          result: save_result.Saved,
+        )),
+      ),
+    ]
+    as "a save is answered with the costume, then its result"
+  let bare =
+    HeldCostume(index: 0, shown_slots: 0, pieces: [0, 0, 0, 0, 0, 0, 0])
+  let bare_entry =
+    CostumeEntry(
+      ..entry,
+      index: 0,
+      shown_slots: 0,
+      item_chest: 0,
+      item_legs: 0,
+      item_head: 0,
+      item_shoulder: 0,
+      item_feet: 0,
+      item_hands: 0,
+      item_weapon: 0,
+    )
+  assert costume.play_frames(
+      wardrobe: costume.loaded(held: store.HeldWardrobe(
+        looks: [legs, 17, chest],
+        costumes: [worn, bare],
+        worn: None,
+      )),
+    )
+    == [
+      message_support.encoded_frame(
+        costume_list.message_id,
+        costume_list.encode(CostumeList(costumes: [bare_entry, entry])),
+      ),
+      message_support.encoded_frame(
+        costume_look_list.message_id,
+        costume_look_list.encode(CostumeLookList(item2_ids: [17, legs, chest])),
+      ),
+    ]
+    as "a play sends the costumes by index and the looks by id"
+  assert costume.play_frames(wardrobe: nothing_stored()) == []
+    as "a play with nothing stored sends neither list"
 }
