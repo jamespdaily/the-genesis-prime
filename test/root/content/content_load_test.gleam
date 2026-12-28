@@ -858,6 +858,7 @@ pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> 
   // rows it reaches, so marker 9200 (World 426, the anchor of PublicEvent 154) is read and
   // objective 4535 places Creature2 12526 there, one of the started rows.
   let database = database_support.new_database(on: database_support.shared())
+  content_support.empty_later_places(database:)
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil)
   let ids = content_spawn.loaded_spawns(key:).ids

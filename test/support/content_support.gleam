@@ -25,6 +25,7 @@ import pog
 import root/ask_support
 import support/character_tables
 import support/database_support
+import support/dungeon_content
 import support/event_wait
 import support/language_file_support
 import support/owned_key
@@ -433,20 +434,28 @@ pub fn ids(database database: String, sql sql: String) -> List(Int) {
 
 /// The worlds of the database's dungeons beyond the six of `dungeon_content.records`: the
 /// places added after them, whose rows a count made for the six does not take in.
-pub fn later_places(database _database: String) -> List(Int) {
-  []
+pub fn later_places(database database: String) -> List(Int) {
+  let six =
+    list.map(dungeon_content.records().dungeons, fn(record) { record.world_id })
+  ids(database:, sql: "select world_id from dungeon order by world_id")
+  |> list.filter(fn(world_id) { !list.contains(six, world_id) })
 }
 
 /// The SQL condition on a `world_id` column that holds for a row of a later place
 /// (`later_places`), and for no row where there is none.
-pub fn in_later_places(database _database: String) -> String {
-  "false"
+pub fn in_later_places(database database: String) -> String {
+  "world_id = any('{"
+  <> string.join(list.map(later_places(database:), int.to_string), ",")
+  <> "}'::integer[])"
 }
 
 /// Deletes the spawns of the later places (`later_places`), so that a test counts over the
 /// spawns it counted before they were added.
-pub fn empty_later_places(database _database: String) -> Nil {
-  Nil
+pub fn empty_later_places(database database: String) -> Nil {
+  change(
+    database:,
+    sql: "delete from spawn where " <> in_later_places(database:),
+  )
 }
 
 /// `tables` holding the dungeons of the database's dungeon rows.
