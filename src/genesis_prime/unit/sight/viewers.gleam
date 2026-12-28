@@ -255,6 +255,7 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/objective
 import genesis_prime/unit/ride/ride_step
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/sight/held_changes
@@ -343,9 +344,9 @@ fn event_ended(
   end end: public_event_news.End,
 ) -> List(Out) {
   case end.standing {
-    None -> [dungeon_ended(entered:, unit_settings:, now:)]
-    Some(standing) -> [
-      to_character(
+    None -> dungeon_ended(entered:, unit_settings:, now:)
+    Some(standing) ->
+      objective.told(
         entered:,
         unit_settings:,
         now:,
@@ -354,8 +355,7 @@ fn event_ended(
           won: end.won,
           reward: standing.reward,
         ),
-      ),
-    ]
+      ).1
   }
 }
 
@@ -363,30 +363,13 @@ fn dungeon_ended(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
-) -> Out {
-  to_character(
+) -> List(Out) {
+  objective.told(
     entered:,
     unit_settings:,
     now:,
     event: character_message.DungeonEnded,
-  )
-}
-
-fn to_character(
-  entered entered: unit_state.State,
-  unit_settings unit_settings: UnitSettings,
-  now now: Now,
-  event event: character_message.Event,
-) -> Out {
-  out.ToCharacter(message: character_message.Event(
-    from: entered.address,
-    facts: unit_state.event_facts_of(
-      entered:,
-      tables: unit_settings.tables,
-      now:,
-    ),
-    event:,
-  ))
+  ).1
 }
 
 /// The unit with the goals `news` tells it of, as its client holds them
@@ -619,7 +602,7 @@ pub fn map_sent(
       news: public_event_news.Left(done: [_, ..], ..) as news,
     ) -> #(news_heard(entered:, unit_settings:, news:), [
       out.Write(public_event_frame.of(tables: unit_settings.tables, news:)),
-      dungeon_ended(entered:, unit_settings:, now:),
+      ..dungeon_ended(entered:, unit_settings:, now:)
     ])
     map_message.PublicEvent(news:) -> #(
       news_heard(entered:, unit_settings:, news:),

@@ -71,8 +71,8 @@ import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule.{type Addressed}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
-  type WatchId, CancelServiceTimer, ConnectionId, OwnEffect, StartServiceTimer,
-  TimerId,
+  type ConnectionId, type WatchId, CancelServiceTimer, ConnectionId, OwnEffect,
+  StartServiceTimer, TimerId,
 }
 import gleam/dict.{type Dict}
 import gleam/int
@@ -283,19 +283,8 @@ pub fn press(scene: Scene, number: Int, asked: FinderAsked) -> Scene {
 
 /// The player's unit tells it that the dungeon's event of the map it stands in has ended.
 pub fn dungeon_ended(scene: Scene, number: Int) -> Scene {
-  let seat = seat(scene, number)
-  case seat.connection {
-    option.None -> scene
-    Some(connection) -> {
-      let #(state, effects) =
-        group.dungeon_ended(
-          group: seat.group,
-          connection: ConnectionId(connection),
-          card: fn(_) { groups.card(number) },
-        )
-      carried(put(scene, number, Seat(..seat, group: state)), number, effects)
-    }
-  }
+  use group, connection <- connected(scene, number)
+  group.dungeon_ended(group:, connection:, card: fn(_) { groups.card(number) })
 }
 
 /// The player's level from now on.
@@ -550,16 +539,22 @@ pub fn lose_service(scene: Scene) -> Scene {
 
 /// The retry timer of a connection that lost the service fires.
 pub fn retry(scene: Scene, number: Int) -> Scene {
+  use group, connection <- connected(scene, number)
+  group.retry_due(group:, connection:, card: fn(_) { groups.card(number) })
+}
+
+/// A step of the player's group feature over its connection, carried out; nothing for a
+/// player who is away.
+fn connected(
+  scene: Scene,
+  number: Int,
+  act: fn(group.State, ConnectionId) -> #(group.State, List(group.Effect)),
+) -> Scene {
   let seat = seat(scene, number)
   case seat.connection {
     option.None -> scene
     Some(connection) -> {
-      let #(state, effects) =
-        group.retry_due(
-          group: seat.group,
-          connection: ConnectionId(connection),
-          card: fn(_) { groups.card(number) },
-        )
+      let #(state, effects) = act(seat.group, ConnectionId(connection))
       carried(put(scene, number, Seat(..seat, group: state)), number, effects)
     }
   }

@@ -7,12 +7,14 @@ import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{type Out, AskMap, Joins, ToUnit}
 import genesis_prime/character/character_settings.{type Rules}
+import genesis_prime/character/group/group
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
+import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule.{
   type Delivery, type Identity, Addressed,
 }
@@ -82,6 +84,19 @@ pub fn arrives(scene: Scene, map: MapId) -> Scene {
 
 pub fn delivery(scene: Scene, delivery: Delivery) -> character_message.Message {
   character_message.GroupDelivered(Addressed(to: scene.me, delivery:))
+}
+
+/// What the outs ask the groups service's finder, in order.
+pub fn asked_of_the_finder(outs: List(Out)) -> List(finder_rule.Ask(Identity)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_out.Grouped(effect: group.TellGroups(
+        message: groups_rule.Message(command: groups_rule.Finds(ask:, ..), ..),
+        ..,
+      )) -> Ok(ask)
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// The service's word that the player is in the group `number` that `leader` leads.

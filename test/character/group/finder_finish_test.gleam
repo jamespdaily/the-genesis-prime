@@ -7,8 +7,6 @@
 //// - That a match is finished when its dungeon's event ends, and that the character asks while
 ////   it stands in its match's copy, are this project's guesses.
 
-import genesis_prime/character/character_out
-import genesis_prime/character/group/group
 import genesis_prime/character/message as character_message
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/groups/finder_rule.{InQueue, Nowhere}
@@ -28,18 +26,10 @@ fn asks_finished(scene: dungeon_scene_support.Scene) -> Bool {
         event: character_message.DungeonEnded,
       ),
     ])
-  list.any(outs, fn(out) {
-    case out {
-      character_out.Grouped(effect: group.TellGroups(
-        message: groups_rule.Message(
-          command: groups_rule.Finds(ask: finder_rule.Finished, ..),
-          ..,
-        ),
-        ..,
-      )) -> True
-      _ -> False
-    }
-  })
+  list.contains(
+    dungeon_scene_support.asked_of_the_finder(outs),
+    finder_rule.Finished,
+  )
 }
 
 /// A character in the group 9 standing in `map`, matched for Kel Voreth or not.

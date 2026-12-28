@@ -14,7 +14,7 @@
 ////   moved, are this project's guesses.
 
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_out.{type Out, AskCopy, Grouped, ToUnit}
+import genesis_prime/character/character_out.{type Out, AskCopy, ToUnit}
 import genesis_prime/character/character_rule
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
@@ -576,22 +576,10 @@ pub fn teleport_to_instance_takes_a_living_member_in_test() -> Nil {
 }
 
 fn tells_leave(outs: List(Out)) -> Bool {
-  list.contains(asked_of_the_groups(outs), finder_rule.LeaveMatch)
-}
-
-/// What the outs ask the groups service's finder, in order.
-fn asked_of_the_groups(
-  outs: List(Out),
-) -> List(finder_rule.Ask(groups_rule.Identity)) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Grouped(effect: group.TellGroups(
-        message: groups_rule.Message(command: groups_rule.Finds(ask:, ..), ..),
-        ..,
-      )) -> Ok(ask)
-      _ -> Error(Nil)
-    }
-  })
+  list.contains(
+    dungeon_scene_support.asked_of_the_finder(outs),
+    finder_rule.LeaveMatch,
+  )
 }
 
 pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
@@ -694,7 +682,7 @@ pub fn a_vote_from_outside_the_match_or_its_dungeon_is_refused_test() -> Nil {
       dungeon_scene_support.steps(scene, [presses(asked, dead: False)])
     #(
       driver.all_frames(outs),
-      asked_of_the_groups(outs),
+      dungeon_scene_support.asked_of_the_finder(outs),
       driver.warnings(outs:),
     )
   }
