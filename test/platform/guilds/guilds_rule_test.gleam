@@ -2032,7 +2032,7 @@ pub fn guild_rule_tab_content_and_changes_come_in_order_test() -> Nil {
   let after = [store.BankCounted(tab: 0, item_guid: 4, count: 2)]
   let first = moved(item_asks(state, ms: 10), before)
   assert replies(first)
-    == [#(1, support.character(1), guilds_rule.ItemMoved([], before))]
+    == [#(1, support.character(1), guilds_rule.ItemMoved([]))]
 
   let reading =
     support.at(

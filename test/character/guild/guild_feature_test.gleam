@@ -2150,11 +2150,7 @@ pub fn guild_character_the_answer_of_a_move_writes_the_bags_alone_test() -> Nil 
     answered(
       state,
       rules,
-      banked(
-        guilds_rule.ItemMoved(bag: [store.BagGone(10)], bank: [
-          store.BankAdded(mine),
-        ]),
-      ),
+      banked(guilds_rule.ItemMoved(bag: [store.BagGone(10)])),
     )
   assert list.any(written(outs), fn(frame) {
     frame.message_id == item_removed.message_id

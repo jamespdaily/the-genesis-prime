@@ -206,8 +206,9 @@ pub type Request {
 pub type BankAnswer {
   /// The credits moved, and the purse holds `purse`.
   Moved(purse: Int)
-  /// The item moved: what the asker's bag and the bank's tabs became.
-  ItemMoved(bag: List(store.BagChange), bank: List(store.BankNews))
+  /// The item moved: what the asker's bag became. The tabs' changes reach it as they reach
+  /// every member, by `BankItemsChanged`.
+  ItemMoved(bag: List(store.BagChange))
   /// Nothing was written, and `result` says why.
   Refused(result: GuildResult)
   /// The store may or may not have committed the move.
@@ -1327,7 +1328,7 @@ fn bank_answered(
       }
       done(
         #(state, [
-          reply(ItemMoved(bag:, bank:)),
+          reply(ItemMoved(bag:)),
           ..list.append(
             to_each(state, online_members(state, guild), [news]),
             used,

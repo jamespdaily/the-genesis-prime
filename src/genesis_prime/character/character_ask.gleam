@@ -1076,14 +1076,8 @@ pub type Next {
   /// What became of a money move with the guild bank (`BankingGuild`): the purse's credits, or
   /// why nothing was written, of an item move too.
   ReadBank(guild: GuildId, seq: Int, answer: Result(Int, GuildResult))
-  /// An item moved (`BankingGuild`): what the bags and the bank's tabs became.
-  ReadGuildItems(
-    guild: GuildId,
-    seq: Int,
-    facts: unit_facts.Facts,
-    bag: List(store.BagChange),
-    news: List(store.BankNews),
-  )
+  /// An item moved (`BankingGuild`): what the bags became.
+  ReadGuildItems(seq: Int, facts: unit_facts.Facts, bag: List(store.BagChange))
   /// No map holds the player (the map was not running, or ended before it answered): the leave
   /// is done, as if the map had said `Left`.
   NoMapHolds
@@ -1434,8 +1428,7 @@ fn next_of_the_guilds(
     Banked(delivery: guilds_rule.BankAnswered(answer:)) ->
       case answer {
         guilds_rule.Moved(purse:) -> read(Ok(purse))
-        guilds_rule.ItemMoved(bag:, bank:) ->
-          ReadGuildItems(guild:, seq:, facts:, bag:, news: bank)
+        guilds_rule.ItemMoved(bag:) -> ReadGuildItems(seq:, facts:, bag:)
         guilds_rule.Refused(result:) -> read(Error(result))
         guilds_rule.Unknown -> lost("whether the store moved it is unknown")
       }

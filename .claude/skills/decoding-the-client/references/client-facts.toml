@@ -30534,8 +30534,8 @@ gap = "Read from Ghidra's saved decompile only, not run."
 name = "ReadGuildBankItemAdded"
 
 ["0x14057d190"]
-statement = "Handles message 0x46f: it puts the item in its tab. An item whose guid the tab already holds is ignored."
-proof = "Saved C b94a1e3e5c2b3902: called from the world dispatcher's case for 0x46f (0x1403f021b)."
+statement = "Handles message 0x46f: it puts the item in its tab. An item whose guid the tab already holds is ignored. The item is kept with the guild, apart from the player's own held items."
+proof = "Saved C b94a1e3e5c2b3902: called from the world dispatcher's case for 0x46f (0x1403f021b); it writes only the guild object's item table and tabs."
 grade = "fairly sure"
 gap = "Read from Ghidra's saved decompile only, not run."
 name = "HandleGuildBankItemAdded"
@@ -30548,8 +30548,8 @@ gap = "Read from Ghidra's saved decompile only, not run."
 name = "ReadGuildIdentityAndU64"
 
 ["0x14057d370"]
-statement = "Handles message 0x470: it takes the item with this guid out of the guild bank."
-proof = "Saved C 8eb22adb6de47956: called from the world dispatcher's case for 0x470."
+statement = "Handles message 0x470: it takes the item with this guid out of the guild bank, and leaves the player's own held items as they are."
+proof = "Saved C 8eb22adb6de47956: called from the world dispatcher's case for 0x470; it writes only the guild object's item table and tabs."
 grade = "fairly sure"
 gap = "Read from Ghidra's saved decompile only, not run."
 name = "HandleGuildBankItemRemoved"

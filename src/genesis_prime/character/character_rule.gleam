@@ -2406,17 +2406,8 @@ fn answered(
           trade_delivered(state:, rules:, now:, delivery:)
         character_ask.ReadBank(guild:, seq:, answer:) ->
           bank_money_answered(state:, guild:, seq:, answer:)
-        character_ask.ReadGuildItems(guild:, seq:, facts:, bag:, news:) ->
-          bank_items_answered(
-            state:,
-            rules:,
-            now:,
-            facts:,
-            guild:,
-            seq:,
-            bag:,
-            news:,
-          )
+        character_ask.ReadGuildItems(seq:, facts:, bag:) ->
+          bank_items_answered(state:, rules:, now:, facts:, seq:, bag:)
         character_ask.NoMapHolds -> left_answered(state:, rules:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
         character_ask.MailUnlisted(text:) ->
@@ -6824,67 +6815,33 @@ fn bank_item_asked(
   }
 }
 
-/// An item moved: the client is told what left the tabs, what its bags became and then what
-/// the tabs got, so an item is never both in a bag and in a tab. The service's news to every
-/// member tells the rest: a new count, and a move inside the bank.
+/// An item moved: the client is told what its bags became. The tabs' changes reach it as
+/// they reach every member, by the service's news and in the service's order; the client
+/// keeps a bank's items with the guild and apart from its bags (`0x14057d190`,
+/// `0x14057d370`), so the two need no order between them.
 fn bank_items_answered(
   state state: State,
   rules rules: Rules,
   now now: Now,
   facts facts: unit_facts.Facts,
-  guild guild_id: store.GuildId,
   seq seq: Int,
   bag bag: List(store.BagChange),
-  news news: List(store.BankNews),
 ) -> #(State, List(Out)) {
   let now_unix_ms = step.unix_milliseconds(now:)
-  let told = fn(guild_state, news) {
-    guild.bank_changed(
-      state: guild_state,
-      player: guild_player(state:, rules:),
-      guild: guild_id,
-      news:,
-      now_unix_ms:,
-    )
-  }
-  let crossing = case bag {
-    [] -> []
-    _ -> news
-  }
-  let #(guild_state, taken) =
-    told(
-      state.guild,
-      list.filter(crossing, fn(one) {
-        case one {
-          store.BankRemoved(..) -> True
-          store.BankAdded(..) | store.BankCounted(..) -> False
-        }
-      }),
-    )
-  let #(guild_state, put) =
-    told(
-      guild_state,
-      list.filter(crossing, fn(one) {
-        case one {
-          store.BankAdded(..) -> True
-          store.BankRemoved(..) | store.BankCounted(..) -> False
-        }
-      }),
-    )
   let #(items, frames) =
     list.map_fold(bag, state.items, fn(items, change) {
       bag_changed(rules, now_unix_ms, items, change)
     })
   let held_before = state.items
   items_left(
-    state: State(..state, guild: guild_state),
+    state:,
     rules:,
     now:,
     facts:,
     seq: Some(seq),
     left: ItemsLeft(
       logs: [],
-      frames: list.flatten([taken, frames, put]),
+      frames:,
       items:,
       currencies: state.currencies,
       buyback: state.buyback,

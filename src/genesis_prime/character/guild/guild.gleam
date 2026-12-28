@@ -673,13 +673,13 @@ fn tab_read(
 
 /// The items of the guild's tabs changed: the frames that tell the client of each change of a
 /// loaded tab, in order.
-pub fn bank_changed(
+fn bank_changed(
   state state: State,
   player player: Player,
   guild guild: GuildId,
   news news: List(BankNews),
   now_unix_ms now_unix_ms: Int,
-) -> #(State, List(Frame)) {
+) -> #(State, List(Effect)) {
   case held(state, number(guild)) {
     Error(Nil) -> #(state, [])
     Ok(_) -> {
@@ -687,18 +687,13 @@ pub fn bank_changed(
         list.map_fold(news, state, fn(state, one) {
           told_of(state, player, number(guild), one, now_unix_ms)
         })
-      #(state, list.flatten(frames))
+      #(state, list.flatten(frames) |> list.map(Send))
     }
   }
 }
 
-fn sending(told: #(State, List(Frame))) -> #(State, List(Effect)) {
-  #(told.0, list.map(told.1, Send))
-}
-
 /// One change of a tab: what its content becomes and the frame of it, nothing for a tab not
-/// loaded or a change the tab already shows: the asker is told of its own move by its answer
-/// and again with every other member.
+/// loaded.
 fn told_of(
   state: State,
   player: Player,
@@ -710,17 +705,9 @@ fn told_of(
     BankAdded(item:) -> guild_bank_change.tab_of(item)
     BankRemoved(tab:, ..) | BankCounted(tab:, ..) -> tab
   }
-  let shown = fn(items) {
-    case news {
-      BankAdded(item:) -> dict.get(items, item.item_guid) == Ok(item)
-      BankRemoved(item_guid:, ..) -> !dict.has_key(items, item_guid)
-      BankCounted(..) -> False
-    }
-  }
   case dict.get(state.loaded, tab) {
     Error(Nil) -> #(state, [])
     Ok(items) -> {
-      use <- bool.guard(when: shown(items), return: #(state, []))
       let realm_id = state.realm_id
       let #(items, frame) = case news {
         BankRemoved(item_guid:, ..) -> #(
@@ -1250,7 +1237,7 @@ fn taken(
             Error(Nil), _ -> #(state, [])
           }
         BankItemsChanged(guild:, news:) ->
-          sending(bank_changed(state:, player:, guild:, news:, now_unix_ms:))
+          bank_changed(state:, player:, guild:, news:, now_unix_ms:)
         BankLogRead(guild:, log:, entries:) ->
           noticed(state, guild, [
             Send(guild_bank.log(
