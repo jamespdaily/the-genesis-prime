@@ -180,7 +180,12 @@ pub fn a_databits01_display_of_a_weapon_is_drawn_in_slot_20_test() -> Nil {
   assert row.change
     == LookChange(
       disguise: Disguise(shown: [
-        WornVisual(slot: ItemSlotId(20), display: ItemDisplayId(119)),
+        WornVisual(
+          slot: ItemSlotId(20),
+          display: ItemDisplayId(119),
+          color_set: 0,
+          dye: 0,
+        ),
       ]),
     )
 }

@@ -3,7 +3,7 @@
 //// (migration 0125); every limit is the project's guess, which these rows state on each side.
 
 import genesis_prime/data/world/event_medal.{
-  Bronze, Completion, Gold, Individual, NoMedal, Showing, Silver, Speed,
+  Bronze, Completion, Gold, Individual, NoMedal, Script, Showing, Silver, Speed,
   Unranked,
 }
 import gleam/int
@@ -63,4 +63,36 @@ pub fn a_medal_follows_the_reward_type_test() -> Nil {
   let #(kind, showing, medal) = row
   assert event_medal.tier(kind:, showing:) == medal
     as { "row " <> int.to_string(number) }
+}
+
+/// A dungeon's medal is its points against the event's three limits, Kel Voreth's here
+/// (2000, 4000 and 4500, the server's choice).
+pub fn a_dungeons_medal_follows_its_points_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [
+      #("every point", True, 4500, Gold),
+      #("one below gold", True, 4499, Silver),
+      #("at silver", True, 4000, Silver),
+      #("one below silver", True, 3999, Bronze),
+      #("at bronze", True, 2000, Bronze),
+      #("one below bronze", True, 1999, NoMedal),
+      #("no point", True, 0, NoMedal),
+      #("a lost run with every point", False, 4500, NoMedal),
+    ],
+    fn(row) {
+      let #(why, won, points, medal) = row
+      assert event_medal.points_tier(
+          won:,
+          points:,
+          bronze: 2000,
+          silver: 4000,
+          gold: 4500,
+        )
+        == medal
+        as why
+    },
+  )
+  // The open-world rule knows no dungeon's points.
+  assert event_medal.tier(kind: Script, showing: showing()) == NoMedal
 }

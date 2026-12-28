@@ -1624,6 +1624,28 @@ pub fn a_held_creature_outside_the_cast_group_is_refused_its_state_before_the_gr
     as "0x1403b2240 tests the target's crowd-control states before CheckCastActivateSpell's cast group: a stunned creature outside the group is refused 122, not 89"
 }
 
+/// Every effect of the quest button's cast of the spell, from these tables, pressed at the
+/// creature 915 the caster sees and played out on the driven clock, for a test of another
+/// module.
+pub fn pressed_at_the_creature(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> List(Effect) {
+  let scene =
+    Scene(..nothing_shown(), units: [unit(id: 915, of: 26_145, at: 10.0)])
+  let #(state, pressed) =
+    press_at_with(
+      shortcuts: shortcut_spell.shortcuts(tables:),
+      scene:,
+      state: cast_state.new(),
+      spell4_id:,
+      target: 915,
+      at: 1000,
+    )
+  let #(_, effects) = played(state:, pressed:, at: 1000)
+  effects
+}
+
 pub fn a_proxy_aimed_at_the_primary_target_of_a_quest_button_cast_at_a_creature_starts_its_child_on_the_caster_test() -> Nil {
   use <- owned_test.run(10_000)
   // Spell4 25207 (targetType 5) starts on the creature the press names. Spell4Effects 999101 is

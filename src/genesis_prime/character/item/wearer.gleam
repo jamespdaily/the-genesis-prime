@@ -10,6 +10,7 @@
 ////
 //// level, items, house item, tradeskills, achievements, loadout
 ////   ─▶ the checker: items, ability bag, tradeskill tiers, achievements
+////      (`with_unlocks`, `with_entitlements`: what only the connection holds)
 ////
 //// both ─▶ Wearer
 //// ```
@@ -31,6 +32,7 @@ import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/ability_book
 import gleam/dict.{type Dict}
 import gleam/option.{None, Some}
+import gleam/set.{type Set}
 
 /// `wearer` with the account's count of each entitlement, which type 273 reads. Only the
 /// character's process holds them.
@@ -41,6 +43,23 @@ pub fn with_entitlements(
   Wearer(
     ..wearer,
     checker: prerequisite.Checker(..wearer.checker, entitlements: Some(counts)),
+  )
+}
+
+/// `wearer` with the account's unlocked dye entries, which type 245 reads, and looks, which type
+/// 275 reads.
+pub fn with_unlocks(
+  wearer wearer: Wearer,
+  generic_unlocks generic_unlocks: Set(Int),
+  looks looks: Set(Int),
+) -> Wearer {
+  Wearer(
+    ..wearer,
+    checker: prerequisite.Checker(
+      ..wearer.checker,
+      generic_unlocks: Some(generic_unlocks),
+      looks: Some(looks),
+    ),
   )
 }
 
@@ -128,6 +147,7 @@ pub fn checker_of(
     bar: None,
     achievements: Some(achievement_book.view(tables:, held: achievements)),
     generic_unlocks: None,
+    looks: None,
     amps: None,
     entitlements: None,
   )

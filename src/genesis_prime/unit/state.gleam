@@ -248,6 +248,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
       items: start.items,
       schematics: start.schematics,
       generic_unlocks: start.generic_unlocks,
+      looks: start.looks,
       collected: start.collected,
       gear: start.gear,
       path: start.path,

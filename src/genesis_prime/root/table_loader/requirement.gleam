@@ -4,6 +4,7 @@
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character_state
 import genesis_prime/character/costume/costume
+import genesis_prime/character/costume/dye
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild_bank
@@ -149,5 +150,6 @@ pub fn all() -> List(store.Requirement) {
     talent_bonus.requirements(),
     costume.requirements(),
     duel.requirements(),
+    dye.requirements(),
   ])
 }

@@ -303,10 +303,8 @@ type Condition {
   /// What the server holds nothing of, so that comparison 1 fails, 2 passes and any other fails,
   /// for every objectId. Types 125, 69 and 74: a flag of the player's challenge record (in
   /// cooldown, active, unlocked: a guess for 74); the server holds no challenge record
-  /// (`Prerequisite.prerequisiteTypeId.125`, `.69`, `.74`). Type 190: a pet flair the
-  /// account unlocked, of which the server stores none (`Prerequisite.prerequisiteTypeId.190`).
-  /// Type 275: an item whose look the account unlocked (`.275.account_items`); the server stores
-  /// those looks, but gives no checker a copy of them, so the condition reads as not unlocked. Type 83: riding the
+  /// (`Prerequisite.prerequisiteTypeId.125`, `.69`, `.74`). Type 190: a pet flair the account
+  /// unlocked; the server stores none (`Prerequisite.prerequisiteTypeId.190`). Type 83: riding the
   /// vehicle of the objectId (any for 0) in the seat of the value (any for -1); the server
   /// seats no unit, so every unit is on foot (`Prerequisite.prerequisiteTypeId.83`, a fairly
   /// sure reading: the two unit words it tests, 0xc0 and 0xc8, are not named).
@@ -435,6 +433,10 @@ type Condition {
     entry: Int,
     ramp_prerequisite: Option(Prerequisite),
   )
+  /// Type 275: whether the account has unlocked the look of an Item2 row (`0x1404a17e0`,
+  /// `Prerequisite.prerequisiteTypeId.275.account_items`). The comparison 1 passes when the look
+  /// is unlocked, 2 when it is not, any other fails; the value is not read.
+  LookUnlocked(comparison: Comparison, item2_id: Int)
   /// Type 16: the straight distance from the first unit's position (x, height, z) to the point of a
   /// WorldLocation2 row, in the world the checker is in, against the value as a signed 32-bit
   /// number made a float (`Prerequisite.prerequisiteTypeId.16`, `0x14049e490`); the row's radius
@@ -642,6 +644,10 @@ pub type Checker {
     /// The GenericUnlockEntry ids the account holds: what type 245 reads (`0x1404a1790`). `None`
     /// is a check with no copy of them, whose conditions of type 245 are not read.
     generic_unlocks: Option(Set(Int)),
+    /// The Item2 ids of the looks the account has unlocked: what type 275 reads
+    /// (`Prerequisite.prerequisiteTypeId.275.account_items`). `None` is a check with no copy of
+    /// them, whose conditions of type 275 are not read.
+    looks: Option(Set(Int)),
     /// The EldanAugmentation ids of the active action set's AMPs: what type 227 reads
     /// (`Prerequisite.prerequisiteTypeId.227`). `None` is a check with no copy of them, whose
     /// conditions of type 227 are not read.
@@ -1100,6 +1106,7 @@ pub fn of_world() -> Subject {
       bar: None,
       achievements: None,
       generic_unlocks: None,
+      looks: None,
       amps: None,
       entitlements: None,
     )),
@@ -1402,6 +1409,18 @@ fn nested_loaded(
   }
 }
 
+/// The gate on using the dye of a DyeColorRamp row: a prerequisite of the one condition "the
+/// dye is unlocked" (type 245 with comparison 1), loaded as a row of type 245 is.
+pub fn dye_gate(
+  ramp_id ramp_id: Int,
+  lookups lookups: Lookups,
+) -> Result(Prerequisite, LoadError) {
+  use condition <- result.map(
+    dye_loaded(comparison: Found, ramp_id:, lookups:, above: []),
+  )
+  Prerequisite(id: PrerequisiteId(0), any: False, conditions: [condition])
+}
+
 /// A type 245 condition: the DyeColorRamp row of the objectId, the entry of type 1 that unlocks
 /// it, and the prerequisite the ramp names loaded in place (a ramp that names 0 names none; a
 /// named row already on the way is a cycle, and one the table lacks refuses the load).
@@ -1465,6 +1484,19 @@ pub fn held_effect_ids(row row: prerequisite_table.Prerequisite) -> List(Int) {
   list.filter_map(kept_conditions(row:), fn(condition) {
     let #(type_id, _, object_id, _) = condition
     case type_id == 102 {
+      True -> Ok(object_id)
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// The Item2 ids whose looks must not be unlocked for the row to pass: the objectId of each type
+/// 275 condition with the comparison 2, and none for a row that one condition is enough for.
+pub fn looks_refused(row row: prerequisite_table.Prerequisite) -> List(Int) {
+  use <- bool.guard(when: is_any(row:), return: [])
+  list.filter_map(kept_conditions(row:), fn(condition) {
+    let #(type_id, comparison, object_id, _) = condition
+    case type_id == 275 && comparison_of(comparison) == NotFound {
       True -> Ok(object_id)
       False -> Error(Nil)
     }
@@ -1546,6 +1578,7 @@ pub fn live_cast_of(
     | WorldDistance(..)
     | HeldTradeskillTier(..)
     | DyeUnlocked(..)
+    | LookUnlocked(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
     | Unread(..)
@@ -1870,8 +1903,9 @@ fn condition_of(
     52 -> PlayerPath(comparison: comparison_of(comparison), value:)
     10 -> Gender(comparison: comparison_of(comparison), value:)
     109 -> InWorld(comparison: comparison_of(comparison), world_id: object_id)
-    83 | 125 | 69 | 74 | 190 | 275 ->
-      NeverHeld(comparison: comparison_of(comparison))
+    83 | 125 | 69 | 74 | 190 -> NeverHeld(comparison: comparison_of(comparison))
+    275 ->
+      LookUnlocked(comparison: comparison_of(comparison), item2_id: object_id)
     295 -> FirstUnitPresent(comparison: comparison_of(comparison))
     288 -> TitleOwned(comparison: comparison_of(comparison))
     231 -> AmpUnlocked(comparison: comparison_of(comparison))
@@ -2043,6 +2077,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | WorldDistance(..)
     | HeldTradeskillTier(..)
     | DyeUnlocked(..)
+    | LookUnlocked(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
     | NoCase -> True
@@ -2152,6 +2187,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | WorldDistance(..)
       | HeldTradeskillTier(..)
       | DyeUnlocked(ramp_prerequisite: None, ..)
+      | LookUnlocked(..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
       | NoCase
@@ -2236,6 +2272,7 @@ pub fn objective_links(
       | WorldDistance(..)
       | HeldTradeskillTier(..)
       | DyeUnlocked(..)
+      | LookUnlocked(..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
       | NeverHeld(..)
@@ -2328,6 +2365,7 @@ pub fn press_unread_types(
       | MountAllowedHere(..)
       | HeldTradeskillTier(..)
       | DyeUnlocked(ramp_prerequisite: None, ..)
+      | LookUnlocked(..)
       | WorldDistance(..)
       | NoCase -> []
     }
@@ -2457,6 +2495,7 @@ fn unread_by(
       | WorldDistance(..)
       | HeldTradeskillTier(..)
       | DyeUnlocked(ramp_prerequisite: None, ..)
+      | LookUnlocked(..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
       | NeverHeld(..)
@@ -2670,6 +2709,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | WorldDistance(..)
     | HeldTradeskillTier(..)
     | DyeUnlocked(..)
+    | LookUnlocked(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
     | NeverHeld(..)
@@ -2889,6 +2929,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | WorldDistance(..)
     | HeldTradeskillTier(..)
     | DyeUnlocked(..)
+    | LookUnlocked(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
     | NoCase
@@ -3233,7 +3274,7 @@ fn condition_decided(
     )
     // No 0xc7 is ever sent, so the client's challenge list is empty and no challenge
     // flag is set: not in cooldown, not active, not unlocked (`opcode.0xc7`,
-    // `0x140c65948`). No pet flair or costume unlock is stored or sent.
+    // `0x140c65948`). No pet flair is stored or sent.
     NeverHeld(comparison:) -> #(rolls, asked(comparison:, holds: False))
     // Type 295 reads only that the first unit exists: comparison 2 passes, any other fails
     // (`0x1404a2100` case 295). Each subject here has a first unit, so no other answer exists;
@@ -3512,6 +3553,18 @@ fn condition_decided(
           #(rolls, negated(verdict: held))
         }
       }
+    // The client asks a player or ghost, as for a dye; another unit fails both comparisons.
+    LookUnlocked(comparison:, item2_id:) -> #(rolls, case subject.first_unit {
+      UnknownUnit -> NotRead(prerequisite_type: 275)
+      NonPlayer(..) -> Fails
+      TheChecker | OtherPlayer ->
+        case subject.checker {
+          Some(Checker(looks: Some(looks), ..)) ->
+            asked(comparison:, holds: set.contains(looks, item2_id))
+          None | Some(Checker(looks: None, ..)) ->
+            NotRead(prerequisite_type: 275)
+        }
+    })
     // Both achievement types read the achievement entries of the client's own manager whatever
     // the first unit is (`0x14049f770`, `0x14049f810`): an Achievement id not in them measures 0,
     // and a checker that holds no entries (a unit's side) leaves them not read.

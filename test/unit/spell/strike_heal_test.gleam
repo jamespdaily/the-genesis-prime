@@ -2973,9 +2973,9 @@ pub fn a_players_answer_to_a_heal_tick_closes_the_tick_round_and_a_player_gone_d
 
 /// Spell4 39252, the Return of False Retreat, finds the caster's allies in 100 m (Spell4AoeTargetConstraints
 /// 269: 360 degrees, 25 targets, nearest), and its Spell4Base 23592 names TargetGroup 4324, which
-/// holds Creature2 35444, the hologram that 39246's SummonPet row 85571 would create. A Friendly player
+/// holds Creature2 35444, the marker that 39246's SummonPet row 85571 makes. A Friendly player
 /// in sight is no member, so the area finds nobody and Proxy row 85598 (targetFlags 4) starts
-/// 39254 on no unit. The hologram is not built (SummonPet is left out), which is the gap.
+/// 39254 on no unit. A player's area does not look among summons, which is the gap.
 pub fn the_return_of_false_retreat_finds_no_friendly_player_for_its_area_names_the_decoy_group_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")

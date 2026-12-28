@@ -1009,18 +1009,20 @@ fn node_ended_now(
   }
 }
 
-/// The Proxies of a go that start their child at each tick (`Proxy.period`); the others
-/// start theirs at the go. One aimed at the caster ticks on the caster; one aimed at the
-/// primary target ticks on the player or the creature the bag press named, or on the caster
-/// when it named none (`named_player`, `named_creature`), as the go starts its child; one aimed at the area ticks on the
-/// cast's primary target, the unit whose node ends it, and carries the go's `phase`, the pose
-/// the cast started at and the pose the primary target stood in at the go (`primary_pose`,
-/// none for the caster), which the units inside the area are found around at each tick.
+/// The Proxies of a go that start their child at each tick (`Proxy.period`); the others start
+/// theirs at the go. One aimed at the caster ticks on the caster; one aimed at the primary target
+/// ticks on the player the cast is aimed at (`press_target`) or the creature the bag press named
+/// (`named_creature`), or on the caster when there is neither, as the go starts its child. One
+/// aimed at the primary target of a cast truly on the caster is kept as one aimed at the caster, so
+/// that its ticks name the caster too. One aimed at the area ticks on the cast's primary target,
+/// the unit whose node ends it, and carries the go's `phase`, the pose the cast started at and the
+/// pose the primary target stood in at the go (`primary_pose`, none for the caster), which the
+/// units inside the area are found around at each tick.
 pub fn proxies_ticking(
   proxies proxies: List(Proxy),
   caster caster: Caster,
   primary_target primary_target: Int,
-  named_player named_player: Option(Int),
+  press_target press_target: Option(Int),
   named_creature named_creature: Option(Int),
   phase phase: Int,
   started_at started_at: area.Pose,
@@ -1028,14 +1030,21 @@ pub fn proxies_ticking(
 ) -> List(TickingOn) {
   list.filter_map(proxies, fn(proxy) {
     case proxy.period {
-      Some(periodic) ->
+      Some(periodic) -> {
+        let proxy = case
+          proxy.target == spell_plan.OnPrimaryTarget
+          && press_target == Some(caster.unit_id)
+        {
+          True -> spell_plan.Proxy(..proxy, target: spell_plan.OnCaster)
+          False -> proxy
+        }
         Ok(TickingOn(
           unit_id: case proxy.target {
             spell_plan.OnCaster -> caster.unit_id
             spell_plan.OnPrimaryTarget ->
               cast_state.named_unit(
                 caster: caster.unit_id,
-                player: named_player,
+                player: press_target,
                 creature: named_creature,
               )
             spell_plan.OnEachStruck
@@ -1053,6 +1062,7 @@ pub fn proxies_ticking(
             primary_pose:,
           ),
         ))
+      }
       None -> Error(Nil)
     }
   })

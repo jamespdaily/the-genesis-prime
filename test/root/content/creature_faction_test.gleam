@@ -8,6 +8,8 @@
 ////   and Faction2 holds no row 16000; the 0x262 faction field is 14 bits
 ////   (opcode.0x262), so 16000 would fit the message and still be a faction the client
 ////   does not have.
+//// - The Gauntlet's twelve rows are this project's choice (migration 0167): 218 for its
+////   bosses, 170 and 171 for its two teams.
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
 import genesis_prime/root/content/creature_faction as content_creature_faction
@@ -53,8 +55,8 @@ pub fn the_faction_rows_load_into_their_term_test() -> Nil {
     as "the Dominion Sim-Turret fights for 1442, which Faction2Relationship 2946 makes hostile to Dominion"
   assert creature_faction.chosen_of(factions:, creature2_id: 67_522) == Ok(248)
     as "Fragment Zero's Life-Overseer fights for 248, where its own row is Friendly to both player factions"
-  assert dict.size(factions.by_creature) == 4
-    as "the migrations seed the boss, the two Sim-Turrets and the Life-Overseer and nothing else"
+  assert dict.size(factions.by_creature) == 16
+    as "the migrations seed the boss, the two Sim-Turrets, the Life-Overseer and, for The Gauntlet, its six bosses and two teams of three, and nothing else"
 }
 
 pub fn a_faction_row_of_a_creature_the_client_lacks_is_refused_test() -> Nil {

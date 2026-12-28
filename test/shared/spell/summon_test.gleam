@@ -10,8 +10,7 @@ import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/summon.{
   type Effect, type State, ActionSetChanged, Bot, Dismissed, EndCast, Gone, Key,
-  LimiterEnded, LimiterStarted, Made, OwnerDied, OwnerLeft, PetSummoned,
-  Summoned,
+  LimiterEnded, LimiterStarted, Made, OwnerDied, OwnerLeft, Summoned,
 }
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/unit/cast/cast
@@ -164,6 +163,7 @@ fn summoned(cast_id: Int, base: Int) -> summon.Input {
     key: Key(cast_id:, effect_id: Spell4EffectsId(97_661), phase: 0),
     spell4_id: Spell4Id(42_814),
     spell4_base: Spell4BaseId(base),
+    kind: spell_plan.EngineerBot,
     bot: Bot(creature_id: Creature2Id(42_683), attack: None),
     alive: True,
   )
@@ -250,8 +250,16 @@ pub fn a_go_while_the_owner_is_dead_starts_no_summon_test() -> Nil {
   let #(_, alive) = run([summoned(1, artillery)])
   assert list.length(alive) == 1 as "a living owner's go makes the bot"
   let dead = case summoned(1, artillery) {
-    Summoned(owner:, key:, spell4_id:, spell4_base:, bot:, ..) ->
-      Summoned(owner:, key:, spell4_id:, spell4_base:, bot:, alive: False)
+    Summoned(owner:, key:, spell4_id:, spell4_base:, kind:, bot:, ..) ->
+      Summoned(
+        owner:,
+        key:,
+        spell4_id:,
+        spell4_base:,
+        kind:,
+        bot:,
+        alive: False,
+      )
     _ -> panic as "a go"
   }
   let #(state, effects) = run([dead])
@@ -339,12 +347,13 @@ const probebot = #(54_451, 78_643, 206_853, 69_514)
 /// A go of the pet row of the cast `cast_id`.
 fn pet_summoned(cast_id: Int, pet: #(Int, Int, Int, Int)) -> summon.Input {
   let #(base, spell4_id, effect_id, creature_id) = pet
-  PetSummoned(
+  Summoned(
     owner: 7,
     key: Key(cast_id:, effect_id: Spell4EffectsId(effect_id), phase: 0),
     spell4_id: Spell4Id(spell4_id),
     spell4_base: Spell4BaseId(base),
-    creature_id: Creature2Id(creature_id),
+    kind: spell_plan.VanityPet,
+    bot: Bot(creature_id: Creature2Id(creature_id), attack: None),
     alive: True,
   )
 }
@@ -446,4 +455,35 @@ pub fn a_pet_lasts_until_its_cast_ends_test() -> Nil {
   let #(after, effects) = summon.step(state, LimiterEnded(limiter: 1))
   assert effects == [Gone(pet)]
   assert summon.pet(after) == None
+}
+
+/// A go of the unit's row of the cast `cast_id` of the kind, of Spell4Base `base`.
+fn timed(cast_id: Int, base: Int, kind: spell_plan.SummonKind) -> summon.Input {
+  case summoned(cast_id, base) {
+    Summoned(owner:, key:, spell4_id:, spell4_base:, bot:, alive:, ..) ->
+      Summoned(owner:, key:, spell4_id:, spell4_base:, kind:, bot:, alive:)
+    _ -> panic as "a go"
+  }
+}
+
+pub fn a_summon_with_a_time_is_no_bot_and_is_replaced_by_its_own_spell_alone_test() -> Nil {
+  use <- owned_test.run(5000)
+  use kind <- list.each([spell_plan.Fights, spell_plan.Stands])
+  let #(state, effects) = run([timed(1, 21_743, kind)])
+  let assert [Made(first)] = effects
+  assert first.limiter == Some(1) as "its own cast holds it"
+  // Two bots still fit beside it, and it is none of them.
+  let #(state, _) = summon.step(state, summoned(2, artillery))
+  let #(state, _) = summon.step(state, summoned(3, repair))
+  assert list.map(summon.summons(state), fn(one) { one.spell4_base })
+    == [Spell4BaseId(artillery), Spell4BaseId(repair)]
+  assert summon.pet(state) == None
+  // The same spell again replaces it; another spell's unit stands beside it.
+  let #(state, effects) = summon.step(state, timed(4, 21_743, kind))
+  let assert [Gone(gone), EndCast(1), Made(second)] = effects
+  assert gone == first
+  assert second.unit_id != first.unit_id
+  let #(state, effects) = summon.step(state, timed(5, 23_587, kind))
+  let assert [Made(_)] = effects
+  assert list.length(summon.out(state)) == 4
 }

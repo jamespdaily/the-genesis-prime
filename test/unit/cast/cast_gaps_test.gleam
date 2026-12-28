@@ -207,12 +207,6 @@ fn limits() -> List(Limit) {
     Limit(
       cast.gaps(),
       "Casting",
-      ["Mental Boon's Nimble", "has no press target"],
-      "a child a Proxy starts on the caster (a primary target that is the caster, a creature or a proc's unit) lands none of its rows aimed at the primary target",
-    ),
-    Limit(
-      cast.gaps(),
-      "Casting",
       ["periodic Proxy", "target apply prerequisite"],
       "a periodic Proxy aimed at the caster starts its child at each tick without reading its target apply prerequisite",
     ),

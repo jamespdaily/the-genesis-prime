@@ -693,6 +693,7 @@ pub fn caster() -> Caster {
       achievements: None,
       materials: [],
       generic_unlocks: None,
+      looks: None,
       amps: None,
       entitlements: None,
     ),
@@ -3091,7 +3092,7 @@ pub fn proxies_ticking_on_the_caster(
     proxies:,
     caster:,
     primary_target: caster.unit_id,
-    named_player: None,
+    press_target: None,
     named_creature: None,
     phase: 0,
     started_at: area.pose_of(place: caster.place),
@@ -3870,7 +3871,12 @@ pub fn real_spell(spell4_id spell4_id: Int) -> Spell {
 /// A disguise of one worn visual in slot 64.
 pub fn disguise_of(display display: Int) -> Disguise {
   Disguise(shown: [
-    WornVisual(slot: ItemSlotId(64), display: ItemDisplayId(display)),
+    WornVisual(
+      slot: ItemSlotId(64),
+      display: ItemDisplayId(display),
+      color_set: 0,
+      dye: 0,
+    ),
   ])
 }
 
@@ -4040,6 +4046,7 @@ pub fn vind_pup_summon() -> summon.Summon {
   summon.Summon(
     ..pet_support.summon(first_pet_unit_id, vind_pup_base),
     spell4_id: Spell4Id(vind_pup),
+    kind: spell_plan.VanityPet,
     bot: summon.Bot(creature_id: Creature2Id(69_515), attack: None),
     limiter: Some(1),
   )

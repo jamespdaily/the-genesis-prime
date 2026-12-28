@@ -115,6 +115,8 @@ pub type Cast {
     aims_at_target: Bool,
     gos: List(Go),
     hold_ms: Int,
+    /// The field the cast leaves (`Field`), none for any other charge.
+    field: Option(Field),
   )
   /// A special with no area row whose rows aim at the cast's own target (`targetFlags` 2) and
   /// whose targeting kind is 1: each strike go strikes the cast's target alone, when it is in
@@ -123,6 +125,14 @@ pub type Cast {
   /// guess: the client's tables give no rule for a spell with no area row, and this project
   /// reads targetFlags 2 with kind 1 as "the cast's own target".
   TargetAlone(cast_ms: Int, gos: List(Go), hold_ms: Int)
+}
+
+/// A field a creature leaves on the ground (a ChanneledField, castMethod 3): a cast it
+/// makes beside its other casts, which holds it for the cast time alone and whose gos are the
+/// field's pulses. `finish_after_ms` is when the cast ends, counted from its start, when
+/// that is after the last pulse (`spell_plan.finish_after_ms`); none ends it with the last go.
+pub type Field {
+  Field(finish_after_ms: Option(Int))
 }
 
 /// The gos of a cast: none for a cast with no timeline (`Instant`, `InCone`).

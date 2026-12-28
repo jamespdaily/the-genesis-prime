@@ -869,6 +869,11 @@ pub fn said(message: map_message.Outgoing) -> String {
           <> " count "
           <> int.to_string(objective.count)
         news.Ended(end:) -> "Event ended " <> int.to_string(end.event_id.value)
+        news.PointsChanged(event_id:, points:) ->
+          "Event "
+          <> int.to_string(event_id.value)
+          <> " points "
+          <> int.to_string(points)
         news.Marked(unit_id:, event_id:, ..) ->
           "Unit "
           <> int.to_string(unit_id)
