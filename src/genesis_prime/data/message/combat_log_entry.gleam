@@ -26,6 +26,9 @@ import genesis_prime/data/message/combat_log_modify_interrupt_armor.{
 }
 import genesis_prime/data/message/combat_log_resurrect.{type CombatLogResurrect}
 import genesis_prime/data/message/combat_log_stealth.{type CombatLogStealth}
+import genesis_prime/data/message/combat_log_transference.{
+  type CombatLogTransference,
+}
 import gleam/pair
 import gleam/result
 
@@ -56,13 +59,10 @@ import gleam/result
 /// fact file's `opcode.0x247.life_steal`); 10 (delay_death: what builds it: a
 /// delay-death effect, none is built) (layout so far in the fact file's
 /// `opcode.0x247.delay_death`); 11 (dispel: what builds it: a dispel effect,
-/// none is built) (layout so far in the fact file's `opcode.0x247.dispel`); 15
-/// (transference: what builds it: a transference effect, none is built; its
-/// 3-bit value and four amounts are named only by analogy with type 3) (layout
-/// so far in the fact file's `opcode.0x247.transference`); 16 (vital_modifier:
-/// what builds it: the resource gains of spells are built and only this type
-/// logs them; did retail set bShowCombatLog for them (a recording of a resource
-/// gain settles it)) (layout so far in the fact file's
+/// none is built) (layout so far in the fact file's `opcode.0x247.dispel`); 16
+/// (vital_modifier: what builds it: the resource gains of spells are built and
+/// only this type logs them; did retail set bShowCombatLog for them (a
+/// recording of a resource gain settles it)) (layout so far in the fact file's
 /// `opcode.0x247.vital_modifier`); 20 (kill_streak: what builds it: kill
 /// streaks, which only PvP raises) (layout so far in the fact file's
 /// `opcode.0x247.kill_streak`); 21 (kill_pvp: what builds it: PvP kill assists)
@@ -101,6 +101,9 @@ pub type CombatLogEntry {
   /// Kind 14, read by `combat_log_modify_interrupt_armor`. The fact file's
   /// `opcode.0x247.modify_interrupt_armor` names the kind.
   ModifyInterruptArmor(CombatLogModifyInterruptArmor)
+  /// Kind 15, read by `combat_log_transference`. The fact file's
+  /// `opcode.0x247.transference` names the kind.
+  Transference(CombatLogTransference)
   /// Kind 18, read by `combat_log_immunity`. The fact file's
   /// `opcode.0x247.immunity` names the kind.
   Immunity(CombatLogImmunity)
@@ -128,6 +131,7 @@ pub fn write(writer writer: Writer, record record: CombatLogEntry) -> Writer {
     CcStateBreak(variant) -> combat_log_cc_state_break.write(writer, variant)
     ModifyInterruptArmor(variant) ->
       combat_log_modify_interrupt_armor.write(writer, variant)
+    Transference(variant) -> combat_log_transference.write(writer, variant)
     Immunity(variant) -> combat_log_immunity.write(writer, variant)
     Interrupted(variant) -> combat_log_interrupted.write(writer, variant)
     Death(variant) -> combat_log_death.write(writer, variant)
@@ -153,6 +157,10 @@ pub fn read(reader: Reader) -> Result(#(CombatLogEntry, Reader), DecodeError) {
       reader
       |> combat_log_modify_interrupt_armor.read
       |> result.map(pair.map_first(_, ModifyInterruptArmor))
+    15 ->
+      reader
+      |> combat_log_transference.read
+      |> result.map(pair.map_first(_, Transference))
     18 ->
       reader
       |> combat_log_immunity.read

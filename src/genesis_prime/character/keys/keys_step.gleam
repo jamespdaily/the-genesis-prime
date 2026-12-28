@@ -6,6 +6,7 @@ import genesis_prime/character/character_out.{type Out, Log}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
 import genesis_prime/character/keys/keys
+import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/platform/store/store
 import gleam/list
 
@@ -15,6 +16,7 @@ import gleam/list
 pub fn keys_asked(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   asked asked: keys.Asked,
 ) -> #(State, List(Out)) {
   case

@@ -3058,8 +3058,8 @@ Prerequisite	40550	not on worlds 3460, 1537 or 1634	character_account_inventory_
 Creature2	33528	Kel Voreth entrance	portal_test
 Creature2	40771	Kel Voreth exit portal	portal_test, kel_voreth_spawn_test, content_spawn_test
 World	1336	Ruins of Kel Voreth	residence_map_test, kel_voreth_spawn_test, content_spawn_test
-WorldLocation2	40297	Kel Voreth start	portal_test, dungeon.requirements
-WorldLocation2	24997	Kel Voreth return place	portal_test, dungeon.requirements
+WorldLocation2	40297	Kel Voreth start	portal_test, dungeon_rows.select
+WorldLocation2	24997	Kel Voreth return place	portal_test, dungeon_rows.select
 Quest2	9160	Exile "Housing of the Future", taken and handed in by communicator	housing_quest_test, game_wire_home_test
 Quest2	9159	Dominion "Housing of the Future", taken and handed in by communicator	housing_quest_test
 Creature2	59724	giver and receiver of Quest2 9160	housing_quest_test, game_wire_home_test
@@ -3651,13 +3651,13 @@ Creature2	42803	stands in World 1271	content_load_test, kel_voreth_spawn_test
 Creature2	42804	stands in World 1271	content_load_test, kel_voreth_spawn_test
 Creature2	23700	Stormtalon's Lair entrance	dungeon_test, portal_test
 Creature2	52411	Sanctuary of the Swordmaiden entrance	dungeon_test, portal_test
-WorldLocation2	17697	Stormtalon's Lair start	dungeon.requirements
-WorldLocation2	12676	Stormtalon's Lair return place	dungeon.requirements
-WorldLocation2	34428	Swordmaiden start	dungeon.requirements, portal_test
-WorldLocation2	32913	Swordmaiden return place	dungeon.requirements
+WorldLocation2	17697	Stormtalon's Lair start	dungeon_rows.select
+WorldLocation2	12676	Stormtalon's Lair return place	dungeon_rows.select
+WorldLocation2	34428	Swordmaiden start	dungeon_rows.select, portal_test
+WorldLocation2	32913	Swordmaiden return place	dungeon_rows.select
 WorldLocation2	51099	Stormtalon's Lair exit	dungeon_test
 WorldLocation2	51100	Swordmaiden exit	dungeon_test
-WorldLocation2	22069	the teleport pads' landing	dungeon.requirements, portal_test
+WorldLocation2	22069	the teleport pads' landing	dungeon_rows.select, portal_test
 WorldLocation2	12733	a boss anchor	kel_voreth_spawn_test
 WorldLocation2	12734	a boss anchor	kel_voreth_spawn_test
 WorldLocation2	12736	a boss anchor	kel_voreth_spawn_test
@@ -3869,8 +3869,8 @@ AccountItem	2	a thing of a made-up store offer	item_store
 AccountItem	5	a thing of a made-up store offer	item_store
 AccountItem	22	a thing of a made-up store offer	item_store
 AccountItem	170	a thing of a made-up store offer	item_store
-Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
-Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements
+Creature2	50992	a creature a Kel Voreth goal names	dungeon_rows.select
+Creature2	51069	a creature a Kel Voreth goal names	dungeon_rows.select
 PathMission	35	scout of Northern Wilds	path_place_test
 PathMission	36	scout of Northern Wilds	path_place_test
 PathMission	2203	vista of three places	path_place_test
@@ -3960,13 +3960,13 @@ Spell4	56259	Artillerybot attack tier 4	summon_test
 Creature2	32444	Skullcano entrance boat	dungeon_test, portal_test
 Creature2	40772	Skullcano exit portal	dungeon_test
 Creature2	25368	Skullcano lift console	portal_test
-Creature2	32942	Skullcano branch door creature	dungeon_event.requirements
-Creature2	32943	Skullcano Mordechai door creature	dungeon_event.requirements
-Creature2	24489	Mordechai Redmoon	dungeon_event.requirements, dungeon_event_test
-Creature2	24895	Mordechai Redmoon Veteran	dungeon_event.requirements
-WorldLocation2	17870	Skullcano start	dungeon.requirements, portal_test
-WorldLocation2	45623	Skullcano return place	dungeon.requirements
-WorldLocation2	18120	Skullcano lift landing	dungeon.requirements, portal_test
+Creature2	32942	Skullcano branch door creature	dungeon_rows.select
+Creature2	32943	Skullcano Mordechai door creature	dungeon_rows.select
+Creature2	24489	Mordechai Redmoon	dungeon_rows.select, dungeon_event_test
+Creature2	24895	Mordechai Redmoon Veteran	dungeon_rows.select
+WorldLocation2	17870	Skullcano start	dungeon_rows.select, portal_test
+WorldLocation2	45623	Skullcano return place	dungeon_rows.select
+WorldLocation2	18120	Skullcano lift landing	dungeon_rows.select, portal_test
 PublicEvent	148	Skullcano event	dungeon_event_test
 PublicEventObjective	321	Skullcano objective 321	dungeon_event_test
 PublicEventObjective	322	Skullcano objective 322	dungeon_event_test
@@ -4104,34 +4104,34 @@ Creature2	49962	Runecrafting Station, activationFlags 0x400000, faction 219	inte
 PublicEvent	95	Expedition: Infestation	dungeon_event_test
 World	1232	Infestation	dungeon_test, map_dungeon_test
 World	51	Exile capital continent, type 1, with no dungeon record	dungeon_test
-Creature2	22988	Infestation shuttle, Exile	dungeon_event.requirements, map_dungeon_test
-Creature2	36831	Infestation shuttle, Dominion	dungeon_event.requirements, map_dungeon_test
-Creature2	22806	Infestation exit	dungeon_event.requirements, map_dungeon_test
-Creature2	22662	Infestation control panel	dungeon_event.requirements, map_dungeon_test
-Creature2	22494	Infestation door	dungeon_event.requirements, map_dungeon_test
-Creature2	22669	Infestation Lumbering Parasite	dungeon_event.requirements, map_dungeon_test
-Creature2	26833	Infestation Cyclopean Parasite	dungeon_event.requirements, map_dungeon_test
-Creature2	36505	Infestation Scuttling Shredder	dungeon_event.requirements, map_dungeon_test
-Creature2	36506	Infestation Lashing Horror	dungeon_event.requirements, map_dungeon_test
-Creature2	53820	Infestation Lashing Terror	dungeon_event.requirements, map_dungeon_test
-WorldLocation2	49654	Infestation start	dungeon.requirements, map_dungeon_test
-WorldLocation2	33170	Infestation exit	dungeon.requirements, map_dungeon_test
-WorldLocation2	16585	Infestation Exile return place	dungeon.requirements, map_dungeon_test
-WorldLocation2	28998	Infestation Dominion return place	dungeon.requirements, map_dungeon_test
-WorldLocation2	33174	Infestation arrival circle of objective 1005	dungeon.requirements, map_dungeon_test
-WorldLocation2	32902	Infestation arrival circle of objective 1438	dungeon.requirements, map_dungeon_test
-WorldLocation2	33178	Infestation vent	dungeon.requirements, map_dungeon_test
-WorldLocation2	33177	Infestation vent	dungeon.requirements, map_dungeon_test
-WorldLocation2	33179	Infestation vent	dungeon.requirements, map_dungeon_test
-WorldLocation2	32904	Infestation breach	dungeon.requirements, map_dungeon_test
-WorldLocation2	32905	Infestation breach	dungeon.requirements, map_dungeon_test
-WorldLocation2	32906	Infestation breach	dungeon.requirements, map_dungeon_test
-WorldLocation2	32908	Infestation breach	dungeon.requirements, map_dungeon_test
-WorldLocation2	32909	Infestation breach	dungeon.requirements, map_dungeon_test
-WorldLocation2	32912	Infestation breach	dungeon.requirements, map_dungeon_test
-WorldLocation2	16349	Infestation medical supplies	dungeon.requirements, map_dungeon_test
-WorldLocation2	16461	Infestation control panel	dungeon.requirements, map_dungeon_test
-WorldLocation2	49446	Infestation boss	dungeon.requirements, map_dungeon_test
+Creature2	22988	Infestation shuttle, Exile	dungeon_rows.select, map_dungeon_test
+Creature2	36831	Infestation shuttle, Dominion	dungeon_rows.select, map_dungeon_test
+Creature2	22806	Infestation exit	dungeon_rows.select, map_dungeon_test
+Creature2	22662	Infestation control panel	dungeon_rows.select, map_dungeon_test
+Creature2	22494	Infestation door	dungeon_rows.select, map_dungeon_test
+Creature2	22669	Infestation Lumbering Parasite	dungeon_rows.select, map_dungeon_test
+Creature2	26833	Infestation Cyclopean Parasite	dungeon_rows.select, map_dungeon_test
+Creature2	36505	Infestation Scuttling Shredder	dungeon_rows.select, map_dungeon_test
+Creature2	36506	Infestation Lashing Horror	dungeon_rows.select, map_dungeon_test
+Creature2	53820	Infestation Lashing Terror	dungeon_rows.select, map_dungeon_test
+WorldLocation2	49654	Infestation start	dungeon_rows.select, map_dungeon_test
+WorldLocation2	33170	Infestation exit	dungeon_rows.select, map_dungeon_test
+WorldLocation2	16585	Infestation Exile return place	dungeon_rows.select, map_dungeon_test
+WorldLocation2	28998	Infestation Dominion return place	dungeon_rows.select, map_dungeon_test
+WorldLocation2	33174	Infestation arrival circle of objective 1005	dungeon_rows.select, map_dungeon_test
+WorldLocation2	32902	Infestation arrival circle of objective 1438	dungeon_rows.select, map_dungeon_test
+WorldLocation2	33178	Infestation vent	dungeon_rows.select, map_dungeon_test
+WorldLocation2	33177	Infestation vent	dungeon_rows.select, map_dungeon_test
+WorldLocation2	33179	Infestation vent	dungeon_rows.select, map_dungeon_test
+WorldLocation2	32904	Infestation breach	dungeon_rows.select, map_dungeon_test
+WorldLocation2	32905	Infestation breach	dungeon_rows.select, map_dungeon_test
+WorldLocation2	32906	Infestation breach	dungeon_rows.select, map_dungeon_test
+WorldLocation2	32908	Infestation breach	dungeon_rows.select, map_dungeon_test
+WorldLocation2	32909	Infestation breach	dungeon_rows.select, map_dungeon_test
+WorldLocation2	32912	Infestation breach	dungeon_rows.select, map_dungeon_test
+WorldLocation2	16349	Infestation medical supplies	dungeon_rows.select, map_dungeon_test
+WorldLocation2	16461	Infestation control panel	dungeon_rows.select, map_dungeon_test
+WorldLocation2	49446	Infestation boss	dungeon_rows.select, map_dungeon_test
 PublicEventObjective	229	Infestation objective	expedition_event_test
 PublicEventObjective	231	Infestation objective	expedition_event_test
 PublicEventObjective	1005	Infestation objective	expedition_event_test
@@ -4145,50 +4145,50 @@ TargetGroup	2324	Infestation vents of objective 228	expedition_event_test
 TargetGroup	4516	Infestation breaches of objective 1007	expedition_event_test
 PublicEvent	680	Fragment Zero event	fragment_zero_event_test
 World	3180	Fragment Zero	dungeon_test
-Creature2	68961	Fragment Zero transport Deradune	dungeon.requirements, fragment_zero_event_test
-Creature2	69012	Fragment Zero transport Algoroc	dungeon.requirements, fragment_zero_event_test
-Creature2	69029	Fragment Zero transport Ellevar	dungeon.requirements, fragment_zero_event_test
-Creature2	69030	Fragment Zero transport Celestion	dungeon.requirements, fragment_zero_event_test
-Creature2	69013	Fragment Zero exit transport	dungeon.requirements, fragment_zero_event_test
-Creature2	65769	Fragment Zero iris door	dungeon.requirements, fragment_zero_event_test
-Creature2	67999	Fragment Zero ambusher	dungeon.requirements, fragment_zero_event_test
-Creature2	68000	Fragment Zero trapper	dungeon.requirements, fragment_zero_event_test
-Creature2	67991	Fragment Zero friendly Skeech	dungeon.requirements, fragment_zero_event_test
-Creature2	67522	Fragment Zero Life-Overseer	dungeon.requirements, fragment_zero_event_test
-Creature2	67526	Fragment Zero Prototype Alpha	dungeon.requirements, fragment_zero_event_test
-Creature2	67527	Fragment Zero Prototype Beta	dungeon.requirements, fragment_zero_event_test
-Creature2	67528	Fragment Zero Prototype Delta	dungeon.requirements, fragment_zero_event_test
-Creature2	69088	Fragment Zero Project Matron	dungeon.requirements, fragment_zero_event_test
-Creature2	67966	Fragment Zero Jo	dungeon.requirements, fragment_zero_event_test
-Creature2	67931	Fragment Zero Syrus	dungeon.requirements, fragment_zero_event_test
-Creature2	67961	Fragment Zero Hugo found	dungeon.requirements, fragment_zero_event_test
-Creature2	68886	Fragment Zero Hugo way out	dungeon.requirements, fragment_zero_event_test
-Creature2	68854	Fragment Zero Hugo event end	dungeon.requirements, fragment_zero_event_test
-Creature2	71762	Fragment Zero Lola	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48725	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	49361	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	49337	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	49363	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48709	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	49225	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48711	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48716	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	49360	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48715	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	49359	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48717	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48712	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48726	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48723	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48657	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48713	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48680	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48663	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48674	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48682	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	49299	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	48683	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
-WorldLocation2	50722	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+Creature2	68961	Fragment Zero transport Deradune	dungeon_rows.select, fragment_zero_event_test
+Creature2	69012	Fragment Zero transport Algoroc	dungeon_rows.select, fragment_zero_event_test
+Creature2	69029	Fragment Zero transport Ellevar	dungeon_rows.select, fragment_zero_event_test
+Creature2	69030	Fragment Zero transport Celestion	dungeon_rows.select, fragment_zero_event_test
+Creature2	69013	Fragment Zero exit transport	dungeon_rows.select, fragment_zero_event_test
+Creature2	65769	Fragment Zero iris door	dungeon_rows.select, fragment_zero_event_test
+Creature2	67999	Fragment Zero ambusher	dungeon_rows.select, fragment_zero_event_test
+Creature2	68000	Fragment Zero trapper	dungeon_rows.select, fragment_zero_event_test
+Creature2	67991	Fragment Zero friendly Skeech	dungeon_rows.select, fragment_zero_event_test
+Creature2	67522	Fragment Zero Life-Overseer	dungeon_rows.select, fragment_zero_event_test
+Creature2	67526	Fragment Zero Prototype Alpha	dungeon_rows.select, fragment_zero_event_test
+Creature2	67527	Fragment Zero Prototype Beta	dungeon_rows.select, fragment_zero_event_test
+Creature2	67528	Fragment Zero Prototype Delta	dungeon_rows.select, fragment_zero_event_test
+Creature2	69088	Fragment Zero Project Matron	dungeon_rows.select, fragment_zero_event_test
+Creature2	67966	Fragment Zero Jo	dungeon_rows.select, fragment_zero_event_test
+Creature2	67931	Fragment Zero Syrus	dungeon_rows.select, fragment_zero_event_test
+Creature2	67961	Fragment Zero Hugo found	dungeon_rows.select, fragment_zero_event_test
+Creature2	68886	Fragment Zero Hugo way out	dungeon_rows.select, fragment_zero_event_test
+Creature2	68854	Fragment Zero Hugo event end	dungeon_rows.select, fragment_zero_event_test
+Creature2	71762	Fragment Zero Lola	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48725	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	49361	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	49337	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	49363	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48709	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	49225	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48711	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48716	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	49360	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48715	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	49359	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48717	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48712	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48726	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48723	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48657	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48713	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48680	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48663	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48674	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48682	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	49299	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	48683	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
+WorldLocation2	50722	Fragment Zero place	dungeon_rows.select, fragment_zero_event_test
 PublicEventObjective	4397	Fragment Zero objective	fragment_zero_event_test
 PublicEventObjective	4416	Fragment Zero objective	fragment_zero_event_test
 PublicEventObjective	4417	Fragment Zero objective	fragment_zero_event_test
@@ -4237,16 +4237,16 @@ TargetGroup	12266	Fragment Zero target group	fragment_zero_event_test
 TargetGroup	12267	Fragment Zero target group	fragment_zero_event_test
 TargetGroup	12471	Fragment Zero target group	fragment_zero_event_test
 TargetGroup	12458	Fragment Zero target group	fragment_zero_event_test
-Creature2	67516	Fragment Zero B-819 Brawler	dungeon_event.requirements, map_dungeon_test
-Creature2	67518	Fragment Zero F-628 Fighter	dungeon_event.requirements, map_dungeon_test
-Creature2	67519	Fragment Zero Z-537 Berserker	dungeon_event.requirements, map_dungeon_test
-Creature2	67520	Fragment Zero S-346 Shaman	dungeon_event.requirements, map_dungeon_test
-Creature2	67551	Fragment Zero W-672 Crawler	dungeon_event.requirements, map_dungeon_test
-Creature2	67553	Fragment Zero C-249 Creeper	dungeon_event.requirements, map_dungeon_test
-Creature2	69134	Fragment Zero W-671 Hatchling	dungeon_event.requirements, map_dungeon_test
-Creature2	68883	Fragment Zero K-486 Striker	dungeon_event.requirements, map_dungeon_test
-Creature2	67894	Fragment Zero Overseer's Probe	dungeon_event.requirements, map_dungeon_test
-Creature2	67895	Fragment Zero Overseer's Detector	dungeon_event.requirements, map_dungeon_test
+Creature2	67516	Fragment Zero B-819 Brawler	dungeon_rows.select, map_dungeon_test
+Creature2	67518	Fragment Zero F-628 Fighter	dungeon_rows.select, map_dungeon_test
+Creature2	67519	Fragment Zero Z-537 Berserker	dungeon_rows.select, map_dungeon_test
+Creature2	67520	Fragment Zero S-346 Shaman	dungeon_rows.select, map_dungeon_test
+Creature2	67551	Fragment Zero W-672 Crawler	dungeon_rows.select, map_dungeon_test
+Creature2	67553	Fragment Zero C-249 Creeper	dungeon_rows.select, map_dungeon_test
+Creature2	69134	Fragment Zero W-671 Hatchling	dungeon_rows.select, map_dungeon_test
+Creature2	68883	Fragment Zero K-486 Striker	dungeon_rows.select, map_dungeon_test
+Creature2	67894	Fragment Zero Overseer's Probe	dungeon_rows.select, map_dungeon_test
+Creature2	67895	Fragment Zero Overseer's Detector	dungeon_rows.select, map_dungeon_test
 Creature2	13546	Protostar vendor whose conversion group 11 takes Item2 6998 for faction 260 reputation	interaction_converter_test, conversion_test
 Creature2	69025	converter of group 29 (item to item), faction 363, Friendly to both player factions	conversion_test, spawn_test
 Creature2	70419	converter of group 30 (Protostar Promissory Note to reputation), faction 219	conversion_test, spawn_test
@@ -4299,12 +4299,12 @@ Spell4	35503	Bruiserbot attack tier 1	bot_fight_test
 Spell4	49907	Bruiserbot attack damage child tier 1	bot_fight_test
 SpellLevel	1228	Engineer Bruiserbot ability at level 12	bot_fight_test
 Creature2	52533	Thayd - Guild Banker (activationFlags 32768)	guild_feature_test
-Creature2	67965	Fragment Zero cargo crate	dungeon_event.requirements, fragment_zero_event_test
-Creature2	67967	Fragment Zero Ohmna's recording	dungeon_event.requirements, fragment_zero_event_test
-Creature2	67968	Fragment Zero Lucent's recording	dungeon_event.requirements, fragment_zero_event_test
-Creature2	68856	Fragment Zero control panel	dungeon_event.requirements, fragment_zero_event_test
-Creature2	68811	Fragment Zero small Xenobite egg	dungeon_event.requirements, fragment_zero_event_test
-Creature2	68812	Fragment Zero large Xenobite egg	dungeon_event.requirements, fragment_zero_event_test
+Creature2	67965	Fragment Zero cargo crate	dungeon_rows.select, fragment_zero_event_test
+Creature2	67967	Fragment Zero Ohmna's recording	dungeon_rows.select, fragment_zero_event_test
+Creature2	67968	Fragment Zero Lucent's recording	dungeon_rows.select, fragment_zero_event_test
+Creature2	68856	Fragment Zero control panel	dungeon_rows.select, fragment_zero_event_test
+Creature2	68811	Fragment Zero small Xenobite egg	dungeon_rows.select, fragment_zero_event_test
+Creature2	68812	Fragment Zero large Xenobite egg	dungeon_rows.select, fragment_zero_event_test
 TargetGroup	12254	a group of a bonus goal of Fragment Zero	fragment_zero_event_test
 TargetGroup	12276	a group of a bonus goal of Fragment Zero	fragment_zero_event_test
 TargetGroup	12279	a group of a bonus goal of Fragment Zero	fragment_zero_event_test
@@ -4357,3 +4357,8 @@ Item2	49854	a rented mount item	cast_item_use_test
 AccountItem	14	account item of a mount item	character_account_inventory_rule_test
 Spell4	18990	the mount Item2 4101 teaches	world_entry_collected_test
 Spell4	66663	the mount Item2 41024 teaches	world_entry_collected_test
+Spell4	39361	Nano Virus	cast_drain_test
+Spell4	39581	Nano Dart	cast_drain_test
+Spell4	70744	Nano Virus tick	cast_drain_test
+Spell4Effects	575	transference row of multiplier 2.0	cast_drain_test
+SpellLevel	1165	Stalker ability after level 1: Nano Virus	cast_drain_test

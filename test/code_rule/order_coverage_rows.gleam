@@ -217,6 +217,14 @@ fn news_rows() -> List(Row) {
     Row(
       module: news,
       type_name: "News",
+      variants: ["DrainLogged"],
+      cover: Owner(
+        "unit/combat_log_options_test.a_viewer_reads_another_players_drain_unless_its_options_hide_it_test",
+      ),
+    ),
+    Row(
+      module: news,
+      type_name: "News",
       variants: ["CasterRestrictionApplied", "CasterRestrictionEnded"],
       cover: Owner(
         "root/game_connection_viewers_test.a_casters_own_restriction_news_is_written_only_for_a_cast_held_as_written_and_its_end_only_for_an_instance_the_picture_holds_test",

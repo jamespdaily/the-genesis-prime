@@ -66,7 +66,7 @@ pub type Hidden {
 
 /// The number of answers of each class of gap in the run.
 pub const gap_counts: List(#(Gap, Int)) = [
-  #(NotBuilt, 972),
+  #(NotBuilt, 968),
   #(NotBuiltBehind(first: 17), 72),
   #(NotBuiltBehind(first: 151), 156),
   #(NotBuiltBehind(first: 281), 18),

@@ -19,6 +19,7 @@ import genesis_prime/platform/step/step.{type Now, LogError}
 import genesis_prime/platform/store/store
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/trade/trade_tell
 import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{None, Some}
@@ -74,7 +75,7 @@ pub fn swap_answered(
 /// character id, the size of its hit circle and the characters it ignores. No character of this
 /// server is ever on a taxi or a vehicle: the flight purchase states that gap
 /// (genesis_prime/character/flight_purchase), and a mount is not read.
-pub fn trade_player(
+fn trade_player(
   state state: State,
   rules rules: Rules,
   facts facts: unit_facts.Facts,
@@ -240,4 +241,22 @@ fn trade_outs(
       trade.Holds(..) -> AsNothing
     }
   })
+}
+
+/// What the other player's connection told this one about the trade.
+pub fn trade_told(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  facts facts: unit_facts.Facts,
+  tell tell: trade_tell.Tell,
+) -> #(State, List(Out)) {
+  trade_decided(
+    state:,
+    decided: trade.told(
+      trade: state.trade,
+      player: trade_player(state:, rules:, facts:),
+      tell:,
+    ),
+  )
 }

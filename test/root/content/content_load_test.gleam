@@ -111,6 +111,21 @@ fn bad_row(row row: Int, creature creature: Int) -> String {
   row_in(world: 3460, row:, creature:)
 }
 
+/// The dungeons and events of the database's dungeon rows, as a load puts them.
+fn stored_dungeons(
+  database: String,
+) -> #(dungeon.Dungeons, dungeon_event.Events) {
+  let records =
+    content_support.dungeon_records(
+      database:,
+      tables: character_tables.shared(),
+    )
+  #(
+    dungeon.indexed(records: records.dungeons, pads: records.pads),
+    dungeon_event.indexed(records: records.events),
+  )
+}
+
 /// A stored spawn row of a creature, as the world database's row `row`, in the world.
 fn row_in(world world: Int, row row: Int, creature creature: Int) -> String {
   row_showing(world:, row:, creature:, display: 26_565)
@@ -440,11 +455,12 @@ pub fn the_load_puts_every_term_the_game_listener_reads_at_start_test() -> Nil {
   let _clicks = objective_set.read(key:, table: click_objective.table)
   let _tools = objective_set.read(key:, table: tool_objective.table)
   // The built dungeons and their events, which the tables' readers take under this key.
+  let #(dungeons, events) = stored_dungeons(database)
   assert table_store.content(key:, table: dungeon.content_table, id: 0)
-    == dungeon.built()
+    == dungeons
     as "the load puts the built dungeons"
   assert table_store.content(key:, table: dungeon_event.content_table, id: 0)
-    == dungeon_event.built()
+    == events
     as "the load puts their events"
 }
 
@@ -517,15 +533,16 @@ pub fn the_servers_settings_run_over_a_real_load_test() -> Nil {
   // the load did not put crashes here, naming it.
   let settings = login_support.servers_settings_over(spawns: key)
   let tables = settings.game.settings().tables
+  let #(dungeons, events) = stored_dungeons(database)
   assert table_store.content_of(tables:, table: dungeon.content_table, id: 0)
-    == dungeon.built()
+    == dungeons
     as "the settings' tables read the built dungeons"
   assert table_store.content_of(
       tables:,
       table: dungeon_event.content_table,
       id: 0,
     )
-    == dungeon_event.built()
+    == events
     as "the settings' tables read the built dungeons' events"
   assert tables
     == table_store.with_content(tables: character_tables.shared(), key:)
@@ -672,6 +689,10 @@ pub fn two_refused_rows_are_both_logged_with_table_id_and_rule_and_stop_the_load
   let database = database_support.new_database(on: database_support.shared())
   content_support.change(database:, sql: bad_row(row: 1, creature: 200_001))
   content_support.change(database:, sql: bad_row(row: 2, creature: 200_002))
+  content_support.change(
+    database:,
+    sql: "update dungeon_pad set landing_location_id = 999999 where creature_id = 42801",
+  )
   let lines = process.new_subject()
   let capture = log_capture.start_all(into: lines)
   let #(loaded, _key) = content_support.load(database:)
@@ -682,12 +703,13 @@ pub fn two_refused_rows_are_both_logged_with_table_id_and_rule_and_stop_the_load
     == [
       #("spawn", "Creature2 200001 has no row"),
       #("spawn", "Creature2 200002 has no row"),
+      #("dungeon_pad", "WorldLocation2 999999 has no row"),
     ]
-    as "both rows are refused, each naming the table and the rule: one bad row shows its neighbours"
+    as "every bad row is refused, each naming the table and the rule: a refused dungeon hides no other row"
   assert list.all(refusals, fn(refused) {
     case refused.row {
       refusal.RowId(id:) -> id > 0
-      refusal.RowName(..) -> False
+      refusal.RowName(name:) -> name == "1271/42801"
     }
   })
   let logged =
@@ -697,7 +719,7 @@ pub fn two_refused_rows_are_both_logged_with_table_id_and_rule_and_stop_the_load
     )
     |> list.map(fn(line) { line.1 })
     |> list.filter(string.contains(_, "is refused"))
-  assert list.length(logged) == 2
+  assert list.length(logged) == 3
     && list.all(refusals, fn(refused) {
       list.contains(logged, refusal.describe(refused))
     })
@@ -1478,8 +1500,8 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
     as "the creatures standing in World 426: 534 spawn rows of type 0 of the world database, of which the selection starts 473 (9 of them with a captured health of 0, which stand at full), the Xenobreeder of migration 0072, the 6 receivers placed at their circles, and the 4 stands of Creature2 11070, the use step of QuestObjective 4470, at the circles of the talk, use and choice steps, and 6 checklist units"
   assert dict.size(world.objects) == 212
     as "the static objects standing in World 426: the 206 of the click objectives, the one creature of a collect objective placed there, the 2 receivers placed at their circles as static types, and the 3 talk, use and choice stands placed as static types"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 82_493
-    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the one more is the Xenobreeder, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at, and the 618 more are the talk, use and choice stands at the circles beyond World 3460, with the same rule and none where a stored row of the creature is in the circle's world, the 96 more are the stored rows of World 1336 (migration 0102), and the 2 more are placed in that world now that it holds stored rows: Creature2 59545 for the kill objective 18148 and Creature2 47082, which receives Quest2 9446, the one more is the plot's exit pad (migration 0103), which brings no placed creature with it, and the 11 more are the doors of World 1336 (migration 0107), the 703 more are the checklist units, the one more is Darkwitch Gurka in World 1336 (migration 0115), the 192 more are the creatures, doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (156 of migration 0126 and 36 of 0127), the 44 more are the pads of the hidden caves (migration 0124), and the 2 more are placed in the two dungeons' worlds now that they hold stored rows: Doctor Varen (Creature2 16812), who receives a quest, at the start of the Lair, and Silverblade's click row (Creature2 56800) in the Sanctuary, the 89 more are the creatures, doors, exit and lift console of Skullcano (migration 0129), and the one more is the receiver of Quest2 7598 (Creature2 24285), placed at the start of that dungeon now that it holds stored rows, the 34 more are the creatures, objects, doors and exit of Infestation (31 of migration 0138 and 3 of 0139), and the one more is the receiver of Quest2 5346 and 7583 (Creature2 71764), placed aboard its ship now that it holds stored rows, the 429 more are the creatures, objects, exit and doors of Fragment Zero (423 of migration 0147 and 6 of 0148), the 2 more are the placed creatures that link quest 6440's objectives 9915 and 9916, a use that names no creature (Creature2 29398 and 29400), and the one fewer is the click row of objective 9002's pane creature (Creature2 26436), which migration 0137 takes from the click table, and the 99 more are the crates, eggs, recordings and panels of Fragment Zero's bonus goals (migration 0152)"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 82_500
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the one more is the Xenobreeder, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at, and the 618 more are the talk, use and choice stands at the circles beyond World 3460, with the same rule and none where a stored row of the creature is in the circle's world, the 96 more are the stored rows of World 1336 (migration 0102), and the 2 more are placed in that world now that it holds stored rows: Creature2 59545 for the kill objective 18148 and Creature2 47082, which receives Quest2 9446, the one more is the plot's exit pad (migration 0103), which brings no placed creature with it, and the 11 more are the doors of World 1336 (migration 0107), the 703 more are the checklist units, the one more is Darkwitch Gurka in World 1336 (migration 0115), the 192 more are the creatures, doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (156 of migration 0126 and 36 of 0127), the 44 more are the pads of the hidden caves (migration 0124), and the 2 more are placed in the two dungeons' worlds now that they hold stored rows: Doctor Varen (Creature2 16812), who receives a quest, at the start of the Lair, and Silverblade's click row (Creature2 56800) in the Sanctuary, the 89 more are the creatures, doors, exit and lift console of Skullcano (migration 0129), and the one more is the receiver of Quest2 7598 (Creature2 24285), placed at the start of that dungeon now that it holds stored rows, the 34 more are the creatures, objects, doors and exit of Infestation (31 of migration 0138 and 3 of 0139), and the one more is the receiver of Quest2 5346 and 7583 (Creature2 71764), placed aboard its ship now that it holds stored rows, the 429 more are the creatures, objects, exit and doors of Fragment Zero (423 of migration 0147 and 6 of 0148), the 2 more are the placed creatures that link quest 6440's objectives 9915 and 9916, a use that names no creature (Creature2 29398 and 29400), and the one fewer is the click row of objective 9002's pane creature (Creature2 26436), which migration 0137 takes from the click table, and the 99 more are the crates, eggs, recordings and panels of Fragment Zero's bonus goals (migration 0152), and the 7 more are Captain Hugo and the six Skeech that attack him on his way back (migration 0155)"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 901
     as "the objectives whose unit counts again: 871 of the unit objectives (types 5, 32, 12 and 23, and the cast types 11, 35 and 36, among them QuestObjective 12639 and 14497 of type 35 and 15042 of type 36), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count. QuestObjective 9917 (quest 6440, type 12 with data 0, count 3) is not one: it counts its reward pane's Creature2 29058, which has 6 stored rows in World 22"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest

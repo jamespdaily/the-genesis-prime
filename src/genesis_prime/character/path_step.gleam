@@ -791,6 +791,7 @@ pub fn change_answered(
 pub fn path_gain_chosen(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   amount amount: Int,
 ) -> #(State, List(Out)) {
   let path = state.loaded.path

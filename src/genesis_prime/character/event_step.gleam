@@ -33,9 +33,11 @@ import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{type Told}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/chat_step as chat_step_module
+import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/experience.{Progress}
 import genesis_prime/character/guild/guild_step
 import genesis_prime/character/item/holding_step
+import genesis_prime/character/item/item_step
 import genesis_prime/character/loot_holder
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_step
@@ -43,14 +45,24 @@ import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_progress_step
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/residence/decor_prop
+import genesis_prime/character/residence/visit
+import genesis_prime/character/residence/visit_step
 import genesis_prime/character/reward/reward_step
+import genesis_prime/character/seat
+import genesis_prime/character/seat_step
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{type PublicEventId}
+import genesis_prime/data/world/event_medal.{type Reward}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/step/step.{type Now, LogInfo}
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/creature/creature_drop
+import genesis_prime/shared/creature/killed_unit
 import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/unit/faction_level
@@ -59,7 +71,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The items a step added to the held ones, owed to the achievements whose type 9 slots list them:
@@ -120,7 +132,7 @@ fn stack_totals(items items: List(HeldItem)) -> Dict(Int, Int) {
 /// What a kill owed in full gives besides the quest objectives and path missions already
 /// counted: the drops, the collect items on the corpse, the achievements, the challenge and the
 /// experience. `before` is the quest log as it was before the kill.
-pub fn killed_in_full(
+fn killed_in_full(
   state state: State,
   rules rules: Rules,
   now now: Now,
@@ -196,7 +208,7 @@ pub fn killed_in_full(
 /// runs before the strike's threat is added), so a Neutral unit the player kills is not Hostile
 /// here. The other unit's faction is the spawn's Faction2 and the player's is the character's,
 /// as `asker_of` states.
-pub fn killed_hostile(
+fn killed_hostile(
   state state: State,
   rules rules: Rules,
   credit credit: Credit,
@@ -327,7 +339,7 @@ fn loot_owed_by(
 /// is owed already: each is a grant of 1 with no roll, started at the end of the input. They
 /// are read from the log `log` as it was before the event, because the use that owes an item
 /// is the one that remembers its object.
-pub fn collect_owed_by(
+fn collect_owed_by(
   state state: State,
   rules rules: Rules,
   log log: quest_log.QuestLog,
@@ -356,7 +368,7 @@ pub fn collect_owed_by(
 /// decided its part: the challenge entered, the zones owed, the chat's effects, then the
 /// communicator calls of the zone and the path episode of the zone, when the client does not
 /// hold it.
-pub fn zone_reported(
+fn zone_reported(
   state state: State,
   rules rules: Rules,
   now now: Now,
@@ -403,7 +415,7 @@ fn zones_owed_by(
 
 /// The creature a use of the player's own owes: the one the player's own use of it (a click)
 /// made. A use by an item's spell is not the use of the creature, and no other event is one.
-pub fn used_creatures(
+fn used_creatures(
   event event: objective_event.Event,
 ) -> List(achievement_earn.Subject) {
   case own_use(event:) {
@@ -415,7 +427,7 @@ pub fn used_creatures(
 }
 
 /// The unit a use of the player's own counts for a path mission, as `used_creatures`.
-pub fn used_units(
+fn used_units(
   event event: objective_event.Event,
 ) -> List(path_mission.Subject) {
   case own_use(event:) {
@@ -438,5 +450,207 @@ fn own_use(
     | objective_event.TalkedTo(..)
     | objective_event.Killed(..)
     | objective_event.Cast(..) -> Error(Nil)
+  }
+}
+
+/// A kill the player is credited with: counted for the quests and the path, and what a kill of
+/// its own share gives.
+pub fn killed(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  credit credit: Credit,
+) -> #(State, List(Out)) {
+  let assert Ok(row) =
+    creature2.get(tables: rules.tables, id: credit.creature_id)
+    as "a kill's creature row is in the tables the map spawned it from"
+  let slain =
+    killed_unit.of(
+      sets: rules.quests.creature_sets,
+      creature_id: credit.creature_id,
+      faction_id: credit.faction_id,
+      row:,
+    )
+  let event =
+    objective_event.Killed(
+      target: slain,
+      checklist_index: credit.checklist_index,
+      difficulty: creature2.creature2_difficulty_id(row),
+      hostile: killed_hostile(state:, rules:, credit:),
+    )
+  let before = state.quests
+  let #(state, told) =
+    quest_progress_step.counted_by(state:, rules:, now:, facts:, event:)
+  let state =
+    path_step.path_subjects_owed(state:, rules:, subjects: [
+      path_mission.Killed(unit: slain),
+    ])
+  case credit.share {
+    // A collect item of such a kill has no corpse to lie on: it goes to the bags, as for
+    // a use.
+    kill_credit.QuestOnly -> {
+      let state =
+        collect_owed_by(state:, rules:, log: before, event:, corpse: None)
+      character_step.event_outs(state:, told:)
+    }
+    kill_credit.Full ->
+      killed_in_full(
+        state:,
+        rules:,
+        now:,
+        credit:,
+        slain:,
+        before:,
+        event:,
+        told:,
+      )
+  }
+}
+
+/// A use or a cast the unit judged, counted for the objectives, achievements and path missions
+/// that name it.
+pub fn counted(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  event event: objective_event.Event,
+) -> #(State, List(Out)) {
+  let before = state.quests
+  let #(state, told) =
+    quest_progress_step.counted_by(state:, rules:, now:, facts:, event:)
+  let state = collect_owed_by(state:, rules:, log: before, event:, corpse: None)
+  let state =
+    character_step.achievements_owed_by(
+      state:,
+      rules:,
+      subjects: used_creatures(event:),
+    )
+  let state =
+    path_step.path_subjects_owed(state:, rules:, subjects: used_units(event:))
+  character_step.event_outs(state:, told:)
+}
+
+/// The client reported the zone it is in: the zone channel follows it.
+pub fn zone_changed(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  world_zone_id world_zone_id: Int,
+) -> #(State, List(Out)) {
+  zone_reported(
+    state:,
+    rules:,
+    now:,
+    world_zone_id:,
+    place: facts.place,
+    chat_step: chat.world_zone_reported(
+      chat: state.chat,
+      world_zone_id:,
+      top_zones: top_zone.top_zones(rules.tables),
+    ),
+  )
+}
+
+/// The client reported its terrain loaded: the zone, then the custom channels.
+pub fn terrain_ready(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  world_zone_id world_zone_id: Int,
+) -> #(State, List(Out)) {
+  let #(state, zoned) =
+    zone_reported(
+      state:,
+      rules:,
+      now:,
+      world_zone_id:,
+      place: facts.place,
+      chat_step: chat.terrain_ready(
+        chat: state.chat,
+        world_zone_id:,
+        top_zones: top_zone.top_zones(rules.tables),
+      ),
+    )
+  let #(state, channelled) =
+    chat_step_module.channels_decided(
+      state:,
+      decided: custom_channels.terrain_ready(state: state.channels),
+    )
+  #(state, list.append(zoned, channelled))
+}
+
+/// The player died: a seated player stands, and the gear it wears is worn down. A claim of a
+/// chair the map has not answered is dropped with it: its answer gives the chair back.
+/// Marked guess: the client's own behaviour for a dead sitter is not checked, and the server
+/// stands the player up on death.
+pub fn died(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let #(state, stands) = case seat.stood_by_death(seated: state.seat) {
+    Some(frame) -> seat_step.stood(state:, frame:)
+    None -> #(State(..state, claiming: None), [])
+  }
+  let #(state, worn) = item_step.worn_by_death(state:, rules:, now:, facts:)
+  #(state, list.append(stands, worn))
+}
+
+/// An open-world public event the player was in ended: a won one is held with its reward.
+pub fn event_ended(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  facts _facts: unit_facts.Facts,
+  event_id event_id: PublicEventId,
+  won won: Bool,
+  reward reward: Reward,
+) -> #(State, List(Out)) {
+  case won {
+    True -> #(
+      State(
+        ..state,
+        events_won: list.append(state.events_won, [
+          character.Won(event_id:, reward:),
+        ]),
+      ),
+      [],
+    )
+    False -> #(state, [])
+  }
+}
+
+/// The map's answer to what the character told it of a chair, a plot or a prop.
+pub fn map_answered(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  facts facts: unit_facts.Facts,
+  answer answer: map_answer.Answer,
+) -> #(State, List(Out)) {
+  case answer {
+    map_answer.ChairClaimed(chair_unit_id:) ->
+      seat_step.chair_claimed(state:, facts:, chair_unit_id:)
+    map_answer.ChairRefused(chair_unit_id: _) -> #(
+      State(..state, claiming: None),
+      [],
+    )
+    map_answer.PlotChanged(change:) -> visit_step.visit_changed(state:, change:)
+    map_answer.PropStood(decor_id:, unit_id:) ->
+      character_step.writing(
+        state,
+        decor_prop.attached(
+          held: state.props,
+          realm_id: rules.realm_id,
+          residence: visit.stood_on(visit: state.visiting, own: state.residence),
+          decor_id:,
+          unit_id:,
+        ),
+      )
   }
 }

@@ -557,3 +557,22 @@ fn loot_granted(
     ),
   )
 }
+
+/// The loot holder's timer ran out: the drops whose corpses are gone are removed.
+pub fn holder_timer_fired(
+  state state: State,
+  rules _rules: Rules,
+  now now: Now,
+) -> #(State, List(Out)) {
+  let loot_holder.Held(holder:, frames:, moves:) =
+    loot_holder.due(holder: state.loot_holder, now_ms: now.monotonic_ms)
+  let #(state, written) =
+    character_step.writing(state: State(..state, loot_holder: holder), frames:)
+  #(
+    state,
+    list.append(
+      written,
+      list.map(moves, fn(move) { MovesDeadline(timer: OfLoot, move:) }),
+    ),
+  )
+}

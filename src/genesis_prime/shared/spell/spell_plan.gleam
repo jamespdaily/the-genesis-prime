@@ -467,6 +467,63 @@ pub type Stage {
   Stage(duration_ms: Int, spell: Spell)
 }
 
+/// Which part of a blow's damage a Transference row counts as dealt
+/// (`Spell4Effects.effectType.5.dataBits00`).
+pub type Counted {
+  /// The health damage, without the overkill.
+  HealthPart
+  /// The part the shield took.
+  ShieldPart
+  /// Both.
+  BothParts
+}
+
+/// What a Transference row pays its caster back for the damage of its blow, which the row's
+/// damage reading aims and works out (genesis_prime/shared/spell/spell_area): the part that
+/// counts, the vital it restores and the share of it (`Spell4Effects.effectType.5.share`).
+pub type Drain {
+  Drain(
+    effect_id: Spell4EffectsId,
+    counts: Counted,
+    restores: effect_kind.Vital,
+    share: Float,
+  )
+}
+
+/// The drain among these whose blows are of the Spell4Effects row `effect_id`.
+pub fn drain_for(
+  drains drains: List(Drain),
+  effect_id effect_id: Spell4EffectsId,
+) -> Result(Drain, Nil) {
+  list.find(drains, fn(drain) { drain.effect_id == effect_id })
+}
+
+/// The `Drain` of a Transference row of the spell, or the column that cannot be read.
+pub fn drain_of(
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(Drain, PlanError) {
+  let unread = fn(column, bits) {
+    DrainNotRead(spell4_id:, effect_id: effect.id, column:, bits:)
+  }
+  use counts <- result.try(case effect.data_bits00 {
+    1 -> Ok(HealthPart)
+    2 -> Ok(ShieldPart)
+    3 -> Ok(BothParts)
+    bits -> Error(unread("dataBits00", bits))
+  })
+  use restores <- result.try(case effect.data_bits01 {
+    1 -> Ok(effect_kind.Health)
+    2 -> Ok(effect_kind.Shield)
+    bits -> Error(unread("dataBits01", bits))
+  })
+  use share <- result.map(
+    float32.of_column(number: effect.data_bits05)
+    |> result.replace_error(unread("dataBits05", effect.data_bits05)),
+  )
+  Drain(effect_id: Spell4EffectsId(effect.id), counts:, restores:, share:)
+}
+
 /// A spell and what it starts. `spell4_id` is the id of the Spell4 row; the cast
 /// ids a press makes are the cast rule's (genesis_prime/unit/cast/cast).
 pub type Spell {
@@ -600,6 +657,8 @@ pub type Spell {
     /// such row is here, whatever it does (damage, a crowd-control state or a go row),
     /// and its `condition` holds none of the gate.
     struck_gates: List(StruckGate),
+    /// The Transference rows of the spell, whose blows pay the caster back.
+    drains: List(Drain),
     /// The non-zero cooldown groups of the Spell4 row (`spellCoolDownId00` to `02`),
     /// each a SpellCoolDown row with the time it runs from the go, which a selector 3 of
     /// a cooldown effect tests (`cooldown_groups_of`).
@@ -2385,9 +2444,9 @@ pub fn area_effects(
   |> set.from_list
 }
 
-/// Whether a spell hits foes, from its own Spell4Effects rows: one of its damage (8) or
-/// crowd control (4) rows has a targetFlags from 2 to 7, which names the primary target or
-/// the area.
+/// Whether a spell hits foes, from its own Spell4Effects rows: one of its damage (8),
+/// Transference (5) or crowd control (4) rows has a targetFlags from 2 to 7, which names the
+/// primary target or the area.
 ///
 /// [F] What "hits foes" means is the server's choice: the client's tables
 /// hold no flag for it. A spell that hits none has an area the server reads as a friendly
@@ -2397,16 +2456,20 @@ pub fn spell_hits_foes(
 ) -> Bool {
   list.any(effects, fn(effect) {
     let kind = effect_kind.kind_of(effect_type: effect.effect_type)
-    { kind == effect_kind.Damage || kind == effect_kind.CrowdControl }
+    {
+      kind == effect_kind.Damage
+      || kind == effect_kind.Transference
+      || kind == effect_kind.CrowdControl
+    }
     && effect.target_flags >= 2
     && effect.target_flags <= 7
   })
 }
 
 /// Whether a spell's area finds the caster's allies rather than foes: the mechanic is
-/// beneficial (`target_mechanic.is_beneficial`), none of the spell's own damage or crowd-control
-/// rows names the primary target or the area (`spell_hits_foes`), and its area row orders
-/// by distance, at random or by health (`Spell4AoeTargetConstraints.targetSelection` 1 to 5,
+/// beneficial (`target_mechanic.is_beneficial`), none of the spell's own damage,
+/// Transference or crowd-control rows names the primary target or the area
+/// (`spell_hits_foes`), and its area row orders by distance, at random or by health (`Spell4AoeTargetConstraints.targetSelection` 1 to 5,
 /// the orders the strike builds; 0 is no area row). The client selects no unit from an area
 /// (`Spell4AoeTargetConstraints.client_use`), so this is the server's reading of the texts'
 /// "yourself and N allies" (361096, 508644).
@@ -2806,6 +2869,9 @@ pub type PlanError {
   /// 0) that is not read: a share of Focus above 1.0 or not a positive number, or any share of
   /// vital 9, vital 16 or a class vital. `data_bits05` is the column's 32 bits.
   GainShareNotRead(spell4_id: Int, effect_id: Int, vital: Int, data_bits05: Int)
+  /// A Transference row holds a column a drain does not read: a dataBits00 that is not 1, 2 or
+  /// 3, a dataBits01 that is not 1 or 2, or a dataBits05 that is no finite float.
+  DrainNotRead(spell4_id: Int, effect_id: Int, column: String, bits: Int)
   /// An effect of a tree is behind a target apply prerequisite, or, for a lasting, remove,
   /// modifier or heal row, a caster apply prerequisite, with a condition of a type a check on
   /// the unit side cannot decide (`prerequisite.unit_unread_types`).
@@ -3115,6 +3181,13 @@ pub fn describe(error error: PlanError) -> String {
         Error(Nil) -> "no number"
       }
       <> ", and only a share of Focus from above 0 to 1.0 is read"
+    DrainNotRead(spell4_id:, effect_id:, column:, bits:) ->
+      effect_said(spell4_id:, kind: "Transference", effect_id:)
+      <> " whose "
+      <> column
+      <> ", "
+      <> int.to_string(bits)
+      <> ", is not read"
     ApplyPrerequisiteNotRead(spell4_id:, effect_id:, prerequisite_type:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
@@ -3894,6 +3967,7 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | CooldownNumberNotFinite(..)
     | HealNumberNotFinite(..)
     | AbsorptionNumberNotFinite(..)
+    | DrainNotRead(..)
     | InnateFailed(..)
     | PrerequisiteCycle(..)
     | AreaDataFault(..)
@@ -4978,6 +5052,10 @@ fn spell_of(
     ),
   )
   use struck_gates <- result.try(struck_gates_of(tables:, place:, readings:))
+  use drains <- result.try(
+    rows_of_kind(readings:, kind: effect_kind.Transference)
+    |> list.try_map(fn(found) { drain_of(spell4_id: row.id, effect: found.0) }),
+  )
   use stealth_change <- result.try(stealth_change_of(
     spell4_id:,
     value: row.spell_cast_stealth_change,
@@ -5142,6 +5220,7 @@ fn spell_of(
       dropped_controls: dropped_controls_of(readings:),
       area_effects: area_effects(effects:),
       struck_gates:,
+      drains:,
       cooldown_groups:,
       stealth_change:,
       alternate: None,
@@ -5641,6 +5720,7 @@ pub fn modifier_of(
         property_modifier_read(tables:, spell4_id:, effect:)
       effect_kind.Proxy
       | effect_kind.Damage
+      | effect_kind.Transference
       | effect_kind.VitalModifier
       | effect_kind.Fluff
       | effect_kind.ForceRemove
@@ -7031,6 +7111,8 @@ fn kind_reading(
     effect_kind.Proxy ->
       proxy_reading(tables:, sources:, place:, spell4_id:, effect:)
     effect_kind.Damage -> Ok(ReadByArea)
+    effect_kind.Transference ->
+      drain_of(spell4_id:, effect:) |> result.replace(ReadByArea)
     effect_kind.Activate -> Ok(ReadByActivation)
     effect_kind.Teleport ->
       case recall_spells.plays_teleport(tables:, spell4_id:) {
