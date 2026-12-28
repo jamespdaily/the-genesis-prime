@@ -1624,7 +1624,12 @@ fn items_reading(
     character_ask.TurningIn(turn_in:, facts:, seq:) ->
       character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:)
     character_ask.MovingItem(moving:, facts:, seq:) ->
-      character_ask.ReadMovingItem(moving:, facts:, seq:, answer:)
+      character_ask.ForItem(character_ask.ReadMovingItem(
+        moving:,
+        facts:,
+        seq:,
+        answer:,
+      ))
     character_ask.Buying(purchase:, facts:, seq:) ->
       character_ask.ReadBuying(purchase:, facts:, seq:, answer:)
     character_ask.Selling(sale:, facts:, seq:) ->
@@ -1632,7 +1637,14 @@ fn items_reading(
     character_ask.Granting(grant:) ->
       character_ask.ReadGranting(grant:, answer:)
     character_ask.Spending(ref:, item:, spend:, facts:, gives:) ->
-      character_ask.ReadSpending(ref:, item:, spend:, facts:, gives:, answer:)
+      character_ask.ForItem(character_ask.ReadSpending(
+        ref:,
+        item:,
+        spend:,
+        facts:,
+        gives:,
+        answer:,
+      ))
     character_ask.Unlocking(unlock:, seq:) ->
       character_ask.ReadUnlocking(unlock:, seq:, answer:)
     character_ask.Changing(change:, seq:, place:) ->

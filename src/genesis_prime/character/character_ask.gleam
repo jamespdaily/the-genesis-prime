@@ -763,20 +763,8 @@ pub type Reading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
-  /// The answer of the items to a move, merge, split or delete.
-  ReadMovingItem(
-    moving: inventory.Moving,
-    facts: unit_facts.Facts,
-    seq: Option(Int),
-    answer: store.ItemsAnswer,
-  )
-  /// The answer of the items to a move of crafting material.
-  ReadMovingSatchel(
-    moving: satchel_move.Moving,
-    facts: unit_facts.Facts,
-    seq: Int,
-    answer: store.ItemsAnswer,
-  )
+  /// What an ask about a held item is answered with.
+  ForItem(reading: ItemReading)
   /// The answer of the items to a buy or buy back.
   ReadBuying(
     purchase: vendor_purchase.Purchase,
@@ -798,20 +786,6 @@ pub type Reading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
-  /// The answer of the items to a change of an item's runes.
-  ReadChangingRunes(
-    change: rune_install.Change,
-    facts: unit_facts.Facts,
-    seq: Int,
-    answer: store.ItemsAnswer,
-  )
-  /// The answer of the items to a resource conversion.
-  ReadConverting(
-    converting: conversion.Converting,
-    facts: unit_facts.Facts,
-    seq: Int,
-    answer: store.ItemsAnswer,
-  )
   /// The answer of the items to a currency set.
   ReadGranting(grant: dev_command.Grant, answer: store.ItemsAnswer)
   /// The answer of the items to the take of cash.
@@ -825,15 +799,6 @@ pub type Reading {
   )
   /// The answer of the items to the payment of a fare.
   ReadPayingFare(fare: Int, for: FareFor, answer: store.ItemsAnswer)
-  /// The answer of the items to a spend, which the same request made with its recipes.
-  ReadSpending(
-    ref: Int,
-    item: HeldItem,
-    spend: item_charge.Spend,
-    facts: unit_facts.Facts,
-    gives: ItemGives,
-    answer: store.ItemsAnswer,
-  )
   /// The answer of a save of the player's place, with what follows the save.
   ReadSave(then: AfterSave, answer: store.MoveAnswer)
   /// The answer of learned recipes.
@@ -882,13 +847,6 @@ pub type Reading {
     answer: store.AccountItemsAnswer,
   )
   ReadListingPurchases(seq: Int, answer: store.AccountItemsAnswer)
-  /// The answer of the items to the use of an item for its generic unlock.
-  ReadUnlockingGeneric(
-    item: HeldItem,
-    spend: item_charge.Spend,
-    entries: List(Int),
-    answer: store.ItemsAnswer,
-  )
   /// The answer of the items to the opening of a loot bag.
   ReadOpeningBag(
     bag: HeldItem,
@@ -1007,6 +965,57 @@ pub type Reading {
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
   )
+}
+
+/// What an ask about a held item is answered with.
+pub type ItemReading {
+  /// The answer of the items to a move, merge, split or delete.
+  ReadMovingItem(
+    moving: inventory.Moving,
+    facts: unit_facts.Facts,
+    seq: Option(Int),
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a move of crafting material.
+  ReadMovingSatchel(
+    moving: satchel_move.Moving,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a change of an item's runes.
+  ReadChangingRunes(
+    change: rune_install.Change,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a resource conversion.
+  ReadConverting(
+    converting: conversion.Converting,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a spend, which the same request made with its recipes.
+  ReadSpending(
+    ref: Int,
+    item: HeldItem,
+    spend: item_charge.Spend,
+    facts: unit_facts.Facts,
+    gives: ItemGives,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to the use of an item for its generic unlock.
+  ReadUnlockingGeneric(
+    item: HeldItem,
+    spend: item_charge.Spend,
+    entries: List(Int),
+    answer: store.ItemsAnswer,
+  )
+  /// The delete of an item that ran out (`inventory.removes_expired`) got no answer: the player
+  /// plays on, the item stays and its timer asks again. Nothing the player did waits on it.
+  ExpiryUnanswered(text: String)
 }
 
 /// What an ask about a home is answered with.
@@ -1141,9 +1150,6 @@ pub type Next {
   /// ends with reason 8, logged as a warning, since a process that is slow or gone is not by
   /// itself a bug of the server. Nothing is saved: nothing is held, or the place was.
   Unanswered(text: String)
-  /// The delete of an item that ran out (`inventory.removes_expired`) got no answer: the player
-  /// plays on, the item stays and its timer asks again. Nothing the player did waits on it.
-  ExpiryUnanswered(text: String)
   /// A save nobody asked for and the next play owes again got no answer (`owed_at_a_play`): the
   /// player plays on, so a store that is away disconnects no player for it.
   OwedAgain(text: String)
@@ -1630,7 +1636,9 @@ fn expects(kind kind: Kind) -> Expects {
         ReadResettingAmps(saved:, frames:, seq:, answer:)
       })
     MovingItem(moving:, facts:, seq:) -> {
-      let read = fn(answer) { ReadMovingItem(moving:, facts:, seq:, answer:) }
+      let read = fn(answer) {
+        ForItem(ReadMovingItem(moving:, facts:, seq:, answer:))
+      }
       case inventory.removes_expired(moving.change) {
         True -> ExpectsExpiry(read:)
         False -> ExpectsItems(read:)
@@ -1638,7 +1646,7 @@ fn expects(kind kind: Kind) -> Expects {
     }
     MovingSatchel(moving:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
-        ReadMovingSatchel(moving:, facts:, seq:, answer:)
+        ForItem(ReadMovingSatchel(moving:, facts:, seq:, answer:))
       })
     Buying(purchase:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadBuying(purchase:, facts:, seq:, answer:) })
@@ -1648,11 +1656,11 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadRepairing(repair:, facts:, seq:, answer:) })
     ChangingRunes(change:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
-        ReadChangingRunes(change:, facts:, seq:, answer:)
+        ForItem(ReadChangingRunes(change:, facts:, seq:, answer:))
       })
     Converting(converting:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
-        ReadConverting(converting:, facts:, seq:, answer:)
+        ForItem(ReadConverting(converting:, facts:, seq:, answer:))
       })
     Granting(grant:) ->
       ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
@@ -1671,7 +1679,7 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadPayingFare(fare:, for:, answer:) })
     Spending(ref:, item:, spend:, facts:, gives:) ->
       ExpectsItems(fn(answer) {
-        ReadSpending(ref:, item:, spend:, facts:, gives:, answer:)
+        ForItem(ReadSpending(ref:, item:, spend:, facts:, gives:, answer:))
       })
     SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
     Learning(messages:) ->
@@ -1706,7 +1714,7 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsAccountItems(fn(answer) { ReadListingPurchases(seq:, answer:) })
     UnlockingGeneric(item:, spend:, entries:) ->
       ExpectsItems(fn(answer) {
-        ReadUnlockingGeneric(item:, spend:, entries:, answer:)
+        ForItem(ReadUnlockingGeneric(item:, spend:, entries:, answer:))
       })
     OpeningBag(bag:, bag_after:, yields:, placed:, satchel:) ->
       ExpectsItems(fn(answer) {
@@ -2169,7 +2177,10 @@ fn without_answer(
     ExpectsSwap(read:) -> ReadStore(reading: read(Error(Nil)))
     // A read of a home changes nothing, and the visit says what a missing answer leaves.
     ExpectsHome(read:) -> ReadStore(reading: read(None))
-    ExpectsExpiry(..) -> ExpiryUnanswered(text: what(kind:) <> ": " <> why)
+    ExpectsExpiry(..) ->
+      ReadStore(
+        reading: ForItem(ExpiryUnanswered(text: what(kind:) <> ": " <> why)),
+      )
     // A settlement and a read of prices change nothing the player waits for, so they can be
     // asked again. A post and a cancel may have committed.
     ExpectsMarket(asking:, intent:, ..) -> {

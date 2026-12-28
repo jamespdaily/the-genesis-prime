@@ -752,10 +752,6 @@ fn answered(
             outcome:,
             saved:,
           )
-        character_ask.ExpiryUnanswered(text:) -> #(state, [
-          Log(level: LogWarning, text:),
-          ..holding_step.items_asked_later()
-        ])
         character_ask.Lost(..) as next
         | character_ask.Unanswered(..) as next
         | character_ask.Stopped as next
@@ -839,26 +835,8 @@ fn read_store(
         seq:,
         answer:,
       )
-    character_ask.ReadMovingItem(moving:, facts:, seq:, answer:) ->
-      item_step.move_answered(
-        state:,
-        rules:,
-        now:,
-        moving:,
-        facts:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadMovingSatchel(moving:, facts:, seq:, answer:) ->
-      item_step.satchel_move_answered(
-        state:,
-        rules:,
-        now:,
-        moving:,
-        facts:,
-        seq:,
-        answer:,
-      )
+    character_ask.ForItem(reading:) ->
+      item_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadBuying(purchase:, facts:, seq:, answer:) ->
       vendor_step.buy_answered(
         state:,
@@ -889,26 +867,6 @@ fn read_store(
         seq:,
         answer:,
       )
-    character_ask.ReadChangingRunes(change:, facts:, seq:, answer:) ->
-      item_step.runes_answered(
-        state:,
-        rules:,
-        now:,
-        change:,
-        facts:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadConverting(converting:, facts:, seq:, answer:) ->
-      item_step.conversion_answered(
-        state:,
-        rules:,
-        now:,
-        converting:,
-        facts:,
-        seq:,
-        answer:,
-      )
     character_ask.ReadGranting(grant:, answer:) ->
       currency_step.grant_answered(state:, rules:, grant:, answer:)
     character_ask.ReadTakingCash(
@@ -932,18 +890,6 @@ fn read_store(
       )
     character_ask.ReadPayingFare(fare:, for:, answer:) ->
       travel_step.fare_paid_answered(state:, fare:, for:, answer:)
-    character_ask.ReadSpending(ref:, item:, spend:, facts:, gives:, answer:) ->
-      item_step.spend_answered(
-        state:,
-        rules:,
-        now:,
-        ref:,
-        item:,
-        spend:,
-        facts:,
-        gives:,
-        answer:,
-      )
     character_ask.ReadSave(then:, answer:) ->
       save_step.save_answered(state:, rules:, now:, then:, answer:)
     character_ask.ReadLearning(messages:, answer:) ->
@@ -1018,16 +964,6 @@ fn read_store(
       )
     character_ask.ReadListingPurchases(seq:, answer:) ->
       item_store_step.purchases_listed(state:, seq:, answer:)
-    character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
-      item_step.generic_unlock_answered(
-        state:,
-        rules:,
-        now:,
-        item:,
-        spend:,
-        entries:,
-        answer:,
-      )
     character_ask.ReadCrafting(crafted:, facts:, answer:) ->
       craft_step.craft_answered(state:, rules:, now:, crafted:, facts:, answer:)
     character_ask.ReadGridCraft(save:, answer:) ->
@@ -1336,8 +1272,7 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.NotAnswered(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
-    | character_ask.AuctionUnanswered(..)
-    | character_ask.ExpiryUnanswered(..) ->
+    | character_ask.AuctionUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -1377,8 +1312,7 @@ fn ended_without_a_save(
     | character_ask.NotAnswered(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
-    | character_ask.AuctionUnanswered(..)
-    | character_ask.ExpiryUnanswered(..) ->
+    | character_ask.AuctionUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }

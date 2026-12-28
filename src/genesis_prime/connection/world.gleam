@@ -1412,7 +1412,6 @@ fn entry_not_answered(
     | character_ask.MarketUnanswered(..)
     | character_ask.AuctionUnanswered(..)
     | character_ask.SaveUnanswered(..)
-    | character_ask.ExpiryUnanswered(..)
     | character_ask.Lost(..) ->
       panic as "world entry's ask has no other ending in the table"
   }
