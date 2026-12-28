@@ -452,16 +452,6 @@ pub fn a_place_that_cannot_be_written_whole_stops_the_run_test() -> Nil {
       plan.Event(goals.GoalTwice(1441)),
     ),
     #(
-      "no type 25 row",
-      base_place(),
-      base_event(),
-      Facts(
-        ..facts,
-        objectives: list.filter(facts.objectives, fn(one) { one.id != 4702 }),
-      ),
-      plan.Event(goals.TimerRows([])),
-    ),
-    #(
       "two type 25 rows",
       base_place(),
       base_event(),
@@ -932,9 +922,24 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
   assert entry.return_location_id == 17_000
   // The timer is the type 25 row's own failure time.
   let assert [row] = exits.rows.events
-  assert row.timer_objective_id == 4702
-  assert row.timer_within_ms == 1_200_000
+  assert row.timer_objective_id == Some(4702)
+  assert row.timer_within_ms == Some(1_200_000)
   assert exits.event_source == "client"
+  // With no type 25 row the event has no timer.
+  let facts = base_facts()
+  let untimed =
+    planned(
+      base_place(),
+      base_event(),
+      Facts(
+        ..facts,
+        objectives: list.filter(facts.objectives, fn(one) { one.id != 4702 }),
+      ),
+    )
+  let assert [row] = untimed.rows.events
+  assert row.timer_objective_id == None
+  assert row.timer_within_ms == None
+  assert untimed.event_source == "bezgelor"
   Nil
 }
 

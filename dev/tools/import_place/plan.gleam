@@ -206,7 +206,9 @@ pub fn plan(
     goals: found,
     dungeon_source: goals.source(start.1),
     circle_source: option.map(entry.circle, fn(one) { goals.source(one.mark) }),
-    event_source: found.timer.source,
+    // Without a timer only the place file says which event the place runs.
+    event_source: option.map(found.timer, fn(one) { one.source })
+      |> option.unwrap("bezgelor"),
     door_sources:,
     spawns:,
     doors:,
@@ -470,8 +472,8 @@ fn event_row(
   dungeon_rows.EventRow(
     event_id: event.id,
     world_id: place.world_id,
-    timer_objective_id: found.timer.objective_id,
-    timer_within_ms: found.timer.within_ms,
+    timer_objective_id: option.map(found.timer, fn(one) { one.objective_id }),
+    timer_within_ms: option.map(found.timer, fn(one) { one.within_ms }),
     medal_bronze: option.map(found.medals, fn(one) { one.bronze }),
     medal_silver: option.map(found.medals, fn(one) { one.silver }),
     medal_gold: option.map(found.medals, fn(one) { one.gold }),

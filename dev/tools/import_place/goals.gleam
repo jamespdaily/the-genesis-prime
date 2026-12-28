@@ -43,7 +43,7 @@ pub type Window {
 /// What keeps the event from being written.
 pub type Stop {
   GoalTwice(objective_id: Int)
-  /// Not one type 25 row with no count: its timer.
+  /// More than one type 25 row with no count, so none is its timer.
   TimerRows(ids: List(Int))
   NotOfEvent(objective_id: Int)
   /// The timer's row has no time and the file gives none.
@@ -53,7 +53,8 @@ pub type Stop {
 pub type Goals {
   Goals(
     goals: List(Goal),
-    timer: Timer,
+    /// None where the event has no type 25 row.
+    timer: Option(Timer),
     medals: Option(Medals),
     windows: List(Window),
     /// The phases that wait for a goal that is not run, with that goal.
@@ -118,15 +119,17 @@ pub fn goals(
     dict.values(objectives)
     |> list.filter(fn(one) { one.type_number == timer_type && one.count == 0 })
     |> list.sort(fn(a, b) { int.compare(a.id, b.id) })
-  use timer_row <- result.try(case timers {
-    [one] -> Ok(one)
+  use timer <- result.try(case timers {
+    [] -> Ok(None)
+    [one] -> timer_of(one, place) |> result.map(Some)
     _ -> Error(TimerRows(list.map(timers, fn(one) { one.id })))
   })
-  use timer <- result.try(timer_of(timer_row, place))
+  let timer_ids =
+    option.values([option.map(timer, fn(one) { one.objective_id })])
 
   let homes =
     list.filter(listed_rows, fn(one) {
-      one.id != timer.objective_id && !list.contains(leave_out, one.id)
+      !list.contains(timer_ids, one.id) && !list.contains(leave_out, one.id)
     })
     |> list.filter_map(fn(objective) {
       home(objective, event, place)
@@ -156,25 +159,25 @@ pub fn goals(
   let homeless =
     list.flatten(event.sequence)
     |> list.filter(fn(id) {
-      id != timer.objective_id
+      !list.contains(timer_ids, id)
       && !list.contains(leave_out, id)
       && !set.contains(run_ids, id)
     })
   let bonus_missing =
     list.filter(event.bonus, fn(id) {
-      id != timer.objective_id && !set.contains(run_ids, id)
+      !list.contains(timer_ids, id) && !set.contains(run_ids, id)
     })
     |> list.map(fn(id) { Missing("bonus goal", goal_named(objectives, id)) })
   let not_run =
     dict.keys(objectives)
     |> list.filter(fn(id) {
-      id != timer.objective_id && !set.contains(run_ids, id)
+      !list.contains(timer_ids, id) && !set.contains(run_ids, id)
     })
     |> list.sort(int.compare)
 
   let #(windows, waiting, phase_missing) = windows(event, place, run_ids)
   let points =
-    list.fold([timer.objective_id, ..set.to_list(run_ids)], 0, fn(total, id) {
+    list.fold(list.append(timer_ids, set.to_list(run_ids)), 0, fn(total, id) {
       total
       + {
         dict.get(objectives, id)

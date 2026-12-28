@@ -149,16 +149,19 @@ pub fn text(plan plan: Plan, context context: Context) -> String {
     [], [] -> []
     _, _ -> rows("doors", plan.doors)
   }
+  let timers = list.length(option.values([found.timer]))
   let goal_lines = [
     "goals    "
       <> int.to_string(
-      list.length(found.goals) + 1 + list.length(found.not_run),
+      list.length(found.goals) + timers + list.length(found.not_run),
     )
       <> " rows of the event: "
       <> counted(option.is_some, found.goals)
       <> " steps, "
       <> counted(option.is_none, found.goals)
-      <> " bonus, 1 timer, "
+      <> " bonus, "
+      <> int.to_string(timers)
+      <> " timer, "
       <> int.to_string(list.length(found.not_run))
       <> " not run: "
       <> ids(found.not_run),

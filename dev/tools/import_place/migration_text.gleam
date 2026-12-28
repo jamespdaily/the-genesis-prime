@@ -210,8 +210,8 @@ fn events(plan: Plan) -> String {
     [
       int.to_string(row.event_id),
       int.to_string(row.world_id),
-      int.to_string(row.timer_objective_id),
-      int.to_string(row.timer_within_ms),
+      maybe(row.timer_objective_id, int.to_string),
+      maybe(row.timer_within_ms, int.to_string),
       maybe(row.medal_bronze, int.to_string),
       maybe(row.medal_silver, int.to_string),
       maybe(row.medal_gold, int.to_string),
