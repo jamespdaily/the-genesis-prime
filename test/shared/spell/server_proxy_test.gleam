@@ -19,6 +19,8 @@ import gleam/list
 import gleam/option.{None}
 import gleam/result
 import gleam/string
+import support/content_support
+import support/database_support
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/spell_tables
@@ -166,6 +168,88 @@ pub fn a_base_with_no_row_keeps_its_tree_test() -> Nil {
     as "a base no row names is the client's tree"
   assert dict.get(planted, 26_468) != dict.get(untouched, 26_468)
     as "the base the row names holds the Proxy"
+}
+
+// ---- an added cast on an ability learned after level 1 ----
+
+/// Ricochet's row: base 25626, go 0, the gain 35741.
+fn ricochet_row() -> server_proxy.Row {
+  Row(spell4_base_id: 25_626, phase: 0, spell4_id: 35_741)
+}
+
+/// Ricochet's plan of the tier with the server's Proxies of these plans' rows planted.
+fn ricochet_at(tier tier: Int) -> Spell {
+  let tables = fixture_tables.shared()
+  let assert Ok(proxies) =
+    server_proxy.select(
+      rows: [seed(), ricochet_row()],
+      tables:,
+      plans: spell_plan.plans_with_later(tables:),
+    )
+    as "both rows select"
+  let plans =
+    server_proxy.planted_into(
+      plans: spell_tables.plans_held(tables:, held: [#(25_626, tier)]),
+      proxies:,
+    )
+  let assert Ok(spell) = spell_plan.in_plans(plans:, base: Spell4BaseId(25_626))
+    as "the plans hold Ricochet"
+  spell
+}
+
+/// The spells the Proxies of the spell start.
+fn started(spell spell: Spell) -> List(Int) {
+  spell_plan.payloads(spell:, as_kind: spell_plan.as_proxy)
+  |> list.map(fn(proxy) { proxy.spell.spell4_id.value })
+}
+
+pub fn the_host_of_an_added_cast_is_a_spell_that_strikes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tier_9 = ricochet_at(tier: 9)
+  assert started(tier_9) == [54_848, 78_138, 35_741]
+    as "Ricochet tier 9 takes the cast itself, after its bounce (130644) and its buff (134600)"
+  let assert Ok(buff) =
+    list.find(
+      spell_plan.payloads(spell: tier_9, as_kind: spell_plan.as_proxy),
+      fn(proxy) { proxy.spell.spell4_id.value == 78_138 },
+    )
+    as "tier 9 starts its buff"
+  assert started(buff.spell) == []
+    as "78138 strikes nobody (its rows 204774 to 204776 name no damage), so it hosts no added cast"
+  let tables = fixture_tables.shared()
+  let assert Ok(proxies) =
+    server_proxy.select(
+      rows: [seed(), ricochet_row()],
+      tables:,
+      plans: spell_plan.plans_with_later(tables:),
+    )
+    as "both rows select"
+  let pulse =
+    server_proxy.planted_into(
+      plans: spell_plan.plans_with_later(tables:),
+      proxies:,
+    )
+  assert started(striking_proxy(pulse).spell) == [42_148]
+    as "Pulse Blast's added cast stays in the damage spell 37302, which strikes"
+}
+
+pub fn an_ability_learned_after_level_1_takes_an_added_cast_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Ricochet is learned at level 20 (SpellLevel 1201).
+  list.each([1, 2, 3, 4, 5, 6, 7, 8, 9], fn(tier) {
+    let spell = ricochet_at(tier:)
+    assert list.last(started(spell)) == Ok(35_741)
+      as "every tier's cast starts the gain"
+  })
+  // The content load checks the row against the same plans.
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: "insert into server_proxy (spell4_base_id, phase, spell4_id, source) values (25626, 0, 35741, 'server_choice') on conflict do nothing",
+  )
+  let #(loaded, _) = content_support.load(database:)
+  assert loaded == Ok(Nil)
+    as "the load takes a row on an ability learned after level 1"
 }
 
 // ---- 10, 11, 12 ----

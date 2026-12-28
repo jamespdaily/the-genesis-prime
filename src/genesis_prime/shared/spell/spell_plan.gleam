@@ -5869,6 +5869,7 @@ pub fn modifier_of(
       | effect_kind.Teleport
       | effect_kind.RapidTransport
       | effect_kind.UnlockActionBar
+      | effect_kind.FacilityModification
       | effect_kind.Unread(..) ->
         change_of(tables:, spell4_id:, effect:)
         |> result.map(PropertyChange)
@@ -7257,8 +7258,9 @@ fn kind_reading(
           summon_reading(tables:, sources:, spell4_id:, effect:, class:)
         Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
       }
-    effect_kind.Immunity | effect_kind.GiveSchematic ->
-      Ok(LeftOut(why: TypeNotRead))
+    effect_kind.Immunity
+    | effect_kind.GiveSchematic
+    | effect_kind.FacilityModification -> Ok(LeftOut(why: TypeNotRead))
   }
 }
 

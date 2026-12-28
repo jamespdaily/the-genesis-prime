@@ -157,6 +157,9 @@ pub type Kind {
   /// number of charges and `dataBits02` not 0 a lasting bonus; 0 gives the charges once
   /// (`Spell4Effects.effectType.90`, `opcode.0x914`, client apply `0x1405da480`).
   ChargeChange
+  /// A FacilityModification effect (71): the client gives it no behaviour but to keep its
+  /// time on the unit (`Spell4Effects.effectType.71`).
+  FacilityModification
   /// A type no rule reads.
   Unread(effect_type: Int)
 }
@@ -204,6 +207,7 @@ pub fn kind_of(effect_type effect_type: Int) -> Kind {
     38 -> GiveSchematic
     20 -> UnlockActionBar
     65 -> Teleport
+    71 -> FacilityModification
     139 -> RapidTransport
     other -> Unread(effect_type: other)
   }
@@ -246,7 +250,8 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
     | Teleport
     | RapidTransport
     | UnlockActionBar -> True
-    Immunity | SummonPet | GiveSchematic | Unread(..) -> False
+    Immunity | SummonPet | GiveSchematic | FacilityModification | Unread(..) ->
+      False
   }
 }
 
@@ -320,6 +325,7 @@ pub fn is_row_read(
     | Teleport
     | RapidTransport
     | UnlockActionBar
+    | FacilityModification
     | Unread(..) -> False
   }
 }

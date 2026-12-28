@@ -1121,6 +1121,7 @@ fn only_strike_and_delay(
       | effect_kind.Teleport
       | effect_kind.RapidTransport
       | effect_kind.UnlockActionBar
+      | effect_kind.FacilityModification
       | effect_kind.Unread(..) -> refused
     }
   })
