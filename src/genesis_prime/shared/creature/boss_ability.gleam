@@ -258,7 +258,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
-      missing: "a boss casts no aura that ticks on who stands inside it: Rayna's Smoldering (Spell4 42323), Drokk's Suppression Field (Spell4 63131) and Mordechai's Molten Gold (Spell4 38567)",
+      missing: "a boss casts no aura that ticks on who stands inside it, and the unit his field stands at casts nothing itself: Rayna's Smoldering (Spell4 42323), Drokk's Suppression Field (Spell4 63131) and Mordechai's Molten Gold (Spell4 38567)",
     ),
     gap.Entry(
       area: "Boss fights",

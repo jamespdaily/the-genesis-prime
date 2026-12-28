@@ -1744,7 +1744,7 @@ pub fn pet_asked(
   )
 }
 
-/// The player leaves its map: each bot ends, with its limiter, while the map still holds
+/// The player leaves its map: each summon ends, a bot with its limiter, while the map still holds
 /// the player, so every viewer is told.
 pub fn owner_left(
   entered entered: unit_state.State,
@@ -3495,6 +3495,8 @@ pub fn creature_news_frames(
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..)
-    | unit_news.PetAppeared(..) -> []
+    | unit_news.PetAppeared(..)
+    | unit_news.FieldStood(..)
+    | unit_news.FieldGone(..) -> []
   }
 }

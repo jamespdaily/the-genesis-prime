@@ -10453,7 +10453,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Summons",
-      missing: "a bot does part of its job: the button that summons a bot does not become its order while the bot is out (`Spell4.spell4IdPetSwitch`); a bot runs to its target, to its Go To point and back to it in a straight line, which can cut through a hill; a bot held away from its owner is shown to those who see the owner, and picks only what the owner sees; a monster never attacks a bot; and a bot never fights a player, since no blow or state of one player reaches another",
+      missing: "a bot does part of its job: the button that summons a bot does not become its order while the bot is out (`Spell4.spell4IdPetSwitch`); a bot or the Geist runs to its target, a bot to its Go To point too, and back in a straight line, which can cut through a hill; a bot held away from its owner is shown to those who see the owner, and picks only what the owner sees; a monster never attacks a bot; and neither a bot nor the Geist fights a player, since no blow or state of one player reaches another",
     ),
     gap.Entry(
       area: "Proxy children",

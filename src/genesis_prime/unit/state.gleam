@@ -119,6 +119,10 @@ pub type State {
     viewers: Dict(UnitAddress, player_address.Viewer),
     /// The units its own client shows (genesis_prime/unit/sight/shown).
     shown: shown.Picture,
+    /// The field units its client was sent (genesis_prime/shared/creature/field_unit), each
+    /// with the unit id of the creature whose field it is. Nothing is read of one, so it is
+    /// no unit of `shown`: it goes with its field's news or with its creature.
+    field_units: Dict(Int, Int),
     /// The units of the plots' buildings its client was sent, at the join
     /// (`map_message.Joined.buildings`) or since (`map_message.PlugsStood`). Nothing is read of
     /// one, so it is no unit of `shown`: only the map's `ObjectsUnseen` reaches it.
@@ -266,6 +270,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     clock_origin_ms: derived.clock_origin_ms,
     viewers: dict.new(),
     shown: dict.new(),
+    field_units: dict.new(),
     buildings: set.new(),
     held_target: None,
     duel_challenger: None,
