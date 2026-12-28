@@ -10,13 +10,14 @@
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
   type HeldItem, CostumeNotSaved, CostumeRefused, CostumeSaved, CurrencyChange,
-  ForCostumes, HeldCostume, HeldItem, HeldWardrobe,
+  ForCostumes, HeldItem, HeldWardrobe,
 }
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Stored}
 import support/character_support
+import support/costume_support
 import tools/owned_test
 
 const chest = 81_359
@@ -133,15 +134,7 @@ pub fn an_unlock_pays_binds_and_stores_together_test() -> Nil {
 }
 
 fn costume(index: Int, item2_id: Int) -> store.HeldCostume {
-  HeldCostume(index:, shown_slots: 0xFFFFFFFF, pieces: [
-    item2_id,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-  ])
+  costume_support.chest_only(index:, shown_slots: 0xFFFFFFFF, item2_id:)
 }
 
 fn save(

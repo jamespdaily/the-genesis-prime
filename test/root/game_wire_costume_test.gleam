@@ -34,6 +34,7 @@ import support/game_wire_support.{
   new_player_at_level, send_play, two_players_enter_seeded, unit_of,
 }
 import support/login_support
+import support/mail_store_support
 import tools/owned_test
 
 const chest_costume = 69_754
@@ -66,15 +67,18 @@ pub fn a_player_unlocks_saves_and_wears_a_costume_another_player_sees_test() -> 
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let entered =
     two_players_enter_seeded(started:, seed: fn(first, _) {
-      game_wire_support.stored_row(
-        pool,
-        "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, 10, 1, 0)",
-        [first, chest_costume],
-      )
-      game_wire_support.stored_row(
-        pool,
-        "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, $2) on conflict (character_id, currency_type_id) do update set amount = excluded.amount",
-        [first, 10_000],
+      let _chest =
+        mail_store_support.give_item_in(
+          pool:,
+          character_id: first,
+          item2_id: chest_costume,
+          bag_index: 10,
+          stack_count: 1,
+        )
+      mail_store_support.set_credits_in(
+        pool:,
+        character_id: first,
+        amount: 10_000,
       )
     })
   let first_unit = unit_of(entered.seen_second)
@@ -86,13 +90,11 @@ pub fn a_player_unlocks_saves_and_wears_a_costume_another_player_sees_test() -> 
   let first_unit_seen = unit_of(seen_first)
   assert first_unit_seen != first_unit as "the two players are two units"
 
-  game_client.send_world(
+  game_client.send_encoded(
     game: entered.first,
     message_id: costume_look_unlock_request.message_id,
-    body: game_client.encoded_body(
-      costume_look_unlock_request.encode(
-        CostumeLookUnlockRequest(place: ItemPlace(location: 1, bag_index: 10)),
-      ),
+    encoded: costume_look_unlock_request.encode(
+      CostumeLookUnlockRequest(place: ItemPlace(location: 1, bag_index: 10)),
     ),
   )
   let #(unlocked, first_have) =
@@ -133,25 +135,23 @@ pub fn a_player_unlocks_saves_and_wears_a_costume_another_player_sees_test() -> 
     as "0x259 with the result 0"
 
   let none = CostumePiece(item2_id: 0, dye_1: 0, dye_2: 0, dye_3: 0)
-  game_client.send_world(
+  game_client.send_encoded(
     game: entered.first,
     message_id: costume_save_request.message_id,
-    body: game_client.encoded_body(
-      costume_save_request.encode(CostumeSaveRequest(
-        index: 0,
-        kind: 0,
-        mannequin_decor_id: 0,
-        chest: CostumePiece(..none, item2_id: chest_costume),
-        legs: none,
-        head: none,
-        shoulder: none,
-        feet: none,
-        hands: none,
-        weapon: none,
-        shown_slots: 0x7F,
-        service_token: 0,
-      )),
-    ),
+    encoded: costume_save_request.encode(CostumeSaveRequest(
+      index: 0,
+      kind: 0,
+      mannequin_decor_id: 0,
+      chest: CostumePiece(..none, item2_id: chest_costume),
+      legs: none,
+      head: none,
+      shoulder: none,
+      feet: none,
+      hands: none,
+      weapon: none,
+      shown_slots: 0x7F,
+      service_token: 0,
+    )),
   )
   let #(saved, first_have) =
     game_wire_support.await_settled(
@@ -177,12 +177,10 @@ pub fn a_player_unlocks_saves_and_wears_a_costume_another_player_sees_test() -> 
     == [CostumeSaveResult(index: 0, kind: 0, result: save_result.Saved)]
     as "the costume is saved"
 
-  game_client.send_world(
+  game_client.send_encoded(
     game: entered.first,
     message_id: costume_wear_request.message_id,
-    body: game_client.encoded_body(
-      costume_wear_request.encode(CostumeWearRequest(index: 0)),
-    ),
+    encoded: costume_wear_request.encode(CostumeWearRequest(index: 0)),
   )
   // The sender first: its unit redraws it and then tells its viewers.
   let #(_, _) =

@@ -30,9 +30,10 @@ import genesis_prime/data/message/costume_save_request.{
 }
 import genesis_prime/data/message/costume_save_result.{CostumeSaveResult}
 import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  type HeldItem, CurrencyChange, HeldCostume, HeldItem,
+  type HeldItem, CurrencyChange, HeldItem,
 }
 import gleam/dict
 import gleam/int
@@ -40,6 +41,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import support/character_tables
+import support/costume_support
 import support/crafted_support
 import support/fixture_tables
 import support/message_support
@@ -81,12 +83,17 @@ fn three_hundred_fifty() -> List(Int) {
   int.range(from: 1, to: 351, with: [], run: fn(looks, look) { [look, ..looks] })
 }
 
+fn nothing_stored() -> Wardrobe {
+  costume.loaded(held: store.no_wardrobe)
+}
+
 fn holding(looks looks: List(Int)) -> Wardrobe {
-  Wardrobe(..costume.new(), looks: set.from_list(looks))
+  Wardrobe(..nothing_stored(), looks: set.from_list(looks))
 }
 
 /// What an unlock of the item held at its place makes of a purse of `credits`.
 fn unlock(
+  tables tables: table_store.Tables,
   item item: HeldItem,
   wardrobe wardrobe: Wardrobe,
   credits credits: Int,
@@ -95,7 +102,7 @@ fn unlock(
   extra_looks extra_looks: Int,
 ) -> Result(costume.Change, costume.Refusal) {
   costume.unlock(
-    tables: character_tables.shared(),
+    tables:,
     wardrobe:,
     items: [item],
     offered: set.from_list(offered),
@@ -111,8 +118,9 @@ fn paid(
   level level: Int,
 ) -> Result(costume.Change, costume.Refusal) {
   unlock(
+    tables: character_tables.shared(),
     item:,
-    wardrobe: costume.new(),
+    wardrobe: nothing_stored(),
     credits: 100_000,
     level:,
     offered: [],
@@ -169,6 +177,7 @@ pub fn an_unlock_is_refused_with_the_clients_code_test() -> Nil {
   }
   let ask = fn(item, looks, credits, offered) {
     unlock(
+      tables: character_tables.shared(),
       item:,
       wardrobe: holding(looks),
       credits:,
@@ -187,18 +196,14 @@ pub fn an_unlock_is_refused_with_the_clients_code_test() -> Nil {
     body: fn(tables) {
       refused(
         "a proxy item",
-        costume.unlock(
+        unlock(
           tables:,
-          wardrobe: costume.new(),
-          items: [bagged(99_001)],
-          offered: set.new(),
-          currencies: currency.Currencies(dict.from_list([#(1, 1000)])),
+          item: bagged(99_001),
+          wardrobe: nothing_stored(),
+          credits: 1000,
           level: 1,
+          offered: [],
           extra_looks: 0,
-          place: ItemPlace(
-            location: bagged(99_001).location,
-            bag_index: bagged(99_001).bag_index,
-          ),
         ),
         12,
         99_001,
@@ -262,6 +267,7 @@ pub fn entitlement_36_makes_room_for_more_looks_test() -> Nil {
   let full = holding(three_hundred_fifty())
   let ask = fn(extra_looks) {
     unlock(
+      tables: character_tables.shared(),
       item: bagged(chest),
       wardrobe: full,
       credits: 1000,
@@ -279,24 +285,18 @@ pub fn entitlement_36_makes_room_for_more_looks_test() -> Nil {
 
 pub fn a_look_a_costume_uses_is_not_forgotten_test() -> Nil {
   use <- owned_test.run(60_000)
-  let wearing = fn(pieces) {
+  let wearing = fn(item2_id) {
     Wardrobe(
       ..holding([chest]),
       costumes: dict.from_list([
-        #(2, HeldCostume(index: 2, shown_slots: 127, pieces:)),
+        #(2, costume_support.chest_only(index: 2, shown_slots: 127, item2_id:)),
       ]),
     )
   }
-  assert costume.forget(
-      wardrobe: wearing([chest, 0, 0, 0, 0, 0, 0]),
-      item2_id: chest,
-    )
+  assert costume.forget(wardrobe: wearing(chest), item2_id: chest)
     == Error(costume.LookRefused(result: 8, item2_id: chest))
     as "a costume holds the look"
-  assert costume.forget(
-      wardrobe: wearing([0, 0, 0, 0, 0, 0, 0]),
-      item2_id: chest,
-    )
+  assert costume.forget(wardrobe: wearing(0), item2_id: chest)
     == Ok(costume.Forgot(item2_id: chest))
     as "no costume holds the look"
   assert costume.answer_frames(costume.Forgot(item2_id: chest))
@@ -399,35 +399,25 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
   )
   assert save(wardrobe:, request: good)
     == Ok(
-      costume.Saved(
-        costume: HeldCostume(index: 0, shown_slots: 0x7F, pieces: [
-          chest,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-        ]),
-      ),
+      costume.Saved(costume: costume_support.chest_only(
+        index: 0,
+        shown_slots: 0x7F,
+        item2_id: chest,
+      )),
     )
     as "a costume of unlocked looks is saved"
   // A look forgotten since the save stays in that costume, and a new use of it is refused.
   let kept =
     Wardrobe(
-      ..costume.new(),
+      ..nothing_stored(),
       costumes: dict.from_list([
         #(
           0,
-          HeldCostume(index: 0, shown_slots: 0x7F, pieces: [
-            chest,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-          ]),
+          costume_support.chest_only(
+            index: 0,
+            shown_slots: 0x7F,
+            item2_id: chest,
+          ),
         ),
       ]),
     )
@@ -453,17 +443,11 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
     ]
     as "a refusal is answered with 0x257"
   assert costume.unsaved_frames(
-      change: costume.Saved(
-        costume: HeldCostume(index: 1, shown_slots: 0x7F, pieces: [
-          chest,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-        ]),
-      ),
+      change: costume.Saved(costume: costume_support.chest_only(
+        index: 1,
+        shown_slots: 0x7F,
+        item2_id: chest,
+      )),
       constraint: None,
     )
     == [
@@ -520,7 +504,8 @@ pub fn a_costume_is_worn_once_in_15_seconds_and_not_in_combat_test() -> Nil {
   // The index worn now writes nothing and leaves the time alone.
   assert wear(worn, 2, False, 109_900) == Error(costume.WornAlready)
     as "the index worn now"
-  assert wear(costume.new(), 0xFFFFFFFF, False, 0) == Error(costume.WornAlready)
+  assert wear(nothing_stored(), 0xFFFFFFFF, False, 0)
+    == Error(costume.WornAlready)
     as "none worn and -1 asked"
   let assert Ok(#(_, costume.Wore(index: None))) =
     wear(worn, 0xFFFFFFFF, False, 200_000)

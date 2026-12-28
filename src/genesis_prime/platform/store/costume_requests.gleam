@@ -26,20 +26,15 @@ pub fn run(
   let AccountId(account_id) = request.account_id
   let character_id = store.character_id_number(request.character_id)
   let epoch = store.session_epoch_number(request.session_epoch)
-  let written = fn(statement) {
-    use connection <- unit_of_work.on_character_lock(
-      pool:,
-      account_id:,
-      character_id:,
-      not_held: store.CostumeNotSaved,
-      refused: fn(constraint) { store.CostumeRefused(constraint:) },
-    )
-    statement(connection)
-    |> result.replace(store.CostumeSaved)
-  }
-  written(fn(connection) {
-    change(connection:, request:, account_id:, character_id:, epoch:)
-  })
+  use connection <- unit_of_work.on_character_lock(
+    pool:,
+    account_id:,
+    character_id:,
+    not_held: store.CostumeNotSaved,
+    refused: fn(constraint) { store.CostumeRefused(constraint:) },
+  )
+  change(connection:, request:, account_id:, character_id:, epoch:)
+  |> result.replace(store.CostumeSaved)
 }
 
 fn change(

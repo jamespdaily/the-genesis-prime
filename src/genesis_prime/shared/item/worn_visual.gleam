@@ -84,12 +84,12 @@ pub fn describe(error error: WornVisualError) -> String {
   }
 }
 
-/// The sentence for a worn item that is not drawn, for the log.
+/// The sentence for a worn item, or a piece of the costume worn, that is not drawn, for the log.
 pub fn describe_undrawn(
   item2_id item2_id: Item2Id,
   error error: WornVisualError,
 ) -> String {
-  "the worn item "
+  "the look of the item "
   <> int.to_string(item2_id.value)
   <> " is not drawn: "
   <> describe(error:)
@@ -196,47 +196,48 @@ pub fn dressed(
   case costume {
     None -> worn
     Some(costume) -> {
-      let elsewhere =
-        list.filter(worn.drawn, fn(drawn) {
-          !list.contains(costume_slots, drawn.visual.slot.value)
-        })
-      let slots =
+      let laid =
         list.zip(costume_slots, costume.pieces)
-        |> list.index_map(fn(entry, bit) {
+        |> list.index_fold(worn, fn(laid, entry, bit) {
           let #(slot, piece) = entry
           let shown =
             int.bitwise_and(costume.shown_slots, int.bitwise_shift_left(1, bit))
             != 0
-          let under =
-            list.filter(worn.drawn, fn(drawn) {
-              drawn.visual.slot.value == slot
-            })
           case shown, piece {
-            False, _ -> #([], [])
-            True, 0 -> #(under, [])
-            True, _ ->
-              case of_item(tables:, item2_id: piece) {
-                Ok(Some(visual)) -> #(
-                  [
-                    Drawn(
-                      item2_id: Item2Id(piece),
-                      visual: WornVisual(..visual, slot: ItemSlotId(slot)),
-                    ),
-                  ],
-                  [],
-                )
-                Ok(None) -> #(under, [])
-                Error(error) -> #(under, [#(Item2Id(piece), error)])
-              }
+            False, _ -> Worn(..laid, drawn: but_the_slot(laid.drawn, slot))
+            True, 0 -> laid
+            True, _ -> with_piece(tables:, worn: laid, slot:, piece:)
           }
         })
-      let #(drawn, unknown) = list.unzip(slots)
-      Worn(
-        drawn: in_slot_order(list.append(list.flatten(drawn), elsewhere)),
-        undrawn: list.append(worn.undrawn, list.flatten(unknown)),
-      )
+      Worn(..laid, drawn: in_slot_order(laid.drawn))
     }
   }
+}
+
+/// The worn items with the costume's piece in the place of what `slot` draws.
+fn with_piece(
+  tables tables: table_store.Tables,
+  worn worn: Worn,
+  slot slot: Int,
+  piece piece: Int,
+) -> Worn {
+  let item2_id = Item2Id(piece)
+  case of_item(tables:, item2_id: piece) {
+    Ok(Some(visual)) -> {
+      let visual = WornVisual(..visual, slot: ItemSlotId(slot))
+      Worn(..worn, drawn: [
+        Drawn(item2_id:, visual:),
+        ..but_the_slot(worn.drawn, slot)
+      ])
+    }
+    Ok(None) -> worn
+    Error(error) ->
+      Worn(..worn, undrawn: list.append(worn.undrawn, [#(item2_id, error)]))
+  }
+}
+
+fn but_the_slot(drawn: List(Drawn), slot: Int) -> List(Drawn) {
+  list.filter(drawn, fn(one) { one.visual.slot.value != slot })
 }
 
 fn in_slot_order(drawn: List(Drawn)) -> List(Drawn) {

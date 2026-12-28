@@ -28,7 +28,6 @@
 
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
-import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/code_enum_costume_save_result as save_result
@@ -47,7 +46,7 @@ import genesis_prime/data/table/item2.{type Item2}
 import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type CurrencyChange, type HeldCostume, type HeldItem, type HeldWardrobe,
   CurrencyChange, HeldCostume,
@@ -120,23 +119,12 @@ pub type Refusal {
   WornAlready
 }
 
-/// The wardrobe of a player with nothing stored.
-pub fn new() -> Wardrobe {
-  Wardrobe(
-    looks: set.new(),
-    costumes: dict.new(),
-    worn: None,
-    changed_at_ms: None,
-  )
-}
-
 /// The wardrobe a play loads.
 pub fn loaded(held held: HeldWardrobe) -> Wardrobe {
   Wardrobe(
     looks: set.from_list(held.looks),
-    costumes: list.fold(held.costumes, dict.new(), fn(costumes, costume) {
-      dict.insert(costumes, costume.index, costume)
-    }),
+    costumes: list.map(held.costumes, fn(costume) { #(costume.index, costume) })
+      |> dict.from_list,
     worn: held.worn,
     changed_at_ms: None,
   )
@@ -314,7 +302,7 @@ pub fn save(
   ]
   let previous = case dict.get(wardrobe.costumes, index) {
     Ok(costume) -> costume.pieces
-    Error(Nil) -> list.map(pieces, fn(_) { 0 })
+    Error(Nil) -> list.repeat(0, times: 7)
   }
   let checked =
     list.zip(worn_visual.costume_slots, list.zip(pieces, previous))
@@ -413,7 +401,7 @@ pub fn wear(
   in_combat in_combat: Bool,
   now_ms now_ms: Int,
 ) -> Result(#(Wardrobe, Change), Refusal) {
-  let signed = circuit_craft.signed(word: index)
+  let signed = bit_stream.signed(word: index)
   let asked = case signed {
     -1 -> None
     _ -> Some(signed)
@@ -461,12 +449,10 @@ pub fn answer_frames(change change: Change) -> List(Frame) {
       look_frame(item2_id, look_result.ForgetItemSuccess),
     ]
     Saved(costume:) -> [
-      Frame(
+      frame.of(
         message_id: costume_changed.message_id,
-        body: bit_stream.must(
-          CostumeChanged(costume: entry(costume)),
-          costume_changed.encode,
-        ),
+        message: CostumeChanged(costume: entry(costume)),
+        encode: costume_changed.encode,
       ),
       save_frame(costume.index, own_kind, save_result.Saved),
     ]
@@ -523,12 +509,10 @@ pub fn play_frames(wardrobe wardrobe: Wardrobe) -> List(Frame) {
   let listed = case costumes {
     [] -> []
     _ -> [
-      Frame(
+      frame.of(
         message_id: costume_list.message_id,
-        body: bit_stream.must(
-          CostumeList(costumes: list.map(costumes, entry)),
-          costume_list.encode,
-        ),
+        message: CostumeList(costumes: list.map(costumes, entry)),
+        encode: costume_list.encode,
       ),
     ]
   }
@@ -536,12 +520,10 @@ pub fn play_frames(wardrobe wardrobe: Wardrobe) -> List(Frame) {
   let unlocked = case looks {
     [] -> []
     item2_ids -> [
-      Frame(
+      frame.of(
         message_id: costume_look_list.message_id,
-        body: bit_stream.must(
-          CostumeLookList(item2_ids:),
-          costume_look_list.encode,
-        ),
+        message: CostumeLookList(item2_ids:),
+        encode: costume_look_list.encode,
       ),
     ]
   }
@@ -552,12 +534,10 @@ fn look_frame(
   item2_id: Int,
   result: look_result.CodeEnumCostumeUnlockResult,
 ) -> Frame {
-  Frame(
+  frame.of(
     message_id: costume_look_result.message_id,
-    body: bit_stream.must(
-      CostumeLookResult(item2_id:, result:),
-      costume_look_result.encode,
-    ),
+    message: CostumeLookResult(item2_id:, result:),
+    encode: costume_look_result.encode,
   )
 }
 
@@ -566,12 +546,10 @@ fn save_frame(
   kind: Int,
   result: save_result.CodeEnumCostumeSaveResult,
 ) -> Frame {
-  Frame(
+  frame.of(
     message_id: costume_save_result.message_id,
-    body: bit_stream.must(
-      CostumeSaveResult(index:, kind:, result:),
-      costume_save_result.encode,
-    ),
+    message: CostumeSaveResult(index:, kind:, result:),
+    encode: costume_save_result.encode,
   )
 }
 

@@ -33,6 +33,7 @@ import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/item_price
 import genesis_prime/data/gap
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/tradeskill_circuit_finish.{
   type TradeskillCircuitFinish,
@@ -157,12 +158,6 @@ pub type Starting {
 /// does, each with the core it takes.
 pub type Judged {
   Judged(figures: Figures, success: craft.Crafted, failure: craft.Crafted)
-}
-
-/// A charge of the client's 0x84f, which holds it in 32 bits, signed.
-pub fn signed(word word: Int) -> Int {
-  use <- bool.guard(when: word < 0x8000_0000, return: word)
-  word - 0x1_0000_0000
 }
 
 /// The bytes of entropy the elements of `sockets` take: a word for each socket.
@@ -314,7 +309,9 @@ fn charged(
 ) -> Result(List(Int), Refusal) {
   let count = list.length(words)
   use <- craft.require(count == list.length(sockets), ChargeCount(count:))
-  list.map2(sockets, words, fn(socket, word) { #(socket, signed(word:)) })
+  list.map2(sockets, words, fn(socket, word) {
+    #(socket, bit_stream.signed(word:))
+  })
   |> list.try_map(fn(entry) {
     let #(socket, charge) = entry
     let fits = case socket {
