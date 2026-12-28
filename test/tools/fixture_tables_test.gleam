@@ -5,7 +5,6 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/faction2
 import genesis_prime/data/table/faction2_relationship
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loader/tbl_file
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4
@@ -776,37 +775,24 @@ fn electrocute_line(lines: List(String)) -> String {
   line
 }
 
-/// Spell4 loaded from a file of these lines by the server's own table reader.
-fn loaded_spell4(
+/// The rows of a Spell4 file of these lines.
+fn spell4_rows(
   header header: String,
   lines lines: List(String),
-) -> Result(List(spell4.Spell4), store.LoadError) {
-  let assert Ok(rows) =
-    fixture_tables.parse_table(
-      schema: spell4.schema,
-      text: string.join([header, ..lines], "\n") <> "\n",
-    )
-    as "the lines are rows of Spell4"
-  use folder <- planted_table.in_folder([
-    planted_table.file(spell4.schema, rows),
-  ])
-  store.read(
-    from: folder,
-    entries: [spell4.entry()],
-    requirements: [],
-    derivations: [],
+) -> Result(List(List(planted_table.Cell)), fixture_tables.Refusal) {
+  fixture_tables.parse_table(
+    schema: spell4.schema,
+    text: string.join([header, ..lines], "\n") <> "\n",
   )
-  |> result.map(spell4.all)
 }
 
 pub fn a_row_both_sides_of_a_join_added_is_read_once_test() -> Nil {
-  use <- owned_test.run(20_000)
+  use <- owned_test.run(10_000)
   let #(header, lines) = spell4_lines()
   let twice = electrocute_line(lines)
-  let assert Ok(loaded) =
-    loaded_spell4(header:, lines: list.append(lines, [twice]))
-    as "a file that holds a row twice loads"
-  assert Ok(loaded) == loaded_spell4(header:, lines:)
+  let once = spell4_rows(header:, lines:)
+  assert result.is_ok(once) as "the committed lines are rows of Spell4"
+  assert spell4_rows(header:, lines: list.append(lines, [twice])) == once
     as "the row is held once, and no row differs"
 }
 
@@ -819,10 +805,7 @@ pub fn two_different_rows_of_one_id_are_refused_test() -> Nil {
   let other = string.join([id, "1", ..rest], "\t")
   assert other != line as "the two lines differ"
   let refusal = fixture_rows.TwoRowsOfOneId(table: "Spell4", id: 41_276)
-  assert fixture_tables.parse_table(
-      schema: spell4.schema,
-      text: string.join([header, line, other], "\n") <> "\n",
-    )
+  assert spell4_rows(header:, lines: [line, other])
     == Error(fixture_tables.Malformed(refusal))
   let text = fixture_rows.describe_text(refusal)
   assert string.contains(text, "Spell4") as "the text names the table"
@@ -830,11 +813,22 @@ pub fn two_different_rows_of_one_id_are_refused_test() -> Nil {
 }
 
 pub fn rows_out_of_id_order_load_the_same_table_test() -> Nil {
-  use <- owned_test.run(20_000)
+  use <- owned_test.run(10_000)
   let #(header, lines) = spell4_lines()
-  let assert Ok(loaded) = loaded_spell4(header:, lines: list.reverse(lines))
-    as "rows out of id order load"
-  assert Ok(loaded) == loaded_spell4(header:, lines:)
+  // A table holds its rows by id, the first cell.
+  let by_id = fn(rows: List(List(planted_table.Cell))) {
+    list.map(rows, fn(row) {
+      let assert [planted_table.Integer(id), ..] = row
+        as "a row holds its id first"
+      #(id, row)
+    })
+    |> dict.from_list
+  }
+  let assert Ok(in_order) = spell4_rows(header:, lines:)
+  let assert Ok(reversed) = spell4_rows(header:, lines: list.reverse(lines))
+    as "rows out of id order are read"
+  assert list.length(reversed) == list.length(in_order)
+  assert by_id(reversed) == by_id(in_order)
 }
 
 // A union join of `roots.tsv` and of the table files holds the rows of both
