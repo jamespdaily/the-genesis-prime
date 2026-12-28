@@ -132,6 +132,7 @@ pub fn of(tables tables: table_store.Tables, news news: News) -> Frame {
         ),
       )
     }
+    news.PointsChanged(..) -> Frame(message_id: 0, body: <<>>)
     news.Marked(unit_id:, event_id:, objectives:) ->
       Frame(
         message_id: unit_public_events.message_id,

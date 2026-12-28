@@ -6,13 +6,14 @@
 import gleam/bool
 
 /// How an event is rewarded: the client's `PublicEventRewardType` (`0x140687d40`), whose
-/// Nightmare and Script no open-world event has.
+/// Nightmare no event here has. Script is a dungeon's: its medal comes from its points.
 pub type Kind {
   /// Type 0, and an event whose type no record gives.
   Unranked
   Individual
   Speed
   Completion
+  Script
 }
 
 /// The medal: the client's `PublicEventRewardTier` (`0x140687d40`).
@@ -65,6 +66,7 @@ pub fn kind_number(kind: Kind) -> Int {
     Individual -> 1
     Speed -> 2
     Completion -> 3
+    Script -> 5
   }
 }
 
@@ -81,7 +83,7 @@ pub fn tier_number(tier: Tier) -> Int {
 /// The medal the showing earns in an event rewarded as `kind`.
 pub fn tier(kind kind: Kind, showing showing: Showing) -> Tier {
   case kind {
-    Unranked -> NoMedal
+    Unranked | Script -> NoMedal
     Speed -> speed_tier(showing)
     Individual -> individual_tier(showing)
     // Gold for a run with every goal the event needs done, else bronze (a guess).
@@ -91,6 +93,17 @@ pub fn tier(kind kind: Kind, showing showing: Showing) -> Tier {
         False -> Bronze
       }
   }
+}
+
+/// The medal of a dungeon's run.
+pub fn points_tier(
+  won _won: Bool,
+  points _points: Int,
+  bronze _bronze: Int,
+  silver _silver: Int,
+  gold _gold: Int,
+) -> Tier {
+  NoMedal
 }
 
 fn speed_tier(showing: Showing) -> Tier {

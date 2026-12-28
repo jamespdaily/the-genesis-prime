@@ -706,8 +706,8 @@ fn achievements_earned(
           achievement_earn.Quest(quest_id:),
           ..contracts_of(quest_id:, tables: rules.tables)
         ]
-        quest_turn_in.OfEvent(event_id:) -> [
-          achievement_earn.EventWon(public_event_id: event_id.value),
+        quest_turn_in.OfEvent(event_id:, medal:) -> [
+          achievement_earn.EventWon(public_event_id: event_id.value, medal:),
         ]
       },
       list.flatten([

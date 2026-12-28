@@ -2640,6 +2640,7 @@ fn events_carried(
               public_event_news.Left(..)
               | public_event_news.ObjectiveChanged(..)
               | public_event_news.Ended(..)
+              | public_event_news.PointsChanged(..)
               | public_event_news.Marked(..) -> #(
                 state,
                 list.append(done, [news_noticed(to, news)]),

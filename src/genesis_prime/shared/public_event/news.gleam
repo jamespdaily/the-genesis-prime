@@ -31,6 +31,8 @@ pub type News {
   ObjectiveChanged(objective: ObjectiveNews)
   /// An event the player takes part in ended.
   Ended(end: End)
+  /// The player's points in an event it takes part in.
+  PointsChanged(event_id: PublicEventId, points: Int)
   /// The unit `unit_id` belongs to the event and counts for these of its objectives.
   Marked(
     unit_id: Int,
@@ -135,6 +137,6 @@ fn told(
     ObjectiveChanged(objective:) -> [#(objective.id, objective.status)]
     Ended(end:) -> end.objectives
     Left(done:, ..) -> list.map(done, fn(id) { #(id, Succeeded) })
-    Marked(..) -> []
+    PointsChanged(..) | Marked(..) -> []
   }
 }

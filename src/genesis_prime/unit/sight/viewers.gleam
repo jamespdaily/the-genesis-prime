@@ -368,6 +368,7 @@ fn end_told(
     public_event_news.Left(done: [], ..)
     | public_event_news.Joined(..)
     | public_event_news.ObjectiveChanged(..)
+    | public_event_news.PointsChanged(..)
     | public_event_news.Marked(..) -> []
   }
 }
@@ -452,7 +453,9 @@ fn group_followed(
         opened: set.from_list(public_event_news.opened(news:)),
         place: heard.entered_at,
       )
-    public_event_news.Ended(..) | public_event_news.Marked(..) -> Error(Nil)
+    public_event_news.Ended(..)
+    | public_event_news.PointsChanged(..)
+    | public_event_news.Marked(..) -> Error(Nil)
   }
   case landing {
     Ok(to) -> departures.begin(entered: heard, to:)

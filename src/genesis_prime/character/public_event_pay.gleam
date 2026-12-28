@@ -16,8 +16,8 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/event_medal.{
-  type Reward, Bronze, Completion, Gold, Individual, NoMedal, Silver, Speed,
-  Unranked,
+  type Reward, Bronze, Completion, Gold, Individual, NoMedal, Script, Silver,
+  Speed, Unranked,
 }
 import gleam/option.{None}
 import gleam/result
@@ -48,7 +48,7 @@ pub fn turn_in(
     |> result.unwrap(0)
   let credits_held = currency.credits(currencies:)
   TurnIn(
-    source: quest_turn_in.OfEvent(event_id:),
+    source: quest_turn_in.OfEvent(event_id:, medal: reward.tier),
     log:,
     credited: experience.gained(
       progress:,
@@ -76,7 +76,7 @@ pub fn turn_in(
 /// The difficulty the pay is read at: a ranked event's by its medal, one higher for each.
 fn difficulty(reward: Reward) -> Quest2DifficultyId {
   Quest2DifficultyId(case reward.kind {
-    Unranked -> ordinary
+    Unranked | Script -> ordinary
     Individual | Speed | Completion ->
       case reward.tier {
         NoMedal -> ordinary - 1

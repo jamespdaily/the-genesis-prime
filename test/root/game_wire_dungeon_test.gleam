@@ -33,6 +33,7 @@ import bots/fight_bot
 import bots/game_client.{type Game}
 import bots/group_bot
 import bots/quest_bot
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
@@ -720,29 +721,7 @@ pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
   )
   let #(_, have) = read_settled(time:, game:, have:)
 
-  let #(_, frames) =
-    list.index_fold(pit_units, #(have, []), fn(held, beast, index) {
-      let #(have, frames) = held
-      case list.contains(game_wire_support.destroyed_units(frames), beast) {
-        True -> held
-        False -> {
-          let #(have, _, fight) =
-            game_wire_support.press_until_dead_reading(
-              time:,
-              game:,
-              have:,
-              bag_index: fight_bot.paralytic_surge.bag_index,
-              cast_ms: fight_bot.paralytic_surge.cast_ms,
-              lingers_ms: fight_bot.paralytic_surge.lingers_ms,
-              beast:,
-              cast_id: 1 + index * 100,
-            )
-          driven_time.advance(time:, ms: 5000)
-          let #(later, have) = read_settled(time:, game:, have:)
-          #(have, list.flatten([frames, fight, later]))
-        }
-      }
-    })
+  let #(_, frames) = kill_each(time:, game:, have:, beasts: pit_units)
   assert list.map(
       game_wire_support.of_id(frames, unit_stand_state.message_id),
       fn(frame) { unit_stand_state.decode(frame.body) },
@@ -751,6 +730,167 @@ pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
     as "opcode.0x93c: the gate opens once, on the Blood Pit's third kill"
   game_client.close(game:)
   login_support.stop(started)
+}
+
+/// Kills each of the units that still lives, one after another: the bytes left to read and
+/// every frame of the fights.
+fn kill_each(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+  beasts beasts: List(Int),
+) -> #(BitArray, List(Frame)) {
+  list.index_fold(beasts, #(have, []), fn(held, beast, index) {
+    let #(have, frames) = held
+    case list.contains(game_wire_support.destroyed_units(frames), beast) {
+      True -> held
+      False -> {
+        let #(have, _, fight) =
+          game_wire_support.press_until_dead_reading(
+            time:,
+            game:,
+            have:,
+            bag_index: fight_bot.paralytic_surge.bag_index,
+            cast_ms: fight_bot.paralytic_surge.cast_ms,
+            lingers_ms: fight_bot.paralytic_surge.lingers_ms,
+            beast:,
+            cast_id: 1 + index * 100,
+          )
+        driven_time.advance(time:, ms: 5000)
+        let #(later, have) = read_settled(time:, game:, have:)
+        #(have, list.flatten([frames, fight, later]))
+      }
+    }
+  })
+}
+
+/// 0x0137 of PublicEvent 161 with these points: the event id in 14 bits, then a stats block
+/// whose mask holds stat 13, MedalPoints, alone (`opcode.0x137`, the record 0x14007b930).
+fn points_body(points: Int) -> BitArray {
+  let assert Ok(body) =
+    bit_stream.new_writer()
+    |> bit_stream.write_unsigned("event_id", 161, 14)
+    |> bit_stream.write_unsigned("mask", 8192, 32)
+    |> bit_stream.write_unsigned("values", 1, 5)
+    |> bit_stream.write_unsigned("value", points, 32)
+    |> bit_stream.finish
+  body
+}
+
+// Whole server: a new message, 0x137, and a new order of messages at a dungeon's end, which the map sends the player's unit and its connection writes
+pub fn a_dungeons_points_and_medal_reach_the_client_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
+  let time = driven_time.new()
+  let #(x, y, z) = start
+  let creature = fn(number, creature_id, across) {
+    creature_spawn.Spawn(
+      ..spawn_support.beast_without_deflect_at(
+        number:,
+        place: place_support.at(
+          world_id: 1336,
+          world_zone_id: 1662,
+          x: x +. across,
+          y:,
+          z: z +. 37.0,
+        ),
+      ),
+      creature_id: Creature2Id(creature_id),
+    )
+  }
+  // The Blood Pit's three gladiators, Grond, Darkwitch Gurka, Drokk and Trogun, each in
+  // front of the player, killed in this order.
+  let ids = [51_068, 51_068, 51_068, 32_534, 33_049, 32_536, 32_531]
+  let spawns =
+    list.index_map(ids, fn(creature_id, index) {
+      creature(index + 1, creature_id, int.to_float(index - 3))
+    })
+  let started =
+    game_wire_support.world_with_objects_in(
+      world_id: 1336,
+      spawns:,
+      objects: [],
+      respawn_ms: 1000,
+      tables:,
+      time:,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 50,
+    )
+  character_support.move_to(
+    pool:,
+    character_id: character,
+    world_id: 1336,
+    world_zone_id: 1662,
+    position: #(x, y, z +. 40.0),
+  )
+  saved_in_its_copy_in_use(time:, started:, character:)
+  let #(entry, have) = entered(time:, game:, character:)
+  let shown = game_client.creatures_created_in(frames: entry)
+  // In the order of `ids`, the three of one id in the order shown.
+  let units =
+    list.flat_map(list.unique(ids), fn(creature_id) {
+      list.filter(shown, fn(one) { one.creature_id == creature_id })
+      |> list.map(fn(one) { one.unit_id })
+    })
+  assert list.length(units) == list.length(ids) as "each is in sight"
+  let assert Ok(loaded) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1662))
+  game_client.send_world(
+    game:,
+    message_id: terrain_loaded.message_id,
+    body: loaded,
+  )
+  let #(_, have) = read_settled(time:, game:, have:)
+
+  let #(_, frames) = kill_each(time:, game:, have:, beasts: units)
+  // Each points message, the goal 453's success and the event's end, in the order sent.
+  let told =
+    list.filter_map(frames, fn(frame) {
+      case frame.message_id {
+        0x0137 -> Ok(Points(frame.body))
+        0x0132 ->
+          case public_event_objective.decode(frame.body) {
+            Ok(message)
+              if message.objective.objective_id == 453
+              && message.objective.status
+              == public_event_objective_status.Succeeded
+            -> Ok(GurkaDone)
+            _ -> Error(Nil)
+          }
+        0x00D6 -> {
+          let assert Ok(end) = public_event_end.decode(frame.body)
+          Ok(EndOfEvent(end.reward_type, end.reward_tier))
+        }
+        _ -> Error(Nil)
+      }
+    })
+  // Grond's 500, Gurka's 500, Drokk's 500, then Trogun's 500 with the time bonus's 2500:
+  // Gold, tier 3, of reward type 5, Script (`0x140687d40`).
+  assert told
+    == [
+      Points(points_body(500)),
+      GurkaDone,
+      Points(points_body(1000)),
+      Points(points_body(1500)),
+      Points(points_body(4500)),
+      EndOfEvent(5, 3),
+    ]
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+/// What a dungeon's run tells of its points.
+type OfPoints {
+  Points(body: BitArray)
+  GurkaDone
+  EndOfEvent(reward_type: Int, reward_tier: Int)
 }
 
 // Whole server: new messages and a flow none walks yet, a party's entry into one copy and its removal from it, across two connections, their units and characters, the groups service and the map

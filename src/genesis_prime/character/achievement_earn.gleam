@@ -73,6 +73,7 @@ import genesis_prime/data/table/tradeskill_achievement_reward
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/event_medal
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/achievement_book
@@ -173,10 +174,6 @@ const taxi_checklist_type = 101
 /// objectIdAlt the emote (`AchievementChecklist.type104.objectIdAlt`). The client tests no range
 /// for an aimed emote (`opcode.0x37e.target`), and the server tests none, a marked guess.
 const emote_checklist_type = 104
-
-/// The publicEventTypeEnum of a dungeon (`0x140687d40`). Nothing tells the character that a
-/// dungeon ended, so a dungeon's rows are not counted.
-const dungeon_event_type = 1
 
 /// What the object of a checklist slot names.
 type SlotObject {
@@ -343,8 +340,8 @@ pub type Subject {
   /// A challenge completed: type 72. A repeat counts again, a guess
   /// (`Achievement.type72.repeats`).
   ChallengeCompleted
-  /// A public event won: a type 57 row of this PublicEvent.
-  EventWon(public_event_id: Int)
+  /// A public event won with a medal: a type 57 row of this PublicEvent.
+  EventWon(public_event_id: Int, medal: event_medal.Tier)
   /// A decor bought: type 113.
   DecorBought
   /// The character came to be in a guild: type 106.
@@ -834,11 +831,8 @@ fn need_of(
         tables:,
         id: PublicEventId(row.object_id),
       ))
-      use <- bool.guard(
-        when: event.public_event_type_enum == dungeon_event_type,
-        return: Error(Nil),
-      )
-      Ok(#(count, Occurs(EventWon(row.object_id))))
+      let _ = event
+      Ok(#(count, Occurs(EventWon(row.object_id, event_medal.NoMedal))))
     }
     PathTotal -> Ok(#(count, MissionsDone))
     KindTotal -> Ok(#(count, MissionsDoneOfKind(row.object_id)))

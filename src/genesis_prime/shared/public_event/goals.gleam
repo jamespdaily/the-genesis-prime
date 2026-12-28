@@ -72,6 +72,7 @@ pub fn told(
       |> result.unwrap(goals)
     news.Left(event_id:, ..) -> forgotten(goals:, event_id:)
     news.Ended(end:) -> forgotten(goals:, event_id: end.event_id)
+    news.PointsChanged(event_id:, ..) -> forgotten(goals:, event_id:)
     news.Marked(..) -> goals
   }
 }
