@@ -178,6 +178,11 @@ pub type Selected {
 /// No dungeons, which a load with a refused dungeon row goes on with.
 pub const none = Selected(dungeons: [], pads: [], events: [])
 
+/// The rule a row breaks, in the words its refusal gives.
+type Broken {
+  Broken(rule: String)
+}
+
 /// The records the rows make, or every refused row, each named with the first rule it breaks.
 pub fn select(
   rows rows: Rows,
@@ -251,27 +256,27 @@ fn refused(
   table: String,
   rows: List(row),
   id_of: fn(row) -> Int,
-  check: fn(row) -> Result(Nil, String),
+  check: fn(row) -> Result(Nil, Broken),
 ) -> List(Refusal) {
   refusal.of_rows(table:, rows:, id_of:, rule: fn(row) {
     case check(row) {
       Ok(Nil) -> Error(Nil)
-      Error(broken) -> Ok(broken)
+      Error(Broken(rule:)) -> Ok(rule)
     }
   })
 }
 
-fn holds(held: Bool, broken: String) -> Result(Nil, String) {
+fn holds(held: Bool, broken: String) -> Result(Nil, Broken) {
   case held {
     True -> Ok(Nil)
-    False -> Error(broken)
+    False -> Error(Broken(broken))
   }
 }
 
 fn creature(
   tables: table_store.Tables,
   creature_id: Int,
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   holds(
     result.is_ok(creature2.get(tables:, id: Creature2Id(creature_id))),
     "Creature2 " <> int.to_string(creature_id) <> " has no row",
@@ -281,12 +286,12 @@ fn creature(
 fn creatures(
   tables: table_store.Tables,
   creature_ids: List(Int),
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   list.try_each(creature_ids, creature(tables, _))
 }
 
 /// A WorldLocation2 row a player can be put at (`start_place.place_of_row`).
-fn place(tables: table_store.Tables, location_id: Int) -> Result(Nil, String) {
+fn place(tables: table_store.Tables, location_id: Int) -> Result(Nil, Broken) {
   holds(
     result.is_ok(start_place.place_of_row(tables:, location_id:)),
     "WorldLocation2 " <> int.to_string(location_id) <> " has no row",
@@ -298,7 +303,7 @@ fn place_in(
   tables: table_store.Tables,
   world_id: Int,
   location_id: Int,
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   use Nil <- result.try(place(tables, location_id))
   holds(
     case world_location2.get(tables:, id: WorldLocation2Id(location_id)) {
@@ -313,11 +318,10 @@ fn place_in(
 }
 
 /// The World of the event's dungeon.
-fn world_of(rows: Rows, event_id: Int) -> Int {
-  let assert Ok(event) =
-    list.find(rows.events, fn(event) { event.event_id == event_id })
-    as "the schema's foreign keys give each row of an event its event"
-  event.world_id
+fn world_of(rows: Rows, event_id: Int) -> Result(Int, Broken) {
+  list.find(rows.events, fn(event) { event.event_id == event_id })
+  |> result.map(fn(event) { event.world_id })
+  |> result.replace_error(Broken("its event has no dungeon_event row"))
 }
 
 /// An objective of the event.
@@ -325,7 +329,7 @@ fn objective(
   tables: table_store.Tables,
   objective_id: Int,
   event_id: Int,
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   holds(
     case
       public_event_objective.get(
@@ -347,7 +351,7 @@ fn dungeon_rule(
   rows: Rows,
   tables: table_store.Tables,
   row: DungeonRow,
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   use Nil <- result.try(creature(tables, row.exit_creature_id))
   use Nil <- result.try(place_in(tables, row.world_id, row.start_location_id))
   use Nil <- result.try(case row.finder_map_id {
@@ -377,7 +381,7 @@ fn dungeon_rule(
 fn entrance_rule(
   tables: table_store.Tables,
   row: EntranceRow,
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   use Nil <- result.try(creature(tables, row.creature_id))
   place(tables, row.return_location_id)
 }
@@ -386,7 +390,7 @@ fn event_rule(
   rows: Rows,
   tables: table_store.Tables,
   row: EventRow,
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   use Nil <- result.try(holds(
     case public_event.get(tables:, id: PublicEventId(row.event_id)) {
       Ok(event) -> event.world_id == row.world_id
@@ -410,7 +414,7 @@ fn goal_rule(
   rows: Rows,
   tables: table_store.Tables,
   row: GoalRow,
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   use Nil <- result.try(objective(tables, row.objective_id, row.event_id))
   use Nil <- result.try(creatures(tables, row.creature_ids))
   use Nil <- result.try(case row.kind {
@@ -448,13 +452,13 @@ fn arrival_place(
   rows: Rows,
   tables: table_store.Tables,
   row: GoalRow,
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   use objective <- result.try(
     public_event_objective.get(
       tables:,
       id: PublicEventObjectiveId(row.objective_id),
     )
-    |> result.replace_error("an arrival with no place"),
+    |> result.replace_error(Broken("an arrival with no place")),
   )
   let location =
     dungeon_event.arrival_location(
@@ -462,8 +466,11 @@ fn arrival_place(
       place: option.map(row.location_id, WorldLocation2Id),
     )
   case location.value {
-    0 -> Error("an arrival with no place")
-    location_id -> place_in(tables, world_of(rows, row.event_id), location_id)
+    0 -> Error(Broken("an arrival with no place"))
+    location_id -> {
+      use world_id <- result.try(world_of(rows, row.event_id))
+      place_in(tables, world_id, location_id)
+    }
   }
 }
 
@@ -471,13 +478,13 @@ fn pad_rule(
   rows: Rows,
   tables: table_store.Tables,
   row: PadRow,
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   use Nil <- result.try(creature(tables, row.creature_id))
   use Nil <- result.try(place_in(tables, row.world_id, row.landing_location_id))
   holds(
     !list.any(rows.goals, fn(goal) {
       row.after_goal_id == Some(goal.objective_id)
-      && world_of(rows, goal.event_id) != row.world_id
+      && world_of(rows, goal.event_id) != Ok(row.world_id)
     }),
     "it waits for a goal of another dungeon",
   )
@@ -487,7 +494,7 @@ fn door_rule(
   rows: Rows,
   tables: table_store.Tables,
   row: DoorRow,
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   use Nil <- result.try(creature(tables, row.creature_id))
   use Nil <- result.try(case row.used_creature_id {
     None -> Ok(Nil)
@@ -523,10 +530,12 @@ fn part_rule(
   rows: Rows,
   tables: table_store.Tables,
   row: PartRow,
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   case row.location_id {
-    Some(location_id) ->
-      place_in(tables, world_of(rows, row.event_id), location_id)
+    Some(location_id) -> {
+      use world_id <- result.try(world_of(rows, row.event_id))
+      place_in(tables, world_id, location_id)
+    }
     None -> Ok(Nil)
   }
 }
@@ -535,7 +544,7 @@ fn ambush_rule(
   rows: Rows,
   tables: table_store.Tables,
   row: AmbushRow,
-) -> Result(Nil, String) {
+) -> Result(Nil, Broken) {
   use Nil <- result.try(holds(
     list.any(rows.parts, fn(part) {
       part.event_id == row.event_id
@@ -554,9 +563,9 @@ fn ambush_rule(
   list.try_fold(row.ambusher_ids, earlier, fn(taken, ambusher) {
     case list.contains(taken, ambusher) {
       True ->
-        Error(
+        Error(Broken(
           "Creature2 " <> int.to_string(ambusher) <> " lies in two ambushes",
-        )
+        ))
       False -> Ok([ambusher, ..taken])
     }
   })

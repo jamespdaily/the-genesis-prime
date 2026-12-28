@@ -251,7 +251,7 @@ pub fn main() -> Nil {
             events: records.events,
             tables:,
           ))
-        Error(why) -> why
+        Error(why) -> describe_no_dungeons(why)
       })
       io.println("")
       io.println(gaps.report())
@@ -299,7 +299,7 @@ pub fn main() -> Nil {
       }
       let found = case dungeons {
         Ok(_) -> found
-        Error(why) -> list.append(found, [why])
+        Error(why) -> list.append(found, [describe_no_dungeons(why)])
       }
       let found = list.append(found, gaps.breaches(entries: gaps.registry()))
       case found {
@@ -313,19 +313,30 @@ pub fn main() -> Nil {
   }
 }
 
-/// The dungeons of the play database's dungeon rows, or why the measure has none.
+/// Why the measure has no dungeons.
+type NoDungeons {
+  NoDatabase(failure: dev_database.Failure)
+  NotLoaded(failure: content_dungeon.LoadFailure)
+}
+
+/// The dungeons of the play database's dungeon rows.
 fn dungeon_records(
   tables tables: store.Tables,
   pool pool: play_row.Pool,
-) -> Result(dungeon_rows.Selected, String) {
+) -> Result(dungeon_rows.Selected, NoDungeons) {
   case pool {
-    Ok(db) -> content_dungeon.load(db:, tables:)
-    Error(failure) ->
-      Error(dev_database.describe(failure, "read the dungeon tables"))
+    Ok(db) -> content_dungeon.load(db:, tables:) |> result.map_error(NotLoaded)
+    Error(failure) -> Error(NoDatabase(failure))
   }
-  |> result.map_error(fn(why) {
-    "The dungeons need the play database with the migrations run: " <> why
-  })
+}
+
+fn describe_no_dungeons(why: NoDungeons) -> String {
+  "The dungeons need the play database with the migrations run: "
+  <> case why {
+    NoDatabase(failure:) ->
+      dev_database.describe(failure, "read the dungeon tables")
+    NotLoaded(failure:) -> content_dungeon.describe(failure:)
+  }
 }
 
 /// A line for each part of the starting abilities' trees the counts leave out, with

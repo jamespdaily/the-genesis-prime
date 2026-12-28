@@ -10,7 +10,7 @@
 //// - **The queries** are `sql/load_dungeon*.sql`, run before the tree starts; nothing queries
 ////   the tables during play.
 
-import genesis_prime/data/content/refusal
+import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event
@@ -208,24 +208,32 @@ pub fn beside(
   store.with_content(tables:, key:)
 }
 
-/// The records of the dungeon tables, held to the client's rows, or why they cannot be read,
-/// for a reader that runs no content load.
+/// Why the dungeon tables give no records.
+pub type LoadFailure {
+  Unreadable(table: String, error: pog.QueryError)
+  Refused(refusals: List(Refusal))
+}
+
+/// The records of the dungeon tables, held to the client's rows, for a reader that runs no
+/// content load.
 pub fn load(
   db db: pog.Connection,
   tables tables: store.Tables,
-) -> Result(Selected, String) {
-  use found <- result.try(
-    rows(db:, failed: fn(table) {
-      fn(error) {
-        "the table "
-        <> table
-        <> " could not be read: "
-        <> worker.describe_query_error(error)
-      }
-    }),
-  )
+) -> Result(Selected, LoadFailure) {
+  use found <- result.try(rows(db:, failed: fn(table) { Unreadable(table, _) }))
   dungeon_rows.select(rows: found, tables:)
-  |> result.map_error(fn(refusals) {
-    string.join(list.map(refusals, refusal.describe), "; ")
-  })
+  |> result.map_error(Refused)
+}
+
+/// The failure in words.
+pub fn describe(failure failure: LoadFailure) -> String {
+  case failure {
+    Unreadable(table:, error:) ->
+      "the table "
+      <> table
+      <> " could not be read: "
+      <> worker.describe_query_error(error)
+    Refused(refusals:) ->
+      string.join(list.map(refusals, refusal.describe), "; ")
+  }
 }

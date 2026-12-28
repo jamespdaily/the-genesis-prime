@@ -61,8 +61,8 @@ type Failure {
   Run(failure: retail_giver_import.Failure)
   /// The database could not be reached.
   Database(failure: dev_database.Failure)
-  /// The dungeon tables could not be read.
-  DungeonRows(reason: String)
+  /// The dungeon tables gave no records.
+  Dungeons(failure: content_dungeon.LoadFailure)
 }
 
 pub fn main() -> Nil {
@@ -97,7 +97,7 @@ fn run() -> Result(String, Failure) {
     table.read(from: table_folder.path()) |> result.map_error(TablesUnreadable),
   )
   use dungeons <- result.try(
-    content_dungeon.load(db:, tables:) |> result.map_error(DungeonRows),
+    content_dungeon.load(db:, tables:) |> result.map_error(Dungeons),
   )
   use context <- result.try(
     retail_giver_import.read_context(
@@ -168,6 +168,7 @@ fn describe(failure failure: Failure) -> String {
       <> reason
     Run(failure:) -> retail_giver_import.describe(failure:)
     Database(failure:) -> dev_database.describe(failure, "read the spawn rows")
-    DungeonRows(reason:) -> "the dungeon rows were not read: " <> reason
+    Dungeons(failure:) ->
+      "the dungeon rows were not read: " <> content_dungeon.describe(failure:)
   }
 }

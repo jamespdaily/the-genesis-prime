@@ -14,6 +14,7 @@ import genesis_prime/data/world/dungeon_rows.{
   EntranceRow, EventRow, GoalRow, PadRow, PartRow, Rows, Selected, WalkRow,
   WindowRow,
 }
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -505,27 +506,34 @@ pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
 /// keep theirs.
 fn normalised(records: Selected) -> Selected {
   Selected(
-    dungeons: sorted(records.dungeons),
-    pads: sorted(records.pads),
+    dungeons: sorted(records.dungeons, fn(record) { record.world_id }),
+    pads: sorted(records.pads, fn(pad) { pad.creature_id }),
     events: sorted(
       list.map(records.events, fn(record) {
         dungeon_event.DungeonEvent(
           ..record,
-          held: sorted(record.held),
-          doors: sorted(record.doors),
-          walks: sorted(record.walks),
-          windows: sorted(record.windows),
-          waits: sorted(record.waits),
+          held: sorted(record.held, fn(held) { held.value }),
+          // A creature's prop is under a thousand, so the two make one key.
+          doors: sorted(record.doors, fn(door) {
+            door.creature.value
+            * 1000
+            + case door {
+              dungeon_event.Door(..) -> 0
+              dungeon_event.PropDoor(prop:, ..) -> prop
+            }
+          }),
+          walks: sorted(record.walks, fn(walk) { walk.creature.value }),
+          windows: sorted(record.windows, fn(window) { window.creature.value }),
+          waits: sorted(record.waits, fn(wait) { wait.objective.value }),
         )
       }),
+      fn(record) { record.event_id.value },
     ),
   )
 }
 
-fn sorted(items: List(item)) -> List(item) {
-  list.sort(items, fn(first, second) {
-    string.compare(string.inspect(first), string.inspect(second))
-  })
+fn sorted(items: List(item), key: fn(item) -> Int) -> List(item) {
+  list.sort(items, fn(first, second) { int.compare(key(first), key(second)) })
 }
 
 pub fn the_stored_dungeons_are_the_records_the_rule_tests_walk_test() -> Nil {
