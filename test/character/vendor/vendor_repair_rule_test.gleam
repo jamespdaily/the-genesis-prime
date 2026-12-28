@@ -72,15 +72,7 @@ fn sends(intent: intent_character.Intent) -> character_message.Message {
 
 /// The repair of the item `guid` with no guild.
 fn repairs(guid guid: Int) -> character_message.Message {
-  sends(
-    intent_character.Repair(
-      repair_asked.VendorRepair(VendorRepair(
-        item_guid: guid,
-        guild_id: 0,
-        limit: 0,
-      )),
-    ),
-  )
+  repairs_on_guild(guid:, guild_id: 0, limit: 0)
 }
 
 fn saved() -> character_message.Message {

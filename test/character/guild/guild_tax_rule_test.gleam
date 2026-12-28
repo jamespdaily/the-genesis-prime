@@ -8,7 +8,7 @@ import character/character_take_support as take_support
 import character/quest/dorian_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_out.{type Out, Ask, Guilded}
+import genesis_prime/character/character_out.{type Out, Guilded}
 import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/guild/guild
 import genesis_prime/character/intent/character as intent_character
@@ -33,6 +33,7 @@ import support/fixture_tables
 import support/guilds_rule_support as guilds
 import support/item_builder
 import support/mail_support
+import support/path_unlock_support
 import support/vendor_support
 import tools/owned_test
 
@@ -55,16 +56,6 @@ fn taxed(state: State) -> State {
       guild: Some(GuildStanding(..standing, flags: guild_change.tax_flag)),
     ),
   )
-}
-
-/// What the outs ask of the store.
-fn asks(outs: List(Out)) -> List(store.Request) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Ask(request:, ..) -> Ok(request)
-      _ -> Error(Nil)
-    }
-  })
 }
 
 /// What the outs tell the guilds service of.
@@ -127,7 +118,7 @@ fn sale_asks(member: fn(State) -> State) -> List(store.Request) {
     driver.steps(state: member(state), rules:, messages: [
       character_message.Forwarded(seq: 1, intent: sale, facts:),
     ])
-  asks(outs)
+  path_unlock_support.asked(outs:)
 }
 
 /// The asks of the store that the turn-in of quest 10520 at Dorian makes.
@@ -136,7 +127,7 @@ fn turn_in_asks(member: fn(State) -> State) -> List(store.Request) {
     dorian_support.a_player_at_dorian(tables: character_tables.shared())
   let player = driver.Player(..player, character: member(player.character))
   let #(_, outs) = dorian_support.turn_in_asked(player, rules, facts)
-  asks(outs)
+  path_unlock_support.asked(outs:)
 }
 
 /// The asks of the store that the take of a mail's money makes.
@@ -155,7 +146,7 @@ fn mail_asks(member: fn(State) -> State) -> List(store.Request) {
         mailbox_unit_id: mail_support.mailbox_unit,
       )),
     )
-  asks(outs)
+  path_unlock_support.asked(outs:)
 }
 
 /// A player with the novice set and 500 looted credits in the holder, and the take of them.
@@ -192,13 +183,14 @@ pub fn character_only_looted_cash_is_taxed_test() -> Nil {
 
   // Looted money of a character in no guild is set, as before.
   let #(_, _, outs) = looting(alone)
-  let assert [store.Items(store.SetCurrency(..))] = asks(outs)
+  let assert [store.Items(store.SetCurrency(..))] =
+    path_unlock_support.asked(outs:)
     as "no guild, no tax"
 
   let #(asked, rules, outs) = looting(taxed)
   let before = currency.credits(currencies: asked.currencies)
   let assert [store.Items(store.TakeTaxedCredits(held:, after:, guild:, ..))] =
-    asks(outs)
+    path_unlock_support.asked(outs:)
     as "the store is asked for the purse and the guild's part together"
   assert #(held, after, guild) == #(before, before + 500, GuildId(our_guild))
 
