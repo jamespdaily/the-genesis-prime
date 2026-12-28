@@ -374,7 +374,7 @@
 ////     tick: out of reach at its leash circle it stays in the fight, with its threat and its health,
 ////     and leashes at the first tick after the state ends. It leashes in place only when its
 ////     last threat entry goes while it is held (`Released`), when the walk home waits for `ControlEnded`.
-//// - **A state breaks a charge.** Any crowd-control state, or a throw, that takes hold while the
+//// - **A state breaks a charge**, a field apart (above). Any crowd-control state, or a throw, that takes hold while the
 ////   round is `Charging` (a go is still to come) ends the cast; the hits that went stand. The rule is the server's choice ("any crowd control
 ////   that lands during the charge is the interrupt"); the client holds no rule for it. Spell4 85474's
 ////   tooltip, text 748852 ("unless it is interrupted while charging"), and Spell4 85469's hint, text

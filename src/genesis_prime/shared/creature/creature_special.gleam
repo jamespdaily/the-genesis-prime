@@ -229,7 +229,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Creature specials",
-      missing: "a multi-hit special with no cast bar is broken by a stun or a knockdown as one with a bar is: the client has no rule for it, so it is a server choice",
+      missing: "a multi-hit special with no cast bar, a field apart, is broken by a stun or a knockdown as one with a bar is: the client has no rule for it, so it is a server choice",
     ),
     gap.Entry(
       area: "Creature specials",
@@ -242,6 +242,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Creature specials",
       missing: "a creature's field counts its pulses from the cast's start, and a stun or a throw after its first pulse does not end it: both are server choices",
+    ),
+    gap.Entry(
+      area: "Creature specials",
+      missing: "a ChanneledField special with no area row is cast as any charge aimed at its target: it holds its caster to its last go and ends with it, not at its channelMaxTime",
     ),
     gap.Entry(
       area: "Creature specials",
