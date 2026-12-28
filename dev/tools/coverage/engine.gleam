@@ -555,6 +555,11 @@ fn spell_effects() -> EngineDeclaration {
         fact_key: "Spell4Effects.effectType.52",
       ),
       Missing(
+        type_number: 57,
+        reason: "rows whose spell is no riding licence (none of its rows changes property 191), which stay unread; a licence row of a spell that is no item's own, which gives nothing",
+        fact_key: "Spell4Effects.effectType.57",
+      ),
+      Missing(
         type_number: 64,
         reason: "rows aimed at the caster or its target, whose shield the server does not hold at 0",
         fact_key: "Spell4Effects.effectType.64",
@@ -628,6 +633,11 @@ fn spell_effects() -> EngineDeclaration {
         type_number: 125,
         reason: "rows with a durationTime (the rented mounts), which give no mount and refuse the item's use; a row whose mount spell has no Spell4 row; rows of an item spell with a further row or a condition no rule reads, whose whole use is refused",
         fact_key: "Spell4Effects.effectType.125",
+      ),
+      Missing(
+        type_number: 132,
+        reason: "rows aimed at another unit, which take nobody off a ride, and a row another unit's cast aims at the player; dataBits00 is not read; rows behind an apply prerequisite whose conditions the plan cannot check, which the plan refuses",
+        fact_key: "Spell4Effects.effectType.132",
       ),
       Missing(
         type_number: 145,

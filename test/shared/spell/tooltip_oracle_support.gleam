@@ -715,7 +715,8 @@ fn held_of(kind kind: spell_plan.Kind) -> Result(Held, Nil) {
     | spell_plan.QuestAdvanceEffect(..)
     | spell_plan.ChargeGiveEffect(..)
     | spell_plan.SummonEffect(..)
-    | spell_plan.MountEffect(..) -> Error(Nil)
+    | spell_plan.MountEffect(..)
+    | spell_plan.DismountEffect(..) -> Error(Nil)
   }
 }
 

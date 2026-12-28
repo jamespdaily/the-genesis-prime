@@ -27,10 +27,11 @@
 
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state
-import genesis_prime/data/table/id.{Spell4EffectsId, UnitProperty2Id}
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/class_resource.{Gain, Payment}
 import genesis_prime/shared/spell/spell_plan.{type Spell, Spell}
+import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/cost as cast_cost
@@ -63,7 +64,10 @@ const property_16 = 16
 const full = 1000
 
 fn combat_sprint() -> Spell {
-  sprint_spell.combat_spell(tables: fixture_tables.shared())
+  sprint_spell.combat_spell(
+    tables: fixture_tables.shared(),
+    riding: sprint.OnFoot,
+  )
 }
 
 /// The caster of `class_id` with its sprint energy (slot 0) at `energy`, out of combat.
@@ -406,7 +410,7 @@ pub fn the_persistence_columns_stay_unread_test() -> Nil {
     support.sprint_started(
       state: cast_state.new(),
       caster: still,
-      spell: sprint_spell.combat_spell(tables:),
+      spell: sprint_spell.combat_spell(tables:, riding: sprint.OnFoot),
       at: 1000,
     )
   let assert [start] = support.started_in(effects:)
@@ -584,4 +588,36 @@ fn slot_1_gains_in(effects effects: List(Effect)) -> List(class_resource.Gain) {
       | class_resource.FocusShare(..) -> False
     }
   })
+}
+
+/// Spell4 56476 (Spell4 table: innateCost0 25; Spell4Effects 134728: -25 of vital 5 every
+/// 250 ms).
+pub fn a_mounts_combat_sprint_pays_sprint_energy_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let spell =
+    sprint_spell.combat_spell(
+      tables: fixture_tables.shared(),
+      riding: sprint.OnMount,
+    )
+  assert spell.spell4_id == Spell4Id(56_476)
+  let caster = holding(class_id: 1, energy: full)
+  let #(state, effects) =
+    support.sprint_started(state: cast_state.new(), caster:, spell:, at: 1000)
+  assert support.payments(effects:) == [Payment(slot: 0, amount: 25)]
+    as "the press pays 25"
+  let #(_, steps) =
+    support.run_timers_until_as(
+      caster:,
+      state:,
+      effects:,
+      from_ms: 1000,
+      until_ms: 2000,
+    )
+  assert list.map(steps, fn(step) { #(step.0, support.gains(effects: step.1)) })
+    == [
+      #(1500, [[Gain(slot: 0, amount: -25)]]),
+      #(1750, [[Gain(slot: 0, amount: -25)]]),
+      #(2000, [[Gain(slot: 0, amount: -25)]]),
+    ]
+    as "25 more each 250 ms, as the foot sprint's drain is timed"
 }

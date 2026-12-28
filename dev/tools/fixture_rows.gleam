@@ -17,7 +17,8 @@
 ////
 //// - **The base** is `test/fixture/client_tables`, a file for each table. A topic
 ////   holds only what the base does not, so no step writes the base. Run with no
-////   topic, the command makes the base again from its `roots.tsv`.
+////   topic, the command makes the base again from its `roots.tsv`, without a
+////   table that only a topic holds.
 //// - **A line under `[tables]`** (after the line `table`) names a table the topic
 ////   brings: it holds every row of it that the base's and all the topics' roots
 ////   reach. Name a table the server newly loads, or the table a new rule of the
@@ -125,7 +126,7 @@ pub type Root {
 pub type Fixture {
   Fixture(
     /// Each table's file, by the table's name, for every table the server
-    /// loads.
+    /// loads (`generate_from`), or every one the base holds (`base_of`).
     tables: Dict(String, String),
     /// The references of the rows chosen to an id the client's table has no
     /// row for.
@@ -2323,14 +2324,53 @@ Run `" <> command <> "` to make them again.
 "
 }
 
-/// Each table's name, file name and made text, in the order of `files()`.
+/// The name, file name and made text of each table the fixture holds, in the
+/// order of `files()`.
 fn made_tables(fixture: Fixture) -> List(#(String, String, String)) {
-  list.map(files(), fn(pair) {
+  list.filter_map(files(), fn(pair) {
     let #(table, file) = pair
-    let assert Ok(text) = dict.get(fixture.tables, table)
-      as "fixture.tables holds a text for every file in files()"
-    #(table, file, text)
+    dict.get(fixture.tables, table)
+    |> result.map(fn(text) { #(table, file, text) })
   })
+}
+
+/// The base made from its own roots, without the tables it has no file of and a
+/// topic holds, and without their lines of the stale references and of the
+/// tables that go in whole.
+pub fn base_of(
+  client client: Client,
+  base base: String,
+  topics topics: String,
+) -> Result(Fixture, Refusal) {
+  use topics <- result.try(read_topics(topics))
+  use roots <- result.try(roots_of(base:, topics: []))
+  use fixture <- result.try(generate_from(client:, roots:))
+  use brought <- result.map(
+    list.try_map(files(), fn(pair) {
+      let #(table, file) = pair
+      let held =
+        list.any(topics, fn(topic) { dict.has_key(topic.sections, table) })
+      use kept <- result.map(read_if_present(base <> "/" <> file <> ".tsv"))
+      case kept, held {
+        None, True -> Ok(table)
+        None, False | Some(_), _ -> Error(Nil)
+      }
+    })
+    |> result.map(result.values),
+  )
+  let without = fn(text) {
+    string.split(text, "\n")
+    |> list.filter(fn(line) {
+      let table = string.split(line, "\t") |> list.first |> result.unwrap("")
+      !list.contains(brought, table)
+    })
+    |> string.join("\n")
+  }
+  Fixture(
+    tables: dict.drop(fixture.tables, brought),
+    stale: without(fixture.stale),
+    whole: without(fixture.whole),
+  )
 }
 
 /// Writes one file of the fixture.
@@ -2368,8 +2408,12 @@ pub fn write(fixture: Fixture, folder: String) -> Result(Nil, Refusal) {
 
 /// Makes the base's files again from its roots and the client's tables.
 fn make_base() -> Result(Nil, Refusal) {
-  use roots <- result.try(roots_of(base: fixture_folder, topics: []))
-  use fixture <- result.try(generate(roots:, folder: table_folder.path()))
+  use client <- result.try(client(table_folder.path()))
+  use fixture <- result.try(base_of(
+    client:,
+    base: fixture_folder,
+    topics: topics_folder,
+  ))
   use _ <- result.map(write(fixture, fixture_folder))
   list.each(made_tables(fixture), fn(made) {
     let #(_, file, text) = made

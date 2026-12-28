@@ -1,0 +1,37 @@
+["UnitProperty2.191"]
+statement = "MountSpeedMultiplier. A mount moves at its own base speed times its rider's property 191 times its own property 100. Default 1.0. So the server raises a ride's speed by sending the rider's property 191."
+proof = "GetUnitMoveSpeed 0x1405b45e0 (73a2c399c3faf4ef): a creature of creation type 7 with a pilot in seat 0 takes the pilot's word at 0xbbc, property 191's value. Row 191 of UnitProperty2. Spells 80530, 80531, 56476 and 56621 multiply it by 1.5; 75441 and 75442 add 0.15 and 0.35."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. How the additions and the factor join is the property rule's order, not read for this property."
+
+["UnitVehicle.vehicleTypeEnum"]
+statement = "What kind of vehicle a UnitVehicle row is. 4 is a hoverboard: the client tests it for the collection list, the sprint spell and the room test. 7 has its own sprint column and cannot be left by request."
+proof = "0x14047be40 and 0x14039e1a0 (saved C 8eb22adb6de47956) test 4 and 7."
+grade = "fairly sure"
+gap = "The client names no value of the column."
+
+["0x14047be40"]
+statement = "Whether a unit rides a hoverboard: its vehicle's UnitVehicle row has vehicle type 4."
+proof = "Saved C 8eb22adb6de47956."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "IsOnHoverboard"
+
+["0x14039e1a0"]
+statement = "Whether the player's vehicle is of vehicle type 7, which it cannot ask to leave."
+proof = "Saved C 8eb22adb6de47956; read by RequestLeaveVehicle 0x14039e400 and GetSprintSpellId 0x1403982a0."
+grade = "fairly sure"
+gap = "What the type is in the game is not read."
+name = "IsOnVehicleType7"
+
+["Spell4Effects.effectType.132"]
+statement = "Disembark: takes the unit it applies to off its mount or vehicle. 63 rows in 63 spells: the two riding licences' items, quest and event scenes, the Settler's power maps, '[LPI] Tier 3 - Bucked Off' (80044) and 'PvP Generic Disable - 30 Seconds - Dismounts' (77194). The client makes the plain effect object for it (no case 0x84), so what it does is the server's."
+proof = "Enum name: bytes at 0x140c34140 (132 Disembark). CreateSpellEffect 0x140718120 (saved C b94a1e3e5c2b3902). `table_rows -- Spell4Effects effectType=132` and `-- Spell4` for the 63 names."
+grade = "fairly sure"
+gap = "dataBits00 is 1, 2 or 3 and is not read. The spells' names are the client's own notes, not code. Which creatures cast them is not in the client."
+
+["Spell4Effects.effectType.57"]
+statement = "AddSpell: the player gains the spell dataBits00 names. The client makes the plain effect object for it (no case 0x39), so it learns nothing from the go: the player holds what the server sends (0x1a0). The licence items' spells 60333 and 60338 name Riding Skill 2 (75441) and Riding Skill 3 (75442)."
+proof = "Enum name: bytes at 0x140c34140 (57 AddSpell). CreateSpellEffect 0x140718120 (saved C b94a1e3e5c2b3902). `table_rows -- Spell4Effects 145684 145689`."
+grade = "fairly sure"
+gap = "Rows of the type whose spell is no riding licence are not read. That the player keeps the spell is read from the type's name and the items' texts."

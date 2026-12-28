@@ -383,8 +383,9 @@ pub fn gaps() -> List(gap.Entry) {
   [
     "another player's mount cannot be selected or inspected: it is no unit of the server",
     "another player's dismount writes no combat log line (0x247 type 25)",
-    "sprinting has no effect on a mount",
-    "a Disembark effect on the rider does nothing",
+    "dataBits00 of a Disembark row is not read",
+    "a Disembark row another unit's cast aims at the player does not take the rider off",
+    "a mount whose text says riding skill does not affect it gets the riding licence's speed: no column that names such a mount is found",
     "dataBits02 of a SummonMount row is not read",
     "the server does not check that a zone or water allows the ride: the client asks to leave",
     "a throw (knockback, pushback, pull) on a rider is not seen: the rider only gets off",

@@ -1106,6 +1106,7 @@ pub fn an_account_item_for_a_known_mount_is_refused_test() -> Nil {
         spell4_id: 66_663,
         position: 0,
         base: Spell4BaseId(44_433),
+        kind: ability_book.Mount,
       ),
     ])
   let #(_, outs) =

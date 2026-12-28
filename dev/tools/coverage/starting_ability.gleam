@@ -459,6 +459,7 @@ fn describe_proc_left_out(why why: spell_plan.LeftOutReason) -> String {
     | spell_plan.QuestAdvanceAddsNothing
     | spell_plan.ChargeBonusNotKept
     | spell_plan.ChargeGiveDelayed
+    | spell_plan.DismountDelayed
     | spell_plan.SummonWithoutVehicle
     | spell_plan.SummonAimedPastCaster
     | spell_plan.SummonWithoutLife
