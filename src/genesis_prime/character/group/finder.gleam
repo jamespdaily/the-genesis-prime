@@ -69,7 +69,7 @@ import genesis_prime/data/table/matching_game_type
 import genesis_prime/data/world/dungeon
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/finder_rule
-import genesis_prime/platform/groups/groups_rule.{type Identity}
+import genesis_prime/platform/groups/groups_rule.{type Identity, Identity}
 import genesis_prime/platform/groups/match_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
@@ -219,10 +219,36 @@ pub fn asked(
       asks(state, finder_rule.Answer(accept: message.accepted == 1))
     finder_asked.FinderLeaveMatch(..) -> leave_match(state, player)
     finder_asked.FinderTeleport(..) -> unasked(teleport(state, player))
-    finder_asked.FinderKickVoteStart(..)
-    | finder_asked.FinderKickVote(..)
-    | finder_asked.FinderDisbandVoteStart(..)
-    | finder_asked.FinderDisbandVote(..) -> unasked(#(state, []))
+    finder_asked.FinderKickVoteStart(message:) ->
+      start_vote(
+        state,
+        player,
+        finder_rule.StartKick(Identity(
+          realm_id: message.realm_id,
+          character_id: message.character_id,
+        )),
+        otherwise: kick_refused(match_rule.KickUnmatched),
+      )
+    finder_asked.FinderKickVote(message:) ->
+      asks(
+        state,
+        finder_rule.CastKick(
+          target: Identity(
+            realm_id: message.realm_id,
+            character_id: message.character_id,
+          ),
+          yes: message.vote == 1,
+        ),
+      )
+    finder_asked.FinderDisbandVoteStart(..) ->
+      start_vote(
+        state,
+        player,
+        finder_rule.StartDisband,
+        otherwise: disband_refused(match_rule.DisbandUnmatched),
+      )
+    finder_asked.FinderDisbandVote(message:) ->
+      asks(state, finder_rule.CastDisband(yes: message.vote == 1))
   }
 }
 
@@ -481,12 +507,37 @@ fn disband_refused(why: match_rule.DisbandRefusal) -> Effect {
   )
 }
 
+/// Whether the player is in its match's copy, having arrived there.
+fn is_inside(match: Match, stands: Option(MapId)) -> Bool {
+  match.inside && stands == Some(match.copy)
+}
+
+/// A vote starts only from inside the match's copy, as the client's vote windows do
+/// (`ui.vote_windows`); from anywhere else the player is told `otherwise`. A vote is cast
+/// from anywhere.
+fn start_vote(
+  state: State,
+  player: Player,
+  ask: finder_rule.Ask(Identity),
+  otherwise refusal: Effect,
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
+  case state {
+    Matched(match) ->
+      case is_inside(match, player.stands) {
+        True -> asks(state, ask)
+        False -> unasked(#(state, [refusal]))
+      }
+    Nowhere | RoleChecking(..) | Queued | Checking ->
+      unasked(#(state, [refusal]))
+  }
+}
+
 /// A player inside its match's copy is moved out of it at once, as it leaves the match; one
 /// still on its way in is not inside, and whether it may stay is judged at its arrival.
 fn moved_out(state: State, stands: Option(MapId)) -> #(State, List(Effect)) {
   case state {
     Matched(match) ->
-      case match.inside && stands == Some(match.copy) {
+      case is_inside(match, stands) {
         True -> #(
           Matched(Match(..match, inside: False, leaving: True, owed: None)),
           [match_exited(), MovesOut],
