@@ -271,21 +271,19 @@ fn collected_why(
   effect effect: Spell4Effects,
 ) -> String {
   let named = int.to_string(effect.data_bits00)
-  let #(gives, made, planned) = case
+  let #(gives, made) = case
     effect_kind.kind_of(effect_type: effect.effect_type)
     == effect_kind.UnlockVanityPet
   {
-    True -> #(
-      "vanity pet",
-      "pet",
-      spell_plan.plans_pet(tables:, spell4_id: effect.data_bits00),
-    )
-    False -> #(
-      "mount",
-      "ride",
-      spell_plan.plans_mount(tables:, spell4_id: effect.data_bits00),
-    )
+    True -> #("vanity pet", "pet")
+    False -> #("mount", "ride")
   }
+  let planned =
+    spell_plan.plans_collected(
+      tables:,
+      effect_type: effect.effect_type,
+      spell4_id: effect.data_bits00,
+    )
   case effect.duration_time, planned {
     0, True ->
       "gives the "

@@ -380,10 +380,11 @@ fn gives_a_spell_to_keep(
     effect_type: row.effect_type,
     duration_time: row.duration_time,
   )
-  && case kind == effect_kind.UnlockVanityPet {
-    True -> spell_plan.plans_pet(tables:, spell4_id: row.data_bits00)
-    False -> spell_plan.plans_mount(tables:, spell4_id: row.data_bits00)
-  }
+  && spell_plan.plans_collected(
+    tables:,
+    effect_type: row.effect_type,
+    spell4_id: row.data_bits00,
+  )
 }
 
 /// What the rows of the item spell `spell4_id` name in dataBits00.

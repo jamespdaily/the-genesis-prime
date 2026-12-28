@@ -3596,7 +3596,8 @@ pub type Plans =
 
 /// What the plans' derivation holds: the plans of the level-1 abilities and the innates,
 /// the same with each later ability of a class that the server can plan, those with the mount
-/// and vanity pet spells an item gives, the equip spells' plans, and the riding licences' plans and speeds.
+/// and vanity pet spells an item gives, the equip spells' plans, and the riding licences' plans
+/// and speeds.
 type PlanSet {
   PlanSet(
     starting: Plans,
@@ -9931,6 +9932,19 @@ pub fn plans_pet(
   spell4_id spell4_id: Int,
 ) -> Bool {
   plans_a_row(tables:, spell4_id:, as_kind: as_pet)
+}
+
+/// Whether the server plans what a row of `effect_type` gives the player to keep by the spell:
+/// the pet of an UnlockVanityPet row, else the mount.
+pub fn plans_collected(
+  tables tables: table_store.Tables,
+  effect_type effect_type: Int,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  case effect_kind.kind_of(effect_type:) == effect_kind.UnlockVanityPet {
+    True -> plans_pet(tables:, spell4_id:)
+    False -> plans_mount(tables:, spell4_id:)
+  }
 }
 
 /// Whether the pressable plan under the spell's Spell4Base is this spell's and holds a row of
