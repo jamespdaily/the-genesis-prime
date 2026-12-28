@@ -812,20 +812,10 @@ pub type Reading {
   ForFriendship(reading: FriendshipReading)
   /// What an ask of the mail's is answered with.
   ForMail(reading: MailReading)
-  /// The answer of an auction house ask.
-  ReadAuction(
-    asking: auction.Asking,
-    intent: Option(#(Int, unit_facts.Facts)),
-    answer: store.AuctionAnswer,
-  )
+  /// What an ask of the markets is answered with.
+  ForMarket(reading: MarketReading)
   /// What an ask about a home is answered with.
   ForHome(reading: HomeReading)
-  /// The answer of a commodity ask.
-  ReadMarket(
-    asking: commodity.Asking,
-    intent: Option(#(Int, unit_facts.Facts)),
-    answer: store.MarketAnswer,
-  )
   /// What an ask about a support report is answered with.
   ForReport(reading: ReportReading)
   /// What an ask about a key set is answered with.
@@ -838,6 +828,36 @@ pub type Reading {
     attempt: Int,
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
+  )
+}
+
+/// What an ask of the markets is answered with.
+pub type MarketReading {
+  /// The answer of an auction house ask.
+  ReadAuction(
+    asking: auction.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    answer: store.AuctionAnswer,
+  )
+  /// The answer of a commodity ask.
+  ReadMarket(
+    asking: commodity.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    answer: store.MarketAnswer,
+  )
+  /// A commodity read or settlement got no answer: the player plays on, and the timer asks
+  /// again.
+  MarketUnanswered(
+    asking: commodity.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    text: String,
+  )
+  /// An auction search or settlement got no answer: the player plays on, a search is answered
+  /// with nothing and the timer asks a settlement again.
+  AuctionUnanswered(
+    asking: auction.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    text: String,
   )
 }
 
@@ -1261,20 +1281,6 @@ pub type Next {
   /// A save nobody asked for and the next play owes again got no answer (`owed_at_a_play`): the
   /// player plays on, so a store that is away disconnects no player for it.
   OwedAgain(text: String)
-  /// A commodity read or settlement got no answer: the player plays on, and the timer asks
-  /// again.
-  MarketUnanswered(
-    asking: commodity.Asking,
-    intent: Option(#(Int, unit_facts.Facts)),
-    text: String,
-  )
-  /// An auction search or settlement got no answer: the player plays on, a search is answered
-  /// with nothing and the timer asks a settlement again.
-  AuctionUnanswered(
-    asking: auction.Asking,
-    intent: Option(#(Int, unit_facts.Facts)),
-    text: String,
-  )
   /// The server began stopping: the connection stops waiting.
   Stopped
   /// The answer is none this ask asked: reason 8, a server's bug.
@@ -1904,11 +1910,11 @@ fn expects(kind kind: Kind) -> Expects {
       })
     Marketing(asking:, intent:) ->
       ExpectsMarket(asking:, intent:, read: fn(answer) {
-        ReadMarket(asking:, intent:, answer:)
+        ForMarket(ReadMarket(asking:, intent:, answer:))
       })
     Auctioning(asking:, intent:) ->
       ExpectsAuction(asking:, intent:, read: fn(answer) {
-        ReadAuction(asking:, intent:, answer:)
+        ForMarket(ReadAuction(asking:, intent:, answer:))
       })
     SavingReport ->
       ExpectsSupport(fn(answer) { ForReport(ReadReportSaved(answer:)) })
@@ -2349,7 +2355,10 @@ fn without_answer(
       let text = what(kind:) <> ": " <> why
       case commodity.changes(asking:) {
         True -> Lost(text:)
-        False -> MarketUnanswered(asking:, intent:, text:)
+        False ->
+          ReadStore(
+            reading: ForMarket(MarketUnanswered(asking:, intent:, text:)),
+          )
       }
     }
     // As the exchange's: a post, a bid and a cancel may have committed.
@@ -2357,7 +2366,10 @@ fn without_answer(
       let text = what(kind:) <> ": " <> why
       case auction.changes(asking:) {
         True -> Lost(text:)
-        False -> AuctionUnanswered(asking:, intent:, text:)
+        False ->
+          ReadStore(
+            reading: ForMarket(AuctionUnanswered(asking:, intent:, text:)),
+          )
       }
     }
     ExpectsItems(..)

@@ -30,6 +30,25 @@ import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
+/// The answer to an ask of this feature (`character_ask.MarketReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.MarketReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadMarket(asking:, intent:, answer:) ->
+      market_answered(state:, rules:, now:, asking:, intent:, answer:)
+    character_ask.ReadAuction(asking:, intent:, answer:) ->
+      auction_answered(state:, rules:, now:, asking:, intent:, answer:)
+    character_ask.MarketUnanswered(asking:, intent:, text:) ->
+      market_unanswered(state:, now:, asking:, intent:, text:)
+    character_ask.AuctionUnanswered(asking:, intent:, text:) ->
+      auction_unanswered(state:, now:, asking:, intent:, text:)
+  }
+}
+
 /// What the commodity rule reads of the player now: the broker's window is held only for a
 /// request that came with the unit's facts.
 fn market_player(

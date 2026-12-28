@@ -735,10 +735,6 @@ fn answered(
         character_ask.NotAnswered(text:) ->
           travel_step.not_summoned(state:, text:)
         character_ask.OwedAgain(text:) -> owed_again(state:, text:)
-        character_ask.MarketUnanswered(asking:, intent:, text:) ->
-          market_step.market_unanswered(state:, now:, asking:, intent:, text:)
-        character_ask.AuctionUnanswered(asking:, intent:, text:) ->
-          market_step.auction_unanswered(state:, now:, asking:, intent:, text:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_step.save_unanswered(
             state:,
@@ -874,24 +870,8 @@ fn read_store(
       info_step.answered(state:, rules:, now:, reading:)
     character_ask.ForMail(reading:) ->
       mail_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadMarket(asking:, intent:, answer:) ->
-      market_step.market_answered(
-        state:,
-        rules:,
-        now:,
-        asking:,
-        intent:,
-        answer:,
-      )
-    character_ask.ReadAuction(asking:, intent:, answer:) ->
-      market_step.auction_answered(
-        state:,
-        rules:,
-        now:,
-        asking:,
-        intent:,
-        answer:,
-      )
+    character_ask.ForMarket(reading:) ->
+      market_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadSwap(invite:, attempt:, swap:, answer:) ->
       trade_step.swap_answered(
         state:,
@@ -1079,9 +1059,7 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.OwedAgain(..)
-    | character_ask.MarketUnanswered(..)
-    | character_ask.AuctionUnanswered(..) ->
+    | character_ask.OwedAgain(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -1119,9 +1097,7 @@ fn ended_without_a_save(
     | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.OwedAgain(..)
-    | character_ask.MarketUnanswered(..)
-    | character_ask.AuctionUnanswered(..) ->
+    | character_ask.OwedAgain(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
