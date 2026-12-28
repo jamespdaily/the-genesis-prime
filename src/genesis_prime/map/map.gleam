@@ -3152,12 +3152,8 @@ fn duel_sends(
   effect effect: duel.Effect,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
   let told = fn(addresses, news) {
-    list.filter_map(addresses, fn(address) {
-      case dict.has_key(state.players, address) {
-        True -> Ok(notice_to(address:, notice: map_message.Duel(news:)))
-        False -> Error(Nil)
-      }
-    })
+    list.filter(addresses, in_run(state:, address: _))
+    |> list.map(notice_to(address: _, notice: map_message.Duel(news:)))
   }
   case effect {
     duel.Tell(to:, news:) -> told([to], news)

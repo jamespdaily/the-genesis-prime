@@ -162,7 +162,7 @@ pub fn a_cancel_reaches_only_the_two_test() -> Nil {
 
   // A challenge reaches the two and whoever sees both.
   let #(state, asked) = asks(state, 8000, 1, Some(two))
-  assert list.sort(duel_sends(asked), fn(a, b) { int.compare(a.0, b.0) })
+  assert duel_sends(asked)
     == [
       #(1, challenge_line(one, two)),
       #(2, challenge_line(one, two)),

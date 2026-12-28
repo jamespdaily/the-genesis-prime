@@ -33,7 +33,6 @@ import genesis_prime/map/message.{
   type DuelNews, DuelChallenged, DuelEnded, DuelFailed,
 }
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/shared/unit/sight
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -209,7 +208,7 @@ fn judged(
   use <- bool.guard(when: in_combat, return: Error(InCombat))
   use <- bool.guard(when: target_in_combat, return: Error(TargetInCombat))
   use <- bool.guard(
-    when: sight.squared_ground_distance(
+    when: start_place.squared_ground_distance(
       first: challenger.place,
       second: opponent.place,
     )

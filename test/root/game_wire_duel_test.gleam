@@ -9,11 +9,11 @@
 //// - `opcode.0xf2`: the client's first terrain report, from which it has a unit of its own.
 
 import bots/bot_frames
-import bots/game_client.{type Game}
+import bots/game_client
+import bots/sitting_bot
 import genesis_prime/data/message/duel_challenged.{DuelChallenged}
 import genesis_prime/data/message/duel_end_reason
 import genesis_prime/data/message/duel_ended.{DuelEnded}
-import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import support/driven_time
 import support/game_wire_support.{
   TwoEntered, new_player, plays, read_settled, two_players_enter,
@@ -23,12 +23,6 @@ import tools/owned_test
 
 /// The zone the tests' characters are saved in.
 const saved_zone = 1100
-
-fn terrain_loaded(game: Game) -> Nil {
-  let assert Ok(body) =
-    terrain_loaded.encode(TerrainLoaded(world_zone_id: saved_zone))
-  game_client.send_world(game:, message_id: terrain_loaded.message_id, body:)
-}
 
 // Whole server: the challenge crosses a connection, its unit, the map and two other units to three sockets, which holds the routing of 0xEC and 0xE9 and the frames together as no layer below does
 pub fn a_player_asks_and_another_declines_test() -> Nil {
@@ -50,11 +44,11 @@ pub fn a_player_asks_and_another_declines_test() -> Nil {
   let one = game_client.unit_create_player_in(frames: first_burst).unit_id
   let two = game_client.unit_create_player_in(frames: [seen_second]).unit_id
 
-  terrain_loaded(second)
+  sitting_bot.report_terrain(game: second, world_zone_id: saved_zone)
   let #(_, second_have) = read_settled(time:, game: second, have: second_have)
-  terrain_loaded(third)
+  sitting_bot.report_terrain(game: third, world_zone_id: saved_zone)
   let #(_, third_have) = read_settled(time:, game: third, have: third_have)
-  terrain_loaded(first)
+  sitting_bot.report_terrain(game: first, world_zone_id: saved_zone)
   game_client.set_target(game: first, unit_id: two)
   game_client.send_world(game: first, message_id: 0x00EC, body: <<>>)
 
