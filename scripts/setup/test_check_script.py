@@ -301,6 +301,13 @@ if [ "$1" = test ] && [ -n "$PLANT_GLEAM_TEST_ABORTS" ]; then
   kill -$PLANT_GLEAM_TEST_ABORTS $$
   sleep 5
 fi
+# PLANT_DIES_AS_THE_CHECK_STOPS: the run hangs until the check has left its reason to stop, then dies
+# by signal 15 before the check's own signal reaches the shell that started it, as when the check's
+# signal reaches the VM first.
+if [ "$1" = test ] && [ -n "$PLANT_DIES_AS_THE_CHECK_STOPS" ] && [ -n "$GENESIS_TEST_PROGRESS_FILE" ]; then
+  while [ ! -f "$(dirname "$GENESIS_TEST_PROGRESS_FILE")/hung.reason" ]; do sleep 0.05; done
+  kill -TERM $$
+fi
 if [ "$1" = test ] && [ -n "$PLANT_GLEAM_TEST_SECONDS" ]; then
   sleep "$PLANT_GLEAM_TEST_SECONDS"
 fi
@@ -967,6 +974,18 @@ class HungPartTest(unittest.TestCase):
             self.assertGreaterEqual(int(re.search(r"\((\d+) s\)", line).group(1)), 5)
         part_line_index = run.output.splitlines().index(next(l for l in run.output.splitlines() if l.strip().startswith("gleam-test ")))
         self.assertIn("still running:", run.output.splitlines()[part_line_index + 1], "the names follow the part's line")
+
+    def test_a_part_whose_vm_dies_while_the_check_stops_it_is_named_once_as_hung(self):
+        # The check's signal reaches what it stops in no set order: a part's shell that outlives its VM
+        # for a moment says nothing and records nothing, since the summary reports the part.
+        run = shared_run(
+            "hung-vm-dies-first", hang=lambda seconds: dict(PLANT_GLEAM_TEST_SECONDS=seconds), timeout=40,
+            PLANT_LISTED_TESTS="hung", PLANT_DIES_AS_THE_CHECK_STOPS="1",
+            GENESIS_CHECK_BUDGET_SECONDS=str(self.BUDGET),
+        )
+        self.assert_test_run_hung(run)
+        self.assertEqual(len(self.still_running_lines(run)), 4, run.output)
+        self.assertNotIn("died by signal", run.output)
 
     def test_a_test_run_that_hangs_with_every_listed_test_ended_says_it_hung_outside_a_test(self):
         run = self.hung_test_run("ended")
