@@ -1799,6 +1799,7 @@ class BotScopeModeTest(unittest.TestCase):
             ("gleam-toml", "main", plant("gleam.toml"), 1, runs + "gleam.toml", "the dependencies the bots are built with"),
             ("migration", "main", plant("priv/migrations/0001_planted.sql"), 1, runs + "priv/migrations/0001_planted.sql", "the bots' database is built from the migrations"),
             ("client-table", "main", plant("test/fixture/client_tables/Planted.tsv"), 1, runs + "test/fixture/client_tables/Planted.tsv", "a fixture the bots read, though it sits under test"),
+            ("client-topic", "main", plant("test/fixture/client_topics/planted.tsv"), 1, runs + "test/fixture/client_topics/planted.tsv", "a topic's rows, which the bots read with the base's"),
             ("unknown", "main", plant("planted_folder/planted.txt"), 1, runs + "planted_folder/planted.txt", "a top-level path the list does not name runs the bots"),
             ("nothing", "HEAD", plant_light_changes, 1, runs + "no file", "no file changed since BASE"),
             ("bad-base", "no-such-revision", plant_light_changes, 1, "git diff failed", "a base git cannot find: the files are not known"),
@@ -1829,11 +1830,11 @@ class BotScopeModeTest(unittest.TestCase):
 
 
 # The test a bot-measure part runs, and the paths its bots read while they run: the folders of the fixtures
-# (test/fixture/bot_measure, client_tables and world_data_bot_measure), the migrations, and the scripts that
+# (test/fixture/bot_measure, client_tables, client_topics and world_data_bot_measure), the migrations, and the scripts that
 # build the bots' database.
 BOT_TEST = "test/root/game_wire_quest_test.gleam"
 BOT_RUNTIME_PATHS = [
-    "test/fixture/bot_measure", "test/fixture/client_tables", "test/fixture/world_data_bot_measure", "priv/migrations",
+    "test/fixture/bot_measure", "test/fixture/client_tables", "test/fixture/client_topics", "test/fixture/world_data_bot_measure", "priv/migrations",
     "scripts/data/apply_migrations.sh", "scripts/data/database_settings.sh", "scripts/setup/sha256.sh",
 ]
 
@@ -1899,7 +1900,7 @@ def light_among(paths: list[str]) -> list[str]:
 class BotReachTest(unittest.TestCase):
     def test_no_file_the_bot_measure_test_reaches_by_import_or_by_a_path_it_reads_is_bot_free(self):
         reach = bot_reach()
-        for path in (BOT_TEST, "src/genesis_prime/data/table/quest2.gleam", "test/support/database_support.gleam", "test/tools/owned_test.gleam", "priv/migrations/0000_schema_migration.sql", *BOT_RUNTIME_PATHS[4:]):
+        for path in (BOT_TEST, "src/genesis_prime/data/table/quest2.gleam", "test/support/database_support.gleam", "test/tools/owned_test.gleam", "priv/migrations/0000_schema_migration.sql", *BOT_RUNTIME_PATHS[5:]):
             self.assertIn(path, reach, "the closure holds the files it is known to")
         self.assertEqual(bot_free_among(reach), [], "a file a bot reads changes what the bots do, so the pull request runs them")
         self.assertEqual(light_among(reach), [], "CI skips the bot legs for a light change whatever the bot-free set says, so no file a bot reads is light")
@@ -3870,10 +3871,11 @@ class QuickCheckTest(unittest.TestCase):
                 ".github/workflows/check.yml", ".tool-versions", ".gitattributes",
                 scripts + "/check_support.py", scripts + "/query_client.py", scripts + "/ghidra_env.py", scripts + "/formulas_by_hand.py",
                 "test/tools/test_shard.gleam", "test/tools/test_shard_test.gleam", "test/fixture/client_tables/**",
+                "test/fixture/client_topics/**",
             ],
             "test_repeat_tests": [".github/workflows/check.yml", "test/genesis_prime_test.gleam"],
             "client-suite": [
-                "test/fixture/client_tables/**", scripts + "/**", ".claude/skills/playing-live/scripts/**",
+                "test/fixture/client_tables/**", "test/fixture/client_topics/**", scripts + "/**", ".claude/skills/playing-live/scripts/**",
                 "src/genesis_prime/data/message/schema.toml",
             ],
         }

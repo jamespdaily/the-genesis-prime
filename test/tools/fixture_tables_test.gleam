@@ -85,43 +85,67 @@ pub fn the_committed_files_are_what_the_generator_makes_from_the_client_test() -
   use <- unitest.guard(client_tables.present())
   let assert Ok(topics) = fixture_rows.read_topics(fixture_rows.topics_folder)
     as "the topic files are read"
+  let assert Ok(base_roots) =
+    simplifile.read(fixture_tables.folder <> "/roots.tsv")
+  let assert Ok(base_roots) = fixture_rows.parse_roots(base_roots)
+  let assert Ok(client) = fixture_rows.client(client_tables.folder())
   let assert Ok(fixture) =
-    fixture_rows.generate(
-      roots: fixture_tables.roots(),
-      folder: client_tables.folder(),
-    )
-  let read = fn(file) {
-    let assert Ok(text) =
-      simplifile.read(fixture_tables.folder <> "/" <> file <> ".tsv")
-    text
+    fixture_rows.generate_from(client:, roots: base_roots)
+  // A base file against the generator: what the base lacks, a topic may hold.
+  let compare = fn(section, file, regenerated, key_columns) {
+    case simplifile.read(fixture_tables.folder <> "/" <> file <> ".tsv") {
+      Ok(committed) ->
+        fixture_rows.differences(file:, committed:, regenerated:, key_columns:)
+        |> fixture_rows.beyond_topics(topics:, section:, key_columns:)
+      Error(_) -> {
+        assert list.any(topics, fn(topic) {
+          dict.has_key(topic.sections, section)
+        })
+          as { "no file holds the table " <> section }
+        []
+      }
+    }
   }
-  let differences =
-    list.append(
+  let base_differences =
+    list.flatten([
       list.flat_map(fixture_rows.files(), fn(pair) {
         let #(table, file) = pair
         let assert Ok(regenerated) = dict.get(fixture.tables, table)
-        fixture_rows.differences(
-          file:,
-          committed: read(file),
-          regenerated:,
-          key_columns: 1,
-        )
+        compare(table, file, regenerated, 1)
       }),
-      list.append(
-        fixture_rows.differences(
-          file: fixture_rows.stale_file,
-          committed: read(fixture_rows.stale_file),
-          regenerated: fixture.stale,
-          key_columns: 4,
-        ),
-        fixture_rows.differences(
-          file: fixture_rows.whole_file,
-          committed: read(fixture_rows.whole_file),
-          regenerated: fixture.whole,
-          key_columns: 1,
-        ),
+      compare(
+        fixture_rows.stale_file,
+        fixture_rows.stale_file,
+        fixture.stale,
+        4,
       ),
-    )
+      compare(
+        fixture_rows.whole_file,
+        fixture_rows.whole_file,
+        fixture.whole,
+        1,
+      ),
+    ])
+  let topic_differences = case topics {
+    [] -> []
+    _ -> {
+      let assert Ok(base) =
+        fixture_rows.read_base(client:, folder: fixture_tables.folder)
+      list.flat_map(topics, fn(topic) {
+        let assert Ok(made) =
+          fixture_rows.topic_text(client:, base:, topic:, topics:)
+          as { "the topic " <> topic.path <> " is made" }
+        let assert Ok(differences) =
+          fixture_rows.topic_differences(
+            base: fixture_tables.folder,
+            topic:,
+            made:,
+          )
+        differences
+      })
+    }
+  }
+  let differences = list.append(base_differences, topic_differences)
   assert differences == []
     as string.join(
       list.map(differences, fixture_rows.describe_difference),
@@ -166,12 +190,24 @@ pub fn a_difference_names_the_file_the_row_and_whether_it_was_added_removed_or_c
 // 4
 pub fn every_reference_of_a_committed_row_reaches_a_committed_row_or_one_the_client_lacks_test() -> Nil {
   use <- owned_test.run(20_000)
-  let assert Ok(rows) = fixture_rows_of_folder()
+  let assert Ok(topics) = fixture_rows.read_topics(fixture_rows.topics_folder)
+  let assert Ok(rows) = fixture_rows_of_folder(topics)
   let assert Ok(stale) = fixture_rows.stale_in(rows)
-  let assert Ok(recorded) =
+  let assert Ok(base_stale) =
     simplifile.read(
       fixture_tables.folder <> "/" <> fixture_rows.stale_file <> ".tsv",
     )
+  // Each topic's `[stale]` lines, without the header, after the base's.
+  let recorded =
+    list.fold(topics, base_stale, fn(recorded, topic) {
+      case dict.get(topic.sections, fixture_rows.stale_file) {
+        Ok(text) -> {
+          let assert Ok(#(_header, lines)) = string.split_once(text, "\n")
+          recorded <> lines
+        }
+        Error(Nil) -> recorded
+      }
+    })
   // `stale.tsv` holds what the generator found the client has no row for, from
   // the client's whole tables: a reference left over here is a row the closure
   // should have brought in.
@@ -265,15 +301,17 @@ fn client_ids(schema: tbl_file.Schema) -> List(Int) {
   })
 }
 
-/// The rows read from the kept files.
-fn fixture_rows_of_folder() -> Result(
+/// The rows read from the kept files, the base's and the topics'.
+fn fixture_rows_of_folder(
+  topics: List(fixture_rows.Topic),
+) -> Result(
   dict.Dict(String, List(List(table_rows.Cell))),
   fixture_rows.TextRefusal,
 ) {
   list.try_map(fixture_tables.schemas(), fn(schema) {
-    let assert Ok(text) =
-      simplifile.read(fixture_tables.folder <> "/" <> schema.file <> ".tsv")
-    fixture_rows.parse_table(schema:, text:)
+    let assert Ok(files) =
+      fixture_rows.table_files(schema:, base: fixture_tables.folder, topics:)
+    fixture_rows.parse_files(schema:, files:)
     |> result.map(fn(rows) { #(schema.table, rows) })
   })
   |> result.map(dict.from_list)
@@ -299,7 +337,9 @@ pub fn a_row_that_is_not_a_root_fails_with_the_fix_test() -> Nil {
     == Error(fixture_tables.NotARoot(table: "Spell4", id: 1))
   let text =
     fixture_tables.describe(fixture_tables.NotARoot(table: "Spell4", id: 1))
-  assert string.contains(text, "roots.tsv")
+  // A step's new roots go in its topic's file, not in the base's roots.tsv.
+  assert string.contains(text, "[roots]")
+    && string.contains(text, "client_topics")
     as "the text says which file to add the root to"
   assert string.contains(text, "tools/fixture_rows")
     as "the text says which command makes the rows"
@@ -690,6 +730,7 @@ pub fn the_roots_are_read_once_and_every_call_gives_the_same_roots_test() -> Nil
   assert first != [] as "the fixture holds roots"
   assert literal_area.same_term(first, fixture_tables.roots())
     as "a second call gives the very term the first read, not a second parse of roots.tsv"
+  // The base's roots.tsv, then the `[roots]` of each topic file.
   assert first
     == {
       let assert Ok(text) =
@@ -697,9 +738,15 @@ pub fn the_roots_are_read_once_and_every_call_gives_the_same_roots_test() -> Nil
         as "roots.tsv is readable"
       let assert Ok(parsed) = fixture_rows.parse_roots(text)
         as "roots.tsv is roots"
-      parsed
+      let assert Ok(topics) =
+        fixture_rows.read_topics(fixture_rows.topics_folder)
+        as "the topic files are read"
+      let assert Ok(topic_roots) =
+        list.try_map(topics, fixture_rows.topic_roots)
+        as "each topic's roots are roots"
+      list.append(parsed, list.flatten(topic_roots))
     }
-    as "the roots are the file's roots"
+    as "the roots are the files' roots"
   let assert [root, ..] = first
   assert fixture_tables.root(root.table, root.id) == root.id
     as "a root is named through the one read"
@@ -1092,7 +1139,16 @@ pub fn a_topic_file_does_not_depend_on_another_topic_test() -> Nil {
 pub fn a_loaded_table_no_file_holds_is_refused_test() -> Nil {
   use <- owned_test.run(30_000)
   use client, base, topics, others <- in_planted_client
+  // A base made before the server loaded XpPerLevel: no file of it, and no line
+  // of it among the tables that go in whole.
   let assert Ok(Nil) = simplifile.delete(base <> "/XpPerLevel.tsv")
+  let assert Ok(whole) = simplifile.read(base <> "/whole.tsv")
+  assert string.contains(whole, "XpPerLevel\n") as "the old way listed it"
+  let assert Ok(Nil) =
+    simplifile.write(
+      base <> "/whole.tsv",
+      string.replace(whole, "XpPerLevel\n", ""),
+    )
   assert fixture_tables.rows_in(base:, topics:, schema: xp_per_level.schema)
     == Error(fixture_tables.NoFileHolds("XpPerLevel"))
     as "the reader refuses the table"

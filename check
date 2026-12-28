@@ -302,8 +302,9 @@
 #                  where GENESIS_NO_CLIENT=1, `client_files.py tokens --check`: the
 #                  committed test/fixture/tooltip_tokens/tokens.tsv against the client's
 #                  en-US.bin and Spell4.tbl, and the test tagged client_rows, started
-#                  on the built code: the committed test/fixture/client_tables against
-#                  the client's tables                  (after gleam-build)
+#                  on the built code: the committed test/fixture/client_tables and
+#                  client_topics against the client's tables
+#                                                       (after gleam-build)
 #   fact-checker   check_facts.py over the fact files; ./check fast runs it too; a problem of
 #                  form (see its docstring) only warns here, and fails ./check fast
 #
@@ -827,9 +828,11 @@ ci_only_triggers=(
   "test/tools/test_shard.gleam|test_check_script"
   "test/tools/test_shard_test.gleam|test_check_script"
   "test/fixture/client_tables/**|test_check_script"
+  "test/fixture/client_topics/**|test_check_script"
   ".github/workflows/check.yml|test_repeat_tests"
   "test/genesis_prime_test.gleam|test_repeat_tests"
   "test/fixture/client_tables/**|client-suite"
+  "test/fixture/client_topics/**|client-suite"
   ".claude/skills/decoding-the-client/scripts/**|client-suite"
   "src/genesis_prime/data/message/schema.toml|client-suite"
   ".claude/skills/playing-live/scripts/**|client-suite"
