@@ -979,13 +979,17 @@ fn account_rounds(
     player: _,
     hides: who_index.Hides(invisible: False, ignored:),
   ))
-  let _ignoring_rows =
+  let ignoring_rows =
     table_rows(
       table,
       meets: fn(row) { dict.size(row.hides.ignored) == ignoring },
       wanted: account_friends.friend_limit,
       until_ms: runtime.monotonic_ms() + lists_ms,
     )
+  case ignoring_rows >= account_friends.friend_limit {
+    True -> Nil
+    False -> panic as "the who table took every friend's row"
+  }
   let account_ids = list.map(friends, fn(friend) { friend.account_id })
   let #(status, _) =
     account_status.listed(
