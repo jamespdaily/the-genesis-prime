@@ -236,8 +236,6 @@ pub type Opening {
 /// One dungeon's event.
 pub type DungeonEvent {
   DungeonEvent(
-    /// The dungeon or expedition, as the gaps name it.
-    name: String,
     event_id: PublicEventId,
     /// In order: each step opens when every one before it has succeeded, and all of its
     /// goals open at once.
@@ -249,21 +247,16 @@ pub type DungeonEvent {
     medals: Option(Medals),
     /// The goals whose stored units are held back until the goal opens.
     held: List(PublicEventObjectiveId),
-    /// The rows that are not run.
-    unrun: List(PublicEventObjectiveId),
     /// A door with no record here is never sent a stand state.
     doors: List(Door),
     walks: List(Walk),
     windows: List(Window),
     waits: List(Wait),
-    /// What this dungeon's event does not do, beside what every record lacks (`gaps`).
-    gaps: List(String),
   )
 }
 
 const kel_voreth =
   DungeonEvent(
-    name: "Kel Voreth",
     event_id: PublicEventId(161),
     steps: [
       [
@@ -296,37 +289,9 @@ const kel_voreth =
       Door(Creature2Id(54_221), opened_by: [PublicEventObjectiveId(446)]),
       Door(Creature2Id(34_155), opened_by: []),
     ],
-    unrun: [
-      PublicEventObjectiveId(447),
-      PublicEventObjectiveId(448),
-      PublicEventObjectiveId(450),
-      PublicEventObjectiveId(451),
-      PublicEventObjectiveId(453),
-      PublicEventObjectiveId(456),
-      PublicEventObjectiveId(457),
-      PublicEventObjectiveId(459),
-      PublicEventObjectiveId(461),
-      PublicEventObjectiveId(845),
-      PublicEventObjectiveId(846),
-      PublicEventObjectiveId(847),
-      PublicEventObjectiveId(869),
-      PublicEventObjectiveId(975),
-      PublicEventObjectiveId(976),
-      PublicEventObjectiveId(977),
-      PublicEventObjectiveId(5178),
-      PublicEventObjectiveId(5344),
-    ],
     walks: [],
     windows: [],
     waits: [],
-    gaps: [
-      "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
-      "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
-      "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
-      "that a closed door stops the player's own movement is not seen on a live client",
-      "four quests of Kel Voreth cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9340, 9845 and 9846 count Trogun's, and 9360 counts Drokk's",
-      "Kel Voreth's Blood Pit Gate (Creature2 32777) is not placed, since no prop of it is known",
-    ],
   )
 
 /// Why the records' doors cannot be run.
@@ -392,7 +357,6 @@ pub fn derivation() -> table_store.Derivation {
 
 const stormtalons_lair =
   DungeonEvent(
-    name: "Stormtalon's Lair",
     event_id: PublicEventId(145),
     steps: [
       [Counted(PublicEventObjectiveId(312))],
@@ -409,44 +373,13 @@ const stormtalons_lair =
       Door(Creature2Id(36_078), opened_by: [PublicEventObjectiveId(313)]),
       Door(Creature2Id(36_079), opened_by: []),
     ],
-    unrun: [
-      PublicEventObjectiveId(464),
-      PublicEventObjectiveId(539),
-      PublicEventObjectiveId(540),
-      PublicEventObjectiveId(554),
-      PublicEventObjectiveId(555),
-      PublicEventObjectiveId(556),
-      PublicEventObjectiveId(557),
-      PublicEventObjectiveId(558),
-      PublicEventObjectiveId(559),
-      PublicEventObjectiveId(561),
-      PublicEventObjectiveId(562),
-      PublicEventObjectiveId(828),
-      PublicEventObjectiveId(842),
-      PublicEventObjectiveId(843),
-      PublicEventObjectiveId(844),
-      PublicEventObjectiveId(2380),
-      PublicEventObjectiveId(2381),
-      PublicEventObjectiveId(2382),
-      PublicEventObjectiveId(2487),
-      PublicEventObjectiveId(4867),
-      PublicEventObjectiveId(5177),
-      PublicEventObjectiveId(5343),
-    ],
     walks: [],
     windows: [],
     waits: [],
-    gaps: [
-      "Stormtalon's Lair places no Overseer Drift-Catcher, who stands behind the Launch Pads where no walk reaches, and of its other minibosses only Arcanist Breeze-Binder",
-      "4 of the 31 places of Stormtalon's Lair where retail players saw creatures hold none, since the walk that placed them, on a grid of 2 m, found no floor there",
-      "a quest of Stormtalon's Lair, Quest2 9362, cannot be finished, since it counts the level 50 Veteran Aethros and only the Normal one stands",
-      "which stone wall of Stormtalon's Lair stands at which place is read from the client's names of their rows, and no row says it",
-    ],
   )
 
 const swordmaiden =
   DungeonEvent(
-    name: "the Sanctuary of the Swordmaiden",
     event_id: PublicEventId(166),
     steps: [
       [Counted(PublicEventObjectiveId(479))],
@@ -477,69 +410,13 @@ const swordmaiden =
       // A guess that these are the boss walls: the name "Generic Boss Door" and their model.
       Door(Creature2Id(44_332), opened_by: []),
     ],
-    unrun: [
-      PublicEventObjectiveId(481),
-      PublicEventObjectiveId(482),
-      PublicEventObjectiveId(493),
-      PublicEventObjectiveId(494),
-      PublicEventObjectiveId(495),
-      PublicEventObjectiveId(496),
-      PublicEventObjectiveId(497),
-      PublicEventObjectiveId(499),
-      PublicEventObjectiveId(500),
-      PublicEventObjectiveId(501),
-      PublicEventObjectiveId(502),
-      PublicEventObjectiveId(503),
-      PublicEventObjectiveId(504),
-      PublicEventObjectiveId(505),
-      PublicEventObjectiveId(613),
-      PublicEventObjectiveId(614),
-      PublicEventObjectiveId(615),
-      PublicEventObjectiveId(627),
-      PublicEventObjectiveId(628),
-      PublicEventObjectiveId(629),
-      PublicEventObjectiveId(630),
-      PublicEventObjectiveId(639),
-      PublicEventObjectiveId(641),
-      PublicEventObjectiveId(655),
-      PublicEventObjectiveId(661),
-      PublicEventObjectiveId(662),
-      PublicEventObjectiveId(1366),
-      PublicEventObjectiveId(1468),
-      PublicEventObjectiveId(1469),
-      PublicEventObjectiveId(1470),
-      PublicEventObjectiveId(1503),
-      PublicEventObjectiveId(1504),
-      PublicEventObjectiveId(1506),
-      PublicEventObjectiveId(2211),
-      PublicEventObjectiveId(2212),
-      PublicEventObjectiveId(2383),
-      PublicEventObjectiveId(2384),
-      PublicEventObjectiveId(2385),
-      PublicEventObjectiveId(2386),
-      PublicEventObjectiveId(2387),
-      PublicEventObjectiveId(5180),
-      PublicEventObjectiveId(5346),
-    ],
     walks: [],
     windows: [],
     waits: [],
-    gaps: [
-      "the Torine Spirit-Relics and Selene's ritual are not built in the Sanctuary of the Swordmaiden, so she stands ready from the start behind the temple's shut door",
-      "the client's files give no walk from the Sanctuary's wings to its temple, so three teleport pads, this project's guess, carry a player there, and there is no pad back: a player who left a wing unfinished has to jump into the pit, which leads to the start",
-      "23 of the 139 places of the Sanctuary where retail players saw creatures are on a hub platform or on no floor that a walk reaches, so no creature stands there",
-      "four quests of the Sanctuary cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9346, 9849 and 9850 count Selene's, and 9366 counts Skash's",
-      "a player who left its group inside the Sanctuary gets its 30 seconds anew each time a pad or the pit moves it, so it can put off its removal",
-      "where a player starts in the Sanctuary of the Swordmaiden is this project's guess",
-      "that the exit portals of Stormtalon's Lair and the Sanctuary stand at the client's places WorldLocation2 51099 and 51100 is this project's guess: a retail record puts the Sanctuary's exit 48 units away",
-      "Elder Moldwood Ravager, Flame-Crazed Demon and Lifeweaver Guardian are not placed in the Sanctuary of the Swordmaiden",
-      "which creature the Sanctuary's vine doors, boss walls and temple door are, and that the vine doors and boss walls stand open from the start and in the boss fights, are this project's guesses",
-    ],
   )
 
 const skullcano =
   DungeonEvent(
-    name: "Skullcano",
     event_id: PublicEventId(148),
     steps: [
       [Counted(PublicEventObjectiveId(322))],
@@ -561,55 +438,13 @@ const skullcano =
       Door(Creature2Id(44_332), opened_by: []),
       Door(Creature2Id(32_943), opened_by: [PublicEventObjectiveId(323)]),
     ],
-    unrun: [
-      PublicEventObjectiveId(321),
-      PublicEventObjectiveId(328),
-      PublicEventObjectiveId(329),
-      PublicEventObjectiveId(333),
-      PublicEventObjectiveId(334),
-      PublicEventObjectiveId(335),
-      PublicEventObjectiveId(336),
-      PublicEventObjectiveId(337),
-      PublicEventObjectiveId(338),
-      PublicEventObjectiveId(339),
-      PublicEventObjectiveId(340),
-      PublicEventObjectiveId(362),
-      PublicEventObjectiveId(364),
-      PublicEventObjectiveId(365),
-      PublicEventObjectiveId(372),
-      PublicEventObjectiveId(376),
-      PublicEventObjectiveId(440),
-      PublicEventObjectiveId(820),
-      PublicEventObjectiveId(838),
-      PublicEventObjectiveId(839),
-      PublicEventObjectiveId(840),
-      PublicEventObjectiveId(841),
-      PublicEventObjectiveId(941),
-      PublicEventObjectiveId(942),
-      PublicEventObjectiveId(943),
-      PublicEventObjectiveId(944),
-      PublicEventObjectiveId(5179),
-      PublicEventObjectiveId(5345),
-    ],
     walks: [],
     windows: [],
     waits: [],
-    gaps: [
-      "the ride of Skullcano's lift (Creature2 25365) is not shown, and there is no way down from the upper part",
-      "where the console of Skullcano's lift stands is this project's guess, as is that it moves its user only after Octog's death",
-      "which creature each door of Skullcano is, and when it opens, are this project's guesses",
-      "1 of the 80 places of Skullcano where retail players saw creatures, a Redmoon Gold Hoarder's, is on no floor that a walk reaches, so no creature stands there",
-      "where Skullcano's lift sets a player down is this project's guess, so the Redmoon Furyspitter retail players saw beside that place is not placed",
-      "four quests of Skullcano cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9344, 9847 and 9848 count Mordechai's, and 9364 counts Octog's",
-      "the client's message 0x07EA of kind 36, sent when the dialog of Skullcano's boat opens, is logged and left unanswered",
-      "that Skullcano's exit stands at WorldLocation2 51101 and returns a player to WorldLocation2 45623 is this project's guess",
-      "one placeholder door that Skullcano's area files name has no model in the client, so it bars nothing",
-    ],
   )
 
 const infestation =
   DungeonEvent(
-    name: "Infestation",
     event_id: PublicEventId(95),
     steps: [
       [Arrived(PublicEventObjectiveId(1005), place: None)],
@@ -652,31 +487,13 @@ const infestation =
         opens: AfterUse(used: Creature2Id(22_662)),
       ),
     ],
-    unrun: [
-      PublicEventObjectiveId(231),
-      PublicEventObjectiveId(1006),
-      PublicEventObjectiveId(4699),
-      PublicEventObjectiveId(4698),
-    ],
     walks: [],
     windows: [],
     waits: [],
-    gaps: [
-      "Infestation's optional goals to heal the shiphands (231), rescue them (1006) and tag the cargo (4699), and its Veteran goal (4698), are not run",
-      "the fumes of Infestation's vents, its quake, its dark, the lines spoken and the vent that lets a creature out are not shown, and a vent looks the same before and after it is closed",
-      "Infestation's six breaches all open at once, where retail players saw them open one after the other",
-      "the last door of Infestation does not shut behind the group",
-      "Infestation's boss strikes with the creatures' guessed attack",
-      "one player who stands still elsewhere holds up Infestation's Medical Bay goal for the whole group",
-      "the circle of an arrival goal of Infestation ignores height",
-      "the parasites of Infestation's last step (goals 229 and 1500) are not marked as targets",
-      "that a player can walk Infestation from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
-    ],
   )
 
 const fragment_zero =
   DungeonEvent(
-    name: "Fragment Zero",
     event_id: PublicEventId(680),
     steps: [
       [Arrived(PublicEventObjectiveId(4397), place: None)],
@@ -820,11 +637,6 @@ const fragment_zero =
         opens: AfterGoals([PublicEventObjectiveId(4430)]),
       ),
     ],
-    unrun: [
-      PublicEventObjectiveId(4684),
-      PublicEventObjectiveId(4686),
-      PublicEventObjectiveId(4693),
-    ],
     walks: [
       // Captain Hugo goes from his cell to his room's door, stops, and runs to the airlock.
       Walk(
@@ -898,30 +710,6 @@ const fragment_zero =
         mark: AtEnd,
       ),
     ],
-    gaps: [
-      "Captain Hugo cannot be hurt and his way back cannot fail, and the Skeech that lie in wait for him attack only players",
-      "Captain Hugo does not run on into the ship after his last talk (spline 21963), says none of his lines and casts no Life-Overseer's Boon, and the Veteran version's runner (Creature2 69695) is not used",
-      "the 45 units beyond which Captain Hugo waits and the ambushes' 90 s are another server's; that he runs his way at his creature's own run speed (15 units a second out, 10 on the way back) is this project's guess, as the client takes a path's speed from the server; his pause of 5 s, where the Skeech lie in wait and which of them do are this project's guesses or that server's",
-      "Fragment Zero's goals of 100 cargo crates (4684) and of 250 Skeech (4686) are not run: 100 crates do not stand, and whether they belong to the Veteran version is not known",
-      "Fragment Zero's goal of the ship's Black Box (4693) is not run: no unit of it was found among the Creature2 rows its \"Black Box\" texts name, ids 69764 to 69860 and 70380 to 70420, and the loot tables of item 1190",
-      "a recording of Fragment Zero does not enter the lore collection",
-      "a recording of Fragment Zero used before Jo is found counts nothing: the player can use it again once she is",
-      "the Xenobite eggs that hatch (Creature2 69132 and 69133) are not placed",
-      "a knockback can slide a Xenobite egg",
-      "that Fragment Zero's tiers of 50, 100 and 200 Skeech open one after the other, and that all its cargo crates stand at once, are guesses",
-      "Fragment Zero has no low gravity, space helmet, bone trap, security beam, hologram or objective ring",
-      "Fragment Zero's five bosses strike with the creatures' guessed attack, and nothing scales with the group's size",
-      "the ambushers of Fragment Zero are not marked as targets",
-      "Quest2 10126, the expedition's quest, does not complete at the event's success",
-      "a player above level 9 enters Fragment Zero at its own level, where the client's documentation says retail scaled it down",
-      "no Ambusher or Trapper of Fragment Zero stands anywhere but at the ambush",
-      "the arrival circles of Fragment Zero ignore height, so a player on a floor above or below a circle counts",
-      "the first step of Fragment Zero shows no number of players waited for, since the client reads no needed count for its type",
-      "one player who stands still elsewhere holds up each goal of Fragment Zero that waits for all",
-      "the creatures of Fragment Zero's wings chase in straight lines",
-      "that a player can walk Fragment Zero from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
-      "a player of Fragment Zero whose kept return place a house recall replaced is returned to its faction's first transport",
-    ],
   )
 
 /// The events of the built dungeons and expeditions as the content load puts them
@@ -936,14 +724,19 @@ pub opaque type Events {
 /// The content table of the value.
 pub const content_table = "dungeon_event"
 
-/// The events of the dungeons and expeditions the server runs, which the content load puts.
-pub fn built() -> Events {
+/// The events of these records.
+pub fn indexed(records records: List(DungeonEvent)) -> Events {
   Events(
-    records: records(),
-    by_event: records()
+    records:,
+    by_event: records
       |> list.map(fn(record) { #(record.event_id, record) })
       |> dict.from_list,
   )
+}
+
+/// The events of the dungeons and expeditions the server runs, which the content load puts.
+pub fn built() -> Events {
+  indexed(records: records())
 }
 
 /// The records in code, which `built` and the table load's checks read.
@@ -1156,7 +949,6 @@ fn named(record: DungeonEvent) -> List(PublicEventObjectiveId) {
   list.flatten([
     list.map(goals(record), fn(goal) { goal.objective }),
     [record.timer.objective],
-    record.unrun,
     list.map(record.walks, fn(walk) { walk.opens }),
     list.map(record.waits, fn(wait) { wait.objective }),
     option.values(
@@ -1165,32 +957,73 @@ fn named(record: DungeonEvent) -> List(PublicEventObjectiveId) {
   ])
 }
 
-/// What the dungeons' events do not do.
+/// What the dungeons' events do not do, beside the rows each does not run, which the coverage
+/// measure counts from the stored rows.
 pub fn gaps() -> List(gap.Entry) {
-  list.flat_map(records(), fn(record) {
-    let medals = case record.medals {
-      None -> []
-      Some(_) -> [
-        "the points of "
-          <> record.name
-          <> "'s medals are another server's guess",
-        // Read from the client's Lua (PublicEventStats.lua, `BuildDungeonMedalScreen`),
-        // not seen in the client.
-        "the medals button of the end window of "
-          <> record.name
-          <> "'s event opens a list with no goals, because the goals it lists are among those not run",
-      ]
-    }
-    list.flatten([
-      [
-        int.to_string(list.length(record.unrun))
-        <> " goals of "
-        <> record.name
-        <> "'s event are not run, so its tracker shows none of them, which is a guess of what a player should see",
-      ],
-      medals,
-      record.gaps,
-    ])
-  })
+  [
+    "the points of the medals of the dungeons' events are another server's guess",
+    // Read from the client's Lua (PublicEventStats.lua, `BuildDungeonMedalScreen`), not seen
+    // in the client.
+    "the medals button of the end window of a dungeon's event opens a list with no goals, because the goals it lists are among those not run",
+    "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
+    "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
+    "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
+    "that a closed door stops the player's own movement is not seen on a live client",
+    "four quests of Kel Voreth cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9340, 9845 and 9846 count Trogun's, and 9360 counts Drokk's",
+    "Kel Voreth's Blood Pit Gate (Creature2 32777) is not placed, since no prop of it is known",
+    "Stormtalon's Lair places no Overseer Drift-Catcher, who stands behind the Launch Pads where no walk reaches, and of its other minibosses only Arcanist Breeze-Binder",
+    "4 of the 31 places of Stormtalon's Lair where retail players saw creatures hold none, since the walk that placed them, on a grid of 2 m, found no floor there",
+    "a quest of Stormtalon's Lair, Quest2 9362, cannot be finished, since it counts the level 50 Veteran Aethros and only the Normal one stands",
+    "which stone wall of Stormtalon's Lair stands at which place is read from the client's names of their rows, and no row says it",
+    "the Torine Spirit-Relics and Selene's ritual are not built in the Sanctuary of the Swordmaiden, so she stands ready from the start behind the temple's shut door",
+    "the client's files give no walk from the Sanctuary's wings to its temple, so three teleport pads, this project's guess, carry a player there, and there is no pad back: a player who left a wing unfinished has to jump into the pit, which leads to the start",
+    "23 of the 139 places of the Sanctuary where retail players saw creatures are on a hub platform or on no floor that a walk reaches, so no creature stands there",
+    "four quests of the Sanctuary cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9346, 9849 and 9850 count Selene's, and 9366 counts Skash's",
+    "a player who left its group inside the Sanctuary gets its 30 seconds anew each time a pad or the pit moves it, so it can put off its removal",
+    "where a player starts in the Sanctuary of the Swordmaiden is this project's guess",
+    "that the exit portals of Stormtalon's Lair and the Sanctuary stand at the client's places WorldLocation2 51099 and 51100 is this project's guess: a retail record puts the Sanctuary's exit 48 units away",
+    "Elder Moldwood Ravager, Flame-Crazed Demon and Lifeweaver Guardian are not placed in the Sanctuary of the Swordmaiden",
+    "which creature the Sanctuary's vine doors, boss walls and temple door are, and that the vine doors and boss walls stand open from the start and in the boss fights, are this project's guesses",
+    "the ride of Skullcano's lift (Creature2 25365) is not shown, and there is no way down from the upper part",
+    "where the console of Skullcano's lift stands is this project's guess, as is that it moves its user only after Octog's death",
+    "which creature each door of Skullcano is, and when it opens, are this project's guesses",
+    "1 of the 80 places of Skullcano where retail players saw creatures, a Redmoon Gold Hoarder's, is on no floor that a walk reaches, so no creature stands there",
+    "where Skullcano's lift sets a player down is this project's guess, so the Redmoon Furyspitter retail players saw beside that place is not placed",
+    "four quests of Skullcano cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9344, 9847 and 9848 count Mordechai's, and 9364 counts Octog's",
+    "the client's message 0x07EA of kind 36, sent when the dialog of Skullcano's boat opens, is logged and left unanswered",
+    "that Skullcano's exit stands at WorldLocation2 51101 and returns a player to WorldLocation2 45623 is this project's guess",
+    "one placeholder door that Skullcano's area files name has no model in the client, so it bars nothing",
+    "Infestation's optional goals to heal the shiphands (231), rescue them (1006) and tag the cargo (4699), and its Veteran goal (4698), are not run",
+    "the fumes of Infestation's vents, its quake, its dark, the lines spoken and the vent that lets a creature out are not shown, and a vent looks the same before and after it is closed",
+    "Infestation's six breaches all open at once, where retail players saw them open one after the other",
+    "the last door of Infestation does not shut behind the group",
+    "Infestation's boss strikes with the creatures' guessed attack",
+    "one player who stands still elsewhere holds up Infestation's Medical Bay goal for the whole group",
+    "the circle of an arrival goal of Infestation ignores height",
+    "the parasites of Infestation's last step (goals 229 and 1500) are not marked as targets",
+    "that a player can walk Infestation from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
+    "Captain Hugo cannot be hurt and his way back cannot fail, and the Skeech that lie in wait for him attack only players",
+    "Captain Hugo does not run on into the ship after his last talk (spline 21963), says none of his lines and casts no Life-Overseer's Boon, and the Veteran version's runner (Creature2 69695) is not used",
+    "the 45 units beyond which Captain Hugo waits and the ambushes' 90 s are another server's; that he runs his way at his creature's own run speed (15 units a second out, 10 on the way back) is this project's guess, as the client takes a path's speed from the server; his pause of 5 s, where the Skeech lie in wait and which of them do are this project's guesses or that server's",
+    "Fragment Zero's goals of 100 cargo crates (4684) and of 250 Skeech (4686) are not run: 100 crates do not stand, and whether they belong to the Veteran version is not known",
+    "Fragment Zero's goal of the ship's Black Box (4693) is not run: no unit of it was found among the Creature2 rows its \"Black Box\" texts name, ids 69764 to 69860 and 70380 to 70420, and the loot tables of item 1190",
+    "a recording of Fragment Zero does not enter the lore collection",
+    "a recording of Fragment Zero used before Jo is found counts nothing: the player can use it again once she is",
+    "the Xenobite eggs that hatch (Creature2 69132 and 69133) are not placed",
+    "a knockback can slide a Xenobite egg",
+    "that Fragment Zero's tiers of 50, 100 and 200 Skeech open one after the other, and that all its cargo crates stand at once, are guesses",
+    "Fragment Zero has no low gravity, space helmet, bone trap, security beam, hologram or objective ring",
+    "Fragment Zero's five bosses strike with the creatures' guessed attack, and nothing scales with the group's size",
+    "the ambushers of Fragment Zero are not marked as targets",
+    "Quest2 10126, the expedition's quest, does not complete at the event's success",
+    "a player above level 9 enters Fragment Zero at its own level, where the client's documentation says retail scaled it down",
+    "no Ambusher or Trapper of Fragment Zero stands anywhere but at the ambush",
+    "the arrival circles of Fragment Zero ignore height, so a player on a floor above or below a circle counts",
+    "the first step of Fragment Zero shows no number of players waited for, since the client reads no needed count for its type",
+    "one player who stands still elsewhere holds up each goal of Fragment Zero that waits for all",
+    "the creatures of Fragment Zero's wings chase in straight lines",
+    "that a player can walk Fragment Zero from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
+    "a player of Fragment Zero whose kept return place a house recall replaced is returned to its faction's first transport",
+  ]
   |> list.map(fn(missing) { gap.Entry(area: "Dungeons", missing:) })
 }

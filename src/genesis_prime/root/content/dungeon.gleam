@@ -9,6 +9,8 @@
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event
+import genesis_prime/data/world/dungeon_rows.{type Selected}
+import pog
 
 /// Puts the dungeons and their events under the key, once.
 pub fn put(key key: Key) -> Nil {
@@ -32,4 +34,13 @@ pub fn beside(tables tables: store.Tables) -> store.Tables {
   let key = store.new_key()
   put(key:)
   store.with_content(tables:, key:)
+}
+
+/// The records of the dungeon tables, held to the client's rows, or why they cannot be read,
+/// for a reader that runs no content load.
+pub fn load(
+  db _db: pog.Connection,
+  tables _tables: store.Tables,
+) -> Result(Selected, String) {
+  Error("not built")
 }

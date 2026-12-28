@@ -1,0 +1,677 @@
+//// The dungeon tables' rows made into the records the rules walk
+//// (`genesis_prime/data/world/dungeon_rows`). Ids are the client's rows: the Sanctuary of the
+//// Swordmaiden (World 1271, PublicEvent 166), Skullcano (1263, 148), Kel Voreth (1336, 161),
+//// Infestation (1232, 95) and Fragment Zero (3180, 680).
+
+import genesis_prime/data/content/refusal.{Refusal}
+import genesis_prime/data/table/id.{
+  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId,
+}
+import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/dungeon_event.{AfterGoal, Bonus, Counted, Door}
+import genesis_prime/data/world/dungeon_rows.{
+  type Rows, type Selected, AmbushRow, DoorGoalRow, DoorRow, DungeonRow,
+  EntranceRow, EventRow, GoalRow, PadRow, PartRow, Rows, Selected, WalkRow,
+  WindowRow,
+}
+import genesis_prime/root/content/dungeon as content_dungeon
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/string
+import support/content_support
+import support/database_support
+import support/dungeon_content
+import support/fixture_tables
+import tools/owned_test
+
+/// No rows at all, which each scene adds to.
+fn no_rows() -> Rows {
+  Rows(
+    dungeons: [],
+    entrances: [],
+    events: [],
+    goals: [],
+    pads: [],
+    doors: [],
+    door_goals: [],
+    walks: [],
+    parts: [],
+    ambushes: [],
+    windows: [],
+  )
+}
+
+/// A dungeon's row with a finder map and no circle and no pit.
+fn dungeon_row(
+  world_id: Int,
+  start: Int,
+  exit: Int,
+  finder_map: option.Option(Int),
+) -> dungeon_rows.DungeonRow {
+  DungeonRow(
+    world_id:,
+    start_location_id: start,
+    exit_creature_id: exit,
+    clicked: False,
+    circle_x: None,
+    circle_z: None,
+    circle_radius: None,
+    fall_height: None,
+    finder_map_id: finder_map,
+  )
+}
+
+fn event_row(
+  event_id: Int,
+  world_id: Int,
+  timer: Int,
+) -> dungeon_rows.EventRow {
+  EventRow(
+    event_id:,
+    world_id:,
+    timer_objective_id: timer,
+    timer_within_ms: 1000,
+    medal_bronze: None,
+    medal_silver: None,
+    medal_gold: None,
+  )
+}
+
+/// A counted goal of a step, or a bonus goal for no step.
+fn goal_row(
+  objective_id: Int,
+  event_id: Int,
+  step: option.Option(Int),
+  position: Int,
+) -> dungeon_rows.GoalRow {
+  GoalRow(
+    objective_id:,
+    event_id:,
+    step:,
+    position:,
+    kind: "counted",
+    creature_ids: [],
+    location_id: None,
+    spent: False,
+    held: False,
+    walker_id: None,
+    walk_mark: None,
+    opens_with_id: None,
+    opens_after_id: None,
+  )
+}
+
+/// Fragment Zero cut down to one row of each kind: every row is one the client's rows allow.
+fn base() -> Rows {
+  Rows(
+    dungeons: [
+      DungeonRow(..dungeon_row(3180, 48_725, 69_013, None), clicked: True),
+    ],
+    entrances: [
+      EntranceRow(68_961, 3180, 1, 49_362, Some(166)),
+      EntranceRow(69_012, 3180, 2, 49_337, Some(167)),
+    ],
+    events: [event_row(680, 3180, 4690)],
+    goals: [
+      GoalRow(..goal_row(4397, 680, Some(1), 1), kind: "arrived"),
+      GoalRow(
+        ..goal_row(4425, 680, Some(2), 1),
+        kind: "named",
+        creature_ids: [67_999, 68_000],
+        held: True,
+      ),
+      GoalRow(
+        ..goal_row(4421, 680, Some(3), 1),
+        kind: "arrived",
+        location_id: Some(48_716),
+      ),
+      GoalRow(
+        ..goal_row(4655, 680, Some(4), 1),
+        kind: "walked",
+        walker_id: Some(68_886),
+        walk_mark: Some("pause"),
+      ),
+      GoalRow(
+        ..goal_row(4641, 680, Some(5), 1),
+        kind: "used",
+        walker_id: Some(68_886),
+        walk_mark: Some("end"),
+      ),
+      goal_row(4416, 680, None, 1),
+      GoalRow(..goal_row(4584, 680, None, 2), opens_after_id: Some(4416)),
+    ],
+    pads: [PadRow(42_801, 3180, 48_672, Some(4425))],
+    doors: [DoorRow(680, 65_769, 16_071_773_869_041, None)],
+    door_goals: [
+      DoorGoalRow(680, 65_769, 16_071_773_869_041, 4425),
+    ],
+    walks: [WalkRow(680, 68_886, 4655, False)],
+    parts: [
+      PartRow(680, 68_886, 1, Some(21_838), None, None),
+      PartRow(680, 68_886, 2, None, None, Some(5000)),
+      PartRow(680, 68_886, 3, None, Some(48_672), None),
+    ],
+    ambushes: [AmbushRow(680, 68_886, 1, 1, [69_062], 90_000)],
+    windows: [WindowRow(680, 67_961, None, Some(4655))],
+  )
+}
+
+fn selected(rows: Rows) -> Selected {
+  let assert Ok(records) =
+    dungeon_rows.select(rows:, tables: fixture_tables.shared())
+    as "the rows load"
+  records
+}
+
+pub fn stored_rows_become_the_dungeon_they_describe_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The Sanctuary's second step: three wings' bosses, in the order their rows are stored in.
+  let sanctuary =
+    selected(
+      Rows(
+        ..no_rows(),
+        dungeons: [dungeon_row(1271, 34_428, 41_148, Some(12))],
+        entrances: [EntranceRow(52_411, 1271, 1, 32_913, None)],
+        events: [event_row(166, 1271, 3204)],
+        goals: [
+          goal_row(486, 166, Some(2), 3),
+          goal_row(479, 166, Some(1), 1),
+          goal_row(480, 166, Some(2), 2),
+          goal_row(483, 166, Some(2), 1),
+          goal_row(492, 166, Some(3), 1),
+        ],
+      ),
+    )
+  let assert [record] = sanctuary.events
+  assert record.steps
+    == [
+      [Counted(PublicEventObjectiveId(479))],
+      [
+        Counted(PublicEventObjectiveId(483)),
+        Counted(PublicEventObjectiveId(480)),
+        Counted(PublicEventObjectiveId(486)),
+      ],
+      [Counted(PublicEventObjectiveId(492))],
+    ]
+    as "three goals of one step open together in their stored order"
+
+  let fragment_zero = selected(base())
+  let assert [record] = fragment_zero.events
+  assert record.bonus
+    == [
+      Bonus(Counted(PublicEventObjectiveId(4416)), dungeon_event.WithEvent),
+      Bonus(
+        Counted(PublicEventObjectiveId(4584)),
+        AfterGoal(PublicEventObjectiveId(4416)),
+      ),
+    ]
+    as "a tier comes after the goal it waits for"
+
+  // Infestation has no finder map, and a dungeon may have no event yet.
+  let infestation =
+    selected(
+      Rows(
+        ..no_rows(),
+        dungeons: [dungeon_row(1232, 49_654, 22_806, None)],
+        entrances: [
+          EntranceRow(22_988, 1232, 1, 16_585, Some(167)),
+          EntranceRow(36_831, 1232, 2, 28_998, Some(166)),
+        ],
+      ),
+    )
+  assert infestation.events == []
+  assert infestation.dungeons
+    == [
+      dungeon.Dungeon(
+        world_id: 1232,
+        entrances: [
+          dungeon.Entrance(22_988, 16_585, Some(Faction2Id(167))),
+          dungeon.Entrance(36_831, 28_998, Some(Faction2Id(166))),
+        ],
+        exit_creature_id: 22_806,
+        start_location_id: 49_654,
+        entry: dungeon.WalkedInto(None),
+        fall_height: None,
+        finder_map_id: None,
+      ),
+    ]
+    as "a dungeon with no event and no finder map loads"
+
+  // The generic boss door stands in both, each event with its own rule.
+  let two =
+    selected(
+      Rows(
+        ..no_rows(),
+        dungeons: [
+          dungeon_row(1271, 34_428, 41_148, None),
+          dungeon_row(1263, 17_870, 40_772, None),
+        ],
+        entrances: [
+          EntranceRow(52_411, 1271, 1, 32_913, None),
+          EntranceRow(32_444, 1263, 1, 45_623, None),
+        ],
+        events: [event_row(166, 1271, 3204), event_row(148, 1263, 3203)],
+        goals: [
+          goal_row(479, 166, Some(1), 1),
+          goal_row(322, 148, Some(1), 1),
+        ],
+        doors: [
+          DoorRow(166, 44_332, 0, None),
+          DoorRow(148, 44_332, 0, None),
+        ],
+        door_goals: [DoorGoalRow(148, 44_332, 0, 322)],
+      ),
+    )
+  assert list.map(two.events, fn(record) { #(record.event_id, record.doors) })
+    == [
+      #(PublicEventId(166), [Door(Creature2Id(44_332), [])]),
+      #(PublicEventId(148), [
+        Door(Creature2Id(44_332), [PublicEventObjectiveId(322)]),
+      ]),
+    ]
+    as "one door creature has a rule in each event"
+}
+
+/// The rows with each goal changed by `change`.
+fn goals(rows: Rows, change: fn(dungeon_rows.GoalRow) -> dungeon_rows.GoalRow) {
+  Rows(..rows, goals: list.map(rows.goals, change))
+}
+
+/// The rows with the goal of the objective changed by `change`.
+fn goal(
+  rows: Rows,
+  objective_id: Int,
+  change: fn(dungeon_rows.GoalRow) -> dungeon_rows.GoalRow,
+) -> Rows {
+  goals(rows, fn(row) {
+    case row.objective_id == objective_id {
+      True -> change(row)
+      False -> row
+    }
+  })
+}
+
+/// The rows with Kel Voreth's dungeon and its event `event_id` beside Fragment Zero, with the
+/// goal `objective_id` as its one step.
+fn with_kel_voreth(rows: Rows, objective_id: option.Option(Int)) -> Rows {
+  Rows(
+    ..rows,
+    dungeons: list.append(rows.dungeons, [
+      dungeon_row(1336, 40_297, 40_771, None),
+    ]),
+    entrances: list.append(rows.entrances, [
+      EntranceRow(33_528, 1336, 1, 24_997, None),
+    ]),
+    events: list.append(rows.events, [event_row(161, 1336, 3202)]),
+    goals: list.append(rows.goals, case objective_id {
+      Some(objective_id) -> [goal_row(objective_id, 161, Some(1), 1)]
+      None -> []
+    }),
+  )
+}
+
+pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let tables = fixture_tables.shared()
+  let assert Ok(_) = dungeon_rows.select(rows: base(), tables:)
+    as "the rows the cases start from load"
+  let elsewhere = "WorldLocation2 17697 is not in World 3180"
+  let assert [dungeon] = base().dungeons
+  let assert [event] = base().events
+  let assert [pad] = base().pads
+  let assert [door] = base().doors
+  let ambush = fn(rows: Rows, position: Int, node: Int) {
+    Rows(
+      ..rows,
+      ambushes: list.append(rows.ambushes, [
+        AmbushRow(680, 68_886, position, node, [69_062], 90_000),
+      ]),
+    )
+  }
+  let pad_to = fn(row) { Rows(..base(), pads: [row]) }
+  let part_to = fn(location_id) {
+    Rows(
+      ..base(),
+      parts: list.map(base().parts, fn(row) {
+        case row.location_id {
+          Some(_) -> PartRow(..row, location_id: Some(location_id))
+          None -> row
+        }
+      }),
+    )
+  }
+  [
+    #(
+      "a goal's creature has no Creature2 row",
+      goal(base(), 4425, fn(row) {
+        GoalRow(..row, creature_ids: [67_999, 999_999])
+      }),
+      [#("dungeon_goal", "Creature2 999999 has no row")],
+    ),
+    #(
+      "a pad's landing has no WorldLocation2 row",
+      pad_to(PadRow(..pad, landing_location_id: 999_999)),
+      [#("dungeon_pad", "WorldLocation2 999999 has no row")],
+    ),
+    #(
+      "a goal's objective is another event's",
+      goal(base(), 4584, fn(row) { GoalRow(..row, objective_id: 444) }),
+      [
+        #(
+          "dungeon_goal",
+          "PublicEventObjective 444 is no objective of PublicEvent 680",
+        ),
+      ],
+    ),
+    #(
+      "a timer's objective is missing",
+      Rows(..base(), events: [EventRow(..event, timer_objective_id: 999_999)]),
+      [
+        #(
+          "dungeon_event",
+          "PublicEventObjective 999999 is no objective of PublicEvent 680",
+        ),
+      ],
+    ),
+    #(
+      "a finder map of another world",
+      Rows(..base(), dungeons: [
+        DungeonRow(..dungeon, finder_map_id: Some(11)),
+      ]),
+      [#("dungeon", "MatchingGameMap 11 is no row of World 3180")],
+    ),
+    #(
+      "a start in another world",
+      Rows(..base(), dungeons: [
+        DungeonRow(..dungeon, start_location_id: 17_697),
+      ]),
+      [#("dungeon", elsewhere)],
+    ),
+    #(
+      "a landing in another world",
+      pad_to(PadRow(..pad, landing_location_id: 17_697)),
+      [#("dungeon_pad", elsewhere)],
+    ),
+    #(
+      "an arrival in another world",
+      goal(base(), 4421, fn(row) { GoalRow(..row, location_id: Some(17_697)) }),
+      [#("dungeon_goal", elsewhere)],
+    ),
+    #("a straight way in another world", part_to(17_697), [
+      #("dungeon_walk_part", elsewhere),
+    ]),
+    #(
+      "an event of another world",
+      Rows(
+        ..base(),
+        events: list.append(base().events, [event_row(161, 3180, 3202)]),
+        goals: list.append(base().goals, [goal_row(445, 161, Some(1), 1)]),
+      ),
+      [#("dungeon_event", "PublicEvent 161 is no event of World 3180")],
+    ),
+    #(
+      "a missing event",
+      Rows(
+        ..base(),
+        events: list.append(base().events, [event_row(999_999, 3180, 3202)]),
+        goals: list.append(base().goals, [goal_row(445, 999_999, Some(1), 1)]),
+      ),
+      [
+        #("dungeon_event", "PublicEvent 999999 is no event of World 3180"),
+        #(
+          "dungeon_event",
+          "PublicEventObjective 3202 is no objective of PublicEvent 999999",
+        ),
+        #(
+          "dungeon_goal",
+          "PublicEventObjective 445 is no objective of PublicEvent 999999",
+        ),
+      ],
+    ),
+    #(
+      "a pad waits for another dungeon's goal",
+      Rows(..with_kel_voreth(base(), Some(445)), pads: [
+        PadRow(..pad, after_goal_id: Some(445)),
+      ]),
+      [#("dungeon_pad", "it waits for a goal of another dungeon")],
+    ),
+    #("an event with no step", with_kel_voreth(base(), None), [
+      #("dungeon_event", "the event has no step"),
+    ]),
+    #(
+      "an arrival with no place",
+      goal(base(), 4655, fn(row) { GoalRow(..row, kind: "arrived") }),
+      [#("dungeon_goal", "an arrival with no place")],
+    ),
+    #(
+      "a bonus waits for a later one",
+      goal(base(), 4416, fn(row) { GoalRow(..row, opens_after_id: Some(4584)) }),
+      [#("dungeon_goal", "it waits for a bonus goal that is judged after it")],
+    ),
+    #(
+      "a mark at a pause the walk lacks",
+      Rows(
+        ..base(),
+        parts: list.filter(base().parts, fn(row) { row.pause_ms == None }),
+      ),
+      [#("dungeon_goal", "the walk of Creature2 68886 has no pause")],
+    ),
+    #(
+      "a faction has no entrance",
+      Rows(
+        ..base(),
+        entrances: list.filter(base().entrances, fn(row) {
+          row.creature_id != 69_012
+        }),
+      ),
+      [#("dungeon", "faction 167 has no entrance")],
+    ),
+    #(
+      "a door opens by goals and by a use",
+      Rows(..base(), doors: [
+        DoorRow(..door, used_creature_id: Some(68_886)),
+      ]),
+      [#("dungeon_door", "it opens by goals and by a use")],
+    ),
+    #(
+      "a door with a prop beside one without",
+      Rows(..base(), doors: [door, DoorRow(680, 65_769, 0, None)]),
+      [
+        #(
+          "dungeon_door",
+          "its creature has a rule with a prop beside one without",
+        ),
+      ],
+    ),
+    #("a creature lies in two ambushes", ambush(base(), 1, 2), [
+      #("dungeon_walk_ambush", "Creature2 69062 lies in two ambushes"),
+    ]),
+    #(
+      "an ambush on a part that is no spline",
+      Rows(..base(), ambushes: [
+        AmbushRow(680, 68_886, 2, 1, [69_062], 90_000),
+      ]),
+      [#("dungeon_walk_ambush", "its part is no spline")],
+    ),
+  ]
+  |> list.each(fn(case_) {
+    let #(reason, rows, expected) = case_
+    let assert Error(refusals) = dungeon_rows.select(rows:, tables:) as reason
+    assert list.map(refusals, fn(refused: refusal.Refusal) {
+        let Refusal(table:, rule:, ..) = refused
+        #(table, rule)
+      })
+      == expected
+      as reason
+  })
+}
+
+/// The records with what has no order sorted: entrances, steps, bonus goals and a walk's parts
+/// keep theirs.
+fn normalised(records: Selected) -> Selected {
+  Selected(
+    dungeons: sorted(records.dungeons),
+    pads: sorted(records.pads),
+    events: sorted(
+      list.map(records.events, fn(record) {
+        dungeon_event.DungeonEvent(
+          ..record,
+          held: sorted(record.held),
+          doors: sorted(record.doors),
+          walks: sorted(record.walks),
+          windows: sorted(record.windows),
+          waits: sorted(record.waits),
+        )
+      }),
+    ),
+  )
+}
+
+fn sorted(items: List(item)) -> List(item) {
+  list.sort(items, fn(first, second) {
+    string.compare(string.inspect(first), string.inspect(second))
+  })
+}
+
+pub fn the_stored_dungeons_are_the_records_the_rule_tests_walk_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(stored) =
+    content_dungeon.load(
+      db: content_support.connect(database:),
+      tables: fixture_tables.shared(),
+    )
+    as "the stored rows load"
+  let records = dungeon_content.records()
+  // The first event with two of its steps in the other order.
+  let swapped =
+    Selected(
+      ..records,
+      events: list.map(records.events, fn(record) {
+        case record.event_id, record.steps {
+          PublicEventId(161), [first, second, ..rest] ->
+            dungeon_event.DungeonEvent(..record, steps: [second, first, ..rest])
+          _, _ -> record
+        }
+      }),
+    )
+  [
+    #("the stored rows give the records", records, True),
+    #("one changed step is found", swapped, False),
+  ]
+  |> list.each(fn(row) {
+    let #(reason, expected, same) = row
+    assert { normalised(stored) == normalised(expected) } == same as reason
+  })
+}
+
+/// Rows the cases start from: a dungeon of a world no client row has, two events of it, a goal
+/// of each, a bonus goal, a walk with one part and a door.
+const scene =
+  "
+insert into dungeon (world_id, start_location_id, exit_creature_id, clicked, source) values (1, 1, 1, false, 'server_choice');
+insert into dungeon_event (event_id, world_id, timer_objective_id, timer_within_ms, source) values (1, 1, 1, 1, 'server_choice'), (2, 1, 1, 1, 'server_choice');
+insert into dungeon_goal (objective_id, event_id, step, position, kind, source) values (1, 1, 1, 1, 'counted', 'server_choice'), (2, 2, 1, 1, 'counted', 'server_choice'), (3, 1, null, 1, 'counted', 'server_choice');
+insert into dungeon_walk (event_id, creature_id, opens_goal_id, with_group, source) values (1, 7, 1, false, 'server_choice');
+insert into dungeon_walk_part (event_id, creature_id, position, spline_id, source) values (1, 7, 1, 5, 'server_choice');
+insert into dungeon_door (event_id, creature_id, prop, source) values (1, 9, 0, 'server_choice');
+"
+
+/// An insert of one goal of event 1, its columns after `source` given as `columns` and `values`.
+fn goal_insert(columns: String, values: String) -> String {
+  "insert into dungeon_goal (objective_id, event_id, source, "
+  <> columns
+  <> ") values (10, 1, 'server_choice', "
+  <> values
+  <> ")"
+}
+
+pub fn the_dungeon_tables_refuse_a_row_that_breaks_their_shape_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(database:, sql: scene)
+  [
+    #(
+      "a named goal with no creature",
+      goal_insert("step, position, kind", "1, 2, 'named'"),
+      "dungeon_goal_only_a_goal_that_names_creatures_has_some",
+    ),
+    #(
+      "creatures with no source",
+      goal_insert("step, position, kind, creature_ids", "1, 2, 'named', '{5}'"),
+      "dungeon_goal_creatures_have_their_source",
+    ),
+    #(
+      "a creature id of 0",
+      goal_insert(
+        "step, position, kind, creature_ids, creature_source",
+        "1, 2, 'named', '{0}', 'server_choice'",
+      ),
+      "dungeon_goal_creatures_are_positive",
+    ),
+    #(
+      "a step and an opener together",
+      goal_insert("step, position, kind, opens_after_id", "1, 2, 'counted', 1"),
+      "dungeon_goal_only_a_bonus_waits_for_one_goal",
+    ),
+    #(
+      "two bonus goals at one position",
+      goal_insert("position, kind", "1, 'counted'"),
+      "dungeon_goal_position_is_one_of_its_step",
+    ),
+    #(
+      "a goal that waits for another event's goal",
+      goal_insert("position, kind, opens_after_id", "2, 'counted', 2"),
+      "dungeon_goal_opens_after_a_goal_of_its_event",
+    ),
+    #(
+      "a mark on a walker with no walk",
+      goal_insert(
+        "step, position, kind, walker_id, walk_mark",
+        "1, 3, 'counted', 8, 'end'",
+      ),
+      "dungeon_goal_mark_is_on_a_walk_of_its_event",
+    ),
+    #(
+      "a circle with no source",
+      "insert into dungeon (world_id, start_location_id, exit_creature_id, clicked, circle_x, circle_z, circle_radius, source) values (2, 1, 1, false, 1, 1, 1, 'server_choice')",
+      "dungeon_circle_is_whole_with_its_source",
+    ),
+    #(
+      "medals that do not rise",
+      "insert into dungeon_event (event_id, world_id, timer_objective_id, timer_within_ms, medal_bronze, medal_silver, medal_gold, medal_source, source) values (3, 1, 1, 1, 3, 2, 1, 'server_choice', 'server_choice')",
+      "dungeon_event_medals_rise",
+    ),
+    #(
+      "a door goal of another event",
+      "insert into dungeon_door_goal (event_id, creature_id, prop, objective_id, source) values (1, 9, 0, 2, 'server_choice')",
+      "dungeon_door_goal_is_a_goal_of_its_event",
+    ),
+    #(
+      "a part that is two things",
+      "insert into dungeon_walk_part (event_id, creature_id, position, spline_id, pause_ms, source) values (1, 7, 2, 1, 1, 'server_choice')",
+      "dungeon_walk_part_is_one_thing",
+    ),
+    #(
+      "an area that is a zone and a circle",
+      goal_insert(
+        "step, position, kind, area_zone_id, area_x, area_z, area_radius, area_source",
+        "1, 2, 'arrived', 1, 1, 1, 1, 'server_choice'",
+      ),
+      "dungeon_goal_area_is_one_thing_with_its_source",
+    ),
+    #(
+      "an area on a goal that is no arrival",
+      goal_insert(
+        "step, position, kind, area_zone_id, area_source",
+        "1, 2, 'counted', 1, 'server_choice'",
+      ),
+      "dungeon_goal_only_an_arrival_has_an_area",
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(reason, statement, constraint) = row
+    let refused = content_support.refused(database:, statement:)
+    assert string.contains(refused, constraint) as { reason <> ": " <> refused }
+  })
+}

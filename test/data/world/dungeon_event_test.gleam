@@ -27,8 +27,8 @@
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type Creature2Id, Creature2Id, Faction2Id, PublicEventId,
-  PublicEventObjectiveId, TargetGroupId, WorldLocation2Id,
+  type Creature2Id, Creature2Id, Faction2Id, PublicEventId, TargetGroupId,
+  WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/public_event
@@ -65,9 +65,8 @@ import support/database_support
 import support/fixture_tables
 import support/map_spawn_support as spawns
 import support/place_support
-import support/planted_table
 import support/public_event_support
-import tools/coverage/gaps
+import tools/coverage/dungeon_unrun
 import tools/owned_test
 import unitest
 
@@ -100,10 +99,7 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
     let rows = list.map(rows_of(record), fn(row) { row.id })
     let named = [
       record.timer.objective.value,
-      ..list.append(
-        list.map(dungeon_event.goals(record), goal_objective),
-        list.map(record.unrun, fn(objective) { objective.value }),
-      )
+      ..list.map(dungeon_event.goals(record), goal_objective)
     ]
     list.each(named, fn(id) {
       assert list.contains(rows, id) as int.to_string(id)
@@ -170,153 +166,32 @@ pub fn every_mark_is_on_a_walk_of_its_record_and_an_ambusher_lies_in_one_ambush_
   assert ambushers == list.unique(ambushers)
 }
 
-pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_completes_test() -> Nil {
+/// A goal or the timer bonus is run once and has no count of -1, so every other row of its
+/// event is one that never completes or one the coverage measure counts as not run.
+pub fn every_row_of_a_run_dungeon_event_is_run_once_never_completes_or_is_counted_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("gaps")
   use <- unitest.guard(client_tables.present())
-  let measured = list.map(gaps.registry(), fn(entry) { entry.missing })
-  // Each run event, and the rows of it that are not run.
-  list.each(
-    [
-      #(161, [
-        447, 448, 450, 451, 453, 456, 457, 459, 461, 845, 846, 847, 869, 975,
-        976, 977, 5178, 5344,
-      ]),
-      #(95, [231, 1006, 4698, 4699]),
-      #(680, [4684, 4686, 4693]),
-      #(145, [
-        464, 539, 540, 554, 555, 556, 557, 558, 559, 561, 562, 828, 842, 843,
-        844, 2380, 2381, 2382, 2487, 4867, 5177, 5343,
-      ]),
-      #(166, [
-        481, 482, 493, 494, 495, 496, 497, 499, 500, 501, 502, 503, 504, 505,
-        613, 614, 615, 627, 628, 629, 630, 639, 641, 655, 661, 662, 1366, 1468,
-        1469, 1470, 1503, 1504, 1506, 2211, 2212, 2383, 2384, 2385, 2386, 2387,
-        5180, 5346,
-      ]),
-      #(148, [
-        321, 328, 329, 333, 334, 335, 336, 337, 338, 339, 340, 362, 364, 365,
-        372, 376, 440, 820, 838, 839, 840, 841, 941, 942, 943, 944, 5179, 5345,
-      ]),
-    ],
-    fn(expected) {
-      let #(event_id, not_run) = expected
-      let why = "PublicEvent " <> int.to_string(event_id)
-      let assert Ok(record) =
-        dungeon_event.of_event(
-          tables: client_tables.shared(),
-          event_id: PublicEventId(event_id),
-        )
-        as why
-      let steps = list.map(dungeon_event.goals(record), goal_objective)
-      let unrun = list.map(record.unrun, fn(objective) { objective.value })
-      list.each(rows_of(record), fn(row) {
-        let classes =
-          list.count(
-            [
-              list.contains(steps, row.id),
-              record.timer.objective == PublicEventObjectiveId(row.id),
-              list.contains(unrun, row.id),
-              row.count == -1,
-            ],
-            fn(in) { in },
-          )
-        assert classes == 1 as int.to_string(row.id)
-      })
-      assert list.sort(unrun, int.compare) == not_run as why
-      // The measure lists how many goals are not run, and each gap of the record.
-      let count =
-        int.to_string(list.length(not_run))
-        <> " goals of "
-        <> record.name
-        <> "'s event are not run"
-      assert list.any(measured, string.starts_with(_, count)) as count
-      assert record.gaps != [] as why
-      list.each(record.gaps, fn(missing) {
-        assert list.contains(measured, missing) as missing
-      })
-    },
-  )
-}
-
-/// The fixture's rows as edited, loaded with the dungeons' and their events' requirements.
-fn loaded(
-  rows: Result(fixture_tables.Rows, fixture_tables.Refusal),
-) -> Result(store.Tables, store.LoadError) {
-  held_to(
-    rows,
-    list.append(dungeon_event.requirements(), dungeon.requirements()),
-  )
-}
-
-/// The fixture's rows as edited, loaded with `requirements`.
-fn held_to(
-  rows: Result(fixture_tables.Rows, fixture_tables.Refusal),
-  requirements: List(store.Requirement),
-) -> Result(store.Tables, store.LoadError) {
-  let assert Ok(rows) = rows as "the edited row is the fixture's"
-  fixture_tables.edited(
-    rows:,
-    entries: [
-      public_event_objective.entry(),
-      creature2.entry(),
-      world_location2.entry(),
-    ],
-    requirements:,
-    derivations: [],
-  )
-}
-
-pub fn a_dungeon_event_row_that_is_missing_or_another_events_fails_the_load_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let rows = fixture_tables.rows()
-  let table = "PublicEventObjective"
-  let removed = fn(id) { fixture_tables.remove(rows:, table:, id:) }
-  let gone = fn(id) { fixture_tables.remove(rows:, table: "Creature2", id:) }
-  let objective = fn(id) { Some(#(table, id)) }
-  let creature = fn(id) { Some(#("Creature2", id)) }
-  let moved =
-    fixture_tables.change(rows:, table:, id: 444, with: [
-      #("publicEventId", planted_table.Integer(401)),
-    ])
-  list.each(
-    [
-      #("the committed rows load", Ok(rows), None),
-      #("a step's row is missing", removed(445), objective(445)),
-      #("the timer bonus's row is missing", removed(3202), objective(3202)),
-      #("a row that is not run is missing", removed(447), objective(447)),
-      #("a step's row is another event's", moved, objective(444)),
-      #("a goal's creature is missing", gone(17_163), creature(17_163)),
-      #("a door's creature is missing", gone(29_894), creature(29_894)),
-      #("an entrance's creature is missing", gone(23_700), creature(23_700)),
-      #("a pad's creature is missing", gone(42_801), creature(42_801)),
-      #("a bystander is missing", gone(67_991), creature(67_991)),
-    ],
-    fn(row) {
-      let #(reason, edited, refused) = row
-      case refused {
-        None -> {
-          let assert Ok(_) = loaded(edited) as reason
-          Nil
-        }
-        Some(missing) -> {
-          let assert Error(store.RowMissing(to_table:, id: named, ..)) =
-            loaded(edited)
-            as reason
-          assert #(to_table, named) == missing as reason
-        }
-      }
-    },
-  )
-  // The events' requirements name the goal's row too, so the dungeons' are held alone.
-  assert held_to(removed(323), dungeon.requirements())
-    == Error(store.RowMissing(
-      from_table: "dungeons",
-      column: "PublicEventObjective id",
-      to_table: "PublicEventObjective",
-      id: 323,
-    ))
-    as "the goal the lift waits for is missing"
+  let tables = client_tables.shared()
+  let events = dungeon_event.all(tables:)
+  let counts = dungeon_unrun.counts(events:, tables:)
+  list.each(events, fn(record) {
+    let why = "PublicEvent " <> int.to_string(record.event_id.value)
+    let run = [
+      record.timer.objective.value,
+      ..list.map(dungeon_event.goals(record), goal_objective)
+    ]
+    let never =
+      rows_of(record)
+      |> list.filter(fn(row) { row.count == -1 })
+      |> list.map(fn(row) { row.id })
+    let classed = list.append(run, never)
+    assert list.unique(classed) == classed as why
+    let assert Ok(count) =
+      list.find(counts, fn(count) { count.event_id == record.event_id.value })
+      as why
+    assert count.rows == list.length(rows_of(record)) as why
+    assert count.rows == list.length(classed) + count.unrun as why
+  })
 }
 
 /// What a model of the scan's list is: a door a unit claims or that is named as shut, or

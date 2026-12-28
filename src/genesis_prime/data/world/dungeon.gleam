@@ -125,7 +125,7 @@ pub type Dungeon {
 
 /// An object whose use moves its user to a WorldLocation2 row of the copy it is in: a
 /// teleport pad or a lift. `after` is the PublicEventObjective it waits for.
-type Pad {
+pub type Pad {
   Pad(
     creature_id: Int,
     landing_location_id: Int,
@@ -134,7 +134,7 @@ type Pad {
 }
 
 /// The Sanctuary's teleport pads and Skullcano's lift (the module doc).
-const pads = [
+const built_pads = [
   Pad(42_801, 22_069, after: None),
   Pad(42_803, 22_069, after: None),
   Pad(42_804, 22_069, after: None),
@@ -228,8 +228,11 @@ pub opaque type Dungeons {
 /// The content table of the value.
 pub const content_table = "dungeon"
 
-/// The dungeons of these records, with the pads.
-pub fn indexed(records records: List(Dungeon)) -> Dungeons {
+/// The dungeons of these records, with these pads.
+pub fn indexed(
+  records records: List(Dungeon),
+  pads pads: List(Pad),
+) -> Dungeons {
   Dungeons(
     worlds: list.map(records, fn(dungeon) { dungeon.world_id }),
     by_world: records
@@ -256,7 +259,7 @@ pub fn indexed(records records: List(Dungeon)) -> Dungeons {
 
 /// The built dungeons (the module doc), which the content load puts.
 pub fn built() -> Dungeons {
-  indexed(records: dungeons)
+  indexed(records: dungeons, pads: built_pads)
 }
 
 /// The dungeons of the load the tables are read with.
@@ -428,7 +431,7 @@ pub fn requirements() -> List(table_store.Requirement) {
             ..list.map(dungeon.entrances, fn(entrance) { entrance.creature_id })
           ]
         })
-        |> list.append(list.map(pads, fn(pad) { pad.creature_id }))
+        |> list.append(list.map(built_pads, fn(pad) { pad.creature_id }))
         |> list.filter(fn(id) {
           result.is_error(creature2.get(tables:, id: Creature2Id(id)))
         })
@@ -447,7 +450,9 @@ pub fn requirements() -> List(table_store.Requirement) {
             })
           ]
         })
-        |> list.append(list.map(pads, fn(pad) { pad.landing_location_id }))
+        |> list.append(
+          list.map(built_pads, fn(pad) { pad.landing_location_id }),
+        )
         |> list.unique
         |> list.filter(fn(location_id) {
           start_place.place_of_row(tables:, location_id:) == Error(Nil)
@@ -459,7 +464,7 @@ pub fn requirements() -> List(table_store.Requirement) {
       column: "PublicEventObjective id",
       to_table: "PublicEventObjective",
       missing: fn(tables) {
-        list.filter_map(pads, fn(pad) { option.to_result(pad.after, Nil) })
+        list.filter_map(built_pads, fn(pad) { option.to_result(pad.after, Nil) })
         |> list.filter(fn(id) {
           result.is_error(public_event_objective.get(tables:, id:))
         })
