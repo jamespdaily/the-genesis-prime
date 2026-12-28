@@ -424,6 +424,26 @@ fn with_kel_voreth(rows: Rows, objective_id: option.Option(Int)) -> Rows {
   )
 }
 
+/// The group reaches the landings in the order of the goals' steps, whatever order the rows
+/// come in.
+pub fn a_dungeons_landings_are_its_goals_in_the_runs_order_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let landed =
+    base()
+    |> goal(4397, fn(row) { GoalRow(..row, landing_location_id: Some(48_672)) })
+    |> goal(4425, fn(row) { GoalRow(..row, landing_location_id: Some(48_716)) })
+  let assert Ok(Selected(dungeons: [built], ..)) =
+    dungeon_rows.select(
+      rows: Rows(..landed, goals: list.reverse(landed.goals)),
+      tables: fixture_tables.shared(),
+    )
+  assert built.landings
+    == [
+      dungeon.Landing(PublicEventObjectiveId(4397), 48_672),
+      dungeon.Landing(PublicEventObjectiveId(4425), 48_716),
+    ]
+}
+
 pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
   use <- owned_test.run(20_000)
   let tables = fixture_tables.shared()
