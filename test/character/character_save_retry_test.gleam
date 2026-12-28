@@ -393,31 +393,39 @@ pub fn an_ask_of_another_kind_that_fails_in_the_end_retry_wait_ends_nothing_and_
 
 // ---- a repair and a death's wear while a save waits ----
 
-/// The character once the store answered the repair it was asked: one item, from a loss to
-/// none.
-fn repair_answered(
+/// The one item of these tests, made whole by the repair.
+const repaired_item = store.DurabilityChange(item_guid: 1, lost: 0)
+
+/// The player's own repair of the item.
+fn own_repair() -> character_ask.Kind {
+  character_ask.Repairing(
+    repair: vendor_repair.Repair(held: 100, cost: 1, repaired: [repaired_item]),
+    facts: facts_support.none(),
+    seq: 1,
+  )
+}
+
+/// The repair of the item on a guild's money.
+fn guild_repair() -> character_ask.Kind {
+  character_ask.BankingGuild(
+    guild: store.GuildId(7),
+    seq: 1,
+    facts: facts_support.none(),
+    paying: Some([store.DurabilityChange(..repaired_item, lost: 3)]),
+  )
+}
+
+/// The character once the repair `asking` ended with `outcome`.
+fn repair_ended(
   state state: State,
   rules rules: Rules,
-  answer answer: store.ItemsAnswer,
-) -> #(State, List(Out)) {
-  let repair =
-    vendor_repair.Repair(held: 100, cost: 1, repaired: [
-      store.DurabilityChange(item_guid: 1, lost: 0),
-    ])
-  let asking =
-    character.State(
-      ..state,
-      asking: Some(character_ask.Repairing(
-        repair:,
-        facts: facts_support.none(),
-        seq: 1,
-      )),
-    )
+  asking asking: character_ask.Kind,
+  outcome outcome: character_ask.Outcome,
+) -> State {
+  let asking = character.State(..state, asking: Some(asking))
   driver.steps_at(state: asking, rules:, ms: 2000, messages: [
-    character_message.Answered(
-      outcome: character_ask.Answered(answer: store.ForItems(answer:)),
-    ),
-  ])
+    character_message.Answered(outcome:),
+  ]).0
 }
 
 /// The wear a place save holds, as each item's points lost by guid.
@@ -447,11 +455,17 @@ pub fn a_save_asked_again_holds_the_wear_the_character_has_now_test() -> Nil {
         ),
       ]),
     )
-  let repaired = fn(state, rules) {
-    repair_answered(state:, rules:, answer: store.ItemsSaved).0
+  let repaired = fn(answer) {
+    fn(state, rules) {
+      let outcome = character_ask.Answered(answer: store.ForItems(answer:))
+      repair_ended(state:, rules:, asking: own_repair(), outcome:)
+    }
   }
-  let not_repaired = fn(state, rules) {
-    repair_answered(state:, rules:, answer: store.ItemsNotSaved).0
+  let unanswered = fn(asking) {
+    fn(state, rules) {
+      let outcome = character_ask.NoAnswerInTime
+      repair_ended(state:, rules:, asking:, outcome:)
+    }
   }
   let died = fn(state, rules) {
     let #(state, outs) =
@@ -465,24 +479,32 @@ pub fn a_save_asked_again_holds_the_wear_the_character_has_now_test() -> Nil {
     assert asks(outs:) == [] as "a death asks the store nothing"
     state
   }
+  // The repair may have been paid. While a periodic save waits, the lost answer ends the
+  // connection, whose own save leaves the item out (`game_connection_repair_test`).
+  let lost_answers = [
+    #("a guild's repair with no answer", unanswered(guild_repair()), []),
+  ]
   let #(periodic, first, _) = periodic_wait(player:, rules:, at: 1000)
   let #(ending, ending_rules, last) = end_wait(player:, rules:)
   let #(camping, camped, _) = camp_wait(player:, rules:)
   list.each(
     [
-      #("a periodic save", periodic, rules, first),
-      #("a camp's save", camping, rules, camped),
-      #("an end's save", ending, ending_rules, last),
+      #("a periodic save", periodic, rules, first, []),
+      #("a camp's save", camping, rules, camped, lost_answers),
+      #("an end's save", ending, ending_rules, last, lost_answers),
     ],
     fn(save) {
-      let #(which, waiting, rules, asked) = save
+      let #(which, waiting, rules, asked, more) = save
       assert wear_of(request: asked) == [#(1, 3)] as which
       list.each(
         [
           #("nothing", fn(state, _) { state }, [#(1, 3)]),
-          #("a repair", repaired, [#(1, 0)]),
-          #("a repair that was not saved", not_repaired, [#(1, 3)]),
+          #("a repair", repaired(store.ItemsSaved), [#(1, 0)]),
+          #("a repair that was not saved", repaired(store.ItemsNotSaved), [
+            #(1, 3),
+          ]),
           #("a death", died, [#(1, 4)]),
+          ..more
         ],
         fn(row) {
           let #(what, happens, wear) = row

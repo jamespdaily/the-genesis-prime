@@ -252,23 +252,19 @@ pub fn repair_taken(
   }
 }
 
-/// A repair the guild's bank was to pay, whose end nobody knows, is left out of the items the
-/// character saves, so no later save undoes it. Every other ask leaves the state.
+/// The state with the items of the repair `asked`, whose answer is lost, left out of those the
+/// character saves: the repair may have been paid, and a save of the old wear would undo it.
+/// Any other ask leaves the state.
 pub fn unsure_repair(
   state state: State,
-  kind kind: character_ask.Kind,
+  asked asked: Option(character_ask.Kind),
 ) -> State {
-  case character_ask.repair_paid_by_a_guild(kind:) {
-    Some(worn) ->
-      State(
-        ..state,
-        items: item_lookup.without(
-          items: state.items,
-          guids: set.from_list(list.map(worn, fn(change) { change.item_guid })),
-        ),
-      )
-    None -> state
+  let repaired = case asked {
+    Some(kind) -> character_ask.repaired_items(kind:)
+    None -> []
   }
+  let guids = set.from_list(list.map(repaired, fn(item) { item.item_guid }))
+  State(..state, items: item_lookup.without(items: state.items, guids:))
 }
 
 /// The store answered a buy, a buy back or the items a command gave.

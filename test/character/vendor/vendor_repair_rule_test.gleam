@@ -319,18 +319,4 @@ pub fn a_repair_with_the_players_own_guild_is_asked_and_another_is_refused_test(
       assert dorian_support.frames_of(outs:) == [refusal]
     },
   )
-
-  // No answer: the guild may have paid, so the save at the connection's end must not write
-  // the old wear over the repair.
-  list.each(
-    [
-      service_says(guilds_rule.Unknown),
-      guild_answered(character_ask.NoAnswerInTime),
-      guild_answered(character_ask.EndedBeforeAnswer),
-    ],
-    fn(answer) {
-      let #(after, _) = driver.steps(state: asked, rules:, messages: [answer])
-      assert after.items == []
-    },
-  )
 }

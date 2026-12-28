@@ -1149,13 +1149,11 @@ pub type Next {
   NotAsked(text: String)
 }
 
-/// The items of a repair a guild's bank pays, when the ask that is out is one.
-pub fn repair_paid_by_a_guild(
-  kind kind: Kind,
-) -> Option(List(store.DurabilityChange)) {
+/// The items of the repair the ask is, none for any other ask.
+pub fn repaired_items(kind kind: Kind) -> List(store.DurabilityChange) {
   case kind {
-    BankingGuild(paying:, ..) -> paying
-    _ -> None
+    BankingGuild(paying: Some(worn), ..) -> worn
+    _ -> []
   }
 }
 
