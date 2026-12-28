@@ -1972,7 +1972,7 @@ pub fn gaps() -> List(gap.Entry) {
     [
       "The guild operations of a vote, the nameplate and recruitment (0x04B1) are answered UnableToProcess.",
       "A guild perk that needs a guild achievement (the money bonus, the repair vendor and the flask perks 16, 21 and 25) cannot be bought: guild achievements are not built.",
-      "The other guild flask perks can be bought and do nothing yet.",
+      "The other guild flask perks can be bought and do nothing: the flasks are not built.",
       "No achievement line (type 0) is sent in a guild's news list.",
       "An open guild perks window does not redraw when a perk ends: the client's add-on misses the event (guild.perk_window_end).",
       "An item dragged between the bags and a bank tab onto another item is refused, not swapped (0x0473).",

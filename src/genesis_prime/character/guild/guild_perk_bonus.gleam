@@ -17,6 +17,8 @@ import genesis_prime/data/table/guild_perk.{type GuildPerk}
 import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
+import genesis_prime/shared/spell/effect_kind
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -24,12 +26,6 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set
-
-const effect_unit_property = 17
-
-const effect_summon_creature = 21
-
-const effect_reward_modifier = 50
 
 /// The unit property the influence perk's row raises.
 const influence_property = 116
@@ -76,33 +72,46 @@ pub fn derivation() -> table_store.Derivation {
       list.filter(spell4_effects.all(tables), fn(row) {
         set.contains(spells, row.spell_id)
       })
-    list.try_map(perks, fn(perk) { given(perk, rows) })
+    list.try_map(perks, fn(perk) {
+      given(perk, rows)
+      |> result.replace_error(
+        "GuildPerk "
+        <> int.to_string(perk.id)
+        <> "'s spell "
+        <> int.to_string(perk.spell4_id_activate)
+        <> " has no effect the server reads",
+      )
+    })
     |> result.map(dict.from_list)
   })
 }
 
+/// What the first row of the perk's spell that the server reads gives, by the perk's id.
 fn given(
   perk: GuildPerk,
   rows: List(Spell4Effects),
-) -> Result(#(Int, Given), String) {
+) -> Result(#(Int, Given), Nil) {
   list.filter(rows, fn(row) { row.spell_id == perk.spell4_id_activate })
   |> list.find_map(read)
   |> result.map(fn(given) { #(perk.id, given) })
-  |> result.replace_error(
-    "GuildPerk "
-    <> int.to_string(perk.id)
-    <> "'s spell "
-    <> int.to_string(perk.spell4_id_activate)
-    <> " has no effect the server reads",
-  )
 }
 
 fn read(row: Spell4Effects) -> Result(Given, Nil) {
+  let kind = effect_kind.kind_of(effect_type: row.effect_type)
   let lasts_ms = row.duration_time
-  case row.effect_type {
-    type_number if type_number == effect_summon_creature ->
-      Ok(Calls(Summon(creature_id: Creature2Id(row.data_bits00), lasts_ms:)))
-    type_number if type_number == effect_reward_modifier -> {
+  use <- bool.guard(
+    when: kind == effect_kind.SummonCreature,
+    return: Ok(
+      Calls(Summon(creature_id: Creature2Id(row.data_bits00), lasts_ms:)),
+    ),
+  )
+  // A Fluff row holds what it changes in its data: the influence perk's names a unit
+  // property.
+  case
+    kind == effect_kind.RewardPropertyModifier,
+    kind == effect_kind.Fluff && row.data_bits00 == influence_property
+  {
+    True, _ -> {
       use gain <- result.try(case row.data_bits00 {
         1 -> Ok(Experience)
         2 -> Ok(Currency(row.data_bits01))
@@ -112,15 +121,11 @@ fn read(row: Spell4Effects) -> Result(Given, Nil) {
       use share <- result.map(float_of(row.data_bits02))
       Raises(gain:, percent: percent(share), lasts_ms:)
     }
-    type_number if type_number == effect_unit_property -> {
-      use factor <- result.try(float_of(row.data_bits02))
-      case row.data_bits00 == influence_property {
-        True ->
-          Ok(Raises(gain: Influence, percent: percent(factor -. 1.0), lasts_ms:))
-        False -> Error(Nil)
-      }
+    False, True -> {
+      use factor <- result.map(float_of(row.data_bits02))
+      Raises(gain: Influence, percent: percent(factor -. 1.0), lasts_ms:)
     }
-    _ -> Error(Nil)
+    False, False -> Error(Nil)
   }
 }
 

@@ -117,9 +117,6 @@ import genesis_prime/platform/store/store.{
   type CharacterId, type GuildId, type GuildMemberRow, type GuildStanding,
   GuildMemberRow, GuildStanding,
 }
-import genesis_prime/shared/deadline_timer.{
-  CancelDeadlineTimer, StartDeadlineTimer,
-}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -468,19 +465,14 @@ pub fn step(
   input input: ServiceInput(Message, store.Answer),
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
   let #(state, taken) = taken(state:, input:)
-  case input.event {
-    Stopping(..) -> #(state, taken)
-    _ -> {
-      let #(state, moved) = end_timer_moved(state, input.now)
-      let after = fn(effects) { list.append(effects, moved) }
-      case taken {
-        Effects(effects) -> #(state, Effects(after(effects)))
-        EffectsThenAsk(effects:, ask:) -> #(
-          state,
-          EffectsThenAsk(effects: after(effects), ask:),
-        )
-      }
-    }
+  let #(state, moved) = end_timer_moved(state, input.now)
+  let after = fn(effects) { list.append(effects, moved) }
+  case taken {
+    Effects(effects) -> #(state, Effects(after(effects)))
+    EffectsThenAsk(effects:, ask:) -> #(
+      state,
+      EffectsThenAsk(effects: after(effects), ask:),
+    )
   }
 }
 
@@ -1075,37 +1067,32 @@ fn perks_ended(state: State, now: Now) -> Done {
   #(state, told)
 }
 
-/// The timer of the earliest end, started, moved or cancelled to match the ends held
-/// (`shared/deadline_timer`).
+/// The one timer, set to the earliest end held: cancelled when that end moves or none is
+/// left, and started for the new one (`shared/deadline_timer` does the same for the rules
+/// that may import it).
 fn end_timer_moved(state: State, now: Now) -> Done {
-  let before = option.map(state.end_timer, fn(running) { running.1 })
-  let after =
+  let earliest =
     dict.values(state.ends)
     |> list.sort(int.compare)
     |> list.first
     |> option.from_result
-  list.fold(
-    deadline_timer.moved(before:, after:, now_ms: now.monotonic_ms),
-    #(state, []),
-    fn(done, move) {
-      let #(state, effects) = done
-      case move, after, state.end_timer {
-        StartDeadlineTimer(after_ms:), Some(end_ms), _ -> {
-          let #(state, timer, started) = new_timer(state, after_ms:)
-          #(
-            State(..state, end_timer: Some(#(timer, end_ms))),
-            list.append(effects, [started]),
-          )
-        }
-        CancelDeadlineTimer, _, Some(#(timer, _)) -> #(
-          State(..state, end_timer: None),
-          list.append(effects, [OwnEffect(CancelServiceTimer(timer:))]),
-        )
-        StartDeadlineTimer(..), None, _ | CancelDeadlineTimer, _, None ->
-          panic as "a timer is started for an end and cancelled while it runs"
-      }
-    },
-  )
+  let set_for = option.map(state.end_timer, fn(running) { running.1 })
+  use <- bool.guard(when: set_for == earliest, return: #(state, []))
+  let cancelled = case state.end_timer {
+    Some(#(timer, _)) -> [OwnEffect(CancelServiceTimer(timer:))]
+    None -> []
+  }
+  case earliest {
+    None -> #(State(..state, end_timer: None), cancelled)
+    Some(end_ms) -> {
+      let #(state, timer, started) =
+        new_timer(state, after_ms: int.max(0, end_ms - now.monotonic_ms))
+      #(
+        State(..state, end_timer: Some(#(timer, end_ms))),
+        list.append(cancelled, [started]),
+      )
+    }
+  }
 }
 
 /// The ends of the standings' guilds as the standings hold them, in place of what was held of

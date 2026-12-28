@@ -13,7 +13,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import platform/store/account_store_support
-import platform/store/guild_store_support.{count}
+import platform/store/guild_store_support
 import support/chat_store_support
 import tools/owned_test
 
@@ -44,7 +44,10 @@ pub fn guild_store_two_activations_pay_once_test() -> Nil {
   )
   let #(epoch, _) = guild_store_support.settle(store:, characters: [])
   let influence = fn() {
-    count(store:, query: "select influence::bigint from guild")
+    guild_store_support.count(
+      store:,
+      query: "select influence::bigint from guild",
+    )
   }
 
   let assert ForGuilds(store.GuildNoted(
@@ -94,7 +97,11 @@ pub fn guild_store_two_activations_pay_once_test() -> Nil {
     )),
   ] = done
   assert influence() == 350_000 as "the influence is taken once"
-  assert count(store:, query: "select count(*) from guild_news") == 2
+  assert guild_store_support.count(
+      store:,
+      query: "select count(*) from guild_news",
+    )
+    == 2
 
   // Every member's next standing carries the perk, with the time it ends.
   let #(_, standings) =
@@ -103,7 +110,10 @@ pub fn guild_store_two_activations_pay_once_test() -> Nil {
   let assert [store.GuildPerkHeld(perk_id: 6, active_until_ms: Some(until))] =
     standing.perks
   let now_ms =
-    count(store:, query: "select (extract(epoch from now()) * 1000)::bigint")
+    guild_store_support.count(
+      store:,
+      query: "select (extract(epoch from now()) * 1000)::bigint",
+    )
   assert until > now_ms + seven_days_ms - 60_000
     && until <= now_ms + seven_days_ms
 
@@ -165,6 +175,10 @@ pub fn guild_store_news_keeps_the_newest_200_lines_test() -> Nil {
   assert newest == added
   let assert Ok(oldest) = list.last(lines)
   assert oldest.event == store.PerkWasUnlocked(2) as "the oldest line is gone"
-  assert count(store:, query: "select count(*) from guild_news") == 200
+  assert guild_store_support.count(
+      store:,
+      query: "select count(*) from guild_news",
+    )
+    == 200
   account_store_support.stop(store)
 }

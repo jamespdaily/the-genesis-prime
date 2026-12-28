@@ -550,9 +550,10 @@ fn perk_request(
     rank: message.rank,
     data: message.data,
     name: message.name,
-    operation: case message.operation {
-      guild_operation.ActivatePerk -> guild_operation.ActivatePerk
-      other -> guild_operation.Other(guild_operation.to_value(other))
+    operation: case message.operation == guild_operation.ActivatePerk {
+      True -> message.operation
+      False ->
+        guild_operation.Other(guild_operation.to_value(message.operation))
     },
   )
 }
