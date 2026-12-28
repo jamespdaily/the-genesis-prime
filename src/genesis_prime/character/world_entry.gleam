@@ -701,7 +701,7 @@ fn start_or_fault(
         schematics:,
         collected:,
         generic_unlocks:,
-        looks: set.new(),
+        looks: wardrobe.looks,
         worn: gear.of_dressed(
           tables:,
           items:,
@@ -2212,7 +2212,7 @@ pub fn joined(
               schematics:,
               collected:,
               generic_unlocks:,
-              looks: set.new(),
+              looks: wardrobe.looks,
               worn:,
               tradeskill_tiers: tradeskill_book.tiers(
                 book: tradeskills,

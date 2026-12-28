@@ -215,7 +215,7 @@ pub fn take(
           answered:,
           schematics:,
           generic_unlocks:,
-          looks: _,
+          looks:,
           collected:,
           offered:,
         ) ->
@@ -224,6 +224,7 @@ pub fn take(
               ..copies,
               schematics:,
               generic_unlocks:,
+              looks:,
               collected:,
               offered:,
               revisions:,
