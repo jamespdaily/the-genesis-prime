@@ -49,6 +49,31 @@ import gleam/list
 import gleam/option.{type Option, Some}
 import gleam/set
 
+/// The answer to an ask of this feature (`character_ask.TradeskillReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.TradeskillReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadLearning(messages:, answer:) ->
+      learn_answered(state:, rules:, messages:, by: TaughtByPlayer, answer:)
+    character_ask.ReadLearningReward(messages:, answer:) ->
+      learn_answered(
+        state:,
+        rules:,
+        messages:,
+        by: TaughtByReward(now_filetime: now.filetime),
+        answer:,
+      )
+    character_ask.ReadTradeskilling(changes:, facts:, seq:, answer:) ->
+      tradeskill_answered(state:, rules:, now:, facts:, changes:, seq:, answer:)
+    character_ask.ReadChangingTalents(request:, seq:, answer:) ->
+      talents_answered(state:, rules:, request:, seq:, answer:)
+  }
+}
+
 /// The state that owes the hobbies a step's level-up unlocked (`hobby.lacked`): the end of the
 /// input asks the store for them (`hobbies_reconciled`), as an ask is not the unit's event's to
 /// make. Those the character lacked before the rise are the load's to give.

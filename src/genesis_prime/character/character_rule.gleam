@@ -77,9 +77,7 @@ import genesis_prime/character/title_step
 import genesis_prime/character/trade/trade
 import genesis_prime/character/trade/trade_step
 import genesis_prime/character/tradeskill/craft_step
-import genesis_prime/character/tradeskill/tradeskill_step.{
-  TaughtByPlayer, TaughtByReward,
-}
+import genesis_prime/character/tradeskill/tradeskill_step
 import genesis_prime/character/travel_step
 import genesis_prime/character/vendor/vendor_step
 import genesis_prime/character/who_list
@@ -892,34 +890,8 @@ fn read_store(
       travel_step.fare_paid_answered(state:, fare:, for:, answer:)
     character_ask.ReadSave(then:, answer:) ->
       save_step.save_answered(state:, rules:, now:, then:, answer:)
-    character_ask.ReadLearning(messages:, answer:) ->
-      tradeskill_step.learn_answered(
-        state:,
-        rules:,
-        messages:,
-        by: TaughtByPlayer,
-        answer:,
-      )
-    character_ask.ReadLearningReward(messages:, answer:) ->
-      tradeskill_step.learn_answered(
-        state:,
-        rules:,
-        messages:,
-        by: TaughtByReward(now_filetime: now.filetime),
-        answer:,
-      )
-    character_ask.ReadTradeskilling(changes:, facts:, seq:, answer:) ->
-      tradeskill_step.tradeskill_answered(
-        state:,
-        rules:,
-        now:,
-        facts:,
-        changes:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadChangingTalents(request:, seq:, answer:) ->
-      tradeskill_step.talents_answered(state:, rules:, request:, seq:, answer:)
+    character_ask.ForTradeskill(reading:) ->
+      tradeskill_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadSavingTaxiNode(node_id:, seq:, answer:) ->
       travel_step.taxi_node_answered(state:, node_id:, seq:, answer:)
     character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
