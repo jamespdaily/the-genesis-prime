@@ -8,9 +8,7 @@
 ////   it stands in its match's copy, are this project's guesses.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/groups/finder_rule.{InQueue, Nowhere}
-import genesis_prime/platform/groups/groups_rule
 import gleam/list
 import support/dungeon_scene_support
 import support/finder_scene_support as scenes
@@ -32,32 +30,26 @@ fn asks_finished(scene: dungeon_scene_support.Scene) -> Bool {
   )
 }
 
-/// A character in the group 9 standing in `map`, matched for Kel Voreth or not.
-fn standing(map: MapId, matched: Bool) -> dungeon_scene_support.Scene {
-  let fresh = dungeon_scene_support.new_scene()
-  let scene =
-    dungeon_scene_support.arrives(fresh, map)
-    |> dungeon_scene_support.in_group(9, fresh.me)
-  case matched {
-    False -> scene
-    True ->
-      dungeon_scene_support.steps(scene, [
-        dungeon_scene_support.delivery(
-          scene,
-          groups_rule.Finder(notice: finder_rule.MatchShown(11)),
-        ),
-      ]).0
-  }
-}
-
 pub fn a_finished_match_is_told_to_each_of_its_players_once_test() -> Nil {
   use <- owned_test.run(60_000)
   let copy = dungeon_scene_support.group_copy(9)
+  let fresh = dungeon_scene_support.new_scene()
+  let unmatched =
+    dungeon_scene_support.arrives(fresh, copy)
+    |> dungeon_scene_support.in_group(9, fresh.me)
   list.each(
     [
-      #("inside its match's copy", standing(copy, True), True),
-      #("outside it", standing(scenes.open_world, True), False),
-      #("in a copy without a match", standing(copy, False), False),
+      #(
+        "inside its match's copy",
+        dungeon_scene_support.matched(fresh, copy),
+        True,
+      ),
+      #(
+        "outside it",
+        dungeon_scene_support.matched(fresh, scenes.open_world),
+        False,
+      ),
+      #("in a copy without a match", unmatched, False),
     ],
     fn(row) {
       let #(why, scene, asks) = row

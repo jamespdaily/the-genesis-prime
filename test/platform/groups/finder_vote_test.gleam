@@ -14,6 +14,7 @@
 ////   no wait after a cancelled vote, and no kick without a vote of a connected player of an
 ////   unfinished match.
 
+import bots/bot_frames
 import genesis_prime/character/group/group
 import genesis_prime/data/message/group_action_result
 import genesis_prime/data/message/group_join
@@ -28,9 +29,10 @@ import support/finder_scene_support.{type Scene} as scenes
 import support/groups_rule_support as groups
 import tools/owned_test
 
-/// The frames that end or start a vote, and what follows a player out of its match.
+/// The frames of a vote to kick.
 const kick_frames = [0x614, 0x60d, 0x612, 0x61a, 0x616]
 
+/// The frames of a vote to disband.
 const disband_frames = [0x621, 0x61f, 0x623]
 
 /// The player's move out of its match and party: 0x5c0, 0x42d, 0x5dc, 0x5e3, and the countdown
@@ -124,18 +126,16 @@ pub fn a_vote_the_match_does_not_allow_is_refused_with_its_result_test() -> Nil 
 
   // A cancelled vote leaves no wait.
   let four = scenes.matched(seats: 4, players: 4)
-  let group = groups_rule.GroupId(scenes.group_id(four, 1))
-  let leaves = groups_rule.Leave(from: groups.id(3), group:)
   kick(
     "after a cancelled vote to kick",
-    four |> scenes.start_kick(1, 2) |> scenes.tell(3, leaves),
+    four |> scenes.start_kick(1, 2) |> scenes.leaves_party(3),
     1,
     2,
     started(1, 2),
   )
   disband(
     "after a cancelled vote to disband",
-    four |> scenes.start_disband(1) |> scenes.tell(3, leaves),
+    four |> scenes.start_disband(1) |> scenes.leaves_party(3),
     1,
     scenes.disband_started_frame(),
   )
@@ -144,18 +144,15 @@ pub fn a_vote_the_match_does_not_allow_is_refused_with_its_result_test() -> Nil 
 pub fn a_kick_vote_passes_with_more_than_half_of_the_others_test() -> Nil {
   use <- owned_test.run(60_000)
   let joined = scenes.new(2) |> scenes.invite(1, 2)
-  let assert [flags] =
-    list.filter_map(scenes.frames(joined, 2), fn(frame) {
-      case
-        frame.message_id == group_join.message_id,
-        group_join.decode(frame.body)
-      {
-        True, Ok(message) -> Ok(message.group.group_flags)
-        _, _ -> Error(Nil)
-      }
-    })
+  let assert [told] =
+    bot_frames.decoded(
+      scenes.frames(joined, 2),
+      group_join.message_id,
+      group_join.decode,
+    )
     as "the party is joined once"
-  assert flags == 9 as "every party lets a member start a vote to kick"
+  assert told.group.group_flags == 9
+    as "every party lets a member start a vote to kick"
 
   let three = scenes.matched(seats: 3, players: 3) |> scenes.start_kick(1, 2)
   all_sent("the voters", three, [1, 3], [scenes.kick_started_frame(1, 2)])
@@ -386,16 +383,15 @@ pub fn a_change_of_the_match_ends_its_votes_test() -> Nil {
   use <- owned_test.run(60_000)
   let four = scenes.matched(seats: 4, players: 4)
   let group = groups_rule.GroupId(scenes.group_id(four, 1))
-  let leave = fn(number) { groups_rule.Leave(from: groups.id(number), group:) }
   // Each row: a change of the match, and the voters of a vote to kick the player 2 who are
   // still in the world.
   let changes = [
     #("a voter leaves by the panel", fn(scene) {
       scenes.say(scene, 3, finder_rule.LeaveMatch)
     }),
-    #("a voter leaves the party", fn(scene) { scenes.tell(scene, 3, leave(3)) }),
-    #("the target leaves", fn(scene) { scenes.tell(scene, 2, leave(2)) }),
-    #("the starter leaves", fn(scene) { scenes.tell(scene, 1, leave(1)) }),
+    #("a voter leaves the party", fn(scene) { scenes.leaves_party(scene, 3) }),
+    #("the target leaves", fn(scene) { scenes.leaves_party(scene, 2) }),
+    #("the starter leaves", fn(scene) { scenes.leaves_party(scene, 1) }),
     #("the leader disbands the party", fn(scene) {
       scenes.tell(scene, 1, groups_rule.Disband(from: groups.id(1), group:))
     }),

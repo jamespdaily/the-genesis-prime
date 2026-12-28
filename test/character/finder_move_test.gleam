@@ -585,14 +585,7 @@ fn tells_leave(outs: List(Out)) -> Bool {
 pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
   use <- owned_test.run(60_000)
   let fresh = dungeon_scene_support.new_scene()
-  let matched = fn(map) {
-    let scene =
-      dungeon_scene_support.arrives(fresh, map)
-      |> dungeon_scene_support.in_group(9, fresh.me)
-    dungeon_scene_support.steps(scene, [
-      finder(scene, finder_rule.MatchShown(11)),
-    ]).0
-  }
+  let matched = dungeon_scene_support.matched(fresh, _)
   let inside = matched(dungeon_scene_support.group_copy(9))
   // The party ends for the player, as the service sends it.
   let ended_party = fn(scene) {
@@ -657,14 +650,7 @@ pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
 pub fn a_vote_from_outside_the_match_or_its_dungeon_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   let fresh = dungeon_scene_support.new_scene()
-  let matched = fn(map) {
-    let scene =
-      dungeon_scene_support.arrives(fresh, map)
-      |> dungeon_scene_support.in_group(9, fresh.me)
-    dungeon_scene_support.steps(scene, [
-      finder(scene, finder_rule.MatchShown(11)),
-    ]).0
-  }
+  let matched = dungeon_scene_support.matched(fresh, _)
   let target = groups_rule.Identity(..fresh.me, character_id: 77)
   let kick_start =
     finder_asked.FinderKickVoteStart(

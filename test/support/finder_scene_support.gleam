@@ -24,11 +24,7 @@ import genesis_prime/data/message/finder_disband_vote_started.{
   FinderDisbandVoteStarted,
 }
 import genesis_prime/data/message/finder_kick_refused.{FinderKickRefused}
-import genesis_prime/data/message/finder_kick_vote_cancelled.{
-  FinderKickVoteCancelled,
-}
 import genesis_prime/data/message/finder_kick_vote_failed.{FinderKickVoteFailed}
-import genesis_prime/data/message/finder_kick_vote_passed.{FinderKickVotePassed}
 import genesis_prime/data/message/finder_kick_vote_started.{
   FinderKickVoteStarted,
 }
@@ -79,6 +75,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, Some}
 import support/connection_rule_support as support
+import support/dungeon_scene_support
 import support/fixture_tables
 import support/group_feature_support
 import support/groups_rule_support as groups
@@ -259,26 +256,20 @@ pub fn arrive(scene: Scene, number: Int, map: MapId) -> Scene {
 /// The player presses a button of the finder.
 pub fn press(scene: Scene, number: Int, asked: FinderAsked) -> Scene {
   let seat = seat(scene, number)
-  case seat.connection {
-    option.None -> scene
-    Some(connection) -> {
-      let #(state, effects) =
-        group.finder_asked(
-          group: seat.group,
-          connection: ConnectionId(connection),
-          card: fn(_) { groups.card(number) },
-          player: finder.Player(
-            tables: fixture_tables.shared(),
-            level: seat.level,
-            class_id: class_of(number),
-            dead: seat.dead,
-            stands: Some(seat.stands),
-          ),
-          asked:,
-        )
-      carried(put(scene, number, Seat(..seat, group: state)), number, effects)
-    }
-  }
+  use group, connection <- connected(scene, number)
+  group.finder_asked(
+    group:,
+    connection:,
+    card: fn(_) { groups.card(number) },
+    player: finder.Player(
+      tables: fixture_tables.shared(),
+      level: seat.level,
+      class_id: class_of(number),
+      dead: seat.dead,
+      stands: Some(seat.stands),
+    ),
+    asked:,
+  )
 }
 
 /// The player's unit tells it that the dungeon's event of the map it stands in has ended.
@@ -961,7 +952,7 @@ pub fn matched_with_party() -> Scene {
 pub fn match_copy(scene: Scene, number: Int) -> MapId {
   case group_id(scene, number) {
     0 -> own_copy(number)
-    group -> MapId(world_id: kel_voreth_world, instance: -group)
+    group -> dungeon_scene_support.group_copy(group)
   }
 }
 
@@ -992,6 +983,12 @@ pub fn say(
   ask: finder_rule.Ask(groups_rule.Identity),
 ) -> Scene {
   tell(scene, number, groups_rule.Finds(card: groups.card(number), ask:))
+}
+
+/// The player leaves the party it is in.
+pub fn leaves_party(scene: Scene, number: Int) -> Scene {
+  let group = groups_rule.GroupId(group_id(scene, number))
+  tell(scene, number, groups_rule.Leave(from: groups.id(number), group:))
 }
 
 pub fn start_kick(scene: Scene, by: Int, target: Int) -> Scene {
@@ -1032,24 +1029,10 @@ pub fn kick_started_frame(by starter: Int, on target: Int) -> Frame {
   )
 }
 
-pub fn kick_cancelled_frame() -> Frame {
-  message_support.encoded_frame(
-    finder_kick_vote_cancelled.message_id,
-    finder_kick_vote_cancelled.encode(FinderKickVoteCancelled),
-  )
-}
-
 pub fn kick_failed_frame() -> Frame {
   message_support.encoded_frame(
     finder_kick_vote_failed.message_id,
     finder_kick_vote_failed.encode(FinderKickVoteFailed),
-  )
-}
-
-pub fn kick_passed_frame() -> Frame {
-  message_support.encoded_frame(
-    finder_kick_vote_passed.message_id,
-    finder_kick_vote_passed.encode(FinderKickVotePassed),
   )
 }
 

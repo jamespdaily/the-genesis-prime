@@ -48,13 +48,6 @@ pub fn walking_out_of_an_unfinished_dungeon_bars_the_queue_test() -> Nil {
   let three = scenes.matched(seats: 4, players: 3)
   let party = scenes.matched_with_party()
   let group = fn(scene) { groups_rule.GroupId(scenes.group_id(scene, 1)) }
-  let leaves = fn(scene, number) {
-    scenes.tell(
-      scene,
-      number,
-      groups_rule.Leave(from: groups.id(number), group: group(scene)),
-    )
-  }
   // Each row: who walked out, and who is barred of the players 1 to 4.
   list.each(
     [
@@ -70,8 +63,12 @@ pub fn walking_out_of_an_unfinished_dungeon_bars_the_queue_test() -> Nil {
         [2],
         [1, 3, 4],
       ),
-      #("leaving the party", leaves(three, 3), [3], [1, 2]),
-      #("leaving the queued party", leaves(party, 2), [2], [1, 3, 4]),
+      #("leaving the party", scenes.leaves_party(three, 3), [3], [1, 2]),
+      #("leaving the queued party", scenes.leaves_party(party, 2), [2], [
+        1,
+        3,
+        4,
+      ]),
       #(
         "disbanding it",
         scenes.tell(
@@ -115,7 +112,7 @@ pub fn walking_out_of_an_unfinished_dungeon_bars_the_queue_test() -> Nil {
       leave(three |> scenes.disconnect(2) |> scenes.disconnect(3), 1),
       [1],
     ),
-    #("the party ended around it", leaves(pair, 2), [1]),
+    #("the party ended around it", scenes.leaves_party(pair, 2), [1]),
     #(
       "a passed vote to disband",
       three |> scenes.start_disband(1) |> scenes.disband_vote(2, True),
@@ -123,7 +120,7 @@ pub fn walking_out_of_an_unfinished_dungeon_bars_the_queue_test() -> Nil {
     ),
     #(
       "invited to the party, not the match",
-      leaves(scenes.invite(three, 1, 4), 4),
+      scenes.leaves_party(scenes.invite(three, 1, 4), 4),
       [4],
     ),
     #(

@@ -121,13 +121,9 @@ fn read(model: Model, number: Int, frame: Frame) -> Model {
           role_check: model.role_check && !ends_role_check(state.status),
         )
       let joined = match_type.to_value(state.joined_match_type)
-      let model = case ends(state.status) {
-        True -> Model(..model, held_vote: False)
-        False -> model
-      }
       case ends(state.status) {
-        True if model.joined != 16 -> ended(model)
-        True -> model
+        True if model.joined != 16 -> ended(Model(..model, held_vote: False))
+        True -> Model(..model, held_vote: False)
         False -> Model(..model, joined:)
       }
     }

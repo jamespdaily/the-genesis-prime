@@ -113,6 +113,13 @@ pub fn in_group(scene: Scene, number: Int, leader: Identity) -> Scene {
   steps(scene, [delivery(scene, joined(scene, number, leader))]).0
 }
 
+/// The player arrives in `map` in the group 9 it leads, which is matched for Kel Voreth.
+pub fn matched(scene: Scene, map: MapId) -> Scene {
+  let scene = arrives(scene, map) |> in_group(9, scene.me)
+  let shown = groups_rule.Finder(notice: finder_rule.MatchShown(11))
+  steps(scene, [delivery(scene, shown)]).0
+}
+
 pub fn facts(dead dead: Bool) -> Facts {
   let facts = facts_support.none()
   unit_facts.Facts(..facts, life: unit_facts.OwnLife(..facts.life, dead:))
