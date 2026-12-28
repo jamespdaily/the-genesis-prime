@@ -893,6 +893,37 @@ pub fn beast_row(number number: Int) -> Row {
   )
 }
 
+/// A stored row of unit type 2 of a Hive Pod (Creature2 23514, its `CreationTypeEnum` 2)
+/// as spawn `number` in World 3460, at the faction of its Creature2 row (514) with
+/// display 24873 of its display group, and no recorded health or level.
+pub fn hive_pod_row(number number: Int) -> Row {
+  Row(
+    ..beast_row(number:),
+    entity_type: 2,
+    creature_id: 23_514,
+    display_info_id: 24_873,
+    faction_id: 514,
+    base_faction_id: 514,
+  )
+}
+
+/// The spawns that start in a selection, its static objects apart.
+pub fn started_spawns(selection: spawn.Selection) -> List(Spawn) {
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.values(world.by_id) })
+}
+
+/// The spawn the load starts from `hive_pod_row` numbered 1.
+pub fn stored_hive_pod() -> Spawn {
+  let assert [pod] =
+    started_spawns(selected_from_client(
+      rows: [hive_pod_row(number: 1)],
+      vendor_creatures: set.new(),
+    ))
+    as "the stored Hive Pod row starts"
+  pod
+}
+
 /// The three Dead Crash Survivor rows of Crash Site, as the world database holds them
 /// (spawns 18388, 18605 and 18619 of Creature2 13277, 50716 and 50717, faction 171, each
 /// with its own display and outfit, uiFlags 0x1AF), in World 3460 in place of their own

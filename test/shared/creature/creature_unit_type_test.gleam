@@ -1,14 +1,36 @@
 //// Whether a creature may move (`genesis_prime/shared/creature/creature_unit_type`).
 //// Expected values are the rule itself, a server choice: a Turret
-//// never moves, and a NonPlayer moves unless it is placed as part of a map object,
+//// never moves, a destructible neither moves nor fights, and a NonPlayer moves unless it
+//// is placed as part of a map object,
 //// the world database's `active_prop_id` not 0.
 
-import genesis_prime/shared/creature/creature_unit_type.{NonPlayer, Turret}
+import genesis_prime/shared/creature/creature_unit_type.{
+  Destructible, NonPlayer, Turret,
+}
 import gleam/list
 import tools/owned_test
 
+pub fn a_destructible_stands_and_never_fights_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 0x140649e20: unit type 2 is Destructible. That it neither moves nor fights is
+  // the game rule.
+  assert creature_unit_type.of_entity_type(entity_type: 2) == Ok(Destructible)
+  assert creature_unit_type.entity_type(unit_type: Destructible) == 2
+  assert !creature_unit_type.is_fighting(entity_type: 2)
+  assert !creature_unit_type.can_move(
+    unit_type: Destructible,
+    world_object_id: 0,
+  )
+  assert !creature_unit_type.can_move(
+    unit_type: Destructible,
+    world_object_id: 1_238_827,
+  )
+}
+
 pub fn only_creation_type_13_is_a_turret_test() -> Nil {
   use <- owned_test.run(5000)
+  assert creature_unit_type.of_creation_type(creation_type: 2) == Destructible
+    as "a Creature2 row of CreationTypeEnum 2 is a destructible (`Creature2.CreationTypeEnum`)"
   assert creature_unit_type.of_creation_type(creation_type: 13) == Turret
     as "a Creature2 row of CreationTypeEnum 13 is a Turret, as the world database spawns it"
   list.each([0, 1, 4, 12, 14, 18, 20, 25, 26, 100], fn(creation_type) {

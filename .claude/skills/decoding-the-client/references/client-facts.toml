@@ -3944,10 +3944,10 @@ gap = "Read from Ghidra's decompile; its callers (which messages kill or revive 
 name = "SetUnitDead"
 
 ["0x14064a4e0"]
-statement = "Unit:GetHealth() in the UI's Lua: the unit's health, stat 0 of message 0x262, as a number; nil when no unit has the id, the unit is being removed, it is of type 23, or it is of type 30 in a state other than 3."
-proof = "Named by the pair at 0x140c5a810 (the name 'GetHealth' at 0x140b2a090, the function 0x14064a4e0). Decompiled: FindUnit; the unit's byte 0x28 bit 0; type 0x1e with 0x1b8 == 3, or any type but 0x17; slot 0x40 of the unit's class table 0x140b66fd0, which is 0x14019f800, returning the unit's 0x40 (decompiled), the value case 0 of SetUnitStatsFromCreate stores."
+statement = "Unit:GetHealth() in the UI's Lua: the unit's health, stat 0 of message 0x262, as a number; nil when no unit has the id, the unit's Creature2 uiFlags has bit 0, it is of type 23, or it is of type 30 in a stand state other than 3."
+proof = "Named by the pair at 0x140c5a810 (the name 'GetHealth' at 0x140b2a090, the function 0x14064a4e0). Saved C (hash 8eb22adb6de47956): FindUnit; the unit's byte 0x28 bit 0, which SetUnitCreature 0x140458a40 fills from uiFlags; type 0x1e with 0x1b8 == 3, or any type but 0x17; slot 0x40 of the unit's class table 0x140b66fd0, which is 0x14019f800, returning the unit's 0x40, the value case 0 of SetUnitStatsFromCreate stores."
 grade = "fairly sure"
-gap = "Read from Ghidra's decompile; the class table slot was read through Ghidra's memory, not a test."
+gap = "Read from the saved C; the class table slot was read through Ghidra's memory, not a test. Whether anything else sets bit 0 of the word on a unit with no creature is not read."
 name = "LuaUnitGetHealth"
 
 ["0x14064a6d0"]
@@ -19169,10 +19169,10 @@ gap = "Not run. 0x14039df50's unit (player unit 0xc0, unit type 3) is taken as a
 name = "StopSprint"
 
 ["0x1403982a0"]
-statement = "The sprint spell's Spell4 id: GameFormula 415 in combat, 1227 out of combat, its dataint chosen by the player's mount state (0 on foot, 1 to 3 the mount and hoverboard cases)."
-proof = "Saved C 0x1403982a0.c (8eb22adb6de47956): 0x4cb for argument 0, 0x19f for 1; row word 4 + 4 x index; index 1 from 0x14047be40, 2 from 0x14039e1a0, 3 when the linked unit's type is 7. `gleam run -m tools/table_rows -- GameFormula 415 1227`."
+statement = "The sprint spell's Spell4 id: GameFormula 415 in combat, 1227 out of combat, its dataint chosen by what the player rides: 0 on foot (dataint0), 1 on a hoverboard (dataint01), 2 in a vehicle of type 7 (dataint02), 3 on any other mount (dataint03)."
+proof = "Saved C 0x1403982a0.c (73a2c399c3faf4ef): 0x4cb for argument 0, 0x19f for 1; row word 4 + 4 x index; index 1 from 0x14047be40 (vehicle type 4), 2 from 0x14039e1a0 (vehicle type 7), 3 when the linked unit's type is 7. `gleam run -m tools/table_rows -- GameFormula 415 1227`."
 grade = "fairly sure"
-gap = "What 0x14047be40 and 0x14039e1a0 test is read from the row names (Mount Sprint, Hoverboard Sprint), not their code."
+gap = "Read from the decompile, not run."
 name = "GetSprintSpellId"
 
 ["opcode.0x262.stat_12"]

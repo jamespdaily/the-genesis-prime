@@ -756,19 +756,9 @@ fn character_intent(
     | intent_character.AccountItemTake(..)
     | intent_character.ChairSit(..)
     | intent_character.GuildRegister(..)
-    | intent_character.GuildBank(..)
     | intent_character.Mail(..)
-    | intent_character.Trade(..)
-    | intent_character.Market(..)
-    | intent_character.Auction(..)
-    | intent_character.FriendWindow(..)
-    | intent_character.ItemStore(..)
-    | intent_character.Decor(..)
-    | intent_character.HousingPlug(..)
-    | intent_character.HousingVisit(..)
-    | intent_character.Instance(..)
-    | intent_character.Finder(..)
-    | intent_character.GridCraft(..) ->
+    | intent_character.GridCraft(..)
+    | intent_character.AfterUnit(..) ->
       connection_link_host.taken(
         session:,
         now:,
@@ -779,9 +769,6 @@ fn character_intent(
     | intent_character.Purchase(..)
     | intent_character.BuyBack(..)
     | intent_character.Sale(..)
-    | intent_character.Repair(..)
-    | intent_character.RuneSlots(..)
-    | intent_character.Conversion(..)
     | intent_character.LootTake(..)
     | intent_character.LootVacuum
     | intent_character.TradeskillLearn(..)

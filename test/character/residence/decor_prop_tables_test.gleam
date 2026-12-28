@@ -15,7 +15,7 @@ import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/seat
 import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
-import genesis_prime/data/message/client_route
+import genesis_prime/data/message/client_request
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/housing_decor_info.{type HousingDecorInfo}
@@ -283,7 +283,9 @@ pub fn the_decor_gaps_name_every_class_that_is_not_served_test() {
 pub fn a_prop_report_reads_no_world_facts_test() {
   use <- owned_test.run(5000)
   let assert Ok(route) =
-    list.find(client_route.after_unit, fn(route) { route.message_id == 0x04E6 })
+    list.find(client_request.after_unit, fn(route) {
+      route.message_id == 0x04E6
+    })
     as "the report is routed to the character"
   assert route.reads == []
 }

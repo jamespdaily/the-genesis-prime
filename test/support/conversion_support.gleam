@@ -17,6 +17,7 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/character/reputation_standing
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/resource_convert.{ResourceConvert}
@@ -153,12 +154,14 @@ pub fn asked(
 ) -> character_message.Message {
   character_message.Forwarded(
     seq: 2,
-    intent: intent_character.Conversion(
-      conversion_asked.ResourceConvert(ResourceConvert(
-        conversion_id:,
-        amount:,
-        item_guid:,
-      )),
+    intent: intent_character.AfterUnit(
+      client_request.Conversion(
+        conversion_asked.ResourceConvert(ResourceConvert(
+          conversion_id:,
+          amount:,
+          item_guid:,
+        )),
+      ),
     ),
     facts:,
   )

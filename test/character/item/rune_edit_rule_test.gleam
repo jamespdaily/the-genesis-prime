@@ -25,6 +25,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/code_enum_tradeskill_result.{
   type CodeEnumTradeskillResult, InsufficentFund, InvalidItem, InvalidSlot,
   MissingRune, RuneExists, RuneSlotLimit, Success, UnknownError,
@@ -97,12 +98,14 @@ fn adds(
   element element: Int,
 ) -> character_message.Message {
   rune_support.sends(
-    intent_character.RuneSlots(
-      rune_slots_asked.RuneSlotAddRequest(RuneSlotAddRequest(
-        item_guid: guid,
-        element_chosen: chosen,
-        element:,
-      )),
+    intent_character.AfterUnit(
+      client_request.RuneSlots(
+        rune_slots_asked.RuneSlotAddRequest(RuneSlotAddRequest(
+          item_guid: guid,
+          element_chosen: chosen,
+          element:,
+        )),
+      ),
     ),
   )
 }
@@ -114,13 +117,15 @@ fn clears(
   token token: Int,
 ) -> character_message.Message {
   rune_support.sends(
-    intent_character.RuneSlots(
-      rune_slots_asked.RuneSlotClearRequest(RuneSlotClearRequest(
-        item_guid: guid,
-        slot:,
-        recover:,
-        service_token: token,
-      )),
+    intent_character.AfterUnit(
+      client_request.RuneSlots(
+        rune_slots_asked.RuneSlotClearRequest(RuneSlotClearRequest(
+          item_guid: guid,
+          slot:,
+          recover:,
+          service_token: token,
+        )),
+      ),
     ),
   )
 }
@@ -131,12 +136,14 @@ fn rerolls(
   element element: Int,
 ) -> character_message.Message {
   rune_support.sends(
-    intent_character.RuneSlots(
-      rune_slots_asked.RuneSlotRerollRequest(RuneSlotRerollRequest(
-        item_guid: guid,
-        slot:,
-        element:,
-      )),
+    intent_character.AfterUnit(
+      client_request.RuneSlots(
+        rune_slots_asked.RuneSlotRerollRequest(RuneSlotRerollRequest(
+          item_guid: guid,
+          slot:,
+          element:,
+        )),
+      ),
     ),
   )
 }

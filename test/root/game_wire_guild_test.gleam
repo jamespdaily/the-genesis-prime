@@ -688,7 +688,7 @@ pub fn guild_bank_two_members_see_each_others_deposit_test() -> Nil {
 pub fn guild_bank_tab_bought_by_one_member_shows_for_the_other_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
-  let TwoInAGuild(started:, ab:, zed:, zed_have:, created:, ..) =
+  let TwoInAGuild(started:, ab:, ab_have:, zed:, zed_have:, created:, ..) =
     two_in_a_guild(time:)
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let assert Ok(_) =
@@ -705,6 +705,9 @@ pub fn guild_bank_tab_bought_by_one_member_shows_for_the_other_test() -> Nil {
     data: 36,
     name: "",
   )
+  // The sender's connection is read first (`game_wire_support.read_settled`, its first limit).
+  let #(_, ab_have) =
+    game_wire_support.read_settled(time:, game: ab, have: ab_have)
   let #(bought, zed_have) =
     until_result(
       time:,
@@ -738,6 +741,8 @@ pub fn guild_bank_tab_bought_by_one_member_shows_for_the_other_test() -> Nil {
     tab: 0,
     name: "Herbs",
   )
+  let #(_, _ab_have) =
+    game_wire_support.read_settled(time:, game: ab, have: ab_have)
   let #(named, _zed_have) =
     until(
       time:,
@@ -827,6 +832,8 @@ pub fn guild_bank_item_goes_from_one_player_to_the_other_test() -> Nil {
     )
   }
   asks(ab, guild_operation.SetBankTabRights, 9, all_tabs)
+  let #(_, ab_have) =
+    game_wire_support.read_settled(time:, game: ab, have: ab_have)
   let #(_, zed_have) =
     until(time:, game: zed, have: zed_have, message_id: guild_ranks.message_id)
   asks(ab, guild_operation.UnlockPerk, 0, 36)

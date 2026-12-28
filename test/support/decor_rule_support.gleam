@@ -15,6 +15,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/decor.{
   type At, type Judged, At, Judged, Refusal,
 }
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_decor_prop_report.{
@@ -193,7 +194,12 @@ pub fn asks(
   asked asked: HousingDecorAsked,
   place place: Place,
 ) -> #(State, List(Out)) {
-  intends(state:, rules:, intent: intent_character.Decor(asked:), place:)
+  intends(
+    state:,
+    rules:,
+    intent: intent_character.AfterUnit(client_request.HousingDecor(asked:)),
+    place:,
+  )
 }
 
 /// Any intent of the player's, read by the unit at `place`.

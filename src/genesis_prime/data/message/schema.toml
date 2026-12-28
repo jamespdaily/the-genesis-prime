@@ -8,10 +8,72 @@
 #                                      with the player in the world, after the unit read its facts
 #   reads = ["picture", "life"]        the unit facts the feature reads for it, of picture, life,
 #                                      place and control; left out when it reads none
+#   own_facts_alone = true             the unit sends its player's facts and no unit of its
+#                                      picture; only for a message the client sends very often
+#                                      whose rule reads no other unit, and with no "picture"
+# A feature has one `[[feature]]` entry, above the first message: its name and the path of its
+# module under `src/genesis_prime/`.
+#
 # The generator writes its reader and its route. The feature's rule decides it, in the arm the
 # compiler asks for, and the rule's test holds one sample of the client's bytes written by hand,
 # which checks the layout a second time. No check asks for that sample: without it, a wrong field
 # width here passes every test.
+
+[[feature]]
+name = "auction"
+module = "character/market/auction"
+
+[[feature]]
+name = "market"
+module = "character/market/commodity"
+
+[[feature]]
+name = "trade"
+module = "character/trade/trade"
+
+[[feature]]
+name = "repair"
+module = "character/vendor/vendor_repair"
+
+[[feature]]
+name = "conversion"
+module = "character/item/conversion"
+
+[[feature]]
+name = "friend_window"
+module = "character/friendship/friend_status"
+
+[[feature]]
+name = "housing_plug"
+module = "character/residence/house"
+
+[[feature]]
+name = "housing_decor"
+module = "character/residence/decor"
+
+[[feature]]
+name = "housing_visit"
+module = "character/residence/visit"
+
+[[feature]]
+name = "instance"
+module = "character/instance"
+
+[[feature]]
+name = "finder"
+module = "character/group/finder"
+
+[[feature]]
+name = "item_store"
+module = "character/item_store/item_store"
+
+[[feature]]
+name = "rune_slots"
+module = "character/item/rune_edit"
+
+[[feature]]
+name = "guild_bank"
+module = "character/guild/guild"
 
 [[message]]
 id = 0x0003
@@ -3192,6 +3254,19 @@ fields = [
 
 [[message]]
 id = 0x0262
+name = "unit_create_destructible"
+direction = "server_to_client"
+evidence = "opcode.0x262.destructible"
+summary = "creates a unit of type 2, a destructible: only the Creature2 id as type data, with no quest checklist index, then the values of a player's create as a creature's (stat 0 is its health, which the client creates the unit dead without; the movement commands; both factions; the display info)"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "unit_type", kind = "constant", bits = 6, value = 2, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140080d30", named_by = "0x140080d30" },
+  { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
+]
+
+[[message]]
+id = 0x0262
 name = "unit_create_plug"
 direction = "server_to_client"
 evidence = "opcode.0x262.plug"
@@ -4325,6 +4400,7 @@ name = "commodity_order_cancel"
 direction = "client_to_server"
 feature = "market"
 process = "character_after_unit"
+reads = ["picture", "place"]
 evidence = "opcode.0x93"
 summary = "the client cancels one of its posted commodity orders"
 fields = [
@@ -4449,6 +4525,7 @@ name = "item_auction_cancel"
 direction = "client_to_server"
 feature = "auction"
 process = "character_after_unit"
+reads = ["picture", "place"]
 evidence = "opcode.0x94"
 summary = "the client cancels one of the player's item auctions"
 fields = [
@@ -4712,6 +4789,7 @@ name = "trade_item_add"
 direction = "client_to_server"
 feature = "trade"
 process = "character_after_unit"
+reads = ["picture", "place", "life"]
 evidence = "opcode.0x18d"
 summary = "the client offers a held item in the open trade"
 fields = [
@@ -4747,6 +4825,7 @@ name = "trade_commit"
 direction = "client_to_server"
 feature = "trade"
 process = "character_after_unit"
+reads = ["picture", "place", "life"]
 evidence = "opcode.0x190"
 summary = "the client commits its side of the open trade, or takes the commit back, with an empty body"
 fields = []
@@ -4779,6 +4858,7 @@ name = "trade_money_set"
 direction = "client_to_server"
 feature = "trade"
 process = "character_after_unit"
+reads = ["picture", "place", "life"]
 evidence = "opcode.0x197"
 summary = "the client sets how many credits its side offers in the open trade"
 fields = [
@@ -6433,7 +6513,7 @@ name = "housing_plug_update"
 direction = "client_to_server"
 feature = "housing_plug"
 process = "character_after_unit"
-reads = ["place"]
+reads = ["picture", "place"]
 evidence = "opcode.0x510"
 summary = "a change of a plot's plug: the residence, the plot's HousingPlotInfo id, the plug, the facing, 32 bits the client leaves 0, the operation (1 places or replaces, 2 removes, 4 pays into a plug) and five contributions of 20 bytes, whose first four are each cost row's price (opcode.0x510)"
 fields = [
@@ -6586,6 +6666,7 @@ name = "housing_decor_prop_report"
 direction = "client_to_server"
 feature = "housing_decor"
 process = "character_after_unit"
+own_facts_alone = true
 evidence = "opcode.0x4e6"
 summary = "where a decor's active prop or a house door stands, which the client reports by itself: the residence, the decor id, the HousingDecorInfo id, the state (0 loaded, 1 unloaded, 2 removed), the position and the rotation (opcode.0x4e6)"
 fields = [

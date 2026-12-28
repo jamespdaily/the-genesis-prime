@@ -3582,6 +3582,30 @@ pub type Answer {
   ForAuctionHouse(answer: AuctionAnswer)
 }
 
+/// The answer to an account's lookup, when this is one.
+pub fn login_answer(answer answer: Answer) -> Result(FindAccountAnswer, Nil) {
+  case answer {
+    ForLogin(answer:) -> Ok(answer)
+    _ -> Error(Nil)
+  }
+}
+
+/// The answer to character select's ask, when this is one.
+pub fn select_answer(answer answer: Answer) -> Result(SelectAnswer, Nil) {
+  case answer {
+    ForSelect(answer:) -> Ok(answer)
+    _ -> Error(Nil)
+  }
+}
+
+/// The answer to a world entry's ask, when this is one.
+pub fn world_answer(answer answer: Answer) -> Result(WorldAnswer, Nil) {
+  case answer {
+    ForWorld(answer:) -> Ok(answer)
+    _ -> Error(Nil)
+  }
+}
+
 /// What the store answers a `MailRequest`.
 pub type MailAnswer {
   /// The mail `mail_id` is stored with its goods, and the character's credits are `credits`.

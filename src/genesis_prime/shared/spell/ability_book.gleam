@@ -146,10 +146,20 @@ pub fn available(
 /// rise moves no mount.
 pub const first_collected_index = 256
 
-/// A collected spell of the character's bag: its Spell4, its place in the collection and the
-/// Spell4Base the client's book shows it by.
+/// A collected spell of the character's bag: its Spell4, its place in the collection, the
+/// Spell4Base the client's book shows it by and what it is.
 pub type Collected {
-  Collected(spell4_id: Int, position: Int, base: Spell4BaseId)
+  Collected(spell4_id: Int, position: Int, base: Spell4BaseId, kind: Kept)
+}
+
+/// What a collected spell is, read from its rows at the load and at the gain and not stored.
+pub type Kept {
+  /// A mount: it has a bag index a press names.
+  Mount
+  /// A riding licence, which adds `speed` to the mount's speed while its holder rides
+  /// (`spell_plan.licence_speed`). No press names it: the client's book holds it, so that an
+  /// item that asks for it knows the player has it, and no bag slot does.
+  Licence(speed: Float)
 }
 
 /// The bag index of the collected spell at this place in the collection.
@@ -166,11 +176,19 @@ pub fn collected_of(
   list.try_map(stored, fn(held) {
     case spell4.get(tables:, id: Spell4Id(held.spell4_id)) {
       Ok(row) ->
-        Ok(Collected(
-          spell4_id: held.spell4_id,
-          position: held.position,
-          base: spell4.spell4_base_id_base_spell(row),
-        ))
+        Ok(
+          Collected(
+            spell4_id: held.spell4_id,
+            position: held.position,
+            base: spell4.spell4_base_id_base_spell(row),
+            kind: case
+              spell_plan.licence_speed(tables:, spell4_id: held.spell4_id)
+            {
+              Ok(speed) -> Licence(speed:)
+              Error(Nil) -> Mount
+            },
+          ),
+        )
       Error(Nil) -> Error(held.spell4_id)
     }
   })
@@ -191,12 +209,17 @@ pub fn with_collected(
   list.append(book, collected_bases(collected:))
 }
 
-/// The collected spell a press of the bag index names.
+/// The mounts among the collected spells: those with a bag index.
+pub fn mounts(collected collected: List(Collected)) -> List(Collected) {
+  list.filter(collected, fn(held) { held.kind == Mount })
+}
+
+/// The mount a press of the bag index names.
 pub fn collected_at(
   collected collected: List(Collected),
   bag_index bag_index: Int,
 ) -> Result(Collected, Nil) {
-  list.find(collected, fn(held) {
+  list.find(mounts(collected:), fn(held) {
     collected_index(position: held.position) == bag_index
   })
 }

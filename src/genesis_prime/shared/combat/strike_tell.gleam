@@ -323,13 +323,9 @@ pub type Striker {
 /// player's own unit. A creature's strike, or one that names another address as its
 /// sender, names none.
 pub fn player_sender(tell tell: Tell) -> Result(UnitAddress, Nil) {
-  case tell.from {
-    step.Unit(address:) ->
-      case tell.striker {
-        PlayerStriker(..) -> Ok(address)
-        CreatureStriker(..) -> Error(Nil)
-      }
-    _ -> Error(Nil)
+  case tell.from, tell.striker {
+    step.Unit(address:), PlayerStriker(..) -> Ok(address)
+    _, _ -> Error(Nil)
   }
 }
 
