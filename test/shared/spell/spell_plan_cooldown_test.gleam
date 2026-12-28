@@ -284,14 +284,17 @@ pub fn a_row_behind_a_caster_prerequisite_is_gated_on_the_caster_and_behind_a_ta
 pub fn the_rows_of_a_phase_are_those_whose_phase_flags_name_it_test() -> Nil {
   use <- owned_test.run(60_000)
   // phaseFlags bit n is phase n (`Spell4Effects.phaseFlags`).
+  let row =
+    cooldown_row(id: 99_088, target_flags: 1, columns: [
+      #("phaseFlags", Integer(2)),
+    ])
   let assert Ok(spell) =
     spell_tables.planned_strike(
-      rows: spell_tables.rows_with_effect(
-        effect: cooldown_row(id: 99_088, target_flags: 1, columns: [
-          #("phaseFlags", Integer(2)),
-        ]),
-      ),
+      rows: spell_tables.with_two_gos(rows: spell_tables.rows_with_effect(
+        effect: row,
+      )),
     )
+    as "the strike of two gos plans"
   assert spell_plan.in_phase(
       spell:,
       phase: 0,
@@ -302,6 +305,15 @@ pub fn the_rows_of_a_phase_are_those_whose_phase_flags_name_it_test() -> Nil {
   assert list.length(spell_plan.in_phase(
       spell:,
       phase: 1,
+      spent: None,
+      as_kind: spell_plan.as_cooldown_modifier,
+    ))
+    == 1
+  // A Normal cast has one go, which takes a row that names later gos only
+  // (`Spell4Effects.phaseFlags.normal`).
+  assert list.length(spell_plan.in_phase(
+      spell: spell_tables.planned_with_row(row:),
+      phase: 0,
       spent: None,
       as_kind: spell_plan.as_cooldown_modifier,
     ))
