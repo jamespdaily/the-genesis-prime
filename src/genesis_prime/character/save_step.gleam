@@ -2,7 +2,7 @@
 //// save and the end of a stay.
 ////
 //// ```
-////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer), Save(then)
+////   Timer(SaveTimer | QuestDeadlineTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
 ////   Camped, MapEnded, UnitEnded, ReportLate ─▶ the save rows
 //// ```

@@ -1,5 +1,5 @@
-//// The achievements a kill ticks, in the character's rule (`character_rule`: `Killed`,
-//// `read_store`; `owed_step`: `completing`) and the ask's table (`character_ask`). Expected values come from these places.
+//// The achievements a kill ticks, in the character's rule (`character_rule`: `Killed`;
+//// `achievement_step`: `answered`; `owed_step`: `completing`) and the ask's table (`character_ask`). Expected values come from these places.
 //// - `opcode.0xaf`, reader 0x14008c590: the message carries the entries whose words changed, each
 ////   with its whole new words; the client replaces them and, for a time that is not 0, raises
 ////   AchievementGranted and adds the points. So the entries sent are the changes only, all of a

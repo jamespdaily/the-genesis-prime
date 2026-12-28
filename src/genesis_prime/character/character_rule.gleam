@@ -740,8 +740,8 @@ fn answered(
   }
 }
 
-/// The store's answer, read by the rule of the kind that asked for it: the table gave the kind's
-/// data with the answer.
+/// The answer of the store, or of the guilds or trades service, read by the feature that asked:
+/// the table (`character_ask`) gave the ask's data with the answer.
 fn read_store(
   state state: State,
   rules rules: Rules,
