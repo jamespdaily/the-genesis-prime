@@ -139,7 +139,11 @@ pub fn checker_of(
     materials:,
     book: ability_book.bag(loadout:, level:),
     world_difficulty: prerequisite.world_difficulty,
-    in_duel: prerequisite.in_duel,
+    // Nothing this checker answers for asks for a duel. Quests, paths and achievements read it
+    // too (`character_step.asker_from`). Of the client's tables with a prerequisite column,
+    // Prerequisite, Proxy, SummonMount and the Spell4 ones aside, only Creature2 42282 and
+    // 42359 name a Prerequisite row with a type 204 condition (16610, for an animation).
+    in_duel: False,
     healthy_gaming_state: prerequisite.healthy_gaming_state,
     tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
     bar: None,

@@ -840,9 +840,13 @@
 //// | a creature is hidden in the middle of a fight | `Unseen` and `Withdrew`, as when a player leaves its sight (`a_hidden_hostile_spawn_takes_no_player_into_its_ring_test`, `unwatched_drops_the_player_from_the_threat_list_and_the_next_entry_is_the_target_test`) |
 //// | two players ask each other to a duel at once | the map takes one first, and the other is told it has a request pending (`two_requests_at_once_make_one_test`) |
 //// | a player in a challenge dies, leaves or its connection ends or crashes | the challenge is cancelled; a player gone from the map is sent nothing, and its move to another world clears its client's duel (`a_cancel_reaches_only_the_two_test`, `a_request_ends_once_with_its_reason_test`, `0x1403b6de0.duel`) |
+//// | a duellist dies, leaves, crashes or enters a Sanctuary after the start | its forfeit, told to the one who stays and to whoever sees both, before the unit of one that left is removed from their clients (`the_result_reaches_the_one_who_stays_before_the_leaver_is_removed_test`, `a_duel_ends_once_with_its_reason_test`) |
+//// | both duellists leave in one moment | the first leave the map takes ends the duel; the second finds none (`a_duel_ends_once_with_its_reason_test`) |
+//// | a give-up and a death meet | whichever the map takes first gives the reason (`a_duel_ends_once_with_its_reason_test`) |
+//// | a yes and the end of the 30 s meet | whichever the map takes first; the other changes nothing (`an_accept_counts_down_five_seconds_and_starts_test`) |
 //// | the target left between the asker's click and the ask | the asker is told the target is invalid (`a_cancel_reaches_only_the_two_test`) |
 //// | a no and the end of the 30 s meet | whichever the map takes first ends the challenge; the other changes nothing (`a_request_ends_after_thirty_seconds_test`) |
-//// | the map crashes with a challenge open | it is gone with the map; the connection joins the rebuilt map, and the 0xad of that entry clears the client's duel (`0x1403b6de0.duel`); the rebuilt map holds nothing of the old run (`a_map_that_ended_is_started_again_with_a_new_incarnation_and_the_old_run_is_not_found_test`); no test kills a map that holds a challenge |
+//// | the map crashes with a challenge or a duel open | it is gone with the map; the connection joins the rebuilt map, and the 0xad of that entry clears the client's duel (`0x1403b6de0.duel`); the rebuilt map holds nothing of the old run (`a_map_that_ended_is_started_again_with_a_new_incarnation_and_the_old_run_is_not_found_test`); no test kills a map that holds a challenge or a duel |
 //// | a move crosses an object's sight twice in one `Moved` batch | cannot happen: a `Moved` names one place, so an object is in sight or out of it after one (`a_move_that_changes_no_objects_sight_sends_no_object_notice_test`) |
 //// | a map restarts while a static object is released | `new` holds an empty `released_objects` and no timer: the object shows at once to whoever joins after, which only shortens the wait (`a_map_that_starts_again_shows_a_released_static_object_at_once_test`) |
 //// | a second `Released` for a released static object | the spawn is already in `released_objects`: no effect, no second timer; the return stays at the first release plus the release time (`a_second_release_of_a_released_static_object_changes_nothing_and_leaves_the_return_at_the_first_time_test`) |
@@ -1040,7 +1044,7 @@ pub opaque type State {
     event_stored: Dict(#(PublicEventId, Int), SpawnId),
     event_stored_of: Dict(SpawnId, #(PublicEventId, Int)),
     event_timer: RunTimer,
-    /// The challenges to a duel that wait (genesis_prime/map/duel), and their one timer.
+    /// The duels, from the challenge to the end (genesis_prime/map/duel), and their one timer.
     duels: duel.Duels,
     duel_timer: RunTimer,
     copy: dungeon_copy.Copy,
@@ -1486,7 +1490,23 @@ fn told_by(
     map_message.DuelAsked(from:, target:, in_combat:, target_in_combat:) ->
       duel_asked(state:, from:, target:, in_combat:, target_in_combat:, now_ms:)
     map_message.DuelDeclined(from:, challenger_unit_id:) ->
-      duel_declined(state:, from:, challenger_unit_id:, now_ms:)
+      duel_answered(
+        state:,
+        input: duel.Declined(from:, challenger_unit_id:),
+        now_ms:,
+      )
+    map_message.DuelAccepted(from:, challenger_unit_id:) ->
+      duel_answered(
+        state:,
+        input: duel.Accepted(
+          from:,
+          challenger_unit_id:,
+          countdown_ms: duel.countdown_ms(tables: state.settings.tables),
+        ),
+        now_ms:,
+      )
+    map_message.DuelForfeited(from:) ->
+      duel_answered(state:, input: duel.Forfeited(from:), now_ms:)
     VisibilityChanged(unit:, hidden:) ->
       visibility_changed(state:, unit:, hidden:, now_ms:)
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
@@ -3102,15 +3122,13 @@ fn duel_asked(
   }
 }
 
-/// A player declines the challenge of the unit `challenger_unit_id`.
-fn duel_declined(
+/// An input that is all of its step: a player's yes, no or give-up, and the duels' timer.
+fn duel_answered(
   state state: State,
-  from from: UnitAddress,
-  challenger_unit_id challenger_unit_id: Int,
+  input input: duel.Input,
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  let #(state, effects) =
-    duel_step(state:, input: duel.Declined(from:, challenger_unit_id:), now_ms:)
+  let #(state, effects) = duel_step(state:, input:, now_ms:)
   #(state, Effects(effects))
 }
 
@@ -3133,7 +3151,8 @@ fn duellist(state state: State, player player: Player) -> duel.Duellist {
 }
 
 /// Put `input` to the map's duels, send what they answer to the players who are in the map,
-/// and set their timer to their earliest deadline.
+/// and set their timer to their earliest deadline. A player that leaves is still among the
+/// map's players here, so that its onlookers are found, and is sent nothing.
 fn duel_step(
   state state: State,
   input input: duel.Input,
@@ -3147,30 +3166,42 @@ fn duel_step(
       after: duel.next_deadline(duels),
       now_ms:,
     )
-  let sent = list.flat_map(effects, duel_sends(state:, effect: _))
+  let sent = list.flat_map(effects, duel_sends(state:, input:, effect: _))
   #(State(..state, duel_timer:), list.append(sent, timed))
 }
 
-/// The sends of one effect of the duels. A player that left the map is sent nothing: the
-/// move to another world clears its client's duel (`0x1403b6de0.duel`).
+/// The sends of one effect of the duels. A player that left the map, the one `input` names
+/// among them, is sent nothing: the move to another world clears its client's duel
+/// (`0x1403b6de0.duel`).
 fn duel_sends(
   state state: State,
+  input input: duel.Input,
   effect effect: duel.Effect,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
   let told = fn(addresses, news) {
-    list.filter(addresses, in_run(state:, address: _))
+    list.filter(addresses, fn(address) {
+      in_run(state:, address:) && input != duel.Left(player: address)
+    })
     |> list.map(notice_to(address: _, notice: map_message.Duel(news:)))
   }
   case effect {
     duel.Tell(to:, news:) -> told([to], news)
     duel.Announce(first:, second:, news:) ->
       told([first, second, ..seeing_both(state:, first:, second:)], news)
+    duel.NoDuel(from:) -> [
+      log_line(
+        state:,
+        level: LogDebug,
+        about: about_unit(state:, address: from),
+        text: "a duel was given up with no duel of that player under way",
+      ),
+    ]
     duel.NoChallenge(from:) -> [
       log_line(
         state:,
         level: LogDebug,
         about: about_unit(state:, address: from),
-        text: "a duel was declined with no challenge of that player waiting",
+        text: "a duel was answered with no challenge of that player waiting",
       ),
     ]
   }
@@ -3191,19 +3222,18 @@ fn seeing_both(
   }
 }
 
-/// The duels' timer fired: each challenge whose time is over ends.
+/// The duels' timer fired: each challenge whose time is over ends, and each countdown that
+/// is over starts its duel.
 fn duels_due(
   state state: State,
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let fired = RunTimer(..state.duel_timer, set_for: None)
-  let #(state, effects) =
-    duel_step(
-      state: State(..state, duel_timer: fired),
-      input: duel.Due,
-      now_ms:,
-    )
-  #(state, Effects(effects))
+  duel_answered(
+    state: State(..state, duel_timer: fired),
+    input: duel.Due,
+    now_ms:,
+  )
 }
 
 /// The events' timer fired: each player whose client is ready is named where it stands when
@@ -5689,7 +5719,7 @@ fn life_changed(
       case life, player.readiness {
         Dead, _ -> #(
           Player(..player, inside: set.new()),
-          // A player whose life does not change holds no challenge, so none is dropped.
+          // A player whose life does not change is in no duel, so none ends.
           list.append(players_told_of_death(state:, player:), duelled),
         )
         Alive, StillLoading -> #(player, [])
@@ -6507,6 +6537,10 @@ fn without(
   why why: Removal,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  // Stepped before the player is taken out: the onlookers of its duel are those who still
+  // see both, and they are told before its unit is removed from their clients.
+  let #(state, duel_effects) =
+    duel_step(state:, input: duel.Left(player: address), now_ms:)
   let others = others_of(state:, address:)
   let viewers =
     list.filter_map(others, fn(other) {
@@ -6550,8 +6584,6 @@ fn without(
       input: public_event.Removed(player: address, why:),
       now_ms:,
     )
-  let #(state, duel_effects) =
-    duel_step(state:, input: duel.Left(player: address), now_ms:)
   // What each player that saw the unit's player is told of the end: the owner's
   // notice that the unit no longer sees it, and the viewer's that the unit is unseen.
   let sights_ended = fn(other: #(UnitAddress, Player)) {

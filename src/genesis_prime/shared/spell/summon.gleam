@@ -4,31 +4,32 @@
 //// (genesis_prime/unit/summon/summoned_unit for a player's unit).
 ////
 //// ```
-//// cast rule's go ─▶ Summoned(key, spell, bot) ─▶ rule ─▶ Made(summon)   ─▶ owner's frames, the map's news
-////               ─▶ PetSummoned(key, spell, …) ─▶      ─▶ Made(pet)
-//// the limiter's cast starts, ends ──────────────▶      ─▶ Gone(summon)   ─▶ the same, taken away
-//// death, leave, action set ─────────────────────▶      ─▶ EndCast(id)    ─▶ the cast rule ends the limiter
+//// cast rule's go ─▶ Summoned(key, spell, kind, bot) ─▶ rule ─▶ Made(summon) ─▶ the unit is told
+//// the limiter's cast starts, ends ────────────────────▶      ─▶ Gone(summon) ─▶ and taken away
+//// death, leave, action set ───────────────────────────▶      ─▶ EndCast(id)  ─▶ its cast ends
 //// ```
 ////
 //// - **A summon's key** is (cast id, Spell4Effects row id, go phase): each cast has its own
 ////   id, so the same row cast twice is two summons.
-//// - **The end** of a summon is one way, whatever caused it: it is forgotten, its limiter's
-////   cast is ended and its unit is taken away. A later input that names it changes nothing.
-//// - **A vanity pet** is one summon more, beside the bots and not among them: it counts toward
-////   no limit, an action set change leaves it, and another pet replaces it. Its limiter is the
-////   cast that summoned it, so ending that cast ends the pet.
+//// - **The end** of a summon is one way, whatever caused it: it is forgotten, the cast that
+////   holds it is ended and its unit is taken away. A later input that names it changes nothing.
+//// - **One list** holds them all, and each one's kind says the rest. A bot is held by the
+////   limiter its cast starts, counts to the limit of two and ends when an action set change
+////   drops its spell. Any other is held by its own cast, counts to no limit and outlasts an
+////   action set change. A new vanity pet replaces any vanity pet; another summon replaces the
+////   one of its own spell (a guess, after bezgelor).
 ////
 //// | What dies | What happens |
 //// |---|---|
-//// | the owner's unit process | the map sees the player go and takes each bot id it kept for the owner from every viewer: the client does not remove a pet with its owner |
+//// | the owner's unit process | the map sees the player go and takes each summon's id it kept for the owner from every viewer: the client does not remove a pet with its owner |
 //// | the map | the units end with it; the new unit starts with no summon, and a press works |
-//// | the creature a bot attacks | no answer: the strike's 1 s deadline closes the round without it |
+//// | the creature a summon attacks | no answer: the strike's 1 s deadline closes the round without it |
 //// | a viewer | nothing: the map relays to no one there |
 
 import genesis_prime/data/table/id.{
   type Creature2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
 }
-import genesis_prime/shared/spell/spell_plan.{type BotAttack}
+import genesis_prime/shared/spell/spell_plan.{type BotAttack, type SummonKind}
 import genesis_prime/shared/unit/unit_id_range
 import gleam/bool
 import gleam/list
@@ -40,56 +41,49 @@ pub type Key {
   Key(cast_id: Int, effect_id: Spell4EffectsId, phase: Int)
 }
 
-/// What a bot row summons: the creature, and its attack, `None` for a creature that is no bot.
+/// What a row summons: the creature, and its attack, `None` for a creature with none.
 pub type Bot {
   Bot(creature_id: Creature2Id, attack: Option(BotAttack))
 }
 
-/// One summon that is out: its key, its unit id, the summon spell and its Spell4Base (one bot
-/// for each), the bot and the cast of its limiter, `None` until that cast starts.
+/// One summon that is out: its key, its unit id, the summon spell and its Spell4Base, its kind,
+/// what it summons and the cast that holds it, its limiter, `None` for a bot until that cast
+/// starts.
 pub type Summon {
   Summon(
     key: Key,
     unit_id: Int,
     spell4_id: Spell4Id,
     spell4_base: Spell4BaseId,
+    kind: SummonKind,
     bot: Bot,
     limiter: Option(Int),
   )
 }
 
-/// The bots and the vanity pet of one owner, and how many unit ids each has taken, which the
-/// next is made from.
+/// The summons of one owner, and how many unit ids the vanity pets and the others have taken,
+/// which the next is made from.
 pub opaque type State {
-  State(summons: List(Summon), made: Int, pet: Option(Summon), pets_made: Int)
+  State(out: List(Summon), made: Int, pets_made: Int)
 }
 
 /// What the holder tells the rule.
 pub type Input {
-  /// A go of the unit `owner` applied a bot row of a cast of the spell `spell4_id` of
+  /// A go of the unit `owner` applied a summon row of a cast of the spell `spell4_id` of
   /// `spell4_base`. `alive` is False when the caster is dead at the go.
   Summoned(
     owner: Int,
     key: Key,
     spell4_id: Spell4Id,
     spell4_base: Spell4BaseId,
+    kind: SummonKind,
     bot: Bot,
-    alive: Bool,
-  )
-  /// A go of the unit `owner` applied the pet row of a cast of the spell `spell4_id` of
-  /// `spell4_base`, which summons `creature_id`.
-  PetSummoned(
-    owner: Int,
-    key: Key,
-    spell4_id: Spell4Id,
-    spell4_base: Spell4BaseId,
-    creature_id: Creature2Id,
     alive: Bool,
   )
   /// The limiter's cast `limiter` that the cast `cast_id` started has started.
   LimiterStarted(cast_id: Int, limiter: Int)
-  /// The cast `limiter` has ended by the cast rule: the owner removed the buff, or a row
-  /// took it off.
+  /// The cast `limiter` has ended by the cast rule: its time was up, the owner removed the
+  /// buff, or a row took it off.
   LimiterEnded(limiter: Int)
   /// The owner dismissed these units from its pet bar.
   Dismissed(unit_ids: List(Int))
@@ -108,82 +102,74 @@ pub type Effect {
   Made(summon: Summon)
   /// The summon is over: its owner is told the pet and the unit are gone, and the map.
   Gone(summon: Summon)
-  /// The cast `cast_id`, a limiter, ends.
+  /// The cast `cast_id`, which holds a summon, ends.
   EndCast(cast_id: Int)
 }
 
 /// No summon.
 pub fn new() -> State {
-  State(summons: [], made: 0, pet: None, pets_made: 0)
+  State(out: [], made: 0, pets_made: 0)
 }
 
 /// The bots that are out, in the order they were made.
 pub fn summons(state state: State) -> List(Summon) {
-  state.summons
+  list.filter(state.out, is_bot)
 }
 
 /// The vanity pet that is out.
 pub fn pet(state state: State) -> Option(Summon) {
-  state.pet
+  list.find(state.out, fn(one) { one.kind == spell_plan.VanityPet })
+  |> option.from_result
 }
 
-/// The bots in the order they were made, then the vanity pet.
+/// Every summon that is out, in the order they were made.
 pub fn out(state state: State) -> List(Summon) {
-  list.append(state.summons, option.values([state.pet]))
+  state.out
 }
 
-/// The most summons out at once: the stacks Spell4StackGroup 1189 lets the limiter 56487
+/// Whether the summon is one of the Engineer's bots.
+pub fn is_bot(summon: Summon) -> Bool {
+  summon.kind == spell_plan.EngineerBot
+}
+
+/// The most bots out at once: the stacks Spell4StackGroup 1189 lets the limiter 56487
 /// hold. The rule keeps the limit itself, since Artillerybot tier 4's own caster check
 /// (Prerequisite 15375) passes with two out.
 const limit = 2
 
-/// Whether no further summon fits, so every bot press is refused.
+/// Whether no further bot fits, so every bot press is refused.
 pub fn full(state state: State) -> Bool {
-  list.length(state.summons) >= limit
+  list.length(summons(state:)) >= limit
 }
 
 /// The state after one input, and what the holder carries out.
 pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
   case input {
-    Summoned(owner:, key:, spell4_id:, spell4_base:, bot:, alive:) -> {
+    Summoned(owner:, key:, spell4_id:, spell4_base:, kind:, bot:, alive:) -> {
       use <- bool.guard(
         when: !alive
-          || full(state:)
-          || list.any(state.summons, fn(one) { one.key == key }),
+          || { kind == spell_plan.EngineerBot && full(state:) }
+          || list.any(state.out, fn(one) { one.key == key }),
         return: #(state, []),
       )
-      // The same bot again ends the one that is out: a guess, after bezgelor.
       let #(state, replaced) =
-        ending(state:, which: fn(one) { one.spell4_base == spell4_base })
-      let #(unit_id, made_count) = free_unit_id(state:, owner:)
+        ending(state:, which: fn(one) {
+          case kind {
+            spell_plan.VanityPet -> one.kind == kind
+            spell_plan.EngineerBot | spell_plan.Fights | spell_plan.Stands ->
+              one.spell4_base == spell4_base
+          }
+        })
+      let #(unit_id, state) = next_unit_id(state:, owner:, kind:)
+      let limiter = case kind {
+        spell_plan.EngineerBot -> None
+        spell_plan.VanityPet | spell_plan.Fights | spell_plan.Stands ->
+          Some(key.cast_id)
+      }
       let made =
-        Summon(key:, unit_id:, spell4_id:, spell4_base:, bot:, limiter: None)
+        Summon(key:, unit_id:, spell4_id:, spell4_base:, kind:, bot:, limiter:)
       #(
-        State(
-          ..state,
-          summons: list.append(state.summons, [made]),
-          made: made_count,
-        ),
-        list.append(replaced, [Made(made)]),
-      )
-    }
-    PetSummoned(owner:, key:, spell4_id:, spell4_base:, creature_id:, alive:) -> {
-      use <- bool.guard(
-        when: !alive || option.map(state.pet, fn(pet) { pet.key }) == Some(key),
-        return: #(state, []),
-      )
-      let #(state, replaced) = ending_pet(state:, which: fn(_) { True })
-      let made =
-        Summon(
-          key:,
-          unit_id: unit_id_range.pet_unit_id(owner:, count: state.pets_made),
-          spell4_id:,
-          spell4_base:,
-          bot: Bot(creature_id:, attack: None),
-          limiter: Some(key.cast_id),
-        )
-      #(
-        State(..state, pet: Some(made), pets_made: state.pets_made + 1),
+        State(..state, out: list.append(state.out, [made])),
         list.append(replaced, [Made(made)]),
       )
     }
@@ -191,12 +177,12 @@ pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
       let waits = fn(one: Summon) {
         one.key.cast_id == cast_id && one.limiter == None
       }
-      case list.any(state.summons, waits) {
+      case list.any(state.out, waits) {
         False -> #(state, [EndCast(limiter)])
         True -> #(
           State(
             ..state,
-            summons: list.map(state.summons, fn(one) {
+            out: list.map(state.out, fn(one) {
               case waits(one) {
                 True -> Summon(..one, limiter: Some(limiter))
                 False -> one
@@ -208,68 +194,56 @@ pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
       }
     }
     LimiterEnded(limiter:) -> {
-      let held = fn(one: Summon) { one.limiter == Some(limiter) }
-      let #(ended, kept) = list.partition(state.summons, held)
-      let #(pets_ended, pet) = split_pet(state.pet, held)
-      #(
-        State(..state, summons: kept, pet:),
-        list.map(list.append(ended, pets_ended), Gone),
-      )
+      let #(ended, kept) =
+        list.partition(state.out, fn(one) { one.limiter == Some(limiter) })
+      #(State(..state, out: kept), list.map(ended, Gone))
     }
     Dismissed(unit_ids:) ->
-      ending_all(state:, which: fn(one) { list.contains(unit_ids, one.unit_id) })
-    OwnerDied | OwnerLeft -> ending_all(state:, which: fn(_) { True })
+      ending(state:, which: fn(one) { list.contains(unit_ids, one.unit_id) })
+    OwnerDied | OwnerLeft -> ending(state:, which: fn(_) { True })
     ActionSetChanged(bases:) ->
-      ending(state:, which: fn(one) { !set.contains(bases, one.spell4_base) })
+      ending(state:, which: fn(one) {
+        is_bot(one) && !set.contains(bases, one.spell4_base)
+      })
   }
 }
 
-/// The unit id of the next summon of `owner`, and how many ids are then taken. An owner's ids
-/// come round (`unit_id_range.bot_unit_id`), so one a summon still out holds is passed over.
-fn free_unit_id(state state: State, owner owner: Int) -> #(Int, Int) {
+/// The unit id of the next summon of `owner` of this kind, and the state with it taken. A
+/// vanity pet's is in the upper half of the owner's ids, any other's in the lower.
+fn next_unit_id(
+  state state: State,
+  owner owner: Int,
+  kind kind: SummonKind,
+) -> #(Int, State) {
+  case kind {
+    spell_plan.VanityPet -> #(
+      unit_id_range.pet_unit_id(owner:, count: state.pets_made),
+      State(..state, pets_made: state.pets_made + 1),
+    )
+    spell_plan.EngineerBot | spell_plan.Fights | spell_plan.Stands ->
+      free_unit_id(state:, owner:)
+  }
+}
+
+/// The next id of the lower half that no summon holds: an owner's ids come round
+/// (`unit_id_range.bot_unit_id`), so one a summon still out holds is passed over.
+fn free_unit_id(state state: State, owner owner: Int) -> #(Int, State) {
   let unit_id = unit_id_range.bot_unit_id(owner:, count: state.made)
-  case list.any(state.summons, fn(one) { one.unit_id == unit_id }) {
-    True -> free_unit_id(state: State(..state, made: state.made + 1), owner:)
-    False -> #(unit_id, state.made + 1)
+  let state = State(..state, made: state.made + 1)
+  case list.any(state.out, fn(one) { one.unit_id == unit_id }) {
+    True -> free_unit_id(state:, owner:)
+    False -> #(unit_id, state)
   }
 }
 
-/// Each bot `which` holds for ends the one way there is: it is forgotten, its unit is taken
-/// away and its limiter's cast is ended.
+/// Each summon `which` holds for ends the one way there is: it is forgotten, its unit is taken
+/// away and the cast that holds it is ended.
 fn ending(
   state state: State,
   which which: fn(Summon) -> Bool,
 ) -> #(State, List(Effect)) {
-  let #(ended, kept) = list.partition(state.summons, which)
-  #(State(..state, summons: kept), list.flat_map(ended, taken))
-}
-
-/// The pet ends as a bot does, when `which` holds for it.
-fn ending_pet(
-  state state: State,
-  which which: fn(Summon) -> Bool,
-) -> #(State, List(Effect)) {
-  let #(ended, pet) = split_pet(state.pet, which)
-  #(State(..state, pet:), list.flat_map(ended, taken))
-}
-
-/// `ending` of the bots and of the pet.
-fn ending_all(
-  state state: State,
-  which which: fn(Summon) -> Bool,
-) -> #(State, List(Effect)) {
-  let #(state, bots) = ending(state:, which:)
-  let #(state, pet) = ending_pet(state:, which:)
-  #(state, list.append(bots, pet))
-}
-
-/// The pet `which` holds for, if any, and the pet that stays out.
-fn split_pet(
-  pet: Option(Summon),
-  which: fn(Summon) -> Bool,
-) -> #(List(Summon), Option(Summon)) {
-  let #(ended, kept) = list.partition(option.values([pet]), which)
-  #(ended, option.from_result(list.first(kept)))
+  let #(ended, kept) = list.partition(state.out, which)
+  #(State(..state, out: kept), list.flat_map(ended, taken))
 }
 
 fn taken(one: Summon) -> List(Effect) {

@@ -39,7 +39,9 @@ import genesis_prime/data/message/combat_log_flag.{CombatLogFlag}
 import genesis_prime/data/message/combat_log_kinds.{CombatLogKinds}
 import genesis_prime/data/message/dash.{Dash}
 import genesis_prime/data/message/dash_press.{DashPress}
+import genesis_prime/data/message/duel_accept.{DuelAccept}
 import genesis_prime/data/message/duel_decline.{DuelDecline}
+import genesis_prime/data/message/duel_forfeit.{DuelForfeit}
 import genesis_prime/data/message/duel_request.{DuelRequest}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
@@ -338,6 +340,18 @@ fn rows() -> List(Row) {
       encoded: duel_decline.encode(DuelDecline),
       expected: unit.DuelDeclined,
       why: "0x00E9 is the no to a challenge, with no field",
+    ),
+    row(
+      message_id: 0x00E8,
+      encoded: duel_accept.encode(DuelAccept),
+      expected: unit.DuelAccepted,
+      why: "0x00E8 is the yes to a challenge, with no field",
+    ),
+    row(
+      message_id: 0x00EA,
+      encoded: duel_forfeit.encode(DuelForfeit),
+      expected: unit.DuelForfeited,
+      why: "0x00EA is the give-up of a duel, with no field",
     ),
     row(
       message_id: 0x082F,

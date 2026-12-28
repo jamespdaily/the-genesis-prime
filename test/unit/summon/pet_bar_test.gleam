@@ -293,6 +293,7 @@ fn summoned(bot: summon.Summon, cast_id: Int) -> summon.Input {
     key: summon.Key(..bot.key, cast_id:),
     spell4_id: bot.spell4_id,
     spell4_base: bot.spell4_base,
+    kind: bot.kind,
     bot: bot.bot,
     alive: True,
   )

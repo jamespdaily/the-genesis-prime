@@ -193,6 +193,14 @@ fn news_rows() -> List(Row) {
     Row(
       module: news,
       type_name: "News",
+      variants: ["FieldStood", "FieldGone"],
+      cover: Owner(
+        "unit/creature/creature_field_test.a_field_unit_goes_after_its_finish_test",
+      ),
+    ),
+    Row(
+      module: news,
+      type_name: "News",
       variants: ["HeldCastEnded"],
       cover: Owner(
         "root/game_connection_viewers_test.a_cast_an_ally_listed_is_ended_for_the_viewer_by_the_ally_only_when_its_caster_did_not_tell_the_viewer_the_cast_test",
@@ -817,6 +825,14 @@ fn map_message_rows() -> List(Row) {
       type_name: "Told",
       variants: ["DuelAsked", "DuelDeclined"],
       cover: Order("map/map_duel_test.a_cancel_reaches_only_the_two_test"),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
+      variants: ["DuelAccepted", "DuelForfeited"],
+      cover: Owner(
+        "root/game_wire_duel_test.two_players_agree_to_a_duel_and_one_gives_up_test",
+      ),
     ),
     Row(
       module: map_message,

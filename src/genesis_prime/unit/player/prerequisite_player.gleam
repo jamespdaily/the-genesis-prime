@@ -54,7 +54,7 @@ pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
     )
       |> ability_book.with_collected(collected: entered.copies.collected),
     world_difficulty: prerequisite.world_difficulty,
-    in_duel: prerequisite.in_duel,
+    in_duel: option.is_some(entered.duel_opponent),
     healthy_gaming_state: prerequisite.healthy_gaming_state,
     tradeskill_tiers: entered.copies.tradeskill_tiers,
     bar: Some(entered.copies.bars.bar),

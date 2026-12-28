@@ -39,6 +39,10 @@ const level = 50
 
 const artillery = 27_002
 
+const esper = 3
+
+const geist = 21_743
+
 const diminisher = 27_021
 
 /// The unit id of the player of this connection.
@@ -53,13 +57,13 @@ fn bot(world: scene.Scene, count: Int) -> Int {
 
 /// The Engineer of connection 1 alone on the map.
 fn engineer_alone() -> scene.Scene {
+  alone(engineer)
+}
+
+/// The player of connection 1, of this class, alone on the map.
+fn alone(class_id: Int) -> scene.Scene {
   scene.new(tables: character_tables.shared())
-  |> scene.enter(
-    connection: 1,
-    class_id: engineer,
-    level:,
-    place: scene.at(0.0),
-  )
+  |> scene.enter(connection: 1, class_id:, level:, place: scene.at(0.0))
   |> scene.settle
 }
 
@@ -80,10 +84,20 @@ fn watched() -> scene.Scene {
 
 /// The Engineer's press of its bot button of `base`, not yet delivered.
 fn presses(world: scene.Scene, base base: Int, id id: Int) -> scene.Scene {
+  presses_as(world, class_id: engineer, base:, id:)
+}
+
+/// The press of the button of `base` by the player of connection 1, of this class.
+fn presses_as(
+  world: scene.Scene,
+  class_id class_id: Int,
+  base base: Int,
+  id id: Int,
+) -> scene.Scene {
   let bag_index =
     connection_support.bag_index_of(
       tables: world.tables,
-      class_id: engineer,
+      class_id:,
       level:,
       ability: base,
     )
@@ -265,6 +279,23 @@ pub fn a_viewer_that_arrives_mid_run_sees_the_bot_on_its_path_test() -> Nil {
   let first = bot(ran, 0)
   assert written(ran, 2, first) == ["0x262", "0x638"]
     as "the bot as it stands on its path, then the rest of the path"
+}
+
+pub fn a_viewer_that_arrives_while_a_geist_is_out_gets_it_after_its_owner_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let later =
+    alone(esper)
+    |> presses_as(class_id: esper, base: geist, id: 1)
+    |> scene.settle
+    |> scene.fire_timers(within_ms: 2000)
+    |> scene.settle
+    |> watcher_enters(at: 0.0)
+    |> scene.settle
+  let first = bot(later, 0)
+  assert written(later, 2, first) == ["0x262"]
+  assert owner_first(later, 2, first)
+  assert pet_owners(later, 2) == [unit_of(later, 1)]
+  assert scene.check(scene: later, connection: 2) == Ok(Nil)
 }
 
 /// The map's mail of the owned news the connection 1 sends about `unit_id`.

@@ -252,7 +252,7 @@ fn cast_group_refusal(aim aim: spell_plan.TargetAim) -> Option(Verdict) {
 }
 
 /// The faction test of a cast between players (`CheckCastPlayerTargetFaction` `0x1403b4560`,
-/// with no duel): a Friendly target is refused 323 when it is flagged and the caster is not,
+/// without a duel, a stated gap of `press.gaps`): a Friendly target is refused 323 when it is flagged and the caster is not,
 /// else passes with valid-target bit 1 or mechanics flag 3, else 99. A member of the caster's
 /// group is Friendly whatever its faction, unless the caster is flagged: then the client reads
 /// the faction alone (`GetUnitDispositionTo` `0x14045a950`). Any other target in the caster's
