@@ -1402,9 +1402,8 @@ fn entry_not_answered(
       connection_state.stopped(session, now)
     character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
+    | character_ask.ReadJoin(..)
     | character_ask.ReadMap(..)
-    | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..)
     | character_ask.SaveUnanswered(..)
     | character_ask.Ended(character_ask.Lost(..)) ->
       panic as "world entry's ask has no other ending in the table"

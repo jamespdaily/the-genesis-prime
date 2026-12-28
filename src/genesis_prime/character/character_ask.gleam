@@ -1274,19 +1274,50 @@ pub type MailReading {
   MailUnlisted(text: String)
 }
 
+/// The map's answer to an ask, or that none came, for the feature that asked, with the data of
+/// the kind: the rule that reads it matches neither the kind nor another kind's answers.
+pub type MapReading {
+  ForTravelMap(reading: TravelMapReading)
+  ForInstanceMap(reading: InstanceMapReading)
+}
+
+/// What the map said to an ask of travel's: a leave (`LeavingMap`) or a summon (`Summoning`).
+pub type TravelMapReading {
+  /// The map let the player go.
+  ReadLeft
+  /// No map holds the player (the map was not running, or ended before it answered): the leave
+  /// is done, as if the map had said `Left`.
+  NoMapHolds
+  /// The map started the summoned creature.
+  ReadSummoned(unit_id: Int)
+  /// The map refused the summon.
+  ReadNotSummoned(reason: map_message.NotSummoned)
+  /// A summon the map did not answer: one system line says why, and the player goes on.
+  NotAnswered(text: String)
+}
+
+/// What became of an ask about a dungeon's copy (`Visiting`, `Resetting`).
+pub type InstanceMapReading {
+  ReadCopyUse(visit: Int, in_use: Bool)
+  ReadCopyReset(
+    asker: ResetAsker,
+    world_id: Int,
+    rest: List(Int),
+    kept: Bool,
+    done: Bool,
+  )
+}
+
 /// What an ended ask does next.
 pub type Next {
   /// The store's answer, the ask's own: the rule of the kind reads it.
   ReadStore(reading: Reading)
   /// The store's answer of the character's load, which world entry reads.
   ReadWorld(answer: store.WorldAnswer)
-  /// The map's answer, which the rule of the kind reads (`Summoning`, `LeavingMap`, `Joining`).
-  ReadMap(answer: map_message.Outgoing)
-  /// No map holds the player (the map was not running, or ended before it answered): the leave
-  /// is done, as if the map had said `Left`.
-  NoMapHolds
-  /// A summon the map did not answer: one system line says why, and the player goes on.
-  NotAnswered(text: String)
+  /// The map's answer to a join, which world entry reads.
+  ReadJoin(answer: map_message.Outgoing)
+  /// The map's answer for the feature that asked.
+  ReadMap(reading: MapReading)
   /// A save of the player's place that got no answer: `outcome` is what `save_retry.decide` reads
   /// to say whether the same request is asked again, and `saved` what a warning says of the place
   /// when it is not.
@@ -1423,20 +1454,34 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case kind {
     Summoning(..) -> next_of_the_map_or_entry(kind:, ask: Summon, outcome:)
     LeavingMap(..) -> next_of_the_map_or_entry(kind:, ask: Leave, outcome:)
-    Visiting(..) ->
+    Visiting(visit:) ->
       next_of_the_copy(
         kind:,
         outcome:,
-        unheard: map_message.CopyUse(False),
-        gone: map_message.CopyUse(False),
+        unheard: False,
+        gone: False,
+        said: fn(answer) {
+          case answer {
+            map_message.CopyUse(in_use:) -> Ok(in_use)
+            _ -> Error(Nil)
+          }
+        },
+        read: fn(in_use) { ReadCopyUse(visit:, in_use:) },
       )
     // A copy no map runs is as new as a reset makes it.
-    Resetting(..) ->
+    Resetting(asker:, world_id:, rest:, kept:) ->
       next_of_the_copy(
         kind:,
         outcome:,
-        unheard: map_message.CopyReset(False),
-        gone: map_message.CopyReset(True),
+        unheard: False,
+        gone: True,
+        said: fn(answer) {
+          case answer {
+            map_message.CopyReset(reset:) -> Ok(reset)
+            _ -> Error(Nil)
+          }
+        },
+        read: fn(done) { ReadCopyReset(asker:, world_id:, rest:, kept:, done:) },
       )
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
@@ -2094,10 +2139,11 @@ fn next_of_the_map_or_entry(
     Load -> "the store"
     Summon | Leave | Join -> "the map"
   }
+  let travel = fn(reading) { ReadMap(ForTravelMap(reading)) }
   let absent = fn(why) {
     let text = who <> " " <> why
     case ask {
-      Summon -> NotAnswered(text:)
+      Summon -> travel(NotAnswered(text:))
       Load | Join | Leave -> Ended(Unanswered(text:))
     }
   }
@@ -2105,12 +2151,12 @@ fn next_of_the_map_or_entry(
     StoppedWaiting -> Ended(Stopped)
     NotRunning ->
       case ask {
-        Leave -> NoMapHolds
+        Leave -> travel(NoMapHolds)
         Summon | Load | Join -> absent("was not running")
       }
     EndedBeforeAnswer ->
       case ask {
-        Leave -> NoMapHolds
+        Leave -> travel(NoMapHolds)
         Summon | Load | Join -> absent("ended before it answered")
       }
     NoAnswerInTime -> absent("gave no answer in time")
@@ -2125,38 +2171,39 @@ fn next_of_the_map_or_entry(
     Readied(..) | Banked(..) -> not_asked(kind:)
     Mapped(answer:) ->
       case ask, answer {
-        Summon, map_message.Summoned(..)
-        | Summon, map_message.NotSummoned(..)
-        | Leave, map_message.Left
-        | Join, map_message.Joined(..)
-        | Join, map_message.NotJoined(..)
-        -> ReadMap(answer:)
+        Summon, map_message.Summoned(unit_id:) -> travel(ReadSummoned(unit_id:))
+        Summon, map_message.NotSummoned(reason:) ->
+          travel(ReadNotSummoned(reason:))
+        Leave, map_message.Left -> travel(ReadLeft)
+        Join, map_message.Joined(..) | Join, map_message.NotJoined(..) ->
+          ReadJoin(answer:)
         Summon, _ | Leave, _ | Load, _ | Join, _ -> not_asked(kind:)
       }
   }
 }
 
-/// What an ask about a dungeon's copy does at `outcome`: none ends the connection. A copy no
-/// map runs answers `gone`, and one that did not answer `unheard`.
+/// What an ask about a dungeon's copy does at `outcome`: none ends the connection. What the
+/// copy `said` to the ask is read; a copy no map runs answers `gone`, and one that did not
+/// answer `unheard`.
 fn next_of_the_copy(
   kind kind: Kind,
   outcome outcome: Outcome,
-  unheard unheard: map_message.Outgoing,
-  gone gone: map_message.Outgoing,
+  unheard unheard: Bool,
+  gone gone: Bool,
+  said said: fn(map_message.Outgoing) -> Result(Bool, Nil),
+  read read: fn(Bool) -> InstanceMapReading,
 ) -> Next {
-  case kind, outcome {
-    _, StoppedWaiting -> Ended(Stopped)
-    _, NotRunning -> ReadMap(answer: gone)
-    _, EndedBeforeAnswer | _, NoAnswerInTime -> ReadMap(answer: unheard)
-    Visiting(..), Mapped(answer: map_message.CopyUse(..) as answer)
-    | Resetting(..), Mapped(answer: map_message.CopyReset(..) as answer)
-    -> ReadMap(answer:)
-    _, Mapped(..)
-    | _, Answered(..)
-    | _, Readied(..)
-    | _, Banked(..)
-    | _, Misdirected
-    -> not_asked(kind:)
+  let answered = fn(answer) { ReadMap(ForInstanceMap(read(answer))) }
+  case outcome {
+    StoppedWaiting -> Ended(Stopped)
+    NotRunning -> answered(gone)
+    EndedBeforeAnswer | NoAnswerInTime -> answered(unheard)
+    Mapped(answer:) ->
+      case said(answer) {
+        Ok(answer) -> answered(answer)
+        Error(Nil) -> not_asked(kind:)
+      }
+    Answered(..) | Readied(..) | Banked(..) | Misdirected -> not_asked(kind:)
   }
 }
 

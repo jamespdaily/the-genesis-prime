@@ -2201,33 +2201,49 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a summon the map started",
       summoning,
       summoned,
-      character_ask.ReadMap(answer: map_message.Summoned(unit_id: 5)),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.ReadSummoned(unit_id: 5)),
+      ),
     ),
     #(
       "a summon the map refused",
       summoning,
       refused,
-      character_ask.ReadMap(answer: map_message.NotSummoned(
-        reason: map_message.NoPlayerHere,
-      )),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.ReadNotSummoned(
+          reason: map_message.NoPlayerHere,
+        )),
+      ),
     ),
     #(
       "a summon with the map not running",
       summoning,
       character_ask.NotRunning,
-      character_ask.NotAnswered(text: "the map was not running"),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.NotAnswered(
+          text: "the map was not running",
+        )),
+      ),
     ),
     #(
       "a summon whose map ended before it answered",
       summoning,
       character_ask.EndedBeforeAnswer,
-      character_ask.NotAnswered(text: "the map ended before it answered"),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.NotAnswered(
+          text: "the map ended before it answered",
+        )),
+      ),
     ),
     #(
       "a summon with no answer in time",
       summoning,
       character_ask.NoAnswerInTime,
-      character_ask.NotAnswered(text: "the map gave no answer in time"),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.NotAnswered(
+          text: "the map gave no answer in time",
+        )),
+      ),
     ),
     #(
       "a summon met by the server stopping",
@@ -2263,19 +2279,19 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a leave the map answered Left",
       leaving_map,
       left,
-      character_ask.ReadMap(answer: map_message.Left),
+      character_ask.ReadMap(character_ask.ForTravelMap(character_ask.ReadLeft)),
     ),
     #(
       "a leave with the map not running is done",
       leaving_map,
       character_ask.NotRunning,
-      character_ask.NoMapHolds,
+      character_ask.ReadMap(character_ask.ForTravelMap(character_ask.NoMapHolds)),
     ),
     #(
       "a leave whose map ended before it answered is done",
       leaving_map,
       character_ask.EndedBeforeAnswer,
-      character_ask.NoMapHolds,
+      character_ask.ReadMap(character_ask.ForTravelMap(character_ask.NoMapHolds)),
     ),
     #(
       "a leave with no answer in time ends the connection",

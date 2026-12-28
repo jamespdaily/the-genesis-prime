@@ -29,7 +29,7 @@ import genesis_prime/character/barrier
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{
-  type Out, Ends, Goes, Log, SaveDone, StopsWaiting, ToLink, ToUnit,
+  type Out, Ends, Goes, Log, SaveDone, StopsWaiting, ToLink,
 }
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
@@ -84,7 +84,6 @@ import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/guild_bank_asked
 import genesis_prime/data/message/repair_asked
 import genesis_prime/link/message as link_message
-import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step.{
   type Now, LogDebug, LogError, LogWarning,
@@ -92,7 +91,6 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/unit/unit_facts
-import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -705,11 +703,10 @@ fn answered(
           read_store(state:, rules:, now:, reading:)
         character_ask.ReadWorld(..) ->
           panic as "not built: the character's load is the entry's own"
-        character_ask.ReadMap(answer:) ->
-          read_map(state:, rules:, kind:, answer:)
-        character_ask.NoMapHolds -> travel_step.left_answered(state:, rules:)
-        character_ask.NotAnswered(text:) ->
-          travel_step.not_summoned(state:, text:)
+        character_ask.ReadJoin(..) ->
+          panic as "world entry reads a join's answer, not the character"
+        character_ask.ReadMap(reading:) ->
+          read_map(state:, rules:, now:, reading:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_step.save_unanswered(
             state:,
@@ -806,138 +803,18 @@ fn read_store(
   }
 }
 
-/// The map's answer that is the ask's own, read by the rule of its kind: a summon's is one
-/// system line, a leave's is `left_answered`.
+/// The map's answer that is the ask's own, read by the feature that asked.
 fn read_map(
   state state: State,
   rules rules: Rules,
-  kind kind: character_ask.Kind,
-  answer answer: map_message.Outgoing,
+  now now: Now,
+  reading reading: character_ask.MapReading,
 ) -> #(State, List(Out)) {
-  case kind {
-    character_ask.LeavingMap(..) -> travel_step.left_answered(state:, rules:)
-    character_ask.Summoning(..) ->
-      case answer {
-        map_message.NotSummoned(reason:) ->
-          travel_step.not_summoned(
-            state:,
-            text: travel_step.not_summoned_text(reason:),
-          )
-        map_message.Summoned(..) -> #(state, [])
-        map_message.Joined(..)
-        | map_message.NotJoined(..)
-        | map_message.Left
-        | map_message.StartsUnit(..)
-        | map_message.UnitFailedToStart(..)
-        | map_message.Seen(..)
-        | map_message.Unseen(..)
-        | map_message.Relayed(..)
-        | map_message.Retire
-        | map_message.Walk(..)
-        | map_message.Approached(..)
-        | map_message.Withdrew(..)
-        | map_message.PlayerDied(..)
-        | map_message.CasterGone(..)
-        | map_message.ToldCreature(..)
-        | map_message.Looked(..)
-        | map_message.Noticed(..)
-        | map_message.CopyUse(..)
-        | map_message.CopyReset(..) ->
-          panic as "the table reads only a summon's own answers for a summon"
-      }
-    character_ask.Visiting(visit:) -> #(state, [
-      ToUnit(unit_message.EntranceAnswered(
-        from: state.address,
-        visit:,
-        in_use: answer == map_message.CopyUse(in_use: True),
-      )),
-    ])
-    character_ask.Resetting(asker:, world_id:, rest:, kept:) ->
-      instance_step.reset_answered(
-        state:,
-        asker:,
-        world_id:,
-        rest:,
-        kept:,
-        done: answer == map_message.CopyReset(reset: True),
-      )
-    character_ask.Joining ->
-      panic as "world entry reads a join's answer, not the character"
-    character_ask.TurningIn(..)
-    | character_ask.SavingPlace(..)
-    | character_ask.MovingItem(..)
-    | character_ask.MovingSatchel(..)
-    | character_ask.Buying(..)
-    | character_ask.Selling(..)
-    | character_ask.Repairing(..)
-    | character_ask.ChangingRunes(..)
-    | character_ask.Converting(..)
-    | character_ask.Granting(..)
-    | character_ask.TakingCash(..)
-    | character_ask.PayingFare(..)
-    | character_ask.Spending(..)
-    | character_ask.Learning(..)
-    | character_ask.LearningReward(..)
-    | character_ask.Tradeskilling(..)
-    | character_ask.ChangingTalents(..)
-    | character_ask.Unlocking(..)
-    | character_ask.ClaimingDailyLogin(..)
-    | character_ask.ClaimingRewardTrack(..)
-    | character_ask.TakingAccountItem(..)
-    | character_ask.GivingAccountItem
-    | character_ask.BuyingOffer(..)
-    | character_ask.ListingPurchases(..)
-    | character_ask.UnlockingGeneric(..)
-    | character_ask.OpeningBag(..)
-    | character_ask.Crafting(..)
-    | character_ask.GridCrafting(..)
-    | character_ask.Gathering(..)
-    | character_ask.Changing(..)
-    | character_ask.SavingAchievements(..)
-    | character_ask.JudgingAchievements(..)
-    | character_ask.SavingPathMissions(..)
-    | character_ask.ClaimingPathReward(..)
-    | character_ask.SavingTitle(..)
-    | character_ask.SavingTaxiNode(..)
-    | character_ask.RevokingTitle(..)
-    | character_ask.SavingShownTitle(..)
-    | character_ask.FoundingGuild(..)
-    | character_ask.ResettingAmps(..)
-    | character_ask.Binding(..)
-    | character_ask.Informing(..)
-    | character_ask.Finding(..)
-    | character_ask.Listing(..)
-    | character_ask.FindingMailRecipient(..)
-    | character_ask.SendingMail(..)
-    | character_ask.ListingMail(..)
-    | character_ask.OpeningMail(..)
-    | character_ask.TakingMail(..)
-    | character_ask.DeletingMail(..)
-    | character_ask.Marketing(..)
-    | character_ask.Auctioning(..)
-    | character_ask.SavingReport
-    | character_ask.FindingReportedPlayer(..)
-    | character_ask.SavingPlayerReport(..)
-    | character_ask.LoadingKeySet(..)
-    | character_ask.SavingKeySet
-    | character_ask.SavingKeySetKind(..)
-    | character_ask.SavingOwnStatus(..)
-    | character_ask.ListingAccountFriends
-    | character_ask.WritingAccountFriends(..)
-    | character_ask.Accepting(..)
-    | character_ask.Settling(..)
-    | character_ask.SavingPrivacy(..)
-    | character_ask.Decorating(..)
-    | character_ask.FindingHome(..)
-    | character_ask.ReadingHome(..)
-    | character_ask.ListingHomes(..)
-    | character_ask.FindingNeighbour(..)
-    | character_ask.Neighbouring(..)
-    | character_ask.Readying
-    | character_ask.Swapping(..)
-    | character_ask.BankingGuild(..)
-    | character_ask.Loading ->
-      panic as "the table reads a map's answer only for a kind that asks the map"
+  case reading {
+    character_ask.ForTravelMap(reading:) ->
+      travel_step.map_answered(state:, rules:, now:, reading:)
+    character_ask.ForInstanceMap(reading:) ->
+      instance_step.map_answered(state:, rules:, now:, reading:)
   }
 }
 
