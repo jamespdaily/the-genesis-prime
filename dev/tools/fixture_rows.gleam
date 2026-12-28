@@ -47,6 +47,19 @@ import tools/table_rows.{type Cell, type TableRows}
 /// The folder the files are kept in.
 pub const fixture_folder = "test/fixture/client_tables"
 
+/// The folder of the topic files.
+pub const topics_folder = "test/fixture/client_topics"
+
+/// A topic's file.
+pub type Topic {
+  Topic(path: String, sections: Dict(String, String))
+}
+
+/// The client's tables as the generator reads them.
+pub opaque type Client {
+  Client(folder: String)
+}
+
 /// The tables smaller than this many bytes of text go in whole.
 const whole_limit = 65_536
 
@@ -111,6 +124,10 @@ pub type Refusal {
   FileFailed(path: String, reason: String)
   /// The file of the tables that go in whole does not start with its header.
   WholeHeader
+  /// A table the server loads that neither the base nor a topic holds.
+  NoFileHolds(table: String)
+  /// The stub of the topic files.
+  NotBuilt
 }
 
 /// How to say why a refusal happened.
@@ -138,6 +155,8 @@ pub fn describe(refusal: Refusal) -> String {
       <> table
       <> ", which has no such column"
     WholeHeader -> whole_file <> ".tsv does not start with the line `table`"
+    NoFileHolds(table:) -> "no file holds the table " <> table
+    NotBuilt -> "the topic files are not built"
   }
 }
 
@@ -284,6 +303,8 @@ pub type TextRefusal {
   BadCell(table: String, line: Int, column: String, reason: CellRefusal)
   /// Two lines of the file hold one id and differ.
   TwoRowsOfOneId(table: String, id: Int)
+  /// Two files hold one id and their lines differ.
+  TwoFilesDiffer(table: String, id: Int, first: String, second: String)
 }
 
 /// What a refusal of a file's text says, with the fix.
@@ -324,6 +345,7 @@ pub fn describe_text(refusal: TextRefusal) -> String {
       <> " holds two different rows of id "
       <> int.to_string(id)
       <> ": keep the row the client holds, or run `gleam run -m tools/fixture_rows`"
+    TwoFilesDiffer(table:, ..) -> table
   }
 }
 
@@ -1682,6 +1704,28 @@ pub fn parse_whole(text: String) -> Result(List(String), Refusal) {
   }
 }
 
+// ------------------------------------------------------------ topics
+
+/// Every topic file of the folder.
+pub fn read_topics(folder: String) -> Result(List(Topic), Refusal) {
+  Error(NotBuilt)
+}
+
+/// The client's tables in `folder`.
+pub fn client(folder: String) -> Result(Client, Refusal) {
+  Ok(Client(folder))
+}
+
+/// The text of the topic `name` of the folder `topics`.
+pub fn make_topic(
+  client client: Client,
+  base base: String,
+  topics topics: String,
+  name name: String,
+) -> Result(String, Refusal) {
+  Error(NotBuilt)
+}
+
 // ------------------------------------------------------------ differences
 
 /// How a made text differs from the kept one in a row.
@@ -1786,7 +1830,7 @@ fn write_file(path: String, text: String) -> Result(Nil, Refusal) {
 }
 
 /// Writes the fixture's files into the folder.
-fn write(fixture: Fixture, folder: String) -> Result(Nil, Refusal) {
+pub fn write(fixture: Fixture, folder: String) -> Result(Nil, Refusal) {
   use _ <- result.try(
     simplifile.create_directory_all(folder)
     |> result.map_error(fn(error) {

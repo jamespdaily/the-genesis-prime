@@ -1,6 +1,7 @@
 //// The client's rows as the server's tables: loading, editing and making them
 //// again.
 
+import envoy
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/faction2
 import genesis_prime/data/table/faction2_relationship
@@ -10,6 +11,7 @@ import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/world
+import genesis_prime/data/table/xp_per_level
 import gleam/bit_array
 import gleam/dict
 import gleam/int
@@ -81,6 +83,8 @@ pub fn the_committed_files_are_what_the_generator_makes_from_the_client_test() -
   use <- owned_test.run(570_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
+  let assert Ok(topics) = fixture_rows.read_topics(fixture_rows.topics_folder)
+    as "the topic files are read"
   let assert Ok(fixture) =
     fixture_rows.generate(
       roots: fixture_tables.roots(),
@@ -860,4 +864,266 @@ pub fn the_closure_of_two_root_lists_is_the_two_closures_together_test() -> Nil 
         == dict.combine(closure(one), closure(other), set.union)
     },
   )
+}
+
+// ---------------------------------------------------------------- topics
+
+const roots_header = "table\tid\tname\tused_by"
+
+/// Runs the body with an empty base folder and an empty topics folder.
+fn in_topic_folders(body: fn(String, String) -> a) -> a {
+  use folder <- planted_table.with_folder(result.unwrap(
+    envoy.get("TMPDIR"),
+    "/tmp",
+  ))
+  let base = folder <> "/client_tables"
+  let topics = folder <> "/client_topics"
+  let assert Ok(Nil) = simplifile.create_directory_all(base)
+  let assert Ok(Nil) = simplifile.create_directory_all(topics)
+  body(base, topics)
+}
+
+fn text_of(lines: List(String)) -> String {
+  string.join(lines, "\n") <> "\n"
+}
+
+fn put_file(path: String, lines: List(String)) -> Nil {
+  let assert Ok(Nil) = simplifile.write(path, text_of(lines))
+    as { "the file " <> path <> " is written" }
+  Nil
+}
+
+/// The header of the committed XpPerLevel file and its first three rows' lines.
+fn xp_lines() -> #(String, String, String, String) {
+  let assert Ok(text) =
+    simplifile.read(
+      fixture_tables.folder <> "/" <> xp_per_level.schema.file <> ".tsv",
+    )
+  let assert [header, one, two, three, ..] = string.split(text, "\n")
+  #(header, one, two, three)
+}
+
+fn xp_rows(
+  lines: List(String),
+) -> Result(List(List(planted_table.Cell)), fixture_tables.Refusal) {
+  fixture_tables.parse_table(schema: xp_per_level.schema, text: text_of(lines))
+}
+
+pub fn a_topic_file_adds_its_rows_to_the_base_tables_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use base, topics <- in_topic_folders
+  let #(header, one, two, three) = xp_lines()
+  put_file(base <> "/XpPerLevel.tsv", [header, one, two])
+  put_file(base <> "/roots.tsv", [roots_header, "XpPerLevel\t1\ta\tone"])
+  let read = fn(topics) {
+    fixture_tables.rows_in(base:, topics:, schema: xp_per_level.schema)
+  }
+  assert read(topics <> "/absent") == xp_rows([header, one, two])
+    as "a folder that does not exist holds no topic"
+  put_file(topics <> "/levels.tsv", [
+    "[roots]",
+    roots_header,
+    "XpPerLevel\t3\tc\ttwo",
+    "",
+    "[XpPerLevel]",
+    header,
+    three,
+  ])
+  assert read(topics) == xp_rows([header, one, two, three])
+    as "the base's rows and the topic's are one table"
+  assert fixture_tables.roots_in(base:, topics:)
+    == Ok([
+      fixture_rows.Root("XpPerLevel", 1, "a", "one"),
+      fixture_rows.Root("XpPerLevel", 3, "c", "two"),
+    ])
+    as "the roots of the base and the topics are one list"
+}
+
+pub fn a_row_two_topics_hold_is_read_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use base, topics <- in_topic_folders
+  let #(header, one, two, three) = xp_lines()
+  put_file(base <> "/XpPerLevel.tsv", [header, one])
+  put_file(topics <> "/a.tsv", ["[XpPerLevel]", header, two, three])
+  put_file(topics <> "/b.tsv", ["[XpPerLevel]", header, three, one])
+  assert fixture_tables.rows_in(base:, topics:, schema: xp_per_level.schema)
+    == xp_rows([header, one, two, three])
+}
+
+pub fn two_topics_with_different_rows_of_one_id_are_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use base, topics <- in_topic_folders
+  let #(header, one, _, three) = xp_lines()
+  // The second column is the row's `minXpForLevel`.
+  let assert [id, _, ..rest] = string.split(three, "\t")
+  let other = string.join([id, "1", ..rest], "\t")
+  assert other != three as "the two lines differ"
+  put_file(base <> "/XpPerLevel.tsv", [header, one])
+  put_file(topics <> "/a.tsv", ["[XpPerLevel]", header, three])
+  put_file(topics <> "/b.tsv", ["[XpPerLevel]", header, other])
+  let refusal =
+    fixture_rows.TwoFilesDiffer(
+      table: "XpPerLevel",
+      id: 3,
+      first: topics <> "/a.tsv",
+      second: topics <> "/b.tsv",
+    )
+  assert fixture_tables.rows_in(base:, topics:, schema: xp_per_level.schema)
+    == Error(fixture_tables.Malformed(refusal))
+  let text = fixture_rows.describe_text(refusal)
+  list.each(
+    [topics <> "/a.tsv", topics <> "/b.tsv", "XpPerLevel", " 3"],
+    fn(part) {
+      assert string.contains(text, part) as { "the text names " <> part }
+    },
+  )
+}
+
+/// Runs the body on a client of its own: a file of every table the server
+/// loads, each empty but XpPerLevel, and Spell4 and Spell4Effects, which hold
+/// the fixture's first 600 spells and their effects, too large to go in whole.
+/// The base is made from it the old way, with the first spell as its root. The
+/// body has the client, the base's folder, the topics' folder and the ids of
+/// the other spells.
+fn in_planted_client(
+  body: fn(fixture_rows.Client, String, String, List(Int)) -> a,
+) -> a {
+  let committed = fixture_tables.committed_rows
+  let id_of = fn(row) {
+    let assert [planted_table.Integer(id), ..] = row
+      as "a row holds its id first"
+    id
+  }
+  let spells = list.take(committed(spell4.schema), 600)
+  let ids = list.map(spells, id_of)
+  let chosen = set.from_list(ids)
+  let assert Ok(spell_column) =
+    list.index_map(spell4_effects.schema.columns, fn(column, at) {
+      #(column.name, at)
+    })
+    |> list.key_find("spellId")
+  let effects =
+    list.filter(committed(spell4_effects.schema), fn(row) {
+      case list.drop(row, spell_column) {
+        [planted_table.Integer(spell), ..] -> set.contains(chosen, spell)
+        _ -> False
+      }
+    })
+  let files =
+    list.map(fixture_tables.schemas(), fn(schema) {
+      planted_table.file(schema, case schema.table {
+        "Spell4" -> spells
+        "Spell4Effects" -> effects
+        "XpPerLevel" -> list.take(committed(xp_per_level.schema), 3)
+        _ -> []
+      })
+    })
+  use client_folder <- planted_table.in_folder(files)
+  use base, topics <- in_topic_folders
+  let assert [first, ..others] = ids
+  let root = fixture_rows.Root("Spell4", first, "first", "the base")
+  let assert Ok(made) =
+    fixture_rows.generate(roots: [root], folder: client_folder)
+    as "the base is made from the planted client"
+  let assert Ok(Nil) = fixture_rows.write(made, base)
+  put_file(base <> "/roots.tsv", [roots_header, root_line(first)])
+  let assert Ok(client) = fixture_rows.client(client_folder)
+    as "the planted client is read"
+  body(client, base, topics, others)
+}
+
+fn root_line(spell: Int) -> String {
+  "Spell4\t" <> int.to_string(spell) <> "\ta spell\ta test"
+}
+
+/// A topic's file as a builder writes it: its roots alone.
+fn put_roots(topics: String, name: String, spells: List(Int)) -> Nil {
+  put_file(topics <> "/" <> name <> ".tsv", [
+    "[roots]",
+    roots_header,
+    ..list.map(spells, root_line)
+  ])
+}
+
+pub fn a_topic_file_does_not_depend_on_another_topic_test() -> Nil {
+  use <- owned_test.run(55_000)
+  use client, base, topics, others <- in_planted_client
+  let make = fn(name) {
+    let assert Ok(text) =
+      fixture_rows.make_topic(client:, base:, topics:, name:)
+      as { "the topic " <> name <> " is made" }
+    text
+  }
+  let store = fn(name) {
+    let text = make(name)
+    let assert Ok(Nil) = simplifile.write(topics <> "/" <> name <> ".tsv", text)
+    text
+  }
+  // A spell the base does not hold is in each topic that names it.
+  let assert Ok(shared) = list.last(others)
+  let line = "\n" <> int.to_string(shared) <> "\t"
+  put_roots(topics, "a", [shared])
+  assert string.contains(store("a"), line) as "the first topic holds its spell"
+  put_roots(topics, "b", [shared])
+  assert string.contains(store("b"), line)
+    as "a row another topic holds is not left out"
+  let pool =
+    dict.from_list(list.index_map(others, fn(id, index) { #(index, id) }))
+  let spells =
+    qcheck.list_from(qcheck.bounded_int(from: 0, to: dict.size(pool) - 1))
+  qcheck.run(
+    qcheck.default_config() |> qcheck.with_test_count(6),
+    qcheck.tuple3(spells, spells, spells),
+    fn(drawn) {
+      let chosen = fn(indices) { list.filter_map(indices, dict.get(pool, _)) }
+      let _ = simplifile.delete(topics <> "/b.tsv")
+      let _ = simplifile.delete(topics <> "/c.tsv")
+      put_roots(topics, "a", chosen(drawn.0))
+      let alone = make("a")
+      put_roots(topics, "b", chosen(drawn.1))
+      let _ = store("b")
+      put_roots(topics, "c", list.append(chosen(drawn.0), chosen(drawn.2)))
+      let _ = store("c")
+      assert make("a") == alone
+    },
+  )
+}
+
+pub fn a_loaded_table_no_file_holds_is_refused_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use client, base, topics, others <- in_planted_client
+  let assert Ok(Nil) = simplifile.delete(base <> "/XpPerLevel.tsv")
+  assert fixture_tables.rows_in(base:, topics:, schema: xp_per_level.schema)
+    == Error(fixture_tables.NoFileHolds("XpPerLevel"))
+    as "the reader refuses the table"
+  assert string.contains(
+    fixture_tables.describe(fixture_tables.NoFileHolds("XpPerLevel")),
+    "XpPerLevel",
+  )
+  let assert [spell, ..] = others
+  put_roots(topics, "levels", [spell])
+  let made = fn() {
+    fixture_rows.make_topic(client:, base:, topics:, name: "levels")
+  }
+  let refusal = fixture_rows.NoFileHolds("XpPerLevel")
+  assert made() == Error(refusal) as "the generator refuses the table"
+  assert string.contains(fixture_rows.describe(refusal), "XpPerLevel")
+  // The topic that brings the table names it, and holds what the base would.
+  put_file(topics <> "/levels.tsv", [
+    "[roots]",
+    roots_header,
+    root_line(spell),
+    "[tables]",
+    "table",
+    "XpPerLevel",
+  ])
+  let assert Ok(text) = made() as "the table is named, so a file holds it"
+  assert string.contains(text, "[whole]\ntable\nXpPerLevel\n")
+    as "the topic says the table goes in whole"
+  assert string.contains(text, "[XpPerLevel]\nID\t")
+    as "the topic holds the table"
+  let assert Ok(Nil) = simplifile.write(topics <> "/levels.tsv", text)
+  let assert Ok(rows) =
+    fixture_tables.rows_in(base:, topics:, schema: xp_per_level.schema)
+  assert list.length(rows) == 3 as "every row of the whole table"
 }

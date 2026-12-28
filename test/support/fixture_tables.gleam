@@ -57,11 +57,14 @@ pub type Refusal {
   /// An edit names a table only the content load reads, so the edit would
   /// reach no load.
   ContentTable(table: String)
+  /// Neither the base nor a topic holds the table.
+  NoFileHolds(table: String)
 }
 
 /// What a refusal says, with the fix where there is one.
 pub fn describe(refusal: Refusal) -> String {
   case refusal {
+    NoFileHolds(table:) -> "no file holds the table " <> table
     Unreadable(table:, path:) ->
       "the fixture's file of " <> table <> " cannot be read: " <> path
     Malformed(refusal) -> fixture_rows.describe_text(refusal)
@@ -179,6 +182,23 @@ pub fn root(table table: String, id id: Int) -> Int {
 }
 
 // ---------------------------------------------------------------- loading
+
+/// The rows of a table from the base's folder and the topics' folder.
+pub fn rows_in(
+  base base: String,
+  topics topics: String,
+  schema schema: tbl_file.Schema,
+) -> Result(List(List(Cell)), Refusal) {
+  Error(Unreadable(table: schema.table, path: ""))
+}
+
+/// The roots of the base's folder and the topics' folder.
+pub fn roots_in(
+  base base: String,
+  topics topics: String,
+) -> Result(List(fixture_rows.Root), Refusal) {
+  Error(Unreadable(table: "", path: ""))
+}
 
 /// The rows of one table the server loads, read once and alone: a test that
 /// needs a few tables does not read the others.
