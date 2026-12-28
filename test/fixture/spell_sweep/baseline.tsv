@@ -63,7 +63,7 @@
 1	58601	effect	foe	-	-	-
 1	50218	refused 51	refused 51	-	-	-
 1	59120	no target	foe+self	-	-	-
-1	61061	no target	foe	-	-	Its second strike kills the sweep's creature, so the third strike, whose child spell heals the caster, finds nobody: a limit of the sweep's scene.
+1	61061	no target	foe	-	-	Its first strike, at the second go, kills the sweep's creature, so the third go, whose child spell heals the caster, finds nobody: a limit of the sweep's scene.
 1	50122	unplanned	unplanned	-	-	-
 1	70026	no target	foe	-	-	-
 1	49553	effect	self	-	-	-

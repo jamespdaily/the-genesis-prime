@@ -1,5 +1,7 @@
 //// What a swept spell must reach, read from the client's rows: the parts
-//// (`answer.Part`) a press of it has to touch. The server's spell plan is never read.
+//// (`answer.Part`) a press of it has to touch. The plan the server makes of the spell is never
+//// read; what a row's targetFlags mean and which spell a Proxy names are the server's readings
+//// (`spell_plan.aim_of`, `spell_plan.proxy_named`), so a wrong one is not seen here.
 ////
 //// ```text
 //// pressed Spell4 ─▶ its effect rows ─▶ each row: parts it calls for, or why it calls for none
@@ -74,13 +76,15 @@ pub fn describe_why(why why: Why) -> String {
   }
 }
 
-/// A row the walk needs that the tables lack.
+/// A row the walk needs that the tables lack, or cannot read.
 pub type Failure {
   NoSpellRow(spell4_id: Int)
   NoMechanics(spell4_id: Int, missing: target_mechanic.MissingRow)
+  /// The row holds a targetFlags value whose meaning is not known.
+  UnreadAim(effect_id: Int, target_flags: Int)
 }
 
-/// The row the tables lack, by its table and id.
+/// The row that stops the walk, by its table and id.
 pub fn describe(failure failure: Failure) -> String {
   case failure {
     NoSpellRow(spell4_id:) ->
@@ -97,6 +101,12 @@ pub fn describe(failure failure: Failure) -> String {
       <> " of Spell4 "
       <> int.to_string(spell4_id)
     }
+    UnreadAim(effect_id:, target_flags:) ->
+      "Spell4Effects "
+      <> int.to_string(effect_id)
+      <> " has targetFlags "
+      <> int.to_string(target_flags)
+      <> ", whose meaning is not known"
   }
 }
 
@@ -119,7 +129,7 @@ pub fn source(tables tables: table_store.Tables) -> Source {
   )
 }
 
-/// What each of these spells calls for, by its Spell4 id, or the first row the tables lack.
+/// What each of these spells calls for, by its Spell4 id, or the first row that stops the walk.
 pub fn of_spells(
   tables tables: table_store.Tables,
   spell4_ids spell4_ids: List(Int),
@@ -190,13 +200,19 @@ fn walk(
           use mechanics <- result.try(mechanics_of(source:, spell4_id:))
           let effects = dict.get(source.effects, spell4_id) |> result.unwrap([])
           let area = area_part(flags: mechanics.flags, effects:)
-          let #(walked, children) =
-            list.fold(
+          use #(walked, children) <- result.try(
+            list.try_fold(
               effects,
               #(Walked(..walked, seen: set.insert(walked.seen, cast)), []),
               fn(state, effect) {
                 let #(walked, children) = state
-                case read_row(source:, effect:, target:, area:) {
+                use read <- result.map(read_row(
+                  source:,
+                  effect:,
+                  target:,
+                  area:,
+                ))
+                case read {
                   Calls(parts:) -> #(
                     Walked(
                       ..walked,
@@ -211,7 +227,8 @@ fn walk(
                   )
                 }
               },
-            )
+            ),
+          )
           walk(source:, casts: list.append(children, rest), walked:)
         }
       }
@@ -278,39 +295,54 @@ fn read_row(
   effect effect: Spell4Effects,
   target target: Part,
   area area: Part,
-) -> Read {
+) -> Result(Read, Failure) {
   let type_ = effect.effect_type
-  let units = case spell_plan.aim_of(target_flags: effect.target_flags) {
-    Error(Nil) -> []
-    Ok(aim) ->
-      [
-        #(spell_plan.reaches_caster(aim:), Self),
-        #(spell_plan.reaches_primary_target(aim:), target),
-        #(spell_plan.reaches_area(aim:), area),
-      ]
-      |> list.key_filter(True)
-  }
   case
     list.contains(mark_types, type_),
     type_ == resource_type,
     gated(effect:)
   {
-    True, _, _ -> Passed(why: OnlyMarks)
-    False, True, _ -> Passed(why: OnlyResource)
-    False, False, True -> Passed(why: OnlyGated)
+    True, _, _ -> Ok(Passed(why: OnlyMarks))
+    False, True, _ -> Ok(Passed(why: OnlyResource))
+    False, False, True -> Ok(Passed(why: OnlyGated))
     False, False, False ->
       case list.contains(summon_types, type_), type_ == proxy_type {
-        True, _ -> Calls(parts: [Summon])
+        True, _ -> Ok(Calls(parts: [Summon]))
         False, True -> {
           let child = spell_plan.proxy_named(tables: source.tables, effect:)
+          use units <- result.map(units_of(effect:, target:, area:))
           case spell4.get(tables: source.tables, id: Spell4Id(child)) {
             Ok(_) -> Starts(casts: list.map(units, fn(unit) { #(child, unit) }))
             Error(Nil) -> Calls(parts: [])
           }
         }
-        False, False -> Calls(parts: units)
+        False, False -> {
+          use units <- result.map(units_of(effect:, target:, area:))
+          Calls(parts: units)
+        }
       }
   }
+}
+
+/// The units a row aims at.
+fn units_of(
+  effect effect: Spell4Effects,
+  target target: Part,
+  area area: Part,
+) -> Result(List(Part), Failure) {
+  use aim <- result.map(
+    spell_plan.aim_of(target_flags: effect.target_flags)
+    |> result.replace_error(UnreadAim(
+      effect_id: effect.id,
+      target_flags: effect.target_flags,
+    )),
+  )
+  [
+    #(spell_plan.reaches_caster(aim:), Self),
+    #(spell_plan.reaches_primary_target(aim:), target),
+    #(spell_plan.reaches_area(aim:), area),
+  ]
+  |> list.key_filter(True)
 }
 
 /// Whether the row waits for something the scene may not meet.

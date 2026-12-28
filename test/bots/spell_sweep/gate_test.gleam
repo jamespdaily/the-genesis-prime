@@ -516,7 +516,7 @@ pub fn a_run_line_with_no_expectation_fails_the_gate_test() -> Nil {
 }
 
 /// The gate notes each cause the baseline gives once, with the number of casts that have it,
-/// and each reason a spell calls for no unit with its number of casts.
+/// and each reason a spell calls for no unit with its number of casts, not counting a refused one.
 pub fn the_gate_notes_each_cause_once_with_its_number_of_casts_test() -> Nil {
   use <- owned_test.run(10_000)
   let causes = fn(line: Line) {
@@ -524,6 +524,7 @@ pub fn the_gate_notes_each_cause_once_with_its_number_of_casts_test() -> Nil {
       1000 | 2000 ->
         Line(..line, result: "nothing", cause: Some("the first cause"))
       3000 -> Line(..line, result: "nothing", cause: Some("the second cause"))
+      4000 -> Line(..line, result: "refused 15")
       _ -> line
     }
   }
@@ -534,6 +535,7 @@ pub fn the_gate_notes_each_cause_once_with_its_number_of_casts_test() -> Nil {
       #(1000, must_reach.Nobody(why: must_reach.OnlyGated)),
       #(2000, must_reach.Nobody(why: must_reach.OnlyGated)),
       #(3000, must_reach.Nobody(why: must_reach.OnlyResource)),
+      #(4000, must_reach.Nobody(why: must_reach.OnlyGated)),
     ])
   let held = run_of(seated: gate.classes, lines: run)
   let verdict =

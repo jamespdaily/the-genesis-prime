@@ -246,13 +246,20 @@ fn cause_notes(baseline baseline: List(Line)) -> List(String) {
   })
 }
 
-/// Each reason a spell of the run calls for no unit, with its number of casts.
+/// Each reason a spell of the run calls for no unit, with its number of casts, leaving out
+/// those that were refused or had no go: nothing judges their reach.
 fn reason_notes(run run: Run) -> List(String) {
   let nobody =
     list.filter_map(run.lines, fn(line) {
-      case dict.get(run.expected, line.spell4_id) {
-        Ok(must_reach.Nobody(why:)) -> Ok(why)
-        Ok(must_reach.Parts(..)) | Error(Nil) -> Error(Nil)
+      case
+        dict.get(run.expected, line.spell4_id),
+        answer.parts_of(line.result)
+      {
+        Ok(must_reach.Nobody(why:)), Ok(_) -> Ok(why)
+        Ok(must_reach.Nobody(..)), Error(Nil)
+        | Ok(must_reach.Parts(..)), _
+        | Error(Nil), _
+        -> Error(Nil)
       }
     })
   list.filter_map(must_reach.reasons, fn(why) {

@@ -160,7 +160,7 @@ pub fn a_row_that_only_marks_waits_for_a_gate_or_gives_a_resource_calls_for_nobo
 }
 
 /// Every spell the sweep presses, at each tier, calls for a unit or says why it calls for
-/// none, and no row the walk needs is missing. A missing row is named.
+/// none, and no row the walk needs is missing or aims at something unknown. Such a row is named.
 pub fn every_swept_spell_calls_for_a_unit_or_names_why_it_calls_for_none_test() -> Nil {
   use <- owned_test.run(60_000)
   let absent = 999_999
@@ -189,6 +189,19 @@ pub fn every_swept_spell_calls_for_a_unit_or_names_why_it_calls_for_none_test() 
       "Spell4TargetMechanics 999999",
     )
       as "the message names the table and the row"
+  }
+  {
+    use tables <- fixture_tables.changes_deriving(
+      edits: [#("Spell4Effects", 140_383, [cell("targetFlags", 8)])],
+      derivations: [],
+    )
+    let found = called(tables, 58_591)
+    assert found
+      == Error(must_reach.UnreadAim(effect_id: 140_383, target_flags: 8))
+      as {
+        "a row whose aim is not known stops the reading: "
+        <> string.inspect(found)
+      }
   }
   assert called(fixture_tables.shared(), absent)
     == Error(must_reach.NoSpellRow(spell4_id: absent))
