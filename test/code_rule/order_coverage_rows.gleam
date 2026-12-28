@@ -193,6 +193,14 @@ fn news_rows() -> List(Row) {
     Row(
       module: news,
       type_name: "News",
+      variants: ["FieldStood", "FieldGone"],
+      cover: Owner(
+        "unit/creature/creature_field_test.a_field_unit_goes_after_its_finish_test",
+      ),
+    ),
+    Row(
+      module: news,
+      type_name: "News",
       variants: ["HeldCastEnded"],
       cover: Owner(
         "root/game_connection_viewers_test.a_cast_an_ally_listed_is_ended_for_the_viewer_by_the_ally_only_when_its_caster_did_not_tell_the_viewer_the_cast_test",

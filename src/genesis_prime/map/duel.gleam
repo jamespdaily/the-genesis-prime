@@ -684,7 +684,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Duels",
-      missing: "The client's yes (0xE8) names no challenge: one that comes 1,000 ms or more after another player's question starts that player's duel, also when the client sent it before it read the question.",
+      missing: "The client's yes (0xE8) names no challenge: one that comes 1,000 ms or more after the end of the question before it starts the next player's duel, also when the client sent it before it read that player's question.",
     ),
     gap.Entry(
       area: "Duels",
@@ -701,6 +701,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Duels",
       missing: "The reason 7, that a player cannot duel at the moment, and the reason 10, another phase, are never sent.",
+    ),
+    gap.Entry(
+      area: "Duels",
+      missing: "A duel's start takes neither player off its mount, and a mount summoned in the countdown or in the duel does not end it. That it should is a guess: bezgelor does so.",
     ),
   ]
 }

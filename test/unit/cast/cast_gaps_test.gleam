@@ -49,7 +49,13 @@ fn limits() -> List(Limit) {
       cast_press.gaps(),
       "Casting",
       ["press of an ability at another player", "invulnerable"],
-      "a press at another player is not judged for an invulnerable or immune state, a taxi ride or a duel (96, 92, 120)",
+      "a press at another player is not judged for an invulnerable or immune state or a taxi ride (96, 92, 120)",
+    ),
+    Limit(
+      cast_press.gaps(),
+      "Casting",
+      ["duel", "Hostile"],
+      "the opponent in a duel is counted by faction and group, not as Hostile",
     ),
     Limit(
       cast_press.gaps(),
@@ -203,6 +209,18 @@ fn limits() -> List(Limit) {
       "Casting",
       ["dead player", "refuses"],
       "a row aimed at a dead player is listed and told, and the player refuses it",
+    ),
+    Limit(
+      cast.gaps(),
+      "Casting",
+      ["primary target of a cast on a struck unit", "other unit"],
+      "a child of a struck unit's or a proc's cast at its primary target starts on the caster and changes nobody, nor does a proc the caster's heal on itself fires",
+    ),
+    Limit(
+      cast.gaps(),
+      "Casting",
+      ["Personal Defense Unit", "absorb"],
+      "Personal Defense Unit gives no absorb when its Defense runs out",
     ),
     Limit(
       cast.gaps(),

@@ -2006,7 +2006,8 @@ pub fn a_creature_field_special_loads_as_a_field_test() -> Nil {
         cast_of_special(spell4_id:)
         as "a field has an area row"
       assert list.length(gos) == count
-      assert field == option.Some(creature_combat.Field(finish_after_ms:))
+      let assert option.Some(found) = field as "the special leaves a field"
+      assert found.finish_after_ms == finish_after_ms
     },
   )
 }

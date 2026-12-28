@@ -1,5 +1,5 @@
 ["Spell4Effects.targetFlags.child_on_caster"]
-statement = "In a spell that a Proxy row starts on its caster (targetFlags 1), the property rows with targetFlags 2 are the caster's: the tooltips of twelve abilities say the caster gains the very row. Rows: 113225, 93343, 219532, 204776, 102711, 86849, 84796, 145672, 179829, 206330, 222089 and 231550."
+statement = "In a spell that a Proxy row starts on its caster (targetFlags 1), the property rows with targetFlags 2 are the caster's: twelve tooltips say the caster gains the very row. Rows: 113225, 93343, 219532, 204776, 102711, 86849, 84796, 145672, 179829, 206330, 222089 and 231550."
 proof = "Texts (`client_files.py text`) 451641, 363752, 515923, 491697, 419979, 324048, 245408, 515205, 514706, 506183, 515308 and 511609 name these rows and give them to the caster. Rows: `gleam run -m tools/table_rows -- Spell4Effects 113225 93343 219532 204776 102711 86849 84796 145672 179829 206330 222089 231550` show effectType 11 and targetFlags 2."
 grade = "fairly sure"
 gap = "Read from texts and rows; no client code that picks an effect's unit was read. For a row no text names, that the child's target is its caster is a guess."

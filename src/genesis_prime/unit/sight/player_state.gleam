@@ -20,7 +20,8 @@
 //// - **The hit radius** is the Race row's: a player's 0x262 has display id 0 and a
 ////   disguise changes item visuals, not the display (`hit_radius.of_playing`).
 //// - **The disposition** is the viewer's faction's toward the player's (`GetUnitDispositionTo`
-////   `0x14045a950`, with no duel and no threat entry between players).
+////   `0x14045a950`, with no threat entry between players); that a
+////   duel makes the opponent Hostile is a stated gap (`press.gaps`).
 //// - **The PvP flag** is bit 0 of the 0x262's flags (`IsUnitPvpFlagged`, `0x1403b48b0`) and the
 ////   group id the 0x262's, then each `GroupChanged` news. A change of the PvP flag while the
 ////   player is in sight reaches no viewer.

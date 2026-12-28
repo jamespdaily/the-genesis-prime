@@ -165,6 +165,14 @@ pub fn a_player_in_a_duel_passes_a_type_204_condition_test() -> Nil {
       -4000,
     )
   assert verdict(started) == prerequisite.Passes
+  assert started.duel_opponent == Some(them) as "asked by the other"
+  let asked =
+    heard(
+      entered,
+      map_message.DuelStarted(challenger_unit_id: own, opponent_unit_id: them),
+      -4000,
+    )
+  assert asked.duel_opponent == Some(them) as "asked by this player"
   assert intends(started, intent_unit.DuelForfeited, -3000)
     == told_to_the_map(map_message.DuelForfeited(from: started.address))
 
@@ -219,18 +227,34 @@ pub fn a_yes_right_after_another_players_question_starts_no_duel_test() -> Nil {
       challenger_unit_id:,
     ))
   }
+  let ended = fn(state, challenger_unit_id, at_ms) {
+    heard(
+      state,
+      map_message.DuelEnded(
+        winner_unit_id: own,
+        loser_unit_id: challenger_unit_id,
+        reason: duel_end_reason.Cancelled,
+      ),
+      at_ms,
+    )
+  }
   // The unit's clock reads below zero here, as a node's monotonic time does.
   let first = heard(entered, question(5001), -10_000)
   assert yes(first, -10_000) == told(5001) as "at once after a first question"
 
-  let second = heard(first, question(6001), -5000)
+  let over = ended(first, 5001, -5000)
+  let second = heard(over, question(6001), -4900)
   let assert [out.Log(level: LogDebug, ..)] = yes(second, -4001)
-    as "999 ms after another player's question"
+    as "999 ms after the end of another player's question"
   assert yes(second, -4000) == told(6001) as "1,000 ms after it"
+
+  let late = heard(over, question(6001), -2000)
+  assert yes(late, -2000) == told(6001)
+    as "the first challenge ended long ago: a yes at once is taken"
 
   let assert [out.Log(level: LogDebug, ..)] = yes(entered, -20_000)
     as "a yes with no question"
 
-  let again = heard(second, question(6001), -3000)
-  assert yes(again, -3000) == told(6001) as "the same player asked again"
+  let again = heard(over, question(5001), -4900)
+  assert yes(again, -4900) == told(5001) as "the same player asked again"
 }

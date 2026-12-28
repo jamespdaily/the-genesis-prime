@@ -12,11 +12,12 @@
 //// - **The opponent** is the player's target: 0xEC has no body (`opcode.0xec`).
 //// - **The combat** of the target is what the unit's own picture holds of it, at most one
 ////   news behind: the map holds no combat flag.
-//// - **A yes right after another player's question** was most likely meant for the question
-////   before, since it has no body (`opcode.0xe8`): one less than 1,000 ms after that question
-////   is dropped, and the question stays open until it runs out. The 1,000 ms are this
-////   server's marked guess. A player's first question, and a question of the same player
-////   again, take a yes at once.
+//// - **A yes that follows another player's question** may have been meant for the question
+////   before, since it has no body (`opcode.0xe8`). Such a yes was on its way when that
+////   question's end was sent, so one less than 1,000 ms after that end is dropped, and the
+////   new question stays open until it runs out. The 1,000 ms are this server's marked guess.
+////   A player's first question, a question of the same player again, and one that comes
+////   later than that take a yes at once.
 //// - **In a duel** from the news of its start to the news of its end that names the player,
 ////   as the client is (`opcode.0x895`, `opcode.0x894`).
 
@@ -39,10 +40,9 @@ import genesis_prime/unit/sight/shown.{
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
 import gleam/dict
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
 
-/// How soon after another player's question a yes is still taken for the one before: a
-/// marked guess.
+/// How long after a question's end a yes is still taken for that question: a marked guess.
 const late_yes_ms = 1000
 
 /// The player asked its target to a duel (0xEC).
@@ -104,7 +104,7 @@ pub fn accepted(
     Some(_), Some(from_ms) if now_ms < from_ms ->
       dropped(
         entered,
-        "a duel was accepted right after another player's question",
+        "a duel was accepted right after another player's question ended",
       )
     Some(challenger_unit_id), _ -> #(entered, [
       unit_tell.to_the_map(told: map_message.DuelAccepted(
@@ -153,11 +153,11 @@ pub fn told(
       unit_state.State(
         ..entered,
         duel_challenger: Some(challenger_unit_id),
-        duel_yes_from_ms: yes_from(
-          before: entered.duel_challenger,
-          challenger_unit_id:,
-          now_ms:,
-        ),
+        duel_yes_from_ms: case entered.duel_challenger {
+          Some(unit_id) if unit_id != challenger_unit_id ->
+            entered.duel_yes_from_ms
+          Some(_) | None -> None
+        },
       )
     // The start goes to the two alone.
     map_message.DuelStarted(challenger_unit_id:, opponent_unit_id:) ->
@@ -170,7 +170,12 @@ pub fn told(
       )
     map_message.DuelEnded(winner_unit_id:, loser_unit_id:, ..)
       if winner_unit_id == own || loser_unit_id == own
-    -> unit_state.State(..entered, duel_opponent: None)
+    ->
+      unit_state.State(
+        ..entered,
+        duel_opponent: None,
+        duel_yes_from_ms: Some(now_ms + late_yes_ms),
+      )
     map_message.DuelChallenged(..)
     | map_message.DuelFailed(..)
     | map_message.DuelCountsDown(..)
@@ -179,19 +184,6 @@ pub fn told(
     | map_message.DuelWarningCancelled -> entered
   }
   #(entered, [out.Write(frame_of(news))])
-}
-
-/// The time from which a yes to the question of `challenger_unit_id`, sent at `now_ms`, is
-/// taken: none, unless the question before it was another player's.
-fn yes_from(
-  before before: Option(Int),
-  challenger_unit_id challenger_unit_id: Int,
-  now_ms now_ms: Int,
-) -> Option(Int) {
-  case before {
-    Some(unit_id) if unit_id != challenger_unit_id -> Some(now_ms + late_yes_ms)
-    Some(_) | None -> None
-  }
 }
 
 /// The message of the news.

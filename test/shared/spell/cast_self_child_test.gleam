@@ -243,6 +243,60 @@ pub fn a_tick_of_a_proxy_at_its_caster_names_the_caster_test() -> Nil {
       == Ok(#(last.at + 550, last.row))
       as "the last Nimble ends with its row's durationTime"
   })
+
+  // Each tick of a planted Proxy that starts Decimate's child itself, aimed at the caster and
+  // at the primary target, which a press at oneself makes the caster.
+  let child = spell_tables.client_spell(spell4_id: decimate_child)
+  list.each([spell_plan.OnCaster, spell_plan.OnPrimaryTarget], fn(target) {
+    let #(effects, steps) =
+      support.pressed_and_run(
+        spell: starting(child:, target:, period: every_half_second()),
+        caster: support.caster(),
+        press_ms:,
+        until_ms: press_ms + 1000,
+      )
+    assert list.map(given(steps: [#(press_ms, effects), ..steps]), fn(one) {
+        #(one.at, one.row)
+      })
+      == list.flat_map([press_ms + 500, press_ms + 1000], fn(at) {
+        list.map(decimate_child_rows, fn(row) { #(at, row) })
+      })
+      as "the child of each tick changes the caster"
+  })
+}
+
+/// A Proxy's tick every 500 ms from its go, with no end of its own.
+fn every_half_second() -> option.Option(spell_plan.Periodic) {
+  Some(spell_plan.Periodic(
+    persistence: None,
+    at_go: [],
+    schedule: support.open_schedule(delay_ms: 0, tick_ms: 500),
+  ))
+}
+
+/// A planted spell whose one Proxy starts `child` on `target`.
+fn starting(
+  child child: Spell,
+  target target: spell_plan.ProxyTarget,
+  period period: option.Option(spell_plan.Periodic),
+) -> Spell {
+  spell_plan.with_proxies(
+    spell: support.child(spell4_id: 250_201, base: 250_201),
+    proxies: [
+      spell_plan.Proxy(
+        ability: None,
+        period:,
+        effect_id: Spell4EffectsId(90_002),
+        delay_ms: 0,
+        phase_flags: -1,
+        condition: spell_plan.Always,
+        tag: spend.always,
+        target:,
+        spell: child,
+        gains: [],
+      ),
+    ],
+  )
 }
 
 /// Bolster's child 82438 gives this row, property 42 by 1066192077 for 7000 ms, to a caster
@@ -500,14 +554,15 @@ fn fired(
       draws: [0],
       rolls: [],
     )
-  run(state:, caster:, effects:)
+  run(state:, caster:, effects:, struck: [])
 }
 
-/// The effects with their goes answered and every timer they start run.
+/// The effects with their goes answered as `struck` and every timer they start run.
 fn run(
   state state: State,
   caster caster: Caster,
   effects effects: List(Effect),
+  struck struck: List(cast_state.Struck),
 ) -> List(#(Int, List(Effect))) {
   let #(state, answered) =
     support.answered_as(
@@ -515,7 +570,7 @@ fn run(
       state:,
       effects:,
       at: press_ms,
-      struck: [],
+      struck:,
       rolls: [],
     )
   let effects = list.append(effects, answered)
@@ -569,23 +624,7 @@ pub fn a_child_that_borrows_its_caster_as_a_stand_in_changes_nobody_test() -> Ni
   // A proc cast at another unit starts its spell's Proxy aimed at the primary target on the
   // holder, as does a periodic Proxy of the same aim at each tick.
   let through = fn(period) {
-    spell_plan.with_proxies(
-      spell: support.child(spell4_id: 250_201, base: 250_201),
-      proxies: [
-        spell_plan.Proxy(
-          ability: None,
-          period:,
-          effect_id: Spell4EffectsId(90_002),
-          delay_ms: 0,
-          phase_flags: -1,
-          condition: spell_plan.Always,
-          tag: spend.always,
-          target: spell_plan.OnPrimaryTarget,
-          spell: child,
-          gains: [],
-        ),
-      ],
-    )
+    starting(child:, target: spell_plan.OnPrimaryTarget, period:)
   }
   nobody(
     fired(
@@ -594,22 +633,33 @@ pub fn a_child_that_borrows_its_caster_as_a_stand_in_changes_nobody_test() -> Ni
     ),
     "a proxy at the primary target of a proc cast at a creature",
   )
-  let ticking =
-    Some(spell_plan.Periodic(
-      persistence: None,
-      at_go: [],
-      schedule: support.open_schedule(delay_ms: 0, tick_ms: 500),
-    ))
   nobody(
     fired(
       row: proc(
-        casts: through(ticking),
+        casts: through(every_half_second()),
         aim: spell_plan.AtOtherUnit,
         delay_ms: 0,
       ),
       other_unit: None,
     ),
     "a tick of a proxy at the primary target of a proc with no other unit",
+  )
+
+  // The child of a struck creature starts its own Proxy aimed at the primary target on the
+  // caster, as Frenzy's does (Spell4 59827, 59836, 83487), whose row would harm the caster.
+  let caster = support.caster()
+  let #(state, effects) =
+    support.pressed_raw_in(
+      plans: support.plans_starting_on_each_struck(started: through(None)),
+      state: cast_state.new(),
+      caster:,
+      bag_index: support.started_bag_index,
+      target: 31,
+      at: press_ms,
+    )
+  nobody(
+    run(state:, caster:, effects:, struck: support.hits([31])),
+    "a proxy at the primary target of a struck creature's child",
   )
 
   // A quest button's cast at a creature (Spell4 25207) with Spell4Effects 999101, a copy of

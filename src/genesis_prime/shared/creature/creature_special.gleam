@@ -237,7 +237,19 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature specials",
-      missing: "a creature's field (a ChanneledField special) names the player it was aimed at, so its art is drawn on that player, and it strikes nobody once that player has left the creature's viewers",
+      missing: "the client does not say when the unit a creature's field stands at is removed, so the server removes it as the field's cast ends: a server choice",
+    ),
+    gap.Entry(
+      area: "Creature specials",
+      missing: "whether the client plays a field's 0x7ff that comes right after the 0x262 of the unit it names is open: bezgelor saw the first such cast dropped for one spell of a player, and waits before it",
+    ),
+    gap.Entry(
+      area: "Creature specials",
+      missing: "a field that a creature's cast starts on the creature itself has no unit of its own: its art follows the creature, while its pulses strike around the place where it began",
+    ),
+    gap.Entry(
+      area: "Creature specials",
+      missing: "a player's own field names no unit at its spot, as a creature's field does: its 0x7ff names what it named before",
     ),
     gap.Entry(
       area: "Creature specials",
