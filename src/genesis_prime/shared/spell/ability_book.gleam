@@ -1,12 +1,14 @@
 //// The abilities a character holds at a level, as the ability bag the client's press names
 //// by index: the class's level-1 abilities, its innate, the Recall Ability item, the House
-//// item, the Escape House item, then each ability the level has reached. The bag is a function
+//// item, the Escape House item, then each ability the level has reached. That bag is a function
 //// of the class and the level, so a character that levels in a session and one that logs in at
-//// that level hold the same bag in the same order, and nothing about the bag is saved.
+//// that level hold the same bag in the same order, and nothing about it is saved. Above it the
+//// bag holds the spells the character collected (`Collected`), each at its saved place.
 ////
 //// ```
 //// Loadout (abilities, innate, later) + level ─▶ bag(level) ─▶ 0x0111 per slot, 0x01A0 of the book
 //// a level rise old ─▶ new                   ─▶ granted(old, new) ─▶ 0x0111 from slot length(bag(old)), 0x01A0
+//// the stored collected spells (mounts)      ─▶ 0x0111 at 256 + position, 0x01A0
 //// ```
 ////
 //// - **The bag** is the level-1 abilities in bar order, the innate at the index the
@@ -46,12 +48,15 @@
 ////   switch that leaves them out.
 
 import genesis_prime/data/table/id.{
-  type EldanAugmentationId, type Spell4BaseId, Spell4BaseId,
+  type EldanAugmentationId, type Spell4BaseId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
+import genesis_prime/platform/store/store.{type CollectedSpell, CollectedSpell}
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_plan
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -135,4 +140,93 @@ pub fn available(
 ) -> List(Spell4BaseId) {
   let locked = locked(gates:, amps:)
   list.filter(book, fn(base) { !list.contains(locked, base) })
+}
+
+/// The bag index of the first collected spell. Every class's bag stays below it, so a level
+/// rise moves no mount.
+pub const first_collected_index = 256
+
+/// A collected spell of the character's bag: its Spell4, its place in the collection and the
+/// Spell4Base the client's book shows it by.
+pub type Collected {
+  Collected(spell4_id: Int, position: Int, base: Spell4BaseId)
+}
+
+/// The bag index of the collected spell at this place in the collection.
+pub fn collected_index(position position: Int) -> Int {
+  first_collected_index + position
+}
+
+/// The stored collected spells as the bag holds them; the error is a stored Spell4 id that
+/// has no row.
+pub fn collected_of(
+  tables tables: table_store.Tables,
+  stored stored: List(CollectedSpell),
+) -> Result(List(Collected), Int) {
+  list.try_map(stored, fn(held) {
+    case spell4.get(tables:, id: Spell4Id(held.spell4_id)) {
+      Ok(row) ->
+        Ok(Collected(
+          spell4_id: held.spell4_id,
+          position: held.position,
+          base: spell4.spell4_base_id_base_spell(row),
+        ))
+      Error(Nil) -> Error(held.spell4_id)
+    }
+  })
+}
+
+/// The Spell4Bases the collected spells add to the ability book, in position order.
+pub fn collected_bases(
+  collected collected: List(Collected),
+) -> List(Spell4BaseId) {
+  list.map(collected, fn(held) { held.base })
+}
+
+/// The book with the collected spells after its abilities.
+pub fn with_collected(
+  book book: List(Spell4BaseId),
+  collected collected: List(Collected),
+) -> List(Spell4BaseId) {
+  list.append(book, collected_bases(collected:))
+}
+
+/// The collected spell a press of the bag index names.
+pub fn collected_at(
+  collected collected: List(Collected),
+  bag_index bag_index: Int,
+) -> Result(Collected, Nil) {
+  list.find(collected, fn(held) {
+    collected_index(position: held.position) == bag_index
+  })
+}
+
+/// Whether an item that gives these spells gives some and none the character lacks: its use
+/// would only spend it. The unit refuses it at the press, and the character checks again at
+/// the spend, because the unit hears of a mount only after the store's answer.
+pub fn holds_every(
+  collected collected: List(Collected),
+  spell4_ids spell4_ids: List(Int),
+) -> Bool {
+  spell4_ids != []
+  && list.all(spell4_ids, fn(spell4_id) {
+    list.any(collected, fn(held) { held.spell4_id == spell4_id })
+  })
+}
+
+/// The collected spells a use of an item adds to these: each Spell4 id at the next free place,
+/// as the store places it (collect_character_spells.sql). The error is an id that has no row.
+pub fn collected_added(
+  tables tables: table_store.Tables,
+  held held: List(Collected),
+  spell4_ids spell4_ids: List(Int),
+) -> Result(List(Collected), Int) {
+  let next =
+    list.fold(held, 0, fn(next, mount) { int.max(next, mount.position + 1) })
+  collected_of(
+    tables:,
+    stored: list.index_map(spell4_ids, fn(spell4_id, offset) {
+      CollectedSpell(spell4_id:, position: next + offset)
+    }),
+  )
 }

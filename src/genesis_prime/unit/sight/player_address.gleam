@@ -48,10 +48,7 @@ pub fn in_sight(
     case dict.get(picture, unit_id) {
       Ok(shown.ShownPlayer(..)) ->
         Ok(#(unit_id, PlayerAddress(address:, unit_id:)))
-      Ok(shown.ShownCreature(..))
-      | Ok(shown.ShownObject(..))
-      | Ok(shown.ShownPet(..))
-      | Error(Nil) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
   |> dict.from_list
@@ -68,10 +65,7 @@ pub fn states_in_sight(
     let #(_, Viewer(unit_id:, ..)) = entry
     case dict.get(picture, unit_id) {
       Ok(shown.ShownPlayer(state:)) -> Ok(#(unit_id, state))
-      Ok(shown.ShownCreature(..))
-      | Ok(shown.ShownObject(..))
-      | Ok(shown.ShownPet(..))
-      | Error(Nil) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
   |> dict.from_list

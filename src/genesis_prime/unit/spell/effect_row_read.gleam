@@ -197,10 +197,15 @@ fn unplayed_why(
     _, True -> Some("a Teleport")
     _, _ -> None
   }
-  case kind == effect_kind.GiveSchematic, kind == effect_kind.UnlockActionBar {
-    True, _ -> Some(row <> " " <> recipe_why(tables:, effect:))
-    _, True -> Some(row <> " " <> unlock_why(effect:))
-    False, False ->
+  case
+    kind == effect_kind.GiveSchematic,
+    kind == effect_kind.UnlockActionBar,
+    kind == effect_kind.UnlockMount
+  {
+    True, _, _ -> Some(row <> " " <> recipe_why(tables:, effect:))
+    _, True, _ -> Some(row <> " " <> unlock_why(effect:))
+    _, _, True -> Some(row <> " " <> mount_why(tables:, effect:))
+    False, False, False ->
       unplayed_row(
         tables:,
         sources:,
@@ -249,6 +254,33 @@ fn unlock_why(effect effect: Spell4Effects) -> String {
       "opens the action set "
       <> named
       <> ", which only the press of an item that casts its spell opens"
+  }
+}
+
+/// Why an UnlockMount row is not played where it is met: it rents its mount, the server does
+/// not plan the mount's ride, or the spell is not an item's own and nothing but the item's
+/// press gives a mount.
+fn mount_why(
+  tables tables: store.Tables,
+  effect effect: Spell4Effects,
+) -> String {
+  let named = int.to_string(effect.data_bits00)
+  case
+    effect.duration_time,
+    spell_plan.plans_mount(tables:, spell4_id: effect.data_bits00)
+  {
+    0, True ->
+      "gives the mount spell "
+      <> named
+      <> ", which only the press of an item that casts its spell gives"
+    0, False ->
+      "gives the mount spell "
+      <> named
+      <> ", whose ride the server does not plan"
+    rented_ms, _ ->
+      "rents the mount for "
+      <> int.to_string(rented_ms)
+      <> " ms, and the server gives no rented mount"
   }
 }
 

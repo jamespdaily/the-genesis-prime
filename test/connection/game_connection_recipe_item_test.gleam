@@ -94,9 +94,9 @@ pub fn the_press_spends_once_and_the_go_teaches_nothing_test() -> Nil {
     let state = support_items.seeing_a_shack(tables:, items: bag_rows(stored:))
     let #(state, taken) =
       support_items.pressed(state:, client_cast_id: 9, place: the_place, at: 0)
-    let assert store.Items(store.DeleteItem(learn:, ..)) = asked_of(taken:)
+    let assert store.Items(store.DeleteItem(gives:, ..)) = asked_of(taken:)
       as "the press asks the store once: the last charge is spent with the recipe in the same request"
-    assert learn == [recipe]
+    assert gives.recipes == [recipe]
     assert connection_support.recipes_told(taken:) == []
       as "nothing is told before the store has saved the recipe"
     let #(state, answered) =

@@ -322,7 +322,7 @@ pub fn channels_left(
       case effect {
         custom_channels.Shell(effect:) -> Ok(channel_effect(effect:))
         // `left` only asks the shell.
-        custom_channels.Send(..) | custom_channels.Log(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   #(Session(..session, last_channel_entry: left.entry), shell)
@@ -362,8 +362,7 @@ pub fn guild_left(
       case effect {
         guild.Shell(effect:) -> Ok(guild_effect(effect:))
         // `left` only asks the shell.
-        guild.Send(..) | guild.Log(..) | guild.Shows(..) | guild.Mailed ->
-          Error(Nil)
+        _ -> Error(Nil)
       }
     })
   #(
@@ -953,6 +952,38 @@ fn carried_out(
           ))
         },
       )
+    [
+      character_rule.AsksGuildItem(
+        connection:,
+        guild:,
+        move:,
+        limits:,
+        account_id:,
+        session_epoch:,
+      ),
+      ..rest
+    ] ->
+      asked_service(
+        session:,
+        now:,
+        rest:,
+        written:,
+        else_panic: "the character asks the guilds service with the player held",
+        ask: fn(character, answer_by_ms) {
+          exchange.AskGuilds(guilds_rule.FromCharacter(
+            connection:,
+            character:,
+            command: guilds_rule.BankItem(
+              guild:,
+              move:,
+              limits:,
+              account_id:,
+              session_epoch:,
+              answer_by_ms:,
+            ),
+          ))
+        },
+      )
     [character_rule.AskBy(request:, by_ms:, ..), ..rest] ->
       asked_store(
         session:,
@@ -1364,12 +1395,7 @@ pub fn groups_left(
       case effect {
         group.Shell(effect:) -> Ok(group_effect(effect:))
         // `left` only asks the shell.
-        group.Send(..)
-        | group.Log(..)
-        | group.Chats(..)
-        | group.CopiesToUnit(..)
-        | group.MovesOut
-        | group.Enters(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   #(Session(..session, next_group_watch: left.next_watch), shell)
@@ -1387,7 +1413,7 @@ pub fn invites_left(
       case effect {
         friend_invite.Shell(effect:) -> Ok(invite_effect(effect:))
         // The client goes to character select, which clears its invites.
-        friend_invite.Send(..) | friend_invite.Log(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   #(

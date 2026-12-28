@@ -598,13 +598,13 @@ pub fn deadline_of(
 }
 
 /// The player and its holder when the character is in the world, `None` for every other
-/// status: the one place the statuses are listed to pick out `InWorld`.
+/// status: the one place that picks out `InWorld`.
 pub fn in_the_world(
   status status: Status,
 ) -> Option(#(Holder, character.State, unit_handle.Unit)) {
   case status {
     InWorld(holder:, character:, unit:) -> Some(#(holder, character, unit))
-    NotPlaying | Waiting(..) -> None
+    _ -> None
   }
 }
 
@@ -733,7 +733,7 @@ pub fn held_in_the_world(
         True -> None
         False -> Some(#(holder, unit))
       }
-    NotPlaying | Waiting(..) -> None
+    _ -> None
   }
 }
 
@@ -1160,6 +1160,7 @@ fn carried_save(
         | character_rule.AskCopy(..)
         | character_rule.AsksReady(..)
         | character_rule.AsksGuildBank(..)
+        | character_rule.AsksGuildItem(..)
         | character_rule.AskBy(..)
         | character_rule.Joins(..)
         | character_rule.CancelsStayTimers

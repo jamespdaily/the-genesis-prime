@@ -78,7 +78,14 @@ fn bought(influence: Int, cost: Int) -> Int {
       other: None,
       ranks: [],
       held_ranks: [],
-      bank: BankFacts(money: 0, used: None, today: 0, influence:, tabs: []),
+      bank: BankFacts(
+        money: 0,
+        used: None,
+        today: 0,
+        influence:,
+        tabs: [],
+        items: [],
+      ),
     )
   case
     guild_change.decide(

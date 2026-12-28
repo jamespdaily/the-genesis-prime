@@ -5,16 +5,9 @@
 
 import genesis_prime/map/message.{type Inbound, type Landing} as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/platform/socket/exchange.{
-  AskGame, AskHandOff, AskSessions, AskStore,
-} as _
+import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/unit/exchange.{
-  type Request, AskFriends, AskMap, AskMapRun, AskPresence, AskRunning,
-  AskTrades, ReadWho, TellChannels, TellChat, TellFriend, TellGroupPeer,
-  TellGroups, TellGuildPeer, TellGuilds, TellMap, TellMove, TellTrader,
-  TellTrades, TellUnit, TellWhoIndex,
-}
+import genesis_prime/unit/exchange.{type Request, TellMap}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 
@@ -86,28 +79,6 @@ pub fn told_to_the_map(
 ) -> Result(map_message.Told, Nil) {
   case request {
     AskGame(TellMap(told:)) -> Ok(told)
-    AskGame(TellMove(..))
-    | AskGame(TellChat(..))
-    | AskGame(TellFriend(..))
-    | AskGame(TellGroups(..))
-    | AskGame(TellGuilds(..))
-    | AskGame(TellChannels(..))
-    | AskGame(TellGroupPeer(..))
-    | AskGame(TellGuildPeer(..))
-    | AskGame(TellTrades(..))
-    | AskGame(TellTrader(..))
-    | AskGame(TellUnit(..))
-    | AskGame(TellWhoIndex(..))
-    | AskGame(ReadWho(..))
-    | AskStore(..)
-    | AskHandOff(..)
-    | AskSessions(..)
-    | AskGame(AskMap(..))
-    | AskGame(AskMapRun(..))
-    | AskGame(AskRunning(..))
-    | AskGame(AskPresence(..))
-    | AskGame(AskFriends(..))
-    | AskGame(AskTrades(..))
-    | AskGame(exchange.AskGuilds(..)) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }

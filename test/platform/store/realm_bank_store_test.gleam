@@ -11,6 +11,7 @@
 
 import genesis_prime/data/message/item_place
 import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemMove,
   CharacterCreated, CharacterLoaded, DeleteItem, ForItems, ForWorld, ItemMade,
@@ -415,9 +416,7 @@ pub fn only_a_request_that_names_the_realm_bank_rewrites_its_rows_test() -> Nil 
           character_id:,
           session_epoch: epoch,
           item: stack,
-          learn: [],
-          open_sets: [],
-          unlock: [],
+          gives: item_gives.nothing,
         ),
       )
       == ItemsSaved
@@ -461,9 +460,7 @@ pub fn a_use_of_a_realm_bank_stack_takes_one_and_gives_its_unlock_test() -> Nil 
         item: banked,
         stack_count: banked.stack_count - 1,
         charges: banked.words.charges,
-        learn: [],
-        open_sets: [],
-        unlock: [7],
+        gives: item_gives.ItemGives(..item_gives.nothing, account_unlocks: [7]),
       ),
     )
     == ItemsSaved

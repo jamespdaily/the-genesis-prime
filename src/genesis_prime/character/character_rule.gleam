@@ -32,8 +32,8 @@
 ////        Copy(Items, before: the conversion's frames); refused by the store: DbFailure
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
-////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
-////        the recipes); its answer, saved or refused (a saved one also owes the item's use to the
+////   Spend(from, ref, item, facts, gives) ─▶ Ask(Spending) (one store request: the spend and
+////        what the item gives); its answer, saved or refused (a saved one also owes the item's use to the
 ////        type 80 slots that list it, as a saved generic unlock does): Copy(Items, answered: ref, before: one 0x085F
 ////        for each recipe the set lacked, the set having gained them), the objectives, the timer
 ////        (genesis_prime/shared/item/item_charge)
@@ -184,6 +184,7 @@ import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_bank
 import genesis_prime/character/guild/guild_invite
+import genesis_prime/character/guild/guild_items
 import genesis_prime/character/info/info
 import genesis_prime/character/instance
 import genesis_prime/character/intent/character as intent_character
@@ -301,6 +302,7 @@ import genesis_prime/data/message/guild_bank_asked
 import genesis_prime/data/message/guild_bank_money_request.{
   type GuildBankMoneyRequest,
 }
+import genesis_prime/data/message/guild_bank_tab_open.{type GuildBankTabOpen}
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
@@ -360,6 +362,7 @@ import genesis_prime/platform/step/step.{
   LogWarning,
 }
 import genesis_prime/platform/store/hobby
+import genesis_prime/platform/store/item_gives.{type ItemGives, ItemGives}
 import genesis_prime/platform/store/store.{
   type AccountId, type HeldItem, AccountId,
 }
@@ -571,6 +574,15 @@ pub type Out {
     amount: Int,
     held: Int,
     cap: Int,
+    account_id: store.AccountId,
+    session_epoch: store.SessionEpoch,
+  )
+  /// An item move with the guild bank, asked of the guilds service with the player held.
+  AsksGuildItem(
+    connection: ConnectionId,
+    guild: store.GuildId,
+    move: store.BankItemMove,
+    limits: store.BankItemLimits,
     account_id: store.AccountId,
     session_epoch: store.SessionEpoch,
   )
@@ -1267,26 +1279,10 @@ fn taken(
       title_revoked(state:, rules:, title_id:)
     character_message.TitleShowRequested(title_id:) ->
       title_show_requested(state:, rules:, now:, title_id:)
-    character_message.Spend(
-      from:,
-      ref:,
-      item_guid:,
-      facts:,
-      teaches:,
-      open_sets:,
-    ) ->
+    character_message.Spend(from:, ref:, item_guid:, facts:, gives:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
-        True ->
-          spend_taken(
-            state:,
-            rules:,
-            ref:,
-            item_guid:,
-            facts:,
-            teaches:,
-            open_sets:,
-          )
+        True -> spend_taken(state:, rules:, ref:, item_guid:, facts:, gives:)
       }
     character_message.Learn(from:, tradeskill_schematic2_id:) ->
       case from == state.unit {
@@ -2394,6 +2390,8 @@ fn answered(
           trade_delivered(state:, rules:, now:, delivery:)
         character_ask.ReadBank(guild:, seq:, answer:) ->
           bank_money_answered(state:, guild:, seq:, answer:)
+        character_ask.ReadGuildItems(seq:, facts:, bag:) ->
+          bank_items_answered(state:, rules:, now:, facts:, seq:, bag:)
         character_ask.NoMapHolds -> left_answered(state:, rules:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
         character_ask.MailUnlisted(text:) ->
@@ -2586,15 +2584,7 @@ fn read_store(
       )
     character_ask.ReadPayingFare(fare:, for:, answer:) ->
       fare_paid_answered(state:, fare:, for:, answer:)
-    character_ask.ReadSpending(
-      ref:,
-      item:,
-      spend:,
-      facts:,
-      teaches:,
-      open_sets:,
-      answer:,
-    ) ->
+    character_ask.ReadSpending(ref:, item:, spend:, facts:, gives:, answer:) ->
       spend_answered(
         state:,
         rules:,
@@ -2603,8 +2593,7 @@ fn read_store(
         item:,
         spend:,
         facts:,
-        teaches:,
-        open_sets:,
+        gives:,
         answer:,
       )
     character_ask.ReadSave(then:, answer:) ->
@@ -5256,6 +5245,7 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
     | character_ask.ReadBank(..)
+    | character_ask.ReadGuildItems(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
@@ -5297,6 +5287,7 @@ fn ended_without_a_save(
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
     | character_ask.ReadBank(..)
+    | character_ask.ReadGuildItems(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
@@ -6008,11 +5999,19 @@ fn guild_refused(
   guild_id guild_id: Int,
   result result: guild_result.GuildResult,
 ) -> #(State, List(Out)) {
-  let #(state, parts) =
-    guild_parts(state:, decided: #(
-      state.guild,
-      guild.refused(state: state.guild, guild_id:, result:),
-    ))
+  guild_settled(state:, seq:, decided: #(
+    state.guild,
+    guild.refused(state: state.guild, guild_id:, result:),
+  ))
+}
+
+/// The client's intent `seq` settled with what the guild feature decided of it.
+fn guild_settled(
+  state state: State,
+  seq seq: Int,
+  decided decided: #(guild.State, List(guild.Effect)),
+) -> #(State, List(Out)) {
+  let #(state, parts) = guild_parts(state:, decided:)
   let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
   intent_settled(
     state:,
@@ -6136,6 +6135,8 @@ fn guild_founded(
     | store.GuildChanged(..)
     | store.GuildChangeRefused(..)
     | store.GuildBankLogRead(..)
+    | store.GuildBankTabRead(..)
+    | store.GuildStackNotHeld
     | store.GuildInfluenceAdded(..)
     | store.GuildPurseNotHeld
     | store.StaleWriter -> #(state, [
@@ -6649,6 +6650,212 @@ fn forwarded(
     intent_character.GuildBank(asked: guild_bank_asked.GuildBankMoneyRequest(
       message:,
     )) -> bank_money_asked(state:, rules:, seq:, facts:, message:)
+    intent_character.GuildBank(asked: guild_bank_asked.GuildBankTabOpen(
+      message:,
+    )) -> bank_tab_asked(state:, rules:, now:, seq:, facts:, message:)
+    intent_character.GuildBank(asked: guild_bank_asked.GuildBankItemMove(
+      message:,
+    )) ->
+      bank_item_asked(
+        state:,
+        rules:,
+        seq:,
+        facts:,
+        realm_id: message.realm_id,
+        guild_id: message.guild_id,
+        judged: guild_items.bank_move(message:, holds: _),
+        now:,
+      )
+    intent_character.GuildBank(asked: guild_bank_asked.GuildBankBagMove(
+      message:,
+    )) ->
+      bank_item_asked(
+        state:,
+        rules:,
+        seq:,
+        facts:,
+        realm_id: message.realm_id,
+        guild_id: message.guild_id,
+        judged: guild_items.bag_move(message:, holds: _),
+        now:,
+      )
+  }
+}
+
+/// Carries out `at` with the guild a client's request at its banker names, refused unless it is
+/// the character's own of this realm, in a view that holds, and the banker's window is held.
+fn at_the_guild_banker(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  at at: fn(store.GuildId) -> #(State, List(Out)),
+) -> #(State, List(Out)) {
+  let refused = fn(result) { guild_refused(state:, seq:, guild_id:, result:) }
+  let at_the_banker = fn() {
+    interaction.guild_banker_held(
+      window: state.window,
+      player: standing_of(state:, place: facts.place),
+      facts:,
+      tables: rules.tables,
+    )
+  }
+  case guild.bank_asked(state: state.guild, realm_id:, guild_id:) {
+    Error(result) -> refused(result)
+    Ok(guild) ->
+      case at_the_banker() {
+        False -> refused(guild_result.BankerOutOfRange)
+        True -> at(guild)
+      }
+  }
+}
+
+/// The client opened a tab of its guild's bank that it has not loaded (0x0477).
+fn bank_tab_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  message message: GuildBankTabOpen,
+) -> #(State, List(Out)) {
+  use _ <- at_the_guild_banker(
+    state:,
+    rules:,
+    seq:,
+    facts:,
+    realm_id: message.realm_id,
+    guild_id: message.guild_id,
+  )
+  guild_settled(
+    state:,
+    seq:,
+    decided: guild.tab_opened(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      location: message.location,
+      now_ms: now.monotonic_ms,
+    ),
+  )
+}
+
+/// The client's item move with its guild's bank (0x0473, 0x0471): one `judged` refuses is
+/// answered at once, and one that passes asks the guilds service, with the intent unsettled
+/// until its answer.
+fn bank_item_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  judged judged: fn(guild_items.Holds) ->
+    Result(guild_items.Asked, guild_result.GuildResult),
+) -> #(State, List(Out)) {
+  use guild <- at_the_guild_banker(
+    state:,
+    rules:,
+    seq:,
+    facts:,
+    realm_id:,
+    guild_id:,
+  )
+  let holds =
+    guild_items.Holds(
+      tables: rules.tables,
+      items: state.items,
+      loaded: state.guild.loaded,
+      tabs: guild.tab_count(state: state.guild),
+      allowed: allowances_of(state:, rules:),
+      offered: trade.offered(trade: state.trade, items: state.items),
+      now_unix_ms: step.unix_milliseconds(now:),
+    )
+  case judged(holds) {
+    Error(result) -> guild_refused(state:, seq:, guild_id:, result:)
+    Ok(guild_items.Asked(move:, limits:, notes:)) -> {
+      let asks =
+        AsksGuildItem(
+          connection: rules.connection,
+          guild:,
+          move:,
+          limits:,
+          account_id: rules.account_id,
+          session_epoch: state.saves.session_epoch,
+        )
+      let asking = Some(character_ask.BankingGuild(guild:, seq:, facts:))
+      #(
+        State(..state, asking:),
+        list.append(list.map(notes, Log(level: LogInfo, text: _)), [asks]),
+      )
+    }
+  }
+}
+
+/// An item moved: the client is told what its bags became. The tabs' changes reach it as
+/// they reach every member, by the service's news and in the service's order; the client
+/// keeps a bank's items with the guild and apart from its bags (`0x14057d190`,
+/// `0x14057d370`), so the two need no order between them.
+fn bank_items_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  bag bag: List(store.BagChange),
+) -> #(State, List(Out)) {
+  let now_unix_ms = step.unix_milliseconds(now:)
+  let #(items, frames) =
+    list.map_fold(bag, state.items, fn(items, change) {
+      bag_changed(rules, now_unix_ms, items, change)
+    })
+  let held_before = state.items
+  items_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    seq: Some(seq),
+    left: ItemsLeft(
+      logs: [],
+      frames:,
+      items:,
+      currencies: state.currencies,
+      buyback: state.buyback,
+      spend_answered: None,
+      timer: fn(after) { items_timer(before: held_before, after:, now:) },
+    ),
+  )
+}
+
+/// What one change of the bags leaves of the held items, and the frame that tells it.
+fn bag_changed(
+  rules: Rules,
+  now_unix_ms: Int,
+  items: List(HeldItem),
+  change: store.BagChange,
+) -> #(List(HeldItem), Frame) {
+  let reason = item_frame.guild_bank
+  case change {
+    store.BagGone(item_guid:) -> #(
+      inventory.without(items:, guid: item_guid),
+      item_frame.item_removed_frame(guid: item_guid, reason:),
+    )
+    store.BagCounted(item_guid:, count:) -> #(
+      inventory.restacked(items:, guid: item_guid, count:),
+      item_frame.count_changed_frame(guid: item_guid, count:, reason:),
+    )
+    store.BagGot(item:) -> #(
+      list.append(items, [item]),
+      item_frame.held_item_frame(
+        tables: rules.tables,
+        item:,
+        now_unix_ms:,
+        reason:,
+      ),
+    )
   }
 }
 
@@ -6662,44 +6869,31 @@ fn bank_money_asked(
   facts facts: unit_facts.Facts,
   message message: GuildBankMoneyRequest,
 ) -> #(State, List(Out)) {
-  let refused = fn(result) {
-    guild_refused(state:, seq:, guild_id: message.guild_id, result:)
-  }
-  let asked =
-    guild.bank_asked(
-      state: state.guild,
-      realm_id: message.realm_id,
-      guild_id: message.guild_id,
-    )
-  let at_the_banker = fn() {
-    interaction.guild_banker_held(
-      window: state.window,
-      player: standing_of(state:, place: facts.place),
-      facts:,
-      tables: rules.tables,
-    )
-  }
-  case asked {
-    Error(result) -> refused(result)
-    Ok(guild) ->
-      case at_the_banker() {
-        False -> refused(guild_result.BankerOutOfRange)
-        True -> #(
-          State(..state, asking: Some(character_ask.BankingGuild(guild:, seq:))),
-          [
-            AsksGuildBank(
-              connection: rules.connection,
-              guild:,
-              amount: guild_bank.amount(written: message.amount),
-              held: currency.credits(currencies: state.currencies),
-              cap: currency.credits_cap(tables: rules.tables),
-              account_id: rules.account_id,
-              session_epoch: state.saves.session_epoch,
-            ),
-          ],
-        )
-      }
-  }
+  use guild <- at_the_guild_banker(
+    state:,
+    rules:,
+    seq:,
+    facts:,
+    realm_id: message.realm_id,
+    guild_id: message.guild_id,
+  )
+  #(
+    State(
+      ..state,
+      asking: Some(character_ask.BankingGuild(guild:, seq:, facts:)),
+    ),
+    [
+      AsksGuildBank(
+        connection: rules.connection,
+        guild:,
+        amount: guild_bank.amount(written: message.amount),
+        held: currency.credits(currencies: state.currencies),
+        cap: currency.credits_cap(tables: rules.tables),
+        account_id: rules.account_id,
+        session_epoch: state.saves.session_epoch,
+      ),
+    ],
+  )
 }
 
 /// The guilds service's answer to a money move: the purse as the store holds it (0x0919), or
@@ -10299,6 +10493,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Channelled(..)
     | Traded(..)
     | AsksGuildBank(..)
+    | AsksGuildItem(..)
     | Listed(..)
     | RunCommand(..)
     | Goes(..)
@@ -11970,6 +12165,7 @@ fn wearer_of(
     open_sets: limited_action_set.open_sets(saved: state.action_sets),
   )
   |> wearer.with_entitlements(counts: entitlement_counts(state:, rules:))
+  |> wearer.with_collected(collected: state.collected)
 }
 
 /// The ask the character makes of the store for `kind`: the state records the kind it is
@@ -15198,6 +15394,7 @@ fn items_copied(
         answered: state.spend_answered,
         schematics: state.schematics,
         generic_unlocks: set.from_list(state.generic_unlocks),
+        collected: state.collected,
         offered: trade.offered(trade: state.trade, items:),
       ),
       before:,
@@ -15259,8 +15456,7 @@ fn spend_taken(
   ref ref: Int,
   item_guid item_guid: Int,
   facts facts: unit_facts.Facts,
-  teaches teaches: List(Int),
-  open_sets open_sets: List(Int),
+  gives gives: ItemGives,
 ) -> #(State, List(Out)) {
   let held = item_lookup.held_with_guid(items: state.items, guid: item_guid)
   case ref > state.spend_answered, held {
@@ -15280,21 +15476,38 @@ fn spend_taken(
           <> int.to_string(item_guid)
           <> ": its use is not charged",
       )
-    True, Some(item) ->
-      spend_asked(state:, rules:, ref:, item:, facts:, teaches:, open_sets:)
+    True, Some(item) -> spend_asked(state:, rules:, ref:, item:, facts:, gives:)
   }
 }
 
-/// The spend of the item the character holds: the store is asked, unless the row takes nothing.
+/// The spend of the item the character holds: the store is asked, unless the row takes nothing
+/// or the character holds every mount the item gives. The unit refuses such an item at its
+/// press; one pressed before the unit heard of the mount arrives here, and stays. No item gives
+/// a mount the character holds beside one it lacks, or one mount twice: each of the 314 item
+/// spells that give a mount gives one (`mount_unlock_rows_test`).
 fn spend_asked(
   state state: State,
   rules rules: Rules,
   ref ref: Int,
   item item: HeldItem,
   facts facts: unit_facts.Facts,
-  teaches teaches: List(Int),
-  open_sets open_sets: List(Int),
+  gives gives: ItemGives,
 ) -> #(State, List(Out)) {
+  use <- bool.lazy_guard(
+    when: ability_book.holds_every(
+      collected: state.collected,
+      spell4_ids: gives.collected,
+    ),
+    return: fn() {
+      spend_unwritten(
+        state:,
+        ref:,
+        why: "the item "
+          <> int.to_string(item.item_guid)
+          <> " gives only mounts the character holds: its use is not charged",
+      )
+    },
+  )
   case spend_of_row(tables: rules.tables, item:) {
     Error(error) -> #(state, [
       Breaks(
@@ -15312,23 +15525,14 @@ fn spend_asked(
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
-          learn: teaches,
-          open_sets:,
-          unlock: [],
+          gives:,
         )
       {
         Some(request) ->
           asks_store(
             state:,
             request:,
-            kind: character_ask.Spending(
-              ref:,
-              item:,
-              spend:,
-              facts:,
-              teaches:,
-              open_sets:,
-            ),
+            kind: character_ask.Spending(ref:, item:, spend:, facts:, gives:),
           )
         None ->
           spend_unwritten(
@@ -15385,8 +15589,7 @@ fn spend_answered(
   item item: HeldItem,
   spend spend: item_charge.Spend,
   facts facts: unit_facts.Facts,
-  teaches teaches: List(Int),
-  open_sets open_sets: List(Int),
+  gives gives: ItemGives,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let what =
@@ -15412,18 +15615,25 @@ fn spend_answered(
   case answer {
     store.ItemsSaved -> {
       let #(taught, logs, frames) =
-        recipes_taught(state:, rules:, teaches:, because: what)
+        recipes_taught(state:, rules:, teaches: gives.recipes, because: what)
+      let #(given, broken, mounts) =
+        mounts_gained(
+          state: taught,
+          rules:,
+          spell4_ids: gives.collected,
+          because: what,
+        )
       let #(spent, outs) =
         answered(
-          achievements_owed_by(state: taught, rules:, subjects: [
+          achievements_owed_by(state: given, rules:, subjects: [
             achievement_earn.ItemUsed(item.item2_id.value),
           ]),
           item_charge.spent(items: state.items, item:, spend:).0,
-          logs,
-          frames,
+          list.append(logs, broken),
+          list.append(frames, mounts),
         )
       let #(opened, told) =
-        action_sets_opened(state: spent, rules:, sets: open_sets)
+        action_sets_opened(state: spent, rules:, sets: gives.action_sets)
       #(opened, list.append(outs, told))
     }
     store.ItemsNotSaved ->
@@ -15543,6 +15753,50 @@ fn recipes_taught(
     logs,
     list.map(taught.told, fn(message) { schematic_book.frame(message:) }),
   )
+}
+
+/// The mounts a saved item use gave: the character holds them from here on, and the client is
+/// told each as a held ability and its tiers, then the chat line of each, so that the Mount key
+/// finds it in the book.
+fn mounts_gained(
+  state state: State,
+  rules rules: Rules,
+  spell4_ids spell4_ids: List(Int),
+  because because: String,
+) -> #(State, List(Out), List(Frame)) {
+  case
+    ability_book.collected_added(
+      tables: rules.tables,
+      held: state.collected,
+      spell4_ids:,
+    )
+  {
+    Error(spell4_id) -> #(
+      state,
+      [
+        Breaks(
+          text: because
+          <> " gave the spell "
+          <> int.to_string(spell4_id)
+          <> ", which has no Spell4 row",
+        ),
+      ],
+      [],
+    )
+    Ok(gained) -> #(
+      State(..state, collected: list.append(state.collected, gained)),
+      [],
+      list.append(
+        ability_book_frame.collected(
+          character_number: store.character_id_number(state.loaded.character_id),
+          collected: gained,
+        ),
+        list.map(gained, fn(mount) {
+          ability_book_frame.mount_unlocked(spell4_id: mount.spell4_id)
+        }),
+      ),
+    )
+  }
 }
 
 /// What a move, a buy or a sale left of the held items, in the order the client reads it: the
@@ -19061,9 +19315,7 @@ fn generic_unlock_asked(
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
-          learn: [],
-          open_sets: [],
-          unlock: entries,
+          gives: ItemGives(..item_gives.nothing, account_unlocks: entries),
         )
       {
         Some(request) ->

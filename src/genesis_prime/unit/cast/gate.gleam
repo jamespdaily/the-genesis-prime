@@ -216,7 +216,7 @@ pub fn player_answer(
     case one {
       Hit(unit_id: hit, unit: HitOtherPlayer(heals:), ..) if hit == unit_id ->
         Ok(heals)
-      Hit(..) | Immune(..) | Deflected(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -786,7 +786,7 @@ pub fn modifier_refusal(
     )
   {
     Refused(why:) -> Some(why)
-    Lands | NotPlayerRow -> None
+    _ -> None
   }
 }
 
@@ -1451,7 +1451,7 @@ pub fn hit_players(struck struck: List(Struck)) -> List(Int) {
   list.filter_map(struck, fn(one) {
     case one {
       Hit(unit_id:, unit: HitOtherPlayer(..), ..) -> Ok(unit_id)
-      Hit(..) | Immune(..) | Deflected(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }

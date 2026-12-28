@@ -516,14 +516,12 @@ pub fn answered(
             ]),
           )
         }
-        Cancelling | ReadingPrices(..) | SettlingAsked | SettlingDue ->
-          Error(Nil)
+        _ -> Error(Nil)
       }
     store.PostRefused(refusal:) ->
       case asking {
         Posting(sent:, ..) -> same([refused(result: code(refusal:), sent:)])
-        Cancelling | ReadingPrices(..) | SettlingAsked | SettlingDue ->
-          Error(Nil)
+        _ -> Error(Nil)
       }
     store.Cancelled(order:, next_expiry_in_ms:) ->
       case asking {
@@ -535,8 +533,7 @@ pub fn answered(
             )),
             ListMail,
           ])
-        Posting(..) | ReadingPrices(..) | SettlingAsked | SettlingDue ->
-          Error(Nil)
+        _ -> Error(Nil)
       }
     store.NoSuchOrder(orders:, next_expiry_in_ms:) ->
       case asking {
@@ -551,13 +548,12 @@ pub fn answered(
             ..mail
           ])
         }
-        Posting(..) | ReadingPrices(..) | SettlingAsked | SettlingDue ->
-          Error(Nil)
+        _ -> Error(Nil)
       }
     store.PricesRead(buys:, sells:) ->
       case asking {
         ReadingPrices(item_id:) -> same([Send(prices(item_id:, buys:, sells:))])
-        Posting(..) | Cancelling | SettlingAsked | SettlingDue -> Error(Nil)
+        _ -> Error(Nil)
       }
     store.OrdersSettled(expired:, orders:, next_expiry_in_ms:) -> {
       use #(market, effects) <- result.try(settled(

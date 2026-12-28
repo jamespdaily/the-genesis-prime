@@ -271,7 +271,7 @@ pub fn item_use_coverage_plays_the_type_38_items_and_names_the_rest_test() -> Ni
       })
       |> list.map(fn(row) { row.data_bits00 })
     case shortcut_spell.item_spell_of(shortcuts:, spell4_id:) {
-      shortcut_spell.PlayedOnUser(teaches:, ..) -> teaches == schematics
+      shortcut_spell.PlayedOnUser(gives:, ..) -> gives.recipes == schematics
       shortcut_spell.NotBuilt(..)
       | shortcut_spell.PlayedAtAUnit(..)
       | shortcut_spell.OnAUnit -> False

@@ -194,7 +194,7 @@ pub fn cast_conditions(
 ) -> Verdict {
   let caster_gate = case spell.caster_cast {
     spell_plan.CastGate(prerequisite: gate) -> Some(gate)
-    spell_plan.RequirementWaiver(..) | spell_plan.NoCasterCast -> None
+    _ -> None
   }
   // The client refuses a bot press at its two stacks by the spell's own caster check;
   // Artillerybot tier 4's check (Prerequisite 15375) passes there, so the server refuses
@@ -1481,28 +1481,7 @@ fn pending_heals(
       ModifierStart(source:, change: Heal(..) as change)
         if source.cast_id == cast_id
       -> Ok(#(entry.0, source, change))
-      ModifierStart(..)
-      | TargetModifierStart(..)
-      | ForcedMoveStart(..)
-      | PlayerChangeEnd(..)
-      | ModifierEnd(..)
-      | RestrictionEnd(..)
-      | CooldownModifierStarts(..)
-      | CooldownModifierEnds(..)
-      | ProcDue(..)
-      | Go(..)
-      | Finish(..)
-      | FieldLook(..)
-      | StartChild(..)
-      | NodesEnd(..)
-      | StateEnd(..)
-      | QuestAdvanceDue(..)
-      | StartHeld
-      | RepeatHeld
-      | WindowEnd(..)
-      | ChargeStep(..)
-      | ChargeLevel(..)
-      | Tick(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }

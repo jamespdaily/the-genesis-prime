@@ -20,6 +20,7 @@ import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/login/guid.{type Guid}
 import genesis_prime/platform/market/auction
 import genesis_prime/platform/market/order_book
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -235,6 +236,12 @@ pub const plain_words =
     crafted: None,
     runes: None,
   )
+
+/// A spell the character has collected, a mount's: its Spell4 id and its place in the
+/// collection, which gives the bag index a press of it names and never changes.
+pub type CollectedSpell {
+  CollectedSpell(spell4_id: Int, position: Int)
+}
 
 /// An item a character holds in its equipped slots, inventory or bank, as the
 /// character_item table keeps it. `item_guid` is the item's identity for every
@@ -1210,6 +1217,9 @@ pub type GuildsRequest {
   /// The newest lines of the guild's bank log `log` (0 to 4 a tab, 10 money, 11 repairs), but
   /// for those of a deleted character. Answered by `ForGuilds` with `GuildBankLogRead`.
   ReadGuildBankLog(guild_id: GuildId, log: Int)
+  /// The items in the guild's bank tab `tab` (0 to 4), by slot. Answered by `ForGuilds` with
+  /// `GuildBankTabRead`.
+  ReadGuildBankTab(guild_id: GuildId, tab: Int)
   /// Founds a guild with its ranks and its founder as the member of rank 0, and takes `cost` of
   /// the currency from the founder, all or none, while the login is the character's current
   /// one, the character holds `held` and is in no guild, and no guild has the name. Answered by
@@ -1293,6 +1303,73 @@ pub type GuildChange {
   BuyTab(guild: GuildId, tab: Int, cost: Int)
   /// The character names the guild's bank tab `tab`.
   NameTab(guild: GuildId, tab: Int, name: String)
+  /// The character moves an item into, out of or inside the bank. It is answered by
+  /// `GuildStackNotHeld` when a stack the move names is not as named.
+  MoveItem(guild: GuildId, move: BankItemMove, limits: BankItemLimits)
+}
+
+/// A slot of one of a guild's bank tabs, both counted from 0.
+pub type BankPlace {
+  BankPlace(tab: Int, slot: Int)
+}
+
+/// An item move on a guild's bank (`opcode.0x473`, `opcode.0x471`). A `count` of 0 is the
+/// whole stack.
+pub type BankItemMove {
+  /// `count` of the bag stack `held`, as the connection holds it, into the bank slot `to`.
+  FromBag(held: HeldItem, count: Int, to: BankPlace)
+  /// `count` of the bank item into the bag slot `bag_index`; `onto` is the stack the
+  /// connection holds there.
+  ToBag(
+    item_guid: Int,
+    from: BankPlace,
+    count: Int,
+    bag_index: Int,
+    onto: Option(HeldItem),
+  )
+  /// `count` of the bank item to another slot of the bank; `onto_guid` is the item the
+  /// client saw there.
+  WithinBank(
+    item_guid: Int,
+    from: BankPlace,
+    to: BankPlace,
+    count: Int,
+    onto_guid: Option(Int),
+  )
+}
+
+/// What the tables say of the item a move is of: the most one stack of it holds, and the
+/// withdrawals a day that the rank's limit indexes 1 to 6 allow.
+pub type BankItemLimits {
+  BankItemLimits(stack: Int, daily: List(Int))
+}
+
+/// A change of a bank tab's content that its readers are told.
+pub type BankNews {
+  BankRemoved(tab: Int, item_guid: Int)
+  /// `item`'s location is its tab's (`bank_location`) and its bag index its slot.
+  BankAdded(item: HeldItem)
+  BankCounted(tab: Int, item_guid: Int, count: Int)
+}
+
+/// A change of the asker's bag that an item move made.
+pub type BagChange {
+  BagGone(item_guid: Int)
+  BagCounted(item_guid: Int, count: Int)
+  BagGot(item: HeldItem)
+}
+
+/// The item location of a guild's first bank tab (GameFormula 644's tabs are at 100 and on).
+pub const first_bank_location = 100
+
+/// The item location of the bank tab `tab`.
+pub fn bank_location(tab: Int) -> Int {
+  first_bank_location + tab
+}
+
+/// The bank tab, counted from 0, of the item location `location`.
+pub fn tab_of_location(location: Int) -> Int {
+  location - first_bank_location
 }
 
 /// The bank value of a rank that a change sets.
@@ -1325,6 +1402,13 @@ pub type GuildChangeDone {
   TabBought(tab: Int, influence: Int, bonus_used: Int)
   /// The names of the guild's tabs, in their order.
   TabNamed(names: List(String))
+  /// An item moved: what the asker's bag and the bank's tabs became. `own_use` is what the
+  /// character has taken from the bank today, when the move was a withdrawal.
+  ItemsMoved(
+    bag: List(BagChange),
+    bank: List(BankNews),
+    own_use: Option(BankUse),
+  )
 }
 
 /// One rank of a guild: its place (0 the leader's), its name and its permission bits.
@@ -1338,13 +1422,15 @@ pub type RankBank {
   RankBank(tab_rights: Int, money_limit: Int, repair_limit: Int)
 }
 
-/// What a member has taken from the bank today.
+/// What a member has taken from the bank today: money, credits spent on repairs, and the
+/// withdrawals from each of the five tabs.
 pub type BankUse {
-  BankUse(money_taken: Int, repair_spent: Int)
+  BankUse(money_taken: Int, repair_spent: Int, items_taken: List(Int))
 }
 
 /// Nothing taken today.
-pub const no_bank_use = BankUse(money_taken: 0, repair_spent: 0)
+pub const no_bank_use =
+  BankUse(money_taken: 0, repair_spent: 0, items_taken: [0, 0, 0, 0, 0])
 
 /// Which way a line of a bank log moved what it names.
 pub type BankMove {
@@ -1375,8 +1461,11 @@ pub type BankLogEntry {
     entry_id: Int,
     kind: BankMove,
     character_id: CharacterId,
+    /// The credits, or how many of the item.
     amount: Int,
     at_ms: Int,
+    /// The item moved, by its Item2 id; 0 for money.
+    item2_id: Int,
   )
 }
 
@@ -1433,6 +1522,10 @@ pub type GuildsAnswer {
   GuildRosterRead(members: List(GuildMemberRow))
   GuildMembersCounted(member_count: Int)
   GuildBankLogRead(entries: List(BankLogEntry))
+  GuildBankTabRead(items: List(HeldItem))
+  /// A stack an item move names, in the bag or in the bank, is not as named. Nothing was
+  /// written.
+  GuildStackNotHeld
   GuildInfluenceAdded(guilds: List(GuildInfluence))
   GuildFounded(guild_id: GuildId)
   /// The founder is in a guild already: nothing was changed.
@@ -2882,6 +2975,12 @@ pub type MoveRequest {
   )
 }
 
+/// The location of the bags' items.
+pub const inventory_location = 1
+
+/// Bit 3 of an item's flags byte: no refund (`opcode.0x567`).
+pub const no_refund_bit = 8
+
 /// The location of the account's realm bank, one bank for every character of the account: a
 /// statement holds its rows as the character's only while it runs.
 pub const realm_bank_location = 10
@@ -3014,27 +3113,21 @@ pub type ItemsRequest {
   )
   /// Destroys the whole stack `item`: one statement that deletes its row while it holds
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
-  /// this request too, with the TradeskillSchematic2 ids `learn` the use teaches (empty for
-  /// a delete of any other kind): the transaction stores them only when the row was deleted.
-  /// `open_sets` are the action sets (0 to 3) the use opens and `unlock` the
-  /// GenericUnlockEntry ids it gives the account, both stored the same way.
+  /// this request too, with what the use `gives` (`item_gives.nothing` for a delete of any
+  /// other kind): the transaction stores it only when the row was deleted.
   DeleteItem(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     item: HeldItem,
-    learn: List(Int),
-    open_sets: List(Int),
-    unlock: List(Int),
+    gives: ItemGives,
   )
   /// Lowers the stack `item` to `stack_count` and its charges to `charges`, the spend of
   /// one use (genesis_prime/shared/item/item_charge): one statement that changes the row only
   /// while it is held as `item` holds it, answered by `ItemsSaved`. A use that takes the
-  /// last charge or the last of a stack is `DeleteItem`. `learn` are the TradeskillSchematic2
-  /// ids the use teaches: the transaction stores them only when the row was lowered, so the
-  /// spend and the recipes are saved together or not at all; an id already stored is kept.
-  /// `open_sets` are the action sets (0 to 3) the use opens and `unlock` the
-  /// GenericUnlockEntry ids it gives the account, both stored the same way.
+  /// last charge or the last of a stack is `DeleteItem`. The transaction stores what the use
+  /// `gives` only when the row was lowered, so the spend and what it gives are saved together
+  /// or not at all; a recipe already stored is kept.
   SpendItem(
     account_id: AccountId,
     character_id: CharacterId,
@@ -3042,9 +3135,7 @@ pub type ItemsRequest {
     item: HeldItem,
     stack_count: Int,
     charges: Int,
-    learn: List(Int),
-    open_sets: List(Int),
-    unlock: List(Int),
+    gives: ItemGives,
   )
   /// A purchase from a vendor, all or none, only while the character holds exactly
   /// `held` of the currency `currency_type_id` (the total the connection holds; a missing
@@ -3868,6 +3959,8 @@ pub type WorldAnswer {
     action_sets: ActionSets,
     reputations: List(HeldReputation),
     schematics: List(Int),
+    /// The mounts the character has collected, by their place in its collection.
+    collected: List(CollectedSpell),
     taxi_nodes: List(Int),
     reward_tracks: List(HeldRewardTrack),
     bind_point_id: Int,

@@ -36,6 +36,7 @@ import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/worn_gear.{type Gear}
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/copy.{
   type Bars, type Change, type Quests, type Revisions, BarsChanged, GearChanged,
   GroupChanged, GuildChanged, ItemsChanged, LevelChanged, PathChanged,
@@ -58,6 +59,8 @@ pub type Copies {
     /// The GenericUnlockEntry ids the account holds, as its last items copy said: what a
     /// prerequisite of type 245 reads.
     generic_unlocks: Set(Int),
+    /// The mounts the character holds, as its last items copy said.
+    collected: List(ability_book.Collected),
     /// The guids offered in the open trade, as its last items copy said.
     offered: Set(Int),
     gear: Gear,
@@ -112,6 +115,7 @@ pub fn entering(
   items items: List(HeldItem),
   schematics schematics: Set(Int),
   generic_unlocks generic_unlocks: Set(Int),
+  collected collected: List(ability_book.Collected),
   gear gear: Gear,
   path path: Int,
   tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
@@ -124,6 +128,7 @@ pub fn entering(
     items:,
     schematics:,
     generic_unlocks:,
+    collected:,
     offered: set.new(),
     gear:,
     path:,
@@ -200,12 +205,20 @@ pub fn take(
             ),
             change:,
           )
-        ItemsChanged(items:, answered:, schematics:, generic_unlocks:, offered:) ->
+        ItemsChanged(
+          items:,
+          answered:,
+          schematics:,
+          generic_unlocks:,
+          collected:,
+          offered:,
+        ) ->
           items_taken(
             copies: Copies(
               ..copies,
               schematics:,
               generic_unlocks:,
+              collected:,
               offered:,
               revisions:,
             ),
@@ -288,6 +301,7 @@ fn items_taken(
       answered:,
       schematics: copies.schematics,
       generic_unlocks: copies.generic_unlocks,
+      collected: copies.collected,
       offered: copies.offered,
     ),
     corrections:,

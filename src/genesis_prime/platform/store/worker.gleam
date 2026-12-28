@@ -133,6 +133,7 @@ import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/store/auction_requests
 import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/hobby
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/item_rows
 import genesis_prime/platform/store/item_store_requests
 import genesis_prime/platform/store/market_requests
@@ -4476,24 +4477,14 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         target:,
         count:,
       )
-    DeleteItem(
-      account_id:,
-      character_id:,
-      session_epoch:,
-      item:,
-      learn:,
-      open_sets:,
-      unlock:,
-    ) ->
+    DeleteItem(account_id:, character_id:, session_epoch:, item:, gives:) ->
       delete_item(
         pool:,
         account_id:,
         character_id:,
         session_epoch:,
         item:,
-        learn:,
-        open_sets:,
-        unlock:,
+        gives:,
       )
     SpendItem(
       account_id:,
@@ -4502,9 +4493,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       item:,
       stack_count:,
       charges:,
-      learn:,
-      open_sets:,
-      unlock:,
+      gives:,
     ) ->
       spend_item(
         pool:,
@@ -4514,9 +4503,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         item:,
         stack_count:,
         charges:,
-        learn:,
-        open_sets:,
-        unlock:,
+        gives:,
       )
     MoveToSatchel(
       account_id:,
@@ -6566,17 +6553,14 @@ fn move_from_satchel(
 }
 
 /// A delete: delete_character_item.sql, answered with `ItemsSaved` when it
-/// deleted the stack, and then, in the same transaction, the recipes `learn` the use taught, the
-/// action sets `open_sets` it opened and the entries `unlock` it gave (`use_stored`).
+/// deleted the stack, and then, in the same transaction, what the use `gives` (`use_stored`).
 fn delete_item(
   pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
   item item: store.HeldItem,
-  learn learn: List(Int),
-  open_sets open_sets: List(Int),
-  unlock unlock: List(Int),
+  gives gives: ItemGives,
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -6597,14 +6581,7 @@ fn delete_item(
         item.stack_count,
         item.words.charges,
       )
-      |> use_stored(
-        connection:,
-        account_id:,
-        character_id:,
-        learn:,
-        open_sets:,
-        unlock:,
-      )
+      |> use_stored(connection:, account_id:, character_id:, gives:)
     },
   )
   |> items_answer(saved: fn(rows) {
@@ -6616,8 +6593,7 @@ fn delete_item(
 }
 
 /// A spend: spend_character_item.sql, answered with `ItemsSaved` when it lowered the
-/// row, and then, in the same transaction, the recipes `learn` the use taught, the action sets
-/// `open_sets` it opened and the entries `unlock` it gave (`use_stored`).
+/// row, and then, in the same transaction, what the use `gives` (`use_stored`).
 fn spend_item(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -6626,9 +6602,7 @@ fn spend_item(
   item item: store.HeldItem,
   stack_count stack_count: Int,
   charges charges: Int,
-  learn learn: List(Int),
-  open_sets open_sets: List(Int),
-  unlock unlock: List(Int),
+  gives gives: ItemGives,
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -6651,14 +6625,7 @@ fn spend_item(
         charges,
         item.words.charges,
       )
-      |> use_stored(
-        connection:,
-        account_id:,
-        character_id:,
-        learn:,
-        open_sets:,
-        unlock:,
-      )
+      |> use_stored(connection:, account_id:, character_id:, gives:)
     },
   )
   |> items_answer(saved: fn(rows) {
@@ -6671,34 +6638,38 @@ fn spend_item(
 
 /// What a spend statement gave, and, when it matched a row, what the use gave on the same
 /// connection: the recipes it taught (learn_character_schematics.sql), the action sets it opened
-/// (open_character_action_sets.sql) and the unlock entries it gave the account
-/// (unlock_account_generic_entries.sql), so the item's change and all three are one
-/// transaction's. A spend that matched nothing stores none; a recipe, a set or an entry the
-/// database refuses gives its error, which rolls the spend back.
+/// (open_character_action_sets.sql), the spells it added to the collection
+/// (collect_character_spells.sql) and the unlock entries it gave the account
+/// (unlock_account_generic_entries.sql), so the item's change and all of them are one
+/// transaction's. A spend that matched nothing stores none; a recipe, a set, a collected spell or an
+/// entry the database refuses gives its error, which rolls the spend back.
 fn use_stored(
   spent spent: Result(pog.Returned(row), pog.QueryError),
   connection connection: pog.Connection,
   account_id account_id: Int,
   character_id character_id: Int,
-  learn learn: List(Int),
-  open_sets open_sets: List(Int),
-  unlock unlock: List(Int),
+  gives gives: ItemGives,
 ) -> Result(pog.Returned(row), pog.QueryError) {
   use returned <- result.try(spent)
   case returned.rows {
     [] -> Ok(returned)
     [_, ..] -> {
       use _ <- result.try(
-        stored_unless_empty(learn, fn(recipes) {
+        stored_unless_empty(gives.recipes, fn(recipes) {
           sql.learn_character_schematics(connection, character_id, recipes)
         }),
       )
       use _ <- result.try(
-        stored_unless_empty(open_sets, fn(sets) {
+        stored_unless_empty(gives.action_sets, fn(sets) {
           sql.open_character_action_sets(connection, character_id, sets)
         }),
       )
-      stored_unless_empty(unlock, fn(entries) {
+      use _ <- result.try(
+        stored_unless_empty(gives.collected, fn(spells) {
+          sql.collect_character_spells(connection, character_id, spells)
+        }),
+      )
+      stored_unless_empty(gives.account_unlocks, fn(entries) {
         sql.unlock_account_generic_entries(connection, account_id, entries)
       })
       |> result.replace(returned)
@@ -7347,6 +7318,11 @@ fn load_character(
           sql.load_character_schematics(connection, character_id)
         }),
       )
+      use collected_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_collected_spells(connection, character_id)
+        }),
+      )
       use taxi_node_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_taxi_nodes(connection, character_id)
@@ -7473,6 +7449,7 @@ fn load_character(
             action_amps: action_amp_rows.rows,
             opened_sets: opened_set_rows.rows,
             schematics: schematic_rows.rows,
+            collected: collected_rows.rows,
             taxi_nodes: taxi_node_rows.rows,
             reward_tracks: reward_track_rows.rows,
             tradeskills: held_tradeskills,
@@ -7513,6 +7490,7 @@ fn load_character(
         action_amps: action_amp_rows,
         opened_sets: opened_set_rows,
         schematics: schematic_rows,
+        collected: collected_rows,
         taxi_nodes: taxi_node_rows,
         reward_tracks: reward_track_rows,
         tradeskills: held_tradeskills,
@@ -7565,6 +7543,9 @@ fn load_character(
           shown_title_id: row.shown_title_id,
           input_key_set: row.input_key_set,
         ),
+        collected: list.map(collected_rows, fn(row) {
+          store.CollectedSpell(spell4_id: row.spell4_id, position: row.position)
+        }),
         return_place: returned_place(row:),
         copy: row.copy_instance,
         session_epoch: epoch,
@@ -7770,6 +7751,7 @@ type LoadRow {
     action_amps: List(sql.LoadCharacterActionAmpsRow),
     opened_sets: List(sql.LoadCharacterActionSetUnlocksRow),
     schematics: List(sql.LoadCharacterSchematicsRow),
+    collected: List(sql.LoadCharacterCollectedSpellsRow),
     taxi_nodes: List(sql.LoadCharacterTaxiNodesRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(store.HeldTradeskill),

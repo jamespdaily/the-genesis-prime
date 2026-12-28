@@ -619,6 +619,62 @@ returning account_item_row_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `add_bag_item` query
+/// defined in `./src/genesis_prime/platform/store/sql/add_bag_item.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type AddBagItemRow {
+  AddBagItemRow(item_guid: Int)
+}
+
+/// A new stack of the character `$1` in the bag index `$2`: the part of a stack of a guild's
+/// bank, with Item2 `$3`, `$4` of them, the random-stat word `$5`, the charges `$6`, the flags
+/// byte `$7` and `$8` points of durability lost. The database gives it its guid. A slot that
+/// holds an item breaks `character_item_one_per_slot` and the statement changes nothing.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn add_bag_item(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: Int,
+  arg_3: Int,
+  arg_4: Int,
+  arg_5: Int,
+  arg_6: Int,
+  arg_7: Int,
+  arg_8: Int,
+) -> Result(pog.Returned(AddBagItemRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(AddBagItemRow(item_guid:))
+  }
+
+  "-- A new stack of the character `$1` in the bag index `$2`: the part of a stack of a guild's
+-- bank, with Item2 `$3`, `$4` of them, the random-stat word `$5`, the charges `$6`, the flags
+-- byte `$7` and `$8` points of durability lost. The database gives it its guid. A slot that
+-- holds an item breaks `character_item_one_per_slot` and the statement changes nothing.
+insert into character_item (character_id, item2_id, location, bag_index, stack_count,
+  random_stats, charges, item_flags, durability_lost)
+values ($1, $3, 1, $2, $4, $5, $6, $7::int::smallint, $8::int::smallint)
+returning item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.int(arg_6))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.int(arg_8))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `add_character_friendship` query
 /// defined in `./src/genesis_prime/platform/store/sql/add_character_friendship.sql`.
 ///
@@ -743,6 +799,65 @@ select
   |> pog.execute(db)
 }
 
+/// A row you get from running the `add_guild_bank_item` query
+/// defined in `./src/genesis_prime/platform/store/sql/add_guild_bank_item.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type AddGuildBankItemRow {
+  AddGuildBankItemRow(item_guid: Int)
+}
+
+/// A new stack in the slot `$3` of the tab `$2` of the bank of the guild `$1`: the part of
+/// another stack, with Item2 `$4`, `$5` of them, the random-stat word `$6`, the charges `$7`, the
+/// flags byte `$8` and `$9` points of durability lost. The database gives the new item its guid
+/// (opcode.0x111.guid).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn add_guild_bank_item(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: Int,
+  arg_3: Int,
+  arg_4: Int,
+  arg_5: Int,
+  arg_6: Int,
+  arg_7: Int,
+  arg_8: Int,
+  arg_9: Int,
+) -> Result(pog.Returned(AddGuildBankItemRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(AddGuildBankItemRow(item_guid:))
+  }
+
+  "-- A new stack in the slot `$3` of the tab `$2` of the bank of the guild `$1`: the part of
+-- another stack, with Item2 `$4`, `$5` of them, the random-stat word `$6`, the charges `$7`, the
+-- flags byte `$8` and `$9` points of durability lost. The database gives the new item its guid
+-- (opcode.0x111.guid).
+insert into \"character\".guild_bank_item (item_guid, guild_id, tab, slot, item2_id, stack_count,
+  random_stats, charges, item_flags, durability_lost)
+values (nextval(pg_get_serial_sequence('character_item', 'item_guid')), $1, $2::int::smallint,
+  $3::int::smallint, $4, $5, $6, $7, $8::int::smallint, $9::int::smallint)
+returning item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.int(arg_6))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.int(arg_8))
+  |> pog.parameter(pog.int(arg_9))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `add_guild_bank_log` query
 /// defined in `./src/genesis_prime/platform/store/sql/add_guild_bank_log.sql`.
 ///
@@ -754,8 +869,9 @@ pub type AddGuildBankLogRow {
 }
 
 /// A line of the log `$2` of the guild `$1`, of the kind `$3` (0 in, 1 out), by the character
-/// `$4`, of `$5` credits. The log keeps its newest 200 lines: the delete reads the log as it was
-/// before the insert, so it keeps 199 of them. It returns the line's id.
+/// `$4`, of `$5` credits, or of `$5` of the item whose Item2 is `$6` (0 for money). The log keeps
+/// its newest 200 lines: the delete reads the log as it was before the insert, so it keeps 199 of
+/// them. It returns the line's id.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -767,6 +883,7 @@ pub fn add_guild_bank_log(
   arg_3: Int,
   arg_4: Int,
   arg_5: Int,
+  arg_6: Int,
 ) -> Result(pog.Returned(AddGuildBankLogRow), pog.QueryError) {
   let decoder = {
     use entry_id <- decode.field(0, decode.int)
@@ -774,8 +891,9 @@ pub fn add_guild_bank_log(
   }
 
   "-- A line of the log `$2` of the guild `$1`, of the kind `$3` (0 in, 1 out), by the character
--- `$4`, of `$5` credits. The log keeps its newest 200 lines: the delete reads the log as it was
--- before the insert, so it keeps 199 of them. It returns the line's id.
+-- `$4`, of `$5` credits, or of `$5` of the item whose Item2 is `$6` (0 for money). The log keeps
+-- its newest 200 lines: the delete reads the log as it was before the insert, so it keeps 199 of
+-- them. It returns the line's id.
 with trimmed as (
   delete from \"character\".guild_bank_log
   where entry_id in (
@@ -786,8 +904,8 @@ with trimmed as (
     offset 199
   )
 )
-insert into \"character\".guild_bank_log (guild_id, log, kind, character_id, amount)
-values ($1, $2, $3, $4, $5)
+insert into \"character\".guild_bank_log (guild_id, log, kind, character_id, amount, item2_id)
+values ($1, $2, $3, $4, $5, $6)
 returning entry_id;
 "
   |> pog.query
@@ -796,6 +914,7 @@ returning entry_id;
   |> pog.parameter(pog.int(arg_3))
   |> pog.parameter(pog.int(arg_4))
   |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.int(arg_6))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -807,12 +926,16 @@ returning entry_id;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type AddGuildBankUseRow {
-  AddGuildBankUseRow(money_taken: Int, repair_spent: Int)
+  AddGuildBankUseRow(
+    money_taken: Int,
+    repair_spent: Int,
+    items_taken: List(Int),
+  )
 }
 
-/// Adds `$3` credits to what the character `$2` has taken from the bank of the guild `$1` today
-/// (UTC): a count of another day starts again at 0, and a count stops at the largest bigint. It
-/// returns the day's counts.
+/// Adds what the character `$2` has taken from the bank of the guild `$1` today (UTC): `$3`
+/// credits, and `$4` the withdrawals of each of the five tabs. A count of another day starts again
+/// at 0, and the money's stops at the largest bigint. It returns the day's counts.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -822,39 +945,43 @@ pub fn add_guild_bank_use(
   arg_1: Int,
   arg_2: Int,
   arg_3: Int,
+  arg_4: List(Int),
 ) -> Result(pog.Returned(AddGuildBankUseRow), pog.QueryError) {
   let decoder = {
     use money_taken <- decode.field(0, decode.int)
     use repair_spent <- decode.field(1, decode.int)
-    decode.success(AddGuildBankUseRow(money_taken:, repair_spent:))
+    use items_taken <- decode.field(2, decode.list(decode.int))
+    decode.success(AddGuildBankUseRow(money_taken:, repair_spent:, items_taken:))
   }
 
-  "-- Adds `$3` credits to what the character `$2` has taken from the bank of the guild `$1` today
--- (UTC): a count of another day starts again at 0, and a count stops at the largest bigint. It
--- returns the day's counts.
-insert into \"character\".guild_bank_use (guild_id, character_id, day, money_taken)
-values ($1, $2, (now() at time zone 'utc')::date, $3)
+  "-- Adds what the character `$2` has taken from the bank of the guild `$1` today (UTC): `$3`
+-- credits, and `$4` the withdrawals of each of the five tabs. A count of another day starts again
+-- at 0, and the money's stops at the largest bigint. It returns the day's counts.
+insert into \"character\".guild_bank_use as used (guild_id, character_id, day, money_taken,
+  items_taken)
+values ($1, $2, (now() at time zone 'utc')::date, $3, $4::int[])
 on conflict (guild_id, character_id) do update set
   day = excluded.day,
   money_taken = case
-    when guild_bank_use.day = excluded.day then
-      least(guild_bank_use.money_taken::numeric + excluded.money_taken, 9223372036854775807)::bigint
+    when used.day = excluded.day then
+      least(used.money_taken::numeric + excluded.money_taken, 9223372036854775807)::bigint
     else excluded.money_taken
   end,
-  repair_spent = case
-    when guild_bank_use.day = excluded.day then guild_bank_use.repair_spent
-    else 0
-  end,
+  repair_spent = case when used.day = excluded.day then used.repair_spent else 0 end,
   items_taken = case
-    when guild_bank_use.day = excluded.day then guild_bank_use.items_taken
-    else '{0,0,0,0,0}'
+    when used.day = excluded.day then array[
+      used.items_taken[1] + excluded.items_taken[1], used.items_taken[2] + excluded.items_taken[2],
+      used.items_taken[3] + excluded.items_taken[3], used.items_taken[4] + excluded.items_taken[4],
+      used.items_taken[5] + excluded.items_taken[5]]
+    else excluded.items_taken
   end
-returning money_taken, repair_spent;
+returning money_taken, repair_spent, items_taken;
 "
   |> pog.query
   |> pog.parameter(pog.int(arg_1))
   |> pog.parameter(pog.int(arg_2))
   |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -3052,6 +3179,53 @@ returning auction_id;
   |> pog.execute(db)
 }
 
+/// Stores the spells `$2` (Spell4 ids) as collected by the character `$1`, each at the next free
+/// position in the order given, in the same transaction as the spend of the item that gave them,
+/// after the spend statement (spend_character_item.sql or delete_character_item.sql) matched: the
+/// caller runs it only then, so the item's change and the spells are saved together or not at
+/// all. A spell the character holds already raises
+/// (character_collected_spell_pkey), which rolls the whole transaction back, the spend with it.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so two writes for one
+/// character cannot take one position.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn collect_character_spells(
+  db: pog.Connection,
+  character_id: Int,
+  arg_2: List(Int),
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- Stores the spells `$2` (Spell4 ids) as collected by the character `$1`, each at the next free
+-- position in the order given, in the same transaction as the spend of the item that gave them,
+-- after the spend statement (spend_character_item.sql or delete_character_item.sql) matched: the
+-- caller runs it only then, so the item's change and the spells are saved together or not at
+-- all. A spell the character holds already raises
+-- (character_collected_spell_pkey), which rolls the whole transaction back, the spend with it.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so two writes for one
+-- character cannot take one position.
+insert into character_collected_spell (character_id, spell4_id, position)
+select
+  $1,
+  given.spell4_id,
+  (
+    select coalesce(max(position), -1)
+    from character_collected_spell
+    where character_id = $1
+  ) + given.place::int
+from unnest($2::int[]) with ordinality as given(spell4_id, place);
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `convert_resource` query
 /// defined in `./src/genesis_prime/platform/store/sql/convert_resource.sql`.
 ///
@@ -4781,6 +4955,92 @@ where invite.expires_at <= now()
   |> pog.execute(db)
 }
 
+/// A row you get from running the `deposit_guild_bank_stack` query
+/// defined in `./src/genesis_prime/platform/store/sql/deposit_guild_bank_stack.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type DepositGuildBankStackRow {
+  DepositGuildBankStackRow(item_guid: Int)
+}
+
+/// Moves a whole stack of the character `$1` into the slot `$10` of the tab `$9` of the bank of
+/// the guild `$8`, under its guid, in one statement. The stack is the item `$2` in the bag index
+/// `$3` holding Item2 `$4`, `$5` of them, the random-stat word `$6` and the flags byte `$7`, with
+/// no moment it runs out; bit 3 of the flags is not compared (see move_items_to_mail.sql) and is
+/// set in the bank's row, since a refund is not kept. It returns no row, and changes nothing,
+/// when the stack is not as named.
+///
+/// The statement runs under the guild's row lock and the character's, which every write of its
+/// items takes.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn deposit_guild_bank_stack(
+  db: pog.Connection,
+  held_character_id: Int,
+  held_item_guid: Int,
+  held_bag_index: Int,
+  held_item2_id: Int,
+  held_stack_count: Int,
+  held_random_stats: Int,
+  arg_7: Int,
+  arg_8: Int,
+  arg_9: Int,
+  arg_10: Int,
+) -> Result(pog.Returned(DepositGuildBankStackRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(DepositGuildBankStackRow(item_guid:))
+  }
+
+  "-- Moves a whole stack of the character `$1` into the slot `$10` of the tab `$9` of the bank of
+-- the guild `$8`, under its guid, in one statement. The stack is the item `$2` in the bag index
+-- `$3` holding Item2 `$4`, `$5` of them, the random-stat word `$6` and the flags byte `$7`, with
+-- no moment it runs out; bit 3 of the flags is not compared (see move_items_to_mail.sql) and is
+-- set in the bank's row, since a refund is not kept. It returns no row, and changes nothing,
+-- when the stack is not as named.
+--
+-- The statement runs under the guild's row lock and the character's, which every write of its
+-- items takes.
+with left_bags as (
+  delete from character_item as held
+  where held.item_guid = $2
+    and held.character_id = $1
+    and held.location = 1
+    and held.bag_index = $3
+    and held.item2_id = $4
+    and held.stack_count = $5
+    and held.random_stats = $6
+    and (held.item_flags | 8) = ($7::int | 8)
+    and held.expires_at_unix_ms is null
+  returning held.item_guid, held.item2_id, held.stack_count, held.random_stats, held.charges,
+    held.item_flags, held.durability_lost
+)
+insert into \"character\".guild_bank_item (item_guid, guild_id, tab, slot, item2_id, stack_count,
+  random_stats, charges, item_flags, durability_lost)
+select item_guid, $8, $9::int::smallint, $10::int::smallint, item2_id, stack_count, random_stats,
+  charges, item_flags | 8, durability_lost
+from left_bags
+returning item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(held_character_id))
+  |> pog.parameter(pog.int(held_item_guid))
+  |> pog.parameter(pog.int(held_bag_index))
+  |> pog.parameter(pog.int(held_item2_id))
+  |> pog.parameter(pog.int(held_stack_count))
+  |> pog.parameter(pog.int(held_random_stats))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.int(arg_8))
+  |> pog.parameter(pog.int(arg_9))
+  |> pog.parameter(pog.int(arg_10))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `empty_mail_gift` query
 /// defined in `./src/genesis_prime/platform/store/sql/empty_mail_gift.sql`.
 ///
@@ -5612,6 +5872,110 @@ limit 1;
   |> pog.parameter(pog.text(arg_1))
   |> pog.parameter(pog.text(arg_2))
   |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `grow_bag_stack` query
+/// defined in `./src/genesis_prime/platform/store/sql/grow_bag_stack.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type GrowBagStackRow {
+  GrowBagStackRow(item_guid: Int)
+}
+
+/// Adds `$8` to a stack of the character `$1`: the item `$2` in the bag index `$3` holding
+/// Item2 `$4`, `$5` of them, the random-stat word `$6` and the flags byte `$7` (bit 3 not
+/// compared), with no moment it runs out. It returns no row, and changes nothing, when the stack
+/// is not as named.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn grow_bag_stack(
+  db: pog.Connection,
+  character_id: Int,
+  item_guid: Int,
+  bag_index: Int,
+  item2_id: Int,
+  stack_count: Int,
+  random_stats: Int,
+  arg_7: Int,
+  arg_8: Int,
+) -> Result(pog.Returned(GrowBagStackRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(GrowBagStackRow(item_guid:))
+  }
+
+  "-- Adds `$8` to a stack of the character `$1`: the item `$2` in the bag index `$3` holding
+-- Item2 `$4`, `$5` of them, the random-stat word `$6` and the flags byte `$7` (bit 3 not
+-- compared), with no moment it runs out. It returns no row, and changes nothing, when the stack
+-- is not as named.
+update character_item
+set stack_count = stack_count + $8
+where item_guid = $2
+  and character_id = $1
+  and location = 1
+  and bag_index = $3
+  and item2_id = $4
+  and stack_count = $5
+  and random_stats = $6
+  and (item_flags | 8) = ($7::int | 8)
+  and expires_at_unix_ms is null
+returning item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(item_guid))
+  |> pog.parameter(pog.int(bag_index))
+  |> pog.parameter(pog.int(item2_id))
+  |> pog.parameter(pog.int(stack_count))
+  |> pog.parameter(pog.int(random_stats))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.int(arg_8))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `grow_guild_bank_stack` query
+/// defined in `./src/genesis_prime/platform/store/sql/grow_guild_bank_stack.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type GrowGuildBankStackRow {
+  GrowGuildBankStackRow(item_guid: Int)
+}
+
+/// Adds `$3` to the stack of the item `$2` in the bank of the guild `$1`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn grow_guild_bank_stack(
+  db: pog.Connection,
+  guild_id: Int,
+  item_guid: Int,
+  arg_3: Int,
+) -> Result(pog.Returned(GrowGuildBankStackRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(GrowGuildBankStackRow(item_guid:))
+  }
+
+  "-- Adds `$3` to the stack of the item `$2` in the bank of the guild `$1`.
+update \"character\".guild_bank_item
+set stack_count = stack_count + $3
+where guild_id = $1 and item_guid = $2
+returning item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(item_guid))
+  |> pog.parameter(pog.int(arg_3))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -8271,6 +8635,45 @@ order by action_set, slot;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_collected_spells` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_collected_spells.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterCollectedSpellsRow {
+  LoadCharacterCollectedSpellsRow(spell4_id: Int, position: Int)
+}
+
+/// The spells a character has collected, in position order, as the load hands them to world entry
+/// (genesis_prime/shared/spell/ability_book).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_collected_spells(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterCollectedSpellsRow), pog.QueryError) {
+  let decoder = {
+    use spell4_id <- decode.field(0, decode.int)
+    use position <- decode.field(1, decode.int)
+    decode.success(LoadCharacterCollectedSpellsRow(spell4_id:, position:))
+  }
+
+  "-- The spells a character has collected, in position order, as the load hands them to world entry
+-- (genesis_prime/shared/spell/ability_book).
+select spell4_id, position
+from character_collected_spell
+where character_id = $1
+order by position;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character_currencies` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character_currencies.sql`.
 ///
@@ -9432,6 +9835,133 @@ where character_id = $1;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_guild_bank_items` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_guild_bank_items.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadGuildBankItemsRow {
+  LoadGuildBankItemsRow(
+    item_guid: Int,
+    tab: Int,
+    slot: Int,
+    item2_id: Int,
+    stack_count: Int,
+    random_stats: Int,
+    charges: Int,
+    item_flags: Int,
+    durability_lost: Int,
+    core_item2_id: Option(Int),
+    property_ids: Option(List(Int)),
+    socket_charges: Option(List(Int)),
+    charge_step: Option(Int),
+    split: Option(Int),
+    crafter_character_id: Option(Int),
+    rune_slot_word: Option(Int),
+    rune_item_ids: Option(List(Int)),
+  )
+}
+
+/// The items in the tabs `$2` of the bank of the guild `$1`, those in the slots `$3` alone when it
+/// names any, by tab and then by slot. The columns after the item's own are its crafted_item row,
+/// all NULL for an item no one crafted, then its item_runes row, NULL for an item no rune was put
+/// into.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_guild_bank_items(
+  db: pog.Connection,
+  item_guild_id: Int,
+  arg_2: List(Int),
+  arg_3: List(Int),
+) -> Result(pog.Returned(LoadGuildBankItemsRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    use tab <- decode.field(1, decode.int)
+    use slot <- decode.field(2, decode.int)
+    use item2_id <- decode.field(3, decode.int)
+    use stack_count <- decode.field(4, decode.int)
+    use random_stats <- decode.field(5, decode.int)
+    use charges <- decode.field(6, decode.int)
+    use item_flags <- decode.field(7, decode.int)
+    use durability_lost <- decode.field(8, decode.int)
+    use core_item2_id <- decode.field(9, decode.optional(decode.int))
+    use property_ids <- decode.field(
+      10,
+      decode.optional(decode.list(decode.int)),
+    )
+    use socket_charges <- decode.field(
+      11,
+      decode.optional(decode.list(decode.int)),
+    )
+    use charge_step <- decode.field(12, decode.optional(decode.int))
+    use split <- decode.field(13, decode.optional(decode.int))
+    use crafter_character_id <- decode.field(14, decode.optional(decode.int))
+    use rune_slot_word <- decode.field(15, decode.optional(decode.int))
+    use rune_item_ids <- decode.field(
+      16,
+      decode.optional(decode.list(decode.int)),
+    )
+    decode.success(LoadGuildBankItemsRow(
+      item_guid:,
+      tab:,
+      slot:,
+      item2_id:,
+      stack_count:,
+      random_stats:,
+      charges:,
+      item_flags:,
+      durability_lost:,
+      core_item2_id:,
+      property_ids:,
+      socket_charges:,
+      charge_step:,
+      split:,
+      crafter_character_id:,
+      rune_slot_word:,
+      rune_item_ids:,
+    ))
+  }
+
+  "-- The items in the tabs `$2` of the bank of the guild `$1`, those in the slots `$3` alone when it
+-- names any, by tab and then by slot. The columns after the item's own are its crafted_item row,
+-- all NULL for an item no one crafted, then its item_runes row, NULL for an item no rune was put
+-- into.
+select
+  item.item_guid,
+  item.tab::int as tab,
+  item.slot::int as slot,
+  item.item2_id,
+  item.stack_count,
+  item.random_stats,
+  item.charges,
+  item.item_flags::int as item_flags,
+  item.durability_lost::int as durability_lost,
+  crafted.core_item2_id,
+  crafted.property_ids,
+  crafted.charges as socket_charges,
+  crafted.charge_step,
+  crafted.split,
+  crafted.crafter_character_id,
+  runes.slot_word as rune_slot_word,
+  runes.rune_item_ids
+from \"character\".guild_bank_item as item
+left join crafted_item as crafted on crafted.item_guid = item.item_guid
+left join item_runes as runes on runes.item_guid = item.item_guid
+where item.guild_id = $1 and item.tab = any($2::int[])
+  and (cardinality($3::int[]) = 0 or item.slot = any($3::int[]))
+order by item.tab, item.slot;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(item_guild_id))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_guild_bank_log` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_guild_bank_log.sql`.
 ///
@@ -9443,6 +9973,7 @@ pub type LoadGuildBankLogRow {
     entry_id: Int,
     kind: Int,
     character_id: Int,
+    item2_id: Int,
     amount: Int,
     at_ms: Int,
   )
@@ -9463,12 +9994,14 @@ pub fn load_guild_bank_log(
     use entry_id <- decode.field(0, decode.int)
     use kind <- decode.field(1, decode.int)
     use character_id <- decode.field(2, decode.int)
-    use amount <- decode.field(3, decode.int)
-    use at_ms <- decode.field(4, decode.int)
+    use item2_id <- decode.field(3, decode.int)
+    use amount <- decode.field(4, decode.int)
+    use at_ms <- decode.field(5, decode.int)
     decode.success(LoadGuildBankLogRow(
       entry_id:,
       kind:,
       character_id:,
+      item2_id:,
       amount:,
       at_ms:,
     ))
@@ -9480,6 +10013,7 @@ select
   line.entry_id,
   line.kind,
   line.character_id,
+  line.item2_id,
   line.amount,
   (extract(epoch from line.at) * 1000)::bigint as at_ms
 from \"character\".guild_bank_log as line
@@ -9502,7 +10036,13 @@ limit 200;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type LoadGuildBankUseRow {
-  LoadGuildBankUseRow(today: Int, day: Int, money_taken: Int, repair_spent: Int)
+  LoadGuildBankUseRow(
+    today: Int,
+    day: Int,
+    money_taken: Int,
+    repair_spent: Int,
+    items_taken: List(Int),
+  )
 }
 
 /// What the character `$2` took from the bank of the guild `$1` on the day of its count, and the
@@ -9522,11 +10062,13 @@ pub fn load_guild_bank_use(
     use day <- decode.field(1, decode.int)
     use money_taken <- decode.field(2, decode.int)
     use repair_spent <- decode.field(3, decode.int)
+    use items_taken <- decode.field(4, decode.list(decode.int))
     decode.success(LoadGuildBankUseRow(
       today:,
       day:,
       money_taken:,
       repair_spent:,
+      items_taken:,
     ))
   }
 
@@ -9537,7 +10079,8 @@ select
   (now() at time zone 'utc')::date - date '1970-01-01' as today,
   coalesce(used.day - date '1970-01-01', -1) as day,
   coalesce(used.money_taken, 0) as money_taken,
-  coalesce(used.repair_spent, 0) as repair_spent
+  coalesce(used.repair_spent, 0) as repair_spent,
+  coalesce(used.items_taken, '{0,0,0,0,0}') as items_taken
 from (select 1) as one
 left join \"character\".guild_bank_use as used
   on used.guild_id = $1 and used.character_id = $2;
@@ -9791,6 +10334,7 @@ pub type LoadGuildStandingsRow {
     bank_tabs: List(String),
     money_taken: Int,
     repair_spent: Int,
+    items_taken: List(Int),
   )
 }
 
@@ -9828,6 +10372,7 @@ pub fn load_guild_standings(
     use bank_tabs <- decode.field(18, decode.list(decode.string))
     use money_taken <- decode.field(19, decode.int)
     use repair_spent <- decode.field(20, decode.int)
+    use items_taken <- decode.field(21, decode.list(decode.int))
     decode.success(LoadGuildStandingsRow(
       character_id:,
       guild_id:,
@@ -9850,6 +10395,7 @@ pub fn load_guild_standings(
       bank_tabs:,
       money_taken:,
       repair_spent:,
+      items_taken:,
     ))
   }
 
@@ -9887,7 +10433,8 @@ select
     order by tab.tab
   ) as bank_tabs,
   coalesce(used.money_taken, 0) as money_taken,
-  coalesce(used.repair_spent, 0) as repair_spent
+  coalesce(used.repair_spent, 0) as repair_spent,
+  coalesce(used.items_taken, '{0,0,0,0,0}') as items_taken
 from \"character\".guild_member as member
 join \"character\".guild as guild on guild.guild_id = member.guild_id
 join character on character.character_id = member.character_id
@@ -12332,6 +12879,57 @@ order by made.item_guid;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `move_guild_bank_items_to_mail` query
+/// defined in `./src/genesis_prime/platform/store/sql/move_guild_bank_items_to_mail.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type MoveGuildBankItemsToMailRow {
+  MoveGuildBankItemsToMailRow(item_guid: Int)
+}
+
+/// Moves the items of the list `$2` of the bank of the guild `$1` into the mail `$3`, each at its
+/// position in the list counted from 0, under its guid and with its own random-stat word,
+/// charges, flags and lost durability.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn move_guild_bank_items_to_mail(
+  db: pog.Connection,
+  guild_id: Int,
+  arg_2: List(Int),
+  arg_3: Int,
+) -> Result(pog.Returned(MoveGuildBankItemsToMailRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(MoveGuildBankItemsToMailRow(item_guid:))
+  }
+
+  "-- Moves the items of the list `$2` of the bank of the guild `$1` into the mail `$3`, each at its
+-- position in the list counted from 0, under its guid and with its own random-stat word,
+-- charges, flags and lost durability.
+with left_bank as (
+  delete from \"character\".guild_bank_item
+  where guild_id = $1 and item_guid = any($2::bigint[])
+  returning item_guid, item2_id, stack_count, random_stats, charges, item_flags, durability_lost
+)
+insert into mail_item (item_guid, mail_id, position, item2_id, stack_count, random_stats, charges,
+  item_flags, durability_lost)
+select item_guid, $3, (array_position($2::bigint[], item_guid) - 1)::smallint, item2_id,
+  stack_count, random_stats, charges, item_flags, durability_lost
+from left_bank
+returning item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `move_guild_money` query
 /// defined in `./src/genesis_prime/platform/store/sql/move_guild_money.sql`.
 ///
@@ -12932,6 +13530,55 @@ returning coalesce(character_mail.sender_id, 0)::bigint as sender_id;
   |> pog.parameter(pog.int(character_session_epoch))
   |> pog.parameter(pog.int(character_mail_mail_id))
   |> pog.parameter(pog.int(character_mail_cod_credits))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `place_guild_bank_items` query
+/// defined in `./src/genesis_prime/platform/store/sql/place_guild_bank_items.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type PlaceGuildBankItemsRow {
+  PlaceGuildBankItemsRow(item_guid: Int)
+}
+
+/// Puts each item of the list `$2` of the bank of the guild `$1` in the tab and the slot at the
+/// same position of the lists `$3` and `$4`. The slots are unique at the statement's end, so one
+/// statement swaps two items; a slot that another item holds breaks
+/// `guild_bank_item_one_in_a_slot` and the statement changes nothing.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn place_guild_bank_items(
+  db: pog.Connection,
+  held_guild_id: Int,
+  arg_2: List(Int),
+  arg_3: List(Int),
+  arg_4: List(Int),
+) -> Result(pog.Returned(PlaceGuildBankItemsRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(PlaceGuildBankItemsRow(item_guid:))
+  }
+
+  "-- Puts each item of the list `$2` of the bank of the guild `$1` in the tab and the slot at the
+-- same position of the lists `$3` and `$4`. The slots are unique at the statement's end, so one
+-- statement swaps two items; a slot that another item holds breaks
+-- `guild_bank_item_one_in_a_slot` and the statement changes nothing.
+update \"character\".guild_bank_item as held
+set tab = placed.tab::smallint, slot = placed.slot::smallint
+from unnest($2::bigint[], $3::int[], $4::int[]) as placed (item_guid, tab, slot)
+where held.guild_id = $1 and held.item_guid = placed.item_guid
+returning held.item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(held_guild_id))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -18008,6 +18655,141 @@ order by made.item_guid;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `take_bag_stack` query
+/// defined in `./src/genesis_prime/platform/store/sql/take_bag_stack.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type TakeBagStackRow {
+  TakeBagStackRow(item_guid: Int)
+}
+
+/// Takes `$8` off a stack of the character `$1`: the item `$2` in the bag index `$3` holding
+/// Item2 `$4`, `$5` of them, the random-stat word `$6` and the flags byte `$7` (bit 3 not
+/// compared), with no moment it runs out. The row goes when `$8` is all of it. It returns no
+/// row, and changes nothing, when the stack is not as named or holds fewer than `$8`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn take_bag_stack(
+  db: pog.Connection,
+  held_character_id: Int,
+  held_item_guid: Int,
+  held_bag_index: Int,
+  held_item2_id: Int,
+  held_stack_count: Int,
+  held_random_stats: Int,
+  arg_7: Int,
+  held_stack_count_1: Int,
+) -> Result(pog.Returned(TakeBagStackRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(TakeBagStackRow(item_guid:))
+  }
+
+  "-- Takes `$8` off a stack of the character `$1`: the item `$2` in the bag index `$3` holding
+-- Item2 `$4`, `$5` of them, the random-stat word `$6` and the flags byte `$7` (bit 3 not
+-- compared), with no moment it runs out. The row goes when `$8` is all of it. It returns no
+-- row, and changes nothing, when the stack is not as named or holds fewer than `$8`.
+with named as (
+  select held.item_guid
+  from character_item as held
+  where held.item_guid = $2
+    and held.character_id = $1
+    and held.location = 1
+    and held.bag_index = $3
+    and held.item2_id = $4
+    and held.stack_count = $5
+    and held.random_stats = $6
+    and (held.item_flags | 8) = ($7::int | 8)
+    and held.expires_at_unix_ms is null
+),
+removed as (
+  delete from character_item as held
+  using named
+  where held.item_guid = named.item_guid and held.stack_count = $8
+  returning held.item_guid
+),
+lowered as (
+  update character_item as held
+  set stack_count = held.stack_count - $8
+  from named
+  where held.item_guid = named.item_guid and held.stack_count > $8
+  returning held.item_guid
+)
+select item_guid from removed
+union all
+select item_guid from lowered;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(held_character_id))
+  |> pog.parameter(pog.int(held_item_guid))
+  |> pog.parameter(pog.int(held_bag_index))
+  |> pog.parameter(pog.int(held_item2_id))
+  |> pog.parameter(pog.int(held_stack_count))
+  |> pog.parameter(pog.int(held_random_stats))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.int(held_stack_count_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `take_guild_bank_stack` query
+/// defined in `./src/genesis_prime/platform/store/sql/take_guild_bank_stack.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type TakeGuildBankStackRow {
+  TakeGuildBankStackRow(item_guid: Int)
+}
+
+/// Takes `$3` off the stack of the item `$2` in the bank of the guild `$1`. The row goes when
+/// `$3` is all of it. It returns no row, and changes nothing, when the bank does not hold the
+/// item or it holds fewer than `$3`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn take_guild_bank_stack(
+  db: pog.Connection,
+  guild_id: Int,
+  item_guid: Int,
+  stack_count: Int,
+) -> Result(pog.Returned(TakeGuildBankStackRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(TakeGuildBankStackRow(item_guid:))
+  }
+
+  "-- Takes `$3` off the stack of the item `$2` in the bank of the guild `$1`. The row goes when
+-- `$3` is all of it. It returns no row, and changes nothing, when the bank does not hold the
+-- item or it holds fewer than `$3`.
+with removed as (
+  delete from \"character\".guild_bank_item
+  where guild_id = $1 and item_guid = $2 and stack_count = $3
+  returning item_guid
+),
+lowered as (
+  update \"character\".guild_bank_item
+  set stack_count = stack_count - $3
+  where guild_id = $1 and item_guid = $2 and stack_count > $3
+  returning item_guid
+)
+select item_guid from removed
+union all
+select item_guid from lowered;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(item_guid))
+  |> pog.parameter(pog.int(stack_count))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `take_mail_item` query
 /// defined in `./src/genesis_prime/platform/store/sql/take_mail_item.sql`.
 ///
@@ -18855,6 +19637,60 @@ returning d.decor_id;
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_16))
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_17))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `withdraw_guild_bank_stack` query
+/// defined in `./src/genesis_prime/platform/store/sql/withdraw_guild_bank_stack.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type WithdrawGuildBankStackRow {
+  WithdrawGuildBankStackRow(item_guid: Int)
+}
+
+/// Moves the whole stack of the item `$3` of the bank of the guild `$2` into the bag index `$4`
+/// of the character `$1`, under its guid. A slot that holds an item breaks
+/// `character_item_one_per_slot` and the statement changes nothing.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn withdraw_guild_bank_stack(
+  db: pog.Connection,
+  arg_1: Int,
+  guild_id: Int,
+  item_guid: Int,
+  arg_4: Int,
+) -> Result(pog.Returned(WithdrawGuildBankStackRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(WithdrawGuildBankStackRow(item_guid:))
+  }
+
+  "-- Moves the whole stack of the item `$3` of the bank of the guild `$2` into the bag index `$4`
+-- of the character `$1`, under its guid. A slot that holds an item breaks
+-- `character_item_one_per_slot` and the statement changes nothing.
+with left_bank as (
+  delete from \"character\".guild_bank_item
+  where guild_id = $2 and item_guid = $3
+  returning item_guid, item2_id, stack_count, random_stats, charges, item_flags, durability_lost
+)
+insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count,
+  random_stats, charges, item_flags, durability_lost)
+overriding system value
+select item_guid, $1, item2_id, 1, $4, stack_count, random_stats, charges, item_flags,
+  durability_lost
+from left_bank
+returning item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(item_guid))
+  |> pog.parameter(pog.int(arg_4))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

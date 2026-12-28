@@ -267,7 +267,7 @@ pub fn allowed(
   let same_waits = list.any(waiting, fn(one) { one.account_item_id == row.id })
   let unlock = case grant {
     GrantsItem(item2_id:) -> generic_unlock.entries_of_item(tables:, item2_id:)
-    GrantsCurrency(..) | GrantsEntitlement(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
   case unlock {
     Ok(entries) -> {

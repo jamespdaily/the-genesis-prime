@@ -240,7 +240,7 @@
 ////             not running, ended, no answer in time
 ////                                     ─▶ ReadTrades(Unknown)   the trade feature ends the
 ////                                                connection, the place saved
-//// BankingGuild an answer of the guilds service ─▶ ReadBank   (moved, refused)
+//// BankingGuild an answer of the guilds service ─▶ ReadBank (moved, refused), ReadGuildItems
 ////             not running             ─▶ ReadBank(refused)   nothing was written
 ////             unknown, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -320,6 +320,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/store.{
   type GuildId, type HeldItem, type MoveAnswer, ActionSetRefused,
   ExperienceRefused, HealthRefused, NothingSaved, PlaceRefused, PlaceSaved,
@@ -434,16 +435,15 @@ pub type Kind {
   PayingFare(fare: Int, for: FareFor)
   /// The spend of `item`, as the character holds it, which the unit predicted as `ref` and the
   /// store is asked to save (`spend`: the lowered count or charges, or the item removed), made
-  /// against `facts`, together with the recipes `teaches` its spell teaches, which the same
-  /// store request saves. Its answer, whatever it is, is an items copy that names `ref`
+  /// against `facts`, together with what the item `gives`, which the same store request
+  /// saves. Its answer, whatever it is, is an items copy that names `ref`
   /// answered; a failure to answer ends the connection and sends none.
   Spending(
     ref: Int,
     item: HeldItem,
     spend: item_charge.Spend,
     facts: unit_facts.Facts,
-    teaches: List(Int),
-    open_sets: List(Int),
+    gives: ItemGives,
   )
   /// The learn of the crafting recipes the store is asked to save (`schematic_book.learn` made
   /// each of `messages`): the frames and the set change wait for the store's answer.
@@ -643,9 +643,9 @@ pub type Kind {
   /// The trades service is asked `Ready` for an attempt of the open trade: nothing moves, and
   /// no answer ends the connection, the swap perhaps stored.
   Readying
-  /// The money move between the character and its guild's bank, out to the guilds service. The
-  /// intent `seq` settles with its answer.
-  BankingGuild(guild: GuildId, seq: Int)
+  /// A move of money or of an item with the character's guild bank, out to the guilds service.
+  /// The intent `seq` settles with its answer; `facts` are those it was asked with.
+  BankingGuild(guild: GuildId, seq: Int, facts: unit_facts.Facts)
   /// The store is asked for the swap the trades service allowed this side, the inviter, which
   /// tells the service how it ended.
   Swapping(invite: InviteRef, attempt: Int, swap: store.TradeSwap)
@@ -812,8 +812,7 @@ pub type Reading {
     item: HeldItem,
     spend: item_charge.Spend,
     facts: unit_facts.Facts,
-    teaches: List(Int),
-    open_sets: List(Int),
+    gives: ItemGives,
     answer: store.ItemsAnswer,
   )
   /// The answer of a save of the player's place, with what follows the save.
@@ -1070,8 +1069,10 @@ pub type Next {
   /// The trades service's answer to a `Ready` (`Readying`), which the trade feature reads.
   ReadTrades(delivery: trades_rule.Delivery)
   /// What became of a money move with the guild bank (`BankingGuild`): the purse's credits, or
-  /// why nothing was written.
+  /// why nothing was written, of an item move too.
   ReadBank(guild: GuildId, seq: Int, answer: Result(Int, GuildResult))
+  /// An item moved (`BankingGuild`): what the bags became.
+  ReadGuildItems(seq: Int, facts: unit_facts.Facts, bag: List(store.BagChange))
   /// No map holds the player (the map was not running, or ended before it answered): the leave
   /// is done, as if the map had said `Left`.
   NoMapHolds
@@ -1127,84 +1128,7 @@ pub type Next {
 pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
   case kind {
     SavingPlace(then:) -> Some(then)
-    TurningIn(..)
-    | ResettingAmps(..)
-    | MovingItem(..)
-    | MovingSatchel(..)
-    | Buying(..)
-    | Selling(..)
-    | Repairing(..)
-    | ChangingRunes(..)
-    | Converting(..)
-    | Granting(..)
-    | TakingCash(..)
-    | PayingFare(..)
-    | Spending(..)
-    | Learning(..)
-    | LearningReward(..)
-    | Tradeskilling(..)
-    | ChangingTalents(..)
-    | Unlocking(..)
-    | ClaimingDailyLogin(..)
-    | ClaimingRewardTrack(..)
-    | TakingAccountItem(..)
-    | GivingAccountItem
-    | BuyingOffer(..)
-    | ListingPurchases(..)
-    | UnlockingGeneric(..)
-    | OpeningBag(..)
-    | Crafting(..)
-    | GridCrafting(..)
-    | Gathering(..)
-    | Changing(..)
-    | SavingAchievements(..)
-    | JudgingAchievements(..)
-    | SavingPathMissions(..)
-    | ClaimingPathReward(..)
-    | SavingTitle(..)
-    | SavingTaxiNode(..)
-    | RevokingTitle(..)
-    | SavingShownTitle(..)
-    | FoundingGuild(..)
-    | Binding(..)
-    | Summoning(..)
-    | LeavingMap(..)
-    | Visiting(..)
-    | Resetting(..)
-    | Loading
-    | Joining
-    | Informing(..)
-    | Finding(..)
-    | Listing(..)
-    | FindingMailRecipient(..)
-    | SendingMail(..)
-    | ListingMail(..)
-    | OpeningMail(..)
-    | TakingMail(..)
-    | DeletingMail(..)
-    | Marketing(..)
-    | Auctioning(..)
-    | SavingReport
-    | FindingReportedPlayer(..)
-    | SavingPlayerReport(..)
-    | LoadingKeySet(..)
-    | SavingKeySet
-    | SavingKeySetKind(..)
-    | SavingOwnStatus(..)
-    | ListingAccountFriends
-    | WritingAccountFriends(..)
-    | Accepting(..)
-    | Settling(..)
-    | SavingPrivacy(..)
-    | Decorating(..)
-    | FindingHome(..)
-    | ReadingHome(..)
-    | ListingHomes(..)
-    | FindingNeighbour(..)
-    | Neighbouring(..)
-    | BankingGuild(..)
-    | Readying
-    | Swapping(..) -> None
+    _ -> None
   }
 }
 
@@ -1319,8 +1243,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
     Readying -> next_of_the_trades(kind:, outcome:)
-    BankingGuild(guild:, seq:) ->
-      next_of_the_guilds(kind:, guild:, seq:, outcome:)
+    BankingGuild(guild:, seq:, facts:) ->
+      next_of_the_guilds(kind:, guild:, seq:, facts:, outcome:)
     TurningIn(..)
     | ResettingAmps(..)
     | SavingPlace(..)
@@ -1413,6 +1337,7 @@ fn next_of_the_guilds(
   kind kind: Kind,
   guild guild: GuildId,
   seq seq: Int,
+  facts facts: unit_facts.Facts,
   outcome outcome: Outcome,
 ) -> Next {
   let read = fn(answer) { ReadBank(guild:, seq:, answer:) }
@@ -1421,6 +1346,7 @@ fn next_of_the_guilds(
     Banked(delivery: guilds_rule.BankAnswered(answer:)) ->
       case answer {
         guilds_rule.Moved(purse:) -> read(Ok(purse))
+        guilds_rule.ItemMoved(bag:) -> ReadGuildItems(seq:, facts:, bag:)
         guilds_rule.Refused(result:) -> read(Error(result))
         guilds_rule.Unknown -> lost("whether the store moved it is unknown")
       }
@@ -1675,9 +1601,9 @@ fn expects(kind kind: Kind) -> Expects {
       })
     PayingFare(fare:, for:) ->
       ExpectsItems(fn(answer) { ReadPayingFare(fare:, for:, answer:) })
-    Spending(ref:, item:, spend:, facts:, teaches:, open_sets:) ->
+    Spending(ref:, item:, spend:, facts:, gives:) ->
       ExpectsItems(fn(answer) {
-        ReadSpending(ref:, item:, spend:, facts:, teaches:, open_sets:, answer:)
+        ReadSpending(ref:, item:, spend:, facts:, gives:, answer:)
       })
     SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
     Learning(messages:) ->
@@ -1998,7 +1924,7 @@ fn what(kind kind: Kind) -> String {
     LoadingKeySet(..) -> "the load of a key set"
     SavingKeySet -> "the save of a key set"
     Readying -> "the Ready of a trade"
-    BankingGuild(..) -> "a move of money with the guild bank"
+    BankingGuild(..) -> "a move with the guild bank"
     Swapping(..) -> "the swap of a trade"
     SavingKeySetKind(..) -> "the save of the kind of key set"
     Accepting(..) -> "the write of an accepted friend invite"
@@ -2287,7 +2213,7 @@ fn not_asked(kind kind: Kind) -> Next {
     LoadingKeySet(..) -> asked_for(kind:, asked: "a load of a key set")
     SavingKeySet -> asked_for(kind:, asked: "a save of a key set")
     Readying -> asked_for(kind:, asked: "a Ready of a trade")
-    BankingGuild(..) -> asked_for(kind:, asked: "a move of bank money")
+    BankingGuild(..) -> asked_for(kind:, asked: "a move with the guild bank")
     Swapping(..) -> asked_for(kind:, asked: "a swap of a trade")
     SavingKeySetKind(..) ->
       asked_for(kind:, asked: "a save of the kind of key set")

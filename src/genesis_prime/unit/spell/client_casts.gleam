@@ -130,11 +130,7 @@ pub fn joined(
         True -> Error(Nil)
         False -> Ok(borrow(casts:, cast_id:, ally_unit_id:, kept:))
       }
-    Ok(Written(..))
-    | Ok(Orphaned)
-    | Ok(Relisted(..))
-    | Ok(Ended(..))
-    | Error(Nil) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -324,10 +320,6 @@ pub fn ally_ended(
           }
         }
       }
-    Ok(Written(..))
-    | Ok(Orphaned)
-    | Ok(Relisted(..))
-    | Ok(Ended(..))
-    | Error(Nil) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
