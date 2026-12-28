@@ -208,6 +208,24 @@ const dungeons: List(Dungeon) = [
   ),
 ]
 
+/// The built dungeons as their readers take them.
+pub opaque type Dungeons {
+  Dungeons(records: List(Dungeon))
+}
+
+/// The content table the load puts them in, by this name.
+pub const content_table = "dungeon"
+
+/// The dungeons of these records.
+pub fn indexed(records records: List(Dungeon)) -> Dungeons {
+  Dungeons(records:)
+}
+
+/// The built dungeons (the module doc), which the content load puts.
+pub fn built() -> Dungeons {
+  indexed(records: dungeons)
+}
+
 /// Whether the world keeps a copy for a group: a dungeon, or a built expedition.
 pub fn is_dungeon(
   tables tables: table_store.Tables,

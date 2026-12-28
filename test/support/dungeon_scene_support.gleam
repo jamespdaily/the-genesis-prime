@@ -27,6 +27,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/player/objective
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 import gleam/option.{None, Some}
 import root/unit_take_support
@@ -219,10 +220,23 @@ pub fn used_object(
   unit unit: unit_state.State,
   creature_id creature_id: Int,
 ) -> #(unit_state.State, List(unit_out.Out)) {
+  used_object_over(
+    unit:,
+    unit_settings: world_entry_support.unit_settings(),
+    creature_id:,
+  )
+}
+
+/// `used_object` over the unit settings of the test's own.
+pub fn used_object_over(
+  unit unit: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  creature_id creature_id: Int,
+) -> #(unit_state.State, List(unit_out.Out)) {
   let target = public_event_support.creature(creature_id, 219)
   objective.used(
     entered: unit,
-    unit_settings: world_entry_support.unit_settings(),
+    unit_settings:,
     now: world_entry_support.now(),
     target:,
     event: objective_event.Used(

@@ -385,6 +385,22 @@ pub fn derived(tables tables: Tables, key key: DerivedKey(value)) -> value {
   }
 }
 
+/// `tables` naming the key the content terms of their load are stored under.
+pub fn with_content(tables tables: Tables, key key: Key) -> Tables {
+  let _ = key
+  tables
+}
+
+/// The content term of `table` and `id` under the key the tables name.
+pub fn content_of(
+  tables tables: Tables,
+  table table: String,
+  id id: Int,
+) -> value {
+  let _ = #(tables, table, id)
+  panic as "not built"
+}
+
 /// The digest of the table files of the folder the tables were read from, as
 /// upper-case hex.
 pub fn digest(tables: Tables) -> String {

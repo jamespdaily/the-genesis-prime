@@ -33,6 +33,8 @@ import genesis_prime/data/table/id.{ClassId, Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
+import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/address/spawn_source.{Summoned}
@@ -437,7 +439,13 @@ pub fn the_load_puts_every_term_the_game_listener_reads_at_start_test() -> Nil {
   let _kills = objective_set.read(key:, table: kill_objective.table)
   let _clicks = objective_set.read(key:, table: click_objective.table)
   let _tools = objective_set.read(key:, table: tool_objective.table)
-  Nil
+  // The built dungeons and their events, which the tables' readers take under this key.
+  assert table_store.content(key:, table: dungeon.content_table, id: 0)
+    == dungeon.built()
+    as "the load puts the built dungeons"
+  assert table_store.content(key:, table: dungeon_event.content_table, id: 0)
+    == dungeon_event.built()
+    as "the load puts their events"
 }
 
 pub fn the_load_puts_the_reused_objectives_of_every_type_test() -> Nil {
@@ -508,6 +516,13 @@ pub fn the_servers_settings_run_over_a_real_load_test() -> Nil {
   // `genesis_prime.settings` reads every content term the game listener needs: a term
   // the load did not put crashes here, naming it.
   let settings = login_support.servers_settings_over(spawns: key)
+  let tables = settings.game.settings().tables
+  assert table_store.content_of(tables:, table: dungeon.content_table, id: 0)
+    == dungeon.built()
+    as "the settings' tables read the built dungeons"
+  assert tables
+    == table_store.with_content(tables: character_tables.shared(), key:)
+    as "the settings' tables hold the key of the load they started from"
   assert set.contains(settings.game.settings().held_objectives, 12_547)
     as "migration 0034's first held objective (12547) is in the settings the load's key gave"
   assert set.contains(settings.game.settings().arrival_objectives, 4770)

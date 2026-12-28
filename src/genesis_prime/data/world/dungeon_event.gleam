@@ -923,6 +923,19 @@ const fragment_zero =
     ],
   )
 
+/// The events of the built dungeons as their readers take them.
+pub opaque type Events {
+  Events(records: List(DungeonEvent))
+}
+
+/// The content table the load puts them in, by this name.
+pub const content_table = "dungeon_event"
+
+/// The events of the built dungeons, which the content load puts.
+pub fn built() -> Events {
+  Events(records: all())
+}
+
 /// The events of the dungeons and expeditions the server runs.
 pub fn all() -> List(DungeonEvent) {
   [
