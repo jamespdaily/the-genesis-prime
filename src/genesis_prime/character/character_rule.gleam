@@ -909,12 +909,8 @@ fn read_store(
       )
     character_ask.ForItemStore(reading:) ->
       item_store_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadCrafting(crafted:, facts:, answer:) ->
-      craft_step.craft_answered(state:, rules:, now:, crafted:, facts:, answer:)
-    character_ask.ReadGridCraft(save:, answer:) ->
-      craft_step.grid_answered(state:, rules:, now:, save:, answer:)
-    character_ask.ReadGathering(gain:, facts:, answer:) ->
-      craft_step.gather_answered(state:, rules:, now:, gain:, facts:, answer:)
+    character_ask.ForCraft(reading:) ->
+      craft_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadOpeningBag(
       bag:,
       bag_after:,

@@ -824,20 +824,8 @@ pub type Reading {
     satchel: List(store.MaterialChange),
     answer: store.ItemsAnswer,
   )
-  /// The answer of the items to a craft.
-  ReadCrafting(
-    crafted: craft.Crafted,
-    facts: unit_facts.Facts,
-    answer: store.ItemsAnswer,
-  )
-  /// The answer to a save of a grid craft.
-  ReadGridCraft(save: grid_craft.Save, answer: store.GridCraftAnswer)
-  /// The answer of the items to a gather.
-  ReadGathering(
-    gain: gather.Gain,
-    facts: unit_facts.Facts,
-    answer: store.ItemsAnswer,
-  )
+  /// What an ask of a craft or a gather is answered with.
+  ForCraft(reading: CraftReading)
   /// The answer of the saved achievement bits a kill ticked.
   ReadSavingAchievements(
     changes: List(store.HeldAchievement),
@@ -912,6 +900,24 @@ pub type Reading {
     attempt: Int,
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
+  )
+}
+
+/// What an ask of a craft or a gather is answered with.
+pub type CraftReading {
+  /// The answer of the items to a craft.
+  ReadCrafting(
+    crafted: craft.Crafted,
+    facts: unit_facts.Facts,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer to a save of a grid craft.
+  ReadGridCraft(save: grid_craft.Save, answer: store.GridCraftAnswer)
+  /// The answer of the items to a gather.
+  ReadGathering(
+    gain: gather.Gain,
+    facts: unit_facts.Facts,
+    answer: store.ItemsAnswer,
   )
 }
 
@@ -1755,11 +1761,15 @@ fn expects(kind kind: Kind) -> Expects {
         ReadOpeningBag(bag:, bag_after:, yields:, placed:, satchel:, answer:)
       })
     Crafting(crafted:, facts:) ->
-      ExpectsItems(fn(answer) { ReadCrafting(crafted:, facts:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForCraft(ReadCrafting(crafted:, facts:, answer:))
+      })
     GridCrafting(save:) ->
-      ExpectsGridCraft(fn(answer) { ReadGridCraft(save:, answer:) })
+      ExpectsGridCraft(fn(answer) { ForCraft(ReadGridCraft(save:, answer:)) })
     Gathering(gain:, facts:) ->
-      ExpectsItems(fn(answer) { ReadGathering(gain:, facts:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForCraft(ReadGathering(gain:, facts:, answer:))
+      })
     Changing(change:, seq:, place:) ->
       ExpectsItems(fn(answer) {
         ForPath(ReadChanging(change:, seq:, place:, answer:))

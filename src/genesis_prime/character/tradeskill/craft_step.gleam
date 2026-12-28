@@ -39,6 +39,23 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
+/// The answer to an ask of this feature (`character_ask.CraftReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.CraftReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadCrafting(crafted:, facts:, answer:) ->
+      craft_answered(state:, rules:, now:, crafted:, facts:, answer:)
+    character_ask.ReadGridCraft(save:, answer:) ->
+      grid_answered(state:, rules:, now:, save:, answer:)
+    character_ask.ReadGathering(gain:, facts:, answer:) ->
+      gather_answered(state:, rules:, now:, gain:, facts:, answer:)
+  }
+}
+
 /// The craft the unit's cast raised. One of a recipe of a circuit tradeskill that is no plain
 /// one is the start of a circuit craft, raised at its press; every other is a plain craft at its
 /// last go, which `craft.decide` judges over what the character holds. One that makes nothing is
