@@ -30,7 +30,6 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/set
 
 /// The client's 0x00BE.
 pub fn bought(
@@ -250,22 +249,6 @@ pub fn repair_taken(
         kind: character_ask.Repairing(repair:, facts:, seq:),
       )
     Error(refusal) -> #(state, [Breaks(text: vendor_trade.describe(refusal:))])
-  }
-}
-
-/// The state with the items of the repair `asked`, whose answer is lost, left out of those the
-/// character saves: the repair may have been paid, and a save of the old wear would undo it.
-/// Any other ask leaves the state.
-pub fn unsure_repair(
-  state state: State,
-  asked asked: Option(character_ask.Kind),
-) -> State {
-  case option.then(asked, character_ask.repaired_items) {
-    Some(repaired) -> {
-      let guids = set.from_list(list.map(repaired, fn(item) { item.item_guid }))
-      State(..state, items: item_lookup.without(items: state.items, guids:))
-    }
-    None -> state
   }
 }
 

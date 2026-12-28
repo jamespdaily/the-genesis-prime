@@ -485,11 +485,8 @@ fn taken(
     character_message.Drawn(entropy:) -> drawn(state:, rules:, now:, entropy:)
     character_message.Answered(outcome:) ->
       answered(state:, rules:, now:, outcome:)
-    // An end begins with the ask it cut off still held: the connection drops the state that the
-    // lost answer left.
     character_message.Save(then:) ->
-      vendor_step.unsure_repair(state:, asked: state.asking)
-      |> save_step.pull(rules:, now:, then:)
+      save_step.asked(state:, rules:, now:, then:)
     character_message.SaveRetry -> save_step.retry_due(state:, rules:, now:)
     character_message.Reported(from:, request:, report:) ->
       save_step.reported(state:, rules:, now:, from:, request:, report:)
@@ -789,7 +786,7 @@ fn answered(
             // nothing, so its line is logged and a stop of its wait leaves nothing: the held save
             // is the one the end or the leave waits for, and its retry ends it.
             None, True -> #(
-              vendor_step.unsure_repair(state:, asked: Some(kind)),
+              save_step.unsure_repair(state:, asked: Some(kind)),
               failed_while_a_save_is_held(next:),
             )
             None, False -> #(state, ended_without_a_save(kind:, next:))

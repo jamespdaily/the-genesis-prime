@@ -40,6 +40,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step.{type Now, LogError, LogInfo, LogWarning}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/unit/unit_report
@@ -48,6 +49,7 @@ import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/set
 
 /// A save of the player's place is over, whatever its answer: `lines` are what the answer said,
 /// and what follows is `then`. A camp goes on to the map's leave (the unit's leave was given at
@@ -253,6 +255,35 @@ pub fn written_report(
     place:,
     health:,
   )
+}
+
+/// The connection asks a save. An end's begins with the ask it cut off still held, and the
+/// connection drops the state that the lost answer left, so the items of a repair that is out
+/// are left out here.
+pub fn asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  then then: after_save.AfterSave,
+) -> #(State, List(Out)) {
+  unsure_repair(state:, asked: state.asking)
+  |> pull(rules:, now:, then:)
+}
+
+/// The state with the items of the repair `asked`, whose answer is lost, left out of those the
+/// character saves: the repair may have been paid, and a save of the old wear would undo it.
+/// Any other ask leaves the state.
+pub fn unsure_repair(
+  state state: State,
+  asked asked: Option(character_ask.Kind),
+) -> State {
+  case option.then(asked, character_ask.repaired_items) {
+    Some(repaired) -> {
+      let guids = set.from_list(list.map(repaired, fn(item) { item.item_guid }))
+      State(..state, items: item_lookup.without(items: state.items, guids:))
+    }
+    None -> state
+  }
 }
 
 /// The unit is asked for its place and health, numbered by the character's own count of pulls
