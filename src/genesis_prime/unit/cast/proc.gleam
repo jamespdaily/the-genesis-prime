@@ -767,7 +767,8 @@ pub fn proc_refusal(
 }
 
 /// The Proc rows of a go that stand on the caster (`aimed.reached`: its own rows, and a row held
-/// by the primary target in a press at oneself), each held by the cast `cast_id` from this go
+/// by the primary target when that is the caster: in a press at oneself, or in a child truly
+/// started on it), each held by the cast `cast_id` from this go
 /// on; a row the cast already holds keeps its fires, as a later go of the same cast is the same
 /// node. The rows on other players are held where they are told (`cast_control.modifiers_armed`).
 pub fn procs_held(

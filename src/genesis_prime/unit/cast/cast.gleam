@@ -8946,7 +8946,8 @@ type ProxyAim {
   ProxyAim(
     /// The units the children start on.
     units: List(Int),
-    /// The units among them that are players the caster must see when the child starts.
+    /// The units among them that the child names as its player: the caster, when the child is
+    /// truly started on it, and each other player, whom the caster must see when it starts.
     players: List(Int),
     /// The units among them that are the creature the press named.
     creatures: List(Int),
@@ -9745,6 +9746,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Unit create",
       missing: "Neither a cast listed in a unit create nor the go of a held cast marks a unit: a viewer who arrives late misses a lasting visual filed for each target, and one told of a held cast at its go, who sees the holder and not the caster, misses its each-target visuals.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "A Proxy aimed at the primary target of a cast on a struck unit or on a proc's creature starts its child on the caster, not on that unit, and the child's property and Proc rows aimed at the primary target (targetFlags 2) change nobody: Frenzy's Mitigation debuff (Spell4 83487, row 220682) is not given. A proc aimed at the other unit that the caster's heal on itself fires names no unit either, so the caster does not get such rows of its spell: the Esper AMP spell 57159's Defense (row 136315) is not given.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "Personal Defense Unit gives no absorb when its Defense runs out (text 419979; row 117263 of Spell4 49506): the plans of Spell4 44471, 55723 and 55729 do not hold that spell.",
     ),
     gap.Entry(
       area: "Casting",
