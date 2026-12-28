@@ -78,6 +78,7 @@ import genesis_prime/platform/store/store.{
   type CharacterId, type GuildId, type GuildMemberRow, type GuildStanding,
   GuildMemberRow, GuildStanding,
 }
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -352,8 +353,9 @@ pub fn step(
           ),
         ) -> {
           let change = store.MoveMoney(guild:, amount:, held:, cap:)
-          case bank_allowed(state, connection, character, guild) {
-            Ok(epoch) if answer_by_ms - now.monotonic_ms >= least_bank_ms ->
+          let left_ms = answer_by_ms - now.monotonic_ms
+          case bank_allowed(state, connection, character, guild, left_ms:) {
+            Ok(epoch) ->
               ask_by(
                 state:,
                 effects: [],
@@ -367,14 +369,8 @@ pub fn step(
                 asking: MovingMoney(actor: character, caller:, guild:),
                 deadline_ms: answer_by_ms,
               )
-            Ok(_) ->
-              refused_move(
-                state,
-                caller,
-                character,
-                guild_result.UnableToProcess,
-              )
-            Error(refusal) -> refused_move(state, caller, character, refusal)
+            Error(refusal) ->
+              done(#(state, [answer(caller, character, Refused(refusal))]))
           }
         }
         FromCharacter(..) | CharacterGone(..) ->
@@ -388,29 +384,42 @@ pub fn step(
 }
 
 /// The writer epoch a bank move is asked under, else the result it is refused with: the
-/// connection must be the character's present one, the service settled and the character a
-/// member of the guild.
+/// connection must be the character's present one, the service settled, the character a
+/// member of the guild, and `left_ms`, what is left of the connection's wait, enough for the
+/// store.
 fn bank_allowed(
   state: State,
   connection: ConnectionId,
   character: CharacterId,
   guild: GuildId,
+  left_ms left_ms: Int,
 ) -> Result(Int, GuildResult) {
-  case dict.get(state.online, character), state.retrying, state.epoch {
-    Ok(presence), None, Some(epoch) if presence.connection == connection ->
-      own_guild(state, character, presence, guild)
-      |> result.replace(epoch)
-    _, _, _ -> Error(guild_result.UnableToProcess)
+  case dict.get(state.online, character) {
+    Ok(presence) if presence.connection == connection -> {
+      let view = own_guild(state, character, presence, guild)
+      use epoch <- result.try(write_epoch(state, late: False, view:))
+      use <- bool.guard(
+        left_ms < least_bank_ms,
+        Error(guild_result.UnableToProcess),
+      )
+      Ok(epoch)
+    }
+    Ok(_) | Error(Nil) -> Error(guild_result.UnableToProcess)
   }
 }
 
-fn refused_move(
+/// The writer epoch a change is written under. None is written by a request that is `late`,
+/// or while the service retries or has no epoch; otherwise the service's `view` of the asker
+/// may refuse it.
+fn write_epoch(
   state: State,
-  caller: step.CallerId,
-  to: CharacterId,
-  refusal: GuildResult,
-) -> #(State, ServiceStep(store.Request, Addressed)) {
-  done(#(state, [answer(caller, to, Refused(refusal))]))
+  late late: Bool,
+  view view: Result(Nil, GuildResult),
+) -> Result(Int, GuildResult) {
+  case late || state.retrying != None, state.epoch {
+    False, Some(epoch) -> result.replace(view, epoch)
+    True, _ | False, None -> Error(guild_result.UnableToProcess)
+  }
 }
 
 /// The reply to a `BankMoney`.
@@ -419,6 +428,24 @@ fn answer(caller: step.CallerId, to: CharacterId, answer: BankAnswer) -> Out {
     caller:,
     answer: Addressed(to:, delivery: BankAnswered(answer:)),
   ))
+}
+
+/// A read the store could not make ends the character's request with that, and `what` it read
+/// is logged.
+fn unread(
+  state: State,
+  character: CharacterId,
+  request: Request,
+  guild: GuildId,
+  what: String,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
+  let ended = request_done(request, guild, Some(guild_result.UnableToProcess))
+  done(
+    #(state, [
+      warning("the guilds service could not read " <> what),
+      ..send(state, character, ended)
+    ]),
+  )
 }
 
 fn done(done: Done) -> #(State, ServiceStep(store.Request, Addressed)) {
@@ -692,34 +719,12 @@ fn answered(
         ),
       ))
     ReadingLog(character:, guild:), _ ->
-      done(
-        #(state, [
-          warning("the guilds service could not read a bank's log"),
-          ..send(
-            state,
-            character,
-            request_done(LogRequest, guild, Some(guild_result.UnableToProcess)),
-          )
-        ]),
-      )
+      unread(state, character, LogRequest, guild, "a bank's log")
     ReadingRoster(character:, guild:),
       step.Answer(store.ForGuilds(store.GuildRosterRead(members:)))
     -> done(#(state, roster_read(state:, character:, guild:, members:, now:)))
     ReadingRoster(character:, guild:), _ ->
-      done(
-        #(state, [
-          warning("the guilds service could not read a roster"),
-          ..send(
-            state,
-            character,
-            request_done(
-              RosterRequest,
-              guild,
-              Some(guild_result.UnableToProcess),
-            ),
-          )
-        ]),
-      )
+      unread(state, character, RosterRequest, guild, "a roster")
     Counting(guild:, character:),
       step.Answer(store.ForGuilds(store.GuildMembersCounted(member_count:)))
     -> done(removed(state:, guild:, character:, member_count:))
@@ -834,12 +839,7 @@ fn change_asked(
     | store.MoveMoney(..)
     | store.SetRankBank(..) -> own_guild(state, actor, presence, change.guild)
   }
-  let allowed = case late || state.retrying != None, state.epoch, view {
-    True, _, _ | False, None, _ -> Error(guild_result.UnableToProcess)
-    False, Some(_), Error(refusal) -> Error(refusal)
-    False, Some(epoch), Ok(Nil) -> Ok(epoch)
-  }
-  case allowed {
+  case write_epoch(state, late:, view:) {
     Ok(epoch) ->
       ask(
         state:,

@@ -870,8 +870,8 @@ fn at_a_banker(
 ) -> #(State, Rules) {
   let #(state, rules) = a_bank_member()
   let picture = trainers.picture(creature_id:, gap:, alive:)
-  let #(state, _) =
-    trainers.clicked(
+  let state =
+    trainers.clicked_state(
       state:,
       rules:,
       unit_id: trainers.unit,

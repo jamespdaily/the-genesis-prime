@@ -788,14 +788,7 @@ pub fn guild_character_save_of_five_tabs_and_two_limits_all_pass_test() -> Nil {
       let #(state, more) = finished(state, None)
       #(state, list.append(effects, more))
     })
-  assert list.filter_map(effects, fn(effect) {
-      case results([effect]) {
-        [#(result, _)] -> Ok(result)
-        _ -> Error(Nil)
-      }
-    })
-    == []
-    as "none is refused"
+  assert results(effects) == [] as "none is refused"
   let set = fn(value) {
     change_of(
       store.SetRankBank(guild: GuildId(7), rank_index: 9, value:),

@@ -1453,7 +1453,7 @@ pub fn guild_store_log_keeps_the_newest_200_lines_test() -> Nil {
   assert list.length(entries) == 200
   let assert [newest, next, ..] = entries
   assert #(newest.kind, newest.character_id, newest.amount)
-    == #(0, member.character, 5000)
+    == #(store.PutIn, member.character, 5000)
     as "the newest first"
   assert #(next.character_id, next.amount) == #(leader.character, 200)
   assert newest.entry_id > next.entry_id && newest.at_ms > 1_700_000_000_000

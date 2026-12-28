@@ -39,6 +39,7 @@ import bots/guild_bot
 import bots/login_client.{type Ports}
 import genesis_prime
 import genesis_prime/character/guild/founding
+import genesis_prime/character/interaction
 import genesis_prime/data/message/guild_invite
 import genesis_prime/data/message/guild_joined
 import genesis_prime/data/message/guild_operation
@@ -79,10 +80,8 @@ const members_per_guild = 50
 /// leave nor ask a roster.
 const bank_movers_per_guild = 2
 
-/// The Creature2 id of Thayd's Guild Banker, and the interaction kind that opens its window.
+/// The Creature2 id of Thayd's Guild Banker.
 const banker = 52_533
-
-const banker_kind = 72
 
 /// The credits each mover is given, and what each of its moves puts in or takes out.
 const mover_credits = 100_000
@@ -405,7 +404,7 @@ fn at_the_banker(
         text: "!currency 1 " <> int.to_string(mover_credits),
         chat_message_id: 1,
       )
-      game_client.click(game:, unit_id:, kind: banker_kind)
+      game_client.click(game:, unit_id:, kind: interaction.guild_bank_kind)
     })
   })
   // The credits are saved and the click taken before the first move.
@@ -913,55 +912,30 @@ fn took(load: Load, player: Int, at_ms: Int, heard: Heard) -> Load {
   let guild = player / members_per_guild
   case heard, dict.get(load.asked, player) {
     Invited, _ -> Load(..load, invited: list.append(load.invited, [player]))
-    RosterEnded, Ok(RosterOut(sent_ms:)) ->
-      answered(
-        load,
-        player,
-        Answer(ms: at_ms - sent_ms, refused: False, bank: False),
-      )
-    Told(result: guild_result.YouQuit), Ok(LeaveOut(sent_ms:)) ->
+    RosterEnded, Ok(RosterOut(..) as out) ->
+      answered(load, player, out, at_ms, refused: False)
+    Told(result: guild_result.YouQuit), Ok(LeaveOut(..) as out) ->
       load
-      |> answered(
-        player,
-        Answer(ms: at_ms - sent_ms, refused: False, bank: False),
-      )
+      |> answered(player, out, at_ms, refused: False)
       |> to_invite(guild, player)
-    Told(result: guild_result.YouJoined), Ok(JoinOut(sent_ms:)) -> {
-      let load =
-        answered(
-          load,
-          player,
-          Answer(ms: at_ms - sent_ms, refused: False, bank: False),
-        )
+    Told(result: guild_result.YouJoined), Ok(JoinOut(..) as out) -> {
+      let load = answered(load, player, out, at_ms, refused: False)
       Load(..load, away: set.delete(load.away, player))
     }
-    BankMoved, Ok(BankOut(sent_ms:)) ->
-      answered(
-        load,
-        player,
-        Answer(ms: at_ms - sent_ms, refused: False, bank: True),
-      )
-    Told(result: guild_result.UnableToProcess), Ok(BankOut(sent_ms:))
-    | Told(result: guild_result.BankerOutOfRange), Ok(BankOut(sent_ms:))
-    | Told(result: guild_result.NotInThatGuild), Ok(BankOut(sent_ms:))
+    BankMoved, Ok(BankOut(..) as out) ->
+      answered(load, player, out, at_ms, refused: False)
+    Told(result: guild_result.UnableToProcess), Ok(BankOut(..) as out)
+    | Told(result: guild_result.BankerOutOfRange), Ok(BankOut(..) as out)
+    | Told(result: guild_result.NotInThatGuild), Ok(BankOut(..) as out)
     | Told(result: guild_result.InsufficientMoneyOnCharacter),
-      Ok(BankOut(sent_ms:))
-    | Told(result: guild_result.InsufficientMoneyInGuild), Ok(BankOut(sent_ms:))
+      Ok(BankOut(..) as out)
+    | Told(result: guild_result.InsufficientMoneyInGuild),
+      Ok(BankOut(..) as out)
     | Told(result: guild_result.ExceededMoneyWithdrawLimitToday),
-      Ok(BankOut(sent_ms:))
-    ->
-      answered(
-        load,
-        player,
-        Answer(ms: at_ms - sent_ms, refused: True, bank: True),
-      )
+      Ok(BankOut(..) as out)
+    -> answered(load, player, out, at_ms, refused: True)
     Told(result: guild_result.UnableToProcess), Ok(out) -> {
-      let load =
-        answered(
-          load,
-          player,
-          Answer(ms: at_ms - out.sent_ms, refused: True, bank: False),
-        )
+      let load = answered(load, player, out, at_ms, refused: True)
       case out {
         BankOut(..) -> load
         RosterOut(..) -> load
@@ -984,7 +958,19 @@ fn took(load: Load, player: Int, at_ms: Int, heard: Heard) -> Load {
   }
 }
 
-fn answered(load: Load, player: Int, answer: Answer) -> Load {
+/// The player's ask `out` got its answer at `at_ms`.
+fn answered(
+  load: Load,
+  player: Int,
+  out: Out,
+  at_ms: Int,
+  refused refused: Bool,
+) -> Load {
+  let bank = case out {
+    BankOut(..) -> True
+    RosterOut(..) | LeaveOut(..) | JoinOut(..) -> False
+  }
+  let answer = Answer(ms: at_ms - out.sent_ms, refused:, bank:)
   Load(..load, asked: dict.delete(load.asked, player), answers: [
     answer,
     ..load.answers
