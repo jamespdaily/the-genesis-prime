@@ -234,7 +234,7 @@ pub fn held_changed(
   let #(state, told) =
     quest_progress_step.settled_by(state:, rules:, now:, facts:)
   let #(state, outs) = character_step.event_outs(state:, told:)
-  let #(state, geared, _) = holding_step.gear_copied(state:, rules:)
+  let #(state, geared, _) = holding_step.gear_copied(state:, rules:, before: [])
   #(state, list.append(outs, geared))
 }
 

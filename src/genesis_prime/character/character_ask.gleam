@@ -97,6 +97,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no copy and no 0x189
 ////                                                follow; the next login loads what the table holds)
+//// Costuming   an answer of the costumes ─▶ ForCostume    (CostumeSaved, CostumeNotSaved,
+////                                        CostumeRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame follows;
+////                                                the next login loads what the tables hold)
 //// Unlocking   an answer of the items   ─▶ ReadUnlocking   (the total after, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -2521,8 +2527,8 @@ fn without_answer(
           )
       }
     }
-    ExpectsCostumes(..) -> not_asked(kind:)
-    ExpectsItems(..)
+    ExpectsCostumes(..)
+    | ExpectsItems(..)
     | ExpectsGridCraft(..)
     | ExpectsMove(..)
     | ExpectsSchematics(..)

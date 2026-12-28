@@ -1851,6 +1851,7 @@ fn joining_a_play(
           materials:,
           bind_point: bind_point.held,
           active_action_set: action_sets.active,
+          costume_index: wardrobe.worn,
         )
       case
         contract_track.entries(
@@ -2132,7 +2133,13 @@ pub fn joined(
               clock_origin_ms:,
               buildings:,
             )
-          let worn = gear.of_items(tables:, items:, level: character.level)
+          let worn =
+            gear.of_dressed(
+              tables:,
+              items:,
+              level: character.level,
+              costume: costume.worn_costume(wardrobe:),
+            )
           let #(market, auction) = markets_at(entry:, now_ms: now.monotonic_ms)
           use max_health <- with_max_health(
             tables:,
@@ -2260,6 +2267,7 @@ pub fn joined(
               // The flight path nodes at a play. The place is the server's: the client needs only
               // 0x19B before it, which sets the faction the list is filtered by (`0x1404accf0`).
               taxi_nodes_sent(entry:, node_ids: taxi_nodes),
+              costumes_sent(entry:, wardrobe:),
               character_state_sent(entry:),
               achievements_sent(entry:, achievements:, tables:),
               titles_sent(
@@ -3082,6 +3090,17 @@ fn markets_at(
   }
 }
 
+/// 0x00D9 and 0x025A for a play, before the 0x025E that carries the worn index and raises the
+/// event add-ons wait for. A join from inside the world sends neither: the client keeps its
+/// costumes and looks (`0x1403b8dc0.map_change`).
+fn costumes_sent(
+  entry entry: Entry,
+  wardrobe wardrobe: costume.Wardrobe,
+) -> List(Effect) {
+  use <- at_a_play(entry)
+  list.map(costume.play_frames(wardrobe:), Send)
+}
+
 /// 0x0981 for a play, the entries of the account's generic unlocks (`opcode.0x981`): the client
 /// marks each as held, and an empty list changes nothing, so an account with none is sent none. A
 /// join from inside the world sends none.
@@ -3696,10 +3715,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "the collectibles lists (datacubes, the galactic archive, pet flair, fortune cards): the client waits for no message and the server stores no unlock",
-    ),
-    gap.Entry(
-      area: "World entry",
-      missing: "the costume list (0xD9): its handler was not read, since the decompile of it failed",
     ),
     gap.Entry(
       area: "Housing entry",
