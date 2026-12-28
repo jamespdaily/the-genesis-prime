@@ -98,17 +98,12 @@ fn carries(bank: Bank, founder: Founder, held: HeldItem) -> Nil {
       ],
       int.to_string,
     )
-  let joined = case values {
-    [first, ..rest] ->
-      list.fold(rest, first, fn(text, value) { text <> ", " <> value })
-    [] -> ""
-  }
   write(
     bank.store,
     "insert into character_item (item_guid, character_id, item2_id, location, bag_index,
      stack_count, random_stats, charges, item_flags, durability_lost)
      overriding system value values ("
-      <> joined
+      <> string.join(values, ", ")
       <> ")",
   )
 }
@@ -124,22 +119,11 @@ fn holds(
 ) -> Nil {
   let values =
     list.map([guid, bank.number, tab, slot, item2, count], int.to_string)
-  let assert [a, b, c, d, e, f] = values
   write(
     bank.store,
     "insert into guild_bank_item (item_guid, guild_id, tab, slot, item2_id, stack_count,
      random_stats, charges, item_flags, durability_lost) values ("
-      <> a
-      <> ", "
-      <> b
-      <> ", "
-      <> c
-      <> ", "
-      <> d
-      <> ", "
-      <> e
-      <> ", "
-      <> f
+      <> string.join(values, ", ")
       <> ", 0, 0, 0, 0)",
   )
 }
@@ -224,8 +208,7 @@ fn tables(bank: Bank) -> List(List(String)) {
 }
 
 fn row(values: List(Int)) -> String {
-  let assert [first, ..rest] = list.map(values, int.to_string)
-  list.fold(rest, first, fn(text, value) { text <> " " <> value })
+  list.map(values, int.to_string) |> string.join(" ")
 }
 
 fn place(tab: Int, slot: Int) -> store.BankPlace {

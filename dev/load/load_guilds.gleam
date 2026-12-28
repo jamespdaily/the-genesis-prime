@@ -112,9 +112,6 @@ const sorted_stacks = 20
 /// The Item2 row of each item of the bank, one that may be given.
 const bank_item = 1139
 
-/// The location of the first bank tab; the second is the next.
-const first_tab = 100
-
 /// The Creature2 id of Thayd's Guild Banker.
 const banker = 52_533
 
@@ -648,8 +645,8 @@ fn at_the_banker(
       )
       game_client.click(game:, unit_id:, kind: interaction.guild_bank_kind)
       let tab = case player == sorter {
-        True -> first_tab + 1
-        False -> first_tab
+        True -> store.bank_location(1)
+        False -> store.bank_location(0)
       }
       guild_bot.open_tab(
         game:,
@@ -792,18 +789,12 @@ fn heard(frame: Frame) -> Result(Heard, Nil) {
         False -> Error(Nil)
       }
     }
-    id if id == item_added.message_id -> {
-      let added =
-        load_wait_lock.expect(item_added.decode(frame.body), "0x111 decodes")
-      case added.held_item.reason == item_frame.guild_bank {
-        True ->
-          Ok(Withdrawn(
-            guid: added.held_item.item.item_guid,
-            slot: added.held_item.item.bag_index,
-          ))
-        False -> Error(Nil)
-      }
-    }
+    id if id == item_added.message_id ->
+      game_client.held_items_in(frames: [frame])
+      |> list.find(fn(held) { held.reason == item_frame.guild_bank })
+      |> result.map(fn(held) {
+        Withdrawn(guid: held.item.item_guid, slot: held.item.bag_index)
+      })
     id if id == guild_roster.message_id -> {
       let roster =
         load_wait_lock.expect(guild_roster.decode(frame.body), "0x4A0 decodes")
@@ -1207,7 +1198,7 @@ fn move_item(load: Load, now: Int) -> Load {
       let member = member_of(load, mover.player)
       let banked =
         ItemPlace(
-          location: first_tab,
+          location: store.bank_location(0),
           bag_index: mover.player % members_per_guild,
         )
       let #(bank_item_guid, bag_item_guid, source, destination, any_free_slot) = case
@@ -1217,13 +1208,13 @@ fn move_item(load: Load, now: Int) -> Load {
           mover.guid,
           0,
           banked,
-          ItemPlace(location: 1, bag_index: 0),
+          ItemPlace(location: store.inventory_location, bag_index: 0),
           1,
         )
         InTheBags(slot:) -> #(
           0,
           mover.guid,
-          ItemPlace(location: 1, bag_index: slot),
+          ItemPlace(location: store.inventory_location, bag_index: slot),
           banked,
           0,
         )
@@ -1258,7 +1249,7 @@ fn sort(load: Load, now: Int) -> Load {
     False, [#(guid, slot), ..unsorted] -> {
       let member = member_of(load, sorter)
       let place = fn(slot) {
-        ItemPlace(location: first_tab + 1, bag_index: slot)
+        ItemPlace(location: store.bank_location(1), bag_index: slot)
       }
       let message =
         GuildBankItemMove(

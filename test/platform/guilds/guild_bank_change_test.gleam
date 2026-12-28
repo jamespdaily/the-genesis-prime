@@ -447,10 +447,7 @@ pub fn guild_bank_tab_rights_decide_each_move_test() -> Nil {
       FromBag(..) -> []
       ToBag(..) | WithinBank(..) -> [banked(2, 1, 0, 0, 5)]
     }
-    case decide(rights, items, move) {
-      Ok(_) -> Ok(Nil)
-      Error(result) -> Error(result)
-    }
+    decide(rights, items, move) |> result.replace(Nil)
   }
   let hidden = Error(guild_result.BankTabNotVisible)
   let no_deposits = Error(guild_result.BankTabDoesNotAcceptDeposits)
@@ -596,7 +593,6 @@ pub fn guild_bank_drop_joins_swaps_or_is_refused_test() -> Nil {
       WithinBank(item_guid: 2, from: place(0), to: place(slot), count:),
     )
   }
-  let moved = fn(error) { Error(error) }
   assert inside(9, 0) == Ok(Within(source, 8, Free(place(9))))
   assert inside(9, 3) == Ok(Within(source, 3, Free(place(9))))
   assert inside(1, 0) == Ok(Within(source, 4, Joins(same)))
@@ -605,9 +601,9 @@ pub fn guild_bank_drop_joins_swaps_or_is_refused_test() -> Nil {
   assert inside(2, 0) == Ok(Swap(source, full))
     as "a full stack of the same item has no room"
   assert inside(3, 0) == Ok(Swap(source, other))
-  assert inside(3, 1) == moved(guild_result.CannotDepositBankItem)
+  assert inside(3, 1) == Error(guild_result.CannotDepositBankItem)
     as "a part cannot swap"
-  assert inside(0, 0) == moved(guild_result.UnableToProcess)
+  assert inside(0, 0) == Error(guild_result.UnableToProcess)
 
   let into = fn(held: HeldItem, slot) {
     decide(all_rights(), items, FromBag(held:, count: 0, to: place(slot)))
@@ -615,8 +611,8 @@ pub fn guild_bank_drop_joins_swaps_or_is_refused_test() -> Nil {
   let carried = bagged(10, 1, 0, 5)
   assert into(carried, 9) == Ok(PutIn(carried, 5, Free(place(9))))
   assert into(carried, 1) == Ok(PutIn(carried, 4, Joins(same)))
-  assert into(carried, 2) == moved(guild_result.CannotDepositBankItem)
-  assert into(carried, 3) == moved(guild_result.CannotDepositBankItem)
+  assert into(carried, 2) == Error(guild_result.CannotDepositBankItem)
+  assert into(carried, 3) == Error(guild_result.CannotDepositBankItem)
 
   let out = fn(onto, count) {
     decide(
@@ -629,7 +625,7 @@ pub fn guild_bank_drop_joins_swaps_or_is_refused_test() -> Nil {
   let part = bagged(11, 1, 4, 7)
   assert out(Some(part), 0) == Ok(TakeOut(source, 3, 4, Some(part)))
   list.each([bagged(12, 2, 4, 1), bagged(13, 1, 4, stack)], fn(taken) {
-    assert out(Some(taken), 0) == moved(guild_result.CannotWithdrawBankItem)
+    assert out(Some(taken), 0) == Error(guild_result.CannotWithdrawBankItem)
   })
 }
 
