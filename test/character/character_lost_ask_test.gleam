@@ -45,16 +45,6 @@ import support/character_tables
 import support/facts_support
 import tools/owned_test
 
-fn answer(
-  state state: State,
-  rules rules: Rules,
-  outcome outcome: character_ask.Outcome,
-) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages: [
-    character_message.Answered(outcome:),
-  ])
-}
-
 /// The wait of an end's save that got no answer, made by the rule itself.
 fn end_save_wait(
   player player: driver.Player,
@@ -277,7 +267,7 @@ pub fn a_lost_ask_that_a_feature_reads_lets_the_player_play_on_test() -> Nil {
         False -> Nil
         True -> {
           let #(after, outs) =
-            answer(
+            driver.answered(
               state: State(..row.state, retry:),
               rules:,
               outcome: character_ask.NoAnswerInTime,
@@ -390,7 +380,7 @@ pub fn a_lost_ask_that_no_feature_reads_ends_the_connection_test() -> Nil {
   list.each(rows, fn(row) {
     let #(name, kind, outcome, expected) = row
     let #(after, outs) =
-      answer(
+      driver.answered(
         state: State(..player.character, asking: Some(kind)),
         rules:,
         outcome:,
