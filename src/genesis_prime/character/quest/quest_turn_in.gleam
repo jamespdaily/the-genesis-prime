@@ -84,7 +84,7 @@
 ////   (a chosen tradeskill row, a type 5 tradeskill the book does not take) are logged
 ////   once per kind and the turn-in goes on.
 ////   The perks of the player's guild raise the experience, the reputation and the currencies other
-////   than credits (`genesis_prime/character/guild/guild_perk_bonus`) here alone, so what is asked
+////   than credits (`genesis_prime/character/guild/guild_perk_bonus`) once, here, so what is asked
 ////   of the store and what the client is told are the raised amounts.
 //// - **Where the items go** is `inventory.placed`: the stacks below the limit first, then the
 ////   lowest empty usable slots, each Item2 against the items as the one before it left them.
