@@ -63,6 +63,12 @@
 ////   (`game_number_loot_counts_are_whole_numbers_of_1_or_more`, migration 0057), in the unit
 ////   `count`. A kill that has a drop list drops `loot_items_per_kill` items, each a pick of the
 ////   list in a stack of `loot_stack_count` (genesis_prime/character/loot_step).
+//// - **A kill's money** is `kill_money_factor`, above 0, times the creature's level squared and
+////   its rank weight, rolled `kill_money_spread` each way, at least 0 and below 1, held by the
+////   table (`game_number_kill_money_factor_is_above_0`,
+////   `game_number_kill_money_spread_is_from_0_below_1`, migration 0166). The client holds no
+////   amount; both are bezgelor's numbers, taken as this server's guess
+////   (genesis_prime/shared/creature/kill_money).
 //// - **The refund window** is a whole number of milliseconds above 0, held by the table
 ////   (`game_number_refund_window_ms_is_a_whole_positive_ms`, migration 0083): a stack bought from
 ////   a vendor sells back at the price paid until that long after the purchase. The client holds
@@ -134,10 +140,11 @@ pub type GameNumbers {
     loot_items_per_kill: Int,
     /// How many of an item one dropped stack holds (migration 0057).
     loot_stack_count: Int,
-    /// The factor of a kill's money: the share of a creature of weight 1 at level 1 before the
-    /// roll, in copper.
+    /// What a kill's money is multiplied by: the copper of a share of a creature of weight 1
+    /// at level 1, before the roll (migration 0166).
     kill_money_factor: Float,
-    /// How far the roll of a kill's money goes each way of its share.
+    /// How far the roll of a kill's money goes each way of its share, as a part of it
+    /// (migration 0166).
     kill_money_spread: Float,
     /// How long a stack bought from a vendor can be sold back at the price paid, in whole
     /// milliseconds (migration 0083).
@@ -185,6 +192,8 @@ fn expected() -> List(String) {
       "used_object_release_ms",
       "loot_items_per_kill",
       "loot_stack_count",
+      "kill_money_factor",
+      "kill_money_spread",
       "refund_window_ms",
       "craft_hot_distance",
       "craft_warm_distance",
@@ -253,8 +262,8 @@ fn ranges_checked(
       used_object_release_ms: float.round(value("used_object_release_ms")),
       loot_items_per_kill: float.round(value("loot_items_per_kill")),
       loot_stack_count: float.round(value("loot_stack_count")),
-      kill_money_factor: 0.0,
-      kill_money_spread: 0.0,
+      kill_money_factor: value("kill_money_factor"),
+      kill_money_spread: value("kill_money_spread"),
       refund_window_ms: float.round(value("refund_window_ms")),
       craft_hot_distance: value("craft_hot_distance"),
       craft_warm_distance: value("craft_warm_distance"),
