@@ -812,16 +812,8 @@ fn read_store(
       home_step.answered(state:, rules:, now:, reading:)
     character_ask.ForFriendship(reading:) ->
       friendship_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) ->
-      quest_step.turn_in_answered(
-        state:,
-        rules:,
-        now:,
-        turn_in:,
-        facts:,
-        seq:,
-        answer:,
-      )
+    character_ask.ForQuest(reading:) ->
+      quest_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadResettingAmps(saved:, frames:, seq:, answer:) ->
       ability_step.amp_reset_answered(
         state:,

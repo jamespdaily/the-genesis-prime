@@ -749,13 +749,8 @@ pub type Outcome {
 /// kind reads it, and no rule matches the kind again. The table makes one only for the kind that
 /// asked for the answer's group.
 pub type Reading {
-  /// The answer of the items to a turn-in.
-  ReadTurnIn(
-    turn_in: TurnIn,
-    facts: unit_facts.Facts,
-    seq: Option(Int),
-    answer: store.ItemsAnswer,
-  )
+  /// What the store answers an ask of the quests with.
+  ForQuest(reading: QuestReading)
   /// The answer of the items to an AMP reset.
   ReadResettingAmps(
     saved: limited_action_set.Saved,
@@ -864,6 +859,17 @@ pub type Reading {
     attempt: Int,
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
+  )
+}
+
+/// What the store answers an ask of the quests with.
+pub type QuestReading {
+  /// The answer of the items to a turn-in.
+  ReadTurnIn(
+    turn_in: TurnIn,
+    facts: unit_facts.Facts,
+    seq: Option(Int),
+    answer: store.ItemsAnswer,
   )
 }
 
@@ -1684,7 +1690,9 @@ fn way_named(way way: account_friends.Way) -> String {
 fn expects(kind kind: Kind) -> Expects {
   case kind {
     TurningIn(turn_in:, facts:, seq:) ->
-      ExpectsItems(fn(answer) { ReadTurnIn(turn_in:, facts:, seq:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForQuest(ReadTurnIn(turn_in:, facts:, seq:, answer:))
+      })
     ResettingAmps(saved:, frames:, seq:) ->
       ExpectsItems(fn(answer) {
         ReadResettingAmps(saved:, frames:, seq:, answer:)

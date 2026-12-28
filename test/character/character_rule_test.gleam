@@ -1622,7 +1622,12 @@ fn items_reading(
 ) -> character_ask.Next {
   character_ask.ReadStore(reading: case kind {
     character_ask.TurningIn(turn_in:, facts:, seq:) ->
-      character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:)
+      character_ask.ForQuest(character_ask.ReadTurnIn(
+        turn_in:,
+        facts:,
+        seq:,
+        answer:,
+      ))
     character_ask.MovingItem(moving:, facts:, seq:) ->
       character_ask.ForItem(character_ask.ReadMovingItem(
         moving:,
