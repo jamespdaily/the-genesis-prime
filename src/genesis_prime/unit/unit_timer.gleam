@@ -12,7 +12,7 @@
 ////   (`strike.owns`), the class resource (`class_resource.owns`), the player's life
 ////   (`player_life.owns`), the departures terminal's move (`departures.owns`), a state a
 ////   creature's strike holds on the player (`player_control.owns`), the values that wait for
-////   the group (`group_report.owns`), a bot of the player (`summoned_unit.owns`).
+////   the group (`group_report.owns`), a bot or vanity pet of the player (`summoned_unit.owns`).
 //// - **A timer no family owns is not the unit's**: it is the connection's (the link's claim).
 //// - **Each family's timer is taken where it is decided**: the cast rule's, the strike's and the
 ////   resource's in the core, the life's (genesis_prime/unit/life/life `regeneration_due`)

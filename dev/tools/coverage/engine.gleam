@@ -651,6 +651,16 @@ fn spell_effects() -> EngineDeclaration {
         fact_key: "Spell4Effects.effectType.132",
       ),
       Missing(
+        type_number: 136,
+        reason: "rows with a durationTime, which give no pet; a row whose pet spell has no Spell4 row or whose pet the plan leaves out; rows of an item spell with a further row or a condition no rule reads, whose whole use is refused",
+        fact_key: "Spell4Effects.effectType.136",
+      ),
+      Missing(
+        type_number: 137,
+        reason: "the one row aimed past the caster, which lasts 26,000 ms",
+        fact_key: "Spell4Effects.effectType.137",
+      ),
+      Missing(
         type_number: 145,
         reason: conversion_gap,
         fact_key: "Spell4Effects.effectType.145",

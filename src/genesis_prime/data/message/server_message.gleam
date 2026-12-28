@@ -515,6 +515,7 @@ import genesis_prime/data/message/unit_target.{type UnitTarget}
 import genesis_prime/data/message/unit_tether_anchor.{type UnitTetherAnchor}
 import genesis_prime/data/message/unit_threat.{type UnitThreat}
 import genesis_prime/data/message/unit_title.{type UnitTitle}
+import genesis_prime/data/message/vanity_pet_unlocked.{type VanityPetUnlocked}
 import genesis_prime/data/message/vehicle_seat_left.{type VehicleSeatLeft}
 import genesis_prime/data/message/vehicle_seat_taken.{type VehicleSeatTaken}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
@@ -593,6 +594,7 @@ pub type ServerMessage {
   QuestSpellShortcut(message: QuestSpellShortcut)
   ItemAdded(message: ItemAdded)
   MountUnlocked(message: MountUnlocked)
+  VanityPetUnlocked(message: VanityPetUnlocked)
   ItemCountChanged(message: ItemCountChanged)
   ItemRemoved(message: ItemRemoved)
   ItemChargesChanged(message: ItemChargesChanged)
@@ -1105,6 +1107,8 @@ pub fn decode(
       decoded(body, message_id, quest_spell_shortcut.decode, QuestSpellShortcut)
     0x0111 -> decoded(body, message_id, item_added.decode, ItemAdded)
     0x0129 -> decoded(body, message_id, mount_unlocked.decode, MountUnlocked)
+    0x01AE ->
+      decoded(body, message_id, vanity_pet_unlocked.decode, VanityPetUnlocked)
     0x017F ->
       decoded(body, message_id, item_count_changed.decode, ItemCountChanged)
     0x0148 -> decoded(body, message_id, item_removed.decode, ItemRemoved)
@@ -1998,6 +2002,7 @@ pub fn name(message: ServerMessage) -> String {
     QuestSpellShortcut(..) -> "quest_spell_shortcut"
     ItemAdded(..) -> "item_added"
     MountUnlocked(..) -> "mount_unlocked"
+    VanityPetUnlocked(..) -> "vanity_pet_unlocked"
     ItemCountChanged(..) -> "item_count_changed"
     ItemRemoved(..) -> "item_removed"
     ItemChargesChanged(..) -> "item_charges_changed"

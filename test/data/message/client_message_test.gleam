@@ -231,6 +231,7 @@ import genesis_prime/data/message/tradeskill_grid_finish.{TradeskillGridFinish}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/tradeskill_talent_pick.{TradeskillTalentPick}
 import genesis_prime/data/message/tradeskill_talent_reset.{TradeskillTalentReset}
+import genesis_prime/data/message/vanity_pet_request.{VanityPetRequest}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{VendorSale}
@@ -1028,6 +1029,12 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(0x01AF, client_message.LeaveRideRequest(message: LeaveRideRequest)),
+    #(
+      0x082F,
+      client_message.VanityPetRequest(message: VanityPetRequest(
+        spell4_base_id: 54_313,
+      )),
+    ),
     #(
       0x009D,
       client_message.CastObjectiveAbility(message: CastObjectiveAbility(

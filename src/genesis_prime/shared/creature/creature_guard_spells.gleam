@@ -146,6 +146,7 @@ fn applied(kind kind: effect_kind.Kind) -> Bool {
     | effect_kind.Immunity
     | effect_kind.SummonPet
     | effect_kind.SummonMount
+    | effect_kind.SummonVanityPet
     | effect_kind.GiveSchematic
     | effect_kind.Despawn
     | effect_kind.UnitState
@@ -157,6 +158,7 @@ fn applied(kind kind: effect_kind.Kind) -> Bool {
     | effect_kind.UnlockActionBar
     | effect_kind.FacilityModification
     | effect_kind.UnlockMount
+    | effect_kind.UnlockVanityPet
     | effect_kind.Disembark
     | effect_kind.AddSpell
     | effect_kind.SummonCreature
@@ -205,6 +207,7 @@ fn listed(effect effect: Spell4Effects) -> Result(OpeningEffect, Nil) {
     | effect_kind.Immunity
     | effect_kind.SummonPet
     | effect_kind.SummonMount
+    | effect_kind.SummonVanityPet
     | effect_kind.GiveSchematic
     | effect_kind.Despawn
     | effect_kind.UnitState
@@ -216,6 +219,7 @@ fn listed(effect effect: Spell4Effects) -> Result(OpeningEffect, Nil) {
     | effect_kind.UnlockActionBar
     | effect_kind.FacilityModification
     | effect_kind.UnlockMount
+    | effect_kind.UnlockVanityPet
     | effect_kind.Disembark
     | effect_kind.AddSpell
     | effect_kind.SummonCreature

@@ -180,6 +180,7 @@ import genesis_prime/data/message/tradeskill_grid_finish
 import genesis_prime/data/message/tradeskill_learn as tradeskill_learn_message
 import genesis_prime/data/message/tradeskill_talent_pick
 import genesis_prime/data/message/tradeskill_talent_reset
+import genesis_prime/data/message/vanity_pet_request
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/message/vendor_sale as vendor_sale_message
@@ -240,6 +241,8 @@ pub type Feature {
   Shortcut
   /// The pet bar's stances and commands (genesis_prime/unit/summon/drive).
   PetBar
+  /// The ask to summon or dismiss a vanity pet, 0x082F.
+  VanityPet
   /// The ask to get off a mount, 0x01AF.
   Ride
   /// The use of a unit whose creature has no activate spell, which the client sends at
@@ -683,6 +686,16 @@ const table = [
     cast_bar_shortcut.message_id,
     InsideWorldMessage,
     Cast,
+    Unit,
+    [],
+    [
+      AtWorld,
+    ],
+  ),
+  Row(
+    vanity_pet_request.message_id,
+    InsideWorldMessage,
+    VanityPet,
     Unit,
     [],
     [

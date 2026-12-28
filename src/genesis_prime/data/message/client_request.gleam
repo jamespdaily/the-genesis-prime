@@ -265,6 +265,7 @@ import genesis_prime/data/message/tradeskill_talent_pick.{
 import genesis_prime/data/message/tradeskill_talent_reset.{
   type TradeskillTalentReset,
 }
+import genesis_prime/data/message/vanity_pet_request.{type VanityPetRequest}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{type VendorSale}
@@ -288,6 +289,7 @@ pub type ClientRequest {
   ClientWrapper(message: ClientWrapper)
   WorldMessage(message: WorldMessage)
   LeaveRideRequest(message: LeaveRideRequest)
+  VanityPetRequest(message: VanityPetRequest)
   CreateCharacter(message: CreateCharacter)
   CreateCharacterCarrier(message: CreateCharacterCarrier)
   BagItemToBank(message: BagItemToBank)
@@ -884,6 +886,7 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.ClientWrapper(message:) -> ClientWrapper(message:)
     client_message.WorldMessage(message:) -> WorldMessage(message:)
     client_message.LeaveRideRequest(message:) -> LeaveRideRequest(message:)
+    client_message.VanityPetRequest(message:) -> VanityPetRequest(message:)
     client_message.CreateCharacter(message:) -> CreateCharacter(message:)
     client_message.CreateCharacterCarrier(message:) ->
       CreateCharacterCarrier(message:)
