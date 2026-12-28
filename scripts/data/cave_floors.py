@@ -86,7 +86,10 @@ def _box(points) -> Box:
 
 
 def _overlap(one: Box, other: Box) -> bool:
-    return all(one[0][i] <= other[1][i] and other[0][i] <= one[1][i] for i in range(3))
+    # Written out: a walk asks this more than anything else.
+    (ax, ay, az), (bx, by, bz) = one
+    (cx, cy, cz), (dx, dy, dz) = other
+    return ax <= dx and cx <= bx and az <= dz and cz <= bz and ay <= dy and cy <= by
 
 
 def _crosses(start: Point, end: Point, corners: list[Point]) -> bool:
@@ -177,13 +180,16 @@ class Walk:
         first = max(under)
         self.reached: dict[tuple[int, int], set[float]] = defaultdict(set)
         self.reached[0, 0].add(first)
-        todo = [(0, 0, first)]
+        self.grow([(0, 0, first)])
+
+    def grow(self, todo: list[tuple[int, int, float]]):
+        """Walks on from the reached floors of `todo` until there is no more."""
         while todo:
             i, j, floor = todo.pop()
             here = self._point(i, j, floor)
             for place in self._around(i, j):
                 for other, _ in self.cave.floors(*self._point(*place, 0.0)[::2]):
-                    if other not in self.reached[place] and self._passes(here, self._point(*place, other)):
+                    if other not in self.reached.get(place, ()) and self._passes(here, self._point(*place, other)):
                         self.reached[place].add(other)
                         todo.append((*place, other))
 

@@ -1,0 +1,95 @@
+{
+ "schema": "bezgelor.instance.v2",
+ "slug": "outpost-m-13",
+ "world_id": 1319,
+ "public_event_ids": [108],
+ "matching_game_map_ids": [73, 80, 116],
+ "entrances": [
+  {
+   "kind": "start",
+   "world_id": 1319,
+   "world_location_id": 16970,
+   "position": [9782.39, -932.67, 5269.56],
+   "yaw": 0.0,
+   "provenance": "derived"
+  },
+  {
+   "kind": "outpost",
+   "world_id": 1319,
+   "world_location_id": 33042,
+   "position": [-240.64, -497.86, 17.35],
+   "yaw": 0.0,
+   "provenance": "guess"
+  }
+ ],
+ "doors": [],
+ "spawns": [
+  {
+   "id": "p0-5",
+   "creature_id": 22494,
+   "name": "Shiphand Door",
+   "position": [9782.28, -929.38, 5224.59],
+   "yaw": -180.0,
+   "phase": 0,
+   "entity_type": 4,
+   "display_info": 24764,
+   "faction1": 219,
+   "faction2": 219,
+   "active_prop_id": 1057013,
+   "open": true,
+   "provenance": "derived"
+  }
+ ],
+ "encounters": [
+  {
+   "id": "rorgh",
+   "objective_id": 254,
+   "creature_id": {
+    "normal": 23455
+   },
+   "provenance": "derived",
+   "script": {
+    "encounter": {
+     "leash_range": 50.0,
+     "auto_attack": [32867, 32868],
+     "abilities": [
+      {
+       "spell4_id": 49350,
+       "first_ms": 2000,
+       "every_ms": 12000,
+       "target": "target"
+      },
+      {
+       "spell4_id": 35727,
+       "first_ms": 6000,
+       "every_ms": 16000,
+       "target": "target"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "hive_queen",
+   "objective_id": 257,
+   "creature_id": {
+    "normal": 23513,
+    "veteran": 69078
+   },
+   "provenance": "derived",
+   "script": {
+    "encounter": {
+     "auto_attack": true,
+     "abilities": [
+      {
+       "spell4_id": 53868,
+       "first_ms": 4000,
+       "every_ms": 14000,
+       "target": "random_player"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}
