@@ -96,7 +96,9 @@ import genesis_prime/data/message/delete_character.{type DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
 }
+import genesis_prime/data/message/duel_accept.{type DuelAccept}
 import genesis_prime/data/message/duel_decline.{type DuelDecline}
+import genesis_prime/data/message/duel_forfeit.{type DuelForfeit}
 import genesis_prime/data/message/duel_request.{type DuelRequest}
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
@@ -445,6 +447,8 @@ pub type ClientRequest {
   InstanceResetRequest(message: InstanceResetRequest)
   DuelRequest(message: DuelRequest)
   DuelDecline(message: DuelDecline)
+  DuelAccept(message: DuelAccept)
+  DuelForfeit(message: DuelForfeit)
 }
 
 /// A message the character takes after its unit, as its feature's.
@@ -1120,5 +1124,7 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       InstanceResetRequest(message:)
     client_message.DuelRequest(message:) -> DuelRequest(message:)
     client_message.DuelDecline(message:) -> DuelDecline(message:)
+    client_message.DuelAccept(message:) -> DuelAccept(message:)
+    client_message.DuelForfeit(message:) -> DuelForfeit(message:)
   }
 }

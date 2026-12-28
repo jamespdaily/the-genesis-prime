@@ -13,7 +13,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id.{PublicEventId}
 import genesis_prime/data/world/event_medal.{
-  Bronze, Gold, NoMedal, Reward, Silver, Speed, Unranked,
+  Bronze, Gold, NoMedal, Reward, Script, Silver, Speed, Unranked,
 }
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store
@@ -22,6 +22,7 @@ import gleam/list
 import gleam/string
 import support/character_rule_driver_support as driver
 import support/character_tables
+import support/guilds_rule_support as guilds
 import tools/owned_test
 
 /// CombatFloater.CodeEnumExpReason 17, PublicEvent (the record `CombatFloater.CodeEnumExpReason`).
@@ -235,4 +236,105 @@ pub fn a_pay_still_owed_outlives_a_join_from_inside_the_world_test() -> Nil {
   let #(rejoined, _, _) =
     world_entry_support.rejoined(character: owing, entered:)
   assert rejoined.events_won == [won]
+}
+
+/// A dungeon's medal pays as a quest of difficulty 2, 3, 4 or 5 for no medal, bronze, silver
+/// or gold, as a world event's does (a guess): the rows of `an_events_pay_is_a_quests_pay_test`
+/// for level 10.
+pub fn a_won_dungeon_pays_by_its_medal_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The medal, whether the guild has its experience perk (GuildPerk 6, ten in a hundred), the
+  // experience gained and the copper.
+  let rows = [
+    #(NoMedal, [], 268, 213),
+    #(Bronze, [], 537, 851),
+    #(Silver, [], 805, 1277),
+    #(Gold, [], 1074, 2128),
+    #(Gold, [6], 1181, 2128),
+  ]
+  let until_ms =
+    step.unix_milliseconds(now: world_entry_support.now()) + 86_400_000
+  list.each(rows, fn(row) {
+    let #(tier, perks, experience, copper) = row
+    let #(player, rules) = pay.a_player(level: 10)
+    let before =
+      character.State(
+        ..player.character,
+        guild: guilds.view_with_perks(perks:, until_ms:),
+      )
+    let #(_, request) =
+      pay.paid(state: before, rules:, unit: player.unit, kind: Script, tier:)
+    let assert store.TurnInQuest(
+      experience: saved,
+      credits_held:,
+      credits_after:,
+      ..,
+    ) = request
+    assert #(tier, saved - before.experience, credits_after - credits_held)
+      == #(tier, experience, copper)
+  })
+  // A lost run pays nothing.
+  let #(player, rules) = pay.a_player(level: 10)
+  let #(state, outs) =
+    driver.steps(state: player.character, rules:, messages: [
+      pay.ended(unit: player.unit, won: False, kind: Script, tier: NoMedal),
+      pay.completing(),
+    ])
+  assert outs == []
+  assert !character.owes_completion(state:)
+}
+
+/// Stormtalon's Lair's medal achievements (2455 bronze, 2267 silver, 2269 gold, all of
+/// PublicEvent 145) ask for level 17 to 23 (Prerequisite 29883), the level at the win: the pay
+/// of the win may raise it. That a better medal earns the ones below it is a guess.
+pub fn a_dungeon_medal_earns_its_achievement_and_those_below_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let lair = [2267, 2269, 2455]
+  list.each(
+    [
+      #("gold", 20, 0, Gold, [2267, 2269, 2455]),
+      #("silver", 20, 0, Silver, [2267, 2455]),
+      #("bronze", 20, 0, Bronze, [2455]),
+      #("no medal", 20, 0, NoMedal, []),
+      #("gold above the dungeon's levels", 50, 0, Gold, []),
+      // One experience point short of level 24.
+      #("gold whose pay reaches level 24", 23, 1, Gold, [2267, 2269, 2455]),
+    ],
+    fn(row) {
+      let #(why, level, short_of_next, tier, earned) = row
+      let #(player, rules) = pay.a_player(level:)
+      let experience = case short_of_next {
+        0 -> player.character.experience
+        short -> {
+          let #(next, _) = pay.a_player(level: level + 1)
+          next.character.experience - short
+        }
+      }
+      let #(_, outs) =
+        driver.steps(
+          state: character.State(..player.character, experience:),
+          rules:,
+          messages: [
+            pay.ended_in(
+              event_id: 145,
+              unit: player.unit,
+              won: True,
+              kind: Script,
+              tier:,
+            ),
+            pay.completing(),
+          ],
+        )
+      let assert store.TurnInQuest(achievements:, ..) = pay.asked(outs:)
+      let completed =
+        list.filter_map(achievements, fn(entry) {
+          case list.contains(lair, entry.achievement_id) {
+            True -> Ok(entry.achievement_id)
+            False -> Error(Nil)
+          }
+        })
+        |> list.sort(int.compare)
+      assert #(why, completed) == #(why, earned)
+    },
+  )
 }

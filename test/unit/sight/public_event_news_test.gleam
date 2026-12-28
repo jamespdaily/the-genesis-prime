@@ -20,8 +20,8 @@ import genesis_prime/platform/step/step
 import genesis_prime/shared/public_event/frame as public_event_frame
 import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/public_event/news.{
-  End, Ended, Joined, Left, Marked, ObjectiveChanged, ObjectiveNews, Snapshot,
-  Standing,
+  End, Ended, Joined, Left, Marked, ObjectiveChanged, ObjectiveNews,
+  PointsChanged, Snapshot, Standing,
 }
 import genesis_prime/unit/out
 import genesis_prime/unit/sight/shown.{ShownPlayer}
@@ -158,6 +158,8 @@ pub fn a_dungeons_end_reaches_its_character_test() -> Nil {
   let goal = PublicEventObjectiveId(1665)
   let reward =
     event_medal.Reward(kind: event_medal.Unranked, tier: event_medal.NoMedal)
+  let medal =
+    event_medal.Reward(kind: event_medal.Script, tier: event_medal.Gold)
   let ended = fn(standing) {
     Ended(End(event_id:, won: True, elapsed_ms: 5000, objectives: [], standing:))
   }
@@ -173,6 +175,15 @@ pub fn a_dungeons_end_reaches_its_character_test() -> Nil {
       ],
     ),
     #("a run left", Left(event_id:, reason: LeftArea, done: []), []),
+    #(
+      "a dungeon's end with a medal, which pays and finishes the finder's match",
+      ended(Some(Standing(reward: medal, own_points: 4500, participants: []))),
+      [
+        character_message.EventEnded(event_id:, won: True, reward: medal),
+        character_message.DungeonEnded,
+      ],
+    ),
+    #("points", PointsChanged(event_id:, points: 500), []),
     #(
       "a world event's end",
       ended(Some(Standing(reward:, own_points: 0, participants: []))),

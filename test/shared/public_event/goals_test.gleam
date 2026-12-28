@@ -15,7 +15,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/public_event/news.{
-  End, Ended, Left, Marked, ObjectiveChanged,
+  End, Ended, Left, Marked, ObjectiveChanged, PointsChanged,
 }
 import gleam/list
 import gleam/option.{None}
@@ -114,6 +114,11 @@ pub fn the_goals_held_follow_the_news_test() -> Nil {
       none,
       none,
     ]),
+    #(
+      "the player's points, which change no goal",
+      [infestation, PointsChanged(event_id: PublicEventId(95), points: 500)],
+      [#(Active, True), none, none],
+    ),
     #(
       "a unit's mark, which tells nothing of a goal",
       [

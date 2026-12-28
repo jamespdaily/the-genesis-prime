@@ -199,7 +199,8 @@ fn outcomes_of(kind kind: effect_kind.Kind) -> List(String) {
     effect_kind.NpcExecutionDelay -> ["DelayEffect"]
     effect_kind.QuestAdvance -> ["QuestAdvanceEffect"]
     effect_kind.ChargeChange -> ["ChargeGiveEffect"]
-    effect_kind.SummonPet -> ["SummonEffect"]
+    // A bot's row, and a timed pet's (the Geist, the marker, the illusion).
+    effect_kind.SummonPet -> ["SummonEffect", "PetEffect"]
     effect_kind.SummonMount -> ["MountEffect"]
     effect_kind.SummonVanityPet -> ["PetEffect"]
     effect_kind.Disembark -> ["DismountEffect"]

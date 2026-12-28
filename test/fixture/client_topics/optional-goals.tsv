@@ -1,0 +1,15 @@
+[roots]
+table	id	name	used_by
+Achievement	2455	a bronze medal in Stormtalon's Lair	event_pay_test
+Achievement	2267	a silver medal in Stormtalon's Lair	event_pay_test
+Achievement	2269	a gold medal in Stormtalon's Lair	event_pay_test
+[Achievement]
+ID	achievementTypeId	achievementCategoryId	flags	worldZoneId	localizedTextIdTitle	localizedTextIdDesc	localizedTextIdProgress	percCompletionToShow	objectId	objectIdAlt	value	characterTitleId	prerequisiteId	prerequisiteIdServer	prerequisiteIdObjective	prerequisiteIdObjectiveAlt	achievementIdParentTier	orderIndex	achievementGroupId	achievementSubGroupId	achievementPointEnum	steamAchievementName
+2267	57	167	0	271	301135	301136	301137	0x00000000	145	2	1	0	0	29883	0	0	0	0	0	0	2	67
+2269	57	167	0	271	301141	301142	301143	0x00000000	145	3	1	0	0	29883	0	0	0	0	0	0	3	67
+2455	57	167	0	271	348422	348423	348424	0x00000000	145	1	1	0	0	29883	0	0	0	0	0	0	1	67
+[Prerequisite]
+ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisiteComparisonId0	prerequisiteComparisonId1	prerequisiteComparisonId2	objectId0	objectId1	objectId2	value0	value1	value2	localizedTextIdFailure
+18938	1	193	11	0	1	1	0	0	18939	0	0	0	0	0
+18939	0	1	1	0	4	6	0	0	0	0	17	23	0	0
+29883	0	11	143	0	1	1	0	18938	0	0	0	0	0	0

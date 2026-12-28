@@ -448,7 +448,8 @@ pub fn rows_with_units(
 /// - An absorb lands on the caster, and a property modifier aimed at struck units
 ///   (`StruckChange`) on a creature the go hit, and on the caster when the aim names it
 ///   through the primary target, which a press at oneself makes the caster (Phantasmal
-///   Armor's modifier rows, Spell4Effects 130474 and 203798 to 203801), or through the area
+///   Armor's modifier rows, Spell4Effects 130474 and 203798 to 203801), as does a child truly
+///   started on it (Decimate's row 113225), or through the area
 ///   of a spell that counts it (Defense Grid's row 129039).
 /// - An absorb, an Interrupt Armor row (a `PropertyChange` with `armor` set) or a
 ///   `StruckChange` row whose aim names the primary target also lands on the player the press
@@ -456,9 +457,9 @@ pub fn rows_with_units(
 ///   own (`player_row`): the row's duration, or for a row that lasts until removed the end of
 ///   the aura the cast is, when that is after the go (`aura_ends_ms`, `lasting.row_life`); in
 ///   a spell that ends what it gave (`ends_with_holder`) it is held until taken off.
-///   `press_target` is that player: for a bag press its primary target, for a child a Proxy
-///   aimed at the primary target started on that player the same player, and none for every
-///   other child and cast, whose primary target stands for the caster. A
+///   `press_target` is the player the cast is truly aimed at: for a bag press its primary
+///   target, for a child the player it is truly started on (the caster included), and none for
+///   a child that borrows the caster as a stand-in and for a cast at a creature. A
 ///   `StruckChange` row aimed at the area also lands on each other player the round hit that
 ///   the caster sees, the allies a friendly area selected (Barrier's row 92788: "yourself and
 ///   N allies in the targeted area"); an absorb or an Interrupt Armor row aimed at the area
@@ -688,10 +689,11 @@ fn proc_hold(
 }
 
 /// Whether a Proc row is held by `unit_id`, one of the units its holder names (`proc_aim`):
-/// the caster for its own row, and for a row held by the primary target the player the press
-/// named, or the caster in a press at oneself; for a row held by the area's allies each player
-/// the round hit, and the caster when the area counted it. A player is held only when the caster sees it and the row has an end after the
-/// go (`player_hold`). No creature holds a proc.
+/// the caster for its own row, and for a row held by the primary target the player the cast is
+/// truly aimed at (`press_target`), the caster included; for a row held by the area's allies
+/// each player the round hit, and the caster when the area counted it. Another player is held
+/// only when the caster sees it and the row has an end after the go (`player_hold`). No
+/// creature holds a proc.
 pub fn proc_applies(
   row row: spell_plan.ProcRow,
   unit_id unit_id: Int,

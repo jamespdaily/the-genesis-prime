@@ -140,8 +140,10 @@ import genesis_prime/data/message/delete_character_result.{
 }
 import genesis_prime/data/message/disconnect_notice.{type DisconnectNotice}
 import genesis_prime/data/message/duel_challenged.{type DuelChallenged}
+import genesis_prime/data/message/duel_countdown.{type DuelCountdown}
 import genesis_prime/data/message/duel_ended.{type DuelEnded}
 import genesis_prime/data/message/duel_failed.{type DuelFailed}
+import genesis_prime/data/message/duel_started.{type DuelStarted}
 import genesis_prime/data/message/enter_world.{type EnterWorld}
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/finder_disband_refused.{
@@ -391,6 +393,9 @@ import genesis_prime/data/message/public_event_join.{type PublicEventJoin}
 import genesis_prime/data/message/public_event_leave.{type PublicEventLeave}
 import genesis_prime/data/message/public_event_objective.{
   type PublicEventObjective,
+}
+import genesis_prime/data/message/public_event_own_stats.{
+  type PublicEventOwnStats,
 }
 import genesis_prime/data/message/quest_log.{type QuestLog}
 import genesis_prime/data/message/quest_objective_progress.{
@@ -832,6 +837,7 @@ pub type ServerMessage {
   PublicEventJoin(message: PublicEventJoin)
   PublicEventLeave(message: PublicEventLeave)
   PublicEventObjective(message: PublicEventObjective)
+  PublicEventOwnStats(message: PublicEventOwnStats)
   PublicEventEnd(message: PublicEventEnd)
   UnitPublicEvents(message: UnitPublicEvents)
   FinderRoleCheck(message: FinderRoleCheck)
@@ -882,6 +888,8 @@ pub type ServerMessage {
   DuelFailed(message: DuelFailed)
   DuelChallenged(message: DuelChallenged)
   DuelEnded(message: DuelEnded)
+  DuelCountdown(message: DuelCountdown)
+  DuelStarted(message: DuelStarted)
   GuildStandardChanged(message: GuildStandardChanged)
 }
 
@@ -1795,6 +1803,13 @@ pub fn decode(
         public_event_objective.decode,
         PublicEventObjective,
       )
+    0x0137 ->
+      decoded(
+        body,
+        message_id,
+        public_event_own_stats.decode,
+        PublicEventOwnStats,
+      )
     0x00D6 -> decoded(body, message_id, public_event_end.decode, PublicEventEnd)
     0x08BB ->
       decoded(body, message_id, unit_public_events.decode, UnitPublicEvents)
@@ -1961,6 +1976,8 @@ pub fn decode(
     0x00EB -> decoded(body, message_id, duel_failed.decode, DuelFailed)
     0x0896 -> decoded(body, message_id, duel_challenged.decode, DuelChallenged)
     0x0894 -> decoded(body, message_id, duel_ended.decode, DuelEnded)
+    0x0893 -> decoded(body, message_id, duel_countdown.decode, DuelCountdown)
+    0x0895 -> decoded(body, message_id, duel_started.decode, DuelStarted)
     0x04D0 ->
       decoded(
         body,
@@ -2267,6 +2284,7 @@ pub fn name(message: ServerMessage) -> String {
     PublicEventJoin(..) -> "public_event_join"
     PublicEventLeave(..) -> "public_event_leave"
     PublicEventObjective(..) -> "public_event_objective"
+    PublicEventOwnStats(..) -> "public_event_own_stats"
     PublicEventEnd(..) -> "public_event_end"
     UnitPublicEvents(..) -> "unit_public_events"
     FinderRoleCheck(..) -> "finder_role_check"
@@ -2317,6 +2335,8 @@ pub fn name(message: ServerMessage) -> String {
     DuelFailed(..) -> "duel_failed"
     DuelChallenged(..) -> "duel_challenged"
     DuelEnded(..) -> "duel_ended"
+    DuelCountdown(..) -> "duel_countdown"
+    DuelStarted(..) -> "duel_started"
     GuildStandardChanged(..) -> "guild_standard_changed"
   }
 }

@@ -5185,7 +5185,8 @@ pub fn an_event_an_ally_told_fires_the_proc_the_caster_holds_on_that_ally_and_no
       expected: Fired(
         ..nothing,
         started: [#(1500, 7, salve, salve)],
-        named: [None],
+        // The row is aimed at its holder, the caster, which is then the cast's target.
+        named: [Some(7)],
         words_needed: [0],
         fires: salve_fires(ally: [], second_ally: [], own: [1500]),
       ),

@@ -113,6 +113,10 @@ pub type Intent {
   DuelRequested
   /// 0x00E9, the no to the challenge made to the player. It carries no field.
   DuelDeclined
+  /// 0x00E8, the yes to a challenge. It carries no field.
+  DuelAccepted
+  /// 0x00EA, the give-up of the duel in progress. It carries no field.
+  DuelForfeited
   /// 0x068E, the choice of a pet's stance.
   PetStancePicked(choice: PetStanceChosen)
   /// 0x0073, the press of a pet command button.

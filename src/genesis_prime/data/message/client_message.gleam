@@ -144,7 +144,9 @@ import genesis_prime/data/message/delete_character.{type DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
 }
+import genesis_prime/data/message/duel_accept.{type DuelAccept}
 import genesis_prime/data/message/duel_decline.{type DuelDecline}
+import genesis_prime/data/message/duel_forfeit.{type DuelForfeit}
 import genesis_prime/data/message/duel_request.{type DuelRequest}
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
@@ -687,6 +689,8 @@ pub type ClientMessage {
   GuildBankBagMove(message: GuildBankBagMove)
   DuelRequest(message: DuelRequest)
   DuelDecline(message: DuelDecline)
+  DuelAccept(message: DuelAccept)
+  DuelForfeit(message: DuelForfeit)
   GuildStandardChange(message: GuildStandardChange)
   HolomarkVisibility(message: HolomarkVisibility)
 }
@@ -1570,6 +1574,8 @@ pub fn decode(
       decoded(body, message_id, guild_bank_bag_move.decode, GuildBankBagMove)
     0x00EC -> decoded(body, message_id, duel_request.decode, DuelRequest)
     0x00E9 -> decoded(body, message_id, duel_decline.decode, DuelDecline)
+    0x00E8 -> decoded(body, message_id, duel_accept.decode, DuelAccept)
+    0x00EA -> decoded(body, message_id, duel_forfeit.decode, DuelForfeit)
     0x04A6 ->
       decoded(
         body,
@@ -1871,6 +1877,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     GuildBankBagMove(message:) -> guild_bank_bag_move.encode(message)
     DuelRequest(message:) -> duel_request.encode(message)
     DuelDecline(message:) -> duel_decline.encode(message)
+    DuelAccept(message:) -> duel_accept.encode(message)
+    DuelForfeit(message:) -> duel_forfeit.encode(message)
     GuildStandardChange(message:) -> guild_standard_change.encode(message)
     HolomarkVisibility(message:) -> holomark_visibility.encode(message)
   }
@@ -2126,6 +2134,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     GuildBankBagMove(..) -> guild_bank_bag_move.message_id
     DuelRequest(..) -> duel_request.message_id
     DuelDecline(..) -> duel_decline.message_id
+    DuelAccept(..) -> duel_accept.message_id
+    DuelForfeit(..) -> duel_forfeit.message_id
     GuildStandardChange(..) -> guild_standard_change.message_id
     HolomarkVisibility(..) -> holomark_visibility.message_id
   }
@@ -2381,6 +2391,8 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | GuildBankBagMove(..)
     | DuelRequest(..)
     | DuelDecline(..)
+    | DuelAccept(..)
+    | DuelForfeit(..)
     | GuildStandardChange(..)
     | HolomarkVisibility(..) -> None
   }
@@ -2636,6 +2648,8 @@ pub fn name(message: ClientMessage) -> String {
     GuildBankBagMove(..) -> "guild_bank_bag_move"
     DuelRequest(..) -> "duel_request"
     DuelDecline(..) -> "duel_decline"
+    DuelAccept(..) -> "duel_accept"
+    DuelForfeit(..) -> "duel_forfeit"
     GuildStandardChange(..) -> "guild_standard_change"
     HolomarkVisibility(..) -> "holomark_visibility"
   }

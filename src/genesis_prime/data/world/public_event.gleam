@@ -80,6 +80,8 @@ pub type Objective {
     live_event: Int,
     /// The row's `count`: how many it needs.
     needed: Int,
+    /// `medalPointValue`: what its success adds to a dungeon's points (`0x140690e80`).
+    points: Int,
     /// `failureTimeMs`, 0 for none.
     failure_time_ms: Int,
     /// `worldLocation2Id`; `None` for a row that names none.
@@ -222,6 +224,7 @@ fn objective(
     parent: row.public_event_objective_id_parent,
     live_event: row.live_event_id_counter,
     needed: row.count,
+    points: row.medal_point_value,
     failure_time_ms: row.failure_time_ms,
     world_location: case row.world_location2_id {
       0 -> None

@@ -40,6 +40,10 @@
 ////   unit only, a 0x355 ends it; `Gone` writes a 0x355 for a shown unit and marks
 ////   the unit gone, so a 0x262 from the owner that ended, which lands after it,
 ////   shows no ghost.
+//// - **A boss's field unit** (genesis_prime/shared/creature/field_unit) is news of the boss:
+////   `FieldStood` writes its 0x262 while the boss is shown and `FieldGone` its 0x355, and the
+////   viewer keeps which it holds of which boss (`State.field_units`). It is no unit of the
+////   picture, so no area and no request reads it.
 //// - **One removal.** A unit leaves the viewer's client at one function, `unit_removed`,
 ////   whether the map's `PlayerUnseen`, the creature's `Removed` news, the map's `Gone` or the map's `ObjectsUnseen`
 ////   ends it, so a unit's casts are finished before its 0x355 the same way for each
@@ -218,6 +222,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/event_medal
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -228,6 +233,7 @@ import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/creature/field_unit
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/public_event/frame as public_event_frame
@@ -305,7 +311,7 @@ fn map_answered(
   ))
 }
 
-/// The news of the player's bots and vanity pet for one new viewer, after the player's own:
+/// The news of the player's summons, vanity pet included, for one new viewer, after the player's own:
 /// each as it was made, at where it is now, then what is left of the path it runs.
 fn bot_news(
   entered entered: unit_state.State,
@@ -338,10 +344,10 @@ fn bot_news(
   })
 }
 
-/// What the character is told of news that ends an event for its player: an open-world
-/// event's end, which it pays for, or that its dungeon is done. A dungeon's end holds no
-/// standing and pays nothing, and a player who arrives in a finished dungeon is told of it
-/// only by the done goals of its `Left`.
+/// What the character is told of news that ends an event for its player: an end with a
+/// standing, which it pays for, and that its dungeon is done. A dungeon's end with medals is
+/// told as both. A player who arrives in a finished dungeon is told of it only by the done
+/// goals of its `Left`.
 fn end_told(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -357,18 +363,29 @@ fn end_told(
       event_id:,
       won:,
       ..,
-    )) ->
-      told(character_message.EventEnded(
-        event_id:,
-        won:,
-        reward: standing.reward,
-      ))
+    )) -> {
+      let paid =
+        told(character_message.EventEnded(
+          event_id:,
+          won:,
+          reward: standing.reward,
+        ))
+      case standing.reward.kind {
+        event_medal.Script ->
+          list.append(paid, told(character_message.DungeonEnded))
+        event_medal.Unranked
+        | event_medal.Individual
+        | event_medal.Speed
+        | event_medal.Completion -> paid
+      }
+    }
     public_event_news.Ended(end: public_event_news.End(standing: None, ..))
     | public_event_news.Left(done: [_, ..], ..) ->
       told(character_message.DungeonEnded)
     public_event_news.Left(done: [], ..)
     | public_event_news.Joined(..)
     | public_event_news.ObjectiveChanged(..)
+    | public_event_news.PointsChanged(..)
     | public_event_news.Marked(..) -> []
   }
 }
@@ -453,7 +470,9 @@ fn group_followed(
         opened: set.from_list(public_event_news.opened(news:)),
         place: heard.entered_at,
       )
-    public_event_news.Ended(..) | public_event_news.Marked(..) -> Error(Nil)
+    public_event_news.Ended(..)
+    | public_event_news.PointsChanged(..)
+    | public_event_news.Marked(..) -> Error(Nil)
   }
   case landing {
     Ok(to) -> departures.begin(entered: heard, to:)
@@ -652,7 +671,8 @@ pub fn map_sent(
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),
     ])
-    map_message.Duel(news:) -> duel.told(entered:, news:)
+    map_message.Duel(news:) ->
+      duel.told(entered:, now_ms: now.monotonic_ms, news:)
     // The client does nothing for a unit it does not hold (opcode.0x755).
     map_message.ChairInUse(chair_unit_id:, in_use:) ->
       shown_frame(
@@ -846,7 +866,9 @@ pub fn viewer_takes(
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..) -> False
+    | unit_news.HeldCastStarted(..)
+    | unit_news.FieldStood(..)
+    | unit_news.FieldGone(..) -> False
   }
   use <- bool.guard(
     when: creates_or_removes && names_own_unit(entered:, unit_id:),
@@ -1454,6 +1476,44 @@ pub fn viewer_takes(
         ],
       )
     }
+    unit_news.FieldStood(unit:, unit_id: field_id, place:) -> {
+      use <- bool.guard(
+        when: !shown || dict.has_key(entered.field_units, field_id),
+        return: #(entered, []),
+      )
+      #(
+        unit_state.State(
+          ..entered,
+          field_units: dict.insert(entered.field_units, field_id, unit_id),
+        ),
+        [
+          out.Write(
+            connection_frames.object_created_frame(unit: field_unit.create(
+              unit:,
+              unit_id: field_id,
+              place:,
+              server_time_estimate_start: server_clock.server_time(
+                origin_ms: entered.clock_origin_ms,
+                monotonic_ms: now.monotonic_ms,
+              ),
+            )),
+          ),
+        ],
+      )
+    }
+    unit_news.FieldGone(unit_id: field_id) -> {
+      use <- bool.guard(
+        when: !dict.has_key(entered.field_units, field_id),
+        return: #(entered, []),
+      )
+      #(
+        unit_state.State(
+          ..entered,
+          field_units: dict.delete(entered.field_units, field_id),
+        ),
+        [out.Write(unit_frame.unit_removed_frame(unit_id: field_id))],
+      )
+    }
     unit_news.UnitStateEnded(number:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(
@@ -1899,7 +1959,9 @@ fn creature_news(
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..)
-    | unit_news.PetAppeared(..) -> entered
+    | unit_news.PetAppeared(..)
+    | unit_news.FieldStood(..)
+    | unit_news.FieldGone(..) -> entered
   }
   case strike.holds(strike: entered.strike, unit_id:) {
     True -> #(
@@ -1996,7 +2058,9 @@ fn life_news(
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..)
-    | unit_news.PetAppeared(..) -> #(entered, [])
+    | unit_news.PetAppeared(..)
+    | unit_news.FieldStood(..)
+    | unit_news.FieldGone(..) -> #(entered, [])
   }
 }
 
@@ -2062,9 +2126,9 @@ pub type Removal {
 /// A unit removed from what the player's client shows: the unit and the casts it listed
 /// are forgotten (`unit_forgotten`), the casts in `keeping` held with no caster instead of
 /// finished (`casts_orphaned`), and, for a unit the client shows, each cast it was sent the
-/// start of is finished before the unit's 0x355 (`finishes_of_forgotten_casts`) and the
-/// player's own casts are told the unit is gone (`cast_loses_unit`). A unit not shown is only
-/// forgotten and writes nothing. The removal news and the map's `Gone` and `ObjectsUnseen`
+/// start of is finished before the unit's 0x355 (`finishes_of_forgotten_casts`), its field
+/// units are removed between the two and the player's own casts are told the unit is gone
+/// (`cast_loses_unit`). A unit not shown is only forgotten and writes nothing. The removal news and the map's `Gone` and `ObjectsUnseen`
 /// end a unit through it: the first keeps the casts a held change keeps, the others none.
 pub fn unit_removed(
   entered entered: unit_state.State,
@@ -2085,6 +2149,14 @@ pub fn unit_removed(
       now:,
       unit_id:,
     )
+  // A creature's field units go before it, after the finish of the casts on them.
+  let fields =
+    dict.filter(entered.field_units, fn(_, creature) { creature == unit_id })
+    |> dict.keys
+    |> list.sort(int.compare)
+    |> list.map(fn(field_id) {
+      out.Write(unit_frame.unit_removed_frame(unit_id: field_id))
+    })
   // Removing a rider's unit does not remove its mount (0x1403d9590).
   let mount = case ride_step.mount_shown(entered:, unit_id:) {
     Some(on) -> [out.Write(unit_frame.unit_removed_frame(unit_id: on.unit_id))]
@@ -2095,6 +2167,7 @@ pub fn unit_removed(
     Removal(
       written: list.flatten([
         finishes_of_forgotten_casts(entered:, unit_id:, keeping:),
+        fields,
         mount,
         [out.Write(unit_frame.unit_removed_frame(unit_id:))],
       ]),
@@ -2437,6 +2510,9 @@ fn unit_forgotten(
     ),
     buildings: set.delete(entered.buildings, unit_id),
     rides_shown: dict.delete(entered.rides_shown, unit_id),
+    field_units: dict.filter(entered.field_units, fn(_, creature) {
+      creature != unit_id
+    }),
     client_casts: client_casts.unit_forgotten(
       casts: entered.client_casts,
       unit_id:,

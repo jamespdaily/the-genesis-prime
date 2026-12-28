@@ -168,6 +168,15 @@ pub fn joined(
   )
 }
 
+/// The boss leaves the player's sight: the player is no viewer any more.
+pub fn left(fight fight: Fight, player player: Int) -> Fight {
+  let assert Ok(address) = dict.get(fight.players, player) as "a player"
+  told(
+    fight: Fight(..fight, players: dict.delete(fight.players, player)),
+    input: creature_fight.Unseen(by: address),
+  )
+}
+
 pub fn moved(
   fight fight: Fight,
   player player: Int,
