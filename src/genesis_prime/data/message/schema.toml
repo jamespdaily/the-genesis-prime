@@ -418,7 +418,7 @@ direction = "client_to_server"
 evidence = "opcode.0x82f"
 summary = "the client's request to summon the vanity pet of a Spell4Base, or to dismiss it when it is out; both buttons of the collection window send it"
 fields = [
-  { name = "spell4_base_id", kind = "unsigned", bits = 32, evidence = "0x140085420", named_by = "opcode.0x82f" },
+  { name = "spell4_base_id", kind = "unsigned", bits = 18, evidence = "0x140085420", named_by = "opcode.0x82f" },
 ]
 
 [[message]]
@@ -2887,7 +2887,7 @@ direction = "server_to_client"
 evidence = "opcode.0x1ae"
 summary = "the player gained a vanity pet: the client writes the chat line of a new collectible and raises VanityPetUnlocked; an id with no Spell4 row is read without a check"
 fields = [
-  { name = "spell4_id", kind = "unsigned", bits = 32, evidence = "0x140080d30", named_by = "opcode.0x1ae" },
+  { name = "spell4_id", kind = "unsigned", bits = 18, evidence = "0x140080d30", named_by = "opcode.0x1ae" },
 ]
 
 [[message]]

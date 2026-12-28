@@ -24,14 +24,14 @@ pub type VanityPetUnlocked {
 /// written.
 pub fn encode(message: VanityPetUnlocked) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("spell4_id", message.spell4_id, 32)
+  |> bit_stream.write_unsigned("spell4_id", message.spell4_id, 18)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(VanityPetUnlocked, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(spell4_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(spell4_id, reader) <- result.try(bit_stream.read_unsigned(reader, 18))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(VanityPetUnlocked(spell4_id:))
 }

@@ -24,7 +24,7 @@ pub type VanityPetRequest {
 /// written.
 pub fn encode(message: VanityPetRequest) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("spell4_base_id", message.spell4_base_id, 32)
+  |> bit_stream.write_unsigned("spell4_base_id", message.spell4_base_id, 18)
   |> bit_stream.finish
 }
 
@@ -33,7 +33,7 @@ pub fn decode(body: BitArray) -> Result(VanityPetRequest, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(spell4_base_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    32,
+    18,
   ))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(VanityPetRequest(spell4_base_id:))

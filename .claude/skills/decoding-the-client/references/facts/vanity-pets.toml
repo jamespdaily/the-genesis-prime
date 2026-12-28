@@ -28,3 +28,10 @@ statement = "UnlockVanityPet: the player learns the pet spell in dataBits00. 278
 proof = "Enum name: bytes at 0x140c34140. `table_rows -- Spell4Effects effectType=136`, joined with effectType=137."
 grade = "fairly sure"
 gap = "None of the client's code reads the row."
+
+["0x140085420"]
+statement = "The writer of message 0x82f: one 18-bit value, a Spell4Base id, from a 4-byte record."
+proof = "Saved C 0x140085420.c (8eb22adb6de47956): one WriteBits of 0x12 bits. Registered in 0x14006c290 (saved C line 1113) for id 0x82f."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "WriteVanityPetRequest"
