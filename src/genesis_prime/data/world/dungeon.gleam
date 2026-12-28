@@ -9,6 +9,8 @@
 //// entrance creature ─▶ by_entrance ─▶ start          (unit/movement/portal)
 //// the player's world ─▶ by_world   ─▶ exit creature, return_place (unit/player/objective)
 //// pad or lift       ─▶ pad_place, of the goals done  (unit/player/objective)
+//// a goal that opens ─▶ landing_of                     (unit/sight/viewers)
+//// an entry          ─▶ landing_now, of the goals open (unit/sight/viewers)
 //// place in the pit  ─▶ fall_landing ─▶ start         (unit/movement/movement_step)
 //// ```
 ////
@@ -29,6 +31,11 @@
 ////   any activate cast is.
 //// - **A return** is to the player's faction's place beside the transport it used
 ////   (`return_place`).
+//// - **A landing** is where a goal that opens takes the group, for a part of a map that no
+////   way leads to; which goal and which place is another server's guess, kept on the row.
+////   A player that enters is behind the group when its place is nearer to the start, or to
+////   an earlier landing, than to the last open one. A death comes to this, since the
+////   Holocrypt's place in a dungeon is its start.
 
 import genesis_prime/data/kind/world_kind
 import genesis_prime/data/table/id.{
@@ -293,21 +300,55 @@ pub fn pad_place(
 /// The landing of the last of the goals `opened` that has one, in the world's dungeon.
 /// `Error(Nil)` for goals with none.
 pub fn landing_of(
-  tables _tables: table_store.Tables,
-  world_id _world_id: Int,
-  opened _opened: Set(PublicEventObjectiveId),
+  tables tables: table_store.Tables,
+  world_id world_id: Int,
+  opened opened: Set(PublicEventObjectiveId),
 ) -> Result(Place, Nil) {
-  Error(Nil)
+  use built <- result.try(by_world(tables:, world_id:))
+  use landing <- result.try(reached(built, opened) |> list.last)
+  start_place.place_of_row(tables:, location_id: landing.landing_location_id)
 }
 
 /// Where a player that stands at `place` is taken after the group, whose goals `opened` have
-/// opened. `Error(Nil)` for a player that is not behind.
+/// opened: the last landing, when the player is nearer to the start or to an earlier landing
+/// than to it. `Error(Nil)` for any other player.
 pub fn landing_now(
-  tables _tables: table_store.Tables,
-  opened _opened: Set(PublicEventObjectiveId),
-  place _place: Place,
+  tables tables: table_store.Tables,
+  opened opened: Set(PublicEventObjectiveId),
+  place place: Place,
 ) -> Result(Place, Nil) {
-  Error(Nil)
+  use built <- result.try(by_world(
+    tables:,
+    world_id: start_place.world_id(place),
+  ))
+  use #(last, earlier) <- result.try(case list.reverse(reached(built, opened)) {
+    [last, ..earlier] -> Ok(#(last, earlier))
+    [] -> Error(Nil)
+  })
+  let row = fn(location_id) { start_place.place_of_row(tables:, location_id:) }
+  use to <- result.try(row(last.landing_location_id))
+  let away = start_place.squared_distance(first: place, second: to)
+  let behind =
+    [
+      built.start_location_id,
+      ..list.map(earlier, fn(one) { one.landing_location_id })
+    ]
+    |> list.filter_map(row)
+    |> list.any(fn(left) {
+      start_place.squared_distance(first: place, second: left) <. away
+    })
+  case behind {
+    True -> Ok(to)
+    False -> Error(Nil)
+  }
+}
+
+/// The dungeon's landings whose goals are among `opened`, in the run's order.
+fn reached(
+  built: Dungeon,
+  opened: Set(PublicEventObjectiveId),
+) -> List(Landing) {
+  list.filter(built.landings, fn(one) { set.contains(opened, one.goal) })
 }
 
 /// Whether a lift waits for the objective.
