@@ -16,7 +16,7 @@ import gleam/dict
 import gleam/list
 import gleam/option.{type Option, Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 
 /// A row of public_event_run.
 pub type RunRow {
@@ -100,22 +100,19 @@ pub fn select(
   }
 }
 
-/// Where a player in the WorldZone, or in a zone inside it, takes part.
-pub fn zone_start(
+/// The ids of the WorldZone and of the zones inside it.
+pub fn zones_in(
   tables tables: table_store.Tables,
   world_zone_id world_zone_id: Int,
-) -> Start {
-  Zone(
-    world_zone_id:,
-    zones: set.from_list(top_zone.zones_under(tables:, world_zone_id:)),
-  )
+) -> Set(Int) {
+  set.from_list(top_zone.zones_under(tables:, world_zone_id:))
 }
 
 /// The table's checks give each kind of start its columns, so a row without them is a bug.
 fn start(tables: table_store.Tables, run: RunRow) -> Start {
   case run {
     RunRow(start_kind: "zone", world_zone_id: Some(zone), ..) ->
-      zone_start(tables:, world_zone_id: zone)
+      Zone(world_zone_id: zone, zones: zones_in(tables:, world_zone_id: zone))
     RunRow(start_kind: "area", x: Some(x), z: Some(z), radius: Some(radius), ..) ->
       Area(Circle(x:, z:, radius:))
     RunRow(

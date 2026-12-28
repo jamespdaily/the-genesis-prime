@@ -59,7 +59,7 @@
 //// participant where the row's count is 0 (bezgelor's rules, as is the circle of at least
 //// 5), but one of types 5 and 9 needs one player (`0x1405f7a10`); it is judged again when a
 //// player enters or leaves its areas, joins or leaves the map. Its areas are the circle of its
-//// marker and any further area its record gives. A door stands open once every goal that
+//// marker and the further area its record gives. A door stands open once every goal that
 //// opens it has succeeded, or once the unit that opens it was used.
 
 import genesis_prime/data/gap
@@ -308,7 +308,7 @@ type By {
   Uses(counts: fn(target_group.Unit) -> Bool, spent: Bool)
   /// The participants who stand in any of the areas, the marker's circle first; with `all`,
   /// it needs each of them.
-  Stand(areas: List(public_event.Start), all: Bool)
+  Stand(areas: List(dungeon_event.ArrivalArea(Set(Int))), all: Bool)
   /// The walk of `creature` has come to `mark`.
   Reached(creature: Creature2Id, mark: dungeon_event.Mark)
 }
@@ -516,8 +516,7 @@ fn dungeon_rules(
     }
   }
   let built = fn(named: dungeon_event.Goal) {
-    let objective = row(named.objective)
-    goal(tables:, objective:, named:, areas: record.further_areas, stored:)
+    goal(tables:, objective: row(named.objective), named:, stored:)
   }
   let steps = list.map(record.steps, list.map(_, built))
   let enough = fn(goal: Goal) {
@@ -572,7 +571,6 @@ fn goal(
   tables tables: table_store.Tables,
   objective objective: Objective,
   named named: dungeon_event.Goal,
-  areas areas: List(dungeon_event.FurtherArea),
   stored stored: List(Stored),
 ) -> Goal {
   let at_least_one =
@@ -619,7 +617,7 @@ fn goal(
         by: Reached(creature:, mark:),
         shows: CountAlone,
       )
-    dungeon_event.Arrived(place:, ..) -> {
+    dungeon_event.Arrived(place:, further:, ..) -> {
       // The client reads no needed count for these types (`0x1405f7a10`), and their rows' count
       // is 0: one participant does the goal. A volume of count 0 needs every one.
       let one_does = case objective.objective_type {
@@ -634,43 +632,34 @@ fn goal(
         )
       let spot = public_event.anchor(tables:, place: location)
       let marker =
-        public_event.Area(circle: public_event.Circle(
+        dungeon_event.InCircle(circle: public_event.Circle(
           x: spot.x,
           z: spot.z,
           radius: float.max(spot.radius, least_arrival_radius),
         ))
       let further =
-        list.filter_map(areas, further_area(
-          tables:,
-          goal: objective.id,
-          area: _,
-        ))
+        option.map(further, fn(area) {
+          case area {
+            dungeon_event.InCircle(circle:) -> dungeon_event.InCircle(circle:)
+            dungeon_event.InZone(id) ->
+              dungeon_event.InZone(records.zones_in(tables:, world_zone_id: id))
+          }
+        })
+      let areas = case further {
+        Some(area) -> [marker, area]
+        None -> [marker]
+      }
       let objective = case one_does {
         True -> at_least_one
         False -> objective
       }
       Goal(
         objective:,
-        by: Stand(areas: [marker, ..further], all: objective.needed == 0),
+        by: Stand(areas:, all: objective.needed == 0),
         shows: CountOfTotal,
       )
     }
   }
-}
-
-/// The record's further area as the goal `goal` counts it, `Error(Nil)` for another goal's.
-fn further_area(
-  tables tables: table_store.Tables,
-  goal goal: PublicEventObjectiveId,
-  area area: dungeon_event.FurtherArea,
-) -> Result(Start, Nil) {
-  use <- bool.guard(when: area.objective != goal, return: Error(Nil))
-  Ok(case area {
-    dungeon_event.InZone(world_zone_id:, ..) ->
-      records.zone_start(tables:, world_zone_id:)
-    dungeon_event.InCircle(x:, z:, radius:, ..) ->
-      public_event.Area(circle: public_event.Circle(x:, z:, radius:))
-  })
 }
 
 /// Whether the unit is one of these creatures.
@@ -1510,7 +1499,7 @@ fn placed(
     Stand(areas:, ..) -> {
       let held = inside_of(inside, goal.objective.id)
       let is_in = case place {
-        Some(place) -> list.any(areas, within(_, place, radii: 1.0))
+        Some(place) -> list.any(areas, in_area(_, place))
         None -> False
       }
       let now = case is_in {
@@ -2021,6 +2010,15 @@ fn within(start: Start, place: Place, radii radii: Float) -> Bool {
         z: start_place.z(place),
         radii:,
       )
+  }
+}
+
+/// Whether the place is in an arrival goal's area.
+fn in_area(area: dungeon_event.ArrivalArea(Set(Int)), place: Place) -> Bool {
+  case area {
+    dungeon_event.InCircle(circle:) -> within(Area(circle:), place, radii: 1.0)
+    dungeon_event.InZone(zones) ->
+      set.contains(zones, start_place.world_zone_id(place))
   }
 }
 

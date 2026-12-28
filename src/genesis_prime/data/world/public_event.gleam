@@ -260,8 +260,7 @@ fn objective_type(
   }
 }
 
-/// What starts an open-world event, and where a player takes part in it. An arrival goal of
-/// a dungeon's run takes its areas in this form too, never a clock.
+/// What starts an open-world event, and where a player takes part in it.
 pub type Start {
   /// A player comes into the circle; the circle is who takes part.
   Area(circle: Circle)
