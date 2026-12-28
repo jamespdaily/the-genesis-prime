@@ -1,11 +1,36 @@
 //// Where each creature of a place stands and how much its place is worth.
+////
+//// The first line that fits a stand decides:
+////
+//// 1. it names no Normal creature: left out;
+//// 2. its phase waits for a goal that is not run: left out;
+//// 3. it is a guess that claims no prop, its name was seen but nowhere within
+////    `near` units of it, and no stand of that name that keeps its place is near a
+////    sighting: it moves to the free sighting with the most others near it;
+//// 4. it claims no prop, its height is not to be kept, and the client has no floor
+////    within `floor_within` of its height: left out;
+//// 5. it is derived and a WorldLocation2 row or its claimed prop is there: `client`;
+//// 6. it is a guess: `bezgelor_guess`;
+//// 7. any other: `bezgelor`.
+////
+//// The stands that keep their place are graded first, then those that move in the
+//// file's order. A sighting is free when no stand of its name is near it and the
+//// client has a floor there.
 
+import gleam/bool
 import gleam/dict.{type Dict}
-import gleam/option.{type Option}
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/order
+import gleam/result
 import gleam/set.{type Set}
+import gleam/string
 import tools/import_place/facts.{type Creature, type Facts, type Sighting}
-import tools/import_place/place_file.{type Point, type Stand}
+import tools/import_place/place_file.{type Point, type Stand, Point}
 import tools/jabbithole_location
+import tools/retail_zone_match
 
 /// The `source` of a stored spawn.
 pub type Source {
@@ -25,6 +50,8 @@ pub type Placed {
     rotation: Float,
     facing_guess: Bool,
     area_id: Int,
+    /// How far the nearest sighting of its name is from where the file has it.
+    seen_off: Option(Float),
   )
 }
 
@@ -42,25 +69,261 @@ pub type Graded {
   Graded(placed: List(Placed), left_out: List(LeftOut))
 }
 
+/// How near on the ground, in world units, a sighting is of a stand
+/// (`priv/migrations/0126`).
+const near = 20.0
+
+/// How far a stand's height may be from the client's floor under it
+/// (`priv/migrations/0126`).
+const floor_within = 2.0
+
+/// How near a WorldLocation2 row must be to a derived stand to be its place, on
+/// the ground and in height: this project's own guess.
+const anchor_on_ground = 0.6
+
+const anchor_in_height = 2.5
+
+const radians_per_degree = 0.017453292519943295
+
+/// A stand that names a creature and waits for nothing.
+type Standing {
+  Standing(stand: Stand, creature: Creature, name: String)
+}
+
 /// Each stand graded or left out. `waiting` are the phases that wait for a goal
 /// that is not run. `Error` is a Creature2 the client has no row of.
 pub fn stands(
-  stands _stands: List(Stand),
-  waiting _waiting: Dict(Int, Int),
-  facts _facts: Facts,
+  stands stands: List(Stand),
+  waiting waiting: Dict(Int, Int),
+  facts facts: Facts,
 ) -> Result(Graded, Int) {
-  todo
+  use read <- result.try(
+    list.try_map(stands, fn(stand) {
+      case stand.creature_id, dict.get(waiting, stand.phase) {
+        None, _ -> Ok(Error(LeftOut(stand, NoNormalCreature)))
+        Some(_), Ok(goal) -> Ok(Error(LeftOut(stand, WaitsFor(goal))))
+        Some(id), Error(Nil) ->
+          case dict.get(facts.creatures, id) {
+            Ok(creature) ->
+              Ok(Ok(Standing(stand:, creature:, name: key(creature.name))))
+            Error(Nil) -> Error(id)
+          }
+      }
+    }),
+  )
+  let standing = result.values(read)
+  let movable = fn(one: Standing) {
+    let seen = facts.sightings(one.name)
+    one.stand.mark == place_file.Guess
+    && one.stand.prop == 0
+    && seen != []
+    && !list.any(seen, is_near(_, one.stand.at))
+  }
+  // A name that one of its stands which stays already holds where it was seen
+  // moves none of the others.
+  let held =
+    list.filter(standing, fn(one) {
+      !movable(one)
+      && list.any(facts.sightings(one.name), is_near(_, one.stand.at))
+    })
+    |> list.map(fn(one) { one.name })
+    |> set.from_list
+  let moves = fn(one: Standing) {
+    movable(one) && !set.contains(held, one.name)
+  }
+  let #(movers, keepers) = list.partition(standing, moves)
+  let kept = list.map(keepers, fn(one) { #(one.stand.id, keep(one, facts)) })
+  let settled =
+    list.fold(movers, dict.from_list(kept), fn(settled, one) {
+      let taken =
+        dict.values(settled)
+        |> list.filter_map(result.replace_error(_, Nil))
+        |> list.filter(fn(placed) { key(placed.creature.name) == one.name })
+      dict.insert(settled, one.stand.id, move(one, taken:, stands:, facts:))
+    })
+  let outcomes =
+    list.map(read, fn(one) {
+      case one {
+        Error(left) -> Error(left)
+        Ok(standing) -> {
+          let assert Ok(outcome) = dict.get(settled, standing.stand.id)
+            as "every standing stand was graded"
+          outcome
+        }
+      }
+    })
+  let #(placed, left_out) = result.partition(outcomes)
+  Ok(Graded(placed: list.reverse(placed), left_out: list.reverse(left_out)))
+}
+
+/// A stand graded where the file has it.
+fn keep(one: Standing, facts: Facts) -> Result(Placed, LeftOut) {
+  let Standing(stand:, creature:, ..) = one
+  let own_height = stand.prop > 0 || stand.keep_height
+  let floor = nearest_to(facts.floors(stand.at.x, stand.at.z), [stand.at.y])
+  let height = case own_height, floor {
+    True, _ -> Ok(stand.at.y)
+    False, Some(floor) ->
+      case float.absolute_value(floor -. stand.at.y) <=. floor_within {
+        True -> Ok(floor)
+        False -> Error(Some(floor))
+      }
+    False, None -> Error(None)
+  }
+  case height {
+    Error(nearest) -> Error(LeftOut(stand, NoFloor(nearest)))
+    Ok(y) -> {
+      let at = Point(..stand.at, y:)
+      let there =
+        stand.prop > 0
+        || list.any(dict.values(facts.locations), fn(location) {
+          location.world_id == facts.event_world_id
+          && ground(location.at, stand.at.x, stand.at.z) <=. anchor_on_ground
+          && float.absolute_value(location.at.y -. stand.at.y)
+          <=. anchor_in_height
+        })
+      let source = case stand.mark {
+        place_file.Guess -> BezgelorGuess
+        place_file.Derived ->
+          case there {
+            True -> Client
+            False -> Bezgelor
+          }
+        place_file.Reference -> Bezgelor
+      }
+      Ok(Placed(
+        stand:,
+        creature:,
+        source:,
+        at:,
+        rotation: stand.yaw *. radians_per_degree,
+        facing_guess: False,
+        area_id: area(at, facts),
+        seen_off: seen_off(one, facts),
+      ))
+    }
+  }
+}
+
+/// A stand moved to a free sighting of its name, or graded where the file has it
+/// when none is free.
+fn move(
+  one: Standing,
+  taken taken: List(Placed),
+  stands stands: List(Stand),
+  facts facts: Facts,
+) -> Result(Placed, LeftOut) {
+  let free =
+    facts.sightings(one.name)
+    |> list.filter(fn(sighting) {
+      !list.any(taken, fn(placed) { is_near(sighting, placed.at) })
+      && facts.floors(sighting.x, sighting.z) != []
+    })
+  let company = fn(sighting: Sighting) {
+    list.count(free, fn(other) {
+      is_near(other, Point(sighting.x, 0.0, sighting.z))
+    })
+  }
+  let away = fn(sighting: Sighting) {
+    ground(one.stand.at, sighting.x, sighting.z)
+  }
+  let best =
+    list.sort(free, fn(first, second) {
+      int.compare(company(second), company(first))
+      |> order.break_tie(float.compare(away(first), away(second)))
+    })
+    |> list.first
+  use <- bool.lazy_guard(best == Error(Nil), fn() { keep(one, facts) })
+  let assert Ok(sighting) = best as "a free sighting"
+  let beside =
+    list.filter_map(stands, fn(stand) {
+      case is_near(sighting, stand.at) {
+        True -> Ok(stand.at.y)
+        False -> Error(Nil)
+      }
+    })
+  let heights = case beside {
+    [] -> [one.stand.at.y]
+    _ -> beside
+  }
+  let assert Some(y) = nearest_to(facts.floors(sighting.x, sighting.z), heights)
+    as "a free sighting has a floor"
+  let at = Point(sighting.x, y, sighting.z)
+  Ok(Placed(
+    stand: one.stand,
+    creature: one.creature,
+    source: RetailRecord(sighting),
+    at:,
+    rotation: 0.0,
+    facing_guess: True,
+    area_id: area(at, facts),
+    seen_off: seen_off(one, facts),
+  ))
+}
+
+fn seen_off(one: Standing, facts: Facts) -> Option(Float) {
+  facts.sightings(one.name)
+  |> list.map(fn(sighting) { ground(one.stand.at, sighting.x, sighting.z) })
+  |> list.sort(float.compare)
+  |> list.first
+  |> option.from_result
+}
+
+/// The floor nearest in height to any of `heights`.
+fn nearest_to(floors: List(Float), heights: List(Float)) -> Option(Float) {
+  let off = fn(floor) {
+    list.fold(heights, 1.0e9, fn(least, height) {
+      float.min(least, float.absolute_value(floor -. height))
+    })
+  }
+  list.sort(floors, fn(first, second) { float.compare(off(first), off(second)) })
+  |> list.first
+  |> option.from_result
+}
+
+/// The distance on the ground from a point to (x, z).
+pub fn ground(at: Point, x: Float, z: Float) -> Float {
+  let east = at.x -. x
+  let south = at.z -. z
+  float.square_root(east *. east +. south *. south) |> result.unwrap(0.0)
+}
+
+fn is_near(sighting: Sighting, at: Point) -> Bool {
+  ground(at, sighting.x, sighting.z) <=. near
+}
+
+/// The area of the nearest WorldLocation2 row of the place's world.
+fn area(at: Point, facts: Facts) -> Int {
+  facts.nearest_location(facts, facts.event_world_id, at)
+  |> result.map(fn(location) { location.area_id })
+  |> result.unwrap(0)
 }
 
 /// The plain lower-case name a creature and a page are matched by.
-pub fn key(name _name: String) -> String {
-  todo
+pub fn key(name name: String) -> String {
+  retail_zone_match.plain_name(name) |> string.lowercase
 }
 
 /// The places of the pages' locations on the maps of one world, by name.
 pub fn sightings_by_name(
-  pages _pages: List(jabbithole_location.Page),
-  maps _maps: Set(String),
+  pages pages: List(jabbithole_location.Page),
+  maps maps: Set(String),
 ) -> Dict(String, List(Sighting)) {
-  todo
+  list.fold(pages, dict.new(), fn(found, page) {
+    list.filter(page.locations, fn(location) {
+      set.contains(maps, location.map)
+    })
+    |> list.fold(found, fn(found, location) {
+      let sighting =
+        facts.Sighting(
+          x: location.x,
+          z: location.z,
+          page_url: page.url,
+          captured: page.captured,
+        )
+      dict.upsert(found, key(page.name), fn(before) {
+        list.append(option.unwrap(before, []), [sighting])
+      })
+    })
+  })
 }

@@ -95,9 +95,10 @@ pub fn a_place_file_is_read_whole_or_refused_by_name_test() -> Nil {
   let outpost = read_place("outpost-m-13")
   assert stand_of(outpost, "p0-5").prop == 1_057_013
   assert stand_of(outpost, "p0-5").open
-  // `auto_attack` may be true, which names no spell.
-  let assert [rorgh] = outpost.encounters
-  assert rorgh.autos == []
+  // `auto_attack` may be true, which names no spell, as the Hive Queen's is.
+  let assert [rorgh, queen] = outpost.encounters
+  assert rorgh.autos == [32_867, 32_868]
+  assert queen.autos == []
 
   let storm_event = read_event(145)
   assert storm_event.sequence == [[539], [312], [313], [540], [314]]
@@ -236,6 +237,7 @@ fn no_facts() -> Facts {
     finder_maps: dict.new(),
     floors: fn(_, _) { [0.0] },
     prop_at: fn(_, _) { Some("art/prop/door.m3") },
+    stands_at: fn(_) { [] },
     sightings: fn(_) { [] },
     cannot_attack: fn(_) { [] },
     spell_refusals: fn(_) { [] },
@@ -251,6 +253,7 @@ fn base_facts() -> Facts {
       activating(creature(36_642, "Transport to Steady Traveler")),
       creature(23_470, "Exit Panel"),
       creature(22_494, "Shiphand Door"),
+      creature(29_468, "Foreman Krause"),
       creature(23_453, "Novaburn Corsair"),
       creature(23_454, "Novaburn Plunderer"),
       creature(23_455, "\"Ransacker\" Rorgh"),
@@ -260,6 +263,12 @@ fn base_facts() -> Facts {
       location(17_000, 51, 4367.0, -3978.0),
     ]),
     objectives: outpost_objectives(),
+    stands_at: fn(id) {
+      case id {
+        36_642 -> [#(51, Point(4367.0, 0.0, -3978.0))]
+        _ -> []
+      }
+    },
   )
 }
 
@@ -550,7 +559,7 @@ pub fn a_spawn_is_graded_by_the_client_then_the_sightings_test() -> Nil {
       Stand(..guess("camp", 23_453, 0.0, 0.0), phase: 3),
       derived("on-anchor", 23_532, -402.2, 117.0),
       derived("milo", 23_532, 0.0, 0.0),
-      Stand(..guess("guess-on-anchor", 23_455, -402.0, 117.0), prop: 0),
+      Stand(..guess("guess-on-anchor", 23_453, -402.0, 117.0), prop: 0),
       // A guess within 20 units of where its name was seen stays, and so does
       // another of its name far from it (Frizlet p2-41 of Outpost M-13).
       guess("frizlet-seen", 23_540, -130.0, -76.0),

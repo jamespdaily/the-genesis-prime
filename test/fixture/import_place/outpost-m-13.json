@@ -218,6 +218,29 @@
      ]
     }
    }
+  },
+  {
+   "id": "hive_queen",
+   "objective_id": 257,
+   "creature_id": {
+    "normal": 23513,
+    "veteran": 69078
+   },
+   "provenance": "derived",
+   "script": {
+    "encounter": {
+     "auto_attack": true,
+     "abilities": [
+      {
+       "name": "Creeping Poison",
+       "spell4_id": 53868,
+       "first_ms": 4000,
+       "every_ms": 14000,
+       "target": "random_player"
+      }
+     ]
+    }
+   }
   }
  ]
 }

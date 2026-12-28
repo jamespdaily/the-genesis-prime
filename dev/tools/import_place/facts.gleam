@@ -3,6 +3,8 @@
 
 import genesis_prime/shared/creature/boss_ability
 import gleam/dict.{type Dict}
+import gleam/float
+import gleam/list
 import gleam/option.{type Option}
 import tools/import_place/place_file.{type Point}
 
@@ -59,6 +61,8 @@ pub type Facts {
     floors: fn(Float, Float) -> List(Float),
     /// The model of the prop with this ActivePropId that stands at the point.
     prop_at: fn(Int, Point) -> Option(String),
+    /// The world and place of each stored spawn of a creature.
+    stands_at: fn(Int) -> List(#(Int, Point)),
     /// The sightings of a plain name on the maps of the place's world.
     sightings: fn(String) -> List(Sighting),
     /// The player factions that cannot attack a unit of the faction.
@@ -67,4 +71,22 @@ pub type Facts {
     spell_refusals: fn(List(boss_ability.Row)) ->
       List(#(boss_ability.Row, String)),
   )
+}
+
+/// The WorldLocation2 row of the world nearest to the point.
+pub fn nearest_location(
+  facts facts: Facts,
+  world_id world_id: Int,
+  at at: Point,
+) -> Result(Location, Nil) {
+  let away = fn(location: Location) {
+    let east = location.at.x -. at.x
+    let up = location.at.y -. at.y
+    let south = location.at.z -. at.z
+    east *. east +. up *. up +. south *. south
+  }
+  dict.values(facts.locations)
+  |> list.filter(fn(location) { location.world_id == world_id })
+  |> list.sort(fn(first, second) { float.compare(away(first), away(second)) })
+  |> list.first
 }

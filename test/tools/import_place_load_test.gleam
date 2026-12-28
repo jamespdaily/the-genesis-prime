@@ -1,7 +1,7 @@
 //// A migration `tools/import_place` writes applies to the server's database, and
 //// the content load takes what it wrote. The place is the fixture of Stormtalon's
 //// Lair (World 382), whose stored rows are removed first, cut to the first boss's
-//// goal (312), its door, its kit and one creature that waits for the goal.
+//// goal (312), its door, its kit and the exit, which waits for the goal.
 
 import genesis_prime/data/table/id.{PublicEventId}
 import genesis_prime/root/content/creature_kind as content_creature_kind
@@ -57,8 +57,8 @@ pub fn a_written_place_loads_test() -> Nil {
   let stands =
     list.filter_map(place.stands, fn(stand) {
       case stand.id {
-        "stl-invoker" | "stl-exit-portal" -> Ok(stand)
-        "stl-cage-1" -> Ok(Stand(..stand, phase: 2))
+        "stl-invoker" -> Ok(stand)
+        "stl-exit-portal" -> Ok(Stand(..stand, phase: 2))
         _ -> Error(Nil)
       }
     })
@@ -66,6 +66,10 @@ pub fn a_written_place_loads_test() -> Nil {
     Place(
       ..place,
       stands:,
+      // The walk-in exit's Creature2 row is not among the committed client rows.
+      entrances: list.filter(place.entrances, fn(one) {
+        one.creature_id != Some(23_701)
+      }),
       doors: list.filter(place.doors, fn(door) { door.creature_id == 35_180 }),
       encounters: list.filter(place.encounters, fn(one) {
         one.id == "blade_wind"
@@ -91,10 +95,12 @@ pub fn a_written_place_loads_test() -> Nil {
           })
         },
         prop_at: fn(_, _) { Some("art/prop/door.m3") },
+        stands_at: fn(_) { [] },
         sightings: fn(_) { [] },
         kind_creature_ids: set.from_list(
           list.map(kinds, fn(row) { row.creature_id }),
         ),
+        named: [],
       ),
     )
   let assert Ok(planned) =
@@ -118,7 +124,7 @@ pub fn a_written_place_loads_test() -> Nil {
   let count = fn(sql) { content_support.count(database:, sql:) }
   assert count("select count(*) from content.dungeon where world_id = 382") == 1
   assert count(
-      "select count(*) from content.dungeon_window where event_id = 145 and creature_id = 17191 and from_goal_id = 312",
+      "select count(*) from content.dungeon_window where event_id = 145 and creature_id = 40770 and from_goal_id = 312",
     )
     == 1
   assert count(
@@ -130,9 +136,9 @@ pub fn a_written_place_loads_test() -> Nil {
     )
     == 1
   assert count(
-      "select count(*) from content.spawn where source like 'bezgelor%' and world_id = 382 and creature_id in (17160, 17191, 40770, 35180)",
+      "select count(*) from content.spawn where source like 'bezgelor%' and world_id = 382 and creature_id in (17160, 40770)",
     )
-    >= 4
+    == 2
   let records = content_support.dungeon_records(database:, tables:)
   assert list.any(records.events, fn(record) {
     record.event_id == PublicEventId(145)
