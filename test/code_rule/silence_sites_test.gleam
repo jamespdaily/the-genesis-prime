@@ -65,7 +65,7 @@ type Row {
 const no_counts = [0, 0, 0, 0, 0, 0]
 
 /// Every function of `tutorial_bot` that reads the socket or decides from a quiet read.
-/// The counts are the totals 22, 2, 7, 12, 1 and 2 (the two calls of `quest_bot.went` are one,
+/// The counts are the totals 23, 2, 7, 12, 1 and 2 (the two calls of `quest_bot.went` are one,
 /// in `went`, and `press`, `interacted` and `use_tool` call it); the class B rows are decisions 1 to 7,
 /// and the shared waits they stand on. The third `settle_answering_controls` of the file's
 /// first count, the read of the shared wait, is now handed to `fight_bot.waited_out` as its
@@ -99,6 +99,7 @@ fn tutorial_rows() -> List(Row) {
     Row("pressed", ClassB(["press_answered"]), [0, 0, 0, 1, 0, 0]),
     Row("press_answered", ClassB(["waited_for"]), no_counts),
     Row("project", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("echoed_and_settled", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("play_quest", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("depart", ClassA, [1, 0, 0, 1, 0, 0]),
     Row("rested", ClassA, [1, 0, 0, 0, 0, 0]),
@@ -596,12 +597,13 @@ pub fn the_calls_that_read_the_socket_in_the_row_bot_are_counted_by_function_and
   // read of where units stand after the wait before a press),
   // 2 settle_answering_controls (3 counted, one of them now handed to `fight_bot.waited_out`),
   // 7 turret_settled, 12 reads given to the quest bot (1 of them its went call, and 1 the
-  // answers of an interaction, `interacted`), and 2 given to the fight bot.
+  // answers of an interaction, `interacted`), and 2 given to the fight bot. A later `settle`
+  // is `echoed_and_settled`'s, the read after a mount's control is answered.
   let totals =
     list.fold(tutorial_rows(), no_counts, fn(total, row) {
       list.map2(total, row.counts, int.add)
     })
-  assert totals == [22, 2, 7, 12, 1, 2]
+  assert totals == [23, 2, 7, 12, 1, 2]
     as "the tutorial bot's rows add up to the calls counted at the start"
   let tutorial =
     SourceFile(path: tutorial_path, text: source.read(tutorial_path))

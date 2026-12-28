@@ -562,7 +562,7 @@ pub const character_id_makers = [
   ),
   #(
     "src/genesis_prime/character/character_rule.gleam",
-    "the client's character info request names the character by its number on the wire",
+    "the client's character info request and a group's member name the character by its number on the wire",
   ),
   #(
     "src/genesis_prime/character/friendship/friendship.gleam",
@@ -591,6 +591,14 @@ pub const character_id_makers = [
   #(
     "dev/load/load_fight.gleam",
     "a load run's character has a number it picked itself",
+  ),
+  #(
+    "dev/load/load_guilds.gleam",
+    "a load run tells the guilds service kills of the characters it entered",
+  ),
+  #(
+    "dev/load/load_guild_kills.gleam",
+    "a load run seeds its characters and reads their numbers back",
   ),
 ]
 
@@ -630,6 +638,7 @@ pub const unit_fact_features = [
     0x00B3,
     0x0943,
     0x0096,
+    0x01AF,
   ]),
   #("unit/summon/drive", [0x0073, 0x068A, 0x068E]),
   #("unit/life/resurrection", [0x015A]),
@@ -663,7 +672,7 @@ pub const unit_fact_features = [
   #("character/group/group", [
     0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446, 0x0453,
   ]),
-  #("character/guild/guild", [0x0481, 0x0490, 0x04A8, 0x04B1]),
+  #("character/guild/guild", [0x0481, 0x0490, 0x04A8, 0x04B1, 0x04B3]),
   #("character/mail/mail", [
     0x0168, 0x0122, 0x011E, 0x0123, 0x0124, 0x0125, 0x0126, 0x0127,
   ]),

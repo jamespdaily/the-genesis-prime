@@ -147,16 +147,17 @@ pub fn a_blink_the_client_reports_after_the_go_is_taken_and_relayed_as_any_move_
       blends: 0,
     )),
   ]
-  assert support.viewer_moves(taken: moved)
-    == [
-      #(
-        2,
-        support.moved_for(viewer: 2, server_time_ms: 1000, commands: relayed),
+  let sent_to = fn(viewer) {
+    #(
+      viewer,
+      support.moved_for(
+        viewer:,
+        server_time_ms: 1000,
+        commands: relayed,
+        place: landing,
       ),
-      #(
-        3,
-        support.moved_for(viewer: 3, server_time_ms: 1000, commands: relayed),
-      ),
-    ]
+    )
+  }
+  assert support.viewer_moves(taken: moved) == [sent_to(2), sent_to(3)]
     as "each viewer is sent the move as it is relayed today, without kind 0"
 }

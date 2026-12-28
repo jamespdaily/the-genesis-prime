@@ -102,8 +102,9 @@ import genesis_prime/data/message/group_leave.{GroupLeave}
 import genesis_prime/data/message/group_promote.{GroupPromote}
 import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
+import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
 import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
-import genesis_prime/data/message/guild_operation.{Leave}
+import genesis_prime/data/message/guild_operation.{Leave, RenameBankTab}
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
 import genesis_prime/data/message/guild_register.{GuildRegister}
 import genesis_prime/data/message/guild_standard.{GuildStandard}
@@ -353,6 +354,15 @@ fn rows() -> List(Row) {
       data: 0,
       name: "Jo",
       operation: Leave,
+    )
+  let naming =
+    GuildBankTabRequest(
+      realm_id: 1,
+      guild_id: 7,
+      rank: 0,
+      data: 100,
+      name: "Herbs",
+      operation: RenameBankTab,
     )
   [
     Row(
@@ -1167,6 +1177,13 @@ fn rows() -> List(Row) {
       character.GuildOperation(request: leave),
       Refused,
       "0x04B1, the leaving of guild 7",
+    ),
+    Row(
+      0x04B3,
+      bit_stream.must(naming, guild_bank_tab_request.encode),
+      character.GuildBankTab(request: naming),
+      Refused,
+      "0x04B3, the name of guild 7's first bank tab",
     ),
     Row(
       0x0490,

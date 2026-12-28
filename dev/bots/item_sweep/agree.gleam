@@ -66,7 +66,7 @@ pub type Hidden {
 pub const gap_counts: List(#(Gap, Int)) = [
   #(NotBuilt, 1195),
   #(NotBuiltBehind(first: 17), 72),
-  #(NotBuiltBehind(first: 151), 261),
+  #(NotBuiltBehind(first: 151), 260),
   #(NotBuiltBehind(first: 281), 18),
   #(NotBuiltBehind(first: 28), 49),
   #(OutOfRange, 11),

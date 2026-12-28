@@ -8,11 +8,13 @@
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/ride/ride_step
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
@@ -56,6 +58,15 @@ pub fn life_effects(
           written:,
         )),
       ]
+      // The health of a death is the first news that marks the player dead at a viewer
+      // (`opcode.0x937`), and the casts, whose end is a ride's, end after it, so the end of
+      // the ride is told ahead of it. The two go by different ways, the ride straight to the
+      // viewer and the news through the map, so a viewer may still take them the other way
+      // round, and ends the same.
+      player_life.ToViewers(news: unit_news.Health(dead: True, ..) as news) ->
+        list.append(ride_step.tells_the_death_of_a_ride(entered:, now:), [
+          unit_tell.broadcast(entered:, news:),
+        ])
       player_life.ToViewers(news:) -> [
         unit_tell.broadcast(entered:, news:),
       ]

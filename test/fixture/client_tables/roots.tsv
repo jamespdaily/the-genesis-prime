@@ -4331,3 +4331,9 @@ Creature2	69062	an ambushing Skeech	fragment_zero_event_test
 Creature2	69063	an ambushing Skeech	fragment_zero_event_test
 Creature2	69064	an ambushing Skeech	fragment_zero_event_test
 Creature2	69065	an ambushing Skeech	fragment_zero_event_test
+GuildPerk	36	BankTab1, the guild's bank tab 1	guild_bank.requirements
+GuildPerk	3	BankTab2, the guild's bank tab 2	guild_bank.requirements
+GuildPerk	7	BankTab3, the guild's bank tab 3	guild_bank.requirements
+GuildPerk	8	BankTab4, the guild's bank tab 4	guild_bank.requirements
+GuildPerk	9	BankTab5, the guild's bank tab 5	guild_bank.requirements
+Spell4	2823	ground mount summon, a SummonMount row	ride_step_test

@@ -20,10 +20,10 @@ import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{
   Applied, ChargeGiveEffect, ControlEffect, CooldownEffect, DelayEffect,
   DespawnEffect, ForcedMoveEffect, GainEffect, HealEffect, Held, LastingEffect,
-  LeftOut, ModifierEffect, ProcEffect, ProxyEffect, QuestAdvanceEffect,
-  ReadByActivation, ReadByArea, ReadEffects, ReadProc, ReadProxy, RemoveEffect,
-  RemoveStealthEffect, ReturnProxyEffect, StealthEffect, StruckMoveEffect,
-  SummonEffect, UnitStateEffect,
+  LeftOut, ModifierEffect, MountEffect, ProcEffect, ProxyEffect,
+  QuestAdvanceEffect, ReadByActivation, ReadByArea, ReadEffects, ReadProc,
+  ReadProxy, RemoveEffect, RemoveStealthEffect, ReturnProxyEffect, StealthEffect,
+  StruckMoveEffect, SummonEffect, UnitStateEffect,
 }
 import genesis_prime/shared/spell/ticking
 import gleam/bool
@@ -147,6 +147,7 @@ fn kind_name(
     QuestAdvanceEffect(..) -> "QuestAdvanceEffect"
     ChargeGiveEffect(..) -> "ChargeGiveEffect"
     SummonEffect(..) -> "SummonEffect"
+    MountEffect(..) -> "MountEffect"
   }
 }
 
@@ -193,6 +194,7 @@ fn outcomes_of(kind kind: effect_kind.Kind) -> List(String) {
     effect_kind.QuestAdvance -> ["QuestAdvanceEffect"]
     effect_kind.ChargeChange -> ["ChargeGiveEffect"]
     effect_kind.SummonPet -> ["SummonEffect"]
+    effect_kind.SummonMount -> ["MountEffect"]
     effect_kind.Immunity
     | effect_kind.GiveSchematic
     | effect_kind.UnitState
@@ -207,8 +209,8 @@ pub fn every_read_effect_kind_plans_one_variant_or_names_why_not_test() -> Nil {
     list.map(effects, fn(effect) { effect_kind.kind_of(effect.effect_type) })
     |> list.unique
     |> list.filter(fn(kind) { outcomes_of(kind:) != [] })
-  assert list.length(kinds) == 31
-    as "the client's table holds a row of each of the 31 kinds the plan reads (Teleport joins: its row is read for the recall spells alone; ChargeChange: a give row of a cast with a charge base; RapidTransport joins: its row is read for the two transport spells alone; UnlockActionBar: its row is read for the unlock items alone; SummonPet: an Engineer bot's row)"
+  assert list.length(kinds) == 32
+    as "the client's table holds a row of each of the 32 kinds the plan reads (Teleport joins: its row is read for the recall spells alone; ChargeChange: a give row of a cast with a charge base; RapidTransport joins: its row is read for the two transport spells alone; UnlockActionBar: its row is read for the unlock items alone; SummonPet: an Engineer bot's row; SummonMount: a mount's row)"
   list.each(kinds, fn(kind) {
     let outcome =
       list.find_map(effects, fn(effect) {

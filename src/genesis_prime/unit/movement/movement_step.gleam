@@ -35,6 +35,7 @@ import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/player/zone_welcome
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/intent/unit as intent_unit
@@ -145,11 +146,11 @@ fn decided(
       player_life.Alive,
       readiness.InWorldLoading
     | intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.Placed(..)
-    -> dropped_moving(entered:, moves:)
+    -> dropped_moving(entered:, moves:, drop: movement.dropped_moved)
     intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.ClientLoading
     | intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.ClientReady
       if held
-    -> dropped_moving(entered:, moves:)
+    -> dropped_moving(entered:, moves:, drop: movement.held_moved)
     intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientLoading
     | intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientReady
     | intent_unit.ControlEchoed(..), _, _
@@ -363,7 +364,7 @@ fn body_moving(
                     seq: move_seq,
                   )),
                 ],
-                sends_the_move_to_the_viewers(entered:, now:, commands:),
+                sends_the_move_to_the_viewers(entered: moved, now:, commands:),
                 list.map(player_life.fighters(life: entered.life), fn(fighter) {
                   tells_a_fighter_the_place(
                     entered:,
@@ -455,17 +456,26 @@ fn changed_position(from from: Place, to to: Place) -> Bool {
 /// a state that stops movement (`movement.held`) its client moves nothing, so a move that
 /// still arrives was sent before the state took hold (guess: it is dropped as a ghost's
 /// is, not refused with the connection ended; the client's own movement check is
-/// `0x14045e630`). It is checked as the
-/// body's and dropped (`movement.dropped_moved`), so the body's place,
-/// the map, the viewers and the fighters are told nothing and the move sequence number
-/// does not grow. A command its code never sends ends the connection.
+/// `0x14045e630`). `drop` checks it as the body's and drops it
+/// (`movement.dropped_moved`, or `movement.held_moved` for a held player, which keeps the
+/// state flags), so the body's place, the map, the viewers and the fighters are told
+/// nothing and the move sequence number does not grow. A command its code never sends ends
+/// the connection.
 fn dropped_moving(
   entered entered: unit_state.State,
   moves moves: PlayerMovement,
+  drop drop: fn(movement.State, PlayerMovement) ->
+    Result(movement.State, movement.Refusal),
 ) -> Taken {
-  case movement.dropped_moved(state: entered.movement, moves:) {
-    Ok(Nil) ->
-      Taken(chosen: None, state: entered, before: [], zone: None, after: [])
+  case drop(entered.movement, moves) {
+    Ok(state) ->
+      Taken(
+        chosen: None,
+        state: unit_state.State(..entered, movement: state),
+        before: [],
+        zone: None,
+        after: [],
+      )
     Error(refusal) -> refused(entered:, refusal:)
   }
 }
@@ -510,18 +520,50 @@ pub fn tells_a_fighter_the_place(
 /// viewers holds for that viewer and sent to that viewer's unit and with the map's clock at the
 /// time of the input (`map.server_time`, from the origin `Joined` carried): a send
 /// through the registry that the shell makes with no answer. None when no player
-/// sees this one. This is the only place a move is told to a player
+/// sees this one. Each says the ride the player is on and the place it stands at now
 /// (genesis_prime/shared/unit/move_stamp).
 pub fn sends_the_move_to_the_viewers(
   entered entered: unit_state.State,
   now now: Now,
   commands commands: List(RelayedMovement),
 ) -> List(Out) {
+  sends_the_move_of_a_ride(
+    entered:,
+    now:,
+    commands:,
+    ride: ride.riding(state: entered.cast.ride),
+  )
+}
+
+/// The ride as the viewers of the player are told it: the mount takes the player's level and
+/// faction.
+pub fn ridden(
+  entered entered: unit_state.State,
+  ride ride: ride.Ride,
+) -> ride.Ridden {
+  ride.Ridden(
+    ride:,
+    level: unit_state.level_of(entered:),
+    faction_id: entered.unit.tail.faction_id,
+  )
+}
+
+/// The same with the ride `ride`, which a start and an end of a ride name: the player's cast
+/// state holds the new ride while an old one's end is carried out. This is the only place a
+/// move is told to a player.
+pub fn sends_the_move_of_a_ride(
+  entered entered: unit_state.State,
+  now now: Now,
+  commands commands: List(RelayedMovement),
+  ride ride: Option(ride.Ride),
+) -> List(Out) {
   let server_time_ms =
     server_clock.server_time(
       origin_ms: entered.clock_origin_ms,
       monotonic_ms: now.monotonic_ms,
     )
+  let told = option.map(ride, ridden(entered:, ride: _))
+  let place = movement.place(state: entered.movement)
   list.flat_map(unit_state.sorted_viewers(entered:), fn(viewer) {
     list.map(
       move_stamp.moves(
@@ -529,6 +571,8 @@ pub fn sends_the_move_to_the_viewers(
         generation: { viewer.1 }.generation,
         server_time_ms:,
         commands:,
+        ride: told,
+        place:,
       ),
       fn(move) { out.TellMove(to: viewer.0, move:) },
     )

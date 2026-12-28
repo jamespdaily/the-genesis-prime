@@ -1615,7 +1615,7 @@ pub fn gives_a_node(entry entry: Reached) -> Bool {
 }
 
 /// The effect a reached row gives the node on its unit, with the life it gives: a Fluff
-/// row, a property or cooldown modifier, a stealth and a proc row live their own delay and
+/// row, a property or cooldown modifier, a stealth, a proc and a mount row live their own delay and
 /// duration and are listed in a unit create (`Listed`, with the row's Spell4Effects id); a
 /// heal applied at once lives its delay so the 0x7fe waits for it and is not listed
 /// (`LifeOnly`). The other kinds give the node no life: they land at the go, or their own
@@ -1630,6 +1630,7 @@ fn node_row_of(entry entry: Reached) -> Result(lasting.NodeEffect, Nil) {
     spell_plan.CooldownEffect(modifier: row), _ -> listed(row.row)
     spell_plan.StealthEffect(stealth: row), _ -> listed(row.row)
     spell_plan.ProcEffect(proc: row), _ -> listed(row.row)
+    spell_plan.MountEffect(mount: row), _ -> listed(row.row)
     spell_plan.HealEffect(..), cast_state.Healing(healed:) ->
       Ok(
         lasting.LifeOnly(row: lasting.LastingRow(
