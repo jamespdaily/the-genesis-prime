@@ -11,7 +11,8 @@
 ////   `Refused`; the client's own table holds none.
 //// - The client's chooser `0x140479560` keys behaviour on 4 (door), 8 (collectible) and 12
 ////   (mailbox); the unit type a creature stands as equals its creation type for 0 to 14.
-//// - Type 13 is the unit type of a turret (`creature_unit_type`).
+//// - Types 2 and 13 are the unit types of a destructible and a turret
+////   (`creature_unit_type`).
 //// - 18 (bind point) stands as unit type 19 and 20 (simple collidable) as 32, as the world
 ////   database stores them (wildstar-knowledge world-data; a guess, the client holds no
 ////   such pairing).

@@ -216,13 +216,13 @@ pub fn a_stored_destructible_starts_with_health_and_no_attack_test() -> Nil {
       named: set.from_list([23_514]),
       factions: creature_faction.none(),
     )
-  let judged =
-    list.flatten([
-      list.map(derived.guesses, fn(guess) { guess.creature_id }),
-      list.map(derived.punching, fn(punch) { punch.creature_id }),
-      list.map(derived.no_strike, fn(punch) { punch.creature_id }),
-    ])
-  assert !list.contains(judged, 23_514) as "it gets no guessed attack"
+  assert derived.guesses == [] as "it gets no guessed attack"
+  assert list.any(derived.no_strike, fn(punch) {
+    punch.creature_id == 23_514
+    && punch.reason
+    == creature_attack_guess.NoStrike(class: creature_attack_guess.Destructible)
+  })
+    as "it is counted as a destructible, which never strikes"
 }
 
 pub fn only_creature_and_node_rows_start_and_every_other_type_is_counted_for_the_coverage_test() -> Nil {

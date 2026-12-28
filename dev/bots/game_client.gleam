@@ -2065,8 +2065,8 @@ pub type Created {
 
 /// The unit the 0x262 creates and whether it lies dead, for the types the client creates dead
 /// with health 0 (`0x140457bc5`): a creature, a destructible (type 2), a harvest node
-/// (type 5), a mount (type 7), a
-/// turret (type 13), a player's bot (type 24) and a solid object (type 32).
+/// (type 5), a mount (type 7), a turret (type 13), a player's bot (type 24) and a solid
+/// object (type 32).
 /// The other static objects are of types it never creates dead, and a player's health is read
 /// where its own life is.
 pub fn life_created_in(frame frame: Frame) -> Result(#(Int, Bool), Nil) {
@@ -2094,7 +2094,9 @@ pub fn life_created_in(frame frame: Frame) -> Result(#(Int, Bool), Nil) {
 
 /// The unit the body of a 0x262 creates: a player's when the body reads as one,
 /// else a ghost's (type 23), else a creature's, else a pickup's, else a harvest node's
-/// (`opcode.0x262.harvest`), else a destructible's (`opcode.0x262.destructible`), else a player's bot's, else a mount's (`opcode.0x262.mount`), else a plot's plug's (`opcode.0x262.plug`), else a static object's of type 4, 8, 10, 11, 12, 13, 14 or 32
+/// (`opcode.0x262.harvest`), else a destructible's (`opcode.0x262.destructible`), else a
+/// player's bot's, else a mount's (`opcode.0x262.mount`), else a plot's plug's
+/// (`opcode.0x262.plug`), else a static object's of type 4, 8, 10, 11, 12, 13, 14 or 32
 /// (the type is in the body, `opcode.0x262`, `opcode.0x262.simple`), or `Error(Nil)` for a body
 /// that is none of them.
 pub fn created_unit(body body: BitArray) -> Result(Created, Nil) {

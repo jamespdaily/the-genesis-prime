@@ -1350,10 +1350,10 @@ pub fn starts_entity_type(entity_type entity_type: Int) -> Bool {
   || result.is_ok(static_object.unit_type_of(entity_type:))
 }
 
-/// The unit type a row starts as a creature with: a NonPlayer row as a NonPlayer, a
-/// destructible and a harvest node row as its own, and a Turret row (type 13) as a Turret when its creature has a creature_kind row
-/// of its own, which says the server fights it. `Error` for any other row, among
-/// them a Turret row without one, which is a static object
+/// The unit type a row starts as a creature with: a NonPlayer, a destructible and a
+/// harvest node row as its own, and a Turret row (type 13) as a Turret when its creature
+/// has a creature_kind row of its own, which says the server fights it. `Error` for any
+/// other row, among them a Turret row without one, which is a static object
 /// (genesis_prime/shared/creature/static_object).
 pub fn creature_unit_type_of(
   kinds kinds: Kinds,
@@ -3546,13 +3546,6 @@ fn vitals_of(
   Ok(#(Drawn(creature:, place:), vitals))
 }
 
-/// A destructible's part in a fight: a creature's, so areas pick it and it is struck
-/// with a creature's defence and armor, but it picks no fight and strikes nobody (a
-/// server choice: the client holds no rule for what a destructible does).
-fn destructible_combat(combat combat: Combat) -> Combat {
-  Combat(..combat, fights: False, alternates: [], specials: [])
-}
-
 /// A NonPlayer row through the client's checks (`client_checks`), with what the
 /// creature brings to a fight, shared by the spawns of one creature, level,
 /// display and faction.
@@ -3627,7 +3620,9 @@ fn load_checks(
   )
   let combat = case unit_type {
     Harvest -> harvest_node.combat(combat)
-    Destructible -> destructible_combat(combat)
+    // A creature's defence and armor, and areas pick it; that it picks no fight and
+    // strikes nobody is a server choice (the client holds no rule for what it does).
+    Destructible -> creature_combat.without_fight(combat)
     NonPlayer | Turret -> combat
   }
   Ok(#(

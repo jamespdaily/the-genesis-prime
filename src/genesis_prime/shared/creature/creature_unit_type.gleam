@@ -12,11 +12,11 @@ import genesis_prime/data/kind/creation_type
 
 /// The unit types a creature stands as.
 pub type CreatureUnitType {
-  /// Type 2: a destructible, which never moves, picks no fight and strikes nobody.
-  Destructible
   /// Type 0: a creature that fights, and moves unless it is placed as part of a map
   /// object (`can_move`).
   NonPlayer
+  /// Type 2: a destructible, which never moves, picks no fight and strikes nobody.
+  Destructible
   /// Type 13: a creature that fights from its place and never moves.
   Turret
   /// Type 5: a harvest node, which never moves and picks no fight
@@ -75,8 +75,8 @@ pub fn entity_type(unit_type unit_type: CreatureUnitType) -> Int {
   }
 }
 
-/// Whether a creature moves: a Turret, a destructible and a harvest node never do, whatever its display's run
-/// speed, and a NonPlayer placed as part of a map object (`world_object_id` not 0,
+/// Whether a creature moves: a Turret, a destructible and a harvest node never do,
+/// whatever its display's run speed, and a NonPlayer placed as part of a map object (`world_object_id` not 0,
 /// the spawn row's `active_prop_id`) never does either, as a bush, a burrow or a
 /// nest does not (a server choice with no client
 /// source: the client has no rooted flag and its display of such a creature carries

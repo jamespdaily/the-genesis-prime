@@ -99,13 +99,10 @@ fn gathering_of(tradeskill_id: Int) -> Result(Gathering, Unserved) {
 /// Interrupt Armor.
 pub fn combat(combat combat: Combat) -> Combat {
   Combat(
-    ..combat,
-    fights: False,
+    ..creature_combat.without_fight(combat),
     area_pickable: False,
     defence: hit.unprotected,
     interrupt_armor: creature_combat.NoArmor,
-    alternates: [],
-    specials: [],
   )
 }
 
