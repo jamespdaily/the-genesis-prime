@@ -1,0 +1,223 @@
+{
+ "schema": "bezgelor.instance.v2",
+ "slug": "outpost-m-13",
+ "world_id": 1319,
+ "public_event_ids": [
+  108
+ ],
+ "matching_game_map_ids": [
+  73,
+  80,
+  116
+ ],
+ "level": {
+  "normal_creature_level": 14,
+  "veteran_creature_level": 50,
+  "portal_level_range": [
+   12,
+   50
+  ],
+  "provenance": "guess"
+ },
+ "entrances": [
+  {
+   "kind": "start",
+   "world_id": 1319,
+   "world_location_id": 16970,
+   "position": [
+    9782.39,
+    -932.67,
+    5269.56
+   ],
+   "yaw": 0.0,
+   "provenance": "derived"
+  },
+  {
+   "kind": "outpost",
+   "world_id": 1319,
+   "world_location_id": 33042,
+   "position": [
+    -240.64,
+    -497.86,
+    17.35
+   ],
+   "yaw": 0.0,
+   "provenance": "guess"
+  },
+  {
+   "kind": "open_world_portal",
+   "world_id": 51,
+   "creature_id": 36642,
+   "instance_portal_id": 29,
+   "position": [
+    4367.97,
+    -1057.19,
+    -3978.62
+   ],
+   "yaw": -40.2,
+   "provenance": "derived"
+  },
+  {
+   "kind": "exit_portal",
+   "world_id": 1319,
+   "creature_id": 36660,
+   "instance_portal_id": 16,
+   "position": [
+    -403.39,
+    -487.69,
+    114.59
+   ],
+   "yaw": 173.12,
+   "provenance": "reference"
+  }
+ ],
+ "doors": [],
+ "spawns": [
+  {
+   "id": "p0-1",
+   "creature_id": 41201,
+   "name": "Captain Milo",
+   "position": [
+    9791.18,
+    -932.67,
+    5264.28
+   ],
+   "yaw": -59.0,
+   "phase": 0,
+   "faction1": 466,
+   "faction2": 466,
+   "provenance": "derived"
+  },
+  {
+   "id": "p0-5",
+   "creature_id": 22494,
+   "name": "Shiphand Door",
+   "position": [
+    9782.28,
+    -929.38,
+    5224.59
+   ],
+   "yaw": -180.0,
+   "phase": 0,
+   "entity_type": 4,
+   "display_info": 24764,
+   "faction1": 219,
+   "faction2": 219,
+   "active_prop_id": 1057013,
+   "open": true,
+   "provenance": "derived"
+  },
+  {
+   "id": "p7-1",
+   "creature_id": 23455,
+   "name": "\"Ransacker\" Rorgh",
+   "position": [
+    9781.8,
+    -945.25,
+    5186.51
+   ],
+   "yaw": -89.53,
+   "phase": 7,
+   "faction1": 383,
+   "faction2": 383,
+   "role": "boss",
+   "encounter": "rorgh",
+   "provenance": "guess"
+  },
+  {
+   "id": "p2-1",
+   "creature_id": 29468,
+   "name": "Foreman Krause",
+   "position": [
+    -240.64,
+    -497.86,
+    17.35
+   ],
+   "yaw": 0.0,
+   "phase": 2,
+   "faction1": 466,
+   "faction2": 466,
+   "provenance": "derived"
+  },
+  {
+   "id": "p2-41",
+   "creature_id": 23539,
+   "name": "Space Frizlet",
+   "position": [
+    -136.0,
+    -498.0,
+    -76.0
+   ],
+   "yaw": -160.0,
+   "phase": 2,
+   "faction1": 859,
+   "faction2": 859,
+   "provenance": "guess"
+  },
+  {
+   "id": "p3-1",
+   "creature_id": 23453,
+   "name": "Novaburn Corsair",
+   "position": [
+    -333.81,
+    -508.59,
+    178.72
+   ],
+   "yaw": -62.8,
+   "phase": 3,
+   "faction1": 448,
+   "faction2": 448,
+   "provenance": "guess"
+  },
+  {
+   "id": "p6-1",
+   "creature_id": 23532,
+   "name": "Captain Milo",
+   "position": [
+    -402.38,
+    -487.7,
+    117.48
+   ],
+   "yaw": 0.0,
+   "phase": 6,
+   "faction1": 466,
+   "faction2": 466,
+   "provenance": "derived"
+  }
+ ],
+ "encounters": [
+  {
+   "id": "rorgh",
+   "objective_id": 254,
+   "creature_id": {
+    "normal": 23455
+   },
+   "provenance": "derived",
+   "script": {
+    "encounter": {
+     "leash_range": 50.0,
+     "auto_attack": [
+      32867,
+      32868
+     ],
+     "abilities": [
+      {
+       "name": "Double Strike",
+       "spell4_id": 49350,
+       "first_ms": 2000,
+       "every_ms": 12000,
+       "target": "target"
+      },
+      {
+       "name": "Onslaught",
+       "spell4_id": 35727,
+       "first_ms": 6000,
+       "every_ms": 16000,
+       "target": "target"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

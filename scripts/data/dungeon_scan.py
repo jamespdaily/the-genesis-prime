@@ -408,6 +408,11 @@ def listed(client: Client, assets: dict[int, str]) -> str:
     return HEADER + "".join("%d\t%d\t%s\t%.2f\t%.2f\t%.2f\n" % (w, i, m, x, y, z) for w, m, i, x, y, z in sorted(rows))
 
 
+def listed_worlds(client: Client, assets: dict[int, str], worlds: list[str]) -> str:
+    """The list's text for the worlds given."""
+    raise NotImplementedError
+
+
 class Scene:
     """What a floor can be on in one world: the triangles of its props that stop a player, and its ground. `props` limits it to
     those props, every prop of the world when none are given."""
