@@ -3009,7 +3009,7 @@ fn own_status_of(row row: sql.LoadOwnStatusRow) -> store.OwnStatus {
       busy_reply: row.busy_reply,
     ),
     friend_requests_blocked: row.friend_requests_blocked,
-    holomark: store.no_holomark_choice,
+    holomark: store.holomark_of(row.holomark),
   )
 }
 
@@ -3066,7 +3066,28 @@ fn own_status_saved(
         refused: store.OwnStatusRefused,
       )
     }
-    store.SaveHolomarkChoice(..) -> Ok(store.OwnStatusNotHeld)
+    store.SaveHolomarkChoice(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      choice:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.save_holomark_choice(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          store.holomark_number(choice),
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) { own_status_held(held: row.held) },
+        refused: store.OwnStatusRefused,
+      )
+    }
   }
 }
 

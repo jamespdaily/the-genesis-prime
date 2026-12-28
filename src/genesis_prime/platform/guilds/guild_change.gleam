@@ -54,6 +54,9 @@ const change_rank_bit = 0x8
 
 const spend_influence_bit = 0x10
 
+/// `permission.bits` 10, the client's bEmblemAndStandard.
+const emblem_bit = 0x400
+
 const rename_rank_bit = 0x20
 
 const change_member_rank_bit = 0x80
@@ -482,7 +485,16 @@ pub fn decide(
       use <- needs(actor, change_rank_bit)
       Ok(SetGuildFlags(guild:, flags:))
     }
-    store.SetBanner(..) -> Error(guild_result.UnableToProcess)
+    // The standard itself was checked against the tables before it was asked.
+    store.SetBanner(guild:, banner:, cost:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- needs(actor, emblem_bit)
+      use <- bool.guard(
+        facts.bank.influence < cost,
+        Error(guild_result.InsufficientInfluence),
+      )
+      Ok(WriteBanner(guild:, banner:, cost:))
+    }
   }
 }
 

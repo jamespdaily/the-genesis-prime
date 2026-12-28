@@ -26,6 +26,7 @@ import genesis_prime/platform/market/auction
 import genesis_prime/platform/market/order_book
 import genesis_prime/platform/store/item_gives.{type ItemGives}
 import gleam/bool
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
@@ -1851,6 +1852,33 @@ pub const no_holomark_choice =
     back_hidden: False,
     near: False,
   )
+
+/// The choice as the character's row holds it, migration 0170's bits.
+pub fn holomark_number(choice choice: HolomarkChoice) -> Int {
+  [
+    #(choice.left_hidden, 1),
+    #(choice.right_hidden, 2),
+    #(choice.back_hidden, 4),
+    #(choice.near, 8),
+  ]
+  |> list.fold(0, fn(number, bit) {
+    case bit.0 {
+      True -> number + bit.1
+      False -> number
+    }
+  })
+}
+
+/// The choice the character's row holds as `number`.
+pub fn holomark_of(number number: Int) -> HolomarkChoice {
+  let holds = fn(bit) { int.bitwise_and(number, bit) != 0 }
+  HolomarkChoice(
+    left_hidden: holds(1),
+    right_hidden: holds(2),
+    back_hidden: holds(4),
+    near: holds(8),
+  )
+}
 
 /// The status of an account with no row, on a character that blocks nothing.
 pub const no_own_status =
