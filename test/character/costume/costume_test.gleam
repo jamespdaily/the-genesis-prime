@@ -41,7 +41,9 @@ import gleam/option.{None, Some}
 import gleam/set
 import support/character_tables
 import support/crafted_support
+import support/fixture_tables
 import support/message_support
+import support/planted_table.{Integer}
 import support/vendor_support
 import tools/owned_test
 
@@ -176,6 +178,33 @@ pub fn an_unlock_is_refused_with_the_clients_code_test() -> Nil {
     )
   }
   refused("a shield's slot", ask(bagged(shield), [], 1000, []), 12, shield)
+  // A copy of the chest with the flags of a proxy item.
+  fixture_tables.added(
+    table: "Item2",
+    copy_of: chest,
+    id: 99_001,
+    with: [#("flags", Integer(0x4000))],
+    body: fn(tables) {
+      refused(
+        "a proxy item",
+        costume.unlock(
+          tables:,
+          wardrobe: costume.new(),
+          items: [bagged(99_001)],
+          offered: set.new(),
+          currencies: currency.Currencies(dict.from_list([#(1, 1000)])),
+          level: 1,
+          extra_looks: 0,
+          place: ItemPlace(
+            location: bagged(99_001).location,
+            bag_index: bagged(99_001).bag_index,
+          ),
+        ),
+        12,
+        99_001,
+      )
+    },
+  )
   refused("a look already unlocked", ask(item, [chest], 1000, []), 1, chest)
   refused("a full wardrobe", ask(item, many, 1000, []), 2, chest)
   refused("a credit short of 150", ask(item, [], 149, []), 7, chest)
@@ -203,6 +232,19 @@ pub fn an_unlock_is_refused_with_the_clients_code_test() -> Nil {
   assert costume.refusal_frames(costume.LookRefused(result: 7, item2_id: chest))
     == [look_frame(item2_id: chest, result: look_result.InsufficientCredits)]
     as "a refusal is answered with 0x259"
+  // An unlock the store did not take.
+  let unsaved = fn(constraint) {
+    costume.unsaved_frames(
+      change: costume.Unlocked(item:, flags_set: 1, paid: None),
+      constraint:,
+    )
+  }
+  assert unsaved(Some("account_costume_item_pkey"))
+    == [look_frame(item2_id: chest, result: look_result.AlreadyKnown)]
+    as "a look the store holds already is answered with 1"
+  assert unsaved(None)
+    == [look_frame(item2_id: chest, result: look_result.UnknownFailure)]
+    as "an unlock not saved is answered with 3"
 }
 
 fn look_frame(
@@ -263,6 +305,12 @@ pub fn a_look_a_costume_uses_is_not_forgotten_test() -> Nil {
   assert costume.forget(wardrobe: holding([chest]), item2_id: legs)
     == Error(costume.LookRefused(result: 9, item2_id: legs))
     as "a look that is not unlocked"
+  assert costume.unsaved_frames(
+      change: costume.Forgot(item2_id: chest),
+      constraint: None,
+    )
+    == [look_frame(item2_id: chest, result: look_result.ForgetItemFailed)]
+    as "a forget not saved is answered with 5"
 }
 
 fn piece(item2_id item2_id: Int) -> CostumePiece {
@@ -404,6 +452,31 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
       ),
     ]
     as "a refusal is answered with 0x257"
+  assert costume.unsaved_frames(
+      change: costume.Saved(
+        costume: HeldCostume(index: 1, shown_slots: 0x7F, pieces: [
+          chest,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+        ]),
+      ),
+      constraint: None,
+    )
+    == [
+      message_support.encoded_frame(
+        costume_save_result.message_id,
+        costume_save_result.encode(CostumeSaveResult(
+          index: 1,
+          kind: 0,
+          result: save_result.UnknownError,
+        )),
+      ),
+    ]
+    as "a save not saved is answered with 12"
 }
 
 pub fn a_costume_forgives_the_level_but_not_a_weapons_proficiency_test() -> Nil {
@@ -452,6 +525,9 @@ pub fn a_costume_is_worn_once_in_15_seconds_and_not_in_combat_test() -> Nil {
   let assert Ok(#(_, costume.Wore(index: None))) =
     wear(worn, 0xFFFFFFFF, False, 200_000)
     as "-1 takes the costume off"
+  assert costume.unsaved_frames(change: costume.Wore(Some(2)), constraint: None)
+    == []
+    as "a wear not saved is only logged"
   list.each(
     [
       #("-2", 0xFFFFFFFE, False),

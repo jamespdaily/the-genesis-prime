@@ -28,6 +28,7 @@
 
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
+import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/code_enum_costume_save_result as save_result
@@ -412,10 +413,7 @@ pub fn wear(
   in_combat in_combat: Bool,
   now_ms now_ms: Int,
 ) -> Result(#(Wardrobe, Change), Refusal) {
-  let signed = case index >= 0x8000_0000 {
-    True -> index - 0x1_0000_0000
-    False -> index
-  }
+  let signed = circuit_craft.signed(word: index)
   let asked = case signed {
     -1 -> None
     _ -> Some(signed)
