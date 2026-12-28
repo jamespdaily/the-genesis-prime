@@ -141,8 +141,16 @@ def importer_stream(text, moved):
     return stream(module, names, 0, len(text), refs, imports), paths
 
 
-def read_items(module):
-    return {(i.kind, i.name): i for i in module.items}
+def outside(module):
+    """The comments of a module that stand in no import and no definition."""
+    spans = [(i.start, i.end) for i in [*module.imports, *module.items]]
+    return collections.Counter(
+        c.text.rstrip() for c in module.comments if not any(a <= c.start < b for a, b in spans)
+    )
+
+
+def above_imports(module):
+    return module.text[: module.imports[0].start] if module.imports else ""
 
 
 def compare(root, before, after):
@@ -151,7 +159,6 @@ def compare(root, before, after):
         line.split("\t")
         for line in git(root, "diff", "--name-status", "--no-renames", before, after).splitlines()
     ]
-    show = lambda commit, path: git(root, "show", f"{commit}:{path}")  # noqa: E731
     differences, added, others = [], [], []
     for kind, path in status:
         if path == ROWS:
@@ -167,6 +174,9 @@ def compare(root, before, after):
         elif path != SOURCE:
             others.append(path)
 
+    def show(commit, path):
+        return git(root, "show", f"{commit}:{path}")
+
     old = gleam_source.parse(show(before, SOURCE))
     places = {p: gleam_source.parse(show(after, p)) for p in [SOURCE, *added]}
     new_modules = {module_path(p): definitions(places[p]) for p in added}
@@ -175,14 +185,14 @@ def compare(root, before, after):
     new_moved = {router: definitions(places[SOURCE]), **new_modules}
 
     old_names = Names(old, old_moved)
+    items = {(i.kind, i.name): i for i in old.items}
     held = collections.defaultdict(list)
     for path, module in places.items():
         names = Names(module, new_moved)
         for item in module.items:
             held[item.kind, item.name].append((path, module, names, item))
-            if (item.kind, item.name) not in read_items(old):
+            if (item.kind, item.name) not in items:
                 differences.append(f"{item.name} is new in {path}")
-    items = read_items(old)
     for key, item in items.items():
         found = held.get(key, [])
         if len(found) != 1:
@@ -194,19 +204,11 @@ def compare(root, before, after):
         if item.public and not moved_item.public:
             differences.append(f"{item.name} is no longer pub in {path}")
 
-    # What is outside every definition: the rule file's doc, and nothing new.
-    def outside(module):
-        imports = [(i.start, i.end) for i in module.imports]
-        spans = imports + [(i.start, i.end) for i in module.items]
-        return collections.Counter(
-            c.text.rstrip() for c in module.comments if not any(a <= c.start < b for a, b in spans)
-        )
-
+    # Outside every definition: the rule file's doc, and nothing new.
     for path, module in places.items():
         for comment in outside(module) - (outside(old) if path == SOURCE else collections.Counter()):
             differences.append(f"{path} has a new comment outside any definition: {comment}")
-    lead = lambda m: m.text[: m.imports[0].start] if m.imports else ""  # noqa: E731
-    if lead(old) != lead(places[SOURCE]):
+    if above_imports(old) != above_imports(places[SOURCE]):
         differences.append(f"{SOURCE} differs in what stands above its imports")
 
     for path in others:

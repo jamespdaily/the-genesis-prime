@@ -9,7 +9,8 @@ current one. The rows committed for the character are scripts/workflow/move_func
 
 It writes each module with its definitions in the rule file's order. A definition changes only by a
 module's name before a moved function or constant, by `pub` where another module needs it, and by
-`gleam format`; types and constructors are imported by name, so no body changes for them. A module
+`gleam format` (a file that was not formatted before is not); types and constructors are imported
+by name, so no body changes for them. A module
 whose name a local or another import of a file has is imported there as `<name>_module`. It
 rewrites the imports and qualified names of every file of src, test and dev that imports the rule
 file, and drops an import that nothing uses. The rule file keeps its `////` doc; it prints each
@@ -416,7 +417,11 @@ def main(argv, formatter=gleam_format):
     root = Path(argv[1] if len(argv) == 2 else ".")
     try:
         files, left_out = plan(root, argv[0])
-        files = {path: formatter(text) for path, text in files.items()}
+        # A file that was not formatted stays so: formatting it would change lines nobody moved.
+        for path, text in files.items():
+            old = root / path
+            if not old.exists() or formatter(old.read_text()) == old.read_text():
+                files[path] = formatter(text)
     except (Refusal, gleam_source.ParseError) as refusal:
         print(refusal)
         print("nothing written")
