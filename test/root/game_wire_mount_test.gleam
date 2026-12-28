@@ -17,7 +17,6 @@ import genesis_prime/data/message/item_use
 import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/mount_unlocked
 import genesis_prime/data/message/unit_create_mount
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/root/server
 import gleam/list
@@ -34,13 +33,6 @@ import support/vendor_support
 import tools/owned_test
 
 const mount_item = 4101
-
-/// The mounts among the abilities the frames add: bag index and Spell4Base.
-fn mounts(frames: List(Frame)) -> List(#(Int, Int)) {
-  list.filter(game_wire_support.location_4_items(frames:), fn(item) {
-    item.0 >= 256
-  })
-}
 
 // Whole server: the vendor, the item's press, the store, the character, the unit, the map and a second login need a real connection and a real database together
 pub fn a_character_buys_uses_and_rides_a_mount_test() -> Nil {
@@ -91,7 +83,7 @@ pub fn a_character_buys_uses_and_rides_a_mount_test() -> Nil {
       game_client.entry_ended(frames)
       && game_client.creatures_created_in(frames:) != []
     })
-  assert mounts(entry) == []
+  assert game_wire_support.collected_items(entry) == []
   let assert [vendor] = game_client.creatures_created_in(frames: entry)
     as "Supplier Ingavak is in sight"
   let #(window, have) =
@@ -109,7 +101,7 @@ pub fn a_character_buys_uses_and_rides_a_mount_test() -> Nil {
     body: item_charge_support.bag_use_body(client_cast_id: 1, bag_index: 0),
   )
   let #(learned, have) = game_wire_support.read_settled(time:, game:, have:)
-  assert mounts(learned) == [#(256, 8740)]
+  assert game_wire_support.collected_items(learned) == [#(256, 8740)]
   let assert [line] =
     bot_frames.decoded(
       learned,
@@ -165,7 +157,7 @@ pub fn a_character_buys_uses_and_rides_a_mount_test() -> Nil {
     )
   game_wire_support.send_play(game: again, character_id: character)
   let #(reentry, _) = game_client.read_entry_kept(game: again, have: <<>>)
-  assert mounts(reentry) == [#(256, 8740)]
+  assert game_wire_support.collected_items(reentry) == [#(256, 8740)]
   assert !list.any(reentry, fn(frame) {
     frame.message_id == mount_unlocked.message_id
   })

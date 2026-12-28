@@ -1544,6 +1544,12 @@ pub fn location_4_items(frames frames: List(Frame)) -> List(#(Int, Int)) {
   })
 }
 
+/// The collected spells among the abilities the frames add, from bag index 256: each one's bag
+/// index and Spell4Base.
+pub fn collected_items(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  list.filter(location_4_items(frames:), fn(item) { item.0 >= 256 })
+}
+
 /// Where a Beast stands in World 1387, zone 1100, at `x` and `z`: the world and
 /// zone a new test character stands in, at 1.5, 2.5, 3.5, facing -z.
 pub fn beast_place(x x: Float, z z: Float) -> Place {

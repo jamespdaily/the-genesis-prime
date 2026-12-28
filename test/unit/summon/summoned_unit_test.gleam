@@ -43,11 +43,7 @@ fn pet_summon() -> summon.Summon {
 
 /// The state with the pet out and no bot.
 fn pet_out() -> summoned_unit.State {
-  summoned_unit.added(
-    state: summoned_unit.new(),
-    summon: pet_summon(),
-    pet: pet(),
-  )
+  holding(pet_summon())
 }
 
 fn ids(frames: List(Frame)) -> List(Int) {
@@ -67,11 +63,11 @@ fn bot_summon() -> summon.Summon {
 
 /// The state with the bot out.
 fn out() -> summoned_unit.State {
-  summoned_unit.added(
-    state: summoned_unit.new(),
-    summon: bot_summon(),
-    pet: pet(),
-  )
+  holding(bot_summon())
+}
+
+fn holding(summon: summon.Summon) -> summoned_unit.State {
+  summoned_unit.added(state: summoned_unit.new(), summon:, pet: pet())
 }
 
 fn bar(body: BitArray) -> action_bar_shortcuts.ActionBarShortcuts {

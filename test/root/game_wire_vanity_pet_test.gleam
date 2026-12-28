@@ -33,13 +33,6 @@ import tools/owned_test
 
 const pet_item = 53_776
 
-/// The collected spells among the abilities the frames add: bag index and Spell4Base.
-fn collected(frames: List(Frame)) -> List(#(Int, Int)) {
-  list.filter(game_wire_support.location_4_items(frames:), fn(item) {
-    item.0 >= 256
-  })
-}
-
 fn ask_for_the_pet(game: game_client.Game) -> Nil {
   let assert Ok(body) =
     vanity_pet_request.encode(VanityPetRequest(spell4_base_id: 54_313))
@@ -108,7 +101,7 @@ pub fn a_player_learns_summons_and_dismisses_a_pet_test() -> Nil {
       game_client.entry_ended(frames)
       && game_client.creatures_created_in(frames:) != []
     })
-  assert collected(entry) == []
+  assert game_wire_support.collected_items(entry) == []
   let assert [vendor] = game_client.creatures_created_in(frames: entry)
     as "Supplier Ingavak is in sight"
   let #(window, have) =
@@ -123,7 +116,7 @@ pub fn a_player_learns_summons_and_dismisses_a_pet_test() -> Nil {
     body: item_charge_support.bag_use_body(client_cast_id: 1, bag_index: 0),
   )
   let #(learned, have) = game_wire_support.read_settled(time:, game:, have:)
-  assert collected(learned) == [#(256, 54_313)]
+  assert game_wire_support.collected_items(learned) == [#(256, 54_313)]
   let assert [line] =
     bot_frames.decoded(
       learned,
