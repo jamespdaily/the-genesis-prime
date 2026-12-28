@@ -84,6 +84,12 @@ const dungeon_match_type = 1
 /// The parts of a prop model's name that make its prop a door.
 const door_words = ["door", "gate"]
 
+/// Whether a prop of this model is a door.
+pub fn is_door(model model: String) -> Bool {
+  let name = string.lowercase(model)
+  list.any(door_words, string.contains(name, _))
+}
+
 /// A claimed door of the file as a stand.
 pub fn door_stand(door door: Door) -> Stand {
   place_file.Stand(
@@ -559,11 +565,7 @@ fn model(facts: Facts, prop: Int, at: Point) -> String {
 fn claimed_doors(place: Place, facts: Facts) -> List(Missing) {
   list.filter_map(place.stands, fn(one) {
     use <- bool.guard(one.prop == 0 || one.open, Error(Nil))
-    let name = string.lowercase(model(facts, one.prop, one.at))
-    use <- bool.guard(
-      !list.any(door_words, string.contains(name, _)),
-      Error(Nil),
-    )
+    use <- bool.guard(!is_door(model(facts, one.prop, one.at)), Error(Nil))
     Ok(Missing("claimed door", one.id <> " has no dungeon_door row"))
   })
 }

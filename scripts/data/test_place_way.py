@@ -24,7 +24,7 @@ def said(room, claimed: list[int]) -> str:
     request = {
         "claimed": claimed,
         "starts": [["the start", 0.0, 1.0, 0.0]],
-        "stands": [[312, "the boss", 10.0, 0.0, 0.0]],
+        "stands": [[312, "the boss", 10.0, 0.0, 0.0, 0.0]],
     }
     return "\n".join(place_way.lines(client_of(files), "Map\\Test", request))
 

@@ -1,6 +1,7 @@
 """The props of the built dungeons whose model can open, and the floors the client's files give at a place.
 
     python3.13 -I scripts/data/dungeon_scan.py                          writes test/fixture/dungeon_props.tsv
+    python3.13 -I scripts/data/dungeon_scan.py list WORLD [WORLD]       prints that list for the worlds given
     python3.13 -I scripts/data/dungeon_scan.py floors WORLD X,Z [X,Z]   prints the floor heights at each place
 
 Run with ~/.genesis-prime/env.sh read (WILDSTAR_CLIENT_EXE names the client, whose Patch folder holds
@@ -409,8 +410,13 @@ def listed(client: Client, assets: dict[int, str]) -> str:
 
 
 def listed_worlds(client: Client, assets: dict[int, str], worlds: list[str]) -> str:
-    """The list's text for the worlds given."""
-    raise NotImplementedError
+    """The list's text for the worlds given, by their World ids; refuses a world the client lacks."""
+    wanted = {}
+    for world in worlds:
+        if int(world) not in assets:
+            raise extract_tables.Corrupt("World " + world, "the client has no such world")
+        wanted[int(world)] = assets[int(world)]
+    return listed(client, wanted)
 
 
 class Scene:
@@ -493,6 +499,9 @@ def main(arguments: list[str]) -> int:
             for place in arguments[2:]:
                 x, z = (float(part) for part in place.split(","))
                 print(place, " ".join("%.2f:%s" % (h, m.rsplit("/", 1)[-1]) for h, m in scene.floors(x, z)))
+            return 0
+        if arguments[:1] == ["list"] and len(arguments) > 1:
+            print(listed_worlds(client, assets, arguments[1:]), end="")
             return 0
         if arguments:
             print(__doc__)

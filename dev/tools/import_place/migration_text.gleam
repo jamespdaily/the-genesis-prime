@@ -19,6 +19,9 @@ pub type Target {
   ToFile(path: String)
 }
 
+/// What the report's `missing` lines name is written by a person, under this.
+const hand_written = "-- Written by hand below: what the import has no home for."
+
 /// The migration's text, `None` for a dry run and for a plan that stops. `header`
 /// is the command line and the commit of the files.
 pub fn text(
@@ -40,7 +43,10 @@ pub fn text(
       windows(plan),
     ]
     |> list.filter(fn(statement) { statement != "" })
-  Some(string.join(list.append(header, statements), "\n") <> "\n")
+  Some(
+    string.join(list.flatten([header, statements, ["", hand_written]]), "\n")
+    <> "\n",
+  )
 }
 
 /// An insert of the rows, empty for none.

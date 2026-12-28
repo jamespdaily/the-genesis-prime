@@ -309,9 +309,11 @@ pub fn sightings_by_name(
   pages pages: List(jabbithole_location.Page),
   maps maps: Set(String),
 ) -> Dict(String, List(Sighting)) {
+  let plain = fn(name) { string.lowercase(string.trim(name)) }
+  let maps = set.map(maps, plain)
   list.fold(pages, dict.new(), fn(found, page) {
     list.filter(page.locations, fn(location) {
-      set.contains(maps, location.map)
+      set.contains(maps, plain(location.map))
     })
     |> list.fold(found, fn(found, location) {
       let sighting =

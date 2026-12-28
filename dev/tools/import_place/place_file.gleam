@@ -538,21 +538,25 @@ type Kit =
 
 fn script(prefix: String) -> Decoder(#(Kit, List(Missing))) {
   let inner =
-    object(read: ["auto_attack", "abilities"], also_silent: [], decoder: {
-      use autos <- decode.optional_field(
-        "auto_attack",
-        [],
-        decode.one_of(decode.list(decode.int), or: [
-          decode.map(decode.bool, fn(_) { [] }),
-        ]),
-      )
-      use abilities <- decode.optional_field(
-        "abilities",
-        [],
-        decode.list(ability(prefix)),
-      )
-      decode.success(#(autos, abilities))
-    })
+    object(
+      read: ["auto_attack", "abilities"],
+      also_silent: silent_script,
+      decoder: {
+        use autos <- decode.optional_field(
+          "auto_attack",
+          [],
+          decode.one_of(decode.list(decode.int), or: [
+            decode.map(decode.bool, fn(_) { [] }),
+          ]),
+        )
+        use abilities <- decode.optional_field(
+          "abilities",
+          [],
+          decode.list(ability(prefix)),
+        )
+        decode.success(#(autos, abilities))
+      },
+    )
   object(read: ["encounter"], also_silent: silent_script, decoder: {
     use found <- decode.optional_field("encounter", #(#([], []), []), inner)
     decode.success(found)

@@ -225,13 +225,16 @@ pub fn text(plan plan: Plan, context context: Context) -> String {
       let whats =
         list.filter(plan.missing, fn(one) { one.key == key })
         |> list.map(fn(one) { one.what })
-      let distinct = list.unique(whats) |> list.filter(fn(what) { what != "" })
-      "missing  "
-      <> key
-      <> " ("
-      <> int.to_string(list.length(whats))
-      <> "): "
-      <> string.join(distinct, "; ")
+      case list.unique(whats) |> list.filter(fn(what) { what != "" }) {
+        [] -> "missing  " <> key <> ": the server has no home for it"
+        distinct ->
+          "missing  "
+          <> key
+          <> " ("
+          <> int.to_string(list.length(whats))
+          <> "): "
+          <> string.join(distinct, "; ")
+      }
     })
   let roots = client_rows(plan)
   let rows_lines = [

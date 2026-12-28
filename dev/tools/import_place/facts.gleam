@@ -37,6 +37,8 @@ pub type Objective {
     failure_time_ms: Int,
     medal_points: Int,
     group: List(Int),
+    /// Its `worldLocation2Id`, 0 for none.
+    location_id: Int,
   )
 }
 

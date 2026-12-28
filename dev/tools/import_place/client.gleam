@@ -171,6 +171,7 @@ fn objectives(
       failure_time_ms: row.failure_time_ms,
       medal_points: row.medal_point_value,
       group: target_group.listed_creatures(tables:, group: row.object_id),
+      location_id: row.world_location2_id,
     )
   })
 }
