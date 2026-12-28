@@ -1523,10 +1523,12 @@ pub fn a_walk_past_the_marker_still_frees_captain_hugo_test() -> Nil {
 
   // The Creche: its airlock, the overseer and Hugo's three goals, two of them talks.
   let walker = walk_to(walker, 10_117.3, -774.7, -6117.8)
-  // Past the markers of the two goals on the way to Hugo: the client names a room of the
-  // Creche, and the walker crosses it far from both.
-  game_client.report_zone(game: walker.game, old: 4619, new: 4633)
+  // Past the markers of the two goals on the way to Hugo: the walker crosses a room of the
+  // Creche far from both and stands, and only then does its client name the room, as it does
+  // after the move that took it there.
   let walker = walk_to(walker, 9752.8, -817.2, -6443.3)
+  game_client.report_zone(game: walker.game, old: 4619, new: 4633)
+  let walker = settle(walker)
   assert list.contains(succeeded(walker), 4430)
     && list.contains(succeeded(walker), 4443)
   let walker = walk_to(walker, 9618.2, -815.5, -6481.9) |> kill_all(67_522)
