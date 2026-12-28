@@ -274,8 +274,8 @@ pub fn first_tier_of(_set: Int, _ability: Spell4BaseId) -> Int {
 }
 
 /// The frames of collected spells, at a play and when one is gained: 0x0111 of each mount and
-/// pet at the bag index of its place (a riding licence has no bag slot, `ability_book.Kept`), then one
-/// 0x01A0 of them all at the first tier in each set; none for none.
+/// pet at the bag index of its place (a riding licence has no bag slot, `ability_book.Kept`),
+/// then one 0x01A0 of them all at the first tier in each set; none for none.
 pub fn collected(
   character_number character_number: Int,
   collected collected: List(ability_book.Collected),

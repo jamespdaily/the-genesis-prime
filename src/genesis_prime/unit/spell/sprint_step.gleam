@@ -127,11 +127,12 @@ fn carried(
   }
 }
 
-/// The combat cast's press of the ride's spell: the cast rule checks it as it checks a press (`cast.unnumbered_press`),
-/// pays the 25 of slot 0 and starts the cast. A press it refuses is dropped as the client's own
-/// check would have refused it where the client holds the same state: a warning, the true value of
-/// the energy written again so the client's meter is corrected (the energy below the cost is the
-/// usual cause), and the rule told the cast is gone so its next press asks again.
+/// The combat cast's press of the ride's spell: the cast rule checks it as it checks a press
+/// (`cast.unnumbered_press`), pays the 25 of slot 0 and starts the cast. A press it refuses is
+/// dropped as the client's own check would have refused it where the client holds the same
+/// state: a warning, the true value of the energy written again so the client's meter is
+/// corrected (the energy below the cost is the usual cause), and the rule told the cast is gone
+/// so its next press asks again.
 fn combat_cast_started(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,

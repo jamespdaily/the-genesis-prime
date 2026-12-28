@@ -1597,11 +1597,11 @@ pub fn gives_a_node(entry entry: Reached) -> Bool {
 }
 
 /// The effect a reached row gives the node on its unit, with the life it gives: a Fluff
-/// row, a property or cooldown modifier, a stealth, a proc, a mount row and a vanity pet row live their own delay and
-/// duration and are listed in a unit create (`Listed`, with the row's Spell4Effects id); a
-/// heal applied at once lives its delay so the 0x7fe waits for it and is not listed
-/// (`LifeOnly`). The other kinds give the node no life: they land at the go, or their own
-/// state (a crowd-control state, a periodic row) gives it.
+/// row, a property or cooldown modifier, a stealth, a proc, a mount row and a vanity pet row
+/// live their own delay and duration and are listed in a unit create (`Listed`, with the row's
+/// Spell4Effects id); a heal applied at once lives its delay so the 0x7fe waits for it and is
+/// not listed (`LifeOnly`). The other kinds give the node no life: they land at the go, or
+/// their own state (a crowd-control state, a periodic row) gives it.
 fn node_row_of(entry entry: Reached) -> Result(lasting.NodeEffect, Nil) {
   let listed = fn(row: lasting.LastingRow) {
     Ok(lasting.Listed(effect_id: entry.effect.effect_id, row:))

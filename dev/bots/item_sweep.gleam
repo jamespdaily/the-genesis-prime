@@ -381,8 +381,8 @@ fn held_after(
 ) -> List(SharedItem) {
   let told = item_bot.answer_in(frames:)
   list.append(held, list.map(told.added, fn(added) { added.item }))
-  // A 0x111 at the ability book's location is an ability the use gave, a mount or a vanity pet, which the bag
-  // does not hold and no deletion clears.
+  // A 0x111 at the ability book's location is an ability the use gave, a mount or a vanity
+  // pet, which the bag does not hold and no deletion clears.
   |> list.filter(fn(item) {
     item.location != ability_book_frame.ability_location
   })
