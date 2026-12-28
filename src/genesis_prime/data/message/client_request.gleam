@@ -460,18 +460,18 @@ pub fn reads(request: AfterUnit) -> List(Fact) {
   case request {
     Auction(auction_asked.OwnAuctionsRequest(..)) -> []
     Auction(auction_asked.CreddExchangeRequest(..)) -> []
-    Auction(auction_asked.ItemAuctionCancel(..)) -> []
+    Auction(auction_asked.ItemAuctionCancel(..)) -> [PictureFact, PlaceFact]
     Auction(auction_asked.ItemAuctionBid(..)) -> [PictureFact, PlaceFact]
     Auction(auction_asked.ItemAuctionPost(..)) -> [PictureFact, PlaceFact]
     Auction(auction_asked.ItemAuctionSearch(..)) -> []
     Market(market_asked.OwnCommodityOrdersRequest(..)) -> []
-    Market(market_asked.CommodityOrderCancel(..)) -> []
+    Market(market_asked.CommodityOrderCancel(..)) -> [PictureFact, PlaceFact]
     Market(market_asked.CommodityInfoRequest(..)) -> []
     Market(market_asked.CommodityOrderPost(..)) -> [PictureFact, PlaceFact]
-    Trade(trade_asked.TradeItemAdd(..)) -> []
-    Trade(trade_asked.TradeCommit(..)) -> []
+    Trade(trade_asked.TradeItemAdd(..)) -> [PictureFact, PlaceFact, LifeFact]
+    Trade(trade_asked.TradeCommit(..)) -> [PictureFact, PlaceFact, LifeFact]
     Trade(trade_asked.TradeItemRemove(..)) -> []
-    Trade(trade_asked.TradeMoneySet(..)) -> []
+    Trade(trade_asked.TradeMoneySet(..)) -> [PictureFact, PlaceFact, LifeFact]
     Trade(trade_asked.TradeCancel(..)) -> []
     Trade(trade_asked.TradeAccept(..)) -> []
     Trade(trade_asked.TradeDecline(..)) -> []
@@ -498,7 +498,8 @@ pub fn reads(request: AfterUnit) -> List(Fact) {
     FriendWindow(friend_window_asked.NeighbourLevelRequest(..)) -> []
     HousingPlug(housing_plug_asked.HousingVendorListRequest(..)) -> []
     HousingPlug(housing_plug_asked.HousingDoorUse(..)) -> [LifeFact, PlaceFact]
-    HousingPlug(housing_plug_asked.HousingPlugUpdate(..)) -> [PlaceFact]
+    HousingPlug(housing_plug_asked.HousingPlugUpdate(..)) ->
+      [PictureFact, PlaceFact]
     HousingDecor(housing_decor_asked.HousingDecorUpdate(..)) ->
       [PictureFact, LifeFact, PlaceFact]
     HousingDecor(housing_decor_asked.HousingDecorItemUse(..)) ->
@@ -575,17 +576,17 @@ pub const after_unit = [
   Route(0x03ED, "character/market/auction", []),
   Route(0x03EC, "character/market/commodity", []),
   Route(0x0269, "character/market/auction", []),
-  Route(0x0093, "character/market/commodity", []),
+  Route(0x0093, "character/market/commodity", [PictureFact, PlaceFact]),
   Route(0x03E6, "character/market/commodity", []),
   Route(0x06DA, "character/market/commodity", [PictureFact, PlaceFact]),
-  Route(0x0094, "character/market/auction", []),
+  Route(0x0094, "character/market/auction", [PictureFact, PlaceFact]),
   Route(0x055E, "character/market/auction", [PictureFact, PlaceFact]),
   Route(0x06DC, "character/market/auction", [PictureFact, PlaceFact]),
   Route(0x07DC, "character/market/auction", []),
-  Route(0x018D, "character/trade/trade", []),
-  Route(0x0190, "character/trade/trade", []),
+  Route(0x018D, "character/trade/trade", [PictureFact, PlaceFact, LifeFact]),
+  Route(0x0190, "character/trade/trade", [PictureFact, PlaceFact, LifeFact]),
   Route(0x0194, "character/trade/trade", []),
-  Route(0x0197, "character/trade/trade", []),
+  Route(0x0197, "character/trade/trade", [PictureFact, PlaceFact, LifeFact]),
   Route(0x018F, "character/trade/trade", []),
   Route(0x018C, "character/trade/trade", []),
   Route(0x0191, "character/trade/trade", []),
@@ -606,7 +607,7 @@ pub const after_unit = [
   Route(0x03B7, "character/friendship/friend_status", []),
   Route(0x0525, "character/residence/house", []),
   Route(0x052F, "character/residence/house", [LifeFact, PlaceFact]),
-  Route(0x0510, "character/residence/house", [PlaceFact]),
+  Route(0x0510, "character/residence/house", [PictureFact, PlaceFact]),
   Route(
     0x050B,
     "character/residence/decor",

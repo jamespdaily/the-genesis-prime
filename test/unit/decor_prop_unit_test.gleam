@@ -163,6 +163,17 @@ pub fn the_props_report_carries_the_players_own_facts_alone_test() {
     as "an intent whose rule reads the units"
 }
 
+/// The messages whose rule, or whose store answer, reads the units of the picture, so each is
+/// carried it.
+const read_the_picture = [
+  // A trade's offer and commit are refused with no partner in the picture
+  // (genesis_prime/character/trade/trade `beside_partner`).
+  "trade_item_add", "trade_money_set", "trade_commit",
+  // Their store answer changes what is held, and the quests then count the units that stand
+  // at a place (genesis_prime/character/item/holding_step `items_left`).
+  "item_auction_cancel", "commodity_order_cancel", "housing_plug_update",
+]
+
 /// Every message the character takes after its unit carries the player's own facts, and the
 /// units of its picture exactly when its route names them.
 pub fn every_message_after_the_unit_carries_the_facts_its_route_names_test() {
@@ -185,5 +196,19 @@ pub fn every_message_after_the_unit_carries_the_facts_its_route_names_test() {
     }
     assert #(message.name, dict.keys(facts.units)) == #(message.name, seen)
     assert unit_facts.Facts(..facts, units: own.units) == own as message.name
+  })
+  let carried =
+    list.filter_map(routed_message.bodies(), fn(sample) {
+      let #(message, body) = sample
+      let assert Ok(intent) =
+        intent.for_character(message_id: message.id, body:)
+        as { message.name <> " is the character's" }
+      case dict.keys(forwarded_facts(entered:, intent:).units) {
+        [20] -> Ok(message.name)
+        _ -> Error(Nil)
+      }
+    })
+  list.each(read_the_picture, fn(name) {
+    assert list.contains(carried, name) as { name <> " carries the picture" }
   })
 }

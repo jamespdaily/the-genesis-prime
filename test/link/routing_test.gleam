@@ -761,20 +761,35 @@ const owners = [
   #(InsideWorldMessage, 0x018C, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x0191, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x018F, CharacterAfterUnit, []),
-  // The offers and the commit read no unit fact: the character judges them from what it holds.
-  #(InsideWorldMessage, 0x018D, CharacterAfterUnit, []),
-  #(InsideWorldMessage, 0x0190, CharacterAfterUnit, []),
+  // The offers and the commit read the picture, the place and the life: the character judges
+  // that the partner still stands in range (genesis_prime/character/trade/trade
+  // `beside_partner`). The removal of an item reads no unit fact.
+  #(InsideWorldMessage, 0x018D, CharacterAfterUnit, [
+    PictureFact,
+    PlaceFact,
+    LifeFact,
+  ]),
+  #(InsideWorldMessage, 0x0190, CharacterAfterUnit, [
+    PictureFact,
+    PlaceFact,
+    LifeFact,
+  ]),
   #(InsideWorldMessage, 0x0194, CharacterAfterUnit, []),
-  #(InsideWorldMessage, 0x0197, CharacterAfterUnit, []),
-  // A commodity post reads the picture and the place, for the broker's window; the cancel, the
-  // prices and the own orders need no broker.
+  #(InsideWorldMessage, 0x0197, CharacterAfterUnit, [
+    PictureFact,
+    PlaceFact,
+    LifeFact,
+  ]),
+  // A commodity post reads the picture and the place, for the broker's window. A cancel reads
+  // them for the quests its store answer counts at a place; the prices and the own orders read
+  // no unit fact.
   #(InsideWorldMessage, 0x06DA, CharacterAfterUnit, [PictureFact, PlaceFact]),
-  #(InsideWorldMessage, 0x0093, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0093, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x03E6, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x03EC, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x03ED, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x0269, CharacterAfterUnit, []),
-  #(InsideWorldMessage, 0x0094, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0094, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x055E, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x06DC, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x07DC, CharacterAfterUnit, []),
