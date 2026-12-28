@@ -3513,6 +3513,7 @@ fn started(
     list.flat_map(children, fn(child) {
       case child.on {
         creature_combat.OnBoss -> [#(child, None)]
+        creature_combat.OnTarget -> []
         creature_combat.OnEachStruck(faced:) ->
           list.filter(selected, faces(state:, gate: faced, unit: _, now_ms:))
           |> list.map(fn(unit) { #(child, Some(unit)) })

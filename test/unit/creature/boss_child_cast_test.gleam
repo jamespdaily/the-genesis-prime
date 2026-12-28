@@ -97,6 +97,26 @@ const barrage_child = 38_461
 
 const molten_rain = 41_016
 
+const stormtalon = 17_163
+
+const ondu = 28_721
+
+/// Ondu's Plague Splatter as his kit casts it, the burst that leaves the field.
+const plague_burst = 42_424
+
+/// The field the burst starts.
+const splatter = 43_316
+
+/// Stormtalon's storm, and the field it starts.
+const storm_starter = 39_825
+
+const storm = 39_826
+
+/// Octog's Ink Bomb, and the field it starts.
+const ink_bomb = 36_613
+
+const noxious_ink = 36_614
+
 /// The spell of effect 158929, which Molten Rain's area gate asks for.
 const area_gate_spell = 63_304
 
@@ -234,12 +254,12 @@ pub fn a_proxy_row_a_boss_cannot_cast_is_left_out_and_any_other_refuses_the_star
   use tables <- fixture_tables.changed(
     table: "Spell4Effects",
     id: 119_505,
-    with: [#("targetFlags", Integer(2))],
+    with: [#("targetFlags", Integer(8))],
   )
   assert refused(tables, bellow)
     == Error(creature_attack.ProxyNotCast(
       spell4_effects_id: 119_505,
-      why: creature_attack.ProxyTargetsNotRead(target_flags: 2),
+      why: creature_attack.ProxyTargetsNotRead(target_flags: 8),
     ))
   use tables <- fixture_tables.changed(
     table: "Spell4Effects",
@@ -340,6 +360,156 @@ pub fn a_boss_reading_takes_fluff_the_mask_a_move_on_a_player_and_the_area_gate_
       spell4_id: sand_blast,
       prerequisite_id: 14_409,
     ))
+}
+
+// ---------------------------------------------------------------- the three starters
+
+/// The children the attack's gos start, in go order.
+fn children_of(
+  attack attack: creature_combat.Attack,
+) -> List(creature_combat.Child) {
+  list.flat_map(creature_combat.gos_of(cast: attack.cast), fn(go) { go.starts })
+}
+
+/// A field's gos, or 0 for a child that is no field.
+fn field_gos(attack attack: creature_combat.Attack) -> Int {
+  case attack.cast {
+    creature_combat.Charged(field: Some(_), gos:, ..) -> list.length(gos)
+    _ -> 0
+  }
+}
+
+/// `k` times `step` for each `k` from `from` to `to`.
+fn steps(from from: Int, to to: Int, step step: Int) -> List(Int) {
+  int.range(from:, to: to + 1, with: [], run: fn(all, k) { [k * step, ..all] })
+  |> list.reverse
+}
+
+pub fn a_proxy_at_the_casts_target_starts_one_child_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4Effects 99050 (targetFlags 2: the cast's own target) is 42424's Proxy row at go 1
+  // (phaseFlags 2).
+  let burst = special_attack(ondu, plague_burst)
+  assert starts_of(burst) == [#(1500, 0, False, splatter)]
+  assert list.all(children_of(burst), fn(child) {
+    child.on == creature_combat.OnTarget
+  })
+    as "one child, whoever was struck"
+  // The row moved to go 2 (phaseFlags 4), which no damage row names: the child asks for no
+  // unit to be selected, so the go gains no strike.
+  use changed <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 99_050,
+    with: [#("phaseFlags", Integer(4))],
+  )
+  let spawn =
+    spawn_support.boss_started(
+      tables: character_tables.content_over(tables: changed),
+      rows: [boss_fight_support.kit_special(ondu, plague_burst, 0)],
+    )
+  let assert [special] = spawn.combat.specials as "the kit holds the burst"
+  let assert [_, _, third] = creature_combat.gos_of(cast: special.attack.cast)
+    as "three gos"
+  assert third.strike == None && list.length(third.starts) == 1
+    as "a child at the target asks for no strike"
+  // One for two units struck, one for none. The burst strikes at 3000 ms, 1500 ms into its
+  // cast, and both players stand inside its circle at the first's spot.
+  let cast = fn() {
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(ondu, plague_burst, 0),
+    ])
+    |> boss_fight_support.joined(2, boss_fight_support.at(1.0, -4.0))
+    |> boss_fight_support.run(1500)
+  }
+  let two = boss_fight_support.run(cast(), 3100)
+  assert list.map(boss_fight_support.struck(two, plague_burst), fn(strike) {
+      strike.1
+    })
+    == [boss_fight_support.unit_of(1), boss_fight_support.unit_of(2)]
+  assert boss_fight_support.cast_times(two, splatter) == [3000]
+    as "one field for two struck"
+  let none =
+    cast()
+    |> boss_fight_support.moved(1, boss_fight_support.at(0.0, -30.0))
+    |> boss_fight_support.moved(2, boss_fight_support.at(0.0, -30.0))
+    |> boss_fight_support.run(3100)
+  assert boss_fight_support.struck(none, plague_burst) == []
+  assert boss_fight_support.cast_times(none, splatter) == [3000]
+    as "one field for none struck"
+}
+
+pub fn a_repeating_proxy_at_the_target_is_a_row_of_children_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4Effects 76740 (targetFlags 2, tickTime 500, durationTime 10000) starts 36614 at each
+  // tick from 500 ms.
+  let bomb = special_attack(octog, ink_bomb)
+  assert starts_of(bomb)
+    == list.map(steps(from: 1, to: 20, step: 500), fn(after) {
+      #(0, after, False, noxious_ink)
+    })
+    as "twenty children, one each tick"
+  assert list.all(children_of(bomb), fn(child) {
+    child.on == creature_combat.OnTarget
+  })
+  let assert [go] = creature_combat.gos_of(cast: bomb.cast) as "one go"
+  assert go.strike == None as "and it strikes nobody"
+  // A tick is read only at the cast's target, and only for a time.
+  list.each(
+    [#("targetFlags", 4), #("targetFlags", 1), #("durationTime", 0)],
+    fn(case_) {
+      use tables <- fixture_tables.changed(
+        table: "Spell4Effects",
+        id: 76_740,
+        with: [#(case_.0, Integer(case_.1))],
+      )
+      assert checked(
+          tables:,
+          spell4_id: ink_bomb,
+          reading: BossKit(casts: [ink_bomb]),
+        )
+        == Error(creature_attack.ProxyNotCast(
+          spell4_effects_id: 76_740,
+          why: creature_attack.ProxyRepeats(tick_ms: 500),
+        ))
+    },
+  )
+}
+
+pub fn the_three_starters_load_with_their_fields_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let gos = fn(attack: creature_combat.Attack) {
+    list.map(creature_combat.gos_of(cast: attack.cast), fn(go) { go.at_ms })
+  }
+  // Each child the attack starts: its go's time, its delay, its Spell4 and its pulses.
+  let children = fn(attack: creature_combat.Attack) {
+    list.flat_map(creature_combat.gos_of(cast: attack.cast), fn(go) {
+      list.map(go.starts, fn(child) {
+        #(
+          go.at_ms,
+          child.after_ms,
+          child.attack.spell4_id.value,
+          field_gos(child.attack),
+        )
+      })
+    })
+  }
+  let burst = special_attack(ondu, plague_burst)
+  assert gos(burst) == [0, 1500, 1833] as "42424: three gos"
+  assert children(burst) == [#(1500, 0, splatter, 20)]
+    as "and one field of twenty pulses"
+  let storm_cast = special_attack(stormtalon, storm_starter)
+  assert gos(storm_cast) == steps(from: 0, to: 8, step: 750)
+    as "39825: nine gos"
+  assert children(storm_cast)
+    == list.map(steps(from: 0, to: 8, step: 750), fn(at) { #(at, 0, storm, 9) })
+    as "each with its field"
+  let bomb = special_attack(octog, ink_bomb)
+  assert gos(bomb) == [0] as "36613: one go"
+  assert children(bomb)
+    == list.map(steps(from: 1, to: 20, step: 500), fn(after) {
+      #(0, after, noxious_ink, 20)
+    })
+    as "and twenty fields"
 }
 
 // ---------------------------------------------------------------- the fight

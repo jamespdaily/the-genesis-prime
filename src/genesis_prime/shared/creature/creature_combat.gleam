@@ -207,6 +207,8 @@ pub type ChildOn {
   OnBoss
   /// One cast for each unit the go selects that passes `faced`.
   OnEachStruck(faced: Option(Prerequisite))
+  /// One cast at the parent's target.
+  OnTarget
 }
 
 /// What a go strikes: the Spell4Effects ids of the damage rows that name the go, whose

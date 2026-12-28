@@ -12,6 +12,7 @@
 
 import genesis_prime/data/message/spell_started.{type SpellStarted}
 import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/boss_ability.{Row, Special}
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/field_unit.{FieldUnit}
@@ -20,7 +21,10 @@ import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/creature/creature_fight
+import gleam/dict
+import gleam/int
 import gleam/list
+import gleam/set
 import support/boss_fight_support.{type Fight, Fight}
 import support/fixture_tables
 import support/route_walk_support
@@ -35,6 +39,21 @@ const storm = 39_826
 const splatter = 43_316
 
 const forge_lava = 47_977
+
+const octog = 24_486
+
+/// Ondu's Plague Splatter as his kit casts it, the burst that starts 43316 (Spell4Effects
+/// 99050), at go 1500 ms into it.
+const plague_burst = 42_424
+
+/// Stormtalon's storm, which starts 39826 on whom each of its nine gos strikes.
+const storm_starter = 39_825
+
+/// Octog's Ink Bomb, which starts 36614 at its target every 500 ms for 10,000 ms
+/// (Spell4Effects 76740).
+const ink_bomb = 36_613
+
+const noxious_ink = 36_614
 
 /// A charge of Stormtalon's kit with a cast bar.
 const later_cast = 39_596
@@ -697,4 +716,290 @@ pub fn a_viewer_who_arrives_gets_the_unit_before_the_cast_test() -> Nil {
       && again.primary_target_unit_id == unit_id
       && place == boss_fight_support.at(0.0, -4.0)
   })
+}
+
+// ---------------------------------------------------------------- a field another cast starts
+
+/// Each field unit the viewers were told of: when, its unit id and where it stands.
+fn stood(fight: Fight) -> List(#(Int, Int, Place)) {
+  list.filter_map(boss_fight_support.news(fight), fn(said) {
+    case said.1 {
+      unit_news.FieldStood(unit_id:, place:, ..) ->
+        Ok(#(said.0, unit_id, place))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The boss's one special of this kit, due as the fight starts, run to `until_ms`.
+fn started_cast(
+  creature_id creature_id: Int,
+  spell4_id spell4_id: Int,
+  until_ms until_ms: Int,
+) -> Fight {
+  boss_fight_support.fought(rows: [
+    boss_fight_support.kit_special(creature_id, spell4_id, 0),
+  ])
+  |> boss_fight_support.run(until_ms)
+}
+
+pub fn a_field_lies_where_the_burst_was_aimed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The burst is cast at 1500 ms on the first player, 4 m ahead, and goes at 3000 ms. At
+  // 1800 ms that player walks 26 m off, or is gone; the second stands at the spot.
+  list.each(
+    [
+      fn(fight) {
+        boss_fight_support.moved(fight, 1, boss_fight_support.at(0.0, -30.0))
+      },
+      fn(fight) { boss_fight_support.left(fight, 1) },
+    ],
+    fn(walks_off) {
+      let fight =
+        boss_fight_support.fought(rows: [
+          boss_fight_support.kit_special(ondu, plague_burst, 0),
+        ])
+        |> boss_fight_support.joined(2, boss_fight_support.at(1.0, -4.0))
+        |> boss_fight_support.run(cast_at + 300)
+        |> walks_off
+        |> boss_fight_support.run(3500)
+      let assert [#(3000, unit_id, place)] = stood(fight)
+        as "one field unit, at the burst's go"
+      assert place == boss_fight_support.at(0.0, -4.0)
+        as "where the burst was aimed"
+      let start = boss_fight_support.one_cast(fight, splatter)
+      assert start.primary_target_unit_id == unit_id
+        && unit_id
+        == unit_id_range.field_unit_id(
+          creature: boss_fight_support.boss_unit,
+          cast_number: cast_state.number_of(cast_id: start.cast_id),
+        )
+        as "the field is cast on its own unit"
+      assert boss_fight_support.struck(fight, splatter)
+        == [#(3500, boss_fight_support.unit_of(2))]
+        as "it strikes who stands at the spot"
+    },
+  )
+}
+
+/// The first player a metre further along x in the middle of each half second before a drop,
+/// for the drops `from` to `to` of a bomb that went at `cast_at`.
+fn walked(fight fight: Fight, to to: Int) -> Fight {
+  int.range(from: 1, to: to + 1, with: fight, run: fn(fight, drop) {
+    fight
+    |> boss_fight_support.run(cast_at + drop * 500 - 250)
+    |> boss_fight_support.moved(
+      1,
+      boss_fight_support.at(int.to_float(drop), -4.0),
+    )
+  })
+}
+
+/// Octog's bomb as it goes, at 1500 ms, with a second player 20 m aside.
+fn bombed() -> Fight {
+  boss_fight_support.fought(rows: [
+    boss_fight_support.kit_special(octog, ink_bomb, 0),
+  ])
+  |> boss_fight_support.joined(2, boss_fight_support.at(-20.0, -4.0))
+  |> boss_fight_support.run(cast_at)
+}
+
+pub fn ink_drops_where_the_target_stands_at_each_drop_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let trail =
+    walked(fight: bombed(), to: 20) |> boss_fight_support.run(cast_at + 10_000)
+  let drops =
+    int.range(from: 20, to: 0, with: [], run: fn(all, drop) {
+      [
+        #(cast_at + drop * 500, boss_fight_support.at(int.to_float(drop), -4.0)),
+        ..all
+      ]
+    })
+  assert list.map(stood(trail), fn(unit) { #(unit.0, unit.2) }) == drops
+    as "a pool at the target's place at each drop"
+  // The target dies, or leaves, after the fourth drop: no more pools, and those that lie
+  // there run to their end.
+  list.each(
+    [
+      fn(fight: Fight) {
+        let assert Ok(target) = dict.get(fight.players, 1) as "player 1"
+        boss_fight_support.told(
+          fight:,
+          input: creature_fight.PlayerDied(by: target),
+        )
+      },
+      fn(fight) { boss_fight_support.left(fight, 1) },
+    ],
+    fn(ends) {
+      let ran =
+        walked(fight: bombed(), to: 4)
+        |> boss_fight_support.run(cast_at + 2100)
+        |> ends
+        |> boss_fight_support.run(30_000)
+      assert list.length(stood(ran)) == 4 as "no drop after it"
+      let pools = boss_fight_support.casts(ran, noxious_ink)
+      assert list.length(pools) == 4
+      list.each(pools, fn(pool) {
+        assert boss_fight_support.finished(ran, { pool.1 }.cast_id)
+          == [pool.0 + 10_000]
+      })
+    },
+  )
+}
+
+pub fn two_bombs_pools_each_stand_at_their_own_unit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A bomb each 12,000 ms: the second drops pools while pools of the first lie there.
+  let fight =
+    boss_fight_support.fought(rows: [
+      Row(octog, ink_bomb, Special(0, 12_000, 0, 100), 0),
+    ])
+    |> boss_fight_support.run(35_000)
+  let #(_, most) =
+    list.fold(
+      boss_fight_support.news(fight),
+      #(set.new(), 0),
+      fn(standing, said) {
+        let #(units, most) = standing
+        case said.1 {
+          unit_news.FieldStood(unit_id:, ..) -> {
+            assert !set.contains(units, unit_id)
+              as "no two standing fields share a unit id"
+            let units = set.insert(units, unit_id)
+            #(units, int.max(most, set.size(units)))
+          }
+          unit_news.FieldGone(unit_id:) -> #(set.delete(units, unit_id), most)
+          _ -> standing
+        }
+      },
+    )
+  assert list.length(stood(fight)) >= 40 as "two bombs at least"
+  assert most > 20 as "the pools of two bombs lay at once"
+}
+
+/// The boss free of the state that held it.
+fn freed(fight: Fight) -> Fight {
+  Fight(
+    ..fight,
+    fighter: creature_fight.Fighter(
+      ..fight.fighter,
+      holds_a_state: False,
+      attack_refused: False,
+      turn_held: False,
+    ),
+  )
+}
+
+/// Each cast of the field `spell4_id` went `gos` times and finished once, none interrupted.
+fn assert_fields_run_out(fight: Fight, spell4_id: Int, gos gos: Int) -> Nil {
+  list.each(boss_fight_support.casts(fight, spell4_id), fn(field) {
+    let cast_id = { field.1 }.cast_id
+    assert list.length(boss_fight_support.went(fight, cast_id)) == gos
+      && list.length(boss_fight_support.finished(fight, cast_id)) == 1
+      && boss_fight_support.interrupted(fight, cast_id) == []
+      as "the field runs to its end"
+  })
+}
+
+pub fn no_state_stops_a_field_a_cast_started_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Ondu stunned 1000 ms into his burst, before the go that starts the field.
+  let early =
+    started_cast(ondu, plague_burst, cast_at + 1000)
+    |> hit(Stun)
+    |> boss_fight_support.run(30_000)
+  let burst = boss_fight_support.one_cast(early, plague_burst).cast_id
+  assert boss_fight_support.interrupted(early, burst) == [cast_at + 1000]
+  assert boss_fight_support.casts(early, splatter) == [] as "no field"
+  // At 1600 ms the field lies there, before its first pulse, and the burst still has a go.
+  let late =
+    started_cast(ondu, plague_burst, cast_at + 1600)
+    |> hit(Stun)
+    |> boss_fight_support.run(30_000)
+  let burst = boss_fight_support.one_cast(late, plague_burst).cast_id
+  assert boss_fight_support.interrupted(late, burst) == [cast_at + 1600]
+    as "the burst breaks"
+  assert list.length(boss_fight_support.casts(late, splatter)) == 1
+  assert_fields_run_out(late, splatter, gos: 20)
+  // Stormtalon stunned at 3100 ms: the pools of the gos at 0 to 3000 ms run on, and the
+  // storm starts no other.
+  let storming =
+    started_cast(stormtalon, storm_starter, cast_at + 3100)
+    |> hit(Stun)
+    |> boss_fight_support.run(30_000)
+  let parent = boss_fight_support.one_cast(storming, storm_starter).cast_id
+  assert boss_fight_support.interrupted(storming, parent) == [cast_at + 3100]
+  assert list.length(boss_fight_support.casts(storming, storm)) == 5
+  assert_fields_run_out(storming, storm, gos: 9)
+  // Octog stunned or thrown between two drops and free again, or still held at each drop.
+  list.each(
+    [
+      fn(fight) { fight |> hit(Stun) |> freed },
+      fn(fight) { hit(fight, Stun) },
+      fn(fight) { hit(fight, Throw) },
+    ],
+    fn(taken) {
+      let ran =
+        started_cast(octog, ink_bomb, cast_at + 750)
+        |> taken
+        |> boss_fight_support.run(30_000)
+      assert list.length(boss_fight_support.casts(ran, noxious_ink)) == 20
+        as "the trail goes on"
+      assert_fields_run_out(ran, noxious_ink, gos: 20)
+    },
+  )
+}
+
+pub fn ondu_attacks_one_interval_after_his_last_go_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 42424's gos are at 0, 1500 and 1833 ms: the burst closes at its last, field or no field.
+  let fight = started_cast(ondu, plague_burst, cast_at + 1833)
+  let burst = boss_fight_support.one_cast(fight, plague_burst).cast_id
+  assert boss_fight_support.finished(fight, burst) == [cast_at + 1833]
+  assert ticks_armed(fight, at_ms: cast_at + 1833) == [1500]
+    as "one tick after the interval"
+}
+
+pub fn every_pool_and_waiting_child_ends_with_the_boss_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The bomb goes at 1500 ms: at 4600 ms six pools lie there and fourteen wait.
+  let trail = fn() { started_cast(octog, ink_bomb, 4600) }
+  list.each(
+    [
+      // Death.
+      boss_fight_support.told(fight: trail(), input: creature_fight.Killed),
+      // The only player dies: he leashes and goes home.
+      {
+        let fight = trail()
+        let assert Ok(target) = dict.get(fight.players, 1) as "player 1"
+        boss_fight_support.told(
+          fight:,
+          input: creature_fight.PlayerDied(by: target),
+        )
+      },
+    ],
+    fn(ended) {
+      let ran = boss_fight_support.run(ended, 30_000)
+      assert list.length(stood(ran)) == 6 as "no waiting child is cast"
+      let pools = boss_fight_support.casts(ran, noxious_ink)
+      list.each(pools, fn(pool) {
+        assert boss_fight_support.finished(ran, { pool.1 }.cast_id) == [4600]
+          as "each pool ends once, with the boss"
+      })
+      assert list.length(
+          list.filter(boss_fight_support.news(ran), fn(said) {
+            case said.1 {
+              unit_news.FieldGone(..) -> True
+              _ -> False
+            }
+          }),
+        )
+        == 6
+        as "each pool's unit goes"
+      assert !waits_on_a_go(ran) as "no timer is left"
+      assert list.all(boss_fight_support.struck(ran, noxious_ink), fn(strike) {
+        strike.0 <= 4600
+      })
+    },
+  )
 }

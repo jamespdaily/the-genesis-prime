@@ -17,6 +17,7 @@ import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/unit/unit_news.{CastStarted, PeerNews}
 import genesis_prime/unit/exchange.{SentByPeer}
 import gleam/erlang/process.{type Subject}
+import gleam/int
 import gleam/list
 import map/map_support
 import shared/creature/spawn_support
@@ -221,13 +222,15 @@ pub fn stormtalon_and_ondu_cast_their_fields_from_the_kits_test() -> Nil {
     content_support.boss_ability_rows(
       database: database_support.new_database(on: database_support.shared()),
     )
-  // The boss, its field, the field's go count (`0x14053d1f0`) and how long the fight is run:
-  // past the kit's first time of the field (58,000 and 15,000 ms), the casts that hold its
-  // attack tick up, its 10 s and the strikes, and short of its second time.
+  // The boss, its field, how many of it one cast of the kit's starter lays, the field's go
+  // count (`0x14053d1f0`) and how long the fight is run: past the kit's first time of the
+  // starter (58,000 and 15,000 ms), the casts that hold its attack tick up, its 10 s and the
+  // strikes, and short of its second time. Stormtalon's 39825 has nine gos, each with a field
+  // on whom it strikes, of one player here; Ondu's 42424 starts one.
   list.each(
-    [#(17_163, 39_826, 9, 90_000), #(28_721, 43_316, 20, 40_000)],
+    [#(17_163, 39_826, 9, 9, 90_000), #(28_721, 43_316, 1, 20, 40_000)],
     fn(case_) {
-      let #(creature_id, spell4_id, count, run_ms) = case_
+      let #(creature_id, spell4_id, fields, count, run_ms) = case_
       let time = driven_time.new()
       let world =
         world_support.start(
@@ -282,28 +285,137 @@ pub fn stormtalon_and_ondu_cast_their_fields_from_the_kits_test() -> Nil {
       driven_time.wait_until_quiet(time)
       driven_time.advance(time:, ms: run_ms)
       let heard = heard_by(world:, received:)
-      let assert [field] =
+      let laid =
         list.filter_map(heard, fn(news) {
           case news {
             CastStarted(start:) if start.spell4_id == spell4_id -> Ok(start)
             _ -> Error(Nil)
           }
         })
-        as "one 0x7ff of the field"
-      assert list.count(heard, fn(news) {
-          case news {
-            unit_news.CastWent(go:) -> go.cast_id == field.cast_id
-            _ -> False
-          }
-        })
-        == count
-        as "a 0x7f4 for each pulse"
-      assert list.count(heard, fn(news) {
-          news == unit_news.CastFinished(cast_id: field.cast_id)
-        })
-        == 1
-        as "one 0x7fe"
+      assert list.length(laid) == fields as "a 0x7ff for each field"
+      list.each(laid, fn(field) {
+        assert list.count(heard, fn(news) {
+            case news {
+              unit_news.CastWent(go:) -> go.cast_id == field.cast_id
+              _ -> False
+            }
+          })
+          == count
+          as "a 0x7f4 for each pulse"
+        assert list.count(heard, fn(news) {
+            news == unit_news.CastFinished(cast_id: field.cast_id)
+          })
+          == 1
+          as "one 0x7fe"
+      })
       world_support.stop(world:)
     },
   )
+}
+
+pub fn octogs_ink_reaches_a_player_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The committed row of the ink (migration 0171), with a cooldown past the run so that one
+  // bomb is thrown: it lies first at 14,000 ms, and its twenty pools are gone 20,000 ms
+  // after it.
+  let rows =
+    content_support.boss_ability_rows(
+      database: database_support.new_database(on: database_support.shared()),
+    )
+  let assert Ok(
+    Row(slot: Special(first_ms:, health_above:, health_at_most:, ..), ..) as ink,
+  ) =
+    list.find(rows, fn(row) {
+      row.creature_id == 24_486 && row.spell4_id == 36_613
+    })
+    as "Octog's ink is in his kit"
+  let ink =
+    Row(
+      ..ink,
+      slot: Special(
+        first_ms:,
+        every_ms: 600_000,
+        health_above:,
+        health_at_most:,
+      ),
+    )
+  let time = driven_time.new()
+  let world =
+    world_support.start(
+      time:,
+      spawns: [
+        spawn_support.boss_started(
+          tables: character_tables.content_tables(),
+          rows: [ink],
+        ),
+      ],
+      respawn_ms: 600_000,
+      idle_stop_ms: 1_000_000,
+      sweep_ms: 10_000,
+    )
+  let run = world_watch_support.started(world)
+  let received = world_support.connection(world:, id: 1)
+  let _unit =
+    world_watch_support.join_at(
+      run:,
+      connection: 1,
+      character: map_support.character(number: 101),
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: spawn_support.warfare_woods,
+        x: 4.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+    )
+  let appeared =
+    world_watch_support.next(
+      received:,
+      what: "Octog's 0x262",
+      wanted: world_watch_support.appearance,
+    )
+  let _found =
+    world_watch_support.creature_pid(
+      time:,
+      world:,
+      run:,
+      unit_id: appeared.unit_id,
+      life: 2,
+    )
+  let _ready =
+    service.tell_subject(
+      run.subject,
+      map_message.Tells(map_message.Ready(
+        unit: world_watch_support.address_of(run:, connection: 1),
+        seq: 0,
+      )),
+    )
+  driven_time.wait_until_quiet(time)
+  driven_time.advance(time:, ms: 45_000)
+  let heard = heard_by(world:, received:)
+  let made =
+    list.filter_map(heard, fn(news) {
+      case news {
+        unit_news.FieldStood(unit_id:, ..) -> Ok(unit_id)
+        _ -> Error(Nil)
+      }
+    })
+  let removed =
+    list.filter_map(heard, fn(news) {
+      case news {
+        unit_news.FieldGone(unit_id:) -> Ok(unit_id)
+        _ -> Error(Nil)
+      }
+    })
+  assert list.length(made) == 20 && list.unique(made) == made
+    as "twenty field units made"
+  assert list.sort(removed, int.compare) == list.sort(made, int.compare)
+    as "and each removed"
+  assert list.length(
+      list.filter(casts(news: heard), fn(spell4_id) { spell4_id == 36_614 }),
+    )
+    == 20
+    as "a pool cast on each"
+  world_support.stop(world:)
+  Nil
 }
