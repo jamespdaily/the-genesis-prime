@@ -51,6 +51,10 @@ import gleam/result
 /// in; a line of money taken out has the next (`0x14057f020`, `0x14057dbd0`).
 pub const money_key = 1000
 
+/// The key of the repair log, which also is the type of each of its lines: a line holds what a
+/// line of money does (`0x14057f020`, `0x14057acf0`).
+const repair_key = 2000
+
 /// The signed amount of a 0x4A8, which the client writes in two's complement: below 0 puts
 /// money in and above 0 takes it out (`0x14057fb20`).
 pub fn amount(written written: Int) -> Int {
@@ -151,11 +155,9 @@ pub fn daily_limits(tables tables: table_store.Tables) -> List(Int) {
 
 /// A log of a guild's bank that the client asks by its key.
 pub type AskedLog {
-  /// The money's or a tab's, which the guilds service reads: `store.guild_money_log` or the
-  /// tab counted from 0.
+  /// The money's, the repairs' or a tab's, which the guilds service reads:
+  /// `store.guild_money_log`, `store.guild_repair_log` or the tab counted from 0.
   StoredLog(log: Int)
-  /// The repairs', which no line is written to.
-  EmptyLog
 }
 
 /// The key of the log of the tab 0, which also is the type of a line of an item put in; each
@@ -167,7 +169,7 @@ const first_tab_key = 100_000
 pub fn asked_log(key key: Int) -> Result(AskedLog, Nil) {
   case key {
     _ if key == money_key -> Ok(StoredLog(store.guild_money_log))
-    2000 -> Ok(EmptyLog)
+    _ if key == repair_key -> Ok(StoredLog(store.guild_repair_log))
     100_000 | 101_000 | 102_000 | 103_000 | 104_000 ->
       Ok(StoredLog({ key - first_tab_key } / 1000))
     _ -> Error(Nil)
@@ -288,8 +290,8 @@ pub fn own_use(
 }
 
 /// 0x489 with the lines of the bank's log `log`, the newest first. A line is its type and 32
-/// bytes: of money, the character, 8 the client does not read, the credits and 8 more
-/// (`0x14057acf0`); of an item, the character, the Item2 id, the count in 4 bytes and 12 more.
+/// bytes: of money and of a repair, the character, 8 the client does not read, the credits and
+/// 8 more (`0x14057acf0`); of an item, the character, the Item2 id, the count in 4 bytes and 12 more.
 /// Its age is in days, below 0.0 for the past.
 pub fn log(
   realm_id realm_id: Int,
@@ -305,14 +307,16 @@ pub fn log(
         store.PutIn -> 0
         store.TakenOut -> 1
       }
-      let #(key, data) = case log == store.guild_money_log {
-        True -> #(money_key, <<
-          character:little-size(64),
-          0:size(64),
-          entry.amount:little-size(64),
-          0:size(64),
-        >>)
-        False -> #(first_tab_key + 1000 * log, <<
+      let money = <<
+        character:little-size(64),
+        0:size(64),
+        entry.amount:little-size(64),
+        0:size(64),
+      >>
+      let #(entry_type, data) = case log {
+        _ if log == store.guild_money_log -> #(money_key + next, money)
+        _ if log == store.guild_repair_log -> #(repair_key, money)
+        _ -> #(first_tab_key + 1000 * log + next, <<
           character:little-size(64),
           entry.item2_id:little-size(64),
           entry.amount:little-size(32),
@@ -321,7 +325,7 @@ pub fn log(
       }
       GuildLogEntry(
         entry_id: entry.entry_id,
-        entry_type: key + next,
+        entry_type:,
         data:,
         age_days: float32.to_bits(
           last_online.days_ago(int.max(now_unix_ms - entry.at_ms, 0)),
