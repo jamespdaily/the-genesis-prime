@@ -85,6 +85,7 @@ pub fn facts(
             id: row.id,
             world_id: row.world_id,
             at: Point(row.position0, row.position1, row.position2),
+            radius: row.radius,
             area_id: row.world_zone_id,
           ),
         )

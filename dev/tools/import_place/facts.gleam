@@ -23,7 +23,7 @@ pub type Creature {
 
 /// A WorldLocation2 row.
 pub type Location {
-  Location(id: Int, world_id: Int, at: Point, area_id: Int)
+  Location(id: Int, world_id: Int, at: Point, radius: Float, area_id: Int)
 }
 
 /// A PublicEventObjective row. `group` are the creatures of the TargetGroup its

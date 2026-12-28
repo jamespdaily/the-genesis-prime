@@ -1,8 +1,8 @@
 //// One bezgelor place file and its public event, read into typed rows.
 ////
 //// Every key of a file is read, known to hold nothing a server needs (prose and
-//// bookkeeping), or listed in `missing`, so a key that is new to this reader is
-//// never dropped in silence. A value of the wrong type refuses the file.
+//// bookkeeping), listed in `missing`, or refuses the file, so a key that is new to
+//// this reader is never dropped in silence. A value of the wrong type refuses the file.
 
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -271,6 +271,25 @@ fn object(
   #(value, list.append(others, missing))
 }
 
+/// What `next` decodes, refused for an object with a key that is neither one of
+/// `keys` nor silent: for an object whose reader has no missing line to give.
+fn only(keys: List(String), next: fn() -> Decoder(a)) -> Decoder(a) {
+  use found <- decode.then(
+    decode.dict(decode.string, decode.dynamic) |> decode.map(dict.keys),
+  )
+  let unknown =
+    list.find(found, fn(key) {
+      !list.contains(keys, key) && !list.contains(silent, key)
+    })
+  case unknown {
+    Error(Nil) -> next()
+    Ok(key) -> {
+      use value <- decode.then(next())
+      decode.failure(value, "no key " <> key)
+    }
+  }
+}
+
 /// A list of values with all their missing lines.
 fn each(value: Decoder(Read(a))) -> Decoder(Read(List(a))) {
   use read <- decode.map(decode.list(value))
@@ -316,6 +335,7 @@ fn auto_spells() -> Decoder(List(Int)) {
 fn or_of_normal(value: Decoder(a), none: a) -> Decoder(a) {
   decode.one_of(value, or: [
     {
+      use <- only(["normal", "veteran"])
       use normal <- decode.optional_field("normal", none, value)
       decode.success(normal)
     },
@@ -460,6 +480,7 @@ fn entrance_kind() -> Decoder(EntranceKind) {
 }
 
 fn circle() -> Decoder(Circle) {
+  use <- only(["position", "radius"])
   use at <- decode.field("position", point())
   use radius <- decode.field("radius", jabbithole_location.number())
   use mark <- decode.field("provenance", mark())
@@ -673,6 +694,7 @@ fn credit() -> Decoder(Read(Credit)) {
 }
 
 fn trigger() -> Decoder(#(Int, Trigger)) {
+  use <- only(["phase", "on"])
   use phase <- decode.field("phase", decode.int)
   use on <- decode.field("on", {
     use word <- decode.then(decode.string)

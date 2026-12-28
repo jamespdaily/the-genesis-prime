@@ -167,6 +167,9 @@ pub fn a_place_file_is_read_whole_or_refused_by_name_test() -> Nil {
     == #("stormtalons-lair", "world_id")
   assert refused("\"yaw\": 202.8,", "\"yaw\": \"north\",")
     == #("stormtalons-lair", "spawns.0.yaw")
+  // So is a key no one knows where the reader has no line to give it.
+  assert refused("\"radius\": 2.5,", "\"radius\": 2.5, \"height\": 3,")
+    == #("stormtalons-lair", "entrances.1.triggers.0")
 }
 
 // ---------------------------------------------------------------------------
@@ -197,7 +200,10 @@ fn location(
   x: Float,
   z: Float,
 ) -> #(Int, facts.Location) {
-  #(id, Location(id:, world_id:, at: Point(x, 0.0, z), area_id: id + 1))
+  #(
+    id,
+    Location(id:, world_id:, at: Point(x, 0.0, z), radius: 0.0, area_id: id + 1),
+  )
 }
 
 fn objective(
@@ -622,6 +628,15 @@ pub fn a_spawn_is_graded_by_the_client_then_the_sightings_test() -> Nil {
   assert source_of("cage-1").1 != source_of("cage-2").1
   assert source_of("cage-1").2
   assert source_of("cage-2").2
+  // Two rows of one id each keep their own place.
+  assert list.map(
+      graded([
+        guess("one-id", 23_453, 40.0, 0.0),
+        guess("one-id", 23_453, 60.0, 0.0),
+      ]).placed,
+      fn(placed) { placed.at.x },
+    )
+    == [40.0, 60.0]
   assert list.map(result.left_out, fn(left) { #(left.stand.id, left.reason) })
     == [
       #("veteran", grade.NoNormalCreature),
@@ -915,6 +930,41 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
   let assert [dungeon] = exits.rows.dungeons
   assert dungeon.exit_creature_id == 36_660
   assert has_missing(exits, "exit_portal", "23701")
+  // What the file gives and no row holds is missing: another event, a landing
+  // inside, a portal's second circle, a radius with no centre, and the time of an
+  // event with no timer.
+  let circle = place_file.Circle(Point(0.0, 0.0, 0.0), 2.5, place_file.Derived)
+  let unheld =
+    planned(
+      Place(
+        ..base_place(),
+        event_ids: [108, 109],
+        timer_bonus_minutes: Some(40),
+        entrances: [
+          entrance(place_file.Outpost, 1319, None, Some(33_042)),
+          Entrance(
+            ..entrance(place_file.ExitPortal, 1319, Some(36_660), None),
+            triggers: [circle],
+          ),
+          Entrance(
+            ..entrance(place_file.OpenWorldPortal, 51, Some(41_201), None),
+            triggers: [circle, circle],
+          ),
+          entrance(place_file.Start, 1319, None, Some(16_970)),
+        ],
+      ),
+      Event(..base_event(), radii: dict.from_list([#(1442, 9.0)])),
+      Facts(
+        ..base_facts(),
+        objectives: list.filter(outpost_objectives(), fn(one) { one.id != 4702 }),
+      ),
+    )
+  assert has_missing(unheld, "public_event_ids", "109")
+  assert has_missing(unheld, "entrances", "33042")
+  assert has_missing(unheld, "entrances.triggers", "41201: 1 of 2")
+  assert has_missing(unheld, "entrances.triggers", "36660: 1 of 1")
+  assert has_missing(unheld, "radii", "1442")
+  assert has_missing(unheld, "timer_bonus_minutes", "40")
   // The entrance returns to the nearest WorldLocation2 row of its world.
   let assert [entry] = exits.rows.entrances
   assert entry.return_location_id == 17_000

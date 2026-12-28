@@ -230,6 +230,7 @@ pub fn plan(
       place.missing,
       event.missing,
       found.missing,
+      unwritten_place(place, event, found),
       exit_missing,
       entry.missing,
       door_missing,
@@ -239,6 +240,66 @@ pub fn plan(
     ]),
     stops:,
   ))
+}
+
+/// What the place file gives that no row holds: its other events, the time of an
+/// event with no timer, and the landings beside its start.
+fn unwritten_place(
+  place: Place,
+  event: Event,
+  found: goals.Goals,
+) -> List(Missing) {
+  let starts =
+    list.filter(place.entrances, fn(one) { one.kind == place_file.Start })
+  let landings =
+    list.filter(place.entrances, fn(one) {
+      one.kind != place_file.Start && one.creature_id == None
+    })
+  let landed =
+    list.map(list.append(list.drop(starts, 1), landings), fn(one) {
+      let where = case one.location_id {
+        Some(id) -> "WorldLocation2 " <> int.to_string(id)
+        None -> "a place with no WorldLocation2 row"
+      }
+      Missing("entrances", where <> " is a landing beside the start")
+    })
+  list.flatten([
+    list.filter(place.event_ids, fn(id) { id != event.id })
+      |> list.map(fn(id) { Missing("public_event_ids", int.to_string(id)) }),
+    case found.timer, place.timer_bonus_minutes {
+      None, Some(minutes) -> [
+        Missing(
+          "timer_bonus_minutes",
+          int.to_string(minutes) <> ", but the event has no timer",
+        ),
+      ]
+      _, _ -> []
+    },
+    landed,
+  ])
+}
+
+/// The circles of an entrance or exit beyond the `written` ones.
+fn unwritten_circles(
+  creature_id: Int,
+  triggers: List(place_file.Circle),
+  written: Int,
+) -> List(Missing) {
+  case list.length(triggers) {
+    read if read > written -> [
+      Missing(
+        "entrances.triggers",
+        "Creature2 "
+          <> int.to_string(creature_id)
+          <> ": "
+          <> int.to_string(read - written)
+          <> " of "
+          <> int.to_string(read)
+          <> " circles not written",
+      ),
+    ]
+    _ -> []
+  }
 }
 
 /// The WorldLocation2 row players appear at, and the mark of the file's entry.
@@ -296,7 +357,16 @@ fn exit(
         "Creature2 " <> int.to_string(id) <> " is a second way out",
       )
     })
-  #(chosen, others)
+  let circles =
+    list.filter(place.entrances, fn(one) {
+      one.kind == place_file.ExitPortal
+      && one.creature_id != None
+      && one.creature_id == chosen
+    })
+    |> list.flat_map(fn(one) {
+      unwritten_circles(option.unwrap(one.creature_id, 0), one.triggers, 0)
+    })
+  #(chosen, list.append(others, circles))
 }
 
 /// The entrance rows, and how the first of them is entered.
@@ -388,6 +458,14 @@ fn entrances(
         ]
         _, _, _ -> []
       },
+      list.index_map(portals, fn(one, index) {
+        let written = case index, circle {
+          0, Some(_) -> 1
+          _, _ -> 0
+        }
+        unwritten_circles(one.creature_id, one.triggers, written)
+      })
+        |> list.flatten,
       list.filter(portals, fn(one) {
         !list.any(facts.stands_at(one.creature_id), fn(stand) {
           stand.0 == one.world_id

@@ -65,8 +65,8 @@ const events_files = [
   "public_event_dungeons.json", "public_event_expeditions.json",
 ]
 
-/// How near a player must get to an arrival's place (the server's least arrival
-/// radius) and to a unit that keeps a height of its own (a guess).
+/// How near a player must get to an arrival's place at least (the server's least
+/// arrival radius) and to a unit that keeps a height of its own (a guess).
 const arrival_within = 5.0
 
 const hanging_within = 3.0
@@ -208,7 +208,9 @@ fn run(arguments: List(String)) -> Result(String, Stopped) {
   {
     migration_text.DryRun, _ -> Ok(said)
     migration_text.ToFile(path), Some(text) ->
-      simplifile.write(path, text)
+      // The migrator takes every .sql file, so a run cut off must leave none.
+      simplifile.write(path <> ".part", text)
+      |> result.try(fn(_) { simplifile.rename(at: path <> ".part", to: path) })
       |> result.map(fn(_) { said <> "wrote " <> path })
       |> result.map_error(FileFailed(path, _))
     migration_text.ToFile(path), None -> {
@@ -560,12 +562,18 @@ fn walk(
         dungeon_rows.Arrival -> {
           let marked =
             option.unwrap(goal.row.location_id, goal.objective.location_id)
-          dict.get(event.centers, id)
-          |> result.lazy_or(fn() { location(marked) })
-          |> result.map(fn(at) {
-            [#(id, "the place to reach", at, arrival_within)]
-          })
-          |> result.unwrap([])
+          let circle = case dict.get(event.centers, id), goal.row.area_radius {
+            Ok(at), Some(radius) -> Ok(#(at, radius))
+            _, _ ->
+              dict.get(facts.locations, marked)
+              |> result.map(fn(place) {
+                #(place.at, float.max(place.radius, arrival_within))
+              })
+          }
+          case circle {
+            Ok(#(at, within)) -> [#(id, "the place to reach", at, within)]
+            Error(Nil) -> []
+          }
         }
         _ -> {
           let counted = goals.creatures(goal:)

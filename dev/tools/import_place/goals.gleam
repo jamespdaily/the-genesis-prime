@@ -188,6 +188,7 @@ pub fn goals(
       phase_missing,
       medal_missing,
       counts(event, place, run),
+      unwritten_places(event, run),
       early_kills(event, place, run, windows),
     ]),
   ))
@@ -393,6 +394,28 @@ fn counts(event: Event, place: Place, run: List(Goal)) -> List(Missing) {
         <> int.to_string(ours),
     ))
   })
+}
+
+/// What the event says of the place of a goal that is run and its row does not
+/// hold: of a goal that is no arrival, or half a circle.
+fn unwritten_places(event: Event, run: List(Goal)) -> List(Missing) {
+  let unwritten = fn(key, said, held: fn(dungeon_rows.GoalRow) -> Bool) {
+    list.filter(run, fn(goal) {
+      list.contains(said, goal.row.objective_id) && !held(goal.row)
+    })
+    |> list.map(fn(goal) { Missing(key, int.to_string(goal.row.objective_id)) })
+  }
+  let has_circle = fn(row: dungeon_rows.GoalRow) { row.area_radius != None }
+  list.flatten([
+    unwritten("centers", dict.keys(event.centers), has_circle),
+    unwritten("radii", dict.keys(event.radii), has_circle),
+    unwritten("locations", dict.keys(event.locations), fn(row) {
+      row.location_id != None
+    }),
+    unwritten("enter_zones", dict.keys(event.enter_zones), fn(row) {
+      row.area_zone_id != None
+    }),
+  ])
 }
 
 fn medals(event: Event, points: Int) -> #(Option(Thresholds), List(Missing)) {

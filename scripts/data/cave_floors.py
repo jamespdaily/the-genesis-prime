@@ -86,7 +86,10 @@ def _box(points) -> Box:
 
 
 def _overlap(one: Box, other: Box) -> bool:
-    return all(one[0][i] <= other[1][i] and other[0][i] <= one[1][i] for i in range(3))
+    # Written out: a walk asks this more than anything else.
+    (ax, ay, az), (bx, by, bz) = one
+    (cx, cy, cz), (dx, dy, dz) = other
+    return ax <= dx and cx <= bx and az <= dz and cz <= bz and ay <= dy and cy <= by
 
 
 def _crosses(start: Point, end: Point, corners: list[Point]) -> bool:
