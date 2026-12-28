@@ -44,8 +44,11 @@ fn once(find: fn() -> List(String)) -> List(String)
 /// The names of the modules under the folder that declare `gaps()`. The files are read and
 /// parsed at once, since one after another they take over a second.
 fn declaring_modules(folder: String) -> List(String) {
-  let assert Ok(paths) = simplifile.get_files(folder)
-    as { "the folder could not be listed: " <> folder }
+  let paths = case simplifile.get_files(folder) {
+    Ok(paths) -> paths
+    Error(why) ->
+      panic as { folder <> " not listed: " <> simplifile.describe_error(why) }
+  }
   let sources = list.filter(paths, string.ends_with(_, ".gleam"))
   at_once(sources, fn(path) { #(path, declares_gaps(path)) })
   |> list.filter_map(fn(source) {
@@ -67,14 +70,22 @@ fn at_once(items: List(a), make: fn(a) -> b) -> List(b)
 /// Whether the file declares `gaps()`. Only a file that writes its header is parsed, since
 /// most do not.
 fn declares_gaps(path: String) -> Bool {
-  let assert Ok(text) = simplifile.read(path) as { "could not read " <> path }
-  case string.contains(text, "pub fn " <> function_name <> "()") {
-    False -> False
-    True -> {
-      let assert Ok(module) = glance.module(text)
-        as { "the source does not parse: " <> path }
-      declaration(module) != None
-    }
+  let text = case simplifile.read(path) {
+    Ok(text) -> text
+    Error(why) ->
+      panic as { path <> " not read: " <> simplifile.describe_error(why) }
+  }
+  string.contains(text, "pub fn " <> function_name <> "()")
+  && case glance.module(text) {
+    Ok(module) -> declaration(module) != None
+    Error(glance.UnexpectedEndOfInput) ->
+      panic as { path <> " does not parse: its source ends too soon" }
+    Error(glance.UnexpectedToken(position:, ..)) ->
+      panic as {
+        path
+        <> " does not parse at byte "
+        <> int.to_string(position.byte_offset)
+      }
   }
 }
 

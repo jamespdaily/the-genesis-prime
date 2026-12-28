@@ -20,13 +20,26 @@ at_once(Items, Fun) ->
      || {_, Monitor} <- Started
     ].
 
-%% Make's value, made at the first call in the VM and kept for the later ones.
-once(Make) ->
+%% Find's value, found at the first call in the VM and kept for the later ones. A second caller
+%% waits for the first, and a test's deadline does not count the time, as for the one-time builds
+%% of the tests (open_wait_ffi).
+once(Find) ->
     case persistent_term:get(?MODULE, none) of
         none ->
-            Made = Make(),
-            persistent_term:put(?MODULE, Made),
-            Made;
-        Made ->
-            Made
+            open_wait_ffi:reported(build, <<"the modules with gaps">>, fun() ->
+                local_lock_ffi:with_lock(?MODULE, fun() -> found(Find) end)
+            end);
+        Found ->
+            Found
+    end.
+
+%% The kept value, found now when no caller has found it while this one waited.
+found(Find) ->
+    case persistent_term:get(?MODULE, none) of
+        none ->
+            Found = Find(),
+            persistent_term:put(?MODULE, Found),
+            Found;
+        Found ->
+            Found
     end.

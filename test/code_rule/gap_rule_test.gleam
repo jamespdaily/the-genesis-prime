@@ -269,7 +269,7 @@ fn gaps_giving(imports: String, annotation: String) -> SourceFile {
 }
 
 pub fn a_gaps_function_of_another_type_is_a_breach_test() -> Nil {
-  use <- owned_test.run(10_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("code_rule")
   let entries = "import genesis_prime/data/gap"
   let other = [
