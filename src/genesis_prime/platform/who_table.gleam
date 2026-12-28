@@ -3,10 +3,15 @@
 //// straight from the table (`read_all`), with no call to a process that might be busy.
 ////
 //// ```
-//// who_index ──Apply(from, Put|Remove)──▶ who_table ──▶ ETS (protected, named, one row per character)
+//// who_index ──Apply(from, Put|Remove)──▶ who_table ──▶ ETS (protected, named: a row per character, a key per account)
 //// a /who read ────────────────────────────────────────▶ ETS
 //// the who supervisor's start ──Rows──▶ who_table ──▶ every row, once the writers it saw have ended
 //// ```
+////
+//// Each account's key names the character whose row was put last, so that an account friend's
+//// row is read by the account (`look_up_accounts`). A connection of an older login that sends
+//// its row again after the newer one's leaves the account with no key once it ends, until the
+//// newer one's row is sent again (at most `who_index.resend_ms` later).
 ////
 //// The table also records when it was made (`look_up` gives it): a table just started holds no
 //// row, so a reader cannot take a missing row to mean that the character left.
