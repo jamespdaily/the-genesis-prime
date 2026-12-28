@@ -83,6 +83,9 @@
 ////   entry changed is saved whole in the same transaction. Reward kinds the server does not build
 ////   (a chosen tradeskill row, a type 5 tradeskill the book does not take) are logged
 ////   once per kind and the turn-in goes on.
+////   The perks of the player's guild raise the experience, the reputation and the currencies other
+////   than credits (`genesis_prime/character/guild/guild_perk_bonus`) here alone, so what is asked
+////   of the store and what the client is told are the raised amounts.
 //// - **Where the items go** is `inventory.placed`: the stacks below the limit first, then the
 ////   lowest empty usable slots, each Item2 against the items as the one before it left them.
 //// - **The roll.** An item with random stat entries is made with a word rolled when the store
@@ -296,43 +299,6 @@ pub type TurnIn {
   )
 }
 
-/// The turn-in with the guild's bonuses on its reputation and on its currencies other than
-/// credits, which it was made without.
-pub fn with_bonus(
-  turn_in turn_in: TurnIn,
-  bonus bonus: guild_perk_bonus.Bonus,
-  standings standings: Standings,
-  base_faction base_faction: Int,
-  tables tables: table_store.Tables,
-) -> TurnIn {
-  let currencies =
-    list.map(turn_in.currencies, fn(change) {
-      let currency_type_id = change.currency_type_id
-      store.CurrencyChange(
-        ..change,
-        after: currency.added(
-          held: change.held,
-          paid: guild_perk_bonus.raised_unlooted(
-            bonus:,
-            currency_type_id:,
-            amount: change.after - change.held,
-          ),
-          cap: currency.cap(tables:, currency_type_id:),
-        ),
-      )
-    })
-  let amounts =
-    list.map(turn_in.gains, fn(gain) {
-      #(
-        gain.faction2_id,
-        guild_perk_bonus.raised(bonus, guild_perk_bonus.Reputation, gain.amount),
-      )
-    })
-  let gains =
-    reputation_standing.gains(tables:, amounts:, standings:, base_faction:).gains
-  TurnIn(..turn_in, currencies:, gains:)
-}
-
 /// What the rule made of a turn-in.
 pub type Taken {
   /// Refused: the effects to carry out and the log keys met so far.
@@ -377,6 +343,7 @@ pub fn take(
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
+  bonus bonus: guild_perk_bonus.Bonus,
   wearer wearer: Wearer,
   life life: OwnLife,
   tables tables: table_store.Tables,
@@ -396,6 +363,7 @@ pub fn take(
       standings:,
       tradeskills:,
       reward_tracks:,
+      bonus:,
       wearer:,
       tables:,
       unix_seconds:,
@@ -443,6 +411,7 @@ pub fn completed_by_server(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
+  bonus bonus: guild_perk_bonus.Bonus,
   wearer wearer: Wearer,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
@@ -491,6 +460,7 @@ pub fn completed_by_server(
         standings:,
         tradeskills:,
         reward_tracks: [],
+        bonus:,
         wearer:,
         tables:,
         unix_ms:,
@@ -539,6 +509,7 @@ fn checked(
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
+  bonus bonus: guild_perk_bonus.Bonus,
   wearer wearer: Wearer,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
@@ -602,6 +573,7 @@ fn checked(
     standings:,
     tradeskills:,
     reward_tracks:,
+    bonus:,
     wearer:,
     tables:,
     unix_ms:,
@@ -667,6 +639,7 @@ fn rewarded(
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
+  bonus bonus: guild_perk_bonus.Bonus,
   wearer wearer: Wearer,
   tables tables: table_store.Tables,
   unix_ms unix_ms: Int,
@@ -723,7 +696,11 @@ fn rewarded(
   let credited =
     experience.gained(
       progress:,
-      gain: experience_paid(row:, level: progress.level, tables:),
+      gain: guild_perk_bonus.raised(
+        bonus,
+        guild_perk_bonus.Experience,
+        experience_paid(row:, level: progress.level, tables:),
+      ),
       kind: experience.quest_kind,
       unit_id: 0,
       tables:,
@@ -768,7 +745,13 @@ fn rewarded(
         reward_tracks:,
         tables:,
       ),
-    ),
+    )
+      |> with_bonus(
+        bonus:,
+        standings:,
+        base_faction: asker.factions.base,
+        tables:,
+      ),
     list.append(
       left_out(
         quest_id:,
@@ -790,6 +773,43 @@ fn rewarded(
       }),
     ),
   ))
+}
+
+/// The turn-in with the guild's bonuses on its reputation and on its currencies other than
+/// credits, which it was made without; its experience holds the bonus already.
+fn with_bonus(
+  turn_in turn_in: TurnIn,
+  bonus bonus: guild_perk_bonus.Bonus,
+  standings standings: Standings,
+  base_faction base_faction: Int,
+  tables tables: table_store.Tables,
+) -> TurnIn {
+  let currencies =
+    list.map(turn_in.currencies, fn(change) {
+      let currency_type_id = change.currency_type_id
+      store.CurrencyChange(
+        ..change,
+        after: currency.added(
+          held: change.held,
+          paid: guild_perk_bonus.raised_unlooted(
+            bonus:,
+            currency_type_id:,
+            amount: change.after - change.held,
+          ),
+          cap: currency.cap(tables:, currency_type_id:),
+        ),
+      )
+    })
+  let amounts =
+    list.map(turn_in.gains, fn(gain) {
+      #(
+        gain.faction2_id,
+        guild_perk_bonus.raised(bonus, guild_perk_bonus.Reputation, gain.amount),
+      )
+    })
+  let gains =
+    reputation_standing.gains(tables:, amounts:, standings:, base_faction:).gains
+  TurnIn(..turn_in, currencies:, gains:)
 }
 
 /// The tradeskill a fixed type 4 row among `fixed` needs the character to hold active and the

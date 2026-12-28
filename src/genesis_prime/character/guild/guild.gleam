@@ -2001,6 +2001,7 @@ pub fn gaps() -> List(gap.Entry) {
       "A member whose character is deleted leaves its guild without a line in the guild's news list.",
       "A guild perk that needs a guild achievement (the money bonus, the repair vendor and the flask perks 16, 21 and 25) cannot be bought: guild achievements are not built.",
       "The other guild flask perks can be bought and do nothing: the flasks are not built.",
+      "The guild's experience bonus does not raise path experience: no client text says that it does.",
       "No achievement line (type 0) is sent in a guild's news list.",
       "An open guild perks window does not redraw when a perk ends: the client's add-on misses the event (guild.perk_window_end).",
       "An item dragged between the bags and a bank tab onto another item is refused, not swapped (0x0473).",

@@ -21,7 +21,6 @@
 
 import character/quest/quest_turn_in_support as support
 import genesis_prime/character/ability/limited_action_set
-import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/character/item/currency
 import genesis_prime/character/quest/quest_currency_reward.{Rewarded}
 import genesis_prime/character/quest/quest_turn_in
@@ -240,18 +239,8 @@ pub fn the_turn_in_request_carries_each_currencys_held_and_after_amounts_test() 
 fn after_saving(
   scene scene: support.Scene,
   tables tables: table_store.Tables,
-  perks perks: List(Int),
 ) -> #(List(Frame), currency.Currencies) {
-  let #(asked, _) = support.asked(scene:, tables:)
-  let asker = support.asker(scene:)
-  let turn_in =
-    quest_turn_in.with_bonus(
-      turn_in: asked,
-      bonus: guild_perk_bonus.of(tables:, perks:),
-      standings: asker.standings,
-      base_faction: asker.factions.base,
-      tables:,
-    )
+  let #(turn_in, _) = support.asked(scene:, tables:)
   let assert quest_turn_in.Saved(then:, currencies:, ..) =
     support.answered(
       support.Answering(
@@ -296,8 +285,9 @@ pub fn a_saved_turn_in_sets_each_currency_total_and_sends_its_frames_after_credi
         ..support.scene(quest_id:),
         credits: 1000,
         other_currencies: [HeldCurrency(currency_type_id:, amount: held)],
+        perks:,
       )
-    let #(frames, saved) = after_saving(scene:, tables:, perks:)
+    let #(frames, saved) = after_saving(scene:, tables:)
     assert list.map(frames, fn(frame) { frame.message_id })
       == [
         currency_changed.message_id,
@@ -402,7 +392,7 @@ pub fn a_currency_whose_total_does_not_change_sends_no_frames_test() -> Nil {
   let #(turn_in, _) = support.asked(scene:, tables:)
   assert turn_in.currencies == []
     as "the turn-in holds no change for the capped Prestige"
-  let #(frames, _) = after_saving(scene:, tables:, perks: [])
+  let #(frames, _) = after_saving(scene:, tables:)
   let assert [total, gain, state] = frames
     as "opcode.0x919: nothing changes at the cap, so one total and one gain, the credits', then the 0x35C"
   let assert Ok(changed) = currency_changed.decode(total.body)

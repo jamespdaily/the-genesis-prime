@@ -456,6 +456,11 @@ pub fn turn_in_asked(
       standings: state.standings,
       tradeskills: state.tradeskills,
       reward_tracks: state.reward_tracks,
+      bonus: guild.bonus(
+        state: state.guild,
+        tables: rules.tables,
+        now_unix_ms: step.unix_milliseconds(now:),
+      ),
       wearer:,
       life: facts.life,
       tables:,
@@ -597,18 +602,6 @@ pub fn start_turn_in(
   facts facts: unit_facts.Facts,
   seq seq: Option(Int),
 ) -> #(State, List(Out)) {
-  let turn_in =
-    quest_turn_in.with_bonus(
-      turn_in:,
-      bonus: guild.bonus(
-        state: state.guild,
-        tables: rules.tables,
-        now_unix_ms: step.unix_milliseconds(now:),
-      ),
-      standings: state.standings,
-      base_faction: state.loaded.faction_id,
-      tables: rules.tables,
-    )
   let #(logs, frames) = character_step.trade_effects(effects:)
   let #(state, written) = character_step.writing(state:, frames:)
   let count = quest_turn_in.entropy_needed(turn_in:, tables: rules.tables)
