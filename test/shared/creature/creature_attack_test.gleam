@@ -508,12 +508,10 @@ pub fn a_transference_row_is_no_creature_attack_test() -> Nil {
     id: 184_751,
     with: [#("effectType", Integer(5))],
   )
-  let strikes = case
+  let strikes =
     creature_attack.formulas(tables:, spell4_id: 33_251, difficulty: 4)
-  {
-    Ok(rows) -> list.map(rows, fn(row) { { row.0 }.id })
-    Error(_) -> []
-  }
+    |> result.map(list.map(_, fn(row) { { row.0 }.id }))
+    |> result.unwrap(or: [])
   assert strikes == [] as "an auto-attack does not strike with a drain row"
   // Synthetic: a Transference row beside the blow of a boss's special, holding what such a
   // row holds: health counted and restored, both multipliers 1.0.

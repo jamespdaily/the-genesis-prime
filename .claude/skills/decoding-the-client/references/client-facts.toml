@@ -7704,6 +7704,24 @@ proof = "Text 361760 'generate $(eff=72569.data02rawint) Volatility'. `gleam run
 grade = "fairly sure"
 gap = "Which moment gives it is not in the client. bezgelor (designed_links.ex, base 25626 to 35741) starts it on the caster when the ability executes, from player reports. dataBits02 to 09 of all rows were not searched for 35741."
 
+["Spell4Effects.effectType.5"]
+statement = "Type 5 is Transference: a blow that pays part of its damage back to the caster. The damage is the row's parameters plus dataBits03 as an integer, times dataBits02 as a float, and dataBits01 names what the share restores: 1 health, 2 shields. The client makes the plain effect object for the type, so a damage description of it in a go or a tick is not read and times no hit: the damage and the heal show only through combat log type 15 (opcode.0x247.transference)."
+proof = "0x140565600 case 5 (multiplier dataBits02, flat part dataBits03). Effect switch 0x140718120 (saved C cabfc399c345589f): no case 5, so the default class 0x140b6e240, whose slots 1 and 2 are empty (Spell4Effects.effectType.71). Tooltips 320886 and 324051 call the share of rows with dataBits01 1 health (`client_files.py text 320886 324051`)."
+grade = "fairly sure"
+gap = "That dataBits01 2 is the shields is read from the column's numbering, not from client code. That absorbed damage and overkill never count, that the share is rounded down and that the heal takes no critical roll are the server's guesses: a retail recording of a drain on a shielded foe would settle them."
+
+["Spell4Effects.effectType.5.dataBits00"]
+statement = "dataBits00 of a Transference row names what counts as damage dealt: 1 the health part, 2 the shield part, 3 both."
+proof = "Rows: 132109 and 85311 hold 3; 86082, 86891 and 206605 hold 1 (`gleam run -m tools/table_rows -- Spell4Effects 132109 85311 86082 86891 206605`)."
+grade = "guess"
+gap = "No client code reads the column. A retail recording of a drain on a shielded foe would settle it."
+
+["Spell4Effects.effectType.5.share"]
+statement = "dataBits05 of a Transference row is a float: the share of the damage dealt that the caster is paid."
+proof = "Tooltips 320886 (Spell4 39361: 'Siphons $(eff=86082.data05pct) of the damage dealt back as health') and 324051 (Spell4 39581: 'siphon $(eff=86891.data05pct) of the damage dealt back as health') show the column as a percentage (`client_files.py text 320886 324051`)."
+grade = "fairly sure"
+gap = "The client computes no heal from it: that the heal is the damage times the share is the tooltips' reading."
+
 ["Spell4Effects.effectType.8.periodic"]
 statement = "2,854 of the 29,445 Damage rows (type 8) have a tickTime, 321 of them on the six classes' spells (Warrior 48, Engineer 36, Esper 114, Medic 36, Stalker 43, Spellslinger 44). tickTime is 2000 ms on 1,418, 1000 on 745, 500 on 319, 3000 on 179. durationTime is a whole number of ticks on 2,002, not on 146, and 0 on 706, each of which has flags bit 2 (the value 0x2: lasts until removed), which no row with a durationTime has; none has a life shorter than one tick. delayTime is 0 on 2,410 and equals tickTime on 317. Each tick's value is ComputeEffectValue's, as for one hit, and the client logs each tick as CombatLogDamage with bPeriodic, which CombatLog.lua shows as CombatLog_PeriodicDamage (text 452955 '$1n for $2n periodic $3n damage')."
 proof = "gleam run -m tools/table_rows -- Spell4Effects effectType=8, counted by the scratch script m6-ticking/tools/analyze.py; class by Spell4.spell4BaseIdBaseSpell to Spell4Base.classIdPlayer in Class (tools/byclass.py). CombatLog.lua 166-200: bPeriodic adds 0x2 to the cache index and selects CombatLog_PeriodicDamage; LocalizedEnum enumName=CombatLog_PeriodicDamage gives 452955; client_files.py text 452955. Tooltip 235564 names 82888's tickTimeMS and durationMS. Flags: the 706 rows with durationTime 0 and a tickTime, each with flags & 0x2, counted from `table_rows -- Spell4Effects effectType=8`."
@@ -17974,10 +17992,10 @@ grade = "fairly sure"
 gap = "As type 12."
 
 ["opcode.0x247.transference"]
-statement = "Combat log type 15 (CombatLogTransference) of message 0x247. Body after the 6-bit type: nDamageAmount (32), a 3-bit value, four 32-bit values, bTargetVulnerable (1), a count (32) of tHealData entries each unitHealed (32), nHealAmount (32), eVitalType (5), nOverheal (32), nAbsorption (32), then the cast data (caster unit id 32, target unit id 32, Spell4 id 18, combat result 4). The client shows: CombatLog_GainVital / CombatLog_Overheal; FloaterTransference (raised by 0x14060e4e0). Server: LATER: no transference effect is built."
-proof = "Reader table 0x140c1e870 entry 15 = 0x14009f6b0 (saved C 49fd5a78aaad3411). HandleCombatLog 0x1403c3190.c (df371531eea3daad) case 15: filter 0x1403c2ee0, then raiser 0x14060e330 ('CombatLogTransference' with the named fields). Line keys from UI/CombatLog/CombatLog.lua's handler."
+statement = "Combat log type 15 (CombatLogTransference) of message 0x247. Body after the 6-bit type: nDamageAmount (32), eDamageType (3), nShield (32), nAbsorption (32), nOverkill (32), nGlanceAmount (32), bTargetVulnerable (1), a count (32) of tHealData entries each unitHealed (32), nHealAmount (32), eVitalType (5), nOverheal (32), nAbsorption (32), then the cast data (caster unit id 32, target unit id 32, Spell4 id 18, combat result 4). The client shows a damage line and then each heal: CombatLog_GainVital / CombatLog_Overheal; FloaterTransference. It logs the entry only when a player, or a unit of one, is caster or target. Server: sent for each Transference blow, to the caster and to those who see the caster."
+proof = "Reader table 0x140c1e870 entry 15 = 0x14009f6b0 (saved C 49fd5a78aaad3411). HandleCombatLog 0x1403c3190.c (df371531eea3daad) case 15: filter 0x1403c2ee0, then raiser 0x14060e330 ('CombatLogTransference'), which runs only past CombatLogInvolvesPlayer 0x14060b170 and copies the message's words in order; 0x14060e4e0 gives them the names nDamageAmount, eDamageType, nShield, nAbsorption, nOverkill, nGlanceAmount and bTargetVulnerable (the strings its calls pass, read by disassembly). UI/CombatLog/CombatLog.lua OnCombatLogTransference calls OnCombatLogDamage and then lists tHealData."
 grade = "fairly sure"
-gap = "The 3-bit value and the four 32-bit amounts are named only by analogy with type 3; the entry names come from 0x14060e4e0's strings in order."
+gap = "The server sends bTargetVulnerable as 0: it does not tell the caster whether the foe is in its moment of opportunity. Whom the retail game told is not in the client."
 
 ["opcode.0x247.vital_modifier"]
 statement = "Combat log type 16 (CombatLogVitalModifier) of message 0x247. Body after the 6-bit type: nAmount (a float), eVitalType (5), bShowCombatLog (1), then the cast data (caster unit id 32, target unit id 32, Spell4 id 18, combat result 4). The client shows: CombatLog_GainVital / CombatLog_LoseVital, only when bShowCombatLog is 1. Server: NEEDED-NOW (guess): spell resource gains (VitalModifier, shared/spell/spell_plan.gleam) are built and only this type logs them; whether retail set bShowCombatLog for them is not in the client."
@@ -18134,6 +18152,13 @@ proof = "Saved C 0x14009f580.c (49fd5a78aaad3411)."
 grade = "fairly sure"
 gap = "Not run."
 name = "ReadCombatLogHeal"
+
+["0x14009f610"]
+statement = "Reads one heal entry of combat log type 15: unitHealed (32 bits), nHealAmount (32), eVitalType (5), nOverheal (32), nAbsorption (32)."
+proof = "Saved C 0x14009f610.c (8eb22adb6de47956), called once for each entry by ReadCombatLogTransference 0x14009f6b0."
+grade = "fairly sure"
+gap = "Not run. The names are those opcode.0x247.transference gives the entries, in order."
+name = "ReadTransferenceHeal"
 
 ["0x14009f6b0"]
 statement = "Reads a 0x247 combat log body; layout in the opcode.0x247 record of each type that uses it (reader table 0x140c1e870)."

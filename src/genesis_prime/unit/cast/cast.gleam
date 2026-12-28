@@ -9644,5 +9644,17 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Buff cancel",
       missing: "A click during a live channel ends only the node, as a click on a lingering cast does, which is the server's guess: the client reads no answer, so how the channel reacts is not settled.",
     ),
+    gap.Entry(
+      area: "Casting",
+      missing: "No missile times a drain: it shows and pays after its row's delay alone, so Nano Dart's (Spell4 39581, delay 0) does at the go, which is a guess.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "The struck creature tells its new health at the go, so its health bar falls before the number of a delayed drain shows.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "No player strikes another today, so what a player hurt by another player's drain is shown is not settled.",
+    ),
   ]
 }

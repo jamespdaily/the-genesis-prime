@@ -31,7 +31,7 @@ import genesis_prime/data/message/transference_heal.{
 }
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/spell4_effects
-import genesis_prime/platform/step/step.{Now}
+import genesis_prime/platform/step/step.{type TimerId, Now}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
@@ -55,7 +55,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import shared/combat/rating_support
 import support/fixture_tables
-import support/message_support.{packed}
+import support/message_support
 import support/planted_table.{Integer}
 import support/spell_tables
 import tools/owned_test
@@ -267,7 +267,7 @@ fn health_healed(amount amount: Int) -> TransferenceHeal {
 }
 
 /// The id and delay of the one timer the effects start with this delay.
-fn timer_of(effects effects: List(Effect), after_ms after_ms: Int) {
+fn timer_of(effects effects: List(Effect), after_ms after_ms: Int) -> TimerId {
   let assert [timer] =
     list.filter(support.started_timers(effects:), fn(started) {
       started.1 == after_ms
@@ -932,7 +932,7 @@ fn cancelled_while_open() -> #(Int, Int) {
     )
   let plans = support.plans_of([spell])
   let #(state, effects) = pressed(spell:, caster: hurt())
-  let #(state, cancelled) = case
+  let assert Ok(#(state, cancelled)) =
     support.cancelled_in(
       plans:,
       state:,
@@ -941,10 +941,7 @@ fn cancelled_while_open() -> #(Int, Int) {
       bit: 1,
       at: press_ms,
     )
-  {
-    Ok(taken) -> taken
-    Error(_) -> #(state, [])
-  }
+    as "the cancel of a cast whose round is open is taken"
   let #(_, answered) =
     support.answered_as(
       caster: hurt(),
@@ -1060,7 +1057,7 @@ pub fn a_combat_log_transference_matches_the_clients_layout_test() -> Nil {
     // nAbsorption, nOverkill, nGlanceAmount, bTargetVulnerable in 1, the counted heals,
     // then the caster, the target, the spell in 18 and the combat result in 4.
     let expected =
-      packed(
+      message_support.packed(
         list.flatten([
           [#(6, 15), #(32, 50), #(3, 2), #(32, 40), #(32, 5), #(32, 10)],
           [#(32, 3), #(1, 0), #(32, list.length(entries))],
