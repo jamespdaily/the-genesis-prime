@@ -18,9 +18,11 @@ import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import platform/store/account_store_support.{type Store}
 import platform/store/guild_store_support.{type Founder}
 import pog
+import support/item_builder
 import tools/open_wait
 import tools/owned_test
 
@@ -84,28 +86,15 @@ fn texts(store: Store, query: String) -> List(String) {
   rows
 }
 
-fn words() -> store.ItemWords {
-  store.ItemWords(
-    random_stats: 0,
-    charges: 0,
-    item_flags: 0,
-    expires_at_unix_ms: None,
-    refund: None,
-    durability_lost: 0,
-    crafted: None,
-    runes: None,
-  )
-}
-
 /// A stack in the bag, as the connection holds it.
 fn stack(guid: Int, item2: Int, slot: Int, count: Int) -> HeldItem {
   HeldItem(
+    ..item_builder.held_item(),
     item_guid: guid,
     item2_id: Item2Id(item2),
     location: 1,
     bag_index: slot,
     stack_count: count,
-    words: words(),
   )
 }
 
@@ -331,7 +320,10 @@ pub fn guild_store_deposit_needs_the_exact_stack_test() -> Nil {
   let not_held = ForGuilds(store.GuildStackNotHeld)
   let before = tables(bank)
   let flagged = fn(flags) {
-    HeldItem(..real, words: store.ItemWords(..words(), item_flags: flags))
+    HeldItem(
+      ..real,
+      words: store.ItemWords(..store.plain_words, item_flags: flags),
+    )
   }
   list.each(
     [
@@ -387,7 +379,7 @@ pub fn guild_store_item_keeps_its_guid_words_and_runes_through_the_bank_test() -
     HeldItem(
       ..stack(1001, 9, 2, 1),
       words: store.ItemWords(
-        ..words(),
+        ..store.plain_words,
         charges: 3,
         item_flags: 1,
         durability_lost: 5,
@@ -477,11 +469,15 @@ pub fn guild_store_part_of_a_stack_gets_a_new_guid_test() -> Nil {
   let assert [BagGot(got)] = bag
   assert news == [BankCounted(0, part.item_guid, 1)]
   assert got.item_guid != 1001 && got.item_guid != part.item_guid
-  assert bags(bank)
-    == [
-      row([member.number, 1001, 9, 2, 6, 0, 0, 0]),
-      row([member.number, got.item_guid, 9, 9, 3, 8, 0, 0]),
-    ]
+  // The new stack's guid may sort before the planted one.
+  assert list.sort(bags(bank), string.compare)
+    == list.sort(
+      [
+        row([member.number, 1001, 9, 2, 6, 0, 0, 0]),
+        row([member.number, got.item_guid, 9, 9, 3, 8, 0, 0]),
+      ],
+      string.compare,
+    )
   assert vault(bank) == [row([part.item_guid, 9, 0, 5, 1, 8, 0, 0])]
 
   // Inside the bank too.
@@ -498,7 +494,7 @@ pub fn guild_store_part_of_a_stack_gets_a_new_guid_test() -> Nil {
 }
 
 pub fn guild_store_disband_mails_every_item_and_the_money_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let mails =
     "select concat_ws(' ', recipient_id, kind, gift_credits, subject = '', sender_id is null)
      from character_mail order by mail_id"

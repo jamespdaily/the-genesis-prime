@@ -352,10 +352,12 @@ pub fn guild_character_standing_replaces_the_view_test() -> Nil {
   let #(_, effects) = given(a_member(), of_guild_7())
   assert effects == []
 
-  // The same after `Unsettled`: the client may have missed a change.
+  // The same after `Unsettled`: the client may have missed a change, and drops what it holds
+  // of the guild, its bank's tabs among it.
   let unsettled = given(a_member(), Unsettled).0
   let #(_, effects) = given(unsettled, of_guild_7())
-  assert ids(effects) == [guild_joined.message_id] && shell(effects) == []
+  assert ids(effects) == [guild_removed.message_id, guild_joined.message_id]
+    && shell(effects) == []
 }
 
 pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {

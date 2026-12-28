@@ -234,7 +234,7 @@ pub fn decide(
     store.Disband(guild:) -> {
       use actor <- result.try(own(facts, guild))
       use <- leads(actor)
-      Ok(Delete(guild:, money: facts.bank.money, items: []))
+      Ok(Delete(guild:, money: facts.bank.money, items: facts.bank.items))
     }
     store.AddRank(guild:, rank_index:, name:) -> {
       use actor <- result.try(own(facts, guild))
@@ -390,7 +390,19 @@ pub fn decide(
       )
       Ok(SetTabName(guild:, tab:, name:))
     }
-    store.MoveItem(..) -> Error(guild_result.UnableToProcess)
+    store.MoveItem(guild:, move:, limits:) -> {
+      use actor <- result.try(own(facts, guild))
+      use rank <- result.try(rank_at(facts, actor.rank_index))
+      use write <- result.map(guild_bank_change.decide(
+        rights: rank.bank.tab_rights,
+        tabs: facts.bank.tabs,
+        taken: used_today(facts.bank).items_taken,
+        items: facts.bank.items,
+        move:,
+        limits:,
+      ))
+      MoveItem(guild:, write:)
+    }
   }
 }
 

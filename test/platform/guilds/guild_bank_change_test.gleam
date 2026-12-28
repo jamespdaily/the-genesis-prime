@@ -25,6 +25,7 @@ import gleam/result
 import gleam/set
 import gleam/string
 import qcheck
+import support/item_builder
 import tools/owned_test
 
 const ours = GuildId(7)
@@ -61,19 +62,6 @@ fn limits() -> store.BankItemLimits {
   BankItemLimits(stack:, daily: [1, 2, 5, 10, 25, 50])
 }
 
-fn words() -> store.ItemWords {
-  store.ItemWords(
-    random_stats: 0,
-    charges: 0,
-    item_flags: 0,
-    expires_at_unix_ms: None,
-    refund: None,
-    durability_lost: 0,
-    crafted: None,
-    runes: None,
-  )
-}
-
 fn item(
   guid: Int,
   kind: Int,
@@ -82,12 +70,12 @@ fn item(
   count: Int,
 ) -> HeldItem {
   HeldItem(
+    ..item_builder.held_item(),
     item_guid: guid,
     item2_id: Item2Id(kind),
     location:,
     bag_index: slot,
     stack_count: count,
-    words: words(),
   )
 }
 
@@ -392,7 +380,7 @@ fn ops() -> qcheck.Generator(Op) {
 }
 
 pub fn guild_bank_items_are_never_lost_or_doubled_in_any_order_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Moves that are taken, and a disband, so the property cannot pass on refusals alone.
   let some =
     list.fold(

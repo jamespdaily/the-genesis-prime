@@ -14,6 +14,7 @@ import genesis_prime/data/message/guild_list
 import genesis_prime/data/message/guild_member_change
 import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_removed
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/table/id.{Item2Id}
@@ -43,7 +44,9 @@ import root/ask_support
 import support/already_there
 import support/character_tables
 import support/driven_time
+import support/facts_support
 import support/guilds_rule_support
+import support/item_builder
 import support/login_support
 import support/mailbox_support
 import tools/open_wait
@@ -489,11 +492,13 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
   let #(to_one, to_two) = one_each(deliveries)
   let #(one, effects) = delivered(one, first, to_one)
   assert channels(effects) == [] as "the channel is kept"
-  assert frame_ids(effects) == [guild_joined.message_id]
+  assert frame_ids(effects)
+    == [guild_removed.message_id, guild_joined.message_id]
   let assert Some(shown) = one.guild
   assert shown.member_count == 2 && shown.member.rank_index == 0
   let #(two, effects) = delivered(two, second, to_two)
-  assert frame_ids(effects) == [guild_joined.message_id]
+  assert frame_ids(effects)
+    == [guild_removed.message_id, guild_joined.message_id]
 
   // Nothing else was sent: the next delivery to each answers what it asks now.
   list.each([#(1, one, first), #(2, two, second)], fn(row) {
@@ -568,7 +573,11 @@ pub fn guild_service_answers_no_one_twice_after_its_restart_test() -> Nil {
   // The asker's call ends with no answer, on which its connection ends.
   let assert character_ask.Lost(..) =
     character_ask.next(
-      kind: character_ask.BankingGuild(guild: GuildId(guild_id), seq: 1),
+      kind: character_ask.BankingGuild(
+        guild: GuildId(guild_id),
+        seq: 1,
+        facts: facts_support.none(),
+      ),
       outcome: character_ask.EndedBeforeAnswer,
     )
     as "the connection ends"
@@ -621,12 +630,12 @@ pub fn guild_service_killed_during_a_deposit_leaves_one_item_test() -> Nil {
   )
   let item =
     store.HeldItem(
+      ..item_builder.held_item(),
       item_guid: 1001,
       item2_id: Item2Id(9),
       location: 1,
       bag_index: 2,
       stack_count: 5,
-      words: store.plain_words,
     )
   let replies = process.new_subject()
   let assert Ok(service.ToService(pid:)) =

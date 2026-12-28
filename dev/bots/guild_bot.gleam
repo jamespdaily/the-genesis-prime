@@ -4,6 +4,7 @@
 
 import bots/game_client.{type Game}
 import genesis_prime/data/message/guild_bank_bag_move.{type GuildBankBagMove}
+import genesis_prime/data/message/guild_bank_item_move.{type GuildBankItemMove}
 import genesis_prime/data/message/guild_bank_money_request.{
   GuildBankMoneyRequest,
 }
@@ -156,5 +157,14 @@ pub fn move_bag_item(game game: Game, move move: GuildBankBagMove) -> Nil {
     game:,
     message_id: guild_bank_bag_move.message_id,
     encoded: guild_bank_bag_move.encode(move),
+  )
+}
+
+/// Moves an item inside the guild bank.
+pub fn move_item(game game: Game, move move: GuildBankItemMove) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: guild_bank_item_move.message_id,
+    encoded: guild_bank_item_move.encode(move),
   )
 }

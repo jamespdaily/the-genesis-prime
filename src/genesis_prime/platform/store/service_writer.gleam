@@ -11,7 +11,7 @@
 //// ```
 
 import genesis_prime/platform/store/sql
-import genesis_prime/platform/store/unit_of_work.{type Pool}
+import genesis_prime/platform/store/unit_of_work.{type Pool, type RolledBack}
 import gleam/result
 import pog
 
@@ -37,6 +37,27 @@ pub fn settle(
     }
     use value <- result.map(read(connection))
     unit_of_work.one(#(epoch, value))
+  })
+}
+
+/// `fenced` for work of more than one write, which a statement that changes nothing rolls
+/// back (`unit_of_work.Unchanged`): read it with `unit_of_work.attempt_transaction`.
+pub fn fenced_transaction(
+  pool pool: Pool,
+  service service: String,
+  epoch epoch: Int,
+  work work: fn(pog.Connection) -> Result(value, RolledBack),
+) -> Result(pog.Returned(Fenced(value)), pog.TransactionError(RolledBack)) {
+  unit_of_work.in_unit(pool, fn(connection) {
+    use held <- result.try(
+      sql.lock_service_writer(connection, service, epoch)
+      |> result.map_error(unit_of_work.Failed),
+    )
+    case held.rows {
+      [] -> Ok(unit_of_work.one(Stale))
+      _ ->
+        result.map(work(connection), fn(value) { unit_of_work.one(Ran(value)) })
+    }
   })
 }
 

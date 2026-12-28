@@ -751,7 +751,7 @@ const all_tabs = 0x1F7DF7DF
 
 // Whole server: one member puts an item into a bank tab and another takes it out over two real connections, with the tab's content, the item's news and the tab's log, which holds the four new messages' routing, both connections, the guilds service, the store and the client's layouts together as no layer below does
 pub fn guild_bank_item_goes_from_one_player_to_the_other_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let item = 900_001
   let TwoInAGuild(
