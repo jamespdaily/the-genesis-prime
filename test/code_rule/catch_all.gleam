@@ -73,9 +73,12 @@ fn clause_breaches(
     clauses
     |> list.flat_map(fn(clause) { clause.patterns })
     |> list.flatten
-  case list.any(patterns, names_a_growing_constructor) {
-    False -> []
-    True ->
+  case
+    list.any(patterns, names_a_growing_constructor),
+    answers_nothing_for_the_rest(clauses)
+  {
+    False, _ | True, True -> []
+    True, False ->
       list.flat_map(clauses, fn(clause) {
         case clause.guard {
           Some(_) -> []
@@ -90,6 +93,11 @@ fn clause_breaches(
         )
       })
   }
+}
+
+/// Whether the `case` takes one clause and answers nothing for everything else.
+fn answers_nothing_for_the_rest(_clauses: List(glance.Clause)) -> Bool {
+  todo as "the one-clause form"
 }
 
 /// The start of each alternative of a clause whose patterns all match
