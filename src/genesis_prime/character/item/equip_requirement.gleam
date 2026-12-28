@@ -46,10 +46,10 @@ const wrong_race = 39
 const wrong_class = 40
 
 /// Item_FailedProficiency.
-const failed_proficiency = 41
+pub const failed_proficiency = 41
 
 /// Item_LevelToLow.
-const level_too_low = 42
+pub const level_too_low = 42
 
 /// Item_WrongFaction.
 const wrong_faction = 132

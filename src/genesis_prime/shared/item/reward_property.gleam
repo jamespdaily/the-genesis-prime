@@ -226,6 +226,19 @@ pub fn owned_decor_reward(
   value_of(tables:, system:, tier:, property_id: owned_decor_property)
 }
 
+/// The RewardProperty id of CostumeSlots.
+const costume_slots_property = 11
+
+/// The costume slots open to a player: the premium system's at the tier sent to the client. The
+/// client reads the number from 0x92C (`0x1403abfe0`).
+pub fn costume_slots(
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
+) -> Int {
+  value_of(tables:, system:, tier:, property_id: costume_slots_property)
+}
+
 /// The reward property of the decor a residence owns.
 const owned_decor_property = 31
 

@@ -97,6 +97,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no copy and no 0x189
 ////                                                follow; the next login loads what the table holds)
+//// Costuming   an answer of the costumes ─▶ ForCostume    (CostumeSaved, CostumeNotSaved,
+////                                        CostumeRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame follows;
+////                                                the next login loads what the tables hold)
 //// Unlocking   an answer of the items   ─▶ ReadUnlocking   (the total after, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -290,6 +296,7 @@
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/costume/costume
 import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
@@ -585,6 +592,9 @@ pub type Kind {
   /// the store is asked to save as the title the character shows: the rule changes nothing and
   /// sends nothing until the answer.
   SavingShownTitle(title_id: Int)
+  /// A change of the player's costumes or unlocked looks, which the store is asked to keep, for
+  /// the client's intent `seq`.
+  Costuming(change: costume.Change, facts: unit_facts.Facts, seq: Int)
   /// The founding of a guild, for the client's intent `seq`: what it founds and the credits
   /// the character held when it asked.
   FoundingGuild(founding: founding.Founding, held: Int, seq: Int)
@@ -789,6 +799,13 @@ pub type Reading {
   ForAchievement(reading: AchievementReading)
   /// What an ask about a title is answered with.
   ForTitle(reading: TitleReading)
+  /// The answer of the costumes to a change of them.
+  ForCostume(
+    change: costume.Change,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.CostumesAnswer,
+  )
   /// What an ask of the guild's is answered with, by the store or the guilds service.
   ForGuild(reading: GuildReading)
   /// What the store answers a character info lookup with.
@@ -1435,6 +1452,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | SavingTaxiNode(..)
     | RevokingTitle(..)
     | SavingShownTitle(..)
+    | Costuming(..)
     | FoundingGuild(..)
     | Binding(..)
     | Informing(..)
@@ -1553,6 +1571,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | SavingTaxiNode(..)
     | RevokingTitle(..)
     | SavingShownTitle(..)
+    | Costuming(..)
     | FoundingGuild(..)
     | Binding(..)
     | Informing(..)
@@ -1717,6 +1736,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForPathMissions(answer:), ExpectsPathMissions(read:) ->
           ReadStore(reading: read(answer))
+        store.ForCostumes(answer:), ExpectsCostumes(read:) ->
+          ReadStore(reading: read(answer))
         store.ForTitles(answer:), ExpectsTitles(read:) ->
           ReadStore(reading: read(answer))
         store.ForFriendships(answer:), ExpectsFriendships(read:) ->
@@ -1772,6 +1793,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForAchievements(..), _
         | store.ForPathMissions(..), _
         | store.ForTitles(..), _
+        | store.ForCostumes(..), _
         | store.ForLogin(..), _
         | store.ForSelect(..), _
         | store.ForWorld(..), _
@@ -1824,6 +1846,7 @@ type Expects {
   ExpectsAchievements(read: fn(store.AchievementsAnswer) -> Reading)
   ExpectsPathMissions(read: fn(store.PathMissionsAnswer) -> Reading)
   ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
+  ExpectsCostumes(read: fn(store.CostumesAnswer) -> Reading)
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   ExpectsMail(read: fn(store.MailAnswer) -> Reading)
   ExpectsMarket(
@@ -2139,6 +2162,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsTitles(fn(answer) {
         ForTitle(ReadSavingShownTitle(title_id:, answer:))
       })
+    Costuming(change:, facts:, seq:) ->
+      ExpectsCostumes(fn(answer) { ForCostume(change:, facts:, seq:, answer:) })
     FoundingGuild(founding:, held:, seq:) ->
       ExpectsGuilds(fn(answer) {
         ForGuild(ReadFoundingGuild(founding:, held:, seq:, answer:))
@@ -2274,6 +2299,7 @@ fn what(kind kind: Kind) -> String {
       "the revoke of the title " <> int.to_string(title_id)
     SavingShownTitle(title_id:) ->
       "the save of the shown title " <> int.to_string(title_id)
+    Costuming(..) -> "a change of the costumes"
     FoundingGuild(founding:, ..) ->
       "the founding of the guild " <> founding.name
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
@@ -2413,6 +2439,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | SavingTitle(..)
     | RevokingTitle(..)
     | SavingShownTitle(..)
+    | Costuming(..)
     | FoundingGuild(..)
     | Binding(..)
     | Summoning(..)
@@ -2500,7 +2527,8 @@ fn without_answer(
           )
       }
     }
-    ExpectsItems(..)
+    ExpectsCostumes(..)
+    | ExpectsItems(..)
     | ExpectsGridCraft(..)
     | ExpectsMove(..)
     | ExpectsSchematics(..)
@@ -2597,6 +2625,7 @@ fn not_asked(kind kind: Kind) -> Next {
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")
     RevokingTitle(..) -> asked_for(kind:, asked: "a title revoke")
     SavingShownTitle(..) -> asked_for(kind:, asked: "a shown title save")
+    Costuming(..) -> asked_for(kind:, asked: "a costume change")
     FoundingGuild(..) -> asked_for(kind:, asked: "the founding of a guild")
     Binding(..) -> asked_for(kind:, asked: "a bind")
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")

@@ -303,9 +303,10 @@ type Condition {
   /// What the server holds nothing of, so that comparison 1 fails, 2 passes and any other fails,
   /// for every objectId. Types 125, 69 and 74: a flag of the player's challenge record (in
   /// cooldown, active, unlocked: a guess for 74); the server holds no challenge record
-  /// (`Prerequisite.prerequisiteTypeId.125`, `.69`, `.74`). Types 190 and 275: a pet flair or a
-  /// costume item the account unlocked; the server stores no unlock of either
-  /// (`Prerequisite.prerequisiteTypeId.190`, `.275.account_items`). Type 83: riding the
+  /// (`Prerequisite.prerequisiteTypeId.125`, `.69`, `.74`). Type 190: a pet flair the
+  /// account unlocked, of which the server stores none (`Prerequisite.prerequisiteTypeId.190`).
+  /// Type 275: an item whose look the account unlocked (`.275.account_items`); the server stores
+  /// those looks, but gives no checker a copy of them, so the condition reads as not unlocked. Type 83: riding the
   /// vehicle of the objectId (any for 0) in the seat of the value (any for -1); the server
   /// seats no unit, so every unit is on foot (`Prerequisite.prerequisiteTypeId.83`, a fairly
   /// sure reading: the two unit words it tests, 0xc0 and 0xc8, are not named).
