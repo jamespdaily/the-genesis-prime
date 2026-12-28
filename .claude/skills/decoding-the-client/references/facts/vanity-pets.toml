@@ -1,0 +1,37 @@
+["opcode.0x82f"]
+statement = "Message 0x82f, client to world server: summon a vanity pet, or dismiss it. Body: a Spell4Base id (18 bits). The client sends it only for a spell tagged 10 that the ability book holds with an active tier, and at most once in 3,000 ms. The collection window's Dismiss button runs the same function as its Summon button, so the server tells the two apart by whether that pet is out."
+proof = "Writer 0x140085420 (8eb22adb6de47956): WriteBits 0x12. Registered in 0x14006c290 (saved C line 1113) with a 4-byte record. Sender 0x140705f90 (b94a1e3e5c2b3902). VanityPets.xml: both buttons call OnSummonPet; VanityPets.lua shows Dismiss when GetPlayerPets holds a pet of that name."
+grade = "fairly sure"
+gap = "Read from the decompile and the UI files, not run."
+
+["0x140705f90"]
+statement = "GameLib.SummonVanityPet: sends message 0x82f for a pet spell the player knows, at most once in 3,000 ms."
+proof = "Saved C b94a1e3e5c2b3902: GetBaseTierSpell, a tag equal to 10, the book entry of 0x1403bacc0 with a tier, the 3000 ms test."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "LuaGameLibSummonVanityPet"
+
+["opcode.0x1ae"]
+statement = "Message 0x1ae, world server to client: the player gained a vanity pet. Body: a Spell4 id (18 bits). The client writes 'You added <name> to your Collectibles.' and raises VanityPetUnlocked. An id with no spell is read without a check, so it can end the client."
+proof = "Reader 0x140080d30 (18 bits). Case 0x1403f0ed8 of the dispatcher 0x1403ec6a0 calls 0x1403a9510 (cabfc399c345589f): text 751824 (0xb78d0), VanityPetUnlocked."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["Spell4Effects.effectType.137"]
+statement = "SummonVanityPet: the caster gets the creature in dataBits00 as a pet. 280 rows; 279 last until removed, and one lasts 26,000 ms and aims past the caster. No other data column is used."
+proof = "Enum name: bytes at 0x140c34140. `table_rows -- Spell4Effects effectType=137`."
+grade = "fairly sure"
+gap = "How far the pet follows and how fast is the server's and is not in the client."
+
+["Spell4Effects.effectType.136"]
+statement = "UnlockVanityPet: the player learns the pet spell in dataBits00. 278 rows, each naming a spell with a SummonVanityPet row."
+proof = "Enum name: bytes at 0x140c34140. `table_rows -- Spell4Effects effectType=136`, joined with effectType=137."
+grade = "fairly sure"
+gap = "None of the client's code reads the row."
+
+["0x140085420"]
+statement = "The writer of message 0x82f: one 18-bit value, a Spell4Base id, from a 4-byte record."
+proof = "Saved C 0x140085420.c (8eb22adb6de47956): one WriteBits of 0x12 bits. Registered in 0x14006c290 (saved C line 1113) for id 0x82f."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "WriteVanityPetRequest"

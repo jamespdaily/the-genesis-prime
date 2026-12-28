@@ -47,6 +47,7 @@ import genesis_prime/data/message/guild_invite_response
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
+import genesis_prime/data/message/guild_perk_activate.{type GuildPerkActivate}
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
@@ -125,6 +126,8 @@ pub type Intent {
   GuildRegister(register: guild_register.GuildRegister)
   /// The client's guild operation request (0x04B1).
   GuildOperation(request: GuildOperationRequest)
+  /// The client's activation of a guild perk (0x04B2).
+  GuildPerkActivation(request: GuildPerkActivate)
   /// The client's guild operation with a bank tab's text (0x04B3).
   GuildBankTab(request: GuildBankTabRequest)
   /// The client's answer to a guild invite (0x0490).

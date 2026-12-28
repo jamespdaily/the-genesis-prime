@@ -501,6 +501,46 @@ from sides;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `activate_guild_perk` query
+/// defined in `./src/genesis_prime/platform/store/sql/activate_guild_perk.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ActivateGuildPerkRow {
+  ActivateGuildPerkRow(active_until_ms: Int)
+}
+
+/// The perk `$2` of the guild `$1` is active for `$3` milliseconds from now.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn activate_guild_perk(
+  db: pog.Connection,
+  guild_id: Int,
+  perk_id: Int,
+  arg_3: Int,
+) -> Result(pog.Returned(ActivateGuildPerkRow), pog.QueryError) {
+  let decoder = {
+    use active_until_ms <- decode.field(0, decode.int)
+    decode.success(ActivateGuildPerkRow(active_until_ms:))
+  }
+
+  "-- The perk `$2` of the guild `$1` is active for `$3` milliseconds from now.
+update \"character\".guild_perk
+set active_until = now() + $3::bigint * interval '1 millisecond'
+where guild_id = $1 and perk_id = $2
+returning (extract(epoch from active_until) * 1000)::bigint as active_until_ms;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(perk_id))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `add_account_currency` query
 /// defined in `./src/genesis_prime/platform/store/sql/add_account_currency.sql`.
 ///
@@ -989,6 +1029,61 @@ returning money_taken, repair_spent, items_taken;
   |> pog.parameter(pog.int(arg_2))
   |> pog.parameter(pog.int(arg_3))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `add_guild_news` query
+/// defined in `./src/genesis_prime/platform/store/sql/add_guild_news.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type AddGuildNewsRow {
+  AddGuildNewsRow(entry_id: Int, at_ms: Int)
+}
+
+/// Adds one line of the kind `$2` to the news of the guild `$1`, and drops what is older than
+/// its newest 200, the new one among them.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn add_guild_news(
+  db: pog.Connection,
+  guild_id: Int,
+  arg_2: Int,
+  arg_3: Int,
+  arg_4: Int,
+  arg_5: Int,
+) -> Result(pog.Returned(AddGuildNewsRow), pog.QueryError) {
+  let decoder = {
+    use entry_id <- decode.field(0, decode.int)
+    use at_ms <- decode.field(1, decode.int)
+    decode.success(AddGuildNewsRow(entry_id:, at_ms:))
+  }
+
+  "-- Adds one line of the kind `$2` to the news of the guild `$1`, and drops what is older than
+-- its newest 200, the new one among them.
+with trimmed as (
+  delete from \"character\".guild_news
+  where entry_id in (
+    select entry_id from \"character\".guild_news
+    where guild_id = $1
+    order by entry_id desc
+    offset 199
+  )
+)
+insert into \"character\".guild_news (guild_id, kind, character_id, value_1, value_2)
+values ($1, $2, $3, $4, $5)
+returning entry_id, (extract(epoch from at) * 1000)::bigint as at_ms;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.int(arg_4))
   |> pog.parameter(pog.int(arg_5))
   |> pog.returning(decoder)
   |> pog.execute(db)
@@ -10328,6 +10423,116 @@ where member.character_id = $1;
 "
   |> pog.query
   |> pog.parameter(pog.int(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_guild_news` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_guild_news.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadGuildNewsRow {
+  LoadGuildNewsRow(
+    entry_id: Int,
+    kind: Int,
+    character_id: Int,
+    value_1: Int,
+    value_2: Int,
+    at_ms: Int,
+  )
+}
+
+/// The newest 200 lines of the news of the guild `$1`, the newest first.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_guild_news(
+  db: pog.Connection,
+  guild_id: Int,
+) -> Result(pog.Returned(LoadGuildNewsRow), pog.QueryError) {
+  let decoder = {
+    use entry_id <- decode.field(0, decode.int)
+    use kind <- decode.field(1, decode.int)
+    use character_id <- decode.field(2, decode.int)
+    use value_1 <- decode.field(3, decode.int)
+    use value_2 <- decode.field(4, decode.int)
+    use at_ms <- decode.field(5, decode.int)
+    decode.success(LoadGuildNewsRow(
+      entry_id:,
+      kind:,
+      character_id:,
+      value_1:,
+      value_2:,
+      at_ms:,
+    ))
+  }
+
+  "-- The newest 200 lines of the news of the guild `$1`, the newest first.
+select
+  entry_id,
+  kind,
+  character_id,
+  value_1,
+  value_2,
+  (extract(epoch from at) * 1000)::bigint as at_ms
+from \"character\".guild_news
+where guild_id = $1
+order by entry_id desc
+limit 200;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_guild_perks` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_guild_perks.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadGuildPerksRow {
+  LoadGuildPerksRow(guild_id: Int, perk_id: Int, active_until_ms: Int)
+}
+
+/// The perks of the guilds `$1`, but for their bank tabs', in the order of guild and perk:
+/// `active_until_ms` is when an active one ends, in Unix milliseconds, and 0 for one that is
+/// not active now.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_guild_perks(
+  db: pog.Connection,
+  arg_1: List(Int),
+) -> Result(pog.Returned(LoadGuildPerksRow), pog.QueryError) {
+  let decoder = {
+    use guild_id <- decode.field(0, decode.int)
+    use perk_id <- decode.field(1, decode.int)
+    use active_until_ms <- decode.field(2, decode.int)
+    decode.success(LoadGuildPerksRow(guild_id:, perk_id:, active_until_ms:))
+  }
+
+  "-- The perks of the guilds `$1`, but for their bank tabs', in the order of guild and perk:
+-- `active_until_ms` is when an active one ends, in Unix milliseconds, and 0 for one that is
+-- not active now.
+select
+  guild_id,
+  perk_id,
+  case
+    when active_until > now() then (extract(epoch from active_until) * 1000)::bigint
+    else 0
+  end as active_until_ms
+from \"character\".guild_perk
+where guild_id = any($1::bigint[])
+order by guild_id, perk_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -19828,6 +20033,29 @@ returning item2_id;
   |> pog.parameter(pog.int(arg_9))
   |> pog.parameter(pog.int(held_location))
   |> pog.parameter(pog.int(held_bag_index))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// The guild `$1` has the perk `$2`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn unlock_guild_perk(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: Int,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- The guild `$1` has the perk `$2`.
+insert into \"character\".guild_perk (guild_id, perk_id)
+values ($1, $2);
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.int(arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

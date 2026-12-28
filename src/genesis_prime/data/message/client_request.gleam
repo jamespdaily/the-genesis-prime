@@ -147,6 +147,7 @@ import genesis_prime/data/message/guild_invite_response.{
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
+import genesis_prime/data/message/guild_perk_activate.{type GuildPerkActivate}
 import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
@@ -265,6 +266,7 @@ import genesis_prime/data/message/tradeskill_talent_pick.{
 import genesis_prime/data/message/tradeskill_talent_reset.{
   type TradeskillTalentReset,
 }
+import genesis_prime/data/message/vanity_pet_request.{type VanityPetRequest}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{type VendorSale}
@@ -288,6 +290,7 @@ pub type ClientRequest {
   ClientWrapper(message: ClientWrapper)
   WorldMessage(message: WorldMessage)
   LeaveRideRequest(message: LeaveRideRequest)
+  VanityPetRequest(message: VanityPetRequest)
   CreateCharacter(message: CreateCharacter)
   CreateCharacterCarrier(message: CreateCharacterCarrier)
   BagItemToBank(message: BagItemToBank)
@@ -415,6 +418,7 @@ pub type ClientRequest {
   GuildRegister(message: GuildRegister)
   GuildInviteResponse(message: GuildInviteResponse)
   GuildOperationRequest(message: GuildOperationRequest)
+  GuildPerkActivate(message: GuildPerkActivate)
   GuildBankTabRequest(message: GuildBankTabRequest)
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
@@ -530,6 +534,10 @@ pub fn own_facts_alone(request: AfterUnit) -> Bool {
     Finder(finder_asked.FinderReadyAnswer(..)) -> False
     Finder(finder_asked.FinderLeaveMatch(..)) -> False
     Finder(finder_asked.FinderTeleport(..)) -> False
+    Finder(finder_asked.FinderKickVoteStart(..)) -> False
+    Finder(finder_asked.FinderKickVote(..)) -> False
+    Finder(finder_asked.FinderDisbandVoteStart(..)) -> False
+    Finder(finder_asked.FinderDisbandVote(..)) -> False
     ItemStore(item_store_asked.StoreCatalogRequest(..)) -> False
     ItemStore(item_store_asked.StorePurchase(..)) -> False
     ItemStore(item_store_asked.StorePurchaseForCharacter(..)) -> False
@@ -569,7 +577,11 @@ pub type Route {
 pub const after_unit = [
   Route(0x0255, "character/costume/costume", [PlaceFact]),
   Route(0x0256, "character/costume/costume", [LifeFact]),
-  Route(0x090F, "character/costume/costume", []),
+  Route(
+    0x090F,
+    "character/costume/costume",
+    [PictureFact, LifeFact, PlaceFact],
+  ),
   Route(0x038B, "character/costume/costume", []),
   Route(0x03ED, "character/market/auction", []),
   Route(0x03EC, "character/market/commodity", []),
@@ -656,6 +668,10 @@ pub const after_unit = [
   Route(0x05C8, "character/group/finder", [LifeFact]),
   Route(0x05DA, "character/group/finder", [LifeFact]),
   Route(0x0606, "character/group/finder", [LifeFact]),
+  Route(0x05D1, "character/group/finder", [LifeFact]),
+  Route(0x0617, "character/group/finder", [LifeFact]),
+  Route(0x05D3, "character/group/finder", [LifeFact]),
+  Route(0x0624, "character/group/finder", [LifeFact]),
   Route(0x082D, "character/item_store/item_store", []),
   Route(0x082A, "character/item_store/item_store", []),
   Route(0x0828, "character/item_store/item_store", []),
@@ -849,6 +865,14 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       AfterUnit(Finder(finder_asked.FinderLeaveMatch(message:)))
     client_message.FinderTeleport(message:) ->
       AfterUnit(Finder(finder_asked.FinderTeleport(message:)))
+    client_message.FinderKickVoteStart(message:) ->
+      AfterUnit(Finder(finder_asked.FinderKickVoteStart(message:)))
+    client_message.FinderKickVote(message:) ->
+      AfterUnit(Finder(finder_asked.FinderKickVote(message:)))
+    client_message.FinderDisbandVoteStart(message:) ->
+      AfterUnit(Finder(finder_asked.FinderDisbandVoteStart(message:)))
+    client_message.FinderDisbandVote(message:) ->
+      AfterUnit(Finder(finder_asked.FinderDisbandVote(message:)))
     client_message.StoreCatalogRequest(message:) ->
       AfterUnit(ItemStore(item_store_asked.StoreCatalogRequest(message:)))
     client_message.StorePurchase(message:) ->
@@ -884,6 +908,7 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.ClientWrapper(message:) -> ClientWrapper(message:)
     client_message.WorldMessage(message:) -> WorldMessage(message:)
     client_message.LeaveRideRequest(message:) -> LeaveRideRequest(message:)
+    client_message.VanityPetRequest(message:) -> VanityPetRequest(message:)
     client_message.CreateCharacter(message:) -> CreateCharacter(message:)
     client_message.CreateCharacterCarrier(message:) ->
       CreateCharacterCarrier(message:)
@@ -1051,6 +1076,7 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       GuildInviteResponse(message:)
     client_message.GuildOperationRequest(message:) ->
       GuildOperationRequest(message:)
+    client_message.GuildPerkActivate(message:) -> GuildPerkActivate(message:)
     client_message.GuildBankTabRequest(message:) ->
       GuildBankTabRequest(message:)
     client_message.MailSend(message:) -> MailSend(message:)

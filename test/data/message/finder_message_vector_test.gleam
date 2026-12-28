@@ -3,6 +3,28 @@
 //// (`message_support.packed`), and owes nothing to the codec under test. The values are the
 //// tests' own, every number its own, so a codec that swaps two fields of one width fails.
 
+import genesis_prime/data/message/finder_disband_refused.{FinderDisbandRefused}
+import genesis_prime/data/message/finder_disband_vote.{FinderDisbandVote}
+import genesis_prime/data/message/finder_disband_vote_failed.{
+  FinderDisbandVoteFailed,
+}
+import genesis_prime/data/message/finder_disband_vote_start.{
+  FinderDisbandVoteStart,
+}
+import genesis_prime/data/message/finder_disband_vote_started.{
+  FinderDisbandVoteStarted,
+}
+import genesis_prime/data/message/finder_kick_refused.{FinderKickRefused}
+import genesis_prime/data/message/finder_kick_vote.{FinderKickVote}
+import genesis_prime/data/message/finder_kick_vote_cancelled.{
+  FinderKickVoteCancelled,
+}
+import genesis_prime/data/message/finder_kick_vote_failed.{FinderKickVoteFailed}
+import genesis_prime/data/message/finder_kick_vote_passed.{FinderKickVotePassed}
+import genesis_prime/data/message/finder_kick_vote_start.{FinderKickVoteStart}
+import genesis_prime/data/message/finder_kick_vote_started.{
+  FinderKickVoteStarted,
+}
 import genesis_prime/data/message/finder_leave_all_queues.{FinderLeaveAllQueues}
 import genesis_prime/data/message/finder_leave_match.{FinderLeaveMatch}
 import genesis_prime/data/message/finder_leave_queue.{FinderLeaveQueue}
@@ -11,11 +33,13 @@ import genesis_prime/data/message/finder_leave_queue_as_group.{
 }
 import genesis_prime/data/message/finder_match_entered.{FinderMatchEntered}
 import genesis_prime/data/message/finder_match_exited.{FinderMatchExited}
+import genesis_prime/data/message/finder_match_finished.{FinderMatchFinished}
 import genesis_prime/data/message/finder_match_joined.{FinderMatchJoined}
 import genesis_prime/data/message/finder_match_left.{FinderMatchLeft}
 import genesis_prime/data/message/finder_match_ready.{FinderMatchReady}
 import genesis_prime/data/message/finder_member_accepted.{FinderMemberAccepted}
 import genesis_prime/data/message/finder_member_roles.{FinderMemberRoles}
+import genesis_prime/data/message/finder_penalties.{FinderPenalties}
 import genesis_prime/data/message/finder_queue.{FinderQueue}
 import genesis_prime/data/message/finder_queue_as_group.{FinderQueueAsGroup}
 import genesis_prime/data/message/finder_queue_joined.{FinderQueueJoined}
@@ -306,5 +330,160 @@ pub fn the_party_finders_messages_are_read_and_written_as_the_client_lays_them_o
     value: FinderMemberRoles(realm_id: 3, character_id: 70_001, roles: 2),
     encode: finder_member_roles.encode,
     decode: finder_member_roles.decode,
+  )
+}
+
+/// The votes, the finished match and the penalties (`opcode.0x5d1` and on, `opcode.0x5d9`): the
+/// penalties are one 32-bit time for each match type, in `MatchMakingLib.MatchType`'s order.
+pub fn the_vote_and_finish_messages_are_read_and_written_as_the_client_lays_them_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let empty = message_support.packed([])
+  message_support.assert_codec(
+    name: "0x5d1",
+    body: message_support.packed([#(14, 3), #(64, 70_001)]),
+    value: FinderKickVoteStart(realm_id: 3, character_id: 70_001),
+    encode: finder_kick_vote_start.encode,
+    decode: finder_kick_vote_start.decode,
+  )
+  message_support.assert_codec(
+    name: "0x617",
+    body: message_support.packed([#(14, 4), #(64, 70_002), #(1, 1)]),
+    value: FinderKickVote(realm_id: 4, character_id: 70_002, vote: 1),
+    encode: finder_kick_vote.encode,
+    decode: finder_kick_vote.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5d3",
+    body: empty,
+    value: FinderDisbandVoteStart,
+    encode: finder_disband_vote_start.encode,
+    decode: finder_disband_vote_start.decode,
+  )
+  message_support.assert_codec(
+    name: "0x624",
+    body: message_support.packed([#(1, 1)]),
+    value: FinderDisbandVote(vote: 1),
+    encode: finder_disband_vote.encode,
+    decode: finder_disband_vote.decode,
+  )
+  message_support.assert_codec(
+    name: "0x614",
+    body: message_support.packed([
+      #(14, 5),
+      #(64, 70_003),
+      #(14, 6),
+      #(64, 70_004),
+    ]),
+    value: FinderKickVoteStarted(
+      starter_realm_id: 5,
+      starter_character_id: 70_003,
+      target_realm_id: 6,
+      target_character_id: 70_004,
+    ),
+    encode: finder_kick_vote_started.encode,
+    decode: finder_kick_vote_started.decode,
+  )
+  message_support.assert_codec(
+    name: "0x60d",
+    body: empty,
+    value: FinderKickVoteCancelled,
+    encode: finder_kick_vote_cancelled.encode,
+    decode: finder_kick_vote_cancelled.decode,
+  )
+  message_support.assert_codec(
+    name: "0x612",
+    body: empty,
+    value: FinderKickVoteFailed,
+    encode: finder_kick_vote_failed.encode,
+    decode: finder_kick_vote_failed.decode,
+  )
+  message_support.assert_codec(
+    name: "0x61a",
+    body: empty,
+    value: FinderKickVotePassed,
+    encode: finder_kick_vote_passed.encode,
+    decode: finder_kick_vote_passed.decode,
+  )
+  message_support.assert_codec(
+    name: "0x616",
+    body: message_support.packed([#(6, 20), #(32, 300_000)]),
+    value: FinderKickRefused(
+      result: match_queue_result.PersonalKickCooldown,
+      cooldown_ms: 300_000,
+    ),
+    encode: finder_kick_refused.encode,
+    decode: finder_kick_refused.decode,
+  )
+  message_support.assert_codec(
+    name: "0x623",
+    body: message_support.packed([#(6, 30), #(32, 299_999)]),
+    value: FinderDisbandRefused(
+      result: match_queue_result.PersonalSurrenderCooldown,
+      cooldown_ms: 299_999,
+    ),
+    encode: finder_disband_refused.encode,
+    decode: finder_disband_refused.decode,
+  )
+  message_support.assert_codec(
+    name: "0x621",
+    body: empty,
+    value: FinderDisbandVoteStarted,
+    encode: finder_disband_vote_started.encode,
+    decode: finder_disband_vote_started.decode,
+  )
+  message_support.assert_codec(
+    name: "0x61f",
+    body: empty,
+    value: FinderDisbandVoteFailed,
+    encode: finder_disband_vote_failed.encode,
+    decode: finder_disband_vote_failed.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5be",
+    body: empty,
+    value: FinderMatchFinished,
+    encode: finder_match_finished.encode,
+    decode: finder_match_finished.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5d9",
+    body: message_support.packed([
+      #(32, 101),
+      #(32, 102),
+      #(32, 103),
+      #(32, 104),
+      #(32, 105),
+      #(32, 106),
+      #(32, 107),
+      #(32, 108),
+      #(32, 109),
+      #(32, 110),
+      #(32, 111),
+      #(32, 112),
+      #(32, 113),
+      #(32, 114),
+      #(32, 115),
+      #(32, 116),
+    ]),
+    value: FinderPenalties(
+      battleground_ms: 101,
+      dungeon_ms: 102,
+      adventure_ms: 103,
+      arena_ms: 104,
+      warplot_ms: 105,
+      rated_battleground_ms: 106,
+      open_arena_ms: 107,
+      event_ms: 108,
+      shiphand_ms: 109,
+      world_story_ms: 110,
+      prime_level_dungeon_ms: 111,
+      prime_level_expedition_ms: 112,
+      prime_level_adventure_ms: 113,
+      scaled_prime_level_adventure_ms: 114,
+      scaled_prime_level_dungeon_ms: 115,
+      scaled_prime_level_expedition_ms: 116,
+    ),
+    encode: finder_penalties.encode,
+    decode: finder_penalties.decode,
   )
 }

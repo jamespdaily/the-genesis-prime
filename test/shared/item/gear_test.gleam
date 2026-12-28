@@ -465,7 +465,7 @@ pub fn an_item_whose_display_row_is_missing_is_not_drawn_and_gives_one_warning_t
         as "an item whose display the tables lack is not drawn"
       assert gear.warnings(gear: worn, known: None)
         == [
-          "the worn item 99001 is not drawn: the table ItemDisplay has no row 99999999",
+          "the look of the item 99001 is not drawn: the table ItemDisplay has no row 99999999",
         ]
         as "one warning names the item, the table and the id"
     },

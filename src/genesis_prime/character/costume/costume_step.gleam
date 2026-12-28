@@ -44,55 +44,40 @@ pub fn asked(
   facts facts: unit_facts.Facts,
   asked asked: CostumeAsked,
 ) -> #(State, List(Out)) {
-  case asked {
-    costume_asked.CostumeLookUnlockRequest(message:) ->
-      judged(
-        state:,
-        rules:,
-        seq:,
-        facts:,
-        judged: costume.unlock(
-          tables: rules.tables,
-          wardrobe: state.wardrobe,
-          items: state.items,
-          offered: trade.offered(trade: state.trade, items: state.items),
-          currencies: state.currencies,
-          level: state.loaded.level,
-          extra_looks: account_entitlement.count(
-            counts: character_step.entitlement_counts(state:, rules:),
-            id: account_entitlement.additional_costume_unlocks_id,
-          ),
-          place: message.place,
+  let #(state, outcome) = case asked {
+    costume_asked.CostumeLookUnlockRequest(message:) -> #(
+      state,
+      costume.unlock(
+        tables: rules.tables,
+        wardrobe: state.wardrobe,
+        items: state.items,
+        offered: trade.offered(trade: state.trade, items: state.items),
+        currencies: state.currencies,
+        level: state.loaded.level,
+        extra_looks: account_entitlement.count(
+          counts: character_step.entitlement_counts(state:, rules:),
+          id: account_entitlement.additional_costume_unlocks_id,
         ),
-      )
-    costume_asked.CostumeLookForgetRequest(message:) ->
-      judged(
-        state:,
-        rules:,
-        seq:,
-        facts:,
-        judged: costume.forget(
-          wardrobe: state.wardrobe,
-          item2_id: message.item2_id,
-        ),
-      )
-    costume_asked.CostumeSaveRequest(message:) ->
-      judged(
-        state:,
-        rules:,
-        seq:,
-        facts:,
-        judged: costume.save(
-          tables: rules.tables,
-          wardrobe: state.wardrobe,
-          wearer: character_step.wearer_of(state:, rules:, place: facts.place),
-          items: state.items,
-          currencies: state.currencies,
-          account_currencies: state.account_currencies,
-          open: open_slots(rules:),
-          request: message,
-        ),
-      )
+        place: message.place,
+      ),
+    )
+    costume_asked.CostumeLookForgetRequest(message:) -> #(
+      state,
+      costume.forget(wardrobe: state.wardrobe, item2_id: message.item2_id),
+    )
+    costume_asked.CostumeSaveRequest(message:) -> #(
+      state,
+      costume.save(
+        tables: rules.tables,
+        wardrobe: state.wardrobe,
+        wearer: character_step.wearer_of(state:, rules:, place: facts.place),
+        items: state.items,
+        currencies: state.currencies,
+        account_currencies: state.account_currencies,
+        open: open_slots(rules:),
+        request: message,
+      ),
+    )
     costume_asked.CostumeWearRequest(message:) ->
       case
         costume.wear(
@@ -103,18 +88,11 @@ pub fn asked(
           now_ms: now.monotonic_ms,
         )
       {
-        Ok(#(wardrobe, change)) ->
-          judged(
-            state: State(..state, wardrobe:),
-            rules:,
-            seq:,
-            facts:,
-            judged: Ok(change),
-          )
-        Error(refusal) ->
-          judged(state:, rules:, seq:, facts:, judged: Error(refusal))
+        Ok(#(wardrobe, change)) -> #(State(..state, wardrobe:), Ok(change))
+        Error(refusal) -> #(state, Error(refusal))
       }
   }
+  judged(state:, rules:, seq:, facts:, judged: outcome)
 }
 
 fn open_slots(rules rules: Rules) -> Int {
@@ -331,7 +309,8 @@ fn paid_for(
   case paid {
     None -> #(state, [])
     Some(PaidInCredits(change:)) -> {
-      let #(currencies, frames) = spent(currencies: state.currencies, change:)
+      let #(currencies, frames) =
+        currency.paid(currencies: state.currencies, paid: Some(change))
       #(State(..state, currencies:), frames)
     }
     Some(PaidInTokens(change:)) -> #(
@@ -353,26 +332,6 @@ fn paid_for(
   }
 }
 
-/// The currencies after a paid price, and the frame of the new total.
-fn spent(
-  currencies currencies: currency.Currencies,
-  change change: CurrencyChange,
-) -> #(currency.Currencies, List(Frame)) {
-  #(
-    currency.with_amount(
-      currencies:,
-      currency_type_id: change.currency_type_id,
-      total: change.after,
-    ),
-    [
-      currency.changed_frame(
-        currency_type_id: change.currency_type_id,
-        total: change.after,
-      ),
-    ],
-  )
-}
-
 /// A look is kept: the item holds its new flags and the credits are paid, both of which the
 /// client is told before the result.
 fn unlocked(
@@ -388,11 +347,8 @@ fn unlocked(
 ) -> #(State, List(Out)) {
   let item_flags = int.bitwise_or(item.words.item_flags, flags_set)
   let items =
-    list.map(state.items, fn(held) {
-      case held.item_guid == item.item_guid {
-        True -> HeldItem(..held, words: ItemWords(..held.words, item_flags:))
-        False -> held
-      }
+    inventory.changed(items: state.items, guid: item.item_guid, with: fn(held) {
+      HeldItem(..held, words: ItemWords(..held.words, item_flags:))
     })
   let flagged = case item_flags == item.words.item_flags {
     True -> []
@@ -400,10 +356,7 @@ fn unlocked(
       inventory.item_flags_changed_frame(guid: item.item_guid, item_flags:),
     ]
   }
-  let #(currencies, paid_frames) = case paid {
-    Some(change) -> spent(currencies: state.currencies, change:)
-    None -> #(state.currencies, [])
-  }
+  let #(currencies, spent) = currency.paid(currencies: state.currencies, paid:)
   // An item whose flags do not change makes no items copy of its own, and the copy carries the
   // unlocked looks.
   let #(state, looked) = case flagged {
@@ -423,7 +376,7 @@ fn unlocked(
       seq: Some(seq),
       left: ItemsLeft(
         logs: [],
-        frames: list.flatten([flagged, paid_frames, answered]),
+        frames: list.flatten([flagged, spent, answered]),
         items:,
         currencies:,
         buyback: state.buyback,

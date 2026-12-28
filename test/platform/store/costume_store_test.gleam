@@ -19,6 +19,7 @@ import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Stored}
 import platform/store/craft_store_support
 import support/character_support
+import support/costume_support
 import tools/owned_test
 
 const chest = 81_359
@@ -135,20 +136,7 @@ pub fn an_unlock_pays_binds_and_stores_together_test() -> Nil {
 }
 
 fn costume(index: Int, item2_id: Int) -> store.HeldCostume {
-  HeldCostume(
-    index:,
-    shown_slots: 0xFFFFFFFF,
-    pieces: [
-      item2_id,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-    ],
-    dyes: [0, 0, 0, 0, 0, 0, 0],
-  )
+  costume_support.chest_only(index:, shown_slots: 0xFFFFFFFF, item2_id:)
 }
 
 fn save(

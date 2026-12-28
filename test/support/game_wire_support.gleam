@@ -90,6 +90,7 @@ import support/owned_key
 import support/path_unlock_support
 import support/place_support
 import support/planted_table
+import support/vendor_support
 import tools/import_world_data
 import tools/open_wait
 
@@ -1544,6 +1545,12 @@ pub fn location_4_items(frames frames: List(Frame)) -> List(#(Int, Int)) {
   })
 }
 
+/// The collected spells among the abilities the frames add, from bag index 256: each one's bag
+/// index and Spell4Base.
+pub fn collected_items(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  list.filter(location_4_items(frames:), fn(item) { item.0 >= 256 })
+}
+
 /// Where a Beast stands in World 1387, zone 1100, at `x` and `z`: the world and
 /// zone a new test character stands in, at 1.5, 2.5, 3.5, facing -z.
 pub fn beast_place(x x: Float, z z: Float) -> Place {
@@ -1572,6 +1579,56 @@ pub fn supplier_ingavak(
     edge_gap: 3.0,
     ahead:,
   )
+}
+
+/// A whole server where Supplier Ingavak stands behind a new test character and sells `item`.
+pub fn ingavak_selling(
+  time time: driven_time.Time,
+  item item: Int,
+) -> login_support.Started {
+  let vendors =
+    vendor_support.stocking_items(creature_ids: [28_739], items: [item])
+  let ingavak = supplier_ingavak(vendors:, ahead: False)
+  login_support.start_with(time:, change: fn(settings) {
+    server.Settings(
+      ..settings,
+      game: server.Served(..settings.game, settings: fn() {
+        connection_state.Settings(..settings.game.settings(), vendors:)
+      }),
+      world: server.World(
+        ..settings.world,
+        spawns: spawn_support.key_in(
+          world_id: 1387,
+          spawns: [ingavak],
+          respawn_ms: 1000,
+        ),
+      ),
+    )
+  })
+}
+
+/// A new level 3 character of class 4 and of the faction Supplier Ingavak is friendly to: its
+/// game and its id.
+pub fn ingavak_buyer(
+  started started: login_support.Started,
+  number number: Int,
+  character_name character_name: String,
+) -> #(game_client.Game, Int) {
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    new_player_at_level(
+      started:,
+      number:,
+      character_name:,
+      class_id: 4,
+      level: 3,
+    )
+  let assert Ok(_) =
+    pog.query("update character set faction_id = 167 where character_id = $1")
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the character is of the faction Ingavak is friendly to"
+  #(game, character)
 }
 
 /// The spawn of `row` as a spawn of World 1387 `edge_gap` from the edge of a new test
@@ -2301,19 +2358,4 @@ pub fn creates(
 pub fn results_in(frames: List(Frame)) -> List(#(Int, String)) {
   bot_frames.decoded(frames, housing_result.message_id, housing_result.decode)
   |> list.map(fn(sent) { #(sent.result, sent.name) })
-}
-
-/// Writes a row a whole-server test starts from: the statement with these numbers as its
-/// parameters.
-pub fn stored_row(
-  pool pool: pog.Connection,
-  sql sql: String,
-  values values: List(Int),
-) -> Nil {
-  let query =
-    list.fold(values, pog.query(sql), fn(query, value) {
-      pog.parameter(query, pog.int(value))
-    })
-  let assert Ok(_) = pog.execute(query, pool) as "the row is stored"
-  Nil
 }

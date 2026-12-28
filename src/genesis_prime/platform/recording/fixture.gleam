@@ -58,7 +58,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Recorded sessions",
-      missing: "a replay's starting rows hold no collected mount (`character_collected_spell`), so a character that owned mounts when the session was recorded enters with none, and a press of the Mount key is refused in the replay.",
+      missing: "a replay's starting rows hold no collected mount or vanity pet (`character_collected_spell`), so a character that owned them when the session was recorded enters with none, and a press of the Mount key or a request for a pet is refused in the replay.",
     ),
     gap.Entry(
       area: "Recorded sessions",

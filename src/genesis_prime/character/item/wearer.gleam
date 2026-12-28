@@ -63,7 +63,8 @@ pub fn with_unlocks(
   )
 }
 
-/// `wearer` with the mounts the character collected in its ability book, which type 214 reads.
+/// `wearer` with the spells the character collected (mounts, vanity pets, riding licences) in its
+/// ability book, which type 214 reads.
 pub fn with_collected(
   wearer wearer: Wearer,
   collected collected: List(ability_book.Collected),

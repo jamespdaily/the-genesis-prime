@@ -32,8 +32,10 @@ import genesis_prime/data/message/guild_bank_tab_request.{
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
+import genesis_prime/data/message/guild_perk_activate.{type GuildPerkActivate}
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogError, LogInfo, LogWarning}
@@ -129,6 +131,17 @@ fn guild_parts(
       guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
       // Read by the step that took the delivery, which asks the store.
       guild.Mailed -> #(state, AsNothing)
+      guild.Calls(creature_id:, lasts_ms:) -> #(
+        state,
+        AsCarried(character_step.tells_map(
+          state:,
+          told: map_message.CallCreature(
+            unit: state.unit,
+            creature_id:,
+            lasts_ms:,
+          ),
+        )),
+      )
       guild.Shows(guild: shown) -> {
         let #(state, out) = guild_shown(state:, nameplate: shown)
         #(state, AsCarried(out))
@@ -265,6 +278,7 @@ pub fn guild_founded(
           bonus_used: 0,
           bank_tabs: [],
           flags: 0,
+          perks: [],
           member: store.GuildMemberRow(
             character_id: state.character_id,
             rank_index: 0,
@@ -336,6 +350,8 @@ pub fn guild_founded(
     | store.GuildRosterRead(..)
     | store.GuildMembersCounted(..)
     | store.GuildChanged(..)
+    | store.GuildNoted(..)
+    | store.GuildNewsRead(..)
     | store.GuildChangeRefused(..)
     | store.GuildBankLogRead(..)
     | store.GuildBankTabRead(..)
@@ -662,6 +678,25 @@ pub fn guild_operation_asked(
 ) -> #(State, List(Out)) {
   guild_asked(state:, asked: fn() {
     guild.operated(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      request:,
+      realm_id: own_realm,
+      now_ms: now.monotonic_ms,
+    )
+  })
+}
+
+/// The client's activation of a guild perk.
+pub fn guild_perk_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  request request: GuildPerkActivate,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  guild_asked(state:, asked: fn() {
+    guild.activation_asked(
       state: state.guild,
       player: guild_player(state:, rules:),
       request:,

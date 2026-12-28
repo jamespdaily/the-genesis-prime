@@ -148,6 +148,7 @@ pub fn rows() -> List(Row) {
     message("RemoveProp", [handler("prop_removed", 4)]),
     message("StandPlugs", [handler("plugs_stood", 4)]),
     message("PlotChanged", [handler("plot_changed", 4)]),
+    message("CallCreature", [handler("creature_called", 4)]),
     event("Started", [handler("started", 1)]),
     event("Unit started", [handler("unit_started", 3)]),
     event("Unit not started", [handler("unit_not_started", 3)]),

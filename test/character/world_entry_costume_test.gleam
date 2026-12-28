@@ -15,10 +15,11 @@ import genesis_prime/data/message/costume_list
 import genesis_prime/data/message/costume_look_list
 import genesis_prime/data/message/player_character_state
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store.{HeldCostume, HeldWardrobe}
+import genesis_prime/platform/store/store.{HeldWardrobe}
 import gleam/list
 import gleam/option.{Some}
 import support/character_tables
+import support/costume_support
 import tools/owned_test
 
 const chest_costume = 69_754
@@ -28,19 +29,10 @@ fn wearing_a_chest() -> store.HeldWardrobe {
   HeldWardrobe(
     looks: [chest_costume],
     costumes: [
-      HeldCostume(
+      costume_support.chest_only(
         index: 0,
         shown_slots: 0x7F,
-        pieces: [
-          chest_costume,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-        ],
-        dyes: [0, 0, 0, 0, 0, 0, 0],
+        item2_id: chest_costume,
       ),
     ],
     worn: Some(0),

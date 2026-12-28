@@ -119,6 +119,7 @@ import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
 import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
 import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_perk_activate.{GuildPerkActivate}
 import genesis_prime/data/message/guild_register.{GuildRegister}
 import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
@@ -230,6 +231,7 @@ import genesis_prime/data/message/tradeskill_grid_finish.{TradeskillGridFinish}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/tradeskill_talent_pick.{TradeskillTalentPick}
 import genesis_prime/data/message/tradeskill_talent_reset.{TradeskillTalentReset}
+import genesis_prime/data/message/vanity_pet_request.{VanityPetRequest}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{VendorSale}
@@ -1028,6 +1030,12 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
     ),
     #(0x01AF, client_message.LeaveRideRequest(message: LeaveRideRequest)),
     #(
+      0x082F,
+      client_message.VanityPetRequest(message: VanityPetRequest(
+        spell4_base_id: 54_313,
+      )),
+    ),
+    #(
       0x009D,
       client_message.CastObjectiveAbility(message: CastObjectiveAbility(
         client_cast_id: 0x80002805,
@@ -1101,6 +1109,17 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
         data: 0,
         name: "Ann",
         operation: guild_operation.Invite,
+      )),
+    ),
+    #(
+      0x04B2,
+      client_message.GuildPerkActivate(message: GuildPerkActivate(
+        realm_id: 1,
+        guild_id: 7,
+        rank: 0,
+        data: 10,
+        name: "",
+        operation: guild_operation.ActivatePerk,
       )),
     ),
     #(

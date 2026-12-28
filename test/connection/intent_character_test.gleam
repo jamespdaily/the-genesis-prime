@@ -108,8 +108,11 @@ import genesis_prime/data/message/guild_bank_item_move.{GuildBankItemMove}
 import genesis_prime/data/message/guild_bank_tab_open.{GuildBankTabOpen}
 import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
 import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
-import genesis_prime/data/message/guild_operation.{Leave, RenameBankTab}
+import genesis_prime/data/message/guild_operation.{
+  ActivatePerk, Leave, RenameBankTab,
+}
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_perk_activate.{GuildPerkActivate}
 import genesis_prime/data/message/guild_register.{GuildRegister}
 import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
@@ -358,6 +361,15 @@ fn rows() -> List(Row) {
       data: 0,
       name: "Jo",
       operation: Leave,
+    )
+  let activation =
+    GuildPerkActivate(
+      realm_id: 1,
+      guild_id: 7,
+      rank: 0,
+      data: 10,
+      name: "",
+      operation: ActivatePerk,
     )
   let opening = GuildBankTabOpen(realm_id: 1, guild_id: 7, location: 100)
   let within =
@@ -1228,6 +1240,13 @@ fn rows() -> List(Row) {
       character.GuildOperation(request: leave),
       Refused,
       "0x04B1, the leaving of guild 7",
+    ),
+    Row(
+      0x04B2,
+      bit_stream.must(activation, guild_perk_activate.encode),
+      character.GuildPerkActivation(request: activation),
+      Refused,
+      "0x04B2, the activation of guild 7's perk 10",
     ),
     Row(
       0x04B3,

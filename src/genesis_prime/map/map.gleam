@@ -653,6 +653,9 @@
 ////   failed, as the next input after the step (genesis_prime/platform/service/shell `take`), so the
 ////   summon's timer under its run-only id (0 ms, which no stored spawn or sweep uses)
 ////   is the first input that says it did not fail.
+//// - **A called creature** (`CallCreature`, a guild perk's summon) is a run-only spawn at the
+////   caller's place. A second timer, under a run-only id of its own held in `ending`, tells
+////   it to retire when its time is over.
 //// - **A map that ends or restarts** loses its run spawns; nothing is saved.
 ////
 //// What a player hears about a creature comes from the map alone. The map keeps, for
@@ -865,18 +868,19 @@ import genesis_prime/map/dungeon_copy
 import genesis_prime/map/message.{
   type CharacterTold, type Inbound, type Landing, type Message, type NotJoined,
   type Notice, type Outgoing, type Payload, type Prop, type SpawnLookState,
-  type StandsFor, type Told, Approached, Broadcast, CasterGone, ChairInUse,
-  ClaimChair, CreatureNotStarted, CreatureRefused, DoorOf, DoorStands, Expired,
-  ForCharacter, FromCharacter, Gone, Join, Joined, Leave, Left, LifeChanged,
-  Look, Looked, MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined, NotSummoned,
-  Noticed, ObjectsSeen, ObjectsUnseen, OwnedNews, PlayerBroadcast, PlayerDied,
-  PlayerLook, PlayerSnapshot, PlayerUnseen, PlotChanged, PlugsStood, Ready,
-  Relay, Relayed, ReleaseChair, Released, RemoveProp, Retire, Say, Seen, SeenBy,
-  Snapshot, SpawnFailed, SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning,
-  SpawnRetiring, SpawnWaitingForRestart, StandPlugs, StandProp, StartsUnit,
-  StealthChanged, StoredAt, Summon, Summoned, TalkedInCopy, TellCreature,
-  TellLanding, Tells, ToldCreature, UnitFailedToStart, UnitUnseen, Unseen,
-  UnseenBy, VisibilityChanged, Withdrew, WorldLink,
+  type StandsFor, type Told, Approached, Broadcast, CallCreature, CasterGone,
+  ChairInUse, ClaimChair, CreatureNotStarted, CreatureRefused, DoorOf,
+  DoorStands, Expired, ForCharacter, FromCharacter, Gone, Join, Joined, Leave,
+  Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout, NoPlayerHere,
+  NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen, OwnedNews,
+  PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot, PlayerUnseen,
+  PlotChanged, PlugsStood, Ready, Relay, Relayed, ReleaseChair, Released,
+  RemoveProp, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed, SpawnLive,
+  SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
+  SpawnWaitingForRestart, StandPlugs, StandProp, StartsUnit, StealthChanged,
+  StoredAt, Summon, Summoned, TalkedInCopy, TellCreature, TellLanding, Tells,
+  ToldCreature, UnitFailedToStart, UnitUnseen, Unseen, UnseenBy,
+  VisibilityChanged, Withdrew, WorldLink,
 } as map_message
 import genesis_prime/map/public_event.{type Removal, Camped, Ended}
 import genesis_prime/map/relay
@@ -1012,6 +1016,8 @@ pub opaque type State {
     /// doors alone may stand; `SameHouse` while none was told or since the last player left.
     house: HouseChange,
     summoning: Dict(SpawnId, Summoning),
+    /// The called creature each end timer retires, by the timer's run-only id.
+    ending: Dict(SpawnId, SpawnId),
     starting: Dict(WatchId, StartingJoin),
     next_run_only_id: SpawnId,
     events: public_event.State,
@@ -1315,6 +1321,7 @@ pub fn new(settings: Settings) -> State {
     gone_props: set.new(),
     house: map_answer.SameHouse,
     summoning: dict.new(),
+    ending: dict.new(),
     starting: dict.new(),
     next_run_only_id: spawn_source.first_run_only_id,
     events: events_state,
@@ -1502,6 +1509,8 @@ fn character_told(
     ReleaseChair(unit:, chair_unit_id:) ->
       chair_released(state:, unit:, chair_unit_id:)
     Say(from:, said:) -> line_said(state:, from:, said:)
+    CallCreature(unit:, creature_id:, lasts_ms:) ->
+      creature_called(state:, unit:, creature_id:, lasts_ms:)
   }
 }
 
@@ -1589,22 +1598,18 @@ fn summoned(
   }
   case dict.get(state.players, unit) {
     Error(Nil) -> refused(NoPlayerHere)
-    Ok(summoner) -> {
-      let id = state.next_run_only_id
-      let place = player_unit.place(summoner.unit)
+    Ok(summoner) ->
       case
-        run_spawn_made(
+        brought_to(
           state:,
-          summoned: spawn_source.Summoned(id:, creature_id:, level:, place:),
+          player: summoner,
+          creature_id:,
+          level:,
+          check: spawn.summoned,
         )
       {
         Error(refusal) -> refused(CreatureRefused(refusal:))
-        Ok(#(state, run_spawn)) -> {
-          let state = standing_for_players(state:, spawn: id, run_spawn:)
-          let #(state, started) =
-            started_for_those_who_see(state:, spawn: id, ring: [])
-          let assert Effects(started_effects) = started
-            as "a service rule's step makes no ask"
+        Ok(#(state, id, started_effects)) -> {
           let assert Ok(unit_id) = dict.get(state.unit_of_spawn, id)
             as "the summoner sees the place, so the creature started"
           let SpawnId(number) = id
@@ -1625,20 +1630,144 @@ fn summoned(
           )
         }
       }
-    }
   }
 }
 
-/// The run-only spawn of the summon, checked as a spawn is (`spawn.summoned`) and kept
-/// under its id, which is the next run-only id.
+/// A run-only spawn made where `player` stands and facing as they face, under the next
+/// run-only id, and started for the players who see that place: the state, its id and what
+/// the start asks of the shell.
+fn brought_to(
+  state state: State,
+  player player: Player,
+  creature_id creature_id: Creature2Id,
+  level level: Option(Int),
+  check check: SummonCheck,
+) -> Result(
+  #(State, SpawnId, List(Effect(ServiceEffect(Outgoing)))),
+  spawn.SummonRefusal,
+) {
+  let id = state.next_run_only_id
+  let place = player_unit.place(player.unit)
+  use #(state, run_spawn) <- result.map(run_spawn_made(
+    state:,
+    summoned: spawn_source.Summoned(id:, creature_id:, level:, place:),
+    check:,
+  ))
+  let state = standing_for_players(state:, spawn: id, run_spawn:)
+  let #(state, started) = started_for_those_who_see(state:, spawn: id, ring: [])
+  let assert Effects(started_effects) = started
+    as "a service rule's step makes no ask"
+  #(state, id, started_effects)
+}
+
+/// A player's call for a creature (`CallCreature`): it stands where the player stands until
+/// its time is over, when `call_ended` retires it. The end's timer has its own run-only id,
+/// held in `ending`, so it is not the creature's corpse timer. Nothing stands for a creature
+/// that fails a spawn's checks, an error line, or for a unit that is not a player here, as
+/// one that left before the call came, an info line.
+fn creature_called(
+  state state: State,
+  unit unit: UnitAddress,
+  creature_id creature_id: Creature2Id,
+  lasts_ms lasts_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let not_called = fn(why) {
+    #(
+      state,
+      Effects([
+        log_error(
+          state:,
+          about: step.no_one,
+          text: "the creature "
+            <> int.to_string(creature_id.value)
+            <> " called by a player was not made: "
+            <> why,
+        ),
+      ]),
+    )
+  }
+  case dict.get(state.players, unit) {
+    Error(Nil) -> #(
+      state,
+      Effects([
+        log_info(
+          state:,
+          about: about_unit(state:, address: unit),
+          text: "a player called a creature, but it is not in the map",
+        ),
+      ]),
+    )
+    Ok(caller) ->
+      case
+        brought_to(
+          state:,
+          player: caller,
+          creature_id:,
+          level: None,
+          check: spawn.called,
+        )
+      {
+        Error(refusal) -> not_called(spawn.describe_refusal(refusal:))
+        Ok(#(state, called, started_effects)) -> {
+          let id = state.next_run_only_id
+          let SpawnId(number) = id
+          #(
+            State(
+              ..state,
+              ending: dict.insert(state.ending, id, called),
+              next_run_only_id: spawn_source.run_only_id_after(id:),
+            ),
+            Effects(
+              list.append(started_effects, [
+                OwnEffect(StartServiceTimer(
+                  timer: TimerId(number),
+                  after_ms: lasts_ms,
+                )),
+              ]),
+            ),
+          )
+        }
+      }
+  }
+}
+
+/// A called creature's time is over: a live one is told to retire and is dropped when it has
+/// ended, as an event's brought unit is; a corpse goes at its own timer.
+fn call_ended(
+  state state: State,
+  timer timer: SpawnId,
+  called called: SpawnId,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let effects = retire_told(state, called)
+  #(State(..state, ending: dict.delete(state.ending, timer)), Effects(effects))
+}
+
+/// The word to the spawn's creature to retire, none unless the spawn is live.
+fn retire_told(
+  state: State,
+  spawn: SpawnId,
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  case dict.get(state.spawns, spawn) {
+    Ok(Live(unit_id:, life:, ..)) -> [
+      tell_creature(state:, unit_id:, life:, message: Retire),
+    ]
+    _ -> []
+  }
+}
+
+/// How a run-only creature spawn is checked: `spawn.summoned` or `spawn.called`.
+type SummonCheck =
+  fn(spawn.SummonChecks, spawn_source.Summoned) ->
+    Result(creature_spawn.Spawn, spawn.SummonRefusal)
+
+/// The run-only spawn of the summon, checked by `check` and kept under its id, which is the
+/// next run-only id.
 fn run_spawn_made(
   state state: State,
   summoned summoned: spawn_source.Summoned,
+  check check: SummonCheck,
 ) -> Result(#(State, creature_spawn.Spawn), spawn.SummonRefusal) {
-  use run_spawn <- result.map(spawn.summoned(
-    checks: state.settings.summons,
-    summoned:,
-  ))
+  use run_spawn <- result.map(check(state.settings.summons, summoned))
   #(
     State(
       ..state,
@@ -2649,6 +2778,7 @@ fn event_creature(
         level: unit.level,
         place:,
       ),
+      check: spawn.summoned,
     )
     |> result.map_error(SummonRefused),
   )
@@ -2673,14 +2803,9 @@ fn event_unit_removed(
     Error(Nil) -> #(state, [])
     Ok(spawn) -> {
       let state = unkeyed(state, key, spawn)
-      case
-        dict.has_key(state.run_spawns, spawn),
-        dict.get(state.spawns, spawn)
-      {
-        True, Ok(Live(unit_id:, life:, ..)) -> #(state, [
-          tell_creature(state:, unit_id:, life:, message: Retire),
-        ])
-        _, _ -> #(state, [])
+      case dict.has_key(state.run_spawns, spawn) {
+        True -> #(state, retire_told(state, spawn))
+        False -> #(state, [])
       }
     }
   }
@@ -3400,7 +3525,7 @@ fn creature_not_started(
           <> int.to_string(number)
           <> " did not start, so its spawn stays empty: "
         Ok(_), _ | Error(Nil), True ->
-          "the creature of an event, spawn "
+          "the creature an event or a call brought, spawn "
           <> int.to_string(number)
           <> ", did not start: "
       }
@@ -3638,9 +3763,10 @@ fn timer_fired(
     when: set.contains(state.released_objects, spawn),
     return: fn() { object_returned(state:, spawn:, now_ms:) },
   )
-  case spawn_source.is_run_only_id(id: spawn) {
-    True -> summon_settled(state:, spawn:)
-    False -> restart_due(state:, spawn:)
+  case dict.get(state.ending, spawn), spawn_source.is_run_only_id(id: spawn) {
+    Ok(called), _ -> call_ended(state:, timer: spawn, called:)
+    Error(Nil), True -> summon_settled(state:, spawn:)
+    Error(Nil), False -> restart_due(state:, spawn:)
   }
 }
 

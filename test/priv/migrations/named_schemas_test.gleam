@@ -72,6 +72,8 @@ const table_schemas = [
   #("guild_bank_tab", "character"),
   #("guild_bank_use", "character"),
   #("guild_member", "character"),
+  #("guild_news", "character"),
+  #("guild_perk", "character"),
   #("guild_rank", "character"),
   #("mail_item", "character"),
   #("market_auction", "character"),

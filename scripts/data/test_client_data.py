@@ -1,8 +1,9 @@
-"""Tests of scripts/data/client_data.sh's unpack: a pack with no terrain part is refused before
+"""Tests of scripts/data/client_data.sh's fetch, over a git that hangs, and of its unpack: a pack with no terrain part is refused before
 anything is unpacked, naming the publishing command; a pack that holds every part gets past
 that check. The stamp check after the client part needs a planted client build, which the
 setup check's tests plant, so the unpack of the whole pack is not run here."""
 
+import os
 import subprocess
 import tempfile
 import unittest
@@ -25,6 +26,58 @@ def unpack(pack: Path, home: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["bash", str(SCRIPT), "unpack", str(pack), str(home)], capture_output=True, text=True
     )
+
+
+# A git that notes each call with the key it was given, hangs for the first HANGS calls, then makes the clone's folder.
+GIT = """#!/usr/bin/env bash
+key=$(sed -E 's/^ssh -i ([^ ]+) .*/\\1/' <<<"$GIT_SSH_COMMAND")
+echo "$key $(cat "$key")" >>"$CALLS"
+[ "$(wc -l <"$CALLS")" -gt "$HANGS" ] || exec sleep 60
+mkdir "${@: -1}"
+"""
+
+
+def fetch(work: Path, hangs: int, key: str = "a planted key") -> tuple[subprocess.CompletedProcess, list[str]]:
+    """The run of a fetch into work/data with 1 s for each try, and the line of each call of git."""
+    calls, tools = work / "calls", work / "bin"
+    tools.mkdir()
+    calls.touch()
+    (tools / "git").write_text(GIT)
+    (tools / "git").chmod(0o755)
+    done = subprocess.run(
+        ["bash", str(SCRIPT), "fetch", "owner/data", str(work / "data")],
+        capture_output=True, text=True, timeout=30,
+        env={**os.environ, "PATH": "%s:%s" % (tools, os.environ["PATH"]), "CALLS": str(calls), "HANGS": str(hangs),
+             "CLIENT_DATA_KEY": key, "GENESIS_CLIENT_DATA_FETCH_SECONDS": "1"})
+    return done, calls.read_text().splitlines()
+
+
+class Fetch(unittest.TestCase):
+    def test_a_fetch_that_hangs_is_stopped_and_tried_again(self):
+        with tempfile.TemporaryDirectory() as work:
+            done, calls = fetch(Path(work), hangs=1)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(len(calls), 2)
+            self.assertIn("try 1 of 3", done.stderr)
+            self.assertTrue((Path(work) / "data").is_dir())
+
+    def test_a_fetch_that_never_answers_fails_after_three_tries_and_leaves_no_key(self):
+        with tempfile.TemporaryDirectory() as work:
+            done, calls = fetch(Path(work), hangs=9)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("owner/data could not be fetched", done.stderr)
+            self.assertEqual(len(calls), 3)
+            path, key = calls[0].split(" ", 1)
+            self.assertEqual(key, "a planted key")
+            self.assertFalse(Path(path).exists(), "the key is removed with its folder")
+            self.assertNotIn(key, done.stdout + done.stderr)
+
+    def test_a_fetch_without_a_key_is_refused(self):
+        with tempfile.TemporaryDirectory() as work:
+            done, calls = fetch(Path(work), hangs=0, key="")
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("CLIENT_DATA_KEY", done.stderr)
+            self.assertEqual(calls, [])
 
 
 class UnpackTerrain(unittest.TestCase):

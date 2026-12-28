@@ -1644,13 +1644,18 @@ pub fn a_content_load_over_unstored_tables_holds_checks_smaller_by_the_route_tab
   let #(loaded, key) = content_support.load_over(database:, tables:)
   assert loaded == Ok(Nil) as "a migrated database loads"
   let held = content_spawn.summon_checks(key:)
-  let undropped =
+  let whole =
     spawn_support.summon_checks_over(tables: character_tables.shared())
-  let route_tables = [spline2.entry(), spline2_node.entry()]
-  assert literal_area.flat_size(held)
-    + spawn_support.size_of_read(entries: route_tables)
-    < literal_area.flat_size(undropped)
-    as "the checks of the load are smaller than the checks over the same tables by more than the two route tables take, so they hold neither"
+  // Each table on its own, so the size of what the places store takes no part.
+  list.each([spline2.entry(), spline2_node.entry()], fn(route_table) {
+    let without = fn(checks) {
+      literal_area.flat_size(spawn.without_tables(checks:, of: [route_table]))
+    }
+    assert without(whole) < literal_area.flat_size(whole)
+      as "checks that hold a route table shrink when it is dropped"
+    assert without(held) == literal_area.flat_size(held)
+      as "the checks of the load hold neither, so there is none to drop"
+  })
 }
 
 /// A stored spawn of Creature2 27669, the staff holder, at faction 1441, showing the one

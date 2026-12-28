@@ -434,8 +434,9 @@ pub fn routing_table_test() -> Nil {
         routing.Group,
         "group",
       ),
-      // opcode.0x481, opcode.0x4b1 and opcode.0x4b3: the founding and the guild operations.
-      #([0x0481, 0x0490, 0x04B1, 0x04B3], routing.Guild, "guild"),
+      // opcode.0x481, opcode.0x4b1, opcode.0x4b2 and opcode.0x4b3: the founding and the
+      // guild operations.
+      #([0x0481, 0x0490, 0x04B1, 0x04B2, 0x04B3], routing.Guild, "guild"),
       // opcode.0x477, opcode.0x471 and opcode.0x473: the guild bank's tabs and items.
       #(
         [0x0477, 0x0471, 0x0473],
@@ -902,6 +903,7 @@ const owners = [
   #(InsideWorldMessage, 0x0481, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x0490, Character, []),
   #(InsideWorldMessage, 0x04B1, Character, []),
+  #(InsideWorldMessage, 0x04B2, Character, []),
   #(InsideWorldMessage, 0x04B3, Character, []),
   // The guild bank's tab and item moves, which read the banker and where the player stands.
   #(InsideWorldMessage, 0x0477, CharacterAfterUnit, [PictureFact, PlaceFact]),
@@ -919,6 +921,7 @@ const owners = [
   #(InsideWorldMessage, 0x0959, Character, []),
   // The client's request to leave its mount.
   #(InsideWorldMessage, 0x01AF, Unit, []),
+  #(InsideWorldMessage, 0x082F, Unit, []),
 ]
 
 pub fn routing_rows_name_their_owner_test() -> Nil {

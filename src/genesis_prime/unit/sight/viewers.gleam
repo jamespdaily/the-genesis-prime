@@ -192,6 +192,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/public_event_objective_status.{Inactive}
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/data/message/start_movement
@@ -252,9 +253,11 @@ import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/life as connection_life
 import genesis_prime/unit/life/player_life
+import genesis_prime/unit/movement/departures
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/objective
 import genesis_prime/unit/ride/ride_step
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/sight/held_changes
@@ -301,14 +304,14 @@ fn map_answered(
   ))
 }
 
-/// The news of the player's bots for one new viewer, after the player's own: each bot as it
-/// was made, at where it is now, then what is left of the path it runs.
+/// The news of the player's bots and vanity pet for one new viewer, after the player's own:
+/// each as it was made, at where it is now, then what is left of the path it runs.
 fn bot_news(
   entered entered: unit_state.State,
   now now: Now,
 ) -> List(unit_news.PeerNews) {
   let now_ms = now.monotonic_ms
-  summoned_unit.bots(state: entered.summoned)
+  summoned_unit.out(state: entered.summoned)
   |> list.flat_map(fn(running) {
     let unit_id = running.summon.unit_id
     let path = running.bot.path
@@ -334,31 +337,38 @@ fn bot_news(
   })
 }
 
-/// The character told how an open-world event ended for its player, which it pays for. A
-/// dungeon's end holds no standing and pays nothing, so the character is told of none.
-fn event_ended(
+/// What the character is told of news that ends an event for its player: an open-world
+/// event's end, which it pays for, or that its dungeon is done. A dungeon's end holds no
+/// standing and pays nothing, and a player who arrives in a finished dungeon is told of it
+/// only by the done goals of its `Left`.
+fn end_told(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
-  end end: public_event_news.End,
+  news news: public_event_news.News,
 ) -> List(Out) {
-  case end.standing {
-    None -> []
-    Some(standing) -> [
-      out.ToCharacter(message: character_message.Event(
-        from: entered.address,
-        facts: unit_state.event_facts_of(
-          entered:,
-          tables: unit_settings.tables,
-          now:,
-        ),
-        event: character_message.EventEnded(
-          event_id: end.event_id,
-          won: end.won,
-          reward: standing.reward,
-        ),
-      )),
-    ]
+  let told = fn(event) {
+    objective.told(entered:, unit_settings:, now:, event:).1
+  }
+  case news {
+    public_event_news.Ended(end: public_event_news.End(
+      standing: Some(standing),
+      event_id:,
+      won:,
+      ..,
+    )) ->
+      told(character_message.EventEnded(
+        event_id:,
+        won:,
+        reward: standing.reward,
+      ))
+    public_event_news.Ended(end: public_event_news.End(standing: None, ..))
+    | public_event_news.Left(done: [_, ..], ..) ->
+      told(character_message.DungeonEnded)
+    public_event_news.Left(done: [], ..)
+    | public_event_news.Joined(..)
+    | public_event_news.ObjectiveChanged(..)
+    | public_event_news.Marked(..) -> []
   }
 }
 
@@ -403,6 +413,51 @@ fn news_heard(
 ) -> unit_state.State {
   goals_told(entered:, unit_settings:, news:)
   |> lift_goals_heard(tables: unit_settings.tables, news:)
+}
+
+/// The unit taken after the group: `heard` is the unit with what `news` tells it, and `before`
+/// without. A goal that the news opens moves a player to its landing
+/// (`dungeon.landing_of`). An entry, which names the goals that have opened, moves a player
+/// that entered behind the group (`dungeon.landing_now`). A dead player and one already
+/// leaving stay; the move is the lift's (`departures.begin`).
+fn group_followed(
+  before before: unit_state.State,
+  heard heard: unit_state.State,
+  tables tables: table_store.Tables,
+  news news: public_event_news.News,
+) -> #(unit_state.State, List(Out)) {
+  use <- bool.guard(
+    when: heard.departing != None
+      || player_life.state(life: heard.life) == player_life.Dead,
+    return: #(heard, []),
+  )
+  let landing = case news {
+    public_event_news.ObjectiveChanged(..) ->
+      dungeon.landing_of(
+        tables:,
+        world_id: start_place.world_id(movement.place(heard.movement)),
+        // A goal opens once: the unit held it closed before and holds it open now. The
+        // count of an open goal is news of it too, and moves nobody.
+        opened: public_event_news.opened(news:)
+          |> list.filter(fn(goal) {
+            goals.status(goals: before.goals, objective: goal.value) == Inactive
+            && goals.status(goals: heard.goals, objective: goal.value)
+            != Inactive
+          })
+          |> set.from_list,
+      )
+    public_event_news.Joined(..) | public_event_news.Left(..) ->
+      dungeon.landing_now(
+        tables:,
+        opened: set.from_list(public_event_news.opened(news:)),
+        place: heard.entered_at,
+      )
+    public_event_news.Ended(..) | public_event_news.Marked(..) -> Error(Nil)
+  }
+  case landing {
+    Ok(to) -> departures.begin(entered: heard, to:)
+    Error(Nil) -> #(heard, [])
+  }
 }
 
 /// What the map sent to the player's unit (`unit_sent`): who sees its player
@@ -580,17 +635,19 @@ pub fn map_sent(
           public_event_frame.of(tables: unit_settings.tables, news:)
         },
       )
-    map_message.PublicEvent(news: public_event_news.Ended(end:) as news) -> #(
-      news_heard(entered:, unit_settings:, news:),
-      [
+    map_message.PublicEvent(news:) -> {
+      let #(followed, leaving) =
+        group_followed(
+          before: entered,
+          heard: news_heard(entered:, unit_settings:, news:),
+          tables: unit_settings.tables,
+          news:,
+        )
+      #(followed, [
         out.Write(public_event_frame.of(tables: unit_settings.tables, news:)),
-        ..event_ended(entered:, unit_settings:, now:, end:)
-      ],
-    )
-    map_message.PublicEvent(news:) -> #(
-      news_heard(entered:, unit_settings:, news:),
-      [out.Write(public_event_frame.of(tables: unit_settings.tables, news:))],
-    )
+        ..list.append(end_told(entered:, unit_settings:, now:, news:), leaving)
+      ])
+    }
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),
     ])

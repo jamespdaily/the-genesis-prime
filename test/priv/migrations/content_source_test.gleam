@@ -462,9 +462,21 @@ pub fn every_source_column_of_the_dungeon_tables_refuses_an_unknown_source_test(
     ),
     #(
       "dungeon_goal",
+      "weight_source",
+      "creature_weights = array_fill(1, array[cardinality(creature_ids)]), weight_source = 'nobody'",
+      " where kind = 'named'",
+    ),
+    #(
+      "dungeon_goal",
       "location_source",
       "location_source = 'nobody'",
       " where location_source is not null",
+    ),
+    #(
+      "dungeon_goal",
+      "landing_source",
+      "landing_location_id = 1, landing_source = 'nobody'",
+      " where step is not null",
     ),
     #(
       "dungeon_goal",

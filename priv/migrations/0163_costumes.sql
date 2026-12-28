@@ -39,7 +39,7 @@ comment on column "character".character_costume.character_id is 'The character w
 comment on column "character".character_costume.costume_index is 'Which of the client''s 12 costumes, counted from 0.';
 comment on column "character".character_costume.shown_slots is 'The slots the costume shows: bit 0 chest, 1 legs, 2 head, 3 shoulder, 4 feet, 5 hands, 6 weapon.';
 comment on column "character".character_costume.item2_ids is 'The Item2 row of each of the seven pieces, in the order of the bits of shown_slots, 0 for none.';
-comment on column "character".character_costume.dyes is 'The dye of each of the seven pieces, in the same order; all 0, since no dye can be used yet.';
+comment on column "character".character_costume.dyes is 'The packed dye of each of the seven pieces, in the same order, 0 for none.';
 
 alter table "character".character
   add column costume_index smallint,

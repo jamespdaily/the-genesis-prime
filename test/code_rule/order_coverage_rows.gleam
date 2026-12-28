@@ -703,6 +703,14 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "CharacterTold",
+      variants: ["CallCreature"],
+      cover: Owner(
+        "map/map_guild_summon_test.guild_mobile_bank_opens_the_bank_and_leaves_after_ten_minutes_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
       variants: ["Released"],
       cover: Owner(
         "map/map_release_test.a_released_creature_is_gone_for_every_viewer_and_starts_again_after_the_release_time_test",

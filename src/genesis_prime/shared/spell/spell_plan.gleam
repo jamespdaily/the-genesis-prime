@@ -45,6 +45,7 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/cc_state_additional_data
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/guild_perk
 import genesis_prime/data/table/id.{
   type Creature2Id, type ItemSlotId, type Spell4BaseId, type Spell4EffectsId,
   type Spell4Id, type UnitProperty2Id, CCStateAdditionalDataId, Creature2Id,
@@ -1519,6 +1520,8 @@ pub type Kind {
   SummonEffect(summon: BotSummon)
   /// A SummonMount row: the ride it puts under its caster (`MountRow`).
   MountEffect(mount: MountRow)
+  /// A SummonVanityPet row: the pet it makes for its caster (`PetRow`).
+  PetEffect(pet: PetRow)
 }
 
 /// The attack of a bot: its spell, the time from one cast's start to the next, the time from
@@ -1596,6 +1599,20 @@ pub type MountRow {
   )
 }
 
+/// A SummonVanityPet row (`Spell4Effects.effectType.137`): the pet the cast holds while its
+/// node lasts.
+pub type PetRow {
+  PetRow(
+    effect_id: Spell4EffectsId,
+    phase_flags: Int,
+    condition: Condition,
+    tag: spend.Tag,
+    /// dataBits00.
+    creature_id: Creature2Id,
+    row: lasting.LastingRow,
+  )
+}
+
 /// The mask and value of a spell's caster Spell4Conditions row, 0 and 0 for none
 /// (`Spell4.spell4ConditionsIdCaster`).
 pub type ConditionBits {
@@ -1636,9 +1653,9 @@ pub fn summon_class(
 
 /// The other types of a summoned unit: 21, SummonPet (98) and 137.
 const unit_summon_kinds = [
-  effect_kind.Unread(effect_type: 21),
+  effect_kind.SummonCreature,
   effect_kind.SummonPet,
-  effect_kind.Unread(effect_type: 137),
+  effect_kind.SummonVanityPet,
 ]
 
 fn class_of_summon(
@@ -1733,7 +1750,7 @@ fn mount_reading(
 }
 
 /// What the plan makes of a row of a summoned unit: its class's name when it is refused,
-/// the mount or the bot it makes, or else `SummonNotYetBuilt`.
+/// the mount, the pet or the bot it makes, or else `SummonNotYetBuilt`.
 fn summon_reading(
   tables tables: table_store.Tables,
   sources sources: Sources,
@@ -1741,14 +1758,14 @@ fn summon_reading(
   effect effect: spell4_effects.Spell4Effects,
   class class: SummonClass,
 ) -> Result(RowReading, PlanError) {
-  let mount =
-    effect_kind.kind_of(effect_type: effect.effect_type)
-    == effect_kind.SummonMount
-  case class, mount, makes_a_bot(effect:) {
+  let kind = effect_kind.kind_of(effect_type: effect.effect_type)
+  case class, kind, makes_a_bot(effect:) {
     SummonRefused(why:), _, _ -> Ok(LeftOut(why:))
-    SummonCovered, True, _ -> mount_reading(tables:, effect:)
-    SummonCovered, False, False -> Ok(LeftOut(why: SummonNotYetBuilt))
-    SummonCovered, False, True -> {
+    SummonCovered, effect_kind.SummonMount, _ -> mount_reading(tables:, effect:)
+    SummonCovered, effect_kind.SummonVanityPet, _ ->
+      pet_reading(tables:, effect:)
+    SummonCovered, _, False -> Ok(LeftOut(why: SummonNotYetBuilt))
+    SummonCovered, _, True -> {
       use condition <- result.try(applied_condition_of(
         tables:,
         effect:,
@@ -1775,6 +1792,30 @@ fn summon_reading(
       )
     }
   }
+}
+
+/// A covered SummonVanityPet row as the pet its cast holds.
+fn pet_reading(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(RowReading, PlanError) {
+  use condition <- result.map(applied_condition_of(
+    tables:,
+    effect:,
+    reach: OnlyTheCaster,
+  ))
+  Applied(
+    read_as(
+      PetEffect(pet: PetRow(
+        effect_id: Spell4EffectsId(effect.id),
+        phase_flags: effect.phase_flags,
+        condition:,
+        tag: tag_of(effect:),
+        creature_id: Creature2Id(effect.data_bits00),
+        row: lasting_row_of(effect:),
+      )),
+    ),
+  )
 }
 
 /// The attack of the bot `creature_id` that the summon spell `spell4_id` makes: the spell of
@@ -1989,6 +2030,14 @@ pub fn as_dismount(kind kind: Kind) -> Result(Dismount, Nil) {
   }
 }
 
+/// The payload of a SummonVanityPet row, and nothing for a payload of another kind.
+pub fn as_pet(kind kind: Kind) -> Result(PetRow, Nil) {
+  case kind {
+    PetEffect(pet:) -> Ok(pet)
+    _ -> Error(Nil)
+  }
+}
+
 /// The payload of an effect of kind `SummonEffect`, and nothing for one of another kind.
 pub fn as_summon(kind kind: Kind) -> Result(BotSummon, Nil) {
   case kind {
@@ -2147,6 +2196,13 @@ pub fn effect_of(kind kind: Kind) -> PlannedEffect(Kind) {
         tag: mount.tag,
         kind:,
       )
+    PetEffect(pet:) ->
+      PlannedEffect(
+        effect_id: pet.effect_id,
+        phase_flags: pet.phase_flags,
+        tag: pet.tag,
+        kind:,
+      )
     DismountEffect(dismount:) ->
       PlannedEffect(
         effect_id: dismount.effect_id,
@@ -2162,7 +2218,7 @@ pub fn effect_of(kind kind: Kind) -> PlannedEffect(Kind) {
 /// the lasting rows, the removes, the property changes (those with armor after the plain
 /// ones), the caster's forced moves, the struck units' moves, the cooldown changes, the
 /// stealth rows, the stealth removals, the procs, the heals, the crowd-control rows, the despawns,
-/// the summons, the mounts and the dismounts;
+/// the summons, the pets, the mounts and the dismounts;
 /// the rows of one kind keep the order they came in (row order).
 pub fn ranked(
   effects effects: List(PlannedEffect(Kind)),
@@ -2193,6 +2249,7 @@ pub fn kind_rank(kind kind: Kind) -> Int {
     QuestAdvanceEffect(..) -> 170
     ChargeGiveEffect(..) -> 180
     SummonEffect(..) -> 190
+    PetEffect(..) -> 195
     MountEffect(..) -> 200
     DismountEffect(..) -> 210
   }
@@ -2223,6 +2280,7 @@ fn rank(kind kind: Kind) -> Int {
     | ChargeGiveEffect(..)
     | SummonEffect(..)
     | MountEffect(..)
+    | PetEffect(..)
     | DismountEffect(..) -> False
   }
   case armored {
@@ -3539,7 +3597,8 @@ pub type Plans =
 
 /// What the plans' derivation holds: the plans of the level-1 abilities and the innates,
 /// the same with each later ability of a class that the server can plan, those with the mount
-/// spells an item gives, the equip spells' plans, and the riding licences' plans and speeds.
+/// and vanity pet spells an item gives, the equip spells' plans, and the riding licences' plans
+/// and speeds.
 type PlanSet {
   PlanSet(
     starting: Plans,
@@ -4084,9 +4143,9 @@ fn left_out_unexplained(fact fact: String) -> PlanRefusal {
 /// of every worn item's equip spell
 /// (`equip_spell.roots`): each of those a row `refusal_of` says leaves out is left out of its plans
 /// and listed, the later abilities' list first and the equip spells' second. A worn item whose
-/// table row is missing fails the load (`EquipItemNotRead`). The mount spells
-/// (`given_mount_spells`) are planned the same way, and one that is left out is not listed: its
-/// item is refused (`plans_mount`).
+/// table row is missing fails the load (`EquipItemNotRead`). The mount and vanity pet spells
+/// (`given_collected_spells`) are planned the same way, and one that is left out is not listed:
+/// its item is refused (`plans_mount`, `plans_pet`).
 fn plan_all(
   tables tables: table_store.Tables,
   checker checker: Checker,
@@ -4148,11 +4207,11 @@ fn plan_all(
     checker:,
     spell4_ids: list.sort(dict.keys(licences), int.compare),
   ))
-  use #(mounts_planned, _) <- result.map(planned_or_left_out(
+  use #(collected_planned, _) <- result.map(planned_or_left_out(
     tables:,
     sources:,
     checker:,
-    spell4_ids: given_mount_spells(tables:),
+    spell4_ids: given_collected_spells(tables:),
   ))
   let all_added = fn(plans, spells) {
     list.fold(spells, plans, fn(plans, spell) { plan_added(plans:, spell:) })
@@ -4162,8 +4221,11 @@ fn plan_all(
     PlanSet(
       starting: plans,
       with_later:,
-      // An ability keeps its Spell4Base from a mount of the same one.
-      pressable: dict.merge(all_added(dict.new(), mounts_planned), with_later),
+      // An ability keeps its Spell4Base from a mount or pet of the same one.
+      pressable: dict.merge(
+        all_added(dict.new(), collected_planned),
+        with_later,
+      ),
       standing: by_spell4_id(spells: standing_planned),
       licences:,
       licence_plans: by_spell4_id(spells: licences_planned),
@@ -4173,12 +4235,12 @@ fn plan_all(
   )
 }
 
-/// The mount spells an item gives: dataBits00 of each UnlockMount row with no duration whose
-/// spell has a Spell4 row.
-fn given_mount_spells(tables tables: table_store.Tables) -> List(Int) {
+/// The mount and vanity pet spells an item gives: dataBits00 of each UnlockMount and
+/// UnlockVanityPet row with no duration whose spell has a Spell4 row.
+fn given_collected_spells(tables tables: table_store.Tables) -> List(Int) {
   spell4_effects.all(tables)
   |> list.filter(fn(row) {
-    effect_kind.keeps_mount(
+    effect_kind.keeps_collected(
       effect_type: row.effect_type,
       duration_time: row.duration_time,
     )
@@ -5156,6 +5218,7 @@ fn spell_of(
         [effect_kind.UnitState],
         [effect_kind.SummonPet],
         [effect_kind.SummonMount],
+        [effect_kind.SummonVanityPet],
       ],
       fn(kinds) { rows_read(readings:, kinds:) },
     ),
@@ -5850,6 +5913,7 @@ pub fn modifier_of(
       | effect_kind.Immunity
       | effect_kind.SummonPet
       | effect_kind.SummonMount
+      | effect_kind.SummonVanityPet
       | effect_kind.GiveSchematic
       | effect_kind.Despawn
       | effect_kind.UnitState
@@ -5861,8 +5925,11 @@ pub fn modifier_of(
       | effect_kind.UnlockActionBar
       | effect_kind.FacilityModification
       | effect_kind.UnlockMount
+      | effect_kind.UnlockVanityPet
       | effect_kind.Disembark
       | effect_kind.AddSpell
+      | effect_kind.SummonCreature
+      | effect_kind.RewardPropertyModifier
       | effect_kind.Unread(..) ->
         change_of(tables:, spell4_id:, effect:)
         |> result.map(PropertyChange)
@@ -7035,6 +7102,7 @@ fn struck_aim_of_kind(kind kind: Kind) -> Result(Aim, Nil) {
     | ChargeGiveEffect(..)
     | SummonEffect(..)
     | MountEffect(..)
+    | PetEffect(..)
     | DismountEffect(..)
     | ProxyEffect(..)
     | ReturnProxyEffect(..) -> Error(Nil)
@@ -7246,9 +7314,9 @@ fn kind_reading(
         True -> Ok(ReadByActivation)
         False -> Ok(LeftOut(why: TypeNotRead))
       }
-    effect_kind.UnlockMount ->
+    effect_kind.UnlockMount | effect_kind.UnlockVanityPet ->
       case
-        effect_kind.keeps_mount(
+        effect_kind.keeps_collected(
           effect_type: effect.effect_type,
           duration_time: effect.duration_time,
         )
@@ -7276,15 +7344,51 @@ fn kind_reading(
       use <- when_reached(reaches:)
       charge_change_reading(tables:, effect:)
     }
-    effect_kind.SummonPet | effect_kind.SummonMount | effect_kind.Unread(..) ->
-      case summon_class(effect:) {
-        Ok(class) ->
-          summon_reading(tables:, sources:, spell4_id:, effect:, class:)
-        Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
+    effect_kind.RewardPropertyModifier ->
+      case of_a_guild_perk(tables:, spell4_id:) {
+        True -> Ok(ReadByActivation)
+        False -> Ok(LeftOut(why: TypeNotRead))
       }
+    effect_kind.SummonCreature ->
+      case of_a_guild_perk(tables:, spell4_id:) {
+        True -> Ok(ReadByActivation)
+        False -> unit_reading(tables:, sources:, spell4_id:, effect:)
+      }
+    effect_kind.SummonPet
+    | effect_kind.SummonMount
+    | effect_kind.SummonVanityPet
+    | effect_kind.Unread(..) ->
+      unit_reading(tables:, sources:, spell4_id:, effect:)
     effect_kind.Immunity | effect_kind.GiveSchematic ->
       Ok(LeftOut(why: TypeNotRead))
   }
+}
+
+/// A row of a summoned unit as its `summon_class` reads it, and one of another type left
+/// out as not read.
+fn unit_reading(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(RowReading, PlanError) {
+  case summon_class(effect:) {
+    Ok(class) -> summon_reading(tables:, sources:, spell4_id:, effect:, class:)
+    Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
+  }
+}
+
+/// Whether the spell is a guild perk's (`GuildPerk.spell4IdActivate`), whose
+/// SummonCreature and RewardPropertyModifier rows are the only ones of either that a rule
+/// plays. A perk with no spell holds 0, which names no spell.
+fn of_a_guild_perk(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  spell4_id != 0
+  && list.any(guild_perk.all(tables), fn(perk) {
+    perk.spell4_id_activate == spell4_id
+  })
 }
 
 /// A ModifyAbilityCharges row (`Spell4Effects.effectType.90`) as a `ChargeGive` on the caster,
@@ -9846,8 +9950,8 @@ pub fn plans_with_later(tables tables: table_store.Tables) -> Plans {
   table_store.derived(tables:, key: plans_key).with_later
 }
 
-/// What a press reads: `plans_with_later`'s with the plan of each mount spell an item gives,
-/// for every player. The bag the press names decides which mounts the player holds
+/// What a press reads: `plans_with_later`'s with the plan of each mount and vanity pet spell an
+/// item gives, for every player. The bag the press names decides which of them the player holds
 /// (genesis_prime/unit/cast/press `ability_at`).
 pub fn pressable_plans(tables tables: table_store.Tables) -> Plans {
   table_store.derived(tables:, key: plans_key).pressable
@@ -9859,6 +9963,38 @@ pub fn plans_mount(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
 ) -> Bool {
+  plans_a_row(tables:, spell4_id:, as_kind: as_mount)
+}
+
+/// Whether the server plans the pet of the vanity pet spell: the plan under its Spell4Base is
+/// this spell's and holds a SummonVanityPet row.
+pub fn plans_pet(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  plans_a_row(tables:, spell4_id:, as_kind: as_pet)
+}
+
+/// Whether the server plans what a row of `effect_type` gives the player to keep by the spell:
+/// the pet of an UnlockVanityPet row, else the mount.
+pub fn plans_collected(
+  tables tables: table_store.Tables,
+  effect_type effect_type: Int,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  case effect_kind.kind_of(effect_type:) == effect_kind.UnlockVanityPet {
+    True -> plans_pet(tables:, spell4_id:)
+    False -> plans_mount(tables:, spell4_id:)
+  }
+}
+
+/// Whether the pressable plan under the spell's Spell4Base is this spell's and holds a row of
+/// the kind `as_kind` reads.
+fn plans_a_row(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  as_kind as_kind: fn(Kind) -> Result(row, Nil),
+) -> Bool {
   spell4.get(tables:, id: Spell4Id(spell4_id))
   |> result.try(fn(row) {
     in_plans(
@@ -9868,7 +10004,7 @@ pub fn plans_mount(
   })
   |> result.map(fn(spell) {
     spell.spell4_id == Spell4Id(spell4_id)
-    && !list.is_empty(payloads(spell:, as_kind: as_mount))
+    && !list.is_empty(payloads(spell:, as_kind:))
   })
   |> result.unwrap(False)
 }

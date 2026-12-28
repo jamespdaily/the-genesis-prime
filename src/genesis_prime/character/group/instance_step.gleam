@@ -127,9 +127,7 @@ pub fn finder_taken(
     group.finder_asked(
       group: state.group,
       connection: rules.connection,
-      card: fn(own_realm) {
-        group_step.group_player(state:, rules:, own_realm:).card
-      },
+      card: group_step.card_of(state:, rules:),
       player:,
       asked:,
     )
@@ -149,6 +147,22 @@ pub fn finder_taken(
   let #(state, outs) =
     group_step.group_decided(state:, decided: #(decided, rest))
   #(state, [ToLink(link_message.Settled(seq:, frames: answers)), ..outs])
+}
+
+/// The dungeon's event of the map the player is in has ended, which finishes the finder
+/// match that plays there.
+pub fn dungeon_ended(
+  state state: State,
+  rules rules: Rules,
+) -> #(State, List(Out)) {
+  group_step.group_decided(
+    state:,
+    decided: group.dungeon_ended(
+      group: state.group,
+      connection: rules.connection,
+      card: group_step.card_of(state:, rules:),
+    ),
+  )
 }
 
 /// 0x443 about the player itself, none before it entered the world.
