@@ -6314,6 +6314,12 @@ fn change_item_runes(
     Some(returned) -> [returned]
     None -> []
   }
+  // What the statement reads of an item with no item_runes row.
+  let held =
+    option.unwrap(
+      item.words.runes,
+      store.ItemRunes(slot_word: 0, rune_item_ids: []),
+    )
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.change_item_runes(
       connection,
@@ -6329,10 +6335,7 @@ fn change_item_runes(
       list.map(taken, fn(stack) { stack.location }),
       list.map(taken, fn(stack) { stack.held_count }),
       list.map(taken, fn(stack) { stack.sold_count }),
-      case item.words.runes {
-        Some(held) -> held.rune_item_ids
-        None -> []
-      },
+      held.rune_item_ids,
       debit.currency_type_id,
       debit.held,
       debit.cost,
@@ -6343,6 +6346,7 @@ fn change_item_runes(
       list.map(returned, fn(made) { made.stack.words.random_stats }),
       list.map(returned, fn(made) { made.stack.words.charges }),
       list.map(returned, fn(made) { made.stack.words.item_flags }),
+      held.slot_word,
     )
   })
   |> items_answer(saved: fn(rows) {

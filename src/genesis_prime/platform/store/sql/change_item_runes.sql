@@ -11,13 +11,15 @@
 -- It changes only while the character `$1` of the account `$2` is still held by the login that
 -- asks, that is while its `session_epoch` ($3) is still the one that login was told
 -- (load_character.sql), only while the item is the character's at the location `$5` and its
--- item_runes row holds the runes `$13` (an empty list for an item with no row), and only when
+-- item_runes row holds the slot word `$24` and the runes `$13` (0 and an empty list for an
+-- item with no row; a reroll changes the word and leaves the runes), and only when
 -- every stack taken is the character's, at the location named, which is the inventory (1), with
 -- the count it is held with and at least the count taken, and, for a cost above 0, only while
 -- the character holds exactly `$15` of the currency and at least the cost; otherwise it changes
 -- nothing and returns no row. Runes that a check of the table refuses, or a new item at a
--- place that holds one, break the statement and it changes nothing. The statement runs after lock_character_for_save.sql in one transaction, so it waits
--- for a login that is raising the epoch and then reads the epoch that login stored.
+-- place that holds one, break the statement and it changes nothing. The statement runs after
+-- lock_character_for_save.sql in one transaction, so it waits for a login that is raising the
+-- epoch and then reads the epoch that login stored.
 with taken as (
   select take.item_guid, take.location, take.held_count, take.taken_count
   from unnest($9::bigint[], $10::int[], $11::int[], $12::int[])
@@ -36,6 +38,10 @@ allowed as (
         and host.character_id = $1
         and host.location = $5
     )
+    and coalesce(
+      (select kept.slot_word from item_runes as kept where kept.item_guid = $4),
+      0
+    ) = $24::int
     and coalesce(
       (select kept.rune_item_ids from item_runes as kept where kept.item_guid = $4),
       '{}'

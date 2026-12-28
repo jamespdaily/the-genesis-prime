@@ -17,6 +17,7 @@ import platform/store/stack_store_support
 import pog
 import support/auction_store_support as house
 import support/mail_store_support.{type Cast} as db
+import support/rune_support
 import tools/owned_test
 
 /// The host's and the runes' Item2 rows: the store reads neither.
@@ -369,6 +370,62 @@ pub fn a_shape_takes_its_credits_and_places_the_rune_or_nothing_test() -> Nil {
   assert #(rune.item_guid, rune.item2_id, rune.stack_count)
     == #(item_guid, Item2Id(rune_item2), 1)
   assert at(cast:, bag_index: 0).words.runes == Some(runes)
+}
+
+pub fn a_change_planned_on_an_older_slot_word_changes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = db.cast()
+  let #(host, runes) = holding(cast:)
+  let credits = db.credits_of(store: cast.store, character_id: cast.mine)
+  let empty = fn(first) {
+    ItemRunes(
+      slot_word: rune_support.word(types: [first, rune_support.life]),
+      rune_item_ids: [0, 0],
+    )
+  }
+  let older = empty(rune_support.fire)
+  let rerolled = empty(rune_support.air)
+  let holds = fn(item: HeldItem, held) {
+    HeldItem(..item, words: ItemWords(..item.words, runes: Some(held)))
+  }
+  assert shape(cast:, host:, runes: older, held: credits, cost: 0, made: None)
+    == store.ForItems(store.ItemsSaved)
+  assert shape(
+      cast:,
+      host: holds(host, older),
+      runes: rerolled,
+      held: credits,
+      cost: 0,
+      made: None,
+    )
+    == store.ForItems(store.ItemsSaved)
+    as "the reroll is saved"
+  // The rune ids are the same, so only the word tells that the reroll came between.
+  let epoch = stack_store_support.epoch(cast:, character_id: cast.mine)
+  assert account_store_support.ask(
+      store: cast.store,
+      request: store.Items(change(
+        cast:,
+        epoch:,
+        host: holds(host, older),
+        runes:,
+        held_count: 3,
+      )),
+    )
+    == store.ForItems(store.ItemsNotSaved)
+    as "a fill planned on the older word"
+  assert shape(
+      cast:,
+      host: holds(host, older),
+      runes: older,
+      held: credits,
+      cost: 10,
+      made: None,
+    )
+    == store.ForItems(store.ItemsNotSaved)
+    as "a paid change planned on the older word"
+  assert kept(cast:) == #(Some(rerolled), flags_before, [#(1, 1), #(2, 3)])
+  assert db.credits_of(store: cast.store, character_id: cast.mine) == credits
 }
 
 pub fn rune_shape_survives_login_auction_and_mail_test() -> Nil {
