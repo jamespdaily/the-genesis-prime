@@ -31,6 +31,8 @@ pub type Rule {
   Registry(registry: SourceFile)
   /// A test that reads a gap registry and carries no `gaps` tag.
   TestTag
+  /// A `pub fn gaps()` that does not give `List(gap.Entry)`.
+  EntryType
 }
 
 /// The breaches of the files under one row of the table.
@@ -41,11 +43,16 @@ pub fn breaches(
   case rule {
     Registry(registry:) -> registry_breaches(files:, registry:)
     TestTag -> list.flat_map(files, test_tag_breaches)
+    EntryType -> []
   }
 }
 
 /// The breach text of a module with gaps the registry does not call.
 pub const registry_rule_name = "a module with gaps the registry does not call"
+
+/// The breach text of a `gaps` function the registry cannot print.
+pub const entry_type_rule_name =
+  "a `gaps` function that does not give `List(gap.Entry)`"
 
 /// The name of the function a module lists its gaps in.
 const function_name = "gaps"

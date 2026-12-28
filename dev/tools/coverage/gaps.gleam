@@ -168,8 +168,10 @@ import genesis_prime/unit/spell/casting
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/item_use
 import genesis_prime/unit/spell/strike
+import glance
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None}
 import gleam/string
 import tools/retail_creature_vendor
 
@@ -332,6 +334,16 @@ pub fn registry() -> List(Entry) {
     quest_walk.gaps(),
     cinematic.gaps(),
   ])
+}
+
+/// The `pub fn gaps()` with no parameters that the module declares, when it does.
+pub fn declaration(_module: glance.Module) -> Option(glance.Function) {
+  None
+}
+
+/// What `gaps()` of the module with this name, such as `bots/quest_walk`, gives.
+pub fn gaps_of(_module: String) -> List(Entry) {
+  []
 }
 
 /// The section: a first line with the counts, then each area with a bullet for each of

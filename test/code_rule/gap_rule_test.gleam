@@ -6,13 +6,17 @@
 //// entries from, so a module it does not call has entries nobody sees, and `./check fast`
 //// runs only the tests tagged `gaps`.
 
-import code_rule/gap_rule.{Registry, TestTag}
+import code_rule/gap_rule.{EntryType, Registry, TestTag}
 import code_rule/planted
 import code_rule/repository
 import code_rule/rule_report
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
+import code_rule/syntax
+import genesis_prime/character/quest/quest
 import gleam/list
+import gleam/option.{None}
 import gleam/string
+import tools/coverage/gaps
 import tools/message_generator
 import tools/owned_test
 import unitest
@@ -370,6 +374,99 @@ pub fn every_test_in_the_test_directory_that_reads_a_gap_registry_is_tagged_test
     #(
       "test_tag",
       gap_rule.breaches(rule: TestTag, files: repository.sources(["test"])),
+    ),
+  ])
+}
+
+/// The name of a source file's module, in `src` or in `dev`.
+fn module_name(path: String) -> String {
+  syntax.module_name(string.remove_prefix(path, "dev/"))
+}
+
+pub fn every_module_that_declares_gaps_is_printed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tags(["code_rule", "gaps"])
+  let declaring =
+    repository.sources(under: ["src", "dev"])
+    |> list.filter(fn(file) { gaps.declaration(syntax.parse(file)) != None })
+    |> list.map(fn(file) { module_name(file.path) })
+  assert list.contains(declaring, "genesis_prime/character/quest/quest")
+    && list.contains(declaring, "bots/sitting_bot/creature_watch")
+    as "the reader finds the modules of src and of dev"
+  let registry = gaps.registry()
+  let printed = string.split(gaps.report(), "\n")
+  let held = list.flat_map(declaring, gaps.gaps_of)
+  assert list.all(quest.gaps(), list.contains(held, _))
+    as "a module's name reaches its own entries"
+  list.each(declaring, fn(name) {
+    list.each(gaps.gaps_of(name), fn(entry) {
+      assert list.contains(printed, "- " <> entry.missing) as name
+    })
+  })
+  assert list.length(registry) == list.length(held)
+    as "the measure holds each module's entries once"
+}
+
+/// A module under `src` that imports `imports` and declares `gaps` with the return
+/// annotation `annotation`.
+fn gaps_giving(imports: String, annotation: String) -> SourceFile {
+  planted.file(module_path, [
+    imports,
+    "",
+    "pub fn gaps() " <> annotation <> " {",
+    "  []",
+    "}",
+  ])
+}
+
+pub fn a_gaps_function_of_another_type_is_a_breach_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("code_rule")
+  let entries = "import genesis_prime/data/gap"
+  let other = [
+    Breach(path: module_path, line: 3, rule: gap_rule.entry_type_rule_name),
+  ]
+  let rows = [
+    #(entries, "-> List(gap.Entry)", [], "the entries by the module's name"),
+    #(entries <> ".{type Entry}", "-> List(Entry)", [], "the type by its name"),
+    #(
+      entries <> ".{type Entry as Gap}",
+      "-> List(Gap)",
+      [],
+      "the type by another name",
+    ),
+    #(entries <> " as stated", "-> List(stated.Entry)", [], "an alias"),
+    #(entries, "-> List(String)", other, "a list of another type"),
+    #(entries, "-> gap.Entry", other, "one entry, not a list"),
+    #(entries, "", other, "no annotation leaves the type unstated"),
+    #(
+      "import genesis_prime/unit/report.{type Entry}",
+      "-> List(Entry)",
+      other,
+      "another module's Entry",
+    ),
+    #(
+      "import genesis_prime/unit/gap",
+      "-> List(gap.Entry)",
+      other,
+      "another module named gap",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(imports, annotation, expected, reason) = row
+    assert gap_rule.breaches(rule: EntryType, files: [
+        gaps_giving(imports, annotation),
+      ])
+      == expected
+      as reason
+  })
+  rule_report.check_rows(rule: "gap_rule", rows: [
+    #(
+      "entry_type",
+      gap_rule.breaches(
+        rule: EntryType,
+        files: repository.sources(under: ["src", "dev"]),
+      ),
     ),
   ])
 }
