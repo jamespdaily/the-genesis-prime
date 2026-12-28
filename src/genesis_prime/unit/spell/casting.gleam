@@ -204,6 +204,7 @@ import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bit_array
 import gleam/bool
 import gleam/dict
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -1647,15 +1648,42 @@ pub fn wanted_of(
     worn_wanted(gear: entered.copies.gear, tables:, equip_plans:)
   let #(amps, amps_left_out) =
     amp_wanted(entered:, tables:, amp_plans: spell_plan.amp_plans(tables))
+  let #(licence, licence_left_out) = licence_wanted(entered:, equip_plans:)
   Wanted(
     standing: one_per_rune_group(
-      standing: list.flatten([innate, worn, amps]),
+      standing: list.flatten([innate, worn, amps, licence]),
       gear: entered.copies.gear,
       equip_plans:,
     ),
     warnings:,
-    left_out: list.append(worn_left_out, amps_left_out),
+    left_out: list.flatten([worn_left_out, amps_left_out, licence_left_out]),
   )
+}
+
+/// The riding licence that stands on a rider: of the licences the character holds, the one
+/// that adds the most to the mount's speed (`ability_book.Licence`), as its plan from
+/// `equip_plans`; none on foot. Both licences are of one Spell4StackGroup with a cap of 1, so
+/// one alone counts. Also its Spell4 id when the plans leave it out.
+fn licence_wanted(
+  entered entered: unit_state.State,
+  equip_plans equip_plans: dict.Dict(Int, spell_plan.Spell),
+) -> #(List(cast_state.Standing), List(Int)) {
+  let best =
+    list.filter_map(entered.copies.collected, fn(held) {
+      case held.kind {
+        ability_book.Licence(speed:) -> Ok(#(speed, held.spell4_id))
+        ability_book.Mount -> Error(Nil)
+      }
+    })
+    |> list.max(fn(one, other) { float.compare(one.0, other.0) })
+  case ride.riding(state: entered.cast.ride), best {
+    None, _ | _, Error(Nil) -> #([], [])
+    Some(_), Ok(#(_, spell4_id)) ->
+      case dict.get(equip_plans, spell4_id) {
+        Ok(spell) -> #([cast_state.Standing(spell:, from: None)], [])
+        Error(Nil) -> #([], [spell4_id])
+      }
+  }
 }
 
 /// The action set changed: each bot whose button the set does not hold ends.
@@ -2197,6 +2225,18 @@ fn carried_out(
   })
 }
 
+/// What a step left, then the standing casts made what the unit now wants
+/// (`standing_changed`): a riding licence stands while the unit rides.
+fn then_standing(
+  done done: #(unit_state.State, List(Out)),
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  let #(entered, outs) = done
+  let #(entered, standing) = standing_changed(entered:, unit_settings:, now:)
+  #(entered, list.append(outs, standing))
+}
+
 /// One effect of the cast rule carried out on the unit as it is.
 fn effect_carried(
   entered entered: unit_state.State,
@@ -2241,7 +2281,10 @@ fn effect_carried(
     cast_state.SummonGone(summon:) -> bot_gone(entered:, summon:)
     cast_state.RideBoarded(ride:) ->
       ride_boarded(entered:, unit_settings:, now:, ride:)
-    cast_state.RideLeft(ride:) -> ride_step.left(entered:, now:, ride:)
+      |> then_standing(unit_settings:, now:)
+    cast_state.RideLeft(ride:) ->
+      ride_step.left(entered:, now:, ride:)
+      |> then_standing(unit_settings:, now:)
     cast_state.Bound(bind_point_id:) -> #(entered, [
       out.ToCharacter(message: character_message.Bind(
         from: entered.address,

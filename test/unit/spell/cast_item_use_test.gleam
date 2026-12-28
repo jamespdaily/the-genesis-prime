@@ -2436,6 +2436,7 @@ pub fn a_known_mount_is_not_learned_twice_test() -> Nil {
         spell4_id: 18_990,
         position: 0,
         base: Spell4BaseId(8740),
+        kind: ability_book.Mount,
       ),
     ])
     as "a known mount's item is not: no spend follows, so it stays"

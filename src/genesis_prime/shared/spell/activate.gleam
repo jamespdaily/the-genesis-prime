@@ -846,7 +846,7 @@ fn reaches_past_caster(effect effect: Spell4Effects) -> Bool {
 /// and moves nobody.
 ///
 /// A QuestAdvanceObjective row aimed at the target does not refuse the spell either: the
-/// plan keeps it, and the go applies it by `spell_plan.quest_advance_lands_on_the_caster`
+/// plan keeps it, and the go applies it by `spell_plan.lands_on_the_caster`
 /// (genesis_prime/unit/cast/cast `quest_advances_armed`), so a row aimed at the primary target alone,
 /// which is the unit the activate cast names and not the caster, advances nothing (a guess:
 /// `Spell4Effects.targetFlags` has no reader). Such a spell (40061, rows 88719 and 88720)
@@ -1085,12 +1085,12 @@ fn is_quest_advance(effect_type effect_type: Int) -> Bool {
 
 /// Whether the activate cast advances nothing for this effect: a QuestAdvanceObjective row
 /// that does not land on the caster when the primary target is the unit it activates
-/// (`spell_plan.quest_advance_lands_on_the_caster`, the rule the cast's go applies), which is a row aimed
+/// (`spell_plan.lands_on_the_caster`, the rule the cast's go applies), which is a row aimed
 /// at the primary target alone.
 pub fn drops_quest_advance(effect effect: Spell4Effects) -> Bool {
   is_quest_advance(effect_type: effect.effect_type)
-  && !spell_plan.quest_advance_lands_on_the_caster(
-    aim: spell_plan.quest_advance_aim_of(target_flags: effect.target_flags),
+  && !spell_plan.lands_on_the_caster(
+    aim: spell_plan.own_row_aim_of(target_flags: effect.target_flags),
     primary_target_is_caster: False,
   )
 }

@@ -19,8 +19,8 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{
   Applied, ChargeGiveEffect, ControlEffect, CooldownEffect, DelayEffect,
-  DespawnEffect, ForcedMoveEffect, GainEffect, HealEffect, Held, LastingEffect,
-  LeftOut, ModifierEffect, MountEffect, ProcEffect, ProxyEffect,
+  DespawnEffect, DismountEffect, ForcedMoveEffect, GainEffect, HealEffect, Held,
+  LastingEffect, LeftOut, ModifierEffect, MountEffect, ProcEffect, ProxyEffect,
   QuestAdvanceEffect, ReadByActivation, ReadByArea, ReadEffects, ReadProc,
   ReadProxy, RemoveEffect, RemoveStealthEffect, ReturnProxyEffect, StealthEffect,
   StruckMoveEffect, SummonEffect, UnitStateEffect,
@@ -148,6 +148,7 @@ fn kind_name(
     ChargeGiveEffect(..) -> "ChargeGiveEffect"
     SummonEffect(..) -> "SummonEffect"
     MountEffect(..) -> "MountEffect"
+    DismountEffect(..) -> "DismountEffect"
   }
 }
 
@@ -196,6 +197,8 @@ fn outcomes_of(kind kind: effect_kind.Kind) -> List(String) {
     effect_kind.ChargeChange -> ["ChargeGiveEffect"]
     effect_kind.SummonPet -> ["SummonEffect"]
     effect_kind.SummonMount -> ["MountEffect"]
+    effect_kind.Disembark -> ["DismountEffect"]
+    effect_kind.AddSpell -> ["ReadByActivation"]
     effect_kind.Immunity
     | effect_kind.GiveSchematic
     | effect_kind.UnitState

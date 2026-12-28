@@ -21,6 +21,8 @@ fn disembarked(state state: State) -> #(State, Bool) {
       spell: ride_support.instant(spell4_id: 60_333),
       now: support.at(ms: 2000),
     )
+  let #(state, effects) =
+    support.answered_with_no_targets(state:, effects:, at: 2000)
   #(
     state,
     list.any(effects, fn(effect) {

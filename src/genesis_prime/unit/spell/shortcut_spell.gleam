@@ -46,6 +46,9 @@
 //// - **A mount item** gives the mounts its own spell's UnlockMount rows name
 ////   (`ItemGives.collected`), when the row has no duration and the server plans the mount's
 ////   ride (`spell_plan.plans_mount`). Any other such row stays unread, so its item is refused.
+//// - **A riding licence item** gives the licence its own spell's AddSpell row names, in the
+////   same list (`ItemGives.collected`, `spell_plan.licence_speed`); any other AddSpell row
+////   stays unread.
 
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{
@@ -103,7 +106,7 @@ pub type Shortcuts {
     item_refusals: Dict(Int, String),
     /// For an item's spell, what the item's use gives, by the rows of its own, in orderIndex
     /// order: the recipes its type 38 rows name, the action sets its UnlockActionBar rows name
-    /// and the mounts its UnlockMount rows name. Built
+    /// and the spells the player keeps that its UnlockMount and AddSpell rows name. Built
     /// from the items' spells alone, so an objective's cast of the same spell gives nothing.
     giving: Dict(Int, ItemGives),
     /// The gathering tools' spells.
@@ -282,7 +285,8 @@ fn build(
   let recipe_rows =
     own_rows(sources:, item_ids:, keep: teaches_a_recipe(tables, _))
   let set_rows = own_rows(sources:, item_ids:, keep: opens_a_set)
-  let mount_rows = own_rows(sources:, item_ids:, keep: gives_a_mount(tables, _))
+  let collected_rows =
+    own_rows(sources:, item_ids:, keep: gives_a_spell_to_keep(tables, _))
   Shortcuts(
     spells:,
     item_refusals: list.filter_map(item_ids, fn(spell4_id) {
@@ -294,7 +298,7 @@ fn build(
             place_of:,
             planned:,
             pressed: pressed_rows(
-              [recipe_rows, set_rows, mount_rows],
+              [recipe_rows, set_rows, collected_rows],
               spell4_id:,
             ),
           )
@@ -309,7 +313,7 @@ fn build(
           ..item_gives.nothing,
           recipes: named_by(recipe_rows, spell4_id:),
           action_sets: named_by(set_rows, spell4_id:),
-          collected: named_by(mount_rows, spell4_id:),
+          collected: named_by(collected_rows, spell4_id:),
         )
       #(spell4_id, gives)
     })
@@ -359,16 +363,22 @@ fn opens_a_set(row: spell4_effects.Spell4Effects) -> Bool {
   && effect_kind.names_action_set(data_bits00: row.data_bits00)
 }
 
-/// Whether the row gives a mount: one the player keeps, whose ride the server plans.
-fn gives_a_mount(
+/// Whether the row gives a spell the player keeps: a mount the player keeps, whose ride the
+/// server plans, or a riding licence.
+fn gives_a_spell_to_keep(
   tables: table_store.Tables,
   row: spell4_effects.Spell4Effects,
 ) -> Bool {
-  effect_kind.keeps_mount(
-    effect_type: row.effect_type,
-    duration_time: row.duration_time,
-  )
-  && spell_plan.plans_mount(tables:, spell4_id: row.data_bits00)
+  case effect_kind.kind_of(effect_type: row.effect_type) {
+    effect_kind.AddSpell ->
+      result.is_ok(spell_plan.licence_speed(tables:, spell4_id: row.data_bits00))
+    _ ->
+      effect_kind.keeps_mount(
+        effect_type: row.effect_type,
+        duration_time: row.duration_time,
+      )
+      && spell_plan.plans_mount(tables:, spell4_id: row.data_bits00)
+  }
 }
 
 /// What the rows of the item spell `spell4_id` name in dataBits00.

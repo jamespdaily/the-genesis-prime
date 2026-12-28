@@ -5359,6 +5359,30 @@ fn ride_applied(
   })
 }
 
+/// The Disembark rows that passed this go and land on the caster (`lands_on_the_caster`): one or
+/// more asks the ride rule to leave, which changes nothing on foot.
+fn dismounts_applied(
+  cast cast: State,
+  caster caster: Caster,
+  live live: Live,
+  applied applied: Applied,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let lands =
+    list.any(applied.passed, fn(planned) {
+      case spell_plan.as_dismount(kind: planned.kind) {
+        Ok(row) ->
+          spell_plan.lands_on_the_caster(
+            aim: row.aim,
+            primary_target_is_caster: live.primary_target == caster.unit_id,
+          )
+        Error(Nil) -> False
+      }
+    })
+  use <- bool.guard(when: !lands, return: #(cast, []))
+  ride_applied(cast:, input: ride.LeaveAsked, now_ms:)
+}
+
 /// The mount rows that passed this go, each given to the ride rule. Their gates were checked
 /// with the go's other rows on the caster (`cast_control.lasting_applied`).
 fn mounts_applied(
@@ -7179,6 +7203,8 @@ fn go(
           rolls: aimed.rolls_left,
           now_ms:,
         )
+      let #(cast, dismounting) =
+        dismounts_applied(cast:, caster:, live:, applied:, now_ms:)
       let #(cast, mounting) =
         mounts_applied(cast:, caster:, cast_id:, applied:, now_ms:)
       let before_children = cast
@@ -7374,6 +7400,7 @@ fn go(
           lasting_logs,
           aimed.reach_logs,
           summoned,
+          dismounting,
           mounting,
           children,
           limiting,
@@ -7815,6 +7842,7 @@ fn reached_by(
         | spell_plan.ChargeGiveEffect(..)
         | spell_plan.SummonEffect(..)
         | spell_plan.MountEffect(..)
+        | spell_plan.DismountEffect(..)
         | spell_plan.StealthEffect(..) ->
           Walk(
             ..walk,
@@ -8103,7 +8131,8 @@ fn products_made(
         | spell_plan.QuestAdvanceEffect(..)
         | spell_plan.ChargeGiveEffect(..)
         | spell_plan.SummonEffect(..)
-        | spell_plan.MountEffect(..) -> #(rolls, #(entry, []))
+        | spell_plan.MountEffect(..)
+        | spell_plan.DismountEffect(..) -> #(rolls, #(entry, []))
       }
     })
   #(
@@ -8330,6 +8359,7 @@ fn reached_listed(reached reached: List(Reached)) -> List(#(Int, Listed)) {
       | spell_plan.ChargeGiveEffect(..), _
       | spell_plan.SummonEffect(..), _
       | spell_plan.MountEffect(..), _
+      | spell_plan.DismountEffect(..), _
       | spell_plan.ControlEffect(..), _
       -> Error(Nil)
     }
@@ -8413,7 +8443,7 @@ fn activation_counted_with(activating activating: Activating) -> AdvanceWith {
 /// The QuestAdvanceObjective rows a go applies to the caster, handed to the connection: a row
 /// of no delay in one `QuestAdvanced` for all of them, and the rows of one delay on a timer of
 /// that delay (`QuestAdvanceDue`), in the order the rows were reached. A row lands on the
-/// caster by its aim (`spell_plan.quest_advance_lands_on_the_caster`); any other advances nothing, since
+/// caster by its aim (`spell_plan.lands_on_the_caster`); any other advances nothing, since
 /// only the player's own quests advance. A row applies once per cast (`applied_once`).
 /// Nothing cancels a timer once the go has applied the rows: the
 /// cast's end, the caster's death and a removal leave it, and it is lost with the connection.
@@ -8432,7 +8462,7 @@ fn quest_advances_armed(
     )
     |> list.map(fn(found) { found.1 })
     |> list.filter(fn(row) {
-      spell_plan.quest_advance_lands_on_the_caster(
+      spell_plan.lands_on_the_caster(
         aim: row.aim,
         primary_target_is_caster: live.primary_target == caster.unit_id,
       )
@@ -8764,7 +8794,8 @@ fn cooldowns_started_at_node_end(
       | spell_plan.QuestAdvanceEffect(..)
       | spell_plan.ChargeGiveEffect(..)
       | spell_plan.SummonEffect(..)
-      | spell_plan.MountEffect(..) -> #(cast, effects)
+      | spell_plan.MountEffect(..)
+      | spell_plan.DismountEffect(..) -> #(cast, effects)
     }
   })
 }

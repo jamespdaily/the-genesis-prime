@@ -201,6 +201,7 @@ pub fn a_mount_is_refused_in_an_ability_slot_test() -> Nil {
         spell4_id: 18_990,
         position: 0,
         base: Spell4BaseId(8740),
+        kind: ability_book.Mount,
       ),
     ])
   let #(_, outs) =
@@ -244,16 +245,18 @@ pub fn a_licence_item_teaches_and_takes_the_rider_off_test() -> Nil {
       at: 1000,
     )
   assert ride.riding(state: riding.ride) != None
-  let assert Ok(#(used, _)) =
+  let assert Ok(#(pressed, effects)) =
     cast_item_use_test.use_item_in(
       tables:,
       state: riding,
       caster: support.caster(),
       item: advanced_licence,
       target: activate.Unseen,
-      at: 2000,
+      at: 10_000,
     )
     as "the licence item's use is taken"
+  let #(used, _) =
+    support.answered_with_no_targets(state: pressed, effects:, at: 10_000)
   assert ride.riding(state: used.ride) == None as "the rider is taken off"
   let assert shortcut_spell.PlayedOnUser(gives:, ..) =
     shortcut_spell.item_spell_of(
