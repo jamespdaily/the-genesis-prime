@@ -852,6 +852,7 @@ pub fn key_down(
             target:,
             repeat_timer: None,
             last_cast: None,
+            standing_due_ms: None,
           )),
         ),
         cancels,

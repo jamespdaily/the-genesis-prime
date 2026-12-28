@@ -1406,6 +1406,9 @@ pub type Holding {
     /// over the ability is not cast again, and from then on a cooldown is waited
     /// for and no longer refused.
     last_cast: Option(Int),
+    /// The time until which the first cast waits for the caster to stand, once a press was
+    /// refused for a moving caster.
+    standing_due_ms: Option(Int),
   )
 }
 
