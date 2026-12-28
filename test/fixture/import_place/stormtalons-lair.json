@@ -1,0 +1,170 @@
+{
+ "schema": "bezgelor.instance.v2",
+ "slug": "stormtalons-lair",
+ "world_id": 382,
+ "public_event_ids": [145],
+ "matching_game_map_ids": [10, 15, 123],
+ "timer_bonus_minutes": 40,
+ "level": {
+  "normal_creature_level": 20,
+  "queue_min": 20,
+  "portal_level_range": [17, 20],
+  "veteran_creature_level": 50,
+  "prime_queue_level": 50
+ },
+ "entrances": [
+  {
+   "position": [15.76, 8.94, -5.27],
+   "yaw": 160.9,
+   "world_location_id": 17697,
+   "kind": "start",
+   "world_id": 382,
+   "provenance": "guess"
+  },
+  {
+   "position": [5597.29, -997.71, -1787.27],
+   "yaw": -33.3,
+   "kind": "open_world_portal",
+   "world_id": 51,
+   "creature_id": 23700,
+   "instance_portal_id": 13,
+   "provenance": "guess",
+   "trigger_radius": 1.5,
+   "triggers": [
+    {
+     "position": [5592.87, -1005.37, -1783.6],
+     "radius": 2.5,
+     "provenance": "derived"
+    }
+   ]
+  },
+  {
+   "kind": "exit_portal",
+   "world_id": 382,
+   "creature_id": 40770,
+   "instance_portal_id": 41,
+   "position": [81.83, -10.61, 305.7],
+   "yaw": 53.7,
+   "provenance": "guess"
+  }
+ ],
+ "doors": [
+  {
+   "creature_id": 35180,
+   "name": "Stone Wall",
+   "opens_on_objective": 312,
+   "position": [-120.61, 5.82, 103.98],
+   "yaw": -115.5,
+   "provenance": "derived",
+   "active_prop_id": 23557895667907
+  },
+  {
+   "creature_id": 40735,
+   "name": "Stone Wall",
+   "opens_on_objective": null,
+   "position": [-137.84, -21.11, 216.9],
+   "yaw": -122.6,
+   "provenance": "derived",
+   "active_prop_id": 23678154752195
+  }
+ ],
+ "spawns": [
+  {
+   "id": "stl-invoker",
+   "creature_id": {
+    "normal": 17160,
+    "veteran": 33405
+   },
+   "name": "Blade-Wind the Invoker",
+   "position": [-88.5, -11.51, 123.56],
+   "yaw": 202.8,
+   "encounter": "blade_wind",
+   "role": "boss",
+   "provenance": "guess"
+  },
+  {
+   "id": "stl-stormtalon",
+   "creature_id": {
+    "normal": 17163,
+    "veteran": 33406
+   },
+   "name": "Stormtalon",
+   "position": [54.13, -3.44, 257.6],
+   "yaw": 210.0,
+   "encounter": "stormtalon",
+   "role": "boss",
+   "phase": 1,
+   "provenance": "guess"
+  },
+  {
+   "id": "stl-exit-portal",
+   "creature_id": {
+    "normal": 40770
+   },
+   "name": "Leave Stormtalon's Lair",
+   "position": [81.83, -10.61, 305.7],
+   "yaw": 53.7,
+   "role": "portal",
+   "phase": 1,
+   "provenance": "guess"
+  }
+ ],
+ "encounters": [
+  {
+   "id": "blade_wind",
+   "objective_id": 312,
+   "creature_id": {
+    "normal": 17160,
+    "veteran": 33405
+   },
+   "script": {
+    "encounter": {
+     "leash_range": 60.0,
+     "auto_attack": [38818],
+     "abilities": [
+      {
+       "spell4_id": 38751,
+       "first_ms": 6000,
+       "every_ms": 8000,
+       "target": "random_player"
+      },
+      {
+       "spell4_id": 38786,
+       "first_ms": 15000,
+       "every_ms": 30000,
+       "target": "target"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "stormtalon",
+   "objective_id": 314,
+   "creature_id": {
+    "normal": 17163,
+    "veteran": 33406
+   },
+   "script": {
+    "encounter": {
+     "leash_range": 60.0,
+     "auto_attack": [39579, 39580],
+     "abilities": [
+      {
+       "spell4_id": 40647,
+       "first_ms": 7000,
+       "every_ms": 10000,
+       "target": "random_other"
+      },
+      {
+       "spell4_id": 39613,
+       "first_ms": 10000,
+       "every_ms": 12000,
+       "target": "self"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

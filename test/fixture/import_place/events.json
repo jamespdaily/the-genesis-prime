@@ -1,0 +1,78 @@
+{
+ "events": [
+  {
+   "id": 145,
+   "start": {
+    "kind": "script"
+   },
+   "scope": "instance",
+   "medal": "points",
+   "thresholds": [1500, 6000, 7600],
+   "sequence": [
+    [539],
+    [312],
+    [313],
+    [540],
+    [314]
+   ],
+   "bonus": [],
+   "counts": {
+    "540": 1
+   },
+   "credit": {
+    "464": {
+     "activate": [17191]
+    }
+   },
+   "provenance": "guess"
+  },
+  {
+   "id": 108,
+   "start": {
+    "kind": "script"
+   },
+   "scope": "instance",
+   "medal": "bonus",
+   "bonus": [],
+   "enter": [1439],
+   "early_kills": [256],
+   "centers": {
+    "5134": [-382.42, -500.52, 136.91]
+   },
+   "radii": {
+    "5134": 5.0
+   },
+   "counts": {
+    "4697": 8
+   },
+   "sequence": [
+    [253],
+    [262]
+   ],
+   "credit": {
+    "256": {
+     "kill": [23536, 23514, 23500, 69080, 69079, 69077],
+     "amounts": {
+      "23536": 5,
+      "69080": 5,
+      "23514": 3,
+      "69079": 3,
+      "23500": 1,
+      "69077": 1
+     }
+    }
+   },
+   "phase_on": [
+    {
+     "phase": 1,
+     "on": "active:253"
+    },
+    {
+     "phase": 2,
+     "on": "succeeded:262"
+    }
+   ],
+   "provenance": "guess"
+  }
+ ]
+}
