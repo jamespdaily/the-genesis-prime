@@ -334,7 +334,8 @@ fn summon(
       map_message.Summon(
         unit: world_watch_support.address_of(run:, connection:),
         creature_id: Creature2Id(creature_id),
-        level: None, lasts_ms: None),
+        level: None,
+      ),
       fn(answer) { process.send(replies, answer) },
     )
     as "the summon reached the map"

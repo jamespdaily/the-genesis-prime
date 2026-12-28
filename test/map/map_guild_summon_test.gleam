@@ -44,10 +44,9 @@ pub fn guild_mobile_bank_opens_the_bank_and_leaves_after_ten_minutes_test() -> N
   let #(state, _) = spawns.started(at: [])
   let #(state, _) = spawns.join(state:, at_ms: 5100, connection: 1, x: 0.0)
   let #(state, taken) =
-    spawns.summon_lasting(
+    spawns.call_creature(
       state:,
       at_ms: 6000,
-      caller: 50,
       connection: 1,
       creature_id: summon.creature_id,
       lasts_ms: summon.lasts_ms,
@@ -89,7 +88,6 @@ pub fn guild_mobile_bank_opens_the_bank_and_leaves_after_ten_minutes_test() -> N
   )
 
   // Ten minutes on, it is told to leave, and its spawn is dropped when it has.
-  let #(state, _) = spawns.start_settled(state:, at_ms: 6000, spawn: -1)
   let #(state, over) =
     spawns.start_settled(state:, at_ms: 6000 + ten_minutes_ms, spawn: end_timer)
   assert spawns.creature_sends(over) == [#(creature.unit_id, "Retire")]

@@ -537,7 +537,8 @@ pub fn a_tell_sent_as_an_ask_and_an_ask_sent_as_a_tell_panic_test() -> Nil {
         step.Told(message: map_message.Summon(
           unit: address,
           creature_id: id.Creature2Id(1),
-          level: None, lasts_ms: None)),
+          level: None,
+        )),
       ),
     ),
     #("Told(Look)", OwnEvent(step.Told(message: map_message.Look))),

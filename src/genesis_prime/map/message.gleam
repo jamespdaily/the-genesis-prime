@@ -310,6 +310,11 @@ pub type CharacterTold {
   /// The player of the unit `unit` no longer sits in the chair `chair_unit_id`. A
   /// release from a unit that does not hold the claim changes nothing.
   ReleaseChair(unit: UnitAddress, chair_unit_id: Int)
+  /// The player of the unit `unit` calls the creature `creature_id` to where they stand, for
+  /// `lasts_ms` (a guild perk's summon, genesis_prime/character/guild): the map makes it a
+  /// run-only spawn there and tells it to retire when the time is over. A tell, with no
+  /// answer: a creature the map cannot make, or a unit that is not here, is logged.
+  CallCreature(unit: UnitAddress, creature_id: Creature2Id, lasts_ms: Int)
   /// The player of the unit `unit` has a decor whose active prop stands: the map holds it as
   /// a static object with no process, under a run-only spawn id, shows it to the players who
   /// see it and answers `map_answer.PropStood` with its unit id. A prop it already holds for
@@ -406,14 +411,8 @@ pub type Message {
   /// else at the creature's own minLevel. An ask, answered `Summoned` or
   /// `NotSummoned`, with the connection's ask deadline; a map that is not running
   /// or ends before it answers is the asker's outcome, not a `NotSummoned`.
-  /// Taken only from a connection that is in the map. With `lasts_ms` the unit leaves that
-  /// many milliseconds after.
-  Summon(
-    unit: UnitAddress,
-    creature_id: Creature2Id,
-    level: Option(Int),
-    lasts_ms: Option(Int),
-  )
+  /// Taken only from a connection that is in the map.
+  Summon(unit: UnitAddress, creature_id: Creature2Id, level: Option(Int))
   /// Ask the map where its players stand and where its spawns that have a creature
   /// or a failure are at home, for the live map page. An ask, answered `Looked`;
   /// it changes nothing in the map, and asks no creature (a creature is shown at

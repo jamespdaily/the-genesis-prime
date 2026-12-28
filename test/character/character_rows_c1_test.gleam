@@ -194,7 +194,8 @@ pub fn chat_rows_2_test() -> Nil {
           message: map_message.Summon(
             unit: state.unit,
             creature_id: creature2_id,
-            level:, lasts_ms: None),
+            level:,
+          ),
           kind: character_ask.Summoning(creature2_id:, level:),
         ))
         as { text <> ": the map is asked to start it for the player's unit" }

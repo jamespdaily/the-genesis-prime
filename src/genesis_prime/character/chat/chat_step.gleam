@@ -207,7 +207,8 @@ fn chat_decided_now(
             message: map_message.Summon(
               unit: state.unit,
               creature_id: creature2_id,
-              level:, lasts_ms: None),
+              level:,
+            ),
             kind:,
           ),
         ]),
