@@ -907,35 +907,8 @@ fn read_store(
         credits_held:,
         answer:,
       )
-    character_ask.ReadTakingAccountItem(
-      seq:,
-      entry_id:,
-      keeps_entry:,
-      grant:,
-      answer:,
-    ) ->
-      item_store_step.account_item_take_answered(
-        state:,
-        rules:,
-        now:,
-        seq:,
-        entry_id:,
-        keeps_entry:,
-        grant:,
-        answer:,
-      )
-    character_ask.ReadGivingAccountItem(answer:) ->
-      item_store_step.account_item_given(state:, rules:, answer:)
-    character_ask.ReadBuyingOffer(seq:, account_currency_type_id:, answer:) ->
-      item_store_step.offer_bought_answered(
-        state:,
-        rules:,
-        seq:,
-        account_currency_type_id:,
-        answer:,
-      )
-    character_ask.ReadListingPurchases(seq:, answer:) ->
-      item_store_step.purchases_listed(state:, seq:, answer:)
+    character_ask.ForItemStore(reading:) ->
+      item_store_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadCrafting(crafted:, facts:, answer:) ->
       craft_step.craft_answered(state:, rules:, now:, crafted:, facts:, answer:)
     character_ask.ReadGridCraft(save:, answer:) ->

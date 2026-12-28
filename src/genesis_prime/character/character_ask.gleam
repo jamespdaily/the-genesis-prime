@@ -813,22 +813,8 @@ pub type Reading {
     credits_held: Int,
     answer: store.ItemsAnswer,
   )
-  /// The answer of the account inventory to a take of an entry.
-  ReadTakingAccountItem(
-    seq: Int,
-    entry_id: Int,
-    keeps_entry: Bool,
-    grant: store.AccountItemGrant,
-    answer: store.AccountItemsAnswer,
-  )
-  /// The answer of the account inventory to a new entry.
-  ReadGivingAccountItem(answer: store.AccountItemsAnswer)
-  ReadBuyingOffer(
-    seq: Int,
-    account_currency_type_id: Int,
-    answer: store.AccountItemsAnswer,
-  )
-  ReadListingPurchases(seq: Int, answer: store.AccountItemsAnswer)
+  /// What an ask of the item store's is answered with.
+  ForItemStore(reading: ItemStoreReading)
   /// The answer of the items to the opening of a loot bag.
   ReadOpeningBag(
     bag: HeldItem,
@@ -927,6 +913,26 @@ pub type Reading {
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
   )
+}
+
+/// What an ask of the item store's is answered with.
+pub type ItemStoreReading {
+  /// The answer of the account inventory to a take of an entry.
+  ReadTakingAccountItem(
+    seq: Int,
+    entry_id: Int,
+    keeps_entry: Bool,
+    grant: store.AccountItemGrant,
+    answer: store.AccountItemsAnswer,
+  )
+  /// The answer of the account inventory to a new entry.
+  ReadGivingAccountItem(answer: store.AccountItemsAnswer)
+  ReadBuyingOffer(
+    seq: Int,
+    account_currency_type_id: Int,
+    answer: store.AccountItemsAnswer,
+  )
+  ReadListingPurchases(seq: Int, answer: store.AccountItemsAnswer)
 }
 
 /// What an ask about a path is answered with.
@@ -1720,16 +1726,26 @@ fn expects(kind kind: Kind) -> Expects {
       })
     TakingAccountItem(seq:, entry_id:, keeps_entry:, grant:) ->
       ExpectsAccountItems(fn(answer) {
-        ReadTakingAccountItem(seq:, entry_id:, keeps_entry:, grant:, answer:)
+        ForItemStore(ReadTakingAccountItem(
+          seq:,
+          entry_id:,
+          keeps_entry:,
+          grant:,
+          answer:,
+        ))
       })
     GivingAccountItem ->
-      ExpectsAccountItems(fn(answer) { ReadGivingAccountItem(answer:) })
+      ExpectsAccountItems(fn(answer) {
+        ForItemStore(ReadGivingAccountItem(answer:))
+      })
     BuyingOffer(seq:, account_currency_type_id:) ->
       ExpectsAccountItems(fn(answer) {
-        ReadBuyingOffer(seq:, account_currency_type_id:, answer:)
+        ForItemStore(ReadBuyingOffer(seq:, account_currency_type_id:, answer:))
       })
     ListingPurchases(seq:) ->
-      ExpectsAccountItems(fn(answer) { ReadListingPurchases(seq:, answer:) })
+      ExpectsAccountItems(fn(answer) {
+        ForItemStore(ReadListingPurchases(seq:, answer:))
+      })
     UnlockingGeneric(item:, spend:, entries:) ->
       ExpectsItems(fn(answer) {
         ForItem(ReadUnlockingGeneric(item:, spend:, entries:, answer:))
