@@ -42,6 +42,7 @@ import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/item_display_source_entry
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store.{type HeldCostume}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -173,6 +174,15 @@ pub type Drawn {
 /// one the client never dresses, is in neither.
 pub type Worn {
   Worn(drawn: List(Drawn), undrawn: List(#(Item2Id, WornVisualError)))
+}
+
+/// The worn items drawn under the costume worn, `None` for none.
+pub fn dressed(
+  tables _tables: table_store.Tables,
+  worn worn: Worn,
+  costume _costume: Option(HeldCostume),
+) -> Worn {
+  worn
 }
 
 /// The visuals of worn items, in slot order. One rule for the world, which

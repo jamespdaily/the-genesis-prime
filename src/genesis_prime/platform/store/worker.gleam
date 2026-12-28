@@ -675,6 +675,7 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Titles(request:) ->
       titles(pool, request)
       |> result.map(store.ForTitles)
+    store.Costumes(request: _) -> Ok(store.ForCostumes(store.CostumeNotSaved))
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
@@ -7228,6 +7229,7 @@ fn list_characters(
       ListedCharacter(
         character: character(row),
         worn: list.map(row.worn_item2_ids, Item2Id),
+        costume: None,
       )
     }),
   )
@@ -7625,6 +7627,7 @@ fn load_character(
             account_item_id: row.account_item_id,
           )
         }),
+        wardrobe: store.no_wardrobe,
         generic_unlocks: list.map(generic_unlock_rows, fn(row) {
           row.generic_unlock_entry_id
         }),

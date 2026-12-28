@@ -867,7 +867,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the account's items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's neighbour links', the account friends', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's path missions', the player's owned titles', the player's costumes', the player's bind point's, the player's ignore and rival entries', the player's neighbour links', the account friends', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -883,6 +883,7 @@ pub type Request {
   Achievements(request: AchievementsRequest)
   PathMissions(request: PathMissionsRequest)
   Titles(request: TitlesRequest)
+  Costumes(request: CostumeRequest)
   Bind(request: BindRequest)
   Friendships(request: FriendshipsRequest)
   Neighbours(request: NeighbourRequest)
@@ -2750,6 +2751,72 @@ pub type TitlesRequest {
   )
 }
 
+/// One costume as the character_costume table keeps it: its index, 0 to 11, the mask of the
+/// shown slots (bit n for slot n) and the Item2 id of each of the seven pieces in the client's
+/// slot order (chest, legs, head, shoulder, feet, hands, weapon; `opcode.0xd8`), 0 for none.
+pub type HeldCostume {
+  HeldCostume(index: Int, shown_slots: Int, pieces: List(Int))
+}
+
+/// What the store keeps of a character's costumes: the Item2 ids of the looks its account has
+/// unlocked, the costumes the character saved and the index of the one it wears.
+pub type HeldWardrobe {
+  HeldWardrobe(looks: List(Int), costumes: List(HeldCostume), worn: Option(Int))
+}
+
+/// The wardrobe of a character with nothing stored.
+pub const no_wardrobe = HeldWardrobe(looks: [], costumes: [], worn: None)
+
+/// What the player's costumes ask the store. Each is written in one transaction that holds the
+/// character's row lock, only while the character's `session_epoch` is still `session_epoch`, and
+/// is answered by `ForCostumes`.
+pub type CostumeRequest {
+  /// Stores that the account unlocked the look of `item`, sets the bits `flags_set` in the
+  /// item's flags and takes the credits of `paid`: only while the character holds that item at
+  /// its place and exactly the credits `paid` names.
+  UnlockLook(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    item: HeldItem,
+    flags_set: Int,
+    paid: Option(CurrencyChange),
+  )
+  /// Takes the look of the Item2 id out of the account's.
+  ForgetLook(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    item2_id: Int,
+  )
+  /// Stores the costume at its index of the character's.
+  SaveCostume(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    costume: HeldCostume,
+  )
+  /// Stores the index of the costume the character wears, `None` for none.
+  WearCostume(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    index: Option(Int),
+  )
+}
+
+/// What the store answers a `CostumeRequest`.
+pub type CostumesAnswer {
+  /// The change is stored.
+  CostumeSaved
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, or what the change takes is not held as the request says.
+  CostumeNotSaved
+  /// The database refused the change for the check constraint or unique key of this name, so
+  /// nothing was stored.
+  CostumeRefused(constraint: String)
+}
+
 /// What the player's bind point asks the store.
 pub type BindRequest {
   /// Stores that the character holds the BindPoint id `bind_point_id` as its bind point: one
@@ -3564,6 +3631,7 @@ pub type Answer {
   ForAchievements(answer: AchievementsAnswer)
   ForPathMissions(answer: PathMissionsAnswer)
   ForTitles(answer: TitlesAnswer)
+  ForCostumes(answer: CostumesAnswer)
   ForBind(answer: BindAnswer)
   ForFriendships(answer: FriendshipsAnswer)
   ForNeighbours(answer: NeighbourAnswer)
@@ -4040,6 +4108,8 @@ pub type WorldAnswer {
     materials: List(HeldMaterial),
     daily_login: HeldDailyLogin,
     generic_unlocks: List(Int),
+    /// The looks the account has unlocked and the character's costumes.
+    wardrobe: HeldWardrobe,
     account_items: List(HeldAccountItem),
     account_entitlements: List(HeldAccountEntitlement),
     own_status: OwnStatus,
@@ -4169,9 +4239,14 @@ pub type ItemsAnswer {
 }
 
 /// One character of the account's list with the Item2 ids of the items it holds
-/// at location 0 (worn), in bag order, which the select screen draws on it.
+/// at location 0 (worn), in bag order, which the select screen draws on it, and the
+/// costume it wears, `None` for none and for a worn index with no costume stored.
 pub type ListedCharacter {
-  ListedCharacter(character: Character, worn: List(Item2Id))
+  ListedCharacter(
+    character: Character,
+    worn: List(Item2Id),
+    costume: Option(HeldCostume),
+  )
 }
 
 /// What the store answers character select, one variant for each of its

@@ -82,6 +82,7 @@ import genesis_prime/data/message/close_notice.{type CloseNotice}
 import genesis_prime/data/message/combat_log_flag.{type CombatLogFlag}
 import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
 import genesis_prime/data/message/conversion_asked.{type ConversionAsked}
+import genesis_prime/data/message/costume_asked.{type CostumeAsked}
 import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
@@ -439,6 +440,7 @@ pub type ClientRequest {
 
 /// A message the character takes after its unit, as its feature's.
 pub type AfterUnit {
+  Costume(asked: CostumeAsked)
   Auction(asked: AuctionAsked)
   Market(asked: MarketAsked)
   Trade(asked: TradeAsked)
@@ -459,6 +461,10 @@ pub type AfterUnit {
 /// with no unit of its picture: its entry says `own_facts_alone`.
 pub fn own_facts_alone(request: AfterUnit) -> Bool {
   case request {
+    Costume(costume_asked.CostumeSaveRequest(..)) -> False
+    Costume(costume_asked.CostumeWearRequest(..)) -> False
+    Costume(costume_asked.CostumeLookUnlockRequest(..)) -> False
+    Costume(costume_asked.CostumeLookForgetRequest(..)) -> False
     Auction(auction_asked.OwnAuctionsRequest(..)) -> False
     Auction(auction_asked.CreddExchangeRequest(..)) -> False
     Auction(auction_asked.ItemAuctionCancel(..)) -> False
@@ -561,6 +567,10 @@ pub type Route {
 /// The messages the character takes after its unit, which arrive inside 0x038C
 /// with the player in the world, in the schema's order.
 pub const after_unit = [
+  Route(0x0255, "character/costume/costume", [PlaceFact]),
+  Route(0x0256, "character/costume/costume", [LifeFact]),
+  Route(0x090F, "character/costume/costume", []),
+  Route(0x038B, "character/costume/costume", []),
   Route(0x03ED, "character/market/auction", []),
   Route(0x03EC, "character/market/commodity", []),
   Route(0x0269, "character/market/auction", []),
@@ -663,6 +673,14 @@ pub const after_unit = [
 /// The message as the server takes it.
 pub fn of(message: ClientMessage) -> ClientRequest {
   case message {
+    client_message.CostumeSaveRequest(message:) ->
+      AfterUnit(Costume(costume_asked.CostumeSaveRequest(message:)))
+    client_message.CostumeWearRequest(message:) ->
+      AfterUnit(Costume(costume_asked.CostumeWearRequest(message:)))
+    client_message.CostumeLookUnlockRequest(message:) ->
+      AfterUnit(Costume(costume_asked.CostumeLookUnlockRequest(message:)))
+    client_message.CostumeLookForgetRequest(message:) ->
+      AfterUnit(Costume(costume_asked.CostumeLookForgetRequest(message:)))
     client_message.OwnAuctionsRequest(message:) ->
       AfterUnit(Auction(auction_asked.OwnAuctionsRequest(message:)))
     client_message.CreddExchangeRequest(message:) ->

@@ -58,7 +58,7 @@ import genesis_prime/platform/store/store.{
 }
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/string
 import support/character_support
 import support/character_tables
@@ -410,7 +410,11 @@ const novice_chest = 81_359
 const novice_weapon = 81_346
 
 fn worn_by(character: Character, items: List(Int)) -> store.ListedCharacter {
-  store.ListedCharacter(character:, worn: list.map(items, Item2Id))
+  store.ListedCharacter(
+    character:,
+    worn: list.map(items, Item2Id),
+    costume: None,
+  )
 }
 
 fn listed_worn(
@@ -457,6 +461,50 @@ pub fn an_entry_carries_the_worn_visuals_and_slot_mask_of_a_chest_piece_and_a_we
     as "0x140027380: the item of each set bit in its place, 0 in the others"
   assert entry.costume_dyes == [0, 0, 0, 0, 0, 0, 0]
     as "a dye of 0 beside each id, as the 0x262 sends"
+}
+
+/// `opcode.0x117.costume_slots` and `opcode.0xd8`: the select screen draws the item its mask bit
+/// names, so under a costume each slot names the item drawn there. 69754 is a chest of level 50,
+/// whose display is 4595, and 81334 a head piece.
+pub fn the_select_screen_shows_the_worn_costume_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let chest_costume = 69_754
+  let head_costume = 81_334
+  let under = [novice_weapon, novice_chest]
+  let dressed =
+    store.ListedCharacter(
+      character: stored(id: 1, name: "Ab Cd", level: 1),
+      worn: list.map(under, Item2Id),
+      // The weapon slot (bit 6) is hidden.
+      costume: Some(
+        store.HeldCostume(index: 0, shown_slots: 0x3F, pieces: [
+          chest_costume,
+          0,
+          head_costume,
+          0,
+          0,
+          0,
+          0,
+        ]),
+      ),
+    )
+  // A character whose worn index has no stored costume is listed with none.
+  let bare = worn_by(stored(id: 2, name: "Ef Gh", level: 1), under)
+  let assert [first, second] =
+    entries(listed_worn([dressed, bare], tables: character_tables.shared()))
+    as "two entries"
+  assert first.costume_slot_mask == 0x05
+    as "bit 0 for the chest and bit 2 for the head; the hidden weapon has none"
+  assert first.costume_item_ids == [chest_costume, 0, head_costume]
+    as "the item drawn in each slot"
+  assert list.map(first.worn_visuals, fn(visual) { visual.slot }) == [1, 3]
+    as "the visuals of the two slots"
+  let assert [chest_visual, _] = first.worn_visuals
+    as "the chest comes first, in slot order"
+  assert chest_visual.display_id == 4595 as "the costume's chest is drawn"
+  assert second.costume_slot_mask == 0x41
+    && second.costume_item_ids == [novice_chest, 0, 0, 0, 0, 0, novice_weapon]
+    as "with no stored costume the worn items show"
 }
 
 pub fn each_entry_carries_the_worn_items_of_its_own_character_in_the_lists_order_test() -> Nil {

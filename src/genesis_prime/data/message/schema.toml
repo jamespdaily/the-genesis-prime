@@ -75,6 +75,10 @@ module = "character/item/rune_edit"
 name = "guild_bank"
 module = "character/guild/guild"
 
+[[feature]]
+name = "costume"
+module = "character/costume/costume"
+
 [[message]]
 id = 0x0003
 name = "server_hello"
@@ -432,6 +436,120 @@ evidence = "opcode.0x77f"
 summary = "a pet of the player is gone: the client drops it from the player's pets"
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x77f", named_by = "opcode.0x77f" },
+]
+
+[[message]]
+id = 0x0255
+name = "costume_save_request"
+direction = "client_to_server"
+feature = "costume"
+process = "character_after_unit"
+reads = ["place"]
+evidence = "opcode.0x255"
+summary = "the client's save of one costume: its index, its kind (0 the player's own, 1 a mannequin's), the mannequin's decor id, the seven pieces, the mask of the shown slots and whether to pay in service tokens"
+fields = [
+  { name = "index", kind = "unsigned", bits = 16, evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "kind", kind = "unsigned", bits = 2, evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "mannequin_decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "chest", kind = "record", record = "costume_piece", evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "legs", kind = "record", record = "costume_piece", evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "head", kind = "record", record = "costume_piece", evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "shoulder", kind = "record", record = "costume_piece", evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "feet", kind = "record", record = "costume_piece", evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "hands", kind = "record", record = "costume_piece", evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "weapon", kind = "record", record = "costume_piece", evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "shown_slots", kind = "unsigned", bits = 32, evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "service_token", kind = "unsigned", bits = 1, evidence = "opcode.0x255", named_by = "opcode.0x255" },
+]
+
+[[message]]
+id = 0x0256
+name = "costume_wear_request"
+direction = "client_to_server"
+feature = "costume"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x256"
+summary = "the client wears a costume: its index, -1 as 32 bits for none"
+fields = [
+  { name = "index", kind = "unsigned", bits = 16, evidence = "opcode.0x256", named_by = "opcode.0x256" },
+]
+
+[[message]]
+id = 0x090F
+name = "costume_look_unlock_request"
+direction = "client_to_server"
+feature = "costume"
+process = "character_after_unit"
+evidence = "opcode.0x90f"
+summary = "the client unlocks the look of a held item: the item's place"
+fields = [
+  { name = "place", kind = "record", record = "item_place", evidence = "opcode.0x90f", named_by = "opcode.0x90f" },
+]
+
+[[message]]
+id = 0x038B
+name = "costume_look_forget_request"
+direction = "client_to_server"
+feature = "costume"
+process = "character_after_unit"
+evidence = "opcode.0x38b"
+summary = "the client forgets an unlocked look: its Item2 id"
+fields = [
+  { name = "item2_id", kind = "unsigned", bits = 16, evidence = "opcode.0x38b", named_by = "opcode.0x38b" },
+]
+
+[[message]]
+id = 0x00D8
+name = "costume_changed"
+direction = "server_to_client"
+evidence = "opcode.0xd8"
+summary = "one costume of the player, which the client keeps in place of the one at its index; it draws nothing"
+fields = [
+  { name = "costume", kind = "record", record = "costume_entry", evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+]
+
+[[message]]
+id = 0x00D9
+name = "costume_list"
+direction = "server_to_client"
+evidence = "opcode.0xd9"
+summary = "the player's costumes, each kept as message 0xd8 keeps one"
+fields = [
+  { name = "costumes", kind = "array", count_bits = 16, element = "costume_entry", evidence = "opcode.0xd9", named_by = "opcode.0xd9" },
+]
+
+[[message]]
+id = 0x0257
+name = "costume_save_result"
+direction = "server_to_client"
+evidence = "opcode.0x257"
+summary = "the result of a costume save"
+fields = [
+  { name = "index", kind = "unsigned", bits = 16, evidence = "opcode.0x257", named_by = "opcode.0x257" },
+  { name = "kind", kind = "unsigned", bits = 2, evidence = "opcode.0x257", named_by = "opcode.0x257" },
+  { name = "result", kind = "unsigned", bits = 4, evidence = "opcode.0x257", named_by = "opcode.0x257", values_type = "CodeEnumCostumeSaveResult", values = [ { value = 0, name = "saved", evidence = "enum.CostumeSaveResult" }, { value = 1, name = "invalid_costume_index", evidence = "enum.CostumeSaveResult" }, { value = 2, name = "costume_index_not_unlocked", evidence = "enum.CostumeSaveResult" }, { value = 3, name = "invalid_mannequin_index", evidence = "enum.CostumeSaveResult" }, { value = 4, name = "unknown_mannequin_error", evidence = "enum.CostumeSaveResult" }, { value = 5, name = "item_not_unlocked", evidence = "enum.CostumeSaveResult" }, { value = 6, name = "invalid_item", evidence = "enum.CostumeSaveResult" }, { value = 7, name = "unusable_item", evidence = "enum.CostumeSaveResult" }, { value = 8, name = "invalid_dye", evidence = "enum.CostumeSaveResult" }, { value = 9, name = "dye_not_unlocked", evidence = "enum.CostumeSaveResult" }, { value = 10, name = "not_enough_tokens", evidence = "enum.CostumeSaveResult" }, { value = 11, name = "insufficient_funds", evidence = "enum.CostumeSaveResult" }, { value = 12, name = "unknown_error", evidence = "enum.CostumeSaveResult" }, { value = 13, name = "saving", evidence = "enum.CostumeSaveResult" } ] },
+]
+
+[[message]]
+id = 0x0259
+name = "costume_look_result"
+direction = "server_to_client"
+evidence = "opcode.0x259"
+summary = "the result of an unlock or a forget of a look: 0 adds it to the client's unlocked looks and 4 takes it out"
+fields = [
+  { name = "item2_id", kind = "unsigned", bits = 16, evidence = "opcode.0x259", named_by = "opcode.0x259" },
+  { name = "result", kind = "unsigned", bits = 32, evidence = "opcode.0x259", named_by = "opcode.0x259", values_type = "CodeEnumCostumeUnlockResult", values = [ { value = 0, name = "unlock_success", evidence = "enum.CostumeUnlockResult" }, { value = 1, name = "already_known", evidence = "enum.CostumeUnlockResult" }, { value = 2, name = "out_of_space", evidence = "enum.CostumeUnlockResult" }, { value = 3, name = "unknown_failure", evidence = "enum.CostumeUnlockResult" }, { value = 4, name = "forget_item_success", evidence = "enum.CostumeUnlockResult" }, { value = 5, name = "forget_item_failed", evidence = "enum.CostumeUnlockResult" }, { value = 6, name = "failed_prerequisites", evidence = "enum.CostumeUnlockResult" }, { value = 7, name = "insufficient_credits", evidence = "enum.CostumeUnlockResult" }, { value = 8, name = "item_in_use", evidence = "enum.CostumeUnlockResult" }, { value = 9, name = "item_not_known", evidence = "enum.CostumeUnlockResult" }, { value = 10, name = "unlock_requested", evidence = "enum.CostumeUnlockResult" }, { value = 11, name = "forget_requested", evidence = "enum.CostumeUnlockResult" }, { value = 12, name = "invalid_item", evidence = "enum.CostumeUnlockResult" } ] },
+]
+
+[[message]]
+id = 0x025A
+name = "costume_look_list"
+direction = "server_to_client"
+evidence = "opcode.0x25a"
+summary = "every look the account has unlocked, which replaces what the client held"
+fields = [
+  { name = "item2_ids", kind = "array", count_bits = 16, element = "unsigned", element_bits = 32, evidence = "opcode.0x25a", named_by = "opcode.0x25a" },
 ]
 
 [[record]]
@@ -9628,4 +9746,39 @@ fields = [
   { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x489", named_by = "opcode.0x489" },
   { name = "bank_log", kind = "unsigned", bits = 1, evidence = "opcode.0x489", named_by = "0x14057dbd0" },
   { name = "entries", kind = "array", count_bits = 32, element = "guild_log_entry", evidence = "opcode.0x489", named_by = "opcode.0x489" },
+]
+
+[[record]]
+name = "costume_piece"
+evidence = "opcode.0x255"
+summary = "one piece of a saved costume: its Item2 id, 0 for none, and three DyeColorRamp ids, 0 for no dye"
+fields = [
+  { name = "item2_id", kind = "unsigned", bits = 18, evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "dye_1", kind = "unsigned", bits = 32, evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "dye_2", kind = "unsigned", bits = 32, evidence = "opcode.0x255", named_by = "opcode.0x255" },
+  { name = "dye_3", kind = "unsigned", bits = 32, evidence = "opcode.0x255", named_by = "opcode.0x255" },
+]
+
+[[record]]
+name = "costume_entry"
+evidence = "opcode.0xd8"
+summary = "one costume as the server sends it: its index, the mask of the shown slots, its kind, the Item2 id of each of the seven pieces (0 for none) and the dyes of each"
+fields = [
+  { name = "index", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "shown_slots", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "kind", kind = "unsigned", bits = 2, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "item_chest", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "item_legs", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "item_head", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "item_shoulder", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "item_feet", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "item_hands", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "item_weapon", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "dye_chest", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "dye_legs", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "dye_head", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "dye_shoulder", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "dye_feet", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "dye_hands", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
+  { name = "dye_weapon", kind = "unsigned", bits = 32, evidence = "opcode.0xd8", named_by = "opcode.0xd8" },
 ]
