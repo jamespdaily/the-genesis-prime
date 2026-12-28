@@ -141,17 +141,16 @@ const spot_slack = 0.5
 /// not leave it outside the range of a target of hit radius 0: the server's own choice.
 const inside_range = 0.1
 
-/// The time a vanity pet takes over the way it has to go, in milliseconds, and the least and
-/// most speed it runs at, in metres a second. All three are guesses after bezgelor: no client row
-/// or code holds one.
+/// The time a vanity pet takes over the way it has to go, in milliseconds, and the least speed
+/// it runs at, in metres a second: both guesses after bezgelor. The client's own speed of a pet
+/// out of combat is its owner's (`0x1405b45e0`), which the server does not work out for a rider.
 const pet_way_ms = 1250.0
 
 const pet_slowest = 3.0
 
-const pet_fastest = 40.0
-
 /// The speed a vanity pet runs at, at `now_ms`: the way to where it stops short of its owner,
-/// gone in `pet_way_ms`, so that it keeps a rider's pace.
+/// gone in `pet_way_ms`, so that it keeps a rider's pace. It is at most 30 m/s, since a pet
+/// further behind than `jump_beyond` is placed.
 pub fn pet_speed(
   bot bot: Bot,
   owner owner: Place,
@@ -159,7 +158,7 @@ pub fn pet_speed(
 ) -> Float {
   let way =
     creature_path.distance(from: place(bot:, now_ms:), to: owner) -. stop_short
-  float.clamp(way *. 1000.0 /. pet_way_ms, min: pet_slowest, max: pet_fastest)
+  float.max(way *. 1000.0 /. pet_way_ms, pet_slowest)
 }
 
 /// A bot that stands at `place` with no cast open.

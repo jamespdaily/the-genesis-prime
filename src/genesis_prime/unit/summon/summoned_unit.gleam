@@ -115,6 +115,8 @@ pub fn gaps() -> List(gap.Entry) {
     "moving does not end a running vanity pet cast: what a retail server did is not known",
     "a vanity pet whose spell has no tag 10 can be owned and pressed from a bar, but the client never asks to summon it from the collection window",
     "the type 270 condition of four vanity pet spells (Spell4 39252, 39255, 39265 and 39911) is read by no rule",
+    "a request from the collection window that the vanity pet's spell refuses, as while its owner moves, tells the client nothing",
+    "a vanity pet does not go on a lift with its owner: it waits where the owner stepped on until the owner steps off",
   ]
   |> list.map(fn(missing) { gap.Entry(area: "Vanity pets", missing:) })
 }
