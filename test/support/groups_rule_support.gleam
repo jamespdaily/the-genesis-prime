@@ -95,17 +95,7 @@ pub fn told(
   connection connection: Int,
   command command: Command,
 ) -> #(State, Step) {
-  groups_rule.step(
-    state,
-    support.input(
-      step.OwnEvent(
-        step.Told(message: Message(
-          connection: ConnectionId(connection),
-          command:,
-        )),
-      ),
-    ),
-  )
+  told_at(state:, connection:, command:, at_ms: support.now_ms)
 }
 
 /// The step on what the connection `connection` tells at the time `at_ms`.
@@ -129,10 +119,7 @@ fn input_at(at_ms: Int, event: Event(own)) -> Input(own) {
 
 /// The step on the timer `timer` firing.
 pub fn fired(state state: State, timer timer: TimerId) -> #(State, Step) {
-  groups_rule.step(
-    state,
-    support.input(step.OwnEvent(step.ServiceTimerFired(timer:))),
-  )
+  fired_at(state:, timer:, at_ms: support.now_ms)
 }
 
 /// The step on the timer `timer` firing at the time `at_ms`.
