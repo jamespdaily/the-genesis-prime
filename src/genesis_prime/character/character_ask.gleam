@@ -776,8 +776,8 @@ pub type Reading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
-  /// The answer of the items to a currency set.
-  ReadGranting(grant: dev_command.Grant, answer: store.ItemsAnswer)
+  /// What the store answers an ask about the currencies with.
+  ForCurrency(reading: CurrencyReading)
   /// The answer of the items to the take of cash.
   ReadTakingCash(
     loot_id: Int,
@@ -855,6 +855,12 @@ pub type Reading {
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
   )
+}
+
+/// What the store answers an ask about the currencies with.
+pub type CurrencyReading {
+  /// The answer of the items to a currency set.
+  ReadGranting(grant: dev_command.Grant, answer: store.ItemsAnswer)
 }
 
 /// What the store answers an ask about the abilities with.
@@ -1731,7 +1737,7 @@ fn expects(kind kind: Kind) -> Expects {
         ForItem(ReadConverting(converting:, facts:, seq:, answer:))
       })
     Granting(grant:) ->
-      ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
+      ExpectsItems(fn(answer) { ForCurrency(ReadGranting(grant:, answer:)) })
     TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:, taxing:) ->
       ExpectsItems(fn(answer) {
         ReadTakingCash(

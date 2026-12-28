@@ -848,8 +848,8 @@ fn read_store(
         seq:,
         answer:,
       )
-    character_ask.ReadGranting(grant:, answer:) ->
-      currency_step.grant_answered(state:, rules:, grant:, answer:)
+    character_ask.ForCurrency(reading:) ->
+      currency_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadTakingCash(
       loot_id:,
       currency_type_id:,

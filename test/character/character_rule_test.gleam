@@ -1640,7 +1640,7 @@ fn items_reading(
     character_ask.Selling(sale:, facts:, seq:) ->
       character_ask.ReadSelling(sale:, facts:, seq:, answer:)
     character_ask.Granting(grant:) ->
-      character_ask.ReadGranting(grant:, answer:)
+      character_ask.ForCurrency(character_ask.ReadGranting(grant:, answer:))
     character_ask.Spending(ref:, item:, spend:, facts:, gives:) ->
       character_ask.ForItem(character_ask.ReadSpending(
         ref:,
