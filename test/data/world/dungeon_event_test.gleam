@@ -38,7 +38,7 @@ import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
   type DungeonEvent, type Goal, AfterGoals, AfterUse, Arrived, Counted, Named,
-  PropDoor, Used, UsedOf,
+  PropDoor, Used, UsedOf, Walked,
 }
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/start_place
@@ -110,7 +110,7 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
     })
     list.each(dungeon_event.goals(record), fn(goal) {
       case goal {
-        Counted(..) | Used(..) | Arrived(..) -> Nil
+        Counted(..) | Used(..) | Arrived(..) | Walked(..) -> Nil
         Named(creatures:, ..) | UsedOf(creatures:, ..) ->
           are_creatures(tables, creatures)
       }
@@ -858,7 +858,7 @@ fn infestation_has_what_its_goals_need(
           as "an arrival goal has a place"
         assert anchor.world_id == 1232 as int.to_string(row.id)
       }
-      Counted(..) | Named(..) | UsedOf(..) -> Nil
+      Counted(..) | Named(..) | UsedOf(..) | Walked(..) -> Nil
     }
   })
   let assert [panel] =

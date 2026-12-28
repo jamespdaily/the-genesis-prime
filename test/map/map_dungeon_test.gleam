@@ -32,7 +32,7 @@
 ////   unit claiming one prop of the client's map files.
 
 import genesis_prime/data/message/public_event_objective_status.{Active}
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
@@ -41,9 +41,11 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, Asked, CallerId, OwnEvent, ServiceTimerFired, Started,
-  TimerId, UnitNotStarted, WatchId,
+  type QuietServiceStep, Asked, CallerId, ConnectionId, OwnEffect, OwnEvent,
+  ServiceTimerFired, Started, TimerId, UnitNotStarted, WatchId,
 }
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/static_object.{
   type DoorStand, type StaticObject, DoorOpen, StaticObject,
@@ -52,6 +54,8 @@ import genesis_prime/shared/public_event/news.{
   type News, Ended, ObjectiveChanged,
 }
 import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_news.{CreatureAppeared, CreatureMoved}
+import genesis_prime/unit/creature/creature
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -60,6 +64,7 @@ import gleam/set
 import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support
+import support/creature_news_support
 import support/map_spawn_support as spawns
 import support/place_support
 import support/public_event_support as news_of
@@ -1230,8 +1235,17 @@ fn wing_creature(
 /// it, and a cargo crate at each of the spawns `crates`. Spawn 9, the boss of 4423, stands by
 /// the start, so that it can be slain early.
 fn fragment_zero_state(crates crates: List(Int)) -> State {
+  fragment_zero_walking(crates:, walks: dict.new())
+}
+
+/// The same with these walks for its walkers.
+fn fragment_zero_walking(
+  crates crates: List(Int),
+  walks walks: Dict(Creature2Id, List(spawn.WalkLeg)),
+) -> State {
   let state =
-    map_support.in_map_with_objects(
+    map_support.in_map_with_walks(
+      walks:,
       map: fragment_zero_copy,
       spawns: list.flatten([
         list.map(ambushers, fn(number) {
@@ -1328,8 +1342,13 @@ type Walked {
 }
 
 fn walked_to_the_first_talk(crates crates: List(Int)) -> Walked {
+  walked_to_the_first_talk_in(fragment_zero_state(crates:))
+}
+
+/// The same walk in this map.
+fn walked_to_the_first_talk_in(state: State) -> Walked {
   let #(state, joined, readied) =
-    boards(fragment_zero_state(crates:), 6000, 1, in_wing(start_48725))
+    boards(state, 6000, 1, in_wing(start_48725))
   assert list.filter(
       list.append(starts_at(joined), starts_at(readied)),
       list.contains([16, 17, 18, ..ambushers], _),
@@ -1513,4 +1532,197 @@ pub fn a_counted_crate_leaves_every_players_sight_until_a_new_copy_test() -> Nil
   let seen =
     list.append(objects_seen(joined, state, 1), objects_seen(readied, state, 1))
   assert list.contains(seen, 21)
+}
+
+/// Where Captain Hugo of spawn 17 stands before he walks.
+const hugo_at = #(9831.7, -6313.0)
+
+/// A way long enough that he is still on it minutes later: 700 units, the pause, then 700
+/// more.
+fn long_way() -> Dict(Creature2Id, List(spawn.WalkLeg)) {
+  let along = fn(from: Float, to: Float) {
+    spawn.Along([
+      in_wing(#(from, hugo_at.1)),
+      in_wing(#(to, hugo_at.1)),
+    ])
+  }
+  dict.from_list([
+    #(Creature2Id(68_886), [
+      along(hugo_at.0, hugo_at.0 +. 700.0),
+      spawn.Pause(5000),
+      along(hugo_at.0 +. 700.0, hugo_at.0 +. 1400.0),
+    ]),
+  ])
+}
+
+/// The creature the step starts at spawn 17, started as the shell starts it and told what
+/// the step sends it: its rule's place and news for its first viewer's first create, and the
+/// path the map sent it.
+fn first_create(
+  taken: QuietServiceStep(map_message.Outgoing),
+  at_ms: Int,
+) -> #(List(unit_news.News), creature_path.Path) {
+  let assert [start] =
+    list.filter_map(spawns.starts(taken), fn(start) {
+      case { start.1 }.spawn {
+        spawn_source.Stored(id: SpawnId(17)) -> Ok(start.1)
+        _ -> Error(Nil)
+      }
+    })
+    as "the step starts Hugo"
+  assert start.viewers == [] as "he is told of no viewer before his path"
+  let told =
+    list.filter_map(spawns.sends(taken), fn(sent) {
+      case sent.0 {
+        step.Creature(unit_id:, ..) if unit_id == start.unit_id -> Ok(sent.1)
+        _ -> Error(Nil)
+      }
+    })
+  let assert [map_message.Walk(path:), map_message.Seen(..)] = told
+    as "his path, then who sees him"
+  let hugo =
+    creature.new(creature.Settings(
+      creature: start,
+      spawn: wing_creature(17, 68_886, 466, hall_48682),
+      kind: spawns.default_kinds().default,
+      numbers: spawn_support.numbers,
+      route: None,
+      ground: None,
+    ))
+  let feed = fn(state, event) {
+    creature.step(state, connection_rule_support.input_at_ms(ms: at_ms, event:))
+  }
+  let #(hugo, _) = feed(hugo, OwnEvent(Started))
+  let #(_, news) =
+    list.fold(told, #(hugo, []), fn(run, message) {
+      let assert Ok(message) = creature.told_by_map(message)
+      let #(state, taken) = feed(run.0, OwnEvent(step.Told(message)))
+      let taken = creature_news_support.at_each_player(state:, taken:)
+      #(state, list.append(run.1, connection_news(taken)))
+    })
+  #(news, path)
+}
+
+/// The news the step sends to player 1's connection.
+fn connection_news(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(unit_news.News) {
+  list.filter_map(connection_rule_support.effects_of(taken), fn(effect) {
+    case effect {
+      OwnEffect(step.Send(
+        to: step.Connection(ConnectionId(1)),
+        message: creature.Broadcast(news:, ..),
+      )) -> Ok(news.news)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Whether the first create puts Hugo `units` along his way, started at 7 s, and sends the
+/// rest of it.
+fn shows_him_at(
+  taken: QuietServiceStep(map_message.Outgoing),
+  at_ms: Int,
+  units: Float,
+) -> Nil {
+  let #(news, path) = first_create(taken, at_ms)
+  let to = in_wing(#(hugo_at.0 +. 700.0, hugo_at.1))
+  assert path
+    == creature_path.Running(
+      from: in_wing(hugo_at),
+      via: [],
+      to:,
+      started_ms: 7000,
+      speed: 7.0,
+    )
+  let assert [
+    CreatureAppeared(place:, ..),
+    CreatureMoved(path: rest),
+    ..
+  ] = news
+    as "he appears, then walks on"
+  let here = in_wing(#(hugo_at.0 +. units, hugo_at.1))
+  assert creature_path.distance(place, here) <. 0.1
+  assert rest == creature_path.rest_of(path:, now_ms: at_ms)
+}
+
+pub fn a_creature_that_starts_mid_walk_is_told_the_rest_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // He sets out at 7 s, with the talk that finds him.
+  let state =
+    walked_to_the_first_talk_in(fragment_zero_walking(
+      crates: [],
+      walks: long_way(),
+    )).state
+
+  // His creature crashes, and the map starts it again a minute later.
+  let #(_, life) = spawns.creature_of(state:, spawn: 17)
+  let #(waiting, crashed) =
+    spawns.creature_ended(state:, at_ms: 8000, watch: WatchId(life))
+  let assert [#(timer, after_ms)] = spawns.timers(crashed)
+  let at_ms = 8000 + after_ms
+  let #(again, restarted) =
+    spawns.feed(
+      state: waiting,
+      at_ms:,
+      event: OwnEvent(ServiceTimerFired(timer: TimerId(timer))),
+    )
+  // 61 s at 7 units a second.
+  shows_him_at(restarted, at_ms, 427.0)
+  // With his viewers, he is not retired as unseen.
+  let #(_, swept) = spawns.sweep(state: again, at_ms: at_ms + 120_000)
+  assert list.all(spawns.creature_sends(swept), fn(sent) { sent.1 != "Retire" })
+
+  // No player sees him, the idle stop ends him, and one comes back.
+  let #(away, _) =
+    spawns.move_to(
+      state:,
+      at_ms: 8000,
+      connection: 1,
+      place: in_wing(#(20_000.0, 20_000.0)),
+    )
+  let #(retiring, _) = spawns.sweep(state: away, at_ms: 80_000)
+  let #(ended, _) =
+    spawns.creature_ended(state: retiring, at_ms: 80_010, watch: WatchId(life))
+  let #(_, back) =
+    spawns.move_to(
+      state: ended,
+      at_ms: 81_000,
+      connection: 1,
+      place: in_wing(hall_48682),
+    )
+  // 74 s at 7 units a second.
+  shows_him_at(back, 81_000, 518.0)
+}
+
+pub fn a_walker_is_in_sight_along_its_whole_way_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let way =
+    dict.from_list([
+      #(Creature2Id(68_886), [
+        spawn.Along([spawns.at(100.0), spawns.at(3000.0)]),
+        spawn.Pause(5000),
+        spawn.Along([spawns.at(3000.0), spawns.at(5000.0)]),
+      ]),
+    ])
+  let walker =
+    Spawn(..spawn_support.battle_beast(number: 1, x: 100.0), creature_id: Creature2Id(
+      68_886,
+    ))
+  let standing = spawn_support.battle_beast(number: 2, x: 110.0)
+  let state =
+    map_support.in_map_with_walks(
+      map: open_world,
+      spawns: [walker, standing],
+      objects: [],
+      walks: way,
+    )
+  let #(state, _) = spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started))
+  // Each row: where the player enters, and the spawns it then sees.
+  [#(100.0, [1, 2]), #(3000.0, [1]), #(5500.0, [1]), #(7000.0, [])]
+  |> list.each(fn(row) {
+    let #(x, seen) = row
+    let #(_, joined) = spawns.join(state:, at_ms: 6000, connection: 1, x:)
+    assert #(x, list.sort(starts_at(joined), int.compare)) == #(x, seen)
+  })
 }

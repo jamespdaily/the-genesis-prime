@@ -454,6 +454,8 @@ pub type Message {
   /// End: no player has seen the creature for the idle stop, a player's use released
   /// its unit, or its public event has no more use for it.
   Retire
+  /// The map: the dungeon's event has the creature on this path.
+  Walk(path: creature_path.Path)
   /// A caster's connection strikes the creature (genesis_prime/shared/combat/strike_tell).
   Strike(tell: StrikeTell)
   /// The map: the ready player `member` entered the creature's ring.
@@ -917,6 +919,7 @@ pub fn step(
         StopNow -> #(state, Effects([Stop]))
         StopAtRespawn -> #(State(..state, retiring: True), Effects([]))
       }
+    OwnEvent(Told(message: Walk(..))) -> #(state, Effects([]))
     OwnEvent(Told(message: Strike(tell:))) -> struck(state:, tell:, now_ms:)
     OwnEvent(Told(message: Approached(member:))) ->
       fought_alone(state:, input: creature_fight.Approached(member:), now_ms:)
@@ -2977,6 +2980,7 @@ pub fn told_by_map(
     map_message.Withdrew(by:) -> Ok(Withdrew(by:))
     map_message.PlayerDied(by:) -> Ok(PlayerDied(by:))
     map_message.Retire -> Ok(Retire)
+    map_message.Walk(path:) -> Ok(Walk(path:))
     map_message.CasterGone(by:) -> Ok(CasterGone(by:))
     map_message.ToldCreature(by:, payload:) ->
       Ok(told_by_a_player(by:, payload:))

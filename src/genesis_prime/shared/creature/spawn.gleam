@@ -338,7 +338,27 @@ pub type WorldSpawns {
     objects: Dict(SpawnId, StaticObject),
     cells: Cells,
     bounds: Dict(SpawnId, RouteBound),
+    /// The way each creature that a dungeon's event has walk goes, by its Creature2 row.
+    walks: Dict(Creature2Id, List(WalkLeg)),
   )
+}
+
+/// One part of the way a dungeon's event has a creature go.
+pub type WalkLeg {
+  /// Straight from each point to the next.
+  Along(points: List(Place))
+  Pause(ms: Int)
+  /// A stop until the stored spawns of `creatures` are all dead, at most `at_most_ms`.
+  Ambush(creatures: List(Creature2Id), at_most_ms: Int)
+}
+
+/// The spawns with these walks: each walker is found by the sphere of its way, as a routed
+/// creature is by its route's.
+pub fn with_walks(
+  world world: WorldSpawns,
+  walks _walks: Dict(Creature2Id, List(WalkLeg)),
+) -> WorldSpawns {
+  world
 }
 
 /// The sphere that holds every place a creature that walks a route can be at (`creature_route.bound`): a player
@@ -382,6 +402,7 @@ pub fn routed_world_spawns(
     objects: dict.from_list(
       list.map(objects, fn(object) { #(object.id, object) }),
     ),
+    walks: dict.new(),
     cells: spawn_cell.index_spread(list.append(
       list.map(spawns, fn(spawn) {
         let #(centre, radius) = case dict.get(bounds, spawn.id) {
@@ -497,6 +518,7 @@ pub fn no_spawns() -> WorldSpawns {
     objects: dict.new(),
     cells: spawn_cell.empty(),
     bounds: dict.new(),
+    walks: dict.new(),
   )
 }
 

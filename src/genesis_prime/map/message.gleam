@@ -33,6 +33,7 @@ import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
   type PlayerStrike, type Pushed, type Tell as StrikeTell,
 }
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object
@@ -513,6 +514,8 @@ pub type Outgoing {
   /// A send to a creature, never to a connection: no player has seen it for the
   /// idle stop, so it ends (genesis_prime/unit/creature/creature).
   Retire
+  /// A send to a creature: the dungeon's event has it on this path, a run or a stand.
+  Walk(path: creature_path.Path)
   /// A send to a creature: the ready player `member` entered the creature's ring at
   /// its place and move; or stood in it when it became ready or when the creature
   /// started.

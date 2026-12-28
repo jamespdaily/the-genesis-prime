@@ -111,6 +111,64 @@ pub type Goal {
   /// The players who stand at its row's WorldLocation2 count for it; `place` is where a row
   /// that names none is held.
   Arrived(objective: PublicEventObjectiveId, place: Option(WorldLocation2Id))
+  /// It is done when the walk of `creature` has reached `mark`.
+  Walked(objective: PublicEventObjectiveId, creature: Creature2Id, mark: Mark)
+}
+
+/// A point of a creature's walk that a goal reads.
+pub type Mark {
+  /// A pause of the walk has passed.
+  AtPause
+  /// The walk is over.
+  AtEnd
+}
+
+/// Whether a walker stops when no living player is close to it.
+pub type Company {
+  WithTheGroup
+  Alone
+}
+
+/// One part of a walk, in order.
+pub type Part {
+  /// The client's Spline2 `id` from its second node to its second-last, reached by a straight
+  /// way, and held after the node of each ambush's eventId.
+  Spline(id: Int, ambushes: List(Ambush))
+  /// A straight way to the WorldLocation2 row.
+  Straight(to: WorldLocation2Id)
+  Pause(ms: Int)
+}
+
+/// The walker stops at the node with `event_id` until the stored spawns of `creatures` are
+/// all dead, at most `at_most_ms`. Those creatures stand only from its arrival there.
+pub type Ambush {
+  Ambush(event_id: Int, creatures: List(Creature2Id), at_most_ms: Int)
+}
+
+/// A walk that `creature` makes once in a run, from when the goal `opens` is open.
+pub type Walk {
+  Walk(
+    creature: Creature2Id,
+    opens: PublicEventObjectiveId,
+    company: Company,
+    parts: List(Part),
+  )
+}
+
+/// The creature stands from when the goal `from` is open, or from the event's start, until the
+/// goal `until` is open, or for good. A window that has closed stays closed after the event's
+/// end, until the copy is new.
+pub type Window {
+  Window(
+    creature: Creature2Id,
+    from: Option(PublicEventObjectiveId),
+    until: Option(PublicEventObjectiveId),
+  )
+}
+
+/// The goal `objective` opens only once the walk of `creature` has reached `mark`.
+pub type Wait {
+  Wait(objective: PublicEventObjectiveId, creature: Creature2Id, mark: Mark)
 }
 
 /// A goal beside the steps: no step waits for it, and it ends with the event.
@@ -182,6 +240,9 @@ pub type DungeonEvent {
     bystanders: List(Creature2Id),
     /// A door with no record here is never sent a stand state.
     doors: List(Door),
+    walks: List(Walk),
+    windows: List(Window),
+    waits: List(Wait),
     /// What this dungeon's event does not do, beside what every record lacks (`gaps`).
     gaps: List(String),
   )
@@ -242,6 +303,9 @@ const kel_voreth =
       PublicEventObjectiveId(5178),
       PublicEventObjectiveId(5344),
     ],
+    walks: [],
+    windows: [],
+    waits: [],
     bystanders: [],
     gaps: [
       "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
@@ -357,6 +421,9 @@ const stormtalons_lair =
       PublicEventObjectiveId(5177),
       PublicEventObjectiveId(5343),
     ],
+    walks: [],
+    windows: [],
+    waits: [],
     bystanders: [],
     gaps: [
       "Stormtalon's Lair places no Overseer Drift-Catcher, who stands behind the Launch Pads where no walk reaches, and of its other minibosses only Arcanist Breeze-Binder",
@@ -443,6 +510,9 @@ const swordmaiden =
       PublicEventObjectiveId(5180),
       PublicEventObjectiveId(5346),
     ],
+    walks: [],
+    windows: [],
+    waits: [],
     bystanders: [],
     gaps: [
       "the Torine Spirit-Relics and Selene's ritual are not built in the Sanctuary of the Swordmaiden, so she stands ready from the start behind the temple's shut door",
@@ -511,6 +581,9 @@ const skullcano =
       PublicEventObjectiveId(5179),
       PublicEventObjectiveId(5345),
     ],
+    walks: [],
+    windows: [],
+    waits: [],
     bystanders: [],
     gaps: [
       "the ride of Skullcano's lift (Creature2 25365) is not shown, and there is no way down from the upper part",
@@ -576,6 +649,9 @@ const infestation =
       PublicEventObjectiveId(4699),
       PublicEventObjectiveId(4698),
     ],
+    walks: [],
+    windows: [],
+    waits: [],
     bystanders: [],
     gaps: [
       "Infestation's optional goals to heal the shiphands (231), rescue them (1006) and tag the cargo (4699), and its Veteran goal (4698), are not run",
@@ -739,6 +815,9 @@ const fragment_zero =
       PublicEventObjectiveId(4686),
       PublicEventObjectiveId(4693),
     ],
+    walks: [],
+    windows: [],
+    waits: [],
     bystanders: [Creature2Id(67_991)],
     gaps: [
       "Captain Hugo does not run back to the ship: he is not escorted or ambushed, the wait before it (4655) is not run, and \"Get back to the ship\" (4447) is done when every player stands there, a stand-in",
@@ -810,7 +889,7 @@ fn arrival_locations(
     Arrived(objective:, place:) ->
       public_event_objective.get(tables:, id: objective)
       |> result.map(arrival_location(row: _, place:))
-    Counted(..) | Named(..) | UsedOf(..) | Used(..) -> Error(Nil)
+    Counted(..) | Named(..) | UsedOf(..) | Used(..) | Walked(..) -> Error(Nil)
   }
 }
 
@@ -880,7 +959,7 @@ pub fn goal_creatures(
   #(event.world_id, case goal {
     Named(creatures:, ..) -> list.map(creatures, fn(id) { id.value })
     Counted(..) -> target_group.listed_creatures(tables:, group: row.object_id)
-    UsedOf(..) | Used(..) | Arrived(..) -> []
+    UsedOf(..) | Used(..) | Arrived(..) | Walked(..) -> []
   })
 }
 
@@ -898,7 +977,7 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
             })
             |> result.unwrap([])
           UsedOf(creatures:, ..) -> list.map(creatures, fn(id) { id.value })
-          Counted(..) | Named(..) | Arrived(..) -> []
+          Counted(..) | Named(..) | Arrived(..) | Walked(..) -> []
         }
       })
     list.append(used, list.map(record.bystanders, fn(id) { id.value }))
@@ -912,7 +991,7 @@ fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
     list.flat_map(goals(record), fn(goal) {
       case goal {
         Named(creatures:, ..) | UsedOf(creatures:, ..) -> creatures
-        Counted(..) | Used(..) | Arrived(..) -> []
+        Counted(..) | Used(..) | Arrived(..) | Walked(..) -> []
       }
     }),
     list.flat_map(record.doors, fn(door) {

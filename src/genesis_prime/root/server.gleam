@@ -1168,6 +1168,7 @@ pub fn stay_sent(
     | map_message.Seen(..)
     | map_message.Unseen(..)
     | map_message.Retire
+    | map_message.Walk(..)
     | map_message.Approached(..)
     | map_message.Withdrew(..)
     | map_message.PlayerDied(..)
@@ -1697,6 +1698,7 @@ pub fn unit_launch(
     | map_message.Seen(..)
     | map_message.Unseen(..)
     | map_message.Retire
+    | map_message.Walk(..)
     | map_message.Approached(..)
     | map_message.Withdrew(..)
     | map_message.PlayerDied(..)

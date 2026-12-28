@@ -53,12 +53,14 @@ import genesis_prime/data/message/pending_removal_start
 import genesis_prime/data/message/public_event_end
 import genesis_prime/data/message/public_event_objective
 import genesis_prime/data/message/public_event_objective_status
+import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/spell_cast_confirmed.{type SpellCastConfirmed}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_portal
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_dialog_open
+import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_stand_state.{UnitStandState}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place
@@ -1366,9 +1368,60 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
   login_support.stop(started)
 }
 
-// Whole server: a talk joins the unit's mark, the character's answer and the map's count, which no lower test joins, from the transport's click to the exit
-pub fn fragment_zero_is_walked_from_a_transport_to_its_exit_on_the_wire_test() -> Nil {
-  use <- owned_test.run(60_000)
+/// Captain Hugo's way back after the talk at the airlock, as waypoints no more than 45
+/// units apart: the nodes of the client's splines 21842 and 21920 with points between
+/// those far apart, and whether an ambush holds him there.
+const hugos_way_back = [
+  #(9861.4, -781.1, -6220.8, False),
+  #(9866.1, -782.2, -6189.3, False),
+  #(9870.9, -783.4, -6157.8, True),
+  #(9869.8, -783.2, -6126.2, False),
+  #(9864.9, -782.9, -6092.8, False),
+  #(9885.7, -783.1, -6071.3, True),
+  #(9896.7, -783.6, -6047.6, False),
+  #(9888.0, -781.2, -6017.7, False),
+  #(9879.3, -778.7, -5987.7, True),
+  #(9874.0, -769.4, -5944.7, False),
+  #(9868.2, -766.2, -5906.3, False),
+  #(9858.9, -765.8, -5880.7, False),
+  #(9856.0, -766.0, -5856.7, False),
+  #(9848.1, -766.0, -5838.6, False),
+]
+
+/// The walker keeps with Hugo to the ship, and waits out each ambush's 90 seconds.
+fn keeps_with_hugo(walker: Walker) -> Walker {
+  list.fold(hugos_way_back, walker, fn(walker, waypoint) {
+    let #(x, y, z, ambush) = waypoint
+    let walker = walk_to(walker, x, y, z)
+    driven_time.advance(time: walker.time, ms: case ambush {
+      True -> 100_000
+      False -> 8000
+    })
+    settle(walker)
+  })
+}
+
+/// Whether the walker was sent a run (a 0x638 holding a command of kind 4) of the unit.
+fn ran(walker: Walker, unit_id: Int) -> Bool {
+  bot_frames.decoded(
+    walker.frames,
+    unit_movement.message_id,
+    unit_movement.decode,
+  )
+  |> list.any(fn(moved) {
+    moved.unit_id == unit_id
+    && list.any(moved.commands, fn(command) {
+      case command {
+        relayed_movement.Path(..) -> True
+        _ -> False
+      }
+    })
+  })
+}
+
+// Whole server: a talk joins the unit's mark, the character's answer and the map's count, and Hugo's walk the map's clock and his creature's sends, which no lower test joins, from the transport's click to the exit
+pub fn hugo_runs_to_the_ship_and_the_event_ends_test() -> Nil {
+  use <- owned_test.run(120_000)
   use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
   let time = driven_time.new()
   let started =
@@ -1458,14 +1511,26 @@ pub fn fragment_zero_is_walked_from_a_transport_to_its_exit_on_the_wire_test() -
   let assert [hugo] = shown_of(walker, 67_961)
   let walker = use_unit(walker, hugo)
   assert list.contains(succeeded(walker), 4445)
+  // Hugo leaves his cell, runs to the door of his room, pauses and runs to the airlock,
+  // some 80 seconds.
   let walker = walk_to(walker, 9830.7, -780.8, -6316.0)
   let walker = walk_to(walker, 9853.2, -779.3, -6263.2)
-  let assert [hugo] = shown_of(walker, 68_886)
-  let walker = talk_to(walker, hugo)
+  driven_time.advance(time: walker.time, ms: 90_000)
+  let walker = settle(walker)
+  assert list.contains(succeeded(walker), 4655)
+  let assert [#(hugo_id, _)] = shown_of(walker, 68_886)
+  assert ran(walker, hugo_id)
+  let walker = talk_to(walker, #(hugo_id, #(9853.2, -779.35, -6263.22)))
   assert list.contains(succeeded(walker), 4641)
-  let walker = walk_to(walker, 9863.7, -766.0, -5835.8)
-  let assert [hugo] = shown_of(walker, 68_854)
-  let walker = talk_to(walker, hugo)
+
+  // The way back: another Hugo runs it, and the goal is done when he reaches the ship.
+  assert !list.contains(succeeded(walker), 4447)
+  let assert [#(hugo_id, _)] = shown_of(walker, 68_860)
+  let walker = keeps_with_hugo(walker)
+  assert ran(walker, hugo_id)
+  assert list.contains(succeeded(walker), 4447)
+  let assert [#(hugo_id, _)] = shown_of(walker, 68_854)
+  let walker = talk_to(walker, #(hugo_id, #(9848.11, -765.96, -5838.61)))
   assert list.contains(succeeded(walker), 4642)
   event_ended(walker, event_id: 680)
 

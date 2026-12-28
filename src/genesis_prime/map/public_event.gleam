@@ -75,6 +75,8 @@ import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{
   type DoorStand, DoorClosed, DoorOpen,
 }
@@ -161,6 +163,9 @@ pub type Input {
   /// A deadline passed (`next_deadline`), with where each `Loaded` player stands when
   /// `standing_wanted` asks for them.
   Due(standing: List(#(UnitAddress, Place)))
+  /// The deadline that passed is a walk's tick (`ticking`), with `standing` as `Due` has it
+  /// and where each living `Loaded` player stands.
+  Ticked(standing: List(#(UnitAddress, Place)), living: List(Place))
 }
 
 /// What the map is to do.
@@ -567,6 +572,8 @@ fn goal(
     }
     dungeon_event.UsedOf(creatures:, spent:, ..) ->
       uses_goal(at_least_one, one_of(creatures), spent:)
+    dungeon_event.Walked(..) ->
+      Goal(objective: at_least_one, by: Slain(fn(_) { False }), shows: CountAlone)
     dungeon_event.Arrived(place:, ..) -> {
       // The client reads no needed count for these types (`0x1405f7a10`), and their rows' count
       // is 0: one participant does the goal. A volume of count 0 needs every one.
@@ -630,6 +637,24 @@ fn table_row(
     Ok(row) -> row
     Error(Nil) -> panic as "the row a dungeon's event names is in the tables"
   }
+}
+
+/// The state with the ways of the walkers, from the world's spawns (`spawn.WorldSpawns`).
+pub fn walking(
+  state state: State,
+  legs _legs: Dict(Creature2Id, List(spawn.WalkLeg)),
+) -> State {
+  state
+}
+
+/// The path each walker is on, for each that has set out.
+pub fn walks(state _state: State) -> Dict(Creature2Id, creature_path.Path) {
+  dict.new()
+}
+
+/// Whether the deadline passed at `now_ms` is a walk's tick.
+pub fn ticking(state _state: State, now_ms _now_ms: Int) -> Bool {
+  False
 }
 
 /// Whether no event of the map can run, so no input does anything.
@@ -813,7 +838,8 @@ pub fn step(
     | Dead(..)
     | UsedUnit(..)
     | Reset
-    | Due(..) -> state.players
+    | Due(..)
+    | Ticked(..) -> state.players
   }
   #(
     State(..state, players:, events: list.map(stepped, pair.first)),
@@ -859,7 +885,8 @@ fn noted(state: State, input: Input) -> State {
     | Dead(..)
     | UsedUnit(..)
     | Reset
-    | Due(..) -> state
+    | Due(..)
+    | Ticked(..) -> state
   }
 }
 
@@ -1069,6 +1096,7 @@ fn apply(
       let #(tracked, judged) = stands(state, tracked, player, None, now_ms)
       #(tracked, list.append(told, judged))
     }
+    Ticked(standing:, ..), _ -> apply(state, tracked, Due(standing:), now_ms)
     Due(standing:), _ -> {
       let #(tracked, struck) = strike(state, tracked, standing, now_ms)
       let #(tracked, gathered) = gather(state, tracked, standing, now_ms)
