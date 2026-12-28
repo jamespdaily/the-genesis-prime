@@ -970,28 +970,8 @@ pub type Reading {
     intent: Option(#(Int, unit_facts.Facts)),
     answer: store.AuctionAnswer,
   )
-  /// The answer to whose home was pressed for, `None` when the store gave none.
-  ReadHomeFound(
-    by: store.HomeBy,
-    name: String,
-    seq: Int,
-    facts: unit_facts.Facts,
-    answer: Option(store.HomeAnswer),
-  )
-  /// The answer of a read of the visited home, `None` when the store gave none.
-  ReadHomeRead(
-    rows: store.HomeRows,
-    facts: unit_facts.Facts,
-    answer: Option(store.HomeAnswer),
-  )
-  /// The answer of the save of who may enter the player's home.
-  ReadPrivacySaved(
-    level: ResidencePrivacyLevel,
-    seq: Int,
-    answer: store.ResidenceAnswer,
-  )
-  /// The answer of the list of the random homes, `None` when the store gave none.
-  ReadHomesListed(seq: Int, answer: Option(store.HomeAnswer))
+  /// What an ask about a home is answered with.
+  ForHome(reading: HomeReading)
   /// The answer of a commodity ask.
   ReadMarket(
     asking: commodity.Asking,
@@ -1019,8 +999,6 @@ pub type Reading {
   ReadKeySetSaved(answer: store.KeySetsAnswer)
   /// The answer of the save of the kind of key set the client chose.
   ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
-  /// The answer of a saved residence, with who asked for it.
-  ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
   ReadDecor(save: decor.Save, answer: store.DecorAnswer)
   /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
   ReadSwap(
@@ -1029,6 +1007,34 @@ pub type Reading {
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
   )
+}
+
+/// What an ask about a home is answered with.
+pub type HomeReading {
+  /// The answer to whose home was pressed for, `None` when the store gave none.
+  ReadHomeFound(
+    by: store.HomeBy,
+    name: String,
+    seq: Int,
+    facts: unit_facts.Facts,
+    answer: Option(store.HomeAnswer),
+  )
+  /// The answer of a read of the visited home, `None` when the store gave none.
+  ReadHomeRead(
+    rows: store.HomeRows,
+    facts: unit_facts.Facts,
+    answer: Option(store.HomeAnswer),
+  )
+  /// The answer of the save of who may enter the player's home.
+  ReadPrivacySaved(
+    level: ResidencePrivacyLevel,
+    seq: Int,
+    answer: store.ResidenceAnswer,
+  )
+  /// The answer of the list of the random homes, `None` when the store gave none.
+  ReadHomesListed(seq: Int, answer: Option(store.HomeAnswer))
+  /// The answer of a saved residence, with who asked for it.
+  ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
 }
 
 /// What an ask of friendship's is answered with: the lists, the account's friends and the neighbours.
@@ -1785,18 +1791,20 @@ fn expects(kind kind: Kind) -> Expects {
         ForFriendship(ReadAccepting(invite:, answer:))
       })
     Settling(asker:) ->
-      ExpectsResidence(fn(answer) { ReadSettling(asker:, answer:) })
+      ExpectsResidence(fn(answer) { ForHome(ReadSettling(asker:, answer:)) })
     Decorating(save:) -> ExpectsDecor(fn(answer) { ReadDecor(save:, answer:) })
     FindingHome(by:, name:, seq:, facts:) ->
       ExpectsHome(fn(answer) {
-        ReadHomeFound(by:, name:, seq:, facts:, answer:)
+        ForHome(ReadHomeFound(by:, name:, seq:, facts:, answer:))
       })
     ReadingHome(rows:, facts:) ->
-      ExpectsHome(fn(answer) { ReadHomeRead(rows:, facts:, answer:) })
+      ExpectsHome(fn(answer) { ForHome(ReadHomeRead(rows:, facts:, answer:)) })
     SavingPrivacy(level:, seq:) ->
-      ExpectsResidence(fn(answer) { ReadPrivacySaved(level:, seq:, answer:) })
+      ExpectsResidence(fn(answer) {
+        ForHome(ReadPrivacySaved(level:, seq:, answer:))
+      })
     ListingHomes(seq:) ->
-      ExpectsHome(fn(answer) { ReadHomesListed(seq:, answer:) })
+      ExpectsHome(fn(answer) { ForHome(ReadHomesListed(seq:, answer:)) })
     FindingNeighbour(by:, name:) ->
       ExpectsHome(fn(answer) {
         ForFriendship(ReadNeighbourFound(by:, name:, answer:))

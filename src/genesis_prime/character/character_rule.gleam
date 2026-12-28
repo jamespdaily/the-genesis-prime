@@ -816,14 +816,8 @@ fn read_store(
   reading reading: character_ask.Reading,
 ) -> #(State, List(Out)) {
   case reading {
-    character_ask.ReadHomeFound(by:, name:, seq:, facts:, answer:) ->
-      home_step.home_found(state:, rules:, by:, name:, seq:, facts:, answer:)
-    character_ask.ReadHomeRead(rows:, facts:, answer:) ->
-      home_step.home_read(state:, rules:, rows:, facts:, answer:)
-    character_ask.ReadPrivacySaved(level:, seq:, answer:) ->
-      home_step.privacy_saved(state:, level:, seq:, answer:)
-    character_ask.ReadHomesListed(seq:, answer:) ->
-      home_step.homes_listed(state:, rules:, seq:, answer:)
+    character_ask.ForHome(reading:) ->
+      home_step.answered(state:, rules:, now:, reading:)
     character_ask.ForFriendship(reading:) ->
       friendship_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) ->
@@ -1153,10 +1147,6 @@ fn read_store(
       keys_step.key_set_kind_saved(state:, kind:, answer:)
     character_ask.ReadDecor(save:, answer:) ->
       decor_step.decor_answered(state:, rules:, now:, save:, answer:)
-    character_ask.ReadSettling(asker: character_ask.DevCommand, answer:) ->
-      home_step.settle_answered(state:, answer:)
-    character_ask.ReadSettling(asker: character_ask.HousingQuest, answer:) ->
-      home_step.home_answered(state:, answer:)
     character_ask.ReadSavingTitle(
       title_id:,
       received_unix_seconds:,
