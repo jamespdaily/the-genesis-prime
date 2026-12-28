@@ -6,7 +6,7 @@
 //// moves the driven clock by it and waits for nothing on the node's own clock.
 
 import bots/bot_frames
-import bots/game_client.{type Game}
+import bots/game_client
 import genesis_prime/data/message/account_friend_character.{
   type AccountFriendCharacter,
 }
@@ -21,12 +21,14 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/chat/chat_channel
 import gleam/list
+import gleam/result
 import pog
 import support/account_friends_support
 import support/character_support
 import support/driven_time
 import support/game_wire_support.{
-  after_a_round, connected_again, new_player_at_level, read_settled, send_play,
+  after_a_round, connected_again, new_player_at_level, plays_until_quiet,
+  read_settled,
 }
 import support/login_support
 import support/path_unlock_support
@@ -77,26 +79,8 @@ fn await_row(
     table: started.settings.who.table,
     what: "the character's row, or its removal",
     character_id:,
-    holds: fn(row) {
-      case row {
-        Ok(_) -> there
-        Error(Nil) -> !there
-      }
-    },
+    holds: fn(row) { result.is_ok(row) == there },
   )
-}
-
-/// The character plays: every frame of the entry and of what follows it until the server is
-/// quiet.
-fn plays(
-  time time: driven_time.Time,
-  game game: Game,
-  character_id character_id: Int,
-) -> #(List(Frame), BitArray) {
-  send_play(game:, character_id:)
-  let #(burst, have) = game_client.read_entry_kept(game:, have: <<>>)
-  let #(after, have) = read_settled(time:, game:, have:)
-  #(list.append(burst, after), have)
 }
 
 fn lines(frames: List(Frame)) -> List(#(Int, String)) {
@@ -151,13 +135,15 @@ pub fn game_wire_account_friend_status_test() -> Nil {
   )
 
   // The list names the friend by its nickname, offline.
-  let #(entry, have) = plays(time:, game: asker, character_id: asker_id)
+  let #(entry, have) =
+    plays_until_quiet(time:, game: asker, character_id: asker_id)
   let assert [listed] = account_friends_support.friends_framed(entry)
   assert listed.display_name == "Robert"
   assert listed.characters == []
 
   // It comes online: with its character's name, level and zone.
-  let #(_, friend_have) = plays(time:, game: friend, character_id: friend_first)
+  let #(_, friend_have) =
+    plays_until_quiet(time:, game: friend, character_id: friend_first)
   await_row(started:, character_id: friend_first, there: True)
   let #(frames, have) = after_a_round(time:, game: asker, have:)
   let assert [
@@ -205,7 +191,8 @@ pub fn game_wire_account_friend_status_test() -> Nil {
       number: 3,
       character_id: friend_second,
     )
-  let #(_, _) = plays(time:, game: friend, character_id: friend_second)
+  let #(_, _) =
+    plays_until_quiet(time:, game: friend, character_id: friend_second)
   await_row(started:, character_id: friend_second, there: True)
   let #(frames, have) = after_a_round(time:, game: asker, have:)
   let assert [Offline(_, gone), Online(_, [character])] = news(frames)

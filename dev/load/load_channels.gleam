@@ -861,7 +861,13 @@ fn who_reads(settings settings: server.Settings, tables tables: Tables) -> Nil {
       "the who table took a row",
     )
   })
-  let held = table_rows(settings.who.table, runtime.monotonic_ms() + lists_ms)
+  let held =
+    table_rows(
+      settings.who.table,
+      meets: fn(_) { True },
+      wanted: players,
+      until_ms: runtime.monotonic_ms() + lists_ms,
+    )
   let asker = who_row(1)
   let request = WhoRequest(terms: [], group_values: [])
   let read = fn() {
@@ -973,7 +979,13 @@ fn account_rounds(
       "the who table took a row",
     )
   })
-  await_ignoring(table, ignoring, runtime.monotonic_ms() + lists_ms)
+  let _ignoring_rows =
+    table_rows(
+      table,
+      meets: fn(row) { dict.size(row.hides.ignored) == ignoring },
+      wanted: account_friends.friend_limit,
+      until_ms: runtime.monotonic_ms() + lists_ms,
+    )
   let account_ids = list.map(friends, fn(friend) { friend.account_id })
   let #(status, _) =
     account_status.listed(
@@ -1017,41 +1029,23 @@ fn account_rounds(
   )
 }
 
-/// Waits until the rows of the account friends ignore `ignoring` characters each.
-fn await_ignoring(
-  name: Name(who_table.Command(who.WhoPlayer)),
-  ignoring: Int,
-  until_ms: Int,
-) -> Nil {
-  let held =
-    load_wait_lock.expect(who_table.read_all(name), "the who table is there")
-  let changed =
-    list.count(held, fn(row) { dict.size(row.hides.ignored) == ignoring })
-  case
-    changed >= account_friends.friend_limit || runtime.monotonic_ms() > until_ms
-  {
-    True -> Nil
-    False -> {
-      process.sleep(50)
-      await_ignoring(name, ignoring, until_ms)
-    }
-  }
-}
-
-/// The rows in the table, once each the driver sent is there. The table is read itself: its
-/// `rows` waits for a writer to end, and the driver is the writer.
+/// How many rows of the table `meets` holds for, once that is `wanted`, as each the driver sent
+/// is there, or the time is past. The table is read itself: its `rows` waits for a writer to
+/// end, and the driver is the writer.
 fn table_rows(
   name: Name(who_table.Command(who.WhoPlayer)),
-  until_ms: Int,
+  meets meets: fn(who_index.WhoRow(who.WhoPlayer)) -> Bool,
+  wanted wanted: Int,
+  until_ms until_ms: Int,
 ) -> Int {
-  let held =
+  let rows =
     load_wait_lock.expect(who_table.read_all(name), "the who table is there")
-  let held = list.length(held)
-  case held >= players || runtime.monotonic_ms() > until_ms {
+  let held = list.count(rows, meets)
+  case held >= wanted || runtime.monotonic_ms() > until_ms {
     True -> held
     False -> {
       process.sleep(50)
-      table_rows(name, until_ms)
+      table_rows(name, meets:, wanted:, until_ms:)
     }
   }
 }

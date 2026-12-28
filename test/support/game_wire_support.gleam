@@ -236,6 +236,19 @@ pub fn plays(
   have
 }
 
+/// The character plays: every frame of the entry and of what follows it until the server is
+/// quiet, and the bytes read beyond them.
+pub fn plays_until_quiet(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  character_id character_id: Int,
+) -> #(List(Frame), BitArray) {
+  send_play(game:, character_id:)
+  let #(burst, have) = game_client.read_entry_kept(game:, have: <<>>)
+  let #(after, have) = read_settled(time:, game:, have:)
+  #(list.append(burst, after), have)
+}
+
 /// Asks for the list again, as the client does when it opens character select,
 /// and gives its entries.
 pub fn listed_entries(

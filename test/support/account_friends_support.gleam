@@ -98,7 +98,8 @@ pub fn invite(number number: Int) -> store.AccountInvite {
   )
 }
 
-fn step(
+/// The step of the character's rule on one message.
+pub fn step(
   state state: State,
   rules rules: Rules,
   message message: character_message.Message,

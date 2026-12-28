@@ -681,12 +681,10 @@ fn invite_removed_frame(
 }
 
 fn note_frame(friendship_id friendship_id: Int, note note: String) -> Effect {
-  Send(frame: Frame(
+  Send(frame: frame.of(
     message_id: account_friend_private_note.message_id,
-    body: bit_stream.must(
-      AccountFriendPrivateNote(friendship_id:, note:),
-      account_friend_private_note.encode,
-    ),
+    message: AccountFriendPrivateNote(friendship_id:, note:),
+    encode: account_friend_private_note.encode,
   ))
 }
 

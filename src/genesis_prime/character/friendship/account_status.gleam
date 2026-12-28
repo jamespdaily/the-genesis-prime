@@ -49,7 +49,7 @@ import genesis_prime/data/message/bit_stream.{type EncodeError}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/friendship_presence.{type FriendshipPresence}
 import genesis_prime/platform/last_online
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/who.{type WhoPlayer}
@@ -269,7 +269,7 @@ fn send(
   message: message,
   encode: fn(message) -> Result(BitArray, EncodeError),
 ) -> Effect {
-  Send(Frame(message_id:, body: bit_stream.must(message, encode)))
+  Send(frame.of(message_id:, message:, encode:))
 }
 
 fn last_online(account_id: Int, days: Float) -> Effect {

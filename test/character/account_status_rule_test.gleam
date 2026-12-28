@@ -14,7 +14,6 @@
 ////   ordinary whisper for a sender the receiver's client does not know and the result 5 for a
 ////   note on a friend not held are the server's guesses.
 
-import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
@@ -262,19 +261,16 @@ fn came(rules: Rules, number: Int, row: Row) -> List(News) {
   ]
 }
 
-fn step(
-  state: State,
-  rules: Rules,
-  message: character_message.Message,
-) -> #(State, List(Out)) {
-  character_rule.step(state:, rules:, now: world_entry_support.now(), message:)
-}
-
 /// A character in the world whose entry read these account friends, and what that read wrote
 /// and started.
 fn holding(numbers: List(Int)) -> #(State, Rules, List(Out)) {
   let #(state, rules) = support.a_player()
-  let #(state, _) = step(state, rules, character_message.FriendsEntered)
+  let #(state, _) =
+    support.step(
+      state: state,
+      rules:,
+      message: character_message.FriendsEntered,
+    )
   let #(state, outs) =
     support.holding(
       state:,
@@ -286,10 +282,10 @@ fn holding(numbers: List(Int)) -> #(State, Rules, List(Out)) {
 }
 
 fn fire(state: State, rules: Rules) -> #(State, List(Out)) {
-  step(
-    state,
-    rules,
-    character_message.Timer(character_message.AccountRoundTimer),
+  support.step(
+    state: state,
+    rules:,
+    message: character_message.Timer(character_message.AccountRoundTimer),
   )
 }
 
@@ -299,10 +295,10 @@ fn round(
   found: Result(LookedUp(WhoPlayer), Nil),
 ) -> #(State, List(News)) {
   let #(state, outs) =
-    step(
-      state,
-      rules,
-      character_message.FriendsRead(
+    support.step(
+      state: state,
+      rules:,
+      message: character_message.FriendsRead(
         reading: friend_status.ForAccountRound,
         found:,
       ),
@@ -416,8 +412,10 @@ pub fn a_change_of_an_account_friend_is_told_once_test() -> Nil {
   assert round(online, rules, pathed).1 == []
 
   // A map change keeps what the client was told.
-  let #(paused, _) = step(online, rules, character_message.Pause)
-  let #(resumed, _) = step(paused, rules, character_message.Resume)
+  let #(paused, _) =
+    support.step(state: online, rules:, message: character_message.Pause)
+  let #(resumed, _) =
+    support.step(state: paused, rules:, message: character_message.Resume)
   assert round(resumed, rules, both(row(1))).1 == []
 }
 
@@ -450,10 +448,12 @@ pub fn the_account_round_runs_only_with_account_friends_test() -> Nil {
   assert sent == came(rules, 1, row(1))
 
   // Paused: the timer's firing does nothing; resumed: the rounds go on.
-  let #(paused, _) = step(state, rules, character_message.Pause)
+  let #(paused, _) =
+    support.step(state: state, rules:, message: character_message.Pause)
   let #(_, outs) = fire(paused, rules)
   assert starts(outs) == [] && reads(outs) == []
-  let #(_, outs) = step(paused, rules, character_message.Resume)
+  let #(_, outs) =
+    support.step(state: paused, rules:, message: character_message.Resume)
   assert starts(outs) == [account_status.first_delay_ms]
 
   // The last one removed: nothing is read, and nothing is sent for it by a read that was out.
@@ -710,7 +710,11 @@ fn answered_read(
       }
     })
     as "one read is asked"
-  step(state, rules, character_message.FriendsRead(reading:, found:))
+  support.step(
+    state: state,
+    rules:,
+    message: character_message.FriendsRead(reading:, found:),
+  )
 }
 
 fn zones_of(outs: List(Out)) -> List(account_friend_zone.AccountFriendZone) {
