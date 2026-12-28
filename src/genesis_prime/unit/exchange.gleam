@@ -72,10 +72,10 @@ pub type GameAsk {
   /// (genesis_prime/character/friendship/friend_status `presence_online`). The directory answers
   /// it at once, with no process asked.
   AskPresence(folded_name: String, read_as: Option(ReadAs))
-  /// Ask for the who table's rows of the friends `character_ids`
-  /// (genesis_prime/platform/who_table `look_up`): the character's read of its friends' status.
-  /// The directory answers it at once, in the asker's own process.
-  AskFriends(asker: Int, character_ids: List(Int))
+  /// Ask for the who table's rows of the characters or the accounts `named`
+  /// (genesis_prime/platform/who_table `look_up`, `look_up_accounts`): the character's read of
+  /// its friends' status. The directory answers it at once, in the asker's own process.
+  AskFriends(asker: Int, named: who_table.Named)
   /// What a `Tell` effect sends the run of a map: one of the map's tells (genesis_prime/map/message
   /// `Told`), which holds no join, leave, summon or look, so no ask can be built from it. The map
   /// admits it by its own checks and relays it in the order the unit told it. Never asked: the

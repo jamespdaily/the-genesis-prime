@@ -7496,14 +7496,16 @@ pub type LoadAccountFriendsRow {
     friend_account_id: Int,
     name: String,
     public_note: String,
+    private_note: String,
     last_played_unix_ms: Option(Int),
   )
 }
 
 /// The account friends of the account `$1`, one row each, friendship ids ascending. The name is
 /// the friend's display name, else the name of their character saved last, else 'Account Friend'
-/// for an account with neither. `last_played_unix_ms` is when a character of theirs was last
-/// saved, in Unix milliseconds, and null for an account with no character.
+/// for an account with neither. `private_note` is the note the account `$1` wrote on the friend.
+/// `last_played_unix_ms` is when a character of theirs was last saved, in Unix milliseconds, and
+/// null for an account with no character.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -7517,25 +7519,29 @@ pub fn load_account_friends(
     use friend_account_id <- decode.field(1, decode.int)
     use name <- decode.field(2, decode.string)
     use public_note <- decode.field(3, decode.string)
-    use last_played_unix_ms <- decode.field(4, decode.optional(decode.int))
+    use private_note <- decode.field(4, decode.string)
+    use last_played_unix_ms <- decode.field(5, decode.optional(decode.int))
     decode.success(LoadAccountFriendsRow(
       friendship_id:,
       friend_account_id:,
       name:,
       public_note:,
+      private_note:,
       last_played_unix_ms:,
     ))
   }
 
   "-- The account friends of the account `$1`, one row each, friendship ids ascending. The name is
 -- the friend's display name, else the name of their character saved last, else 'Account Friend'
--- for an account with neither. `last_played_unix_ms` is when a character of theirs was last
--- saved, in Unix milliseconds, and null for an account with no character.
+-- for an account with neither. `private_note` is the note the account `$1` wrote on the friend.
+-- `last_played_unix_ms` is when a character of theirs was last saved, in Unix milliseconds, and
+-- null for an account with no character.
 select
   friendship.friendship_id,
   friendship.friend_account_id,
   coalesce(social.display_name, latest.name, 'Account Friend') as name,
   coalesce(social.public_note, '') as public_note,
+  friendship.private_note,
   (extract(epoch from latest.last_saved_at) * 1000)::bigint as \"last_played_unix_ms?\"
 from account_friendship as friendship
 left join account_social as social
@@ -16516,6 +16522,79 @@ returning amount;
   |> pog.parameter(pog.int(held_account_currency_type_id))
   |> pog.parameter(pog.int(account_currency_amount))
   |> pog.parameter(pog.int(arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `set_account_friend_note` query
+/// defined in `./src/genesis_prime/platform/store/sql/set_account_friend_note.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SetAccountFriendNoteRow {
+  SetAccountFriendNoteRow(held: Int, noted: Option(String))
+}
+
+/// The note `$5` written on the friendship `$4` of the account `$2`, on the account's own row
+/// alone, only while the character `$1` is the account's and at the login `$3` (its
+/// `session_epoch`, as load_character.sql told that login). The row it returns says how many
+/// characters the statement found (`held`, 0 or 1): held 0 changed nothing. `noted` is null
+/// when the account has no friendship of that id.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for a login
+/// that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn set_account_friend_note(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  friendship_id: Int,
+  private_note: String,
+) -> Result(pog.Returned(SetAccountFriendNoteRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use noted <- decode.field(1, decode.optional(decode.string))
+    decode.success(SetAccountFriendNoteRow(held:, noted:))
+  }
+
+  "-- The note `$5` written on the friendship `$4` of the account `$2`, on the account's own row
+-- alone, only while the character `$1` is the account's and at the login `$3` (its
+-- `session_epoch`, as load_character.sql told that login). The row it returns says how many
+-- characters the statement found (`held`, 0 or 1): held 0 changed nothing. `noted` is null
+-- when the account has no friendship of that id.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for a login
+-- that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.account_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+noted as (
+  update account_friendship as friendship
+  set private_note = $5
+  from allowed
+  where friendship.account_id = allowed.account_id
+    and friendship.friendship_id = $4
+  returning friendship.private_note
+)
+select
+  (select count(*)::int from allowed) as held,
+  (select noted.private_note from noted) as \"noted?\";
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(friendship_id))
+  |> pog.parameter(pog.text(private_note))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

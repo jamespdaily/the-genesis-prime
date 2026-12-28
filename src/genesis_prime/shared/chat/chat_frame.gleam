@@ -8,7 +8,7 @@ import genesis_prime/data/message/friendship_presence.{
 }
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/chat/chat_tell.{
   type Line, type Said, type Speaker, Line,
 }
@@ -26,22 +26,19 @@ pub fn line_frame(
   frame_of(own_faction_id:, speaker:, line:, auto_response: 0)
 }
 
-/// The 0x1c8 of the line an away or busy player answered a whisper with by itself: a whisper
-/// line with the auto response bit, which the client's chat window prefixes (opcode.0x1c8).
+/// The 0x1c8 of the line an away or busy player answered a whisper with by itself: a line on the
+/// channel the whisper was shown on with the auto response bit, which the client's chat window
+/// prefixes (opcode.0x1c8).
 pub fn reply_frame(
   own_faction_id own_faction_id: Int,
+  channel_type channel_type: ChannelType,
   speaker speaker: Speaker,
   text text: List(Int),
 ) -> Frame {
   frame_of(
     own_faction_id:,
     speaker:,
-    line: Line(
-      channel_type: chat_channel.Whisper,
-      channel_id: 0,
-      text:,
-      formats: [],
-    ),
+    line: Line(channel_type:, channel_id: 0, text:, formats: []),
     auto_response: 1,
   )
 }

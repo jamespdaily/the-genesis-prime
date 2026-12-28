@@ -42,6 +42,7 @@ import genesis_prime/platform/step/step.{
   CancelTimer, LogWarning, OwnEffect, StartTimer, TimerId, WatchId, Write,
 }
 import genesis_prime/platform/store/store
+import genesis_prime/platform/who_table
 import genesis_prime/shared/creature/creature_drop.{type DropLists}
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/deadline_timer
@@ -347,9 +348,9 @@ pub type Lookup {
   /// Whether the player `name`, the character `target`, whom the character invites to be
   /// neighbours, is online.
   InvitedPresence(name: String, target: Int)
-  /// The who table's rows of the friends and neighbours `character_ids`, for `reading`
+  /// The who table's rows of the characters or accounts `named`, for `reading`
   /// (`character_rule.ReadFriends`).
-  FriendRows(character_ids: List(Int), reading: friend_status.Reading)
+  FriendRows(named: who_table.Named, reading: friend_status.Reading)
 }
 
 /// Where an entry into the world started, for what its refusal does.
@@ -447,6 +448,11 @@ pub const visit_timer = TimerId(30)
 /// (genesis_prime/character/residence/neighbour_invite). Its number is the next free one after
 /// `visit_timer`. It is none of the stay's timers: an open invite outlasts a map change.
 pub const neighbour_invite_timer = TimerId(31)
+
+/// The timer of the next round of the account friends' status, while the player is in the world
+/// and has one (genesis_prime/character/friendship/account_status). Its number is the next free
+/// one after `neighbour_invite_timer`.
+pub const account_round_timer = TimerId(32)
 
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
@@ -555,6 +561,7 @@ const stay_timers = [
   friend_round_timer,
   auction_timer,
   visit_timer,
+  account_round_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -1010,10 +1017,10 @@ pub fn looking(
         folded_name: character_name.fold(name:),
         read_as: None,
       )
-    FriendRows(character_ids:, ..) ->
+    FriendRows(named:, ..) ->
       exchange.AskFriends(
         asker: store.character_id_number(id: character.character_id),
-        character_ids:,
+        named:,
       )
   }
   ask_within(
@@ -1173,6 +1180,7 @@ fn carried_save(
         | character_rule.LooksUpInvited(..)
         | character_rule.ReadFriends(..)
         | character_rule.StartsFriendRound(..)
+        | character_rule.StartsAccountRound(..)
         | character_rule.RunCommand(..)
         | character_rule.Goes(..)
         | character_rule.Fails(..)

@@ -10,6 +10,7 @@
 //// lists the asker's top zone, an answer holds at most 50 rows by rising character id, and a
 //// player may ask 10 times in 60 seconds. Each is marked in the rule where it is enforced.
 
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/who_request.{type WhoRequest, WhoRequest}
 import genesis_prime/data/message/who_term.{
   type WhoTerm, Class, Faction, Guild, Level, Path, Player, Race, Word, Zone,
@@ -68,6 +69,10 @@ fn player(id id: Int) -> WhoPlayer {
     faction_id: 166,
     path: 0,
     world_zone_id: child_of_b,
+    account_id: id,
+    nickname: "",
+    public_note: "",
+    presence: friendship_presence.Available,
   )
 }
 

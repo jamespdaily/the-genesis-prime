@@ -11,8 +11,15 @@
 //// - The test player is character 42 "Ab Cd", race 1, class 2, faction 166, path 3, in zone
 ////   6009 of the realm "Test Realm".
 
+import character/world_entry_support
+import genesis_prime/character/character
+import genesis_prime/character/character_rule
+import genesis_prime/character/friendship/own_status
+import genesis_prime/character/message as character_message
+import genesis_prime/character/who_list
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/tell_route
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/who_request.{WhoRequest}
 import genesis_prime/data/message/who_response.{type WhoResponse}
 import genesis_prime/data/message/who_term.{type WhoTerm}
@@ -38,6 +45,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import support/connection_rule_support as support
+import support/friendship_support
 import support/game_connection_support
 import support/map_loss_support
 import support/who_support
@@ -64,6 +72,10 @@ fn own_row() -> WhoPlayer {
     faction_id: 166,
     path: 3,
     world_zone_id: 6009,
+    account_id: 7,
+    nickname: "",
+    public_note: "",
+    presence: friendship_presence.Available,
   )
 }
 
@@ -73,6 +85,7 @@ fn enter(row: WhoPlayer) -> who_index.Message(WhoPlayer) {
     connection: ConnectionId(1),
     player: row,
     hides: who_index.hides_nobody(),
+    account_id: row.account_id,
   ))
 }
 
@@ -84,6 +97,44 @@ pub fn a_row_is_made_from_the_character_test() -> Nil {
   assert who_support.index_tells(entry)
     == [enter(WhoPlayer(..own_row(), level: 9))]
     as "no guild: the server has no guilds yet"
+  // What the account friends are shown: the account, the nickname, the public note and the
+  // state held.
+  let #(state, rules) = friendship_support.a_player()
+  let social =
+    store.AccountSocial(
+      ..store.no_own_status.social,
+      display_name: Some("Nick"),
+      public_note: "about me",
+      presence: friendship_presence.Busy,
+    )
+  let status =
+    own_status.loaded(store.OwnStatus(..store.no_own_status, social:))
+  let #(_, outs) =
+    character_rule.step(
+      state: character.State(..state, status:),
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.WhoEntered,
+    )
+  let assert [row] =
+    list.filter_map(outs, fn(out) {
+      case out {
+        character_rule.Listed(effect: who_list.TellIndex(who_index.Enter(row:))) ->
+          Ok(row)
+        _ -> Error(Nil)
+      }
+    })
+    as "the entry tells the row"
+  let store.AccountId(account_id) = rules.account_id
+  assert #(
+      row.account_id,
+      row.player.account_id,
+      row.player.nickname,
+      row.player.public_note,
+      row.player.presence,
+    )
+    == #(account_id, account_id, "Nick", "about me", friendship_presence.Busy)
+    as "the account, the nickname, the public note and the state"
 }
 
 pub fn entering_the_world_tells_the_who_index_its_row_test() -> Nil {

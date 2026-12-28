@@ -82,6 +82,7 @@ pub fn friend(number number: Int) -> store.AccountFriend {
     name: "Friend " <> string.repeat("i", number),
     public_note: "note",
     last_played_unix_ms: Some(now_ms()),
+    private_note: "",
   )
 }
 
@@ -97,7 +98,8 @@ pub fn invite(number number: Int) -> store.AccountInvite {
   )
 }
 
-fn step(
+/// The step of the character's rule on one message.
+pub fn step(
   state state: State,
   rules rules: Rules,
   message message: character_message.Message,

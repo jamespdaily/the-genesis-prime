@@ -5594,6 +5594,11 @@ proof = "Registered in 0x14006c290 (saved C line 295, hash 8eb22adb6de47956): id
 grade = "fairly sure"
 gap = "The handler is read from Ghidra's decompile; not run."
 
+["opcode.0x1d4.account"]
+statement = "A whisper to an account friend is message 0x1d4 with its account bit set. The client finds the friend by its display name without regard to case. If the friend has a character, the message names that character and its realm, not the display name; if it has none, the message holds the display name and an empty realm."
+proof = "0x140401e40: 0x14040214e mov rdi, qword ptr [rax+0x6ab0] takes the account friends; 0x140402160 mov rcx, qword ptr [rdi+0x60] the display name; 0x1404021f7 mov r15, qword ptr [r12+0x30] the first character's name; 0x14040229a mov r12, qword ptr [r12+0x38] its realm; 0x14040237f mov dword ptr [rax+0x30], 0x1 the account bit; 0x1404023a5 mov edx, 0x1d4."
+grade = "sure"
+
 ["opcode.0x1d9"]
 statement = "Message 0x1d9 (473), world server to client: a whisper could not be delivered. Body in wire order: the target's name (wide text), an account bit (1 bit: 0 the Whisper channel 6, 1 the AccountWhisper channel 34) and the whisper's chat message id (16 bits). The client raises ChatTellFailed with that channel and the name, which ChatLog prints as a whisper error naming the target on the Command channel and takes the name out of its recent list; then it frees the whisper kept under the id."
 proof = "Registered in 0x14006c290 (saved C line 296, hash 8eb22adb6de47956): id 0x1d9, record 0x10, reader 0x140086a50. Reader instructions: 0x140086a75 call ReadWideText; 0x140086a82 mov r8d, 0x1 / 0x140086a8b call ReadBits32; 0x140086a98 mov r8d, 0x10 / 0x140086aa1 call ReadBits16. Handler 0x140403970 (case 0x1403efd77), saved C: channel 6, or 0x22 when the bit is set, by 0x140401220 with id 0; 'ChatTellFailed' with the name; 0x140405e00 with the id. ChatLog.lua OnChatTellFailed (lines 933-937): CRB_Whisper_Error with the name and CRB_Whisper_Error_Reason."
@@ -30020,6 +30025,36 @@ grade = "sure"
 ["vector.opcode.0x3b0.body"]
 statement = "Message 0x3b0's body read by the client: friendship id 0x0102030405060708 is the bytes 0807060504030201 (8 bytes), which the reader takes whole."
 proof = "scripts/client_oracle.py check 0x3b0 0807060504030201 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3b0. HandleWorldMessage: 0x1403f0a35 call 0x1405e0f80."
+grade = "sure"
+
+["vector.opcode.0x399.body"]
+statement = "Message 0x399's body read by the client: account 7, presence 1, one character (name \"A B\", realm 1, character id 0x0102030405060708, class 1, race 2, path 3, level 50, world zone 6, faction 167) is the bytes 0700000009000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (41 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x399 0700000009000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (2026-12-27): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_status_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x399. In its handler: 0x1405e10f5 mov dword ptr [rbx+0x40], eax."
+grade = "sure"
+
+["vector.opcode.0x39a.body"]
+statement = "Message 0x39a's body read by the client: account 7, realm 1, character id 0x0102030405060708 is the bytes 070000000100c2814101c1804000 (14 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x39a 070000000100c2814101c1804000 (2026-12-27): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_status_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x39a. In its handler: 0x1405e11b1 call 0x1405dcd60."
+grade = "sure"
+
+["vector.opcode.0x3a4.body"]
+statement = "Message 0x3a4's body read by the client: one entry (friendship id 0x0102030405060708, realm 1, character id 0x0102030405060708, world zone 6) is the bytes 010008070605040302010100c2814101c18040800100 (22 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3a4 010008070605040302010100c2814101c18040800100 (2026-12-27): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_status_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3a4. In its handler: 0x1405e1be1 call 0x1405dce30."
+grade = "sure"
+
+["vector.opcode.0x3ae.body"]
+statement = "Message 0x3ae's body read by the client: friendship id 0x0102030405060708 and the note \"Nm\" is the bytes 0807060504030201044e006d00 (13 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3ae 0807060504030201044e006d00 (2026-12-27): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_status_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3ae. In its handler: 0x1405e19b1 call 0x1405dca60."
+grade = "sure"
+
+["vector.opcode.0x3b1.body"]
+statement = "Message 0x3b1's body read by the client: account 7, days -1.0 is the bytes 07000000000080bf (8 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3b1 07000000000080bf (2026-12-27): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_status_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3b1. In its handler: 0x1405e18d5 ucomiss."
+grade = "sure"
+
+["vector.opcode.0x3b2.body"]
+statement = "Message 0x3b2's body read by the client: account 7, realm 1, character id 0x0102030405060708, level 50 is the bytes 070000000100c2814101c18040800c (15 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3b2 070000000100c2814101c18040800c (2026-12-27): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_status_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3b2. In its handler: 0x1405e1af6 mov dword ptr [rax+0x24], ecx."
 grade = "sure"
 
 # The pet bar commands an Engineer's bots
