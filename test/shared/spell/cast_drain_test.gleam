@@ -53,14 +53,18 @@ import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/spell/strike
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import shared/combat/rating_support
+import support/client_tables
 import support/fixture_tables
 import support/message_support
 import support/planted_table.{Integer}
 import support/spell_tables
+import support/whole_data
 import tools/owned_test
 import unit/cast/cast_support as support
 import unit/spell/strike_support
+import unitest
 
 /// The planted base 3 is bag index 11 (`cast_support.abilities`).
 const bag_of_base_3 = 11
@@ -289,9 +293,64 @@ fn read_rows(
 
 // ---- the rows ----
 
-/// The rows of the Stalker's and the Esper's drains, and row 575 of another spell. The
-/// client's other type 5 rows are not read here.
+/// The name of an error's variant, without the values it holds, so a failure of this test
+/// prints ids and reasons and no value of a client row.
+fn reason(of error: error) -> String {
+  let assert [name, ..] = string.split(string.inspect(error), on: "(")
+  name
+}
+
+/// Every type 5 row of the client's tables, read as the plan reads a row and then as the
+/// area reads a blow: the rows that are not read, each with its reason.
 pub fn every_transference_row_is_read_or_names_its_reason_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let tables = client_tables.shared()
+  let rows = spell_tables.rows_read(tables:, effect_type: 5)
+  assert list.length(rows) == 559 as "the client's type 5 rows"
+  let unread =
+    list.filter_map(rows, fn(found) {
+      let #(row, reading) = found
+      case reading {
+        Ok(spell_plan.ReadByArea) ->
+          case
+            spell_area.damage_row_of(
+              tables:,
+              spell4_id: row.spell_id,
+              effect: row,
+            )
+          {
+            Ok(_) -> Error(Nil)
+            Error(why) -> Ok(#(row.id, reason(of: why)))
+          }
+        Ok(spell_plan.LeftOut(why:)) -> Ok(#(row.id, reason(of: why)))
+        Ok(spell_plan.Applied(_)) | Ok(spell_plan.Held(_)) ->
+          Ok(#(row.id, "not read by the area"))
+        Ok(spell_plan.ReadByActivation) ->
+          Ok(#(row.id, "read by the activation"))
+        Error(why) -> Ok(#(row.id, reason(of: why)))
+      }
+    })
+  assert unread
+    == [
+      #(99_436, "AimNotRead"),
+      #(99_437, "AimNotRead"),
+      #(159_477, "AimNotRead"),
+      #(181_677, "FormulaNotRead"),
+      #(187_487, "AimNotRead"),
+      #(187_488, "AimNotRead"),
+      #(215_321, "FormulaNotRead"),
+      #(216_644, "FormulaNotRead"),
+      #(217_733, "FormulaNotRead"),
+      #(217_814, "FormulaNotRead"),
+      #(227_950, "FormulaNotRead"),
+    ]
+    as "every other Transference row is read"
+}
+
+/// The rows of the Stalker's and the Esper's drains, and row 575 of another spell.
+pub fn a_transference_row_names_what_counts_what_it_restores_and_its_share_test() -> Nil {
   use <- owned_test.run(60_000)
   let named = [575, 85_311, 86_082, 86_891, 132_109, 206_605]
   let readings =

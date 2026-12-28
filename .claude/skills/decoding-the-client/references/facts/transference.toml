@@ -1,0 +1,24 @@
+["Spell4Effects.effectType.5"]
+statement = "Type 5 is Transference: a blow that pays part of its damage back to the caster. The damage is the row's parameters plus dataBits03 as an integer, times dataBits02 as a float, and dataBits01 names what the share restores: 1 health, 2 shields. The client makes the plain effect object for the type, so a damage description of it in a go or a tick is not read and times no hit: the damage and the heal show only through combat log type 15 (opcode.0x247.transference)."
+proof = "0x140565600 case 5 (multiplier dataBits02, flat part dataBits03). Effect switch 0x140718120 (saved C cabfc399c345589f): no case 5, so the default class 0x140b6e240, whose slots 1 and 2 are empty (Spell4Effects.effectType.71). Tooltips 320886 and 324051 call the share of rows with dataBits01 1 health (`client_files.py text 320886 324051`)."
+grade = "fairly sure"
+gap = "That dataBits01 2 is the shields is read from the column's numbering, not from client code. That absorbed damage and overkill never count, that the share is rounded down and that the heal takes no critical roll are the server's guesses: a retail recording of a drain on a shielded foe would settle them."
+
+["Spell4Effects.effectType.5.dataBits00"]
+statement = "dataBits00 of a Transference row names what counts as damage dealt: 1 the health part, 2 the shield part, 3 both."
+proof = "Rows: 132109 and 85311 hold 3; 86082, 86891 and 206605 hold 1 (`gleam run -m tools/table_rows -- Spell4Effects 132109 85311 86082 86891 206605`)."
+grade = "guess"
+gap = "No client code reads the column. A retail recording of a drain on a shielded foe would settle it."
+
+["Spell4Effects.effectType.5.share"]
+statement = "dataBits05 of a Transference row is a float: the share of the damage dealt that the caster is paid."
+proof = "Tooltips 320886 (Spell4 39361: 'Siphons $(eff=86082.data05pct) of the damage dealt back as health') and 324051 (Spell4 39581: 'siphon $(eff=86891.data05pct) of the damage dealt back as health') show the column as a percentage (`client_files.py text 320886 324051`)."
+grade = "fairly sure"
+gap = "The client computes no heal from it: that the heal is the damage times the share is the tooltips' reading."
+
+["0x14009f610"]
+statement = "Reads one heal entry of combat log type 15: unitHealed (32 bits), nHealAmount (32), eVitalType (5), nOverheal (32), nAbsorption (32)."
+proof = "Saved C 0x14009f610.c (8eb22adb6de47956), called once for each entry by ReadCombatLogTransference 0x14009f6b0."
+grade = "fairly sure"
+gap = "Not run. The names are those opcode.0x247.transference gives the entries, in order."
+name = "ReadTransferenceHeal"

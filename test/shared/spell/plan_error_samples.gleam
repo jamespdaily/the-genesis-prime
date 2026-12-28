@@ -67,6 +67,7 @@ pub fn samples() -> List(Sample) {
     Sample(spell_plan.GainAimNotRead(1, 2, 8), True, aim_open),
     Sample(spell_plan.GainVitalNotRead(1, 2, 3), True, Unbuilt),
     Sample(spell_plan.GainShareNotRead(1, 2, 3, 4), True, Unbuilt),
+    Sample(spell_plan.DrainNotRead(1, 2, "dataBits00", 4), False, Structure),
     Sample(
       spell_plan.ApplyPrerequisiteNotRead(
         1,
