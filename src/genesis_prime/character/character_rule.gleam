@@ -71,7 +71,6 @@ import genesis_prime/character/reward/reward_step
 import genesis_prime/character/roll/roll_step
 import genesis_prime/character/save_step
 import genesis_prime/character/seat_step
-import genesis_prime/character/support/report
 import genesis_prime/character/support/report_step
 import genesis_prime/character/title_step
 import genesis_prime/character/trade/trade
@@ -972,26 +971,8 @@ fn read_store(
         swap:,
         answer:,
       )
-    character_ask.ReadReportSaved(answer:) ->
-      report_step.report_told(state:, effects: report.saved(answer:))
-    character_ask.ReadReportedPlayerFound(facts:, own_realm:, answer:) ->
-      case report.found_player(facts:, own: state.character_id, answer:) {
-        Ok(plan) -> report_step.report_planned(state:, plan:, own_realm:)
-        Error(Nil) -> #(state, [
-          Ends(
-            level: LogError,
-            text: "the find of the character a report names was answered with none a find has",
-          ),
-        ])
-      }
-    character_ask.ReadPlayerReportSaved(ignore:, own_realm:, answer:) ->
-      report_step.player_report_saved(
-        state:,
-        rules:,
-        ignore:,
-        own_realm:,
-        answer:,
-      )
+    character_ask.ForReport(reading:) ->
+      report_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadKeySetLoaded(set_id:, answer:) ->
       keys_step.keys_told(state:, effects: keys.loaded(set_id:, answer:))
     character_ask.ReadKeySetSaved(answer:) ->

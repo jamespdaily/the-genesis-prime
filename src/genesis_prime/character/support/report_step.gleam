@@ -2,7 +2,7 @@
 
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_out.{type Out, Log}
+import genesis_prime/character/character_out.{type Out, Ends, Log}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
 import genesis_prime/character/friendship/friendship
@@ -11,10 +11,35 @@ import genesis_prime/character/support/report
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
 }
-import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/platform/step/step.{type Now, LogError}
 import genesis_prime/platform/store/store
 import gleam/list
 import gleam/option.{type Option, None, Some}
+
+/// The answer to an ask of this feature (`character_ask.ReportReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  reading reading: character_ask.ReportReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadReportSaved(answer:) ->
+      report_told(state:, effects: report.saved(answer:))
+    character_ask.ReadReportedPlayerFound(facts:, own_realm:, answer:) ->
+      case report.found_player(facts:, own: state.character_id, answer:) {
+        Ok(plan) -> report_planned(state:, plan:, own_realm:)
+        Error(Nil) -> #(state, [
+          Ends(
+            level: LogError,
+            text: "the find of the character a report names was answered with none a find has",
+          ),
+        ])
+      }
+    character_ask.ReadPlayerReportSaved(ignore:, own_realm:, answer:) ->
+      player_report_saved(state:, rules:, ignore:, own_realm:, answer:)
+  }
+}
 
 /// The client sent a bug report or a suggestion. The rule logs a refusal at once with no ask; a
 /// report that passes asks the store to save it, and the client expects no answer to either.

@@ -872,6 +872,26 @@ pub type Reading {
     intent: Option(#(Int, unit_facts.Facts)),
     answer: store.MarketAnswer,
   )
+  /// What an ask about a support report is answered with.
+  ForReport(reading: ReportReading)
+  /// The answer of the load of a key set the client asked for.
+  ReadKeySetLoaded(set_id: Int, answer: store.KeySetsAnswer)
+  /// The answer of the replacement of a key set.
+  ReadKeySetSaved(answer: store.KeySetsAnswer)
+  /// The answer of the save of the kind of key set the client chose.
+  ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
+  ReadDecor(save: decor.Save, answer: store.DecorAnswer)
+  /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
+  ReadSwap(
+    invite: InviteRef,
+    attempt: Int,
+    swap: store.TradeSwap,
+    answer: Result(store.ItemsAnswer, Nil),
+  )
+}
+
+/// What an ask about a support report is answered with.
+pub type ReportReading {
   /// The answer of the find of the character a report about a player names by a typed name.
   ReadReportedPlayerFound(
     facts: report.PlayerFacts,
@@ -886,20 +906,6 @@ pub type Reading {
     ignore: Option(friendship.Asked),
     own_realm: Int,
     answer: store.SupportAnswer,
-  )
-  /// The answer of the load of a key set the client asked for.
-  ReadKeySetLoaded(set_id: Int, answer: store.KeySetsAnswer)
-  /// The answer of the replacement of a key set.
-  ReadKeySetSaved(answer: store.KeySetsAnswer)
-  /// The answer of the save of the kind of key set the client chose.
-  ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
-  ReadDecor(save: decor.Save, answer: store.DecorAnswer)
-  /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
-  ReadSwap(
-    invite: InviteRef,
-    attempt: Int,
-    swap: store.TradeSwap,
-    answer: Result(store.ItemsAnswer, Nil),
   )
 }
 
@@ -1811,14 +1817,15 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsAuction(asking:, intent:, read: fn(answer) {
         ReadAuction(asking:, intent:, answer:)
       })
-    SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
+    SavingReport ->
+      ExpectsSupport(fn(answer) { ForReport(ReadReportSaved(answer:)) })
     FindingReportedPlayer(facts:, own_realm:) ->
       ExpectsFriendships(fn(answer) {
-        ReadReportedPlayerFound(facts:, own_realm:, answer:)
+        ForReport(ReadReportedPlayerFound(facts:, own_realm:, answer:))
       })
     SavingPlayerReport(ignore:, own_realm:) ->
       ExpectsSupport(fn(answer) {
-        ReadPlayerReportSaved(ignore:, own_realm:, answer:)
+        ForReport(ReadPlayerReportSaved(ignore:, own_realm:, answer:))
       })
     LoadingKeySet(set_id:) ->
       ExpectsKeySets(fn(answer) { ReadKeySetLoaded(set_id:, answer:) })
