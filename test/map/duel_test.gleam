@@ -24,6 +24,7 @@ import genesis_prime/data/message/duel_failure.{
   NotAllowedWhereTargetIs, OtherFaction, RequestPending, TargetAlreadyDueling,
   TargetDead, TargetInCombat, TargetRequestPending, TooFar,
 }
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/map/duel.{
   type Duellist, type Duels, type Effect, type Input, Accepted, Announce, Asked,
   Declined as DeclineAsked, Died, Due, Duellist, Forfeited, Left, Moved,
@@ -393,11 +394,21 @@ pub fn an_accept_counts_down_five_seconds_and_starts_test() -> Nil {
   )
 
   let #(counted, effects) = duel.step(duels:, input: yes(2, 10), now_ms: 2000)
+  // Both are told, and the Dominion's flag, Creature2 47130, stands between them.
   assert effects
-    == both(map_message.DuelCountsDown(
-      challenger_unit_id: 10,
-      opponent_unit_id: 20,
-    ))
+    == list.append(
+      both(map_message.DuelCountsDown(
+        challenger_unit_id: 10,
+        opponent_unit_id: 20,
+      )),
+      [
+        StandFlag(
+          of: player(1).address,
+          creature_id: Creature2Id(47_130),
+          place: player(1).place,
+        ),
+      ],
+    )
   assert duel.next_deadline(counted) == Some(7000)
 
   let #(early, effects) = duel.step(duels: counted, input: Due, now_ms: 6999)
@@ -456,6 +467,11 @@ fn lost(loser: Int, reason: DuelEndReason) -> List(Effect) {
   ]
 }
 
+/// The news of an end, and after it the flag of player 1's duel taken away.
+fn flag_taken(news: List(Effect)) -> List(Effect) {
+  list.append(news, [TakeFlag(of: player(1).address)])
+}
+
 /// That `input` ends the duel `duels` with `expected`, and a second cause changes nothing.
 fn ends_once(
   duels: Duels,
@@ -499,15 +515,35 @@ pub fn a_duel_ends_once_with_its_reason_test() -> Nil {
 
   // In the countdown each is a cancel, told to the two alone.
   list.each(list.append(causes(1), causes(2)), fn(input) {
-    ends_once(counting(), input, over(Cancelled), "in the countdown")
+    ends_once(
+      counting(),
+      input,
+      flag_taken(over(Cancelled)),
+      "in the countdown",
+    )
   })
 
   // After the start a give-up is 2 and each other cause 3, its player the loser.
-  ends_once(started(), Forfeited(from: one), lost(1, Forfeit), "1 gives up")
-  ends_once(started(), Forfeited(from: two), lost(2, Forfeit), "2 gives up")
+  ends_once(
+    started(),
+    Forfeited(from: one),
+    flag_taken(lost(1, Forfeit)),
+    "1 gives up",
+  )
+  ends_once(
+    started(),
+    Forfeited(from: two),
+    flag_taken(lost(2, Forfeit)),
+    "2 gives up",
+  )
   list.each([1, 2], fn(number) {
     list.each(causes(number), fn(input) {
-      ends_once(started(), input, lost(number, ForfeitByLeaving), "after start")
+      ends_once(
+        started(),
+        input,
+        flag_taken(lost(number, ForfeitByLeaving)),
+        "after start",
+      )
     })
   })
 
@@ -554,7 +590,7 @@ fn called_back(number: Int) -> List(Effect) {
 
 /// The end of a duel that the player `loser` loses by staying outside the circle.
 fn lost_outside(loser: Int) -> List(Effect) {
-  list.append(lost(loser, LeftArea), [TakeFlag(of: player(1).address)])
+  flag_taken(lost(loser, LeftArea))
 }
 
 pub fn a_duellist_outside_the_circle_loses_after_ten_seconds_test() -> Nil {

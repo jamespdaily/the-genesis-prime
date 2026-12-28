@@ -368,7 +368,8 @@ fn accepted(faction_id: Int) -> #(State, step.WatchId, Taken, Int) {
   #(state, watch, counted, timer)
 }
 
-/// As `entered`, a player of the faction `faction_id`.
+/// As `entered`, a player of the faction `faction_id`: it joins where such a join puts it, a
+/// Sanctuary, and walks out to open ground.
 fn entered_of(
   state state: State,
   at_ms at_ms: Int,
@@ -380,7 +381,16 @@ fn entered_of(
     spawns.join_of_faction(state:, at_ms:, connection:, x:, faction_id:)
   let unit_id = spawns.joined_unit_id(joined)
   let #(state, _) = spawns.ready(state:, at_ms:, connection:)
-  #(state, unit_id, joined)
+  let #(state, walked) =
+    spawns.move_to(state:, at_ms:, connection:, place: open_ground(x))
+  #(
+    state,
+    unit_id,
+    step.Effects(list.append(
+      support.effects_of(joined),
+      support.effects_of(walked),
+    )),
+  )
 }
 
 /// The unit id of the flag the step shows player 1.
@@ -399,7 +409,7 @@ fn flag_id(taken: Taken, creature: Int) -> Int {
 }
 
 pub fn the_flag_stands_from_the_accept_to_the_end_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each([#(167, 47_128), #(166, 47_130)], fn(row) {
     let #(faction_id, creature) = row
     let #(state, watch, counted, timer) = accepted(faction_id)

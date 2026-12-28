@@ -109,7 +109,8 @@ import gleam/list
 ///   (genesis_prime/shared/tradeskill/talent_bonus).
 /// - GameFormula rows 1203 and 1204, the most looks an account unlocks and the price of one
 ///   (genesis_prime/character/costume/costume).
-/// - GameFormula row 896, the countdown of a duel (genesis_prime/map/duel).
+/// - GameFormula rows 896 and 953, a duel's countdown and the time to come back to its
+///   circle, and the Creature2 rows of its two flags (genesis_prime/map/duel).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),

@@ -8,6 +8,10 @@
 ////
 //// Waiting ──Accepted──▶ Countdown ──Due (5 s)──▶ Active ──▶ ended, once
 ////                       both told (0x893)        both told (0x895)
+////                       the flag stands                      the flag goes
+////
+//// Active: beyond the circle ──▶ warned (0x114) ──back──▶ the warning goes (0xC1)
+////                                             └─Due (10 s)──▶ ended
 //// ```
 ////
 //// | What ends it | Waiting | Countdown | Active |
@@ -17,7 +21,7 @@
 //// | `Died`, `Left` | cancelled | cancelled | forfeit by leaving (3) |
 //// | the player asked `Moved` into a Sanctuary | declined | cancelled | forfeit by leaving |
 //// | the challenger `Moved` into a Sanctuary | cancelled | cancelled | forfeit by leaving |
-//// | `Due` | cancelled | it starts | nothing |
+//// | `Due` | cancelled | it starts | who stayed outside the circle loses (1) |
 ////
 //// - **One at a time:** a player is in at most one duel, so it ends once.
 //// - **The reasons** of a refusal are the client's (`enum.DuelFailure`); the first that holds
@@ -36,6 +40,12 @@
 ////   and 5 as a forfeit (`0x1403de240`), and the split is bezgelor's.
 //// - **A challenge lasts 30 s and reaches 40 m,** height left out. The client holds neither,
 ////   so both are marked guesses.
+//// - **The circle** is 50 m round the middle of the two as they are at the accept, height
+////   left out, from the start on: a marked guess. Who is beyond it, at the start or by a
+////   move, has GameFormula 953's time to come back (`opcode.0x114`, `opcode.0xc1`), and the
+////   first whose time passes loses. That this end is told as 1 is bezgelor's.
+//// - **The flag** stands at that middle from the accept to the end: Creature2 47128 for the
+////   Exile and 47130 for the Dominion, by the challenger's faction, bezgelor's choice.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/duel_end_reason.{
@@ -47,15 +57,17 @@ import genesis_prime/data/message/duel_failure.{
   NotAllowedHere, NotAllowedWhereTargetIs, OtherFaction, RequestPending,
   TargetAlreadyDueling, TargetDead, TargetInCombat, TargetRequestPending, TooFar,
 }
-import genesis_prime/data/table/id.{type Creature2Id}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
   type DuelNews, DuelChallenged, DuelCountsDown, DuelEnded, DuelFailed,
-  DuelStarted,
+  DuelLeftArea, DuelStarted, DuelWarningCancelled,
 }
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -72,6 +84,18 @@ const range = 40.0
 /// The GameFormula row whose `dataint0` is the countdown's length in milliseconds, which the
 /// client counts down itself (`0x1403ed371`).
 const countdown_formula = 896
+
+/// The GameFormula row whose `dataint0` is the time in milliseconds a player who left the
+/// circle has to come back, which the client counts down itself (`opcode.0x114`).
+const left_area_formula = 953
+
+/// How far the circle of a duel reaches from its middle on the ground: a marked guess.
+const circle_radius = 50.0
+
+/// The Creature2 rows of the duel flags.
+const exile_flag = Creature2Id(47_128)
+
+const dominion_flag = Creature2Id(47_130)
 
 /// What the rule reads of one player in the map.
 pub type Duellist {
@@ -145,13 +169,20 @@ type Duel {
 type Stage {
   /// The challenge waits for its answer.
   Waiting(until_ms: Int)
-  /// It was accepted and starts at `until_ms`.
-  Countdown(until_ms: Int)
-  Active
+  /// It was accepted and starts at `until_ms`, in the circle it will have.
+  Countdown(until_ms: Int, circle: Circle)
+  Active(circle: Circle)
 }
 
+/// The circle of an accepted duel: its middle, the time a player beyond it has to come back,
+/// and for each who is beyond it, when that time is over.
+type Circle {
+  Circle(centre: Place, left_area_ms: Int, outside: Dict(UnitAddress, Int))
+}
+
+/// One of the two, with the place it was last at before the start.
 type Side {
-  Side(address: UnitAddress, unit_id: Int)
+  Side(address: UnitAddress, unit_id: Int, faction_id: Int, place: Place)
 }
 
 /// No duel.
@@ -164,7 +195,8 @@ pub fn holds(duels duels: Duels, player player: UnitAddress) -> Bool {
   dict.has_key(duels.of, player)
 }
 
-/// The time the earliest challenge runs out or countdown ends, or `None` with none.
+/// The time the earliest challenge runs out, countdown ends or player beyond a circle loses,
+/// or `None` with none.
 pub fn next_deadline(duels duels: Duels) -> Option(Int) {
   dict.values(duels.of)
   |> list.filter_map(fn(duel) { deadline(duel) })
@@ -174,8 +206,8 @@ pub fn next_deadline(duels duels: Duels) -> Option(Int) {
 
 fn deadline(duel duel: Duel) -> Result(Int, Nil) {
   case duel.stage {
-    Waiting(until_ms:) | Countdown(until_ms:) -> Ok(until_ms)
-    Active -> Error(Nil)
+    Waiting(until_ms:) | Countdown(until_ms:, ..) -> Ok(until_ms)
+    Active(circle:) -> dict.values(circle.outside) |> list.reduce(int.min)
   }
 }
 
@@ -185,16 +217,34 @@ pub fn countdown_ms(tables tables: table_store.Tables) -> Int {
 }
 
 /// How long a player who left the circle of its duel has to come back.
-pub fn left_area_ms(tables _tables: table_store.Tables) -> Int {
-  0
+pub fn left_area_ms(tables tables: table_store.Tables) -> Int {
+  formula_requirement.required_row(tables:, id: left_area_formula).dataint0
 }
 
-/// What the tables must hold at load for the countdown: GameFormula row 896.
+/// What the tables must hold at load for a duel: GameFormula rows 896 and 953, and the
+/// Creature2 rows of the two flags.
 pub fn requirements() -> List(table_store.Requirement) {
   [
     formula_requirement.row_present(
       from_table: "the server's duel countdown",
       id: countdown_formula,
+    ),
+    formula_requirement.row_present(
+      from_table: "the server's duel circle",
+      id: left_area_formula,
+    ),
+    table_store.Requirement(
+      from_table: "the server's duel flags",
+      column: "Creature2 id",
+      to_table: "Creature2",
+      missing: fn(tables) {
+        list.filter_map([exile_flag, dominion_flag], fn(id) {
+          case creature2.get(tables:, id:) {
+            Ok(_) -> Error(Nil)
+            Error(Nil) -> Ok(id.value)
+          }
+        })
+      },
     ),
   ]
 }
@@ -213,16 +263,15 @@ pub fn step(
           Tell(to: challenger.address, news: DuelFailed(reason:)),
         ])
       }
-    Accepted(from:, challenger_unit_id:, countdown_ms:, ..) ->
+    Accepted(from:, challenger_unit_id:, countdown_ms:, left_area_ms:) ->
       case asked_of(duels:, from:, challenger_unit_id:) {
-        Ok(duel) -> {
-          let until_ms = now_ms + countdown_ms
-          moved_on(
+        Ok(duel) ->
+          accepted(
             duels:,
-            duel: Duel(..duel, stage: Countdown(until_ms:)),
-            news: DuelCountsDown,
+            duel:,
+            until_ms: now_ms + countdown_ms,
+            left_area_ms:,
           )
-        }
         Error(Nil) -> #(duels, [NoChallenge(from:)])
       }
     Declined(from:, challenger_unit_id:) ->
@@ -233,7 +282,7 @@ pub fn step(
       }
     Forfeited(from:) ->
       case dict.get(duels.of, from) {
-        Ok(Duel(stage: Active, ..) as duel) ->
+        Ok(Duel(stage: Active(..), ..) as duel) ->
           ended(duels:, duel:, loser: side(duel:, of: from), reason: Forfeit)
         Ok(Duel(stage: Waiting(..), ..))
         | Ok(Duel(stage: Countdown(..), ..))
@@ -245,10 +294,11 @@ pub fn step(
           case duel.stage, duel.opponent.address == player.address {
             Waiting(..), True ->
               ended(duels:, duel:, loser: duel.opponent, reason: DeclinedReason)
-            Waiting(..), False | Countdown(..), _ | Active, _ ->
+            Waiting(..), False | Countdown(..), _ | Active(..), _ ->
               broken_off(duels:, duel:, by: player.address)
           }
-        Ok(_), False | Error(Nil), _ -> #(duels, [])
+        Ok(duel), False -> walked(duels:, duel:, player:, now_ms:)
+        Error(Nil), _ -> #(duels, [])
       }
     Died(player:) | Left(player:) ->
       case dict.get(duels.of, player) {
@@ -266,7 +316,7 @@ pub fn step(
       })
       |> list.fold(#(duels, []), fn(taken, entry) {
         let #(duels, effects) = taken
-        let #(duels, more) = overdue(duels:, duel: entry.1)
+        let #(duels, more) = overdue(duels:, duel: entry.1, now_ms:)
         #(duels, list.append(effects, more))
       })
   }
@@ -305,19 +355,157 @@ fn broken_off(
   case duel.stage {
     Waiting(..) | Countdown(..) ->
       ended(duels:, duel:, loser: duel.opponent, reason: Cancelled)
-    Active ->
+    Active(..) ->
       ended(duels:, duel:, loser: side(duel:, of: by), reason: ForfeitByLeaving)
   }
 }
 
-/// A duel whose time has come: a challenge runs out, and a countdown starts the duel.
-fn overdue(duels duels: Duels, duel duel: Duel) -> #(Duels, List(Effect)) {
+/// The challenge accepted: it counts down to `until_ms`, and the flag stands in the middle
+/// of the two.
+fn accepted(
+  duels duels: Duels,
+  duel duel: Duel,
+  until_ms until_ms: Int,
+  left_area_ms left_area_ms: Int,
+) -> #(Duels, List(Effect)) {
+  let Duel(challenger:, opponent:, ..) = duel
+  let centre = middle(first: challenger.place, second: opponent.place)
+  let circle = Circle(centre:, left_area_ms:, outside: dict.new())
+  let #(duels, told) =
+    moved_on(
+      duels:,
+      duel: Duel(..duel, stage: Countdown(until_ms:, circle:)),
+      news: DuelCountsDown,
+    )
+  let creature_id = case player_faction.faction_of(challenger.faction_id) {
+    Ok(Dominion) -> dominion_flag
+    // A player is of one of the two.
+    Ok(Exile) | Error(Nil) -> exile_flag
+  }
+  #(
+    duels,
+    list.append(told, [
+      StandFlag(of: challenger.address, creature_id:, place: centre),
+    ]),
+  )
+}
+
+/// The place in the middle of the two, height included.
+fn middle(first first: Place, second second: Place) -> Place {
+  let half = fn(one, other) { { one +. other } /. 2.0 }
+  start_place.moved(
+    place: first,
+    x: half(start_place.x(first), start_place.x(second)),
+    y: half(start_place.y(first), start_place.y(second)),
+    z: half(start_place.z(first), start_place.z(second)),
+  )
+}
+
+/// The move of a player of the duel, outside any Sanctuary: before the start its place is
+/// kept, and after it the circle is judged.
+fn walked(
+  duels duels: Duels,
+  duel duel: Duel,
+  player player: Duellist,
+  now_ms now_ms: Int,
+) -> #(Duels, List(Effect)) {
+  let placed = fn(side: Side) {
+    case side.address == player.address {
+      True -> Side(..side, place: player.place)
+      False -> side
+    }
+  }
+  let kept =
+    Duel(
+      ..duel,
+      challenger: placed(duel.challenger),
+      opponent: placed(duel.opponent),
+    )
+  case duel.stage {
+    Waiting(..) | Countdown(..) -> #(held(duels:, duel: kept), [])
+    Active(circle:) ->
+      case circled(circle:, of: player.address, place: player.place, now_ms:) {
+        #(_, []) -> #(duels, [])
+        #(circle, effects) -> #(
+          held(duels:, duel: Duel(..duel, stage: Active(circle:))),
+          effects,
+        )
+      }
+  }
+}
+
+/// The circle once the player `of` is at `place`: one that left it is warned and given its
+/// time to come back, and one that came back has the warning taken away.
+fn circled(
+  circle circle: Circle,
+  of of: UnitAddress,
+  place place: Place,
+  now_ms now_ms: Int,
+) -> #(Circle, List(Effect)) {
+  let beyond =
+    start_place.squared_ground_distance(first: circle.centre, second: place)
+    >. circle_radius *. circle_radius
+  case beyond, dict.has_key(circle.outside, of) {
+    True, False -> #(
+      Circle(
+        ..circle,
+        outside: dict.insert(circle.outside, of, now_ms + circle.left_area_ms),
+      ),
+      [Tell(to: of, news: DuelLeftArea)],
+    )
+    False, True -> #(
+      Circle(..circle, outside: dict.delete(circle.outside, of)),
+      [
+        Tell(to: of, news: DuelWarningCancelled),
+      ],
+    )
+    True, True | False, False -> #(circle, [])
+  }
+}
+
+/// A duel whose time has come: a challenge runs out, a countdown starts the duel, and of
+/// those beyond the circle the one whose time was over first loses.
+fn overdue(
+  duels duels: Duels,
+  duel duel: Duel,
+  now_ms now_ms: Int,
+) -> #(Duels, List(Effect)) {
   case duel.stage {
     Waiting(..) -> ended(duels:, duel:, loser: duel.opponent, reason: Cancelled)
-    Countdown(..) ->
-      moved_on(duels:, duel: Duel(..duel, stage: Active), news: DuelStarted)
-    Active -> #(duels, [])
+    Countdown(circle:, ..) -> started(duels:, duel:, circle:, now_ms:)
+    Active(circle:) ->
+      case
+        unit_address.sorted_entries(circle.outside)
+        |> list.sort(fn(first, second) { int.compare(first.1, second.1) })
+      {
+        [#(loser, _), ..] ->
+          ended(duels:, duel:, loser: side(duel:, of: loser), reason: LeftArea)
+        [] -> #(duels, [])
+      }
   }
+}
+
+/// The duel starts, and who stands beyond its circle by then is warned.
+fn started(
+  duels duels: Duels,
+  duel duel: Duel,
+  circle circle: Circle,
+  now_ms now_ms: Int,
+) -> #(Duels, List(Effect)) {
+  let #(circle, warnings) =
+    list.fold([duel.challenger, duel.opponent], #(circle, []), fn(judged, side) {
+      let #(circle, warnings) = judged
+      let #(circle, more) =
+        circled(circle:, of: side.address, place: side.place, now_ms:)
+      #(circle, list.append(warnings, more))
+    })
+  let #(duels, told) =
+    moved_on(
+      duels:,
+      duel: Duel(..duel, stage: Active(circle:)),
+      news: DuelStarted,
+    )
+  #(duels, list.append(told, warnings))
 }
 
 /// The duel in its next stage, and the two told of it.
@@ -410,7 +598,7 @@ fn free(
   case dict.get(duels.of, player) {
     Error(Nil) -> Ok(Nil)
     Ok(Duel(stage: Waiting(..), ..)) -> Error(asked)
-    Ok(Duel(stage: Countdown(..), ..)) | Ok(Duel(stage: Active, ..)) ->
+    Ok(Duel(stage: Countdown(..), ..)) | Ok(Duel(stage: Active(..), ..)) ->
       Error(dueling)
   }
 }
@@ -421,10 +609,18 @@ fn made(
   opponent opponent: Duellist,
   now_ms now_ms: Int,
 ) -> #(Duels, List(Effect)) {
+  let side_of = fn(player: Duellist) {
+    Side(
+      address: player.address,
+      unit_id: player.unit_id,
+      faction_id: player.faction_id,
+      place: player.place,
+    )
+  }
   let duel =
     Duel(
-      challenger: Side(challenger.address, challenger.unit_id),
-      opponent: Side(opponent.address, opponent.unit_id),
+      challenger: side_of(challenger),
+      opponent: side_of(opponent),
       stage: Waiting(until_ms: now_ms + request_ms),
     )
   #(held(duels:, duel:), [
@@ -464,9 +660,14 @@ fn ended(
       Announce(first: challenger.address, second: opponent.address, news:),
     ]
   }
+  // A flag stands from the accept on.
+  let flag = case duel.stage {
+    Waiting(..) -> []
+    Countdown(..) | Active(..) -> [TakeFlag(of: challenger.address)]
+  }
   #(
     Duels(of: dict.drop(duels.of, [challenger.address, opponent.address])),
-    effects,
+    list.append(effects, flag),
   )
 }
 
@@ -479,7 +680,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Duels",
-      missing: "A duel has no circle around it and no flag unit, so neither player loses it by walking away.",
+      missing: "The edge of a duel's circle is not drawn: no message for it was found in the client.",
     ),
     gap.Entry(
       area: "Duels",
