@@ -21,6 +21,9 @@ import genesis_prime/data/message/account_friend_invite_by_friend.{
 import genesis_prime/data/message/account_friend_invite_seen.{
   type AccountFriendInviteSeen,
 }
+import genesis_prime/data/message/account_friend_private_note_set.{
+  type AccountFriendPrivateNoteSet,
+}
 import genesis_prime/data/message/account_friend_remove.{
   type AccountFriendRemove,
 }
@@ -561,6 +564,7 @@ pub type ClientMessage {
   AccountFriendInviteAnswer(message: AccountFriendInviteAnswer)
   AccountFriendInviteSeen(message: AccountFriendInviteSeen)
   AccountFriendRemove(message: AccountFriendRemove)
+  AccountFriendPrivateNoteSet(message: AccountFriendPrivateNoteSet)
   NeighbourInviteRequest(message: NeighbourInviteRequest)
   NeighbourInviteAnswer(message: NeighbourInviteAnswer)
   NeighbourEvictRequest(message: NeighbourEvictRequest)
@@ -1175,6 +1179,13 @@ pub fn decode(
         account_friend_remove.decode,
         AccountFriendRemove,
       )
+    0x039D ->
+      decoded(
+        body,
+        message_id,
+        account_friend_private_note_set.decode,
+        AccountFriendPrivateNoteSet,
+      )
     0x0512 ->
       decoded(
         body,
@@ -1617,6 +1628,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     AccountFriendInviteSeen(message:) ->
       account_friend_invite_seen.encode(message)
     AccountFriendRemove(message:) -> account_friend_remove.encode(message)
+    AccountFriendPrivateNoteSet(message:) ->
+      account_friend_private_note_set.encode(message)
     NeighbourInviteRequest(message:) -> neighbour_invite_request.encode(message)
     NeighbourInviteAnswer(message:) -> neighbour_invite_answer.encode(message)
     NeighbourEvictRequest(message:) -> neighbour_evict_request.encode(message)
@@ -1857,6 +1870,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     AccountFriendInviteAnswer(..) -> account_friend_invite_answer.message_id
     AccountFriendInviteSeen(..) -> account_friend_invite_seen.message_id
     AccountFriendRemove(..) -> account_friend_remove.message_id
+    AccountFriendPrivateNoteSet(..) -> account_friend_private_note_set.message_id
     NeighbourInviteRequest(..) -> neighbour_invite_request.message_id
     NeighbourInviteAnswer(..) -> neighbour_invite_answer.message_id
     NeighbourEvictRequest(..) -> neighbour_evict_request.message_id
@@ -2089,6 +2103,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | AccountFriendInviteAnswer(..)
     | AccountFriendInviteSeen(..)
     | AccountFriendRemove(..)
+    | AccountFriendPrivateNoteSet(..)
     | NeighbourInviteRequest(..)
     | NeighbourInviteAnswer(..)
     | NeighbourEvictRequest(..)
@@ -2321,6 +2336,7 @@ pub fn name(message: ClientMessage) -> String {
     AccountFriendInviteAnswer(..) -> "account_friend_invite_answer"
     AccountFriendInviteSeen(..) -> "account_friend_invite_seen"
     AccountFriendRemove(..) -> "account_friend_remove"
+    AccountFriendPrivateNoteSet(..) -> "account_friend_private_note_set"
     NeighbourInviteRequest(..) -> "neighbour_invite_request"
     NeighbourInviteAnswer(..) -> "neighbour_invite_answer"
     NeighbourEvictRequest(..) -> "neighbour_evict_request"

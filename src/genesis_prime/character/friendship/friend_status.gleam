@@ -92,7 +92,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Friend status",
-      missing: "the zones of account friends: every account friend reads as offline, so the account friendship ids of a 0x03BF are passed over and the 0x03C0 has no zone for them. The server's choices, marked guesses: a round of the friends' rows every 5 seconds, so that a coming, a going or a level is told up to 5 seconds late; the first round after 1 ms and the character's id modulo 5,000 ms; a friend with no row is offline only once the who table is 120 seconds old or has held the friend's row; and an offline friend was last online at least 1 second ago. For up to 60 seconds after the who table restarts, until a player who hides has told its row again, and for as long as there is no table, a character info can show that player online",
+      missing: "the server's choices, marked guesses: a round of the friends' rows every 5 seconds, so that a coming, a going or a level is told up to 5 seconds late; the first round after 1 ms and the character's id modulo 5,000 ms; a friend with no row is offline only once the who table is 120 seconds old or has held the friend's row; and an offline friend was last online at least 1 second ago. For up to 60 seconds after the who table restarts, until a player who hides has told its row again, and for as long as there is no table, a character info can show that player online",
     ),
   ]
 }
@@ -137,8 +137,13 @@ pub type Reading {
   ForRound
   /// The client's 0x597 `asked`, of a friend or a neighbour.
   ForInfo(asked: CharacterInfoRequest)
-  /// The client's 0x3BF: the friendship id and character id of each friend asked.
-  ForLocations(asked: List(#(Int, Int)))
+  /// The client's 0x3BF: the friendship id and character id of each character friend asked,
+  /// and the friendship id and account of each account friend, read after these.
+  ForLocations(asked: List(#(Int, Int)), accounts: List(#(Int, Int)))
+  /// A round of the account friends' timer (genesis_prime/character/friendship/account_status).
+  ForAccountRound
+  /// The client's 0x3BF, of account friends: the friendship id and account of each.
+  ForAccountLocations(asked: List(#(Int, Int)))
 }
 
 /// What the rule carries out, in order.
@@ -353,17 +358,24 @@ fn rows_read(
   }
 }
 
-/// The rows read, by character id.
-fn rows_by_id(
+/// The rows read, by `key`: none for a table that is gone.
+pub fn rows_by(
   found found: Result(LookedUp(WhoPlayer), Nil),
+  key key: fn(WhoPlayer) -> Int,
 ) -> Dict(Int, WhoPlayer) {
   case found {
     Error(Nil) -> dict.new()
     Ok(found) ->
       list.fold(found.players, dict.new(), fn(rows, player) {
-        dict.insert(rows, player.character_id, player)
+        dict.insert(rows, key(player), player)
       })
   }
+}
+
+fn rows_by_id(
+  found found: Result(LookedUp(WhoPlayer), Nil),
+) -> Dict(Int, WhoPlayer) {
+  rows_by(found:, key: fn(player) { player.character_id })
 }
 
 /// Whether a friend or neighbour with no row in the table read is offline.
@@ -373,9 +385,17 @@ fn offline(
 ) -> Bool {
   case found {
     Error(Nil) -> False
-    Ok(found) ->
-      found.age_ms >= table_wait_ms() || watched.seen == Some(found.start)
+    Ok(found) -> missing_row_is_offline(seen: watched.seen, found:)
   }
+}
+
+/// Whether the player with no row in the table read is offline: the table is old enough to have
+/// been told every player again, or it is the one of the start `seen`, which held the row.
+pub fn missing_row_is_offline(
+  seen seen: Option(Int),
+  found found: LookedUp(WhoPlayer),
+) -> Bool {
+  found.age_ms >= table_wait_ms() || seen == Some(found.start)
 }
 
 /// The card of a character that was last in the world at `now_ms`.

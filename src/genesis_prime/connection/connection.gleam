@@ -1116,6 +1116,12 @@ fn timer_due(
         now:,
         message: character_message.Timer(character_message.FriendRoundTimer),
       )
+    _ if timer == connection_state.account_round_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.AccountRoundTimer),
+      )
     _ if timer == connection_state.who_resend_timer ->
       connection_character.taken(
         session:,

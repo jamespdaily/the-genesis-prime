@@ -22,15 +22,31 @@ import genesis_prime/data/message/account_entitlement_changed.{
   type AccountEntitlementChanged,
 }
 import genesis_prime/data/message/account_entitlements.{type AccountEntitlements}
+import genesis_prime/data/message/account_friend_character_offline.{
+  type AccountFriendCharacterOffline,
+}
+import genesis_prime/data/message/account_friend_characters_online.{
+  type AccountFriendCharactersOnline,
+}
 import genesis_prime/data/message/account_friend_invite_removed.{
   type AccountFriendInviteRemoved,
 }
 import genesis_prime/data/message/account_friend_invites_received.{
   type AccountFriendInvitesReceived,
 }
+import genesis_prime/data/message/account_friend_last_online.{
+  type AccountFriendLastOnline,
+}
+import genesis_prime/data/message/account_friend_level_changed.{
+  type AccountFriendLevelChanged,
+}
+import genesis_prime/data/message/account_friend_private_note.{
+  type AccountFriendPrivateNote,
+}
 import genesis_prime/data/message/account_friend_removed.{
   type AccountFriendRemoved,
 }
+import genesis_prime/data/message/account_friend_zones.{type AccountFriendZones}
 import genesis_prime/data/message/account_friends_received.{
   type AccountFriendsReceived,
 }
@@ -672,10 +688,16 @@ pub type ServerMessage {
   HousingDecorUnit(message: HousingDecorUnit)
   HousingResult(message: HousingResult)
   NeighbourList(message: NeighbourList)
+  AccountFriendCharactersOnline(message: AccountFriendCharactersOnline)
+  AccountFriendCharacterOffline(message: AccountFriendCharacterOffline)
   AccountFriendInvitesReceived(message: AccountFriendInvitesReceived)
   AccountFriendInviteRemoved(message: AccountFriendInviteRemoved)
   AccountFriendsReceived(message: AccountFriendsReceived)
+  AccountFriendZones(message: AccountFriendZones)
+  AccountFriendPrivateNote(message: AccountFriendPrivateNote)
   AccountFriendRemoved(message: AccountFriendRemoved)
+  AccountFriendLastOnline(message: AccountFriendLastOnline)
+  AccountFriendLevelChanged(message: AccountFriendLevelChanged)
   NeighbourInvited(message: NeighbourInvited)
   NeighbourChanged(message: NeighbourChanged)
   RandomHomes(message: RandomHomes)
@@ -1395,6 +1417,20 @@ pub fn decode(
       decoded(body, message_id, housing_decor_unit.decode, HousingDecorUnit)
     0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
     0x0507 -> decoded(body, message_id, neighbour_list.decode, NeighbourList)
+    0x0399 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_characters_online.decode,
+        AccountFriendCharactersOnline,
+      )
+    0x039A ->
+      decoded(
+        body,
+        message_id,
+        account_friend_character_offline.decode,
+        AccountFriendCharacterOffline,
+      )
     0x039F ->
       decoded(
         body,
@@ -1416,12 +1452,35 @@ pub fn decode(
         account_friends_received.decode,
         AccountFriendsReceived,
       )
+    0x03A4 ->
+      decoded(body, message_id, account_friend_zones.decode, AccountFriendZones)
+    0x03AE ->
+      decoded(
+        body,
+        message_id,
+        account_friend_private_note.decode,
+        AccountFriendPrivateNote,
+      )
     0x03B0 ->
       decoded(
         body,
         message_id,
         account_friend_removed.decode,
         AccountFriendRemoved,
+      )
+    0x03B1 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_last_online.decode,
+        AccountFriendLastOnline,
+      )
+    0x03B2 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_level_changed.decode,
+        AccountFriendLevelChanged,
       )
     0x0514 ->
       decoded(body, message_id, neighbour_invited.decode, NeighbourInvited)
@@ -1899,10 +1958,16 @@ pub fn name(message: ServerMessage) -> String {
     HousingDecorUnit(..) -> "housing_decor_unit"
     HousingResult(..) -> "housing_result"
     NeighbourList(..) -> "neighbour_list"
+    AccountFriendCharactersOnline(..) -> "account_friend_characters_online"
+    AccountFriendCharacterOffline(..) -> "account_friend_character_offline"
     AccountFriendInvitesReceived(..) -> "account_friend_invites_received"
     AccountFriendInviteRemoved(..) -> "account_friend_invite_removed"
     AccountFriendsReceived(..) -> "account_friends_received"
+    AccountFriendZones(..) -> "account_friend_zones"
+    AccountFriendPrivateNote(..) -> "account_friend_private_note"
     AccountFriendRemoved(..) -> "account_friend_removed"
+    AccountFriendLastOnline(..) -> "account_friend_last_online"
+    AccountFriendLevelChanged(..) -> "account_friend_level_changed"
     NeighbourInvited(..) -> "neighbour_invited"
     NeighbourChanged(..) -> "neighbour_changed"
     RandomHomes(..) -> "random_homes"

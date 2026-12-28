@@ -802,3 +802,91 @@ pub fn a_login_name_is_unique_without_regard_to_case_test() -> Nil {
   assert constraint == "account_login_name_folded"
   account_store_support.stop(store)
 }
+
+fn set_note(
+  store store: Store,
+  actor actor: store.AcceptParty,
+  friendship_id friendship_id: Int,
+  note note: String,
+) -> AccountFriendsAnswer {
+  ask(
+    store:,
+    request: store.SetAccountFriendNote(actor:, friendship_id:, note:),
+  )
+}
+
+/// The private notes of the account's friendship and of the friend's side of it.
+fn notes(
+  store store: Store,
+  own own: Side,
+  other other: Side,
+) -> #(String, String) {
+  let assert #([mine], _) = list_of(store:, account: own.account)
+  let assert #([theirs], _) = list_of(store:, account: other.account)
+  #(mine.private_note, theirs.private_note)
+}
+
+pub fn a_private_note_belongs_to_one_side_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 4)
+  let ann = side(store:, tag: "Ann")
+  let bob = side(store:, tag: "Bob")
+  befriend(store:, from: ann, to: bob)
+  let assert #([anns], _) = list_of(store:, account: ann.account)
+  let assert #([bobs], _) = list_of(store:, account: bob.account)
+  assert notes(store:, own: ann, other: bob) == #("", "")
+
+  // The note is on the player's own row alone, and a load gives it again.
+  let actor = acting(store:, side: ann)
+  assert set_note(
+      store:,
+      actor:,
+      friendship_id: anns.friendship_id,
+      note: "from work",
+    )
+    == store.AccountFriendNoted(note: "from work")
+  assert notes(store:, own: ann, other: bob) == #("from work", "")
+
+  // Another account's friendship is no row of the player's.
+  assert set_note(store:, actor:, friendship_id: bobs.friendship_id, note: "x")
+    == store.AccountFriendMissing
+  assert set_note(
+      store:,
+      actor:,
+      friendship_id: first_friendship + 999,
+      note: "x",
+    )
+    == store.AccountFriendMissing
+  assert notes(store:, own: ann, other: bob) == #("from work", "")
+
+  // A write of an old login changes nothing once a new one has entered, even when both write
+  // at once.
+  let new = acting(store:, side: ann)
+  let answers =
+    at_once(store:, requests: [
+      store.SetAccountFriendNote(
+        actor:,
+        friendship_id: anns.friendship_id,
+        note: "old",
+      ),
+      store.SetAccountFriendNote(
+        actor: new,
+        friendship_id: anns.friendship_id,
+        note: "new",
+      ),
+    ])
+  assert list.contains(answers, store.AccountFriendsNotHeld)
+  assert list.contains(answers, store.AccountFriendNoted(note: "new"))
+  assert notes(store:, own: ann, other: bob) == #("new", "")
+
+  // An empty note clears it.
+  assert set_note(
+      store:,
+      actor: new,
+      friendship_id: anns.friendship_id,
+      note: "",
+    )
+    == store.AccountFriendNoted(note: "")
+  assert notes(store:, own: ann, other: bob) == #("", "")
+  account_store_support.stop(store)
+}

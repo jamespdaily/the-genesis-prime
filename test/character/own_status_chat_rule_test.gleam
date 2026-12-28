@@ -119,6 +119,7 @@ pub fn an_away_or_busy_player_answers_a_whisper_by_itself_test() -> Nil {
     AutoReply(
       speaker: Speaker(..sender(), name: "Cd Ef", presence: Away),
       text: bit_stream.utf16_units("Gone"),
+      channel_type: chat_channel.Whisper,
     )
   let #(_, outs) =
     driver.steps(state:, rules:, messages: [
@@ -138,6 +139,21 @@ pub fn an_away_or_busy_player_answers_a_whisper_by_itself_test() -> Nil {
     && line.presence_state == 1
     && line.sender_name == "Cd Ef"
     && line.text == bit_stream.utf16_units("Gone")
+
+  // A reply to a line the other showed on the account whisper channel is written there.
+  let #(_, outs) =
+    driver.steps(state:, rules:, messages: [
+      character_message.Told(tell: chat_tell.Heard(
+        whisper: 1,
+        name: "Cd Ef",
+        reply: Some(
+          AutoReply(..reply, channel_type: chat_channel.AccountWhisper),
+        ),
+      )),
+    ])
+  let assert [_, line] = driver.link_frames(outs:)
+  let assert Ok(line) = chat_line.decode(line.body)
+  assert line.channel_type == chat_channel.id(chat_channel.AccountWhisper)
 }
 
 pub fn a_whisper_to_a_hidden_player_is_not_heard_test() -> Nil {
