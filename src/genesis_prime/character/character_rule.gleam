@@ -14895,7 +14895,9 @@ fn spend_taken(
 
 /// The spend of the item the character holds: the store is asked, unless the row takes nothing
 /// or the character holds every mount the item gives. The unit refuses such an item at its
-/// press; one pressed before the unit heard of the mount arrives here, and stays.
+/// press; one pressed before the unit heard of the mount arrives here, and stays. No item gives
+/// a mount the character holds beside one it lacks, or one mount twice: each of the 314 item
+/// spells that give a mount gives one (`mount_unlock_rows_test`).
 fn spend_asked(
   state state: State,
   rules rules: Rules,

@@ -30204,6 +30204,12 @@ proof = "Enum name: bytes at 0x140c34140. `table_rows -- Spell4Effects effectTyp
 grade = "fairly sure"
 gap = "dataBits02 is 1 on 9 rows and 0 on the rest, and nothing read says what it means. Nothing read says which of the two UnitVehicle rows the retail server sent in message 0x262."
 
+["UnitVehicle.flags.0x4000"]
+statement = "A mount whose creature's UnitVehicle row has this bit cannot be customised: the mount list's bCanCustomize is false for it. The client takes the row from the mount's Creature2 row (unitVehicleId), not from the spell's row or from message 0x262. Row 536 (the tutorial's hoverboard, by its creature 58424 'CANNOT CUSTOMIZE') has it and row 411 has not, which is the one difference between the two rows."
+proof = "Saved C 0x1404ce430.c (cabfc399c345589f): pet type 0 gives 1; pet types 1 and 2 take the spell's type 36 row, its dataBits00 through FindCreatureInfo, word 0x174 of that through the UnitVehicle lookup 0x140248240, and return the inverse of bit 14 of word 0x60. GetMountList 0x140766e20.c line 681 calls slot 0x28 of a table with (hoverboard + 1, the spell) and writes the answer as bCanCustomize; the function is slot 0x28 of the table at 0x140b68f98 (client_pe). `table_rows -- UnitVehicle 411 536`: flags 527424 and 543808."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The search covered the saved C for word 0x60 tested for bit 14 beside its base; a test that first copies the word to a variable would not show. That the object GetMountList calls has the table at 0x140b68f98 is by the slot and the arguments."
+
 ["ItemSlot.mount_slots"]
 statement = "The model slots of a ride: 65 Mount, 66 MountFront, 67 MountBack, 68 MountLeft and 69 MountRight. They are slots for message 0x262's item visuals and message 0x933; no item is worn in them."
 proof = "`table_rows -- ItemSlot`: the EnumName of rows 65 to 69; their equippedSlotFlags are 0."
