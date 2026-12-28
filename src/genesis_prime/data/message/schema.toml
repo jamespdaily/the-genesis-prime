@@ -2805,7 +2805,7 @@ direction = "server_to_client"
 evidence = "opcode.0x129"
 summary = "the player gained a mount: the client writes the chat line of a new collectible and raises MountUnlocked, on which the collection window reads its list again; it adds nothing to the ability book, and an id with no Spell4 row is read without a check"
 fields = [
-  { name = "spell4_id", kind = "unsigned", bits = 32, evidence = "0x140080d30", named_by = "opcode.0x129" },
+  { name = "spell4_id", kind = "unsigned", bits = 18, evidence = "0x140080d30", named_by = "opcode.0x129" },
 ]
 
 [[message]]

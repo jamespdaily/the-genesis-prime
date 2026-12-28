@@ -6589,6 +6589,11 @@ fn use_stored(
           sql.open_character_action_sets(connection, character_id, sets)
         }),
       )
+      use _ <- result.try(
+        stored_unless_empty(gives.collected, fn(spells) {
+          sql.collect_character_spells(connection, character_id, spells)
+        }),
+      )
       stored_unless_empty(gives.account_unlocks, fn(entries) {
         sql.unlock_account_generic_entries(connection, account_id, entries)
       })
@@ -7238,6 +7243,11 @@ fn load_character(
           sql.load_character_schematics(connection, character_id)
         }),
       )
+      use collected_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_collected_spells(connection, character_id)
+        }),
+      )
       use taxi_node_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_taxi_nodes(connection, character_id)
@@ -7364,6 +7374,7 @@ fn load_character(
             action_amps: action_amp_rows.rows,
             opened_sets: opened_set_rows.rows,
             schematics: schematic_rows.rows,
+            collected: collected_rows.rows,
             taxi_nodes: taxi_node_rows.rows,
             reward_tracks: reward_track_rows.rows,
             tradeskills: held_tradeskills,
@@ -7404,6 +7415,7 @@ fn load_character(
         action_amps: action_amp_rows,
         opened_sets: opened_set_rows,
         schematics: schematic_rows,
+        collected: collected_rows,
         taxi_nodes: taxi_node_rows,
         reward_tracks: reward_track_rows,
         tradeskills: held_tradeskills,
@@ -7456,7 +7468,9 @@ fn load_character(
           shown_title_id: row.shown_title_id,
           input_key_set: row.input_key_set,
         ),
-        collected: [],
+        collected: list.map(collected_rows, fn(row) {
+          store.CollectedSpell(spell4_id: row.spell4_id, position: row.position)
+        }),
         return_place: returned_place(row:),
         copy: row.copy_instance,
         session_epoch: epoch,
@@ -7662,6 +7676,7 @@ type LoadRow {
     action_amps: List(sql.LoadCharacterActionAmpsRow),
     opened_sets: List(sql.LoadCharacterActionSetUnlocksRow),
     schematics: List(sql.LoadCharacterSchematicsRow),
+    collected: List(sql.LoadCharacterCollectedSpellsRow),
     taxi_nodes: List(sql.LoadCharacterTaxiNodesRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(store.HeldTradeskill),

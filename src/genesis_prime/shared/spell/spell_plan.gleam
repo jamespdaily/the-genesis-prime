@@ -2975,10 +2975,11 @@ pub type RowReading {
   /// and the plan holds it in no list.
   ReadByArea
   /// An Activate row, the Teleport row of a recall spell, the RapidTransport row of a
-  /// transport spell or an UnlockActionBar row: the activate plan lists the first
-  /// (genesis_prime/shared/spell/activate), the recall and rapid transport casts play the next
-  /// two (genesis_prime/unit/cast/cast `recall`) and an item's press opens the set of the last
-  /// (genesis_prime/unit/spell/shortcut_spell). The ability's plan holds none in a list.
+  /// transport spell, an UnlockActionBar row or an UnlockMount row with no duration: the
+  /// activate plan lists the first (genesis_prime/shared/spell/activate), the recall and rapid
+  /// transport casts play the next two (genesis_prime/unit/cast/cast `recall`) and an item's
+  /// press gives what the last two name (genesis_prime/unit/spell/shortcut_spell). The
+  /// ability's plan holds none in a list.
   ReadByActivation
 }
 
@@ -3815,9 +3816,15 @@ pub type Plans =
   Dict(Int, Spell)
 
 /// What the plans' derivation holds: the plans of the level-1 abilities and the innates,
-/// and the same with each later ability of a class that the server can plan.
+/// the same with each later ability of a class that the server can plan, the equip spells'
+/// plans and the plans of the mount spells an item gives.
 type PlanSet {
-  PlanSet(starting: Plans, with_later: Plans, standing: Dict(Int, Spell))
+  PlanSet(
+    starting: Plans,
+    with_later: Plans,
+    standing: Dict(Int, Spell),
+    mounts: Plans,
+  )
 }
 
 const plans_key: table_store.DerivedKey(PlanSet) =
@@ -4337,7 +4344,9 @@ fn left_out_unexplained(fact fact: String) -> PlanRefusal {
 /// of every worn item's equip spell
 /// (`equip_spell.roots`): each of those a row `refusal_of` says leaves out is left out of its plans
 /// and listed, the later abilities' list first and the equip spells' second. A worn item whose
-/// table row is missing fails the load (`EquipItemNotRead`).
+/// table row is missing fails the load (`EquipItemNotRead`). The mount spells
+/// (`given_mount_spells`) are planned the same way, and one that is left out is not listed: its
+/// item is refused (`plans_mount`).
 fn plan_all(
   tables tables: table_store.Tables,
   checker checker: Checker,
@@ -4386,11 +4395,17 @@ fn plan_all(
   use roots <- result.try(
     equip_spell.roots(tables:) |> result.map_error(EquipItemNotRead),
   )
-  use #(standing_planned, standing_left_out) <- result.map(planned_or_left_out(
+  use #(standing_planned, standing_left_out) <- result.try(planned_or_left_out(
     tables:,
     sources:,
     checker:,
     spell4_ids: roots,
+  ))
+  use #(mounts_planned, _) <- result.map(planned_or_left_out(
+    tables:,
+    sources:,
+    checker:,
+    spell4_ids: given_mount_spells(tables:),
   ))
   #(
     PlanSet(
@@ -4399,10 +4414,26 @@ fn plan_all(
         plan_added(plans:, spell:)
       }),
       standing: by_spell4_id(spells: standing_planned),
+      mounts: list.fold(mounts_planned, dict.new(), fn(plans, spell) {
+        plan_added(plans:, spell:)
+      }),
     ),
     left_out,
     standing_left_out,
   )
+}
+
+/// The mount spells an item gives: dataBits00 of each UnlockMount row with no duration whose
+/// spell has a Spell4 row.
+fn given_mount_spells(tables tables: table_store.Tables) -> List(Int) {
+  spell4_effects.all(tables)
+  |> list.filter(fn(row) {
+    effect_kind.kind_of(effect_type: row.effect_type) == effect_kind.UnlockMount
+    && row.duration_time == 0
+    && result.is_ok(spell4.get(tables:, id: Spell4Id(row.data_bits00)))
+  })
+  |> list.map(fn(row) { row.data_bits00 })
+  |> list.unique
 }
 
 /// The spells by the Spell4 id of each.
@@ -6008,6 +6039,7 @@ pub fn modifier_of(
       | effect_kind.Teleport
       | effect_kind.RapidTransport
       | effect_kind.UnlockActionBar
+      | effect_kind.UnlockMount
       | effect_kind.Unread(..) ->
         change_of(tables:, spell4_id:, effect:)
         |> result.map(PropertyChange)
@@ -7379,6 +7411,11 @@ fn kind_reading(
       case effect_kind.names_action_set(data_bits00: effect.data_bits00) {
         True -> Ok(ReadByActivation)
         False -> Ok(LeftOut(why: TypeNotRead))
+      }
+    effect_kind.UnlockMount ->
+      case effect.duration_time {
+        0 -> Ok(ReadByActivation)
+        _ -> Ok(LeftOut(why: TypeNotRead))
       }
     effect_kind.Despawn -> despawn_reading(tables:, place:, effect:)
     effect_kind.UnitState -> unit_state_reading(tables:, place:, effect:)
@@ -9950,9 +9987,29 @@ pub fn plans_with_later(tables tables: table_store.Tables) -> Plans {
   table_store.derived(tables:, key: plans_key).with_later
 }
 
-/// The plans of the mount spells an item's use teaches, by Spell4Base id.
-pub fn mount_plans(tables _tables: table_store.Tables) -> Plans {
-  dict.new()
+/// The plans of the mount spells an item gives, by Spell4Base id.
+pub fn mount_plans(tables tables: table_store.Tables) -> Plans {
+  table_store.derived(tables:, key: plans_key).mounts
+}
+
+/// Whether the server plans the ride of the mount spell: the plan under its Spell4Base is this
+/// spell's and holds a SummonMount row.
+pub fn plans_mount(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  spell4.get(tables:, id: Spell4Id(spell4_id))
+  |> result.try(fn(row) {
+    in_plans(
+      plans: mount_plans(tables:),
+      base: spell4.spell4_base_id_base_spell(row),
+    )
+  })
+  |> result.map(fn(spell) {
+    spell.spell4_id == Spell4Id(spell4_id)
+    && !list.is_empty(payloads(spell:, as_kind: as_mount))
+  })
+  |> result.unwrap(False)
 }
 
 /// The ability book as the client holds it: the bag, then the alternate each bag

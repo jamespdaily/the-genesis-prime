@@ -610,6 +610,11 @@ fn spell_effects() -> EngineDeclaration {
         fact_key: "Spell4Effects.effectType.118",
       ),
       Missing(
+        type_number: 125,
+        reason: "rows with a durationTime (the rented mounts), which give no mount and refuse the item's use; a row whose mount spell has no Spell4 row; rows of an item spell with a further row or a condition no rule reads, whose whole use is refused",
+        fact_key: "Spell4Effects.effectType.125",
+      ),
+      Missing(
         type_number: 145,
         reason: conversion_gap,
         fact_key: "Spell4Effects.effectType.145",

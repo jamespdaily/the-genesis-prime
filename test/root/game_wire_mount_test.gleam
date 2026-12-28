@@ -128,6 +128,8 @@ pub fn a_character_buys_uses_and_rides_a_mount_test() -> Nil {
       press: 1,
     ))
     as "the press encodes"
+  // The item's use started the global cooldown, so the Mount key is pressed after it.
+  driven_time.advance(time:, ms: 2000)
   game_client.send_world(
     game:,
     message_id: cast_ability.message_id,

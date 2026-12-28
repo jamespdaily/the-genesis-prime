@@ -7863,7 +7863,10 @@ fn builder_player(
     level:,
     class_id: state.loaded.class_id,
     points_total: ability_points.total(tables:, level:),
-    book: ability_book.book(tables:, loadout: rules.loadout, level:),
+    book: list.append(
+      ability_book.book(tables:, loadout: rules.loadout, level:),
+      ability_book.collected_bases(state.collected),
+    ),
     gates: ability_book.gates(loadout: rules.loadout, level:),
     dead: facts.life.dead,
     in_combat: facts.life.in_combat,
@@ -11578,6 +11581,7 @@ fn wearer_of(
     open_sets: limited_action_set.open_sets(saved: state.action_sets),
   )
   |> wearer.with_entitlements(counts: entitlement_counts(state:, rules:))
+  |> wearer.with_collected(collected: state.collected)
 }
 
 /// The ask the character makes of the store for `kind`: the state records the kind it is
@@ -14806,6 +14810,7 @@ fn items_copied(
         answered: state.spend_answered,
         schematics: state.schematics,
         generic_unlocks: set.from_list(state.generic_unlocks),
+        collected: state.collected,
         offered: trade.offered(trade: state.trade, items:),
       ),
       before:,
@@ -14891,7 +14896,9 @@ fn spend_taken(
   }
 }
 
-/// The spend of the item the character holds: the store is asked, unless the row takes nothing.
+/// The spend of the item the character holds: the store is asked, unless the row takes nothing
+/// or the item gives only mounts the character holds. The unit refuses such an item at its
+/// press; one pressed before the unit heard of the mount arrives here, and stays.
 fn spend_asked(
   state state: State,
   rules rules: Rules,
@@ -14900,6 +14907,21 @@ fn spend_asked(
   facts facts: unit_facts.Facts,
   gives gives: ItemGives,
 ) -> #(State, List(Out)) {
+  use <- bool.lazy_guard(
+    when: ability_book.holds_every(
+      collected: state.collected,
+      spell4_ids: gives.collected,
+    ),
+    return: fn() {
+      spend_unwritten(
+        state:,
+        ref:,
+        why: "the item "
+          <> int.to_string(item.item_guid)
+          <> " gives only mounts the character holds: its use is not charged",
+      )
+    },
+  )
   case spend_of_row(tables: rules.tables, item:) {
     Error(error) -> #(state, [
       Breaks(
@@ -15008,14 +15030,21 @@ fn spend_answered(
     store.ItemsSaved -> {
       let #(taught, logs, frames) =
         recipes_taught(state:, rules:, teaches: gives.recipes, because: what)
+      let #(given, broken, mounts) =
+        mounts_gained(
+          state: taught,
+          rules:,
+          spell4_ids: gives.collected,
+          because: what,
+        )
       let #(spent, outs) =
         answered(
-          achievements_owed_by(state: taught, rules:, subjects: [
+          achievements_owed_by(state: given, rules:, subjects: [
             achievement_earn.ItemUsed(item.item2_id.value),
           ]),
           item_charge.spent(items: state.items, item:, spend:).0,
-          logs,
-          frames,
+          list.append(logs, broken),
+          list.append(frames, mounts),
         )
       let #(opened, told) =
         action_sets_opened(state: spent, rules:, sets: gives.action_sets)
@@ -15138,6 +15167,50 @@ fn recipes_taught(
     logs,
     list.map(taught.told, fn(message) { schematic_book.frame(message:) }),
   )
+}
+
+/// The mounts a saved item use gave: the character holds them from here on, and the client is
+/// told each as a held ability and its tiers, then the chat line of each, so that the Mount key
+/// finds it in the book.
+fn mounts_gained(
+  state state: State,
+  rules rules: Rules,
+  spell4_ids spell4_ids: List(Int),
+  because because: String,
+) -> #(State, List(Out), List(Frame)) {
+  case
+    ability_book.collected_added(
+      tables: rules.tables,
+      held: state.collected,
+      spell4_ids:,
+    )
+  {
+    Error(spell4_id) -> #(
+      state,
+      [
+        Breaks(
+          text: because
+          <> " gave the spell "
+          <> int.to_string(spell4_id)
+          <> ", which has no Spell4 row",
+        ),
+      ],
+      [],
+    )
+    Ok(gained) -> #(
+      State(..state, collected: list.append(state.collected, gained)),
+      [],
+      list.append(
+        ability_book_frame.collected(
+          character_number: store.character_id_number(state.loaded.character_id),
+          collected: gained,
+        ),
+        list.map(gained, fn(mount) {
+          ability_book_frame.mount_unlocked(spell4_id: mount.spell4_id)
+        }),
+      ),
+    )
+  }
 }
 
 /// What a move, a buy or a sale left of the held items, in the order the client reads it: the

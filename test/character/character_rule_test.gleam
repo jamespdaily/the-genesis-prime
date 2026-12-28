@@ -146,6 +146,7 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       answered: 0,
       schematics: set.new(),
       generic_unlocks: set.new(),
+      collected: [],
       offered: set.new(),
     )
   let gear_change = copy.GearChanged(gear: a_weapon_gear())
@@ -393,6 +394,7 @@ fn a_unit_holding(revisions revisions: Revisions) -> Copies {
     schematics: set.new(),
     tradeskill_tiers: dict.new(),
     generic_unlocks: set.new(),
+    collected: [],
     offered: set.new(),
   )
 }

@@ -300,5 +300,21 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Item use",
       missing: "the refund of an item whose cast is cancelled after its press: the spend, and the recipes a recipe item taught, are saved at the press and stay",
     ),
+    gap.Entry(
+      area: "Item use",
+      missing: "a rented mount: an item whose mount unlock row has a duration is refused at its use and not used up, so no mount is given for a time",
+    ),
+    gap.Entry(
+      area: "Item use",
+      missing: "the mount items whose spell has an effect of type 92 or 123, or a condition of prerequisite type 270, which no rule reads: they are refused at their use and not used up, so their mounts cannot be got",
+    ),
+    gap.Entry(
+      area: "Item use",
+      missing: "the condition of a mount item in `ItemSpecial.prerequisiteIdGeneric00`, which is not read at a use: the server's own check of a mount the character holds stands in for it",
+    ),
+    gap.Entry(
+      area: "Item use",
+      missing: "a quest reward or a container that gives a mount item: none was looked for, so `!item` and a vendor are the only known ways to get a mount",
+    ),
   ]
 }

@@ -85,6 +85,7 @@ import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/item/item_gives.{type ItemGives}
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource.{type Payment}
 import genesis_prime/shared/spell/craft_spell
@@ -1304,10 +1305,16 @@ fn item_spell_cast(
               teaches_nothing_new(
                 teaches: gives.recipes,
                 held: caster.schematics,
+              ),
+              ability_book.holds_every(
+                collected: caster.collected,
+                spell4_ids: gives.collected,
               )
             {
-              True -> refusal(spell4_id, cast_result.SchematicAlreadyKnown)
-              False -> Ok(checked)
+              True, _ -> refusal(spell4_id, cast_result.SchematicAlreadyKnown)
+              // The result a failed type 214 gives an item (the server's choice).
+              False, True -> refusal(spell4_id, cast_result.SpellPreRequisites)
+              False, False -> Ok(checked)
             }
           ActivationAnswered(..) -> Ok(checked)
         }

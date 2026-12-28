@@ -12,6 +12,7 @@ import genesis_prime/platform/store/store.{CollectedSpell}
 import genesis_prime/shared/spell/ability_book.{Collected}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/unit_settings
+import gleam/list
 import support/character_tables
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -44,10 +45,14 @@ pub fn a_press_of_a_mount_index_casts_that_mount_test() -> Nil {
   let press = fn(bag) {
     support.press_by(plans:, state: cast_state.new(), caster:, bag:, at: 1000).1
   }
-  assert support.started_spell4_ids(effects: press(258)) == [66_663]
-  assert support.started_spell4_ids(effects: press(256)) == [18_990]
+  // A mount's cast takes time, so its start is read from what the map is told: the 0x7ff that
+  // the caster is sent comes only when the cast ends.
+  let started = fn(effects) {
+    list.map(support.started_told(effects:), fn(start) { start.0 })
+  }
+  assert started(press(258)) == [66_663]
+  assert started(press(256)) == [18_990]
   let gap = press(257)
-  assert support.started_spell4_ids(effects: gap) == []
-    && support.refusal_results(effects: gap) == [4]
+  assert started(gap) == [] && support.refusal_results(effects: gap) == [4]
     as "the gap in the collection names no mount"
 }

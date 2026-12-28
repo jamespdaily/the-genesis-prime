@@ -30,6 +30,7 @@ import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/ability_book
 import gleam/dict.{type Dict}
+import gleam/list
 import gleam/option.{None, Some}
 
 /// `wearer` with the account's count of each entitlement, which type 273 reads. Only the
@@ -42,6 +43,16 @@ pub fn with_entitlements(
     ..wearer,
     checker: prerequisite.Checker(..wearer.checker, entitlements: Some(counts)),
   )
+}
+
+/// `wearer` with the mounts the character collected in its ability book, which type 214 reads.
+pub fn with_collected(
+  wearer wearer: Wearer,
+  collected collected: List(ability_book.Collected),
+) -> Wearer {
+  let book =
+    list.append(wearer.checker.book, ability_book.collected_bases(collected:))
+  Wearer(..wearer, checker: prerequisite.Checker(..wearer.checker, book:))
 }
 
 /// The wearer of a character with these facts at a world and zone: its faction and level, the
