@@ -468,6 +468,17 @@ pub type Waiting {
   )
   /// The pick of the item a loot bag the character opens, or gear it salvages, gives among `drops`.
   WaitingBagOpen(bag: store.HeldItem, drops: List(Drop))
+  /// A decision of a craft or a gather.
+  WaitingCraft(waiting: CraftWaiting)
+  /// The element an accepted rune slot request rolls.
+  WaitingRuneSlot(asked: rune_edit.Asked, facts: unit_facts.Facts, seq: Int)
+  /// The number of a random roll the player asked for, drawn in `range`, to be written with the
+  /// `realm` the connection serves.
+  WaitingRoll(realm: Int, range: roll.Range)
+}
+
+/// The decision of a craft or a gather that waits for entropy.
+pub type CraftWaiting {
   /// Where an accepted additive moves the marker of the grid craft held.
   WaitingAdditive(addition: grid_craft.Addition, seq: Int)
   /// The element of each socket of a circuit craft that starts.
@@ -478,13 +489,8 @@ pub type Waiting {
     held: store.CurrentCraft,
     facts: unit_facts.Facts,
   )
-  /// The element an accepted rune slot request rolls.
-  WaitingRuneSlot(asked: rune_edit.Asked, facts: unit_facts.Facts, seq: Int)
   /// The items a broken harvest node gives.
   WaitingGather(gathered: harvest_node.Gathered, facts: unit_facts.Facts)
-  /// The number of a random roll the player asked for, drawn in `range`, to be written with the
-  /// `realm` the connection serves.
-  WaitingRoll(realm: Int, range: roll.Range)
 }
 
 /// How far a play's judging of the saved state is, which a join from inside the world carries.

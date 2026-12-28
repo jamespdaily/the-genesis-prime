@@ -39,6 +39,26 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
+/// The entropy drawn for a decision of a craft or a gather (`character.CraftWaiting`).
+pub fn drawn(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  waiting waiting: character.CraftWaiting,
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  case waiting {
+    character.WaitingAdditive(addition:, seq:) ->
+      additive_drawn(state:, rules:, addition:, seq:, entropy:)
+    character.WaitingCircuitStart(starting:, facts:) ->
+      circuit_start_drawn(state:, rules:, starting:, facts:, entropy:)
+    character.WaitingCircuitRoll(judged:, held:, facts:) ->
+      circuit_rolled(state:, rules:, judged:, held:, facts:, entropy:)
+    character.WaitingGather(gathered:, facts:) ->
+      gather_drawn(state:, rules:, now:, gathered:, facts:, entropy:)
+  }
+}
+
 /// The answer to an ask of this feature (`character_ask.CraftReading`).
 pub fn answered(
   state state: State,
@@ -160,7 +180,10 @@ fn circuit_started(
       character_step.draws_or(
         state:,
         count: circuit_craft.draw_bytes(sockets: starting.sockets),
-        waiting: character.WaitingCircuitStart(starting:, facts:),
+        waiting: character.WaitingCraft(character.WaitingCircuitStart(
+          starting:,
+          facts:,
+        )),
         otherwise: fn(state) { #(state, []) },
       )
   }
@@ -307,7 +330,11 @@ fn circuit_landed(
       character_step.draws_or(
         state:,
         count: random.word_bytes,
-        waiting: character.WaitingCircuitRoll(judged:, held:, facts:),
+        waiting: character.WaitingCraft(character.WaitingCircuitRoll(
+          judged:,
+          held:,
+          facts:,
+        )),
         otherwise: fn(state) { #(state, []) },
       )
   }
@@ -617,7 +644,10 @@ pub fn grid_asked(
           character_step.draws_or(
             state:,
             count: grid_craft.landing_bytes,
-            waiting: character.WaitingAdditive(addition:, seq:),
+            waiting: character.WaitingCraft(character.WaitingAdditive(
+              addition:,
+              seq:,
+            )),
             otherwise: fn(_) { panic as "an additive's landing takes entropy" },
           )
       }
@@ -1136,7 +1166,10 @@ pub fn gather_taken(
       character_step.draws_or(
         state:,
         count:,
-        waiting: character.WaitingGather(gathered:, facts:),
+        waiting: character.WaitingCraft(character.WaitingGather(
+          gathered:,
+          facts:,
+        )),
         otherwise: fn(state) { #(state, []) },
       )
   }

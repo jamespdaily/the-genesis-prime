@@ -1222,38 +1222,12 @@ fn drawn(
         range:,
         entropy:,
       )
-    Some(character.Rolling(
-      waiting: character.WaitingAdditive(addition:, seq:),
-      ..,
-    )) ->
-      craft_step.additive_drawn(
+    Some(character.Rolling(waiting: character.WaitingCraft(waiting:), ..)) ->
+      craft_step.drawn(
         state: State(..state, rolling: None),
         rules:,
-        addition:,
-        seq:,
-        entropy:,
-      )
-    Some(character.Rolling(
-      waiting: character.WaitingCircuitStart(starting:, facts:),
-      ..,
-    )) ->
-      craft_step.circuit_start_drawn(
-        state: State(..state, rolling: None),
-        rules:,
-        starting:,
-        facts:,
-        entropy:,
-      )
-    Some(character.Rolling(
-      waiting: character.WaitingCircuitRoll(judged:, held:, facts:),
-      ..,
-    )) ->
-      craft_step.circuit_rolled(
-        state: State(..state, rolling: None),
-        rules:,
-        judged:,
-        held:,
-        facts:,
+        now:,
+        waiting:,
         entropy:,
       )
     Some(character.Rolling(
@@ -1266,18 +1240,6 @@ fn drawn(
         asked:,
         facts:,
         seq:,
-        entropy:,
-      )
-    Some(character.Rolling(
-      waiting: character.WaitingGather(gathered:, facts:),
-      ..,
-    )) ->
-      craft_step.gather_drawn(
-        state: State(..state, rolling: None),
-        rules:,
-        now:,
-        gathered:,
-        facts:,
         entropy:,
       )
   }
