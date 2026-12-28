@@ -18,22 +18,10 @@ import genesis_prime/unit/cast/state.{type Caster, type State} as cast_state
 import gleam/list
 import gleam/option.{None}
 import support/client_tables
+import support/ride_support
 import tools/owned_test
 import unit/cast/cast_support as support
 import unitest
-
-fn planned(spell4_id: Int) -> Spell {
-  let tables = client_tables.shared()
-  let assert Ok(spell) =
-    spell_plan.spell_alone(
-      tables:,
-      sources: spell_plan.sources_of(tables:),
-      spell4_id:,
-      chain: [],
-    )
-    as "the spell is planned"
-  spell
-}
 
 fn started(state: State, spell: Spell, at ms: Int) -> State {
   let #(state, effects) =
@@ -71,7 +59,7 @@ fn holds(state: State, spell4_id: Int) -> Bool {
 pub fn the_training_boards_ability_block_lasts_with_the_ride_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  let state = started(cast_state.new(), planned(85_562), at: 1000)
+  let state = started(cast_state.new(), ride_support.planned(85_562), at: 1000)
   let state = settled(state, at: 2000)
   assert ride.riding(state: state.ride) != None as "the caster rides"
   assert holds(state, 85_563) as "the block lasts while the board is ridden"
@@ -92,7 +80,7 @@ pub fn the_training_boards_ability_block_lasts_with_the_ride_test() -> Nil {
 pub fn a_ride_ends_under_spell_group_343_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  let state = started(cast_state.new(), planned(85_562), at: 1000)
+  let state = started(cast_state.new(), ride_support.planned(85_562), at: 1000)
   assert ride.riding(state: state.ride) != None as "the caster rides"
   let carried =
     Spell(..support.child(spell4_id: 101, base: 3), cast_time_ms: 60_000)
@@ -139,7 +127,7 @@ fn riding() -> State {
 pub fn a_press_reads_the_caster_condition_bits_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  let mount = planned(2823)
+  let mount = ride_support.planned(2823)
   let caster = support.caster()
   let refused = fn(result) { Error(cast_state.PressRefused(result:)) }
   assert pressed(cast_state.new(), caster, mount) == Ok(Nil)

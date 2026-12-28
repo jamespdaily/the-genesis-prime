@@ -13,9 +13,11 @@ import genesis_prime/data/message/unit_movement.{type UnitMovement}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import shared/player/departures_support
+import support/client_tables
 import support/game_connection_support as connection_support
 import support/quest_support
 
@@ -37,6 +39,20 @@ pub const course_z = -560.0
 
 /// The Exile's Combat Simulation (Quest2 10527) with the objectives before the hoverboard
 /// done: 21321 and 21322.
+/// The plan of a mount's spell, alone, on the client's tables.
+pub fn planned(spell4_id spell4_id: Int) -> spell_plan.Spell {
+  let tables = client_tables.shared()
+  let assert Ok(spell) =
+    spell_plan.spell_alone(
+      tables:,
+      sources: spell_plan.sources_of(tables:),
+      spell4_id:,
+      chain: [],
+    )
+    as "the mount spell is planned"
+  spell
+}
+
 pub fn quest() -> store.QuestRow {
   quest_support.active(
     quest_id: 10_527,

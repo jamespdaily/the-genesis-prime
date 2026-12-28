@@ -3851,26 +3851,26 @@ pub fn creature_tells(
 
 /// The sequence numbers of the step's tells of a move to the map.
 pub fn moves_told(taken: ConnectionStep(Request)) -> List(Int) {
-  list.filter_map(told_the_map(taken), fn(effect) {
-    case effect {
-      OwnEffect(step.Tell(
-        request: AskGame(exchange.TellMap(told: map_message.Moved(seq:, ..))),
-        ..,
-      )) -> Ok(seq)
-      OwnEffect(_) | Watch(..) | step.Log(..) | step.Stop | Unwatch(..) ->
-        Error(Nil)
-    }
-  })
+  list.map(moved_told(taken), fn(moved) { moved.1 })
 }
 
 /// The places of the moves a step tells the map, in order.
 pub fn places_told(taken: ConnectionStep(Request)) -> List(Place) {
+  list.map(moved_told(taken), fn(moved) { moved.0 })
+}
+
+/// The place and sequence number of each move a step tells the map, in order.
+fn moved_told(taken: ConnectionStep(Request)) -> List(#(Place, Int)) {
   list.filter_map(told_the_map(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: AskGame(exchange.TellMap(told: map_message.Moved(place:, ..))),
+        request: AskGame(exchange.TellMap(told: map_message.Moved(
+          place:,
+          seq:,
+          ..,
+        ))),
         ..,
-      )) -> Ok(place)
+      )) -> Ok(#(place, seq))
       OwnEffect(_) | Watch(..) | step.Log(..) | step.Stop | Unwatch(..) ->
         Error(Nil)
     }

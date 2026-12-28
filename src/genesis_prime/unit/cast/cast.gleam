@@ -111,7 +111,6 @@ import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/press_target
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{
-  RideBoarded, RideLeft,
   type Activating, type ActivationStart, type AdvanceWith, type Aimed,
   type AimedPress, type Applied, type Caster, type Effect, type Fact,
   type FieldAsked, type HeldProc, type Holder, type Interaction,
@@ -134,15 +133,15 @@ import genesis_prime/unit/cast/state.{
   NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer,
   Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt,
   ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, RapidTransport, Reached,
-  Recall, Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send,
-  Shortcut, ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld,
-  Started, StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
-  SummonGone, SummonMade, TargetModifierStart, Threshold, Tick, UnbuiltItemSpell,
-  UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer,
-  UnknownCancel, UnknownRecallAction, UnknownTransportNode,
-  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
-  UnreadShortcutPick, UsedUnit, UsedUnitDespawns, WindowEnd, WithCast,
-  WithNothing, WithUse, WrongAnswerSpell,
+  Recall, Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd,
+  RideBoarded, RideLeft, Send, Shortcut, ShortcutCast, Stage, Standing,
+  StandingKey, StartChild, StartHeld, Started, StartedMoving, Starts, State,
+  StateEnd, StealthChanged, Strike, SummonGone, SummonMade, TargetModifierStart,
+  Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut, UnbuiltSpell,
+  UnbuiltStandingSpell, UnknownAnswer, UnknownCancel, UnknownRecallAction,
+  UnknownTransportNode, UnreadItemPrerequisite, UnreadLinkPrerequisite,
+  UnreadPrerequisite, UnreadShortcutPick, UsedUnit, UsedUnitDespawns, WindowEnd,
+  WithCast, WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/cast/tool_press
@@ -6089,7 +6088,7 @@ pub fn blow_taken(
   now now: Now,
   blow blow: cast_proc.BlowTaken,
 ) -> #(State, List(Effect)) {
-  stealth_after_blow(
+  after_blow(
     cast:,
     caster:,
     now:,
@@ -6107,12 +6106,12 @@ pub fn blow_taken_without_spell(
   now now: Now,
   lowered lowered: Bool,
 ) -> #(State, List(Effect)) {
-  stealth_after_blow(cast:, caster:, now:, events: [], lowered:)
+  after_blow(cast:, caster:, now:, events: [], lowered:)
 }
 
-/// The stealth rule of a blow taken, shared by both: only a blow that lowered something
-/// breaks the sources damage breaks.
-fn stealth_after_blow(
+/// The stealth and ride rules of a blow taken, shared by both: only a blow that lowered
+/// something breaks the sources damage breaks, and is a hit to the ride rule.
+fn after_blow(
   cast cast: State,
   caster caster: Caster,
   now now: Now,
@@ -6120,8 +6119,13 @@ fn stealth_after_blow(
   lowered lowered: Bool,
 ) -> #(State, List(Effect)) {
   use <- settled(cast:, fired: False, own: events)
+  let now_ms = now.monotonic_ms
   case lowered {
-    True -> cast_proc.broken_by_damage(cast:, caster:, now_ms: now.monotonic_ms)
+    True -> {
+      let #(cast, broken) = cast_proc.broken_by_damage(cast:, caster:, now_ms:)
+      let #(cast, thrown) = ride_applied(cast:, input: ride.HitTaken, now_ms:)
+      #(cast, list.append(broken, thrown))
+    }
     False -> #(cast, [])
   }
 }

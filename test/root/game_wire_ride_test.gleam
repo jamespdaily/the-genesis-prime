@@ -13,7 +13,6 @@ import bots/bot_frames
 import bots/game_client
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/quest_objective_progress
@@ -38,17 +37,6 @@ fn click(game: game_client.Game, number: Int, unit: Int) -> Nil {
     ))
     as "the press encodes"
   game_client.send_world(game:, message_id: cast_activate.message_id, body:)
-}
-
-fn echo_control(game: game_client.Game, echo_value: Int) -> Nil {
-  let assert Ok(body) =
-    client_control_echoed.encode(ClientControlEchoed(echo_value:))
-    as "0x635 encodes"
-  game_client.send_world(
-    game:,
-    message_id: client_control_echoed.message_id,
-    body:,
-  )
 }
 
 /// The echo value of the one 0x636 among the frames.
@@ -140,7 +128,7 @@ pub fn the_tutorial_board_reaches_the_finish_line_test() -> Nil {
   assert progressed(boarding) == [2] as "objective 21324, the use"
   let #(controlled, value) = control(boarding)
   assert controlled == mount.unit_id
-  echo_control(game, value)
+  game_client.echo_control(game:, echo_value: value)
 
   // The ride: the client's own move of the mount to the finish line.
   game_wire_support.send_move(
@@ -188,7 +176,7 @@ pub fn the_tutorial_board_reaches_the_finish_line_test() -> Nil {
   assert game_wire_support.destroyed_units(frames: left) == [mount.unit_id]
   let #(rider, value) = control(left)
   assert rider != mount.unit_id
-  echo_control(game, value)
+  game_client.echo_control(game:, echo_value: value)
 
   click(game, 3, combat)
   let #(used, _) = after_the_cast(time, game, have)

@@ -12,7 +12,7 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId, Spell4Id}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/ride
-import genesis_prime/shared/spell/spell_plan.{type Spell}
+
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type State} as cast_state
@@ -21,6 +21,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import support/client_tables
 import support/fixture_tables
+import support/ride_support
 import tools/owned_test
 import unit/cast/cast_support as support
 import unitest
@@ -96,26 +97,13 @@ fn stopping(state: crowd_control_state.CrowdControlState) -> ride.Input {
   )
 }
 
-fn ride_spell(spell4_id: Int) -> Spell {
-  let tables = client_tables.shared()
-  let assert Ok(spell) =
-    spell_plan.spell_alone(
-      tables:,
-      sources: spell_plan.sources_of(tables:),
-      spell4_id:,
-      chain: [],
-    )
-    as "the mount spell is planned"
-  spell
-}
-
 /// The hoverboard's 85562 cast by the tests' player: the caster's state and the cast's id.
 fn hoverboard_cast() -> #(State, Int) {
   let #(state, effects) =
     cast.level_up_started(
       cast: cast_state.new(),
       caster: support.caster(),
-      spell: ride_spell(85_562),
+      spell: ride_support.planned(85_562),
       now: support.at(ms: 1000),
     )
   let #(state, _) = support.answered_with_no_targets(state:, effects:, at: 1000)
@@ -188,7 +176,7 @@ pub fn each_cause_ends_a_ride_once_test() -> Nil {
     cast.level_up_started(
       cast: held,
       caster: support.caster(),
-      spell: ride_spell(85_562),
+      spell: ride_support.planned(85_562),
       now: support.at(ms: 3000),
     )
   let #(pushed, _) =
