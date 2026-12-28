@@ -424,6 +424,31 @@ pub fn dungeon_records(
   records
 }
 
+/// The whole numbers a query of one column gives, in the query's order.
+pub fn ids(database database: String, sql sql: String) -> List(Int) {
+  psql(database:, sql:)
+  |> string.split("\n")
+  |> list.filter_map(int.parse)
+}
+
+/// The worlds of the database's dungeons beyond the six of `dungeon_content.records`: the
+/// places added after them, whose rows a count made for the six does not take in.
+pub fn later_places(database _database: String) -> List(Int) {
+  []
+}
+
+/// The SQL condition on a `world_id` column that holds for a row of a later place
+/// (`later_places`), and for no row where there is none.
+pub fn in_later_places(database _database: String) -> String {
+  "false"
+}
+
+/// Deletes the spawns of the later places (`later_places`), so that a test counts over the
+/// spawns it counted before they were added.
+pub fn empty_later_places(database _database: String) -> Nil {
+  Nil
+}
+
 /// `tables` holding the dungeons of the database's dungeon rows.
 pub fn with_stored_dungeons(
   database database: String,

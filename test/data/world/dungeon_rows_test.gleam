@@ -587,6 +587,7 @@ pub fn the_stored_dungeons_are_the_records_the_rule_tests_walk_test() -> Nil {
   let database = database_support.new_database(on: database_support.shared())
   let stored =
     content_support.dungeon_records(database:, tables: fixture_tables.shared())
+    |> without_later_places(database:)
   let records = dungeon_content.records()
   // The first event with two of its steps in the other order.
   let swapped =
@@ -608,6 +609,70 @@ pub fn the_stored_dungeons_are_the_records_the_rule_tests_walk_test() -> Nil {
     let #(reason, expected, same) = row
     assert { normalised(stored) == normalised(expected) } == same as reason
   })
+}
+
+/// The stored records without the later places' dungeons, events and pads
+/// (`content_support.later_places`): a pad is a place's when its row's world is.
+fn without_later_places(
+  stored: Selected,
+  database database: String,
+) -> Selected {
+  let worlds = content_support.later_places(database:)
+  let of_them = fn(column, table) {
+    content_support.ids(
+      database:,
+      sql: "select "
+        <> column
+        <> " from "
+        <> table
+        <> " where "
+        <> content_support.in_later_places(database:),
+    )
+  }
+  let events = of_them("event_id", "dungeon_event")
+  let pads = of_them("creature_id", "dungeon_pad")
+  Selected(
+    dungeons: list.filter(stored.dungeons, fn(record) {
+      !list.contains(worlds, record.world_id)
+    }),
+    events: list.filter(stored.events, fn(record) {
+      !list.contains(events, record.event_id.value)
+    }),
+    pads: list.filter(stored.pads, fn(pad) {
+      !list.contains(pads, pad.creature_id)
+    }),
+  )
+}
+
+pub fn only_the_places_after_the_six_are_emptied_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  // A seventh dungeon, of a world no client row has, with one spawn in it.
+  content_support.change(
+    database:,
+    sql: "insert into dungeon (world_id, start_location_id, exit_creature_id, clicked, source) values (1, 1, 1, false, 'server_choice');
+insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('server_choice', 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0)",
+  )
+  let six =
+    list.map(dungeon_content.records().dungeons, fn(record) { record.world_id })
+  let dungeons =
+    content_support.ids(database:, sql: "select world_id from dungeon")
+  let spawn_worlds = fn() {
+    list.map(content_support.stored_spawns(database:), fn(row) { row.world_id })
+  }
+  let before = spawn_worlds()
+  // The six and the open World 3460 hold spawns to keep.
+  assert list.all([1, 3460, ..six], list.contains(before, _))
+  let later = content_support.later_places(database:)
+  assert list.contains(later, 1) as "a dungeon beside the six is a later place"
+  assert !list.any(six, list.contains(later, _))
+    as "none of the six is a later place"
+  content_support.empty_later_places(database:)
+  assert spawn_worlds()
+    == list.filter(before, fn(world_id) {
+      list.contains(six, world_id) || !list.contains(dungeons, world_id)
+    })
+    as "the later places' spawns go, and the six and the open worlds keep theirs"
 }
 
 /// Rows the cases start from: a dungeon of a world no client row has, two events of it, a goal
