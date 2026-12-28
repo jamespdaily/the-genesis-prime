@@ -49,7 +49,7 @@ pub const course_z = -560.0
 pub fn board() -> ride.Mount {
   ride.Mount(
     creature_id: Creature2Id(hoverboard),
-    vehicle_id: 411,
+    vehicle_id: 536,
     board_display_id: 8581,
   )
 }

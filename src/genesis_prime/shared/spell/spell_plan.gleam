@@ -1507,8 +1507,7 @@ pub type MountRow {
     tag: spend.Tag,
     /// dataBits00.
     creature_id: Creature2Id,
-    /// dataBits01, else the creature's own unitVehicleId (a guess: the client's stand-in is
-    /// not read).
+    /// The creature's unitVehicleId, else dataBits01 (`mount_reading`).
     vehicle_id: Int,
     /// dataBits04, the ItemDisplay of a hoverboard's board; 0 for none.
     board_display_id: Int,
@@ -1599,9 +1598,11 @@ fn makes_a_bot(effect effect: spell4_effects.Spell4Effects) -> Bool {
   && effect.delay_time == 0
 }
 
-/// A covered SummonMount row as the ride it puts under its caster. A row that names no
-/// UnitVehicle (dataBits01 0) takes its creature's unitVehicleId: a guess, since the client's
-/// own stand-in is not read.
+/// A covered SummonMount row as the ride it puts under its caster. The mount's UnitVehicle,
+/// which gives the rider's posture, is its creature's unitVehicleId; the one the row names
+/// (dataBits01) counts only for a creature with none. bezgelor's order, by its sight of the
+/// client: Spell4 18990 names vehicle 1, with no posture, for a bike whose creature names 167.
+/// Which of the two the retail server sent is a guess.
 fn mount_reading(
   tables tables: table_store.Tables,
   effect effect: spell4_effects.Spell4Effects,
@@ -1616,13 +1617,14 @@ fn mount_reading(
     lookups: prerequisite.lookups_of(tables:),
   ))
   let creature_id = Creature2Id(effect.data_bits00)
-  use vehicle_id <- result.map(case effect.data_bits01 {
-    0 ->
-      creature2.get(tables:, id: creature_id)
-      |> result.map(fn(row) { row.unit_vehicle_id })
-      |> result.replace_error(NoRow(table: "Creature2", id: creature_id.value))
-    named -> Ok(named)
-  })
+  use creature <- result.map(
+    creature2.get(tables:, id: creature_id)
+    |> result.replace_error(NoRow(table: "Creature2", id: creature_id.value)),
+  )
+  let vehicle_id = case creature.unit_vehicle_id {
+    0 -> effect.data_bits01
+    own -> own
+  }
   case vehicle_id {
     0 -> LeftOut(why: SummonWithoutVehicle)
     _ ->
@@ -3098,7 +3100,7 @@ pub type LeftOutReason {
   /// when its delay is 0 (`0x1405d6880.delayed_apply`) and its own handling of the delay for this
   /// type is not read, so the row gives nothing (a guess).
   ChargeGiveDelayed
-  /// A mount row that names no UnitVehicle, of a creature with no unitVehicleId.
+  /// A mount row whose creature has no unitVehicleId and which names no UnitVehicle itself.
   SummonWithoutVehicle
   /// A row of a summoned unit whose targetFlags is not 1: it reaches past the caster.
   SummonAimedPastCaster

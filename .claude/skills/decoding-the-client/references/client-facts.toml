@@ -30199,10 +30199,10 @@ grade = "fairly sure"
 gap = "Read from the decompile, not run. The movement state that UpdatePlayerMovement tests is taken as swimming by its place in the code, not named by it."
 
 ["Spell4Effects.effectType.36"]
-statement = "SummonMount: the caster gets a mount and rides it. dataBits00 is the mount's Creature2 row, dataBits01 its UnitVehicle row, dataBits03 the creature the collection window previews (hoverboards only) and dataBits04 the ItemDisplay of the board (hoverboards only). 348 rows, one per spell; 10 of the spells have no Spell4 row, so 338 can be cast. Of the 348, 345 aim at the caster alone, 334 hold flags 2 (until removed) and 347 have no duration. 327 end by prerequisite 29564 (not under spell group 343)."
-proof = "Enum name: bytes at 0x140c34140. `table_rows -- Spell4Effects effectType=36`. Columns: GetMountList 0x140766e20 (cabfc399c345589f) reads dataBits00, 03 and 04; CastAbilityBagSpell 0x14039a040 compares dataBits00 with the ridden mount's creature. dataBits01 names a UnitVehicle row on 342 rows and 0 on 6."
+statement = "SummonMount: the caster gets a mount and rides it. dataBits00 is the mount's Creature2 row, dataBits01 a UnitVehicle row, dataBits03 the creature the collection window previews (hoverboards only) and dataBits04 the ItemDisplay of the board (hoverboards only). 348 rows, one per spell; 10 of the spells have no Spell4 row, so 338 can be cast. Of the 348, 345 aim at the caster alone, 334 hold flags 2 (until removed) and 347 have no duration. 327 end by prerequisite 29564 (not under spell group 343). The mount's creature names a UnitVehicle row too (unitVehicleId), and the two can differ: row 29727 names 1 and its creature 11085 names 167; row 224965 names 411 and its creature 58424 names 536."
+proof = "Enum name: bytes at 0x140c34140. `table_rows -- Spell4Effects effectType=36`. Columns: GetMountList 0x140766e20 (cabfc399c345589f) reads dataBits00, 03 and 04; CastAbilityBagSpell 0x14039a040 compares dataBits00 with the ridden mount's creature. dataBits01 names a UnitVehicle row on 342 rows and 0 on 6. The two vehicles: `table_rows -- Spell4Effects 29727 224965` and `table_rows -- Creature2 11085 58424`."
 grade = "fairly sure"
-gap = "dataBits02 is 1 on 9 rows and 0 on the rest, and nothing read says what it means."
+gap = "dataBits02 is 1 on 9 rows and 0 on the rest, and nothing read says what it means. Nothing read says which of the two UnitVehicle rows the retail server sent in message 0x262."
 
 ["ItemSlot.mount_slots"]
 statement = "The model slots of a ride: 65 Mount, 66 MountFront, 67 MountBack, 68 MountLeft and 69 MountRight. They are slots for message 0x262's item visuals and message 0x933; no item is worn in them."
