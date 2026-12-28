@@ -1,5 +1,5 @@
 //// How a title the player picks in the character window (0x078E) is decided and ends
-//// (`character_rule` `title_show_requested` and `title_show_answered`, `title_grant.can_show`,
+//// (`title_step` `title_show_requested` and `title_show_answered`, `title_grant.can_show`,
 //// `character_ask` `SavingShownTitle`). Expected values come from these places.
 //// - The client sends 0x78E only for a title it holds (`IsOwnedTitleHeld` 0x1403d6d10) or 0 for
 ////   none, and sets the shown title only from 0x189, so nothing is sent to the client from the

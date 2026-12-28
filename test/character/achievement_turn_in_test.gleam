@@ -1,4 +1,4 @@
-//// The achievements a turn-in ticks, in the character's rule (`character_rule`: `ask_turn_in`,
+//// The achievements a turn-in ticks, in the character's rule (`quest_step`: `ask_turn_in`,
 //// `turn_in_answered`) and the ask's end (`character_ask`). Expected values come from these places.
 //// - `opcode.0xaf`, reader 0x14008c590: the message carries the entries whose words changed, each
 ////   with its whole new words; the client replaces them and, for a time that is not 0, raises

@@ -108,7 +108,7 @@ pub type Settings {
     vendors: Vendors,
     /// What each creature's death can drop, from the content load
     /// (genesis_prime/root/content/creature_drop), which a kill's credit is answered from
-    /// (genesis_prime/character/character_rule).
+    /// (genesis_prime/character/event_step).
     drops: DropLists,
     bag_contents: BagContents,
     /// What the item store sells.
@@ -152,7 +152,7 @@ pub type Settings {
     loaded_spawns: LoadedSpawns,
     /// Where a recall from the Stuck window lands a player, by BindPoint id, from the content
     /// load (genesis_prime/root/content/spawn `bind_places`): the character reads it for the
-    /// bind recall (genesis_prime/character/character_rule `recall_taken`).
+    /// bind recall (genesis_prime/character/travel_step `recall_taken`).
     bind_places: Dict(Int, Place),
     /// The scripted objectives that only an instance run or a PvP match can complete, from
     /// the content load (genesis_prime/root/content/objective_set, table `held_objective`): the
@@ -320,8 +320,8 @@ pub type Status {
 ///          Looking(character, unit, what)
 ///                                 the character holds the player and asked the registry
 ///                                 whether the character of a looked-up row is online
-///                                 (`character_rule.Online`) or the who table for its friends'
-///                                 rows (`character_rule.ReadFriends`); it has no ask of its own out
+///                                 (`character_out.Online`) or the who table for its friends'
+///                                 rows (`character_out.ReadFriends`); it has no ask of its own out
 ///                                 (`character.asking` is `None`), and an end of the connection
 ///                                 saves the place meanwhile
 ///          Entering(entry, from)  no player is held yet, or the old one is gone: world entry's
@@ -345,13 +345,13 @@ pub type Waiting {
 /// What a wait in `Looking` is for.
 pub type Lookup {
   /// Whether the character of `row` is online, for the 0x599 that answers the client's 0x597
-  /// `asked` (`character_rule.Online`).
+  /// `asked` (`character_out.Online`).
   Presence(row: store.CharacterInfo, asked: CharacterInfoRequest)
   /// Whether the player `name`, the character `target`, whom the character invites to be
   /// neighbours, is online.
   InvitedPresence(name: String, target: Int)
   /// The who table's rows of the characters or accounts `named`, for `reading`
-  /// (`character_rule.ReadFriends`).
+  /// (`character_out.ReadFriends`).
   FriendRows(named: who_table.Named, reading: friend_status.Reading)
 }
 
@@ -757,7 +757,7 @@ pub fn after_save(character character: character.State) -> AfterSave {
 }
 
 /// Whether the character's save of the place got no answer and waits to be asked again when its
-/// retry timer fires (`character_rule.StartsSaveRetry`): its ask is not out, and it holds the
+/// retry timer fires (`character_out.StartsSaveRetry`): its ask is not out, and it holds the
 /// request.
 pub fn waits_to_ask_again(session session: Session) -> Bool {
   case character_of(session.status) {
@@ -1042,7 +1042,7 @@ pub fn looking(
 /// and its outs are carried out in the order it gave them (`carried_save`). With a report held
 /// the connection asks the store and waits in `Waiting(Asked)`. With a pull out, the unit is
 /// told `ReportNow` and a report deadline starts, the connection goes on taking what the unit
-/// sends, and the save is asked when the unit's report or the deadline comes (`character_rule`
+/// sends, and the save is asked when the unit's report or the deadline comes (`save_step`
 /// `reported`, `ReportLate`); a pull the periodic save left out is cancelled first. A unit that
 /// has sent its last message answers nothing: the character saves the report that message
 /// carried. `notice` is written to the client when the connection ends.

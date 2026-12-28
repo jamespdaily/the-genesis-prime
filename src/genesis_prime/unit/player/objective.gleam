@@ -1,6 +1,6 @@
 //// What the unit tells the character about the quests, on the game connection: a use of a
 //// creature or object, a cast that counts, a cast's quest advances, a position or zone
-//// that changed, and what the player holds changing (genesis_prime/character/character_rule decides
+//// that changed, and what the player holds changing (genesis_prime/character/quest/quest_progress_step decides
 //// each: the objectives, their frames, the buttons, the deadline timer, the copy of the quests
 //// the unit reads, the units taken out of sight).
 ////

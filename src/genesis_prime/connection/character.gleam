@@ -208,7 +208,7 @@ pub fn character_watch_ended(
 
 /// What another player's connection told this one about chat (genesis_prime/shared/chat/chat_tell):
 /// the character takes it with the player in the world; with none, the outs of
-/// `character_rule.without_player` are carried out (a whisper is answered `NotHeard`, any other
+/// `chat_step.without_player` are carried out (a whisper is answered `NotHeard`, any other
 /// tell is dropped).
 pub fn told(
   session session: Session,
@@ -225,7 +225,7 @@ pub fn told(
 
 /// What another player's connection told this one about a friend invite
 /// (genesis_prime/shared/friendship/friend_tell): the character takes it with the player in the
-/// world; with none, the outs of `character_rule.friend_without_player` are carried out (an
+/// world; with none, the outs of `friendship_step.friend_without_player` are carried out (an
 /// invite is answered `Refused`, a reply is dropped).
 pub fn friend_told(
   session session: Session,
@@ -242,7 +242,7 @@ pub fn friend_told(
 
 /// What another player's connection told this one about a group
 /// (genesis_prime/shared/group/group_tell): the character takes it with the player in the world;
-/// with none, the outs of `character_rule.group_without_player` are carried out (an invite or a
+/// with none, the outs of `group_step.group_without_player` are carried out (an invite or a
 /// join request is answered `NotDelivered`, a reply is dropped).
 pub fn group_told(
   session session: Session,
@@ -335,7 +335,7 @@ pub fn channels_left(
 
 /// What another player's connection told this one about a guild invite
 /// (genesis_prime/shared/guild/guild_tell): the character takes it with the player in the
-/// world; with none, the outs of `character_rule.guild_without_player` are carried out.
+/// world; with none, the outs of `guild_step.guild_without_player` are carried out.
 pub fn guild_told(
   session session: Session,
   now now: Now,

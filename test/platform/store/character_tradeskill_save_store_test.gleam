@@ -8,7 +8,7 @@
 ////   (`genesis_prime/platform/store/store`): the statement writes the entries all or none, only
 ////   while the character's epoch is the request's; an entry the row already holds changes nothing,
 ////   so a retry answers `TradeskillsAlreadyStored`; a refusing check is answered by its name.
-//// - The character reads the answers in `tradeskill_answered` (`character_rule`).
+//// - The character reads the answers in `tradeskill_answered` (`tradeskill_step`).
 //// A save does not raise the epoch, a load does, so the rows are read straight from the table.
 
 import genesis_prime/platform/store/store.{

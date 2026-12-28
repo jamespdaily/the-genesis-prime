@@ -37,7 +37,7 @@
 ////   outlives each map and each character state, counts the recoveries: at most 3, and the count restarts when 60 s have
 ////   passed since the last recovery began (both numbers this project's guesses). A `MapLost` past
 ////   the budget ends the connection with reason 8, as a world's end does, the report saved.
-//// - **A 0xC0 leaves the world in this order** (the character's rule, `character_rule` `pull`
+//// - **A 0xC0 leaves the world in this order** (the character's rule, `save_step` `pull`
 ////   and `after_save`): its chat groups left, its timers cancelled and its unit's casts and
 ////   strikes left (the 0x355 of its unit is sent to each viewer), the watch on the map dropped,
 ////   the place saved (the character's `SavingPlace` with `Camped`), the map's run asked to take the player out
@@ -846,7 +846,7 @@ fn in_world_status(session session: Session, holder holder: Holder) -> Status {
 }
 
 /// A player in the world moves to `place`, which may be in another world: the character asks
-/// the map to take it out (`character_rule` `map_change_taken`: its chat groups and timers and
+/// the map to take it out (`travel_step` `map_change_taken`: its chat groups and timers and
 /// its unit's casts and strikes leave first), and the join at `place` follows the unit's end
 /// (`ask_answered`), with `health` as its saved health (`None` is a full one) and the system
 /// line `told` after the entry burst. Nothing is saved: the next stay's timer saves the new

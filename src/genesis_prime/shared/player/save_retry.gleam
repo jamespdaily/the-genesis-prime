@@ -1,6 +1,6 @@
 //// Whether a save of the player's place that got no answer is asked again, and when. A pure
 //// rule: the connection's character gives the outcome of an ask and the time left, and carries
-//// out what comes back (genesis_prime/character/character_rule `retried`, `retry_due`).
+//// out what comes back (genesis_prime/character/save_step `retried`, `retry_due`).
 ////
 //// The same request is asked again, with the same `session_epoch` and `save_sequence`: the
 //// save's SQL writes only when the stored sequence is below the request's, so a request that

@@ -1,6 +1,6 @@
 //// The recipes a completed achievement rewards, queued and learned in one save
-//// (`character_rule`: `achievements_answered`, `turn_in_answered`, `recipes_reconciled`,
-//// `learn_answered`). Expected values come from these places.
+//// (`achievement_step`: `achievements_answered`; `quest_step`: `turn_in_answered`; `owed_step`:
+//// `recipes_reconciled`; `tradeskill_step`: `learn_answered`). Expected values come from these places.
 //// - TradeskillAchievementReward row 162: achievement 1471 rewards recipe 2954, a plain recipe of
 ////   tradeskill 16 with flags 8. Recipe 270 has flags bit 0, which the client learns itself at its
 ////   tier (`opcode.0x860`), so the character's set holds it already.

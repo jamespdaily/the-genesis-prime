@@ -62,7 +62,7 @@
 ////   retail record of drops gives no count: a whole number of 1 or more each, held by the table
 ////   (`game_number_loot_counts_are_whole_numbers_of_1_or_more`, migration 0057), in the unit
 ////   `count`. A kill that has a drop list drops `loot_items_per_kill` items, each a pick of the
-////   list in a stack of `loot_stack_count` (genesis_prime/character/character_rule).
+////   list in a stack of `loot_stack_count` (genesis_prime/character/loot_step).
 //// - **The refund window** is a whole number of milliseconds above 0, held by the table
 ////   (`game_number_refund_window_ms_is_a_whole_positive_ms`, migration 0083): a stack bought from
 ////   a vendor sells back at the price paid until that long after the purchase. The client holds

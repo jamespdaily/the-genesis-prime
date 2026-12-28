@@ -124,7 +124,7 @@ pub fn carry_out(
       case connection_state.holds_a_player(session.status) {
         Some(_) ->
           // The camp is the character's: it gives up the stay, saves the place, and asks the
-          // map to take the player out (`character_rule` `pull`, `after_save`).
+          // map to take the player out (`save_step` `pull`, `after_save`).
           connection_character.taken(
             session:,
             now:,

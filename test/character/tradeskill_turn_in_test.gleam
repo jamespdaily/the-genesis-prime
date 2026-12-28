@@ -1,4 +1,4 @@
-//// The tradeskill entries a turn-in changes, in the character's rule (`character_rule`: `ask_turn_in`,
+//// The tradeskill entries a turn-in changes, in the character's rule (`quest_step`: `ask_turn_in`,
 //// `turn_in_answered`) and the quest turn-in's answer (`quest_turn_in.answered`). Expected values
 //// come from these places.
 //// - `opcode.0x860`, reader `0x1405e52f0`: the client handles each 0x0860 alone, replacing the

@@ -1,5 +1,5 @@
 //// A play judges the achievements the saved state already proves, once, at its first idle
-//// boundary (`achievement_stands`, `character_rule.achievements_started`): a level, a reputation,
+//// boundary (`achievement_stands`, `owed_step.achievements_started`): a level, a reputation,
 //// a tier, a recipe, a quest, a completed achievement and a held item. An event that left no
 //// state (a kill, a craft, a use) is not judged. The judging, a reward recipe and an earned title
 //// are saves no player asked for, so one that gets no answer lets the player play on: the next play
