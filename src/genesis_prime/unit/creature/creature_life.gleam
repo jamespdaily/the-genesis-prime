@@ -257,7 +257,7 @@ pub fn is_shown(life life: Life) -> Bool {
 pub fn despawned(life life: Life, body body: Body) -> Option(#(Life, Int)) {
   case life {
     Alive(..) -> Some(#(Despawned, body.respawn_ms))
-    Dead | Despawned -> None
+    _ -> None
   }
 }
 

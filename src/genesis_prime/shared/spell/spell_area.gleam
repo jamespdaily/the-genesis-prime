@@ -830,7 +830,7 @@ fn area_of(
   })
   let area_row = case read {
     Some(Ordered(row:)) -> Some(row)
-    Some(ByHealth(..)) | None -> None
+    _ -> None
   }
   use placed <- result.try(placed_rows(
     id:,
@@ -1775,12 +1775,7 @@ fn phase_of(
               ))
             False -> Error(Nil)
           }
-        spell_plan.Heal(..), spell_plan.ToldAtEachTick
-        | spell_plan.Heal(..), spell_plan.NotTold
-        | spell_plan.TickingHeal(..), spell_plan.ToldAtGo
-        | spell_plan.TickingHeal(..), spell_plan.ToldAtEachTick
-        | spell_plan.TickingHeal(..), spell_plan.NotTold
-        -> Error(Nil)
+        _, _ -> Error(Nil)
       }
     })
   let starts_children =

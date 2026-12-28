@@ -628,7 +628,7 @@ pub fn held_spell_on_player(
         HeldOnPlayer(source: held_source, address:, spell4_id:, ..)
           if held_source == source && address.unit_id == unit_id
         -> Ok(spell4_id)
-        HeldOnPlayer(..) | HeldOnCreature(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   })
@@ -1144,14 +1144,7 @@ pub type PressedFrom {
 pub fn passed_in_of(live live: Live) -> Option(Float) {
   case live.pressed {
     Some(Item(passed_in:, ..)) -> Some(passed_in)
-    Some(QuestButton)
-    | Some(Recall(..))
-    | Some(Escape)
-    | Some(Craft(..))
-    | Some(GridFinish(..))
-    | Some(RapidTransport(..))
-    | Some(GoTo(..))
-    | None -> None
+    _ -> None
   }
 }
 
@@ -1171,14 +1164,7 @@ pub fn named_unit(
 pub fn handed_down(live live: Live) -> Option(PressedFrom) {
   case live.pressed {
     Some(Item(..) as from) -> Some(from)
-    Some(QuestButton)
-    | Some(Recall(..))
-    | Some(Escape)
-    | Some(Craft(..))
-    | Some(GridFinish(..))
-    | Some(RapidTransport(..))
-    | Some(GoTo(..))
-    | None -> None
+    _ -> None
   }
 }
 
@@ -1387,7 +1373,7 @@ pub type Held {
 pub fn client_cast_id_of(origin origin: PressOrigin) -> Option(Int) {
   case origin {
     ClientCast(client_cast_id:) -> Some(client_cast_id)
-    HeldKey | AutoAttack -> None
+    _ -> None
   }
 }
 

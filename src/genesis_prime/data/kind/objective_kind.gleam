@@ -1,7 +1,7 @@
 //// The kind of a QuestObjective row, decoded once from its `type` and `data`: the one
 //// place the server names the client's objective types. A rule that sorts objectives
-//// by type matches on `Kind`, so a new variant names every place that must handle it,
-//// and the coverage measure counts a type through `is_counted`, so a rule and the
+//// by type matches on `Kind`, so a new variant names every place that sorts them (one that
+//// looks for a single kind ignores the rest), and the coverage measure counts a type through `is_counted`, so a rule and the
 //// measure cannot disagree. Each variant carries what the row's `data` names for its
 //// type; types with no variant are `Unread`.
 ////
@@ -172,30 +172,7 @@ pub fn of_row(row: QuestObjective) -> Kind {
 pub fn used_creature(kind: Kind) -> Result(Creature2Id, Nil) {
   case kind {
     UseCreature(creature2_id:) -> Ok(creature2_id)
-    Unconditional
-    | KillCreature(_)
-    | TalkTo(_)
-    | CollectItem(_)
-    | Scripted
-    | KillGroup(_)
-    | ServerChecklist
-    | ServerGroupChecklist(_)
-    | CastSpell(_)
-    | ChecklistUse(_)
-    | KillByCluster(_)
-    | VisitZone(_)
-    | ChecklistTalk(_)
-    | ReachPlace
-    | UseGroup(_)
-    | FinishQuest(_)
-    | ChecklistActivate(_)
-    | Placeholder
-    | CollectVirtualItem(_)
-    | CraftItem(_)
-    | ObtainSchematic(_)
-    | KillByDifficulty(_)
-    | LearnTradeskills
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -203,30 +180,7 @@ pub fn used_creature(kind: Kind) -> Result(Creature2Id, Nil) {
 pub fn visited_zone(kind: Kind) -> Result(WorldZoneId, Nil) {
   case kind {
     VisitZone(world_zone_id:) -> Ok(world_zone_id)
-    Unconditional
-    | KillCreature(_)
-    | TalkTo(_)
-    | CollectItem(_)
-    | Scripted
-    | KillGroup(_)
-    | ServerChecklist
-    | ServerGroupChecklist(_)
-    | CastSpell(_)
-    | UseCreature(_)
-    | ChecklistUse(_)
-    | KillByCluster(_)
-    | ChecklistTalk(_)
-    | ReachPlace
-    | UseGroup(_)
-    | FinishQuest(_)
-    | ChecklistActivate(_)
-    | Placeholder
-    | CollectVirtualItem(_)
-    | CraftItem(_)
-    | ObtainSchematic(_)
-    | KillByDifficulty(_)
-    | LearnTradeskills
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -235,30 +189,7 @@ pub fn visited_zone(kind: Kind) -> Result(WorldZoneId, Nil) {
 pub fn cast_spell(kind: Kind) -> Result(Spell4Id, Nil) {
   case kind {
     CastSpell(spell4_id:) -> Ok(spell4_id)
-    Unconditional
-    | KillCreature(_)
-    | TalkTo(_)
-    | CollectItem(_)
-    | Scripted
-    | KillGroup(_)
-    | ServerChecklist
-    | ServerGroupChecklist(_)
-    | UseCreature(_)
-    | ChecklistUse(_)
-    | KillByCluster(_)
-    | VisitZone(_)
-    | ChecklistTalk(_)
-    | ReachPlace
-    | UseGroup(_)
-    | FinishQuest(_)
-    | ChecklistActivate(_)
-    | Placeholder
-    | CollectVirtualItem(_)
-    | CraftItem(_)
-    | ObtainSchematic(_)
-    | KillByDifficulty(_)
-    | LearnTradeskills
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -267,30 +198,7 @@ pub fn cast_spell(kind: Kind) -> Result(Spell4Id, Nil) {
 pub fn used_group(kind: Kind) -> Result(TargetGroupId, Nil) {
   case kind {
     UseGroup(target_group_id:) -> Ok(target_group_id)
-    Unconditional
-    | KillCreature(_)
-    | TalkTo(_)
-    | CollectItem(_)
-    | Scripted
-    | KillGroup(_)
-    | ServerChecklist
-    | ServerGroupChecklist(_)
-    | CastSpell(_)
-    | UseCreature(_)
-    | ChecklistUse(_)
-    | KillByCluster(_)
-    | VisitZone(_)
-    | ChecklistTalk(_)
-    | ReachPlace
-    | FinishQuest(_)
-    | ChecklistActivate(_)
-    | Placeholder
-    | CollectVirtualItem(_)
-    | CraftItem(_)
-    | ObtainSchematic(_)
-    | KillByDifficulty(_)
-    | LearnTradeskills
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -334,30 +242,7 @@ pub fn used_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
 pub fn killed_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
   case kind {
     ServerGroupChecklist(target_group_id:) -> Ok(target_group_id)
-    Unconditional
-    | KillCreature(_)
-    | TalkTo(_)
-    | CollectItem(_)
-    | Scripted
-    | KillGroup(_)
-    | ServerChecklist
-    | CastSpell(_)
-    | UseCreature(_)
-    | ChecklistUse(_)
-    | KillByCluster(_)
-    | VisitZone(_)
-    | ChecklistTalk(_)
-    | ReachPlace
-    | UseGroup(_)
-    | FinishQuest(_)
-    | ChecklistActivate(_)
-    | Placeholder
-    | CollectVirtualItem(_)
-    | CraftItem(_)
-    | ObtainSchematic(_)
-    | KillByDifficulty(_)
-    | LearnTradeskills
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -398,30 +283,7 @@ pub fn placed_target(kind: Kind) -> Result(PlacedTarget, Nil) {
 pub fn talked_creature(kind: Kind) -> Result(Creature2Id, Nil) {
   case kind {
     TalkTo(creature2_id:) -> Ok(creature2_id)
-    Unconditional
-    | KillCreature(_)
-    | CollectItem(_)
-    | Scripted
-    | KillGroup(_)
-    | ServerChecklist
-    | ServerGroupChecklist(_)
-    | CastSpell(_)
-    | UseCreature(_)
-    | ChecklistUse(_)
-    | KillByCluster(_)
-    | VisitZone(_)
-    | ChecklistTalk(_)
-    | ReachPlace
-    | UseGroup(_)
-    | FinishQuest(_)
-    | ChecklistActivate(_)
-    | Placeholder
-    | CollectVirtualItem(_)
-    | CraftItem(_)
-    | ObtainSchematic(_)
-    | KillByDifficulty(_)
-    | LearnTradeskills
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -430,30 +292,7 @@ pub fn talked_creature(kind: Kind) -> Result(Creature2Id, Nil) {
 pub fn talked_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
   case kind {
     ChecklistTalk(target_group_id:) -> Ok(target_group_id)
-    Unconditional
-    | KillCreature(_)
-    | TalkTo(_)
-    | CollectItem(_)
-    | Scripted
-    | KillGroup(_)
-    | ServerChecklist
-    | ServerGroupChecklist(_)
-    | CastSpell(_)
-    | UseCreature(_)
-    | ChecklistUse(_)
-    | KillByCluster(_)
-    | VisitZone(_)
-    | ReachPlace
-    | UseGroup(_)
-    | FinishQuest(_)
-    | ChecklistActivate(_)
-    | Placeholder
-    | CollectVirtualItem(_)
-    | CraftItem(_)
-    | ObtainSchematic(_)
-    | KillByDifficulty(_)
-    | LearnTradeskills
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -461,30 +300,7 @@ pub fn talked_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
 pub fn obtained_schematic(kind: Kind) -> Result(TradeskillSchematic2Id, Nil) {
   case kind {
     ObtainSchematic(tradeskill_schematic2_id:) -> Ok(tradeskill_schematic2_id)
-    Unconditional
-    | KillCreature(_)
-    | TalkTo(_)
-    | Scripted
-    | KillGroup(_)
-    | ServerChecklist
-    | ServerGroupChecklist(_)
-    | CastSpell(_)
-    | UseCreature(_)
-    | ChecklistUse(_)
-    | KillByCluster(_)
-    | VisitZone(_)
-    | ChecklistTalk(_)
-    | ReachPlace
-    | UseGroup(_)
-    | FinishQuest(_)
-    | ChecklistActivate(_)
-    | Placeholder
-    | CollectItem(_)
-    | CollectVirtualItem(_)
-    | CraftItem(_)
-    | KillByDifficulty(_)
-    | LearnTradeskills
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -492,30 +308,7 @@ pub fn obtained_schematic(kind: Kind) -> Result(TradeskillSchematic2Id, Nil) {
 pub fn collected_item(kind: Kind) -> Result(Item2Id, Nil) {
   case kind {
     CollectItem(item2_id:) -> Ok(item2_id)
-    Unconditional
-    | KillCreature(_)
-    | TalkTo(_)
-    | Scripted
-    | KillGroup(_)
-    | ServerChecklist
-    | ServerGroupChecklist(_)
-    | CastSpell(_)
-    | UseCreature(_)
-    | ChecklistUse(_)
-    | KillByCluster(_)
-    | VisitZone(_)
-    | ChecklistTalk(_)
-    | ReachPlace
-    | UseGroup(_)
-    | FinishQuest(_)
-    | ChecklistActivate(_)
-    | Placeholder
-    | CollectVirtualItem(_)
-    | CraftItem(_)
-    | ObtainSchematic(_)
-    | KillByDifficulty(_)
-    | LearnTradeskills
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -566,30 +359,7 @@ pub fn output_schematic(
 pub fn finished_quest(kind: Kind) -> Result(Quest2Id, Nil) {
   case kind {
     FinishQuest(quest2_id:) -> Ok(quest2_id)
-    Unconditional
-    | KillCreature(_)
-    | TalkTo(_)
-    | CollectItem(_)
-    | Scripted
-    | KillGroup(_)
-    | ServerChecklist
-    | ServerGroupChecklist(_)
-    | CastSpell(_)
-    | UseCreature(_)
-    | ChecklistUse(_)
-    | KillByCluster(_)
-    | VisitZone(_)
-    | ChecklistTalk(_)
-    | ReachPlace
-    | UseGroup(_)
-    | ChecklistActivate(_)
-    | Placeholder
-    | CollectVirtualItem(_)
-    | CraftItem(_)
-    | ObtainSchematic(_)
-    | KillByDifficulty(_)
-    | LearnTradeskills
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -668,30 +438,7 @@ pub fn kills_by_cluster(kind: Kind) -> Bool {
 pub fn kills_by_difficulty(kind: Kind) -> Result(Creature2DifficultyId, Nil) {
   case kind {
     KillByDifficulty(creature2_difficulty_id:) -> Ok(creature2_difficulty_id)
-    Unconditional
-    | KillCreature(_)
-    | TalkTo(_)
-    | CollectItem(_)
-    | Scripted
-    | KillGroup(_)
-    | ServerChecklist
-    | ServerGroupChecklist(_)
-    | CastSpell(_)
-    | UseCreature(_)
-    | ChecklistUse(_)
-    | KillByCluster(_)
-    | VisitZone(_)
-    | ChecklistTalk(_)
-    | ReachPlace
-    | UseGroup(_)
-    | FinishQuest(_)
-    | ChecklistActivate(_)
-    | Placeholder
-    | CollectVirtualItem(_)
-    | CraftItem(_)
-    | ObtainSchematic(_)
-    | LearnTradeskills
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

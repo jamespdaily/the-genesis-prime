@@ -54,11 +54,7 @@ pub fn facing(facers facers: Facers, unit_id unit_id: Int) -> List(Int) {
 fn faced_unit(face face: Option(Face)) -> Option(Int) {
   case face {
     Some(creature_turn.Unit(unit_id:)) -> Some(unit_id)
-    Some(creature_turn.Point(..))
-    | Some(creature_turn.Fixed(..))
-    | Some(creature_turn.Home(..))
-    | Some(creature_turn.Spinning(..))
-    | None -> None
+    _ -> None
   }
 }
 
