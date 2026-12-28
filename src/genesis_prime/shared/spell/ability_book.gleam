@@ -136,3 +136,18 @@ pub fn available(
   let locked = locked(gates:, amps:)
   list.filter(book, fn(base) { !list.contains(locked, base) })
 }
+
+/// The bag index of the first collected spell. Every class's bag stays below it, so a level
+/// rise moves no mount.
+pub const first_collected_index = 256
+
+/// A collected spell of the character's bag: its Spell4, its place in the collection and the
+/// Spell4Base the client's book shows it by.
+pub type Collected {
+  Collected(spell4_id: Int, position: Int, base: Spell4BaseId)
+}
+
+/// The bag index of the collected spell at this place in the collection.
+pub fn collected_index(position position: Int) -> Int {
+  position
+}

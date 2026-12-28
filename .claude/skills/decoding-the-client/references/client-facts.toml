@@ -30202,3 +30202,44 @@ statement = "The model slots of a ride: 65 Mount, 66 MountFront, 67 MountBack, 6
 proof = "`table_rows -- ItemSlot`: the EnumName of rows 65 to 69; their equippedSlotFlags are 0."
 grade = "fairly sure"
 gap = "Which unit wears each slot, the mount or its rider, is not read."
+
+
+["0x140766e20"]
+statement = "The Lua function that lists the mounts for the collection window. It walks every spell the client tags as a mount. A mount is known when the player's ability book holds its Spell4Base with an active tier; an unknown one tagged 11 is left out. Each entry also says whether it is a hoverboard, a rental (tag 9) and customisable."
+proof = "Saved C cabfc399c345589f: the registry's list of tag 5, the ability book entry's tier, the type 36 row's dataBits03, 04 and 00, UnitVehicle type 4 for bIsHoverboard, tag 9 for bIsRentalMount."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "LuaCollectiblesLibGetMountList"
+
+["opcode.0x129"]
+statement = "Message 0x129, world server to client: the player gained a mount. Body: a Spell4 id (18 bits). The client writes 'You added <name> to your Collectibles.' and raises MountUnlocked, on which the collection window reads its list again. It adds nothing to the ability book. An id with no spell is read without a check, so it can end the client."
+proof = "Reader 0x140080d30 (18 bits). Handler 0x1403a9340 (cabfc399c345589f): text 751825, MountUnlocked. MountCustomization.lua handles the event."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x1403a9340"]
+statement = "Handles message 0x129: the chat line for a new mount and the event MountUnlocked."
+proof = "Saved C cabfc399c345589f; text 751825 by client_files.py."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "HandleMessage0129"
+
+["0x1403a9cd0"]
+statement = "Sets the mount that the Mount key summons. It accepts only a spell tagged 5 (Mount) that the ability book holds with an active tier. Nothing is sent: the action bar add-on keeps the choice on the player's computer, and picks the first known mount when it has none."
+proof = "Saved C cabfc399c345589f; caller GameLib.SetShortcutMount; ActionBarFrame.lua RedrawMounts, run on AbilityBookChange."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "SetShortcutMount"
+
+["0x14077fc70"]
+statement = "The Mount key's button: an ability shortcut whose spell is the mount SetShortcutMount kept. With none kept it does nothing. So a press reaches the server as message 0x9a with the mount's ability bag index."
+proof = "Saved C cabfc399c345589f: reads the kept spell, then runs the common shortcut input. 0x1403d8c10 leaves spells tagged Mount out of hold-to-continue, so 0x4db is never sent for one."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "MountShortcutInput"
+
+["Spell4Effects.effectType.125"]
+statement = "UnlockMount: the player learns the mount spell in dataBits00 (a Spell4 id). 325 rows name 324 mounts, 323 of them with a SummonMount row. Three rows have a duration (two of 7,200,000 ms, one of 3,600,000 ms): the rented mounts 77358, 77504 and 80222."
+proof = "Enum name: bytes at 0x140c34140. `table_rows -- Spell4Effects effectType=125`. Item 5923 (Equivar) casts 48517, whose one row names 2823."
+grade = "fairly sure"
+gap = "That the duration is how long the mount is owned is read from the numbers and tag 9 alone."

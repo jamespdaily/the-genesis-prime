@@ -9950,6 +9950,11 @@ pub fn plans_with_later(tables tables: table_store.Tables) -> Plans {
   table_store.derived(tables:, key: plans_key).with_later
 }
 
+/// The plans of the mount spells an item's use teaches, by Spell4Base id.
+pub fn mount_plans(tables _tables: table_store.Tables) -> Plans {
+  dict.new()
+}
+
 /// The ability book as the client holds it: the bag, then the alternate each bag
 /// ability names, in bag order.
 pub fn book(

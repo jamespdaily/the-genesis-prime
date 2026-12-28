@@ -236,6 +236,12 @@ pub const plain_words =
     runes: None,
   )
 
+/// A spell the character has collected, a mount's: its Spell4 id and its place in the
+/// collection, which gives the bag index a press of it names and never changes.
+pub type CollectedSpell {
+  CollectedSpell(spell4_id: Int, position: Int)
+}
+
 /// An item a character holds in its equipped slots, inventory or bank, as the
 /// character_item table keeps it. `item_guid` is the item's identity for every
 /// later message about it: the database made it with the row, never makes it
@@ -3727,6 +3733,8 @@ pub type WorldAnswer {
     action_sets: ActionSets,
     reputations: List(HeldReputation),
     schematics: List(Int),
+    /// The mounts the character has collected, by their place in its collection.
+    collected: List(CollectedSpell),
     taxi_nodes: List(Int),
     reward_tracks: List(HeldRewardTrack),
     bind_point_id: Int,

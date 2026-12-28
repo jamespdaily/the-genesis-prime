@@ -1396,6 +1396,7 @@ pub fn caster_of(
     ),
     quests: unit_state.quests_of(entered:),
     schematics: entered.copies.schematics,
+    collected: [],
     player: prerequisite_player.of(tables:, entered:),
     checker: prerequisite_player.checker_of(entered:),
     bind_held: entered.bind_held,

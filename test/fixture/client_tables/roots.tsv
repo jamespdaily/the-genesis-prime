@@ -4321,3 +4321,9 @@ Item2	32897	second part the prototype salvages into	character_loot_bag_rule_test
 Creature2	22691	giver of quest 9035	pushed_item_test, game_wire_pushed_item_test
 Creature2	52678	receiver of quest 9035	game_wire_pushed_item_test
 Spell4	2823	ground mount summon, a SummonMount row	ride_step_test
+Item2	4101	the mount item of Spell4 18990	character_collected_rule_test
+Item2	41024	the mount item AccountItem 14 gives	character_account_inventory_rule_test
+Item2	49854	a rented mount item	cast_mount_test
+AccountItem	14	account item of a mount item	character_account_inventory_rule_test
+Spell4	18990	the mount Item2 4101 teaches	world_entry_collected_test
+Spell4	66663	the mount Item2 41024 teaches	world_entry_collected_test

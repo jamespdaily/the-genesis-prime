@@ -22,12 +22,15 @@
 //// - `opcode.0x7fc`: the refusal carries the client's cast id, the spell and the result.
 
 import connection/intent_support
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse} as use_message
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_go
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id, UnitRaceId}
+import genesis_prime/data/table/id.{
+  Creature2Id, Faction2Id, Item2Id, Spell4BaseId, UnitRaceId,
+}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
@@ -35,6 +38,7 @@ import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate.{type Target, Usable}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
@@ -2396,4 +2400,57 @@ pub fn an_unlock_item_for_an_open_set_is_refused_before_the_spend_test() -> Nil 
     as "an item for a set not open starts its cast"
   assert press.gives.action_sets == [1] && press.gives.recipes == []
     as "and the press carries the set to open"
+}
+
+/// The press of the mount item `item2` by a caster that collected `collected`.
+fn mount_item_used(
+  item2 item2: Int,
+  collected collected: List(ability_book.Collected),
+) -> Result(cast_state.Used, cast_state.Refusal) {
+  used_with(
+    tables: tables(),
+    state: cast_state.new(),
+    caster: cast_state.Caster(..throwing(), collected:),
+    held: Some(item2),
+    charges: 1,
+    body: the_body(
+      client_cast_id: clients_cast_id,
+      item: the_item_place,
+      target_unit_id: 0,
+    ),
+    target: activate.Unseen,
+    at: 1000,
+  )
+}
+
+/// Item2 4101 casts Spell4 47437, whose one row is the UnlockMount of Spell4 18990. A known
+/// mount's item is refused at the press, before the costs and the spend, with 17
+/// (SpellPreRequisites), the result a failed type 214 gives an item (the server's choice).
+pub fn a_known_mount_is_not_learned_twice_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(cast_state.Started(..)) = mount_item_used(4101, [])
+    as "an unknown mount's item is used"
+  let assert Ok(cast_state.Frames(effects:, ..)) =
+    mount_item_used(4101, [
+      ability_book.Collected(
+        spell4_id: 18_990,
+        position: 0,
+        base: Spell4BaseId(8740),
+      ),
+    ])
+    as "a known mount's item is not: no spend follows, so it stays"
+  assert support.refusal_results(effects:) == [17]
+}
+
+/// Item2 49854 casts Spell4 77357, whose UnlockMount row has a duration of 7,200,000 ms: a
+/// rental, which the server does not give.
+pub fn a_rented_mount_item_is_refused_with_its_reason_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(cast_state.Frames(effects:, ..)) = mount_item_used(49_854, [])
+    as "no cast starts, so the item stays"
+  assert support.refusals(effects:) == [cast_result.IllegalSpellCast]
+  assert list.any(support.logs(effects:), fn(line) {
+    string.contains(line.1, "rents the mount for 7200000 ms")
+  })
+    as "the log names what is missing"
 }

@@ -7456,6 +7456,7 @@ fn load_character(
           shown_title_id: row.shown_title_id,
           input_key_set: row.input_key_set,
         ),
+        collected: [],
         return_place: returned_place(row:),
         copy: row.copy_instance,
         session_epoch: epoch,

@@ -43,6 +43,7 @@ import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource.{type Payment, type Resources}
 import genesis_prime/shared/spell/craft_spell
@@ -173,6 +174,8 @@ pub type Caster {
     /// The recipes the player holds (TradeskillSchematic2 ids), which an item that teaches
     /// only recipes it holds is refused against.
     schematics: Set(Int),
+    /// The mounts the player has collected: a press of a bag index from 256 names one.
+    collected: List(ability_book.Collected),
     /// The player's race, class, path, gender, level, World and zones, which the
     /// prerequisite types on the player (1, 2, 3, 10, 26, 39, 52 and 109) read.
     player: prerequisite.Player,

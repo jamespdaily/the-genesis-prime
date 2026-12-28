@@ -276,6 +276,7 @@ import genesis_prime/data/message/mail_inbox.{type MailInbox}
 import genesis_prime/data/message/mail_item_result.{type MailItemResult}
 import genesis_prime/data/message/mail_result.{type MailResult}
 import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
+import genesis_prime/data/message/mount_unlocked.{type MountUnlocked}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
 }
@@ -530,6 +531,7 @@ pub type ServerMessage {
   PetStanceChanged(message: PetStanceChanged)
   QuestSpellShortcut(message: QuestSpellShortcut)
   ItemAdded(message: ItemAdded)
+  MountUnlocked(message: MountUnlocked)
   ItemCountChanged(message: ItemCountChanged)
   ItemRemoved(message: ItemRemoved)
   ItemChargesChanged(message: ItemChargesChanged)
@@ -1002,6 +1004,7 @@ pub fn decode(
     0x0176 ->
       decoded(body, message_id, quest_spell_shortcut.decode, QuestSpellShortcut)
     0x0111 -> decoded(body, message_id, item_added.decode, ItemAdded)
+    0x0129 -> decoded(body, message_id, mount_unlocked.decode, MountUnlocked)
     0x017F ->
       decoded(body, message_id, item_count_changed.decode, ItemCountChanged)
     0x0148 -> decoded(body, message_id, item_removed.decode, ItemRemoved)
@@ -1760,6 +1763,7 @@ pub fn name(message: ServerMessage) -> String {
     PetStanceChanged(..) -> "pet_stance_changed"
     QuestSpellShortcut(..) -> "quest_spell_shortcut"
     ItemAdded(..) -> "item_added"
+    MountUnlocked(..) -> "mount_unlocked"
     ItemCountChanged(..) -> "item_count_changed"
     ItemRemoved(..) -> "item_removed"
     ItemChargesChanged(..) -> "item_charges_changed"
