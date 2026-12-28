@@ -41,8 +41,8 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
     as "a gap counts the 89 the creature outside the spell's target group gives"
   assert says(["180", "earlier in the run", "schematic"])
     as "a gap names the 180 an earlier item's schematic gives"
-  assert says(["17", "earlier in the run", "owns the mount", "15 items"])
-    as "a gap counts the 17 an earlier item's mount gives"
+  assert says(["320", "earlier in the run", "owns the mount", "15 items"])
+    as "a gap counts the 320 an earlier item's mount gives"
   assert says(["no target", "915", "337", "244", "119"])
     as "a gap counts the no target answers by what their spells hold"
   assert says(["ground", "position", "91", "1 item whose rows name a quest"])

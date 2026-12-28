@@ -1312,8 +1312,8 @@ fn item_spell_cast(
               )
             {
               True, _ -> refusal(spell4_id, cast_result.SchematicAlreadyKnown)
-              // The result a failed type 214 gives an item (the server's choice).
-              False, True -> refusal(spell4_id, cast_result.SpellPreRequisites)
+              // The client's own check of the press gives it (`0x1403b1f40`).
+              False, True -> refusal(spell4_id, cast_result.ItemAlreadyUnlocked)
               False, False -> Ok(checked)
             }
           ActivationAnswered(..) -> Ok(checked)

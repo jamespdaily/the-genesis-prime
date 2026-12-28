@@ -490,7 +490,7 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Item sweep",
       missing: "the character already owns the mount that "
         <> int.to_string(agree.gap_count(gap: agree.MountOwned))
-        <> " items give, so the server refuses 17: an item earlier in the run gave it, so that answer depends on the order of the run",
+        <> " items give, so the server refuses 320: an item earlier in the run gave it, so that answer depends on the order of the run",
     ),
     gap.Entry(
       area: "Item sweep",

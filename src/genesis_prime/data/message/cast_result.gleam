@@ -144,6 +144,8 @@ pub type CastResult {
   TargetBeneficialInvulnerability
   /// The value 317, the fact file's `Spell.CodeEnumCastResult`.
   Queued
+  /// The value 320, the fact file's `0x1403b1f40`.
+  ItemAlreadyUnlocked
   /// The value 322, the fact file's `opcode.0x9d.target_checks`.
   TargetMustBePvpFlagged
   /// The value 323, the fact file's `opcode.0x9d.target_checks`.
@@ -228,6 +230,7 @@ pub fn to_value(value: CastResult) -> Int {
     TargetInvulnerableToOther -> 307
     TargetBeneficialInvulnerability -> 308
     Queued -> 317
+    ItemAlreadyUnlocked -> 320
     TargetMustBePvpFlagged -> 322
     CasterMustBePvpFlagged -> 323
     RapidTransportInvalid -> 330
@@ -308,6 +311,7 @@ pub fn from_value(number: Int) -> CastResult {
     307 -> TargetInvulnerableToOther
     308 -> TargetBeneficialInvulnerability
     317 -> Queued
+    320 -> ItemAlreadyUnlocked
     322 -> TargetMustBePvpFlagged
     323 -> CasterMustBePvpFlagged
     330 -> RapidTransportInvalid

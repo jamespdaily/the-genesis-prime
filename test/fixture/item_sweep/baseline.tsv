@@ -1155,7 +1155,7 @@
 33000	53252	refused 151	kept	-	-
 33234	60751	refused 285	kept	-	-
 33235	52167	effect	kept	-	-
-34025	53790	refused 17	kept	-	-
+34025	53790	refused 320	kept	sample	-
 35235	57805	effect	removed	-	-
 35236	57808	refused 151	kept	-	-
 35237	57809	no target	removed	-	-
@@ -1510,7 +1510,7 @@
 49457	75986	effect	removed	-	-
 49458	75988	effect	removed	-	-
 49459	75990	effect	removed	-	-
-49468	53790	refused 17	kept	-	-
+49468	53790	refused 320	kept	-	-
 49491	76241	refused 285	kept	-	-
 49492	76242	refused 285	kept	-	-
 49493	76243	refused 285	kept	-	-
@@ -1979,11 +1979,11 @@
 74464	80523	refused 285	kept	-	-
 74465	80541	no target	removed	-	-
 74466	80543	no target	removed	-	-
-74702	79478	refused 17	kept	-	-
+74702	79478	refused 320	kept	-	-
 74703	79468	refused 285	kept	-	-
 74704	79469	refused 285	kept	-	-
 74705	79470	refused 285	kept	-	-
-74708	79265	refused 17	kept	-	-
+74708	79265	refused 320	kept	-	-
 74742	81594	no target	removed	-	-
 74747	81644	refused 285	kept	-	-
 74748	81646	refused 285	kept	-	-
@@ -2486,7 +2486,7 @@
 86901	65458	refused 285	kept	-	-
 86902	65458	refused 285	kept	-	-
 86903	85703	no target	removed	-	-
-86904	69427	refused 17	kept	-	-
+86904	69427	refused 320	kept	-	-
 86909	85712	no target	removed	-	-
 86910	85714	no target	removed	-	-
 86911	85716	no target	removed	-	-
@@ -2612,7 +2612,7 @@
 90167	87221	refused 285	kept	-	-
 90168	87222	refused 285	kept	-	-
 90169	87223	refused 285	kept	-	-
-90177	79265	refused 17	kept	-	-
+90177	79265	refused 320	kept	-	-
 90286	87369	no target	kept	-	-
 90287	83605	no target	kept	-	buff:83610
 90288	87286	refused 285	kept	-	-
@@ -2635,7 +2635,7 @@
 90496	87301	effect	removed	-	-
 90497	87302	confirmed	removed	-	-
 90498	87303	confirmed	removed	-	-
-90505	79478	refused 17	kept	-	-
+90505	79478	refused 320	kept	-	-
 90506	79468	refused 285	kept	-	-
 90507	79469	refused 285	kept	-	-
 90508	79470	refused 285	kept	-	-
@@ -2786,7 +2786,7 @@
 91975	87816	no target	removed	-	-
 91976	87818	no target	removed	-	-
 92071	87829	no target	removed	-	-
-92072	83328	refused 17	kept	-	-
+92072	83328	refused 320	kept	-	-
 92073	87851	refused 285	kept	-	-
 92074	87852	refused 285	kept	-	-
 92075	87853	refused 285	kept	-	-
@@ -2801,14 +2801,14 @@
 92111	65458	refused 285	kept	-	-
 92112	87916	refused 285	kept	-	-
 92113	87921	no target	removed	-	-
-92114	83704	refused 17	kept	-	-
+92114	83704	refused 320	kept	-	-
 92129	65458	refused 285	kept	-	-
 92147	87940	no target	removed	-	-
 92148	87941	refused 285	kept	-	-
 92149	87942	refused 285	kept	-	-
 92150	87943	refused 285	kept	-	-
 92158	87771	refused 285	kept	-	-
-92159	85724	refused 17	kept	-	-
+92159	85724	refused 320	kept	-	-
 92162	88196	refused 285	kept	-	-
 92172	88263	refused 285	kept	-	-
 92173	81964	refused 285	kept	-	-
@@ -2970,19 +2970,19 @@
 92670	88641	no target	removed	-	-
 92777	65458	refused 285	kept	-	-
 92778	88643	refused 285	kept	-	-
-92786	84137	refused 17	kept	-	-
+92786	84137	refused 320	kept	-	-
 92787	84328	refused 285	kept	-	-
 92788	84336	refused 285	kept	-	-
 92789	85696	refused 285	kept	-	-
-92790	85703	refused 17	kept	-	-
+92790	85703	refused 320	kept	-	-
 92791	86989	refused 285	kept	-	-
 92792	87055	refused 285	kept	-	-
-92793	87154	refused 17	kept	-	-
+92793	87154	refused 320	kept	-	-
 92794	87157	refused 285	kept	-	-
 92795	87472	refused 285	kept	-	-
 92796	87474	refused 285	kept	-	-
-92797	87476	refused 17	kept	-	-
-92798	87660	refused 17	kept	-	-
+92797	87476	refused 320	kept	-	-
+92798	87660	refused 320	kept	-	-
 92799	87662	refused 285	kept	-	-
 92823	88647	refused 285	kept	-	-
 92905	88673	refused 151	kept	-	-

@@ -28,7 +28,7 @@ pub type Gap {
   /// 180: the character knows the schematic: an item earlier in the run taught it, or a
   /// tradeskill the character holds teaches it by itself (every character holds Cooking).
   SchematicTaught
-  /// 17: the character owns the mount: an item earlier in the run gave the same one.
+  /// 320: the character owns the mount: an item earlier in the run gave the same one.
   MountOwned
   /// 6: six items (61514, 61735, 85543, 86550, 90286 and 91771) use a spell whose Proxy rows each
   /// sit behind a prerequisite of type 115 (Spell4 83602, 83566 or 87369), a type the server
@@ -218,16 +218,13 @@ fn other(
   not_named not_named: Agreement,
 ) -> Agreement {
   let teaches = list.contains(row.effect_types, schematic_effect)
+  let gives_a_mount = list.contains(row.effect_types, unlock_mount_effect)
   case result {
     105 if row.target_max_range <. distance -> Gap(gap: OutOfRange)
     91 if row.kind == target_mechanic.Ground -> Gap(gap: NoGroundPicked)
     89 if row.cast_group_id != 0 -> Gap(gap: OtherTargetGroup)
     180 if teaches -> Gap(gap: SchematicTaught)
-    17 ->
-      case list.contains(row.effect_types, unlock_mount_effect) {
-        True -> Gap(gap: MountOwned)
-        False -> not_named
-      }
+    320 if gives_a_mount -> Gap(gap: MountOwned)
     _ -> not_named
   }
 }

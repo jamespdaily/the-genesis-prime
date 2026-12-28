@@ -24927,6 +24927,13 @@ grade = "fairly sure"
 gap = "Read from the decompile, not run. The game word 0x15f8 as the player's credits is named from this use."
 name = "CanAffordRapidTransport"
 
+["0x1403b1f40"]
+statement = "The client's check of a spell's effect rows for the caster, the last step of its caster checks before a cast is sent. For a spell with an UnlockMount (125) or UnlockVanityPet (136) row: 4 SpellUnknown when the Spell4 in dataBits00 has no spell, and 320 ItemAlreadyUnlocked when the player's ability book holds that spell's base with an active tier. An UnlockPetFlair (123) row gives 320 for a flair already unlocked."
+proof = "Saved C 0x1403b1f40.c (made under b94a1e3e5c2b3902): the switch on the effect type, cases 0x7d and 0x88 (FindSpell of effect word 0x40, then 4; HasAbilityBookTier, then 0x140) and case 0x7b (0x140). Called at the end of CheckCastCaster (0x1403afb10.c line 693). `gleam run -m tools/table_rows -- Spell4CastResult 320`: ItemAlreadyUnlocked, text 574048 'You've already unlocked this item'."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. That effect word 0x40 is dataBits00 is matched by the UnlockMount record; the enum names of 123 and 136 are taken from the client's effect type table, not read again here."
+name = "CheckCastEffectsOnCaster"
+
 ["0x1403b1f40.rapid_transport"]
 statement = "The client's cast check, for a spell with an effect of type 139 (RapidTransport): no pending rapid transport node, or CanRapidTransport refusing it, gives cast result 330 RapidTransport_Invalid; CanAffordRapidTransport refusing gives 331 ServiceTokens_InsufficentFunds, for a credit price too."
 proof = "Saved C 0x1403b1f40.c (made under 4db496379de5c6c1) lines ~102-116, case 0x8b: DAT_140c659d0 0x188 == 0 or FUN_1404adfe0 == 0 -> 0x14a; FUN_1404adf20 == 0 -> 0x14b. Names from the CastResult table bytes at 0x140c306e0 and 0x140c306f0 (name pointers 0x140abb170 'RapidTransport_Invalid' and 0x140abb1a0 'ServiceTokens_InsufficentFunds')."

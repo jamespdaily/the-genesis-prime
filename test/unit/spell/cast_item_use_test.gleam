@@ -2424,8 +2424,8 @@ fn mount_item_used(
 }
 
 /// Item2 4101 casts Spell4 47437, whose one row is the UnlockMount of Spell4 18990. A known
-/// mount's item is refused at the press, before the costs and the spend, with 17
-/// (SpellPreRequisites), the result a failed type 214 gives an item (the server's choice).
+/// mount's item is refused at the press, before the costs and the spend, with 320
+/// (ItemAlreadyUnlocked), as the client's own check of the press refuses it (`0x1403b1f40`).
 pub fn a_known_mount_is_not_learned_twice_test() -> Nil {
   use <- owned_test.run(60_000)
   let assert Ok(cast_state.Started(..)) = mount_item_used(4101, [])
@@ -2439,7 +2439,43 @@ pub fn a_known_mount_is_not_learned_twice_test() -> Nil {
       ),
     ])
     as "a known mount's item is not: no spend follows, so it stays"
-  assert support.refusal_results(effects:) == [17]
+  assert support.refusal_results(effects:) == [320]
+}
+
+/// Item2 92905 casts Spell4 88673, whose CasterCast is Prerequisite 16018, the mounts' own: its
+/// nested 35184 asks for a place where a mount may be called (type 194), which WorldZone flag
+/// 0x10 forbids. The item sweep stands in such a zone, 5967.
+pub fn a_mount_item_with_the_mounts_gate_is_used_where_a_mount_may_be_called_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let caster = questless()
+  let used = fn(flags) {
+    used_with(
+      tables: client_tables.shared(),
+      state: cast_state.new(),
+      caster: cast_state.Caster(
+        ..caster,
+        player: prerequisite.Player(..caster.player, zone_flags: [flags]),
+      ),
+      held: Some(92_905),
+      charges: 1,
+      body: the_body(
+        client_cast_id: clients_cast_id,
+        item: the_item_place,
+        target_unit_id: 0,
+      ),
+      target: activate.Unseen,
+      at: 1000,
+    )
+  }
+  let assert Ok(cast_state.Frames(effects:, ..)) = used(0x10)
+    as "it is refused in a zone that forbids mounts"
+  assert support.refusal_results(effects:) == [151]
+  let assert Ok(cast_state.Started(press:, ..)) = used(0)
+    as "it is used in a zone that does not"
+  let assert [_] = press.gives.collected as "and gives its mount"
+  Nil
 }
 
 /// Item2 49854 casts Spell4 77357, whose UnlockMount row has a duration of 7,200,000 ms: a
