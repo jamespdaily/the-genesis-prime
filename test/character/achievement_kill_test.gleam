@@ -951,7 +951,9 @@ pub fn an_answer_of_another_kind_is_not_read_test() -> Nil {
           outcome: Answered(store.ForAchievements(answer)),
         )
         == character_ask.ReadStore(
-          reading: character_ask.ReadSavingAchievements(changes:, answer:),
+          reading: character_ask.ForAchievement(
+            character_ask.ReadSavingAchievements(changes:, answer:),
+          ),
         )
         as "the achievement save reads the answer of the achievements"
     },

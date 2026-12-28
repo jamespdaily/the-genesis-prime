@@ -868,14 +868,8 @@ fn read_store(
       craft_step.answered(state:, rules:, now:, reading:)
     character_ask.ForLootBag(reading:) ->
       loot_bag_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadSavingAchievements(changes:, answer:) ->
-      achievement_step.achievements_answered(
-        state:,
-        rules:,
-        now:,
-        changes:,
-        answer:,
-      )
+    character_ask.ForAchievement(reading:) ->
+      achievement_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadInfo(asked:, answer:) ->
       info_step.info_read(state:, asked:, answer:)
     character_ask.ForMail(reading:) ->

@@ -796,11 +796,8 @@ pub type Reading {
   ForLootBag(reading: LootBagReading)
   /// What an ask of a craft or a gather is answered with.
   ForCraft(reading: CraftReading)
-  /// The answer of the saved achievement bits a kill ticked.
-  ReadSavingAchievements(
-    changes: List(store.HeldAchievement),
-    answer: store.AchievementsAnswer,
-  )
+  /// What the store answers an ask about the achievements with.
+  ForAchievement(reading: AchievementReading)
   /// What an ask about a title is answered with.
   ForTitle(reading: TitleReading)
   ReadFoundingGuild(
@@ -840,6 +837,15 @@ pub type Reading {
     attempt: Int,
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
+  )
+}
+
+/// What the store answers an ask about the achievements with.
+pub type AchievementReading {
+  /// The answer of the saved achievement bits a kill ticked.
+  ReadSavingAchievements(
+    changes: List(store.HeldAchievement),
+    answer: store.AchievementsAnswer,
   )
 }
 
@@ -1951,7 +1957,7 @@ fn expects(kind kind: Kind) -> Expects {
       })
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
-        ReadSavingAchievements(changes:, answer:)
+        ForAchievement(ReadSavingAchievements(changes:, answer:))
       })
     SavingPathMissions(missions:, path_experience:, total:) ->
       ExpectsPathMissions(fn(answer) {
