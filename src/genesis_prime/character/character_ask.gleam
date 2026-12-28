@@ -1150,13 +1150,18 @@ pub type Next {
   NotAsked(text: String)
 }
 
-/// The items of the repair the ask is, none for any other ask.
-pub fn repaired_items(kind kind: Kind) -> List(store.DurabilityChange) {
-  case kind {
-    BankingGuild(paying: Some(worn), ..) -> worn
-    Repairing(repair:, ..) -> repair.repaired
-    _ -> []
+/// The items of the repair the ask is, the player's own or one a guild's bank pays; `None` for
+/// any other ask.
+pub fn repaired_items(kind kind: Kind) -> Option(List(store.DurabilityChange)) {
+  let paid_by_a_guild = case kind {
+    BankingGuild(paying:, ..) -> paying
+    _ -> None
   }
+  let paid_by_the_player = case kind {
+    Repairing(repair:, ..) -> Some(repair.repaired)
+    _ -> None
+  }
+  option.or(paid_by_a_guild, paid_by_the_player)
 }
 
 /// What follows the place save `kind` is: `Some` for the save, `None` for every other kind

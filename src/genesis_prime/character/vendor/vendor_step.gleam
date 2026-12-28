@@ -260,12 +260,13 @@ pub fn unsure_repair(
   state state: State,
   asked asked: Option(character_ask.Kind),
 ) -> State {
-  let repaired = case asked {
-    Some(kind) -> character_ask.repaired_items(kind:)
-    None -> []
+  case option.then(asked, character_ask.repaired_items) {
+    Some(repaired) -> {
+      let guids = set.from_list(list.map(repaired, fn(item) { item.item_guid }))
+      State(..state, items: item_lookup.without(items: state.items, guids:))
+    }
+    None -> state
   }
-  let guids = set.from_list(list.map(repaired, fn(item) { item.item_guid }))
-  State(..state, items: item_lookup.without(items: state.items, guids:))
 }
 
 /// The store answered a buy, a buy back or the items a command gave.
