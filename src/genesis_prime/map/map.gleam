@@ -1502,6 +1502,7 @@ fn told_by(
           from:,
           challenger_unit_id:,
           countdown_ms: duel.countdown_ms(tables: state.settings.tables),
+          left_area_ms: duel.left_area_ms(tables: state.settings.tables),
         ),
         now_ms:,
       )
@@ -3188,6 +3189,7 @@ fn duel_sends(
     duel.Tell(to:, news:) -> told([to], news)
     duel.Announce(first:, second:, news:) ->
       told([first, second, ..seeing_both(state:, first:, second:)], news)
+    duel.StandFlag(..) | duel.TakeFlag(..) -> []
     duel.NoDuel(from:) -> [
       log_line(
         state:,

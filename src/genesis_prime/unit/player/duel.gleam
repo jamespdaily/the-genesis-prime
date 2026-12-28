@@ -172,7 +172,9 @@ pub fn told(
     map_message.DuelChallenged(..)
     | map_message.DuelFailed(..)
     | map_message.DuelCountsDown(..)
-    | map_message.DuelEnded(..) -> entered
+    | map_message.DuelEnded(..)
+    | map_message.DuelLeftArea
+    | map_message.DuelWarningCancelled -> entered
   }
   #(entered, [out.Write(frame_of(news))])
 }
@@ -214,6 +216,8 @@ pub fn frame_of(news news: DuelNews) -> Frame {
           duel_started.encode,
         ),
       )
+    map_message.DuelLeftArea | map_message.DuelWarningCancelled ->
+      Frame(message_id: 0, body: <<>>)
     map_message.DuelChallenged(challenger_unit_id:, opponent_unit_id:) ->
       Frame(
         message_id: duel_challenged.message_id,

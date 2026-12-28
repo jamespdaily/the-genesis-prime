@@ -11,11 +11,15 @@
 ////   only the two are sent it, and the start with it.
 //// - `0x1403de240` finds the names of a result by unit id, so an onlooker is told before it
 ////   loses the unit of the one who left.
+//// - Creature2 47128 is the Exile's duel flag and 47130 the Dominion's; which one stands by
+////   the challenger's faction is bezgelor's choice. It stands from the accept to the end.
 
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type QuietServiceStep, OwnEvent, Told}
+import genesis_prime/shared/creature/static_object
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -315,5 +319,178 @@ pub fn the_result_reaches_the_one_who_stays_before_the_leaver_is_removed_test() 
         as "before the unit of the one who left is removed"
       assert list.length(told) > 1 as "and the unit is removed"
     })
+  })
+}
+
+/// What the step shows and takes away of static objects, by connection: a flag that stands as
+/// its Creature2 and unit id, and each unit taken away. The map of these tests holds no other
+/// static object.
+fn flag_sends(taken: Taken) -> List(#(Int, String)) {
+  list.flat_map(support.sends(taken), fn(sent) {
+    case sent.1 {
+      map_message.Noticed(notice: map_message.ObjectsSeen(units:)) ->
+        list.map(units, fn(unit) {
+          let Creature2Id(creature) = static_object.creature_id(created: unit.1)
+          #(sent.0, stands(creature, static_object.unit_id(created: unit.1)))
+        })
+      map_message.Noticed(notice: map_message.ObjectsUnseen(unit_ids:)) ->
+        list.map(unit_ids, fn(unit_id) { #(sent.0, gone(unit_id)) })
+      _ -> []
+    }
+  })
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+}
+
+fn stands(creature: Int, unit_id: Int) -> String {
+  "Creature2 " <> int.to_string(creature) <> " as " <> int.to_string(unit_id)
+}
+
+fn gone(unit_id: Int) -> String {
+  "gone " <> int.to_string(unit_id)
+}
+
+/// A scene of players 1 and 2 of the faction `faction_id` ten units apart, whose clients are
+/// ready, after 1 asked 2 and 2 said yes: the state, the watch of player 2's unit, the step of
+/// the yes and the countdown's timer.
+fn accepted(faction_id: Int) -> #(State, step.WatchId, Taken, Int) {
+  let state = map_support.empty(incarnation: 1)
+  let #(state, _) =
+    spawns.feed(state:, at_ms: 5000, event: OwnEvent(step.Started))
+  let #(state, one, _) =
+    entered_of(state:, at_ms: 6000, connection: 1, x: 0.0, faction_id:)
+  let #(state, two, joined) =
+    entered_of(state:, at_ms: 6100, connection: 2, x: 10.0, faction_id:)
+  let assert Ok(watch) = spawns.watch_of(joined) as "the map watches the unit"
+  let #(state, asked) = asks(state, 7000, 1, Some(two))
+  assert flag_sends(asked) == [] as "a challenge that waits has no flag"
+  let #(state, counted) = yes(state, 8000, one)
+  let assert [#(timer, 5000)] = spawns.timers(counted) as "the countdown"
+  #(state, watch, counted, timer)
+}
+
+/// As `entered`, a player of the faction `faction_id`.
+fn entered_of(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  x x: Float,
+  faction_id faction_id: Int,
+) -> #(State, Int, Taken) {
+  let #(state, joined) =
+    spawns.join_of_faction(state:, at_ms:, connection:, x:, faction_id:)
+  let unit_id = spawns.joined_unit_id(joined)
+  let #(state, _) = spawns.ready(state:, at_ms:, connection:)
+  #(state, unit_id, joined)
+}
+
+/// The unit id of the flag the step shows player 1.
+fn flag_id(taken: Taken, creature: Int) -> Int {
+  let assert [unit_id] =
+    list.flat_map(support.sends(taken), fn(sent) {
+      case sent {
+        #(1, map_message.Noticed(notice: map_message.ObjectsSeen(units:))) ->
+          list.map(units, fn(unit) { static_object.unit_id(created: unit.1) })
+        _ -> []
+      }
+    })
+    as "player 1 is shown one object"
+  assert list.contains(flag_sends(taken), #(1, stands(creature, unit_id)))
+  unit_id
+}
+
+pub fn the_flag_stands_from_the_accept_to_the_end_test() -> Nil {
+  use <- owned_test.run(120_000)
+  list.each([#(167, 47_128), #(166, 47_130)], fn(row) {
+    let #(faction_id, creature) = row
+    let #(state, watch, counted, timer) = accepted(faction_id)
+    let flag = flag_id(counted, creature)
+    assert flag_sends(counted)
+      == [#(1, stands(creature, flag)), #(2, stands(creature, flag))]
+      as "both are shown the flag at the accept"
+
+    // Who arrives later sees it, and is told it goes.
+    let #(state, _, joined) =
+      entered_of(state:, at_ms: 9000, connection: 3, x: 20.0, faction_id:)
+    assert flag_sends(joined) == [#(3, stands(creature, flag))]
+      as "a later arrival is shown it"
+
+    let taken_from = fn(connections: List(Int)) {
+      list.map(connections, fn(connection) { #(connection, gone(flag)) })
+    }
+    // What leaves no flag: a new join is shown nothing.
+    let no_flag_left = fn(state, why: String) {
+      let #(_, _, joined) =
+        entered_of(state:, at_ms: 90_000, connection: 4, x: 30.0, faction_id:)
+      assert flag_sends(joined) == [] as why
+    }
+    let #(running, _) =
+      spawns.start_settled(state:, at_ms: 13_000, spawn: timer)
+    let forfeit = fn(state, at_ms) {
+      tell(
+        state,
+        at_ms,
+        map_message.DuelForfeited(from: map_support.unit(state:, connection: 1)),
+      )
+    }
+
+    // Every end in the countdown.
+    let #(next, ended) =
+      spawns.life(state:, at_ms: 10_000, connection: 2, alive: False)
+    assert flag_sends(ended) == taken_from([1, 2, 3]) as "a death"
+    no_flag_left(next, "a death")
+    let #(next, ended) = spawns.leave(state:, at_ms: 10_000, connection: 2)
+    assert flag_sends(ended) == taken_from([1, 3])
+      as "a leave: the one who left is sent nothing"
+    no_flag_left(next, "a leave")
+    let #(next, ended) =
+      spawns.feed(
+        state:,
+        at_ms: 10_000,
+        event: step.WatchEnded(watch:, end: step.Crashed),
+      )
+    assert flag_sends(ended) == taken_from([1, 3]) as "a crash"
+    no_flag_left(next, "a crash")
+    let #(next, ended) =
+      spawns.move_to(
+        state:,
+        at_ms: 10_000,
+        connection: 2,
+        place: start_place.in_zone(open_ground(10.0), 799),
+      )
+    assert flag_sends(ended) == taken_from([1, 2, 3]) as "a Sanctuary"
+    no_flag_left(next, "a Sanctuary")
+
+    // Every end after the start.
+    let #(next, ended) = forfeit(running, 14_000)
+    assert flag_sends(ended) == taken_from([1, 2, 3]) as "a give-up"
+    no_flag_left(next, "a give-up")
+    let #(out, warned) =
+      spawns.move_to(state: running, at_ms: 14_000, connection: 2, place: {
+        open_ground(70.0)
+      })
+    assert duel_sends(warned) == [#(2, "Duel left the area")]
+      as "65 m from the middle"
+    assert flag_sends(warned) == [] as "the flag stays"
+    let assert [#(area_timer, 10_000)] = spawns.timers(warned)
+      as "GameFormula 953's 10000 ms"
+    let #(next, ended) =
+      spawns.start_settled(state: out, at_ms: 24_000, spawn: area_timer)
+    assert flag_sends(ended) == taken_from([1, 2, 3]) as "too long outside"
+    no_flag_left(next, "too long outside")
+
+    // Both leave at once, with and without an onlooker.
+    let #(next, first) =
+      spawns.leave(state: running, at_ms: 14_000, connection: 1)
+    assert flag_sends(first) == taken_from([2, 3]) as "the first leave"
+    let #(next, second) =
+      spawns.leave(state: next, at_ms: 14_000, connection: 2)
+    assert flag_sends(second) == [] as "it is gone already"
+    no_flag_left(next, "both left")
+    let #(next, _) = spawns.leave(state: next, at_ms: 14_100, connection: 3)
+    no_flag_left(next, "nobody left in the map")
+    let #(alone, _) = spawns.leave(state: running, at_ms: 14_000, connection: 3)
+    let #(alone, _) = spawns.leave(state: alone, at_ms: 14_000, connection: 1)
+    let #(alone, _) = spawns.leave(state: alone, at_ms: 14_000, connection: 2)
+    no_flag_left(alone, "both left and nobody else saw it")
   })
 }

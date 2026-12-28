@@ -11,9 +11,13 @@
 ////   Sanctuary, a split taken from bezgelor.
 //// - The countdown is GameFormula 896's `dataint0`, 5000 ms. Messages 0x893 and 0x895 and the
 ////   reasons 4 and 5 go to the two alone (`0x1403ed371`, `0x1403de240`).
+//// - Who leaves the circle is warned (0x114) and has GameFormula 953's `dataint0`, 10000 ms,
+////   to come back, which takes the warning away (0xC1), else loses with the reason 1
+////   (`opcode.0x114`, `opcode.0xc1`). The circle, 50 m round the middle of the two with
+////   height left out, is bezgelor's value and a marked guess, and so is the reason 1.
 
 import genesis_prime/data/message/duel_end_reason.{
-  type DuelEndReason, Cancelled, Declined, Forfeit, ForfeitByLeaving,
+  type DuelEndReason, Cancelled, Declined, Forfeit, ForfeitByLeaving, LeftArea,
 }
 import genesis_prime/data/message/duel_failure.{
   AlreadyDueling, Dead, InCombat, InvalidTarget, NotAllowedHere,
@@ -23,7 +27,7 @@ import genesis_prime/data/message/duel_failure.{
 import genesis_prime/map/duel.{
   type Duellist, type Duels, type Effect, type Input, Accepted, Announce, Asked,
   Declined as DeclineAsked, Died, Due, Duellist, Forfeited, Left, Moved,
-  NoChallenge, NoDuel, Tell,
+  NoChallenge, NoDuel, StandFlag, TakeFlag, Tell,
 }
 import genesis_prime/map/message as map_message
 import gleam/list
@@ -315,7 +319,7 @@ pub fn a_request_ends_once_with_its_reason_test() -> Nil {
       assert list.filter(again, fn(effect) {
           case effect {
             NoChallenge(..) | NoDuel(..) -> False
-            Tell(..) | Announce(..) -> True
+            Tell(..) | Announce(..) | StandFlag(..) | TakeFlag(..) -> True
           }
         })
         == []
@@ -349,6 +353,7 @@ fn yes(number: Int, named named: Int) -> Input {
     from: player(number).address,
     challenger_unit_id: named,
     countdown_ms: 5000,
+    left_area_ms: 10_000,
   )
 }
 
@@ -469,7 +474,7 @@ fn ends_once(
       assert list.filter(effects, fn(effect) {
           case effect {
             NoChallenge(..) | NoDuel(..) -> False
-            Tell(..) | Announce(..) -> True
+            Tell(..) | Announce(..) | StandFlag(..) | TakeFlag(..) -> True
           }
         })
         == []
@@ -517,4 +522,163 @@ pub fn a_duel_ends_once_with_its_reason_test() -> Nil {
     duel.step(duels: started(), input: Moved(player: player(2)), now_ms: 9000)
   assert effects == [] as "a move outside a Sanctuary ends nothing"
   assert next == started()
+}
+
+/// Player 1 at x 0 and player 2 at x 10, so the middle of the two is x 5, their challenge made
+/// at 1000, accepted at 2000 and started at 7000.
+fn duelling() -> Duels {
+  after(duel.new(), [
+    #(1000, ask(at(1, x: 0.0, y: 0.0, z: 0.0), Some(walker(2, 10.0)))),
+    #(2000, yes(2, 10)),
+    #(7000, Due),
+  ])
+}
+
+/// The player `number` standing `x` along.
+fn walker(number: Int, x: Float) -> Duellist {
+  at(number, x:, y: 0.0, z: 0.0)
+}
+
+/// A move of the player `number` to `x` along.
+fn walks(number: Int, x: Float) -> Input {
+  Moved(player: walker(number, x))
+}
+
+fn warned(number: Int) -> List(Effect) {
+  [Tell(to: player(number).address, news: map_message.DuelLeftArea)]
+}
+
+fn called_back(number: Int) -> List(Effect) {
+  [Tell(to: player(number).address, news: map_message.DuelWarningCancelled)]
+}
+
+/// The end of a duel that the player `loser` loses by staying outside the circle.
+fn lost_outside(loser: Int) -> List(Effect) {
+  list.append(lost(loser, LeftArea), [TakeFlag(of: player(1).address)])
+}
+
+pub fn a_duellist_outside_the_circle_loses_after_ten_seconds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert duel.left_area_ms(tables: fixture_tables.shared()) == 10_000
+    as "GameFormula 953"
+  list.each(
+    [
+      #(at(1, x: 55.0, y: 0.0, z: 0.0), False, "50 m from the middle"),
+      #(at(1, x: 55.5, y: 0.0, z: 0.0), True, "50.5 m along x"),
+      #(at(1, x: -46.0, y: 0.0, z: 0.0), True, "51 m on the other side"),
+      #(at(1, x: 5.0, y: 0.0, z: 51.0), True, "51 m along z"),
+      #(at(1, x: 35.0, y: 0.0, z: 39.0), False, "49 m across both axes"),
+      #(at(1, x: 5.0, y: 90.0, z: 0.0), False, "90 m above the middle"),
+    ],
+    fn(row) {
+      let #(mover, outside, why) = row
+      let #(next, effects) =
+        duel.step(duels: duelling(), input: Moved(player: mover), now_ms: 8000)
+      let #(expected, deadline) = case outside {
+        True -> #(warned(1), Some(18_000))
+        False -> #([], None)
+      }
+      assert effects == expected as why
+      assert duel.next_deadline(next) == deadline as why
+    },
+  )
+
+  let out = after(duelling(), [#(8000, walks(1, 60.0))])
+  let #(early, effects) = duel.step(duels: out, input: Due, now_ms: 17_999)
+  assert effects == []
+  assert early == out
+
+  // Back in at 9.9 s: the warning goes and nothing ends.
+  let #(back, effects) =
+    duel.step(duels: out, input: walks(1, 0.0), now_ms: 17_900)
+  assert effects == called_back(1)
+  assert duel.next_deadline(back) == None
+  let #(_, effects) = duel.step(duels: back, input: Due, now_ms: 18_000)
+  assert effects == []
+
+  // Outside at 10 s: the duel is lost.
+  let #(over, effects) = duel.step(duels: out, input: Due, now_ms: 18_000)
+  assert effects == lost_outside(1)
+  assert duel.next_deadline(over) == None
+  assert !duel.holds(duels: over, player: player(1).address)
+  assert !duel.holds(duels: over, player: player(2).address)
+}
+
+pub fn each_way_out_and_back_is_told_once_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.fold(
+    [
+      #(8000, walks(1, 60.0), warned(1), Some(18_000), "out"),
+      #(8100, walks(1, 70.0), [], Some(18_000), "farther out"),
+      #(8200, walks(1, 0.0), called_back(1), None, "back"),
+      #(8300, walks(1, 1.0), [], None, "moving inside"),
+      #(8400, walks(1, 60.0), warned(1), Some(18_400), "out again: a full 10 s"),
+      #(8500, walks(2, 60.0), warned(2), Some(18_400), "the other one too"),
+      #(8600, walks(2, 10.0), called_back(2), Some(18_400), "and back"),
+    ],
+    duelling(),
+    fn(duels, row) {
+      let #(now_ms, input, expected, deadline, why) = row
+      let #(next, effects) = duel.step(duels:, input:, now_ms:)
+      assert effects == expected as why
+      assert duel.next_deadline(next) == deadline as why
+      next
+    },
+  )
+  Nil
+}
+
+pub fn the_first_of_two_outside_loses_test() -> Nil {
+  use <- owned_test.run(5000)
+  let one_then_two = [#(8000, walks(1, 60.0)), #(9000, walks(2, -50.0))]
+  let two_then_one = [#(8000, walks(2, -50.0)), #(9000, walks(1, 60.0))]
+  list.each(
+    [
+      #(one_then_two, 18_000, 18_000, 1, "1 passes first"),
+      #(two_then_one, 18_000, 18_000, 2, "2 passes first"),
+      #(one_then_two, 18_000, 30_000, 1, "a late timer: still the first"),
+      #(two_then_one, 18_000, 30_000, 2, "a late timer, the other way"),
+      #(
+        list.append(one_then_two, [#(9500, walks(1, 0.0))]),
+        19_000,
+        19_000,
+        2,
+        "the first came back: the second loses at its own time",
+      ),
+    ],
+    fn(row) {
+      let #(moves, deadline, due_at, loser, why) = row
+      let out = after(duelling(), moves)
+      assert duel.next_deadline(out) == Some(deadline) as why
+      let #(over, effects) = duel.step(duels: out, input: Due, now_ms: due_at)
+      assert effects == lost_outside(loser) as why
+      assert duel.next_deadline(over) == None as why
+    },
+  )
+}
+
+pub fn the_countdown_has_no_circle_test() -> Nil {
+  use <- owned_test.run(5000)
+  let started_news =
+    both(map_message.DuelStarted(challenger_unit_id: 10, opponent_unit_id: 20))
+  // Neither the challenge nor its countdown has a circle.
+  list.each([challenged(), counting()], fn(duels) {
+    let #(out, effects) =
+      duel.step(duels:, input: walks(1, 500.0), now_ms: 3000)
+    assert effects == []
+    assert duel.next_deadline(out) == duel.next_deadline(duels)
+    let #(_, effects) =
+      duel.step(duels: out, input: walks(1, 0.0), now_ms: 3100)
+    assert effects == []
+  })
+  // Who came back before the start is not warned.
+  let back =
+    after(counting(), [#(3000, walks(1, 500.0)), #(3100, walks(1, 0.0))])
+  let #(_, effects) = duel.step(duels: back, input: Due, now_ms: 7000)
+  assert effects == started_news
+  // Who stands outside as the duel starts is warned then: the circle is there from the start.
+  let out = after(counting(), [#(3000, walks(2, 500.0))])
+  let #(running, effects) = duel.step(duels: out, input: Due, now_ms: 7000)
+  assert effects == list.append(started_news, warned(2))
+  assert duel.next_deadline(running) == Some(17_000)
 }

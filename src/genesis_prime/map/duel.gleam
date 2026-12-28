@@ -40,13 +40,14 @@
 import genesis_prime/data/gap
 import genesis_prime/data/message/duel_end_reason.{
   type DuelEndReason, Cancelled, Declined as DeclinedReason, Defeated, Forfeit,
-  ForfeitByLeaving, Other,
+  ForfeitByLeaving, LeftArea, Other,
 }
 import genesis_prime/data/message/duel_failure.{
   type DuelFailure, AlreadyDueling, Dead, InCombat, InvalidTarget,
   NotAllowedHere, NotAllowedWhereTargetIs, OtherFaction, RequestPending,
   TargetAlreadyDueling, TargetDead, TargetInCombat, TargetRequestPending, TooFar,
 }
+import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
@@ -97,8 +98,14 @@ pub type Input {
     target_in_combat: Bool,
   )
   /// The player of `from` accepts the challenge of the unit `challenger_unit_id`: the
-  /// countdown lasts `countdown_ms`.
-  Accepted(from: UnitAddress, challenger_unit_id: Int, countdown_ms: Int)
+  /// countdown lasts `countdown_ms`, and a player who leaves the circle of the duel has
+  /// `left_area_ms` to come back.
+  Accepted(
+    from: UnitAddress,
+    challenger_unit_id: Int,
+    countdown_ms: Int,
+    left_area_ms: Int,
+  )
   /// The player of `from` declines the challenge of the unit `challenger_unit_id`.
   Declined(from: UnitAddress, challenger_unit_id: Int)
   /// The player of `from` gives up.
@@ -119,6 +126,11 @@ pub type Effect {
   NoChallenge(from: UnitAddress)
   /// A player that gives up is in no duel that has started.
   NoDuel(from: UnitAddress)
+  /// The flag of the duel `of` its challenger stands at `place`, as the Creature2
+  /// `creature_id`.
+  StandFlag(of: UnitAddress, creature_id: Creature2Id, place: Place)
+  /// The flag of the duel `of` its challenger is taken away.
+  TakeFlag(of: UnitAddress)
 }
 
 /// The duels, each held under both its players' addresses.
@@ -172,6 +184,11 @@ pub fn countdown_ms(tables tables: table_store.Tables) -> Int {
   formula_requirement.required_row(tables:, id: countdown_formula).dataint0
 }
 
+/// How long a player who left the circle of its duel has to come back.
+pub fn left_area_ms(tables _tables: table_store.Tables) -> Int {
+  0
+}
+
 /// What the tables must hold at load for the countdown: GameFormula row 896.
 pub fn requirements() -> List(table_store.Requirement) {
   [
@@ -196,7 +213,7 @@ pub fn step(
           Tell(to: challenger.address, news: DuelFailed(reason:)),
         ])
       }
-    Accepted(from:, challenger_unit_id:, countdown_ms:) ->
+    Accepted(from:, challenger_unit_id:, countdown_ms:, ..) ->
       case asked_of(duels:, from:, challenger_unit_id:) {
         Ok(duel) -> {
           let until_ms = now_ms + countdown_ms
@@ -443,7 +460,7 @@ fn ended(
     )
   let effects = case reason {
     DeclinedReason | Cancelled -> told_to_both(duel:, news:)
-    Defeated | Forfeit | ForfeitByLeaving | Other(_) -> [
+    Defeated | Forfeit | ForfeitByLeaving | LeftArea | Other(_) -> [
       Announce(first: challenger.address, second: opponent.address, news:),
     ]
   }
