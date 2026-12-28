@@ -10099,7 +10099,7 @@ id = 0x0894
 name = "duel_ended"
 direction = "server_to_client"
 evidence = "opcode.0x894"
-summary = "a duel or a challenge ended; with reason 5 every client that receives it clears its duel"
+summary = "a duel or a challenge ended; with reason 5 every client that receives it clears its duel; that 2 is a give-up and 3 a leave is a guess after bezgelor, the client reads both as a forfeit"
 fields = [
   { name = "winner_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007bf40", named_by = "opcode.0x894" },
   { name = "loser_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007bf40", named_by = "opcode.0x894" },

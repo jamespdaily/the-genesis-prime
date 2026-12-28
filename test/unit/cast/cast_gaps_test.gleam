@@ -49,7 +49,13 @@ fn limits() -> List(Limit) {
       cast_press.gaps(),
       "Casting",
       ["press of an ability at another player", "invulnerable"],
-      "a press at another player is not judged for an invulnerable or immune state, a taxi ride or a duel (96, 92, 120)",
+      "a press at another player is not judged for an invulnerable or immune state or a taxi ride (96, 92, 120)",
+    ),
+    Limit(
+      cast_press.gaps(),
+      "Casting",
+      ["duel", "Hostile"],
+      "the opponent in a duel is counted by faction and group, not as Hostile",
     ),
     Limit(
       cast_press.gaps(),

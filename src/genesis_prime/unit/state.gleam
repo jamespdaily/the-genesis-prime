@@ -129,7 +129,7 @@ pub type State {
     /// The unit id of the last player whose challenge to a duel the unit sent its client,
     /// which the player's yes and no name (genesis_prime/unit/player/duel).
     duel_challenger: Option(Int),
-    /// The time from which a yes is taken, when that question followed another player's.
+    /// The time from which a yes is no longer taken for a duel or a challenge that ended.
     duel_yes_from_ms: Option(Int),
     /// The unit id of the player this one is in a duel with, from its start to its end.
     duel_opponent: Option(Int),
