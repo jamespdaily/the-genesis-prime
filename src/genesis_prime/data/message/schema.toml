@@ -8942,8 +8942,8 @@ reads = ["life"]
 evidence = "opcode.0x5d1"
 summary = "the player menu's Vote to kick, or /votekick: a vote to kick the named player starts"
 fields = [
-  { name = "realm_id", kind = "unsigned", bits = 13, evidence = "opcode.0x5d1", named_by = "opcode.0x5d1" },
-  { name = "character_id", kind = "unsigned", bits = 63, evidence = "opcode.0x5d1", named_by = "opcode.0x5d1" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x5d1", named_by = "opcode.0x5d1" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x5d1", named_by = "opcode.0x5d1" },
 ]
 
 [[message]]
@@ -8956,9 +8956,9 @@ reads = ["life"]
 evidence = "opcode.0x617"
 summary = "a vote in a vote to kick: the player it is about and whether to kick it"
 fields = [
-  { name = "realm_id", kind = "unsigned", bits = 13, evidence = "opcode.0x617", named_by = "opcode.0x617" },
-  { name = "character_id", kind = "unsigned", bits = 63, evidence = "opcode.0x617", named_by = "opcode.0x617" },
-  { name = "vote", kind = "unsigned", bits = 2, evidence = "opcode.0x617", named_by = "opcode.0x617" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x617", named_by = "opcode.0x617" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x617", named_by = "opcode.0x617" },
+  { name = "vote", kind = "unsigned", bits = 1, evidence = "opcode.0x617", named_by = "opcode.0x617" },
 ]
 
 [[message]]
@@ -8982,7 +8982,7 @@ reads = ["life"]
 evidence = "opcode.0x624"
 summary = "a vote in a vote to disband"
 fields = [
-  { name = "vote", kind = "unsigned", bits = 2, evidence = "opcode.0x624", named_by = "opcode.0x624" },
+  { name = "vote", kind = "unsigned", bits = 1, evidence = "opcode.0x624", named_by = "opcode.0x624" },
 ]
 
 [[message]]
@@ -9139,10 +9139,10 @@ direction = "server_to_client"
 evidence = "opcode.0x614"
 summary = "a vote to kick starts: who started it and whom it is about"
 fields = [
-  { name = "starter_realm_id", kind = "unsigned", bits = 13, evidence = "opcode.0x614", named_by = "opcode.0x614" },
-  { name = "starter_character_id", kind = "unsigned", bits = 63, evidence = "opcode.0x614", named_by = "opcode.0x614" },
-  { name = "target_realm_id", kind = "unsigned", bits = 13, evidence = "opcode.0x614", named_by = "opcode.0x614" },
-  { name = "target_character_id", kind = "unsigned", bits = 63, evidence = "opcode.0x614", named_by = "opcode.0x614" },
+  { name = "starter_realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x614", named_by = "opcode.0x614" },
+  { name = "starter_character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x614", named_by = "opcode.0x614" },
+  { name = "target_realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x614", named_by = "opcode.0x614" },
+  { name = "target_character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x614", named_by = "opcode.0x614" },
 ]
 
 [[message]]
@@ -9177,7 +9177,7 @@ evidence = "opcode.0x616"
 summary = "a vote to kick is refused, with its result and the wait left"
 fields = [
   { name = "result", kind = "unsigned", bits = 6, evidence = "opcode.0x616", named_by = "opcode.0x616", values_type = "MatchQueueResult", values = [ { value = 1, name = "in_game", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 2, name = "level", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 4, name = "type_mismatch", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 5, name = "offline_group_member", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 6, name = "role", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 7, name = "not_in_group", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 8, name = "group_member_matching", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 9, name = "invalid_game", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 10, name = "invalid_team_member", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 11, name = "left", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 12, name = "declined", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 14, name = "unable_to_queue", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 15, name = "removed_by_server", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 18, name = "cannot_kick_yourself", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 19, name = "kick_already_active", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 20, name = "personal_kick_cooldown", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 21, name = "not_queued", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 23, name = "not_waiting_to_accept", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 24, name = "global_kick_cooldown", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 29, name = "surrender_already_active", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 30, name = "personal_surrender_cooldown", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 33, name = "surrender_permission_denied", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 40, name = "vote_kick_must_be_on_world", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 42, name = "surrender_must_be_on_world", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 46, name = "vote_kick_disabled", evidence = "MatchMakingLib.MatchQueueResult" } ] },
-  { name = "cooldown_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x616", named_by = "opcode.0x616" },
+  { name = "cooldown_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x616", named_by = "opcode.0x616" },
 ]
 
 [[message]]
@@ -9188,7 +9188,7 @@ evidence = "opcode.0x623"
 summary = "a vote to disband is refused, with its result and the wait left"
 fields = [
   { name = "result", kind = "unsigned", bits = 6, evidence = "opcode.0x623", named_by = "opcode.0x623", values_type = "MatchQueueResult", values = [ { value = 1, name = "in_game", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 2, name = "level", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 4, name = "type_mismatch", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 5, name = "offline_group_member", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 6, name = "role", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 7, name = "not_in_group", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 8, name = "group_member_matching", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 9, name = "invalid_game", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 10, name = "invalid_team_member", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 11, name = "left", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 12, name = "declined", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 14, name = "unable_to_queue", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 15, name = "removed_by_server", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 18, name = "cannot_kick_yourself", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 19, name = "kick_already_active", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 20, name = "personal_kick_cooldown", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 21, name = "not_queued", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 23, name = "not_waiting_to_accept", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 24, name = "global_kick_cooldown", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 29, name = "surrender_already_active", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 30, name = "personal_surrender_cooldown", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 33, name = "surrender_permission_denied", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 40, name = "vote_kick_must_be_on_world", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 42, name = "surrender_must_be_on_world", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 46, name = "vote_kick_disabled", evidence = "MatchMakingLib.MatchQueueResult" } ] },
-  { name = "cooldown_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x623", named_by = "opcode.0x623" },
+  { name = "cooldown_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x623", named_by = "opcode.0x623" },
 ]
 
 [[message]]
@@ -9222,22 +9222,22 @@ direction = "server_to_client"
 evidence = "opcode.0x5d9"
 summary = "the player's queue penalties, the time left of one for each match type in MatchMakingLib.MatchType's order, 0 for none"
 fields = [
-  { name = "battleground_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "dungeon_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "adventure_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "arena_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "warplot_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "rated_battleground_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "open_arena_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "event_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "shiphand_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "world_story_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "prime_level_dungeon_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "prime_level_expedition_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "prime_level_adventure_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "scaled_prime_level_adventure_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "scaled_prime_level_dungeon_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
-  { name = "scaled_prime_level_expedition_ms", kind = "unsigned", bits = 31, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "battleground_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "dungeon_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "adventure_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "arena_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "warplot_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "rated_battleground_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "open_arena_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "event_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "shiphand_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "world_story_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "prime_level_dungeon_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "prime_level_expedition_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "prime_level_adventure_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "scaled_prime_level_adventure_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "scaled_prime_level_dungeon_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
+  { name = "scaled_prime_level_expedition_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5d9", named_by = "opcode.0x5d9" },
 ]
 
 [[message]]

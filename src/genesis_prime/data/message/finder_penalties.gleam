@@ -41,49 +41,49 @@ pub type FinderPenalties {
 /// written.
 pub fn encode(message: FinderPenalties) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("battleground_ms", message.battleground_ms, 31)
-  |> bit_stream.write_unsigned("dungeon_ms", message.dungeon_ms, 31)
-  |> bit_stream.write_unsigned("adventure_ms", message.adventure_ms, 31)
-  |> bit_stream.write_unsigned("arena_ms", message.arena_ms, 31)
-  |> bit_stream.write_unsigned("warplot_ms", message.warplot_ms, 31)
+  |> bit_stream.write_unsigned("battleground_ms", message.battleground_ms, 32)
+  |> bit_stream.write_unsigned("dungeon_ms", message.dungeon_ms, 32)
+  |> bit_stream.write_unsigned("adventure_ms", message.adventure_ms, 32)
+  |> bit_stream.write_unsigned("arena_ms", message.arena_ms, 32)
+  |> bit_stream.write_unsigned("warplot_ms", message.warplot_ms, 32)
   |> bit_stream.write_unsigned(
     "rated_battleground_ms",
     message.rated_battleground_ms,
-    31,
+    32,
   )
-  |> bit_stream.write_unsigned("open_arena_ms", message.open_arena_ms, 31)
-  |> bit_stream.write_unsigned("event_ms", message.event_ms, 31)
-  |> bit_stream.write_unsigned("shiphand_ms", message.shiphand_ms, 31)
-  |> bit_stream.write_unsigned("world_story_ms", message.world_story_ms, 31)
+  |> bit_stream.write_unsigned("open_arena_ms", message.open_arena_ms, 32)
+  |> bit_stream.write_unsigned("event_ms", message.event_ms, 32)
+  |> bit_stream.write_unsigned("shiphand_ms", message.shiphand_ms, 32)
+  |> bit_stream.write_unsigned("world_story_ms", message.world_story_ms, 32)
   |> bit_stream.write_unsigned(
     "prime_level_dungeon_ms",
     message.prime_level_dungeon_ms,
-    31,
+    32,
   )
   |> bit_stream.write_unsigned(
     "prime_level_expedition_ms",
     message.prime_level_expedition_ms,
-    31,
+    32,
   )
   |> bit_stream.write_unsigned(
     "prime_level_adventure_ms",
     message.prime_level_adventure_ms,
-    31,
+    32,
   )
   |> bit_stream.write_unsigned(
     "scaled_prime_level_adventure_ms",
     message.scaled_prime_level_adventure_ms,
-    31,
+    32,
   )
   |> bit_stream.write_unsigned(
     "scaled_prime_level_dungeon_ms",
     message.scaled_prime_level_dungeon_ms,
-    31,
+    32,
   )
   |> bit_stream.write_unsigned(
     "scaled_prime_level_expedition_ms",
     message.scaled_prime_level_expedition_ms,
-    31,
+    32,
   )
   |> bit_stream.finish
 }
@@ -93,44 +93,44 @@ pub fn decode(body: BitArray) -> Result(FinderPenalties, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(battleground_ms, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    31,
+    32,
   ))
-  use #(dungeon_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 31))
-  use #(adventure_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 31))
-  use #(arena_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 31))
-  use #(warplot_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 31))
+  use #(dungeon_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(adventure_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(arena_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(warplot_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(rated_battleground_ms, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    31,
+    32,
   ))
   use #(open_arena_ms, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    31,
+    32,
   ))
-  use #(event_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 31))
-  use #(shiphand_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 31))
+  use #(event_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(shiphand_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(world_story_ms, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    31,
+    32,
   ))
   use #(prime_level_dungeon_ms, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    31,
+    32,
   ))
   use #(prime_level_expedition_ms, reader) <- result.try(
-    bit_stream.read_unsigned(reader, 31),
+    bit_stream.read_unsigned(reader, 32),
   )
   use #(prime_level_adventure_ms, reader) <- result.try(
-    bit_stream.read_unsigned(reader, 31),
+    bit_stream.read_unsigned(reader, 32),
   )
   use #(scaled_prime_level_adventure_ms, reader) <- result.try(
-    bit_stream.read_unsigned(reader, 31),
+    bit_stream.read_unsigned(reader, 32),
   )
   use #(scaled_prime_level_dungeon_ms, reader) <- result.try(
-    bit_stream.read_unsigned(reader, 31),
+    bit_stream.read_unsigned(reader, 32),
   )
   use #(scaled_prime_level_expedition_ms, reader) <- result.try(
-    bit_stream.read_unsigned(reader, 31),
+    bit_stream.read_unsigned(reader, 32),
   )
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(FinderPenalties(

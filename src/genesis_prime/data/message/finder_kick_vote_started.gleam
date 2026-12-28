@@ -28,17 +28,17 @@ pub type FinderKickVoteStarted {
 /// written.
 pub fn encode(message: FinderKickVoteStarted) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("starter_realm_id", message.starter_realm_id, 13)
+  |> bit_stream.write_unsigned("starter_realm_id", message.starter_realm_id, 14)
   |> bit_stream.write_unsigned(
     "starter_character_id",
     message.starter_character_id,
-    63,
+    64,
   )
-  |> bit_stream.write_unsigned("target_realm_id", message.target_realm_id, 13)
+  |> bit_stream.write_unsigned("target_realm_id", message.target_realm_id, 14)
   |> bit_stream.write_unsigned(
     "target_character_id",
     message.target_character_id,
-    63,
+    64,
   )
   |> bit_stream.finish
 }
@@ -48,19 +48,19 @@ pub fn decode(body: BitArray) -> Result(FinderKickVoteStarted, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(starter_realm_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    13,
+    14,
   ))
   use #(starter_character_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    63,
+    64,
   ))
   use #(target_realm_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    13,
+    14,
   ))
   use #(target_character_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    63,
+    64,
   ))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(FinderKickVoteStarted(

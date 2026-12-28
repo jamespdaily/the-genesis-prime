@@ -29,7 +29,7 @@ pub fn encode(message: FinderDisbandRefused) -> Result(BitArray, EncodeError) {
     match_queue_result.to_value(message.result),
     6,
   )
-  |> bit_stream.write_unsigned("cooldown_ms", message.cooldown_ms, 31)
+  |> bit_stream.write_unsigned("cooldown_ms", message.cooldown_ms, 32)
   |> bit_stream.finish
 }
 
@@ -38,7 +38,7 @@ pub fn decode(body: BitArray) -> Result(FinderDisbandRefused, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(result, reader) <- result.try(bit_stream.read_unsigned(reader, 6))
   let result = match_queue_result.from_value(result)
-  use #(cooldown_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 31))
+  use #(cooldown_ms, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(FinderDisbandRefused(result:, cooldown_ms:))
 }

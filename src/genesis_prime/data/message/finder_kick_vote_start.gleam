@@ -23,16 +23,16 @@ pub type FinderKickVoteStart {
 /// written.
 pub fn encode(message: FinderKickVoteStart) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("realm_id", message.realm_id, 13)
-  |> bit_stream.write_unsigned("character_id", message.character_id, 63)
+  |> bit_stream.write_unsigned("realm_id", message.realm_id, 14)
+  |> bit_stream.write_unsigned("character_id", message.character_id, 64)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(FinderKickVoteStart, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 13))
-  use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 63))
+  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
+  use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(FinderKickVoteStart(realm_id:, character_id:))
 }
