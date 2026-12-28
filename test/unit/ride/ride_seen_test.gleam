@@ -3,8 +3,8 @@
 //// - `opcode.0x262.mount`, `opcode.0x86f`, `opcode.0x638`: a mount is created, its rider
 ////   seated on it and put on it, a Platform of the mount at position and rotation 0. A
 ////   passenger the client does not hold is not seated, so the rider's own create comes first.
-////   The reset bit clears the unit's last movement, which both Platform changes set, as the
-////   rider's own client gets them.
+////   The reset bit, which both Platform changes set as the rider's own client gets them,
+////   ends a blend and stands the unit where it is before the commands (`0x1405b3cf0`).
 //// - `opcode.0x8c7`, `opcode.0x355`: leaving. Removing the rider's unit does not remove the
 ////   mount (`0x1403d9590`).
 //// - `ItemSlot.mount_slots`: slot 65 holds the board a hoverboard shows on its rider.
@@ -26,7 +26,7 @@ import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/vehicle_seat.{VehicleSeat}
 import genesis_prime/data/message/vehicle_seat_left.{VehicleSeatLeft}
 import genesis_prime/data/message/vehicle_seat_taken.{VehicleSeatTaken}
-import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -42,6 +42,7 @@ import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import support/connection_rule_support as rule_support
 import support/game_connection_support.{
   Appears, AppearsLater, MapSaysGone, Removes,
 } as connection_support
@@ -55,6 +56,9 @@ import unit/cast/cast_support
 const rider = 9
 
 const server_time = 7
+
+/// An id past the last row of Creature2.
+const no_creature = Creature2Id(262_143)
 
 /// The frames that tell a viewer of a ride and its moves, by id.
 const create = 0x0262
@@ -421,6 +425,36 @@ pub fn a_viewer_that_lost_moves_shows_the_ride_of_the_next_one_test() -> Nil {
       == [moved, seat_left, removed, visuals, moved]
     assert movements(frames) == [off(at), relayed(rider, walking)]
   })
+}
+
+pub fn a_mount_that_cannot_be_made_leaves_the_rider_on_foot_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let mount =
+    ride.Ride(
+      ..ground(count: 0),
+      mount: ride.Mount(..ride_support.ground(), creature_id: no_creature),
+    )
+  let at = place(x: 30.0, yaw: 1.5)
+  let start = placed(ride: Some(told(mount)), at:)
+  let #(state, taken) =
+    connection_support.feed(
+      state: viewing(),
+      event: connection_support.sent_by_a_mover(start),
+    )
+  assert movements(connection_support.written(taken:))
+    == [relayed(rider, start)]
+  assert cast_support.ids(connection_support.written(taken:)) == [moved]
+  assert list.length(rule_support.logs_of(step: taken, level: step.LogError))
+    == 1
+  // The next move of the same ride tries no mount again, and the end leaves none.
+  let #(state, taken) =
+    connection_support.feed(
+      state:,
+      event: connection_support.sent_by_a_mover(start),
+    )
+  assert rule_support.logs_of(step: taken, level: step.LogError) == []
+  let #(_, frames) = sent(state:, move: placed(ride: None, at:))
+  assert cast_support.ids(frames) == [moved]
 }
 
 pub fn another_mount_replaces_the_first_in_a_viewers_sight_test() -> Nil {

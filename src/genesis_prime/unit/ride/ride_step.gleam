@@ -171,7 +171,8 @@ fn tells_the_viewers(
   )
 }
 
-/// The end of the ride told ahead of the rider's death; nothing for a player on foot.
+/// The end of the ride, sent ahead of the news of the rider's death; nothing for a player on
+/// foot.
 pub fn tells_the_death_of_a_ride(
   entered entered: unit_state.State,
   now now: Now,
@@ -277,7 +278,7 @@ fn seen_boarded(
   [
     create,
     mount_unit.seat_taken(mount_unit_id: ride.unit_id, rider_unit_id:),
-    frames.unit_replatformed_frame(
+    frames.unit_placed_at_once_frame(
       unit_id: rider_unit_id,
       server_time_ms: server_time,
       commands: on_commands(mount_unit_id: ride.unit_id),
@@ -299,7 +300,7 @@ fn seen_left(
   server_time server_time: Int,
 ) -> List(Frame) {
   [
-    frames.unit_replatformed_frame(
+    frames.unit_placed_at_once_frame(
       unit_id: rider_unit_id,
       server_time_ms: server_time,
       commands: off_commands(place:),

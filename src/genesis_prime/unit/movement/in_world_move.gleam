@@ -100,7 +100,7 @@ pub fn movement_frame(
   commands commands: List(RelayedMovement),
   now now: Now,
 ) -> Frame {
-  frames.unit_replatformed_frame(
+  frames.unit_placed_at_once_frame(
     unit_id: entered.unit_id,
     server_time_ms: server_clock.server_time(
       origin_ms: entered.clock_origin_ms,

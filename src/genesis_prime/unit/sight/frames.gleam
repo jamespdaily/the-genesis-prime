@@ -514,7 +514,7 @@ pub fn unit_moved_frame(
 /// 0x638 the client takes at once, with the reset bit 1 and the kept bit 0: each one the server
 /// moves a player's own unit with (genesis_prime/unit/movement/in_world_move
 /// `movement_frame`), and another player's unit put on a mount or taken off it.
-pub fn unit_replatformed_frame(
+pub fn unit_placed_at_once_frame(
   unit_id unit_id: Int,
   server_time_ms server_time_ms: Int,
   commands commands: List(RelayedMovement),

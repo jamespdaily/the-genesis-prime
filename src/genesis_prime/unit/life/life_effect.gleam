@@ -58,9 +58,12 @@ pub fn life_effects(
           written:,
         )),
       ]
-      // The death is told the viewers before the casts end, which ends a ride (`died` of
-      // genesis_prime/unit/life/player_life), so the end of the ride is told ahead of it.
-      player_life.ToViewers(news: unit_news.Died as news) ->
+      // The health of a death is the first news that marks the player dead at a viewer
+      // (`opcode.0x937`), and the casts, whose end is a ride's, end after it, so the end of
+      // the ride is told ahead of it. The two go by different ways, the ride straight to the
+      // viewer and the news through the map, so a viewer may still take them the other way
+      // round, and ends the same.
+      player_life.ToViewers(news: unit_news.Health(dead: True, ..) as news) ->
         list.append(ride_step.tells_the_death_of_a_ride(entered:, now:), [
           unit_tell.broadcast(entered:, news:),
         ])

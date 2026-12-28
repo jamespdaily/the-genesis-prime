@@ -389,6 +389,13 @@ pub fn a_rider_who_dies_or_is_moved_is_off_the_mount_first_test() -> Nil {
           }
         OwnEffect(step.Tell(
           request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
+            news: unit_news.PeerNews(news: unit_news.Health(dead: True, ..), ..),
+            ..,
+          ))),
+          ..,
+        )) -> Ok("dead at health 0")
+        OwnEffect(step.Tell(
+          request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
             news: unit_news.PeerNews(news: unit_news.Died, ..),
             ..,
           ))),
@@ -397,9 +404,9 @@ pub fn a_rider_who_dies_or_is_moved_is_off_the_mount_first_test() -> Nil {
         _ -> Error(Nil)
       }
     })
-  // The end is told ahead of the death, and once more when the ride itself ends, which says
-  // nothing new.
-  assert order == ["off the mount", "died", "off the mount"]
+  // The end is told ahead of the health 0 that marks the rider dead (`opcode.0x937`), and once
+  // more when the ride itself ends, which says nothing new.
+  assert order == ["off the mount", "dead at health 0", "died", "off the mount"]
   let entered = unit_of(state)
   let was = movement.place(state: entered.movement)
   let to =

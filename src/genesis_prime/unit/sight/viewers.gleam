@@ -121,28 +121,10 @@
 ////     with the overlay.
 ////   - The owner dying ends its disguise in the death's step (the 0x933 restore); a camp
 ////     or the Holocrypt sends the viewers `Removed` and no 0x933.
-//// - **A rider** is told by its moves and its 0x262, not by the map, so a mount and the moves
-////   of it cannot arrive in the wrong order. Each move says the ride its player is on and the
-////   place it stands at, and the viewer keeps the mount it shows for each player
-////   (`State.rides_shown`), compared by the mount's unit id alone
-////   (genesis_prime/unit/ride/ride_step `shown_as_told`):
-////
-////   ```
-////   owner's connection                      viewer's connection
-////   a ride begins or ends ─▶ Move(place, ride) ─▶ shows that mount? ─ yes ─▶ 0x638
-////   any other move ─────▶ Move(place, ride) ─┘                      └ no ──▶ the one it shows: 0x638 off,
-////   SeenBy(v) ─▶ Appeared(0x262, ride) ──────▶ 0x262, then the same           0x8c7, 0x355, 0x933; the told
-////                                             before the held moves           one: 0x262, 0x86f, 0x638, 0x933
-////                                                                             then the move's 0x638
-////   ```
-////
-////   - While the viewer shows a mount the move's 0x638 names the mount, else the player.
-////   - The unit's removal takes the mount with it (`unit_removed`), which the client does not
-////     do by itself (`0x1403d9590`).
-////   - A dying rider's viewers are told the end of the ride ahead of the death, a rider the
-////     server moves ahead of the new place (genesis_prime/unit/spell/casting `server_moved`).
-////   - A mount is no unit of the server's, so it is in no picture and a click on it selects
-////     nothing.
+//// - **A rider** is told by its moves and its 0x262, not by the map: each says the ride its
+////   player is on, and the viewer writes a change of it before the move
+////   (genesis_prime/unit/ride/ride_step). While the viewer shows a mount the move's 0x638
+////   names the mount, else the player.
 //// - **A player's title** (0x189) goes the same way: the owner's connection writes it to its
 ////   own client and tells each viewer `TitleChanged`, which the viewer writes for a unit it
 ////   shows and drops otherwise; a viewer that shows the owner later reads the title from the
