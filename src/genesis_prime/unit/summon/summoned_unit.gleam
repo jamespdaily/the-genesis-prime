@@ -126,6 +126,8 @@ fn timed_summon_gaps() -> List(gap.Entry) {
     "the Fade Out illusion is named Spectral Clone, its creature's name, and not after its owner",
     "the Fade Out illusion distracts no foe, and neither it nor the Geist can be hurt: monsters ignore every summon",
     "the Geist takes no share of its owner's threat at tier 9 (Spell4Effects 85699), gives no tier 5 heal (Spell4Base 36017), never uses its second auto attack (Spell4Base 23395) and leaves out the move row beside its attack (Spell4Effects 178108)",
+    "the threat of the Geist's blows, four times their damage by their rows' threatMultiplier, falls on its owner, as a bot's does, where its tooltip (text 291623) gives it to the Geist: a creature that ignores every summon turns to the owner",
+    "a second press of False Retreat uses up the return, moves nobody and leaves the marker standing for the rest of its 5 seconds",
   ]
   |> list.map(fn(missing) { gap.Entry(area: "Summons", missing:) })
 }
