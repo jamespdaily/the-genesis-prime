@@ -55,7 +55,7 @@ A comment describes the code as it stands, for a person reading it, and reads tr
 
 ## Gleam types and data
 
-- No catch-all `_` over a type that can gain variants in `src/` (`test/code_rule/catch_all.gleam`); a test or a tool in `dev/` may use `_` to pick one case.
+- No catch-all `_` over a type that can gain variants in `src/`, except one that answers `Error(Nil)` or `None` beside exactly one constructor (`test/code_rule/catch_all.gleam`); a test or a tool in `dev/` may use `_` to pick one case.
 - Decode every enum once at the edge (packet, row, table load) into a custom type with an `Other(id)` case, bit flags and states included.
 - Make invalid states impossible: fields that belong together sit in one variant. A `Bool` stays for a yes-or-no function, an answer read by its field name, a guard, a table or packet flag passed on, or a codec primitive; it becomes a type naming its states when callers pass a bare `True` or `False` by position.
 - None is `Option`, not 0, -1 or an empty string.
