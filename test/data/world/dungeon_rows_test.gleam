@@ -653,8 +653,7 @@ pub fn only_the_places_after_the_six_are_emptied_test() -> Nil {
     sql: "insert into dungeon (world_id, start_location_id, exit_creature_id, clicked, source) values (1, 1, 1, false, 'server_choice');
 insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('server_choice', 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0)",
   )
-  let six =
-    list.map(dungeon_content.records().dungeons, fn(record) { record.world_id })
+  let six = content_support.six_places()
   let dungeons =
     content_support.ids(database:, sql: "select world_id from dungeon")
   let spawn_worlds = fn() {

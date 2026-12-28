@@ -432,11 +432,15 @@ pub fn ids(database database: String, sql sql: String) -> List(Int) {
   |> list.filter_map(int.parse)
 }
 
-/// The worlds of the database's dungeons beyond the six of `dungeon_content.records`: the
-/// places added after them, whose rows a count made for the six does not take in.
+/// The worlds of the six built places, those of `dungeon_content.records`.
+pub fn six_places() -> List(Int) {
+  list.map(dungeon_content.records().dungeons, fn(record) { record.world_id })
+}
+
+/// The worlds of the database's dungeons beyond `six_places`: the places added after them,
+/// whose rows a count made for the six does not take in.
 pub fn later_places(database database: String) -> List(Int) {
-  let six =
-    list.map(dungeon_content.records().dungeons, fn(record) { record.world_id })
+  let six = six_places()
   ids(database:, sql: "select world_id from dungeon order by world_id")
   |> list.filter(fn(world_id) { !list.contains(six, world_id) })
 }

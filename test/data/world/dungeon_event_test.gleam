@@ -62,7 +62,6 @@ import support/character_tables
 import support/client_tables
 import support/content_support
 import support/database_support
-import support/dungeon_content
 import support/fixture_tables
 import support/map_spawn_support as spawns
 import support/place_support
@@ -471,8 +470,7 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
 
   // The scan, the shut props and the claims below are of the six places of the records: a
   // later place's unclaimed doors are listed by the report of its import.
-  let six =
-    list.map(dungeon_content.records().dungeons, fn(record) { record.world_id })
+  let six = content_support.six_places()
   let stored = list.filter(stored, fn(row) { list.contains(six, row.world_id) })
 
   // Every model the scan found is sorted, and the scan covers each of the six.
