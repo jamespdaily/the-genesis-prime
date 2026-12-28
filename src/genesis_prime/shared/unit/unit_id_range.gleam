@@ -1,7 +1,5 @@
 //// The unit ids of a map: how many a map gives, the id of a player's ghost, the loot ids
-//// and the ids of a creature's field units and a player's bots, vanity pet and mounts.
-
-import gleam/result
+//// and the ids of a creature's field units and a player's summons, vanity pet and mounts.
 
 /// The most unit ids a map gives: 2^20 (the cast id of a unit is built from its
 /// id, in 2^20 values below the client's 32 bits, `0x140561c30`). Ids 1 up to
@@ -33,19 +31,21 @@ pub fn loot_id(counter counter: Int) -> Int {
 /// ids the client makes for its own units (0xC0000000, `0x14047f0c0`).
 pub const bot_id_first = 1_073_741_824
 
-/// The ids each owner has for its bots and pets, and for their casts.
+/// The ids each owner has for its summons and vanity pets, and for their casts.
 const ids_per_owner = 1024
 
-/// Where an owner's pet ids start among its `ids_per_owner`: the bots take the lower half.
+/// Where an owner's vanity pet ids start among its `ids_per_owner`: every other summon, the
+/// bots among them, takes the lower half.
 /// The client's pet bar reads the stance of the first of the player's pets by unit id
 /// (`Pet_GetStance(0)`), which so stays a bot's while one is out.
 const first_pet_offset = 512
 
-/// The unit id of the `count`th bot of the player whose unit is `owner`: 0x40000000 + owner's
-/// id x 1,024 + count mod 512. Worked out, not granted: a map gives 1,048,576 ids and never
-/// gives one again, and 16 more for each join would use them up in under 3 days at 1,000 joins
-/// an hour. The server's choice. The client never takes a dead pet's id out of its owner's
-/// owned list (`0x14047c1e0`), so an id comes back only after 512 more summons of one stay.
+/// The unit id of the `count`th summon, no vanity pet, of the player whose unit is `owner`:
+/// 0x40000000 + owner's id x 1,024 + count mod 512. Worked out, not granted: a map gives
+/// 1,048,576 ids and never gives one again, and 16 more for each join would use them up in under
+/// 3 days at 1,000 joins an hour. The server's choice. The client never takes a dead pet's id out
+/// of its owner's owned list (`0x14047c1e0`), so an id comes back only after 512 more summons of
+/// one stay.
 pub fn bot_unit_id(owner owner: Int, count count: Int) -> Int {
   of_owner(first: bot_id_first, owner:, count: count % first_pet_offset)
 }
@@ -91,13 +91,7 @@ pub fn field_unit_id(
   % fields_per_creature
 }
 
-/// Whether `unit_id` is a vanity pet's.
-pub fn is_pet(unit_id unit_id: Int) -> Bool {
-  result.is_ok(bot_owner(unit_id:))
-  && { unit_id - bot_id_first } % ids_per_owner >= first_pet_offset
-}
-
-/// The unit id of the owner of the bot or vanity pet `unit_id`, or `Error(Nil)` for an id that
+/// The unit id of the owner of the summon or vanity pet `unit_id`, or `Error(Nil)` for an id that
 /// is neither's.
 pub fn bot_owner(unit_id unit_id: Int) -> Result(Int, Nil) {
   let owner = { unit_id - bot_id_first } / ids_per_owner

@@ -83,7 +83,9 @@ import genesis_prime/data/message/dash
 import genesis_prime/data/message/dash_press
 import genesis_prime/data/message/delete_character
 import genesis_prime/data/message/dialog_responses_shown
+import genesis_prime/data/message/duel_accept
 import genesis_prime/data/message/duel_decline
+import genesis_prime/data/message/duel_forfeit
 import genesis_prime/data/message/duel_request
 import genesis_prime/data/message/emote_request
 import genesis_prime/data/message/fell_below_floor
@@ -376,8 +378,8 @@ pub type Feature {
   Channel
   /// The /who search.
   Who
-  /// The challenge to a duel, 0xEC, and the no to one, 0xE9
-  /// (genesis_prime/unit/player/duel).
+  /// The challenge to a duel, 0xEC, the yes and the no to one, 0xE8 and 0xE9, and the
+  /// give-up, 0xEA (genesis_prime/unit/player/duel).
   Duel
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
@@ -719,6 +721,8 @@ const table = [
   ),
   Row(duel_request.message_id, InsideWorldMessage, Duel, Unit, [], [AtWorld]),
   Row(duel_decline.message_id, InsideWorldMessage, Duel, Unit, [], [AtWorld]),
+  Row(duel_accept.message_id, InsideWorldMessage, Duel, Unit, [], [AtWorld]),
+  Row(duel_forfeit.message_id, InsideWorldMessage, Duel, Unit, [], [AtWorld]),
   Row(
     pet_stance_chosen.message_id,
     InsideWorldMessage,

@@ -408,3 +408,96 @@ pub fn one_pet_spell_holds_a_row_beside_its_summon_test() -> Nil {
   assert #(list.length(spells), list.map(others, fn(row) { row.spell_id }))
     == #(280, [79_635])
 }
+
+/// The Geist, tiers 1 to 9, False Retreat, tiers 1 to 9, and Fade Out at tier 9.
+const geist_spells = [
+  36_155, 55_888, 55_889, 55_890, 55_891, 55_892, 55_893, 55_894, 55_895,
+]
+
+const marker_spells = [
+  39_246, 60_280, 60_281, 60_282, 60_283, 60_284, 60_285, 60_286, 60_287,
+]
+
+const fade_out_tier_9 = 54_324
+
+pub fn the_geist_the_marker_and_the_illusion_are_planned_and_every_other_timed_pet_is_left_out_by_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let others =
+    rows(tables, 98)
+    |> list.filter(fn(read) {
+      let row = read.0
+      spell_plan.summon_class(row) == Ok(SummonCovered)
+      && !list.contains([30_100, 30_101], row.prerequisite_id_caster_apply)
+    })
+  let planned =
+    list.filter_map(others, fn(read) {
+      case read.1 {
+        Ok(spell_plan.Applied(spell_plan.ReadEffects(effects:))) -> {
+          let assert [pet] =
+            list.filter_map(effects, fn(effect) {
+              spell_plan.as_pet(effect.kind)
+            })
+            as "the row's pet"
+          Ok(#({ read.0 }.spell_id, pet.kind))
+        }
+        _ -> Error(Nil)
+      }
+    })
+  let expected =
+    list.flatten([
+      list.map(geist_spells, fn(spell) { #(spell, spell_plan.Fights) }),
+      list.map([fade_out_tier_9, ..marker_spells], fn(spell) {
+        #(spell, spell_plan.Stands)
+      }),
+    ])
+  assert list.sort(planned, fn(one, other) { int.compare(one.0, other.0) })
+    == list.sort(expected, fn(one, other) { int.compare(one.0, other.0) })
+  let left_out =
+    list.count(others, fn(read) {
+      read.1 == Ok(spell_plan.LeftOut(why: spell_plan.SummonNotYetBuilt))
+    })
+  assert list.length(planned) == 19
+  assert left_out == 51
+  assert list.length(others) == 70 as "no row is read any other way"
+}
+
+pub fn the_geists_attack_is_its_own_tiers_shot_every_2250_ms_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  // Each summon tier, its tier of Spell4Base 21759 and that spell's one damage row. The
+  // period is the summon tooltip's (text 291623).
+  use #(summon, attack, damage) <- list.each([
+    #(36_155, 36_174, 74_583),
+    #(55_888, 55_896, 133_409),
+    #(55_889, 55_897, 133_410),
+    #(55_890, 55_898, 133_411),
+    #(55_891, 55_899, 133_413),
+    #(55_892, 55_900, 133_414),
+    #(55_893, 55_901, 133_415),
+    #(55_894, 55_902, 133_416),
+    #(55_895, 55_903, 133_417),
+  ])
+  let why = "Spell4 " <> int.to_string(summon)
+  let assert [pet] =
+    list.filter_map(plan(tables, summon).effects, fn(planned) {
+      spell_plan.as_pet(planned.kind)
+    })
+    as why
+  assert pet.attack
+    == Some(spell_plan.BotAttack(
+      spell4_id: Spell4Id(attack),
+      period_ms: 2250,
+      cast_ms: 0,
+      range: 6.0,
+      blow: spell_plan.Shot(
+        damage_effect_id: Spell4EffectsId(damage),
+        shields: [],
+      ),
+    ))
+    as why
+}

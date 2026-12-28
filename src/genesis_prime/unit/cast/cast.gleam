@@ -3157,7 +3157,7 @@ fn holder_spell(
 /// that fired, and its spell cast at `at` at once or, with a delay, when `ProcDue` runs out. The
 /// cast starts as a child of the holder's spell does: the holder's spell is its root and
 /// parent, no 0x7fd. A fire at the ally the entry is held on names that ally as the child's
-/// player.
+/// player, and one aimed at its holder, the caster, names the caster (`holder_named`).
 fn proc_fires(
   cast cast: State,
   caster caster: Caster,
@@ -3212,7 +3212,7 @@ fn proc_fires(
             at:,
             named_player: case hold.holder {
               Some(ally) if ally == at -> Some(ally)
-              Some(_) | None -> None
+              Some(_) | None -> holder_named(row:, caster:, at:)
             },
           )
         _ -> {
@@ -3226,6 +3226,20 @@ fn proc_fires(
         }
       }
     }
+  }
+}
+
+/// The player the cast of a proc's spell at `at` names: the caster when the proc is aimed at
+/// its holder and that is the caster, who is then the cast's target. A proc aimed at another
+/// unit and cast at the caster for want of one borrows it as a stand-in, so it names none.
+fn holder_named(
+  row row: spell_plan.ProcRow,
+  caster caster: Caster,
+  at at: Int,
+) -> Option(Int) {
+  case row.aim == spell_plan.AtHolder && at == caster.unit_id {
+    True -> Some(at)
+    False -> None
   }
 }
 
@@ -3265,8 +3279,8 @@ fn proc_started(
 /// and `from` are what the child counts its quest rows with and the item whose value it
 /// reads, handed down from the cast that started it (`WithNothing` for a proc and a tick,
 /// which count no quest row). `fired` is true for the cast a proc fire starts and for every
-/// child below a fired cast (`Child.fired`). `named_player` is the player a child of a Proxy
-/// aimed at the primary target is started on (`children`): a player the caster no longer sees
+/// child below a fired cast (`Child.fired`). `named_player` is the player the child is truly
+/// started on, the caster included (`Live.named_player`): another player the caster no longer sees
 /// starts no child, and a debug line says so, as the press's own rule refuses a press at a
 /// player out of sight. `named_creature` is the creature such a child is started on; the
 /// picture of creatures is the connection's, so no sight check is made here.
@@ -3287,7 +3301,7 @@ fn child_started(
 ) -> #(State, List(Effect)) {
   let unseen =
     option.then(named_player, fn(player) {
-      // The caster is named by the child of a Proxy that acts on each ally, itself counted.
+      // The caster always sees itself.
       case
         player == caster.unit_id
         || dict.has_key(caster.players_in_sight, player)
@@ -3362,7 +3376,7 @@ fn proc_due(
             holder_spell4_id: holder.spell.spell4_id,
             from: holder.handed_down,
             at:,
-            named_player: None,
+            named_player: holder_named(row:, caster:, at:),
           )
       }
   }
@@ -4513,8 +4527,11 @@ fn tick_child_started(
       root: holder.root,
       parent: holder.spell.spell4_id,
       primary_target: unit_id,
+      // A Proxy aimed at the caster truly starts its child there. A tick on the caster of
+      // any other Proxy borrows it as a stand-in (`cast_tick.proxies_ticking`).
       named_player: case
-        unit_id == caster.unit_id || holder.named_creature == Some(unit_id)
+        holder.named_creature == Some(unit_id)
+        || { unit_id == caster.unit_id && proxy.target != spell_plan.OnCaster }
       {
         True -> None
         False -> Some(unit_id)
@@ -5384,8 +5401,8 @@ fn dismounts_applied(
   ride_applied(cast:, input: ride.LeaveAsked, now_ms:)
 }
 
-/// The vanity pet rows that passed this go, each given to the summon rule, whose pet the cast
-/// holds. Their gates were checked with the go's other rows on the caster, as a mount row's are.
+/// The pet rows that passed this go, each given to the summon rule, whose pet the cast holds.
+/// Their gates were checked with the go's other rows on the caster, as a mount row's are.
 fn pets_applied(
   cast cast: State,
   caster caster: Caster,
@@ -5400,12 +5417,13 @@ fn pets_applied(
       spell_plan.as_pet(kind: planned.kind)
     })
     |> list.map(fn(row) {
-      summon.PetSummoned(
+      summon.Summoned(
         owner: caster.unit_id,
         key: summon.Key(cast_id:, effect_id: row.effect_id, phase:),
         spell4_id: live.spell.spell4_id,
         spell4_base: live.spell.spell4_base_id,
-        creature_id: row.creature_id,
+        kind: row.kind,
+        bot: summon.Bot(creature_id: row.creature_id, attack: row.attack),
         alive: !caster.dead,
       )
     })
@@ -7129,7 +7147,7 @@ fn go(
               proxies: periodic,
               caster:,
               primary_target: live.primary_target,
-              named_player: live.named_player,
+              press_target: press_target_of(live:, caster:),
               named_creature: live.named_creature,
               phase:,
               started_at: live.started_at,
@@ -7544,6 +7562,7 @@ fn summons_applied(
         key: summon.Key(cast_id:, effect_id: row.effect_id, phase:),
         spell4_id: spell.spell4_id,
         spell4_base: spell.spell4_base_id,
+        kind: spell_plan.EngineerBot,
         bot: summon.Bot(creature_id: row.creature_id, attack: row.attack),
         alive: !caster.dead,
       )
@@ -8044,11 +8063,11 @@ fn caster_taken(
   )
 }
 
-/// The unit a press named, for the rows of a cast the player pressed: the player a bag press
-/// named (`Live.named_player`, which a child of a Proxy aimed at the primary target carries
-/// too), or the caster for a cast on the caster. A cast at a creature, which a quest button or
-/// an activation makes, names no player, and the primary target of any other child is the
-/// plan's stand-in, so both name none.
+/// The player the cast is truly aimed at, for its rows aimed at the primary target: the one
+/// named (`Live.named_player`: by a bag press, or for a child by what started it, the caster
+/// included), or the caster for a cast that is no child and is on the caster. A cast at a
+/// creature, which a quest button or an activation makes, names no player, and a child that
+/// names none has the caster only as a stand-in, so both give none.
 fn press_target_of(live live: Live, caster caster: Caster) -> Option(Int) {
   case live.named_player, live.parent {
     Some(player), _ -> Some(player)
@@ -8927,7 +8946,8 @@ type ProxyAim {
   ProxyAim(
     /// The units the children start on.
     units: List(Int),
-    /// The units among them that are players the caster must see when the child starts.
+    /// The units among them that the child names as its player: the caster, when the child is
+    /// truly started on it, and each other player, whom the caster must see when it starts.
     players: List(Int),
     /// The units among them that are the creature the press named.
     creatures: List(Int),
@@ -8957,7 +8977,11 @@ fn proxy_aim(
 ) -> ProxyAim {
   case proxy.target {
     spell_plan.OnCaster ->
-      ProxyAim(units: [caster.unit_id], players: [], creatures: [])
+      ProxyAim(
+        units: [caster.unit_id],
+        players: [caster.unit_id],
+        creatures: [],
+      )
     spell_plan.OnPrimaryTarget -> primary_aim(caster:, live:)
     spell_plan.OnEachStruck ->
       ProxyAim(
@@ -8999,7 +9023,8 @@ fn proxy_aim(
 }
 
 /// The primary target as a Proxy's child takes it: the player the press named, else the
-/// creature it named, else the caster.
+/// creature it named, else the caster. The child names the caster as its player only when the
+/// cast is truly on the caster (`press_target_of`); else it borrows it as a stand-in.
 fn primary_aim(caster caster: Caster, live live: Live) -> ProxyAim {
   ProxyAim(
     units: [
@@ -9009,7 +9034,7 @@ fn primary_aim(caster caster: Caster, live live: Live) -> ProxyAim {
         creature: live.named_creature,
       ),
     ],
-    players: option.values([live.named_player]),
+    players: option.values([press_target_of(live:, caster:)]),
     creatures: case live.named_player {
       Some(_) -> []
       None -> option.values([live.named_creature])
@@ -9111,10 +9136,11 @@ fn started_on_the_caster_too(proxy proxy: Proxy, holder holder: Spell) -> Bool {
 /// the player the press named for one aimed at the primary target (the caster when no
 /// player was named) and each Hit unit of the round for one aimed at the area (none for a
 /// deflect), and a tick of a Proxy aimed at the area gives the units found inside it.
-/// `players` are the units among `targets` that are players the caster must see when the child
-/// starts: the player the press named for a Proxy aimed at the primary target, and each ally
-/// the round hit for one aimed at the area. A child on one of them carries it as its named
-/// player (`Live.named_player`); a child on a creature or the caster carries none. A Proxy
+/// `players` are the units among `targets` that the child is truly started on as a player: the
+/// caster for a Proxy aimed at the caster, the player the cast is aimed at for one aimed at the
+/// primary target, and each ally the round hit for one aimed at the area. A child on one of
+/// them carries it as its named player (`Live.named_player`); a child on a creature, on a
+/// struck unit or on a stand-in carries none. A Proxy
 /// behind a target gate starts a child on a unit only when
 /// the gate passes against that unit, once for each unit, in the order of the units, each
 /// check taking the rolls its gate needs (`cast_tick.target_gate`); the rolls left follow the
@@ -9723,7 +9749,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Casting",
-      missing: "A property modifier aimed at the primary target (targetFlags 2) changes the creatures the go hit and the player the press named, so in a spell a Proxy starts on the caster (a primary target that is the caster, a creature or a proc's unit) it changes no unit: such a child has no press target. Mental Boon's Nimble (property 39, Dash Regeneration) is not given.",
+      missing: "A Proxy aimed at the primary target of a cast on a struck unit or on a proc's creature starts its child on the caster, not on that unit, and the child's property and Proc rows aimed at the primary target (targetFlags 2) change nobody: Frenzy's Mitigation debuff (Spell4 83487, row 220682) is not given. A proc aimed at the other unit that the caster's heal on itself fires names no unit either, so the caster does not get such rows of its spell: the Esper AMP spell 57159's Defense (row 136315) is not given.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "Personal Defense Unit gives no absorb when its Defense runs out (text 419979; row 117263 of Spell4 49506): the plans of Spell4 44471, 55723 and 55729 do not hold that spell.",
     ),
     gap.Entry(
       area: "Casting",

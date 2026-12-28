@@ -131,8 +131,12 @@ pub type State {
     /// picture showed: none when it holds none (genesis_prime/unit/sight/held_target).
     held_target: Option(Int),
     /// The unit id of the last player whose challenge to a duel the unit sent its client,
-    /// which the player's no names (genesis_prime/unit/player/duel).
+    /// which the player's yes and no name (genesis_prime/unit/player/duel).
     duel_challenger: Option(Int),
+    /// The time from which a yes is no longer taken for a duel or a challenge that ended.
+    duel_yes_from_ms: Option(Int),
+    /// The unit id of the player this one is in a duel with, from its start to its end.
+    duel_opponent: Option(Int),
     /// The pictured creatures that face each unit, derived from `shown`
     /// (genesis_prime/unit/sight/facers): every write of one unit of `shown` goes through
     /// `with_shown_unit_changed`; only the objects the sight inserts, which have no face, are
@@ -270,6 +274,8 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     buildings: set.new(),
     held_target: None,
     duel_challenger: None,
+    duel_yes_from_ms: None,
+    duel_opponent: None,
     facers: facers.new(),
     client_casts: client_casts.new(),
     gone: set.new(),

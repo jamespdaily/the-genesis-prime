@@ -176,15 +176,21 @@ fn then_saves(
   #(state, saves(outs:, of:))
 }
 
+/// The subject of the event won with no medal.
+fn won(public_event_id: Int) -> achievement_earn.Subject {
+  achievement_earn.EventWon(public_event_id:, medal: event_medal.NoMedal)
+}
+
 pub fn an_event_counts_toward_the_rows_that_name_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let listed =
     list.append(contract_rows(), [
       plain_row(id: 4390, type_id: 72, object: 0, value: 100),
       event_row(id: 4199, event: 254, medal: 1),
-      // A medal row and a dungeon row (event 145 is of publicEventTypeEnum 1), which no win meets.
+      // A medal row, and a dungeon row (event 145 is of publicEventTypeEnum 1) of a bronze
+      // medal: a win with no medal meets neither.
       event_row(id: 4200, event: 254, medal: 2),
-      event_row(id: 2455, event: 145, medal: 1),
+      event_row(id: 4201, event: 145, medal: 1),
       plain_row(id: 4999, type_id: 113, object: 0, value: 1),
       plain_row(id: 4883, type_id: 106, object: 1, value: 1),
       plain_row(id: 4884, type_id: 106, object: 2, value: 1),
@@ -220,9 +226,9 @@ pub fn an_event_counts_toward_the_rows_that_name_it_test() -> Nil {
         [6063, 6075],
       ),
       #("a challenge", achievement_earn.ChallengeCompleted, [4390]),
-      #("an event won", achievement_earn.EventWon(254), [4199]),
-      #("a dungeon", achievement_earn.EventWon(145), []),
-      #("an event no row names", achievement_earn.EventWon(262), []),
+      #("an event won", won(254), [4199]),
+      #("a dungeon", won(145), []),
+      #("an event no row names", won(262), []),
       #("a bought decor", achievement_earn.DecorBought, [4999]),
       #("a guild", achievement_earn.GuildJoined, [4883]),
       #("a group", achievement_earn.GroupJoined, [4885]),

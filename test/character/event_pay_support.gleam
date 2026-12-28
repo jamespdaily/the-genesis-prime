@@ -27,11 +27,22 @@ pub fn ended(
   kind kind: Kind,
   tier tier: Tier,
 ) -> character_message.Message {
+  ended_in(event_id: 262, unit:, won:, kind:, tier:)
+}
+
+/// The unit tells the character that the event `event_id` ended.
+pub fn ended_in(
+  event_id event_id: Int,
+  unit unit: unit_state.State,
+  won won: Bool,
+  kind kind: Kind,
+  tier tier: Tier,
+) -> character_message.Message {
   character_message.Event(
     from: unit.address,
     facts: facts_support.none(),
     event: character_message.EventEnded(
-      event_id: PublicEventId(262),
+      event_id: PublicEventId(event_id),
       won:,
       reward: Reward(kind:, tier:),
     ),

@@ -1519,7 +1519,8 @@ pub type Kind {
   SummonEffect(summon: BotSummon)
   /// A SummonMount row: the ride it puts under its caster (`MountRow`).
   MountEffect(mount: MountRow)
-  /// A SummonVanityPet row: the pet it makes for its caster (`PetRow`).
+  /// A row whose pet its cast holds: a SummonVanityPet row, and the SummonPet rows of the
+  /// Geist, False Retreat's marker and the Fade Out illusion (`PetRow`).
   PetEffect(pet: PetRow)
 }
 
@@ -1598,8 +1599,22 @@ pub type MountRow {
   )
 }
 
-/// A SummonVanityPet row (`Spell4Effects.effectType.137`): the pet the cast holds while its
-/// node lasts.
+/// What a summoned unit is, which the summon rule's ends, its holder's turn and the frames its
+/// owner is told turn on.
+pub type SummonKind {
+  /// One of the Engineer's bots.
+  EngineerBot
+  /// The pet of a SummonVanityPet row.
+  VanityPet
+  /// A unit with a time that follows its owner and fights.
+  Fights
+  /// A unit with a time that stands where it was made.
+  Stands
+}
+
+/// A row whose pet its cast holds while its node lasts: a SummonVanityPet row
+/// (`Spell4Effects.effectType.137`), or a SummonPet row with a time
+/// (`Spell4Effects.effectType.98`).
 pub type PetRow {
   PetRow(
     effect_id: Spell4EffectsId,
@@ -1609,6 +1624,8 @@ pub type PetRow {
     /// dataBits00.
     creature_id: Creature2Id,
     row: lasting.LastingRow,
+    kind: SummonKind,
+    attack: Option(BotAttack),
   )
 }
 
@@ -1762,7 +1779,9 @@ fn summon_reading(
     SummonRefused(why:), _, _ -> Ok(LeftOut(why:))
     SummonCovered, effect_kind.SummonMount, _ -> mount_reading(tables:, effect:)
     SummonCovered, effect_kind.SummonVanityPet, _ ->
-      pet_reading(tables:, effect:)
+      pet_reading(tables:, effect:, kind: VanityPet, attack: None)
+    SummonCovered, effect_kind.SummonPet, False ->
+      timed_pet_reading(tables:, sources:, spell4_id:, effect:)
     SummonCovered, _, False -> Ok(LeftOut(why: SummonNotYetBuilt))
     SummonCovered, _, True -> {
       use condition <- result.try(applied_condition_of(
@@ -1793,10 +1812,41 @@ fn summon_reading(
   }
 }
 
-/// A covered SummonVanityPet row as the pet its cast holds.
+/// A covered SummonPet row that makes no bot. The Geist's, False Retreat's marker's and the
+/// Fade Out illusion's are each a pet its cast holds, named by the creature as the bots are;
+/// any other is left out.
+fn timed_pet_reading(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(RowReading, PlanError) {
+  case effect.data_bits00 {
+    // The Geist at each of its tiers.
+    32_944
+    | 52_845
+    | 52_846
+    | 52_847
+    | 52_848
+    | 52_849
+    | 52_850
+    | 52_851
+    | 52_852 -> {
+      use attack <- result.try(geist_attack_of(tables:, sources:, spell4_id:))
+      pet_reading(tables:, effect:, kind: Fights, attack: Some(attack))
+    }
+    // False Retreat's marker and the Fade Out illusion.
+    35_444 | 52_897 -> pet_reading(tables:, effect:, kind: Stands, attack: None)
+    _ -> Ok(LeftOut(why: SummonNotYetBuilt))
+  }
+}
+
+/// A covered row as the pet its cast holds.
 fn pet_reading(
   tables tables: table_store.Tables,
   effect effect: spell4_effects.Spell4Effects,
+  kind kind: SummonKind,
+  attack attack: Option(BotAttack),
 ) -> Result(RowReading, PlanError) {
   use condition <- result.map(applied_condition_of(
     tables:,
@@ -1812,6 +1862,8 @@ fn pet_reading(
         tag: tag_of(effect:),
         creature_id: Creature2Id(effect.data_bits00),
         row: lasting_row_of(effect:),
+        kind:,
+        attack:,
       )),
     ),
   )
@@ -1841,14 +1893,7 @@ fn bot_attack_of(
   case found {
     None -> Ok(None)
     Some(#(base, period_ms)) -> {
-      use summon <- result.try(spell4_row_of(tables:, id: Spell4Id(spell4_id)))
-      use attack_id <- result.try(
-        case rows_of_tier(tables:, base:, tier: summon.tier_index) {
-          [id] -> Ok(Spell4Id(id))
-          [] | [_, _, ..] -> Error(NoRow(table: "Spell4", id: base))
-        },
-      )
-      use attack <- result.try(spell4_row_of(tables:, id: attack_id))
+      use attack <- result.try(attack_at_tier(tables:, spell4_id:, base:))
       use attack_base <- result.try(base_row_of(tables:, row: attack))
       use channel <- result.try(channel_of(
         row: attack,
@@ -1862,6 +1907,57 @@ fn bot_attack_of(
       |> result.map(Some)
     }
   }
+}
+
+/// The spell of the attack's Spell4Base `base` at the tier of the summon spell `spell4_id`.
+fn attack_at_tier(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  base base: Int,
+) -> Result(spell4.Spell4, PlanError) {
+  use summon <- result.try(spell4_row_of(tables:, id: Spell4Id(spell4_id)))
+  use attack_id <- result.try(
+    case rows_of_tier(tables:, base:, tier: summon.tier_index) {
+      [id] -> Ok(Spell4Id(id))
+      [] | [_, _, ..] -> Error(NoRow(table: "Spell4", id: base))
+    },
+  )
+  spell4_row_of(tables:, id: attack_id)
+}
+
+/// The attack of the Geist that the summon spell `spell4_id` makes: the spell of Spell4Base
+/// 21759 at the summon's own tier, every 2,250 ms (LocalizedText 291623). That the Geist
+/// casts the first of its two auto attacks is this project's guess. The Proxy rows of tiers 5
+/// to 9 cast a heal, which is not given (record `Spell4.geist_attack`).
+fn geist_attack_of(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+) -> Result(BotAttack, PlanError) {
+  use attack <- result.try(attack_at_tier(tables:, spell4_id:, base: 21_759))
+  use damage <- result.map(bot_row_of(
+    sources:,
+    spell4_id: attack.id,
+    kind: effect_kind.Damage,
+  ))
+  shot(attack:, damage:, period_ms: 2250, shields: [])
+}
+
+/// An attack that shoots its target: the damage row `damage` at the spell's cast time and
+/// range, and the shields that come after it.
+fn shot(
+  attack attack: spell4.Spell4,
+  damage damage: spell4_effects.Spell4Effects,
+  period_ms period_ms: Int,
+  shields shields: List(BotShield),
+) -> BotAttack {
+  BotAttack(
+    spell4_id: Spell4Id(attack.id),
+    period_ms:,
+    cast_ms: attack.cast_time,
+    range: attack.target_max_range,
+    blow: Shot(damage_effect_id: Spell4EffectsId(damage.id), shields:),
+  )
 }
 
 /// The attack of a bot that shoots its target: the spell's one damage row at its cast time,
@@ -1916,13 +2012,7 @@ fn shot_attack_of(
       )
     }),
   )
-  BotAttack(
-    spell4_id: Spell4Id(attack.id),
-    period_ms:,
-    cast_ms: attack.cast_time,
-    range: attack.target_max_range,
-    blow: Shot(damage_effect_id: Spell4EffectsId(damage.id), shields:),
-  )
+  shot(attack:, damage:, period_ms:, shields:)
 }
 
 /// The attack of a bot that channels a blow on an area (record `Spell4.35503`, the
@@ -2029,11 +2119,19 @@ pub fn as_dismount(kind kind: Kind) -> Result(Dismount, Nil) {
   }
 }
 
-/// The payload of a SummonVanityPet row, and nothing for a payload of another kind.
+/// The payload of a row whose pet its cast holds, and nothing for one of another kind.
 pub fn as_pet(kind kind: Kind) -> Result(PetRow, Nil) {
   case kind {
     PetEffect(pet:) -> Ok(pet)
     _ -> Error(Nil)
+  }
+}
+
+/// The payload of a SummonVanityPet row, and nothing for any other.
+fn as_vanity_pet(kind kind: Kind) -> Result(PetRow, Nil) {
+  case as_pet(kind:) {
+    Ok(PetRow(kind: VanityPet, ..) as pet) -> Ok(pet)
+    Ok(_) | Error(Nil) -> Error(Nil)
   }
 }
 
@@ -2880,7 +2978,8 @@ pub type LeftOutReason {
   SummonGatedOnTarget
   /// A row of a summoned unit with a tickTime, which no rule repeats.
   SummonTicks
-  /// A row the summon rule covers and no build makes yet: every one but a bot's.
+  /// A row the summon rule covers and no build makes: a SummonCreature row, or a SummonPet
+  /// row that is no bot's, the Geist's, the marker's or the illusion's.
   SummonNotYetBuilt
 }
 
@@ -9971,7 +10070,7 @@ pub fn plans_pet(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
 ) -> Bool {
-  plans_a_row(tables:, spell4_id:, as_kind: as_pet)
+  plans_a_row(tables:, spell4_id:, as_kind: as_vanity_pet)
 }
 
 /// Whether the server plans what a row of `effect_type` gives the player to keep by the spell:
@@ -10350,7 +10449,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Summons",
-      missing: "every summon row (Spell4Effects types 21, 36, 98 and 137) but the 74 bot rows of type 98 and the mount rows of type 36 the ride rule takes is unread, and a spell that holds one beside a Proc the caster holds is refused with its ability, since the Proc belongs to the summoned unit the server does not build: Spell4 73125 (the Q9396 Probebot, Proc 189684, summon 189689 of Creature2 63677), reached through the Probe Console's activate spell 73275, and Spell4 76365 (Proc 198006, summon 198007 of Creature2 67734), reached by no press; an unread summon in any other spell is dropped with its row left out and nothing else of the spell changes",
+      missing: "every summon row (Spell4Effects types 21, 36, 98 and 137) but the 74 bot rows of type 98, the 19 rows of type 98 of the Geist, False Retreat's marker and the Fade Out illusion, the vanity pet rows of type 137 and the mount rows of type 36 the ride rule takes is unread, and a spell that holds one beside a Proc the caster holds is refused with its ability, since the Proc belongs to the summoned unit the server does not build: Spell4 73125 (the Q9396 Probebot, Proc 189684, summon 189689 of Creature2 63677), reached through the Probe Console's activate spell 73275, and Spell4 76365 (Proc 198006, summon 198007 of Creature2 67734), reached by no press; an unread summon in any other spell is dropped with its row left out and nothing else of the spell changes",
     ),
     gap.Entry(
       area: "Summons",

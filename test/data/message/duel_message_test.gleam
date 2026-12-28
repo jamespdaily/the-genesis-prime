@@ -1,8 +1,12 @@
-//// The messages of a challenge to a duel. Expected values come from these places.
+//// The messages of a challenge to a duel and of the duel. Expected values come from these
+//// places.
 //// - `opcode.0xec` and `opcode.0xe9`: the client's two have no body.
 //// - `opcode.0xeb`: the reason in 5 bits, 16 for a dead player (`enum.DuelFailure`).
 //// - `opcode.0x896`: the challenger's unit id and the opponent's, 32 bits each.
 //// - `opcode.0x894`: the winner's, the loser's and a reason of 3 bits, 4 for declined.
+//// - `opcode.0xe8` and `opcode.0xea`: the client's yes and its give-up have no body.
+//// - `opcode.0x893` and `opcode.0x895`: the challenger's unit id and the opponent's, 32 bits
+////   each, by the reader of 0x896 (`0x14007a040`).
 ////
 //// Gap: no vector is a client's or a recording's bytes. The live sitting of this step shows
 //// the client taking them.
@@ -44,4 +48,25 @@ pub fn each_duel_request_message_has_the_clients_bytes_test() -> Nil {
       message_id: 0x0894,
       body: message_support.packed([#(32, 0x8000_0001), #(32, 9), #(3, 4)]),
     )
+}
+
+pub fn each_duel_start_message_has_the_clients_bytes_test() -> Nil {
+  use <- owned_test.run(5000)
+  let named = fn(message_id) {
+    client_message.decode(message_id:, body: <<>>)
+    |> result.map(client_message.name)
+  }
+  assert named(0x00E8) == Ok("duel_accept") as "0xE8 has no body"
+  assert named(0x00EA) == Ok("duel_forfeit") as "0xEA has no body"
+  let both = message_support.packed([#(32, 0x8000_0001), #(32, 9)])
+  assert duel.frame_of(map_message.DuelCountsDown(
+      challenger_unit_id: 0x8000_0001,
+      opponent_unit_id: 9,
+    ))
+    == Frame(message_id: 0x0893, body: both)
+  assert duel.frame_of(map_message.DuelStarted(
+      challenger_unit_id: 0x8000_0001,
+      opponent_unit_id: 9,
+    ))
+    == Frame(message_id: 0x0895, body: both)
 }

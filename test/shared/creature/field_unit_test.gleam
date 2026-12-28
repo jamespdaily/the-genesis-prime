@@ -178,7 +178,6 @@ pub fn a_field_units_id_is_no_bots_pets_mounts_or_other_bosss_test() -> Nil {
   assert id >= 0x2000_0000 && id < unit_id_range.bot_id_first
     as "above the loot ids and below the bots'"
   assert unit_id_range.bot_owner(unit_id: id) == Error(Nil)
-  assert !unit_id_range.is_pet(unit_id: id)
   assert !unit_id_range.is_mount(unit_id: id)
   assert creature == other
     || unit_id_range.field_unit_id(creature: other, cast_number:) != id
