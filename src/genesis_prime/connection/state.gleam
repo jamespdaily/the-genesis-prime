@@ -6,7 +6,9 @@
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_name
+import genesis_prime/character/character_out
 import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/item_store/store_catalog
@@ -106,7 +108,7 @@ pub type Settings {
     vendors: Vendors,
     /// What each creature's death can drop, from the content load
     /// (genesis_prime/root/content/creature_drop), which a kill's credit is answered from
-    /// (genesis_prime/character/character_rule).
+    /// (genesis_prime/character/event_step).
     drops: DropLists,
     bag_contents: BagContents,
     /// What the item store sells.
@@ -150,7 +152,7 @@ pub type Settings {
     loaded_spawns: LoadedSpawns,
     /// Where a recall from the Stuck window lands a player, by BindPoint id, from the content
     /// load (genesis_prime/root/content/spawn `bind_places`): the character reads it for the
-    /// bind recall (genesis_prime/character/character_rule `recall_taken`).
+    /// bind recall (genesis_prime/character/travel_step `recall_taken`).
     bind_places: Dict(Int, Place),
     /// The scripted objectives that only an instance run or a PvP match can complete, from
     /// the content load (genesis_prime/root/content/objective_set, table `held_objective`): the
@@ -318,8 +320,8 @@ pub type Status {
 ///          Looking(character, unit, what)
 ///                                 the character holds the player and asked the registry
 ///                                 whether the character of a looked-up row is online
-///                                 (`character_rule.Online`) or the who table for its friends'
-///                                 rows (`character_rule.ReadFriends`); it has no ask of its own out
+///                                 (`character_out.Online`) or the who table for its friends'
+///                                 rows (`character_out.ReadFriends`); it has no ask of its own out
 ///                                 (`character.asking` is `None`), and an end of the connection
 ///                                 saves the place meanwhile
 ///          Entering(entry, from)  no player is held yet, or the old one is gone: world entry's
@@ -343,13 +345,13 @@ pub type Waiting {
 /// What a wait in `Looking` is for.
 pub type Lookup {
   /// Whether the character of `row` is online, for the 0x599 that answers the client's 0x597
-  /// `asked` (`character_rule.Online`).
+  /// `asked` (`character_out.Online`).
   Presence(row: store.CharacterInfo, asked: CharacterInfoRequest)
   /// Whether the player `name`, the character `target`, whom the character invites to be
   /// neighbours, is online.
   InvitedPresence(name: String, target: Int)
   /// The who table's rows of the characters or accounts `named`, for `reading`
-  /// (`character_rule.ReadFriends`).
+  /// (`character_out.ReadFriends`).
   FriendRows(named: who_table.Named, reading: friend_status.Reading)
 }
 
@@ -565,34 +567,34 @@ const stay_timers = [
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
-pub fn timer_of(deadline deadline: character_rule.Deadline) -> TimerId {
+pub fn timer_of(deadline deadline: character_out.Deadline) -> TimerId {
   case deadline {
-    character_rule.OfQuests -> quest_deadline_timer
-    character_rule.OfItems -> item_expiry_timer
-    character_rule.OfLoot -> loot_holder_timer
-    character_rule.OfChallenge -> challenge_timer
-    character_rule.OfMail -> mail_timer
-    character_rule.OfMarket -> market_timer
-    character_rule.OfAuction -> auction_timer
-    character_rule.OfVisit -> visit_timer
-    character_rule.OfNeighbourInvite -> neighbour_invite_timer
+    character_out.OfQuests -> quest_deadline_timer
+    character_out.OfItems -> item_expiry_timer
+    character_out.OfLoot -> loot_holder_timer
+    character_out.OfChallenge -> challenge_timer
+    character_out.OfMail -> mail_timer
+    character_out.OfMarket -> market_timer
+    character_out.OfAuction -> auction_timer
+    character_out.OfVisit -> visit_timer
+    character_out.OfNeighbourInvite -> neighbour_invite_timer
   }
 }
 
 /// The deadline of a character that a fired timer is for, when it is one.
 pub fn deadline_of(
   timer timer: TimerId,
-) -> Result(character_rule.Deadline, Nil) {
+) -> Result(character_out.Deadline, Nil) {
   case timer {
-    _ if timer == quest_deadline_timer -> Ok(character_rule.OfQuests)
-    _ if timer == item_expiry_timer -> Ok(character_rule.OfItems)
-    _ if timer == loot_holder_timer -> Ok(character_rule.OfLoot)
-    _ if timer == challenge_timer -> Ok(character_rule.OfChallenge)
-    _ if timer == mail_timer -> Ok(character_rule.OfMail)
-    _ if timer == market_timer -> Ok(character_rule.OfMarket)
-    _ if timer == auction_timer -> Ok(character_rule.OfAuction)
-    _ if timer == visit_timer -> Ok(character_rule.OfVisit)
-    _ if timer == neighbour_invite_timer -> Ok(character_rule.OfNeighbourInvite)
+    _ if timer == quest_deadline_timer -> Ok(character_out.OfQuests)
+    _ if timer == item_expiry_timer -> Ok(character_out.OfItems)
+    _ if timer == loot_holder_timer -> Ok(character_out.OfLoot)
+    _ if timer == challenge_timer -> Ok(character_out.OfChallenge)
+    _ if timer == mail_timer -> Ok(character_out.OfMail)
+    _ if timer == market_timer -> Ok(character_out.OfMarket)
+    _ if timer == auction_timer -> Ok(character_out.OfAuction)
+    _ if timer == visit_timer -> Ok(character_out.OfVisit)
+    _ if timer == neighbour_invite_timer -> Ok(character_out.OfNeighbourInvite)
     _ -> Error(Nil)
   }
 }
@@ -755,7 +757,7 @@ pub fn after_save(character character: character.State) -> AfterSave {
 }
 
 /// Whether the character's save of the place got no answer and waits to be asked again when its
-/// retry timer fires (`character_rule.StartsSaveRetry`): its ask is not out, and it holds the
+/// retry timer fires (`character_out.StartsSaveRetry`): its ask is not out, and it holds the
 /// request.
 pub fn waits_to_ask_again(session session: Session) -> Bool {
   case character_of(session.status) {
@@ -858,8 +860,8 @@ pub fn character_rules(
   session session: Session,
   holder holder: Holder,
   character character: character.State,
-) -> character_rule.Rules {
-  character_rule.Rules(
+) -> character_settings.Rules {
+  character_settings.Rules(
     tables: session.settings.tables,
     numbers: session.settings.numbers,
     loadout: character.loadout,
@@ -878,7 +880,7 @@ pub fn character_rules(
     bind_places: session.settings.bind_places,
     beaconed_missions: session.settings.loaded_spawns.beaconed,
     ending_by_ms: ending_by_ms(session:),
-    quests: character_rule.QuestRules(
+    quests: character_settings.QuestRules(
       reused_unit_objectives: session.settings.reused_unit_objectives,
       held_objectives: session.settings.held_objectives,
       arrival_objectives: session.settings.arrival_objectives,
@@ -1040,7 +1042,7 @@ pub fn looking(
 /// and its outs are carried out in the order it gave them (`carried_save`). With a report held
 /// the connection asks the store and waits in `Waiting(Asked)`. With a pull out, the unit is
 /// told `ReportNow` and a report deadline starts, the connection goes on taking what the unit
-/// sends, and the save is asked when the unit's report or the deadline comes (`character_rule`
+/// sends, and the save is asked when the unit's report or the deadline comes (`save_step`
 /// `reported`, `ReportLate`); a pull the periodic save left out is cancelled first. A unit that
 /// has sent its last message answers nothing: the character saves the report that message
 /// carried. `notice` is written to the client when the connection ends.
@@ -1085,7 +1087,7 @@ fn carried_save(
   holder holder: Holder,
   character character: character.State,
   entered entered: unit_handle.Unit,
-  outs outs: List(character_rule.Out),
+  outs outs: List(character_out.Out),
   carried carried: List(Effect(ConnectionEffect(Request))),
   within_ms within_ms: Int,
 ) -> exchange.Handled(Session) {
@@ -1109,25 +1111,25 @@ fn carried_save(
         )
       }
       case out {
-        character_rule.CancelsReportDeadline(request:) ->
+        character_out.CancelsReportDeadline(request:) ->
           carry(OwnEffect(CancelTimer(timer: report_deadline_timer(request:))))
-        character_rule.CancelsSaveRetry ->
+        character_out.CancelsSaveRetry ->
           carry(OwnEffect(CancelTimer(timer: save_retry_timer)))
-        character_rule.StartsReportDeadline(request:) ->
+        character_out.StartsReportDeadline(request:) ->
           carry(
             OwnEffect(StartTimer(
               timer: report_deadline_timer(request:),
               after_ms: within_ms,
             )),
           )
-        character_rule.ToUnit(message:) ->
+        character_out.ToUnit(message:) ->
           carry(unit_handle.tells(
             unit: entered,
             told: unit_message.FromCharacterTold(message:),
             now:,
           ))
-        character_rule.Log(level:, text:) -> carry(log(session:, level:, text:))
-        character_rule.Ask(request: asked, ..) ->
+        character_out.Log(level:, text:) -> carry(log(session:, level:, text:))
+        character_out.Ask(request: asked, ..) ->
           case rest {
             [_, ..] -> panic as "the character decided outputs after its ask"
             [] ->
@@ -1142,50 +1144,50 @@ fn carried_save(
                 within_ms:,
               )
           }
-        character_rule.SaveDone(then: after_save.Leaving(notice:)) ->
+        character_out.SaveDone(then: after_save.Leaving(notice:)) ->
           case rest {
             [_, ..] ->
               panic as "the character decided outputs after the end of its save"
             [] -> left(session:, lines: carried, notice:)
           }
-        character_rule.SaveDone(then: after_save.Playing)
-        | character_rule.SaveDone(then: after_save.Camped)
-        | character_rule.SaveDone(then: after_save.Rejoining(..))
-        | character_rule.ToLink(..)
-        | character_rule.Draw(..)
-        | character_rule.Ends(..)
-        | character_rule.StopsWaiting
-        | character_rule.WaitsForTheStop
-        | character_rule.AskMap(..)
-        | character_rule.AskCopy(..)
-        | character_rule.AsksReady(..)
-        | character_rule.AsksGuildBank(..)
-        | character_rule.AsksGuildItem(..)
-        | character_rule.AskBy(..)
-        | character_rule.Joins(..)
-        | character_rule.CancelsStayTimers
-        | character_rule.StartsSaveTimer
-        | character_rule.StartsSaveRetry(..)
-        | character_rule.StartsQuestResetTimer(..)
-        | character_rule.StartsDailyLoginTimer(..)
-        | character_rule.Invited(..)
-        | character_rule.Grouped(..)
-        | character_rule.Visitors(..)
-        | character_rule.Guilded(..)
-        | character_rule.Channelled(..)
-        | character_rule.Traded(..)
-        | character_rule.Listed(..)
-        | character_rule.MovesDeadline(..)
-        | character_rule.Chatted(..)
-        | character_rule.Online(..)
-        | character_rule.LooksUpInvited(..)
-        | character_rule.ReadFriends(..)
-        | character_rule.StartsFriendRound(..)
-        | character_rule.StartsAccountRound(..)
-        | character_rule.RunCommand(..)
-        | character_rule.Goes(..)
-        | character_rule.Fails(..)
-        | character_rule.Breaks(..) ->
+        character_out.SaveDone(then: after_save.Playing)
+        | character_out.SaveDone(then: after_save.Camped)
+        | character_out.SaveDone(then: after_save.Rejoining(..))
+        | character_out.ToLink(..)
+        | character_out.Draw(..)
+        | character_out.Ends(..)
+        | character_out.StopsWaiting
+        | character_out.WaitsForTheStop
+        | character_out.AskMap(..)
+        | character_out.AskCopy(..)
+        | character_out.AsksReady(..)
+        | character_out.AsksGuildBank(..)
+        | character_out.AsksGuildItem(..)
+        | character_out.AskBy(..)
+        | character_out.Joins(..)
+        | character_out.CancelsStayTimers
+        | character_out.StartsSaveTimer
+        | character_out.StartsSaveRetry(..)
+        | character_out.StartsQuestResetTimer(..)
+        | character_out.StartsDailyLoginTimer(..)
+        | character_out.Invited(..)
+        | character_out.Grouped(..)
+        | character_out.Visitors(..)
+        | character_out.Guilded(..)
+        | character_out.Channelled(..)
+        | character_out.Traded(..)
+        | character_out.Listed(..)
+        | character_out.MovesDeadline(..)
+        | character_out.Chatted(..)
+        | character_out.Online(..)
+        | character_out.LooksUpInvited(..)
+        | character_out.ReadFriends(..)
+        | character_out.StartsFriendRound(..)
+        | character_out.StartsAccountRound(..)
+        | character_out.RunCommand(..)
+        | character_out.Goes(..)
+        | character_out.Fails(..)
+        | character_out.Breaks(..) ->
           panic as "a save of an end gives a cancel, a deadline, a tell to the unit, a line, then its ask or its end"
       }
     }

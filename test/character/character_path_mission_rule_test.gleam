@@ -14,7 +14,8 @@
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
-import genesis_prime/character/character_rule.{type Out, type Rules, Ends}
+import genesis_prime/character/character_out.{type Out, Ends}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
 import genesis_prime/data/message/bit_stream

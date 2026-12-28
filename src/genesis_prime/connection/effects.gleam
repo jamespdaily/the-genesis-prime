@@ -3,7 +3,7 @@
 //// entry's effects as the rule's own decisions, the leave of a stay in the
 //// world and the save timer.
 
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_out
 import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry
@@ -45,7 +45,7 @@ pub type Decided {
   /// runs out, `loot_holder_timer` when the earliest corpse of a drop in the loot holder ends,
   /// `challenge_timer` when the started challenge's time limit runs out.
   MovesDeadlineTimer(
-    deadline: character_rule.Deadline,
+    deadline: character_out.Deadline,
     move: deadline_timer.DeadlineTimer,
   )
   /// What the chat decided: writes, tells, watches and group joins.
@@ -124,7 +124,7 @@ pub fn carry_out(
       case connection_state.holds_a_player(session.status) {
         Some(_) ->
           // The camp is the character's: it gives up the stay, saves the place, and asks the
-          // map to take the player out (`character_rule` `pull`, `after_save`).
+          // map to take the player out (`save_step` `pull`, `after_save`).
           connection_character.taken(
             session:,
             now:,

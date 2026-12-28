@@ -8,7 +8,7 @@
 //// - The host's arms the taker replaced: the camp's finish tells the character to save with the
 ////   camp to follow (`effects.carry_out`, `LeavesWorld`), a copy the unit cannot take ends the
 ////   connection with 0x036A reason 8 (`copied`), the camp's pull sends the leave and then the
-////   pull of the report (`character_rule` `pull`).
+////   pull of the report (`save_step` `pull`).
 //// - Design 4.2a: a message from a character that is not the attached one is dropped.
 
 import character/ability/limited_action_set_support
@@ -986,7 +986,7 @@ pub fn an_innate_choice_the_unit_refuses_ends_and_one_it_takes_is_logged_test() 
 
 /// A leave gives up the unit's casts and timers with its last frames (no 0x0594: that is the
 /// link's) and ends it; the map's answer, `Left`, tells the character the unit ended, which the
-/// character's leave needs from both (`character_rule` `leave_progressed`; Design 4.7).
+/// character's leave needs from both (`travel_step` `leave_progressed`; Design 4.7).
 pub fn a_leave_then_left_ends_the_unit_with_its_last_frames_and_tells_the_character_it_ended_test() -> Nil {
   use <- owned_test.run(20_000)
   let a_camp = fn(unit: unit_state.State) {
@@ -1794,7 +1794,7 @@ pub fn a_title_copy_is_taken_only_from_the_attached_character_test() -> Nil {
 }
 
 /// A report is answered in every stage, the camp's pull sends the leave and then the pull
-/// (`character_rule` `pull`), and the camp saves the report it gets; one from an unattached
+/// (`save_step` `pull`), and the camp saves the report it gets; one from an unattached
 /// character changes no report counter and is not answered (Design 4.4, 4.2a).
 pub fn a_report_is_answered_in_every_stage_with_the_place_and_health_at_the_answer_test() -> Nil {
   use <- owned_test.run(20_000)

@@ -15,7 +15,8 @@
 import character/quest/quest_turn_in_support as support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/loader/store as table_store
@@ -113,7 +114,7 @@ fn after_drawing(
   outs outs: List(Out),
 ) -> #(State, List(Out)) {
   case outs {
-    [character_rule.Draw(count:)] ->
+    [character_out.Draw(count:)] ->
       driver.steps(state:, rules:, messages: [
         character_message.Drawn(entropy: <<0:size(count * 8)>>),
       ])
@@ -126,7 +127,7 @@ fn result_of(state state: State, outs outs: List(Out)) -> Result {
     stored_state: quest_log.stored_state(log: state.quests, quest_id:),
     asked: list.filter_map(outs, fn(out) {
       case out {
-        character_rule.Ask(kind:, ..) -> Ok(kind)
+        character_out.Ask(kind:, ..) -> Ok(kind)
         _ -> Error(Nil)
       }
     }),

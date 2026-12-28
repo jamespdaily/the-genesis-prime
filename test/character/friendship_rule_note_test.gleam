@@ -26,7 +26,9 @@ import character/character_take_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Log}
+import genesis_prime/character/character_out.{type Out, Log}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/data/message/friend_window_asked
@@ -874,7 +876,7 @@ pub fn a_note_by_name_is_set_test() -> Nil {
   // The name is found, the entry takes the note and the client is told by its friendship id.
   let #(finding, outs) = by_name(state, rules)
   assert outs
-    == [character_rule.ToLink(link_message.Settled(seq: 1, frames: [])), find]
+    == [character_out.ToLink(link_message.Settled(seq: 1, frames: [])), find]
   let #(writing, outs) =
     support.answered(
       state: finding,

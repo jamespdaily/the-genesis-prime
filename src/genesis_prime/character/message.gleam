@@ -439,13 +439,13 @@ pub type Message {
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, asked: CharacterInfoRequest, online: Bool)
   /// The shell read whether the player `name`, the character `target`, whom the character
-  /// invites to be neighbours, is online (`character_rule.LooksUpInvited`).
+  /// invites to be neighbours, is online (`character_out.LooksUpInvited`).
   InvitedPresence(name: String, target: Int, online: Bool)
   /// The player is in the world: the who index is told its row.
   WhoEntered
   /// The player is in the world: the rounds of its friends' and neighbours' status start.
   FriendsEntered
-  /// The who table's rows the host read for `reading` (`character_rule.ReadFriends`), or
+  /// The who table's rows the host read for `reading` (`character_out.ReadFriends`), or
   /// `Error(Nil)` when there was no table.
   FriendsRead(
     reading: friend_status.Reading,

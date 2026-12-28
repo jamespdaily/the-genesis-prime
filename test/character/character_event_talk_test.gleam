@@ -11,7 +11,8 @@
 
 import character/world_entry_support
 import genesis_prime/character/character_frame
-import genesis_prime/character/character_rule.{ToLink, ToUnit}
+import genesis_prime/character/character_out.{ToLink, ToUnit}
+import genesis_prime/character/character_rule
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction.{OpenDialog, TellTalk}
 import genesis_prime/character/message as character_message

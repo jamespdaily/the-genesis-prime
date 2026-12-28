@@ -8,7 +8,7 @@
 ////   and 83475 (type 92) and 85504, 86989 and 87055 (type 123).
 //// - No ItemSpecial row casts the unlock spell 87228.
 //// - Each of the 314 item spells that give a mount has one such row, so it gives one mount: the
-////   character's spend (`character_rule.spend_asked`) asks the store for all an item gives.
+////   character's spend (`item_step.spend_asked`) asks the store for all an item gives.
 
 import genesis_prime/data/table/id.{ItemSpecialId, Spell4Id}
 import genesis_prime/data/table/item2

@@ -15,7 +15,7 @@
 import character/item/item_flags_support
 import character/world_entry_support
 import genesis_prime/character/character
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_out
 import genesis_prime/character/message as character_message
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/store/store
@@ -70,11 +70,11 @@ fn refunding(
 /// What a firing of the item timer sent the unit: the items copy's frames written first, and
 /// the items it carries.
 fn copies(
-  outs outs: List(character_rule.Out),
+  outs outs: List(character_out.Out),
 ) -> List(#(List(frame.Frame), List(store.HeldItem))) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.ToUnit(unit_message.Copy(
+      character_out.ToUnit(unit_message.Copy(
         change: copy.ItemsChanged(items:, ..),
         before:,
         ..,
@@ -84,10 +84,10 @@ fn copies(
   })
 }
 
-fn asks_the_store(outs outs: List(character_rule.Out)) -> Bool {
+fn asks_the_store(outs outs: List(character_out.Out)) -> Bool {
   list.any(outs, fn(out) {
     case out {
-      character_rule.Ask(..) -> True
+      character_out.Ask(..) -> True
       _ -> False
     }
   })

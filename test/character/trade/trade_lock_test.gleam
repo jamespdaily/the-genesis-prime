@@ -9,7 +9,7 @@ import character/item/item_flags_support
 import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_out
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
@@ -87,10 +87,10 @@ fn sends(intent: intent_character.Intent) -> character_message.Message {
   )
 }
 
-fn traded(outs: List(character_rule.Out)) -> List(trades_rule.Command) {
+fn traded(outs: List(character_out.Out)) -> List(trades_rule.Command) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Traded(effect: trade.TellTrades(message:, ..)) ->
+      character_out.Traded(effect: trade.TellTrades(message:, ..)) ->
         Ok(message.command)
       _ -> Error(Nil)
     }
@@ -141,10 +141,10 @@ fn offering(as_held: fn(store.HeldItem) -> store.HeldItem) {
 }
 
 /// The copies of the items a step gives the unit, each with its revision, in order.
-fn items_copies(outs: List(character_rule.Out)) -> List(#(Int, copy.Change)) {
+fn items_copies(outs: List(character_out.Out)) -> List(#(Int, copy.Change)) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.ToUnit(unit_message.Copy(change:, revision:, ..)) ->
+      character_out.ToUnit(unit_message.Copy(change:, revision:, ..)) ->
         case change {
           copy.ItemsChanged(..) -> Ok(#(revision, change))
           _ -> Error(Nil)
@@ -250,7 +250,7 @@ pub fn a_rune_offered_in_a_trade_is_not_put_into_an_item_test() -> Nil {
   let other = rune_support.in_bag(guid: 63, item2_id: rune_item2, index: 4)
   let #(_, outs) = fill([other, ..items])
   let assert [
-    character_rule.Ask(
+    character_out.Ask(
       request: store.Items(store.ChangeItemRunes(taken: [taken], ..)),
       ..,
     ),
@@ -388,7 +388,7 @@ pub fn an_offered_item_cannot_be_moved_split_deleted_sold_mailed_banked_or_used_
         ),
       ),
     ])
-  let assert [character_rule.Ask(..)] = friendship_support.asks_of(deleted)
+  let assert [character_out.Ask(..)] = friendship_support.asks_of(deleted)
 
   // The unit is told which stacks are offered, and no use takes one.
   let assert [change] = items_copies(outs)
@@ -430,7 +430,7 @@ pub fn a_repeated_or_offered_salvage_changes_nothing_test() -> Nil {
   let #(after, outs) =
     driver.steps(state:, rules:, messages: [salvage(0, offered)])
   assert driver.all_frames(outs:) == [inventory.failed(offered, 2)]
-  assert outs |> list.contains(character_rule.Draw(count: 4)) == False
+  assert outs |> list.contains(character_out.Draw(count: 4)) == False
   assert after.items == state.items
   // The other one salvages once; the same request again finds no item with that guid.
   let #(asked, outs) =

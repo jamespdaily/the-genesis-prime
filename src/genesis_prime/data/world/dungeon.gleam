@@ -320,7 +320,7 @@ pub fn start(
 }
 
 /// The place a player of the faction is returned to from the dungeon, which its character
-/// replaces for one its match moved in (`character_rule.way_out`): the return row of the
+/// replaces for one its match moved in (`travel_step.way_out`): the return row of the
 /// transport it used, when `kept`, the place its character keeps, is at one of the faction's
 /// rows, and else the row of the faction's first transport. A kept place is at a row within
 /// `kept_reach` on each of x and z of its world, since the store keeps it in `real` columns

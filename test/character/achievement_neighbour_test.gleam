@@ -5,7 +5,7 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Rules}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/data/message/neighbour_level
 import genesis_prime/platform/store/store
 import genesis_prime/shared/friendship/neighbour_tell

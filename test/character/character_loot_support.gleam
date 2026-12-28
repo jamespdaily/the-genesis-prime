@@ -5,9 +5,10 @@ import character/quest/quest_turn_in_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
+import genesis_prime/character/character_out.{
   type Out, Ask, Draw, Ends, Log, ToLink, ToUnit,
 }
+import genesis_prime/character/character_settings
 import genesis_prime/character/loot_holder.{type Corpse, Corpse}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/achievement_update
@@ -132,7 +133,7 @@ pub fn lines(outs outs: List(Out)) -> List(String) {
 /// given quests.
 pub fn a_player_with_full_bags(
   quests quests: List(store.QuestRow),
-) -> #(driver.Player, character_rule.Rules) {
+) -> #(driver.Player, character_settings.Rules) {
   let tables = character_tables.shared()
   let character =
     world_entry_support.character(class: 1, faction: 166, level: 4)

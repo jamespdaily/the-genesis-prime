@@ -10,7 +10,8 @@ import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_frame
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/path_reward
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{

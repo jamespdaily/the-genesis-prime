@@ -1,6 +1,6 @@
 //// The recipes a completed achievement rewards, queued and learned in one save
-//// (`character_rule`: `achievements_answered`, `turn_in_answered`, `recipes_reconciled`,
-//// `learn_answered`). Expected values come from these places.
+//// (`achievement_step`: `achievements_answered`; `quest_step`: `turn_in_answered`; `owed_step`:
+//// `recipes_reconciled`; `tradeskill_step`: `learn_answered`). Expected values come from these places.
 //// - TradeskillAchievementReward row 162: achievement 1471 rewards recipe 2954, a plain recipe of
 ////   tradeskill 16 with flags 8. Recipe 270 has flags bit 0, which the client learns itself at its
 ////   tier (`opcode.0x860`), so the character's set holds it already.
@@ -15,7 +15,8 @@ import character/quest/dorian_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask, ToUnit}
+import genesis_prime/character/character_out.{type Out, Ask, ToUnit}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/message/schematic_learned
@@ -396,7 +397,7 @@ pub fn a_reward_recipes_tick_with_no_answer_is_earned_at_the_next_play_test() ->
     driver.steps(state: saving, rules:, messages: [
       character_message.Answered(outcome: character_ask.NoAnswerInTime),
     ])
-  let assert [character_rule.Log(level: LogWarning, ..)] = outs
+  let assert [character_out.Log(level: LogWarning, ..)] = outs
     as "one warning, and the player plays on"
   // The next play holds the recipe the store stored and no entry of the achievement.
   let #(_, played, _) =

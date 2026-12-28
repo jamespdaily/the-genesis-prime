@@ -16,7 +16,7 @@
 
 import character/world_entry_support
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, AskCopy, ToUnit}
+import genesis_prime/character/character_out.{type Out, AskCopy, ToUnit}
 import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
@@ -227,7 +227,7 @@ pub fn leaving_the_copy_closes_the_countdown_before_the_move_test() -> Nil {
   assert window >= 0 && window < world as "the window closes first"
   assert list.contains(
     outs,
-    character_rule.Grouped(group.CancelsRemoval(number: 1)),
+    character_out.Grouped(group.CancelsRemoval(number: 1)),
   )
     as "and its timer ends"
 

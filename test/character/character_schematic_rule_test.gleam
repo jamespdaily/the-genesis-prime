@@ -27,9 +27,11 @@ import genesis_prime/character/character_ask.{
   Answered, EndedBeforeAnswer, NoAnswerInTime, NotRunning, SavingAchievements,
   StoppedWaiting,
 }
-import genesis_prime/character/character_rule.{
+import genesis_prime/character/character_out.{
   type Out, Ask, Ends, Log, StopsWaiting, ToLink,
 }
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/message/float32
@@ -190,7 +192,7 @@ pub fn a_learning_ask_resolves_by_outcome_test() -> Nil {
       assert driver.written_ids(outs) == row.written as row.why
       assert list.filter(outs, fn(out) {
           case out {
-            ToLink(..) | character_rule.ToUnit(..) -> False
+            ToLink(..) | character_out.ToUnit(..) -> False
             _ -> True
           }
         })
@@ -198,7 +200,7 @@ pub fn a_learning_ask_resolves_by_outcome_test() -> Nil {
         as row.why
       assert list.any(outs, fn(out) {
           case out {
-            character_rule.ToUnit(unit_message.Copy(
+            character_out.ToUnit(unit_message.Copy(
               change: copy.ItemsChanged(schematics:, ..),
               ..,
             )) -> schematics == after.schematics
@@ -223,7 +225,7 @@ const item_guid = 4_000_010
 fn holding(
   item2 item2: Int,
   known known: List(Int),
-) -> #(State, character_rule.Rules, UnitAddress) {
+) -> #(State, character_settings.Rules, UnitAddress) {
   holding_on(tables: fixture_tables.shared(), item2:, known:)
 }
 
@@ -232,7 +234,7 @@ fn holding_on(
   tables tables: table_store.Tables,
   item2 item2: Int,
   known known: List(Int),
-) -> #(State, character_rule.Rules, UnitAddress) {
+) -> #(State, character_settings.Rules, UnitAddress) {
   let held =
     support_items.held(
       guid: item_guid,
@@ -270,7 +272,7 @@ fn told(outs outs: List(Out)) -> List(Int) {
 
 fn spend_of(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   address address: UnitAddress,
   teaches teaches: List(Int),
 ) -> #(State, List(Out)) {
@@ -523,7 +525,7 @@ fn framed(outs outs: List(Out)) -> List(schematic_learned.SchematicLearned) {
   list.flat_map(outs, fn(out) {
     let frames = case out {
       ToLink(link_message.Frames(frames:)) -> frames
-      character_rule.ToUnit(unit_message.Copy(before:, ..)) -> before
+      character_out.ToUnit(unit_message.Copy(before:, ..)) -> before
       _ -> []
     }
     list.filter_map(frames, fn(frame) {
@@ -840,7 +842,7 @@ pub fn a_schematic_no_slot_names_owes_nothing_and_asks_nothing_test() -> Nil {
 /// updates its answer wrote.
 fn learned_in_an_input(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   address address: UnitAddress,
   recipe recipe: Int,
 ) -> #(State, List(HeldAchievement), List(AchievementUpdate)) {

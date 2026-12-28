@@ -9,7 +9,8 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{Rules}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/store.{
@@ -69,7 +70,7 @@ fn playing(
   stored stored: Stored,
   epoch epoch: store.SessionEpoch,
   items items: List(HeldItem),
-) -> #(State, character_rule.Rules, character_message.Message) {
+) -> #(State, character_settings.Rules, character_message.Message) {
   let tables = fixture_tables.shared()
   let #(_, played, entered) =
     world_entry_support.entry_holding_played(
@@ -120,7 +121,7 @@ fn gives() -> ItemGives {
 fn written(
   stored stored: Stored,
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   spend spend: character_message.Message,
 ) -> #(State, store.Answer) {
   let #(asking, outs) =

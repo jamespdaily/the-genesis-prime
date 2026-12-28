@@ -1,4 +1,4 @@
-//// The tradeskill entries a turn-in changes, in the character's rule (`character_rule`: `ask_turn_in`,
+//// The tradeskill entries a turn-in changes, in the character's rule (`quest_step`: `ask_turn_in`,
 //// `turn_in_answered`) and the quest turn-in's answer (`quest_turn_in.answered`). Expected values
 //// come from these places.
 //// - `opcode.0x860`, reader `0x1405e52f0`: the client handles each 0x0860 alone, replacing the
@@ -18,7 +18,8 @@ import character/quest/dorian_support
 import character/quest/quest_turn_in_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character_out.{type Out, Ask}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/tradeskill_update
@@ -207,7 +208,7 @@ pub fn a_server_completed_quest_gives_its_tradeskill_experience_test() -> Nil {
       character_message.Completing(facts: facts_support.none()),
     ])
   let #(state, outs) = case outs {
-    [character_rule.Draw(count:)] ->
+    [character_out.Draw(count:)] ->
       driver.steps(state: waiting, rules:, messages: [
         character_message.Drawn(entropy: dorian_support.zeros(count:)),
       ])
@@ -264,7 +265,7 @@ pub fn a_quest_reward_tier_raise_adds_the_new_tiers_recipes_and_a_later_learn_of
     as "the raise to tier 2 adds the tier 2 recipe the client learns itself"
   assert list.any(outs, fn(out) {
     case out {
-      character_rule.ToUnit(unit_message.Copy(
+      character_out.ToUnit(unit_message.Copy(
         change: copy.ItemsChanged(schematics:, ..),
         ..,
       )) -> set.contains(schematics, own) && !set.contains(schematics, manual)

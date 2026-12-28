@@ -6,7 +6,7 @@
 
 import character/world_entry_support
 import genesis_prime/character/character
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_out
 import genesis_prime/character/chat/chat
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
@@ -82,7 +82,7 @@ pub fn a_whisper_after_a_camp_and_a_new_entry_takes_a_new_request_number_test() 
     ))
   assert session.next_whisper == 1 as "the connection counted none yet"
   let outs = [
-    character_rule.ToUnit(message: unit_message.Leave(from: character.address)),
+    character_out.ToUnit(message: unit_message.Leave(from: character.address)),
   ]
   let assert Continue(session: after, ..) =
     connection_character.entering(session:, now: now(), outs:)

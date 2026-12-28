@@ -22,7 +22,9 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered, Tradeskilling}
-import genesis_prime/character/character_rule.{type Out, type Rules, Log, ToLink}
+import genesis_prime/character/character_out.{type Out, Log, ToLink}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/experience.{Credited, LevelRose, Progress}
 import genesis_prime/character/interaction
 import genesis_prime/character/message as character_message
@@ -334,7 +336,7 @@ pub fn a_taken_learn_leaves_the_window_for_the_clients_own_close_test() -> Nil {
 fn asks(outs: List(Out)) -> Int {
   list.count(outs, fn(out) {
     case out {
-      character_rule.Ask(..) -> True
+      character_out.Ask(..) -> True
       _ -> False
     }
   })

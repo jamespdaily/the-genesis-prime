@@ -32,7 +32,9 @@ import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_name
-import genesis_prime/character/character_rule.{type Out, Ask, Log}
+import genesis_prime/character/character_out.{type Out, Ask, Log}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/message as character_message
@@ -472,7 +474,7 @@ fn ignores(other other: Int) -> option.Option(friendship.Asked) {
 /// The rule's step on the store's answer to its find of a name.
 fn found_answer(
   state state: character.State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   answer answer: store.FriendshipsAnswer,
 ) -> List(Out) {
   friendship_support.answered(state:, rules:, answer:).1
@@ -482,7 +484,7 @@ fn found_answer(
 fn stepped(
   message message: PlayerReport,
   invites invites: friend_invite.Invites,
-) -> #(character.State, character_rule.Rules, List(Out)) {
+) -> #(character.State, character_settings.Rules, List(Out)) {
   let #(player, rules) = driver.a_medic_at(level: 3)
   let state = friend_invite_support.holding(state: player.character, invites:)
   let #(state, outs) =

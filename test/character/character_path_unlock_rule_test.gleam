@@ -15,7 +15,8 @@
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Rules, Ask}
+import genesis_prime/character/character_out.{Ask}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/path_window.{Unlock}
 import genesis_prime/platform/store/store
 import gleam/list
