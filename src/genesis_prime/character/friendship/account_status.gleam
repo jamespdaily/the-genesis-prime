@@ -113,8 +113,11 @@ pub opaque type State {
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
-      "at login an account friend who hides or plays reads as last online a short time ago until the first round, since the list gives the last save of its character",
-      "after a login that took an account over with another character, the friend can read as offline for up to 60 seconds",
+      "at login an account friend who plays reads as last online a short time ago until the first round, since the list gives the last save of its character",
+      "an account friend who hides while playing reads as offline but last online a short time ago for the player's whole stay, by the same last save, so a player who logs in twice can tell that the friend plays",
+      "a character's ignore keeps the friend's status from the ignored character alone, so another character of the same player sees the friend online",
+      "after a login that took an account over with another character, the friend can read as offline for up to 60 seconds, counted again from the end of a pause of its stay",
+      "after a crash of the who index that lost a character's leaving, the friend can read as online for up to 120 seconds while its connection stays open",
       "a change of an account friend's path reaches the client at the friend's next character or the player's next login",
       "a change of an account friend's status reaches the client up to 5 seconds late",
       "the server's own choices, marked guesses: a round of the account friends' rows every 5 seconds, the first 1 ms after the list is read; an ordinary whisper when the receiver's client does not know the sender's character; and the result 5 for a private note on a friend not held",

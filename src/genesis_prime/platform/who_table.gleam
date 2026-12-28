@@ -11,7 +11,8 @@
 //// Each account's key names the character whose row was put last, so that an account friend's
 //// row is read by the account (`look_up_accounts`). A connection of an older login that sends
 //// its row again after the newer one's leaves the account with no key once it ends, until the
-//// newer one's row is sent again (at most `who_index.resend_ms` later).
+//// newer one's row is sent again: at most `who_index.resend_ms` later, counted again from the end
+//// of a pause of the stay (genesis_prime/character/who_list `resumed`).
 ////
 //// The table also records when it was made (`look_up` gives it): a table just started holds no
 //// row, so a reader cannot take a missing row to mean that the character left.
