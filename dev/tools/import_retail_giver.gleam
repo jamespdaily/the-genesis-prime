@@ -32,6 +32,7 @@ import argv
 import envoy
 import genesis_prime/data/client_folder
 import genesis_prime/data/table/loader/store
+import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/table_loader/table
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -95,7 +96,8 @@ fn run() -> Result(String, Failure) {
   )
   use context <- result.try(
     retail_giver_import.read_context(
-      tables:,
+      // The tool runs no content load, so the built dungeons are put under a key of this run's own.
+      tables: content_dungeon.beside(tables:),
       language_file: client_folder.language_path(),
       folder: table_folder.terrain_path(),
     )

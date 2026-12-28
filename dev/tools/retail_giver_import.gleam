@@ -50,7 +50,6 @@ import genesis_prime/map/objective_spawn.{GoalCreatureStored}
 import genesis_prime/platform/digest
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_names
-import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
@@ -192,15 +191,13 @@ type Incoming {
 
 /// The context over the client's tables: the quests with a creature giver, the names the
 /// client's text file `language_file` gives, and the ground each world's asset holds in the
-/// terrain `folder`, or the failure that says what could not be read.
+/// terrain `folder`, or the failure that says what could not be read. The placement reads the
+/// built dungeons, so the tables hold a content key (`content/dungeon.beside`).
 pub fn read_context(
   tables tables: store.Tables,
   language_file language_path: String,
   folder folder: String,
 ) -> Result(Context, ContextFailure) {
-  // The tool runs no content load, and its placement reads the built dungeons, so they are put
-  // under a key of this run's own.
-  let tables = content_dungeon.beside(tables:)
   use is_folder <- result.try(
     simplifile.is_directory(folder)
     |> result.map_error(fn(error) {

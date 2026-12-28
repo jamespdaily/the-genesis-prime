@@ -520,6 +520,13 @@ pub fn the_servers_settings_run_over_a_real_load_test() -> Nil {
   assert table_store.content_of(tables:, table: dungeon.content_table, id: 0)
     == dungeon.built()
     as "the settings' tables read the built dungeons"
+  assert table_store.content_of(
+      tables:,
+      table: dungeon_event.content_table,
+      id: 0,
+    )
+    == dungeon_event.built()
+    as "the settings' tables read the built dungeons' events"
   assert tables
     == table_store.with_content(tables: character_tables.shared(), key:)
     as "the settings' tables hold the key of the load they started from"
