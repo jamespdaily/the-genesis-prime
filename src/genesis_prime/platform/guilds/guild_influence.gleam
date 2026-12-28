@@ -21,7 +21,8 @@ pub type Held {
   Held(influence: Int, bonus_used: Int)
 }
 
-/// The experience that earns 1 influence.
+/// The experience that earns 1 influence. A guess, bezgelor's number: the client holds no
+/// amount.
 const experience_per_influence = 10
 
 /// What the guild holds after kills of `experience` in all.
