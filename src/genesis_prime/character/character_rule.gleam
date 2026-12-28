@@ -52,7 +52,6 @@ import genesis_prime/character/item/holding_step
 import genesis_prime/character/item/item_step
 import genesis_prime/character/item/rune_edit
 import genesis_prime/character/item_store/item_store_step
-import genesis_prime/character/keys/keys
 import genesis_prime/character/keys/keys_step
 import genesis_prime/character/loot_bag_step
 import genesis_prime/character/loot_step
@@ -973,12 +972,8 @@ fn read_store(
       )
     character_ask.ForReport(reading:) ->
       report_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadKeySetLoaded(set_id:, answer:) ->
-      keys_step.keys_told(state:, effects: keys.loaded(set_id:, answer:))
-    character_ask.ReadKeySetSaved(answer:) ->
-      keys_step.keys_told(state:, effects: keys.saved(answer:))
-    character_ask.ReadKeySetKindSaved(kind:, answer:) ->
-      keys_step.key_set_kind_saved(state:, kind:, answer:)
+    character_ask.ForKeys(reading:) ->
+      keys_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadDecor(save:, answer:) ->
       decor_step.decor_answered(state:, rules:, now:, save:, answer:)
     character_ask.ReadSavingTitle(

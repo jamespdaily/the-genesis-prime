@@ -874,12 +874,8 @@ pub type Reading {
   )
   /// What an ask about a support report is answered with.
   ForReport(reading: ReportReading)
-  /// The answer of the load of a key set the client asked for.
-  ReadKeySetLoaded(set_id: Int, answer: store.KeySetsAnswer)
-  /// The answer of the replacement of a key set.
-  ReadKeySetSaved(answer: store.KeySetsAnswer)
-  /// The answer of the save of the kind of key set the client chose.
-  ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
+  /// What an ask about a key set is answered with.
+  ForKeys(reading: KeysReading)
   ReadDecor(save: decor.Save, answer: store.DecorAnswer)
   /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
   ReadSwap(
@@ -888,6 +884,16 @@ pub type Reading {
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
   )
+}
+
+/// What an ask about a key set is answered with.
+pub type KeysReading {
+  /// The answer of the load of a key set the client asked for.
+  ReadKeySetLoaded(set_id: Int, answer: store.KeySetsAnswer)
+  /// The answer of the replacement of a key set.
+  ReadKeySetSaved(answer: store.KeySetsAnswer)
+  /// The answer of the save of the kind of key set the client chose.
+  ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
 }
 
 /// What an ask about a support report is answered with.
@@ -1828,13 +1834,14 @@ fn expects(kind kind: Kind) -> Expects {
         ForReport(ReadPlayerReportSaved(ignore:, own_realm:, answer:))
       })
     LoadingKeySet(set_id:) ->
-      ExpectsKeySets(fn(answer) { ReadKeySetLoaded(set_id:, answer:) })
-    SavingKeySet -> ExpectsKeySets(fn(answer) { ReadKeySetSaved(answer:) })
+      ExpectsKeySets(fn(answer) { ForKeys(ReadKeySetLoaded(set_id:, answer:)) })
+    SavingKeySet ->
+      ExpectsKeySets(fn(answer) { ForKeys(ReadKeySetSaved(answer:)) })
     Readying | BankingGuild(..) -> ExpectsNone
     Swapping(invite:, attempt:, swap:) ->
       ExpectsSwap(fn(answer) { ReadSwap(invite:, attempt:, swap:, answer:) })
     SavingKeySetKind(kind:) ->
-      ExpectsKeySets(fn(answer) { ReadKeySetKindSaved(kind:, answer:) })
+      ExpectsKeySets(fn(answer) { ForKeys(ReadKeySetKindSaved(kind:, answer:)) })
     SavingOwnStatus(write:) ->
       ExpectsOwnStatus(fn(answer) {
         ForFriendship(ReadOwnStatusSaved(write:, answer:))
