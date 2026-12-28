@@ -22,8 +22,11 @@ pub type FieldUnit {
   FieldUnit(creature_id: Creature2Id, display_info_id: Int, faction_id: Int)
 }
 
-/// Message 0x262 for the unit `unit_id` at `place`, as a static object of type 10: no
-/// health and no level, so the client never creates it dead.
+/// The CreationTypeEnum of each creature a field's unit is made of: unit type 10.
+pub const creation_type = 10
+
+/// Message 0x262 for the unit `unit_id` at `place`, as a static object of type 10, which the
+/// client never creates dead, with no health and no level (`opcode.0x262.simple`).
 pub fn create(
   unit unit: FieldUnit,
   unit_id unit_id: Int,

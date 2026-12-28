@@ -677,7 +677,8 @@ pub type SpawnError {
   /// nothing to strike (a special with none strikes its cast's own target, `TargetAlone`).
   ChargeHasNoArea(creature_id: Creature2Id, spell4_id: Int)
   /// The unit of the creature's field (`Spell4Base.creature2IdPositionalAoe`) needs a row
-  /// that is missing: its Creature2 row, its display group's entry or its display.
+  /// that is missing: its Creature2 row, of CreationTypeEnum 10, its display group's entry
+  /// or its display.
   FieldUnitNotRead(
     creature_id: Creature2Id,
     spell4_id: Int,
@@ -2604,6 +2605,11 @@ fn field_unit_of(
   use row <- result.try(
     creature2.get(catalog.tables, Creature2Id(named))
     |> result.replace_error(missing("Creature2", named)),
+  )
+  // The unit is sent as type 10, which another creature's row would not be.
+  use <- bool.guard(
+    when: row.creation_type_enum != field_unit.creation_type,
+    return: Error(missing("Creature2 (CreationTypeEnum 10)", named)),
   )
   use display_info_id <- result.try(
     first_display(looks: catalog.looks, group: row.creature2_display_group_id)

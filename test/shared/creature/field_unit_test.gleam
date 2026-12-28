@@ -72,7 +72,7 @@ pub fn a_field_unit_has_the_clients_bytes_test() -> Nil {
     && made.tail.faction_id == 682
     && made.tail.base_faction_id == 682
   assert made.tail.stats == [] && made.tail.properties == []
-    as "no health and no level: the client never creates it dead"
+    as "no health and no level: the client never creates a type 10 unit dead"
   let assert Ok(game_client.ObjectCreated(
     unit_id: read,
     unit_type: static_object.Simple,
@@ -137,11 +137,13 @@ pub fn a_field_loads_with_the_unit_its_base_names_test() -> Nil {
     })
   }
 
-  // Synthetic: the creature the base names, or its display, is not in the tables.
+  // Synthetic: the creature the base names, or its display, is not in the tables, or the
+  // creature is no unit of type 10.
   list.each(
     [
       #("Spell4Base", 24_059, "creature2IdPositionalAoe", 999_999),
       #("Creature2", 37_388, "creature2DisplayGroupId", 999_999),
+      #("Creature2", 37_388, "CreationTypeEnum", 0),
     ],
     fn(case_) {
       let #(table, id, column, value) = case_
