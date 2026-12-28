@@ -708,8 +708,6 @@ fn answered(
           panic as "not built: the character's load is the entry's own"
         character_ask.ReadMap(answer:) ->
           read_map(state:, rules:, kind:, answer:)
-        character_ask.ReadTrades(delivery:) ->
-          trade_step.trade_delivered(state:, rules:, now:, delivery:)
         character_ask.ReadGuildRepair(worn:, facts:, seq:, answer:) ->
           vendor_step.guild_repair_answered(
             state:,
@@ -861,16 +859,8 @@ fn read_store(
       mail_step.answered(state:, rules:, now:, reading:)
     character_ask.ForMarket(reading:) ->
       market_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadSwap(invite:, attempt:, swap:, answer:) ->
-      trade_step.swap_answered(
-        state:,
-        rules:,
-        now:,
-        invite:,
-        attempt:,
-        swap:,
-        answer:,
-      )
+    character_ask.ForTrade(reading:) ->
+      trade_step.answered(state:, rules:, now:, reading:)
     character_ask.ForReport(reading:) ->
       report_step.answered(state:, rules:, now:, reading:)
     character_ask.ForKeys(reading:) ->
@@ -1034,7 +1024,6 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
-    | character_ask.ReadTrades(..)
     | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
@@ -1070,7 +1059,6 @@ fn ended_without_a_save(
     | character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
-    | character_ask.ReadTrades(..)
     | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)

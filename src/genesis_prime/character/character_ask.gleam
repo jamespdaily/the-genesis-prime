@@ -818,6 +818,12 @@ pub type Reading {
   ForKeys(reading: KeysReading)
   /// What the store answers an ask about the decor with.
   ForDecor(reading: DecorReading)
+  /// What an ask of a trade's is answered with, by the store or the trades service.
+  ForTrade(reading: TradeReading)
+}
+
+/// What an ask of a trade's is answered with, by the store or the trades service.
+pub type TradeReading {
   /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
   ReadSwap(
     invite: InviteRef,
@@ -825,6 +831,8 @@ pub type Reading {
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
   )
+  /// The trades service's answer to a `Ready` (`Readying`), which the trade feature reads.
+  ReadTrades(delivery: trades_rule.Delivery)
 }
 
 /// What an ask of the guild's is answered with, by the store or the guilds service.
@@ -1258,8 +1266,6 @@ pub type Next {
   ReadWorld(answer: store.WorldAnswer)
   /// The map's answer, which the rule of the kind reads (`Summoning`, `LeavingMap`, `Joining`).
   ReadMap(answer: map_message.Outgoing)
-  /// The trades service's answer to a `Ready` (`Readying`), which the trade feature reads.
-  ReadTrades(delivery: trades_rule.Delivery)
   /// What became of a repair the guild's bank was to pay (`BankingGuild`).
   ReadGuildRepair(
     worn: List(store.DurabilityChange),
@@ -1502,10 +1508,12 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
 /// No answer to a `Ready` is read as the service's own `Unknown`: the swap may be stored.
 fn next_of_the_trades(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case outcome {
-    Readied(delivery:) -> ReadTrades(delivery:)
+    Readied(delivery:) -> ReadStore(reading: ForTrade(ReadTrades(delivery:)))
     StoppedWaiting -> Stopped
     NotRunning | EndedBeforeAnswer | NoAnswerInTime ->
-      ReadTrades(trades_rule.Answered(trades_rule.Unknown))
+      ReadStore(
+        reading: ForTrade(ReadTrades(trades_rule.Answered(trades_rule.Unknown))),
+      )
     Banked(..) | Answered(..) | Mapped(..) | Misdirected -> not_asked(kind:)
   }
 }
@@ -1944,7 +1952,9 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsKeySets(fn(answer) { ForKeys(ReadKeySetSaved(answer:)) })
     Readying | BankingGuild(..) -> ExpectsNone
     Swapping(invite:, attempt:, swap:) ->
-      ExpectsSwap(fn(answer) { ReadSwap(invite:, attempt:, swap:, answer:) })
+      ExpectsSwap(fn(answer) {
+        ForTrade(ReadSwap(invite:, attempt:, swap:, answer:))
+      })
     SavingKeySetKind(kind:) ->
       ExpectsKeySets(fn(answer) { ForKeys(ReadKeySetKindSaved(kind:, answer:)) })
     SavingOwnStatus(write:) ->
