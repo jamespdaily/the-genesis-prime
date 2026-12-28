@@ -9,9 +9,9 @@
 //// - The client sends no retry of an add (`opcode.0x3b4`), so there is nothing to ask again.
 
 import genesis_prime/character/character_ask.{
-  Accepting, Answered, EndedBeforeAnswer, Finding, Listing, Lost, Mapped,
-  Misdirected, NoAnswerInTime, NotAsked, NotRunning, ReadAccepting, ReadFound,
-  ReadListing, ReadStore, StoppedWaiting,
+  Accepting, Answered, Ended, EndedBeforeAnswer, Finding, ForFriendship, Listing,
+  Lost, Mapped, Misdirected, NoAnswerInTime, NotAsked, NotRunning, ReadAccepting,
+  ReadFound, ReadListing, ReadStore, StoppedWaiting,
 }
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
@@ -132,7 +132,7 @@ fn assert_the_ask_ends(
   list.each(lost, fn(row) {
     let #(name, outcome, cause) = row
     let as_well = which <> ", " <> name
-    let assert Lost(text:) = character_ask.next(kind:, outcome:)
+    let assert Ended(Lost(text:)) = character_ask.next(kind:, outcome:)
       as { as_well <> ": is lost" }
     assert string.contains(text, cause)
       as { as_well <> ": the line says what went wrong" }
@@ -158,7 +158,7 @@ fn assert_the_ask_ends(
   ]
   list.each(not_asked, fn(row) {
     let #(name, outcome) = row
-    let assert NotAsked(..) = character_ask.next(kind:, outcome:)
+    let assert Ended(NotAsked(..)) = character_ask.next(kind:, outcome:)
       as { which <> ", " <> name <> ": is none the ask asked for" }
     Nil
   })
@@ -172,15 +172,15 @@ fn assert_the_ask_ends(
     as { which <> ": an answer of the friendships is read" }
   assert reading
     == case kind {
-      Finding(then:) -> ReadFound(then:, answer:)
-      Listing(change:) -> ReadListing(change:, answer:)
-      Accepting(invite:) -> ReadAccepting(invite:, answer:)
+      Finding(then:) -> ForFriendship(ReadFound(then:, answer:))
+      Listing(change:) -> ForFriendship(ReadListing(change:, answer:))
+      Accepting(invite:) -> ForFriendship(ReadAccepting(invite:, answer:))
       _ -> panic as "the kinds are a find, a write and an accept"
     }
     as { which <> ": the reading holds the kind's data and the answer" }
   // The server stopping ends the wait, with no end of the connection by the ask.
   assert character_ask.next(kind:, outcome: StoppedWaiting)
-    == character_ask.Stopped
+    == character_ask.Ended(character_ask.Stopped)
     as { which <> ": a stop ends the wait" }
   // An end of the connection while the ask is out saves the player's place: the player is in
   // the world and the ask's own request does not hold the place.

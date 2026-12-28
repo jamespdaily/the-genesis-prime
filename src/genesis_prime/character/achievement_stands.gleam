@@ -3,7 +3,7 @@
 //// active tradeskills, each quest completed, recipe known, achievement completed and item held
 //// that a row of the index names, the completed path missions of the path and of each mission
 //// type, a friend and the open taxi nodes. A play judges them once
-//// (`character_rule.achievements_started`), so a row whose need the character met without the
+//// (`owed_step.achievements_started`), so a row whose need the character met without the
 //// server counting it, or whose save was lost, is earned then; a reward recipe a slot names and
 //// an event after a judging with no answer have them judged in play. A kill, a craft and a use leave
 //// no state that names them, so none is judged; a guild and a group are judged when their service
@@ -117,7 +117,7 @@ pub fn subjects(
 /// What an input added to the state that only the state shows: a first group, guild, friend or
 /// neighbour, the path totals once a mission more is completed or the path changed, the open taxi
 /// nodes once the level or the nodes unlocked changed, and one subject for each challenge
-/// completed. Every step is judged for it (`character_rule.progress_gained`), so each comparison
+/// completed. Every step is judged for it (`event_step.progress_gained`), so each comparison
 /// is skipped where the state it reads did not change.
 pub fn gained(
   before before: State,

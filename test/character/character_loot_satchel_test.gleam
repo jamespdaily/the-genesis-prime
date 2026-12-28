@@ -13,7 +13,7 @@
 import character/character_loot_support as loot
 import character/character_take_support as take_support
 import genesis_prime/character/character
-import genesis_prime/character/character_rule.{Ask}
+import genesis_prime/character/character_out.{Ask}
 import genesis_prime/platform/store/store.{HeldMaterial, MaterialChange}
 import gleam/list
 import support/character_rule_driver_support as driver

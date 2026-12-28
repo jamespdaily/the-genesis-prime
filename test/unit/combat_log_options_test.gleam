@@ -28,9 +28,11 @@ import genesis_prime/data/message/combat_log_entry
 import genesis_prime/data/message/combat_log_flag.{CombatLogFlag}
 import genesis_prime/data/message/combat_log_interrupted.{CombatLogInterrupted}
 import genesis_prime/data/message/combat_log_kinds.{CombatLogKinds}
+import genesis_prime/data/message/combat_log_transference
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_result
 import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed
 import genesis_prime/data/message/unit_stat_interrupt_armor.{
@@ -646,6 +648,18 @@ pub fn the_server_writes_every_kind_it_builds_when_no_bit_is_set_test() -> Nil {
       ),
     ]
     as "kind 14 goes out"
+  // Kind 15, a drain's blow.
+  let drain = drain_log(caster_unit_id: unit.unit_id, unit_id: another_player)
+  let assert [written] =
+    frames_of(
+      effects_carried(unit:, effects: [
+        cast_frame.transference_logged(log: drain),
+      ]),
+    )
+    as "kind 15 goes out"
+  assert combat_log.decode(written.body)
+    == Ok(CombatLog(entry: combat_log_entry.Transference(drain)))
+    as "as the entry of type 15"
   // Kinds 22 and 23 of the unit's own life.
   assert frames_of(
       own_life_logged(unit:, written: [
@@ -671,6 +685,49 @@ pub fn the_server_writes_every_kind_it_builds_when_no_bit_is_set_test() -> Nil {
     ),
   )
     as "kind 24 goes out"
+}
+
+/// The type 15 entry of a blow of 9 damage that paid no heal.
+fn drain_log(
+  caster_unit_id caster_unit_id: Int,
+  unit_id unit_id: Int,
+) -> combat_log_transference.CombatLogTransference {
+  cast_frame.transference_log(
+    caster_unit_id:,
+    unit_id:,
+    spell4_id: the_spell,
+    damage: cast_support.landed_damage(
+      amount: 9,
+      killed: 0,
+      combat_result: combat_result.Hit,
+      damage_type: damage_type.Tech,
+    ),
+    heals: [],
+  )
+}
+
+pub fn a_viewer_reads_another_players_drain_unless_its_options_hide_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let unit = unit_take_support.entered()
+  let viewing = viewing_another(unit)
+  let log = drain_log(caster_unit_id: another_player, unit_id: a_creature)
+  let news = unit_news.DrainLogged(log:)
+  let assert [written] = frames_of(viewer_told(unit: viewing, news:))
+    as "a viewer that shows the caster reads its drain"
+  assert combat_log.decode(written.body)
+    == Ok(CombatLog(entry: combat_log_entry.Transference(log)))
+    as "as the caster reads it"
+  // 0x800 is the bit of kind 15 (`CombatLogFilter`).
+  let hiding =
+    unit_state.State(
+      ..viewing,
+      combat_log: Options(hides_other_players: 0, hidden_kinds: 0x800),
+    )
+  assert frames_of(viewer_told(unit: hiding, news:)) == []
+    as "the viewer's own options hide it"
+  let away = unit_state.State(..unit, readiness: readiness.ClientReady)
+  assert frames_of(viewer_told(unit: away, news:)) == []
+    as "a unit that does not show the caster reads nothing"
 }
 
 pub fn a_hidden_death_entry_is_not_written_and_the_other_frames_still_are_test() -> Nil {

@@ -232,14 +232,13 @@ type Tracked {
 type Rules {
   OpenWorld(record: Record, plans: List(Plan), found: Set(Int))
   /// Its steps in order, each with its goals, its bonus goals, `goals`, which is all of both,
-  /// its timer bonus and the time the bonus allows, its doors and the goals whose stored units are held back until they
-  /// open.
+  /// its timer bonus where it has one, its doors and the goals whose stored units are held back
+  /// until they open.
   DungeonRun(
     steps: List(List(Goal)),
     bonus: List(Bonus),
     goals: List(Goal),
-    timer: Objective,
-    within_ms: Int,
+    timer: Option(Timer),
     doors: List(dungeon_event.Door),
     held: List(PublicEventObjectiveId),
     walks: List(dungeon_event.Walk),
@@ -250,6 +249,11 @@ type Rules {
     /// The world's stored creatures and objects, which an ambush counts its dead against.
     stored: List(Stored),
   )
+}
+
+/// A dungeon's timer bonus, which fails once the run has lasted `within_ms`.
+type Timer {
+  Timer(objective: Objective, within_ms: Int)
 }
 
 /// One goal of an open-world event, with the count it needs.
@@ -540,8 +544,12 @@ fn dungeon_rules(
           list.flatten(steps),
           list.map(bonus, fn(beside) { beside.goal }),
         ),
-        timer: Objective(..row(record.timer.objective), needed: 1),
-        within_ms: record.timer.within_ms,
+        timer: option.map(record.timer, fn(timer) {
+          Timer(
+            objective: Objective(..row(timer.objective), needed: 1),
+            within_ms: timer.within_ms,
+          )
+        }),
         doors: record.doors,
         held: record.held,
         walks: record.walks,
@@ -1116,9 +1124,9 @@ fn next_change(tracked: Tracked) -> Option(Int) {
     Running(live) ->
       case tracked.rules {
         // A dungeon's run changes by itself at its limit and as its walks go on.
-        DungeonRun(timer:, within_ms:, ..) ->
+        DungeonRun(timer:, ..) ->
           [
-            limit_at(live, timer, within_ms),
+            limit_at(live, timer),
             ..list.map(dict.values(live.walks), event_walk.next_change)
           ]
           |> option.values
@@ -1136,10 +1144,19 @@ fn next_change(tracked: Tracked) -> Option(Int) {
 }
 
 /// When a dungeon's timer bonus, still open, fails.
-fn limit_at(live: Live, timer: Objective, within_ms: Int) -> Option(Int) {
-  case is_at(live, timer.id, Active) {
-    True -> Some(live.started_ms + within_ms)
+fn limit_at(live: Live, timer: Option(Timer)) -> Option(Int) {
+  use timer <- option.then(timer)
+  case is_at(live, timer.objective.id, Active) {
+    True -> Some(live.started_ms + timer.within_ms)
     False -> None
+  }
+}
+
+/// Whether the progress is that of the run's timer bonus.
+fn is_timer(timer: Option(Timer), progress: Progress) -> Bool {
+  case timer {
+    Some(timer) -> timer.objective.id == progress.objective.id
+    None -> False
   }
 }
 
@@ -1202,14 +1219,14 @@ fn change(
     Resting(..) -> #(Tracked(..tracked, run: Idle), [])
     Running(live) ->
       case tracked.rules {
-        DungeonRun(timer:, within_ms:, ..) -> {
+        DungeonRun(timer:, ..) -> {
           let walks =
             dict.map_values(live.walks, fn(_, walk) {
               event_walk.changed(state: walk, at_ms:)
             })
-          let fails = reached(limit_at(live, timer, within_ms), at_ms)
+          let fails = reached(limit_at(live, timer), at_ms)
           advance(state, tracked, Live(..live, walks:), at_ms, fn(progress) {
-            case fails && progress.objective.id == timer.id {
+            case fails && is_timer(timer, progress) {
               True -> Progress(..progress, status: Failed)
               False -> progress
             }
@@ -1530,7 +1547,7 @@ fn inside_of(
 fn judged(
   steps steps: List(List(Goal)),
   bonus bonus: List(Bonus),
-  timer timer: Objective,
+  timer timer: Option(Timer),
   waits waits: List(dungeon_event.Wait),
   live live: Live,
   at_ms at_ms: Int,
@@ -1554,7 +1571,7 @@ fn judged(
       }
     })
   use progress <- list.map(objectives)
-  case met && progress.objective.id == timer.id && progress.status == Active {
+  case met && is_timer(timer, progress) && progress.status == Active {
     True -> at_count(progress, 1)
     False -> progress
   }
@@ -2184,7 +2201,9 @@ fn opening(tracked: Tracked, now_ms: Int) -> List(Progress) {
       let closed = fn(goal: Goal) { as_it_opens(goal.objective, Inactive) }
       list.flatten([
         list.map(list.flatten(steps), closed),
-        [as_it_opens(timer, Active)],
+        option.map(timer, fn(timer) { as_it_opens(timer.objective, Active) })
+          |> option.map(list.wrap)
+          |> option.unwrap([]),
         list.map(bonus, fn(beside) { closed(beside.goal) }),
       ])
     }

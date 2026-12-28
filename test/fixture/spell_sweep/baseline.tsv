@@ -545,7 +545,7 @@
 3	55085	cast	foe	-	-	-
 3	52355	cast	foe	-	-	-
 3	55804	cast	ally+self	-	-	-
-3	55381	no target	self	-	-	-
+3	55381	cast	foe+self	-	-	-
 3	55446	refused 151	refused 151	-	-	-
 3	55895	cast	foe+self	-	-	-
 3	55166	cast	ally+self	-	-	-
@@ -582,7 +582,7 @@
 3	55084	cast	foe	-	-	-
 3	52087	effect	foe	-	-	-
 3	55803	cast	ally+self	-	-	-
-3	55380	no target	self	-	-	-
+3	55380	cast	foe+self	-	-	-
 3	55894	cast	foe+self	-	-	-
 3	54900	effect	ally	-	-	-
 3	55165	cast	ally+self	-	-	-
@@ -615,7 +615,7 @@
 3	54530	cast	foe	-	-	-
 3	55083	cast	foe	-	-	-
 3	55802	cast	ally+self	-	-	-
-3	55379	no target	self	-	-	-
+3	55379	cast	foe+self	-	-	-
 3	55893	cast	foe+self	-	-	-
 3	55265	effect	self	-	-	-
 3	55164	cast	ally+self	-	-	-
@@ -635,7 +635,7 @@
 3	55801	cast	ally+self	-	-	-
 3	52052	effect	foe	-	-	-
 3	51359	refused 51	refused 51	-	-	-
-3	55378	no target	self	-	-	-
+3	55378	cast	foe+self	-	-	-
 3	55892	cast	foe+self	-	-	-
 3	55163	cast	ally+self	-	-	-
 3	61123	cast	foe+ally+self	-	-	-
@@ -661,7 +661,7 @@
 3	55081	cast	foe	-	-	-
 3	52338	cast	ally	-	-	-
 3	55800	cast	ally+self	-	-	-
-3	55377	no target	self	-	-	-
+3	55377	cast	foe+self	-	-	-
 3	55891	cast	foe+self	-	-	-
 3	55162	cast	ally+self	-	-	-
 3	61122	cast	foe+ally+self	-	-	-
@@ -989,7 +989,7 @@
 5	38841	cast	foe	-	sample	-
 5	48033	no target	foe	-	-	-
 5	39246	effect	self	-	-	-
-5	39361	effect	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
+5	39361	effect	foe	-	-	-
 5	38860	unplanned	unplanned	-	sample	-
 5	39268	no target	foe	-	-	-
 5	38912	unplanned	unplanned	-	-	-
@@ -1001,7 +1001,7 @@
 5	39671	effect	foe	-	-	-
 5	39371	effect	foe+self	-	-	-
 5	50184	no target	nothing	-	-	It changes only its caster's resource, which the sweep does not read; this is not shown to be a server fault.
-5	39581	no target	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
+5	39581	effect	foe	-	-	-
 5	59236	no target	foe	-	-	-
 5	59362	no target	foe+self	-	-	-
 5	59470	no target	foe+self	-	-	-
@@ -1023,7 +1023,7 @@
 5	60287	effect	self	-	-	-
 5	59559	no target	foe+self	-	-	-
 5	59503	cast	foe	-	-	-
-5	60357	cast	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
+5	60357	cast	foe	-	-	-
 5	59832	effect	foe	-	-	-
 5	59916	unplanned	unplanned	-	-	-
 5	59789	effect	foe+self	-	-	-
@@ -1032,7 +1032,7 @@
 5	59589	cast	foe	-	-	-
 5	59609	no target	self	-	-	-
 5	59729	unplanned	unplanned	-	-	-
-5	59865	effect	self	-	-	-
+5	59865	effect	foe+self	-	-	-
 5	59718	effect	foe+self	-	-	-
 5	59938	cast	foe	-	-	-
 5	60526	cast	foe+self	-	-	-
@@ -1061,7 +1061,7 @@
 5	60286	effect	self	-	-	-
 5	59558	no target	foe+self	-	-	-
 5	60125	refused 151	refused 151	-	-	-
-5	60356	cast	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
+5	60356	cast	foe	-	-	-
 5	59831	effect	foe	-	-	-
 5	59788	effect	foe+self	-	-	-
 5	60189	no target	foe	-	-	-
@@ -1069,7 +1069,7 @@
 5	59588	cast	foe	-	-	-
 5	59608	no target	self	-	-	-
 5	59530	no target	foe	-	-	-
-5	59864	effect	self	-	-	-
+5	59864	effect	foe+self	-	-	-
 5	59717	effect	foe+self	-	-	-
 5	60525	cast	foe+self	-	-	-
 5	59502	cast	foe	-	-	-
@@ -1094,7 +1094,7 @@
 5	60245	no target	foe+self	-	-	-
 5	60285	effect	self	-	-	-
 5	59557	no target	foe+self	-	-	-
-5	60355	cast	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
+5	60355	cast	foe	-	-	-
 5	59466	no target	foe	-	-	-
 5	59830	effect	foe	-	-	-
 5	59787	effect	foe+self	-	-	-
@@ -1102,7 +1102,7 @@
 5	59587	cast	foe	-	-	-
 5	60122	refused 151	refused 151	-	-	-
 5	59607	no target	self	-	-	-
-5	59863	effect	self	-	-	-
+5	59863	effect	foe+self	-	-	-
 5	59716	effect	foe+self	-	-	-
 5	60524	cast	foe+self	-	-	-
 5	60186	no target	foe	-	-	-
@@ -1112,7 +1112,7 @@
 5	60145	effect	self	-	-	-
 5	59527	no target	foe	-	-	-
 5	59556	no target	foe+self	-	-	-
-5	60354	cast	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
+5	60354	cast	foe	-	-	-
 5	59828	effect	foe	-	-	-
 5	59786	effect	foe+self	-	-	-
 5	59231	no target	foe	-	-	-
@@ -1120,7 +1120,7 @@
 5	59964	effect	foe	-	-	-
 5	59586	cast	foe	-	-	-
 5	59606	no target	self	-	-	-
-5	59862	effect	self	-	-	-
+5	59862	effect	foe+self	-	-	-
 5	59356	no target	foe+self	-	-	-
 5	59230	no target	foe	-	-	-
 5	59715	effect	foe+self	-	-	-
@@ -1140,7 +1140,7 @@
 5	60243	no target	foe+self	-	-	-
 5	60283	effect	self	-	-	-
 5	59555	no target	foe+self	-	-	-
-5	60353	cast	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
+5	60353	cast	foe	-	-	-
 5	59912	unplanned	unplanned	-	-	-
 5	59827	effect	foe	-	-	-
 5	59785	effect	foe+self	-	-	-
@@ -1148,7 +1148,7 @@
 5	59585	cast	foe	-	-	-
 5	59605	no target	self	-	-	-
 5	60027	cast	foe	-	-	-
-5	59861	effect	self	-	-	-
+5	59861	effect	foe+self	-	-	-
 5	59714	effect	foe+self	-	-	-
 5	60522	cast	foe+self	-	-	-
 5	59667	no target	foe	-	-	-
@@ -1164,14 +1164,14 @@
 5	60242	no target	foe+self	-	-	-
 5	60282	effect	self	-	-	-
 5	59554	no target	foe	-	-	-
-5	60350	effect	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
-5	60352	effect	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
+5	60350	effect	foe	-	-	-
+5	60352	effect	foe	-	-	-
 5	59826	effect	foe	-	-	-
 5	59784	effect	foe+self	-	-	-
 5	59962	effect	foe	-	-	-
 5	59584	cast	foe	-	-	-
 5	59604	no target	self	-	-	-
-5	59860	no target	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
+5	59860	effect	foe	-	-	-
 5	59713	effect	foe	-	-	-
 5	60521	cast	foe+self	-	-	-
 5	59666	no target	foe	-	-	-
@@ -1189,13 +1189,13 @@
 5	60241	no target	foe+self	-	-	-
 5	60281	effect	self	-	-	-
 5	59553	no target	foe	-	-	-
-5	60351	effect	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
+5	60351	effect	foe	-	-	-
 5	59825	effect	foe	-	-	-
 5	59783	effect	foe+self	-	-	-
 5	59961	effect	foe	-	-	-
 5	59583	cast	foe	-	-	-
 5	59603	no target	self	-	-	-
-5	59859	no target	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
+5	59859	effect	foe	-	-	-
 5	59712	effect	foe	-	-	-
 5	60520	cast	foe+self	-	-	-
 5	59665	no target	foe	-	-	-
@@ -1211,7 +1211,7 @@
 5	59960	effect	foe	-	-	-
 5	59582	cast	foe	-	-	-
 5	59602	no target	self	-	-	-
-5	59858	no target	nothing	-	-	Its damage rows are effect type 5, which no rule reads.
+5	59858	effect	foe	-	-	-
 5	59711	effect	foe	-	-	-
 5	60519	cast	foe+self	-	-	-
 5	59664	no target	foe	-	-	-

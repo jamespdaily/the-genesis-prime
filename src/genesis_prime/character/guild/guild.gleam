@@ -62,6 +62,7 @@ import genesis_prime/data/message/guild_bank_tab_request.{
   type GuildBankTabRequest,
 }
 import genesis_prime/data/message/guild_data.{type GuildData, GuildData}
+import genesis_prime/data/message/guild_flags.{GuildFlags}
 import genesis_prime/data/message/guild_info_message.{GuildInfoMessage}
 import genesis_prime/data/message/guild_invite as invite_message
 import genesis_prime/data/message/guild_joined.{GuildJoined}
@@ -95,7 +96,7 @@ import genesis_prime/platform/guilds/guilds_rule.{
   Earned, Enter, FromCharacter, FundsChanged, InfluenceChanged, InfoChanged,
   LogRequest, MemberChanged, MemberGone, MessageChanged, Notice, RanksChanged,
   Roster, RosterPart, RosterRequest, Standing, TabBought, TabNamesChanged,
-  TabRead, Unsettled,
+  TabRead, TaxPaid, Unsettled,
 }
 import genesis_prime/platform/last_online
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -309,6 +310,31 @@ fn tell_as(
   ))
 }
 
+/// The guild of the view when its loot is taxed, which a looted sum is asked of the store
+/// with.
+pub fn taxing_guild(state state: State) -> Option(GuildId) {
+  case state.guild {
+    Some(guild) ->
+      case guild_change.taxes(flags: guild.flags) {
+        True -> Some(guild.guild_id)
+        False -> None
+      }
+    None -> None
+  }
+}
+
+/// A looted tax of the character went to the bank of `guild`, which the service is told.
+pub fn tax_paid(
+  state state: State,
+  player player: Player,
+  guild guild: GuildId,
+) -> #(State, List(Effect)) {
+  case state.service {
+    Up(..) -> #(state, [tell(player, TaxPaid(guild:))])
+    Unwatched | Down -> #(state, [])
+  }
+}
+
 /// Tells the service of the character's level and path when either is not the one last
 /// told.
 pub fn changed(
@@ -350,8 +376,8 @@ pub fn left(
   )
 }
 
-/// The client's 0x4B1. A vote, the nameplate, the member flags and recruitment are operations
-/// the server has not built.
+/// The client's 0x4B1. A vote, the nameplate and recruitment are operations the server has not
+/// built.
 pub fn operated(
   state state: State,
   player player: Player,
@@ -443,6 +469,9 @@ pub fn operated(
       bank_value(store.MoneyLimit(request.data))
     guild_operation.SetBankRepairLimit ->
       bank_value(store.RepairLimit(request.data))
+    // The guild's flags word, of which the client's window sends bTax (GuildInfo.lua).
+    guild_operation.SetFlags ->
+      change(store.SetFlags(guild:, flags: request.data))
     guild_operation.RequestBankLog -> {
       use <- built
       log_requested(state, player, request, now_ms)
@@ -468,7 +497,6 @@ pub fn operated(
     // A tab's name is asked with 0x4B3 alone.
     guild_operation.NominateOrVote
     | guild_operation.SetNameplate
-    | guild_operation.SetFlags
     | guild_operation.SetRecruitment
     | guild_operation.RenameBankTab
     | guild_operation.Other(..) -> refused(guild_result.UnableToProcess)
@@ -551,7 +579,7 @@ pub fn earned(
 }
 
 /// The client asks a log of its guild's bank by its key. Only a rank with the right reads one,
-/// and a tab's only when it sees the tab. No line of a repair is written, so that log is empty.
+/// and a tab's only when it sees the tab.
 fn log_requested(
   state: State,
   player: Player,
@@ -571,7 +599,9 @@ fn log_requested(
       case guild_bank.asked_log(key: request.data) {
         Ok(guild_bank.StoredLog(log:)) -> {
           use <- bool.lazy_guard(
-            when: log != store.guild_money_log && !sees(guild, log),
+            when: log != store.guild_money_log
+              && log != store.guild_repair_log
+              && !sees(guild, log),
             return: fn() { refused(guild_result.BankTabNotVisible) },
           )
           use <- bool.guard(
@@ -584,15 +614,6 @@ fn log_requested(
             tell(player, BankLog(guild: guild.guild_id, log:, sent_ms: now_ms)),
           ])
         }
-        Ok(guild_bank.EmptyLog) -> #(state, [
-          Send(guild_bank.log(
-            realm_id: state.realm_id,
-            guild_id: request.guild_id,
-            log: store.guild_money_log,
-            entries: [],
-            now_unix_ms: 0,
-          )),
-        ])
         Error(Nil) -> refused(guild_result.UnableToProcess)
       }
     }
@@ -1196,6 +1217,21 @@ fn taken(
         }
         // The answer of the character's own ask reaches it as that ask's answer.
         guilds_rule.BankAnswered(..) -> #(state, [])
+        guilds_rule.FlagsChanged(guild:, flags:) -> {
+          let state =
+            kept(state, guild, fn(shown) { GuildStanding(..shown, flags:) })
+          noticed(state, guild, [
+            sent(
+              guild_flags.message_id,
+              GuildFlags(
+                realm_id: state.realm_id,
+                guild_id: number(guild),
+                flags:,
+              ),
+              guild_flags.encode,
+            ),
+          ])
+        }
         FundsChanged(guild:, money:) ->
           funds_shown(
             kept(state, guild, fn(shown) {
@@ -1491,6 +1527,7 @@ fn shown_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
       && old.info_message == guild.info_message
       && old.ranks == guild.ranks
       && old.bank_tabs == guild.bank_tabs
+      && old.flags == guild.flags
       && old.member.rank_index == guild.member.rank_index
   }
 }
@@ -1747,11 +1784,11 @@ const tab_data_base = 100
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
-      "The guild operations of a vote, the nameplate, the member flags and recruitment (0x04B1) are answered UnableToProcess.",
+      "The guild operations of a vote, the nameplate and recruitment (0x04B1) are answered UnableToProcess.",
       "Of the guild perks only the five bank tabs are bought (0x04B1 operation 25); any other is answered UnableToProcess, and no perk is activated (0x04B6, 0x04BA).",
       "An item dragged between the bags and a bank tab onto another item is refused, not swapped (0x0473).",
       "That one withdrawal of an item counts one against a rank's daily limit, whatever its count, is a guess.",
-      "A repair paid with the guild's money (0x014C) is refused; a rank's repair limit is stored and nothing counts against it.",
+      "That the guild's 5% of looted money is rounded down to whole credits is a guess.",
       "The authenticator bit of a rank's tab rights is stored and never asked for.",
       "The bank window's own use of today is not renewed at midnight (UTC): it shows the old day's until the next money move or item withdrawal.",
       "The war party bank (interaction kind 73) is refused.",
@@ -1764,7 +1801,7 @@ pub fn gaps() -> List(gap.Entry) {
       "Each change of the guild's influence or money shows \"success\" for 1.5 s to a member who has the bank window's Cash page open: the client does so for every 0x048D.",
       "A founder's holomark parts are only checked to exist, not matched to a slot; colours are unchecked; a standard is sent as zero (0x0481, 0x04D0).",
       "War parties, arena teams, circles and communities (guild types 2 to 7 of 0x0481) are not built.",
-      "A guild's tax flag, its recruitment listing and classification (0x048B, 0x0480, 0x049F) are not built.",
+      "Of a guild's flags word only the tax is kept: a change with the recruiting, mercenary or rename flag is refused, and a guild's recruitment listing and classification (0x0480, 0x049F) are not built.",
       "PvP ratings and the queue of a guild (0x04C1, 0x04C3) are sent as zero.",
       "A guild's name is not changed (0x04AF), and a member does not choose which guild's name is shown (0x04AC).",
     ],
@@ -1817,7 +1854,7 @@ fn data(
   GuildData(
     guild_id: number(guild.guild_id),
     name: guild.name,
-    flags: 0,
+    flags: guild.flags,
     guild_type: guild_kind.guild,
     rank_1: slot(0),
     rank_2: slot(1),

@@ -25,9 +25,11 @@ import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{
   Answered, Binding, EndedBeforeAnswer, StoppedWaiting,
 }
-import genesis_prime/character/character_rule.{
+import genesis_prime/character/character_out.{
   type Out, Ask, Ends, Log, StopsWaiting, ToUnit,
 }
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/spell_update.{SpellUpdate}
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -48,14 +50,16 @@ const frame_0x16d = 0x016D
 const frame_0x17b = 0x017B
 
 /// A medic at the world's start, holding this bind point.
-fn holding(bind_point_id bind_point_id: Int) -> #(State, character_rule.Rules) {
+fn holding(
+  bind_point_id bind_point_id: Int,
+) -> #(State, character_settings.Rules) {
   let #(player, rules) = driver.a_medic_at(level: 3)
   #(character.State(..player.character, bind_point_id:), rules)
 }
 
 fn bound_at(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   bind_point_id bind_point_id: Int,
 ) -> #(State, List(Out)) {
   character_rule.step(
@@ -132,7 +136,7 @@ pub fn a_bind_asks_the_store_then_tells_the_client_test() -> Nil {
     as "opcode.0x16d: the body is the 16-bit id, low byte first"
   assert list.filter(told, fn(out) {
       case out {
-        character_rule.ToLink(_) -> False
+        character_out.ToLink(_) -> False
         _ -> True
       }
     })

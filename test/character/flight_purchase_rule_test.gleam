@@ -34,7 +34,8 @@
 
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message

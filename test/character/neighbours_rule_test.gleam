@@ -16,7 +16,8 @@ import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Rules}
+import genesis_prime/character/character_out
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/neighbours.{type Neighbour, Neighbour}
@@ -566,7 +567,7 @@ pub fn a_neighbour_who_comes_or_goes_is_told_test() -> Nil {
     )
   assert list.any(outs, fn(out) {
     case out {
-      character_rule.StartsFriendRound(..) -> True
+      character_out.StartsFriendRound(..) -> True
       _ -> False
     }
   })
@@ -581,7 +582,7 @@ pub fn a_neighbour_who_comes_or_goes_is_told_test() -> Nil {
       ),
     )
   let assert [
-    character_rule.ReadFriends(
+    character_out.ReadFriends(
       named: who_table.Characters(ids: character_ids),
       ..,
     ),

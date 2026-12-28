@@ -8,7 +8,8 @@
 ////   missions 1262, 1365 and 1370 are all for the Dominion.
 
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
 import genesis_prime/data/message/path_current_episode.{PathCurrentEpisode}

@@ -1,5 +1,5 @@
 //// What the character's rule does with the kill of a creature the creature_set table gives
-//// a set (`genesis_prime/character/character_rule` `killed_unit`, `objective.counts`).
+//// a set (`genesis_prime/shared/creature/killed_unit`, `objective.counts`).
 //// Expected values come from these places.
 //// - `TargetGroupContainsUnit` (`0x1403b4a20`, case 9) tests a unit's value against each
 ////   non-zero word of the group, and `QuestObjectiveCountsUnit` (`0x140550c50`) counts a
@@ -13,7 +13,7 @@
 ////   server's pick among the group's words, a guess. Creature2 16631 has no row.
 
 import character/character_loot_support as loot
-import genesis_prime/character/character_rule.{QuestRules, Rules}
+import genesis_prime/character/character_settings.{QuestRules, Rules}
 import genesis_prime/shared/creature/creature_set
 import support/character_rule_driver_support as driver
 import support/character_tables

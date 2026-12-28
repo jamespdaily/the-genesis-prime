@@ -16,10 +16,13 @@ import genesis_prime/character/barrier.{
 }
 import genesis_prime/character/character.{State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, AskMap, Log, Rules, SaveDone, ToLink, ToUnit,
+import genesis_prime/character/character_out.{
+  type Out, Ask, AskMap, Log, SaveDone, ToLink, ToUnit,
 }
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/chat/chat
+import genesis_prime/character/chat/chat_step
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{
   Credited, GainSent, LevelRose, Progress,
@@ -1436,7 +1439,7 @@ pub fn the_save_rows_test() -> Nil {
     let outs =
       list.filter(outs, fn(out) {
         case out {
-          character_rule.CancelsReportDeadline(..) -> False
+          character_out.CancelsReportDeadline(..) -> False
           _ -> True
         }
       })
@@ -1598,7 +1601,7 @@ pub fn a_save_answered_after_a_stop_ends_each_kind_cleanly_test() -> Nil {
             driver.steps(state: after, rules:, messages: [
               character_message.Answered(outcome: character_ask.StoppedWaiting),
             ])
-          assert outs == [character_rule.StopsWaiting]
+          assert outs == [character_out.StopsWaiting]
             as { name <> ": the stopped leave ends the host" }
         }
         after_save.Playing
@@ -1619,21 +1622,53 @@ fn items_reading(
 ) -> character_ask.Next {
   character_ask.ReadStore(reading: case kind {
     character_ask.TurningIn(turn_in:, facts:, seq:) ->
-      character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:)
+      character_ask.ForQuest(character_ask.ReadTurnIn(
+        turn_in:,
+        facts:,
+        seq:,
+        answer:,
+      ))
     character_ask.MovingItem(moving:, facts:, seq:) ->
-      character_ask.ReadMovingItem(moving:, facts:, seq:, answer:)
+      character_ask.ForItem(character_ask.ReadMovingItem(
+        moving:,
+        facts:,
+        seq:,
+        answer:,
+      ))
     character_ask.Buying(purchase:, facts:, seq:) ->
-      character_ask.ReadBuying(purchase:, facts:, seq:, answer:)
+      character_ask.ForVendor(character_ask.ReadBuying(
+        purchase:,
+        facts:,
+        seq:,
+        answer:,
+      ))
     character_ask.Selling(sale:, facts:, seq:) ->
-      character_ask.ReadSelling(sale:, facts:, seq:, answer:)
+      character_ask.ForVendor(character_ask.ReadSelling(
+        sale:,
+        facts:,
+        seq:,
+        answer:,
+      ))
     character_ask.Granting(grant:) ->
-      character_ask.ReadGranting(grant:, answer:)
+      character_ask.ForCurrency(character_ask.ReadGranting(grant:, answer:))
     character_ask.Spending(ref:, item:, spend:, facts:, gives:) ->
-      character_ask.ReadSpending(ref:, item:, spend:, facts:, gives:, answer:)
+      character_ask.ForItem(character_ask.ReadSpending(
+        ref:,
+        item:,
+        spend:,
+        facts:,
+        gives:,
+        answer:,
+      ))
     character_ask.Unlocking(unlock:, seq:) ->
-      character_ask.ReadUnlocking(unlock:, seq:, answer:)
+      character_ask.ForPath(character_ask.ReadUnlocking(unlock:, seq:, answer:))
     character_ask.Changing(change:, seq:, place:) ->
-      character_ask.ReadChanging(change:, seq:, place:, answer:)
+      character_ask.ForPath(character_ask.ReadChanging(
+        change:,
+        seq:,
+        place:,
+        answer:,
+      ))
     _ -> panic as "a kind of ask that asks the store for the items"
   })
 }
@@ -1838,7 +1873,9 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
     character_ask.Answered(answer: store.ForMove(answer:))
   }
   let lost = fn(why) {
-    character_ask.Lost(text: "the turn-in of quest 10520: " <> why)
+    character_ask.Ended(character_ask.Lost(
+      text: "the turn-in of quest 10520: " <> why,
+    ))
   }
   let warns = fn(outcome) {
     character_ask.SaveUnanswered(outcome:, saved: character_ask.NotSaved)
@@ -1900,32 +1937,34 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a turn-in met by the server stopping",
       turning,
       character_ask.StoppedWaiting,
-      character_ask.Stopped,
+      character_ask.Ended(character_ask.Stopped),
     ),
     #(
       "a turn-in answered by a process it did not ask",
       turning,
       character_ask.Misdirected,
-      character_ask.NotAsked(
+      character_ask.Ended(character_ask.NotAsked(
         text: "the turn-in of quest 10520: the answer is none a turn-in asked for",
-      ),
+      )),
     ),
     #(
       "a turn-in answered with a save's answer",
       turning,
       moves(store.PlaceSaved),
-      character_ask.NotAsked(
+      character_ask.Ended(character_ask.NotAsked(
         text: "the turn-in of quest 10520: the answer is none a turn-in asked for",
-      ),
+      )),
     ),
     #(
       "a save answered",
       saving(after_save.Playing),
       moves(store.PlaceSaved),
-      character_ask.ReadStore(reading: character_ask.ReadSave(
-        then: after_save.Playing,
-        answer: store.PlaceSaved,
-      )),
+      character_ask.ReadStore(
+        reading: character_ask.ForSave(character_ask.ReadSave(
+          then: after_save.Playing,
+          answer: store.PlaceSaved,
+        )),
+      ),
     ),
     #(
       "a save with the store unavailable goes on",
@@ -1961,9 +2000,9 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a save answered with an item answer",
       saving(after_save.Playing),
       items(store.ItemsSaved),
-      character_ask.NotAsked(
+      character_ask.Ended(character_ask.NotAsked(
         text: "the answer is none a save of the player's place asked for",
-      ),
+      )),
     ),
   ]
   list.each(rows, fn(row) {
@@ -2082,7 +2121,9 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
   ]
   list.each(item_kinds, fn(entry) {
     let #(name, kind, what, asked, saved) = entry
-    let ends = fn(why) { character_ask.Lost(text: what <> ": " <> why) }
+    let ends = fn(why) {
+      character_ask.Ended(character_ask.Lost(text: what <> ": " <> why))
+    }
     let rows = [
       #(name <> " saved", items(saved), items_reading(kind, saved)),
       #(
@@ -2118,21 +2159,21 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       #(
         name <> " met by the server stopping",
         character_ask.StoppedWaiting,
-        character_ask.Stopped,
+        character_ask.Ended(character_ask.Stopped),
       ),
       #(
         name <> " answered by a process it did not ask",
         character_ask.Misdirected,
-        character_ask.NotAsked(
+        character_ask.Ended(character_ask.NotAsked(
           text: what <> ": the answer is none " <> asked <> " asked for",
-        ),
+        )),
       ),
       #(
         name <> " answered with a save's answer",
         moves(store.PlaceSaved),
-        character_ask.NotAsked(
+        character_ask.Ended(character_ask.NotAsked(
           text: what <> ": the answer is none " <> asked <> " asked for",
-        ),
+        )),
       ),
     ]
     list.each(rows, fn(row) {
@@ -2160,175 +2201,221 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a summon the map started",
       summoning,
       summoned,
-      character_ask.ReadMap(answer: map_message.Summoned(unit_id: 5)),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.ReadSummoned(unit_id: 5)),
+      ),
     ),
     #(
       "a summon the map refused",
       summoning,
       refused,
-      character_ask.ReadMap(answer: map_message.NotSummoned(
-        reason: map_message.NoPlayerHere,
-      )),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.ReadNotSummoned(
+          reason: map_message.NoPlayerHere,
+        )),
+      ),
     ),
     #(
       "a summon with the map not running",
       summoning,
       character_ask.NotRunning,
-      character_ask.NotAnswered(text: "the map was not running"),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.NotAnswered(
+          text: "the map was not running",
+        )),
+      ),
     ),
     #(
       "a summon whose map ended before it answered",
       summoning,
       character_ask.EndedBeforeAnswer,
-      character_ask.NotAnswered(text: "the map ended before it answered"),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.NotAnswered(
+          text: "the map ended before it answered",
+        )),
+      ),
     ),
     #(
       "a summon with no answer in time",
       summoning,
       character_ask.NoAnswerInTime,
-      character_ask.NotAnswered(text: "the map gave no answer in time"),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.NotAnswered(
+          text: "the map gave no answer in time",
+        )),
+      ),
     ),
     #(
       "a summon met by the server stopping",
       summoning,
       character_ask.StoppedWaiting,
-      character_ask.Stopped,
+      character_ask.Ended(character_ask.Stopped),
     ),
     #(
       "a summon answered by the store",
       summoning,
       items(store.ItemsSaved),
-      character_ask.NotAsked(text: "the answer is none a summon asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none a summon asked for",
+      )),
     ),
     #(
       "a summon answered by a process it did not ask",
       summoning,
       character_ask.Misdirected,
-      character_ask.NotAsked(text: "the answer is none a summon asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none a summon asked for",
+      )),
     ),
     #(
       "a summon answered with a leave's answer",
       summoning,
       left,
-      character_ask.NotAsked(text: "the answer is none a summon asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none a summon asked for",
+      )),
     ),
     #(
       "a leave the map answered Left",
       leaving_map,
       left,
-      character_ask.ReadMap(answer: map_message.Left),
+      character_ask.ReadMap(character_ask.ForTravelMap(character_ask.ReadLeft)),
     ),
     #(
       "a leave with the map not running is done",
       leaving_map,
       character_ask.NotRunning,
-      character_ask.NoMapHolds,
+      character_ask.ReadMap(character_ask.ForTravelMap(character_ask.NoMapHolds)),
     ),
     #(
       "a leave whose map ended before it answered is done",
       leaving_map,
       character_ask.EndedBeforeAnswer,
-      character_ask.NoMapHolds,
+      character_ask.ReadMap(character_ask.ForTravelMap(character_ask.NoMapHolds)),
     ),
     #(
       "a leave with no answer in time ends the connection",
       leaving_map,
       character_ask.NoAnswerInTime,
-      character_ask.Unanswered(text: "the map gave no answer in time"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the map gave no answer in time",
+      )),
     ),
     #(
       "a leave met by the server stopping",
       leaving_map,
       character_ask.StoppedWaiting,
-      character_ask.Stopped,
+      character_ask.Ended(character_ask.Stopped),
     ),
     #(
       "a leave answered by the store",
       leaving_map,
       items(store.ItemsSaved),
-      character_ask.NotAsked(
+      character_ask.Ended(character_ask.NotAsked(
         text: "the answer is none the leave of the map asked for",
-      ),
+      )),
     ),
     #(
       "a leave answered with a summon's answer",
       leaving_map,
       summoned,
-      character_ask.NotAsked(
+      character_ask.Ended(character_ask.NotAsked(
         text: "the answer is none the leave of the map asked for",
-      ),
+      )),
     ),
     #(
       "a load with the store unavailable",
       character_ask.Loading,
       character_ask.Answered(answer: store.Unavailable),
-      character_ask.Unanswered(text: "the store is unavailable"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the store is unavailable",
+      )),
     ),
     #(
       "a load with the store not running",
       character_ask.Loading,
       character_ask.NotRunning,
-      character_ask.Unanswered(text: "the store was not running"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the store was not running",
+      )),
     ),
     #(
       "a load whose store ended before it answered",
       character_ask.Loading,
       character_ask.EndedBeforeAnswer,
-      character_ask.Unanswered(text: "the store ended before it answered"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the store ended before it answered",
+      )),
     ),
     #(
       "a load with no answer in time",
       character_ask.Loading,
       character_ask.NoAnswerInTime,
-      character_ask.Unanswered(text: "the store gave no answer in time"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the store gave no answer in time",
+      )),
     ),
     #(
       "a load answered by a process it did not ask",
       character_ask.Loading,
       character_ask.Misdirected,
-      character_ask.NotAsked(text: "the answer is none world entry asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none world entry asked for",
+      )),
     ),
     #(
       "a load answered with an item answer",
       character_ask.Loading,
       items(store.ItemsSaved),
-      character_ask.NotAsked(text: "the answer is none world entry asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none world entry asked for",
+      )),
     ),
     #(
       "a join with the map not running",
       character_ask.Joining,
       character_ask.NotRunning,
-      character_ask.Unanswered(text: "the map was not running"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the map was not running",
+      )),
     ),
     #(
       "a join whose map ended before it answered",
       character_ask.Joining,
       character_ask.EndedBeforeAnswer,
-      character_ask.Unanswered(text: "the map ended before it answered"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the map ended before it answered",
+      )),
     ),
     #(
       "a join with no answer in time",
       character_ask.Joining,
       character_ask.NoAnswerInTime,
-      character_ask.Unanswered(text: "the map gave no answer in time"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the map gave no answer in time",
+      )),
     ),
     #(
       "a join answered by a process it did not ask",
       character_ask.Joining,
       character_ask.Misdirected,
-      character_ask.NotAsked(text: "the answer is none world entry asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none world entry asked for",
+      )),
     ),
     #(
       "a join answered with a leave's answer",
       character_ask.Joining,
       left,
-      character_ask.NotAsked(text: "the answer is none world entry asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none world entry asked for",
+      )),
     ),
     #(
       "a join met by the server stopping",
       character_ask.Joining,
       character_ask.StoppedWaiting,
-      character_ask.Stopped,
+      character_ask.Ended(character_ask.Stopped),
     ),
   ]
   list.each(map_rows, fn(row) {
@@ -2480,8 +2567,8 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     ])
   assert outs
     == [
-      character_rule.StartsSaveTimer,
-      character_rule.StartsReportDeadline(request: 2),
+      character_out.StartsSaveTimer,
+      character_out.StartsReportDeadline(request: 2),
       ToUnit(unit_message.ReportNow(from: after_a_save.address, request: 2)),
     ]
     as "the next pull is numbered 2"
@@ -2507,7 +2594,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     ])
   assert list.any(outs, fn(out) {
     case out {
-      character_rule.StartsQuestResetTimer(..) -> True
+      character_out.StartsQuestResetTimer(..) -> True
       _ -> False
     }
   })
@@ -2524,7 +2611,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
       ),
     ])
   let #(turning, _) = case outs {
-    [character_rule.Draw(count:)] ->
+    [character_out.Draw(count:)] ->
       driver.steps(state: turning, rules: dorian_rules, messages: [
         character_message.Drawn(entropy: dorian_support.zeros(count:)),
       ])
@@ -2552,8 +2639,8 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     ])
   assert outs
     == [
-      character_rule.StartsSaveTimer,
-      character_rule.StartsReportDeadline(request: 1),
+      character_out.StartsSaveTimer,
+      character_out.StartsReportDeadline(request: 1),
       ToUnit(unit_message.ReportNow(from: after_a_turn_in.address, request: 1)),
     ]
     as "the first pull is numbered 1 whatever the turn-in's save was: pulls have their own count"
@@ -2575,7 +2662,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     ])
   assert list.any(outs, fn(out) {
     case out {
-      character_rule.StartsQuestResetTimer(..) -> True
+      character_out.StartsQuestResetTimer(..) -> True
       _ -> False
     }
   })
@@ -2614,7 +2701,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
       character_message.Completing(facts: facts_support.none()),
     ])
   let #(asked, outs) = case outs {
-    [character_rule.Draw(count:)] ->
+    [character_out.Draw(count:)] ->
       driver.steps(state: asked, rules:, messages: [
         character_message.Drawn(entropy: dorian_support.zeros(count:)),
       ])
@@ -2712,8 +2799,8 @@ fn items_during_an_ask() -> Nil {
     as "the gear is what the items left give at the character's level"
   assert list.contains(
     outs,
-    character_rule.MovesDeadline(
-      timer: character_rule.OfItems,
+    character_out.MovesDeadline(
+      timer: character_out.OfItems,
       move: deadline_timer.CancelDeadlineTimer,
     ),
   )
@@ -2731,8 +2818,8 @@ fn items_during_an_ask() -> Nil {
     ])
   assert outs
     == [
-      character_rule.MovesDeadline(
-        timer: character_rule.OfItems,
+      character_out.MovesDeadline(
+        timer: character_out.OfItems,
         move: deadline_timer.CancelDeadlineTimer,
       ),
     ]
@@ -2983,7 +3070,7 @@ pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
     let #(state, outs) =
       driver.steps(state: entered.character, rules:, messages: [turn_in])
     let #(state, outs) = case outs {
-      [character_rule.Draw(count:)] ->
+      [character_out.Draw(count:)] ->
         driver.steps(state:, rules:, messages: [
           character_message.Drawn(entropy: dorian_support.zeros(count:)),
         ])
@@ -3225,8 +3312,8 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
       position(fn(out) {
         case out {
           ToUnit(unit_message.TellMap(told: map_message.Say(..), ..)) -> True
-          character_rule.Chatted(effect: chat.Tell(..))
-          | character_rule.Chatted(effect: chat.TellWatched(..)) -> True
+          character_out.Chatted(effect: chat.Tell(..))
+          | character_out.Chatted(effect: chat.TellWatched(..)) -> True
           _ -> False
         }
       })
@@ -3371,7 +3458,7 @@ pub fn a_chat_command_typed_while_a_level_is_pending_is_run_at_once_and_its_fram
   }
   let is_ask_or_command = fn(out) {
     case out {
-      character_rule.AskMap(..) | character_rule.RunCommand(..) -> True
+      character_out.AskMap(..) | character_out.RunCommand(..) -> True
       _ -> False
     }
   }
@@ -3569,20 +3656,20 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
     as "opcode.0x1c8: a viewer's line is one 0x1c8, written with no step of the character"
   // A whisper that finds no player in the world is answered NotHeard; any other tell is
   // dropped (the chat module's header).
-  assert character_rule.without_player(tell: chat_tell.Whisper(
+  assert chat_step.without_player(tell: chat_tell.Whisper(
       whisper: 7,
       speaker: another_player(),
       from: ConnectionId(2),
       line: line_of(chat_channel.Whisper, 0),
     ))
     == [
-      character_rule.Chatted(effect: chat.Tell(
+      character_out.Chatted(effect: chat.Tell(
         to: step.Connection(ConnectionId(2)),
         tell: chat_tell.NotHeard(whisper: 7),
       )),
     ]
     as "the whisper's speaker is told no one heard it"
-  assert character_rule.without_player(tell: chat_tell.ZoneLine(
+  assert chat_step.without_player(tell: chat_tell.ZoneLine(
       speaker: another_player(),
       top_zone_id: driver.top_zone_4961,
       line: line_of(chat_channel.Zone, 1),
@@ -3651,22 +3738,22 @@ fn world_entry_unit() -> unit_address.UnitAddress {
 /// What an out is, in one word, for a row that reads the order the outs come in.
 fn leave_word(out: Out) -> String {
   case out {
-    character_rule.Chatted(..) -> "chat"
-    character_rule.CancelsStayTimers -> "timers"
+    character_out.Chatted(..) -> "chat"
+    character_out.CancelsStayTimers -> "timers"
     ToUnit(unit_message.Leave(..)) -> "unit leaves"
     ToUnit(unit_message.ReportNow(..)) -> "report"
-    character_rule.StartsReportDeadline(..) -> "report deadline"
-    character_rule.CancelsReportDeadline(..) -> "report deadline cancelled"
-    character_rule.AskMap(
+    character_out.StartsReportDeadline(..) -> "report deadline"
+    character_out.CancelsReportDeadline(..) -> "report deadline cancelled"
+    character_out.AskMap(
       message: map_message.Leave(..),
       kind: character_ask.LeavingMap(then: character_ask.ToCharacterSelect),
     ) -> "asks the camp's leave"
-    character_rule.AskMap(
+    character_out.AskMap(
       message: map_message.Leave(..),
       kind: character_ask.LeavingMap(then: character_ask.JoinAt(..)),
     ) -> "asks the move's leave"
-    character_rule.AskMap(message: map_message.Summon(..), ..) -> "asks summon"
-    character_rule.Joins(..) -> "joins"
+    character_out.AskMap(message: map_message.Summon(..), ..) -> "asks summon"
+    character_out.Joins(..) -> "joins"
     ToLink(link_message.ToSelect(..)) -> "to select"
     Log(level: LogDebug, ..) -> "debug"
     Ask(..) -> "asks the store"
@@ -3944,7 +4031,7 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
     assert list.last(words) == Ok(last) as name
     assert !list.any(outs, fn(out) {
       case out {
-        character_rule.RunCommand(..) -> True
+        character_out.RunCommand(..) -> True
         _ -> False
       }
     })
@@ -4014,7 +4101,7 @@ fn pulls_of(outs outs: List(Out)) -> List(Int) {
 fn deadlines_started(outs outs: List(Out)) -> List(Int) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.StartsReportDeadline(request:) -> Ok(request)
+      character_out.StartsReportDeadline(request:) -> Ok(request)
       _ -> Error(Nil)
     }
   })
@@ -4024,7 +4111,7 @@ fn deadlines_started(outs outs: List(Out)) -> List(Int) {
 fn deadlines_cancelled(outs outs: List(Out)) -> List(Int) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.CancelsReportDeadline(request:) -> Ok(request)
+      character_out.CancelsReportDeadline(request:) -> Ok(request)
       _ -> Error(Nil)
     }
   })
@@ -4353,8 +4440,8 @@ pub fn the_report_deadline_is_per_pull_and_a_superseded_pulls_deadline_fires_for
 /// goes on); `other` is an out that ends a step in a way the end's save has no use for.
 fn a_save_out_word(out: Out) -> String {
   case out {
-    character_rule.CancelsReportDeadline(..) -> "cancel"
-    character_rule.StartsReportDeadline(..) -> "deadline"
+    character_out.CancelsReportDeadline(..) -> "cancel"
+    character_out.StartsReportDeadline(..) -> "deadline"
     ToUnit(unit_message.ReportNow(..)) -> "tell"
     Ask(..) -> "ask"
     Log(..) -> "log"
@@ -4406,8 +4493,8 @@ pub fn a_pull_starts_the_report_deadline_and_an_answer_cancels_it_test() -> Nil 
     driver.steps(state: entered.character, rules:, messages: [periodic_save])
   assert outs
     == [
-      character_rule.StartsSaveTimer,
-      character_rule.StartsReportDeadline(request: 1),
+      character_out.StartsSaveTimer,
+      character_out.StartsReportDeadline(request: 1),
       ToUnit(unit_message.ReportNow(from: entered.character.address, request: 1)),
     ]
     as "a pull starts its deadline, then asks the unit, after the next save's timer"
@@ -4423,7 +4510,7 @@ pub fn a_pull_starts_the_report_deadline_and_an_answer_cancels_it_test() -> Nil 
         ),
       ),
     ])
-  let assert [character_rule.CancelsReportDeadline(request: 1), Ask(..)] = outs
+  let assert [character_out.CancelsReportDeadline(request: 1), Ask(..)] = outs
     as "the answer cancels the deadline, then saves"
   Nil
 }
@@ -4613,7 +4700,7 @@ pub fn a_unit_failed_message_ends_the_character_as_end_for_does_test() -> Nil {
     let #(name, notice) = row
     let #(_, outs) =
       driver.steps(state: entered.character, rules:, messages: [failed(notice)])
-    assert outs == [character_rule.Fails(text: "the unit failed", notice:)]
+    assert outs == [character_out.Fails(text: "the unit failed", notice:)]
       as name
   })
   let rows = [
@@ -4750,7 +4837,7 @@ pub fn a_unit_failed_message_is_saved_with_its_report_as_a_maps_end_is_test() ->
   assert after.report == Some(last) && after.pulling == None
     as "the report of the failure is held and no pull is out"
   assert list.last(outs)
-    == Ok(character_rule.Fails(text: "the unit failed", notice: None))
+    == Ok(character_out.Fails(text: "the unit failed", notice: None))
     as "the connection ends as a failure does, after the report is taken"
   // With no pull out the report is only held.
   let #(after, outs) =
@@ -4821,7 +4908,7 @@ pub fn grant_refuses_stand_in_test() -> Nil {
     as "Given: one system line says so"
   assert !list.any(outs, fn(out) {
     case out {
-      Ask(..) | character_rule.Draw(..) -> True
+      Ask(..) | character_out.Draw(..) -> True
       _ -> False
     }
   })
@@ -4864,7 +4951,7 @@ pub fn a_map_lost_saves_the_last_report_gives_up_the_stay_and_asks_the_host_to_r
     ])
   assert deadlines_cancelled(outs:) == [1]
     as "the pull is answered: its deadline is cancelled"
-  assert list.contains(outs, character_rule.CancelsStayTimers)
+  assert list.contains(outs, character_out.CancelsStayTimers)
     as "the stay's timers end, as the next entry starts them again"
   assert !list.any(outs, fn(out) {
     case out {
@@ -5048,7 +5135,7 @@ fn is_a_skipped_save(
     as "the report answers a pull"
   outs
   == [
-    character_rule.CancelsReportDeadline(request:),
+    character_out.CancelsReportDeadline(request:),
     SaveDone(then: after_save.Playing),
   ]
   && after.report == Some(report)
@@ -5655,7 +5742,7 @@ pub fn a_quest_turn_in_clears_the_last_save_so_the_next_equal_save_is_asked_test
       ),
     ])
   let #(turning, _) = case outs {
-    [character_rule.Draw(count:)] ->
+    [character_out.Draw(count:)] ->
       driver.steps_at(state: turning, rules:, ms: 20_000, messages: [
         character_message.Drawn(entropy: dorian_support.zeros(count:)),
       ])

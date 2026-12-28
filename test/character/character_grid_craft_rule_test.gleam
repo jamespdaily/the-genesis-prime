@@ -30,7 +30,9 @@ import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
@@ -414,7 +416,7 @@ fn added(
       bench:,
       message: asked(bench:, asked: grid_craft.Adds(additive(item2:))),
     )
-  assert list.filter(first, loot.is_draw) == [character_rule.Draw(count: 8)]
+  assert list.filter(first, loot.is_draw) == [character_out.Draw(count: 8)]
     as "an additive that may be added draws its landing"
   let #(asking, outs) =
     step(state: drawing, bench:, message: loot.drawn(<<0:64>>))
@@ -589,7 +591,7 @@ pub fn a_grid_craft_start_takes_the_materials_and_tells_the_craft_at_the_origin_
 fn traded(outs outs: List(Out)) -> List(trades_rule.Command) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Traded(effect: trade.TellTrades(message:, ..)) ->
+      character_out.Traded(effect: trade.TellTrades(message:, ..)) ->
         Ok(message.command)
       _ -> Error(Nil)
     }

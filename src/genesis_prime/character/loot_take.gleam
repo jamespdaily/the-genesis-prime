@@ -1,7 +1,7 @@
 //// The player's take (0x014F) and vacuum (0x01AD) of the loot the holder holds
 //// (genesis_prime/character/loot_holder): which drops the client's own checks would let it
 //// take. The rule is pure: the holder, the player and the tables in, the loot ids to take
-//// out. The sequence and the store's ask are genesis_prime/character/character_rule's.
+//// out. The sequence and the store's ask are genesis_prime/character/loot_step's.
 ////
 //// ```text
 //// a take (0x014F: owner, loot id, one-item bit) ─▶ clicked(...) ─▶ Ok(drop) | Error(Refusal)

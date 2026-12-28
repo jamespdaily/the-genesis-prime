@@ -29,7 +29,9 @@ import genesis_prime/character/character
 import genesis_prime/character/character_ask.{
   Answered, EndedBeforeAnswer, NoAnswerInTime,
 }
-import genesis_prime/character/character_rule.{Ask, MovesDeadline, OfAuction}
+import genesis_prime/character/character_out.{Ask, MovesDeadline, OfAuction}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/chat/chat
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction.{Auctioneer, Opens}
@@ -603,9 +605,9 @@ fn from_client(
 
 fn step(
   state: character.State,
-  rules: character_rule.Rules,
+  rules: character_settings.Rules,
   message: character_message.Message,
-) -> #(character.State, List(character_rule.Out)) {
+) -> #(character.State, List(character_out.Out)) {
   character_rule.step(state:, rules:, now: world_entry_support.now(), message:)
 }
 
@@ -624,12 +626,12 @@ fn timer() -> character_message.Message {
 }
 
 /// The ids of the frames these outs write to the link.
-fn written(outs: List(character_rule.Out)) -> List(Int) {
+fn written(outs: List(character_out.Out)) -> List(Int) {
   list.map(driver.all_frames(outs:), fn(sent) { sent.message_id })
 }
 
 /// The moves of the auction's end timer among these outs.
-fn moves(outs: List(character_rule.Out)) {
+fn moves(outs: List(character_out.Out)) {
   list.filter_map(outs, fn(out) {
     case out {
       MovesDeadline(timer: OfAuction, move:) -> Ok(move)
@@ -709,7 +711,7 @@ pub fn a_lost_write_answer_ends_the_connection_and_a_lost_read_is_asked_again_te
     ],
     fn(asking) {
       list.each(lost, fn(outcome) {
-        let assert character_ask.Lost(..) =
+        let assert character_ask.Ended(character_ask.Lost(..)) =
           character_ask.next(kind: kind(asking, Some(1)), outcome:)
         Nil
       })
@@ -723,8 +725,9 @@ pub fn a_lost_write_answer_ends_the_connection_and_a_lost_read_is_asked_again_te
     ],
     fn(kind) {
       list.each(lost, fn(outcome) {
-        let assert character_ask.AuctionUnanswered(..) =
-          character_ask.next(kind:, outcome:)
+        let assert character_ask.ReadStore(character_ask.ForMarket(
+          character_ask.AuctionUnanswered(..),
+        )) = character_ask.next(kind:, outcome:)
         Nil
       })
     },

@@ -15,7 +15,7 @@
 //// delivery the server does not carry. A send with a gift or an item is in
 //// `mail_goods_rule_test`.
 
-import genesis_prime/character/character_rule.{Ask}
+import genesis_prime/character/character_out.{Ask}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/mail/mail
 import genesis_prime/data/message/mail_send.{MailSend}

@@ -34,6 +34,8 @@ pub const immunity = 18
 
 pub const interrupted = 19
 
+pub const transference = 15
+
 pub const death = 22
 
 pub const resurrect = 23

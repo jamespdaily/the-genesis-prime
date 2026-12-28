@@ -22,7 +22,7 @@
 ////   the input that asked its save.
 
 import character/world_entry_support
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_out
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
@@ -430,16 +430,16 @@ pub fn a_second_stop_keeps_the_earlier_deadline_and_makes_no_new_pull_test() -> 
     as "the pull out is the first's, with its number"
 }
 
-fn is_pull(out: character_rule.Out) -> Bool {
+fn is_pull(out: character_out.Out) -> Bool {
   case out {
-    character_rule.ToUnit(..) -> True
+    character_out.ToUnit(..) -> True
     _ -> False
   }
 }
 
-fn is_ask(out: character_rule.Out) -> Bool {
+fn is_ask(out: character_out.Out) -> Bool {
   case out {
-    character_rule.Ask(..) -> True
+    character_out.Ask(..) -> True
     _ -> False
   }
 }

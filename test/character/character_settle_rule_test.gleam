@@ -18,9 +18,10 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{
   Answered, DevCommand, EndedBeforeAnswer, Settling, StoppedWaiting,
 }
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, Goes, Log, StopsWaiting, ToUnit,
+import genesis_prime/character/character_out.{
+  type Out, Ask, Ends, Goes, Log, StopsWaiting, ToUnit,
 }
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/message as character_message
 import genesis_prime/platform/step/step.{LogError}
@@ -64,7 +65,7 @@ fn answered(
   driver.steps(state:, rules:, messages: [character_message.Answered(outcome)])
 }
 
-fn the_ask(rules rules: Rules, state state: State) -> character_rule.Out {
+fn the_ask(rules rules: Rules, state state: State) -> character_out.Out {
   Ask(
     request: driver.settle_request(rules:, state:, property: the_property),
     kind: Settling(DevCommand),

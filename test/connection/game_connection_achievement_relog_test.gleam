@@ -21,7 +21,8 @@ import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_out
+import genesis_prime/character/character_settings
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/achievement_entry.{AchievementEntry}
 import genesis_prime/data/message/schematic_learned
@@ -172,7 +173,7 @@ fn answered(answer answer: store.Answer) -> character_message.Message {
 fn until_idle(
   stored stored: account_store_support.Stored,
   state state: character.State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   frames frames: List(Frame),
   requests requests: List(store.Request),
 ) -> #(character.State, List(Frame), List(store.Request)) {
@@ -182,7 +183,7 @@ fn until_idle(
   let asked =
     list.find_map(outs, fn(out) {
       case out {
-        character_rule.Ask(request:, ..) -> Ok(request)
+        character_out.Ask(request:, ..) -> Ok(request)
         _ -> Error(Nil)
       }
     })

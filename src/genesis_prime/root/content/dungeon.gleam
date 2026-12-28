@@ -20,6 +20,7 @@ import genesis_prime/data/world/dungeon_rows.{
 import genesis_prime/platform/store/worker
 import genesis_prime/root/content/sql
 import gleam/list
+import gleam/option
 import gleam/result
 import gleam/string
 import pog
@@ -106,7 +107,7 @@ pub fn rows(
         event_id: row.event_id,
         step: row.step,
         position: row.position,
-        kind: row.kind,
+        kind: kind_of(row.kind),
         creature_ids: row.creature_ids,
         location_id: row.location_id,
         area_zone_id: row.area_zone_id,
@@ -116,7 +117,7 @@ pub fn rows(
         spent: row.spent,
         held: row.held,
         walker_id: row.walker_id,
-        walk_mark: row.walk_mark,
+        walk_mark: option.map(row.walk_mark, mark_of),
         opens_with_id: row.opens_with_id,
         opens_after_id: row.opens_after_id,
       )
@@ -182,6 +183,26 @@ pub fn rows(
       )
     }),
   )
+}
+
+fn kind_of(kind: String) -> dungeon_rows.Kind {
+  case kind {
+    "counted" -> dungeon_rows.KillsOfItsGroup
+    "named" -> dungeon_rows.DeathsOfNamed
+    "used" -> dungeon_rows.UsesOfItsGroup
+    "used_of" -> dungeon_rows.UsesOfNamed
+    "arrived" -> dungeon_rows.Arrival
+    "walked" -> dungeon_rows.WalkToMark
+    other -> panic as { "dungeon_goal_kind_is_known holds, not " <> other }
+  }
+}
+
+fn mark_of(mark: String) -> dungeon_event.Mark {
+  case mark {
+    "pause" -> dungeon_event.AtPause
+    "end" -> dungeon_event.AtEnd
+    other -> panic as { "dungeon_goal_mark_is_known holds, not " <> other }
+  }
 }
 
 /// Puts the dungeons and their events under the key, once.

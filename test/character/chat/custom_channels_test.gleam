@@ -12,7 +12,7 @@
 //// - Ten requests or lines at once and then one a second are guesses the server makes.
 
 import genesis_prime/character/character
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_out
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels.{type Effect, type State}
 import genesis_prime/character/message as character_message
@@ -700,13 +700,13 @@ fn done_by_the_character(
   let #(_, outs) = driver.steps(state:, rules:, messages: last)
   list.flat_map(outs, fn(out) {
     case out {
-      character_rule.Channelled(effect: custom_channels.JoinGroup(channel_id:)) -> [
+      character_out.Channelled(effect: custom_channels.JoinGroup(channel_id:)) -> [
         JoinsGroup(channel_id),
       ]
-      character_rule.Channelled(effect: custom_channels.LeaveGroup(channel_id:)) -> [
+      character_out.Channelled(effect: custom_channels.LeaveGroup(channel_id:)) -> [
         LeavesGroup(channel_id),
       ]
-      character_rule.ToLink(message: link_message.Frames(frames:)) ->
+      character_out.ToLink(message: link_message.Frames(frames:)) ->
         list.map(frames, Writes)
       _ -> []
     }

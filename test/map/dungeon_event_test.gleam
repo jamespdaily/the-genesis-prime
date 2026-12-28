@@ -25,6 +25,9 @@ import genesis_prime/data/message/public_event_objective_status.{
 import genesis_prime/data/table/id.{
   Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, UnitRaceId,
 }
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/dungeon_event.{DungeonEvent}
+import genesis_prime/data/world/dungeon_rows.{Selected}
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -33,6 +36,7 @@ import genesis_prime/map/public_event.{
   type Input, type State, Camped, Dead, Due, Ended, Loaded, Moved, Removed,
 } as events
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/shared/creature/static_object.{
   type DoorStand, DoorClosed, DoorOpen,
 }
@@ -45,7 +49,9 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import map/map_support
+import support/dungeon_content
 import support/fixture_tables
+import support/owned_key
 import support/place_support
 import support/public_event_support as news_of
 import tools/owned_test
@@ -311,6 +317,41 @@ pub fn a_dungeon_event_ends_once_when_its_last_step_succeeds_test() -> Nil {
       assert news == [] as reason
     },
   )
+}
+
+pub fn a_dungeon_event_with_no_timer_ends_with_its_last_step_and_never_by_time_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let records = dungeon_content.records()
+  let key = owned_key.new_fixture_key()
+  content_dungeon.put(
+    key:,
+    selected: Selected(
+      ..records,
+      events: list.map(records.events, fn(record) {
+        DungeonEvent(..record, timer: None)
+      }),
+    ),
+  )
+  let state =
+    events.new(
+      tables: store.with_content(tables: fixture_tables.shared(), key:),
+      events: [news_of.kel_voreth()],
+      records: [],
+      stored: news_of.stored([trogun(), slave(), ..all_but_trogun()]),
+      found: set.new(),
+    )
+  let #(state, _) =
+    news_of.run(state, [#(start, loaded(1)), #(2000, Dead(all_but_trogun()))])
+  assert events.next_deadline(state) == None as "no time ends it"
+  let #(_, news) =
+    news_of.run(state, [
+      #(start + limit, Due([])),
+      #(start + limit + 1000, Dead([trogun(), ..all_but_trogun()])),
+    ])
+  let assert [_, EventEnded(End(won: True, objectives:, ..))] = told(news, 1)
+    as "its last step wins it"
+  assert list.map(objectives, fn(objective) { objective.0.value })
+    == [445, 444, 446, 449]
 }
 
 pub fn the_timer_bonus_is_settled_before_the_end_is_told_test() -> Nil {

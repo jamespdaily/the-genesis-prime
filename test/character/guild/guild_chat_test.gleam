@@ -10,7 +10,8 @@
 
 import bots/bot_frames
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/guild/guild
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
@@ -52,15 +53,7 @@ fn a_member(permissions permissions: Int) -> #(State, Rules) {
         ),
       ],
     )
-  let view =
-    guild.State(
-      ..guild.new(),
-      service: guild.Up(again: False),
-      guild: Some(standing),
-      settled: True,
-      listed: True,
-      realm_id: 1,
-    )
+  let view = guild.State(..guilds.view(standing:), listed: True)
   #(State(..state, guild: view), rules)
 }
 
@@ -292,12 +285,12 @@ fn given(
 fn order_of(outs: List(Out)) -> List(String) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Guilded(effect: guild.JoinChannel(..)) ->
+      character_out.Guilded(effect: guild.JoinChannel(..)) ->
         Ok("joins the group")
-      character_rule.Guilded(effect: guild.LeaveChannel(..)) ->
+      character_out.Guilded(effect: guild.LeaveChannel(..)) ->
         Ok("leaves the group")
-      character_rule.ToLink(message: link_message.Frames(..)) -> Ok("writes")
-      character_rule.ToUnit(..) -> Ok("copies the nameplate")
+      character_out.ToLink(message: link_message.Frames(..)) -> Ok("writes")
+      character_out.ToUnit(..) -> Ok("copies the nameplate")
       _ -> Error(Nil)
     }
   })

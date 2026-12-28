@@ -209,7 +209,7 @@ import genesis_prime/unit/cast/state.{
   CasterChangeEnds, CasterChangeStarts, ChargeLevel, ChargeStep, Completed,
   CooldownEnding, CooldownModifierEnds, CooldownModifierStarts,
   CreatureControlsEnd, CreatureDespawns, CreatureHoldsUnitStates, Deflected,
-  FieldLook, FindFieldUnits, FindProxyTickUnits, Finish, FinishTold,
+  DrainDue, FieldLook, FindFieldUnits, FindProxyTickUnits, Finish, FinishTold,
   ForcedMoveStart, ForcedMoveStarts, Gain, Go, Heal, HeldChange, HeldProc, Hit,
   HitCaster, HitCreature, HitOtherPlayer, HitPlayer, Immune, Log, Look,
   ModifierEnd, ModifierStart, NodesEnd, OtherPlayerCastWent,
@@ -229,6 +229,28 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
+/// The event spell of the cast whose heal started: as `after` holds the cast or, for a
+/// cast the input ended, `before`; a drain's heal that lands after its cast is gone reads it
+/// from the timer that held it.
+fn healing_spell(
+  before before: State,
+  after after: State,
+  cast_id cast_id: Int,
+) -> Result(proc_event.EventSpell, Nil) {
+  result.lazy_or(cast_state.holder_of(cast: after, cast_id:), fn() {
+    cast_state.holder_of(cast: before, cast_id:)
+  })
+  |> result.map(fn(holder) { event_spell(spell: holder.spell) })
+  |> result.lazy_or(fn() {
+    list.find_map(dict.values(before.timers), fn(due) {
+      case due {
+        DrainDue(cast_id: held, spell:, ..) if held == cast_id -> Ok(spell)
+        _ -> Error(Nil)
+      }
+    })
+  })
+}
+
 /// The events of the heals an input's effects start on the caster: for each `Heal` change
 /// in order, a `LandsHeal` and then a `ReceivesHeal`, since the caster is the one who
 /// heals and the one healed (a heal aimed at another unit starts no change on the caster
@@ -238,7 +260,7 @@ import gleam/result
 /// and a heal of the shields or of any other vital counts as a heal as a health heal
 /// does (the client reads no Proc row to say what a heal is,
 /// `Spell4Effects.effectType.14.dataBits00`). The event's spell is the spell of the cast
-/// whose row healed, as `after` holds it or, for a cast the input ended, `before`.
+/// whose row healed (`healing_spell`).
 pub fn heals_landed(
   before before: State,
   after after: State,
@@ -248,17 +270,11 @@ pub fn heals_landed(
     case effect {
       CasterChangeStarts(source:, change: Heal(critical:, ..)) -> {
         let spell =
-          option.map(
-            option.from_result(
-              result.lazy_or(
-                cast_state.holder_of(cast: after, cast_id: source.cast_id),
-                fn() {
-                  cast_state.holder_of(cast: before, cast_id: source.cast_id)
-                },
-              ),
-            ),
-            fn(holder) { event_spell(spell: holder.spell) },
-          )
+          option.from_result(healing_spell(
+            before:,
+            after:,
+            cast_id: source.cast_id,
+          ))
         [
           proc_event.Event(
             trigger: spell_plan.LandsHeal,
@@ -537,6 +553,7 @@ pub fn timer_fired(cast cast: State, timer timer: TimerId) -> Bool {
         // The input that starts a delayed child raises no event today (the child's go is a
         // later input), so the flag only keeps a start that gains one from firing a proc.
         StartChild(fired:, ..) -> fired
+        DrainDue(fired:, ..) -> fired
         StateEnd(..)
         | TargetModifierStart(..)
         | ForcedMoveStart(..)
@@ -876,6 +893,7 @@ pub fn unit_removed(
         | CooldownModifierEnds(..)
         | ProcDue(..)
         | QuestAdvanceDue(..)
+        | DrainDue(..)
         | StartHeld
         | RepeatHeld
         | WindowEnd(..)
@@ -935,6 +953,7 @@ pub fn proc_fires_dropped(
             | StartChild(..)
             | StateEnd(..)
             | QuestAdvanceDue(..)
+            | DrainDue(..)
             | StartHeld
             | RepeatHeld
             | WindowEnd(..)
@@ -1168,6 +1187,7 @@ fn belongs_to_standing(
     StartChild(root:, ..) -> root == spell4_id
     StateEnd(..)
     | QuestAdvanceDue(..)
+    | DrainDue(..)
     | StartHeld
     | RepeatHeld
     | WindowEnd(..)
@@ -1325,6 +1345,7 @@ pub fn effects_ended(
         | CooldownModifierStarts(..)
         | CooldownModifierEnds(..)
         | QuestAdvanceDue(..)
+        | DrainDue(..)
         | StartHeld
         | RepeatHeld
         | WindowEnd(..)

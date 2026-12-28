@@ -19,7 +19,8 @@
 import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{Invited}
+import genesis_prime/character/character_out.{Invited}
+import genesis_prime/character/character_rule
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/own_status
 import genesis_prime/character/message as character_message
@@ -89,7 +90,7 @@ pub fn a_state_is_echoed_as_asked_and_saved_only_when_it_lasts_test() -> Nil {
     let #(after, outs) =
       support.asked(state:, rules:, asked: support.presence(number))
     let assert [
-      character_rule.ToLink(link_message.Settled(seq: 1, frames: [])),
+      character_out.ToLink(link_message.Settled(seq: 1, frames: [])),
       ..
     ] = outs
       as { what <> ": settled before any ask" }
@@ -272,10 +273,9 @@ pub fn each_text_follows_its_client_rule_test() -> Nil {
   })
 }
 
-fn is_settled(outs: List(character_rule.Out)) -> Bool {
+fn is_settled(outs: List(character_out.Out)) -> Bool {
   case outs {
-    [character_rule.ToLink(link_message.Settled(seq: 1, frames: [])), ..] ->
-      True
+    [character_out.ToLink(link_message.Settled(seq: 1, frames: [])), ..] -> True
     _ -> False
   }
 }

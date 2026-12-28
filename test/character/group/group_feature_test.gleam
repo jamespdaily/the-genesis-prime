@@ -5,7 +5,8 @@
 
 import bots/bot_frames
 import character/world_entry_support
-import genesis_prime/character/character_rule
+import genesis_prime/character/character
+import genesis_prime/character/character_out
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group.{
   type Effect, type Player, type ShellEffect, type State, AnswersRequest,
@@ -25,7 +26,8 @@ import genesis_prime/data/message/group_result
 import genesis_prime/platform/address/map_id
 import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule.{
-  type Identity, Absent, Addressed, Identity, InviteId, Message, Present,
+  type Identity, Absent, Addressed, Identity, InviteId, MemberValues, Message,
+  Present,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId, WatchId}
@@ -37,6 +39,7 @@ import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/player/copies
 import gleam/list
 import gleam/option.{Some}
+import map/map_support
 import support/character_rule_driver_support as driver
 import support/finder_scene_support as finder_scene
 import support/fixture_tables
@@ -375,10 +378,10 @@ pub fn group_feature_join_request_goes_through_the_members_name_test() -> Nil {
 }
 
 /// What the groups service is told by the outs of a character's step.
-fn told_service(outs: List(character_rule.Out)) -> List(groups_rule.Command) {
+fn told_service(outs: List(character_out.Out)) -> List(groups_rule.Command) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Grouped(TellGroups(message:, ..)) -> Ok(message.command)
+      character_out.Grouped(TellGroups(message:, ..)) -> Ok(message.command)
       _ -> Error(Nil)
     }
   })
@@ -643,10 +646,10 @@ fn copied(effects: List(Effect)) -> List(Int) {
 }
 
 /// The revision and group id of each group copy the outs send the unit.
-fn group_copies(outs: List(character_rule.Out)) -> List(#(Int, Int)) {
+fn group_copies(outs: List(character_out.Out)) -> List(#(Int, Int)) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.ToUnit(unit_message.Copy(
+      character_out.ToUnit(unit_message.Copy(
         revision:,
         change: copy.GroupChanged(group_id:),
         ..,
@@ -839,4 +842,54 @@ pub fn group_character_holds_the_characters_of_its_group_test() -> Nil {
   let #(lost, _) = feature_support.crashed(removed)
   assert group.members(group: lost) == []
     as "the service is lost, and its groups with it"
+}
+
+pub fn a_member_report_reaches_the_group_only_from_the_attached_unit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(entry, rules) = driver.a_medic_at(level: 3)
+  let state = character.State(..entry.character, group: in_group())
+  let values =
+    MemberValues(
+      level: 3,
+      path: 0,
+      health: 90,
+      max_health: 100,
+      shield: 0,
+      max_shield: 0,
+      interrupt_armor: 0,
+      max_interrupt_armor: 0,
+      absorption: 0,
+      max_absorption: 0,
+      mana: 0.0,
+      max_mana: 0.0,
+      world_id: 870,
+      world_zone_id: 0,
+      x: 0.0,
+      y: 0.0,
+      z: 0.0,
+      in_combat: False,
+      terrain_loaded: True,
+    )
+  let report = fn(from) {
+    driver.steps(state:, rules:, messages: [
+      character_message.MemberReport(from:, values:),
+    ])
+  }
+
+  let #(_, outs) = report(entry.unit.address)
+  let assert [groups_rule.Report(from:, request: _, values: told)] =
+    told_service(outs)
+    as "the groups service is told"
+  assert from == groups.id(1) && told == values as "with the unit's values"
+
+  let #(after, outs) = report(map_support.address(number: 99))
+  assert outs
+    == [
+      character_out.Log(
+        level: step.LogDebug,
+        text: "a member report was dropped: it is not from the unit the character is attached to",
+      ),
+    ]
+    as "another address: one log line and no tell"
+  assert after == state as "and nothing changes"
 }

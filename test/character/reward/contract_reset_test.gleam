@@ -11,7 +11,8 @@
 
 import character/character_loot_support
 import character/world_entry_support
-import genesis_prime/character/character_rule.{StartsQuestResetTimer}
+import genesis_prime/character/character_out.{StartsQuestResetTimer}
+import genesis_prime/character/character_rule
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/good_contracts

@@ -35,17 +35,22 @@
 
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
+import genesis_prime/character/character_out.{
   Ask, CancelsSaveRetry, Draw, Ends, Log, MovesDeadline, SaveDone,
   StartsQuestResetTimer, StartsSaveRetry, StartsSaveTimer, StopsWaiting, ToLink,
   ToUnit, WaitsForTheStop,
 }
+import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
+import genesis_prime/character/chat/chat_step
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/friendship/friendship_step
 import genesis_prime/character/group/group
+import genesis_prime/character/group/group_step
 import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_invite
+import genesis_prime/character/guild/guild_step
 import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/neighbour_invite
@@ -136,7 +141,7 @@ pub fn linked(
 pub fn entering(
   session session: Session,
   now now: Now,
-  outs outs: List(character_rule.Out),
+  outs outs: List(character_out.Out),
 ) -> Handled(Session) {
   finished(carried_out(session:, original: session, now:, outs:, written: []))
 }
@@ -203,7 +208,7 @@ pub fn character_watch_ended(
 
 /// What another player's connection told this one about chat (genesis_prime/shared/chat/chat_tell):
 /// the character takes it with the player in the world; with none, the outs of
-/// `character_rule.without_player` are carried out (a whisper is answered `NotHeard`, any other
+/// `chat_step.without_player` are carried out (a whisper is answered `NotHeard`, any other
 /// tell is dropped).
 pub fn told(
   session session: Session,
@@ -214,13 +219,13 @@ pub fn told(
     session:,
     now:,
     message: character_message.Told(tell:),
-    without: character_rule.without_player(tell:),
+    without: chat_step.without_player(tell:),
   )
 }
 
 /// What another player's connection told this one about a friend invite
 /// (genesis_prime/shared/friendship/friend_tell): the character takes it with the player in the
-/// world; with none, the outs of `character_rule.friend_without_player` are carried out (an
+/// world; with none, the outs of `friendship_step.friend_without_player` are carried out (an
 /// invite is answered `Refused`, a reply is dropped).
 pub fn friend_told(
   session session: Session,
@@ -231,13 +236,13 @@ pub fn friend_told(
     session:,
     now:,
     message: character_message.FriendTold(tell:),
-    without: character_rule.friend_without_player(tell:),
+    without: friendship_step.friend_without_player(tell:),
   )
 }
 
 /// What another player's connection told this one about a group
 /// (genesis_prime/shared/group/group_tell): the character takes it with the player in the world;
-/// with none, the outs of `character_rule.group_without_player` are carried out (an invite or a
+/// with none, the outs of `group_step.group_without_player` are carried out (an invite or a
 /// join request is answered `NotDelivered`, a reply is dropped).
 pub fn group_told(
   session session: Session,
@@ -251,7 +256,7 @@ pub fn group_told(
       tell:,
       own_realm: session.settings.realm_id,
     ),
-    without: character_rule.group_without_player(tell:),
+    without: group_step.group_without_player(tell:),
   )
 }
 
@@ -330,7 +335,7 @@ pub fn channels_left(
 
 /// What another player's connection told this one about a guild invite
 /// (genesis_prime/shared/guild/guild_tell): the character takes it with the player in the
-/// world; with none, the outs of `character_rule.guild_without_player` are carried out.
+/// world; with none, the outs of `guild_step.guild_without_player` are carried out.
 pub fn guild_told(
   session session: Session,
   now now: Now,
@@ -340,7 +345,7 @@ pub fn guild_told(
     session:,
     now:,
     message: character_message.GuildTold(tell:),
-    without: character_rule.guild_without_player(tell:),
+    without: guild_step.guild_without_player(tell:),
   )
 }
 
@@ -409,7 +414,7 @@ fn taken_or_without(
   session session: Session,
   now now: Now,
   message message: character_message.Message,
-  without without: List(character_rule.Out),
+  without without: List(character_out.Out),
 ) -> Handled(Session) {
   case connection_state.held_in_the_world(session) {
     Some(_) -> taken(session:, now:, message:)
@@ -679,7 +684,7 @@ fn asked_store(
   session session: Session,
   now now: Now,
   request request: store.Request,
-  rest rest: List(character_rule.Out),
+  rest rest: List(character_out.Out),
   written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
   within_ms within_ms: Int,
 ) -> connection_chat.Taken {
@@ -711,7 +716,7 @@ fn asked_store(
 fn asked_service(
   session session: Session,
   now now: Now,
-  rest rest: List(character_rule.Out),
+  rest rest: List(character_out.Out),
   written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
   else_panic text: String,
   ask ask: fn(store.CharacterId, Int) -> exchange.GameAsk,
@@ -741,7 +746,7 @@ fn looked_up(
   session session: Session,
   now now: Now,
   what what: connection_state.Lookup,
-  rest rest: List(character_rule.Out),
+  rest rest: List(character_out.Out),
   written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
 ) -> connection_chat.Taken {
   case rest {
@@ -770,7 +775,7 @@ fn carried_out(
   session session: Session,
   original original: Session,
   now now: Now,
-  outs outs: List(character_rule.Out),
+  outs outs: List(character_out.Out),
   written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
 ) -> connection_chat.Taken {
   case outs {
@@ -785,7 +790,7 @@ fn carried_out(
           connection_state.log(session:, level:, text:),
         ]),
       )
-    [character_rule.Chatted(effect:), ..rest] -> {
+    [character_out.Chatted(effect:), ..rest] -> {
       let #(session, effects) =
         connection_chat.chat_effects(session:, effects: [effect])
       carried_out(
@@ -796,7 +801,7 @@ fn carried_out(
         written: list.append(written, effects),
       )
     }
-    [character_rule.Invited(effect:), ..rest] ->
+    [character_out.Invited(effect:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -804,7 +809,7 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [invite_effect(effect:)]),
       )
-    [character_rule.Visitors(effect:), ..rest] ->
+    [character_out.Visitors(effect:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -812,7 +817,7 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [visitors_effect(effect:)]),
       )
-    [character_rule.Grouped(effect:), ..rest] ->
+    [character_out.Grouped(effect:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -820,7 +825,7 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [group_effect(effect:)]),
       )
-    [character_rule.Channelled(effect:), ..rest] ->
+    [character_out.Channelled(effect:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -828,7 +833,7 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [channel_effect(effect:)]),
       )
-    [character_rule.Guilded(effect:), ..rest] ->
+    [character_out.Guilded(effect:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -836,7 +841,7 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [guild_effect(effect:)]),
       )
-    [character_rule.Traded(effect:), ..rest] ->
+    [character_out.Traded(effect:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -844,7 +849,7 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [trade_effect(effect:)]),
       )
-    [character_rule.Listed(effect:), ..rest] ->
+    [character_out.Listed(effect:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -852,7 +857,7 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [who_effect(effect:)]),
       )
-    [character_rule.RunCommand(command:), ..rest] ->
+    [character_out.RunCommand(command:), ..rest] ->
       case rest {
         [] -> connection_chat.Command(session:, written:, command:)
         [_, ..] -> panic as "the character decided outputs after a command"
@@ -895,7 +900,7 @@ fn carried_out(
     }
     [ToUnit(message:), ..rest] ->
       to_unit(session:, original:, now:, message:, rest:, written:)
-    [character_rule.CancelsStayTimers, ..rest] ->
+    [character_out.CancelsStayTimers, ..rest] ->
       carried_out(
         session:,
         original:,
@@ -903,7 +908,7 @@ fn carried_out(
         outs: rest,
         written: list.append(written, connection_state.stay_timers_cancelled()),
       )
-    [character_rule.AsksReady(connection:, invite:, attempt:, trader:), ..rest] ->
+    [character_out.AsksReady(connection:, invite:, attempt:, trader:), ..rest] ->
       asked_service(
         session:,
         now:,
@@ -917,7 +922,7 @@ fn carried_out(
         },
       )
     [
-      character_rule.AsksGuildBank(
+      character_out.AsksGuildBank(
         connection:,
         guild:,
         amount:,
@@ -953,7 +958,39 @@ fn carried_out(
         },
       )
     [
-      character_rule.AsksGuildItem(
+      character_out.AsksGuildRepair(
+        connection:,
+        guild:,
+        worn:,
+        cost:,
+        account_id:,
+        session_epoch:,
+      ),
+      ..rest
+    ] ->
+      asked_service(
+        session:,
+        now:,
+        rest:,
+        written:,
+        else_panic: "the character asks the guilds service with the player held",
+        ask: fn(character, answer_by_ms) {
+          exchange.AskGuilds(guilds_rule.FromCharacter(
+            connection:,
+            character:,
+            command: guilds_rule.BankRepair(
+              guild:,
+              worn:,
+              cost:,
+              account_id:,
+              session_epoch:,
+              answer_by_ms:,
+            ),
+          ))
+        },
+      )
+    [
+      character_out.AsksGuildItem(
         connection:,
         guild:,
         move:,
@@ -984,7 +1021,7 @@ fn carried_out(
           ))
         },
       )
-    [character_rule.AskBy(request:, by_ms:, ..), ..rest] ->
+    [character_out.AskBy(request:, by_ms:, ..), ..rest] ->
       asked_store(
         session:,
         now:,
@@ -996,7 +1033,7 @@ fn carried_out(
           connection_state.ask_deadline_ms(session:, now:),
         ),
       )
-    [character_rule.AskCopy(map:, message:, ..), ..rest] ->
+    [character_out.AskCopy(map:, message:, ..), ..rest] ->
       case rest {
         [_, ..] -> panic as "the character decided outputs after its ask"
         [] -> {
@@ -1017,7 +1054,7 @@ fn carried_out(
           ))
         }
       }
-    [character_rule.AskMap(message:, ..), ..rest] ->
+    [character_out.AskMap(message:, ..), ..rest] ->
       case rest {
         [_, ..] -> panic as "the character decided outputs after its ask"
         [] -> {
@@ -1037,7 +1074,7 @@ fn carried_out(
           ))
         }
       }
-    [character_rule.Goes(destination:, facts:, residence:), ..rest] ->
+    [character_out.Goes(destination:, facts:, residence:), ..rest] ->
       case rest {
         [_, ..] -> panic as "the character decided outputs after a `!go`"
         [] ->
@@ -1049,7 +1086,7 @@ fn carried_out(
             residence:,
           )
       }
-    [character_rule.Joins(place:, health:, told:), ..rest] ->
+    [character_out.Joins(place:, health:, told:), ..rest] ->
       case rest {
         [_, ..] -> panic as "the character decided outputs after its join"
         [] -> connection_chat.Rejoin(session:, written:, place:, health:, told:)
@@ -1072,7 +1109,7 @@ fn carried_out(
           )
         }
       }
-    [character_rule.Online(row:, asked:), ..rest] ->
+    [character_out.Online(row:, asked:), ..rest] ->
       looked_up(
         session:,
         now:,
@@ -1080,7 +1117,7 @@ fn carried_out(
         rest:,
         written:,
       )
-    [character_rule.LooksUpInvited(name:, target:), ..rest] ->
+    [character_out.LooksUpInvited(name:, target:), ..rest] ->
       looked_up(
         session:,
         now:,
@@ -1088,7 +1125,7 @@ fn carried_out(
         rest:,
         written:,
       )
-    [character_rule.ReadFriends(named:, reading:), ..rest] ->
+    [character_out.ReadFriends(named:, reading:), ..rest] ->
       looked_up(
         session:,
         now:,
@@ -1096,7 +1133,7 @@ fn carried_out(
         rest:,
         written:,
       )
-    [character_rule.StartsFriendRound(after_ms:), ..rest] ->
+    [character_out.StartsFriendRound(after_ms:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -1109,7 +1146,7 @@ fn carried_out(
           )),
         ]),
       )
-    [character_rule.StartsAccountRound(after_ms:), ..rest] ->
+    [character_out.StartsAccountRound(after_ms:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -1224,7 +1261,7 @@ fn carried_out(
           )),
         ]),
       )
-    [character_rule.StartsDailyLoginTimer(after_ms:), ..rest] ->
+    [character_out.StartsDailyLoginTimer(after_ms:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -1237,7 +1274,7 @@ fn carried_out(
           )),
         ]),
       )
-    [character_rule.StartsReportDeadline(request:), ..rest] ->
+    [character_out.StartsReportDeadline(request:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -1250,7 +1287,7 @@ fn carried_out(
           )),
         ]),
       )
-    [character_rule.CancelsReportDeadline(request:), ..rest] ->
+    [character_out.CancelsReportDeadline(request:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -1264,7 +1301,7 @@ fn carried_out(
           ),
         ]),
       )
-    [character_rule.Fails(text:, notice:), ..rest] ->
+    [character_out.Fails(text:, notice:), ..rest] ->
       case rest {
         [_, ..] -> panic as "the character decided outputs after the unit failed"
         [] ->
@@ -1283,7 +1320,7 @@ fn carried_out(
             |> client_connection.prepended(effects: written),
           )
       }
-    [character_rule.Breaks(text:), ..rest] ->
+    [character_out.Breaks(text:), ..rest] ->
       case rest {
         [_, ..] ->
           panic as "the character decided outputs after it broke the connection"
@@ -1317,7 +1354,7 @@ fn to_unit(
   original original: Session,
   now now: Now,
   message message: unit_message.CharacterMessage,
-  rest rest: List(character_rule.Out),
+  rest rest: List(character_out.Out),
   written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
 ) -> connection_chat.Taken {
   case connection_state.entered_of(session.status) {
@@ -1361,7 +1398,7 @@ fn without_a_unit(
   original original: Session,
   now now: Now,
   message message: unit_message.CharacterMessage,
-  rest rest: List(character_rule.Out),
+  rest rest: List(character_out.Out),
   written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
 ) -> connection_chat.Taken {
   case message {
@@ -1439,7 +1476,7 @@ pub fn neighbour_invite_left(
       neighbours.CancelsTimer -> [
         connection_state.deadline_timer_move(
           timer: connection_state.timer_of(
-            deadline: character_rule.OfNeighbourInvite,
+            deadline: character_out.OfNeighbourInvite,
           ),
           move: deadline_timer.CancelDeadlineTimer,
         ),
@@ -1475,7 +1512,7 @@ fn after_nested(
   nested nested: Handled(Session),
   original original: Session,
   now now: Now,
-  rest rest: List(character_rule.Out),
+  rest rest: List(character_out.Out),
   written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
 ) -> connection_chat.Taken {
   case nested {

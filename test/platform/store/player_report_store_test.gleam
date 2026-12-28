@@ -17,7 +17,9 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character_out.{type Out, Ask}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/support/report
 import genesis_prime/data/message/player_report.{PlayerReport}
@@ -203,7 +205,7 @@ fn held(
       character_id: store.character_id(mine),
       saves: character.Saves(..player.character.saves, session_epoch: epoch),
     ),
-    character_rule.Rules(..rules, account_id: account),
+    character_settings.Rules(..rules, account_id: account),
   )
 }
 

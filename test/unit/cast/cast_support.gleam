@@ -17,6 +17,11 @@ import genesis_prime/data/message/cast_result.{type CastResult}
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
+import genesis_prime/data/message/combat_log
+import genesis_prime/data/message/combat_log_entry
+import genesis_prime/data/message/combat_log_transference.{
+  type CombatLogTransference,
+}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/damage_type
@@ -233,6 +238,7 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
     cooldown_start: AtFirstGo,
     cooldown_phase: None,
     struck_gates: [],
+    drains: [],
   )
 }
 
@@ -1790,6 +1796,21 @@ pub fn removed_stacks(frames: List(Frame)) -> List(#(Int, Int)) {
     let assert Ok(removed) = spell_stack_removed.decode(frame.body)
       as "a 0x813 the rule wrote decodes"
     #(removed.cast_id, removed.unit_id)
+  })
+}
+
+/// The type 15 entries of the 0x247 frames among the effects.
+pub fn drain_logs(
+  effects effects: List(Effect),
+) -> List(CombatLogTransference) {
+  frames_of(message_id: combat_log.message_id, effects:)
+  |> list.filter_map(fn(frame) {
+    let assert Ok(combat_log.CombatLog(entry:)) = combat_log.decode(frame.body)
+      as "a 0x247 the rule wrote decodes"
+    case entry {
+      combat_log_entry.Transference(log) -> Ok(log)
+      _ -> Error(Nil)
+    }
   })
 }
 

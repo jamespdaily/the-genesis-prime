@@ -19,7 +19,8 @@ import character/character_loot_support
 import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/inventory
@@ -270,7 +271,7 @@ pub fn rune_slot_add_puts_one_slot_and_keeps_the_others_test() -> Nil {
     driver.steps(state:, rules:, messages: [
       adds(guid: 60, chosen: 0, element: 0),
     ])
-  assert list.contains(outs, character_rule.Draw(count: 4))
+  assert list.contains(outs, character_out.Draw(count: 4))
   let #(waiting, outs) =
     driver.steps(state: drawing, rules:, messages: [drew(word: 0x80000000)])
   let runes =

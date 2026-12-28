@@ -1,5 +1,7 @@
 //// The client's own rows, as the server's tables.
 ////
+//// - **The rows** are the base's files and each topic's (`tools/fixture_rows`),
+////   read as one table each.
 //// - **`shared()`** is the server's tables read from the rows with the
 ////   server's own requirements and derivations, stored for the run.
 //// - **Content tables** are the tables only the content load reads. The rows
@@ -40,8 +42,6 @@ pub type Rows =
 
 /// Why the rows, or an edit of them, were refused.
 pub type Refusal {
-  /// A table's rows cannot be read.
-  Unreadable(table: String, path: String)
   /// A table's text is not rows of the table.
   Malformed(fixture_rows.TextRefusal)
   /// An edit names a table the rows do not include.
@@ -58,13 +58,18 @@ pub type Refusal {
   /// An edit names a table only the content load reads, so the edit would
   /// reach no load.
   ContentTable(table: String)
+  /// Neither the base nor a topic holds the table.
+  NoFileHolds(table: String)
+  /// A list of roots or a topic's file is refused.
+  BadTopic(fixture_rows.Refusal)
 }
 
 /// What a refusal says, with the fix where there is one.
 pub fn describe(refusal: Refusal) -> String {
   case refusal {
-    Unreadable(table:, path:) ->
-      "the fixture's file of " <> table <> " cannot be read: " <> path
+    NoFileHolds(table:) ->
+      fixture_rows.describe(fixture_rows.NoFileHolds(table))
+    BadTopic(refusal) -> fixture_rows.describe(refusal)
     Malformed(refusal) -> fixture_rows.describe_text(refusal)
     NoTable(table:) -> "the fixture holds no table " <> table
     NoColumn(table:, column:) ->
@@ -81,9 +86,9 @@ pub fn describe(refusal: Refusal) -> String {
       table
       <> " "
       <> int.to_string(id)
-      <> " is not a root of the fixture: add a line for it to "
-      <> folder
-      <> "/roots.tsv and run `gleam run -m tools/fixture_rows`"
+      <> " is not a root of the fixture: add a line for it under [roots] in your topic's file in "
+      <> fixture_rows.topics_folder
+      <> " and run `gleam run -m tools/fixture_rows -- <topic>`"
     ContentTable(table:) ->
       "the table "
       <> table
@@ -145,14 +150,41 @@ fn editable_schema_of(table: String) -> Result(tbl_file.Schema, Refusal) {
 
 // ---------------------------------------------------------------- roots
 
+/// The topic files, read once for the run.
+fn topics() -> List(fixture_rows.Topic) {
+  database_support.once("fixture_topics", fn() {
+    case fixture_rows.read_topics(fixture_rows.topics_folder) {
+      Ok(topics) -> topics
+      Error(refusal) -> panic as fixture_rows.describe(refusal)
+    }
+  })
+}
+
+/// The roots of the base's folder and of these topics.
+fn roots_of(
+  base: String,
+  topics: List(fixture_rows.Topic),
+) -> Result(List(fixture_rows.Root), Refusal) {
+  fixture_rows.roots_of(base:, topics:) |> result.map_error(BadTopic)
+}
+
+/// The roots of the base's folder and of the topics' folder.
+pub fn roots_in(
+  base base: String,
+  topics topics: String,
+) -> Result(List(fixture_rows.Root), Refusal) {
+  use read <- result.try(
+    fixture_rows.read_topics(topics) |> result.map_error(BadTopic),
+  )
+  roots_of(base, read)
+}
+
 /// The roots: the rows the rows are guaranteed to hold.
 pub fn roots() -> List(fixture_rows.Root) {
   database_support.once("fixture_roots", fn() {
-    let assert Ok(text) = simplifile.read(folder <> "/roots.tsv")
-      as "the fixture's roots.tsv cannot be read"
-    case fixture_rows.parse_roots(text) {
+    case roots_of(folder, topics()) {
       Ok(roots) -> roots
-      Error(refusal) -> panic as fixture_rows.describe(refusal)
+      Error(refusal) -> panic as describe(refusal)
     }
   })
 }
@@ -181,20 +213,43 @@ pub fn root(table table: String, id id: Int) -> Int {
 
 // ---------------------------------------------------------------- loading
 
+/// The rows of a table from the base's folder and these topics, as one table.
+fn joined(
+  base: String,
+  topics: List(fixture_rows.Topic),
+  schema: tbl_file.Schema,
+) -> Result(List(List(Cell)), Refusal) {
+  use files <- result.try(
+    fixture_rows.table_files(schema:, base:, topics:)
+    |> result.map_error(BadTopic),
+  )
+  case files {
+    [] -> Error(NoFileHolds(table: schema.table))
+    _ ->
+      fixture_rows.parse_files(schema:, files:)
+      |> result.map(list.map(_, list.map(_, planted)))
+      |> result.map_error(Malformed)
+  }
+}
+
+/// The rows of a table from the base's folder and the topics' folder.
+pub fn rows_in(
+  base base: String,
+  topics topics: String,
+  schema schema: tbl_file.Schema,
+) -> Result(List(List(Cell)), Refusal) {
+  use read <- result.try(
+    fixture_rows.read_topics(topics) |> result.map_error(BadTopic),
+  )
+  joined(base, read, schema)
+}
+
 /// The rows of one table the server loads, read once and alone: a test that
 /// needs a few tables does not read the others.
 pub fn table(table: String) -> Result(List(List(Cell)), Refusal) {
   use schema <- result.map(schema_of(table))
   database_support.once("fixture_table_" <> table, fn() {
-    let path = folder <> "/" <> schema.file <> ".tsv"
-    let read = {
-      use text <- result.try(
-        simplifile.read(path)
-        |> result.replace_error(Unreadable(table: schema.table, path:)),
-      )
-      parse_table(schema:, text:)
-    }
-    case read {
+    case joined(folder, topics(), schema) {
       Ok(rows) -> rows
       Error(refusal) -> panic as describe(refusal)
     }
@@ -247,6 +302,11 @@ pub fn reach() -> fixture_rows.Reach {
         )
       })
       |> result.try(fixture_rows.parse_whole)
+    let whole = {
+      use held <- result.try(whole)
+      use more <- result.map(list.try_map(topics(), fixture_rows.topic_whole))
+      list.append(held, list.flatten(more))
+    }
     let whole = case whole {
       Ok(whole) -> whole
       Error(refusal) -> panic as fixture_rows.describe(refusal)

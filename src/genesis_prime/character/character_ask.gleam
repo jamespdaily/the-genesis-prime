@@ -27,7 +27,8 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a spend: the store may have committed the spend and
 ////                                                its recipes together, so the next entry reads both;
-////                                                no copy and no 0x085F is sent)
+////                                                no copy and no 0x085F is sent; a repair: its items
+////                                                are left out of the save)
 ////                                     ─▶ ExpiryUnanswered   instead, for the delete of an item
 ////                                                that ran out: a warning, the item stays and its
 ////                                                timer asks again, as the player asked for nothing
@@ -240,27 +241,31 @@
 ////             not running, ended, no answer in time
 ////                                     ─▶ ReadTrades(Unknown)   the trade feature ends the
 ////                                                connection, the place saved
-//// BankingGuild an answer of the guilds service ─▶ ReadBank (moved, refused), ReadGuildItems
-////             not running             ─▶ ReadBank(refused)   nothing was written
+//// BankingGuild an answer of the guilds service ─▶ ReadBank (moved, refused), ReadGuildItems,
+////                                                ReadGuildRepair (paid, refused)
+////             not running             ─▶ ReadBank or ReadGuildRepair(refused)  nothing was
+////                                                written
 ////             unknown, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
-////                                                (the store may have committed the move)
+////                                                (the store may have committed the move; the
+////                                                items of a repair are left out of the save)
 //// Swapping    an answer of the items   ─▶ ReadSwap   (saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ ReadSwap(Error)   the service is told Unknown, then the
 ////                                                connection ends, the place saved
-//// Visiting, Resetting  an answer of a dungeon's copy ─▶ ReadMap   (CopyUse, CopyReset)
-////             not running, ended, no answer in time ─▶ ReadMap of the answer the copy would
-////                                        give: not in use; not reset, save that a copy no map
-////                                        runs is as new
-//// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
+//// Visiting, Resetting  an answer of a dungeon's copy ─▶ ReadCopyUse, ReadCopyReset
+////             not running, ended, no answer in time ─▶ the same, with the answer the copy
+////                                        would give: not in use; not reset, save that a copy
+////                                        no map runs is as new
+//// Summoning   an answer of the map     ─▶ ReadSummoned, or ReadNotSummoned with its reason
 ////             not running, ended, no answer in time
 ////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
-//// LeavingMap  Left, not running, ended ─▶ ReadMap(Left)   the unit's end is next (`character_rule`)
+//// LeavingMap  Left                     ─▶ ReadLeft        the unit's end is next (`character_rule`)
+////             not running, ended       ─▶ NoMapHolds      the same: no map holds the player
 ////             no answer in time       ─▶ Unanswered   reason 8 logged as a warning, nothing saved
 ////                                                (the map drops the player by its watch)
 //// Loading     an answer of the store   ─▶ ReadWorld   (genesis_prime/character/world_entry)
-//// Joining     an answer of the map     ─▶ ReadMap (genesis_prime/character/world_entry)
+//// Joining     an answer of the map     ─▶ ReadJoin (genesis_prime/character/world_entry)
 //// Loading, Joining
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Unanswered   reason 8 logged as a warning, nothing saved
@@ -268,9 +273,16 @@
 ////             an answer none it asked   ─▶ NotAsked
 //// ```
 ////
-//// - **`ReadStore`** carries a `Reading`: the store's answer with the data of the kind that asked
-////   for it, so the rule that reads it never matches the kind again. Each kind expects the answers
-////   of one group (`expects`), and an answer of another group is none it asked for.
+//// - **One feature reads each answer.** `ReadStore` carries a `Reading` and `ReadMap` a
+////   `MapReading`: the answer (the store's, the guilds or trades service's, the map's, or that
+////   none came, where the feature goes on without one) with the data of the kind that asked for
+////   it, so the rule that reads it never matches the kind again. Each is of one feature's type
+////   (`ForMail(MailReading)`), which that feature's `answered` or `map_answered` reads, so a new
+////   ask of a feature changes this module and the feature's own files, and not the router.
+//// - Each kind expects the answers of one group (`expects`), and an answer of another group is
+////   none it asked for.
+//// - **`Ended`** is an ask that ended with nothing for a feature to read: `Lost`, `Unanswered`,
+////   `Stopped` or `NotAsked` above. The router alone reads it, the same way for every kind.
 //// - **`end_saves`** says whether an end of the connection saves the place while a kind is out:
 ////   not for a kind whose own request holds the place (a turn-in, an AMP reset, a save), the
 ////   kinds that leave the stay (`LeavingMap`) or hold no player yet (`Loading`, `Joining`). It
@@ -375,6 +387,12 @@ pub type FareFor {
   RapidTransport(place: Place, health: Int)
 }
 
+/// A looted tax asked of the store: the guild whose bank takes it, and the credits the purse
+/// would hold with no tax, against which the store's answer is read.
+pub type Taxing {
+  Taxing(guild: GuildId, after: Int)
+}
+
 /// An ask the character has out. It is held in the state while it is out, and the next message
 /// of the character is its answer.
 pub type Kind {
@@ -428,6 +446,8 @@ pub type Kind {
     currency_type_id: Int,
     held: Int,
     looter_unit_id: Int,
+    /// The tax the store was asked to take of the cash, `None` for a take of no tax.
+    taxing: Option(Taxing),
   )
   /// The payment of the fare `fare` of the flight or shuttle over the routes, or of the rapid
   /// transport to a place, as `for` says: the store is asked to set the credits to the total
@@ -449,7 +469,7 @@ pub type Kind {
   /// each of `messages`): the frames and the set change wait for the store's answer.
   Learning(messages: List(SchematicLearned))
   /// The learn of the recipes completed achievements reward
-  /// (`character_rule.recipes_reconciled`): as `Learning`, but nobody asked for it and the next
+  /// (`owed_step.recipes_reconciled`): as `Learning`, but nobody asked for it and the next
   /// play owes it again.
   LearningReward(messages: List(SchematicLearned))
   /// The entries `changes` of the character's tradeskill book the store is asked to save (a learn
@@ -645,7 +665,14 @@ pub type Kind {
   Readying
   /// A move of money or of an item with the character's guild bank, out to the guilds service.
   /// The intent `seq` settles with its answer; `facts` are those it was asked with.
-  BankingGuild(guild: GuildId, seq: Int, facts: unit_facts.Facts)
+  BankingGuild(
+    guild: GuildId,
+    seq: Int,
+    facts: unit_facts.Facts,
+    /// The items, each with the points it has lost, of the repair the guild's bank pays;
+    /// `None` for a move of money or of an item.
+    paying: Option(List(store.DurabilityChange)),
+  )
   /// The store is asked for the swap the trades service allowed this side, the inviter, which
   /// tells the service how it ended.
   Swapping(invite: InviteRef, attempt: Int, swap: store.TradeSwap)
@@ -727,38 +754,68 @@ pub type Outcome {
   StoppedWaiting
 }
 
-/// The store's answer to an ask, with the data of the kind that asked for it: the rule of that
-/// kind reads it, and no rule matches the kind again. The table makes one only for the kind that
-/// asked for the answer's group.
+/// What a feature reads of its ask, with the data of the kind that asked for it, grouped by the
+/// feature. The table makes one only for the kind that asked for the answer's group.
 pub type Reading {
-  /// The answer of the items to a turn-in.
-  ReadTurnIn(
-    turn_in: TurnIn,
-    facts: unit_facts.Facts,
-    seq: Option(Int),
-    answer: store.ItemsAnswer,
-  )
-  /// The answer of the items to an AMP reset.
-  ReadResettingAmps(
-    saved: limited_action_set.Saved,
-    frames: List(Frame),
-    seq: Int,
-    answer: store.ItemsAnswer,
-  )
-  /// The answer of the items to a move, merge, split or delete.
-  ReadMovingItem(
-    moving: inventory.Moving,
-    facts: unit_facts.Facts,
-    seq: Option(Int),
-    answer: store.ItemsAnswer,
-  )
-  /// The answer of the items to a move of crafting material.
-  ReadMovingSatchel(
-    moving: satchel_move.Moving,
-    facts: unit_facts.Facts,
-    seq: Int,
-    answer: store.ItemsAnswer,
-  )
+  /// What the store answers an ask of the quests with.
+  ForQuest(reading: QuestReading)
+  /// What the store answers an ask about the abilities with.
+  ForAbility(reading: AbilityReading)
+  /// What an ask about a held item is answered with.
+  ForItem(reading: ItemReading)
+  /// What an ask of the vendors' is answered with.
+  ForVendor(reading: VendorReading)
+  /// What the store answers an ask about the currencies with.
+  ForCurrency(reading: CurrencyReading)
+  /// What the store answers an ask of the loot with.
+  ForLoot(reading: LootReading)
+  /// What the store answers an ask of travel with.
+  ForTravel(reading: TravelReading)
+  /// What the store answers a save of the player's place with.
+  ForSave(reading: SaveReading)
+  /// What an ask about a tradeskill, a recipe or a talent is answered with.
+  ForTradeskill(reading: TradeskillReading)
+  /// What an ask about a path is answered with.
+  ForPath(reading: PathReading)
+  /// What an ask about a reward is answered with.
+  ForReward(reading: RewardReading)
+  /// What an ask of the item store's is answered with.
+  ForItemStore(reading: ItemStoreReading)
+  /// What the store answers an ask about a loot bag with.
+  ForLootBag(reading: LootBagReading)
+  /// What an ask of a craft or a gather is answered with.
+  ForCraft(reading: CraftReading)
+  /// What the store answers an ask about the achievements with.
+  ForAchievement(reading: AchievementReading)
+  /// What an ask about a title is answered with.
+  ForTitle(reading: TitleReading)
+  /// What an ask of the guild's is answered with, by the store or the guilds service.
+  ForGuild(reading: GuildReading)
+  /// What the store answers a character info lookup with.
+  ForInfo(reading: InfoReading)
+  /// What an ask of friendship's is answered with.
+  ForFriendship(reading: FriendshipReading)
+  /// What an ask of the mail's is answered with.
+  ForMail(reading: MailReading)
+  /// What an ask of the markets is answered with.
+  ForMarket(reading: MarketReading)
+  /// What an ask about a home is answered with.
+  ForHome(reading: HomeReading)
+  /// What an ask about a support report is answered with.
+  ForReport(reading: ReportReading)
+  /// What an ask about a key set is answered with.
+  ForKeys(reading: KeysReading)
+  /// What the store answers an ask about the decor with.
+  ForDecor(reading: DecorReading)
+  /// What an ask of a trade's is answered with, by the store or the trades service.
+  ForTrade(reading: TradeReading)
+  /// A save nobody asked for and the next play owes again got no answer (`owed_at_a_play`): the
+  /// player plays on, so a store that is away disconnects no player for it.
+  OwedAgain(text: String)
+}
+
+/// What an ask of the vendors' is answered with.
+pub type VendorReading {
   /// The answer of the items to a buy or buy back.
   ReadBuying(
     purchase: vendor_purchase.Purchase,
@@ -780,43 +837,285 @@ pub type Reading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
-  /// The answer of the items to a change of an item's runes.
-  ReadChangingRunes(
-    change: rune_install.Change,
+  /// What became of a repair the guild's bank was to pay (`BankingGuild`).
+  ReadGuildRepair(
+    worn: List(store.DurabilityChange),
     facts: unit_facts.Facts,
     seq: Int,
-    answer: store.ItemsAnswer,
+    answer: Result(Nil, GuildResult),
   )
-  /// The answer of the items to a resource conversion.
-  ReadConverting(
-    converting: conversion.Converting,
-    facts: unit_facts.Facts,
+}
+
+/// What an ask of a trade's is answered with, by the store or the trades service.
+pub type TradeReading {
+  /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
+  ReadSwap(
+    invite: InviteRef,
+    attempt: Int,
+    swap: store.TradeSwap,
+    answer: Result(store.ItemsAnswer, Nil),
+  )
+  /// The trades service's answer to a `Ready` (`Readying`), which the trade feature reads.
+  ReadTrades(delivery: trades_rule.Delivery)
+}
+
+/// What an ask of the guild's is answered with, by the store or the guilds service.
+pub type GuildReading {
+  ReadFoundingGuild(
+    founding: founding.Founding,
+    held: Int,
     seq: Int,
+    answer: store.GuildsAnswer,
+  )
+  /// What became of a money move with the guild bank (`BankingGuild`): the purse's credits, or
+  /// why nothing was written, of an item move too.
+  ReadBank(guild: GuildId, seq: Int, answer: Result(Int, GuildResult))
+  /// An item moved (`BankingGuild`): what the bags became.
+  ReadGuildItems(seq: Int, facts: unit_facts.Facts, bag: List(store.BagChange))
+}
+
+/// What an ask of the markets is answered with.
+pub type MarketReading {
+  /// The answer of an auction house ask.
+  ReadAuction(
+    asking: auction.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    answer: store.AuctionAnswer,
+  )
+  /// The answer of a commodity ask.
+  ReadMarket(
+    asking: commodity.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    answer: store.MarketAnswer,
+  )
+  /// A commodity read or settlement got no answer: the player plays on, and the timer asks
+  /// again.
+  MarketUnanswered(
+    asking: commodity.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    text: String,
+  )
+  /// An auction search or settlement got no answer: the player plays on, a search is answered
+  /// with nothing and the timer asks a settlement again.
+  AuctionUnanswered(
+    asking: auction.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    text: String,
+  )
+}
+
+/// What the store answers an ask about the decor with.
+pub type DecorReading {
+  ReadDecor(save: decor.Save, answer: store.DecorAnswer)
+}
+
+/// What the store answers a character info lookup with.
+pub type InfoReading {
+  /// The answer of a character's row to the request `asked`.
+  ReadInfo(asked: CharacterInfoRequest, answer: store.InfoAnswer)
+}
+
+/// What the store answers an ask about the achievements with.
+pub type AchievementReading {
+  /// The answer of the saved achievement bits a kill ticked.
+  ReadSavingAchievements(
+    changes: List(store.HeldAchievement),
+    answer: store.AchievementsAnswer,
+  )
+}
+
+/// What the store answers an ask about a loot bag with.
+pub type LootBagReading {
+  /// The answer of the items to the opening of a loot bag.
+  ReadOpeningBag(
+    bag: HeldItem,
+    bag_after: Int,
+    yields: List(Int),
+    placed: List(store.Placed),
+    satchel: List(store.MaterialChange),
     answer: store.ItemsAnswer,
   )
-  /// The answer of the items to a currency set.
-  ReadGranting(grant: dev_command.Grant, answer: store.ItemsAnswer)
+}
+
+/// What the store answers a save of the player's place with.
+pub type SaveReading {
+  /// The answer of a save of the player's place, with what follows the save.
+  ReadSave(then: AfterSave, answer: store.MoveAnswer)
+}
+
+/// What the store answers an ask of the loot with.
+pub type LootReading {
   /// The answer of the items to the take of cash.
   ReadTakingCash(
     loot_id: Int,
     currency_type_id: Int,
     held: Int,
     looter_unit_id: Int,
+    taxing: Option(Taxing),
     answer: store.ItemsAnswer,
   )
+}
+
+/// What the store answers an ask about the currencies with.
+pub type CurrencyReading {
+  /// The answer of the items to a currency set.
+  ReadGranting(grant: dev_command.Grant, answer: store.ItemsAnswer)
+}
+
+/// What the store answers an ask about the abilities with.
+pub type AbilityReading {
+  /// The answer of the items to an AMP reset.
+  ReadResettingAmps(
+    saved: limited_action_set.Saved,
+    frames: List(Frame),
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
+}
+
+/// What the store answers an ask of the quests with.
+pub type QuestReading {
+  /// The answer of the items to a turn-in.
+  ReadTurnIn(
+    turn_in: TurnIn,
+    facts: unit_facts.Facts,
+    seq: Option(Int),
+    answer: store.ItemsAnswer,
+  )
+}
+
+/// What the store answers an ask of travel with.
+pub type TravelReading {
   /// The answer of the items to the payment of a fare.
   ReadPayingFare(fare: Int, for: FareFor, answer: store.ItemsAnswer)
-  /// The answer of the items to a spend, which the same request made with its recipes.
-  ReadSpending(
-    ref: Int,
-    item: HeldItem,
-    spend: item_charge.Spend,
-    facts: unit_facts.Facts,
-    gives: ItemGives,
+  /// The answer of a saved taxi node.
+  ReadSavingTaxiNode(node_id: Int, seq: Int, answer: store.TaxiNodesAnswer)
+  /// The answer of a saved bind point.
+  ReadBinding(bind_point_id: Int, answer: store.BindAnswer)
+}
+
+/// What an ask about a reward is answered with.
+pub type RewardReading {
+  /// The answer of the items to a claim of the daily login days.
+  ReadClaimingDailyLogin(placed: List(store.Placed), answer: store.ItemsAnswer)
+  /// The answer of the items to a claim of a reward track milestone.
+  ReadClaimingRewardTrack(
+    grow: List(store.StackGrowth),
+    credits_held: Int,
     answer: store.ItemsAnswer,
   )
-  /// The answer of a save of the player's place, with what follows the save.
-  ReadSave(then: AfterSave, answer: store.MoveAnswer)
+}
+
+/// What an ask about a title is answered with.
+pub type TitleReading {
+  /// The answer of a saved title.
+  ReadSavingTitle(
+    title_id: Int,
+    received_unix_seconds: Int,
+    source: TitleSource,
+    answer: store.TitlesAnswer,
+  )
+  /// The answer of a revoked title.
+  ReadRevokingTitle(title_id: Int, answer: store.TitlesAnswer)
+  /// The answer of a saved shown title.
+  ReadSavingShownTitle(title_id: Int, answer: store.TitlesAnswer)
+}
+
+/// What an ask about a key set is answered with.
+pub type KeysReading {
+  /// The answer of the load of a key set the client asked for.
+  ReadKeySetLoaded(set_id: Int, answer: store.KeySetsAnswer)
+  /// The answer of the replacement of a key set.
+  ReadKeySetSaved(answer: store.KeySetsAnswer)
+  /// The answer of the save of the kind of key set the client chose.
+  ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
+}
+
+/// What an ask about a support report is answered with.
+pub type ReportReading {
+  /// The answer of the find of the character a report about a player names by a typed name.
+  ReadReportedPlayerFound(
+    facts: report.PlayerFacts,
+    own_realm: Int,
+    answer: store.FriendshipsAnswer,
+  )
+  /// The answer of the save of a bug report or a suggestion.
+  ReadReportSaved(answer: store.SupportAnswer)
+  /// The answer of the save of a report about another player, with what the report asked to
+  /// follow.
+  ReadPlayerReportSaved(
+    ignore: Option(friendship.Asked),
+    own_realm: Int,
+    answer: store.SupportAnswer,
+  )
+}
+
+/// What an ask of a craft or a gather is answered with.
+pub type CraftReading {
+  /// The answer of the items to a craft.
+  ReadCrafting(
+    crafted: craft.Crafted,
+    facts: unit_facts.Facts,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer to a save of a grid craft.
+  ReadGridCraft(save: grid_craft.Save, answer: store.GridCraftAnswer)
+  /// The answer of the items to a gather.
+  ReadGathering(
+    gain: gather.Gain,
+    facts: unit_facts.Facts,
+    answer: store.ItemsAnswer,
+  )
+}
+
+/// What an ask of the item store's is answered with.
+pub type ItemStoreReading {
+  /// The answer of the account inventory to a take of an entry.
+  ReadTakingAccountItem(
+    seq: Int,
+    entry_id: Int,
+    keeps_entry: Bool,
+    grant: store.AccountItemGrant,
+    answer: store.AccountItemsAnswer,
+  )
+  /// The answer of the account inventory to a new entry.
+  ReadGivingAccountItem(answer: store.AccountItemsAnswer)
+  ReadBuyingOffer(
+    seq: Int,
+    account_currency_type_id: Int,
+    answer: store.AccountItemsAnswer,
+  )
+  ReadListingPurchases(seq: Int, answer: store.AccountItemsAnswer)
+}
+
+/// What an ask about a path is answered with.
+pub type PathReading {
+  /// The answer of the items to an unlock of a path.
+  ReadUnlocking(unlock: path_window.Unlock, seq: Int, answer: store.ItemsAnswer)
+  /// The answer of the items to a change of the active path.
+  ReadChanging(
+    change: path_window.Change,
+    seq: Int,
+    place: Place,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the saved path mission rows.
+  ReadSavingPathMissions(
+    missions: List(store.HeldPathMission),
+    path_experience: store.PathExperience,
+    total: Option(Int),
+    answer: store.PathMissionsAnswer,
+  )
+  /// The answer of a path reward's claim.
+  ReadClaimingPathReward(
+    path_reward_id: Int,
+    grow: List(store.StackGrowth),
+    answer: store.PathMissionsAnswer,
+  )
+}
+
+/// What an ask about a tradeskill, a recipe or a talent is answered with.
+pub type TradeskillReading {
   /// The answer of learned recipes.
   ReadLearning(messages: List(SchematicLearned), answer: store.SchematicsAnswer)
   /// The answer of the learn of reward recipes (`LearningReward`).
@@ -837,32 +1136,47 @@ pub type Reading {
     seq: Int,
     answer: store.TalentsAnswer,
   )
-  /// The answer of the items to an unlock of a path.
-  ReadUnlocking(unlock: path_window.Unlock, seq: Int, answer: store.ItemsAnswer)
-  /// The answer of the items to a claim of the daily login days.
-  ReadClaimingDailyLogin(placed: List(store.Placed), answer: store.ItemsAnswer)
-  /// The answer of the items to a claim of a reward track milestone.
-  ReadClaimingRewardTrack(
-    grow: List(store.StackGrowth),
-    credits_held: Int,
+}
+
+/// What an ask about a held item is answered with.
+pub type ItemReading {
+  /// The answer of the items to a move, merge, split or delete.
+  ReadMovingItem(
+    moving: inventory.Moving,
+    facts: unit_facts.Facts,
+    seq: Option(Int),
     answer: store.ItemsAnswer,
   )
-  /// The answer of the account inventory to a take of an entry.
-  ReadTakingAccountItem(
+  /// The answer of the items to a move of crafting material.
+  ReadMovingSatchel(
+    moving: satchel_move.Moving,
+    facts: unit_facts.Facts,
     seq: Int,
-    entry_id: Int,
-    keeps_entry: Bool,
-    grant: store.AccountItemGrant,
-    answer: store.AccountItemsAnswer,
+    answer: store.ItemsAnswer,
   )
-  /// The answer of the account inventory to a new entry.
-  ReadGivingAccountItem(answer: store.AccountItemsAnswer)
-  ReadBuyingOffer(
+  /// The answer of the items to a change of an item's runes.
+  ReadChangingRunes(
+    change: rune_install.Change,
+    facts: unit_facts.Facts,
     seq: Int,
-    account_currency_type_id: Int,
-    answer: store.AccountItemsAnswer,
+    answer: store.ItemsAnswer,
   )
-  ReadListingPurchases(seq: Int, answer: store.AccountItemsAnswer)
+  /// The answer of the items to a resource conversion.
+  ReadConverting(
+    converting: conversion.Converting,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a spend, which the same request made with its recipes.
+  ReadSpending(
+    ref: Int,
+    item: HeldItem,
+    spend: item_charge.Spend,
+    facts: unit_facts.Facts,
+    gives: ItemGives,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to the use of an item for its generic unlock.
   ReadUnlockingGeneric(
     item: HeldItem,
@@ -870,81 +1184,71 @@ pub type Reading {
     entries: List(Int),
     answer: store.ItemsAnswer,
   )
-  /// The answer of the items to the opening of a loot bag.
-  ReadOpeningBag(
-    bag: HeldItem,
-    bag_after: Int,
-    yields: List(Int),
-    placed: List(store.Placed),
-    satchel: List(store.MaterialChange),
-    answer: store.ItemsAnswer,
-  )
-  /// The answer of the items to a craft.
-  ReadCrafting(
-    crafted: craft.Crafted,
-    facts: unit_facts.Facts,
-    answer: store.ItemsAnswer,
-  )
-  /// The answer to a save of a grid craft.
-  ReadGridCraft(save: grid_craft.Save, answer: store.GridCraftAnswer)
-  /// The answer of the items to a gather.
-  ReadGathering(
-    gain: gather.Gain,
-    facts: unit_facts.Facts,
-    answer: store.ItemsAnswer,
-  )
-  /// The answer of the items to a change of the active path.
-  ReadChanging(
-    change: path_window.Change,
+  /// The delete of an item that ran out (`inventory.removes_expired`) got no answer: the player
+  /// plays on, the item stays and its timer asks again. Nothing the player did waits on it.
+  ExpiryUnanswered(text: String)
+}
+
+/// What an ask about a home is answered with.
+pub type HomeReading {
+  /// The answer to whose home was pressed for, `None` when the store gave none.
+  ReadHomeFound(
+    by: store.HomeBy,
+    name: String,
     seq: Int,
-    place: Place,
-    answer: store.ItemsAnswer,
+    facts: unit_facts.Facts,
+    answer: Option(store.HomeAnswer),
   )
-  /// The answer of the saved achievement bits a kill ticked.
-  ReadSavingAchievements(
-    changes: List(store.HeldAchievement),
-    answer: store.AchievementsAnswer,
+  /// The answer of a read of the visited home, `None` when the store gave none.
+  ReadHomeRead(
+    rows: store.HomeRows,
+    facts: unit_facts.Facts,
+    answer: Option(store.HomeAnswer),
   )
-  /// The answer of the saved path mission rows.
-  ReadSavingPathMissions(
-    missions: List(store.HeldPathMission),
-    path_experience: store.PathExperience,
-    total: Option(Int),
-    answer: store.PathMissionsAnswer,
-  )
-  /// The answer of a path reward's claim.
-  ReadClaimingPathReward(
-    path_reward_id: Int,
-    grow: List(store.StackGrowth),
-    answer: store.PathMissionsAnswer,
-  )
-  /// The answer of a saved taxi node.
-  ReadSavingTaxiNode(node_id: Int, seq: Int, answer: store.TaxiNodesAnswer)
-  /// The answer of a saved title.
-  ReadSavingTitle(
-    title_id: Int,
-    received_unix_seconds: Int,
-    source: TitleSource,
-    answer: store.TitlesAnswer,
-  )
-  /// The answer of a revoked title.
-  ReadRevokingTitle(title_id: Int, answer: store.TitlesAnswer)
-  /// The answer of a saved shown title.
-  ReadSavingShownTitle(title_id: Int, answer: store.TitlesAnswer)
-  ReadFoundingGuild(
-    founding: founding.Founding,
-    held: Int,
+  /// The answer of the save of who may enter the player's home.
+  ReadPrivacySaved(
+    level: ResidencePrivacyLevel,
     seq: Int,
-    answer: store.GuildsAnswer,
+    answer: store.ResidenceAnswer,
   )
-  /// The answer of a saved bind point.
-  ReadBinding(bind_point_id: Int, answer: store.BindAnswer)
-  /// The answer of a character's row to the request `asked`.
-  ReadInfo(asked: CharacterInfoRequest, answer: store.InfoAnswer)
+  /// The answer of the list of the random homes, `None` when the store gave none.
+  ReadHomesListed(seq: Int, answer: Option(store.HomeAnswer))
+  /// The answer of a saved residence, with who asked for it.
+  ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
+}
+
+/// What an ask of friendship's is answered with.
+pub type FriendshipReading {
   /// The answer of the find of a character by name.
   ReadFound(then: friendship.Then, answer: store.FriendshipsAnswer)
   /// The answer of the write of a friend, ignore or rival entry.
   ReadListing(change: friendship.Change, answer: store.FriendshipsAnswer)
+  ReadOwnStatusSaved(write: own_status.Write, answer: store.OwnStatusAnswer)
+  /// The store's answer to the read of the account's friends and invites.
+  ReadAccountFriends(answer: store.AccountFriendsAnswer)
+  /// The store's answer to a write of the account's friends.
+  ReadAccountFriendsWritten(
+    sent: account_friends.Sent,
+    answer: store.AccountFriendsAnswer,
+  )
+  /// The answer of the write of an accepted invite's two rows.
+  ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
+  /// The store's answer about the player an invite to be neighbours names, `None` when it gave
+  /// none.
+  ReadNeighbourFound(
+    by: store.HomeBy,
+    name: String,
+    answer: Option(store.HomeAnswer),
+  )
+  /// The answer of the write of a change of the neighbour links.
+  ReadNeighbouring(asked: NeighbourAsk, answer: store.NeighbourAnswer)
+  /// The read of the account's friends got no answer: the player plays on with the list held,
+  /// and the next entry, tell or write of its own reads it again.
+  AccountFriendsUnlisted(text: String)
+}
+
+/// What an ask of the mail's is answered with.
+pub type MailReading {
   /// The answer of the find of the recipient of a mail.
   ReadMailRecipient(
     draft: mail.Draft,
@@ -972,116 +1276,67 @@ pub type Reading {
   ReadMailOpened(seq: Int, answer: store.MailAnswer)
   /// The answer of the removal of mails.
   ReadMailDeleted(mail_ids: List(Int), seq: Int, answer: store.MailAnswer)
-  /// The answer of an auction house ask.
-  ReadAuction(
-    asking: auction.Asking,
-    intent: Option(#(Int, unit_facts.Facts)),
-    answer: store.AuctionAnswer,
-  )
-  /// The answer to whose home was pressed for, `None` when the store gave none.
-  ReadHomeFound(
-    by: store.HomeBy,
-    name: String,
-    seq: Int,
-    facts: unit_facts.Facts,
-    answer: Option(store.HomeAnswer),
-  )
-  /// The answer of a read of the visited home, `None` when the store gave none.
-  ReadHomeRead(
-    rows: store.HomeRows,
-    facts: unit_facts.Facts,
-    answer: Option(store.HomeAnswer),
-  )
-  /// The answer of the save of who may enter the player's home.
-  ReadPrivacySaved(
-    level: ResidencePrivacyLevel,
-    seq: Int,
-    answer: store.ResidenceAnswer,
-  )
-  /// The answer of the list of the random homes, `None` when the store gave none.
-  ReadHomesListed(seq: Int, answer: Option(store.HomeAnswer))
-  /// The answer of a commodity ask.
-  ReadMarket(
-    asking: commodity.Asking,
-    intent: Option(#(Int, unit_facts.Facts)),
-    answer: store.MarketAnswer,
-  )
-  /// The answer of the find of the character a report about a player names by a typed name.
-  ReadReportedPlayerFound(
-    facts: report.PlayerFacts,
-    own_realm: Int,
-    answer: store.FriendshipsAnswer,
-  )
-  /// The answer of the save of a bug report or a suggestion.
-  ReadReportSaved(answer: store.SupportAnswer)
-  /// The answer of the save of a report about another player, with what the report asked to
-  /// follow.
-  ReadPlayerReportSaved(
-    ignore: Option(friendship.Asked),
-    own_realm: Int,
-    answer: store.SupportAnswer,
-  )
-  /// The answer of the load of a key set the client asked for.
-  ReadKeySetLoaded(set_id: Int, answer: store.KeySetsAnswer)
-  /// The answer of the replacement of a key set.
-  ReadKeySetSaved(answer: store.KeySetsAnswer)
-  /// The answer of the save of the kind of key set the client chose.
-  ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
-  ReadOwnStatusSaved(write: own_status.Write, answer: store.OwnStatusAnswer)
-  /// The store's answer to the read of the account's friends and invites.
-  ReadAccountFriends(answer: store.AccountFriendsAnswer)
-  /// The store's answer to a write of the account's friends.
-  ReadAccountFriendsWritten(
-    sent: account_friends.Sent,
-    answer: store.AccountFriendsAnswer,
-  )
-  /// The answer of the write of an accepted invite's two rows.
-  ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
-  /// The store's answer about the player an invite to be neighbours names, `None` when it gave
-  /// none.
-  ReadNeighbourFound(
-    by: store.HomeBy,
-    name: String,
-    answer: Option(store.HomeAnswer),
-  )
-  /// The answer of the write of a change of the neighbour links.
-  ReadNeighbouring(asked: NeighbourAsk, answer: store.NeighbourAnswer)
-  /// The answer of a saved residence, with who asked for it.
-  ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
-  ReadDecor(save: decor.Save, answer: store.DecorAnswer)
-  /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
-  ReadSwap(
-    invite: InviteRef,
-    attempt: Int,
-    swap: store.TradeSwap,
-    answer: Result(store.ItemsAnswer, Nil),
+  /// The listing of the mail after the entry's (`mail.MailCame`) got no answer: the player plays
+  /// on and the mail timer asks again. A settle can be repeated, and nothing of the player's bags
+  /// or purse waits on its answer.
+  MailUnlisted(text: String)
+}
+
+/// The map's answer to an ask, or that none came, for the feature that asked, with the data of
+/// the kind: the rule that reads it matches neither the kind nor another kind's answers.
+pub type MapReading {
+  ForTravelMap(reading: TravelMapReading)
+  ForInstanceMap(reading: InstanceMapReading)
+}
+
+/// What the map said to an ask of travel's: a leave (`LeavingMap`) or a summon (`Summoning`).
+pub type TravelMapReading {
+  /// The map let the player go.
+  ReadLeft
+  /// No map holds the player (the map was not running, or ended before it answered): the leave
+  /// is done, as if the map had said `Left`.
+  NoMapHolds
+  /// The map started the summoned creature.
+  ReadSummoned(unit_id: Int)
+  /// The map refused the summon.
+  ReadNotSummoned(reason: map_message.NotSummoned)
+  /// A summon the map did not answer: one system line says why, and the player goes on.
+  NotAnswered(text: String)
+}
+
+/// What became of an ask about a dungeon's copy (`Visiting`, `Resetting`).
+pub type InstanceMapReading {
+  ReadCopyUse(visit: Int, in_use: Bool)
+  ReadCopyReset(
+    asker: ResetAsker,
+    world_id: Int,
+    rest: List(Int),
+    kept: Bool,
+    done: Bool,
   )
 }
 
 /// What an ended ask does next.
 pub type Next {
-  /// The store's answer, the ask's own: the rule of the kind reads it.
+  /// An answer of the ask's own that its feature reads: the store's, the guilds or trades
+  /// service's, or that none came.
   ReadStore(reading: Reading)
   /// The store's answer of the character's load, which world entry reads.
   ReadWorld(answer: store.WorldAnswer)
-  /// The map's answer, which the rule of the kind reads (`Summoning`, `LeavingMap`, `Joining`).
-  ReadMap(answer: map_message.Outgoing)
-  /// The trades service's answer to a `Ready` (`Readying`), which the trade feature reads.
-  ReadTrades(delivery: trades_rule.Delivery)
-  /// What became of a money move with the guild bank (`BankingGuild`): the purse's credits, or
-  /// why nothing was written, of an item move too.
-  ReadBank(guild: GuildId, seq: Int, answer: Result(Int, GuildResult))
-  /// An item moved (`BankingGuild`): what the bags became.
-  ReadGuildItems(seq: Int, facts: unit_facts.Facts, bag: List(store.BagChange))
-  /// No map holds the player (the map was not running, or ended before it answered): the leave
-  /// is done, as if the map had said `Left`.
-  NoMapHolds
-  /// A summon the map did not answer: one system line says why, and the player goes on.
-  NotAnswered(text: String)
+  /// The map's answer to a join, which world entry reads.
+  ReadJoin(answer: map_message.Outgoing)
+  /// The map's answer for the feature that asked.
+  ReadMap(reading: MapReading)
   /// A save of the player's place that got no answer: `outcome` is what `save_retry.decide` reads
   /// to say whether the same request is asked again, and `saved` what a warning says of the place
   /// when it is not.
   SaveUnanswered(outcome: save_retry.Outcome, saved: Saved)
+  /// The ask ended with nothing for a feature to read.
+  Ended(ending: Ending)
+}
+
+/// How an ask of any feature ends when there is no answer for the feature to read.
+pub type Ending {
   /// The connection ends with reason 8 and the ask's pending work is discarded. The end saves
   /// the player's place, unless the ask's own request did (a turn-in's: a later save would carry
   /// the log from before it, and the store may be committing it).
@@ -1090,37 +1345,24 @@ pub type Next {
   /// ends with reason 8, logged as a warning, since a process that is slow or gone is not by
   /// itself a bug of the server. Nothing is saved: nothing is held, or the place was.
   Unanswered(text: String)
-  /// The listing of the mail after the entry's (`mail.MailCame`) got no answer: the player plays
-  /// on and the mail timer asks again. A settle can be repeated, and nothing of the player's bags
-  /// or purse waits on its answer.
-  MailUnlisted(text: String)
-  /// The read of the account's friends got no answer: the player plays on with the list held,
-  /// and the next entry, tell or write of its own reads it again.
-  AccountFriendsUnlisted(text: String)
-  /// The delete of an item that ran out (`inventory.removes_expired`) got no answer: the player
-  /// plays on, the item stays and its timer asks again. Nothing the player did waits on it.
-  ExpiryUnanswered(text: String)
-  /// A save nobody asked for and the next play owes again got no answer (`owed_at_a_play`): the
-  /// player plays on, so a store that is away disconnects no player for it.
-  OwedAgain(text: String)
-  /// A commodity read or settlement got no answer: the player plays on, and the timer asks
-  /// again.
-  MarketUnanswered(
-    asking: commodity.Asking,
-    intent: Option(#(Int, unit_facts.Facts)),
-    text: String,
-  )
-  /// An auction search or settlement got no answer: the player plays on, a search is answered
-  /// with nothing and the timer asks a settlement again.
-  AuctionUnanswered(
-    asking: auction.Asking,
-    intent: Option(#(Int, unit_facts.Facts)),
-    text: String,
-  )
   /// The server began stopping: the connection stops waiting.
   Stopped
   /// The answer is none this ask asked: reason 8, a server's bug.
   NotAsked(text: String)
+}
+
+/// The items of the repair the ask is, the player's own or one a guild's bank pays; `None` for
+/// any other ask.
+pub fn repaired_items(kind kind: Kind) -> Option(List(store.DurabilityChange)) {
+  let paid_by_a_guild = case kind {
+    BankingGuild(paying:, ..) -> paying
+    _ -> None
+  }
+  let paid_by_the_player = case kind {
+    Repairing(repair:, ..) -> Some(repair.repaired)
+    _ -> None
+  }
+  option.or(paid_by_a_guild, paid_by_the_player)
 }
 
 /// What follows the place save `kind` is: `Some` for the save, `None` for every other kind
@@ -1129,6 +1371,19 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
   case kind {
     SavingPlace(then:) -> Some(then)
     _ -> None
+  }
+}
+
+/// Whether `kind` is out in a stay that is ending: the save of an end, a camp or a rejoin, or the
+/// leave of the map.
+pub fn ends_the_stay(kind kind: Kind) -> Bool {
+  case saved_then(kind:), kind {
+    Some(after_save.Leaving(..)), _
+    | Some(after_save.Camped), _
+    | Some(after_save.Rejoining(..)), _
+    | None, LeavingMap(..)
+    -> True
+    Some(after_save.Playing), _ | None, _ -> False
   }
 }
 
@@ -1225,26 +1480,40 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case kind {
     Summoning(..) -> next_of_the_map_or_entry(kind:, ask: Summon, outcome:)
     LeavingMap(..) -> next_of_the_map_or_entry(kind:, ask: Leave, outcome:)
-    Visiting(..) ->
+    Visiting(visit:) ->
       next_of_the_copy(
         kind:,
         outcome:,
-        unheard: map_message.CopyUse(False),
-        gone: map_message.CopyUse(False),
+        unheard: False,
+        gone: False,
+        said: fn(answer) {
+          case answer {
+            map_message.CopyUse(in_use:) -> Ok(in_use)
+            _ -> Error(Nil)
+          }
+        },
+        read: fn(in_use) { ReadCopyUse(visit:, in_use:) },
       )
     // A copy no map runs is as new as a reset makes it.
-    Resetting(..) ->
+    Resetting(asker:, world_id:, rest:, kept:) ->
       next_of_the_copy(
         kind:,
         outcome:,
-        unheard: map_message.CopyReset(False),
-        gone: map_message.CopyReset(True),
+        unheard: False,
+        gone: True,
+        said: fn(answer) {
+          case answer {
+            map_message.CopyReset(reset:) -> Ok(reset)
+            _ -> Error(Nil)
+          }
+        },
+        read: fn(done) { ReadCopyReset(asker:, world_id:, rest:, kept:, done:) },
       )
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
     Readying -> next_of_the_trades(kind:, outcome:)
-    BankingGuild(guild:, seq:, facts:) ->
-      next_of_the_guilds(kind:, guild:, seq:, facts:, outcome:)
+    BankingGuild(guild:, seq:, facts:, paying:) ->
+      next_of_the_guilds(kind:, guild:, seq:, facts:, paying:, outcome:)
     TurningIn(..)
     | ResettingAmps(..)
     | SavingPlace(..)
@@ -1322,10 +1591,12 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
 /// No answer to a `Ready` is read as the service's own `Unknown`: the swap may be stored.
 fn next_of_the_trades(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case outcome {
-    Readied(delivery:) -> ReadTrades(delivery:)
-    StoppedWaiting -> Stopped
+    Readied(delivery:) -> ReadStore(reading: ForTrade(ReadTrades(delivery:)))
+    StoppedWaiting -> Ended(Stopped)
     NotRunning | EndedBeforeAnswer | NoAnswerInTime ->
-      ReadTrades(trades_rule.Answered(trades_rule.Unknown))
+      ReadStore(
+        reading: ForTrade(ReadTrades(trades_rule.Answered(trades_rule.Unknown))),
+      )
     Banked(..) | Answered(..) | Mapped(..) | Misdirected -> not_asked(kind:)
   }
 }
@@ -1338,22 +1609,56 @@ fn next_of_the_guilds(
   guild guild: GuildId,
   seq seq: Int,
   facts facts: unit_facts.Facts,
+  paying paying: Option(List(store.DurabilityChange)),
   outcome outcome: Outcome,
 ) -> Next {
-  let read = fn(answer) { ReadBank(guild:, seq:, answer:) }
-  let lost = fn(why) { Lost(text: what(kind:) <> ": " <> why) }
+  let lost = fn(why) { Ended(Lost(text: what(kind:) <> ": " <> why)) }
+  let refused = fn(result) {
+    case paying {
+      Some(worn) ->
+        ReadStore(
+          reading: ForVendor(ReadGuildRepair(
+            worn:,
+            facts:,
+            seq:,
+            answer: Error(result),
+          )),
+        )
+      None ->
+        ReadStore(
+          reading: ForGuild(ReadBank(guild:, seq:, answer: Error(result))),
+        )
+    }
+  }
   case outcome {
     Banked(delivery: guilds_rule.BankAnswered(answer:)) ->
-      case answer {
-        guilds_rule.Moved(purse:) -> read(Ok(purse))
-        guilds_rule.ItemMoved(bag:) -> ReadGuildItems(seq:, facts:, bag:)
-        guilds_rule.Refused(result:) -> read(Error(result))
-        guilds_rule.Unknown -> lost("whether the store moved it is unknown")
+      case answer, paying {
+        guilds_rule.Moved(purse:), None ->
+          ReadStore(
+            reading: ForGuild(ReadBank(guild:, seq:, answer: Ok(purse))),
+          )
+        guilds_rule.ItemMoved(bag:), None ->
+          ReadStore(reading: ForGuild(ReadGuildItems(seq:, facts:, bag:)))
+        guilds_rule.Repaired, Some(worn) ->
+          ReadStore(
+            reading: ForVendor(ReadGuildRepair(
+              worn:,
+              facts:,
+              seq:,
+              answer: Ok(Nil),
+            )),
+          )
+        guilds_rule.Refused(result:), _ -> refused(result)
+        guilds_rule.Unknown, _ -> lost("whether the store moved it is unknown")
+        guilds_rule.Moved(..), Some(_)
+        | guilds_rule.ItemMoved(..), Some(_)
+        | guilds_rule.Repaired, None
+        -> not_asked(kind:)
       }
-    NotRunning -> read(Error(guild_result.UnableToProcess))
+    NotRunning -> refused(guild_result.UnableToProcess)
     EndedBeforeAnswer -> lost("the guilds service ended before it answered")
     NoAnswerInTime -> lost("the guilds service gave no answer in time")
-    StoppedWaiting -> Stopped
+    StoppedWaiting -> Ended(Stopped)
     Banked(..) | Readied(..) | Answered(..) | Mapped(..) | Misdirected ->
       not_asked(kind:)
   }
@@ -1373,7 +1678,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
       case saved_then(kind:) {
         Some(_) ->
           SaveUnanswered(outcome: save_retry.StoppedWaiting, saved: NotSaved)
-        None -> Stopped
+        None -> Ended(Stopped)
       }
     Mapped(..) | Readied(..) | Banked(..) -> not_asked(kind:)
     Answered(answer:) ->
@@ -1557,13 +1862,17 @@ fn way_named(way way: account_friends.Way) -> String {
 fn expects(kind kind: Kind) -> Expects {
   case kind {
     TurningIn(turn_in:, facts:, seq:) ->
-      ExpectsItems(fn(answer) { ReadTurnIn(turn_in:, facts:, seq:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForQuest(ReadTurnIn(turn_in:, facts:, seq:, answer:))
+      })
     ResettingAmps(saved:, frames:, seq:) ->
       ExpectsItems(fn(answer) {
-        ReadResettingAmps(saved:, frames:, seq:, answer:)
+        ForAbility(ReadResettingAmps(saved:, frames:, seq:, answer:))
       })
     MovingItem(moving:, facts:, seq:) -> {
-      let read = fn(answer) { ReadMovingItem(moving:, facts:, seq:, answer:) }
+      let read = fn(answer) {
+        ForItem(ReadMovingItem(moving:, facts:, seq:, answer:))
+      }
       case inventory.removes_expired(moving.change) {
         True -> ExpectsExpiry(read:)
         False -> ExpectsItems(read:)
@@ -1571,187 +1880,268 @@ fn expects(kind kind: Kind) -> Expects {
     }
     MovingSatchel(moving:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
-        ReadMovingSatchel(moving:, facts:, seq:, answer:)
+        ForItem(ReadMovingSatchel(moving:, facts:, seq:, answer:))
       })
     Buying(purchase:, facts:, seq:) ->
-      ExpectsItems(fn(answer) { ReadBuying(purchase:, facts:, seq:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForVendor(ReadBuying(purchase:, facts:, seq:, answer:))
+      })
     Selling(sale:, facts:, seq:) ->
-      ExpectsItems(fn(answer) { ReadSelling(sale:, facts:, seq:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForVendor(ReadSelling(sale:, facts:, seq:, answer:))
+      })
     Repairing(repair:, facts:, seq:) ->
-      ExpectsItems(fn(answer) { ReadRepairing(repair:, facts:, seq:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForVendor(ReadRepairing(repair:, facts:, seq:, answer:))
+      })
     ChangingRunes(change:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
-        ReadChangingRunes(change:, facts:, seq:, answer:)
+        ForItem(ReadChangingRunes(change:, facts:, seq:, answer:))
       })
     Converting(converting:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
-        ReadConverting(converting:, facts:, seq:, answer:)
+        ForItem(ReadConverting(converting:, facts:, seq:, answer:))
       })
     Granting(grant:) ->
-      ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
-    TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:) ->
+      ExpectsItems(fn(answer) { ForCurrency(ReadGranting(grant:, answer:)) })
+    TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:, taxing:) ->
       ExpectsItems(fn(answer) {
-        ReadTakingCash(
+        ForLoot(ReadTakingCash(
           loot_id:,
           currency_type_id:,
           held:,
           looter_unit_id:,
+          taxing:,
           answer:,
-        )
+        ))
       })
     PayingFare(fare:, for:) ->
-      ExpectsItems(fn(answer) { ReadPayingFare(fare:, for:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForTravel(ReadPayingFare(fare:, for:, answer:))
+      })
     Spending(ref:, item:, spend:, facts:, gives:) ->
       ExpectsItems(fn(answer) {
-        ReadSpending(ref:, item:, spend:, facts:, gives:, answer:)
+        ForItem(ReadSpending(ref:, item:, spend:, facts:, gives:, answer:))
       })
-    SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
+    SavingPlace(then:) ->
+      ExpectsMove(fn(answer) { ForSave(ReadSave(then:, answer:)) })
     Learning(messages:) ->
-      ExpectsSchematics(fn(answer) { ReadLearning(messages:, answer:) })
+      ExpectsSchematics(fn(answer) {
+        ForTradeskill(ReadLearning(messages:, answer:))
+      })
     LearningReward(messages:) ->
-      ExpectsSchematics(fn(answer) { ReadLearningReward(messages:, answer:) })
+      ExpectsSchematics(fn(answer) {
+        ForTradeskill(ReadLearningReward(messages:, answer:))
+      })
     Tradeskilling(changes:, facts:, seq:) ->
       ExpectsTradeskills(fn(answer) {
-        ReadTradeskilling(changes:, facts:, seq:, answer:)
+        ForTradeskill(ReadTradeskilling(changes:, facts:, seq:, answer:))
       })
     ChangingTalents(request:, seq:) ->
-      ExpectsTalents(fn(answer) { ReadChangingTalents(request:, seq:, answer:) })
+      ExpectsTalents(fn(answer) {
+        ForTradeskill(ReadChangingTalents(request:, seq:, answer:))
+      })
     Unlocking(unlock:, seq:) ->
-      ExpectsItems(fn(answer) { ReadUnlocking(unlock:, seq:, answer:) })
+      ExpectsItems(fn(answer) { ForPath(ReadUnlocking(unlock:, seq:, answer:)) })
     ClaimingDailyLogin(placed:) ->
-      ExpectsItems(fn(answer) { ReadClaimingDailyLogin(placed:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForReward(ReadClaimingDailyLogin(placed:, answer:))
+      })
     ClaimingRewardTrack(grow:, credits_held:) ->
       ExpectsItems(fn(answer) {
-        ReadClaimingRewardTrack(grow:, credits_held:, answer:)
+        ForReward(ReadClaimingRewardTrack(grow:, credits_held:, answer:))
       })
     TakingAccountItem(seq:, entry_id:, keeps_entry:, grant:) ->
       ExpectsAccountItems(fn(answer) {
-        ReadTakingAccountItem(seq:, entry_id:, keeps_entry:, grant:, answer:)
+        ForItemStore(ReadTakingAccountItem(
+          seq:,
+          entry_id:,
+          keeps_entry:,
+          grant:,
+          answer:,
+        ))
       })
     GivingAccountItem ->
-      ExpectsAccountItems(fn(answer) { ReadGivingAccountItem(answer:) })
+      ExpectsAccountItems(fn(answer) {
+        ForItemStore(ReadGivingAccountItem(answer:))
+      })
     BuyingOffer(seq:, account_currency_type_id:) ->
       ExpectsAccountItems(fn(answer) {
-        ReadBuyingOffer(seq:, account_currency_type_id:, answer:)
+        ForItemStore(ReadBuyingOffer(seq:, account_currency_type_id:, answer:))
       })
     ListingPurchases(seq:) ->
-      ExpectsAccountItems(fn(answer) { ReadListingPurchases(seq:, answer:) })
+      ExpectsAccountItems(fn(answer) {
+        ForItemStore(ReadListingPurchases(seq:, answer:))
+      })
     UnlockingGeneric(item:, spend:, entries:) ->
       ExpectsItems(fn(answer) {
-        ReadUnlockingGeneric(item:, spend:, entries:, answer:)
+        ForItem(ReadUnlockingGeneric(item:, spend:, entries:, answer:))
       })
     OpeningBag(bag:, bag_after:, yields:, placed:, satchel:) ->
       ExpectsItems(fn(answer) {
-        ReadOpeningBag(bag:, bag_after:, yields:, placed:, satchel:, answer:)
+        ForLootBag(ReadOpeningBag(
+          bag:,
+          bag_after:,
+          yields:,
+          placed:,
+          satchel:,
+          answer:,
+        ))
       })
     Crafting(crafted:, facts:) ->
-      ExpectsItems(fn(answer) { ReadCrafting(crafted:, facts:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForCraft(ReadCrafting(crafted:, facts:, answer:))
+      })
     GridCrafting(save:) ->
-      ExpectsGridCraft(fn(answer) { ReadGridCraft(save:, answer:) })
+      ExpectsGridCraft(fn(answer) { ForCraft(ReadGridCraft(save:, answer:)) })
     Gathering(gain:, facts:) ->
-      ExpectsItems(fn(answer) { ReadGathering(gain:, facts:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForCraft(ReadGathering(gain:, facts:, answer:))
+      })
     Changing(change:, seq:, place:) ->
-      ExpectsItems(fn(answer) { ReadChanging(change:, seq:, place:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForPath(ReadChanging(change:, seq:, place:, answer:))
+      })
     Binding(bind_point_id:) ->
-      ExpectsBind(fn(answer) { ReadBinding(bind_point_id:, answer:) })
-    Informing(asked:) -> ExpectsInfo(fn(answer) { ReadInfo(asked:, answer:) })
+      ExpectsBind(fn(answer) { ForTravel(ReadBinding(bind_point_id:, answer:)) })
+    Informing(asked:) ->
+      ExpectsInfo(fn(answer) { ForInfo(ReadInfo(asked:, answer:)) })
     Finding(then:) ->
-      ExpectsFriendships(fn(answer) { ReadFound(then:, answer:) })
+      ExpectsFriendships(fn(answer) { ForFriendship(ReadFound(then:, answer:)) })
     Listing(change:) ->
-      ExpectsFriendships(fn(answer) { ReadListing(change:, answer:) })
+      ExpectsFriendships(fn(answer) {
+        ForFriendship(ReadListing(change:, answer:))
+      })
     FindingMailRecipient(draft:, facts:, seq:) ->
       ExpectsFriendships(fn(answer) {
-        ReadMailRecipient(draft:, facts:, seq:, answer:)
+        ForMail(ReadMailRecipient(draft:, facts:, seq:, answer:))
       })
     SendingMail(parcel:, facts:, seq:) ->
-      ExpectsMail(fn(answer) { ReadMailSent(parcel:, facts:, seq:, answer:) })
+      ExpectsMail(fn(answer) {
+        ForMail(ReadMailSent(parcel:, facts:, seq:, answer:))
+      })
     TakingMail(take:, facts:, seq:) ->
-      ExpectsMail(fn(answer) { ReadMailTaken(take:, facts:, seq:, answer:) })
+      ExpectsMail(fn(answer) {
+        ForMail(ReadMailTaken(take:, facts:, seq:, answer:))
+      })
     ListingMail(listing:) ->
-      ExpectsMail(fn(answer) { ReadMailListed(listing:, answer:) })
+      ExpectsMail(fn(answer) { ForMail(ReadMailListed(listing:, answer:)) })
     OpeningMail(seq:) ->
-      ExpectsMail(fn(answer) { ReadMailOpened(seq:, answer:) })
+      ExpectsMail(fn(answer) { ForMail(ReadMailOpened(seq:, answer:)) })
     DeletingMail(mail_ids:, seq:) ->
-      ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, seq:, answer:) })
+      ExpectsMail(fn(answer) {
+        ForMail(ReadMailDeleted(mail_ids:, seq:, answer:))
+      })
     Marketing(asking:, intent:) ->
       ExpectsMarket(asking:, intent:, read: fn(answer) {
-        ReadMarket(asking:, intent:, answer:)
+        ForMarket(ReadMarket(asking:, intent:, answer:))
       })
     Auctioning(asking:, intent:) ->
       ExpectsAuction(asking:, intent:, read: fn(answer) {
-        ReadAuction(asking:, intent:, answer:)
+        ForMarket(ReadAuction(asking:, intent:, answer:))
       })
-    SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
+    SavingReport ->
+      ExpectsSupport(fn(answer) { ForReport(ReadReportSaved(answer:)) })
     FindingReportedPlayer(facts:, own_realm:) ->
       ExpectsFriendships(fn(answer) {
-        ReadReportedPlayerFound(facts:, own_realm:, answer:)
+        ForReport(ReadReportedPlayerFound(facts:, own_realm:, answer:))
       })
     SavingPlayerReport(ignore:, own_realm:) ->
       ExpectsSupport(fn(answer) {
-        ReadPlayerReportSaved(ignore:, own_realm:, answer:)
+        ForReport(ReadPlayerReportSaved(ignore:, own_realm:, answer:))
       })
     LoadingKeySet(set_id:) ->
-      ExpectsKeySets(fn(answer) { ReadKeySetLoaded(set_id:, answer:) })
-    SavingKeySet -> ExpectsKeySets(fn(answer) { ReadKeySetSaved(answer:) })
+      ExpectsKeySets(fn(answer) { ForKeys(ReadKeySetLoaded(set_id:, answer:)) })
+    SavingKeySet ->
+      ExpectsKeySets(fn(answer) { ForKeys(ReadKeySetSaved(answer:)) })
     Readying | BankingGuild(..) -> ExpectsNone
     Swapping(invite:, attempt:, swap:) ->
-      ExpectsSwap(fn(answer) { ReadSwap(invite:, attempt:, swap:, answer:) })
+      ExpectsSwap(fn(answer) {
+        ForTrade(ReadSwap(invite:, attempt:, swap:, answer:))
+      })
     SavingKeySetKind(kind:) ->
-      ExpectsKeySets(fn(answer) { ReadKeySetKindSaved(kind:, answer:) })
+      ExpectsKeySets(fn(answer) { ForKeys(ReadKeySetKindSaved(kind:, answer:)) })
     SavingOwnStatus(write:) ->
-      ExpectsOwnStatus(fn(answer) { ReadOwnStatusSaved(write:, answer:) })
+      ExpectsOwnStatus(fn(answer) {
+        ForFriendship(ReadOwnStatusSaved(write:, answer:))
+      })
     ListingAccountFriends ->
-      ExpectsAccountFriends(fn(answer) { ReadAccountFriends(answer:) })
+      ExpectsAccountFriends(fn(answer) {
+        ForFriendship(ReadAccountFriends(answer:))
+      })
     WritingAccountFriends(sent:) ->
       ExpectsAccountFriends(fn(answer) {
-        ReadAccountFriendsWritten(sent:, answer:)
+        ForFriendship(ReadAccountFriendsWritten(sent:, answer:))
       })
     Accepting(invite:) ->
-      ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
+      ExpectsFriendships(fn(answer) {
+        ForFriendship(ReadAccepting(invite:, answer:))
+      })
     Settling(asker:) ->
-      ExpectsResidence(fn(answer) { ReadSettling(asker:, answer:) })
-    Decorating(save:) -> ExpectsDecor(fn(answer) { ReadDecor(save:, answer:) })
+      ExpectsResidence(fn(answer) { ForHome(ReadSettling(asker:, answer:)) })
+    Decorating(save:) ->
+      ExpectsDecor(fn(answer) { ForDecor(ReadDecor(save:, answer:)) })
     FindingHome(by:, name:, seq:, facts:) ->
       ExpectsHome(fn(answer) {
-        ReadHomeFound(by:, name:, seq:, facts:, answer:)
+        ForHome(ReadHomeFound(by:, name:, seq:, facts:, answer:))
       })
     ReadingHome(rows:, facts:) ->
-      ExpectsHome(fn(answer) { ReadHomeRead(rows:, facts:, answer:) })
+      ExpectsHome(fn(answer) { ForHome(ReadHomeRead(rows:, facts:, answer:)) })
     SavingPrivacy(level:, seq:) ->
-      ExpectsResidence(fn(answer) { ReadPrivacySaved(level:, seq:, answer:) })
+      ExpectsResidence(fn(answer) {
+        ForHome(ReadPrivacySaved(level:, seq:, answer:))
+      })
     ListingHomes(seq:) ->
-      ExpectsHome(fn(answer) { ReadHomesListed(seq:, answer:) })
+      ExpectsHome(fn(answer) { ForHome(ReadHomesListed(seq:, answer:)) })
     FindingNeighbour(by:, name:) ->
-      ExpectsHome(fn(answer) { ReadNeighbourFound(by:, name:, answer:) })
+      ExpectsHome(fn(answer) {
+        ForFriendship(ReadNeighbourFound(by:, name:, answer:))
+      })
     Neighbouring(asked:) ->
-      ExpectsNeighbours(fn(answer) { ReadNeighbouring(asked:, answer:) })
+      ExpectsNeighbours(fn(answer) {
+        ForFriendship(ReadNeighbouring(asked:, answer:))
+      })
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
-        ReadSavingAchievements(changes:, answer:)
+        ForAchievement(ReadSavingAchievements(changes:, answer:))
       })
     SavingPathMissions(missions:, path_experience:, total:) ->
       ExpectsPathMissions(fn(answer) {
-        ReadSavingPathMissions(missions:, path_experience:, total:, answer:)
+        ForPath(ReadSavingPathMissions(
+          missions:,
+          path_experience:,
+          total:,
+          answer:,
+        ))
       })
     ClaimingPathReward(path_reward_id:, grow:) ->
       ExpectsPathMissions(fn(answer) {
-        ReadClaimingPathReward(path_reward_id:, grow:, answer:)
+        ForPath(ReadClaimingPathReward(path_reward_id:, grow:, answer:))
       })
     SavingTaxiNode(node_id:, seq:) ->
       ExpectsTaxiNodes(fn(answer) {
-        ReadSavingTaxiNode(node_id:, seq:, answer:)
+        ForTravel(ReadSavingTaxiNode(node_id:, seq:, answer:))
       })
     SavingTitle(title_id:, received_unix_seconds:, source:) ->
       ExpectsTitles(fn(answer) {
-        ReadSavingTitle(title_id:, received_unix_seconds:, source:, answer:)
+        ForTitle(ReadSavingTitle(
+          title_id:,
+          received_unix_seconds:,
+          source:,
+          answer:,
+        ))
       })
     RevokingTitle(title_id:) ->
-      ExpectsTitles(fn(answer) { ReadRevokingTitle(title_id:, answer:) })
+      ExpectsTitles(fn(answer) {
+        ForTitle(ReadRevokingTitle(title_id:, answer:))
+      })
     SavingShownTitle(title_id:) ->
-      ExpectsTitles(fn(answer) { ReadSavingShownTitle(title_id:, answer:) })
+      ExpectsTitles(fn(answer) {
+        ForTitle(ReadSavingShownTitle(title_id:, answer:))
+      })
     FoundingGuild(founding:, held:, seq:) ->
       ExpectsGuilds(fn(answer) {
-        ReadFoundingGuild(founding:, held:, seq:, answer:)
+        ForGuild(ReadFoundingGuild(founding:, held:, seq:, answer:))
       })
     Summoning(..)
     | LeavingMap(..)
@@ -1775,23 +2165,24 @@ fn next_of_the_map_or_entry(
     Load -> "the store"
     Summon | Leave | Join -> "the map"
   }
+  let travel = fn(reading) { ReadMap(ForTravelMap(reading)) }
   let absent = fn(why) {
     let text = who <> " " <> why
     case ask {
-      Summon -> NotAnswered(text:)
-      Load | Join | Leave -> Unanswered(text:)
+      Summon -> travel(NotAnswered(text:))
+      Load | Join | Leave -> Ended(Unanswered(text:))
     }
   }
   case outcome {
-    StoppedWaiting -> Stopped
+    StoppedWaiting -> Ended(Stopped)
     NotRunning ->
       case ask {
-        Leave -> NoMapHolds
+        Leave -> travel(NoMapHolds)
         Summon | Load | Join -> absent("was not running")
       }
     EndedBeforeAnswer ->
       case ask {
-        Leave -> NoMapHolds
+        Leave -> travel(NoMapHolds)
         Summon | Load | Join -> absent("ended before it answered")
       }
     NoAnswerInTime -> absent("gave no answer in time")
@@ -1800,44 +2191,45 @@ fn next_of_the_map_or_entry(
       case ask, answer {
         Load, store.ForWorld(answer:) -> ReadWorld(answer:)
         Load, store.Unavailable | Join, store.Unavailable ->
-          Unanswered(text: "the store is unavailable")
+          Ended(Unanswered(text: "the store is unavailable"))
         Summon, _ | Leave, _ | Load, _ | Join, _ -> not_asked(kind:)
       }
     Readied(..) | Banked(..) -> not_asked(kind:)
     Mapped(answer:) ->
       case ask, answer {
-        Summon, map_message.Summoned(..)
-        | Summon, map_message.NotSummoned(..)
-        | Leave, map_message.Left
-        | Join, map_message.Joined(..)
-        | Join, map_message.NotJoined(..)
-        -> ReadMap(answer:)
+        Summon, map_message.Summoned(unit_id:) -> travel(ReadSummoned(unit_id:))
+        Summon, map_message.NotSummoned(reason:) ->
+          travel(ReadNotSummoned(reason:))
+        Leave, map_message.Left -> travel(ReadLeft)
+        Join, map_message.Joined(..) | Join, map_message.NotJoined(..) ->
+          ReadJoin(answer:)
         Summon, _ | Leave, _ | Load, _ | Join, _ -> not_asked(kind:)
       }
   }
 }
 
-/// What an ask about a dungeon's copy does at `outcome`: none ends the connection. A copy no
-/// map runs answers `gone`, and one that did not answer `unheard`.
+/// What an ask about a dungeon's copy does at `outcome`: none ends the connection. What the
+/// copy `said` to the ask is read; a copy no map runs answers `gone`, and one that did not
+/// answer `unheard`.
 fn next_of_the_copy(
   kind kind: Kind,
   outcome outcome: Outcome,
-  unheard unheard: map_message.Outgoing,
-  gone gone: map_message.Outgoing,
+  unheard unheard: Bool,
+  gone gone: Bool,
+  said said: fn(map_message.Outgoing) -> Result(Bool, Nil),
+  read read: fn(Bool) -> InstanceMapReading,
 ) -> Next {
-  case kind, outcome {
-    _, StoppedWaiting -> Stopped
-    _, NotRunning -> ReadMap(answer: gone)
-    _, EndedBeforeAnswer | _, NoAnswerInTime -> ReadMap(answer: unheard)
-    Visiting(..), Mapped(answer: map_message.CopyUse(..) as answer)
-    | Resetting(..), Mapped(answer: map_message.CopyReset(..) as answer)
-    -> ReadMap(answer:)
-    _, Mapped(..)
-    | _, Answered(..)
-    | _, Readied(..)
-    | _, Banked(..)
-    | _, Misdirected
-    -> not_asked(kind:)
+  let answered = fn(answer) { ReadMap(ForInstanceMap(read(answer))) }
+  case outcome {
+    StoppedWaiting -> Ended(Stopped)
+    NotRunning -> answered(gone)
+    EndedBeforeAnswer | NoAnswerInTime -> answered(unheard)
+    Mapped(answer:) ->
+      case said(answer) {
+        Ok(answer) -> answered(answer)
+        Error(Nil) -> not_asked(kind:)
+      }
+    Answered(..) | Readied(..) | Banked(..) | Misdirected -> not_asked(kind:)
   }
 }
 
@@ -2081,22 +2473,31 @@ fn without_answer(
     ExpectsSwap(read:) -> ReadStore(reading: read(Error(Nil)))
     // A read of a home changes nothing, and the visit says what a missing answer leaves.
     ExpectsHome(read:) -> ReadStore(reading: read(None))
-    ExpectsExpiry(..) -> ExpiryUnanswered(text: what(kind:) <> ": " <> why)
+    ExpectsExpiry(..) ->
+      ReadStore(
+        reading: ForItem(ExpiryUnanswered(text: what(kind:) <> ": " <> why)),
+      )
     // A settlement and a read of prices change nothing the player waits for, so they can be
     // asked again. A post and a cancel may have committed.
     ExpectsMarket(asking:, intent:, ..) -> {
       let text = what(kind:) <> ": " <> why
       case commodity.changes(asking:) {
-        True -> Lost(text:)
-        False -> MarketUnanswered(asking:, intent:, text:)
+        True -> Ended(Lost(text:))
+        False ->
+          ReadStore(
+            reading: ForMarket(MarketUnanswered(asking:, intent:, text:)),
+          )
       }
     }
     // As the exchange's: a post, a bid and a cancel may have committed.
     ExpectsAuction(asking:, intent:, ..) -> {
       let text = what(kind:) <> ": " <> why
       case auction.changes(asking:) {
-        True -> Lost(text:)
-        False -> AuctionUnanswered(asking:, intent:, text:)
+        True -> Ended(Lost(text:))
+        False ->
+          ReadStore(
+            reading: ForMarket(AuctionUnanswered(asking:, intent:, text:)),
+          )
       }
     }
     ExpectsItems(..)
@@ -2126,16 +2527,19 @@ fn without_answer(
       let text = what(kind:) <> ": " <> why
       use <- bool.guard(
         kind == ListingMail(listing: mail.MailCame),
-        MailUnlisted(text:),
+        ReadStore(reading: ForMail(MailUnlisted(text:))),
       )
       use <- bool.guard(
         kind == ListingAccountFriends,
-        AccountFriendsUnlisted(text:),
+        ReadStore(reading: ForFriendship(AccountFriendsUnlisted(text:))),
       )
-      use <- bool.guard(owed_at_a_play(kind:), OwedAgain(text:))
+      use <- bool.guard(
+        owed_at_a_play(kind:),
+        ReadStore(reading: OwedAgain(text:)),
+      )
       case saved_then(kind:) {
         Some(_) -> SaveUnanswered(outcome:, saved:)
-        None -> Lost(text:)
+        None -> Ended(Lost(text:))
       }
     }
   }
@@ -2145,11 +2549,13 @@ fn without_answer(
 fn not_asked(kind kind: Kind) -> Next {
   case kind {
     SavingPlace(..) ->
-      NotAsked(
+      Ended(NotAsked(
         text: "the answer is none a save of the player's place asked for",
-      )
+      ))
     TurningIn(..) ->
-      NotAsked(text: what(kind:) <> ": the answer is none a turn-in asked for")
+      Ended(NotAsked(
+        text: what(kind:) <> ": the answer is none a turn-in asked for",
+      ))
     ResettingAmps(..) -> asked_for(kind:, asked: "an AMP reset")
     MovingItem(..) -> asked_for(kind:, asked: "an item change")
     MovingSatchel(..) -> asked_for(kind:, asked: "a move of crafting material")
@@ -2233,19 +2639,20 @@ fn not_asked(kind kind: Kind) -> Next {
     FindingNeighbour(..) ->
       asked_for(kind:, asked: "a find of a player to be neighbours with")
     Neighbouring(..) -> asked_for(kind:, asked: "a write of a neighbour link")
-    Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
+    Summoning(..) ->
+      Ended(NotAsked(text: "the answer is none a summon asked for"))
     LeavingMap(..) ->
-      NotAsked(text: "the answer is none the leave of the map asked for")
+      Ended(NotAsked(text: "the answer is none the leave of the map asked for"))
     Loading | Joining ->
-      NotAsked(text: "the answer is none world entry asked for")
+      Ended(NotAsked(text: "the answer is none world entry asked for"))
     Visiting(..) | Resetting(..) -> asked_for(kind:, asked: "a dungeon copy")
   }
 }
 
 fn asked_for(kind kind: Kind, asked asked: String) -> Next {
-  NotAsked(
+  Ended(NotAsked(
     text: what(kind:) <> ": the answer is none " <> asked <> " asked for",
-  )
+  ))
 }
 
 /// What the store's answer to a save says, for the game connection's rule to

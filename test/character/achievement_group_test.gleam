@@ -30,7 +30,7 @@ import genesis_prime/character/achievement_earn.{
   type Subject, KilledUnit, LevelReached, ReputationLevel,
 }
 import genesis_prime/character/character.{State}
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_out
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest
 import genesis_prime/character/reputation_standing
@@ -240,7 +240,7 @@ pub fn a_level_or_a_reputation_that_reaches_the_value_completes_a_type_54_or_42_
     let #(_, outs) =
       dorian_support.turn_in_of_asked(entered:, rules:, facts:, quest_id:)
     let assert [
-      character_rule.Ask(
+      character_out.Ask(
         request: store.Items(store.TurnInQuest(achievements:, ..)),
         ..,
       ),

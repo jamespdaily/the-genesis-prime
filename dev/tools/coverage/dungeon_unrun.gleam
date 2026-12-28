@@ -25,10 +25,9 @@ pub fn counts(
   let own =
     list.filter(rows, fn(row) { row.public_event_id == record.event_id.value })
   let run =
-    set.from_list([
-      record.timer.objective.value,
-      ..list.map(dungeon_event.goals(record), fn(goal) { goal.objective.value })
-    ])
+    set.from_list(
+      list.map(dungeon_event.objectives_run(record), fn(id) { id.value }),
+    )
   Count(
     event_id: record.event_id.value,
     rows: list.length(own),
@@ -42,7 +41,7 @@ pub fn counts(
 pub fn report(counts counts: List(Count)) -> String {
   string.join(
     [
-      "Dungeon events, objective rows not run, so the tracker shows none of them:",
+      "Dungeon events, objective rows not run, so the tracker shows none of them, which is a guess of what a player should see:",
       ..list.map(counts, fn(count) {
         "- PublicEvent "
         <> int.to_string(count.event_id)

@@ -3,7 +3,7 @@
 //// holds. By default it is a Technologist who knows recipe 1243 and holds nothing to make it.
 
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{type Rules}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/interaction
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/loader/store as table_store

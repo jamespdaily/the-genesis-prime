@@ -26,7 +26,9 @@ import character/craft_bench
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
@@ -433,7 +435,7 @@ fn finished(
     && !list.any(first, loot.is_draw)
     as "nothing is asked or drawn when the cast begins"
   let #(drawing, outs) = landed(state: running, bench:)
-  assert list.filter(outs, loot.is_draw) == [character_rule.Draw(count: 4)]
+  assert list.filter(outs, loot.is_draw) == [character_out.Draw(count: 4)]
     as "the roll is one word, drawn when the cast lands"
   assert path_unlock_support.asked(outs:) == []
   rolled(state: drawing, bench:, word:)

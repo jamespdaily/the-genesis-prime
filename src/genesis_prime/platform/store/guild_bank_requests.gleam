@@ -87,7 +87,7 @@ pub fn written(
             False -> none
           }
         })
-      sql.add_guild_bank_use(connection, guild_id, actor, 0, taken)
+      sql.add_guild_bank_use(connection, guild_id, actor, 0, taken, 0)
       |> unit_of_work.changed
       |> result.map(fn(row) { Some(use_of(row)) })
     }

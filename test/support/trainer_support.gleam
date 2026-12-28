@@ -13,7 +13,9 @@
 
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/interaction
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/intent
@@ -308,9 +310,9 @@ pub fn forwarded_responses_shown(
 
 /// The rules of the character with Dorian Walker's stock known, so a vendor click opens.
 pub fn rules_with_the_vendor(rules rules: Rules) -> Rules {
-  character_rule.Rules(
+  character_settings.Rules(
     ..rules,
-    quests: character_rule.QuestRules(
+    quests: character_settings.QuestRules(
       ..rules.quests,
       vendors: vendor_support.stocking(creature_ids: [74_812]),
     ),

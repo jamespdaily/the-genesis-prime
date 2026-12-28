@@ -56,8 +56,8 @@ create table content.dungeon_entrance (
 create table content.dungeon_event (
   event_id integer not null,
   world_id integer not null,
-  timer_objective_id integer not null,
-  timer_within_ms integer not null,
+  timer_objective_id integer,
+  timer_within_ms integer,
   medal_bronze integer,
   medal_silver integer,
   medal_gold integer,
@@ -72,6 +72,8 @@ create table content.dungeon_event (
     foreign key (medal_source) references content.content_source (name),
   constraint dungeon_event_numbers_are_positive check (
     event_id > 0 and timer_objective_id > 0 and timer_within_ms > 0),
+  constraint dungeon_event_timer_is_whole check (
+    (timer_objective_id is null) = (timer_within_ms is null)),
   constraint dungeon_event_medals_are_whole_with_their_source check (
     num_nulls(medal_bronze, medal_silver, medal_gold, medal_source) in (0, 4)),
   constraint dungeon_event_medals_rise check (
@@ -159,7 +161,7 @@ create table content.dungeon_pad (
   landing_location_id integer not null,
   after_goal_id integer,
   source text not null,
-  constraint dungeon_pad_pkey primary key (creature_id),
+  constraint dungeon_pad_pkey primary key (world_id, creature_id),
   constraint dungeon_pad_dungeon_is_stored
     foreign key (world_id) references content.dungeon (world_id),
   constraint dungeon_pad_waits_for_a_goal
@@ -314,13 +316,13 @@ comment on column content.dungeon_entrance.source is 'Where the portal and its r
 comment on table content.dungeon_event is 'The public event of a dungeon or built expedition, with its time limit and medals.';
 comment on column content.dungeon_event.event_id is 'The PublicEvent id.';
 comment on column content.dungeon_event.world_id is 'The dungeon whose event it is.';
-comment on column content.dungeon_event.timer_objective_id is 'The PublicEventObjective id that succeeds when the event ends in time.';
+comment on column content.dungeon_event.timer_objective_id is 'The PublicEventObjective id that succeeds when the event ends in time; null for none.';
 comment on column content.dungeon_event.timer_within_ms is 'The event ends in time when it ends in less than this.';
 comment on column content.dungeon_event.medal_bronze is 'The points at which the bronze medal shows as reached; null for no medals.';
 comment on column content.dungeon_event.medal_silver is 'The points of the silver medal.';
 comment on column content.dungeon_event.medal_gold is 'The points of the gold medal.';
 comment on column content.dungeon_event.medal_source is 'Where the medal points come from.';
-comment on column content.dungeon_event.source is 'Where its time limit comes from.';
+comment on column content.dungeon_event.source is 'Where the event and its time limit come from.';
 
 comment on table content.dungeon_goal is 'One goal of a dungeon event: a step of it, or a bonus goal beside the steps.';
 comment on column content.dungeon_goal.objective_id is 'The PublicEventObjective id.';
@@ -343,7 +345,7 @@ comment on column content.dungeon_goal.walker_id is 'The Creature2 id of a walk:
 comment on column content.dungeon_goal.walk_mark is 'pause for a pause of the walk passed, end for the walk over.';
 comment on column content.dungeon_goal.opens_with_id is 'For a bonus goal, the goal it opens with; null with opens_after_id for the start of the event.';
 comment on column content.dungeon_goal.opens_after_id is 'For a bonus goal, the goal whose success opens it.';
-comment on column content.dungeon_goal.source is 'Where its place in the order and what opens it come from.';
+comment on column content.dungeon_goal.source is 'Where its place in the order, what opens it, what finishes it and the hold of its units come from; server_choice where any of them is a choice of this server.';
 
 comment on table content.dungeon_pad is 'One object whose use moves its user within the copy: a teleport pad or a lift.';
 comment on column content.dungeon_pad.creature_id is 'The Creature2 id of the object.';
@@ -357,7 +359,7 @@ comment on column content.dungeon_door.event_id is 'The PublicEvent id.';
 comment on column content.dungeon_door.creature_id is 'The Creature2 id of the door.';
 comment on column content.dungeon_door.prop is 'The prop of the area files the one unit claims; 0 for every unit of the creature.';
 comment on column content.dungeon_door.used_creature_id is 'The Creature2 id whose use opens it; null for a door that opens by goals.';
-comment on column content.dungeon_door.source is 'Where the door and what opens it come from.';
+comment on column content.dungeon_door.source is 'Where the door, its prop and the use that opens it come from.';
 
 comment on table content.dungeon_door_goal is 'A goal that must succeed for a door to open; a door with none, and no use, stands open.';
 comment on column content.dungeon_door_goal.event_id is 'The PublicEvent id.';
@@ -403,14 +405,15 @@ comment on column content.dungeon_window.source is 'Where the window comes from.
 -- Swordmaiden (1271), Skullcano (1263), Infestation (1232) and Fragment Zero (3180). Infestation
 -- and Fragment Zero are expeditions: World type 1, which most quest worlds have.
 -- Starts: WorldLocation2 40297, 17697, 17870, 49654 and 48725 are bezgelor's values, marked
--- guesses; 34428, the row before the Sanctuary's three wing entrances 34429 to 34431 on the
--- ground, is this project's guess.
+-- guesses, the last from NexusForever's world data; 34428, the row before the Sanctuary's three
+-- wing entrances 34429 to 34431 on the ground, is this project's guess.
 -- Entry: walked into, but for Skullcano's boat (Creature2.32444), Infestation's two shuttles
 -- (Creature2.22988) and Fragment Zero's four transports (Creature2.68961, Creature2.68961.click),
 -- which are clicked. Each exit (Creature2.40771, Creature2.40770, 41148, 40772, Creature2.22806,
 -- Creature2.69013) casts its activate spell, and the server moves the player when it finishes.
--- Circles: Stormtalon's Lair's and the Sanctuary's are this project's choice; Kel Voreth's
--- entrance asks within its portal's own hit radius.
+-- Fragment Zero's exit stands from the start.
+-- Circles: Stormtalon's Lair's is from bezgelor's testers and the Sanctuary's is this project's
+-- guess; Kel Voreth's entrance asks within its portal's own hit radius.
 -- The pit: the Sanctuary's temple stands in a pit whose ground is at -1156.6, and its lowest
 -- platform is near -858 (the client's map files); -900 is this project's guess.
 -- Finder maps: MatchingGameMap.dungeons. Infestation's rows (74, 81, 117) and Fragment Zero's
@@ -418,7 +421,7 @@ comment on column content.dungeon_window.source is 'Where the window comes from.
 insert into content.dungeon
   (world_id, start_location_id, exit_creature_id, clicked, circle_x, circle_z, circle_radius, circle_source, fall_height, fall_height_source, finder_map_id, source)
 values
-  (382, 17697, 40770, false, 5592.87, -1783.6, 2.5, 'server_choice', null, null, 10, 'bezgelor_guess'),
+  (382, 17697, 40770, false, 5592.87, -1783.6, 2.5, 'bezgelor', null, null, 10, 'bezgelor_guess'),
   (1232, 49654, 22806, true, null, null, null, null, null, null, null, 'bezgelor_guess'),
   (1263, 17870, 40772, true, null, null, null, null, null, null, 8, 'bezgelor_guess'),
   (1271, 34428, 41148, false, 549.6, -3801.0, 4.0, 'server_choice', -900.0, 'server_choice', 12, 'server_choice'),
@@ -428,7 +431,8 @@ values
 -- Return places: WorldLocation2 24997, 12676, 32913, 45623, 16585 and 28998, beside each
 -- entrance and outside it: this project's guesses, because no column names a row's purpose.
 -- Infestation has one for each faction, beside that faction's shuttle. Fragment Zero has two
--- transports for each faction, with rows 49362, 49361, 49337 and 49363.
+-- transports for each faction, with rows 49362, 49361, 49337 and 49363; that a faction's first is
+-- Deradune's or Algoroc's is a guess.
 insert into content.dungeon_entrance
   (creature_id, world_id, position, return_location_id, faction_id, source)
 values
@@ -446,8 +450,9 @@ values
 -- The events: Kel Voreth's (PublicEvent 161), Stormtalon's Lair's (145), the Sanctuary's (166),
 -- Skullcano's (148), Infestation's (95) and Fragment Zero's (680).
 -- Time limits: 3202, 3201, 3204 and 3203 read "within 40 minutes", "within 40 minutes", "within
--- 60 minutes" and "within 45 minutes", and Infestation's 4703 is 18 minutes by its row's failure
--- time. That the limit itself is too late is a guess; bezgelor still gives the bonus at it.
+-- 60 minutes" and "within 45 minutes", and Infestation's 4703 is 18 minutes and Fragment Zero's
+-- 4690 30 minutes by their rows' failure time. That the limit itself is too late is a guess;
+-- bezgelor still gives the bonus at it.
 -- Medals: the points are bezgelor's guess. With none, the client shows each medal as reached
 -- (DungeonMedals.lua, `nPoints >= nBronze`). Infestation's rows give no medal points.
 insert into content.dungeon_event
@@ -458,11 +463,13 @@ values
   (148, 1263, 3203, 2700000, 6300, 8800, 10600, 'bezgelor_guess', 'client'),
   (161, 1336, 3202, 2400000, 4250, 6750, 8350, 'bezgelor_guess', 'client'),
   (166, 1271, 3204, 3600000, 9400, 11600, 14300, 'bezgelor_guess', 'client'),
-  (680, 3180, 4690, 1800000, null, null, null, null, 'server_choice');
+  (680, 3180, 4690, 1800000, null, null, null, null, 'client');
 
 -- The order of the goals is retail guides' and bezgelor's: no row gives one, since no objective
 -- has a parent or a display order. The goals' texts agree: 445 says the Blood Pit is fought
--- through first, 313 "gain access to the summoning area".
+-- through first, 313 "gain access to the summoning area". Fragment Zero's order is bezgelor's
+-- guess, and so is Infestation's, made simpler here: bezgelor opens the breaches when a player goes
+-- down into the Cargo Bay. The Sanctuary's second step takes its bosses in any order (bezgelor).
 -- 445's row names TargetGroup 3972, a group of races (184 and 278) that holds the three bosses
 -- too, so its creatures are bezgelor's four pit creatures (a guess).
 -- 449: Creature2 32531 and 32533 are described "e449 - Forgemaster Trogun - Normal / Veteran".
@@ -470,8 +477,10 @@ values
 -- Infestation: 1438's row names no place, and its circle is WorldLocation2 32902's, that the row
 -- gives it this use a guess; the breaches and the parasites are held until their step (guesses,
 -- bezgelor's).
--- Fragment Zero: 4421 and 4420 are done at Jo's and Syrus's own spots (WorldLocation2 48716 and
--- 48726), not at their rows' places; 4641 and 4642 are talks, done as uses of the unit.
+-- Fragment Zero: no source on record says that the ambushers of 4425 are held until its step, so
+-- that counts as this server's choice. 4421 and 4420 are done at Jo's and Syrus's own spots
+-- (WorldLocation2 48716 and 48726), not at their rows' places; 4641 and 4642 are talks, done as
+-- uses of the unit.
 -- That 4655 ends with Captain Hugo's pause at his door, 4641 waits for him at the airlock and
 -- 4447 ends as he reaches the ship is this project's reading of the goals' texts; the client
 -- leaves what completes 4655 and 4447 to the server (PublicEventObjective.type_25).
@@ -494,11 +503,11 @@ values
 insert into content.dungeon_goal
   (objective_id, event_id, step, position, kind, creature_ids, creature_source, location_id, location_source, area_zone_id, area_x, area_z, area_radius, area_source, spent, held, walker_id, walk_mark, opens_with_id, opens_after_id, source)
 values
-  (1005, 95, 1, 1, 'arrived', '{}', null, null, null, null, 0.03, 71.0, 50.0, 'bezgelor_guess', false, false, null, null, null, null, 'bezgelor'),
-  (228, 95, 2, 1, 'used', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
+  (1005, 95, 1, 1, 'arrived', '{}', null, null, null, null, 0.03, 71.0, 50.0, 'bezgelor_guess', false, false, null, null, null, null, 'bezgelor_guess'),
+  (228, 95, 2, 1, 'used', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
   (1007, 95, 3, 1, 'used', '{}', null, null, null, null, null, null, null, null, false, true, null, null, null, null, 'bezgelor_guess'),
-  (1438, 95, 4, 1, 'arrived', '{}', null, 32902, 'server_choice', null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (230, 95, 5, 1, 'used', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
+  (1438, 95, 4, 1, 'arrived', '{}', null, 32902, 'server_choice', null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (230, 95, 5, 1, 'used', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
   (229, 95, 6, 1, 'named', '{22669}', 'server_choice', null, null, null, null, null, null, null, false, true, null, null, null, null, 'bezgelor_guess'),
   (1500, 95, 6, 2, 'named', '{26833}', 'server_choice', null, null, null, null, null, null, null, false, true, null, null, null, null, 'bezgelor_guess'),
   (312, 145, 1, 1, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
@@ -516,30 +525,30 @@ values
   (483, 166, 2, 2, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
   (486, 166, 2, 3, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
   (492, 166, 3, 1, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4397, 680, 1, 1, 'arrived', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4422, 680, 2, 1, 'arrived', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4425, 680, 3, 1, 'named', '{67999,68000}', 'server_choice', null, null, null, null, null, null, null, false, true, null, null, null, null, 'bezgelor'),
-  (4426, 680, 4, 1, 'arrived', '{}', null, null, null, null, 9680.8, -6098.5, 16.0, 'server_choice', false, false, null, null, null, null, 'bezgelor'),
-  (4421, 680, 5, 1, 'arrived', '{}', null, 48716, 'server_choice', null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4423, 680, 6, 1, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4449, 680, 6, 2, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4450, 680, 6, 3, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4424, 680, 6, 4, 'used', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4427, 680, 7, 1, 'arrived', '{}', null, null, null, null, 9680.8, -6098.5, 16.0, 'server_choice', false, false, null, null, null, null, 'bezgelor'),
-  (4429, 680, 8, 1, 'arrived', '{}', null, null, null, null, 10117.7, -6117.8, 16.0, 'server_choice', false, false, null, null, null, null, 'bezgelor'),
-  (4420, 680, 9, 1, 'arrived', '{}', null, 48726, 'server_choice', null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4417, 680, 10, 1, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4432, 680, 10, 2, 'used', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4418, 680, 11, 1, 'arrived', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4430, 680, 12, 1, 'arrived', '{}', null, null, null, 4623, null, null, null, 'bezgelor_guess', false, false, null, null, null, null, 'bezgelor'),
-  (4443, 680, 13, 1, 'arrived', '{}', null, null, null, 4623, null, null, null, 'bezgelor_guess', false, false, null, null, null, null, 'bezgelor'),
-  (4444, 680, 14, 1, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4445, 680, 15, 1, 'used', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4655, 680, 16, 1, 'walked', '{}', null, null, null, null, null, null, null, null, false, false, 68886, 'pause', null, null, 'bezgelor'),
-  (4446, 680, 17, 1, 'arrived', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
-  (4641, 680, 18, 1, 'used', '{}', null, null, null, null, null, null, null, null, false, false, 68886, 'end', null, null, 'bezgelor'),
-  (4447, 680, 19, 1, 'walked', '{}', null, null, null, null, null, null, null, null, false, false, 68860, 'end', null, null, 'bezgelor'),
-  (4642, 680, 20, 1, 'used', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
+  (4397, 680, 1, 1, 'arrived', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4422, 680, 2, 1, 'arrived', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4425, 680, 3, 1, 'named', '{67999,68000}', 'server_choice', null, null, null, null, null, null, null, false, true, null, null, null, null, 'server_choice'),
+  (4426, 680, 4, 1, 'arrived', '{}', null, null, null, null, 9680.8, -6098.5, 16.0, 'server_choice', false, false, null, null, null, null, 'bezgelor_guess'),
+  (4421, 680, 5, 1, 'arrived', '{}', null, 48716, 'server_choice', null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4423, 680, 6, 1, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4449, 680, 6, 2, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4450, 680, 6, 3, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4424, 680, 6, 4, 'used', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4427, 680, 7, 1, 'arrived', '{}', null, null, null, null, 9680.8, -6098.5, 16.0, 'server_choice', false, false, null, null, null, null, 'bezgelor_guess'),
+  (4429, 680, 8, 1, 'arrived', '{}', null, null, null, null, 10117.7, -6117.8, 16.0, 'server_choice', false, false, null, null, null, null, 'bezgelor_guess'),
+  (4420, 680, 9, 1, 'arrived', '{}', null, 48726, 'server_choice', null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4417, 680, 10, 1, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4432, 680, 10, 2, 'used', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4418, 680, 11, 1, 'arrived', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4430, 680, 12, 1, 'arrived', '{}', null, null, null, 4623, null, null, null, 'bezgelor_guess', false, false, null, null, null, null, 'bezgelor_guess'),
+  (4443, 680, 13, 1, 'arrived', '{}', null, null, null, 4623, null, null, null, 'bezgelor_guess', false, false, null, null, null, null, 'bezgelor_guess'),
+  (4444, 680, 14, 1, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4445, 680, 15, 1, 'used', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4655, 680, 16, 1, 'walked', '{}', null, null, null, null, null, null, null, null, false, false, 68886, 'pause', null, null, 'server_choice'),
+  (4446, 680, 17, 1, 'arrived', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
+  (4641, 680, 18, 1, 'used', '{}', null, null, null, null, null, null, null, null, false, false, 68886, 'end', null, null, 'server_choice'),
+  (4447, 680, 19, 1, 'walked', '{}', null, null, null, null, null, null, null, null, false, false, 68860, 'end', null, null, 'server_choice'),
+  (4642, 680, 20, 1, 'used', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor_guess'),
   (4416, 680, null, 1, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, null, 'bezgelor'),
   (4584, 680, null, 2, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, 4416, 'server_choice'),
   (4585, 680, null, 3, 'counted', '{}', null, null, null, null, null, null, null, null, false, false, null, null, null, 4584, 'server_choice'),
@@ -580,9 +589,9 @@ values
 insert into content.dungeon_door
   (event_id, creature_id, prop, used_creature_id, source)
 values
-  (95, 22494, 1070889, null, 'bezgelor'),
+  (95, 22494, 1070889, null, 'server_choice'),
   (95, 22494, 1070904, 22662, 'server_choice'),
-  (95, 22494, 2209465, null, 'bezgelor_guess'),
+  (95, 22494, 2209465, null, 'server_choice'),
   (145, 35180, 0, null, 'client'),
   (145, 36078, 0, null, 'client'),
   (145, 36079, 0, null, 'server_choice'),

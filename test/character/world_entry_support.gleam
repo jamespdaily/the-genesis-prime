@@ -5,7 +5,7 @@
 import character/quest/tutorial_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character
-import genesis_prime/character/character_rule.{
+import genesis_prime/character/character_settings.{
   type QuestRules, type Rules, QuestRules, Rules,
 }
 import genesis_prime/character/friendship/friend_invite

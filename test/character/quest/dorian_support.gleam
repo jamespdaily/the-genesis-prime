@@ -6,9 +6,8 @@ import character/quest/quest_turn_in_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Rules, ToLink,
-}
+import genesis_prime/character/character_out.{type Out, ToLink}
+import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
@@ -159,7 +158,7 @@ pub fn turn_in_of_asked(
       ),
     ])
   case outs {
-    [character_rule.Draw(count:)] ->
+    [character_out.Draw(count:)] ->
       driver.steps(state:, rules:, messages: [
         character_message.Drawn(entropy: zeros(count:)),
       ])

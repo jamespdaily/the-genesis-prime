@@ -8,7 +8,9 @@ import character/character_take_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
@@ -484,14 +486,14 @@ pub fn a_friends_info_is_answered_from_the_table_or_the_card_test() -> Nil {
   let #(_, outs) = informed(0)
   assert outs
     == [
-      character_rule.ReadFriends(
+      character_out.ReadFriends(
         named: who_table.Characters(ids: [7]),
         reading: friend_status.ForInfo(asked:),
       ),
     ]
   list.each([1, 3], fn(number) {
     let #(after, outs) = informed(number)
-    let assert [character_rule.Ask(request: store.Info(..), ..)] = outs
+    let assert [character_out.Ask(request: store.Info(..), ..)] = outs
     let assert Some(character_ask.Informing(..)) = after.asking
   })
   // The read of the friend's row is answered with a 0x0599: online is 0 days.
@@ -530,7 +532,7 @@ fn stepped(
 fn friend_outs(outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {
     case out {
-      character_rule.StartsFriendRound(..) | character_rule.ReadFriends(..) ->
+      character_out.StartsFriendRound(..) | character_out.ReadFriends(..) ->
         True
       _ -> False
     }
@@ -598,7 +600,7 @@ pub fn the_friend_round_runs_only_while_there_are_friends_test() -> Nil {
   let #(state, rules) = friendship_support.a_player()
   let number = friendship_support.own_number(state:)
   let first =
-    character_rule.StartsFriendRound(after_ms: friend_status.first_delay_ms(
+    character_out.StartsFriendRound(after_ms: friend_status.first_delay_ms(
       own: number,
     ))
   let fired = character_message.Timer(timer: character_message.FriendRoundTimer)
@@ -608,14 +610,14 @@ pub fn the_friend_round_runs_only_while_there_are_friends_test() -> Nil {
   let #(state, outs) = stepped(state, rules, fired)
   assert friend_outs(outs)
     == [
-      character_rule.StartsFriendRound(after_ms: 5000),
-      character_rule.ReadFriends(
+      character_out.StartsFriendRound(after_ms: 5000),
+      character_out.ReadFriends(
         named: who_table.Characters(ids: [7]),
         reading: friend_status.ForRound,
       ),
     ]
   let ending =
-    character_rule.Rules(
+    character_settings.Rules(
       ..rules,
       ending_by_ms: Some(world_entry_support.now().monotonic_ms),
     )
@@ -733,8 +735,8 @@ pub fn friend_locations_test() -> Nil {
   // The forwarded message is settled ahead of the read, so the link holds nothing back.
   assert outs
     == [
-      character_rule.ToLink(link_message.Settled(seq: 1, frames: [])),
-      character_rule.ReadFriends(
+      character_out.ToLink(link_message.Settled(seq: 1, frames: [])),
+      character_out.ReadFriends(
         named: who_table.Characters(ids: [8]),
         reading: friend_status.ForLocations(asked: [#(108, 8)], accounts: []),
       ),
@@ -766,12 +768,12 @@ pub fn friend_locations_test() -> Nil {
   let store.AccountId(account) = account_friend.account_id
   assert list.filter(outs, fn(out) {
       case out {
-        character_rule.ReadFriends(..) -> True
+        character_out.ReadFriends(..) -> True
         _ -> False
       }
     })
     == [
-      character_rule.ReadFriends(
+      character_out.ReadFriends(
         named: who_table.Characters(ids: [8]),
         reading: friend_status.ForLocations(asked: [#(108, 8)], accounts: [
           #(account_friend.friendship_id, account),

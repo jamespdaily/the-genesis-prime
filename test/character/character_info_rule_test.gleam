@@ -9,9 +9,11 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered, Informing}
 import genesis_prime/character/character_name
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Draw, Ends, Online, StopsWaiting,
+import genesis_prime/character/character_out.{
+  type Out, Ask, Draw, Ends, Online, StopsWaiting,
 }
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/character_info_full_answer.{
   CharacterInfoFullAnswer,
@@ -375,10 +377,9 @@ pub fn informing_ask_outcomes_table_test() -> Nil {
       )
       // The table carries the request with the answer, so the rule that reads it never matches
       // the kind again.
-      == character_ask.ReadStore(reading: character_ask.ReadInfo(
-        asked:,
-        answer:,
-      ))
+      == character_ask.ReadStore(
+        reading: character_ask.ForInfo(character_ask.ReadInfo(asked:, answer:)),
+      )
       as "the store's answer of the info is read"
   })
   // The client never asks again (`opcode.0x597.no_answer`), so an ask that ends with no answer
@@ -399,7 +400,8 @@ pub fn informing_ask_outcomes_table_test() -> Nil {
   ]
   list.each(lost, fn(row) {
     let #(name, outcome, cause) = row
-    let assert character_ask.Lost(text:) = character_ask.next(kind:, outcome:)
+    let assert character_ask.Ended(character_ask.Lost(text:)) =
+      character_ask.next(kind:, outcome:)
       as { name <> " is lost" }
     assert string.contains(text, cause)
       as { name <> ": the line says what went wrong" }
@@ -420,12 +422,13 @@ pub fn informing_ask_outcomes_table_test() -> Nil {
   ]
   list.each(not_asked, fn(row) {
     let #(name, outcome) = row
-    let assert character_ask.NotAsked(..) = character_ask.next(kind:, outcome:)
+    let assert character_ask.Ended(character_ask.NotAsked(..)) =
+      character_ask.next(kind:, outcome:)
       as { name <> " is none the lookup asked for" }
   })
   // The server stopping ends the wait with no end of the connection by the ask.
   assert character_ask.next(kind:, outcome: character_ask.StoppedWaiting)
-    == character_ask.Stopped
+    == character_ask.Ended(character_ask.Stopped)
     as "a stop ends the wait"
   assert character_ask.end_saves(kind:)
     as "the end of the connection saves the place while the lookup is out"

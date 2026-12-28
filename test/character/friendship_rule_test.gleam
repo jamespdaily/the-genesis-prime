@@ -24,9 +24,8 @@
 
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, Log,
-}
+import genesis_prime/character/character_out.{type Out, Ask, Ends, Log}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/data/message/friendship_type_changed.{FriendshipTypeChanged}
 import genesis_prime/platform/step/step.{LogError, LogWarning}

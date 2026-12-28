@@ -167,7 +167,7 @@
 //// - **The housing messages** end the client's loading screen of the Skyplot: it waits until the
 ////   residence list is non-empty and every residence is ready (`housing.entry_order`), and
 ////   0x010E gives the recall frame's House entry (`housing_sent`); a home a housing quest gives
-////   in play is sent the same message then (`character_rule`).
+////   in play is sent the same message then (`home_step`).
 
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
