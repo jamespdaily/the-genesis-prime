@@ -484,31 +484,48 @@ fn landed(
   let #(run, missing) =
     list.fold(teleports, #(run, []), fn(found, teleport) {
       let #(run, missing) = found
-      let phase = int.to_string(teleport.phase)
       let taken = case list.key_find(rules, teleport.phase) {
         Ok(From(goal)) -> with_landing(run, goal, teleport.location_id)
-        Ok(Waits(goal)) ->
-          Error("goal " <> int.to_string(goal) <> " is not run")
-        Ok(Homeless(why)) -> Error(why)
-        Error(Nil) -> Error("no rule for the phase")
+        Ok(Waits(goal)) -> Error(GoalNotRun(goal))
+        Ok(Homeless(why)) -> Error(NoOpening(why))
+        Error(Nil) -> Error(NoRule)
       }
       case taken {
         Ok(run) -> #(run, missing)
-        Error(why) -> #(run, [
-          Missing(
-            "shiphand.teleports",
-            "phase "
-              <> phase
-              <> " to WorldLocation2 "
-              <> int.to_string(teleport.location_id)
-              <> ": "
-              <> why,
-          ),
-          ..missing
-        ])
+        Error(why) -> #(run, [untaken_line(teleport, why), ..missing])
       }
     })
   #(run, list.reverse(missing))
+}
+
+/// Why no goal takes a teleport.
+type Untaken {
+  GoalNotRun(goal: Int)
+  BonusGoal(goal: Int)
+  LandsAlready(goal: Int)
+  NoRule
+  /// The phase's rule has no goal of its own (`Homeless`).
+  NoOpening(why: String)
+}
+
+fn untaken_line(teleport: Teleport, untaken: Untaken) -> Missing {
+  let named = fn(goal) { "goal " <> int.to_string(goal) }
+  let why = case untaken {
+    GoalNotRun(goal) -> named(goal) <> " is not run"
+    BonusGoal(goal) -> named(goal) <> " is a bonus goal"
+    LandsAlready(goal) -> named(goal) <> " has a landing already"
+    NoRule -> "no rule for the phase"
+    NoOpening(why) -> why
+  }
+  Missing(
+    "shiphand.teleports",
+    "phase "
+      <> int.to_string(teleport.phase)
+      <> " to WorldLocation2 "
+      <> int.to_string(teleport.location_id)
+      <> ": "
+      <> why,
+  )
 }
 
 /// The goals with the landing on `goal`, or why it takes none.
@@ -516,15 +533,14 @@ fn with_landing(
   run: List(Goal),
   goal: Int,
   location_id: Int,
-) -> Result(List(Goal), String) {
-  let named = "goal " <> int.to_string(goal)
+) -> Result(List(Goal), Untaken) {
   use found <- result.try(
     list.find(run, fn(one) { one.row.objective_id == goal })
-    |> result.replace_error(named <> " is not run"),
+    |> result.replace_error(GoalNotRun(goal)),
   )
   case found.row.step, found.row.landing_location_id {
-    None, _ -> Error(named <> " is a bonus goal")
-    Some(_), Some(_) -> Error(named <> " has a landing already")
+    None, _ -> Error(BonusGoal(goal))
+    Some(_), Some(_) -> Error(LandsAlready(goal))
     Some(_), None ->
       Ok(
         list.map(run, fn(one) {
