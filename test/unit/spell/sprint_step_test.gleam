@@ -276,6 +276,18 @@ pub fn a_licence_and_a_sprint_multiply_test() -> Nil {
     as "(1.0 + 0.35) x 1.5, not 1.0 x 1.5 + 0.35"
 }
 
+/// UnitVehicle 536 is of type 4, a hoverboard's (`0x14047be40`), and UnitVehicle 1 is not.
+pub fn a_hoverboard_is_told_from_another_mount_by_its_vehicle_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, _) = begun()
+  let riding_on = fn(mount) {
+    let #(riding, _) = ride_support.mounted_on(unit:, mount:)
+    sprint_rule.riding(state: riding.sprint)
+  }
+  assert riding_on(ride_support.board()) == sprint_rule.OnHoverboard
+  assert riding_on(ride_support.ground()) == sprint_rule.OnMount
+}
+
 pub fn a_running_mount_sprint_is_not_taken_for_gone_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(riding, _) =

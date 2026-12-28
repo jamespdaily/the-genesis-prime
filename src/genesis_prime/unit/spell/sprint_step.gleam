@@ -177,7 +177,7 @@ fn combat_cast_started(
           [
             out.Log(
               level: LogWarning,
-              text: "The client's key frame 0x017E in combat asked for the combat sprint, and the cast rule refused the press (result "
+              text: "The combat sprint, asked for by the key's frame 0x017E or by a change of ride with the key held, was refused by the cast rule (result "
                 <> int.to_string(cast_result.to_value(result))
                 <> detail
                 <> "): no cast starts, and the sprint energy "
