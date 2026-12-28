@@ -1593,27 +1593,19 @@ fn repair_limited(limit: Int) -> List(GuildRank) {
   })
 }
 
-/// The expected values are the client's own check of what it offers to repair on the guild's
-/// money (`0x1403c2a20`): the cost against what the rank may still spend today and against the
-/// bank.
+/// The limit is what the client shows and sends of it: the rank's daily repair limit less what
+/// was spent on repairs today (`opcode.0x14c`). The client compares no cost with it or with the
+/// bank, so the two refusals are the server's choice.
 pub fn guild_bank_decide_repair_keeps_to_the_ranks_daily_limit_test() -> Nil {
   use <- owned_test.run(5000)
   let worn = [store.DurabilityChange(item_guid: 60, lost: 5)]
   let repair = fn(cost) { store.PayRepair(guild: ours, worn:, cost:) }
   let pays = fn(cost) { Ok(guild_change.PayRepair(ours, worn, cost)) }
   let by = fn(limit, money, day, spent) {
-    Facts(
-      ..banking(rank: 1, ranks: repair_limited(limit), money:, used: None),
-      bank: BankFacts(
-        ..no_funds,
-        money:,
-        today:,
-        used: Some(#(
-          day,
-          store.BankUse(..store.no_bank_use, repair_spent: spent),
-        )),
-      ),
-    )
+    let facts =
+      banking(rank: 1, ranks: repair_limited(limit), money:, used: None)
+    let day_use = store.BankUse(..store.no_bank_use, repair_spent: spent)
+    Facts(..facts, bank: BankFacts(..facts.bank, used: Some(#(day, day_use))))
   }
   let over = Error(guild_result.ExceededMoneyWithdrawLimitToday)
   let short = Error(guild_result.InsufficientMoneyInGuild)
@@ -1639,14 +1631,11 @@ pub fn guild_bank_decide_repair_keeps_to_the_ranks_daily_limit_test() -> Nil {
     ),
     #(
       "money taken today is its own count",
-      Facts(
-        ..by(100, 1000, today, 0),
-        bank: BankFacts(
-          ..no_funds,
-          money: 1000,
-          today:,
-          used: Some(counted(#(today, 100))),
-        ),
+      banking(
+        rank: 1,
+        ranks: repair_limited(100),
+        money: 1000,
+        used: Some(#(today, 100)),
       ),
       repair(100),
       pays(100),

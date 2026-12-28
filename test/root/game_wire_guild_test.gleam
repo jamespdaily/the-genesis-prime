@@ -59,13 +59,13 @@ import genesis_prime/platform/store/store.{AccountId, GuildId}
 import genesis_prime/platform/store/worker
 import genesis_prime/root/server
 import gleam/dynamic/decode
-import gleam/erlang/process
 import gleam/function
 import gleam/int
 import gleam/list
 import gleam/string
 import platform/store/account_store_support
 import pog
+import root/ask_support
 import support/character_support
 import support/character_tables
 import support/database_support
@@ -75,7 +75,6 @@ import support/login_support
 import support/message_support
 import support/path_unlock_support
 import support/vendor_support
-import tools/open_wait
 import tools/owned_test
 
 /// The guild registrar, Creature2 31736 (`activationFlags` 0x100).
@@ -1204,26 +1203,25 @@ fn looted(
       "select account_id::bigint from character where character_id = "
         <> int.to_string(character),
     ))
-  let answers = process.new_subject()
-  let assert Ok(_) =
-    worker.ask(
-      started.settings.store,
-      store.Items(store.TakeTaxedCredits(
-        account_id: account,
-        character_id: store.character_id(character),
-        session_epoch: epoch,
-        held:,
-        after: held + sum,
-        guild: GuildId(guild),
-      )),
-      account_store_support.ask_deadline(),
-      fn(answer) { process.send(answers, answer) },
-    )
-    as "the store started a worker"
-  assert open_wait.selected(
-      selector: process.new_selector() |> process.select(answers),
-      what: "the store's answer to the take",
-    )
+  let take =
+    store.Items(store.TakeTaxedCredits(
+      account_id: account,
+      character_id: store.character_id(character),
+      session_epoch: epoch,
+      held:,
+      after: held + sum,
+      guild: GuildId(guild),
+    ))
+  let #(_, answer) =
+    ask_support.ask_and_wait(send: fn(reply) {
+      worker.ask(
+        started.settings.store,
+        take,
+        account_store_support.ask_deadline(),
+        reply,
+      )
+    })
+  assert answer
     == store.ForItems(store.CurrencySet(amount: held + sum - sum / 20))
   let assert Ok(_) =
     service.send_by_name(

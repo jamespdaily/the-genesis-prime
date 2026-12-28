@@ -27,7 +27,8 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a spend: the store may have committed the spend and
 ////                                                its recipes together, so the next entry reads both;
-////                                                no copy and no 0x085F is sent)
+////                                                no copy and no 0x085F is sent; a repair: its items
+////                                                are left out of the save)
 ////                                     ─▶ ExpiryUnanswered   instead, for the delete of an item
 ////                                                that ran out: a warning, the item stays and its
 ////                                                timer asks again, as the player asked for nothing
@@ -1350,14 +1351,18 @@ pub type Ending {
   NotAsked(text: String)
 }
 
-/// The items of a repair a guild's bank pays, when the ask that is out is one.
-pub fn repair_paid_by_a_guild(
-  kind kind: Kind,
-) -> Option(List(store.DurabilityChange)) {
-  case kind {
+/// The items of the repair the ask is, the player's own or one a guild's bank pays; `None` for
+/// any other ask.
+pub fn repaired_items(kind kind: Kind) -> Option(List(store.DurabilityChange)) {
+  let paid_by_a_guild = case kind {
     BankingGuild(paying:, ..) -> paying
     _ -> None
   }
+  let paid_by_the_player = case kind {
+    Repairing(repair:, ..) -> Some(repair.repaired)
+    _ -> None
+  }
+  option.or(paid_by_a_guild, paid_by_the_player)
 }
 
 /// What follows the place save `kind` is: `Some` for the save, `None` for every other kind

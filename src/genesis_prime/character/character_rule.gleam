@@ -476,7 +476,8 @@ fn taken(
     character_message.Drawn(entropy:) -> drawn(state:, rules:, now:, entropy:)
     character_message.Answered(outcome:) ->
       answered(state:, rules:, now:, outcome:)
-    character_message.Save(then:) -> save_step.pull(state:, rules:, now:, then:)
+    character_message.Save(then:) ->
+      save_step.asked(state:, rules:, now:, then:)
     character_message.SaveRetry -> save_step.retry_due(state:, rules:, now:)
     character_message.Reported(from:, request:, report:) ->
       save_step.reported(state:, rules:, now:, from:, request:, report:)
@@ -716,8 +717,7 @@ fn answered(
             outcome:,
             saved:,
           )
-        character_ask.Ended(ending:) -> {
-          let state = vendor_step.unsure_repair(state:, kind:)
+        character_ask.Ended(ending:) ->
           case
             character_ask.saved_then(kind:),
             character_step.save_held(state:)
@@ -729,10 +729,12 @@ fn answered(
             // Another ask failing while an end's or a camp's save waits for its retry ends
             // nothing, so its line is logged and a stop of its wait leaves nothing: the held save
             // is the one the end or the leave waits for, and its retry ends it.
-            None, True -> #(state, failed_while_a_save_is_held(ending:))
+            None, True -> #(
+              save_step.unsure_repair(state:, asked: Some(kind)),
+              failed_while_a_save_is_held(ending:),
+            )
             None, False -> #(state, ended_without_a_save(kind:, ending:))
           }
-        }
       }
     }
   }

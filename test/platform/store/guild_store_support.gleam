@@ -16,6 +16,7 @@ import gleam/int
 import gleam/list
 import platform/store/account_store_support.{type Store}
 import pog
+import support/event_wait
 import tools/open_wait
 
 pub const master_mask = 0x28003ffc
@@ -225,4 +226,60 @@ pub fn both(
       what: "an answer of the store",
     )
   })
+}
+
+/// What the store answers to `request`, asked while another transaction holds the guild's row:
+/// that one makes `writes` and commits only once the request waits for the row.
+pub fn asked_during_a_write(
+  store store: Store,
+  writes writes: List(String),
+  request request: store.Request,
+) -> store.Answer {
+  let held = process.new_subject()
+  let _writer =
+    process.spawn(fn() {
+      let release = process.new_subject()
+      let assert Ok(_) =
+        pog.transaction(store.pool, fn(connection) {
+          let run = fn(statement) {
+            let assert Ok(_) = pog.query(statement) |> pog.execute(connection)
+              as statement
+            Nil
+          }
+          run("select 1 from guild for update")
+          process.send(held, release)
+          open_wait.selected(
+            selector: process.new_selector() |> process.select(release),
+            what: "the test to let the write go on",
+          )
+          list.each(writes, run)
+          Ok(Nil)
+        })
+    })
+  let release =
+    open_wait.selected(
+      selector: process.new_selector() |> process.select(held),
+      what: "the writer to hold the guild's row",
+    )
+  let answers = process.new_subject()
+  let assert Ok(_) =
+    worker.ask(
+      store.name,
+      request,
+      account_store_support.ends_in(within_ms: 30_000),
+      fn(answer) { process.send(answers, answer) },
+    )
+    as "the store started a worker"
+  event_wait.until("the request to wait for the guild's row", fn() {
+    count(
+      store:,
+      query: "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> pg_backend_pid()",
+    )
+    > 0
+  })
+  process.send(release, Nil)
+  open_wait.selected(
+    selector: process.new_selector() |> process.select(answers),
+    what: "the request's answer",
+  )
 }

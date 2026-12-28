@@ -315,9 +315,9 @@ fn tell_as(
 pub fn taxing_guild(state state: State) -> Option(GuildId) {
   case state.guild {
     Some(guild) ->
-      case int.bitwise_and(guild.flags, guild_change.tax_flag) {
-        0 -> None
-        _ -> Some(guild.guild_id)
+      case guild_change.taxes(flags: guild.flags) {
+        True -> Some(guild.guild_id)
+        False -> None
       }
     None -> None
   }

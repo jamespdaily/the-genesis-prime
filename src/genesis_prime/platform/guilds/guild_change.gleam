@@ -217,6 +217,11 @@ fn holds(permissions: Int, bit: Int) -> Bool {
   int.bitwise_and(permissions, bit) != 0
 }
 
+/// Whether the flags word of a guild has its tax on.
+pub fn taxes(flags flags: Int) -> Bool {
+  holds(flags, tax_flag)
+}
+
 /// Looted credits of a guild with the tax on: what the purse gets and what the bank does.
 pub fn taxed(sum sum: Int) -> #(Int, Int) {
   let part = sum * tax_percent / 100

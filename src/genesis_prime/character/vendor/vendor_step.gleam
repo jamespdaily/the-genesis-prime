@@ -12,6 +12,7 @@ import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
 import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
+import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/holding_step.{ItemsLeft}
 import genesis_prime/character/loot_step
 import genesis_prime/character/trade/trade
@@ -29,7 +30,6 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/set
 
 /// The answer to an ask of this feature (`character_ask.VendorReading`).
 pub fn answered(
@@ -271,25 +271,6 @@ pub fn repair_taken(
   }
 }
 
-/// A repair the guild's bank was to pay, whose end nobody knows, is left out of the items the
-/// character saves, so no later save undoes it. Every other ask leaves the state.
-pub fn unsure_repair(
-  state state: State,
-  kind kind: character_ask.Kind,
-) -> State {
-  case character_ask.repair_paid_by_a_guild(kind:) {
-    Some(worn) ->
-      State(
-        ..state,
-        items: item_lookup.without(
-          items: state.items,
-          guids: set.from_list(list.map(worn, fn(change) { change.item_guid })),
-        ),
-      )
-    None -> state
-  }
-}
-
 /// The store answered a buy, a buy back or the items a command gave.
 pub fn buy_answered(
   state state: State,
@@ -415,8 +396,7 @@ pub fn repair_answered(
       currencies: state.currencies,
       answer:,
     )
-  let after = #(items, currencies, effects)
-  repair_left(state:, rules:, now:, facts:, seq:, after:)
+  repair_left(state:, rules:, now:, facts:, seq:, items:, currencies:, effects:)
 }
 
 /// The guilds service answered a repair the guild's bank was to pay.
@@ -437,14 +417,15 @@ pub fn guild_repair_answered(
       answer:,
       logged: state.logged,
     )
-  let after = #(items, state.currencies, effects)
   repair_left(
     state: State(..state, logged:),
     rules:,
     now:,
     facts:,
     seq:,
-    after:,
+    items:,
+    currencies: state.currencies,
+    effects:,
   )
 }
 
@@ -455,9 +436,10 @@ fn repair_left(
   now now: Now,
   facts facts: unit_facts.Facts,
   seq seq: Int,
-  after after: #(List(store.HeldItem), _, List(vendor_trade.Effect)),
+  items items: List(store.HeldItem),
+  currencies currencies: Currencies,
+  effects effects: List(vendor_trade.Effect),
 ) -> #(State, List(Out)) {
-  let #(items, currencies, effects) = after
   let held_before = state.items
   let #(logs, frames) = character_step.trade_effects(effects:)
   holding_step.items_left(

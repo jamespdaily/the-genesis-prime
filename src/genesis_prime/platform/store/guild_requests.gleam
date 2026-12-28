@@ -719,14 +719,15 @@ pub fn tax_due(
   guild_id: Int,
   sum: Int,
 ) -> Result(Int, pog.QueryError) {
+  let #(_, part) = guild_change.taxed(sum:)
+  use <- bool.guard(part == 0, Ok(0))
   use locked <- result.try(sql.lock_guild(connection, guild_id))
   use own <- result.map(membership(connection, looter))
   case locked.rows, own {
     [row], option.Some(member) -> {
-      let #(_, part) = guild_change.taxed(sum:)
       let due =
         member.guild == store.GuildId(guild_id)
-        && int.bitwise_and(row.flags, guild_change.tax_flag) != 0
+        && guild_change.taxes(flags: row.flags)
         && row.bank_money + part <= guild_change.no_limit
       case due {
         True -> part
