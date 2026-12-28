@@ -8,6 +8,10 @@
 pub type DuelEndReason {
   /// The value 0, the fact file's `opcode.0x894`.
   Defeated
+  /// The value 2, the fact file's `opcode.0x894`.
+  Forfeit
+  /// The value 3, the fact file's `opcode.0x894`.
+  ForfeitByLeaving
   /// The value 4, the fact file's `opcode.0x894`.
   Declined
   /// The value 5, the fact file's `opcode.0x894`.
@@ -20,6 +24,8 @@ pub type DuelEndReason {
 pub fn to_value(value: DuelEndReason) -> Int {
   case value {
     Defeated -> 0
+    Forfeit -> 2
+    ForfeitByLeaving -> 3
     Declined -> 4
     Cancelled -> 5
     Other(number) -> number
@@ -30,6 +36,8 @@ pub fn to_value(value: DuelEndReason) -> Int {
 pub fn from_value(number: Int) -> DuelEndReason {
   case number {
     0 -> Defeated
+    2 -> Forfeit
+    3 -> ForfeitByLeaving
     4 -> Declined
     5 -> Cancelled
     other -> Other(other)

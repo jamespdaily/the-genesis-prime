@@ -1,22 +1,33 @@
 //// The unit's side of a duel (genesis_prime/unit/player/duel), taken as the unit's rule takes
-//// it: what the map is told of a player's challenge. Expected values come from these places.
+//// it: what the map is told of a player's challenge and answers, and what a condition reads.
+//// Expected values come from these places.
 //// - `opcode.0xec`: the message has no body, so the opponent is the player's target.
 //// - `enum.DuelFailure`: 3 is the asker in combat and 4 the target, so the two flags the map is
 ////   told are not alike.
+//// - `Prerequisite.prerequisiteTypeId.204`: a condition of type 204 passes for a player in a
+////   duel. The client sets its duel at 0x895 and clears it at 0x894 when the result names it
+////   (`opcode.0x895`, `opcode.0x894`).
+//// - `opcode.0xe8` and `opcode.0xea`: the yes and the give-up have no body. A yes less than
+////   1,000 ms after another player's question is dropped, this server's marked guess.
 
+import genesis_prime/data/message/duel_end_reason
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/quest/prerequisite.{Subject}
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/out
+import genesis_prime/unit/player/prerequisite_player
 import genesis_prime/unit/sight/shown.{ShownPlayer}
 import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import root/unit_take_support
+import shared/quest/prerequisite_support
 import support/player_state_support
 import tools/owned_test
 
@@ -89,4 +100,143 @@ pub fn a_challenge_tells_the_map_who_is_in_combat_test() -> Nil {
         as why
     },
   )
+}
+
+/// The unit after the map's news of a duel, taken at `at_ms` of its clock.
+fn heard(
+  state: unit_state.State,
+  news: map_message.DuelNews,
+  at_ms: Int,
+) -> unit_state.State {
+  unit_take_support.take_at(
+    state:,
+    input: unit_input.Sent(
+      address: state.address,
+      sent: exchange.SentByMap(map_message.Duel(news:)),
+    ),
+    monotonic_ms: at_ms,
+  ).0
+}
+
+/// What the unit does with the client's intent at `at_ms`.
+fn intends(
+  state: unit_state.State,
+  intent: intent_unit.Intent,
+  at_ms: Int,
+) -> List(out.Out) {
+  unit_take_support.take_at(
+    state:,
+    input: unit_input.Intended(intent:),
+    monotonic_ms: at_ms,
+  ).1
+}
+
+fn told_to_the_map(told: map_message.Told) -> List(out.Out) {
+  [
+    out.TellMap(request: connection_exchange.AskGame(exchange.TellMap(told:))),
+  ]
+}
+
+pub fn a_player_in_a_duel_passes_a_type_204_condition_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let entered = unit_take_support.entered()
+  let own = entered.unit_id
+  let condition = prerequisite_support.single(id: 1, condition: #(204, 1, 0, 0))
+  let verdict = fn(state) {
+    prerequisite.check(
+      condition,
+      subject: Subject(
+        ..prerequisite_support.holding(held: [], second_unit: None),
+        checker: Some(prerequisite_player.checker_of(entered: state)),
+      ),
+    )
+  }
+  assert verdict(entered) == prerequisite.Fails
+
+  let counting =
+    heard(
+      entered,
+      map_message.DuelCountsDown(
+        challenger_unit_id: them,
+        opponent_unit_id: own,
+      ),
+      -9000,
+    )
+  assert verdict(counting) == prerequisite.Fails as "not in the countdown"
+
+  let started =
+    heard(
+      counting,
+      map_message.DuelStarted(challenger_unit_id: them, opponent_unit_id: own),
+      -4000,
+    )
+  assert verdict(started) == prerequisite.Passes
+  assert intends(started, intent_unit.DuelForfeited, -3000)
+    == told_to_the_map(map_message.DuelForfeited(from: started.address))
+
+  let assert [out.Log(level: LogDebug, ..)] =
+    intends(entered, intent_unit.DuelForfeited, -9000)
+    as "a give-up with no duel"
+
+  // An onlooker's result names two others.
+  let watched =
+    heard(
+      started,
+      map_message.DuelEnded(
+        winner_unit_id: 8001,
+        loser_unit_id: 8002,
+        reason: duel_end_reason.Forfeit,
+      ),
+      -2000,
+    )
+  assert verdict(watched) == prerequisite.Passes as "another pair's duel"
+
+  list.each([#(them, own), #(own, them)], fn(row) {
+    let #(winner_unit_id, loser_unit_id) = row
+    let over =
+      heard(
+        started,
+        map_message.DuelEnded(
+          winner_unit_id:,
+          loser_unit_id:,
+          reason: duel_end_reason.Forfeit,
+        ),
+        -1000,
+      )
+    assert verdict(over) == prerequisite.Fails
+    let assert [out.Log(level: LogDebug, ..)] =
+      intends(over, intent_unit.DuelForfeited, -900)
+  })
+}
+
+pub fn a_yes_right_after_another_players_question_starts_no_duel_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let entered = unit_take_support.entered()
+  let own = entered.unit_id
+  let question = fn(challenger_unit_id) {
+    map_message.DuelChallenged(challenger_unit_id:, opponent_unit_id: own)
+  }
+  let yes = fn(state: unit_state.State, at_ms) {
+    intends(state, intent_unit.DuelAccepted, at_ms)
+  }
+  let told = fn(challenger_unit_id) {
+    told_to_the_map(map_message.DuelAccepted(
+      from: entered.address,
+      challenger_unit_id:,
+    ))
+  }
+  // The unit's clock reads below zero here, as a node's monotonic time does.
+  let first = heard(entered, question(5001), -10_000)
+  assert yes(first, -10_000) == told(5001) as "at once after a first question"
+
+  let second = heard(first, question(6001), -5000)
+  let assert [out.Log(level: LogDebug, ..)] = yes(second, -4001)
+    as "999 ms after another player's question"
+  assert yes(second, -4000) == told(6001) as "1,000 ms after it"
+
+  let assert [out.Log(level: LogDebug, ..)] = yes(entered, -20_000)
+    as "a yes with no question"
+
+  let again = heard(second, question(6001), -3000)
+  assert yes(again, -3000) == told(6001) as "the same player asked again"
 }

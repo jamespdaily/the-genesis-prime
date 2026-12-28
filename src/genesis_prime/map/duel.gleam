@@ -29,6 +29,7 @@ import genesis_prime/data/message/duel_failure.{
   NotAllowedWhereTargetIs, OtherFaction, RequestPending, TargetDead,
   TargetInCombat, TargetRequestPending, TooFar,
 }
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
   type DuelNews, DuelChallenged, DuelEnded, DuelFailed,
@@ -71,8 +72,13 @@ pub type Input {
     in_combat: Bool,
     target_in_combat: Bool,
   )
+  /// The player of `from` accepts the challenge of the unit `challenger_unit_id`: the
+  /// countdown lasts `countdown_ms`.
+  Accepted(from: UnitAddress, challenger_unit_id: Int, countdown_ms: Int)
   /// The player of `from` declines the challenge of the unit `challenger_unit_id`.
   Declined(from: UnitAddress, challenger_unit_id: Int)
+  /// The player of `from` gives up.
+  Forfeited(from: UnitAddress)
   Moved(player: Duellist)
   Died(player: UnitAddress)
   Left(player: UnitAddress)
@@ -87,6 +93,8 @@ pub type Effect {
   Announce(first: UnitAddress, second: UnitAddress, news: DuelNews)
   /// An answer that fits no challenge made to `from`.
   NoChallenge(from: UnitAddress)
+  /// A player that gives up is in no duel that has started.
+  NoDuel(from: UnitAddress)
 }
 
 /// The challenges that wait, each held under both its players' addresses.
@@ -120,6 +128,11 @@ pub fn next_deadline(duels duels: Duels) -> Option(Int) {
   |> option.from_result
 }
 
+/// How long the countdown of a duel lasts.
+pub fn countdown_ms(tables _tables: table_store.Tables) -> Int {
+  0
+}
+
 /// The duels after `input` at `now_ms`, and what the map does.
 pub fn step(
   duels duels: Duels,
@@ -134,6 +147,7 @@ pub fn step(
           Tell(to: challenger.address, news: DuelFailed(reason:)),
         ])
       }
+    Accepted(..) | Forfeited(..) -> #(duels, [])
     Declined(from:, challenger_unit_id:) ->
       case dict.get(duels.of, from) {
         Ok(request)

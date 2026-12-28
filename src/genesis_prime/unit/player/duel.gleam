@@ -87,6 +87,8 @@ pub fn told(
     -> unit_state.State(..entered, duel_challenger: Some(challenger_unit_id))
     map_message.DuelChallenged(..)
     | map_message.DuelFailed(..)
+    | map_message.DuelCountsDown(..)
+    | map_message.DuelStarted(..)
     | map_message.DuelEnded(..) -> entered
   }
   #(entered, [out.Write(frame_of(news))])
@@ -100,6 +102,8 @@ pub fn frame_of(news news: DuelNews) -> Frame {
         message_id: duel_failed.message_id,
         body: bit_stream.must(DuelFailed(reason:), duel_failed.encode),
       )
+    map_message.DuelCountsDown(..) | map_message.DuelStarted(..) ->
+      Frame(message_id: 0, body: <<>>)
     map_message.DuelChallenged(challenger_unit_id:, opponent_unit_id:) ->
       Frame(
         message_id: duel_challenged.message_id,

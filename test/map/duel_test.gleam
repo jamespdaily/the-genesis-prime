@@ -6,22 +6,30 @@
 //// - Only the player asked holds a challenge it can decline (`0x140701180`).
 //// - A challenge lasts 30 s and reaches 40 m with height left out: bezgelor's values, taken
 ////   as marked guesses.
-//// - The end reasons are the client's (`opcode.0x894`): 4 declined, 5 cancelled.
+//// - The end reasons are the client's (`opcode.0x894`): 4 declined, 5 cancelled, and any
+////   other a forfeit: 2 for a give-up and 3 for a duellist that dies, leaves or enters a
+////   Sanctuary, a split taken from bezgelor.
+//// - The countdown is GameFormula 896's `dataint0`, 5000 ms. Messages 0x893 and 0x895 and the
+////   reasons 4 and 5 go to the two alone (`0x1403ed371`, `0x1403de240`).
 
-import genesis_prime/data/message/duel_end_reason.{Cancelled, Declined}
+import genesis_prime/data/message/duel_end_reason.{
+  type DuelEndReason, Cancelled, Declined, Forfeit, ForfeitByLeaving,
+}
 import genesis_prime/data/message/duel_failure.{
-  Dead, InCombat, InvalidTarget, NotAllowedHere, NotAllowedWhereTargetIs,
-  OtherFaction, RequestPending, TargetDead, TargetInCombat, TargetRequestPending,
-  TooFar,
+  AlreadyDueling, Dead, InCombat, InvalidTarget, NotAllowedHere,
+  NotAllowedWhereTargetIs, OtherFaction, RequestPending, TargetAlreadyDueling,
+  TargetDead, TargetInCombat, TargetRequestPending, TooFar,
 }
 import genesis_prime/map/duel.{
-  type Duellist, type Duels, type Effect, type Input, Announce, Asked,
-  Declined as DeclineAsked, Died, Due, Duellist, Left, Moved, NoChallenge, Tell,
+  type Duellist, type Duels, type Effect, type Input, Accepted, Announce, Asked,
+  Declined as DeclineAsked, Died, Due, Duellist, Forfeited, Left, Moved,
+  NoChallenge, NoDuel, Tell,
 }
 import genesis_prime/map/message as map_message
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import map/map_support
+import support/fixture_tables
 import support/place_support
 import tools/owned_test
 
@@ -308,7 +316,7 @@ pub fn a_request_ends_once_with_its_reason_test() -> Nil {
       let #(_, again) = duel.step(duels: ended, input:, now_ms: 2001)
       assert list.filter(again, fn(effect) {
           case effect {
-            NoChallenge(..) -> False
+            NoChallenge(..) | NoDuel(..) -> False
             Tell(..) | Announce(..) -> True
           }
         })
@@ -335,4 +343,180 @@ pub fn two_requests_at_once_make_one_test() -> Nil {
     )
   assert effects == refused(player(2), RequestPending)
   assert next == challenged() as "the first taken stands"
+}
+
+/// The yes of the player `number` to the unit `named`.
+fn yes(number: Int, named named: Int) -> Input {
+  Accepted(
+    from: player(number).address,
+    challenger_unit_id: named,
+    countdown_ms: 5000,
+  )
+}
+
+/// Player 1's challenge of player 2, accepted at 2000: it counts down until 7000.
+fn counting() -> Duels {
+  after(challenged(), [#(2000, yes(2, 10))])
+}
+
+/// The same duel started at 7000.
+fn started() -> Duels {
+  after(counting(), [#(7000, Due)])
+}
+
+/// Both players told the same news, as the challenge's two are.
+fn both(news: map_message.DuelNews) -> List(Effect) {
+  [Tell(to: player(1).address, news:), Tell(to: player(2).address, news:)]
+}
+
+pub fn an_accept_counts_down_five_seconds_and_starts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert duel.countdown_ms(tables: fixture_tables.shared()) == 5000
+    as "GameFormula 896"
+  let duels = challenged()
+  list.each(
+    [
+      #(1, 10, "the challenger"),
+      #(3, 10, "a third player"),
+      #(2, 30, "the player asked, of another challenger"),
+    ],
+    fn(row) {
+      let #(number, named, why) = row
+      let #(next, effects) =
+        duel.step(duels:, input: yes(number, named), now_ms: 2000)
+      assert effects == [NoChallenge(from: player(number).address)] as why
+      assert next == duels as why
+    },
+  )
+
+  let #(counted, effects) = duel.step(duels:, input: yes(2, 10), now_ms: 2000)
+  assert effects
+    == both(map_message.DuelCountsDown(
+      challenger_unit_id: 10,
+      opponent_unit_id: 20,
+    ))
+  assert duel.next_deadline(counted) == Some(7000)
+
+  let #(early, effects) = duel.step(duels: counted, input: Due, now_ms: 6999)
+  assert effects == []
+  assert early == counted
+  let #(running, effects) = duel.step(duels: counted, input: Due, now_ms: 7000)
+  assert effects
+    == both(map_message.DuelStarted(
+      challenger_unit_id: 10,
+      opponent_unit_id: 20,
+    ))
+  assert duel.next_deadline(running) == None as "a started duel has no time"
+
+  // The countdown and the duel count as a duel for the refusals 5 and 6, and take no
+  // second answer.
+  let from = player(2).address
+  list.each([counted, running], fn(duels) {
+    let #(_, effects) =
+      duel.step(duels:, input: ask(player(1), Some(player(3))), now_ms: 8000)
+    assert effects == refused(player(1), AlreadyDueling)
+    let #(_, effects) =
+      duel.step(duels:, input: ask(player(3), Some(player(1))), now_ms: 8000)
+    assert effects == refused(player(3), TargetAlreadyDueling)
+    list.each(
+      [yes(2, 10), DeclineAsked(from:, challenger_unit_id: 10)],
+      fn(input) {
+        let #(next, effects) = duel.step(duels:, input:, now_ms: 8000)
+        assert effects == [NoChallenge(from:)]
+        assert next == duels
+      },
+    )
+  })
+
+  // The yes and the end of the 30 s: whichever is taken first.
+  let #(expired, _) = duel.step(duels:, input: Due, now_ms: 31_000)
+  let #(_, effects) =
+    duel.step(duels: expired, input: yes(2, 10), now_ms: 31_000)
+  assert effects == [NoChallenge(from:)]
+  let late = after(duels, [#(30_999, yes(2, 10))])
+  let #(_, effects) = duel.step(duels: late, input: Due, now_ms: 31_000)
+  assert effects == [] as "an accepted challenge does not run out"
+}
+
+/// The one effect of a started duel's end: told to both and to whoever sees both.
+fn lost(loser: Int, reason: DuelEndReason) -> List(Effect) {
+  [
+    Announce(
+      first: player(1).address,
+      second: player(2).address,
+      news: map_message.DuelEnded(
+        winner_unit_id: { 3 - loser } * 10,
+        loser_unit_id: loser * 10,
+        reason:,
+      ),
+    ),
+  ]
+}
+
+/// That `input` ends the duel `duels` with `expected`, and a second cause changes nothing.
+fn ends_once(
+  duels: Duels,
+  input: Input,
+  expected: List(Effect),
+  why: String,
+) -> Nil {
+  let #(over, effects) = duel.step(duels:, input:, now_ms: 9000)
+  assert effects == expected as why
+  assert duel.next_deadline(over) == None as why
+  list.each(
+    [input, Forfeited(from: player(1).address), Left(player: player(2).address)],
+    fn(second) {
+      let #(next, effects) = duel.step(duels: over, input: second, now_ms: 9001)
+      assert next == over as why
+      assert list.filter(effects, fn(effect) {
+          case effect {
+            NoChallenge(..) | NoDuel(..) -> False
+            Tell(..) | Announce(..) -> True
+          }
+        })
+        == []
+        as why
+    },
+  )
+}
+
+pub fn a_duel_ends_once_with_its_reason_test() -> Nil {
+  use <- owned_test.run(5000)
+  let one = player(1).address
+  let two = player(2).address
+  let sheltered = fn(number) { Duellist(..player(number), sanctuary: True) }
+  let causes = fn(number) {
+    let address = player(number).address
+    [
+      Died(player: address),
+      Left(player: address),
+      Moved(player: sheltered(number)),
+    ]
+  }
+
+  // In the countdown each is a cancel, told to the two alone.
+  list.each(list.append(causes(1), causes(2)), fn(input) {
+    ends_once(counting(), input, over(Cancelled), "in the countdown")
+  })
+
+  // After the start a give-up is 2 and each other cause 3, its player the loser.
+  ends_once(started(), Forfeited(from: one), lost(1, Forfeit), "1 gives up")
+  ends_once(started(), Forfeited(from: two), lost(2, Forfeit), "2 gives up")
+  list.each([1, 2], fn(number) {
+    list.each(causes(number), fn(input) {
+      ends_once(started(), input, lost(number, ForfeitByLeaving), "after start")
+    })
+  })
+
+  // A give-up before the start changes nothing: the client never sends it.
+  list.each([challenged(), counting(), duel.new()], fn(duels) {
+    let #(next, effects) =
+      duel.step(duels:, input: Forfeited(from: one), now_ms: 3000)
+    assert effects == [NoDuel(from: one)]
+    assert next == duels
+  })
+  let #(next, effects) =
+    duel.step(duels: started(), input: Moved(player: player(2)), now_ms: 9000)
+  assert effects == [] as "a move outside a Sanctuary ends nothing"
+  assert next == started()
 }

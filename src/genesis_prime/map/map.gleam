@@ -1487,6 +1487,10 @@ fn told_by(
       duel_asked(state:, from:, target:, in_combat:, target_in_combat:, now_ms:)
     map_message.DuelDeclined(from:, challenger_unit_id:) ->
       duel_declined(state:, from:, challenger_unit_id:, now_ms:)
+    map_message.DuelAccepted(..) | map_message.DuelForfeited(..) -> #(
+      state,
+      Effects([]),
+    )
     VisibilityChanged(unit:, hidden:) ->
       visibility_changed(state:, unit:, hidden:, now_ms:)
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
@@ -3164,6 +3168,7 @@ fn duel_sends(
     duel.Tell(to:, news:) -> told([to], news)
     duel.Announce(first:, second:, news:) ->
       told([first, second, ..seeing_both(state:, first:, second:)], news)
+    duel.NoDuel(..) -> []
     duel.NoChallenge(from:) -> [
       log_line(
         state:,

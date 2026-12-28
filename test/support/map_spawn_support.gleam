@@ -826,6 +826,16 @@ pub fn said(message: map_message.Outgoing) -> String {
           <> int.to_string(challenger_unit_id)
           <> " of "
           <> int.to_string(opponent_unit_id)
+        map_message.DuelCountsDown(challenger_unit_id:, opponent_unit_id:) ->
+          "Duel countdown "
+          <> int.to_string(challenger_unit_id)
+          <> " of "
+          <> int.to_string(opponent_unit_id)
+        map_message.DuelStarted(challenger_unit_id:, opponent_unit_id:) ->
+          "Duel start "
+          <> int.to_string(challenger_unit_id)
+          <> " of "
+          <> int.to_string(opponent_unit_id)
         map_message.DuelEnded(winner_unit_id:, loser_unit_id:, reason:) ->
           "Duel ended "
           <> int.to_string(winner_unit_id)

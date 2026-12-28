@@ -7,6 +7,10 @@
 ////   with their names, so it goes to each player who sees both (a server choice: the client
 ////   finds the names by unit id).
 //// - WorldZone 137 has no PvP rule and 799 is a Sanctuary.
+//// - `0x1403ed371`: every client that gets 0x893 shows the countdown, whoever it names, so
+////   only the two are sent it, and the start with it.
+//// - `0x1403de240` finds the names of a result by unit id, so an onlooker is told before it
+////   loses the unit of the one who left.
 
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
@@ -241,4 +245,87 @@ pub fn a_player_whose_client_loads_cannot_be_asked_test() -> Nil {
   let #(_, asked) = asks(state, 7200, 1, Some(two))
   assert duel_sends(asked)
     == [#(1, challenge_line(one, two)), #(2, challenge_line(one, two))]
+}
+
+/// Players 1 and 2 near each other with 3, who sees both, and 4 far off: the state, the two
+/// unit ids and the watch of player 2.
+fn four_entered() -> #(State, Int, Int, step.WatchId) {
+  let state = map_support.empty(incarnation: 1)
+  let #(state, _) =
+    spawns.feed(state:, at_ms: 5000, event: OwnEvent(step.Started))
+  let #(state, one, _) = entered(state:, at_ms: 6000, connection: 1, x: 0.0)
+  let #(state, two, joined) =
+    entered(state:, at_ms: 6100, connection: 2, x: 10.0)
+  let assert Ok(watch) = spawns.watch_of(joined) as "the map watches the unit"
+  let #(state, _, _) = entered(state:, at_ms: 6200, connection: 3, x: 20.0)
+  let #(state, _, _) =
+    entered(state:, at_ms: 6300, connection: 4, x: spawns.far)
+  #(state, one, two, watch)
+}
+
+/// Player 2 says yes to the challenge of the unit `one`.
+fn yes(state: State, at_ms: Int, one: Int) -> #(State, Taken) {
+  tell(
+    state,
+    at_ms,
+    map_message.DuelAccepted(
+      from: map_support.unit(state:, connection: 2),
+      challenger_unit_id: one,
+    ),
+  )
+}
+
+fn countdown_line(first: Int, second: Int) -> String {
+  "Duel countdown " <> int.to_string(first) <> " of " <> int.to_string(second)
+}
+
+fn start_line(first: Int, second: Int) -> String {
+  "Duel start " <> int.to_string(first) <> " of " <> int.to_string(second)
+}
+
+pub fn the_countdown_and_the_start_reach_only_the_two_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, one, two, _) = four_entered()
+  let #(state, _) = asks(state, 7000, 1, Some(two))
+  let #(state, counted) = yes(state, 8000, one)
+  assert duel_sends(counted)
+    == [#(1, countdown_line(one, two)), #(2, countdown_line(one, two))]
+  let assert [#(timer, 5000)] = spawns.timers(counted)
+    as "GameFormula 896's 5000 ms"
+  let #(_, begun) = spawns.start_settled(state:, at_ms: 13_000, spawn: timer)
+  assert duel_sends(begun)
+    == [#(1, start_line(one, two)), #(2, start_line(one, two))]
+}
+
+pub fn the_result_reaches_the_one_who_stays_before_the_leaver_is_removed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, one, two, watch) = four_entered()
+  let #(state, _) = asks(state, 7000, 1, Some(two))
+  let #(state, counted) = yes(state, 8000, one)
+  let assert [#(timer, _)] = spawns.timers(counted) as "the countdown"
+  let #(state, _) = spawns.start_settled(state:, at_ms: 13_000, spawn: timer)
+  let #(_, left) = spawns.leave(state:, at_ms: 14_000, connection: 2)
+  let #(_, crashed) =
+    spawns.feed(
+      state:,
+      at_ms: 14_000,
+      event: step.WatchEnded(watch:, end: step.Crashed),
+    )
+  list.each([left, crashed], fn(taken) {
+    assert duel_sends(taken)
+      == [#(1, ended(one, two, 3)), #(3, ended(one, two, 3))]
+      as "the one who stays and the onlooker, never the one who left"
+    list.each([1, 3], fn(connection) {
+      let told =
+        list.filter_map(spawns.player_sends(taken), fn(sent) {
+          case sent.0 == connection {
+            True -> Ok(sent.1)
+            False -> Error(Nil)
+          }
+        })
+      assert list.first(told) == Ok(ended(one, two, 3))
+        as "before the unit of the one who left is removed"
+      assert list.length(told) > 1 as "and the unit is removed"
+    })
+  })
 }
