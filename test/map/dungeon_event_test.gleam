@@ -28,6 +28,9 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon_event.{DungeonEvent}
 import genesis_prime/data/world/dungeon_rows.{Selected}
+import genesis_prime/data/world/event_medal.{
+  type Tier, NoMedal, Reward, Script, Silver,
+}
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -41,7 +44,8 @@ import genesis_prime/shared/creature/static_object.{
   type DoorStand, DoorClosed, DoorOpen,
 }
 import genesis_prime/shared/public_event/news.{
-  type News, End, Ended as EventEnded, Left, ObjectiveChanged,
+  type News, End, Ended as EventEnded, Left, ObjectiveChanged, PointsChanged,
+  Standing,
 }
 import genesis_prime/shared/unit/player_faction.{Exile}
 import gleam/int
@@ -143,10 +147,17 @@ fn changed(
   ObjectiveChanged(news_of.kel_voreth_news(id:, status:, count:, elapsed_ms:))
 }
 
-/// The end of a run in which every step succeeded.
+/// What a player of Kel Voreth's event is told of its points (PublicEvent 161).
+fn points(points: Int) -> News {
+  PointsChanged(event_id: PublicEventId(161), points:)
+}
+
+/// The end of a run in which every step succeeded, with the points it made and their medal.
 fn ended(
   elapsed_ms elapsed_ms: Int,
   timer timer: public_event_objective_status.PublicEventObjectiveStatus,
+  points points: Int,
+  medal medal: Tier,
 ) -> News {
   EventEnded(End(
     event_id: PublicEventId(161),
@@ -159,7 +170,13 @@ fn ended(
       #(PublicEventObjectiveId(449), Succeeded),
       #(PublicEventObjectiveId(3202), timer),
     ],
-    standing: None,
+    standing: Some(
+      Standing(
+        reward: Reward(kind: Script, tier: medal),
+        own_points: points,
+        participants: [],
+      ),
+    ),
   ))
 }
 
@@ -196,10 +213,18 @@ pub fn a_dungeon_objective_opens_when_the_one_before_it_succeeds_test() -> Nil {
   let #(state, news) =
     news_of.run(state, [#(5000, Dead([osun(), osun(), osun(), grond()]))])
   assert told(news, 1)
-    == [changed(444, Succeeded, 1, 1000), changed(446, Active, 0, 0)]
+    == [
+      changed(444, Succeeded, 1, 1000),
+      changed(446, Active, 0, 0),
+      points(500),
+    ]
   let #(_, news) = news_of.run(state, [#(6000, Dead(all_but_trogun()))])
   assert told(news, 1)
-    == [changed(446, Succeeded, 1, 1000), changed(449, Active, 0, 0)]
+    == [
+      changed(446, Succeeded, 1, 1000),
+      changed(449, Active, 0, 0),
+      points(1000),
+    ]
 }
 
 pub fn a_kill_made_before_its_objective_opens_counts_when_it_opens_test() -> Nil {
@@ -214,6 +239,7 @@ pub fn a_kill_made_before_its_objective_opens_counts_when_it_opens_test() -> Nil
           changed(445, Succeeded, 3, 4000),
           changed(444, Succeeded, 1, 0),
           changed(446, Active, 0, 0),
+          points(500),
         ]),
       ]),
       #("the bosses in reverse order, then the pit", [
@@ -230,7 +256,8 @@ pub fn a_kill_made_before_its_objective_opens_counts_when_it_opens_test() -> Nil
           changed(446, Succeeded, 1, 0),
           changed(449, Succeeded, 1, 0),
           changed(3202, Succeeded, 1, 6000),
-          ended(6000, Succeeded),
+          points(4000),
+          ended(6000, Succeeded, 4000, Silver),
         ]),
         #([trogun(), drokk(), grond(), osun(), osun(), osun(), osun()], []),
       ]),
@@ -274,7 +301,8 @@ pub fn the_named_creatures_death_completes_a_scripted_objective_test() -> Nil {
   let completed = [
     changed(449, Succeeded, 1, 1000),
     changed(3202, Succeeded, 1, 2000),
-    ended(2000, Succeeded),
+    points(4000),
+    ended(2000, Succeeded, 4000, Silver),
   ]
   list.each(
     [
@@ -301,7 +329,8 @@ pub fn a_dungeon_event_ends_once_when_its_last_step_succeeds_test() -> Nil {
   let end = [
     changed(449, Succeeded, 1, 1000),
     changed(3202, Succeeded, 1, 2000),
-    ended(2000, Succeeded),
+    points(4000),
+    ended(2000, Succeeded, 4000, Silver),
   ]
   assert told(news, 1) == end
   assert told(news, 2) == end
@@ -348,7 +377,7 @@ pub fn a_dungeon_event_with_no_timer_ends_with_its_last_step_and_never_by_time_t
       #(start + limit, Due([])),
       #(start + limit + 1000, Dead([trogun(), ..all_but_trogun()])),
     ])
-  let assert [_, EventEnded(End(won: True, objectives:, ..))] = told(news, 1)
+  let assert [_, _, EventEnded(End(won: True, objectives:, ..))] = told(news, 1)
     as "its last step wins it"
   assert list.map(objectives, fn(objective) { objective.0.value })
     == [445, 444, 446, 449]
@@ -365,17 +394,20 @@ pub fn the_timer_bonus_is_settled_before_the_end_is_told_test() -> Nil {
       #("1 ms before the limit", due - 1, [
         changed(449, Succeeded, 1, limit - 1001),
         changed(3202, Succeeded, 1, limit - 1),
-        ended(limit - 1, Succeeded),
+        points(4000),
+        ended(limit - 1, Succeeded, 4000, Silver),
       ]),
       #("at the limit", due, [
         failed,
         changed(449, Succeeded, 1, limit - 1000),
-        ended(limit, Failed),
+        points(1500),
+        ended(limit, Failed, 1500, NoMedal),
       ]),
       #("1 ms after it", due + 1, [
         failed,
         changed(449, Succeeded, 1, limit - 999),
-        ended(limit + 1, Failed),
+        points(1500),
+        ended(limit + 1, Failed, 1500, NoMedal),
       ]),
     ],
     fn(row) {
@@ -593,4 +625,148 @@ pub fn a_door_opens_when_every_goal_of_its_step_is_done_test() -> Nil {
     list.map([0, 1, 2, 3, 4, 5], fn(i) { use_of(11 + i, breach, i) })
   let #(state, _) = news_of.run(state, breaches)
   assert stands(state) == [Ok(DoorOpen), Ok(DoorOpen), Ok(DoorClosed)]
+}
+
+/// Darkwitch Gurka, Creature2 33049, Kel Voreth's optional boss, whom goal 453 names.
+fn gurka() -> target_group.Unit {
+  news_of.kel_voreth_unit(33_049, race: 0)
+}
+
+/// The points each points message told player 1, in order.
+fn points_told(news: List(#(UnitAddress, News))) -> List(Int) {
+  list.filter_map(told(news, 1), fn(one) {
+    case one {
+      PointsChanged(points:, ..) -> Ok(points)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Goal 453 opens when Grond's goal (444) has succeeded, as a community tester of the original
+/// game reports it, and no step waits for it (its row's flags hold the optional bit 0x04).
+pub fn an_optional_goal_opens_at_its_opening_and_delays_no_step_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let state =
+    events.new(
+      tables: fixture_tables.shared(),
+      events: [news_of.kel_voreth()],
+      records: [],
+      stored: news_of.stored([gurka(), trogun(), slave(), ..all_but_trogun()]),
+      found: set.new(),
+    )
+  let #(state, news) = news_of.run(state, [#(start, loaded(1))])
+  assert told(news, 1) == news_of.fresh_kel_voreth_join(0)
+  let #(state, news) =
+    news_of.run(state, [#(2000, Dead([osun(), osun(), osun()]))])
+  assert statuses(news) == [#(444, Active), #(445, Succeeded)]
+    as "not before Grond is dead"
+  let #(state, news) =
+    news_of.run(state, [#(3000, Dead([osun(), osun(), osun(), grond()]))])
+  assert statuses(news) == [#(444, Succeeded), #(446, Active), #(453, Active)]
+  let #(state, _) = news_of.run(state, [#(4000, Dead(all_but_trogun()))])
+  let #(_, news) =
+    news_of.run(state, [#(5000, Dead([trogun(), ..all_but_trogun()]))])
+  let assert [EventEnded(End(won: True, objectives:, ..))] =
+    list.filter(told(news, 1), fn(one) {
+      case one {
+        EventEnded(..) -> True
+        _ -> False
+      }
+    })
+    as "Trogun's death ends the event"
+  assert list.key_find(objectives, PublicEventObjectiveId(453)) == Ok(Active)
+    as "with Gurka's goal open"
+}
+
+/// Goal 502, "Moldwood Skurge and Crawlers", counts the deaths of Creature2 28878, 28929 and
+/// 41203 up to its row's 6 (another server's creatures: its TargetGroup 3380 is of sets,
+/// which the server matches no unit against).
+pub fn a_set_goal_counts_the_creatures_named_for_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let state =
+    begun(
+      1271,
+      list.map(
+        [
+          28_600, 28_721, 28_727, 28_733, 28_735, 28_878, 28_878, 28_878, 28_929,
+          28_929, 41_203, 29_248,
+        ],
+        boss,
+      ),
+    )
+  let counts = fn(news) {
+    news_of.told_of(news, number: 1, id: 502)
+    |> list.map(fn(one) { #(one.count, one.needed) })
+  }
+  let #(state, news) = news_of.run(state, [#(2000, Dead([boss(28_878)]))])
+  assert counts(news) == [#(1, 6)]
+  let dead = [boss(28_878), boss(28_929)]
+  let #(state, news) = news_of.run(state, [#(3000, Dead(dead))])
+  assert counts(news) == [#(2, 6)]
+  let dead = [boss(41_203), ..dead]
+  let #(state, news) = news_of.run(state, [#(4000, Dead(dead))])
+  assert counts(news) == [#(3, 6)]
+  let dead = [boss(29_248), ..dead]
+  let #(_, news) = news_of.run(state, [#(5000, Dead(dead))])
+  assert counts(news) == [] as "a fourth creature counts for nothing"
+}
+
+/// Goal 495 needs 8 of TargetGroup 3372, whose group 3373 lists Creature2 28580, and pays its
+/// row's medalPointValue, 300.
+pub fn a_goals_points_are_told_when_it_succeeds_and_not_before_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let state =
+    begun(
+      1271,
+      list.map([28_600, 28_721, 28_727, 28_733, 28_735], boss)
+        |> list.append(list.repeat(boss(28_580), 8)),
+    )
+  let #(state, news) =
+    news_of.run(state, [#(2000, Dead(list.repeat(boss(28_580), 7)))])
+  assert news_of.told_of(news, number: 1, id: 495)
+    |> list.map(fn(one) { #(one.status, one.count) })
+    == [#(Active, 7)]
+  assert points_told(news) == []
+  let #(_, news) =
+    news_of.run(state, [#(3000, Dead(list.repeat(boss(28_580), 8)))])
+  assert told(news, 1)
+    |> list.filter(fn(one) {
+      one == PointsChanged(event_id: PublicEventId(166), points: 300)
+    })
+    |> list.length
+    == 1
+  assert points_told(news) == [300]
+}
+
+/// The client's bars read the points of an event the player takes part in (`0x14068bd60`),
+/// which the end's message ends, so the last points are told before it.
+pub fn the_last_points_are_told_before_the_end_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, news) = news_of.run(started(), [#(2000, Dead(all_but_trogun()))])
+  assert points_told(news) == [1000] as "Grond's 500 and Drokk's 500"
+  let #(_, news) =
+    news_of.run(state, [#(3000, Dead([trogun(), ..all_but_trogun()]))])
+  assert told(news, 1)
+    == [
+      changed(449, Succeeded, 1, 1000),
+      changed(3202, Succeeded, 1, 2000),
+      // Trogun's 500 and the time bonus's 2500.
+      points(4000),
+      ended(2000, Succeeded, 4000, Silver),
+    ]
+}
+
+/// A join clears the client's own stats (`0x1405f2ae0`), so a player with no points to see is
+/// told none.
+pub fn a_late_player_is_told_the_points_so_far_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(_, news) = news_of.run(started(), [#(2000, loaded(2))])
+  assert told(news, 2) == news_of.fresh_kel_voreth_join(1000)
+    as "with no point, nothing more than the join"
+  let #(state, _) =
+    news_of.run(started(), [#(2000, Dead([osun(), osun(), osun(), grond()]))])
+  let #(_, news) = news_of.run(state, [#(3000, loaded(2))])
+  let assert [_left, _joined, last] = told(news, 2)
+    as "the points follow the join"
+  assert last == points(500)
 }

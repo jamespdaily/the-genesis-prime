@@ -649,7 +649,7 @@ pub fn died(
   #(state, list.append(stands, worn))
 }
 
-/// An open-world public event the player was in ended: a won one is held with its reward.
+/// A public event the player was in, of the open world or of a dungeon, ended: a won one is held with its reward.
 pub fn event_ended(
   state state: State,
   rules _rules: Rules,

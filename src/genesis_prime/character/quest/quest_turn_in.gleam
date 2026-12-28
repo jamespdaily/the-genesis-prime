@@ -162,6 +162,7 @@ import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/data/table/quest2_difficulty
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/data/table/xp_per_level
+import genesis_prime/data/world/event_medal
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store.{
@@ -274,7 +275,7 @@ const cant_do_while_dead = 57
 /// (genesis_prime/character/public_event_pay).
 pub type Source {
   OfQuest(quest_id: Int)
-  OfEvent(event_id: PublicEventId)
+  OfEvent(event_id: PublicEventId, medal: event_medal.Tier)
 }
 
 /// A turn-in the store is asked to save: what it rewards, the log after it (a quest's with it
@@ -1506,7 +1507,7 @@ pub fn answered(
 pub fn not_turned_in(turn_in turn_in: TurnIn) -> String {
   case turn_in.source {
     OfQuest(quest_id:) -> "the turn-in of quest " <> int.to_string(quest_id)
-    OfEvent(event_id:) ->
+    OfEvent(event_id:, ..) ->
       "the pay of public event " <> int.to_string(event_id.value)
   }
 }
