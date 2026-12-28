@@ -398,6 +398,18 @@ class TopicFilesTest(unittest.TestCase):
                 for part in ("Twice.key", *files):
                     self.assertIn(part, str(refused.exception))
 
+    def test_an_entry_of_the_folder_that_nothing_would_read_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "rune-fill.tml"):
+            self.load_all(self.fact("Old.a"), {"rune-fill.tml": self.fact("Rune.b")})
+        with tempfile.TemporaryDirectory() as d:
+            fact_file = Path(d) / "client-facts.toml"
+            fact_file.write_text(self.fact("Old.a"))
+            (Path(d) / "facts" / "spell").mkdir(parents=True)
+            (Path(d) / "facts" / ".DS_Store").write_text("")
+            with mock.patch.object(check_facts, "FACT_FILE", fact_file):
+                with self.assertRaisesRegex(ValueError, "spell"):
+                    check_facts.load_all()
+
     def test_a_fact_file_of_the_folder_is_no_citing_file(self):
         topic = (FACT_FILE_RELATIVE.parent / "facts" / "topic.toml").as_posix()
         with tempfile.TemporaryDirectory() as d:

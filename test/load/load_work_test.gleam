@@ -269,6 +269,8 @@ pub fn every_message_the_rule_handles_has_a_row_test() -> Nil {
     assert list.contains(named, variant)
       as { "a handler row for the message " <> variant }
   })
+  assert list.filter(named, fn(name) { !list.contains(variants, name) }) == []
+    as "no handler row is left of a message that is gone"
   list.each(load_work.rows(), fn(row: Row) {
     assert row.handlers != []
       as { "the row " <> row.kind <> " names a handler" }

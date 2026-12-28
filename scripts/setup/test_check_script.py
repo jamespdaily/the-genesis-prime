@@ -3562,8 +3562,8 @@ class FactFileMergeTest(unittest.TestCase):
 
 
 class ClientTableMergeTest(unittest.TestCase):
-    """The committed client-table rows merge by union (.gitattributes): every step appends
-    rows at the end of the same files, so two branches' rows would otherwise conflict."""
+    """The committed client-table rows merge by union (.gitattributes): two
+    branches that each add rows to the same file would otherwise conflict."""
 
     FOLDER = REPOSITORY / "test" / "fixture" / "client_tables"
 

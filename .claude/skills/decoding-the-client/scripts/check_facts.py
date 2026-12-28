@@ -87,7 +87,8 @@ class Problem:
 
 
 def load(path: Path) -> dict[str, Record]:
-    """Reads one fact file; a duplicate key or a malformed table raises ValueError naming it."""
+    """Reads one fact file; a duplicate key or a malformed table raises ValueError saying which.
+    `load_all` puts the file's name before it."""
     text = Path(path).read_text()
     seen = set()
     for line in text.splitlines():
@@ -102,7 +103,7 @@ def load(path: Path) -> dict[str, Record]:
     try:
         tables = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
-        raise ValueError("%s: %s" % (path, error)) from error
+        raise ValueError(str(error)) from error
     records = {}
     for key, table in tables.items():
         if not isinstance(table, dict):
@@ -129,7 +130,12 @@ def fact_folder() -> Path:
 
 def load_all() -> dict[str, Record]:
     """Every record of the fact file and of the topics' files. A file that does not load,
-    and a key in two files, raise ValueError naming the file or both."""
+    a key in two files, and an entry of the topics' folder that is no .toml file directly in
+    it, which nothing would read, raise ValueError naming the file or both."""
+    for entry in sorted(fact_folder().glob("*")):
+        if not entry.name.startswith(".") and not (entry.is_file() and entry.suffix == ".toml"):
+            raise ValueError("%s: the folder %s holds one .toml file for each topic, nothing else"
+                             % (entry.name, fact_folder().name))
     records: dict[str, Record] = {}
     held_in: dict[str, str] = {}
     for path in [FACT_FILE, *sorted(fact_folder().glob("*.toml"))]:
