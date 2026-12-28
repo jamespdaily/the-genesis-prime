@@ -95,7 +95,14 @@ pub fn run(
       )
       store.GuildBankLogRead(list.map(rows, log_entry))
     }
-    store.ReadGuildNews(..) -> Ok(store.GuildNewsRead([]))
+    store.ReadGuildNews(guild_id: store.GuildId(guild_id)) -> {
+      use rows <- result.map(
+        unit_of_work.query(fn() {
+          unit_of_work.in_transaction(pool, sql.load_guild_news(_, guild_id))
+        }),
+      )
+      store.GuildNewsRead(list.map(rows, news_line))
+    }
     store.ReadGuildBankTab(guild_id: store.GuildId(guild_id), tab:) -> {
       use rows <- result.map(
         unit_of_work.query(fn() {
@@ -203,6 +210,7 @@ type Standings {
   Standings(
     rows: List(sql.LoadGuildStandingsRow),
     ranks: List(sql.LoadGuildRanksRow),
+    perks: List(sql.LoadGuildPerksRow),
   )
 }
 
@@ -212,8 +220,9 @@ fn standings_of(
 ) -> Result(Standings, pog.QueryError) {
   use standings <- result.try(sql.load_guild_standings(connection, ids))
   let guilds = list.map(standings.rows, fn(row) { row.guild_id }) |> list.unique
-  use ranks <- result.map(sql.load_guild_ranks(connection, guilds))
-  Standings(rows: standings.rows, ranks: ranks.rows)
+  use ranks <- result.try(sql.load_guild_ranks(connection, guilds))
+  use perks <- result.map(sql.load_guild_perks(connection, guilds))
+  Standings(rows: standings.rows, ranks: ranks.rows, perks: perks.rows)
 }
 
 fn standing(
@@ -241,7 +250,8 @@ fn standing(
     bonus_used: row.bonus_used,
     bank_tabs: row.bank_tabs,
     flags: row.flags,
-    perks: [],
+    perks: list.filter(read.perks, fn(perk) { perk.guild_id == row.guild_id })
+      |> list.map(perk_held),
     member: store.GuildMemberRow(
       character_id: store.character_id(row.character_id),
       rank_index: row.rank_index,
@@ -267,6 +277,62 @@ fn rank_of(row: sql.LoadGuildRanksRow) -> store.GuildRank {
       repair_limit: row.bank_repair_limit,
     ),
   )
+}
+
+fn perk_held(row: sql.LoadGuildPerksRow) -> store.GuildPerkHeld {
+  store.GuildPerkHeld(
+    perk_id: row.perk_id,
+    active_until_ms: case row.active_until_ms {
+      0 -> option.None
+      until -> option.Some(until)
+    },
+  )
+}
+
+fn news_line(row: sql.LoadGuildNewsRow) -> store.GuildNewsLine {
+  let member = fn() { store.character_id(row.character_id) }
+  store.GuildNewsLine(
+    entry_id: row.entry_id,
+    event: case row.kind {
+      1 -> store.PerkWasUnlocked(row.value_1)
+      2 -> store.PerkWasActivated(row.value_1)
+      3 -> store.MemberWasAdded(member())
+      4 -> store.MemberWasRemoved(member())
+      5 ->
+        store.RankWasChanged(
+          member(),
+          old_rank: row.value_1,
+          new_rank: row.value_2,
+        )
+      6 -> store.MessageOfTheDayWasSet
+      _ -> panic as "the table holds only the kinds of migration 0160"
+    },
+    at_ms: row.at_ms,
+  )
+}
+
+/// Adds the lines to the guild's news, in their order.
+fn noted(
+  connection: pog.Connection,
+  guild_id: Int,
+  events: List(store.GuildNewsEvent),
+) -> Result(List(store.GuildNewsLine), pog.QueryError) {
+  list.try_map(events, fn(event) {
+    let #(kind, character_id, value_1, value_2) = store.news_fields(event)
+    use added <- result.map(sql.add_guild_news(
+      connection,
+      guild_id,
+      kind,
+      character_id,
+      value_1,
+      value_2,
+    ))
+    case added.rows {
+      [row] ->
+        store.GuildNewsLine(entry_id: row.entry_id, event:, at_ms: row.at_ms)
+      _ -> panic as "an added line of news is returned"
+    }
+  })
 }
 
 /// Writes the ranks of the guild `guild_id`.
@@ -369,6 +435,22 @@ fn add_influence(
     })
   let sums = dict.from_list(experience)
   use locked <- result.try(sql.lock_guilds(connection, ids))
+  use perks <- result.try(sql.load_guild_perks(connection, ids))
+  let percent = fn(guild_id) {
+    list.fold(limits.perks, 0, fn(sum, raising) {
+      let #(perk, percent) = raising
+      let active =
+        list.any(perks.rows, fn(row) {
+          row.guild_id == guild_id
+          && row.perk_id == perk
+          && row.active_until_ms != 0
+        })
+      case active {
+        True -> sum + percent
+        False -> sum
+      }
+    })
+  }
   let changed =
     list.filter_map(locked.rows, fn(row) {
       let guild_id = store.GuildId(row.guild_id)
@@ -378,7 +460,13 @@ fn add_influence(
           influence: row.influence,
           bonus_used: row.bonus_used,
         )
-      let after = guild_influence.gained(held:, experience: sum, limits:)
+      let after =
+        guild_influence.gained_with(
+          held:,
+          experience: sum,
+          limits:,
+          percent: percent(row.guild_id),
+        )
       case after == held {
         True -> Error(Nil)
         False ->
@@ -453,8 +541,18 @@ fn changed(
         own_use: guild_change.used_today(facts.bank),
       )
       |> result.map_error(Failed)
-    Ok(write) ->
-      result.map(written(connection, actor, write), store.GuildChanged)
+    Ok(write) -> {
+      use done <- result.try(written(connection, actor, write))
+      let events =
+        guild_change.news(facts:, write:, actor: store.character_id(actor))
+      use lines <- result.map(
+        noted(connection, guild_id, events) |> result.map_error(Failed),
+      )
+      case lines {
+        [] -> store.GuildChanged(done)
+        lines -> store.GuildNoted(done:, lines:)
+      }
+    }
   }
 }
 
@@ -519,9 +617,14 @@ fn facts(
     | store.SetInfo(..)
     | store.SetNote(..)
     | store.SetRankBank(..)
-    | store.SetFlags(..)
-    | store.BuyPerk(..)
-    | store.ActivatePerk(..) -> Ok(untabbed(money, influence))
+    | store.SetFlags(..) -> Ok(untabbed(money, influence))
+    store.BuyPerk(..) | store.ActivatePerk(..) -> {
+      use rows <- result.map(sql.load_guild_perks(connection, [guild_id]))
+      guild_change.BankFacts(
+        ..untabbed(money, influence),
+        perks: list.map(rows.rows, perk_held),
+      )
+    }
     store.BuyTab(..) | store.NameTab(..) -> {
       use tabs <- result.map(tabs_bought(connection, guild_id))
       guild_change.BankFacts(..untabbed(money, influence), tabs:)
@@ -835,8 +938,39 @@ fn written(
     }
     guild_change.MoveMoney(..) ->
       panic as "the money's move is written by money_moved"
-    guild_change.UnlockPerk(..) | guild_change.ActivatePerk(..) ->
-      Error(unit_of_work.Unchanged)
+    guild_change.UnlockPerk(guild: store.GuildId(guild_id), perk:, cost:) -> {
+      use <- statements
+      use spent <- result.try(spent_influence(connection, guild_id, cost))
+      use _ <- result.map(sql.unlock_guild_perk(connection, guild_id, perk))
+      let #(influence, bonus_used) = spent
+      store.PerkUnlocked(perk:, influence:, bonus_used:)
+    }
+    guild_change.ActivatePerk(
+      guild: store.GuildId(guild_id),
+      perk:,
+      cost:,
+      lasts_ms:,
+    ) -> {
+      use <- statements
+      use spent <- result.try(spent_influence(connection, guild_id, cost))
+      use active <- result.map(sql.activate_guild_perk(
+        connection,
+        guild_id,
+        perk,
+        lasts_ms,
+      ))
+      let #(influence, bonus_used) = spent
+      case active.rows {
+        [row] ->
+          store.PerkActivated(
+            perk:,
+            active_until_ms: row.active_until_ms,
+            influence:,
+            bonus_used:,
+          )
+        _ -> panic as "a perk the guild was read to have is activated"
+      }
+    }
     guild_change.PayRepair(guild: store.GuildId(guild_id), worn:, cost:) -> {
       use repaired <- result.try(
         statements(fn() {
@@ -879,21 +1013,10 @@ fn written(
     }
     guild_change.InsertTab(guild: store.GuildId(guild_id), tab:, cost:) -> {
       use <- statements
-      use spent <- result.try(sql.spend_guild_influence(
-        connection,
-        guild_id,
-        cost,
-      ))
+      use spent <- result.try(spent_influence(connection, guild_id, cost))
       use _ <- result.map(sql.insert_guild_tab(connection, guild_id, tab))
-      case spent.rows {
-        [row] ->
-          store.TabBought(
-            tab:,
-            influence: row.influence,
-            bonus_used: row.bonus_used,
-          )
-        _ -> panic as "a locked guild spends its influence"
-      }
+      let #(influence, bonus_used) = spent
+      store.TabBought(tab:, influence:, bonus_used:)
     }
     guild_change.SetTabName(guild: store.GuildId(guild_id), tab:, name:) -> {
       use <- statements
@@ -1007,6 +1130,20 @@ fn written(
       ))
       members_changed(connection, named: member, others: [])
     }
+  }
+}
+
+/// Takes `cost` of the locked guild's influence, and gives what it holds of influence and has
+/// had of today's bonus.
+fn spent_influence(
+  connection: pog.Connection,
+  guild_id: Int,
+  cost: Int,
+) -> Result(#(Int, Int), pog.QueryError) {
+  use spent <- result.map(sql.spend_guild_influence(connection, guild_id, cost))
+  case spent.rows {
+    [row] -> #(row.influence, row.bonus_used)
+    _ -> panic as "a locked guild spends its influence"
   }
 }
 

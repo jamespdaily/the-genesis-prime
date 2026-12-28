@@ -31,30 +31,37 @@ pub fn bonus_left(limits limits: Limits, used used: Int) -> Int {
   int.max(limits.pool - used, 0)
 }
 
-/// As `gained`, with `percent` more from the guild's active perks.
-pub fn gained_with(
-  held held: Held,
-  experience experience: Int,
-  limits limits: Limits,
-  percent _percent: Int,
-) -> Held {
-  gained(held:, experience:, limits:)
-}
-
-/// What the guild holds after kills of `experience` in all.
+/// What the guild holds after kills of `experience` in all, with no perk.
 pub fn gained(
   held held: Held,
   experience experience: Int,
   limits limits: Limits,
 ) -> Held {
+  gained_with(held:, experience:, limits:, percent: 0)
+}
+
+/// As `gained`, with `percent` in a hundred more of what is earned and of the day's bonus,
+/// from the guild's active perks. The part of a unit is cut off.
+pub fn gained_with(
+  held held: Held,
+  experience experience: Int,
+  limits limits: Limits,
+  percent percent: Int,
+) -> Held {
   let base = experience / experience_per_influence
   let pool_left = bonus_left(limits:, used: held.bonus_used)
   let bonus =
     int.min(float.round(int.to_float(base) *. limits.bonus_factor), pool_left)
-  let added = int.min(base + bonus, int.max(limits.cap - held.influence, 0))
-  // What the cap leaves no room for comes off the bonus first, so it uses none of the pool.
+  let earned = base + bonus
+  let added =
+    int.min(
+      earned + earned * percent / 100,
+      int.max(limits.cap - held.influence, 0),
+    )
+  // What the cap leaves no room for comes off the perk's part first and then the bonus, so
+  // neither uses more of the pool than the bonus gave.
   Held(
     influence: held.influence + added,
-    bonus_used: held.bonus_used + int.max(added - base, 0),
+    bonus_used: held.bonus_used + int.clamp(added - base, 0, bonus),
   )
 }

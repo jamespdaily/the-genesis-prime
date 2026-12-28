@@ -19,6 +19,10 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 
+/// The GuildPerk rows whose `luaName` is BankTab1 to BankTab5, in that order: the perk of the
+/// bank tab counted from 0.
+pub const tab_perks = [36, 3, 7, 8, 9]
+
 /// The most members a guild holds, a guess the server makes.
 pub const member_cap = 500
 
@@ -401,8 +405,23 @@ pub fn decide(
       use bank <- result.try(with_value(rank.bank, value))
       Ok(SetRankBank(guild:, rank: store.GuildRank(..rank, bank:)))
     }
-    store.BuyPerk(..) | store.ActivatePerk(..) ->
-      Error(guild_result.UnableToProcess)
+    store.BuyPerk(guild:, perk:, cost:, requires:, needs_achievement:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- needs(actor, spend_influence_bit)
+      perk_bought(
+        facts.bank,
+        guild,
+        perk:,
+        cost:,
+        requires:,
+        needs_achievement:,
+      )
+    }
+    store.ActivatePerk(guild:, perk:, cost:, lasts_ms:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- needs(actor, spend_influence_bit)
+      perk_activated(facts.bank, guild, perk:, cost:, lasts_ms:)
+    }
     store.BuyTab(guild:, tab:, cost:) -> {
       use actor <- result.try(own(facts, guild))
       use <- needs(actor, spend_influence_bit)
@@ -456,6 +475,106 @@ pub fn decide(
       use <- needs(actor, change_rank_bit)
       Ok(SetGuildFlags(guild:, flags:))
     }
+  }
+}
+
+/// A perk that is no bank tab, bought: not one the guild has, every perk before it had, and
+/// the price held. The server has no guild achievement, so a perk that needs one is refused
+/// as a perk before it missing is.
+fn perk_bought(
+  bank: BankFacts,
+  guild: GuildId,
+  perk perk: Int,
+  cost cost: Int,
+  requires requires: List(Int),
+  needs_achievement needs_achievement: Bool,
+) -> Result(Write, GuildResult) {
+  let has = fn(wanted) {
+    list.any(bank.perks, fn(held) { held.perk_id == wanted })
+  }
+  use <- bool.guard(has(perk), Error(guild_result.PerkIsAlreadyUnlocked))
+  use <- bool.guard(
+    needs_achievement || !list.all(requires, has),
+    Error(guild_result.RequiresPrereq),
+  )
+  use <- bool.guard(
+    bank.influence < cost,
+    Error(guild_result.InsufficientInfluence),
+  )
+  Ok(UnlockPerk(guild:, perk:, cost:))
+}
+
+/// A perk activated: one the guild has, with a spell, not active now, and the price held.
+/// That an active perk is refused is the server's choice.
+fn perk_activated(
+  bank: BankFacts,
+  guild: GuildId,
+  perk perk: Int,
+  cost cost: Int,
+  lasts_ms lasts_ms: Option(Int),
+) -> Result(Write, GuildResult) {
+  use held <- result.try(
+    list.find(bank.perks, fn(held) { held.perk_id == perk })
+    |> result.replace_error(guild_result.RequiresPerkPurchase),
+  )
+  case lasts_ms, held.active_until_ms {
+    Some(lasts_ms), None -> {
+      use <- bool.guard(
+        bank.influence < cost,
+        Error(guild_result.InsufficientInfluence),
+      )
+      Ok(ActivatePerk(guild:, perk:, cost:, lasts_ms:))
+    }
+    None, _ | _, Some(_) -> Error(guild_result.PerkNotActivateable)
+  }
+}
+
+/// What the guild's news list is told of a write of the character `actor`, in the order told.
+/// `facts` are those the write was decided on.
+pub fn news(
+  facts facts: Facts,
+  write write: Write,
+  actor actor: CharacterId,
+) -> List(store.GuildNewsEvent) {
+  let ranked = fn(member, new_rank) {
+    case facts.other {
+      Some(other) -> [
+        store.RankWasChanged(member, old_rank: other.rank_index, new_rank:),
+      ]
+      None -> []
+    }
+  }
+  case write {
+    Insert(..) -> [store.MemberWasAdded(actor)]
+    Remove(member:, ..) -> [store.MemberWasRemoved(member)]
+    MoveMember(member:, rank_index:, ..) -> ranked(member, rank_index)
+    PassLead(member:, former:, ..) ->
+      list.append(ranked(member, leader_rank), [
+        store.RankWasChanged(
+          former,
+          old_rank: leader_rank,
+          new_rank: second_rank,
+        ),
+      ])
+    SetMessage(..) -> [store.MessageOfTheDayWasSet]
+    InsertTab(tab:, ..) ->
+      list.drop(tab_perks, tab)
+      |> list.take(1)
+      |> list.map(store.PerkWasUnlocked)
+    UnlockPerk(perk:, ..) -> [store.PerkWasUnlocked(perk)]
+    ActivatePerk(perk:, ..) -> [store.PerkWasActivated(perk)]
+    Delete(..)
+    | MoveItem(..)
+    | MoveMoney(..)
+    | SetRankBank(..)
+    | InsertRank(..)
+    | SetRank(..)
+    | DeleteRank(..)
+    | SetInfoText(..)
+    | SetMemberNote(..)
+    | SetTabName(..)
+    | PayRepair(..)
+    | SetGuildFlags(..) -> []
   }
 }
 

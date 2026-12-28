@@ -1349,6 +1349,35 @@ pub type GuildNewsEvent {
   MessageOfTheDayWasSet
 }
 
+/// The line's `GuildLib.CodeEnumGuildEventType` and the numbers it holds, as the table keeps
+/// them: the member of a member's or a rank's line (else 0), then the perk of a perk's line or
+/// the old rank, then the new rank.
+pub fn news_fields(event event: GuildNewsEvent) -> #(Int, Int, Int, Int) {
+  case event {
+    PerkWasUnlocked(perk_id:) -> #(1, 0, perk_id, 0)
+    PerkWasActivated(perk_id:) -> #(2, 0, perk_id, 0)
+    MemberWasAdded(character_id:) -> #(
+      3,
+      character_id_number(character_id),
+      0,
+      0,
+    )
+    MemberWasRemoved(character_id:) -> #(
+      4,
+      character_id_number(character_id),
+      0,
+      0,
+    )
+    RankWasChanged(character_id:, old_rank:, new_rank:) -> #(
+      5,
+      character_id_number(character_id),
+      old_rank,
+      new_rank,
+    )
+    MessageOfTheDayWasSet -> #(6, 0, 0, 0)
+  }
+}
+
 /// One line of a guild's news list; a line with a later `entry_id` is newer.
 pub type GuildNewsLine {
   GuildNewsLine(entry_id: Int, event: GuildNewsEvent, at_ms: Int)
