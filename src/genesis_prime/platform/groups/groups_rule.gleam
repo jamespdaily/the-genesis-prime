@@ -238,7 +238,7 @@ pub type Command {
   /// connection, which `ReportTaken` names.
   Report(from: Identity, request: Int, values: MemberValues)
   /// What the character of `card` asks of the group finder (`finder_rule`).
-  Finds(card: Card, ask: finder_rule.Ask)
+  Finds(card: Card, ask: finder_rule.Ask(Identity))
 }
 
 /// What the service sends a connection: a `Delivery` for the character `to`.
@@ -416,7 +416,7 @@ pub fn step(
     step.OwnEvent(step.Told(message:)) ->
       stepped(told(state:, message:, now: input.now))
     step.OwnEvent(step.ServiceTimerFired(timer:)) ->
-      stepped(timer_fired(state:, timer:))
+      stepped(timer_fired(state:, timer:, now: input.now))
     step.WatchEnded(watch:, end:) -> stepped(watch_ended(state:, watch:, end:))
     step.OwnEvent(step.Asked(..)) ->
       panic as "the groups service takes tells only; nothing asks it"
@@ -456,7 +456,7 @@ fn told(state state: State, message message: Message, now now: Now) -> Done {
   }
   case command {
     Present(card:, awaits_answer:) ->
-      present(state:, card:, connection:, awaits_answer:)
+      present(state:, card:, connection:, awaits_answer:, now:)
     Absent(identity:) ->
       from_present(identity, fn() { absent(state:, identity:) })
     Offer(from:, to:) ->
@@ -472,9 +472,9 @@ fn told(state state: State, message message: Message, now now: Now) -> Done {
     Reply(from:, token:, accept:) ->
       from_present(from, fn() { reply(state:, from:, token:, accept:) })
     Leave(from:, group:) ->
-      from_present(from, fn() { leave(state:, from:, group:) })
+      from_present(from, fn() { leave(state:, from:, group:, now:) })
     Disband(from:, group:) ->
-      from_present(from, fn() { disband(state:, from:, group:) })
+      from_present(from, fn() { disband(state:, from:, group:, now:) })
     Kick(from:, group:, member:) ->
       from_present(from, fn() { kick(state:, from:, group:, member:) })
     Promote(from:, group:, member:) ->
@@ -516,6 +516,7 @@ fn present(
   card card: Card,
   connection connection: ConnectionId,
   awaits_answer awaits_answer: Bool,
+  now now: Now,
 ) -> Done {
   let identity = card.identity
   let held = dict.get(state.online, identity)
@@ -535,7 +536,7 @@ fn present(
         ..ended
       ])
       |> then(rejoin(_, card, awaits_answer))
-      |> then(finding(_, finder_rule.shown(_, identity)))
+      |> then(finding(_, finder_rule.shown(_, identity, now)))
     }
   }
 }
@@ -1077,13 +1078,13 @@ fn cancel_requests(state: State, which: fn(JoinRequest) -> Bool) -> Done {
 /// Any other is an invite's or a join request's: all are numbered from the counter they share
 /// and their timer has that number, so it names at most one of them; an answered one's names
 /// none.
-fn timer_fired(state state: State, timer timer: TimerId) -> Done {
+fn timer_fired(state state: State, timer timer: TimerId, now now: Now) -> Done {
   let TimerId(number) = timer
   case state.news_timer == Some(number) {
     True -> send_news(State(..state, news_timer: None))
     False -> {
       let finder = finder_rule.numbering(state.finder, state.next_number)
-      case finder_rule.timer(state: finder, number:) {
+      case finder_rule.timer(state: finder, number:, now:) {
         Ok(done) -> finder_decided(state, done)
         Error(Nil) ->
           end_invite(state, InviteId(number))
@@ -1296,15 +1297,18 @@ fn leave(
   state state: State,
   from from: Identity,
   group group: GroupId,
+  now now: Now,
 ) -> Done {
   case group_of(state:, identity: from) {
-    Ok(roster) if roster.group == group ->
+    Ok(roster) if roster.group == group -> {
+      use state <- then(walking_out(state, from, now))
       remove_member(
         state:,
         roster:,
         identity: from,
         reason: group_remove_reason.Left,
       )
+    }
     _ ->
       refuse(
         state:,
@@ -1338,14 +1342,26 @@ fn disband(
   state state: State,
   from from: Identity,
   group group: GroupId,
+  now now: Now,
 ) -> Done {
   let otherwise = group_action_result.DisbandFailed
   case led(state:, from:, group:, otherwise:) {
     Error(result) -> refuse(state:, from:, group:, member: from, result:)
     Ok(roster) ->
-      ended_group(state, roster)
+      walking_out(state, from, now)
+      |> then(ended_group(_, roster))
       |> then(all_parted(_, roster.members))
   }
+}
+
+/// Tells the finder that the player leaves its party of its own, before it is out.
+fn walking_out(state: State, identity: Identity, now: Now) -> Done {
+  finding(state, finder_rule.quits(
+    state: _,
+    player: identity,
+    online: dict.has_key(state.online, _),
+    now:,
+  ))
 }
 
 /// Every member is told its group is disbanded, the invites its members sent end and the
@@ -1405,7 +1421,14 @@ fn kick(
         ])
       })
     Ok(roster) ->
-      case is_member(roster, member) {
+      case
+        is_member(roster, member)
+        && !finder_rule.kept_for_a_vote(
+          state: state.finder,
+          player: member,
+          online: dict.has_key(state.online, _),
+        )
+      {
         True ->
           remove_member(
             state:,
@@ -1591,7 +1614,7 @@ fn marked_values(state: State, roster: Roster) -> List(Changed) {
 fn found(
   state state: State,
   card card: Card,
-  ask ask: finder_rule.Ask,
+  ask ask: finder_rule.Ask(Identity),
   now now: Now,
 ) -> Done {
   let identity = card.identity
@@ -1600,7 +1623,7 @@ fn found(
     && finder_rule.held(state: state.finder, player: identity)
     == finder_rule.Matched(finder_rule.Added)
   case leaves_the_party, group_of(state:, identity:) {
-    True, Ok(roster) -> leave(state:, from: identity, group: roster.group)
+    True, Ok(roster) -> leave(state:, from: identity, group: roster.group, now:)
     _, _ ->
       finding(state, finder_rule.ask(
         state: _,
@@ -1608,6 +1631,7 @@ fn found(
         card:,
         ask:,
         party: party_of(state:, identity:),
+        online: dict.has_key(state.online, _),
         now:,
       ))
   }
@@ -1672,11 +1696,25 @@ fn finder_decided(
       ])
       finder_rule.CancelTimer(number:) -> #(state, [cancel_timer(number)])
       finder_rule.Form(party:, others:) -> formed(state, party, others)
+      finder_rule.Removes(player:, reason:) -> put_out(state:, player:, reason:)
       finder_rule.Ignored(why:) -> #(state, [
         log(LogInfo, "the groups service ignored " <> why),
       ])
     }
   })
+}
+
+/// A player a passed vote put out of its match, taken out of the party it is in. The finder
+/// is told it has none, also when it was in no party.
+fn put_out(
+  state state: State,
+  player player: Identity,
+  reason reason: GroupRemoveReason,
+) -> Done {
+  case group_of(state:, identity: player) {
+    Ok(roster) -> remove_member(state:, roster:, identity: player, reason:)
+    Error(Nil) -> finding(state, finder_rule.parted(_, player))
+  }
 }
 
 // ---- the state ----

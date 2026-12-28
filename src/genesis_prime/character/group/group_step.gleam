@@ -201,6 +201,14 @@ pub fn member_reported(
   )
 }
 
+/// The character's card as it is now, from its realm's number.
+pub fn card_of(
+  state state: State,
+  rules rules: Rules,
+) -> fn(Int) -> groups_rule.Card {
+  fn(own_realm) { group_player(state:, rules:, own_realm:).card }
+}
+
 /// The player entered the map `map`.
 pub fn group_entered(
   state state: State,
@@ -269,7 +277,7 @@ pub fn group_delivered(
     decided: group.delivered(
       group: state.group,
       connection: rules.connection,
-      card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
+      card: card_of(state:, rules:),
       addressed:,
       may_play: finder.may_play(rules.tables, state.loaded.level, _),
       world_of: finder.world_of(rules.tables, _),
@@ -298,7 +306,7 @@ pub fn group_retry_fired(
     decided: group.retry_due(
       group: state.group,
       connection: rules.connection,
-      card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
+      card: card_of(state:, rules:),
     ),
   )
 }

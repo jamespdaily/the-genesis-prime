@@ -777,6 +777,15 @@ pub fn a_lost_groups_service_frees_the_clients_queue_test() -> Nil {
   let matched = notice(grouped, finder_rule.MatchShown(11))
   let idle = finder_scene.idle_state()
   let removed = finder_scene.result_frame(result: 15, status: 0)
+  // The state frame's status 0 also ends the vote the client holds (`0x1405c0760`).
+  let kicking =
+    notice(
+      matched,
+      finder_rule.Voting(finder_rule.KickStarted(
+        starter: groups.id(2),
+        target: groups.id(3),
+      )),
+    )
   list.each(
     [
       #("queued", queued, [removed, idle]),
@@ -788,6 +797,7 @@ pub fn a_lost_groups_service_frees_the_clients_queue_test() -> Nil {
         idle,
       ]),
       #("in a match", matched, finder_scene.left_frames()),
+      #("in a match with a vote running", kicking, finder_scene.left_frames()),
     ],
     fn(row) {
       let #(why, state, told) = row

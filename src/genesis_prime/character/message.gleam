@@ -501,6 +501,9 @@ pub type Event {
   /// An open-world public event the player was in ended, won or not, with what its end
   /// rewards the player with.
   EventEnded(event_id: PublicEventId, won: Bool, reward: Reward)
+  /// The event of the dungeon copy the player is in has ended, won, or the player arrived in
+  /// a copy whose event had.
+  DungeonEnded
 }
 
 /// The timers the character owns.

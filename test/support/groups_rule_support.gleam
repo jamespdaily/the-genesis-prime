@@ -11,7 +11,8 @@ import genesis_prime/platform/groups/groups_rule.{
   Message,
 }
 import genesis_prime/platform/step/step.{
-  type EndKind, type QuietServiceStep, type TimerId, type WatchId, ConnectionId,
+  type EndKind, type Event, type Input, type QuietServiceStep, type TimerId,
+  type WatchId, ConnectionId, Input, Now,
 }
 import gleam/int
 import gleam/list
@@ -94,17 +95,7 @@ pub fn told(
   connection connection: Int,
   command command: Command,
 ) -> #(State, Step) {
-  groups_rule.step(
-    state,
-    support.input(
-      step.OwnEvent(
-        step.Told(message: Message(
-          connection: ConnectionId(connection),
-          command:,
-        )),
-      ),
-    ),
-  )
+  told_at(state:, connection:, command:, at_ms: support.now_ms)
 }
 
 /// The step on what the connection `connection` tells at the time `at_ms`.
@@ -115,18 +106,30 @@ pub fn told_at(
   at_ms at_ms: Int,
 ) -> #(State, Step) {
   let message = Message(connection: ConnectionId(connection), command:)
-  groups_rule.step(
-    state,
-    support.input_at_time(ms: at_ms, event: step.OwnEvent(step.Told(message:))),
-  )
+  groups_rule.step(state, input_at(at_ms, step.OwnEvent(step.Told(message:))))
+}
+
+/// The input at the time `at_ms`. The server's monotonic clock is the BEAM's, which runs
+/// below zero and apart from the system's clock.
+fn input_at(at_ms: Int, event: Event(own)) -> Input(own) {
+  let input = support.input_at_time(ms: at_ms, event:)
+  let monotonic_ms = input.now.monotonic_ms - 576_000_000_000
+  Input(..input, now: Now(..input.now, monotonic_ms:))
 }
 
 /// The step on the timer `timer` firing.
 pub fn fired(state state: State, timer timer: TimerId) -> #(State, Step) {
-  groups_rule.step(
-    state,
-    support.input(step.OwnEvent(step.ServiceTimerFired(timer:))),
-  )
+  fired_at(state:, timer:, at_ms: support.now_ms)
+}
+
+/// The step on the timer `timer` firing at the time `at_ms`.
+pub fn fired_at(
+  state state: State,
+  timer timer: TimerId,
+  at_ms at_ms: Int,
+) -> #(State, Step) {
+  let event = step.OwnEvent(step.ServiceTimerFired(timer:))
+  groups_rule.step(state, input_at(at_ms, event))
 }
 
 /// The step on the end of the watch `watch`.
