@@ -252,18 +252,19 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ ReadSwap(Error)   the service is told Unknown, then the
 ////                                                connection ends, the place saved
-//// Visiting, Resetting  an answer of a dungeon's copy ─▶ ReadMap   (CopyUse, CopyReset)
-////             not running, ended, no answer in time ─▶ ReadMap of the answer the copy would
-////                                        give: not in use; not reset, save that a copy no map
-////                                        runs is as new
-//// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
+//// Visiting, Resetting  an answer of a dungeon's copy ─▶ ReadCopyUse, ReadCopyReset
+////             not running, ended, no answer in time ─▶ the same, with the answer the copy
+////                                        would give: not in use; not reset, save that a copy
+////                                        no map runs is as new
+//// Summoning   an answer of the map     ─▶ ReadSummoned, or ReadNotSummoned with its reason
 ////             not running, ended, no answer in time
 ////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
-//// LeavingMap  Left, not running, ended ─▶ ReadMap(Left)   the unit's end is next (`character_rule`)
+//// LeavingMap  Left                     ─▶ ReadLeft        the unit's end is next (`character_rule`)
+////             not running, ended       ─▶ NoMapHolds      the same: no map holds the player
 ////             no answer in time       ─▶ Unanswered   reason 8 logged as a warning, nothing saved
 ////                                                (the map drops the player by its watch)
 //// Loading     an answer of the store   ─▶ ReadWorld   (genesis_prime/character/world_entry)
-//// Joining     an answer of the map     ─▶ ReadMap (genesis_prime/character/world_entry)
+//// Joining     an answer of the map     ─▶ ReadJoin (genesis_prime/character/world_entry)
 //// Loading, Joining
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Unanswered   reason 8 logged as a warning, nothing saved
@@ -271,9 +272,16 @@
 ////             an answer none it asked   ─▶ NotAsked
 //// ```
 ////
-//// - **`ReadStore`** carries a `Reading`: the store's answer with the data of the kind that asked
-////   for it, so the rule that reads it never matches the kind again. Each kind expects the answers
-////   of one group (`expects`), and an answer of another group is none it asked for.
+//// - **One feature reads each answer.** `ReadStore` carries a `Reading` and `ReadMap` a
+////   `MapReading`: the answer (the store's, the guilds or trades service's, the map's, or that
+////   none came, where the feature goes on without one) with the data of the kind that asked for
+////   it, so the rule that reads it never matches the kind again. Each is of one feature's type
+////   (`ForMail(MailReading)`), which that feature's `answered` or `map_answered` reads, so a new
+////   ask of a feature changes this module and the feature's own files, and not the router.
+//// - Each kind expects the answers of one group (`expects`), and an answer of another group is
+////   none it asked for.
+//// - **`Ended`** is an ask that ended with nothing for a feature to read: `Lost`, `Unanswered`,
+////   `Stopped` or `NotAsked` above. The router alone reads it, the same way for every kind.
 //// - **`end_saves`** says whether an end of the connection saves the place while a kind is out:
 ////   not for a kind whose own request holds the place (a turn-in, an AMP reset, a save), the
 ////   kinds that leave the stay (`LeavingMap`) or hold no player yet (`Loading`, `Joining`). It
@@ -745,9 +753,8 @@ pub type Outcome {
   StoppedWaiting
 }
 
-/// The store's answer to an ask, with the data of the kind that asked for it: the rule of that
-/// kind reads it, and no rule matches the kind again. The table makes one only for the kind that
-/// asked for the answer's group.
+/// What a feature reads of its ask, with the data of the kind that asked for it, grouped by the
+/// feature. The table makes one only for the kind that asked for the answer's group.
 pub type Reading {
   /// What the store answers an ask of the quests with.
   ForQuest(reading: QuestReading)
@@ -785,7 +792,7 @@ pub type Reading {
   ForGuild(reading: GuildReading)
   /// What the store answers a character info lookup with.
   ForInfo(reading: InfoReading)
-  /// What an ask of friendship's is answered with: the lists, the account's friends and the neighbours.
+  /// What an ask of friendship's is answered with.
   ForFriendship(reading: FriendshipReading)
   /// What an ask of the mail's is answered with.
   ForMail(reading: MailReading)
@@ -1209,7 +1216,7 @@ pub type HomeReading {
   ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
 }
 
-/// What an ask of friendship's is answered with: the lists, the account's friends and the neighbours.
+/// What an ask of friendship's is answered with.
 pub type FriendshipReading {
   /// The answer of the find of a character by name.
   ReadFound(then: friendship.Then, answer: store.FriendshipsAnswer)
@@ -1310,7 +1317,8 @@ pub type InstanceMapReading {
 
 /// What an ended ask does next.
 pub type Next {
-  /// The store's answer, the ask's own: the rule of the kind reads it.
+  /// An answer of the ask's own that its feature reads: the store's, the guilds or trades
+  /// service's, or that none came.
   ReadStore(reading: Reading)
   /// The store's answer of the character's load, which world entry reads.
   ReadWorld(answer: store.WorldAnswer)
