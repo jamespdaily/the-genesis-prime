@@ -3005,6 +3005,8 @@ pub type ItemsRequest {
     flags_set: Int,
     runes: ItemRunes,
     taken: List(SoldStack),
+    paid: Option(Debit),
+    made: Option(Returned),
   )
   /// Destroys the whole stack `item`: one statement that deletes its row while it holds
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
@@ -3344,6 +3346,16 @@ pub type SoldStack {
 /// holds `new_count` after the purchase.
 pub type StackGrowth {
   StackGrowth(item_guid: Int, held_count: Int, new_count: Int)
+}
+
+/// What a change takes of a currency: the type, the amount the login holds and the cost.
+pub type Debit {
+  Debit(currency_type_id: Int, held: Int, cost: Int)
+}
+
+/// A rune that comes out of a slot: the item it is made as.
+pub type Returned {
+  Returned(item2_id: Item2Id, stack: NewStack)
 }
 
 /// A stack a purchase or a reward makes, at a place that holds no item: the place, the

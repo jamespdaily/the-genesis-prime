@@ -9120,6 +9120,52 @@ fields = [
 ]
 
 [[message]]
+id = 0x0859
+name = "rune_slot_add_request"
+direction = "client_to_server"
+feature = "rune_slots"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x859"
+summary = "the client adds a rune slot to a held item: the item, whether an element was chosen and that element"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 32, evidence = "opcode.0x859", named_by = "opcode.0x859" },
+  { name = "element_chosen", kind = "unsigned", bits = 1, evidence = "opcode.0x859", named_by = "opcode.0x859" },
+  { name = "element", kind = "unsigned", bits = 5, evidence = "opcode.0x859", named_by = "opcode.0x859" },
+]
+
+[[message]]
+id = 0x085A
+name = "rune_slot_clear_request"
+direction = "client_to_server"
+feature = "rune_slots"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x85a"
+summary = "the client takes the rune out of a slot: the item, the slot counted from 0, whether to recover the rune and whether to pay with service tokens"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 32, evidence = "opcode.0x85a", named_by = "opcode.0x85a" },
+  { name = "slot", kind = "unsigned", bits = 32, evidence = "opcode.0x85a", named_by = "opcode.0x85a" },
+  { name = "recover", kind = "unsigned", bits = 1, evidence = "opcode.0x85a", named_by = "opcode.0x85a" },
+  { name = "service_token", kind = "unsigned", bits = 1, evidence = "opcode.0x85a", named_by = "opcode.0x85a" },
+]
+
+[[message]]
+id = 0x085C
+name = "rune_slot_reroll_request"
+direction = "client_to_server"
+feature = "rune_slots"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x85c"
+summary = "the client rerolls the type of an empty slot: the item, the slot counted from 0 and the chosen element, 0 for a random one"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 32, evidence = "opcode.0x85c", named_by = "opcode.0x85c" },
+  { name = "slot", kind = "unsigned", bits = 32, evidence = "opcode.0x85c", named_by = "opcode.0x85c" },
+  { name = "element", kind = "unsigned", bits = 5, evidence = "opcode.0x85c", named_by = "opcode.0x85c" },
+]
+
+[[message]]
 id = 0x056D
 name = "item_runes_changed"
 direction = "server_to_client"

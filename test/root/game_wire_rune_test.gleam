@@ -12,6 +12,7 @@ import bots/game_client
 import genesis_prime/data/message/code_enum_tradeskill_result.{Success}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/rune_install_request.{RuneInstallRequest}
+import genesis_prime/data/message/rune_slot_clear_request.{RuneSlotClearRequest}
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/data/message/unit_property.{type UnitProperty}
@@ -164,6 +165,84 @@ pub fn a_player_fills_a_slot_of_a_worn_item_test() -> Nil {
     })
   assert list.map(changed, value_of) == [float32.sum(before, rune_value)]
     as "one 0x93a gives the property the rune's 80.0 more"
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+// Whole server: a new message
+pub fn rune_cleared_from_a_worn_item_removes_its_stats_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(
+      folder:,
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 1,
+      level: 50,
+    )
+  let host =
+    put(pool:, character:, item2_id: host_item, location: 0, bag_index: 0)
+  let assert Ok(_) =
+    pog.query(
+      "insert into item_runes (item_guid, slot_word, rune_item_ids) values ($1, $2, $3)",
+    )
+    |> pog.parameter(pog.int(host))
+    |> pog.parameter(
+      pog.int(rune_support.word(types: rune_support.chest_types)),
+    )
+    |> pog.parameter(pog.array(pog.int, [rune_item, 0, 0, 0, 0]))
+    |> pog.execute(pool)
+    as "the rune is in the chest's first slot"
+  send_play(game:, character_id: character)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      game_client.entry_ended(frames)
+    })
+  let #(settled, have) = read_settled(time:, game:, have:)
+  let before = entered_with(frames: list.append(entry, settled))
+  let assert Ok(request) =
+    rune_slot_clear_request.encode(RuneSlotClearRequest(
+      item_guid: host,
+      slot: 0,
+      recover: 0,
+      service_token: 0,
+    ))
+    as "the 0x085A encodes"
+  game_client.send_world(
+    game:,
+    message_id: rune_slot_clear_request.message_id,
+    body: request,
+  )
+  let result = rune_support.result_frame(result: Success)
+  let #(told, _) =
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the clear's 0x085D",
+      found: fn(frames) { list.contains(frames, result) },
+    )
+  let changed =
+    list.filter_map(told, fn(frame) {
+      case
+        frame.message_id == unit_properties_changed.message_id,
+        unit_properties_changed.decode(frame.body)
+      {
+        True, Ok(message) -> property(message.properties)
+        _, _ -> Error(Nil)
+      }
+    })
+  assert list.map(changed, value_of) == [float32.difference(before, rune_value)]
+    as "one 0x93a takes the rune's 80.0 from the property"
   game_client.close(game:)
   login_support.stop(started)
 }

@@ -4301,6 +4301,8 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       flags_set:,
       runes:,
       taken:,
+      paid: _,
+      made: _,
     ) ->
       change_item_runes(
         pool:,

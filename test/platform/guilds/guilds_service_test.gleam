@@ -39,12 +39,12 @@ import platform/store/account_store_support.{type Store}
 import platform/store/guild_store_support
 import root/ask_support
 import support/already_there
+import support/character_tables
 import support/driven_time
 import support/guilds_rule_support
 import support/login_support
 import support/mailbox_support
 import tools/open_wait
-import support/character_tables
 import tools/owned_test
 
 const realm = 1

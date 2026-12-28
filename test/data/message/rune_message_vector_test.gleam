@@ -4,11 +4,19 @@
 //// - `opcode.0x56d`: the guid in 64 bits, the rune slot word in 32, a count in 4 bits and as
 ////   many 32-bit ids; the client copies them into eight words, so 8 at most (`0x14056aba0`).
 //// - `opcode.0x85d`: one result code of 4 bits.
+//// - `opcode.0x859`: the guid in 64 bits, one bit and the element in 5.
+//// - `opcode.0x85a`: the guid in 64 bits, the slot in 32 and two bits.
+//// - `opcode.0x85c`: the guid in 64 bits, the slot in 32 and the element in 5.
 
 import genesis_prime/data/message/code_enum_tradeskill_result.{RuneExists}
 import genesis_prime/data/message/item_runes_changed.{ItemRunesChanged}
 import genesis_prime/data/message/rune_install_request.{RuneInstallRequest}
 import genesis_prime/data/message/rune_result.{RuneResult}
+import genesis_prime/data/message/rune_slot_add_request.{RuneSlotAddRequest}
+import genesis_prime/data/message/rune_slot_clear_request.{RuneSlotClearRequest}
+import genesis_prime/data/message/rune_slot_reroll_request.{
+  RuneSlotRerollRequest,
+}
 import gleam/list
 import support/message_support
 import tools/owned_test
@@ -35,4 +43,21 @@ pub fn rune_message_vectors_test() -> Nil {
     )
   assert rune_result.encode(RuneResult(result: RuneExists))
     == Ok(message_support.packed([#(4, 7)]))
+  assert rune_slot_add_request.decode(
+      message_support.packed([#(64, guid), #(1, 1), #(5, 12)]),
+    )
+    == Ok(RuneSlotAddRequest(item_guid: guid, element_chosen: 1, element: 12))
+  assert rune_slot_clear_request.decode(
+      message_support.packed([#(64, guid), #(32, 7), #(1, 1), #(1, 0)]),
+    )
+    == Ok(RuneSlotClearRequest(
+      item_guid: guid,
+      slot: 7,
+      recover: 1,
+      service_token: 0,
+    ))
+  assert rune_slot_reroll_request.decode(
+      message_support.packed([#(64, guid), #(32, 3), #(5, 9)]),
+    )
+    == Ok(RuneSlotRerollRequest(item_guid: guid, slot: 3, element: 9))
 }

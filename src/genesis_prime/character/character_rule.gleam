@@ -6643,6 +6643,13 @@ fn forwarded(
     intent_character.RuneSlots(asked: rune_slots_asked.RuneInstallRequest(
       message:,
     )) -> rune_fill_requested(state:, rules:, facts:, seq:, message:)
+    intent_character.RuneSlots(asked: rune_slots_asked.RuneSlotAddRequest(..))
+    | intent_character.RuneSlots(
+        asked: rune_slots_asked.RuneSlotClearRequest(..),
+      )
+    | intent_character.RuneSlots(
+        asked: rune_slots_asked.RuneSlotRerollRequest(..),
+      ) -> answered_intent(state:, seq:, logged: [], frames: [])
     intent_character.GuildBank(asked: guild_bank_asked.GuildBankMoneyRequest(
       message:,
     )) -> bank_money_asked(state:, rules:, seq:, facts:, message:)
@@ -15884,6 +15891,8 @@ fn rune_fill_requested(
           flags_set: install.flags_set,
           runes: install.runes,
           taken: install.taken,
+          paid: None,
+          made: None,
         )),
         kind: character_ask.ChangingRunes(install:, facts:, seq:),
       )

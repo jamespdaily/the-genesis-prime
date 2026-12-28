@@ -30437,3 +30437,95 @@ statement = "Text rule 5 is GameLib.CodeEnumUserText.GuildBankTabName: flags 0x2
 proof = "InitTextRules 0x1403e0b60, saved C: rule slot 0x140c897a8 (table base 0x140c89730, stride 0x18, index 5): flags 2, least 1, bound 0x15. CheckTextRule 0x1403e1170 gives the flags their meaning; GameLib.CodeEnumUserText has GuildBankTabName = 5; GuildBank.lua OnLeaderOptionsEditBoxChanged calls GameLib.IsTextValid with it."
 grade = "fairly sure"
 gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x859"]
+statement = "Message 0x859 (2137), client to game server: add a rune slot to a held item. Body: the item's guid (64 bits), one bit that says an element was chosen, and the element (5 bits, the client's rune type 7 to 12, else 0). The client sets the bit only when the element is Air to Life. A chosen element is paid with service tokens."
+proof = "Sender 0x14051ed80 (saved C, hash 13906f95d07bb7f9): the bit is 1 when the element map 0x14040f320 gives 1 to 6. Its parser 0x14051f300 takes the element from the Lua call's fourth argument and clears one that maps outside 1 to 6. message_layout.py draft 2137 gives 64, 1 and 5 bits. The stock window passes the slot number as that argument for a random add, so a seventh or eighth slot would be sent as a chosen element."
+grade = "fairly sure"
+gap = "Read from the saved C and the layout oracle; no client vector."
+
+["opcode.0x85a"]
+statement = "Message 0x85a (2138), client to game server: clear the rune of a slot. Body: the item's guid (64 bits), the slot counted from 0 (32 bits), one bit to recover the rune (else it is destroyed) and one bit to pay with service tokens. The client sends it only for a slot below 8 that holds a rune."
+proof = "Sender 0x14051e580 (saved C, hash 13906f95d07bb7f9): it tests the slot against 8 and the held rune. Parser 0x14051ebd0: the slot is the Lua slot less 1, the two bits are the truth of the fourth and fifth arguments. Runecrafting.lua calls it with (false, false) to destroy, (true, false) to recover for gold and (true, true) for tokens. message_layout.py draft 2138 gives 64, 32, 1 and 1 bits."
+grade = "fairly sure"
+gap = "Read from the saved C and the layout oracle; no client vector."
+
+["opcode.0x85c"]
+statement = "Message 0x85c (2140), client to game server: reroll the type of an empty slot. Body: the item's guid (64 bits), the slot counted from 0 (32 bits) and the element (5 bits: the client's rune type 7 to 12 to choose one, 0 for a random one). The client sends it for a slot that holds no rune."
+proof = "Sender 0x14051dc00 (saved C, hash 13906f95d07bb7f9): it sends when the slot is 8 or more or the slot holds no rune. Parser 0x14051e420: the slot is the Lua slot less 1, and an element that maps outside 1 to 6 is 0. message_layout.py draft 2140 gives 64, 32 and 5 bits."
+grade = "fairly sure"
+gap = "Read from the saved C and the layout oracle; no client vector. Whether the client offers no reroll of a Fusion slot is not read."
+
+["0x140513cc0"]
+statement = "The base gold cost of a rune operation on an item, in copper: with v = GameFormula 1327 datafloat0 (4.8e6) x the item quality's runeCostMultiplier / 100, and x = datafloat02 / datafloat03 x the item's power level, the value is exp(datafloat01 x exp(x)) x v, rounded up to a whole number, times 100."
+proof = "Disassembly of 0x140513cc0: the GameFormula 1327 fields and the ItemQuality multiplier in 32-bit floats; the power base constant at 0x140b79f98 is e (bytes 54 f8 2d 40). The function was emulated with its GameFormula values and the ItemQuality multiplier planted in the caches it fills, for qualities 3, 5 and 7 at power levels 10, 50 and 70; MOVMSKPS, which the emulator lacks, was replaced by XOR EAX,EAX, its value for the positive numbers here. test/character/item/rune_edit_rule_test.gleam rune_shape_costs_equal_the_clients_test holds the results."
+grade = "sure"
+name = "RuneCostBase"
+
+["0x140513f30"]
+statement = "The cost to add a rune slot: in gold, the base cost x GameFormula 962 datafloat01 (1.0) / 100 rounded up, times 100; in service tokens, GameFormula 1313 dataint0 (10) + dataint01 (5) x the item quality's defaultRunes."
+proof = "Saved C 0x140513f30.c (hash 73a2c399c3faf4ef): GameFormula 0x3c2 and 0x521. The gold path was emulated. The function was emulated with its GameFormula values and the ItemQuality multiplier planted in the caches it fills, for qualities 3, 5 and 7 at power levels 10, 50 and 70; MOVMSKPS, which the emulator lacks, was replaced by XOR EAX,EAX, its value for the positive numbers here. test/character/item/rune_edit_rule_test.gleam rune_shape_costs_equal_the_clients_test holds the results."
+grade = "sure"
+name = "RuneSlotAddCost"
+
+["0x1405143c0"]
+statement = "The cost to clear a rune: to recover it for gold, the add cost x GameFormula 963 datafloat0 (3.0) / 100 rounded up, times 100; for service tokens, from GameFormula 1314 and the rune's quality."
+proof = "Saved C 0x1405143c0.c (hash 73a2c399c3faf4ef): GameFormula 0x3c3 and 0x522. The gold path was emulated. The function was emulated with its GameFormula values and the ItemQuality multiplier planted in the caches it fills, for qualities 3, 5 and 7 at power levels 10, 50 and 70; MOVMSKPS, which the emulator lacks, was replaced by XOR EAX,EAX, its value for the positive numbers here. test/character/item/rune_edit_rule_test.gleam rune_shape_costs_equal_the_clients_test holds the results."
+grade = "sure"
+name = "RuneClearCost"
+
+["0x140514170"]
+statement = "The cost to reroll a rune slot: in gold, the base cost x GameFormula 964 datafloat01 (0.17) / 100 rounded up, times 100; in service tokens, GameFormula 1312 dataint0 (3) + dataint01 (3) x the item quality's defaultRunes."
+proof = "Saved C 0x140514170.c (hash 73a2c399c3faf4ef): GameFormula 0x3c4 and 0x520. The gold path was emulated. The function was emulated with its GameFormula values and the ItemQuality multiplier planted in the caches it fills, for qualities 3, 5 and 7 at power levels 10, 50 and 70; MOVMSKPS, which the emulator lacks, was replaced by XOR EAX,EAX, its value for the positive numbers here. test/character/item/rune_edit_rule_test.gleam rune_shape_costs_equal_the_clients_test holds the results."
+grade = "sure"
+name = "RuneSlotRerollCost"
+
+["0x1405a2a60"]
+statement = "Builds the clear part of GetEngravingInfo: per slot the gold cost to destroy, which is 0, the gold cost to recover and the service token cost."
+proof = "Saved C 0x1405a2a60.c (hash 8eb22adb6de47956): monCost is written from a zeroed value; monExtractGoldCost and monServiceTokenCost come from 0x1405143c0."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "BuildRuneClearInfo"
+
+["0x14051ed80"]
+statement = "Sends the add-a-slot request, message 0x859, for a held item."
+proof = "Saved C 0x14051ed80.c (hash 13906f95d07bb7f9)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "SendRuneSlotAdd"
+
+["0x14051f300"]
+statement = "Reads the Lua arguments of the add-a-slot button: the item and the element."
+proof = "Saved C 0x14051f300.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "ReadRuneSlotAddArguments"
+
+["0x14051e580"]
+statement = "Sends the clear request, message 0x85a, for a held item."
+proof = "Saved C 0x14051e580.c (hash 13906f95d07bb7f9)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "SendRuneSlotClear"
+
+["0x14051ebd0"]
+statement = "Reads the Lua arguments of the clear button: the item, the slot, recover and service token."
+proof = "Saved C 0x14051ebd0.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "ReadRuneSlotClearArguments"
+
+["0x14051dc00"]
+statement = "Sends the reroll request, message 0x85c, for a held item."
+proof = "Saved C 0x14051dc00.c (hash 13906f95d07bb7f9)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "SendRuneSlotReroll"
+
+["0x14051e420"]
+statement = "Reads the Lua arguments of the reroll button: the item, the slot and the element."
+proof = "Saved C 0x14051e420.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "ReadRuneSlotRerollArguments"
+

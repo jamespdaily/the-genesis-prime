@@ -3,7 +3,8 @@
 //// store reads no item table.
 ////
 //// The rune row, the rune stacks taken and the host's flags are one write. The row stays
-//// with the guid, so a login and a buy-back read it again.
+//// with the guid, so a login, a buy-back, an auction and a mail read it again. A shape takes
+//// its credits and places a recovered rune in the same write.
 
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
@@ -14,6 +15,7 @@ import gleam/option.{type Option, None, Some}
 import platform/store/account_store_support
 import platform/store/stack_store_support
 import pog
+import support/auction_store_support as house
 import support/mail_store_support.{type Cast} as db
 import tools/owned_test
 
@@ -99,6 +101,8 @@ fn change(
         sold_count: counts.1,
       )
     }),
+    paid: None,
+    made: None,
   )
 }
 
@@ -187,6 +191,8 @@ pub fn a_filled_slot_is_saved_whole_or_not_at_all_test() -> Nil {
       flags_set: soulbound,
       runes: ItemRunes(..filled(), rune_item_ids: [0, rune_item2]),
       taken: [],
+      paid: None,
+      made: None,
     )
   assert account_store_support.ask(
       store: cast.store,
@@ -280,4 +286,150 @@ pub fn a_filled_item_sold_and_bought_back_keeps_its_runes_test() -> Nil {
     as "the purchase answers with them"
   assert at(cast:, bag_index: 0).words.runes == Some(filled())
     as "a later login"
+}
+
+/// A change of `host`'s runes to `runes` that pays `cost` of the `held` credits and places
+/// `made`, under a login read just before it.
+fn shape(
+  cast cast: Cast,
+  host host: HeldItem,
+  runes runes: store.ItemRunes,
+  held held: Int,
+  cost cost: Int,
+  made made: Option(store.Returned),
+) -> store.Answer {
+  account_store_support.ask(
+    store: cast.store,
+    request: store.Items(store.ChangeItemRunes(
+      account_id: cast.account,
+      character_id: store.character_id(cast.mine),
+      session_epoch: stack_store_support.epoch(cast:, character_id: cast.mine),
+      item: host,
+      flags_set: 0,
+      runes:,
+      taken: [],
+      paid: Some(store.Debit(currency_type_id: 1, held:, cost:)),
+      made:,
+    )),
+  )
+}
+
+pub fn a_shape_takes_its_credits_and_places_the_rune_or_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = db.cast()
+  let #(host, _) = holding(cast:)
+  let credits = db.credits_of(store: cast.store, character_id: cast.mine)
+  let returned = fn(bag_index) {
+    Some(store.Returned(
+      item2_id: Item2Id(rune_item2),
+      stack: store.NewStack(
+        location: bags,
+        bag_index:,
+        stack_count: 1,
+        words: store.plain_words,
+      ),
+    ))
+  }
+  let runes = ItemRunes(slot_word: 512, rune_item_ids: [0])
+  let unchanged = fn(what) {
+    assert db.credits_of(store: cast.store, character_id: cast.mine) == credits
+      as what
+    assert at(cast:, bag_index: 0).words.runes == None as what
+  }
+  assert shape(
+      cast:,
+      host:,
+      runes:,
+      held: credits - 1,
+      cost: 10,
+      made: returned(5),
+    )
+    == store.ForItems(store.ItemsNotSaved)
+  unchanged("a purse that is not as held")
+  assert shape(
+      cast:,
+      host:,
+      runes:,
+      held: credits,
+      cost: credits + 1,
+      made: returned(5),
+    )
+    == store.ForItems(store.ItemsNotSaved)
+  unchanged("more than the purse holds")
+  let assert store.ForItems(store.SaveRefused(..)) =
+    shape(cast:, host:, runes:, held: credits, cost: 10, made: returned(1))
+    as "the place holds an item"
+  unchanged("a taken place")
+  let assert store.ForItems(store.ItemMade(item_guid:)) =
+    shape(cast:, host:, runes:, held: credits, cost: 10, made: returned(5))
+    as "the rune is made"
+  assert db.credits_of(store: cast.store, character_id: cast.mine)
+    == credits - 10
+  let rune = at(cast:, bag_index: 5)
+  assert #(rune.item_guid, rune.item2_id, rune.stack_count)
+    == #(item_guid, Item2Id(rune_item2), 1)
+  assert at(cast:, bag_index: 0).words.runes == Some(runes)
+}
+
+pub fn rune_shape_survives_login_auction_and_mail_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = db.cast()
+  // The character as its newest login, which a load raises.
+  let mine = fn() { db.Who(..db.mine(cast), epoch: db.login(cast, cast.mine)) }
+  // A stack whose stored word holds one added slot (bits 3 to 5) of the Fire type.
+  let runes = ItemRunes(slot_word: 520, rune_item_ids: [0])
+  let shaped = fn(bag_index) {
+    let item = house.held(cast, mine(), bag_index)
+    let who = mine()
+    assert account_store_support.ask(
+        store: cast.store,
+        request: store.Items(store.ChangeItemRunes(
+          account_id: who.account,
+          character_id: store.character_id(who.number),
+          session_epoch: who.epoch,
+          item:,
+          flags_set: 0,
+          runes:,
+          taken: [],
+          paid: None,
+          made: None,
+        )),
+      )
+      == store.ForItems(store.ItemsSaved)
+    let loaded =
+      stack_store_support.loaded_at(
+        cast:,
+        character_id: cast.mine,
+        location: bags,
+        bag_index:,
+      )
+    assert loaded.words.runes == Some(runes) as "a login reads them"
+    loaded
+  }
+  let listed = shaped(3)
+  let assert store.AuctionPosted(auction:, ..) =
+    house.ask(
+      cast,
+      house.posting(cast, mine(), item: listed, min_bid: 100, buyout: 200),
+    )
+    as "the post stands"
+  assert auction.item.words.runes == Some(runes) as "the listing"
+  let item = shaped(4)
+  let who = mine()
+  let assert store.MailSent(..) =
+    db.send_goods(
+      store: cast.store,
+      account: who.account,
+      sender: who.number,
+      epoch: who.epoch,
+      recipient: cast.theirs,
+      credits_held: db.credits(cast, who),
+      cost: 50,
+      gift: 0,
+      items: [item],
+    )
+    as "the mail is sent"
+  let assert [mail] = db.mails(cast, db.theirs(cast)) as "one mail"
+  let assert [mailed] = mail.items as "one item"
+  assert mailed.words.runes == Some(runes) as "the mail"
 }
