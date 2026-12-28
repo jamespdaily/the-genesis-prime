@@ -583,6 +583,7 @@ fn creature_message_rows() -> List(Row) {
         "ModifierStarts",
         "ModifierEnds",
         "Thrown",
+        "Walk",
         "Despawn",
         "UnitStates",
         "CastViewSet",
@@ -1024,6 +1025,14 @@ pub fn family_rows() -> List(Row) {
         "NoticeDue",
       ],
       cover: Independent(own_decision),
+    ),
+    Row(
+      module: fight,
+      type_name: "Input",
+      variants: ["Led"],
+      cover: Owner(
+        "unit/creature/creature_test.a_fighting_or_dead_creature_drops_a_walk_test",
+      ),
     ),
     Row(
       module: fight,

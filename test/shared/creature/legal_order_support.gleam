@@ -662,6 +662,7 @@ fn creature_message_name(message: creature.Message) -> String {
     | creature.ModifierEnds(..)
     | creature.Thrown(..)
     | creature.Despawn(..)
+    | creature.Walk(..)
     | creature.UnitStates(..)
     | creature.CastViewSet(..)
     | creature.CastViewEnds(..)
@@ -687,19 +688,7 @@ fn map_message_name(told: map_message.Told) -> String {
     map_message.Expired(..) -> "Expired"
     map_message.Slain(..) -> "Slain"
     map_message.KillShared(..) -> "KillShared"
-    map_message.Moved(..)
-    | map_message.Ready(..)
-    | map_message.StealthChanged(..)
-    | map_message.LifeChanged(..)
-    | map_message.GroupChanged(..)
-    | map_message.VisibilityChanged(..)
-    | map_message.FromCharacter(..)
-    | map_message.TellCreature(..)
-    | map_message.PlayerSnapshot(..)
-    | map_message.PlayerBroadcast(..)
-    | map_message.UsedInCopy(..)
-    | map_message.TellLanding(..)
-    | map_message.OwnedNews(..) -> "another tell"
+    _ -> "another tell"
   }
 }
 
@@ -718,6 +707,7 @@ fn map_outgoing_name(message: map_message.Outgoing) -> String {
     | map_message.Seen(..)
     | map_message.Unseen(..)
     | map_message.Retire
+    | map_message.Walk(..)
     | map_message.Approached(..)
     | map_message.Withdrew(..)
     | map_message.PlayerDied(..)

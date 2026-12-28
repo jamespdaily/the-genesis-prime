@@ -45,7 +45,6 @@ import support/game_connection_support as connection_support
 import support/planted_table
 import support/whole_data
 import tools/owned_test
-import unit/life/player_life_support
 import unitest
 
 const caster_unit = 7
@@ -112,11 +111,9 @@ fn news_as_seen(news news: News, sender sender: Int) -> News {
       )
     unit_news.CastWent(go:) ->
       unit_news.CastWent(go: gone_as_seen(go:, sender:))
-    Appeared(unit:, generation:, ride:, place:) ->
+    Appeared(unit:, ..) as appeared ->
       Appeared(
-        generation:,
-        ride:,
-        place:,
+        ..appeared,
         unit: UnitCreatePlayer(
           ..unit,
           unit_id: unit_as_seen(unit_id: unit.unit_id, sender:),
@@ -324,11 +321,9 @@ fn written_to(
 
 /// A plain create of the player unit `unit_id`, no cast listed.
 fn appears(unit_id unit_id: Int) -> News {
-  Appeared(
+  connection_support.appeared(
     unit: UnitCreatePlayer(..connection_support.another_unit(), unit_id:),
     generation: generation.first(),
-    ride: None,
-    place: player_life_support.place(),
   )
 }
 

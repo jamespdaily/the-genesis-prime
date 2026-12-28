@@ -35,6 +35,7 @@ import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
+import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -61,9 +62,16 @@ pub fn used(
       quests: entered.copies.quests.view,
       creature_id: target.creature_id,
     )
+  // The exit is found by the player's world, since one exit creature may serve several
+  // dungeons.
+  let world_id = start_place.world_id(movement.place(state: entered.movement))
   let exit_or_pad =
-    dungeon.by_exit(creature_id: target.creature_id)
+    dungeon.by_world(tables: unit_settings.tables, world_id:)
     |> result.try(fn(built) {
+      use <- bool.guard(
+        when: built.exit_creature_id != target.creature_id.value,
+        return: Error(Nil),
+      )
       dungeon.return_place(
         tables: unit_settings.tables,
         dungeon: built,

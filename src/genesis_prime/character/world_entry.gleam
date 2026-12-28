@@ -969,7 +969,7 @@ pub fn refused_save(
     ) -> {
       let #(_, save) =
         character.save(
-          saves: Saves(..saves, copy: saved_copy(map:, visiting:)),
+          saves: Saves(..saves, copy: saved_copy(tables:, map:, visiting:)),
           account_id:,
           character_id: character.character_id,
           saved_at_unix_ms: step.unix_milliseconds(now:),
@@ -1120,7 +1120,7 @@ fn at_the_saved_copy(
   return_place return_place: Option(Place),
   enter enter: fn(Place, Option(MapId)) -> Loaded,
 ) -> Loaded {
-  case dungeon.by_world(start_place.world_id(place)) {
+  case dungeon.by_world(tables:, world_id: start_place.world_id(place)) {
     Error(Nil) -> enter(place, None)
     Ok(built) ->
       case
@@ -2403,7 +2403,7 @@ pub fn joined(
                 ),
                 next_whisper:,
               ),
-              saves: Saves(..saves, copy: saved_copy(map:, visiting:)),
+              saves: Saves(..saves, copy: saved_copy(tables:, map:, visiting:)),
               unit: address,
               address: carried_character,
               loadout:,
@@ -2517,6 +2517,7 @@ pub fn joined(
         | map_message.Unseen(..)
         | map_message.Relayed(..)
         | map_message.Retire
+        | map_message.Walk(..)
         | map_message.Approached(..)
         | map_message.Withdrew(..)
         | map_message.PlayerDied(..)
@@ -2533,11 +2534,15 @@ pub fn joined(
 
 /// The map a place save of the stay names by its instance: a dungeon's copy, or a visited
 /// home's; `None` for any other map.
-fn saved_copy(map map: MapId, visiting visiting: visit.Visit) -> Option(MapId) {
+fn saved_copy(
+  tables tables: table_store.Tables,
+  map map: MapId,
+  visiting visiting: visit.Visit,
+) -> Option(MapId) {
   case visiting {
     visit.Entering(..) | visit.Shown(..) -> Some(map)
     visit.NotVisiting ->
-      case residence_map.stand(map:) {
+      case residence_map.stand(tables:, map:) {
         residence_map.NoDungeonCopy -> None
         residence_map.OwnCopy | residence_map.GroupCopy(..) -> Some(map)
       }

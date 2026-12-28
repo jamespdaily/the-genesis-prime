@@ -25,7 +25,6 @@
 import bots/frame_reader
 import bots/game_client
 import character/world_entry_support
-import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/world_entry
 import genesis_prime/connection/intent
 import genesis_prime/connection/state as connection_state
@@ -37,7 +36,6 @@ import genesis_prime/data/message/delete_character
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/rename_character
-import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/link/character_select
 import genesis_prime/link/intent/reader as intent_reader
 import genesis_prime/link/link.{
@@ -620,51 +618,7 @@ pub fn select_rows_3_test() -> Nil {
     )
   assert world_entry_support.answered(
       state: loading,
-      answer: store.CharacterLoaded(
-        character: no_place,
-        session_epoch: character_support.epoch(1),
-        saved_health: None,
-        saved_experience: None,
-        items: [],
-        unset: [],
-        currencies: [],
-        reputations: [],
-        quests: [],
-        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-        schematics: [],
-        collected: [],
-        reward_tracks: [],
-        bind_point_id: 0,
-        account_currencies: [],
-        tradeskills: [],
-        current_craft: None,
-        talent_picks: [],
-        hidden_centres: [],
-        achievements: [],
-        path_missions: [],
-        path_rewards: [],
-        titles: [],
-        daily_login: store.no_daily_login,
-        taxi_nodes: [],
-        generic_unlocks: [],
-        account_items: [],
-        account_entitlements: [],
-        own_status: store.no_own_status,
-        friendships: [],
-        friend_cards: [],
-        neighbours: [],
-        privacy: residence_privacy_level.Public,
-        residence: None,
-        decor: [],
-        rest_experience: 0,
-        path_experience: character_support.no_path_experience,
-        unlocked_paths: character_support.only_its_own_path(character: no_place),
-        path_changed_at: None,
-        saved_at_unix_ms: world_entry_support.saved_at_entry(),
-        materials: [],
-        return_place: None,
-        copy: None,
-      ),
+      answer: world_entry_support.character_loaded(no_place),
       tables:,
     )
     == Ok(world_entry.Refused(

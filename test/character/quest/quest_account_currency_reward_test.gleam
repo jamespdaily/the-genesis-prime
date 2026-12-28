@@ -52,12 +52,10 @@ import gleam/option.{None}
 import gleam/set
 import gleam/string
 import support/character_support
-import support/character_tables
 import support/client_tables
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/planted_table.{Float, Integer}
-import support/tradeskill_learn_support
 import support/vendor_support
 import tools/coverage/gaps
 import tools/coverage_support
@@ -191,32 +189,30 @@ pub fn a_saved_turn_in_sets_each_account_total_from_the_store_answer_test() -> N
   let #(turn_in, _) =
     support.asked(scene: support.scene(quest_id: 10_600), tables:)
   let saved = fn(held: List(#(Int, Int)), totals: List(#(Int, Int))) {
-    quest_turn_in.answered(
-      tables: character_tables.shared(),
-      turn_in:,
-      items: [],
-      currencies: support.credits(total: 0),
-      account_currencies: account_currency.from_held(
-        held: list.map(held, fn(total) {
-          HeldAccountCurrency(
-            account_currency_type_id: total.0,
-            amount: total.1,
-          )
-        }),
+    support.answered(
+      support.Answering(
+        ..support.answering(
+          turn_in:,
+          answer: store.TurnedIn(
+            credits: 0,
+            made: [],
+            account_currencies: list.map(totals, fn(total) {
+              HeldAccountCurrency(
+                account_currency_type_id: total.0,
+                amount: total.1,
+              )
+            }),
+          ),
+        ),
+        account_currencies: account_currency.from_held(
+          held: list.map(held, fn(total) {
+            HeldAccountCurrency(
+              account_currency_type_id: total.0,
+              amount: total.1,
+            )
+          }),
+        ),
       ),
-      tradeskills: [],
-      talents: tradeskill_learn_support.no_talents(),
-      answer: store.TurnedIn(
-        credits: 0,
-        made: [],
-        account_currencies: list.map(totals, fn(total) {
-          HeldAccountCurrency(
-            account_currency_type_id: total.0,
-            amount: total.1,
-          )
-        }),
-      ),
-      now_unix_ms: 0,
     )
   }
   // What the state holds of currencies 15, 16, 17 and 6 after the save.
@@ -238,18 +234,16 @@ pub fn a_saved_turn_in_sets_each_account_total_from_the_store_answer_test() -> N
     as "a currency the answer does not name keeps its held total, one the quest does not give too"
   let no_change = support.asked(scene: support.scene(quest_id: 10_520), tables:)
   let assert quest_turn_in.Saved(account_currencies: left, ..) =
-    quest_turn_in.answered(
-      tables: character_tables.shared(),
-      turn_in: no_change.0,
-      items: [],
-      currencies: support.credits(total: 0),
-      account_currencies: account_currency.from_held(held: [
-        HeldAccountCurrency(account_currency_type_id: 6, amount: 3),
-      ]),
-      tradeskills: [],
-      talents: tradeskill_learn_support.no_talents(),
-      answer: store.TurnedIn(credits: 0, made: [], account_currencies: []),
-      now_unix_ms: 0,
+    support.answered(
+      support.Answering(
+        ..support.answering(
+          turn_in: no_change.0,
+          answer: store.TurnedIn(credits: 0, made: [], account_currencies: []),
+        ),
+        account_currencies: account_currency.from_held(held: [
+          HeldAccountCurrency(account_currency_type_id: 6, amount: 3),
+        ]),
+      ),
     )
     as "the store's answer is saved"
   assert account_currency.held(
@@ -275,20 +269,19 @@ fn frames_after_saving(
     })
   }
   let assert quest_turn_in.Saved(then:, ..) =
-    quest_turn_in.answered(
-      tables: character_tables.shared(),
-      turn_in:,
-      items: [],
-      currencies: support.held_currencies(scene:),
-      account_currencies: account_currency.from_held(held: held_totals(held)),
-      tradeskills: [],
-      talents: tradeskill_learn_support.no_talents(),
-      answer: store.TurnedIn(
-        credits: turn_in.credits_after,
-        made: [],
-        account_currencies: held_totals(totals),
+    support.answered(
+      support.Answering(
+        ..support.answering(
+          turn_in:,
+          answer: store.TurnedIn(
+            credits: turn_in.credits_after,
+            made: [],
+            account_currencies: held_totals(totals),
+          ),
+        ),
+        currencies: support.held_currencies(scene:),
+        account_currencies: account_currency.from_held(held: held_totals(held)),
       ),
-      now_unix_ms: 0,
     )
     as "the store's answer is saved"
   vendor_support.frames(effects: then)

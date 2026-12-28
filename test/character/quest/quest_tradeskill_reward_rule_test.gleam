@@ -36,7 +36,6 @@ import gleam/list
 import gleam/option.{None}
 import gleam/string
 import support/character_support
-import support/character_tables
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/planted_table.{Integer}
@@ -152,20 +151,19 @@ pub fn an_experience_reward_whose_tier_gives_no_quest_experience_changes_nothing
   assert turn_in.tradeskills == []
     as "the turn-in asks the store to save no entry"
   let assert quest_turn_in.Saved(then:, ..) =
-    quest_turn_in.answered(
-      tables: character_tables.shared(),
-      turn_in:,
-      items: [],
-      currencies: support.held_currencies(scene:),
-      account_currencies: support.no_account_currencies(),
-      tradeskills: turn_in.tradeskills,
-      talents: tradeskill_learn_support.no_talents(),
-      answer: store.TurnedIn(
-        credits: turn_in.credits_after,
-        made: [],
-        account_currencies: [],
+    support.answered(
+      support.Answering(
+        ..support.answering(
+          turn_in:,
+          answer: store.TurnedIn(
+            credits: turn_in.credits_after,
+            made: [],
+            account_currencies: [],
+          ),
+        ),
+        currencies: support.held_currencies(scene:),
+        tradeskills: turn_in.tradeskills,
       ),
-      now_unix_ms: 0,
     )
     as "the store's answer is saved"
   assert !list.contains(

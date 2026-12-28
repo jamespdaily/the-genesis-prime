@@ -6,12 +6,14 @@
 import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/character_rule
+import genesis_prime/character/group/finder
 import genesis_prime/character/group/group.{
   type Effect, type Player, type ShellEffect, type State, AnswersRequest,
   AsksToJoin, Invites, Player, Send, Shell, TellConnection, TellGroups, TellPeer,
   Unwatch, Watch,
 }
 import genesis_prime/character/message as character_message
+import genesis_prime/character/residence/residence_map
 import genesis_prime/data/message/group_invite.{GroupInvite}
 import genesis_prime/data/message/group_invite_result
 import genesis_prime/data/message/group_left
@@ -37,6 +39,7 @@ import gleam/list
 import gleam/option.{Some}
 import support/character_rule_driver_support as driver
 import support/finder_scene_support as finder_scene
+import support/fixture_tables
 import support/friendship_support
 import support/group_feature_support as feature_support
 import support/groups_rule_support as groups
@@ -309,6 +312,7 @@ pub fn group_feature_only_an_entry_in_a_groups_copy_awaits_no_group_test() -> Ni
           connection: ConnectionId(1),
           card: groups.card(1),
           map:,
+          stand: residence_map.stand(tables: fixture_tables.shared(), map:),
         )
       assert #(why, told_groups(entry))
         == #(why, [Present(card: groups.card(1), awaits_answer:)])
@@ -437,6 +441,7 @@ pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
       connection:,
       card: groups.card(2),
       map: map_id.MapId(world_id: 870, instance: 0),
+      stand: residence_map.NoDungeonCopy,
     )
   let holder =
     Player(..player(2, []), connection:, card: groups.card(2), ignored: [])
@@ -495,6 +500,7 @@ pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
         card: fn(_) { groups.card(1) },
         addressed: Addressed(to:, delivery:),
         may_play: fn(_) { False },
+        world_of: finder.world_of(fixture_tables.shared(), _),
       ).1
     }
     assert taken(groups.id(1)) == [] as "for the character it played before"

@@ -2283,24 +2283,16 @@ fn first_go_answered(
       }
     })
     as "the key-down asked a go"
-  cast.went(
-    cast: state,
-    caster:,
-    now: support.at(ms:),
-    cast_id: asked.cast_id,
-    phase: asked.phase,
-    spell: Error(Nil),
-    struck: [],
-    poses: dict.new(),
-    indexes: dict.new(),
-    units: dict.new(),
-    rolls: [],
-    gates_passed: dict.new(),
-    fired: False,
-    heal_rolls: [],
-    node_left_out: dict.new(),
-    stack_lodged: [],
-    in_area: [],
+  support.answer_go(
+    support.GoAnswer(
+      ..support.go_answer(
+        cast: state,
+        now: support.at(ms:),
+        cast_id: asked.cast_id,
+        phase: asked.phase,
+      ),
+      caster:,
+    ),
   )
 }
 

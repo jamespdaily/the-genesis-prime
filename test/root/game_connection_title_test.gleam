@@ -15,18 +15,16 @@ import character/world_entry_support
 import genesis_prime/data/message/unit_title.{UnitTitle}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/unit_address
-import genesis_prime/shared/unit/unit_news.{Appeared, Removed, TitleChanged}
+import genesis_prime/shared/unit/unit_news.{Removed, TitleChanged}
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/out
 import genesis_prime/unit/sight/unit_sent
 import gleam/list
-import gleam/option.{None}
 import root/unit_take_support
 import support/game_connection_support as support
 import tools/owned_test
-import unit/life/player_life_support
 
 pub fn a_viewer_writes_0x189_only_for_a_shown_unit_in_its_current_stay_test() -> Nil {
   use <- owned_test.run(30_000)
@@ -79,11 +77,9 @@ pub fn a_viewer_writes_0x189_only_for_a_shown_unit_in_its_current_stay_test() ->
       news: [
         support.news_of(
           unit_id: 9,
-          news: Appeared(
+          news: support.appeared(
             unit: support.another_unit(),
             generation: generation.first(),
-            ride: None,
-            place: player_life_support.place(),
           ),
         ),
       ],

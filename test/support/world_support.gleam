@@ -154,25 +154,7 @@ fn started(
             case to {
               step.Unit(address:) ->
                 told_to_the_stand_in(units:, gate:, address:, outgoing:)
-              step.Sessions
-              | step.HandOff
-              | step.Store
-              | step.Maps
-              | step.Map(..)
-              | step.Connection(..)
-              | step.Creature(..)
-              | step.CharacterNamed(..)
-              | step.ZoneChannel(..)
-              | step.RealmChannel(..)
-              | step.GuildChannel(..)
-              | step.HomeVisitors(..)
-              | step.CustomChannel(..)
-              | step.WhoIndex
-              | step.WhoTable
-              | step.Groups
-              | step.Guilds
-              | step.Channels
-              | step.Trades -> reach.send(to, outgoing)
+              _ -> reach.send(to, outgoing)
             }
           },
           start_unit: fn(outgoing) {
@@ -248,24 +230,7 @@ fn locate(
   case address {
     Connection(connection:) -> registry.find(connections, connection)
     step.Unit(address: unit) -> unit_registry.find(units, unit)
-    step.Sessions
-    | step.HandOff
-    | step.Store
-    | step.Maps
-    | step.Map(..)
-    | step.Creature(..)
-    | step.CharacterNamed(..)
-    | step.ZoneChannel(..)
-    | step.RealmChannel(..)
-    | step.GuildChannel(..)
-    | step.HomeVisitors(..)
-    | step.CustomChannel(..)
-    | step.WhoIndex
-    | step.WhoTable
-    | step.Groups
-    | step.Guilds
-    | step.Channels
-    | step.Trades -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

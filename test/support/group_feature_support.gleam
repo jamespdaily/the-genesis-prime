@@ -1,7 +1,9 @@
 //// What the tests of a character's side of its group share: a connection's feature in the
 //// world, the service's deliveries to the player 1, the service's crash and the frames written.
 
+import genesis_prime/character/group/finder
 import genesis_prime/character/group/group.{type Effect, type State, Send, Shell}
+import genesis_prime/character/residence/residence_map
 import genesis_prime/platform/address/map_id
 import genesis_prime/platform/groups/groups_rule.{
   type Identity, Addressed, GroupId,
@@ -10,6 +12,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import gleam/list
 import gleam/option.{Some}
+import support/fixture_tables
 import support/groups_rule_support as groups
 
 /// The feature of the player `number` on the connection of that number, in the world.
@@ -20,6 +23,7 @@ pub fn up(number number: Int) -> State {
       connection: ConnectionId(number),
       card: groups.card(number),
       map: map_id.MapId(world_id: 870, instance: 0),
+      stand: residence_map.NoDungeonCopy,
     )
   state
 }
@@ -67,6 +71,7 @@ pub fn delivered(
     card: fn(_) { groups.card(1) },
     addressed: Addressed(to:, delivery:),
     may_play: fn(_) { False },
+    world_of: finder.world_of(fixture_tables.shared(), _),
   )
 }
 

@@ -70,7 +70,7 @@ import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_news.{
-  type News, Appeared, CastFinished, CastStarted, CastWent, Removed,
+  type News, CastFinished, CastStarted, CastWent, Removed,
 }
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange.{
@@ -97,7 +97,6 @@ import support/world_support
 import support/world_watch_support
 import tools/owned_test
 import unit/cast/cast_support
-import unit/life/player_life_support
 import unitest
 
 fn spell_go_of(cast_id cast_id: Int) -> spell_go.SpellGo {
@@ -132,11 +131,9 @@ pub fn a_viewer_writes_a_cast_start_only_for_a_caster_its_client_shows_and_a_go_
       state,
       game_connection_support.sent_by_a_peer(game_connection_support.news_of(
         unit_id: 9,
-        news: Appeared(
-          game_connection_support.another_unit(),
+        news: game_connection_support.appeared(
+          unit: game_connection_support.another_unit(),
           generation: generation.first(),
-          ride: None,
-          place: player_life_support.place(),
         ),
       )),
     )
@@ -198,11 +195,9 @@ pub fn a_viewer_writes_the_finish_of_each_cast_of_a_unit_before_the_unit_is_remo
       game_connection_support.in_world(),
       game_connection_support.sent_by_a_peer(game_connection_support.news_of(
         unit_id: 9,
-        news: Appeared(
-          game_connection_support.another_unit(),
+        news: game_connection_support.appeared(
+          unit: game_connection_support.another_unit(),
           generation: generation.first(),
-          ride: None,
-          place: player_life_support.place(),
         ),
       )),
     )

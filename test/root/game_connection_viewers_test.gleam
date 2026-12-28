@@ -126,7 +126,6 @@ import support/unit_driver
 import support/world_watch_support
 import tools/owned_test
 import unit/cast/cast_support
-import unit/life/player_life_support
 import unitest
 
 // ---- other players' units ----
@@ -284,14 +283,12 @@ pub fn a_0x262_or_0x355_naming_the_viewers_own_unit_or_unit_0_is_refused_with_an
   list.each([0, game_connection_support.own_unit_id], fn(unit_id) {
     list.each(
       [
-        Appeared(
+        game_connection_support.appeared(
           unit: UnitCreatePlayer(
             ..game_connection_support.another_unit(),
             unit_id:,
           ),
           generation: generation.first(),
-          ride: None,
-          place: player_life_support.place(),
         ),
         Removed,
       ],
@@ -543,27 +540,29 @@ pub fn a_watched_makes_the_owner_send_the_viewer_its_0x262_at_its_current_place_
     as "the Engineer's innate passive is the one cast it holds besides the sprint's"
   assert list.length(created.tail.casts) == 2
     as "the sprint's cast, which an unhurt player at the default Sprint setting holds, is the other"
+  let assert Appeared(..) as unhasted =
+    game_connection_support.appeared(
+      unit: without_the_sprint,
+      generation: game_connection_support.viewer_sight(2),
+    )
+  let assert Appeared(..) as hasted =
+    game_connection_support.appeared(
+      unit: with_sprinting_speed(
+        appearance_at(
+          place: game_connection_support.entry_place(),
+          time_ms: 1000,
+          casts: [engineer_passive(cast_id: passive.cast_id)],
+        ),
+      ),
+      generation: game_connection_support.viewer_sight(2),
+    )
   assert [
-      game_connection_support.told(news: Appeared(
-        unit: without_the_sprint,
-        generation: game_connection_support.viewer_sight(2),
-        ride: None,
-        place: told_at,
-      )),
+      game_connection_support.told(news: Appeared(..unhasted, place: told_at)),
     ]
     == [
-      game_connection_support.told(news: Appeared(
-        unit: with_sprinting_speed(
-          appearance_at(
-            place: game_connection_support.entry_place(),
-            time_ms: 1000,
-            casts: [engineer_passive(cast_id: passive.cast_id)],
-          ),
-        ),
-        generation: game_connection_support.viewer_sight(2),
-        ride: None,
-        place: game_connection_support.entry_place(),
-      )),
+      game_connection_support.told(
+        news: Appeared(..hasted, place: game_connection_support.entry_place()),
+      ),
     ]
     as "the snapshot holds the unit at once, from the origin the map's Joined carried, and its copy lists the passive's buffs"
   assert game_connection_support.tells_to_players_but_moves(taken) == []
@@ -1991,11 +1990,12 @@ pub fn a_unit_create_lists_the_casts_of_the_unit_and_the_casts_of_others_it_hold
           game_connection_support.sent_by_a_peer(
             game_connection_support.news_of(
               unit_id: 9,
-              news: Appeared(
-                game_connection_support.another_unit_casting(casts:, cast_id:),
+              news: game_connection_support.appeared(
+                unit: game_connection_support.another_unit_casting(
+                  casts:,
+                  cast_id:,
+                ),
                 generation: generation.first(),
-                ride: None,
-                place: player_life_support.place(),
               ),
             ),
           ),
@@ -2085,14 +2085,12 @@ fn created_listing(
   unit_id unit_id: Int,
   casts casts: List(UnitCreateCast),
 ) -> unit_news.News {
-  Appeared(
-    unit_create_player.UnitCreatePlayer(
+  game_connection_support.appeared(
+    unit: unit_create_player.UnitCreatePlayer(
       ..game_connection_support.another_unit_casting(casts:, cast_id: 0),
       unit_id:,
     ),
     generation: generation.first(),
-    ride: None,
-    place: player_life_support.place(),
   )
 }
 
@@ -2835,14 +2833,12 @@ pub fn a_creatures_entry_is_kept_only_for_a_cast_the_viewer_was_given_test() -> 
     ))
   }
   let caster_created_with_the_cast =
-    from_the_caster(Appeared(
-      game_connection_support.another_unit_casting(
+    from_the_caster(game_connection_support.appeared(
+      unit: game_connection_support.another_unit_casting(
         casts: [game_connection_support.listed_cast(cast_id: given, caster: 9)],
         cast_id: given,
       ),
       generation: generation.first(),
-      ride: None,
-      place: player_life_support.place(),
     ))
   list.each(
     [
@@ -3308,7 +3304,7 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
     take(
       game_connection_support.in_world_holding_unit(entered: entered),
       9,
-      Appeared(
+      game_connection_support.appeared(
         unit: player_with(
           faction: 167,
           health: 5000,
@@ -3317,8 +3313,6 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
           place: there,
         ),
         generation: generation.first(),
-        ride: None,
-        place: player_life_support.place(),
       ),
     )
   }
@@ -4046,14 +4040,12 @@ fn appeared(
     now: at_ms_zero,
     news: PeerNews(
       unit_id:,
-      news: Appeared(
+      news: game_connection_support.appeared(
         unit: UnitCreatePlayer(
           ..game_connection_support.another_unit(),
           unit_id:,
         ),
         generation: sight(n: sight_number),
-        ride: None,
-        place: player_life_support.place(),
       ),
     ),
   )
@@ -4439,11 +4431,9 @@ pub fn a_viewer_holds_at_most_sixteen_chunks_of_a_unit_drops_the_oldest_with_one
       game_connection_support.in_second_unit(
         game_connection_support.sent_by_a_peer(game_connection_support.news_of(
           unit_id: 9,
-          news: Appeared(
+          news: game_connection_support.appeared(
             unit: game_connection_support.another_unit(),
             generation: sight(n: 6),
-            ride: None,
-            place: player_life_support.place(),
           ),
         )),
       ),

@@ -4,13 +4,11 @@
 //// speaker, the zone and the whisper.
 
 import character/world_entry_support
-import genesis_prime/character/ability/limited_action_set
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/friendship_presence
-import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/message/send_chat_line
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/map/message.{Left, SeenBy, Summoned} as map_message
@@ -21,9 +19,7 @@ import genesis_prime/platform/step/step.{
   OwnEffect, OwnEvent, StoppedWaiting, Unwatch, Watch, WatchEnded, WatchId,
   Woken,
 }
-import genesis_prime/platform/store/store.{
-  CharacterLoaded, ForSelect, ForWorld, Listed,
-}
+import genesis_prime/platform/store/store.{ForSelect, ForWorld, Listed}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/unit/exchange.{
@@ -32,7 +28,6 @@ import genesis_prime/unit/exchange.{
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
-import support/character_support
 import support/connection_rule_support as support
 import support/game_connection_support
 import support/message_support
@@ -476,53 +471,11 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
       taken:,
       outcome: step.Answer(
         FromStore(
-          ForWorld(CharacterLoaded(
-            game_connection_support.world_character(),
-            character_support.epoch(1),
-            None,
-            None,
-            [],
-            [],
-            [],
-            [],
-            limited_action_set.rows(saved: limited_action_set.none()),
-            [],
-            [],
-            collected: [],
-            reward_tracks: [],
-            bind_point_id: 0,
-            account_currencies: [],
-            tradeskills: [],
-            current_craft: None,
-            talent_picks: [],
-            hidden_centres: [],
-            achievements: [],
-            path_missions: [],
-            path_rewards: [],
-            titles: [],
-            materials: [],
-            daily_login: store.no_daily_login,
-            taxi_nodes: [],
-            generic_unlocks: [],
-            account_items: [],
-            account_entitlements: [],
-            own_status: store.no_own_status,
-            friendships: [],
-            friend_cards: [],
-            neighbours: [],
-            privacy: residence_privacy_level.Public,
-            residence: None,
-            decor: [],
-            rest_experience: 0,
-            path_experience: character_support.no_path_experience,
-            unlocked_paths: character_support.only_its_own_path(
-              character: game_connection_support.world_character(),
+          ForWorld(
+            world_entry_support.character_loaded(
+              game_connection_support.world_character(),
             ),
-            path_changed_at: None,
-            saved_at_unix_ms: world_entry_support.saved_at_entry(),
-            return_place: None,
-            copy: None,
-          )),
+          ),
         ),
       ),
     )

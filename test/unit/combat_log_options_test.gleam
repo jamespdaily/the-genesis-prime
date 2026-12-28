@@ -578,11 +578,9 @@ fn viewing_another(unit unit: unit_state.State) -> unit_state.State {
     now: world_entry_support.now(),
     news: PeerNews(
       unit_id: another_player,
-      news: unit_news.Appeared(
+      news: game_connection_support.appeared(
         unit: game_connection_support.another_unit(),
         generation: generation.first(),
-        ride: None,
-        place: player_life_support.place(),
       ),
     ),
   ).0

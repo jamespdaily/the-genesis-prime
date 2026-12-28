@@ -182,25 +182,7 @@ fn start_world_sending(
 fn locate(scope: Registry(Nil), address: Address) -> Result(Pid, Nil) {
   case address {
     Connection(connection:) -> registry.find(scope, connection)
-    step.Sessions
-    | step.HandOff
-    | step.Store
-    | step.Maps
-    | step.Map(..)
-    | step.Unit(..)
-    | step.Creature(..)
-    | step.CharacterNamed(..)
-    | step.ZoneChannel(..)
-    | step.RealmChannel(..)
-    | step.GuildChannel(..)
-    | step.HomeVisitors(..)
-    | step.CustomChannel(..)
-    | step.WhoIndex
-    | step.WhoTable
-    | step.Groups
-    | step.Guilds
-    | step.Channels
-    | step.Trades -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

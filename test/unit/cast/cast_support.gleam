@@ -1924,6 +1924,81 @@ pub fn answered_with_no_targets(
   answered_by(state:, effects:, at: ms, struck: [])
 }
 
+/// What `cast.went` takes for one go of a cast.
+pub type GoAnswer {
+  GoAnswer(
+    cast: State,
+    caster: Caster,
+    now: Now,
+    cast_id: Int,
+    phase: Int,
+    spell: Result(Spell, Nil),
+    struck: List(cast_state.Struck),
+    poses: dict.Dict(Int, area.Pose),
+    indexes: dict.Dict(Int, Int),
+    units: dict.Dict(Int, prerequisite.FirstUnit),
+    rolls: List(Int),
+    heal_rolls: List(Float),
+    gates_passed: dict.Dict(Int, List(Int)),
+    node_left_out: dict.Dict(Int, strike_tell.NodeLeftOut),
+    stack_lodged: List(#(Int, Int)),
+    in_area: List(Int),
+    fired: Bool,
+  )
+}
+
+/// A go of the cast `cast_id` by `caster()`, never fired, for a round that struck nothing: a test
+/// names over it (`GoAnswer(..go_answer(..), ...)`) only what its round holds.
+pub fn go_answer(
+  cast cast: State,
+  now now: Now,
+  cast_id cast_id: Int,
+  phase phase: Int,
+) -> GoAnswer {
+  GoAnswer(
+    cast:,
+    caster: caster(),
+    now:,
+    cast_id:,
+    phase:,
+    spell: Error(Nil),
+    struck: [],
+    poses: dict.new(),
+    indexes: dict.new(),
+    units: dict.new(),
+    rolls: [],
+    heal_rolls: [],
+    gates_passed: dict.new(),
+    node_left_out: dict.new(),
+    stack_lodged: [],
+    in_area: [],
+    fired: False,
+  )
+}
+
+/// What the cast rule does with the go.
+pub fn answer_go(go: GoAnswer) -> #(State, List(Effect)) {
+  cast.went(
+    cast: go.cast,
+    caster: go.caster,
+    now: go.now,
+    cast_id: go.cast_id,
+    phase: go.phase,
+    spell: go.spell,
+    struck: go.struck,
+    poses: go.poses,
+    indexes: go.indexes,
+    units: go.units,
+    rolls: go.rolls,
+    heal_rolls: go.heal_rolls,
+    gates_passed: go.gates_passed,
+    node_left_out: go.node_left_out,
+    stack_lodged: go.stack_lodged,
+    in_area: go.in_area,
+    fired: go.fired,
+  )
+}
+
 /// `cast.went` for a round whose go checks no type 37 condition, so it takes no roll, and
 /// whose spell the areas do not name: a cast the rule no longer holds raises no event.
 pub fn went(
@@ -1958,24 +2033,14 @@ pub fn went_of_spell(
   struck struck: List(cast_state.Struck),
   fired fired: Bool,
 ) -> #(State, List(Effect)) {
-  cast.went(
-    cast:,
-    caster:,
-    now:,
-    cast_id:,
-    phase:,
-    spell:,
-    struck:,
-    poses: dict.new(),
-    indexes: dict.new(),
-    units: dict.new(),
-    rolls: [],
-    heal_rolls: [],
-    gates_passed: dict.new(),
-    node_left_out: dict.new(),
-    stack_lodged: [],
-    in_area: [],
-    fired:,
+  answer_go(
+    GoAnswer(
+      ..go_answer(cast:, now:, cast_id:, phase:),
+      caster:,
+      spell:,
+      struck:,
+      fired:,
+    ),
   )
 }
 
@@ -2038,24 +2103,15 @@ pub fn went_stacked(
   stack_lodged stack_lodged: List(#(Int, Int)),
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  cast.went(
-    cast:,
-    caster: caster(),
-    now: at(ms:),
-    cast_id:,
-    phase:,
-    spell:,
-    struck:,
-    poses: dict.new(),
-    indexes: dict.new(),
-    units: dict.new(),
-    rolls: [],
-    heal_rolls: [],
-    gates_passed: dict.new(),
-    node_left_out:,
-    stack_lodged:,
-    in_area: [],
-    fired:,
+  answer_go(
+    GoAnswer(
+      ..go_answer(cast:, now: at(ms:), cast_id:, phase:),
+      spell:,
+      struck:,
+      node_left_out:,
+      stack_lodged:,
+      fired:,
+    ),
   )
 }
 
@@ -2217,24 +2273,22 @@ pub fn answered_finding(
         }
       cast_state.Strike(asked:) -> {
         let #(state, going) =
-          cast.went(
-            cast: state,
-            caster:,
-            now: at(ms:),
-            cast_id: asked.cast_id,
-            phase: asked.phase,
-            spell: Error(Nil),
-            struck: struck_of(asked),
-            poses:,
-            indexes: dict.new(),
-            units:,
-            rolls:,
-            heal_rolls:,
-            gates_passed: dict.new(),
-            node_left_out: dict.new(),
-            stack_lodged: [],
-            in_area: [],
-            fired: asked.fired,
+          answer_go(
+            GoAnswer(
+              ..go_answer(
+                cast: state,
+                now: at(ms:),
+                cast_id: asked.cast_id,
+                phase: asked.phase,
+              ),
+              caster:,
+              struck: struck_of(asked),
+              poses:,
+              units:,
+              rolls:,
+              heal_rolls:,
+              fired: asked.fired,
+            ),
           )
           |> then_procs_known(caster:, at: ms, poses:, units:, drawn: None)
         let #(state, more) =

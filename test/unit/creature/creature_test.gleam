@@ -55,6 +55,7 @@ import genesis_prime/shared/combat/strike_tell.{
 }
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind.{Kind}
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/creature_unit_type
@@ -5626,4 +5627,112 @@ pub fn a_kill_tells_the_map_the_death_then_the_answer_then_the_share_test() -> N
       checklist_index: 5,
     )
     as "the credit names the creature's row, level and faction, where its corpse lies, for how long, and its checklist bit"
+}
+
+/// A way of 70 units from the spawn at 7 units a second, begun at 6 s.
+fn walk_of_70() -> creature_path.Path {
+  creature_path.Running(
+    from: map_spawn_support.at(0.0),
+    via: [],
+    to: map_spawn_support.at(70.0),
+    started_ms: 6000,
+    speed: 7.0,
+  )
+}
+
+/// What both viewers of `watched_by_two` are sent of the creature.
+fn to_both(news: unit_news.News) -> List(#(Int, PeerNews)) {
+  [#(2, PeerNews(unit_id: 7, news:)), #(5, PeerNews(unit_id: 7, news:))]
+}
+
+pub fn a_resting_creature_takes_a_walk_and_sends_its_path_test() -> Nil {
+  use <- owned_test.run(5000)
+  let path = walk_of_70()
+  let #(state, taken) =
+    told(state: watched_by_two(), at_ms: 6000, message: creature.Walk(path:))
+  assert sent(taken) == to_both(CreatureMoved(path:))
+  // A walk that stops is sent as a place.
+  let here = map_spawn_support.at(14.0)
+  let #(_, taken) =
+    told(
+      state:,
+      at_ms: 8000,
+      message: creature.Walk(path: creature_path.Standing(at: here)),
+    )
+  assert sent(taken)
+    == to_both(unit_news.CreaturePlaced(place: here, at_ms: 8000))
+}
+
+pub fn a_fighting_or_dead_creature_drops_a_walk_test() -> Nil {
+  use <- owned_test.run(5000)
+  let struck = fn(damage) {
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: strike_of(damage:, cast_id: 1),
+    ).0
+  }
+  // Each row: the creature as it stands, and whether it walks.
+  [
+    #("a resting creature", watched_by_two(), True),
+    #("a creature in a fight", struck(14), False),
+    #("a creature that lies dead", struck(60), False),
+  ]
+  |> list.each(fn(row) {
+    let #(why, state, walks) = row
+    let #(_, taken) =
+      told(state:, at_ms: 6500, message: creature.Walk(path: walk_of_70()))
+    let rest = creature_path.rest_of(path: walk_of_70(), now_ms: 6500)
+    let moved =
+      list.any(sent(taken), fn(one) {
+        one.1 == PeerNews(unit_id: 7, news: CreatureMoved(path: rest))
+      })
+    assert #(why, moved) == #(why, walks)
+    assert #(why, sent(taken) == []) == #(why, !walks)
+  })
+}
+
+pub fn a_changed_run_speed_leaves_a_walk_as_the_map_gave_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: creature.Walk(path: walk_of_70()),
+    )
+  let #(_, taken) =
+    told(
+      state:,
+      at_ms: 7000,
+      message: starting(source: sprint_source(), modifier: sprint()),
+    )
+  assert sent(taken) == to_both(PropertiesChanged([speed_up()]))
+    as "the event's rule reckons his arrival at the speed of the path it gave"
+}
+
+pub fn a_late_viewer_gets_the_rest_of_the_walk_test() -> Nil {
+  use <- owned_test.run(5000)
+  let path = walk_of_70()
+  let #(state, _) =
+    told(state: watched_by_two(), at_ms: 6000, message: creature.Walk(path:))
+  // Two seconds on it is 14 units along.
+  let #(_, taken) =
+    told_raw(
+      state:,
+      at_ms: 8000,
+      message: seen_by_nine(generation: generation.first()),
+    )
+  let assert [
+    #(
+      9,
+      _,
+      [
+        PeerNews(news: CreatureAppeared(place:, ..), ..),
+        PeerNews(news: CreatureMoved(path: rest), ..),
+      ],
+    ),
+  ] = snapshots(taken)
+    as "it appears, then walks on"
+  assert place == map_spawn_support.at(14.0)
+  assert rest == creature_path.rest_of(path:, now_ms: 8000)
 }

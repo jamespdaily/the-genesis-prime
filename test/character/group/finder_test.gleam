@@ -190,11 +190,16 @@ pub fn every_built_dungeon_can_be_queued_for_at_its_levels_test() -> Nil {
 
 pub fn fragment_zeros_finder_maps_are_refused_as_a_dungeon_queue_test() -> Nil {
   use <- owned_test.run(60_000)
-  let assert Ok(built) = dungeon.by_world(world_id: 3180)
+  let assert Ok(built) =
+    dungeon.by_world(tables: fixture_tables.shared(), world_id: 3180)
     as "Fragment Zero is built"
   assert built.finder_map_id == None
   list.each([72, 79, 115], fn(map) {
-    assert #(map, dungeon.by_finder_map(map_id: map)) == #(map, Error(Nil))
+    assert #(
+        map,
+        dungeon.by_finder_map(tables: fixture_tables.shared(), map_id: map),
+      )
+      == #(map, Error(Nil))
     let #(_, ask, effects) =
       asks(50, FinderQueue(..queue(), matching_game_map_ids: [map]))
     assert #(map, ask, effects)

@@ -59,6 +59,45 @@ pub fn import_offsets(file: SourceFile) -> List(#(Int, String)) {
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
 }
 
+/// The module with each constant's value as the body of a function too, because
+/// the walk reads functions only.
+fn with_constants_walked(module: glance.Module) -> glance.Module {
+  let walked =
+    list.map(module.constants, fn(constant) {
+      let glance.Definition(attributes:, definition:) = constant
+      glance.Definition(
+        attributes:,
+        definition: glance.Function(
+          location: definition.location,
+          name: definition.name,
+          publicity: definition.publicity,
+          parameters: [],
+          return: None,
+          body: [glance.Expression(definition.value)],
+        ),
+      )
+    })
+  glance.Module(..module, functions: list.append(module.functions, walked))
+}
+
+/// The byte offset of each call of one of the named functions or constructors of
+/// the module `from`, in a function or in a constant, in the order written. A
+/// call with `..` is a record update and a pattern is no call.
+pub fn call_starts_of(
+  file file: SourceFile,
+  from from: String,
+  named names: List(String),
+) -> List(Int) {
+  let module = with_constants_walked(parse(file))
+  let written =
+    references_to(module:, from: [from], named: names)
+    |> list.map(location_of)
+  calls(module)
+  |> list.filter(fn(call) { list.contains(written, call.function) })
+  |> list.map(fn(call) { call.function.start })
+  |> list.sort(int.compare)
+}
+
 /// The module's name from its path: `src/genesis_prime/root/server.gleam` is
 /// `genesis_prime/root/server`, and `test/tools/owned_test.gleam` is `owned_test`.
 pub fn module_name(path: String) -> String {

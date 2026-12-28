@@ -264,6 +264,7 @@ fn outcome_of_answer(outgoing: map_message.Outgoing) -> look.Outcome {
     | map_message.Unseen(..)
     | map_message.Relayed(..)
     | map_message.Retire
+    | map_message.Walk(..)
     | map_message.Approached(..)
     | map_message.Withdrew(..)
     | map_message.PlayerDied(..)
@@ -939,7 +940,8 @@ fn game_connection_settings(
     max_characters: 12,
     game:,
     realm_name:,
-    tables:,
+    // Naming the load's key, so the rules read the built dungeons the load put.
+    tables: store.with_content(tables:, key: spawns),
     ask_deadline_ms:,
     rate:,
     class_resources: content_class_resource.classes(key: spawns),

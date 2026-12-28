@@ -902,6 +902,7 @@ import genesis_prime/shared/combat/kill_share.{type Hit}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat.{type Hostile}
 import genesis_prime/shared/creature/creature_kind.{type Kinds}
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/first_hit
@@ -929,7 +930,6 @@ import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 
@@ -1278,7 +1278,9 @@ pub fn new(settings: Settings) -> State {
       tables: settings.tables,
       world_id: settings.map.world_id,
     )
-  let stored = case public_event.reads_stored(events) {
+  let stored = case
+    public_event.reads_stored(tables: settings.tables, events:)
+  {
     True -> stored_units(settings)
     False -> []
   }
@@ -1296,6 +1298,7 @@ pub fn new(settings: Settings) -> State {
       stored:,
       found:,
     )
+    |> public_event.walking(settings.spawns.walks)
   State(
     settings:,
     players: dict.new(),
@@ -2343,14 +2346,95 @@ fn events_step(
   let marks = marks_owed(state:, keyed:, joined: told)
   let #(state, timed) = event_timer_moved(state:, now_ms:)
   let doors = doors_changed(state:, before:)
+  // Before what is held: a creature started there is told its walk as it starts.
+  let #(state, walked) = walks_changed(state:, before:)
   let #(state, held) = holding_changed(state:, before:, now_ms:)
-  #(state, list.flatten([done, doors, held, marks, timed]))
+  #(state, list.flatten([done, doors, walked, held, marks, timed]))
+}
+
+/// Carry out what changed in the walks of the events since they were `before`: the live
+/// creature of each walker whose path differs is sent it, and one whose walk is gone, which
+/// a run made new does, is told to retire, so it starts again at its spawn.
+fn walks_changed(
+  state state: State,
+  before before: public_event.State,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  // Every move of a player steps the events, and most change nothing.
+  use <- bool.guard(when: state.events == before, return: #(state, []))
+  let was = public_event.walks(before)
+  let now = public_event.walks(state.events)
+  use <- bool.guard(when: was == now, return: #(state, []))
+  let changed =
+    dict.filter(state.settings.spawns.by_id, fn(_, stored) {
+      dict.get(was, stored.creature_id) != dict.get(now, stored.creature_id)
+    })
+  dict.to_list(changed)
+  |> list.sort(fn(one, other) { spawn_id.compare(one.0, other.0) })
+  |> list.fold(#(state, []), fn(taken, entry) {
+    let #(state, done) = taken
+    let #(spawn, stored) = entry
+    case dict.get(state.spawns, spawn), dict.get(now, stored.creature_id) {
+      Ok(Live(unit_id:, life:, ..)), Ok(path) -> #(
+        state,
+        list.append(done, [
+          tell_creature(
+            state:,
+            unit_id:,
+            life:,
+            message: map_message.Walk(path:),
+          ),
+        ]),
+      )
+      Ok(Live(unit_id:, life:, relations:, ..)), Error(Nil) -> {
+        let #(state, told) =
+          retired(state:, spawn:, unit_id:, life:, relations:)
+        #(state, list.append(done, told))
+      }
+      _, _ -> taken
+    }
+  })
+}
+
+/// The state with the live creature of `spawn` on its way out, the end of each viewer's sight
+/// of it, and the tell that ends it. A retiring creature sends nothing as it ends, so without
+/// the first it would stand on its viewers' screens for good.
+fn retired(
+  state state: State,
+  spawn spawn: SpawnId,
+  unit_id unit_id: Int,
+  life life: Int,
+  relations relations: Dict(UnitAddress, Relation),
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let unseen =
+    list.flat_map(unit_address.sorted_entries(relations), fn(entry) {
+      let #(address, relation) = entry
+      unseen_sends(state:, unit_id:, life:, address:, relation: Ok(relation))
+    })
+  #(
+    State(
+      ..state,
+      spawns: dict.insert(state.spawns, spawn, Retiring(unit_id:, life:)),
+    ),
+    list.append(unseen, [
+      tell_creature(state:, unit_id:, life:, message: Retire),
+    ]),
+  )
+}
+
+/// The path the events have the creature of a stored spawn walk, `Error` for one that walks
+/// none.
+fn walk_of(
+  state state: State,
+  spawn spawn: SpawnId,
+) -> Result(creature_path.Path, Nil) {
+  use stored <- result.try(dict.get(state.settings.spawns.by_id, spawn))
+  dict.get(public_event.walks(state.events), stored.creature_id)
 }
 
 /// Carry out what changed in which spawns the events hold back since they were `before`:
 /// the players' objects are decided again, a creature starts at each spawn let go of for
-/// those who see it, and a live one held back again, which a run made new does to an empty
-/// copy, is told to retire.
+/// those who see it, and a live one held back again, by a window that shuts or a run made new,
+/// leaves its viewers' sight and is told to retire.
 fn holding_changed(
   state state: State,
   before before: public_event.State,
@@ -2364,7 +2448,7 @@ fn holding_changed(
       held_back(state:, events: before, spawn:)
       != held_back(state:, events: state.events, spawn:)
     })
-    |> list.sort(compare_spawns)
+    |> list.sort(spawn_id.compare)
   use <- bool.guard(when: changed == [], return: #(state, []))
   let #(state, objects) = objects_redecided(state:, now_ms:)
   list.fold(changed, #(state, objects), fn(taken, spawn) {
@@ -2380,15 +2464,11 @@ fn holding_changed(
             #(state, list.append(done, started))
           }
         }
-      Ok(Live(unit_id:, life:, ..)), True -> #(
-        State(
-          ..state,
-          spawns: dict.insert(state.spawns, spawn, Retiring(unit_id:, life:)),
-        ),
-        list.append(done, [
-          tell_creature(state:, unit_id:, life:, message: Retire),
-        ]),
-      )
+      Ok(Live(unit_id:, life:, relations:, ..)), True -> {
+        let #(state, told) =
+          retired(state:, spawn:, unit_id:, life:, relations:)
+        #(state, list.append(done, told))
+      }
       _, _ -> taken
     }
   })
@@ -2658,7 +2738,7 @@ fn marks_owed(
     return: [],
   )
   dict.to_list(state.event_keys)
-  |> list.sort(fn(one, other) { compare_spawns(one.0, other.0) })
+  |> list.sort(fn(one, other) { spawn_id.compare(one.0, other.0) })
   |> list.flat_map(fn(entry) {
     let #(spawn, key) = entry
     case dict.get(state.spawns, spawn) {
@@ -2696,7 +2776,7 @@ fn event_stored_spawns(
       set.contains(wanted, stored.creature_id)
     })
     |> dict.to_list
-    |> list.sort(fn(one, other) { compare_spawns(one.0, other.0) })
+    |> list.sort(fn(one, other) { spawn_id.compare(one.0, other.0) })
     |> list.group(fn(entry) { { entry.1 }.creature_id })
   let #(found, _) =
     list.fold(records, #(dict.new(), set.new()), fn(taken, record) {
@@ -2822,7 +2902,7 @@ fn event_timer_moved(
 }
 
 /// The events' timer fired: each player whose client is ready is named where it stands when
-/// an event's rest has ended.
+/// an event's rest has ended or a walk's tick is due, and at a tick where the living stand.
 fn events_due(
   state state: State,
   now_ms now_ms: Int,
@@ -2840,14 +2920,24 @@ fn events_due(
       })
     False -> []
   }
+  let input = case public_event.ticking(state: state.events, now_ms:) {
+    True -> public_event.Ticked(standing:, living: living_places(state:))
+    False -> public_event.Due(standing:)
+  }
   let fired = EventTimer(..state.event_timer, set_for: None)
   let #(state, effects) =
-    events_step(
-      state: State(..state, event_timer: fired),
-      input: public_event.Due(standing:),
-      now_ms:,
-    )
+    events_step(state: State(..state, event_timer: fired), input:, now_ms:)
   #(state, Effects(effects))
+}
+
+/// Where each living player whose client is ready stands.
+fn living_places(state state: State) -> List(Place) {
+  use entry <- list.filter_map(unit_address.sorted_entries(state.players))
+  let player = entry.1
+  case player.readiness, player.life {
+    Loaded, Alive -> Ok(player_unit.place(player.unit))
+    Loaded, _ | StillLoading, _ -> Error(Nil)
+  }
 }
 
 /// Why the map dropped a relay.
@@ -3416,7 +3506,7 @@ fn swept(
       !dict.has_key(state.run_spawns, idle.0)
       && !dict.has_key(state.event_keys, idle.0)
     })
-    |> list.sort(fn(first, second) { compare_spawns(first.0, second.0) })
+    |> list.sort(fn(first, second) { spawn_id.compare(first.0, second.0) })
   let spawns =
     list.fold(idle, state.spawns, fn(spawns, retired) {
       dict.insert(
@@ -3991,12 +4081,12 @@ fn started_for(
   viewers viewers: List(UnitAddress),
   ring ring: List(RingMember),
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  let #(state, start) = start_creature(state:, spawn:, viewers:, ring:)
+  let #(state, started) = start_creature(state:, spawn:, viewers:, ring:)
   let approaches = case ring {
     [] -> approaches_at_start(state:, spawn:)
     [_, ..] -> []
   }
-  #(state, [start, ..approaches])
+  #(state, list.append(started, approaches))
 }
 
 /// The players in the ring of the spawn that a creature starting there is told of: each
@@ -4062,12 +4152,6 @@ fn players_in_order(state: State) -> List(#(UnitAddress, Player)) {
   unit_address.sorted_entries(state.players)
 }
 
-fn compare_spawns(first: SpawnId, second: SpawnId) -> order.Order {
-  let SpawnId(first) = first
-  let SpawnId(second) = second
-  int.compare(first, second)
-}
-
 /// Where the spawn's creature is started from: the run-only spawn the map keeps,
 /// carried whole, or the stored spawn by its id.
 fn source_of(
@@ -4093,12 +4177,15 @@ fn source_of(
 /// is started under. The spawn is then live with those viewers, each in a relation of
 /// a generation of its own that awaits the creature's snapshot, which the creature
 /// answers the start with (`CreatureStart.viewers`).
+///
+/// A walker whose walk has set out is started with no viewer, then sent its path and then a
+/// `Seen` for each, so the first create a viewer gets shows it on its way.
 fn start_creature(
   state state: State,
   spawn spawn: SpawnId,
   viewers viewers: List(UnitAddress),
   ring ring: List(RingMember),
-) -> #(State, Effect(ServiceEffect(Outgoing))) {
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   let #(state, unit_id) = unit_of(state:, spawn:)
   let #(state, viewers) =
     list.map_fold(viewers, state, fn(state, viewer) {
@@ -4107,6 +4194,36 @@ fn start_creature(
     })
   let watch = WatchId(state.next_watch)
   let WatchId(life) = watch
+  let start = fn(first_viewers) {
+    OwnEffect(StartCreature(
+      watch:,
+      creature: CreatureStart(
+        map: state.settings.map,
+        incarnation: state.settings.incarnation,
+        unit_id:,
+        life:,
+        spawn: source_of(state:, spawn:),
+        clock_origin_ms: state.started_ms,
+        viewers: first_viewers,
+        ring:,
+      ),
+    ))
+  }
+  let started = case walk_of(state:, spawn:) {
+    Error(Nil) -> [start(viewers)]
+    Ok(path) -> [
+      start([]),
+      tell_creature(state:, unit_id:, life:, message: map_message.Walk(path:)),
+      ..list.map(viewers, fn(viewer) {
+        tell_creature(
+          state:,
+          unit_id:,
+          life:,
+          message: Seen(by: viewer.0, generation: viewer.1),
+        )
+      })
+    ]
+  }
   #(
     State(
       ..state,
@@ -4127,19 +4244,7 @@ fn start_creature(
       creature_watches: dict.insert(state.creature_watches, watch, spawn),
       next_watch: state.next_watch + 1,
     ),
-    OwnEffect(StartCreature(
-      watch:,
-      creature: CreatureStart(
-        map: state.settings.map,
-        incarnation: state.settings.incarnation,
-        unit_id:,
-        life:,
-        spawn: source_of(state:, spawn:),
-        clock_origin_ms: state.started_ms,
-        viewers:,
-        ring:,
-      ),
-    )),
+    started,
   )
 }
 
@@ -4679,9 +4784,9 @@ fn spawns_decided(
       case dict.get(state.spawns, spawn) {
         Error(Nil) -> {
           use <- bool.guard(when: stays_away(state:, spawn:), return: held)
-          let #(state, start) =
+          let #(state, started) =
             start_creature(state:, spawn:, viewers: [address], ring: [])
-          #(state, [start, ..starts], sends)
+          #(state, list.append(list.reverse(started), starts), sends)
         }
         Ok(Live(unit_id:, life:, relations:, ..)) -> {
           let #(state, seen) =
@@ -4808,7 +4913,7 @@ fn unseen_sends(
 
 /// The spawns of a set in the order of their numbers.
 fn in_order(spawns: Set(SpawnId)) -> List(SpawnId) {
-  set.to_list(spawns) |> list.sort(compare_spawns)
+  set.to_list(spawns) |> list.sort(spawn_id.compare)
 }
 
 /// The spawns the player sees by their number, so the sends about them are in
@@ -5337,7 +5442,8 @@ fn rings_decided(
   )
 }
 
-/// Whether the spawn's creature walks a route: the map holds a bound for it (`spawn.RouteBound`).
+/// Whether the spawn's creature walks, on a route or by an event: the map holds a bound for it
+/// (`spawn.RouteBound`).
 fn routed(state state: State, spawn spawn: SpawnId) -> Bool {
   dict.has_key(state.settings.spawns.bounds, spawn)
 }
@@ -6135,7 +6241,7 @@ fn caster_gone_sends(
   address address: UnitAddress,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
   dict.keys(state.spawns)
-  |> list.sort(compare_spawns)
+  |> list.sort(spawn_id.compare)
   |> list.filter_map(fn(spawn) {
     use spawn_state <- result.try(dict.get(state.spawns, spawn))
     use #(unit_id, life) <- result.map(running_creature(spawn_state:))

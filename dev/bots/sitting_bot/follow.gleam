@@ -167,17 +167,7 @@ fn replayed(commands: List(RelayedMovement)) -> List(MovementCommand) {
       relayed_movement.Rotation(data) -> Ok(movement_command.Rotation(data))
       relayed_movement.StateFlags(data) -> Ok(movement_command.StateFlags(data))
       relayed_movement.Mode(data) -> Ok(movement_command.Mode(data))
-      relayed_movement.Time(_)
-      | relayed_movement.TimedPath(_)
-      | relayed_movement.Path(_)
-      | relayed_movement.SplineWalk(_)
-      | relayed_movement.VelocityDefault(_)
-      | relayed_movement.MoveDefault(_)
-      | relayed_movement.FaceUnit(_)
-      | relayed_movement.FacePoint(_)
-      | relayed_movement.Spin(_)
-      | relayed_movement.RotationDefault(_)
-      | relayed_movement.StateDefault(_) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }

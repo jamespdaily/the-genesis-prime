@@ -117,12 +117,13 @@ type Entrance {
 
 /// The shown unit as a dungeon entrance, or `Error(Nil)` for any other.
 fn entrance(
+  tables tables: table_store.Tables,
   unit_id unit_id: Int,
   shown shown: shown.Shown,
 ) -> Result(Entrance, Nil) {
   case shown {
     shown.ShownObject(creature_id:, place:, hit_radius:, ..) ->
-      dungeon.by_entrance(creature_id:)
+      dungeon.by_entrance(tables:, creature_id:)
       |> result.map(fn(built) {
         let asks = case built.entry {
           dungeon.WalkedInto(circle:) ->
@@ -245,7 +246,7 @@ pub fn walked(
     entered.shown,
     #(entered, []),
   )
-  case entrance(unit_id:, shown: picture) {
+  case entrance(tables:, unit_id:, shown: picture) {
     Error(Nil) -> #(entered, outs)
     Ok(entrance) -> {
       let #(entered, more) = crossed(entered:, tables:, entrance:, from:, to:)
@@ -336,7 +337,7 @@ pub fn clicked(
   unit_id unit_id: Int,
 ) -> #(unit_state.State, List(Out)) {
   let place = movement.place(state: entered.movement)
-  case shown_entrance(entered:, unit_id:) {
+  case shown_entrance(entered:, tables:, unit_id:) {
     Ok(Entrance(asks: Reached(..), ..) as entrance) ->
       case inside(entered:, tables:, entrance:, place:) {
         True -> visit_asked(entered:, tables:, entrance:)
@@ -381,10 +382,11 @@ pub fn dialog_closed(entered entered: unit_state.State) -> unit_state.State {
 /// The entrance the player is shown as the unit `unit_id`.
 fn shown_entrance(
   entered entered: unit_state.State,
+  tables tables: table_store.Tables,
   unit_id unit_id: Int,
 ) -> Result(Entrance, Nil) {
   dict.get(entered.shown, unit_id)
-  |> result.try(entrance(unit_id:, shown: _))
+  |> result.try(entrance(tables:, unit_id:, shown: _))
 }
 
 /// The number of the visit whose dialog of the portal `unit_id` is open, `Error(Nil)` when
@@ -405,11 +407,12 @@ fn open_visit(
 /// that portal is open.
 pub fn reset_chosen(
   entered entered: unit_state.State,
+  tables tables: table_store.Tables,
   choice choice: InstanceResetRequest,
 ) -> #(unit_state.State, List(Out)) {
   case
     open_visit(entered:, unit_id: choice.unit_id),
-    shown_entrance(entered:, unit_id: choice.unit_id)
+    shown_entrance(entered:, tables:, unit_id: choice.unit_id)
   {
     Ok(number), Ok(entrance) -> #(entered, [
       out.ToCharacter(message: character_message.ResetAsked(
@@ -480,11 +483,14 @@ fn restricted() -> Out {
 /// The hide of the dialog for a player who leaves the map from inside a walked entrance, or
 /// in a visit of a clicked one. The client closes the dialog by itself only for a type 1
 /// portal (`opcode.0xd3`).
-pub fn left(entered entered: unit_state.State) -> List(Out) {
+pub fn left(
+  entered entered: unit_state.State,
+  tables tables: table_store.Tables,
+) -> List(Out) {
   let place = movement.place(state: entered.movement)
   let stands_inside =
     list.any(dict.to_list(entered.shown), fn(shown) {
-      case entrance(unit_id: shown.0, shown: shown.1) {
+      case entrance(tables:, unit_id: shown.0, shown: shown.1) {
         Ok(Entrance(asks: InCircle(circle:), place: centre, ..)) ->
           in_circle(circle:, centre:, place:, half_height:)
         Ok(Entrance(asks: Reached(..), ..) as entrance) ->
@@ -593,7 +599,7 @@ fn destination(
   )
   use <- bool.guard(entered.departing != None, Error(AlreadyLeaving))
   use entrance <- result.try(
-    shown_entrance(entered:, unit_id: choice.unit_id)
+    shown_entrance(entered:, tables:, unit_id: choice.unit_id)
     |> result.replace_error(NoShownEntrance),
   )
   use <- bool.guard(

@@ -61,7 +61,6 @@ import support/planted_table.{Float, Integer}
 import support/quest_support
 import support/quest_walker_support
 import support/simple_unit_support
-import support/tradeskill_learn_support
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -1173,17 +1172,10 @@ pub fn a_quest_reward_with_random_stats_is_made_rolled_test() -> Nil {
       ),
     )
   let assert quest_turn_in.Saved(items:, rewards:, ..) =
-    quest_turn_in.answered(
-      tables: character_tables.shared(),
+    support.answered(support.answering(
       turn_in: rolled,
-      items: [],
-      currencies: support.credits(total: 0),
-      account_currencies: support.no_account_currencies(),
-      tradeskills: [],
-      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(credits: 0, made: [made], account_currencies: []),
-      now_unix_ms: 0,
-    )
+    ))
     as "the store's answer is saved"
   assert items == [made] as "the item is held with its word"
   let assert [Send(frame:)] =
@@ -1224,16 +1216,18 @@ pub fn a_credit_reward_sends_the_gain_after_the_total_test() -> Nil {
       tables:,
     )
   let assert quest_turn_in.Saved(then:, ..) =
-    quest_turn_in.answered(
-      tables: character_tables.shared(),
-      turn_in:,
-      items: [],
-      currencies: support.credits(total: 1000),
-      account_currencies: support.no_account_currencies(),
-      tradeskills: [],
-      talents: tradeskill_learn_support.no_talents(),
-      answer: store.TurnedIn(credits: 1145, made: [], account_currencies: []),
-      now_unix_ms: 0,
+    support.answered(
+      support.Answering(
+        ..support.answering(
+          turn_in:,
+          answer: store.TurnedIn(
+            credits: 1145,
+            made: [],
+            account_currencies: [],
+          ),
+        ),
+        currencies: support.credits(total: 1000),
+      ),
     )
     as "the store's answer is saved"
   assert sent_ids(effects: then)
@@ -1265,17 +1259,10 @@ pub fn a_turn_in_with_no_credits_sends_no_gain_test() -> Nil {
       tables: character_tables.shared(),
     )
   let assert quest_turn_in.Saved(then:, ..) =
-    quest_turn_in.answered(
-      tables: character_tables.shared(),
+    support.answered(support.answering(
       turn_in:,
-      items: [],
-      currencies: support.credits(total: 0),
-      account_currencies: support.no_account_currencies(),
-      tradeskills: [],
-      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(credits: 0, made: [], account_currencies: []),
-      now_unix_ms: 0,
-    )
+    ))
     as "the store's answer is saved"
   assert sent_ids(effects: then) == [quest_state.message_id]
     as "opcode.0xdd: with no credits given there is no gain to show, and no total changed"
@@ -1471,14 +1458,8 @@ pub fn a_server_completion_of_a_quest_with_a_reward_choice_gives_only_its_fixed_
     ]
     as "only Quest2Reward 2370's item and count; neither choice's item (13005, 6998) is placed"
   let assert quest_turn_in.Saved(then:, ..) =
-    quest_turn_in.answered(
-      tables: character_tables.shared(),
+    support.answered(support.answering(
       turn_in:,
-      items: [],
-      currencies: support.credits(total: 0),
-      account_currencies: support.no_account_currencies(),
-      tradeskills: [],
-      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(
         credits: 0,
         made: [
@@ -1493,8 +1474,7 @@ pub fn a_server_completion_of_a_quest_with_a_reward_choice_gives_only_its_fixed_
         ],
         account_currencies: [],
       ),
-      now_unix_ms: 0,
-    )
+    ))
     as "the store's answer is saved"
   let assert Ok(Send(last)) = list.last(then)
   assert quest_state.decode(last.body)
@@ -1531,17 +1511,10 @@ pub fn a_server_completion_answered_saved_ends_with_0x35c_state_3_test() -> Nil 
       item_builder.made(item_guid: 900 + index, item2_id: one.item2_id, stack:)
     })
   let assert quest_turn_in.Saved(rewards:, then:, ..) =
-    quest_turn_in.answered(
-      tables: character_tables.shared(),
+    support.answered(support.answering(
       turn_in:,
-      items: [],
-      currencies: support.credits(total: 0),
-      account_currencies: support.no_account_currencies(),
-      tradeskills: [],
-      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(credits: 145, made:, account_currencies: []),
-      now_unix_ms: 0,
-    )
+    ))
     as "the store's answer is saved"
   assert sent_ids(effects: rewards) == [0x0111, 0x0111]
     as "opcode.0x111: an item added for each stack made"

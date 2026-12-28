@@ -39,12 +39,10 @@ fn row(
   connection connection: Int,
   name name: String,
 ) -> WhoRow(WhoPlayer) {
-  WhoRow(
-    character_id: character,
+  who_support.who_row(
+    character:,
     connection: ConnectionId(connection),
     player: who_support.player(character:, name:),
-    hides: who_index.hides_nobody(),
-    account_id: 1000 + character,
   )
 }
 

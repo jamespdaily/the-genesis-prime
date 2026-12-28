@@ -382,11 +382,12 @@ fn goals_told(
 /// The player with the goals the news tells are done that a lift of its world waits for.
 fn lift_goals_heard(
   entered entered: unit_state.State,
+  tables tables: table_store.Tables,
   news news: public_event_news.News,
 ) -> unit_state.State {
   let opened =
     public_event_news.succeeded(news:)
-    |> list.filter(dungeon.awaited)
+    |> list.filter(dungeon.awaited(tables:, objective: _))
     |> set.from_list
   unit_state.State(
     ..entered,
@@ -401,7 +402,7 @@ fn news_heard(
   news news: public_event_news.News,
 ) -> unit_state.State {
   goals_told(entered:, unit_settings:, news:)
-  |> lift_goals_heard(news:)
+  |> lift_goals_heard(tables: unit_settings.tables, news:)
 }
 
 /// What the map sent to the player's unit (`unit_sent`): who sees its player
@@ -575,18 +576,20 @@ pub fn map_sent(
       shown_frame(
         entered:,
         shown: dict.has_key(entered.shown, unit_id),
-        frame: fn() { public_event_frame.of(news) },
+        frame: fn() {
+          public_event_frame.of(tables: unit_settings.tables, news:)
+        },
       )
     map_message.PublicEvent(news: public_event_news.Ended(end:) as news) -> #(
       news_heard(entered:, unit_settings:, news:),
       [
-        out.Write(public_event_frame.of(news)),
+        out.Write(public_event_frame.of(tables: unit_settings.tables, news:)),
         ..event_ended(entered:, unit_settings:, now:, end:)
       ],
     )
     map_message.PublicEvent(news:) -> #(
       news_heard(entered:, unit_settings:, news:),
-      [out.Write(public_event_frame.of(news))],
+      [out.Write(public_event_frame.of(tables: unit_settings.tables, news:))],
     )
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),

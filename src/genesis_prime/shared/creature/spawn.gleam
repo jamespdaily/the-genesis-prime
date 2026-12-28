@@ -145,6 +145,7 @@ import genesis_prime/shared/creature/creature_combat.{
 }
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kind, type Kinds}
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/creature/creature_spawn.{
@@ -338,6 +339,82 @@ pub type WorldSpawns {
     objects: Dict(SpawnId, StaticObject),
     cells: Cells,
     bounds: Dict(SpawnId, RouteBound),
+    /// The way each creature that a dungeon's event has walk goes, by its Creature2 row.
+    walks: Dict(Creature2Id, Way),
+  )
+}
+
+/// The whole way a dungeon's event has a creature go, and the creature's own run speed on it in
+/// units a second (`run_speed_of`).
+pub type Way {
+  Way(run_speed: Float, legs: List(WalkLeg))
+}
+
+/// One part of the way a dungeon's event has a creature go.
+pub type WalkLeg {
+  /// Straight from each point to the next.
+  Along(points: List(Place))
+  Pause(ms: Int)
+  /// A stop until the stored spawns of `creatures` are all dead, at most `at_most_ms`.
+  Ambush(creatures: List(Creature2Id), at_most_ms: Int)
+}
+
+/// The spawns with these walks: each walker is found by a sphere that holds its spawn's place
+/// and every point of its way, as a routed creature is found by its route's.
+pub fn with_walks(
+  world world: WorldSpawns,
+  walks walks: Dict(Creature2Id, Way),
+) -> WorldSpawns {
+  use <- bool.guard(when: dict.is_empty(walks), return: world)
+  let bound_of = fn(id, place) {
+    let walked =
+      dict.get(world.by_id, id)
+      |> result.try(fn(spawn) { dict.get(walks, spawn.creature_id) })
+    case walked {
+      Ok(way) -> Some(walk_bound(place, way.legs))
+      Error(Nil) -> dict.get(world.bounds, id) |> option.from_result
+    }
+  }
+  let spread =
+    routed_world_spawns(
+      spawns: dict.values(world.by_id)
+        |> list.sort(fn(a, b) { spawn_id.compare(a.id, b.id) }),
+      objects: dict.values(world.objects)
+        |> list.sort(fn(a, b) { spawn_id.compare(a.id, b.id) }),
+      bound_of:,
+    )
+  WorldSpawns(..spread, walks:)
+}
+
+/// The sphere around `from` and the points of the legs: the middle of their box, out to the
+/// farthest of them. A way runs straight from point to point, so it stays inside.
+fn walk_bound(from: Place, legs: List(WalkLeg)) -> RouteBound {
+  let points =
+    list.flat_map(legs, fn(leg) {
+      case leg {
+        Along(points:) -> points
+        Pause(..) | Ambush(..) -> []
+      }
+    })
+    |> list.prepend(from)
+  let middle = fn(of: fn(Place) -> Float) {
+    let values = list.map(points, of)
+    let low = list.fold(values, of(from), float.min)
+    let high = list.fold(values, of(from), float.max)
+    { low +. high } /. 2.0
+  }
+  let centre =
+    start_place.moved(
+      place: from,
+      x: middle(start_place.x),
+      y: middle(start_place.y),
+      z: middle(start_place.z),
+    )
+  RouteBound(
+    centre:,
+    radius: list.fold(points, 0.0, fn(radius, point) {
+      float.max(radius, creature_path.distance(from: centre, to: point))
+    }),
   )
 }
 
@@ -382,6 +459,7 @@ pub fn routed_world_spawns(
     objects: dict.from_list(
       list.map(objects, fn(object) { #(object.id, object) }),
     ),
+    walks: dict.new(),
     cells: spawn_cell.index_spread(list.append(
       list.map(spawns, fn(spawn) {
         let #(centre, radius) = case dict.get(bounds, spawn.id) {
@@ -452,11 +530,7 @@ pub fn captives(
           _, _ -> False
         }
       })
-      |> list.sort(fn(first, second) {
-        let SpawnId(first_number) = first
-        let SpawnId(second_number) = second
-        int.compare(first_number, second_number)
-      })
+      |> list.sort(spawn_id.compare)
     case neighbours {
       [_, ..] -> dict.insert(found, id, neighbours)
       [] -> found
@@ -497,6 +571,7 @@ pub fn no_spawns() -> WorldSpawns {
     objects: dict.new(),
     cells: spawn_cell.empty(),
     bounds: dict.new(),
+    walks: dict.new(),
   )
 }
 

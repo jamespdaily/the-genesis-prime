@@ -4321,6 +4321,16 @@ Item2	32896	first part the prototype salvages into	character_loot_bag_rule_test,
 Item2	32897	second part the prototype salvages into	character_loot_bag_rule_test, game_wire_pushed_item_test
 Creature2	22691	giver of quest 9035	pushed_item_test, game_wire_pushed_item_test
 Creature2	52678	receiver of quest 9035	game_wire_pushed_item_test
+Spline2	21838	Captain Hugo leaves the Creche	event_walks_test
+Spline2	21841	Captain Hugo runs to the airlock	event_walks_test
+Spline2	21842	Captain Hugo runs back with three ambushes	event_walks_test
+Spline2	21920	Captain Hugo reaches the ship	event_walks_test
+Spline2	21412	the friendly Skeech walk	event_walks_test
+Creature2	68860	Captain Hugo on the way back	fragment_zero_event_test
+Creature2	69062	an ambushing Skeech	fragment_zero_event_test
+Creature2	69063	an ambushing Skeech	fragment_zero_event_test
+Creature2	69064	an ambushing Skeech	fragment_zero_event_test
+Creature2	69065	an ambushing Skeech	fragment_zero_event_test
 Spell4	41429	Ricochet tier 1	cast_normal_go_test
 Spell4	54829	Ricochet tier 2	cast_normal_go_test
 Spell4	54830	Ricochet tier 3	cast_normal_go_test

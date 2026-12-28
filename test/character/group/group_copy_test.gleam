@@ -11,6 +11,7 @@
 ////   (a marked guess).
 
 import genesis_prime/character/group/group.{type Effect, type State, Send, Shell}
+import genesis_prime/character/residence/residence_map
 import genesis_prime/data/message/group_member_place
 import genesis_prime/data/message/group_place.{GroupPlace}
 import genesis_prime/data/message/group_remove_reason
@@ -20,6 +21,7 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/groups_rule.{type Delivery, GroupId}
 import genesis_prime/platform/step/step.{ConnectionId}
 import gleam/list
+import support/fixture_tables
 import support/group_feature_support as feature_support
 import support/groups_rule_support as groups
 import tools/owned_test
@@ -40,6 +42,7 @@ fn arrives(state: State, map: MapId) -> #(State, List(Effect)) {
     connection: ConnectionId(1),
     card: groups.card(1),
     map:,
+    stand: residence_map.stand(tables: fixture_tables.shared(), map:),
   )
 }
 
