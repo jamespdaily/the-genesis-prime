@@ -2033,6 +2033,26 @@ pub fn on_rows_without_paralytic_surges_recharge(
   )
 }
 
+/// Paralytic Surge's damage (Spell4Effects 96125) at ten times its share of the caster's power, so
+/// a few presses kill an ordinary creature. For a walk through a whole expedition, whose creatures
+/// only have to die: with the client's own damage one of them took up to 3.3 s of presses.
+const paralytic_surge_that_kills = #("Spell4Effects", 96_125, [
+  #("parameterValue00", planted_table.Float(1.0)),
+  #("parameterValue01", planted_table.Float(1.0)),
+])
+
+/// `on_rows_without_paralytic_surges_recharge` with `paralytic_surge_that_kills`.
+pub fn on_rows_with_a_paralytic_surge_that_kills(
+  body body: fn(table_store.Tables) -> a,
+) -> a {
+  body(
+    fixture_tables.stored_changes(name: "paralytic_surge_that_kills", edits: [
+      without_paralytic_surges_recharge,
+      paralytic_surge_that_kills,
+    ]),
+  )
+}
+
 /// Whether the frames hold the 0x7fe of the cast.
 pub fn finishes(frames frames: List(Frame), cast_id cast_id: Int) -> Bool {
   list.contains(
