@@ -2460,6 +2460,7 @@ fn attack_of(
             ),
             gos:,
             hold_ms:,
+            field: None,
           )
         None ->
           creature_combat.TargetAlone(cast_ms: spell.cast_time, gos:, hold_ms:)

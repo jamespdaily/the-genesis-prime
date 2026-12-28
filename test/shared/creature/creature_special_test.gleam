@@ -377,14 +377,8 @@ pub fn a_special_with_no_area_row_aimed_only_at_the_casts_target_loads_as_an_aim
     as { "spell 42588 is refused naming its telegraph: " <> rule }
 }
 
-pub fn a_channel_the_creatures_round_cannot_carry_is_refused_by_name_test() -> Nil {
+pub fn a_channeled_cast_that_ends_after_its_last_pulse_stays_refused_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Spell4 47977, Forge Lava: castMethod 3 (ChanneledField). The client keeps a channel record
-  // for it (`0x14055e180`) that the plan does not read, so its go count is not settled.
-  let field = rule_of(row: special(spell4_id: 47_977))
-  assert string.contains(field, "47977")
-    && string.contains(field, "ChanneledField")
-    as "the refusal names the spell and the method"
   // Synthetic, a cell of Spell4 52150's row: pulses at 250 ms steps end at 2,500, 100 ms before
   // a channelMaxTime of 2,600, where the client's cast ends; the round writes its 0x7fe after
   // the last go and has no later finish.
@@ -396,6 +390,16 @@ pub fn a_channel_the_creatures_round_cannot_carry_is_refused_by_name_test() -> N
     && string.contains(late_finish, "2600")
     && string.contains(late_finish, "2500")
     as "the refusal names the spell, the channelMaxTime and the last pulse"
+}
+
+pub fn a_channel_the_creatures_round_cannot_carry_is_refused_by_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 47977, Forge Lava: castMethod 3 (ChanneledField). The client keeps a channel record
+  // for it (`0x14055e180`) that the plan does not read, so its go count is not settled.
+  let field = rule_of(row: special(spell4_id: 47_977))
+  assert string.contains(field, "47977")
+    && string.contains(field, "ChanneledField")
+    as "the refusal names the spell and the method"
   // A channelMaxTime of 100 is before the first pulse at 250: the channel has no pulse, so the
   // refusal is the missing go, not a last pulse at 0.
   let no_pulse =
