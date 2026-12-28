@@ -10,6 +10,8 @@
 //// - GameFormula row 764: founding costs 100000 copper.
 //// - The contract of the guild requests in `genesis_prime/platform/store/store`, and the
 ////   tables of migration 0106. The ranks 0, 1 and 9 are the server's guess.
+//// The day of a bank's use is the database's own UTC day, which no test moves: one that counts a
+//// day's use would see a second day if UTC midnight passed between its statements.
 
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/text_rule
@@ -1454,7 +1456,7 @@ pub fn guild_store_log_keeps_the_newest_200_lines_test() -> Nil {
   assert list.length(entries) == 200
   let assert [newest, next, ..] = entries
   assert #(newest.kind, newest.character_id, newest.amount)
-    == #(0, member.character, 5000)
+    == #(store.PutIn, member.character, 5000)
     as "the newest first"
   assert #(next.character_id, next.amount) == #(leader.character, 200)
   assert newest.entry_id > next.entry_id && newest.at_ms > 1_700_000_000_000

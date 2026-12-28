@@ -133,7 +133,7 @@ fn roster_row(row: sql.LoadGuildRosterRow) -> store.GuildMemberRow {
 fn log_entry(row: sql.LoadGuildBankLogRow) -> store.BankLogEntry {
   store.BankLogEntry(
     entry_id: row.entry_id,
-    kind: row.kind,
+    kind: store.bank_move(row.kind),
     character_id: store.character_id(row.character_id),
     amount: row.amount,
     at_ms: row.at_ms,
@@ -416,7 +416,6 @@ fn changed(
     | store.BuyTab(..)
     | store.NameTab(..) -> Ok(option.None)
   })
-  let none_used = store.BankUse(money_taken: 0, repair_spent: 0)
   use bank <- result.try(case change {
     store.MoveMoney(..) -> {
       use rows <- result.map(sql.load_guild_bank_use(
@@ -425,23 +424,20 @@ fn changed(
         actor,
       ))
       case rows.rows {
-        [row] -> #(
+        [row] ->
           guild_change.BankFacts(
             money:,
-            used: option.Some(#(row.day, row.money_taken)),
-            today: row.today,
-            influence:,
-            tabs: [],
-          ),
-          case row.day == row.today {
-            True ->
+            used: option.Some(#(
+              row.day,
               store.BankUse(
                 money_taken: row.money_taken,
                 repair_spent: row.repair_spent,
-              )
-            False -> store.BankUse(money_taken: 0, repair_spent: 0)
-          },
-        )
+              ),
+            )),
+            today: row.today,
+            influence:,
+            tabs: [],
+          )
         _ -> panic as "the read of a day's use gives one row"
       }
     }
@@ -459,14 +455,13 @@ fn changed(
     | store.SetMessageOfTheDay(..)
     | store.SetInfo(..)
     | store.SetNote(..)
-    | store.SetRankBank(..) -> Ok(#(untabbed(money, influence), none_used))
+    | store.SetRankBank(..) -> Ok(untabbed(money, influence))
     store.BuyTab(..) | store.NameTab(..) -> {
       use rows <- result.map(sql.load_guild_tabs(connection, [guild_id]))
       let tabs = list.map(rows.rows, fn(row) { row.tab })
-      #(guild_change.BankFacts(..untabbed(money, influence), tabs:), none_used)
+      guild_change.BankFacts(..untabbed(money, influence), tabs:)
     }
   })
-  let #(bank, own_use) = bank
   let facts =
     guild_change.Facts(
       actor: own,
@@ -486,7 +481,7 @@ fn changed(
         held:,
         after:,
         delta:,
-        own_use:,
+        own_use: guild_change.used_today(bank),
       )
     Ok(write) ->
       result.map(written(connection, actor, write), store.GuildChanged)
@@ -550,16 +545,15 @@ fn money_moved(
       }
     }
   })
-  // A line's kind is 0 for in and 1 for out.
   let kind = case delta < 0 {
-    True -> 1
-    False -> 0
+    True -> store.TakenOut
+    False -> store.PutIn
   }
   use _ <- result.map(sql.add_guild_bank_log(
     connection,
     guild_id,
     store.guild_money_log,
-    kind,
+    store.bank_move_number(kind),
     login.actor,
     int.absolute_value(delta),
   ))

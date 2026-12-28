@@ -27,3 +27,7 @@ comment on table "character".guild_bank_tab is 'Each bank tab a guild has bought
 comment on column "character".guild_bank_tab.guild_id is 'The guild.';
 comment on column "character".guild_bank_tab.tab is 'The tab, counted from 0.';
 comment on column "character".guild_bank_tab.name is 'The tab''s name, empty until it is named.';
+
+-- A log line's kind is read into one of two moves, and the read panics on any other number.
+alter table "character".guild_bank_log
+  add constraint guild_bank_log_kind_is_known check (kind in (0, 1));

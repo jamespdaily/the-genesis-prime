@@ -557,10 +557,8 @@ pub fn guild_service_answers_no_one_twice_after_its_restart_test() -> Nil {
     open_wait.received(from: held, what: "the move to have committed")
   let ended = process.monitor(pid)
   process.kill(pid)
-  let _down =
-    process.new_selector()
-    |> process.select_specific_monitor(ended, fn(down) { down })
-    |> process.selector_receive_forever
+  let _reason =
+    ask_support.ended(watched: ended, what: "the killed service to end")
   let new = ask_support.await_new_pid(name: settings.guilds, not: pid)
   process.send(release, Nil)
   mailbox_support.settled(new)

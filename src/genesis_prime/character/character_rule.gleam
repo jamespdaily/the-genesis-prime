@@ -5799,7 +5799,7 @@ fn guild_registered(
       credits: currency.credits(currencies: state.currencies),
     )
   case founding.checked(tables: rules.tables, request: register, founder:) {
-    Error(result) -> guild_refused(state:, seq:, guild_id: 0, result:)
+    Error(result) -> founding_refused(state:, seq:, result:)
     Ok(founding) ->
       asks_store(
         state:,
@@ -5820,6 +5820,15 @@ fn guild_registered(
         ),
       )
   }
+}
+
+/// A founding refused with `result`, which is about no guild yet.
+fn founding_refused(
+  state state: State,
+  seq seq: Int,
+  result result: guild_result.GuildResult,
+) -> #(State, List(Out)) {
+  guild_refused(state:, seq:, guild_id: 0, result:)
 }
 
 /// A founding or a bank move refused with `result`, about the guild `guild_id` (0 for a
@@ -5881,7 +5890,7 @@ fn guild_founded(
           ranks: founding.ranks,
           member_count: 1,
           bank_money: 0,
-          bank_use: store.BankUse(money_taken: 0, repair_spent: 0),
+          bank_use: store.no_bank_use,
           influence: 0,
           bonus_used: 0,
           bank_tabs: [],
@@ -5924,34 +5933,14 @@ fn guild_founded(
       )
     }
     store.FounderInGuild ->
-      guild_refused(
-        state:,
-        seq:,
-        guild_id: 0,
-        result: guild_result.AtMaxGuildCount,
-      )
+      founding_refused(state:, seq:, result: guild_result.AtMaxGuildCount)
     store.GuildNameHeld ->
-      guild_refused(
-        state:,
-        seq:,
-        guild_id: 0,
-        result: guild_result.GuildNameUnavailable,
-      )
+      founding_refused(state:, seq:, result: guild_result.GuildNameUnavailable)
     store.RankNamesAlike ->
-      guild_refused(
-        state:,
-        seq:,
-        guild_id: 0,
-        result: guild_result.DuplicateRankName,
-      )
+      founding_refused(state:, seq:, result: guild_result.DuplicateRankName)
     store.FounderNotHeld -> {
       let #(state, outs) =
-        guild_refused(
-          state:,
-          seq:,
-          guild_id: 0,
-          result: guild_result.UnableToProcess,
-        )
+        founding_refused(state:, seq:, result: guild_result.UnableToProcess)
       #(state, [
         Log(
           level: LogWarning,
@@ -5963,12 +5952,7 @@ fn guild_founded(
     }
     store.GuildRefused(constraint:) -> {
       let #(state, outs) =
-        guild_refused(
-          state:,
-          seq:,
-          guild_id: 0,
-          result: guild_result.UnableToProcess,
-        )
+        founding_refused(state:, seq:, result: guild_result.UnableToProcess)
       #(state, [
         Log(
           level: LogError,
@@ -6495,10 +6479,6 @@ fn forwarded(
   }
 }
 
-/// The most credits a purse holds: credits have no cap in CurrencyType, so what the store's
-/// column takes.
-const credits_cap = 0x7FFF_FFFF_FFFF_FFFF
-
 /// The client's money move with its guild's bank (0x04A8): a refusal is answered at once, and
 /// a move made at the held banker's window asks the guilds service, with the intent unsettled
 /// until its answer.
@@ -6539,7 +6519,7 @@ fn bank_money_asked(
               guild:,
               amount: guild_bank.amount(written: message.amount),
               held: currency.credits(currencies: state.currencies),
-              cap: credits_cap,
+              cap: currency.credits_cap(tables: rules.tables),
               account_id: rules.account_id,
               session_epoch: state.saves.session_epoch,
             ),
@@ -6549,41 +6529,37 @@ fn bank_money_asked(
   }
 }
 
-/// The guilds service's answer to a money move: the purse as the store holds it (0x0919) and
-/// what the character has taken today (0x04A1), or why nothing moved. The bank's own money
-/// (0x048D) reaches it as every member.
+/// The guilds service's answer to a money move: the purse as the store holds it (0x0919), or
+/// why nothing moved. The bank's money (0x048D) and what the character has taken today
+/// (0x04A1) follow as the service's deliveries.
 fn bank_money_answered(
   state state: State,
   guild guild: store.GuildId,
   seq seq: Int,
-  answer answer: Result(#(Int, store.BankUse), guild_result.GuildResult),
+  answer answer: Result(Int, guild_result.GuildResult),
 ) -> #(State, List(Out)) {
   case answer {
     Error(result) -> {
       let store.GuildId(guild_id) = guild
       guild_refused(state:, seq:, guild_id:, result:)
     }
-    Ok(#(total, own_use)) -> {
+    Ok(total) -> {
       let currencies =
         currency.with_amount(
           currencies: state.currencies,
           currency_type_id: currency.credits_type,
           total:,
         )
-      let #(state, parts) =
-        guild_parts(
-          state: State(..state, currencies:),
-          decided: guild.moved(state: state.guild, guild:, own_use:),
-        )
-      let #(logs, frames, carried) =
-        sorted(effects: parts, by: fn(part) { part })
-      let purse =
-        currency.changed_frame(currency_type_id: currency.credits_type, total:)
       intent_settled(
-        state:,
+        state: State(..state, currencies:),
         seq:,
-        before: list.append(logs, carried),
-        frames: [purse, ..frames],
+        before: [],
+        frames: [
+          currency.changed_frame(
+            currency_type_id: currency.credits_type,
+            total:,
+          ),
+        ],
         told: quiet,
         copied: [],
       )

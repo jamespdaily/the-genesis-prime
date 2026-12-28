@@ -1083,8 +1083,19 @@ fn banking(
     other: None,
     ranks:,
     held_ranks: [],
-    bank: BankFacts(money:, used:, today:, influence: 0, tabs: []),
+    bank: BankFacts(
+      money:,
+      used: option.map(used, counted),
+      today:,
+      influence: 0,
+      tabs: [],
+    ),
   )
+}
+
+/// A day's count as the store reads it, of the credits taken alone.
+fn counted(count: #(Int, Int)) -> #(Int, store.BankUse) {
+  #(count.0, store.BankUse(money_taken: count.1, repair_spent: 0))
 }
 
 /// The client's move: a positive `amount` is taken from the bank, a negative one is put in.
@@ -1149,10 +1160,7 @@ fn expected(
     2 -> 150
     _ -> 50
   }
-  let today = case dict.get(purses.used, member) {
-    Ok(#(day, taken)) if day == purses.day -> taken
-    _ -> 0
-  }
+  let today = taken_today(purses, member)
   case amount {
     0 -> Error(guild_result.UnableToProcess)
     _ if amount < 0 && held < 0 - amount ->
@@ -1162,6 +1170,14 @@ fn expected(
       Error(guild_result.ExceededMoneyWithdrawLimitToday)
     _ if amount > purses.bank -> Error(guild_result.InsufficientMoneyInGuild)
     _ -> taken(amount, held:)
+  }
+}
+
+/// What `member` took on the day the purses are at.
+fn taken_today(purses: Purses, member: Int) -> Int {
+  case dict.get(purses.used, member) {
+    Ok(#(day, taken)) if day == purses.day -> taken
+    _ -> 0
   }
 }
 
@@ -1185,7 +1201,9 @@ fn moved_money(purses: Purses, step: Banked) -> Purses {
           held_ranks: [],
           bank: BankFacts(
             money: purses.bank,
-            used: option.from_result(dict.get(purses.used, member)),
+            used: dict.get(purses.used, member)
+              |> option.from_result
+              |> option.map(counted),
             today: purses.day,
             influence: 0,
             tabs: [],
@@ -1196,10 +1214,7 @@ fn moved_money(purses: Purses, step: Banked) -> Purses {
         as string.inspect(#(purses, step))
       case decided {
         Ok(guild_change.MoveMoney(after:, delta:, ..)) -> {
-          let used = case dict.get(purses.used, member) {
-            Ok(#(day, taken)) if day == purses.day -> taken
-            _ -> 0
-          }
+          let used = taken_today(purses, member)
           Purses(
             ..purses,
             bank: purses.bank + delta,

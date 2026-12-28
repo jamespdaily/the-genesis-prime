@@ -129,8 +129,8 @@ pub type BankFacts {
   BankFacts(
     /// The credits in the bank.
     money: Int,
-    /// The day of the asker's count and the credits it took on it, if it has one.
-    used: Option(#(Int, Int)),
+    /// The day of the asker's count and what it took on it, if it has one.
+    used: Option(#(Int, store.BankUse)),
     /// The day (UTC) of the change's transaction.
     today: Int,
     /// The guild's influence.
@@ -138,6 +138,15 @@ pub type BankFacts {
     /// The bank tabs the guild has bought, 0 to 4.
     tabs: List(Int),
   )
+}
+
+/// What the asker has taken from the bank on the day of the change: nothing when it has no
+/// count or its count is of another day.
+pub fn used_today(bank: BankFacts) -> store.BankUse {
+  case bank.used {
+    Some(#(day, used)) if day == bank.today -> used
+    Some(_) | None -> store.no_bank_use
+  }
 }
 
 /// What an allowed change writes.
@@ -430,10 +439,7 @@ fn taken_out(
 ) -> Result(Write, GuildResult) {
   use rank <- result.try(rank_at(facts, actor.rank_index))
   let limit = rank.bank.money_limit
-  let taken = case facts.bank.used {
-    Some(#(day, taken)) if day == facts.bank.today -> taken
-    Some(_) | None -> 0
-  }
+  let taken = used_today(facts.bank).money_taken
   use <- bool.guard(
     limit != no_limit && taken + sum > limit,
     Error(guild_result.ExceededMoneyWithdrawLimitToday),

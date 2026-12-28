@@ -1560,8 +1560,7 @@ pub fn guild_rule_bank_ask_is_answered_and_members_are_told_in_commit_order_test
   }
   let unused = store.BankUse(money_taken: 0, repair_spent: 0)
   let done = written(first, 900, 100, unused)
-  assert replies(done)
-    == [#(1, support.character(1), guilds_rule.Moved(900, unused))]
+  assert replies(done) == [#(1, support.character(1), guilds_rule.Moved(900))]
   let second =
     bank_asks(
       state: done.state,
@@ -1572,19 +1571,28 @@ pub fn guild_rule_bank_ask_is_answered_and_members_are_told_in_commit_order_test
       ms: 12,
     )
   let later = written(second, 1060, 40, bank_use_60)
-  assert replies(later)
-    == [#(2, support.character(2), guilds_rule.Moved(1060, bank_use_60))]
-  list.each([1, 2], fn(number) {
-    assert list.append(
-        support.sent_to(done, number:),
-        support.sent_to(later, number:),
-      )
-      == [
-        guilds_rule.FundsChanged(guild: GuildId(guild), money: 100),
-        guilds_rule.FundsChanged(guild: GuildId(guild), money: 40),
-      ]
-      as "each member reads the two sums in commit order"
-  })
+  assert replies(later) == [#(2, support.character(2), guilds_rule.Moved(1060))]
+  let funds = fn(money) {
+    guilds_rule.FundsChanged(guild: GuildId(guild), money:)
+  }
+  let used = fn(bank_use) {
+    guilds_rule.BankUseChanged(guild: GuildId(guild), bank_use:)
+  }
+  list.each(
+    [
+      #(1, [funds(100), used(unused), funds(40)]),
+      #(2, [funds(100), funds(40), used(bank_use_60)]),
+    ],
+    fn(row) {
+      let #(number, deliveries) = row
+      assert list.append(
+          support.sent_to(done, number:),
+          support.sent_to(later, number:),
+        )
+        == deliveries
+        as "each member reads the two sums in commit order, and its own use"
+    },
+  )
 
   let stranger =
     bank_asks(

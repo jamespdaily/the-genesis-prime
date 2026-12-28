@@ -31,7 +31,8 @@
 ////          texts:   MessageChanged or InfoChanged ──▶ the members online
 ////          each:    Done ──▶ actor
 //// bank:    conn ── BankMoney, asked ──▶ guilds ── ChangeGuild(MoveMoney) ──▶ store
-////          guilds ── BankAnswered ──▶ the asker; FundsChanged ──▶ the members online
+////          guilds ── BankAnswered ──▶ the asker; FundsChanged ──▶ the members online;
+////                    BankUseChanged ──▶ the asker
 //// log:     conn ── BankLog ──▶ guilds ── ReadGuildBankLog ──▶ store
 ////          guilds ── BankLogRead, Done ──▶ conn
 //// kill:    conn ── Earned ──▶ guilds: summed by guild; the first after a batch starts 10 s
@@ -88,6 +89,7 @@ import genesis_prime/platform/store/store.{
   type CharacterId, type GuildId, type GuildMemberRow, type GuildStanding,
   GuildMemberRow, GuildStanding,
 }
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -179,9 +181,8 @@ pub type Request {
 
 /// What the service answers a `BankMoney`.
 pub type BankAnswer {
-  /// The credits moved: the purse holds `purse`, and the character has taken `own_use` from the
-  /// bank today.
-  Moved(purse: Int, own_use: store.BankUse)
+  /// The credits moved, and the purse holds `purse`.
+  Moved(purse: Int)
   /// Nothing was written, and `result` says why.
   Refused(result: GuildResult)
   /// The store may or may not have committed the move.
@@ -215,6 +216,9 @@ pub type Delivery {
   TabBought(guild: GuildId, tab: Int)
   /// 0x479: the names of the guild's tabs, in their order.
   TabNamesChanged(guild: GuildId, names: List(String))
+  /// 0x4A1: the character has taken `bank_use` from the bank today. The asker of a move is sent
+  /// it here and not in the answer, which it reads before a `Standing` sent earlier.
+  BankUseChanged(guild: GuildId, bank_use: store.BankUse)
   /// 0x489: the newest lines of the guild's money log, the newest first.
   BankLogRead(guild: GuildId, entries: List(store.BankLogEntry))
   /// The money of the bank of the guild the character disbanded has gone to it by mail.
@@ -394,8 +398,9 @@ pub fn step(
           ),
         ) -> {
           let change = store.MoveMoney(guild:, amount:, held:, cap:)
-          case bank_allowed(state, connection, character, guild) {
-            Ok(epoch) if answer_by_ms - now.monotonic_ms >= least_bank_ms ->
+          let left_ms = answer_by_ms - now.monotonic_ms
+          case bank_allowed(state, connection, character, guild, left_ms:) {
+            Ok(epoch) ->
               ask_by(
                 state:,
                 effects: [],
@@ -409,14 +414,8 @@ pub fn step(
                 asking: MovingMoney(actor: character, caller:, guild:),
                 deadline_ms: answer_by_ms,
               )
-            Ok(_) ->
-              refused_move(
-                state,
-                caller,
-                character,
-                guild_result.UnableToProcess,
-              )
-            Error(refusal) -> refused_move(state, caller, character, refusal)
+            Error(refusal) ->
+              done(#(state, [answer(caller, character, Refused(refusal))]))
           }
         }
         FromCharacter(..) | CharacterGone(..) ->
@@ -430,29 +429,42 @@ pub fn step(
 }
 
 /// The writer epoch a bank move is asked under, else the result it is refused with: the
-/// connection must be the character's present one, the service settled and the character a
-/// member of the guild.
+/// connection must be the character's present one, the service settled, the character a
+/// member of the guild, and `left_ms`, what is left of the connection's wait, enough for the
+/// store.
 fn bank_allowed(
   state: State,
   connection: ConnectionId,
   character: CharacterId,
   guild: GuildId,
+  left_ms left_ms: Int,
 ) -> Result(Int, GuildResult) {
-  case dict.get(state.online, character), state.retrying, state.epoch {
-    Ok(presence), None, Some(epoch) if presence.connection == connection ->
-      own_guild(state, character, presence, guild)
-      |> result.replace(epoch)
-    _, _, _ -> Error(guild_result.UnableToProcess)
+  case dict.get(state.online, character) {
+    Ok(presence) if presence.connection == connection -> {
+      let view = own_guild(state, character, presence, guild)
+      use epoch <- result.try(write_epoch(state, late: False, view:))
+      use <- bool.guard(
+        left_ms < least_bank_ms,
+        Error(guild_result.UnableToProcess),
+      )
+      Ok(epoch)
+    }
+    Ok(_) | Error(Nil) -> Error(guild_result.UnableToProcess)
   }
 }
 
-fn refused_move(
+/// The writer epoch a change is written under. None is written by a request that is `late`,
+/// or while the service retries or has no epoch; otherwise the service's `view` of the asker
+/// may refuse it.
+fn write_epoch(
   state: State,
-  caller: step.CallerId,
-  to: CharacterId,
-  refusal: GuildResult,
-) -> #(State, ServiceStep(store.Request, Addressed)) {
-  done(#(state, [answer(caller, to, Refused(refusal))]))
+  late late: Bool,
+  view view: Result(Nil, GuildResult),
+) -> Result(Int, GuildResult) {
+  case late || state.retrying != None, state.epoch {
+    False, Some(epoch) -> result.replace(view, epoch)
+    True, _ | False, None -> Error(guild_result.UnableToProcess)
+  }
 }
 
 /// The reply to a `BankMoney`.
@@ -461,6 +473,24 @@ fn answer(caller: step.CallerId, to: CharacterId, answer: BankAnswer) -> Out {
     caller:,
     answer: Addressed(to:, delivery: BankAnswered(answer:)),
   ))
+}
+
+/// A read the store could not make ends the character's request with that, and `what` it read
+/// is logged.
+fn unread(
+  state: State,
+  character: CharacterId,
+  request: Request,
+  guild: GuildId,
+  what: String,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
+  let ended = request_done(request, guild, Some(guild_result.UnableToProcess))
+  done(
+    #(state, [
+      warning("the guilds service could not read " <> what),
+      ..send(state, character, ended)
+    ]),
+  )
 }
 
 fn done(done: Done) -> #(State, ServiceStep(store.Request, Addressed)) {
@@ -626,22 +656,23 @@ fn batch(
   state: State,
   now: Now,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
-  case dict.is_empty(state.sums), state.retrying, state.epoch {
-    True, _, _ -> done(#(state, []))
-    False, None, Some(epoch) ->
-      ask(
-        state: State(..state, sums: dict.new()),
-        effects: [],
-        request: store.AddGuildInfluence(
-          epoch:,
-          experience: dict.to_list(state.sums),
-          limits: state.settings.influence,
-        ),
-        asking: AddingInfluence,
-        now:,
-      )
-    False, _, _ -> done(batch_timer(state))
-  }
+  use <- bool.guard(dict.is_empty(state.sums), done(#(state, [])))
+  // While nothing may be written the sums stay, and the next timer tries again.
+  write_epoch(state, late: False, view: Ok(Nil))
+  |> result.map(fn(epoch) {
+    ask(
+      state: State(..state, sums: dict.new()),
+      effects: [],
+      request: store.AddGuildInfluence(
+        epoch:,
+        experience: dict.to_list(state.sums),
+        limits: state.settings.influence,
+      ),
+      asking: AddingInfluence,
+      now:,
+    )
+  })
+  |> result.lazy_unwrap(fn() { done(batch_timer(state)) })
 }
 
 /// Each guild's members online are told its own influence, after one walk of everyone in the
@@ -843,34 +874,12 @@ fn answered(
         ),
       ))
     ReadingLog(character:, guild:), _ ->
-      done(
-        #(state, [
-          warning("the guilds service could not read a bank's log"),
-          ..send(
-            state,
-            character,
-            request_done(LogRequest, guild, Some(guild_result.UnableToProcess)),
-          )
-        ]),
-      )
+      unread(state, character, LogRequest, guild, "a bank's log")
     ReadingRoster(character:, guild:),
       step.Answer(store.ForGuilds(store.GuildRosterRead(members:)))
     -> done(#(state, roster_read(state:, character:, guild:, members:, now:)))
     ReadingRoster(character:, guild:), _ ->
-      done(
-        #(state, [
-          warning("the guilds service could not read a roster"),
-          ..send(
-            state,
-            character,
-            request_done(
-              RosterRequest,
-              guild,
-              Some(guild_result.UnableToProcess),
-            ),
-          )
-        ]),
-      )
+      unread(state, character, RosterRequest, guild, "a roster")
     Counting(guild:, character:),
       step.Answer(store.ForGuilds(store.GuildMembersCounted(member_count:)))
     -> done(removed(state:, guild:, character:, member_count:))
@@ -989,12 +998,7 @@ fn change_asked(
     | store.BuyTab(..)
     | store.NameTab(..) -> own_guild(state, actor, presence, change.guild)
   }
-  let allowed = case late || state.retrying != None, state.epoch, view {
-    True, _, _ | False, None, _ -> Error(guild_result.UnableToProcess)
-    False, Some(_), Error(refusal) -> Error(refusal)
-    False, Some(epoch), Ok(Nil) -> Ok(epoch)
-  }
-  case allowed {
+  case write_epoch(state, late:, view:) {
     Ok(epoch) ->
       ask(
         state:,
@@ -1126,8 +1130,8 @@ fn change_answered(
 }
 
 /// The store's answer to a bank move: the asker is answered first, then each member online is
-/// told the bank's money. With no certain answer the asker is told `Unknown` before anything is
-/// settled, and the settle sends it no second answer.
+/// told the bank's money, and the asker what it has taken today. With no certain answer the
+/// asker is told `Unknown` before anything is settled, and the settle sends it no second answer.
 fn money_answered(
   state state: State,
   actor actor: CharacterId,
@@ -1147,8 +1151,11 @@ fn money_answered(
       let funds = FundsChanged(guild:, money: bank_money)
       done(
         #(state, [
-          reply(Moved(purse:, own_use:)),
-          ..to_each(state, online_members(state, guild), [funds])
+          reply(Moved(purse:)),
+          ..list.append(
+            to_each(state, online_members(state, guild), [funds]),
+            send(state, actor, BankUseChanged(guild:, bank_use: own_use)),
+          )
         ]),
       )
     }

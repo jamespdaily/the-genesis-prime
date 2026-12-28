@@ -1342,12 +1342,37 @@ pub type BankUse {
   BankUse(money_taken: Int, repair_spent: Int)
 }
 
+/// Nothing taken today.
+pub const no_bank_use = BankUse(money_taken: 0, repair_spent: 0)
+
+/// Which way a line of a bank log moved what it names.
+pub type BankMove {
+  PutIn
+  TakenOut
+}
+
+/// What a line of a bank log did, from its `guild_bank_log.kind`.
+pub fn bank_move(number number: Int) -> BankMove {
+  case number {
+    0 -> PutIn
+    1 -> TakenOut
+    _ -> panic as "a bank log's line is of money put in or taken out"
+  }
+}
+
+/// The `guild_bank_log.kind` of a line (migration 0153).
+pub fn bank_move_number(move move: BankMove) -> Int {
+  case move {
+    PutIn -> 0
+    TakenOut -> 1
+  }
+}
+
 /// One line of a bank log.
 pub type BankLogEntry {
   BankLogEntry(
     entry_id: Int,
-    /// 0 for in, 1 for out.
-    kind: Int,
+    kind: BankMove,
     character_id: CharacterId,
     amount: Int,
     at_ms: Int,
