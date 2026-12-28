@@ -16069,7 +16069,7 @@ gap = "What reads +0x10c, +0x11c and +0x120 (rune socketing) is not read; the se
 name = "SetRuneCraftingGroups"
 
 ["0x14040cf90"]
-statement = "Sets an item's rune slot count: for families other than armor (1) and weapon (2) it is 0; for those, 0x14040efb0 counts the item's own slots, then the added slots a builder may carry (none for held items) add up to the limits it gives; refuses (0x95) when the count fails."
+statement = "Sets an item's rune slot count: for families other than armor (1) and weapon (2) it is 0; for those, 0x14040efb0 counts the item's own slots, then the added and the bonus slots a builder may carry (for a held item, those its rune slot word counts; record 0x14040efb0) add up to the limits it gives; refuses (0x95) when the count fails."
 proof = "Saved C 0x14040cf90.c (hash 8eb22adb6de47956): added slots are builder +0xa0 bytes 8 and 9; family test on record +0x140; out +0x12c (8 bytes) = 0 and builder +0xd0 = 0 otherwise; 0x14040efb0(record, out, out +0x130, builder +0xd0, builder +0xd4). Called by SetItemPowerLevelAndBudgetScale 0x14040d060 and ApplyItemImbuements 0x14040d6b0."
 grade = "fairly sure"
 gap = "Read from the saved C, not the listing. 0x14040efb0 is read (record 0x14040efb0): it fails only when the item's quality has no ItemQuality row, and no Item2 row of this client has such a quality."
