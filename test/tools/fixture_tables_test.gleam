@@ -808,12 +808,10 @@ pub fn the_next_id_of_a_table_is_its_highest_committed_id_plus_one_and_an_unknow
     as "a table the fixture lacks is refused by its name"
 }
 
-/// The header and the rows' lines of the committed Spell4 file.
-fn spell4_lines() -> #(String, List(String)) {
+/// The header and the rows' lines of the committed base file of a table.
+fn committed_lines(schema: tbl_file.Schema) -> #(String, List(String)) {
   let assert Ok(text) =
-    simplifile.read(
-      fixture_tables.folder <> "/" <> spell4.schema.file <> ".tsv",
-    )
+    simplifile.read(fixture_tables.folder <> "/" <> schema.file <> ".tsv")
   let assert [header, ..lines] =
     string.split(text, "\n") |> list.filter(fn(line) { line != "" })
   #(header, lines)
@@ -827,37 +825,35 @@ fn electrocute_line(lines: List(String)) -> String {
   line
 }
 
-/// The rows of a Spell4 file of these lines.
-fn spell4_rows(
-  header header: String,
-  lines lines: List(String),
+/// The rows of a table's file of these lines, the header first.
+fn rows_of_lines(
+  schema: tbl_file.Schema,
+  lines: List(String),
 ) -> Result(List(List(planted_table.Cell)), fixture_tables.Refusal) {
-  fixture_tables.parse_table(
-    schema: spell4.schema,
-    text: string.join([header, ..lines], "\n") <> "\n",
-  )
+  fixture_tables.parse_table(schema:, text: text_of(lines))
 }
 
 pub fn a_row_both_sides_of_a_join_added_is_read_once_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(header, lines) = spell4_lines()
+  let #(header, lines) = committed_lines(spell4.schema)
   let twice = electrocute_line(lines)
-  let once = spell4_rows(header:, lines:)
+  let once = rows_of_lines(spell4.schema, [header, ..lines])
   assert result.is_ok(once) as "the committed lines are rows of Spell4"
-  assert spell4_rows(header:, lines: list.append(lines, [twice])) == once
+  assert rows_of_lines(spell4.schema, [header, ..list.append(lines, [twice])])
+    == once
     as "the row is held once, and no row differs"
 }
 
 pub fn two_different_rows_of_one_id_are_refused_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(header, lines) = spell4_lines()
+  let #(header, lines) = committed_lines(spell4.schema)
   let line = electrocute_line(lines)
   // The second column is the row's `description`.
   let assert [id, _, ..rest] = string.split(line, "\t")
   let other = string.join([id, "1", ..rest], "\t")
   assert other != line as "the two lines differ"
   let refusal = fixture_rows.TwoRowsOfOneId(table: "Spell4", id: 41_276)
-  assert spell4_rows(header:, lines: [line, other])
+  assert rows_of_lines(spell4.schema, [header, line, other])
     == Error(fixture_tables.Malformed(refusal))
   let text = fixture_rows.describe_text(refusal)
   assert string.contains(text, "Spell4") as "the text names the table"
@@ -866,7 +862,7 @@ pub fn two_different_rows_of_one_id_are_refused_test() -> Nil {
 
 pub fn rows_out_of_id_order_load_the_same_table_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(header, lines) = spell4_lines()
+  let #(header, lines) = committed_lines(spell4.schema)
   // A table holds its rows by id, the first cell.
   let by_id = fn(rows: List(List(planted_table.Cell))) {
     list.map(rows, fn(row) {
@@ -876,8 +872,9 @@ pub fn rows_out_of_id_order_load_the_same_table_test() -> Nil {
     })
     |> dict.from_list
   }
-  let assert Ok(in_order) = spell4_rows(header:, lines:)
-  let assert Ok(reversed) = spell4_rows(header:, lines: list.reverse(lines))
+  let assert Ok(in_order) = rows_of_lines(spell4.schema, [header, ..lines])
+  let assert Ok(reversed) =
+    rows_of_lines(spell4.schema, [header, ..list.reverse(lines)])
     as "rows out of id order are read"
   assert list.length(reversed) == list.length(in_order)
   assert by_id(reversed) == by_id(in_order)
@@ -943,18 +940,9 @@ fn put_file(path: String, lines: List(String)) -> Nil {
 
 /// The header of the committed XpPerLevel file and its first three rows' lines.
 fn xp_lines() -> #(String, String, String, String) {
-  let assert Ok(text) =
-    simplifile.read(
-      fixture_tables.folder <> "/" <> xp_per_level.schema.file <> ".tsv",
-    )
-  let assert [header, one, two, three, ..] = string.split(text, "\n")
+  let assert #(header, [one, two, three, ..]) =
+    committed_lines(xp_per_level.schema)
   #(header, one, two, three)
-}
-
-fn xp_rows(
-  lines: List(String),
-) -> Result(List(List(planted_table.Cell)), fixture_tables.Refusal) {
-  fixture_tables.parse_table(schema: xp_per_level.schema, text: text_of(lines))
 }
 
 pub fn a_topic_file_adds_its_rows_to_the_base_tables_test() -> Nil {
@@ -966,7 +954,8 @@ pub fn a_topic_file_adds_its_rows_to_the_base_tables_test() -> Nil {
   let read = fn(topics) {
     fixture_tables.rows_in(base:, topics:, schema: xp_per_level.schema)
   }
-  assert read(topics <> "/absent") == xp_rows([header, one, two])
+  assert read(topics <> "/absent")
+    == rows_of_lines(xp_per_level.schema, [header, one, two])
     as "a folder that does not exist holds no topic"
   put_file(topics <> "/levels.tsv", [
     "[roots]",
@@ -977,7 +966,8 @@ pub fn a_topic_file_adds_its_rows_to_the_base_tables_test() -> Nil {
     header,
     three,
   ])
-  assert read(topics) == xp_rows([header, one, two, three])
+  assert read(topics)
+    == rows_of_lines(xp_per_level.schema, [header, one, two, three])
     as "the base's rows and the topic's are one table"
   assert fixture_tables.roots_in(base:, topics:)
     == Ok([
@@ -995,7 +985,7 @@ pub fn a_row_two_topics_hold_is_read_once_test() -> Nil {
   put_file(topics <> "/a.tsv", ["[XpPerLevel]", header, two, three])
   put_file(topics <> "/b.tsv", ["[XpPerLevel]", header, three, one])
   assert fixture_tables.rows_in(base:, topics:, schema: xp_per_level.schema)
-    == xp_rows([header, one, two, three])
+    == rows_of_lines(xp_per_level.schema, [header, one, two, three])
 }
 
 pub fn two_topics_with_different_rows_of_one_id_are_refused_test() -> Nil {
