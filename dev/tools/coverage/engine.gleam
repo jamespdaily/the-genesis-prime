@@ -516,13 +516,19 @@ fn spell_effects() -> EngineDeclaration {
       ),
       Missing(
         type_number: 17,
-        reason: lasting_gap,
+        reason: lasting_gap
+          <> "; the guild influence perk's row (Spell4Effects 107061) counts by the guild influence rule alone, for a guild with the perk active: no rule casts its spell",
         fact_key: "Spell4Effects.effectType.17",
       ),
       Missing(
         type_number: 18,
         reason: lasting_gap,
         fact_key: "Spell4Effects.effectType.18",
+      ),
+      Missing(
+        type_number: 21,
+        reason: "every row but those of the guild perks' summons (Spell4 52770 and 52787), which the map stands for the member who activates the perk: no other rule makes the creature a row names",
+        fact_key: "Spell4Effects.effectType.21",
       ),
       Missing(
         type_number: 26,
@@ -548,6 +554,11 @@ fn spell_effects() -> EngineDeclaration {
         type_number: 42,
         reason: "rows aimed at the area (4, 6) or with no aim (0, 8 and above without bit 1), which reach no quest log; rows with a column the client does not read that is not 0 (a tick, a duration, a damage type, flags, dataBits03 to dataBits09, a parameter, a persistence or suspend prerequisite) or an amount below 1, which the plan leaves out; rows aimed at the primary target alone in a spell the activate cast names (a creature's activate column, the default spell or an item's use), which the activate cast drops since the unit it activates holds no quest log; rows behind an apply prerequisite whose conditions the plan cannot check, which the plan refuses",
         fact_key: "Spell4Effects.effectType.42",
+      ),
+      Missing(
+        type_number: 50,
+        reason: "every row but those of the guild perks' bonus spells, which a member has by its guild's standing: no other rule raises what a row names",
+        fact_key: "Spell4Effects.effectType.50",
       ),
       Missing(
         type_number: 52,

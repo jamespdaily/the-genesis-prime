@@ -36,6 +36,9 @@
 ////   creature_kind row of its own starts as a creature as a NonPlayer row does, with
 ////   its 0x262 of type 13 and no movement (`Spawn.unit_type`); one without such a
 ////   row stays a static object.
+//// - **Destructibles.** A row of entity type 2 starts as a NonPlayer row does, with its
+////   0x262 of type 2, no movement and no fight: it picks none, strikes nobody and is
+////   struck and dies with a creature's health.
 //// - **Creatures placed with a map object.** A NonPlayer row whose `active_prop_id`
 ////   is not 0 starts as any NonPlayer row does, with run speed 0 and its link in
 ////   `Spawn.world_object_id`, and never moves (`creature_unit_type.can_move`).
@@ -154,7 +157,7 @@ import genesis_prime/shared/creature/creature_spawn.{
   Recorded, Spawn,
 }
 import genesis_prime/shared/creature/creature_unit_type.{
-  type CreatureUnitType, Harvest, NonPlayer, Turret,
+  type CreatureUnitType, Destructible, Harvest, NonPlayer, Turret,
 }
 import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn_cell.{type Cells}
@@ -325,7 +328,7 @@ pub fn values_of(
         combat: harvest_node.combat(values.combat),
         max_shield: 0,
       )
-    NonPlayer | Turret -> values
+    NonPlayer | Turret | Destructible -> values
   }
 }
 
@@ -1141,7 +1144,7 @@ fn light_row(
                 health:,
                 health_source:,
               )
-            NonPlayer | Turret ->
+            NonPlayer | Turret | Destructible ->
               left_out_for(
                 attackable:,
                 creature:,
@@ -1347,10 +1350,10 @@ pub fn starts_entity_type(entity_type entity_type: Int) -> Bool {
   || result.is_ok(static_object.unit_type_of(entity_type:))
 }
 
-/// The unit type a row starts as a creature with: a NonPlayer row as a NonPlayer,
-/// and a Turret row (type 13) as a Turret when its creature has a creature_kind row
-/// of its own, which says the server fights it. `Error` for any other row, among
-/// them a Turret row without one, which is a static object
+/// The unit type a row starts as a creature with: a NonPlayer, a destructible and a
+/// harvest node row as its own, and a Turret row (type 13) as a Turret when its creature
+/// has a creature_kind row of its own, which says the server fights it. `Error` for any
+/// other row, among them a Turret row without one, which is a static object
 /// (genesis_prime/shared/creature/static_object).
 pub fn creature_unit_type_of(
   kinds kinds: Kinds,
@@ -1362,6 +1365,8 @@ pub fn creature_unit_type_of(
   case unit_type, dict.has_key(kinds.by_creature, row.creature_id) {
     NonPlayer, True
     | NonPlayer, False
+    | Destructible, True
+    | Destructible, False
     | Harvest, True
     | Harvest, False
     | Turret, True
@@ -1458,6 +1463,37 @@ pub fn summoned(
   checks checks: SummonChecks,
   summoned summoned: Summoned,
 ) -> Result(Spawn, SummonRefusal) {
+  use #(spawn, left_out) <- result.try(summon_checked(checks:, summoned:))
+  case left_out {
+    Ok(reason) ->
+      Error(WouldNotStart(creature_id: summoned.creature_id, reason:))
+    Error(Nil) -> Ok(spawn)
+  }
+}
+
+/// The run-only spawn of a player's call for a creature (a guild perk's summon): checked as
+/// `summoned` checks, but a creature friendly to both player factions stands, since it is
+/// there for its caller to click and never fights (the Mobile Guild Bank, `Creature2.51698`).
+pub fn called(
+  checks checks: SummonChecks,
+  summoned summoned: Summoned,
+) -> Result(Spawn, SummonRefusal) {
+  use #(spawn, left_out) <- result.try(summon_checked(checks:, summoned:))
+  case left_out {
+    Ok(FriendlyToBoth) | Error(Nil) -> Ok(spawn)
+    Ok(ServiceLink as reason)
+    | Ok(Dead as reason)
+    | Ok(UnservedNode(..) as reason) ->
+      Error(WouldNotStart(creature_id: summoned.creature_id, reason:))
+  }
+}
+
+/// The spawn of a summon through the load's checks, and why a stored spawn of it would not
+/// start, if it would not.
+fn summon_checked(
+  checks checks: SummonChecks,
+  summoned summoned: Summoned,
+) -> Result(#(Spawn, Result(LeftOut, Nil)), SummonRefusal) {
   let SummonChecks(catalog:, formulas:, kinds:, factions:, vendor_creatures:) =
     checks
   let Summoned(id:, creature_id:, level:, place:) = summoned
@@ -1499,12 +1535,12 @@ pub fn summoned(
     )
     |> result.map_error(FailsTheChecks),
   )
-  case left_out_of(catalog:, checked:) {
-    Ok(reason) -> Error(WouldNotStart(creature_id:, reason:))
-    // A summon is a development one, outside the load's index of visibility
-    // prerequisites, so it is shown to every player.
-    Error(Nil) -> Ok(Spawn(..checked.spawn, visibility: None))
-  }
+  // A summon is outside the load's index of visibility prerequisites, so it is shown to
+  // every player.
+  Ok(#(
+    Spawn(..checked.spawn, visibility: None),
+    left_out_of(catalog:, checked:),
+  ))
 }
 
 /// The object of a decor's active prop, under the run-only id `id`, or why the creature makes
@@ -3065,7 +3101,7 @@ fn left_out_of(
         health: checked.spawn.health,
         health_source: checked.spawn.health_source,
       )
-    NonPlayer | Turret ->
+    NonPlayer | Turret | Destructible ->
       left_out_for(
         attackable: checked.spawn.combat.attackable,
         creature: checked.creature,
@@ -3535,7 +3571,8 @@ fn vitals_of(
   use Drawn(creature:, place:) <- result.try(client_checks(catalog:, row:))
   use vitals <- result.try(case unit_type {
     Harvest -> node_vitals(catalog:, creature:, row:)
-    NonPlayer | Turret -> creature_vitals(catalog:, creature:, row:)
+    NonPlayer | Turret | Destructible ->
+      creature_vitals(catalog:, creature:, row:)
   })
   Ok(#(Drawn(creature:, place:), vitals))
 }
@@ -3614,6 +3651,9 @@ fn load_checks(
   )
   let combat = case unit_type {
     Harvest -> harvest_node.combat(combat)
+    // A creature's defence and armor, and areas pick it; that it picks no fight and
+    // strikes nobody is a server choice (the client holds no rule for what it does).
+    Destructible -> creature_combat.without_fight(combat)
     NonPlayer | Turret -> combat
   }
   Ok(#(

@@ -45,6 +45,7 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/cc_state_additional_data
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/guild_perk
 import genesis_prime/data/table/id.{
   type Creature2Id, type ItemSlotId, type Spell4BaseId, type Spell4EffectsId,
   type Spell4Id, type UnitProperty2Id, CCStateAdditionalDataId, Creature2Id,
@@ -1636,7 +1637,7 @@ pub fn summon_class(
 
 /// The other types of a summoned unit: 21, SummonPet (98) and 137.
 const unit_summon_kinds = [
-  effect_kind.Unread(effect_type: 21),
+  effect_kind.SummonCreature,
   effect_kind.SummonPet,
   effect_kind.Unread(effect_type: 137),
 ]
@@ -5863,6 +5864,8 @@ pub fn modifier_of(
       | effect_kind.UnlockMount
       | effect_kind.Disembark
       | effect_kind.AddSpell
+      | effect_kind.SummonCreature
+      | effect_kind.RewardPropertyModifier
       | effect_kind.Unread(..) ->
         change_of(tables:, spell4_id:, effect:)
         |> result.map(PropertyChange)
@@ -7271,15 +7274,48 @@ fn kind_reading(
       use <- when_reached(reaches:)
       charge_change_reading(tables:, effect:)
     }
-    effect_kind.SummonPet | effect_kind.SummonMount | effect_kind.Unread(..) ->
-      case summon_class(effect:) {
-        Ok(class) ->
-          summon_reading(tables:, sources:, spell4_id:, effect:, class:)
-        Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
+    effect_kind.RewardPropertyModifier ->
+      case of_a_guild_perk(tables:, spell4_id:) {
+        True -> Ok(ReadByActivation)
+        False -> Ok(LeftOut(why: TypeNotRead))
       }
+    effect_kind.SummonCreature ->
+      case of_a_guild_perk(tables:, spell4_id:) {
+        True -> Ok(ReadByActivation)
+        False -> unit_reading(tables:, sources:, spell4_id:, effect:)
+      }
+    effect_kind.SummonPet | effect_kind.SummonMount | effect_kind.Unread(..) ->
+      unit_reading(tables:, sources:, spell4_id:, effect:)
     effect_kind.Immunity | effect_kind.GiveSchematic ->
       Ok(LeftOut(why: TypeNotRead))
   }
+}
+
+/// A row of a summoned unit as its `summon_class` reads it, and one of another type left
+/// out as not read.
+fn unit_reading(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(RowReading, PlanError) {
+  case summon_class(effect:) {
+    Ok(class) -> summon_reading(tables:, sources:, spell4_id:, effect:, class:)
+    Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
+  }
+}
+
+/// Whether the spell is a guild perk's (`GuildPerk.spell4IdActivate`), whose
+/// SummonCreature and RewardPropertyModifier rows are the only ones of either that a rule
+/// plays. A perk with no spell holds 0, which names no spell.
+fn of_a_guild_perk(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  spell4_id != 0
+  && list.any(guild_perk.all(tables), fn(perk) {
+    perk.spell4_id_activate == spell4_id
+  })
 }
 
 /// A ModifyAbilityCharges row (`Spell4Effects.effectType.90`) as a `ChargeGive` on the caster,

@@ -50,6 +50,7 @@
 ////   difficulty (`creature_attack.worth_nothing`; a look-share set is kept at its retail mates'
 ////   difficulty); the creature keeps the punch and the count names the spell,
 ////   so no guess fails the start.
+//// - **A destructible never strikes** (`CreationTypeEnum` 2), whatever it holds or looks like.
 //// - **A prop, Jabbit or Splorg that no guess reaches never strikes**, in place of the punch.
 ////   The class is read from the Creature2 row (race 37 or 269 a prop, 259 a Jabbit, 260 a
 ////   Splorg, else archetype 29 a prop). The retail pages list no auto attack for props in 12
@@ -142,9 +143,11 @@ pub type Look {
   Look(group_id: Int, mates: List(List(Int)))
 }
 
-/// The classes of creature whose retail pages list no auto attack (props in 12 of 13 matched
-/// creatures, Jabbits and Splorgs in 11 of 11): a prop, a Jabbit and a Splorg.
+/// The classes of creature that never strike: a destructible by what it is, and the
+/// classes whose retail pages list no auto attack (props in 12 of 13 matched creatures,
+/// Jabbits and Splorgs in 11 of 11): a prop, a Jabbit and a Splorg.
 pub type NoStrikeClass {
+  Destructible
   Prop
   Jabbit
   Splorg
@@ -308,6 +311,13 @@ pub type Derived {
 pub fn no_strike_class_of(
   creature creature: Creature2,
 ) -> Option(NoStrikeClass) {
+  use <- bool.guard(
+    when: creature_unit_type.of_creation_type(
+      creation_type: creature.creation_type_enum,
+    )
+      == creature_unit_type.Destructible,
+    return: Some(Destructible),
+  )
   case creature2.unit_race_id(creature) {
     UnitRaceId(37) | UnitRaceId(269) -> Some(Prop)
     UnitRaceId(259) -> Some(Jabbit)
@@ -689,6 +699,11 @@ fn judge_one(
     [] -> [candidate.own_faction]
     stored -> stored
   }
+  // Before every guess: what a destructible holds or looks like gives it no attack.
+  use <- bool.guard(
+    candidate.no_strike_class == Some(Destructible),
+    Error(punch(NoStrike(class: Destructible))),
+  )
   use <- bool.guard(candidate.has_own_attack_row, Error(punch(HasRow)))
   use <- bool.guard(!candidate.fights, Error(punch(TakesNoPartInCombat)))
   use <- bool.guard(candidate.summoned_only, Error(punch(Summoned)))
@@ -1196,6 +1211,7 @@ pub fn describe_reason(reason reason: Reason) -> String {
       "a turret of archetype "
       <> int.to_string(archetype)
       <> ", which has no turret spell"
+    NoStrike(class: Destructible) -> "a destructible, which strikes nobody"
     NoStrike(class: Prop) -> "a prop, which the retail pages list no attack for"
     NoStrike(class: Jabbit) ->
       "a Jabbit, which the retail pages list no attack for"

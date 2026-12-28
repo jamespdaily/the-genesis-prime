@@ -13,7 +13,7 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/creature/creature_combat.{type Combat, Combat}
 import genesis_prime/shared/creature/creature_kind.{type Kind, Kind}
 import genesis_prime/shared/creature/creature_unit_type.{
-  type CreatureUnitType, Harvest, NonPlayer, Turret,
+  type CreatureUnitType, Destructible, Harvest, NonPlayer, Turret,
 }
 import gleam/result
 
@@ -99,13 +99,10 @@ fn gathering_of(tradeskill_id: Int) -> Result(Gathering, Unserved) {
 /// Interrupt Armor.
 pub fn combat(combat combat: Combat) -> Combat {
   Combat(
-    ..combat,
-    fights: False,
+    ..creature_combat.without_fight(combat),
     area_pickable: False,
     defence: hit.unprotected,
     interrupt_armor: creature_combat.NoArmor,
-    alternates: [],
-    specials: [],
   )
 }
 
@@ -129,6 +126,6 @@ pub fn kind_of_life(
 ) -> Kind {
   case unit_type {
     Harvest -> Kind(..kind, respawn_ms: return_ms(draw:))
-    NonPlayer | Turret -> kind
+    NonPlayer | Turret | Destructible -> kind
   }
 }

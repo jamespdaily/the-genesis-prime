@@ -28,6 +28,7 @@ import genesis_prime/character/character_out.{
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{Told}
 import genesis_prime/character/experience.{Progress}
+import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
 import genesis_prime/character/item/holding_step
 import genesis_prime/character/item/wear
@@ -455,6 +456,11 @@ pub fn turn_in_asked(
       standings: state.standings,
       tradeskills: state.tradeskills,
       reward_tracks: state.reward_tracks,
+      bonus: guild.bonus(
+        state: state.guild,
+        tables: rules.tables,
+        now_unix_ms: step.unix_milliseconds(now:),
+      ),
       wearer:,
       life: facts.life,
       tables:,

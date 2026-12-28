@@ -5,6 +5,7 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/experience
 import genesis_prime/character/generic_unlock
+import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_take
@@ -69,6 +70,8 @@ import gleam/set.{type Set}
 /// - The tier plans: the plan of each tier 2 to 9 spell of the planned abilities, built after the
 ///   plans and the ability tiers, whose missing rows fail the load and whose unbuilt tiers
 ///   (a cycle among them) are left out and listed (genesis_prime/shared/spell/spell_plan `tier_derivation`).
+/// - What each guild perk's spell does, whose missing or unread effect row fails the load
+///   (genesis_prime/character/guild/guild_perk_bonus).
 /// - Spell Surge's spell, GameFormula 913's dataint0, whose missing row fails the load
 ///   (genesis_prime/unit/spell/spell_surge).
 /// - The range of a vacuum, GameFormula 326's datafloat0, whose missing row fails the load
@@ -198,6 +201,7 @@ pub fn texts_of(file file: String) -> work_order.Texts {
 pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
   [
     generic_unlock.derivation(),
+    guild_perk_bonus.derivation(),
     loot_bag.derivation(),
     spell_tier.derivation(),
     appearance.derivation(),

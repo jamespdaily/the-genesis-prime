@@ -61,7 +61,7 @@ fn joined(
   member_count member_count: Int,
 ) -> Bool {
   case answer {
-    ForGuilds(store.GuildChanged(store.MemberJoined(standing:))) ->
+    ForGuilds(store.GuildNoted(store.MemberJoined(standing:), _)) ->
       standing.member.character_id == founder.character
       && standing.member.rank_index == 9
       && standing.member_count == member_count
@@ -209,10 +209,10 @@ pub fn guild_store_leave_and_kick_answer_the_removed_member_test() -> Nil {
   guild_store_support.joins(store:, number: third.number, guild:)
   let #(epoch, _) = guild_store_support.settle(store:, characters: [])
 
-  let assert ForGuilds(store.GuildChanged(store.MemberKicked(
-    member:,
-    member_count: 2,
-  ))) =
+  let assert ForGuilds(store.GuildNoted(
+    store.MemberKicked(member:, member_count: 2),
+    _,
+  )) =
     account_store_support.ask(
       store:,
       request: guild_store_support.change_of(
@@ -224,10 +224,10 @@ pub fn guild_store_leave_and_kick_answer_the_removed_member_test() -> Nil {
     as "the name is matched whatever its case"
   assert member.character_id == second.character && member.name == "Abe Cd"
   assert members_of(store:, founder: second) == 0
-  let assert ForGuilds(store.GuildChanged(store.MemberLeft(
-    member:,
-    member_count: 1,
-  ))) =
+  let assert ForGuilds(store.GuildNoted(
+    store.MemberLeft(member:, member_count: 1),
+    _,
+  )) =
     account_store_support.ask(
       store:,
       request: guild_store_support.change_of(
@@ -877,7 +877,7 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 4)
   let #(leader, second) = a_guild_of_three(store:)
   let request = pass(store, leader, second)
-  let assert ForGuilds(store.GuildChanged(store.MembersChanged(new, [former]))) =
+  let assert ForGuilds(store.GuildNoted(store.MembersChanged(new, [former]), _)) =
     account_store_support.ask(store:, request:)
     as "the new leader's record and the former's"
   assert #(new.character_id, new.rank_index) == #(second.character, 0)
@@ -910,7 +910,7 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 4)
   let #(leader, second) = a_guild_of_three(store:)
   let request = pass(store, leader, second)
-  let assert ForGuilds(store.GuildChanged(..)) =
+  let assert ForGuilds(store.GuildNoted(..)) =
     account_store_support.ask(store:, request:)
   assert delete(store:, founder: second)
     == store.ForSelect(store.Deleted(store.GuildLeaderRefused))
@@ -952,7 +952,7 @@ pub fn guild_store_ranks_and_texts_survive_a_restart_test() -> Nil {
     list.map(ranks, fn(rank) { #(rank.rank_index, rank.name, rank.permissions) })
   }
   let moved = fn(answer) {
-    let assert ForGuilds(store.GuildChanged(store.MembersChanged(member, []))) =
+    let assert ForGuilds(store.GuildNoted(store.MembersChanged(member, []), _)) =
       answer
       as "the moved member's record"
     #(member.character_id, member.rank_index, member.note)
@@ -998,10 +998,13 @@ pub fn guild_store_ranks_and_texts_survive_a_restart_test() -> Nil {
     == #(second.character, 9, "")
   assert moved(by(leader, store.Promote(guild:, name:)))
     == #(second.character, 2, "")
-  assert moved(by(second, store.SetNote(guild:, note: "Tank")))
+  let assert ForGuilds(store.GuildChanged(store.MembersChanged(noted, []))) =
+    by(second, store.SetNote(guild:, note: "Tank"))
+    as "a note writes no news line"
+  assert #(noted.character_id, noted.rank_index, noted.note)
     == #(second.character, 2, "Tank")
-  assert by(leader, store.SetMessageOfTheDay(guild:, text: "Raid\nat 8"))
-    == ForGuilds(store.GuildChanged(store.MessageWritten("Raid\nat 8")))
+  let assert ForGuilds(store.GuildNoted(store.MessageWritten("Raid\nat 8"), _)) =
+    by(leader, store.SetMessageOfTheDay(guild:, text: "Raid\nat 8"))
   assert by(leader, store.SetInfo(guild:, text: "Be kind."))
     == ForGuilds(store.GuildChanged(store.InfoWritten("Be kind.")))
   list.each(
@@ -1236,7 +1239,7 @@ pub fn guild_store_kick_and_withdrawal_hold_in_both_orders_test() -> Nil {
   }
   let kicked = fn(answer) {
     case answer {
-      ForGuilds(store.GuildChanged(store.MemberKicked(..))) -> True
+      ForGuilds(store.GuildNoted(store.MemberKicked(..), _)) -> True
       _ -> False
     }
   }
@@ -1399,7 +1402,7 @@ pub fn guild_store_rejoin_keeps_the_days_use_test() -> Nil {
     moves(store:, founder: leader, guild:, epoch:, amount: -300)
   assert moves(store:, founder: member, guild:, epoch:, amount: 100)
     == moved(150_100, 200, 100)
-  let assert ForGuilds(store.GuildChanged(store.MemberKicked(..))) =
+  let assert ForGuilds(store.GuildNoted(store.MemberKicked(..), _)) =
     changed(
       store:,
       founder: leader,
@@ -1473,12 +1476,13 @@ pub fn guild_store_two_buyers_of_one_tab_pay_once_test() -> Nil {
       first: buy(leader, 0, 100_000),
       second: buy(member, 0, 100_000),
     )
-  assert list.contains(
-    answers,
-    ForGuilds(
-      store.GuildChanged(store.TabBought(tab: 0, influence: 0, bonus_used: 0)),
-    ),
-  )
+  assert list.any(answers, fn(answer) {
+    case answer {
+      ForGuilds(store.GuildNoted(done, _)) ->
+        done == store.TabBought(tab: 0, influence: 0, bonus_used: 0)
+      _ -> False
+    }
+  })
     as "one buys the tab"
   assert list.contains(
     answers,
@@ -1516,18 +1520,15 @@ pub fn guild_store_influence_tabs_and_names_survive_a_restart_test() -> Nil {
       ),
     )
     as "a tenth of the experience and the whole pool"
-  assert changed(
+  let assert ForGuilds(store.GuildNoted(
+    store.TabBought(tab: 0, influence: 400_000, bonus_used: 200_000),
+    _,
+  )) =
+    changed(
       store:,
       founder: leader,
       epoch:,
       change: store.BuyTab(guild:, tab: 0, cost: 100_000),
-    )
-    == ForGuilds(
-      store.GuildChanged(store.TabBought(
-        tab: 0,
-        influence: 400_000,
-        bonus_used: 200_000,
-      )),
     )
   assert changed(
       store:,

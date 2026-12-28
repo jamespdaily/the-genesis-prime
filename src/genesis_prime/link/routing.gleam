@@ -107,6 +107,7 @@ import genesis_prime/data/message/group_request_join
 import genesis_prime/data/message/guild_bank_tab_request
 import genesis_prime/data/message/guild_invite_response
 import genesis_prime/data/message/guild_operation_request
+import genesis_prime/data/message/guild_perk_activate
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/impact_severity
 import genesis_prime/data/message/innate_index_chosen
@@ -1420,6 +1421,14 @@ const table = [
   ),
   Row(
     guild_bank_tab_request.message_id,
+    InsideWorldMessage,
+    Guild,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    guild_perk_activate.message_id,
     InsideWorldMessage,
     Guild,
     Character,

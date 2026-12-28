@@ -459,6 +459,32 @@ pub fn released(
   )
 }
 
+/// The player of connection `connection` calls the creature `creature_id` for `lasts_ms`, as a
+/// guild perk's summon does, at time `at_ms`.
+pub fn call_creature(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  creature_id creature_id: id.Creature2Id,
+  lasts_ms lasts_ms: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(
+      Told(
+        message: map_message.Tells(
+          map_message.FromCharacter(map_message.CallCreature(
+            unit: map_support.unit(state:, connection:),
+            creature_id:,
+            lasts_ms:,
+          )),
+        ),
+      ),
+    ),
+  )
+}
+
 /// The player of connection `connection` asks to sit in the chair that is the unit `chair_unit_id`,
 /// at time `at_ms`.
 pub fn claim_chair(

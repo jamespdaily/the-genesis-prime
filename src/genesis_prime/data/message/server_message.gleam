@@ -247,6 +247,7 @@ import genesis_prime/data/message/guild_invite.{type GuildInvite}
 import genesis_prime/data/message/guild_joined.{type GuildJoined}
 import genesis_prime/data/message/guild_list.{type GuildList}
 import genesis_prime/data/message/guild_log.{type GuildLog}
+import genesis_prime/data/message/guild_log_line.{type GuildLogLine}
 import genesis_prime/data/message/guild_member_change.{type GuildMemberChange}
 import genesis_prime/data/message/guild_member_removed.{type GuildMemberRemoved}
 import genesis_prime/data/message/guild_message_of_the_day.{
@@ -256,6 +257,8 @@ import genesis_prime/data/message/guild_nameplate_change.{
   type GuildNameplateChange,
 }
 import genesis_prime/data/message/guild_own_bank_state.{type GuildOwnBankState}
+import genesis_prime/data/message/guild_perk_activated.{type GuildPerkActivated}
+import genesis_prime/data/message/guild_perk_ended.{type GuildPerkEnded}
 import genesis_prime/data/message/guild_perk_unlocked.{type GuildPerkUnlocked}
 import genesis_prime/data/message/guild_ranks.{type GuildRanks}
 import genesis_prime/data/message/guild_removed.{type GuildRemoved}
@@ -471,6 +474,9 @@ import genesis_prime/data/message/unit_create_bind_point.{
   type UnitCreateBindPoint,
 }
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
+import genesis_prime/data/message/unit_create_destructible.{
+  type UnitCreateDestructible,
+}
 import genesis_prime/data/message/unit_create_door.{type UnitCreateDoor}
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
 import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
@@ -608,6 +614,7 @@ pub type ServerMessage {
   UnitCreateStatic(message: UnitCreateStatic)
   UnitCreateDoor(message: UnitCreateDoor)
   UnitCreateHarvest(message: UnitCreateHarvest)
+  UnitCreateDestructible(message: UnitCreateDestructible)
   UnitCreatePlug(message: UnitCreatePlug)
   UnitCreateMailbox(message: UnitCreateMailbox)
   UnitCreateBindPoint(message: UnitCreateBindPoint)
@@ -847,6 +854,9 @@ pub type ServerMessage {
   GuildBankTabCount(message: GuildBankTabCount)
   GuildBankTabNames(message: GuildBankTabNames)
   GuildPerkUnlocked(message: GuildPerkUnlocked)
+  GuildPerkActivated(message: GuildPerkActivated)
+  GuildPerkEnded(message: GuildPerkEnded)
+  GuildLogLine(message: GuildLogLine)
   GuildFlags(message: GuildFlags)
   GuildFunds(message: GuildFunds)
   GuildOwnBankState(message: GuildOwnBankState)
@@ -914,6 +924,14 @@ pub fn decode(
       })
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_harvest.decode, UnitCreateHarvest)
+      })
+      |> result.lazy_or(fn() {
+        decoded(
+          body,
+          message_id,
+          unit_create_destructible.decode,
+          UnitCreateDestructible,
+        )
       })
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_plug.decode, UnitCreatePlug)
@@ -1899,6 +1917,10 @@ pub fn decode(
       decoded(body, message_id, guild_bank_tab_names.decode, GuildBankTabNames)
     0x04BD ->
       decoded(body, message_id, guild_perk_unlocked.decode, GuildPerkUnlocked)
+    0x04B6 ->
+      decoded(body, message_id, guild_perk_activated.decode, GuildPerkActivated)
+    0x04BA -> decoded(body, message_id, guild_perk_ended.decode, GuildPerkEnded)
+    0x0487 -> decoded(body, message_id, guild_log_line.decode, GuildLogLine)
     0x048B -> decoded(body, message_id, guild_flags.decode, GuildFlags)
     0x048D -> decoded(body, message_id, guild_funds.decode, GuildFunds)
     0x04A1 ->
@@ -1997,6 +2019,7 @@ pub fn name(message: ServerMessage) -> String {
     UnitCreateStatic(..) -> "unit_create_static"
     UnitCreateDoor(..) -> "unit_create_door"
     UnitCreateHarvest(..) -> "unit_create_harvest"
+    UnitCreateDestructible(..) -> "unit_create_destructible"
     UnitCreatePlug(..) -> "unit_create_plug"
     UnitCreateMailbox(..) -> "unit_create_mailbox"
     UnitCreateBindPoint(..) -> "unit_create_bind_point"
@@ -2236,6 +2259,9 @@ pub fn name(message: ServerMessage) -> String {
     GuildBankTabCount(..) -> "guild_bank_tab_count"
     GuildBankTabNames(..) -> "guild_bank_tab_names"
     GuildPerkUnlocked(..) -> "guild_perk_unlocked"
+    GuildPerkActivated(..) -> "guild_perk_activated"
+    GuildPerkEnded(..) -> "guild_perk_ended"
+    GuildLogLine(..) -> "guild_log_line"
     GuildFlags(..) -> "guild_flags"
     GuildFunds(..) -> "guild_funds"
     GuildOwnBankState(..) -> "guild_own_bank_state"

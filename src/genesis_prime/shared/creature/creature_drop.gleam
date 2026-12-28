@@ -273,6 +273,10 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Loot drops",
+      missing: "a destructible (unit type 2) drops no items: the retail drop import takes creatures of unit types 0 and 13 alone, and no record says what a destructible gives",
+    ),
+    gap.Entry(
+      area: "Loot drops",
       missing: "a kill drops no cash: the retail record of drops holds none, so no drop sends a pickup unit for cash, though the creature the client chooses for an amount of cash is built (genesis_prime/shared/unit/pinata_look); a take of cash and the vacuum of cash have no producer and run only on a drop edited to cash, since the holder makes every drop an item (genesis_prime/character/loot_holder)",
     ),
     gap.Entry(

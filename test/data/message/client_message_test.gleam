@@ -119,6 +119,7 @@ import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
 import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
 import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_perk_activate.{GuildPerkActivate}
 import genesis_prime/data/message/guild_register.{GuildRegister}
 import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
@@ -1101,6 +1102,17 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
         data: 0,
         name: "Ann",
         operation: guild_operation.Invite,
+      )),
+    ),
+    #(
+      0x04B2,
+      client_message.GuildPerkActivate(message: GuildPerkActivate(
+        realm_id: 1,
+        guild_id: 7,
+        rank: 0,
+        data: 10,
+        name: "",
+        operation: guild_operation.ActivatePerk,
       )),
     ),
     #(

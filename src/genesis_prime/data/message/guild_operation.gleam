@@ -42,6 +42,8 @@ pub type GuildOperation {
   SetBankMoneyLimit
   /// The value 25, the fact file's `0x14057fb80`.
   UnlockPerk
+  /// The value 26, the fact file's `opcode.0x4b2`.
+  ActivatePerk
   /// The value 27, the fact file's `opcode.0x4b1`.
   SetMessageOfTheDay
   /// The value 28, the fact file's `opcode.0x4b1`.
@@ -52,6 +54,8 @@ pub type GuildOperation {
   SetBankRepairLimit
   /// The value 31, the fact file's `0x14057f020`.
   RequestBankLog
+  /// The value 32, the fact file's `0x14069ba10`.
+  RequestEventLog
   /// The value 33, the fact file's `opcode.0x4b1`.
   SetInfo
   /// The value 39, the fact file's `opcode.0x4b1`.
@@ -81,11 +85,13 @@ pub fn to_value(value: GuildOperation) -> Int {
     SetBankTabRights -> 23
     SetBankMoneyLimit -> 24
     UnlockPerk -> 25
+    ActivatePerk -> 26
     SetMessageOfTheDay -> 27
     SetNote -> 28
     SetFlags -> 29
     SetBankRepairLimit -> 30
     RequestBankLog -> 31
+    RequestEventLog -> 32
     SetInfo -> 33
     SetRecruitment -> 39
     Other(number) -> number
@@ -113,11 +119,13 @@ pub fn from_value(number: Int) -> GuildOperation {
     23 -> SetBankTabRights
     24 -> SetBankMoneyLimit
     25 -> UnlockPerk
+    26 -> ActivatePerk
     27 -> SetMessageOfTheDay
     28 -> SetNote
     29 -> SetFlags
     30 -> SetBankRepairLimit
     31 -> RequestBankLog
+    32 -> RequestEventLog
     33 -> SetInfo
     39 -> SetRecruitment
     other -> Other(other)
