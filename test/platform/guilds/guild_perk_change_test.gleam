@@ -5,7 +5,8 @@
 //// - Spell4Effects of spell 45838 (row 10's): the activation lasts 604800000 ms.
 //// - `lua.GuildLib.GuildResult`: 82 InsufficientInfluence, 83 RequiresPrereq, 94
 ////   PerkDoesNotExist, 95 PerkIsAlreadyUnlocked, 96 RequiresPerkPurchase, 97
-////   PerkNotActivateable. That an active perk answers 97 is the server's choice.
+////   PerkNotActivateable, 120 PerkIsAlreadyActive. That an active perk is refused is the
+////   server's choice.
 //// - GuildPerks.lua: buying and activating need bSpendInfluence (permission bit 4).
 
 import bots/bot_frames
@@ -217,7 +218,7 @@ pub fn guild_perk_activation_checks_test() -> Nil {
         GuildPerkHeld(perk_id: 10, active_until_ms: Some(seven_days_ms)),
       ]),
       influence_bonus,
-      Error(guild_result.PerkNotActivateable),
+      Error(guild_result.PerkIsAlreadyActive),
     ),
     #(
       "too little influence",

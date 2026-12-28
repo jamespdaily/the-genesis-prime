@@ -505,7 +505,7 @@ fn perk_bought(
 }
 
 /// A perk activated: one the guild has, with a spell, not active now, and the price held.
-/// That an active perk is refused is the server's choice.
+/// That an active perk is refused is the server's choice, by the client's own result for it.
 fn perk_activated(
   bank: BankFacts,
   guild: GuildId,
@@ -518,6 +518,8 @@ fn perk_activated(
     |> result.replace_error(guild_result.RequiresPerkPurchase),
   )
   case lasts_ms, held.active_until_ms {
+    None, _ -> Error(guild_result.PerkNotActivateable)
+    Some(_), Some(_) -> Error(guild_result.PerkIsAlreadyActive)
     Some(lasts_ms), None -> {
       use <- bool.guard(
         bank.influence < cost,
@@ -525,7 +527,6 @@ fn perk_activated(
       )
       Ok(ActivatePerk(guild:, perk:, cost:, lasts_ms:))
     }
-    None, _ | _, Some(_) -> Error(guild_result.PerkNotActivateable)
   }
 }
 

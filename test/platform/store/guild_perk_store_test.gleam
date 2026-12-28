@@ -2,8 +2,7 @@
 //// Expected values come from these places.
 //// - GuildPerk row 6: 2000000 influence to buy and 150000 to activate; Spell4Effects of spell
 ////   43323: 604800000 ms.
-//// - `lua.GuildLib.GuildResult` 97, PerkNotActivateable: an active perk answers it, the
-////   server's choice.
+//// - `lua.GuildLib.GuildResult` 120, PerkIsAlreadyActive: an active perk answers it.
 //// - The news list keeps its newest 200 lines: bezgelor's number.
 //// - GuildLib.CodeEnumGuildEventType: 1 perk unlocked, 2 perk activated, 6 message of the day.
 
@@ -87,7 +86,7 @@ pub fn guild_store_two_activations_pay_once_test() -> Nil {
   let #(done, refused) =
     list.partition(answers, fn(answer) {
       answer
-      != ForGuilds(store.GuildChangeRefused(guild_result.PerkNotActivateable))
+      != ForGuilds(store.GuildChangeRefused(guild_result.PerkIsAlreadyActive))
     })
   assert list.length(refused) == 1 as "the second is told it is active"
   let assert [
