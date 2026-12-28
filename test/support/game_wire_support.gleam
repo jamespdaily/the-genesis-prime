@@ -2038,12 +2038,12 @@ pub fn on_rows_without_paralytic_surges_recharge(
   )
 }
 
-/// Paralytic Surge's damage (Spell4Effects 96125) at ten times its share of the caster's power, so
-/// a few presses kill an ordinary creature. For a walk through a whole expedition, whose creatures
-/// only have to die: with the client's own damage one of them took up to 3.3 s of presses.
+/// Paralytic Surge's damage (Spell4Effects 96125) at a thousand times its share of the caster's
+/// power, so one press kills an ordinary creature. For a walk through a whole expedition, whose
+/// creatures only have to die: with the client's own damage one took up to 3.3 s of presses.
 const paralytic_surge_that_kills = #("Spell4Effects", 96_125, [
-  #("parameterValue00", planted_table.Float(1.0)),
-  #("parameterValue01", planted_table.Float(1.0)),
+  #("parameterValue00", planted_table.Float(100.0)),
+  #("parameterValue01", planted_table.Float(100.0)),
 ])
 
 /// `on_rows_without_paralytic_surges_recharge` with `paralytic_surge_that_kills`.

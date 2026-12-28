@@ -17,6 +17,11 @@
 ////   bezgelor's 90 seconds.
 //// - 4641 and 4642 (type 17) are talks with the units of TargetGroups 12471 (Creature2
 ////   68886) and 12458 (Creature2 68854) (`0x1405f5860`).
+//// - That 4430 and 4443, whose rows give only a marker of radius 1 (WorldLocation2 48713 and
+////   48680), count in any room of the Creche (WorldZone 4623, the rooms 4632 to 4635) is
+////   bezgelor's.
+//// - That 4426, 4427 and 4429, whose markers (WorldLocation2 48711, 48717 and 48712) lie in an
+////   airlock between two doors, also count within 16 of its middle is this project's guess.
 //// - The order of the steps, the places of 4421, 4420 and 4447 and which airlock door opens
 ////   after which goal are this project's guesses, from the goals' texts and the arrival
 ////   rows, each of which lies between its airlock's two doors. The six props are those of
@@ -861,4 +866,94 @@ pub fn a_late_due_is_answered_once_and_moves_the_tick_on_test() -> Nil {
       now_ms: 30_000,
     )
   assert walk_of(left, 68_860) == Ok(Standing(at: here))
+}
+
+/// The player moves to the place, where its client names the WorldZone `world_zone_id`.
+fn moved_in(number: Int, world_zone_id: Int, at: #(Float, Float)) -> Input {
+  news_of.moved(
+    number,
+    start_place.in_zone(
+      place: place_support.in_fragment_zero(x: at.0, z: at.1),
+      world_zone_id:,
+    ),
+  )
+}
+
+/// A place in each room of the Creche (WorldLocation2 48530, 48664 and 48663), each far
+/// from the markers of 4430 and 4443. The fourth room, 4632, is left out: the committed
+/// fixture holds no row of it, since no other row the server reads names it.
+const creche_rooms = [
+  #(4633, #(9752.8, -6443.3)),
+  #(4634, #(9724.2, -6428.4)),
+  #(4635, #(9618.2, -6481.9)),
+]
+
+pub fn a_player_in_any_room_of_the_creche_counts_the_way_to_hugo_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each row: the goal, and how many steps are done when it is open.
+  use #(goal, done) <- list.each([#(4430, 11), #(4443, 12)])
+  use #(room, at) <- list.each(creche_rooms)
+  let #(_, news) =
+    news_of.run_at_once(after(done, [1]), [moved_in(1, room, at)])
+  assert #(goal, room, news_of.told_of(news, 1, goal))
+    == #(goal, room, [news_of.Told(goal, Succeeded, 1, 1, 1, 1)])
+}
+
+pub fn a_player_outside_a_walk_to_area_counts_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each row: the goal, how many steps are done when it is open, a room of the Creche with
+  // a place in it, and a zone outside the Creche that the client might name there.
+  use #(goal, done, room, at, outside) <- list.each([
+    #(4430, 11, 4633, #(9752.8, -6443.3), 4618),
+    #(4443, 12, 4635, #(9618.2, -6481.9), 4622),
+  ])
+  let #(state, news) =
+    news_of.run_at_once(after(done, [1]), [moved_in(1, outside, at)])
+  assert #(goal, news_of.told_of(news, 1, goal)) == #(goal, [])
+  // The goal was open to count: the same place counts once the client names the room.
+  let #(_, news) = news_of.run_at_once(state, [moved_in(1, room, at)])
+  assert #(goal, news_of.told_of(news, 1, goal))
+    == #(goal, [news_of.Told(goal, Succeeded, 1, 1, 1, 1)])
+}
+
+pub fn a_walk_to_goal_that_needs_all_counts_the_players_in_the_creche_at_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let at = #(9752.8, -6443.3)
+  let both = news_of.run_at_once(after(11, [1]), [loaded(2, start)]).0
+  let #(one_in, news) = news_of.run_at_once(both, [moved_in(1, 4633, at)])
+  assert news_of.told_of(news, 1, 4430)
+    == [news_of.Told(4430, Active, 1, 1, 2, 2)]
+  // The first leaves the Creche as the second comes.
+  let #(none_in, news) = news_of.run_at_once(one_in, [moved_in(1, 4618, at)])
+  assert news_of.told_of(news, 1, 4430)
+    == [news_of.Told(4430, Active, 0, 0, 2, 2)]
+  let #(other_in, news) = news_of.run_at_once(none_in, [moved_in(2, 4634, at)])
+  assert news_of.told_of(news, 1, 4430)
+    == [news_of.Told(4430, Active, 1, 1, 2, 2)]
+  let #(_, news) = news_of.run_at_once(other_in, [moved_in(1, 4635, at)])
+  assert news_of.told_of(news, 1, 4430)
+    == [news_of.Told(4430, Succeeded, 2, 2, 2, 2)]
+}
+
+pub fn an_airlock_goal_counts_its_players_anywhere_in_the_airlock_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each row: the goal, how many steps are done when it is open, a place in its airlock for
+  // each of two players, far from its marker, and a place beyond one of the airlock's doors.
+  use #(goal, done, first, second, outside) <- list.each([
+    // Before the Incubation's shut inner door (at x 9665.2).
+    #(4426, 3, #(9666.5, -6100.1), #(9667.5, -6098.5), #(9700.0, -6097.0)),
+    // On the way out, by the outer door (at x 9696.4); the last place is still in the Complex.
+    #(4427, 6, #(9695.0, -6097.0), #(9694.0, -6098.5), #(9660.0, -6100.0)),
+    // Before the Biomatics' shut inner door (at x 10132.9).
+    #(4429, 7, #(10_131.5, -6117.8), #(10_130.5, -6116.5), #(10_099.0, -6117.8)),
+  ])
+  let both = news_of.run_at_once(after(done, [1]), [loaded(2, start)]).0
+  let #(one_in, news) = news_of.run_at_once(both, [moved(1, first)])
+  assert #(goal, news_of.told_of(news, 1, goal))
+    == #(goal, [news_of.Told(goal, Active, 1, 1, 2, 2)])
+  let #(one_out, news) = news_of.run_at_once(one_in, [moved(2, outside)])
+  assert #(goal, news_of.told_of(news, 1, goal)) == #(goal, [])
+  let #(_, news) = news_of.run_at_once(one_out, [moved(2, second)])
+  assert #(goal, news_of.told_of(news, 1, goal))
+    == #(goal, [news_of.Told(goal, Succeeded, 2, 2, 2, 2)])
 }

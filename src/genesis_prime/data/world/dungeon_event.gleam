@@ -32,6 +32,10 @@
 ////   its direction points to (`QuestDirection.2352`). Which Creature2 stands when
 ////   (`Creature2.68860` has their descriptions), and which Skeech lie in wait where, are
 ////   guesses.
+//// - **The areas** of 4430, 4443 (Fragment Zero) and 1005 (Infestation) are another server's
+////   (bezgelor), and those of 4426, 4427 and 4429 (Fragment Zero's airlocks) this project's,
+////   all guesses: the client gives each a marker of radius 1 and no area, and a group can
+////   pass a marker by or wait away from it at a shut door.
 //// - **The orders** are retail guides' and another server's (bezgelor). No row gives one:
 ////   no objective has a parent or a display order. The goals' texts agree: 445 says the
 ////   Blood Pit is fought through first, 313 "gain access to the summoning area".
@@ -89,12 +93,14 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
   type WorldLocation2Id, Creature2Id, PublicEventId, PublicEventObjectiveId,
-  WorldLocation2Id,
+  WorldLocation2Id, WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/public_event.{type Circle, Circle} as _
 import genesis_prime/data/world/target_group
 import gleam/dict.{type Dict}
 import gleam/int
@@ -123,11 +129,24 @@ pub type Goal {
   )
   /// Uses of the units its row's TargetGroup lists count for it.
   Used(objective: PublicEventObjectiveId)
-  /// The players who stand at its row's WorldLocation2 count for it; `place` is where a row
-  /// that names none is held.
-  Arrived(objective: PublicEventObjectiveId, place: Option(WorldLocation2Id))
+  /// The players who stand at its row's WorldLocation2, or in `further`, count for it;
+  /// `place` is where a row that names none is held.
+  Arrived(
+    objective: PublicEventObjectiveId,
+    place: Option(WorldLocation2Id),
+    further: Option(ArrivalArea(Int)),
+  )
   /// It is done when the walk of `creature` has reached `mark`.
   Walked(objective: PublicEventObjectiveId, creature: Creature2Id, mark: Mark)
+}
+
+/// Where an arrival goal counts a player. A record names a zone by its WorldZone id; the
+/// map's run holds the ids of that zone and of those inside it.
+pub type ArrivalArea(zone) {
+  /// Within the circle on the ground.
+  InCircle(circle: Circle)
+  /// In the zone, or in one inside it.
+  InZone(zone: zone)
 }
 
 /// A point of a creature's walk that a goal reads.
@@ -260,6 +279,25 @@ pub type DungeonEvent {
     gaps: List(String),
   )
 }
+
+/// The middle of the Incubation's airlock, whose doors stand 15.7 to each side of it
+/// (`0148_fragment_zero_doors.sql`): this project's guess.
+const incubation_airlock =
+  Some(InCircle(Circle(x: 9680.8, z: -6098.5, radius: 16.0)))
+
+/// The middle of the Biomatics' airlock, whose doors stand 15.2 to each side of it: this
+/// project's guess.
+const biomatics_airlock =
+  Some(InCircle(Circle(x: 10_117.7, z: -6117.8, radius: 16.0)))
+
+/// The Life-Overseer's Creche, WorldZone 4623, which holds the markers of the two goals on
+/// the way to Captain Hugo: another server's (bezgelor), a guess.
+const life_overseers_creche = Some(InZone(4623))
+
+/// Round the hall of Infestation's first goal, 26 units wide, its middle 16.6 from the
+/// goal's marker: another server's (bezgelor), a guess.
+const infestation_first_hall =
+  Some(InCircle(Circle(x: 0.03, z: 71.0, radius: 50.0)))
 
 const kel_voreth =
   DungeonEvent(
@@ -612,13 +650,20 @@ const infestation =
     name: "Infestation",
     event_id: PublicEventId(95),
     steps: [
-      [Arrived(PublicEventObjectiveId(1005), place: None)],
+      [
+        Arrived(
+          PublicEventObjectiveId(1005),
+          place: None,
+          further: infestation_first_hall,
+        ),
+      ],
       [Used(PublicEventObjectiveId(228))],
       [Used(PublicEventObjectiveId(1007))],
       [
         Arrived(
           PublicEventObjectiveId(1438),
           place: Some(WorldLocation2Id(32_902)),
+          further: None,
         ),
       ],
       [Used(PublicEventObjectiveId(230))],
@@ -669,6 +714,7 @@ const infestation =
       "Infestation's boss strikes with the creatures' guessed attack",
       "one player who stands still elsewhere holds up Infestation's Medical Bay goal for the whole group",
       "the circle of an arrival goal of Infestation ignores height",
+      "that Infestation's first goal also counts within 50 of (0.03, 71), a circle whose middle is 16.6 from its marker, is another server's guess",
       "the parasites of Infestation's last step (goals 229 and 1500) are not marked as targets",
       "that a player can walk Infestation from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
     ],
@@ -679,19 +725,26 @@ const fragment_zero =
     name: "Fragment Zero",
     event_id: PublicEventId(680),
     steps: [
-      [Arrived(PublicEventObjectiveId(4397), place: None)],
-      [Arrived(PublicEventObjectiveId(4422), place: None)],
+      [Arrived(PublicEventObjectiveId(4397), place: None, further: None)],
+      [Arrived(PublicEventObjectiveId(4422), place: None, further: None)],
       [
         Named(
           PublicEventObjectiveId(4425),
           creatures: [Creature2Id(67_999), Creature2Id(68_000)],
         ),
       ],
-      [Arrived(PublicEventObjectiveId(4426), place: None)],
+      [
+        Arrived(
+          PublicEventObjectiveId(4426),
+          place: None,
+          further: incubation_airlock,
+        ),
+      ],
       [
         Arrived(
           PublicEventObjectiveId(4421),
           place: Some(WorldLocation2Id(48_716)),
+          further: None,
         ),
       ],
       [
@@ -700,21 +753,46 @@ const fragment_zero =
         Counted(PublicEventObjectiveId(4450)),
         Used(PublicEventObjectiveId(4424)),
       ],
-      [Arrived(PublicEventObjectiveId(4427), place: None)],
-      [Arrived(PublicEventObjectiveId(4429), place: None)],
+      [
+        Arrived(
+          PublicEventObjectiveId(4427),
+          place: None,
+          further: incubation_airlock,
+        ),
+      ],
+      [
+        Arrived(
+          PublicEventObjectiveId(4429),
+          place: None,
+          further: biomatics_airlock,
+        ),
+      ],
       [
         Arrived(
           PublicEventObjectiveId(4420),
           place: Some(WorldLocation2Id(48_726)),
+          further: None,
         ),
       ],
       [
         Counted(PublicEventObjectiveId(4417)),
         Used(PublicEventObjectiveId(4432)),
       ],
-      [Arrived(PublicEventObjectiveId(4418), place: None)],
-      [Arrived(PublicEventObjectiveId(4430), place: None)],
-      [Arrived(PublicEventObjectiveId(4443), place: None)],
+      [Arrived(PublicEventObjectiveId(4418), place: None, further: None)],
+      [
+        Arrived(
+          PublicEventObjectiveId(4430),
+          place: None,
+          further: life_overseers_creche,
+        ),
+      ],
+      [
+        Arrived(
+          PublicEventObjectiveId(4443),
+          place: None,
+          further: life_overseers_creche,
+        ),
+      ],
       [Counted(PublicEventObjectiveId(4444))],
       [Used(PublicEventObjectiveId(4445))],
       [
@@ -724,7 +802,7 @@ const fragment_zero =
           mark: AtPause,
         ),
       ],
-      [Arrived(PublicEventObjectiveId(4446), place: None)],
+      [Arrived(PublicEventObjectiveId(4446), place: None, further: None)],
       [Used(PublicEventObjectiveId(4641))],
       [
         Walked(
@@ -916,6 +994,8 @@ const fragment_zero =
       "a player above level 9 enters Fragment Zero at its own level, where the client's documentation says retail scaled it down",
       "no Ambusher or Trapper of Fragment Zero stands anywhere but at the ambush",
       "the arrival circles of Fragment Zero ignore height, so a player on a floor above or below a circle counts",
+      "that any room of the Life-Overseer's Creche counts for the two goals on the way to Captain Hugo is another server's guess, and so the second (4443) is done together with the first (4430) and never shows as open",
+      "that goals 4426, 4427 and 4429 also count within 16 of the middle of their airlock is this project's guess",
       "the first step of Fragment Zero shows no number of players waited for, since the client reads no needed count for its type",
       "one player who stands still elsewhere holds up each goal of Fragment Zero that waits for all",
       "the creatures of Fragment Zero's wings chase in straight lines",
@@ -1019,7 +1099,7 @@ fn arrival_locations(
 ) -> List(WorldLocation2Id) {
   use goal <- list.filter_map(goals(record))
   case goal {
-    Arrived(objective:, place:) ->
+    Arrived(objective:, place:, ..) ->
       public_event_objective.get(tables:, id: objective)
       |> result.map(arrival_location(row: _, place:))
     _ -> Error(Nil)
@@ -1078,6 +1158,23 @@ pub fn requirements() -> List(table_store.Requirement) {
           result.is_error(world_location2.get(tables:, id:))
         })
         |> list.map(fn(id) { id.value })
+      },
+    ),
+    table_store.Requirement(
+      from_table: "dungeon events",
+      column: "WorldZone id of an arrival goal's area",
+      to_table: "WorldZone",
+      missing: fn(tables) {
+        use record <- list.flat_map(records())
+        use goal <- list.filter_map(goals(record))
+        case goal {
+          Arrived(further: Some(InZone(id)), ..) ->
+            case world_zone.get(tables:, id: WorldZoneId(id)) {
+              Ok(_) -> Error(Nil)
+              Error(Nil) -> Ok(id)
+            }
+          _ -> Error(Nil)
+        }
       },
     ),
   ]
