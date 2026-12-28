@@ -77,6 +77,16 @@ pub fn founder(
   Founder(account:, character:, number:, epoch:)
 }
 
+/// Each row of the query, as its one text column.
+pub fn texts(store store: Store, query query: String) -> List(String) {
+  let assert Ok(pog.Returned(rows:, ..)) =
+    pog.query(query)
+    |> pog.returning(decode.at([0], decode.string))
+    |> pog.execute(store.pool)
+    as { "the rows are read by " <> query }
+  rows
+}
+
 /// The one number the query gives.
 pub fn count(store store: Store, query query: String) -> Int {
   let assert Ok(pog.Returned(rows: [number], ..)) =

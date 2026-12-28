@@ -23,7 +23,6 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
-import genesis_prime/character/trade/trade
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/experience_gained
 import genesis_prime/data/message/guild_bank_asked
@@ -2018,7 +2017,7 @@ fn offering(state: State, rules: Rules, guid: Int) -> State {
     )
   }
   let #(state, outs) = asks(state, trade_asked.TradeInvite(TradeInvite(102)))
-  let assert [trades_rule.Inviting(invite:)] = traded(outs)
+  let assert [trades_rule.Inviting(invite:)] = driver.traded(outs)
     as "the service is told of the invite"
   let delivered = fn(state, delivery) {
     step(state, character_message.TradeDelivered(delivery)).0
@@ -2030,18 +2029,9 @@ fn offering(state: State, rules: Rules, guid: Int) -> State {
       trades_rule.Resulted(invite, trades_rule.PlayerAcceptedInvite),
     )
   let #(state, outs) = asks(state, trade_asked.TradeItemAdd(TradeItemAdd(guid)))
-  let assert [trades_rule.OfferItem(..)] = traded(outs) as "the offer is told"
+  let assert [trades_rule.OfferItem(..)] = driver.traded(outs)
+    as "the offer is told"
   state
-}
-
-fn traded(outs: List(Out)) -> List(trades_rule.Command) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      character_rule.Traded(effect: trade.TellTrades(message:, ..)) ->
-        Ok(message.command)
-      _ -> Error(Nil)
-    }
-  })
 }
 
 pub fn guild_character_refuses_soulbound_and_expiring_goods_test() -> Nil {

@@ -1206,16 +1206,6 @@ fn moved(purse: Int, bank_money: Int, taken: Int) -> store.Answer {
   )
 }
 
-/// Each row of the query, as its one text column.
-fn texts(store store: Store, query query: String) -> List(String) {
-  let assert Ok(pog.Returned(rows:, ..)) =
-    pog.query(query)
-    |> pog.returning(decode.at([0], decode.string))
-    |> pog.execute(store.pool)
-    as { "the rows are read by " <> query }
-  rows
-}
-
 /// Every row a move writes: the banks, the purses, the day's use and the logs.
 fn bank_tables(store store: Store) -> List(List(String)) {
   list.map(
@@ -1225,7 +1215,7 @@ fn bank_tables(store store: Store) -> List(List(String)) {
       "select concat_ws(' ', character_id, day = (now() at time zone 'utc')::date, money_taken, repair_spent) from guild_bank_use order by character_id",
       "select concat_ws(' ', log, kind, character_id, item2_id, amount) from guild_bank_log order by entry_id",
     ],
-    texts(store, _),
+    guild_store_support.texts(store, _),
   )
 }
 
@@ -1387,7 +1377,7 @@ pub fn guild_store_disband_mails_the_banks_money_to_the_leader_test() -> Nil {
   assert changed(store:, founder: leader, epoch:, change: store.Disband(guild:))
     == ForGuilds(store.GuildChanged(store.Disbanded(mailed: True)))
   let sent = [int.to_string(leader.number) <> " 13 700 0 t t f t"]
-  assert texts(store:, query: mails) == sent
+  assert guild_store_support.texts(store:, query: mails) == sent
   assert money() == total
   assert guild_store_support.count(store:, query: "select count(*) from guild")
     == 0
@@ -1404,7 +1394,7 @@ pub fn guild_store_disband_mails_the_banks_money_to_the_leader_test() -> Nil {
       change: store.Disband(guild: empty),
     )
     == ForGuilds(store.GuildChanged(store.Disbanded(mailed: False)))
-  assert texts(store:, query: mails) == sent
+  assert guild_store_support.texts(store:, query: mails) == sent
   assert money() == total
   account_store_support.stop(store)
 }
@@ -1446,7 +1436,7 @@ pub fn guild_store_log_keeps_the_newest_200_lines_test() -> Nil {
   let _money = lines(10, 200)
   let assert ForGuilds(store.GuildChanged(..)) =
     moves(store:, founder: member, guild:, epoch:, amount: -5000)
-  assert texts(
+  assert guild_store_support.texts(
       store:,
       query: "select concat_ws(' ', log, count(*), min(amount), max(amount)) from guild_bank_log group by log order by log",
     )
@@ -1524,11 +1514,14 @@ fn added(
 }
 
 fn held_influence(store store: Store) -> List(String) {
-  texts(store:, query: "select concat_ws(' ', guild_id, influence) from guild")
+  guild_store_support.texts(
+    store:,
+    query: "select concat_ws(' ', guild_id, influence) from guild",
+  )
 }
 
 fn tab_rows(store store: Store) -> List(String) {
-  texts(
+  guild_store_support.texts(
     store:,
     query: "select concat_ws(' ', guild_id, tab, name) from guild_bank_tab order by 1",
   )

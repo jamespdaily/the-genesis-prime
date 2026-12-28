@@ -13,7 +13,6 @@ import genesis_prime/platform/store/store.{
   GuildId, HeldItem, ToBag, WithinBank,
 }
 import genesis_prime/platform/store/worker
-import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
 import gleam/list
@@ -74,16 +73,6 @@ fn write(store: Store, query: String) -> Nil {
   let assert Ok(_) = pog.query(query) |> pog.execute(store.pool)
     as { "written by " <> query }
   Nil
-}
-
-/// Each row of the query, as its one text column.
-fn texts(store: Store, query: String) -> List(String) {
-  let assert Ok(pog.Returned(rows:, ..)) =
-    pog.query(query)
-    |> pog.returning(decode.at([0], decode.string))
-    |> pog.execute(store.pool)
-    as { "the rows are read by " <> query }
-  rows
 }
 
 /// A stack in the bag, as the connection holds it.
@@ -214,7 +203,7 @@ fn refused(result: guild_result.GuildResult) -> store.Answer {
 }
 
 fn bags(bank: Bank) -> List(String) {
-  texts(
+  guild_store_support.texts(
     bank.store,
     "select concat_ws(' ', character_id, item_guid, item2_id, bag_index, stack_count,
      item_flags, charges, durability_lost) from character_item where location = 1
@@ -223,7 +212,7 @@ fn bags(bank: Bank) -> List(String) {
 }
 
 fn vault(bank: Bank) -> List(String) {
-  texts(
+  guild_store_support.texts(
     bank.store,
     "select concat_ws(' ', item_guid, item2_id, tab, slot, stack_count, item_flags, charges,
      durability_lost) from guild_bank_item order by item_guid",
@@ -235,11 +224,11 @@ fn tables(bank: Bank) -> List(List(String)) {
   [
     bags(bank),
     vault(bank),
-    texts(
+    guild_store_support.texts(
       bank.store,
       "select concat_ws(' ', character_id, items_taken) from guild_bank_use order by character_id",
     ),
-    texts(
+    guild_store_support.texts(
       bank.store,
       "select concat_ws(' ', log, kind, character_id, item2_id, amount) from guild_bank_log
        order by entry_id",
@@ -303,7 +292,10 @@ pub fn guild_store_two_members_take_one_item_and_one_gets_it_test() -> Nil {
     as "the other finds it gone"
   assert bags(bank) == [row([winner.number, 1001, 9, 3, 5, 0, 0, 0])]
   assert vault(bank) == []
-  assert list.length(texts(bank.store, "select 1::text from guild_bank_log"))
+  assert list.length(guild_store_support.texts(
+      bank.store,
+      "select 1::text from guild_bank_log",
+    ))
     == 1
   account_store_support.stop(bank.store)
 }
@@ -399,7 +391,7 @@ pub fn guild_store_item_keeps_its_guid_words_and_runes_through_the_bank_test() -
   )
   let item_runes =
     "select concat_ws(' ', slot_word, rune_item_ids) from item_runes where item_guid = 1001"
-  let runes_before = texts(bank.store, item_runes)
+  let runes_before = guild_store_support.texts(bank.store, item_runes)
   let _in =
     moved(moves(bank, bank.member, FromBag(held:, count: 0, to: place(1, 127))))
   assert vault(bank) == [row([1001, 9, 1, 127, 1, 9, 3, 5])]
@@ -434,8 +426,11 @@ pub fn guild_store_item_keeps_its_guid_words_and_runes_through_the_bank_test() -
       words: store.ItemWords(..read.words, item_flags: 9),
     )
   assert bags(bank) == [row([bank.leader.number, 1001, 9, 7, 1, 9, 3, 5])]
-  assert texts(bank.store, item_runes) == runes_before
-  assert texts(bank.store, "select item_guid::text from crafted_item")
+  assert guild_store_support.texts(bank.store, item_runes) == runes_before
+  assert guild_store_support.texts(
+      bank.store,
+      "select item_guid::text from crafted_item",
+    )
     == ["1001"]
   account_store_support.stop(bank.store)
 }
@@ -529,17 +524,21 @@ pub fn guild_store_disband_mails_every_item_and_the_money_test() -> Nil {
     assert asks(bank, bank.leader, store.Disband(bank.guild))
       == ForGuilds(store.GuildChanged(store.Disbanded(mailed: True)))
     let leader = int.to_string(bank.leader.number)
-    assert texts(bank.store, mails)
+    assert guild_store_support.texts(bank.store, mails)
       == [
         leader <> " 13 700 t t",
         ..list.repeat(leader <> " 13 0 t t", letters - 1)
       ]
-    assert texts(bank.store, in_mail)
+    assert guild_store_support.texts(bank.store, in_mail)
       == [
         row([stacks, letters, int.min(stacks, 10) - 1, stacks]),
       ]
     assert vault(bank) == []
-    assert texts(bank.store, "select count(*)::text from guild") == ["0"]
+    assert guild_store_support.texts(
+        bank.store,
+        "select count(*)::text from guild",
+      )
+      == ["0"]
     account_store_support.stop(bank.store)
   })
 }
@@ -550,7 +549,7 @@ pub fn guild_store_kick_and_item_withdrawal_hold_in_both_orders_test() -> Nil {
     let bank = a_bank(pool_size:)
     holds(bank, guid: 1001, item2: 9, tab: 0, slot: 0, count: 5)
     let assert [name] =
-      texts(
+      guild_store_support.texts(
         bank.store,
         "select name from character where character_id = "
           <> int.to_string(bank.member.number),
