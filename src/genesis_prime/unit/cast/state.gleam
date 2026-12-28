@@ -1071,13 +1071,12 @@ pub type Role {
   /// `counted_with` (none for a child a proc fire, a tick or the server started), and reads an
   /// item's passed-in value as the item's cast does: `from` is the item that pressed the cast
   /// that started it, its use or its worn spell (`handed_down`), none otherwise.
-  /// `named_player` is the player the child was started on when a bag press named that player
-  /// (`Live.named_player`), none for a child on the caster, on a struck unit or started by a
-  /// proc or a tick. `named_creature` is the creature the child was started on when a bag press
-  /// named that creature (`Live.named_creature`). `fired` says the cast belongs to a proc's result: the cast a proc fire
-  /// starts and every Proxy child, tick child and delayed child below it. A fired cast raises
-  /// no event for any proc (`cast_proc` module doc, the reading
-  /// `Spell4Effects.effectType.14.chaining`).
+  /// `named_player` is the player the child is truly started on (`Live.named_player`), none for a
+  /// child on a struck unit or on the caster as a stand-in. `named_creature` is the creature the
+  /// child was started on when a bag press named that creature (`Live.named_creature`). `fired`
+  /// says the cast belongs to a proc's result: the cast a proc fire starts and every Proxy child,
+  /// tick child and delayed child below it. A fired cast raises no event for any proc (`cast_proc`
+  /// module doc, the reading `Spell4Effects.effectType.14.chaining`).
   Child(
     counted_with: AdvanceWith,
     from: Option(PressedFrom),
@@ -1246,13 +1245,14 @@ pub type Live {
     /// The spell whose Proxy started this one; none for the pressed spell.
     parent: Option(Spell4Id),
     primary_target: Int,
-    /// The player, other than the caster, that a bag press named as the cast's primary
-    /// target, and that a child started on that player carries on: a Proxy aimed at the
-    /// primary target starts its child on this player, and a row of a child on it lands on it
-    /// (`cast_gate.modifier_applies`). None for a press at oneself, at a creature or on the
-    /// ground, for a stage of a threshold, for a cast no bag press made (a quest button, an
-    /// activation, a passive, a proc's spell) and for a child started on the caster or on a
-    /// struck unit: a primary target that stands for the caster is never this player.
+    /// The player named as the cast's primary target: another player a bag press named, or
+    /// for a child the player it is truly started on, which a Proxy aimed at the caster, a
+    /// tick of it, a proc aimed at its holder and a Proxy of a cast on the caster make the
+    /// caster. A Proxy aimed at the primary target starts its child on this player, and a row
+    /// of the cast aimed there lands on it (`cast_gate.modifier_applies`). None for a press at
+    /// oneself, at a creature or on the ground, for a stage of a threshold, for a cast no bag
+    /// press made (a quest button, an activation, a passive) and for a child that borrows the
+    /// caster as a stand-in or starts on a struck unit.
     named_player: Option(Int),
     /// The creature a bag press named as the cast's primary target, and that a child started on
     /// that creature carries on: a Proxy aimed at the primary target starts its child on this

@@ -821,6 +821,14 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Told",
+      variants: ["DuelAccepted", "DuelForfeited"],
+      cover: Owner(
+        "root/game_wire_duel_test.two_players_agree_to_a_duel_and_one_gives_up_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
       variants: ["Ready"],
       cover: Owner(
         "map/map_ring_test.a_player_that_wakes_before_its_ready_is_only_marked_and_ready_sends_approached_to_each_ring_test",

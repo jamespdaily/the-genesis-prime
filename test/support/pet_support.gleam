@@ -107,6 +107,7 @@ pub fn summon(unit_id unit_id: Int, base base: Int) -> Summon {
     unit_id:,
     spell4_id: Spell4Id(artillery),
     spell4_base: Spell4BaseId(base),
+    kind: spell_plan.EngineerBot,
     bot: summon.Bot(creature_id: Creature2Id(42_683), attack: None),
     limiter: None,
   )

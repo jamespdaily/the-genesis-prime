@@ -285,6 +285,13 @@ pub type Told {
   /// The player of the unit `from` declines the challenge of the unit
   /// `challenger_unit_id` (0xE9). A tell, from a connection.
   DuelDeclined(from: UnitAddress, challenger_unit_id: Int)
+  /// The player of the unit `from` accepts the challenge of the unit
+  /// `challenger_unit_id` (0xE8). A tell, from a connection.
+  DuelAccepted(from: UnitAddress, challenger_unit_id: Int)
+  /// The player of the unit `from` gives up its duel (0xEA). A tell, from a connection.
+  /// Not a re-wrap: the unit builds it from its client's request, and the character's
+  /// `UnitLost` is the host's word that a unit stopped, so neither is built from the other.
+  DuelForfeited(from: UnitAddress)
   /// A tell of a player's character, which its unit passes on as the character built it
   /// (genesis_prime/unit/message `TellMap`): the map handles it by its kind (`character_told`).
   FromCharacter(told: CharacterTold)
@@ -599,7 +606,11 @@ pub type DuelNews {
   DuelFailed(reason: DuelFailure)
   /// A player challenged another (0x896).
   DuelChallenged(challenger_unit_id: Int, opponent_unit_id: Int)
-  /// A challenge is over (0x894).
+  /// A challenge was accepted and counts down (0x893).
+  DuelCountsDown(challenger_unit_id: Int, opponent_unit_id: Int)
+  /// The duel starts (0x895).
+  DuelStarted(challenger_unit_id: Int, opponent_unit_id: Int)
+  /// A challenge or a duel is over (0x894).
   DuelEnded(winner_unit_id: Int, loser_unit_id: Int, reason: DuelEndReason)
 }
 

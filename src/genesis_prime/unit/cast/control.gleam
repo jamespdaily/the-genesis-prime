@@ -405,7 +405,11 @@ fn effect_named(kind kind: spell_plan.Kind) -> Result(String, Nil) {
     spell_plan.MountEffect(mount: row) ->
       named("the SummonMount", row.effect_id)
     spell_plan.PetEffect(pet: row) ->
-      named("the SummonVanityPet", row.effect_id)
+      case row.kind {
+        spell_plan.VanityPet -> named("the SummonVanityPet", row.effect_id)
+        spell_plan.EngineerBot | spell_plan.Fights | spell_plan.Stands ->
+          named("the SummonPet", row.effect_id)
+      }
     spell_plan.DismountEffect(dismount: row) ->
       named("the Disembark", row.effect_id)
     spell_plan.ControlEffect(control: row) ->

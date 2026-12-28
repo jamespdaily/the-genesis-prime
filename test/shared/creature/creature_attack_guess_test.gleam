@@ -491,12 +491,17 @@ pub fn a_creature_with_one_attackable_spawn_gets_the_guess_and_one_with_none_doe
     as "and it is the Friendly 219, so no guess"
 }
 
-/// The Engineer's bots, which SummonPet effects of the fixture name: the plan reaches them
-/// whatever is spawned or named, and says they are summoned.
-fn bots_of_the_fixture() -> List(creature_attack_guess.Punch) {
-  list.map(
-    [42_682, 42_683, 42_684, 42_685, 59_845, 59_846, 59_847, 59_848],
-    fn(creature_id) { Punch(creature_id:, reason: Summoned, spawns: 0) },
+/// The plan without the units that SummonPet effects of the fixture's rows name: the plan
+/// reaches those whatever is spawned or named, so a new summon spell in the rows adds to them.
+fn of_named_only(
+  derived derived: creature_attack_guess.Derived,
+  named named: Int,
+) -> creature_attack_guess.Derived {
+  creature_attack_guess.Derived(
+    ..derived,
+    punching: list.filter(derived.punching, fn(punch) {
+      punch.creature_id == named
+    }),
   )
 }
 
@@ -582,25 +587,21 @@ pub fn a_creature_that_takes_no_part_in_combat_gets_no_guess_unless_a_kill_objec
       named: set.from_list([28_256]),
       factions: creature_faction.none(),
     )
+    |> of_named_only(named: 28_256)
   }
   assert planned(set.new())
     == creature_attack_guess.Derived(
       guesses: [],
       punching: [
         Punch(creature_id: 28_256, reason: TakesNoPartInCombat, spawns: 0),
-        ..bots_of_the_fixture()
       ],
       no_strike: [],
     )
     as "a prop no kill row names takes no part in combat"
   assert planned(set.from_list([14_676]))
-    == creature_attack_guess.Derived(
-      guesses: [],
-      punching: bots_of_the_fixture(),
-      no_strike: [
-        Punch(creature_id: 28_256, reason: NoStrike(class: Prop), spawns: 0),
-      ],
-    )
+    == creature_attack_guess.Derived(guesses: [], punching: [], no_strike: [
+      Punch(creature_id: 28_256, reason: NoStrike(class: Prop), spawns: 0),
+    ])
     as "a prop the kill table's pane names fights, and is neither guessed nor HasRow: it never strikes"
 }
 
@@ -1417,13 +1418,13 @@ pub fn the_attack_guess_judges_28256_when_the_pane_names_it_test() -> Nil {
       named: set.from_list([28_256]),
       factions: creature_faction.none(),
     )
+    |> of_named_only(named: 28_256)
   }
   assert planned(set.new(), [])
     == creature_attack_guess.Derived(
       guesses: [],
       punching: [
         Punch(creature_id: 28_256, reason: TakesNoPartInCombat, spawns: 0),
-        ..bots_of_the_fixture()
       ],
       no_strike: [],
     )
@@ -1445,7 +1446,7 @@ pub fn the_attack_guess_judges_28256_when_the_pane_names_it_test() -> Nil {
           apart: Some(creature_attack_guess.KillNamedUntargetable),
         ),
       ],
-      punching: bots_of_the_fixture(),
+      punching: [],
       no_strike: [],
     )
     as "it is judged: the held two-hand sword's guess, set apart as kill-named and untargetable"
@@ -1456,13 +1457,11 @@ pub fn the_attack_guess_judges_28256_when_the_pane_names_it_test() -> Nil {
   assert planned(set.from_list([14_676]), with_row).punching
     == [
       Punch(creature_id: 28_256, reason: HasRow, spawns: 0),
-      ..bots_of_the_fixture()
     ]
     as "with a retail row it stays HasRow, as before"
   assert planned(set.new(), with_row).punching
     == [
       Punch(creature_id: 28_256, reason: HasRow, spawns: 0),
-      ..bots_of_the_fixture()
     ]
     as "and with no kill row too: no change"
 }

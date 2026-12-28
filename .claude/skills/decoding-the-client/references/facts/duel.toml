@@ -35,3 +35,23 @@ proof = "0x1403c9210 (saved C) walks parentZoneId and returns 4 for the forced f
 grade = "fairly sure"
 gap = "Only 3 and 4 are read as numbers in code; 1, 2, 5 and 6 follow the order of the list. Read the values RegisterGameLib 0x140709460 gives CodeEnumZonePvpRules (line 1112)."
 name = "GetZonePvpRules"
+
+["opcode.0xe8"]
+statement = "Message 0xe8 (232), client to world server: accept the duel the player was challenged to. It has no body. The client sends it only while it holds a challenge made to it."
+proof = "Lua sender 0x140701150 by llvm-objdump: 0x14070115b cmp dword ptr [rcx + 0x6ee4], 1, jne to the return, then 0xe8 through 0x1403f4900. Registered in 0x14006c290 (saved C) line 368 with SizeEmptyBody and WriteEmptyBody."
+grade = "sure"
+
+["opcode.0xea"]
+statement = "Message 0xea (234), client to world server: give up the duel in progress. It has no body. The client sends it only after message 0x895 started a duel."
+proof = "Lua sender 0x1407011b0 (saved C 8eb22adb6de47956): SendWorldMessage with 0xea when game 0x6ee4 is 3. The slash command's sender 0x14063e610 tests the same. Registered in 0x14006c290 line 370 with the empty body."
+grade = "sure"
+
+["opcode.0x893"]
+statement = "Message 0x893 (2195), world server to client: the duel was accepted and counts down. Body: the challenger's unit id and the opponent's (32 bits each). Every client that receives it shows the countdown, whoever it names, so only the two may be sent it. The countdown's length is GameFormula 896's dataint0 (5000 ms)."
+proof = "Dispatched in 0x1403ec6a0 by llvm-objdump: 0x1403ed34e compares the second id with the own unit and sets state 2; 0x1403ed371 calls 0x14042cf30, which raises DuelAccepted with GameFormula 896 / 1000, on every path. Registered in 0x14006c290 line 737 with ReadTwoUint32Body."
+grade = "sure"
+
+["opcode.0x895"]
+statement = "Message 0x895 (2197), world server to client: the duel starts. Body: the challenger's unit id and the opponent's (32 bits each). A client whose own unit is one of the two is now in a duel (Prerequisite type 204, the disposition toward the opponent, the forfeit); any other client ignores it."
+proof = "Dispatched in 0x1403ec6a0 by llvm-objdump: 0x1403ed395 and 0x1403ed399 compare both ids with the own unit and leave for any other; 0x1403ed3a9 mov dword ptr [rsi + 0x6ee4], 3. Registered in 0x14006c290 line 738."
+grade = "sure"
