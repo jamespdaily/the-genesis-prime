@@ -262,6 +262,8 @@ pub type Attacker {
     in_group: fn(Int, Int) -> Bool,
     /// The group the unit is in, 0 for none.
     group_id: Int,
+    /// The unit id of the caster's duel opponent from the start to the end of the duel.
+    duel_opponent: Option(Int),
   )
 }
 
@@ -343,6 +345,9 @@ pub type Effect {
   /// (genesis_prime/shared/combat/strike_tell `PlayerStrike`); the answer comes back to this
   /// connection (`player_answered`).
   TellPlayerStrike(address: PlayerAddress, strike: strike_tell.PlayerStrike)
+  /// Tell the duel opponent's unit a blow; the answer comes back to this connection
+  /// (`foe_answered`).
+  TellFoeStrike(address: PlayerAddress, tell: Tell)
   StartTimer(timer: TimerId, after_ms: Int)
   CancelTimer(timer: TimerId)
   /// A round closed: the connection answers the cast rule with `cast.went`.
@@ -2164,6 +2169,15 @@ pub fn answered(
       filled(unit_id:, life:, ticking:, stack:, outcome: answer.outcome)
     }),
   )
+}
+
+/// The duel opponent's answer to the blow of its key.
+pub fn foe_answered(
+  strike strike: State,
+  answer _answer: Answered,
+  now _now: Now,
+) -> #(State, List(Effect)) {
+  #(strike, [])
 }
 
 /// A healed player's answer to the heal strike of its key: the player's place in its round

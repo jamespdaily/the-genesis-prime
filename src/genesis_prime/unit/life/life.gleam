@@ -404,6 +404,8 @@ pub fn carried(
         | player_life.ToViewers(..)
         | player_life.Answer(..)
         | player_life.StreamTo(..)
+        | player_life.AnswerFoe(..)
+        | player_life.Yield
         | player_life.StartTimer(..)
         | player_life.CancelTimer(..) -> #(
           entered,

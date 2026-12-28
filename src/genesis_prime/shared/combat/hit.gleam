@@ -378,6 +378,7 @@ pub fn apply(
   offence offence: Offence,
   defence defence: Defence,
   rolls rolls: Rolls,
+  least_health _least_health: Int,
 ) -> Outcome {
   let deflect_chance =
     float.max(0.0, defence.deflect_chance -. offence.strikethrough)

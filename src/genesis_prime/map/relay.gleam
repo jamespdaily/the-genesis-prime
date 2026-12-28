@@ -59,9 +59,10 @@
 
 import genesis_prime/map/message.{
   type Inbound, type Landing, type Payload, AllyEvent, CastViewEnds, CastViewSet,
-  CastWent, ChangeEnd, ChangeStart, ControlsEnd, Despawn, Fight, Gathered,
-  HealAnswer, HealStrike, KillCredit, ModifierEnds, ModifierStarts, PushedOff,
-  Strike, StrikeAnswered, Struck, TargetMoved, Thrown, UnitStates,
+  CastWent, ChangeEnd, ChangeStart, ControlsEnd, Despawn, Fight, FoeAnswer,
+  FoeStrike, Gathered, HealAnswer, HealStrike, KillCredit, ModifierEnds,
+  ModifierStarts, PushedOff, Strike, StrikeAnswered, Struck, TargetMoved, Thrown,
+  UnitStates,
 }
 
 /// The check on where a relayed payload goes.
@@ -77,6 +78,8 @@ pub type Source {
   NoSourceCheck
   /// The sender is a unit of this run.
   SenderUnitOfRun
+  /// The sender and the told unit are the two of a duel that has started.
+  SenderOpponent
 }
 
 /// The destination and source checks of a payload's kind.
@@ -144,5 +147,7 @@ pub fn landing_kind_of(landing landing: Landing) -> Kind {
     ChangeEnd(..) -> Kind(destination: UnitOfRun, source: NoSourceCheck)
     CastWent(..) -> Kind(destination: UnitOfRun, source: NoSourceCheck)
     AllyEvent(..) -> Kind(destination: UnitOfRun, source: NoSourceCheck)
+    FoeStrike(..) -> Kind(destination: UnitOfRun, source: SenderOpponent)
+    FoeAnswer(..) -> Kind(destination: UnitOfRun, source: SenderOpponent)
   }
 }

@@ -94,7 +94,9 @@ pub fn life_effects(
         out.StartTimer(timer:, after_ms:),
       ]
       player_life.CancelTimer(timer:) -> [out.CancelTimer(timer:)]
-      player_life.BlowTaken(..)
+      player_life.AnswerFoe(..)
+      | player_life.Yield
+      | player_life.BlowTaken(..)
       | player_life.CombatLeft
       | player_life.EndCasts
       | player_life.GoToHolocrypt

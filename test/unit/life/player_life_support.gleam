@@ -5,6 +5,7 @@
 import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step.{TimerId}
 import genesis_prime/shared/combat/hit.{
   type Defence, type Offence, Rolls, Worked,
@@ -162,7 +163,9 @@ pub fn timers(effects: List(Effect)) -> List(Effect) {
       | player_life.EndCasts
       | player_life.GoToHolocrypt
       | player_life.GoOutside
-      | player_life.TellMap(..) -> False
+      | player_life.TellMap(..)
+      | player_life.AnswerFoe(..)
+      | player_life.Yield -> False
     }
   })
 }
@@ -211,3 +214,35 @@ pub fn dead() -> Life {
 
 /// The choices a dead player in an open world is offered: Wake Here and the Holocrypt.
 pub const open_world = [resurrection.WakeHere, resurrection.Holocrypt]
+
+/// The strike of the player `striker`, told from its unit's address `from`, with its own
+/// rolls.
+pub fn foe_strike(
+  from from: unit_address.UnitAddress,
+  striker striker: Int,
+  rolls rolls: hit.Rolls,
+  offence offence: hit.Offence,
+  cast_id cast_id: Int,
+) -> strike_tell.Tell {
+  strike_tell.Strike(
+    key: strike_tell.Key(
+      cast_id:,
+      occasion: strike_tell.AtGo(phase: 0),
+      unit_id: own_unit,
+    ),
+    from: step.Unit(from),
+    striker: strike_tell.PlayerStriker(
+      unit_id: striker,
+      group_id: 0,
+      place: place(),
+      seq: 1,
+      hit_radius: 0.5,
+      dead: False,
+      rolls:,
+    ),
+    offence:,
+    controls: [],
+    gates: [],
+    stack: None,
+  )
+}

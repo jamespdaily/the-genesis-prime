@@ -572,6 +572,8 @@ fn a_dead_warrior() -> #(player_life.Life, List(player_life.Effect)) {
         | GoToHolocrypt
         | GoOutside
         | player_life.TellMap(..)
+        | player_life.AnswerFoe(..)
+        | player_life.Yield
         | StartTimer(..)
         | CancelTimer(..) -> True
       }
@@ -1239,6 +1241,8 @@ fn writes_armor(effect: player_life.Effect) -> Bool {
     | GoToHolocrypt
     | GoOutside
     | player_life.TellMap(..)
+    | player_life.AnswerFoe(..)
+    | player_life.Yield
     | StartTimer(..)
     | CancelTimer(..) -> False
   }
@@ -1368,6 +1372,8 @@ fn mark_of(effect: player_life.Effect) -> Mark {
     | player_life.GoToHolocrypt
     | player_life.GoOutside
     | player_life.TellMap(..)
+    | player_life.AnswerFoe(..)
+    | player_life.Yield
     | player_life.StartTimer(..)
     | player_life.CancelTimer(..) -> MarkOther
   }

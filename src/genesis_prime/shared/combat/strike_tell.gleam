@@ -340,6 +340,9 @@ pub type Refusal {
   /// The creature was removed from the field by a DespawnUnit effect and takes no strike
   /// until its next life; `Dead` would name a death that did not happen.
   Despawned
+  /// A player takes no blow of the striker: the two are in no duel, or the player has
+  /// yielded it.
+  NotDueling
 }
 
 /// What a creature answers a strike with.

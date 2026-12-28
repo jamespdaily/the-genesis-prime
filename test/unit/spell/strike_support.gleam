@@ -57,6 +57,7 @@ pub fn attacker() -> Attacker {
     players_in_sight: dict.new(),
     in_group: fn(_, _) { False },
     group_id: 0,
+    duel_opponent: option.None,
   )
 }
 
@@ -265,7 +266,7 @@ pub type Kind {
 pub fn kind_of(effect effect: strike.Effect) -> Kind {
   case effect {
     strike.TellStrike(..) -> CreatureTold
-    strike.TellPlayerStrike(..) -> PlayerTold
+    strike.TellPlayerStrike(..) | strike.TellFoeStrike(..) -> PlayerTold
     strike.StartTimer(..) -> TimerStarted
     strike.CancelTimer(..) -> TimerCancelled
     strike.Went(..) -> RoundClosed

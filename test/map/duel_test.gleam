@@ -17,7 +17,8 @@
 ////   height left out, is bezgelor's value and a marked guess, and so is the reason 1.
 
 import genesis_prime/data/message/duel_end_reason.{
-  type DuelEndReason, Cancelled, Declined, Forfeit, ForfeitByLeaving, LeftArea,
+  type DuelEndReason, Cancelled, Declined, Defeated, Forfeit, ForfeitByLeaving,
+  LeftArea,
 }
 import genesis_prime/data/message/duel_failure.{
   AlreadyDueling, Dead, InCombat, InvalidTarget, NotAllowedHere,
@@ -28,7 +29,7 @@ import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/map/duel.{
   type Duellist, type Duels, type Effect, type Input, Accepted, Announce, Asked,
   Declined as DeclineAsked, Died, Due, Duellist, Forfeited, Left, Moved,
-  NoChallenge, NoDuel, StandFlag, TakeFlag, Tell,
+  NoChallenge, NoDuel, StandFlag, TakeFlag, Tell, Yielded,
 }
 import genesis_prime/map/message as map_message
 import gleam/list
@@ -546,6 +547,23 @@ pub fn a_duel_ends_once_with_its_reason_test() -> Nil {
       )
     })
   })
+
+  // A blow that brings a duellist to 1 health defeats it, and a second yield, as when both
+  // reach 1 health at once, gives no second result.
+  ends_once(
+    started(),
+    Yielded(player: one),
+    flag_taken(lost(1, Defeated)),
+    "1 yields",
+  )
+  let #(over, _) =
+    duel.step(duels: started(), input: Yielded(player: one), now_ms: 9000)
+  let #(same, effects) =
+    duel.step(duels: over, input: Yielded(player: two), now_ms: 9001)
+  assert effects == [] && same == over as "the other's yield finds no duel"
+  let #(next, effects) =
+    duel.step(duels: counting(), input: Yielded(player: one), now_ms: 9000)
+  assert effects == [] && next == counting() as "no blow lands in a countdown"
 
   // A give-up before the start changes nothing: the client never sends it.
   list.each([challenged(), counting(), duel.new()], fn(duels) {

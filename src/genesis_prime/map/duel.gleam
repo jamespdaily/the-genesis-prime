@@ -137,6 +137,8 @@ pub type Input {
   Moved(player: Duellist)
   Died(player: UnitAddress)
   Left(player: UnitAddress)
+  /// The player of `player` was brought to its least health by its opponent's blow.
+  Yielded(player: UnitAddress)
   /// The time of the earliest deadline has come.
   Due
 }
@@ -193,6 +195,15 @@ pub fn new() -> Duels {
 /// Whether the player is in a duel or a challenge: only such a player's moves and end matter.
 pub fn holds(duels duels: Duels, player player: UnitAddress) -> Bool {
   dict.has_key(duels.of, player)
+}
+
+/// Whether the two are in one duel that has started, so a blow of one may reach the other.
+pub fn fighting(
+  duels _duels: Duels,
+  first _first: UnitAddress,
+  second _second: UnitAddress,
+) -> Bool {
+  False
 }
 
 /// The time the earliest challenge runs out, countdown ends or player beyond a circle loses,
@@ -305,6 +316,7 @@ pub fn step(
         Ok(duel) -> broken_off(duels:, duel:, by: player)
         Error(Nil) -> #(duels, [])
       }
+    Yielded(player: _) -> #(duels, [])
     Due ->
       unit_address.sorted_entries(duels.of)
       |> list.filter(fn(entry) {

@@ -1373,6 +1373,7 @@ pub fn caster_of(
     ),
     pvp_flagged: int.bitwise_and(entered.unit.pvp_flags, 1) == 1,
     group_id: entered.unit.group_id,
+    duel_opponent: entered.duel_opponent,
     dead: player_life.state(life:) == player_life.Dead,
     held: player_control.states(state: entered.controls),
     resources: entered.resources,
@@ -3273,6 +3274,7 @@ fn attacker_of(
       )
     },
     group_id: entered.unit.group_id,
+    duel_opponent: entered.duel_opponent,
   )
 }
 
@@ -3322,6 +3324,13 @@ fn strike_carried_out(
           entered:,
           to: address.address,
           landing: map_message.HealStrike(strike:),
+        ),
+      ])
+      strike.TellFoeStrike(address:, tell:) -> #(entered, [
+        unit_tell.landing(
+          entered:,
+          to: address.address,
+          landing: map_message.FoeStrike(tell:),
         ),
       ])
       strike.StartTimer(timer:, after_ms:) -> #(entered, [

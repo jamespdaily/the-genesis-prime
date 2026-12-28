@@ -1514,6 +1514,8 @@ fn told_by(
       )
     map_message.DuelForfeited(from:) ->
       duel_answered(state:, input: duel.Forfeited(from:), now_ms:)
+    map_message.DuelYielded(from:) ->
+      duel_answered(state:, input: duel.Yielded(player: from), now_ms:)
     VisibilityChanged(unit:, hidden:) ->
       visibility_changed(state:, unit:, hidden:, now_ms:)
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
@@ -2121,6 +2123,7 @@ fn landing_told(
   let source_admits = case source {
     relay.NoSourceCheck -> True
     relay.SenderUnitOfRun -> in_run(state:, address: from)
+    relay.SenderOpponent -> False
   }
   case destination_admits && source_admits {
     True -> #(
@@ -3391,7 +3394,8 @@ pub fn admitted(
         True -> Ok(payload)
         False -> Error(DestinationRefused)
       }
-    relay.Kind(destination: relay.UnitOfRun, source: relay.SenderUnitOfRun) ->
+    relay.Kind(destination: relay.UnitOfRun, source: relay.SenderUnitOfRun)
+    | relay.Kind(destination: relay.UnitOfRun, source: relay.SenderOpponent) ->
       panic as "a creature's payload has no sender to check"
   }
 }
@@ -3494,6 +3498,7 @@ pub fn admitted_inbound(
     relay.inbound_kind_of(inbound: payload)
   use _ <- result.try(case source {
     relay.NoSourceCheck -> Ok(Nil)
+    relay.SenderOpponent -> panic as "no payload to a creature is a duel's"
     relay.SenderUnitOfRun ->
       case in_run(state:, address: from) {
         True -> Ok(Nil)

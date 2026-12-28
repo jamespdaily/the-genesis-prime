@@ -55,6 +55,8 @@ pub type PlayerState {
     disposition: Disposition,
     pvp_flagged: Bool,
     group_id: Int,
+    /// The viewer's player is in a duel with this one.
+    dueling: Bool,
     /// The Faction2 id of its character.
     faction_id: Int,
   )

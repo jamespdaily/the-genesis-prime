@@ -271,6 +271,7 @@ import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/id.{type Spell4Id, UnitProperty2Id}
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/heal_parts
@@ -413,6 +414,12 @@ pub type Effect {
   /// player's casts at its death; a Wake Here puts it after the coming back's news; the
   /// Holocrypt and Exit Instance send none, since their `Leave` follows at once.
   TellMap(alive: Bool)
+  /// The answer to the duel opponent's blow, told to its unit `to` through the player's
+  /// map.
+  AnswerFoe(to: UnitAddress, answered: strike_tell.Answered)
+  /// The opponent's blow brought the player to 1 health: the map is told the player lost
+  /// the duel. It comes after the answer.
+  Yield
   /// Start a regeneration timer: its firing comes back to `timer_fired`.
   StartTimer(timer: TimerId, after_ms: Int)
   /// Cancel a regeneration timer.
@@ -837,6 +844,7 @@ pub fn struck(
           offence: strike.offence,
           defence:,
           rolls:,
+          least_health: 0,
         )
       {
         hit.Deflected -> #(life, [
@@ -1155,6 +1163,16 @@ fn absorbs_changed(
     True -> []
     False -> absorption_told(absorption: sum)
   })
+}
+
+/// The player's duel started: it counts as in combat until the duel's end.
+pub fn duel_started(life life: Life) -> #(Life, List(Effect)) {
+  #(life, [])
+}
+
+/// The player's duel ended.
+pub fn duel_ended(life life: Life) -> #(Life, List(Effect)) {
+  #(life, [])
 }
 
 /// Whether the player is alive.

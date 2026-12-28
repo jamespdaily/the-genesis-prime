@@ -29,7 +29,7 @@ import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/combat/player_change.{type PlayerChange}
 import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
-  type PlayerStrike, type Pushed,
+  type PlayerStrike, type Pushed, type Tell,
 }
 import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
@@ -165,6 +165,11 @@ pub type PlayerTell {
   /// is the caster's, which the strike named, and the strike rule takes the answer
   /// into the round it belongs to (genesis_prime/unit/spell/strike).
   Answer(answered: PlayerAnswered)
+  /// A blow of the duel opponent's cast on the told player
+  /// (genesis_prime/unit/life/life `foe_struck`).
+  FoeStrike(tell: Tell)
+  /// The duel opponent's answer to a blow, which the strike rule takes into its round.
+  FoeAnswer(answered: Answered)
   /// The events of a blow on the told player's ally that the told player's own Proc rows on
   /// that ally wait for, which the ally's connection tells the caster
   /// (genesis_prime/unit/life/landing `events_told`): the caster raises them as events

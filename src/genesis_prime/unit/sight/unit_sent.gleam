@@ -65,6 +65,8 @@ pub fn taken(
       case tell {
         exchange.Strike(strike:) ->
           connection_landing.struck(entered:, unit_settings:, now:, strike:)
+        exchange.FoeStrike(tell: _) -> #(entered, [])
+        exchange.FoeAnswer(answered: _) -> #(entered, [])
         exchange.Change(change:) ->
           connection_landing.changed(entered:, unit_settings:, now:, change:)
         exchange.Answer(answered:) ->

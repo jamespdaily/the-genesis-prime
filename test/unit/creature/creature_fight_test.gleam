@@ -435,6 +435,7 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
           strike_tell.Dead -> "Refused(Dead)" <> to
           strike_tell.Returning -> "Refused(Returning)" <> to
           strike_tell.Despawned -> "Refused(Despawned)" <> to
+          strike_tell.NotDueling -> "Refused(NotDueling)" <> to
         }
       creature.Relay(payload: map_message.Struck(..), ..) -> "Deflected" <> to
       creature.Relay(payload: map_message.KillCredit(..), ..) ->

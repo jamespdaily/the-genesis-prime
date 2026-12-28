@@ -10143,3 +10143,14 @@ fields = [
   { name = "challenger_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x895" },
   { name = "opponent_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x895" },
 ]
+
+[[message]]
+id = 0x08BD
+name = "unit_pvp_flags"
+direction = "server_to_client"
+evidence = "opcode.0x8bd"
+summary = "a unit's PvP flags, bit 0 flagged and bit 1 forced by the server: a unit the client does not know is ignored"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140098160", named_by = "opcode.0x8bd" },
+  { name = "pvp_flags", kind = "unsigned", bits = 2, evidence = "0x140098160", named_by = "0x1403b48b0" },
+]

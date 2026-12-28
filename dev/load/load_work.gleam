@@ -126,6 +126,7 @@ pub fn rows() -> List(Row) {
     message("DuelDeclined", [handler("duel_answered", 3)]),
     message("DuelAccepted", [handler("duel_answered", 3)]),
     message("DuelForfeited", [handler("duel_answered", 3)]),
+    message("DuelYielded", [handler("duel_answered", 3)]),
     message("VisibilityChanged", [handler("visibility_changed", 4)]),
     message("Released", [handler("released", 3)]),
     message("Summon", [handler("summoned", 5)]),
