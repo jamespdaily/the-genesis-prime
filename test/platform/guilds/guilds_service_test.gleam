@@ -42,7 +42,6 @@ import platform/store/guild_store_support
 import pog
 import root/ask_support
 import support/already_there
-import support/character_tables
 import support/driven_time
 import support/facts_support
 import support/guilds_rule_support
