@@ -45,6 +45,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loader/tbl_file
 import genesis_prime/data/table/localized_text
 import genesis_prime/data/table/spell4
+import genesis_prime/data/world/dungeon
 import genesis_prime/root/table_loader/table
 import gleam/bit_array
 import gleam/crypto
@@ -63,6 +64,7 @@ import simplifile
 import support/already_there
 import support/character_tables
 import support/client_tables
+import support/dungeon_content
 import support/fixture_tables
 import support/fresh_node
 import support/literal_area
@@ -446,7 +448,10 @@ pub fn the_words_a_stored_load_takes_copied_whole_do_not_depend_on_its_tables() 
   assert list.length(spell4.all(committed))
     > list.length(localized_text.all(small))
     as "the fixture holds far more rows than the one small table, so the two sizes below differ only by what the tables hold"
-  assert literal_area.flat_size(committed) == literal_area.flat_size(small)
+  // The committed tables name a content key (`dungeon_content`), so the small ones name the
+  // same: the key is beside the tables, and no content value is in either.
+  assert literal_area.flat_size(committed)
+    == literal_area.flat_size(dungeon_content.named(small))
     as "a stored load is the key and the digest: a copy of it, to another heap or into ETS, takes the same words whatever the tables hold"
 }
 
@@ -986,4 +991,73 @@ pub fn without_drops_an_edit_table_and_keeps_a_stored_one_test() -> Nil {
   assert creature2_outfit_info.all(left_alone)
     == creature2_outfit_info.all(with_content)
     as "no entry drops no table"
+}
+
+// ---- the content terms the tables are read with ----
+
+/// Tables of no table and no content key, as a read leaves them.
+fn tables_of_no_content() -> store.Tables {
+  let assert Ok(tables) = store.read_without_digest(folder: ".", entries: [])
+    as "a read of no table"
+  tables
+}
+
+pub fn tables_keep_the_content_they_are_read_with_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let key = owned_key.new_fixture_key()
+  store.put_content(
+    key:,
+    table: dungeon.content_table,
+    id: 0,
+    value: dungeon.built(),
+  )
+  let read = store.with_content(tables: character_tables.shared(), key:)
+  let assert Ok(edited) =
+    store.edit(
+      read,
+      with: [store.remove_rows(creature2.entry(), ids: [1])],
+      requirements: [],
+      derivations: [],
+    )
+    as "an edit of one row"
+  list.each(
+    [
+      #("as bound", read),
+      #("after an edit", edited),
+      #(
+        "after a merge",
+        store.merge(tables: read, more: tables_of_no_content()),
+      ),
+      #(
+        "after a drop",
+        store.without(tables: read, entries: [creature2.entry()]),
+      ),
+    ],
+    fn(row) {
+      let #(name, tables) = row
+      assert store.content_of(tables:, table: dungeon.content_table, id: 0)
+        == dungeon.built()
+        as name
+    },
+  )
+}
+
+pub fn tables_with_no_content_beside_them_crash_naming_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let tables = tables_of_no_content()
+  let assert Error(exception.Errored(panic_term)) =
+    exception.rescue(fn() -> dungeon.Dungeons {
+      store.content_of(tables:, table: dungeon.content_table, id: 0)
+    })
+    as "tables that name no content key give no value"
+  assert decode.run(
+      panic_term,
+      decode.field(
+        atom.to_dynamic(atom.create("message")),
+        decode.string,
+        decode.success,
+      ),
+    )
+    == Ok("the tables name no content key, so they hold no value dungeon")
+    as "the crash names the missing value"
 }

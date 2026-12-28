@@ -23,6 +23,7 @@ import genesis_prime/data/message/public_event_unit_mark.{PublicEventUnitMark}
 import genesis_prime/data/message/public_event_unit_mark_kind
 import genesis_prime/data/message/unit_public_events.{UnitPublicEvents}
 import genesis_prime/data/table/id.{type WorldLocation2Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/event_medal
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -46,8 +47,8 @@ const failed = 2
 /// (`0x14007b930`). The results window shows 0 for each stat left out.
 const contributions = 6
 
-/// The frame that tells `news`.
-pub fn of(news: News) -> Frame {
+/// The frame that tells `news`, an event's medals as the tables' load has them.
+pub fn of(tables tables: table_store.Tables, news news: News) -> Frame {
   case news {
     news.Left(event_id:, reason:, ..) ->
       Frame(
@@ -58,7 +59,7 @@ pub fn of(news: News) -> Frame {
         ),
       )
     news.Joined(snapshot:) -> {
-      let medals = dungeon_event.medals(snapshot.event_id)
+      let medals = dungeon_event.medals(tables:, event_id: snapshot.event_id)
       Frame(
         message_id: public_event_join.message_id,
         body: bit_stream.must(
@@ -88,7 +89,7 @@ pub fn of(news: News) -> Frame {
         ),
       )
     news.Ended(end:) -> {
-      let medals = dungeon_event.medals(end.event_id)
+      let medals = dungeon_event.medals(tables:, event_id: end.event_id)
       // The results window needs a participant (`lua.PublicEventStats.InitializeZombie`),
       // which a dungeon's end has none of.
       let #(own_stats, participants, reward_tier, reward_type) = case

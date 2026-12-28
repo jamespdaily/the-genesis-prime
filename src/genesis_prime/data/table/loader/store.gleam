@@ -34,6 +34,9 @@
 //// - **A derived value** is built once from the loaded tables, after the
 ////   requirements hold, and kept in the value beside the tables, so every reader
 ////   takes it from the tables without building it again.
+//// - **The content key.** The tables name the key of the content terms read through them
+////   (`with_content`), so a rule that holds the tables reads a term with no key of its own
+////   (`content_of`); the value of a term is never in the `Tables`.
 //// - **The server's key is fixed.** The server's tables are stored under
 ////   `ServerKey`, a constant the server writes once at start; the content
 ////   terms of the server are stored under it too. A test that loads under a key
@@ -54,6 +57,7 @@ import gleam/crypto
 import gleam/erlang/reference.{type Reference}
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -140,6 +144,9 @@ pub opaque type Tables {
     /// The tables and derived values that are not in a stored value.
     edits: Value,
     digest: String,
+    /// The key of the content terms read through the tables (`content_of`), `None` until it is
+    /// given (`with_content`). An edit, a merge and a drop keep it; a saved value does not.
+    content: Option(Key),
   )
 }
 
@@ -488,6 +495,7 @@ pub fn from_saved(saved: Saved) -> Tables {
     stored_derived: [],
     edits: saved.edits,
     digest: saved.digest,
+    content: None,
   )
 }
 
@@ -505,10 +513,10 @@ fn store_tables(tables tables: Tables, load load: Key) -> Tables {
   let stored = #(load, TablesTerm)
   put_stored(key: stored, value: tables.edits)
   Tables(
+    ..tables,
     stored: [stored, ..tables.stored],
     stored_derived: [stored, ..tables.stored_derived],
     edits: empty(),
-    digest: tables.digest,
   )
 }
 
@@ -602,7 +610,13 @@ pub fn read_without_digest(
 ) -> Result(Tables, LoadError) {
   list.try_fold(
     entries,
-    Tables(stored: [], stored_derived: [], edits: empty(), digest: ""),
+    Tables(
+      stored: [],
+      stored_derived: [],
+      edits: empty(),
+      digest: "",
+      content: None,
+    ),
     fn(tables, entry) { read_one(folder:, entry:, tables:) },
   )
 }
@@ -740,6 +754,29 @@ pub fn content(key key: Key, table table: String, id id: Int) -> value {
         False -> persistent_term_get(own)
       }
     Error(Nil) -> persistent_term_get(own)
+  }
+}
+
+/// `tables` naming the key the content terms of their load are stored under, which `content_of`
+/// reads.
+pub fn with_content(tables tables: Tables, key key: Key) -> Tables {
+  Tables(..tables, content: Some(key))
+}
+
+/// The content term of `table` and `id` under the key the tables name (`content`). Tables that
+/// name none stop the caller, naming the value: an empty one would be read as a value with
+/// nothing in it.
+pub fn content_of(
+  tables tables: Tables,
+  table table: String,
+  id id: Int,
+) -> value {
+  case tables.content {
+    Some(key) -> content(key:, table:, id:)
+    None ->
+      panic as {
+        "the tables name no content key, so they hold no value " <> table
+      }
   }
 }
 

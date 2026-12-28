@@ -97,25 +97,7 @@ fn start_asking(
     locate: fn(address: Address) {
       case address {
         Sessions -> sessions
-        step.HandOff
-        | step.Store
-        | step.Maps
-        | step.Map(..)
-        | step.Unit(..)
-        | step.Creature(..)
-        | step.CharacterNamed(..)
-        | step.ZoneChannel(..)
-        | step.RealmChannel(..)
-        | step.GuildChannel(..)
-        | step.HomeVisitors(..)
-        | step.CustomChannel(..)
-        | step.WhoIndex
-        | step.WhoTable
-        | step.Groups
-        | step.Guilds
-        | step.Channels
-        | step.Trades
-        | step.Connection(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     },
     with: fn(builder) {
@@ -1102,26 +1084,7 @@ pub fn a_tell_to_a_connection_is_delivered_with_no_watch_and_one_that_is_gone_is
         process.send(delivered, address)
         case address {
           step.Connection(ConnectionId(99)) -> Error(Nil)
-          step.Connection(..)
-          | step.Sessions
-          | step.HandOff
-          | step.Store
-          | step.Maps
-          | step.CharacterNamed(..)
-          | step.ZoneChannel(..)
-          | step.RealmChannel(..)
-          | step.GuildChannel(..)
-          | step.HomeVisitors(..)
-          | step.CustomChannel(..)
-          | step.WhoIndex
-          | step.WhoTable
-          | step.Groups
-          | step.Guilds
-          | step.Channels
-          | step.Trades
-          | step.Unit(..)
-          | step.Creature(..)
-          | step.Map(..) -> Ok(Nil)
+          _ -> Ok(Nil)
         }
       },
     )
@@ -1443,26 +1406,7 @@ pub fn a_tell_through_a_watch_goes_through_that_watchs_target_only_and_one_throu
       locate: fn(address) {
         case address {
           step.CharacterNamed("held") -> found(address)
-          step.CharacterNamed(..)
-          | step.Sessions
-          | step.HandOff
-          | step.Store
-          | step.Maps
-          | step.Map(..)
-          | step.Unit(..)
-          | step.Creature(..)
-          | step.ZoneChannel(..)
-          | step.RealmChannel(..)
-          | step.GuildChannel(..)
-          | step.HomeVisitors(..)
-          | step.CustomChannel(..)
-          | step.WhoIndex
-          | step.WhoTable
-          | step.Groups
-          | step.Guilds
-          | step.Channels
-          | step.Trades
-          | step.Connection(..) -> Error(Nil)
+          _ -> Error(Nil)
         }
       },
       deliver: fn(_address, _request) { Error(Nil) },

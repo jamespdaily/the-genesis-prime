@@ -225,6 +225,9 @@ pub type State {
     reporting: Reporting,
     /// The map the player stands in, `None` before its first arrival and once it leaves a copy.
     stands: Option(MapId),
+    /// What the map of `stands` is to the groups, told with it, so that judging it reads no
+    /// tables: `NoDungeonCopy` with none.
+    stand: residence_map.Stand,
     /// The countdown that runs, `None` with none.
     removal: Option(Removal),
     /// The countdowns begun, the last one's number.
@@ -326,6 +329,7 @@ pub fn new() -> State {
     allowance: None,
     reporting: Idle,
     stands: None,
+    stand: residence_map.NoDungeonCopy,
     removal: None,
     removals: 0,
     awaiting_entry: False,
@@ -340,21 +344,23 @@ pub fn starting(next_watch next_watch: Int) -> State {
   State(..new(), next_watch:)
 }
 
-/// The character of `card` entered the world in `map`, or arrived in it after a map change: the
-/// service is watched and told, unless it was told before; an entry into a group's copy awaits
-/// its answer. An arrival in another map than the countdown's copy ends the countdown, one in
-/// that copy starts it again, and a player in a group is sent the record of its own place.
+/// The character of `card` entered the world in `map`, which is `stand` to the groups, or
+/// arrived in it after a map change: the service is watched and told, unless it was told
+/// before; an entry into a group's copy awaits its answer. An arrival in another map than the
+/// countdown's copy ends the countdown, one in that copy starts it again, and a player in a
+/// group is sent the record of its own place.
 pub fn entered(
   group group: State,
   connection connection: ConnectionId,
   card card: Card,
   map map: MapId,
+  stand stand: residence_map.Stand,
 ) -> #(State, List(Effect)) {
   let way_back = option.from_result(way_back_from(group:, map:))
-  let stands = State(..group, stands: Some(map), way_back:)
+  let stands = State(..group, stands: Some(map), stand:, way_back:)
   case group.service {
     Unwatched -> {
-      let awaiting_entry = case residence_map.stand(map:) {
+      let awaiting_entry = case stand {
         residence_map.GroupCopy(..) -> True
         residence_map.OwnCopy | residence_map.NoDungeonCopy -> False
       }
@@ -394,14 +400,20 @@ pub fn way_back_from(
 
 /// The player leaves the copy it stands in: the countdown, if one runs, is void.
 pub fn departs(group group: State) -> #(State, List(Effect)) {
-  countdown_ended(group: State(..group, stands: None))
+  countdown_ended(
+    group: State(..group, stands: None, stand: residence_map.NoDungeonCopy),
+  )
 }
 
 /// Sync to Group: the player leaves the copy it stands in for the group's copy `copy`, which
-/// the join after the leave takes it into.
-pub fn syncs(group group: State, copy copy: MapId) -> #(State, List(Effect)) {
+/// is `stand` to the groups and which the join after the leave takes it into.
+pub fn syncs(
+  group group: State,
+  copy copy: MapId,
+  stand stand: residence_map.Stand,
+) -> #(State, List(Effect)) {
   let #(group, effects) = departs(group:)
-  #(State(..group, stands: Some(copy)), effects)
+  #(State(..group, stands: Some(copy), stand:), effects)
 }
 
 /// The timer of the countdown numbered `number` ran out: the player is moved out, unless that
@@ -517,7 +529,7 @@ fn countdown_ended(group group: State) -> #(State, List(Effect)) {
 /// two maps nothing is judged.
 fn judged(group group: State) -> #(State, List(Effect)) {
   use map <- unless_between_maps(group)
-  case residence_map.stand(map:) {
+  case group.stand {
     residence_map.GroupCopy(group_id:) ->
       case group_id == held_id(group:), group.removal {
         True, _ -> countdown_ended(group:)
@@ -565,7 +577,7 @@ fn countdown_began(
 fn own_place(group: State) -> List(Effect) {
   case own_group(group), group.service, group.stands {
     Some(groups_rule.GroupId(group_id)), Up(me:, ..), Some(map) -> {
-      let in_instance = case residence_map.stand(map:) {
+      let in_instance = case group.stand {
         residence_map.OwnCopy -> 0
         residence_map.GroupCopy(group_id: held) if held != group_id -> 0
         residence_map.GroupCopy(..) | residence_map.NoDungeonCopy -> 1
@@ -849,6 +861,7 @@ pub fn delivered(
   card card: fn(Int) -> Card,
   addressed addressed: Addressed,
   may_play may_play: fn(Int) -> Bool,
+  world_of world_of: fn(Int) -> Result(Int, Nil),
 ) -> #(State, List(Effect)) {
   case group.service {
     Up(me:, ..) if me == addressed.to ->
@@ -859,6 +872,7 @@ pub fn delivered(
         me:,
         delivery: addressed.delivery,
         may_play:,
+        world_of:,
       )
     Up(..) | Down(..) | Unwatched -> #(group, [])
   }
@@ -1239,9 +1253,10 @@ fn delivery_judged(
   me me: Identity,
   delivery delivery: groups_rule.Delivery,
   may_play may_play: fn(Int) -> Bool,
+  world_of world_of: fn(Int) -> Result(Int, Nil),
 ) -> #(State, List(Effect)) {
   let #(group, effects) =
-    deliver(group:, connection:, card:, me:, delivery:, may_play:)
+    deliver(group:, connection:, card:, me:, delivery:, may_play:, world_of:)
   let judging = fn(place: List(Effect)) {
     let #(group, countdown) =
       judged(group: State(..group, awaiting_entry: False))
@@ -1322,6 +1337,7 @@ fn deliver(
   me me: Identity,
   delivery delivery: groups_rule.Delivery,
   may_play may_play: fn(Int) -> Bool,
+  world_of world_of: fn(Int) -> Result(Int, Nil),
 ) -> #(State, List(Effect)) {
   case delivery {
     groups_rule.NoGroup -> #(group, [])
@@ -1334,6 +1350,7 @@ fn deliver(
           character_id: me.character_id,
           stands: group.stands,
           may_play:,
+          world_of:,
         )
       let told = asked_of_finder(group:, connection:, card:, ask:)
       #(State(..group, finder: state), list.append(told, finder_said(effects)))

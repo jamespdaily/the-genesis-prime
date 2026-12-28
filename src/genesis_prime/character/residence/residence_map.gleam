@@ -66,7 +66,7 @@ fn map_in(
     True, None -> None
     False, _ -> {
       let instance = case
-        is_built_dungeon(world_id),
+        is_built_dungeon(tables:, world_id:),
         dungeon.is_dungeon(tables:, world_id:)
       {
         True, _ -> copy_instance(character_id:, group_id:)
@@ -78,8 +78,11 @@ fn map_in(
   }
 }
 
-fn is_built_dungeon(world_id: Int) -> Bool {
-  result.is_ok(dungeon.by_world(world_id:))
+fn is_built_dungeon(
+  tables tables: table_store.Tables,
+  world_id world_id: Int,
+) -> Bool {
+  result.is_ok(dungeon.by_world(tables:, world_id:))
 }
 
 /// What a map is to the groups: no copy of a built dungeon, one player's own, or a group's.
@@ -90,8 +93,8 @@ pub type Stand {
 }
 
 /// What the map is to the groups.
-pub fn stand(map map: MapId) -> Stand {
-  case is_built_dungeon(map.world_id), map.instance < 0 {
+pub fn stand(tables tables: table_store.Tables, map map: MapId) -> Stand {
+  case is_built_dungeon(tables:, world_id: map.world_id), map.instance < 0 {
     False, _ -> NoDungeonCopy
     True, True -> GroupCopy(group_id: -map.instance)
     True, False -> OwnCopy
@@ -135,7 +138,7 @@ pub fn map_of(
   held held: Option(MapId),
 ) -> MapId {
   let world_id = start_place.world_id(place)
-  let built = is_built_dungeon(world_id)
+  let built = is_built_dungeon(tables:, world_id:)
   case held {
     Some(held) if built && held.world_id == world_id -> held
     Some(_) | None ->
@@ -167,7 +170,7 @@ pub fn go_outcome(
 ) -> GoOutcome {
   let world_id = start_place.world_id(place)
   use <- bool.guard(
-    when: current.world_id == world_id && is_built_dungeon(world_id),
+    when: current.world_id == world_id && is_built_dungeon(tables:, world_id:),
     return: Stays,
   )
   case map_in(tables:, world_id:, residence:, character_id:, group_id: 0) {

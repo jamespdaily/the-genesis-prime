@@ -40,6 +40,7 @@ type Build {
 /// build over 1000 ms).
 fn builds() -> List(Build) {
   [
+    Build(family: "\"built_dungeons_key\"", measure: Open),
     Build(family: "\"character_content_tables\"", measure: Open),
     Build(family: "\"client_other_tables\"", measure: Measured(2554)),
     Build(family: "\"client_tables\"", measure: Measured(6184)),

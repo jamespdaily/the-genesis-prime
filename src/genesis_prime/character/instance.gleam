@@ -13,6 +13,7 @@ import genesis_prime/data/message/group_action_result.{
 }
 import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/saved_instances.{SavedInstances}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/unit/unit_facts.{type OwnLife}
@@ -39,6 +40,7 @@ pub type Decision {
 /// Reads the message for a player who stands in `stands`, is in the group `group_id` (0 for
 /// none) and may reset its copies when `leads`.
 pub fn take(
+  tables tables: table_store.Tables,
   asked asked: InstanceAsked,
   life life: OwnLife,
   stands stands: Option(MapId),
@@ -54,11 +56,18 @@ pub fn take(
         False -> NotTheLeader
       }
     instance_asked.GroupInstanceGoto(message:) ->
-      synced(asked: message.group_id, dead: life.dead, stands:, group_id:)
+      synced(
+        tables:,
+        asked: message.group_id,
+        dead: life.dead,
+        stands:,
+        group_id:,
+      )
   }
 }
 
 fn synced(
+  tables tables: table_store.Tables,
   asked asked: Int,
   dead dead: Bool,
   stands stands: Option(MapId),
@@ -69,7 +78,7 @@ fn synced(
     True, None ->
       Refuses("a sync to the group with the player between two maps")
     True, Some(map) ->
-      case residence_map.stand(map:) {
+      case residence_map.stand(tables:, map:) {
         residence_map.GroupCopy(group_id: held) if held == group_id ->
           Tells(group_id:, result: AlreadyInGroupInstance)
         residence_map.NoDungeonCopy ->

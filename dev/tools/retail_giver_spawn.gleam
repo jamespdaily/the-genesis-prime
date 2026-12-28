@@ -50,7 +50,6 @@ import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
-import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -125,8 +124,9 @@ pub type Stored {
 /// text of its creature, the needs of each quest, the stored rows the importer did not write, the
 /// plain pages with locations, the ground of each world a stand may be in and the tables' looks
 /// and factions, `call_only`, the creatures that only ever call (`call_only`), `unstarted`, the
-/// creatures the server would not start, and `circled`, the (world, creature) pairs the client's
-/// circles place (`plan_with_standing_circles` sets the last two).
+/// creatures the server would not start, `circled`, the (world, creature) pairs the client's
+/// circles place (`plan_with_standing_circles` sets the last two), and `built_worlds`, the worlds
+/// of the built dungeons and expeditions.
 pub type Inputs {
   Inputs(
     quests: List(Quest),
@@ -142,6 +142,7 @@ pub type Inputs {
     call_only: Set(Int),
     unstarted: Set(Int),
     circled: Set(#(Int, Int)),
+    built_worlds: List(Int),
   )
 }
 
@@ -299,9 +300,8 @@ fn is_among(creatures creatures: Set(Int), quest quest: Quest) -> Bool {
 /// outside (Freight Supervisor Lola, Creature2 71762, inside Fragment Zero and at its
 /// transports).
 fn stored_creature_ids(inputs inputs: Inputs) -> Set(Int) {
-  let built = dungeon.worlds()
   inputs.stored
-  |> list.filter(fn(row) { !list.contains(built, row.world_id) })
+  |> list.filter(fn(row) { !list.contains(inputs.built_worlds, row.world_id) })
   |> list.map(fn(row) { row.creature_id })
   |> set.from_list
 }

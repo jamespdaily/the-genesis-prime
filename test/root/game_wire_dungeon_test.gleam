@@ -476,7 +476,7 @@ fn created(frames frames: List(Frame)) -> List(Int) {
 // Whole server: the kill, the death, the Holocrypt's leave and join of the copy and its reset cross the creature, the map, the unit and the character, which no rule test joins
 pub fn what_a_player_kills_in_its_copy_stays_dead_until_the_copy_has_stood_empty_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
+  use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let time = driven_time.new()
   let #(x, y, z) = start
   let at = fn(along) {
@@ -639,7 +639,7 @@ pub fn a_dead_player_who_exits_the_dungeon_enters_the_world_outside_alive_test()
 // Whole server: a new message, 0x93c, which the map sends the player's unit and its connection writes
 pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
+  use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let time = driven_time.new()
   let #(x, y, z) = start
   let at = fn(across, along) {
@@ -1279,7 +1279,7 @@ fn event_ended(walker: Walker, event_id event_id: Int) -> Nil {
 // Whole server: the use's cast, the map's tell and the tracker's message are one client flow that no rule test joins, from the shuttle's click to the exit
 pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
+  use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
@@ -1441,7 +1441,7 @@ fn ran(walker: Walker, unit_id: Int) -> Bool {
 // Whole server: a talk joins the unit's mark, the character's answer and the map's count, and Hugo's walk the map's clock and his creature's sends, which no lower test joins, from the transport's click to the exit
 pub fn a_walk_past_the_marker_still_frees_captain_hugo_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
+  use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(folder:, tables:, time:, tutorial: False)

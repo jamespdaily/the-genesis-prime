@@ -15,6 +15,7 @@ import gleam/dict.{type Dict}
 import gleam/list
 import simplifile
 import support/database_support
+import support/dungeon_content
 import support/genesis_home
 import support/language_file_support
 import support/literal_area
@@ -79,7 +80,9 @@ pub fn shared_with_its_room() -> #(store.Tables, Int) {
         in: table_cache.directory(),
         build: parsed_server_tables,
       )
-    literal_area.growth(fn() { store.store_under(tables) })
+    let #(stored, room) =
+      literal_area.growth(fn() { store.store_under(tables) })
+    #(dungeon_content.named(stored), room)
   })
 }
 
