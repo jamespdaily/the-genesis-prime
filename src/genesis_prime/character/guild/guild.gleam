@@ -1194,7 +1194,6 @@ fn taken(
               guild_bank.tab_bought(
                 realm_id: state.realm_id,
                 guild_id: number(guild),
-                count: tab + 1,
                 tab:,
               ),
               Send,
@@ -1302,20 +1301,24 @@ fn funds_shown(
   guild: GuildId,
 ) -> #(State, List(Effect)) {
   case held(state, number(guild)) {
-    Ok(shown) -> #(state, [
-      Send(guild_bank.funds(
-        realm_id: state.realm_id,
-        guild_id: number(guild),
-        influence: shown.influence,
-        bonus_left: guild_bank.bonus_left(
-          tables: player.tables,
-          used: shown.bonus_used,
-        ),
-        money: shown.bank_money,
-      )),
-    ])
+    Ok(shown) -> #(state, [funds(state.realm_id, player.tables, shown)])
     Error(Nil) -> #(state, [])
   }
+}
+
+/// 0x48D with the guild's influence, bonus and money.
+fn funds(
+  realm_id: Int,
+  tables: table_store.Tables,
+  guild: GuildStanding,
+) -> Effect {
+  Send(guild_bank.funds(
+    realm_id:,
+    guild_id: number(guild.guild_id),
+    influence: guild.influence,
+    bonus_left: guild_bank.bonus_left(tables:, used: guild.bonus_used),
+    money: guild.bank_money,
+  ))
 }
 
 /// The view with what the service told of its guild, which the character's rights and its
@@ -1450,9 +1453,11 @@ fn standing(
       }),
     ]
     True, Some(guild) ->
-      case state.settled && shown_alike(old, guild) {
-        True -> []
-        False -> [
+      case state.settled && shown_alike(old, guild), funds_alike(old, guild) {
+        True, True -> []
+        // The client takes a 0x493 as a guild joined: it shows the message of the day again.
+        True, False -> [funds(state.realm_id, tables, guild)]
+        False, _ -> [
           sent(
             guild_joined.message_id,
             GuildJoined(
@@ -1487,7 +1492,7 @@ fn removed(realm_id: Int, guild: GuildStanding) -> Effect {
   )
 }
 
-/// Whether the client shows `old` as it would show `guild`.
+/// Whether the client shows `old` as it would show `guild`, but for what 0x48D carries.
 fn shown_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
   case old {
     None -> False
@@ -1497,12 +1502,20 @@ fn shown_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
       && old.message_of_the_day == guild.message_of_the_day
       && old.info_message == guild.info_message
       && old.ranks == guild.ranks
-      && old.bank_money == guild.bank_money
       && old.bank_use == guild.bank_use
-      && old.influence == guild.influence
-      && old.bonus_used == guild.bonus_used
       && old.bank_tabs == guild.bank_tabs
       && old.member.rank_index == guild.member.rank_index
+  }
+}
+
+/// Whether what 0x48D carries of `old` is as it is of `guild`.
+fn funds_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
+  case old {
+    None -> False
+    Some(old) ->
+      old.influence == guild.influence
+      && old.bonus_used == guild.bonus_used
+      && old.bank_money == guild.bank_money
   }
 }
 
@@ -1757,7 +1770,8 @@ pub fn gaps() -> List(gap.Entry) {
       "The influence of a kill, a tenth of its experience and as much again while the day's bonus lasts, is a guess: the client holds no amount.",
       "Quests, dungeons and events give no influence of their own: no source in the client was found for one.",
       "The influence of the last 10 s of kills is lost when the guilds service stops.",
-      "What is left of the day's bonus, on a client that stays in the world over midnight (UTC), is the old day's until the guild next earns or the character logs in.",
+      "What is left of the day's bonus, on a client that stays in the world over midnight (UTC), is the old day's until the guild's influence next changes, which it does not at the cap, or the character logs in or gains a level.",
+      "Each change of the guild's influence or money shows \"success\" for 1.5 s to a member who has the bank window's Cash page open: the client does so for every 0x048D.",
       "A founder's holomark parts are only checked to exist, not matched to a slot; colours are unchecked; a standard is sent as zero (0x0481, 0x04D0).",
       "War parties, arena teams, circles and communities (guild types 2 to 7 of 0x0481) are not built.",
       "A guild's tax flag, its recruitment listing and classification (0x048B, 0x0480, 0x049F) are not built.",

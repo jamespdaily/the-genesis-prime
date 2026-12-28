@@ -17,6 +17,7 @@ import genesis_prime/platform/store/unit_of_work.{
   type Pool, Refused, Unexpected, Unreachable,
 }
 import gleam/bool
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option
@@ -218,13 +219,12 @@ fn settle_guilds(
   )
 }
 
-/// The member records of those of the characters `ids` that are in a guild, and the ranks and
-/// bank tabs of their guilds.
+/// The member records of those of the characters `ids` that are in a guild, each with its
+/// guild's bank tabs, and the ranks of their guilds.
 type Standings {
   Standings(
     rows: List(sql.LoadGuildStandingsRow),
     ranks: List(sql.LoadGuildRanksRow),
-    tabs: List(sql.LoadGuildTabsRow),
   )
 }
 
@@ -234,9 +234,8 @@ fn standings_of(
 ) -> Result(Standings, pog.QueryError) {
   use standings <- result.try(sql.load_guild_standings(connection, ids))
   let guilds = list.map(standings.rows, fn(row) { row.guild_id }) |> list.unique
-  use ranks <- result.try(sql.load_guild_ranks(connection, guilds))
-  use tabs <- result.map(sql.load_guild_tabs(connection, guilds))
-  Standings(rows: standings.rows, ranks: ranks.rows, tabs: tabs.rows)
+  use ranks <- result.map(sql.load_guild_ranks(connection, guilds))
+  Standings(rows: standings.rows, ranks: ranks.rows)
 }
 
 fn standing(
@@ -246,9 +245,6 @@ fn standing(
   let ranks =
     list.filter(read.ranks, fn(rank) { rank.guild_id == row.guild_id })
     |> list.map(rank_of)
-  let bank_tabs =
-    list.filter(read.tabs, fn(tab) { tab.guild_id == row.guild_id })
-    |> list.map(fn(tab) { tab.name })
   store.GuildStanding(
     guild_id: store.GuildId(row.guild_id),
     name: row.guild_name,
@@ -265,7 +261,7 @@ fn standing(
     ),
     influence: row.influence,
     bonus_used: row.bonus_used,
-    bank_tabs:,
+    bank_tabs: row.bank_tabs,
     member: store.GuildMemberRow(
       character_id: store.character_id(row.character_id),
       rank_index: row.rank_index,
@@ -379,11 +375,12 @@ fn add_influence(
       let #(store.GuildId(guild_id), _) = sum
       guild_id
     })
+  let sums = dict.from_list(experience)
   use locked <- result.try(sql.lock_guilds(connection, ids))
   let changed =
     list.filter_map(locked.rows, fn(row) {
       let guild_id = store.GuildId(row.guild_id)
-      use sum <- result.try(list.key_find(experience, guild_id))
+      use sum <- result.try(dict.get(sums, guild_id))
       let held =
         guild_influence.Held(
           influence: row.influence,
@@ -400,6 +397,7 @@ fn add_influence(
           ))
       }
     })
+  use <- bool.guard(changed == [], Ok(store.GuildInfluenceAdded([])))
   use _ <- result.map(sql.set_guild_influence(
     connection,
     list.map(changed, fn(one) {
@@ -585,7 +583,7 @@ fn tabs_bought(
   connection: pog.Connection,
   guild_id: Int,
 ) -> Result(List(Int), pog.QueryError) {
-  use rows <- result.map(sql.load_guild_tabs(connection, [guild_id]))
+  use rows <- result.map(sql.load_guild_tabs(connection, guild_id))
   list.map(rows.rows, fn(row) { row.tab })
 }
 
@@ -798,7 +796,7 @@ fn written(
         tab,
         name,
       ))
-      use rows <- result.map(sql.load_guild_tabs(connection, [guild_id]))
+      use rows <- result.map(sql.load_guild_tabs(connection, guild_id))
       store.TabNamed(list.map(rows.rows, fn(row) { row.name }))
     }
     guild_change.SetRankBank(guild: store.GuildId(guild_id), rank:) -> {

@@ -35,20 +35,26 @@ pub fn credited_by_rule(
   creature_id creature_id: Int,
   creature_level creature_level: Int,
 ) -> Credited {
+  let tables = character_tables.shared()
   experience.credited(
     progress:,
-    credit: Credit(
-      unit_id: creature_unit_id,
-      creature_id: Creature2Id(creature_id),
-      faction_id: Faction2Id(0),
-      level: creature_level,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit.Full,
-      checklist_index: 0,
+    base: experience.kill_gain(
+      credit: Credit(
+        unit_id: creature_unit_id,
+        creature_id: Creature2Id(creature_id),
+        faction_id: Faction2Id(0),
+        level: creature_level,
+        place: place_support.live_character_place(),
+        corpse_for_ms: 60_000,
+        share: kill_credit.Full,
+        checklist_index: 0,
+      ),
+      player_level: progress.level,
+      tables:,
+      numbers: spawn_support.numbers,
     ),
-    tables: character_tables.shared(),
-    numbers: spawn_support.numbers,
+    unit_id: creature_unit_id,
+    tables:,
   )
 }
 

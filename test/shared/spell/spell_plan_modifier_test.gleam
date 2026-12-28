@@ -228,13 +228,13 @@ pub fn a_row_that_names_a_property_the_client_cannot_store_fails_the_load_test()
     )
   }
   assert spell_tables.plan_error(
-      row: modifier_row(id: 99_045, target_flags: 1, columns: [
+      row: modifier_row(id: 99_053, target_flags: 1, columns: [
         #("dataBits00", Integer(197)),
       ]),
     )
     == spell_plan.ModifierPropertyBeyondClientSlots(
       spell4_id: strike,
-      effect_id: 99_045,
+      effect_id: 99_053,
       property: 197,
     )
   assert spell_tables.plan_error(

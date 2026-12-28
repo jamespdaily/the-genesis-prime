@@ -10,13 +10,13 @@
 //// - GameFormula row 764: founding costs 100000 copper.
 //// - The contract of the guild requests in `genesis_prime/platform/store/store`, and the
 ////   tables of migration 0106. The ranks 0, 1 and 9 are the server's guess.
-//// The day of a bank's use is the database's own UTC day, which no test moves: one that counts a
-//// day's use would see a second day if UTC midnight passed between its statements.
+//// The day of a bank's use and of the bonus pool is the database's own UTC day, which no test
+//// moves: one that counts either would see a second day if UTC midnight passed between its
+//// statements.
 
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/text_rule
 import genesis_prime/platform/guilds/guild_change
-import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/store/store.{type CharacterId, ForGuilds, GuildId}
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -30,8 +30,10 @@ import platform/store/account_store_support.{type Store}
 import platform/store/guild_store_support.{type Founder}
 import pog
 import support/character_support
+import support/chat_store_support
 import support/database_support
 import support/event_wait
+import support/guilds_rule_support
 import tools/open_wait
 import tools/owned_test
 
@@ -1490,17 +1492,6 @@ pub fn guild_store_rejoin_keeps_the_days_use_test() -> Nil {
 
 // ---- influence and the bank's tabs ----
 
-/// The client's GameFormula 744 and 1020.
-const limits =
-  guild_influence.Limits(cap: 2_500_000, pool: 200_000, bonus_factor: 1.0)
-
-/// Writes the tables directly, as no request of the store does.
-fn write(store store: Store, query query: String) -> Nil {
-  let assert Ok(_) = pog.query(query) |> pog.execute(store.pool)
-    as { "written by " <> query }
-  Nil
-}
-
 /// The answer to the batch of `experience` for each guild at the writer's `epoch`.
 fn added(
   store store: Store,
@@ -1509,7 +1500,11 @@ fn added(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: store.Guilds(store.AddGuildInfluence(epoch:, experience:, limits:)),
+    request: store.Guilds(store.AddGuildInfluence(
+      epoch:,
+      experience:,
+      limits: guilds_rule_support.influence,
+    )),
   )
 }
 
@@ -1531,10 +1526,10 @@ pub fn guild_store_two_buyers_of_one_tab_pay_once_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(store, leader, member, guild, epoch) = a_bank(pool_size: 4)
   let GuildId(number) = guild
-  write(store:, query: "update guild set influence = 100000")
-  write(
+  chat_store_support.run(store:, sql: "update guild set influence = 100000")
+  chat_store_support.run(
     store:,
-    query: "update guild_rank set permissions = permissions | 16 where rank_index = 9",
+    sql: "update guild_rank set permissions = permissions | 16 where rank_index = 9",
   )
   let buy = fn(founder, tab, cost) {
     change_of(founder:, epoch:, change: store.BuyTab(guild:, tab:, cost:))
@@ -1632,7 +1627,10 @@ pub fn guild_store_a_new_day_opens_a_full_bonus_pool_test() -> Nil {
   }
   batch([#(one, 2_000_000)], [held(one, 400_000, 200_000)])
   batch([#(one, 1000)], [held(one, 400_100, 200_000)])
-  write(store:, query: "update guild set bonus_day = bonus_day - 1")
+  chat_store_support.run(
+    store:,
+    sql: "update guild set bonus_day = bonus_day - 1",
+  )
 
   let assert #(epoch_read, [store.CharacterStanding(standing: Some(seen), ..)]) =
     settle(store:, characters: [first.character])

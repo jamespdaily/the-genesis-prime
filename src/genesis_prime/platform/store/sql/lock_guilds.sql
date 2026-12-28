@@ -4,9 +4,7 @@
 select
   guild_id,
   influence,
-  coalesce(
-    case when bonus_day = (now() at time zone 'utc')::date then bonus_used end, 0
-  ) as bonus_used
+  "character".bonus_used_today(bonus_day, bonus_used) as bonus_used
 from "character".guild
 where guild_id = any($1::bigint[])
 order by guild_id

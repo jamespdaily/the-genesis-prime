@@ -29,7 +29,10 @@ pub fn settings(
   time time: service_shell.ServiceTime,
 ) -> Settings {
   service_shell.Settings(
-    rule: step.Rule(..guilds_rule.rule(), settings: limits),
+    rule: step.Rule(
+      ..guilds_rule.rule(influence: limits.influence),
+      settings: limits,
+    ),
     reach:,
     directory:,
     shutdown_ms:,

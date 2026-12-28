@@ -27,32 +27,33 @@
 //// - The 99th percentile of a bank ask's wait is under `latency_limit_ms`, every ask is
 ////   answered with its move and every guild has earned influence.
 
-import genesis_prime
 import genesis_prime/platform/guilds/guilds_rule
-import genesis_prime/platform/service/service.{TellCall}
+import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/registry
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{ConnectionId}
-import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store
 import genesis_prime/platform/store/worker
 import genesis_prime/root/server
 import genesis_prime/unit/exchange
 import gleam/dict.{type Dict}
+import gleam/dynamic/decode
 import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/io
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import gleam/otp/static_supervisor as supervisor
 import load/load_guilds
 import load/load_judged.{Condition, Judged}
-import load/load_player
 import load/load_queue
+import load/load_run
 import load/load_step
 import load/load_wait_lock
 import pog
 import tools/add_account
+import tools/pad_characters
+import tools/stand_in
 
 const guilds = 200
 
@@ -83,8 +84,8 @@ const most_credits = 1_000_000_000
 /// The longest wait for the guilds to be settled, and for the last answers.
 const settle_ms = 120_000
 
-/// A member of a guild: its connection's number, its character, its login's epoch and the
-/// guild it was sent.
+/// A member of a guild: its connection's number, its character, and its login's epoch and
+/// account.
 type Member {
   Member(
     number: Int,
@@ -105,12 +106,20 @@ pub fn main() -> Nil {
   let by_number =
     dict.from_list(list.map(members, fn(member) { #(member.number, member) }))
   let settled = process.new_subject()
-  list.each(members, stand_in(settings:, member: _, settled:))
   list.each(members, fn(member) {
-    tell(
-      settings,
-      member,
-      guilds_rule.Enter(level: 50, arrived: True, enter_number: 1),
+    stand_in.connect(
+      registry: settings.registry,
+      number: member.number,
+      deliveries: settled,
+      kept: guild_sent,
+    )
+  })
+  list.each(members, fn(member) {
+    load_guilds.tell(
+      settings:,
+      connection: member.number,
+      character: member.character_id,
+      command: guilds_rule.Enter(level: 50, arrived: True, enter_number: 1),
     )
   })
   let sent = all_settled(settled:, left: list.length(members), held: dict.new())
@@ -145,8 +154,8 @@ pub fn main() -> Nil {
   let earned =
     load_guilds.guilds_with_influence(
       pool:,
-      groups: list.map(load_guilds.indices(guilds), fn(guild) {
-        [member_of(by_number, guild * members_per_guild + 1).character_id]
+      leaders: list.map(load_guilds.indices(guilds), fn(guild) {
+        member_of(by_number, guild * members_per_guild + 1).character_id
       }),
     )
   report(sampled:, waited:, asked:, earned:)
@@ -155,9 +164,7 @@ pub fn main() -> Nil {
 /// The pool, the store, the connection registry and the guilds service, as the server's tree
 /// starts them.
 fn started() -> #(server.Settings, pog.Connection) {
-  let #(tables, _count) = genesis_prime.load_tables()
-  let spawns = genesis_prime.load_content(tables:)
-  let settings = genesis_prime.settings(tables:, spawns:)
+  let settings = load_run.loaded_settings()
   let pool = pog.named_connection(settings.pool.pool_name)
   let _tree =
     load_wait_lock.expect(
@@ -172,141 +179,68 @@ fn started() -> #(server.Settings, pog.Connection) {
   #(settings, pool)
 }
 
-/// The members of every guild, each a character of one account, written to the database with
-/// their guilds: member `n`, from 1, is in guild `(n - 1) / members_per_guild`.
+/// The members of every guild, each a character of one account taken by a login, written to
+/// the database with their guilds: member `n`, from 1, is in guild
+/// `(n - 1) / members_per_guild`.
 fn seeded(pool: pog.Connection) -> List(Member) {
   let #(_game_account_id, add) =
     add_account.new_account(login_name: "load-kills", password: "load-kills")
   let added = load_wait_lock.expect(add(pool), "the account was added")
   let account_id =
     load_wait_lock.expect(list.first(added.rows), "the account has an id").account_id
-  let accounts =
-    load_player.accounts(first: 0, count: guilds * members_per_guild)
-  let members =
-    list.index_map(accounts, fn(account, index) {
-      character(
-        pool:,
-        account_id:,
-        name: account.character_name,
-        number: index + 1,
+  let run = fn(sql) {
+    load_wait_lock.expect(
+      pog.query(sql) |> pog.execute(pool),
+      "the statement ran",
+    )
+  }
+  run(pad_characters.insert_statement(
+    account_id:,
+    count: guilds * members_per_guild,
+  ))
+  run("update \"character\".\"character\" set session_epoch = 1")
+  run(
+    "insert into \"character\".character_currency (character_id, currency_type_id, amount) select character_id, 1, "
+    <> int.to_string(mover_credits)
+    <> " from \"character\".\"character\"",
+  )
+  let made =
+    load_wait_lock.expect(
+      pog.query(
+        "select character_id from \"character\".\"character\" order by character_id",
       )
-    })
-  list.sized_chunk(members, members_per_guild)
-  |> list.index_map(fn(guild, index) {
+        |> pog.returning(decode.at([0], decode.int))
+        |> pog.execute(pool),
+      "the characters were read",
+    )
+  let session_epoch =
+    load_wait_lock.expect(store.session_epoch(1), "a login's epoch")
+  list.sized_chunk(made.rows, members_per_guild)
+  |> list.index_map(fn(members, index) {
     load_guilds.write_guild(
       pool:,
       name: "Kill " <> int.to_string(index),
-      members: list.map(guild, fn(member) { member.character_id }),
+      members:,
     )
   })
-  members
-}
-
-/// A character of the account, taken by a login as one that entered the world is.
-fn character(
-  pool pool: pog.Connection,
-  account_id account_id: Int,
-  name name: String,
-  number number: Int,
-) -> Member {
-  let made =
-    load_wait_lock.expect(
-      sql.create_character(
-        pool,
-        account_id,
-        name,
-        // Gender, race, class, faction and path, then no look.
-        0,
-        1,
-        1,
-        166,
-        1,
-        [],
-        [],
-        [],
-        // The account's slots, and where the character stands.
-        guilds * members_per_guild,
-        870,
-        1417,
-        0.0,
-        0.0,
-        0.0,
-        // The level, the facing, the experience, the credits and the time of the save.
-        50,
-        0.0,
-        0.0,
-        0.0,
-        0,
-        mover_credits,
-        0,
-      ),
-      "the character was made",
-    )
-  let character_id =
-    load_wait_lock.expect(list.first(made.rows), "the character has an id").character_id
-  let loaded =
-    load_wait_lock.expect(
-      sql.load_character(pool, character_id, account_id),
-      "the character was taken by a login",
-    )
-  let row =
-    load_wait_lock.expect(list.first(loaded.rows), "the character is loaded")
-  let session_epoch =
-    load_wait_lock.expect(
-      store.session_epoch(row.session_epoch),
-      "a login's epoch",
-    )
-  Member(number:, character_id:, session_epoch:, account_id:)
+  list.index_map(made.rows, fn(character_id, index) {
+    Member(number: index + 1, character_id:, session_epoch:, account_id:)
+  })
 }
 
 fn member_of(members: Dict(Int, Member), number: Int) -> Member {
   load_wait_lock.expect(dict.get(members, number), "a member")
 }
 
-/// The stand-in connection of the member, once it has joined the registry.
-fn stand_in(
-  settings settings: server.Settings,
-  member member: Member,
-  settled settled: Subject(#(Int, store.GuildId)),
-) -> Nil {
-  let ready = process.new_subject()
-  let _pid =
-    process.spawn(fn() {
-      registry.join(
-        registry: settings.registry,
-        connection: ConnectionId(member.number),
-      )
-      process.send(ready, Nil)
-      stand(settings:, number: member.number, settled:)
-    })
-  load_wait_lock.expect(
-    process.receive(ready, within: settle_ms),
-    "a stand-in joined the registry",
-  )
-}
-
-fn stand(
-  settings settings: server.Settings,
-  number number: Int,
-  settled settled: Subject(#(Int, store.GuildId)),
-) -> Nil {
-  let selector =
-    registry.select_delivered(
-      registry: settings.registry,
-      selector: process.new_selector(),
-      mapping: fn(message) { message },
-    )
-  case process.selector_receive_forever(selector) {
-    exchange.SentByGuilds(addressed:) ->
-      case addressed.delivery {
-        guilds_rule.Standing(guild: Some(standing), ..) ->
-          process.send(settled, #(number, standing.guild_id))
-        guilds_rule.Standing(guild: None, ..) -> Nil
-        _ -> Nil
-      }
-    _ -> Nil
+/// The guild a stand-in connection is sent.
+fn guild_sent(message: exchange.Message) -> Result(store.GuildId, Nil) {
+  case message {
+    exchange.SentByGuilds(addressed: guilds_rule.Addressed(
+      delivery: guilds_rule.Standing(guild: Some(standing), ..),
+      ..,
+    )) -> Ok(standing.guild_id)
+    _ -> Error(Nil)
   }
-  stand(settings:, number:, settled:)
 }
 
 /// Each member's guild, once every member has been sent it.
@@ -330,26 +264,6 @@ fn all_settled(
       )
     }
   }
-}
-
-fn tell(
-  settings: server.Settings,
-  member: Member,
-  command: guilds_rule.Command,
-) -> Nil {
-  let _sent =
-    load_wait_lock.expect(
-      service.send_by_name(
-        name: settings.guilds,
-        message: TellCall(message: guilds_rule.FromCharacter(
-          connection: ConnectionId(member.number),
-          character: store.character_id(member.character_id),
-          command:,
-        )),
-      ),
-      "the guilds service is running",
-    )
-  Nil
 }
 
 /// One turn's kills, round all the members.
@@ -475,12 +389,6 @@ fn report(
     <> " ms, longest "
     <> int.to_string(list.fold(times, 0, int.max))
     <> " ms",
-  )
-  io.println(
-    int.to_string(earned)
-    <> " of "
-    <> int.to_string(guilds)
-    <> " guilds earned influence",
   )
   let verdict =
     load_judged.judge(

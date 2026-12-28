@@ -109,7 +109,7 @@ pub fn limits(tables tables: table_store.Tables) -> guild_influence.Limits {
 
 /// What is left of the day's bonus pool of which a guild has had `used`.
 pub fn bonus_left(tables tables: table_store.Tables, used used: Int) -> Int {
-  int.max(limits(tables).pool - used, 0)
+  guild_influence.bonus_left(limits: limits(tables:), used:)
 }
 
 /// What the tables must hold at load: the five tabs' perks and the two rows of influence.
@@ -214,17 +214,16 @@ pub fn funds(
 }
 
 /// 0x478 with the number of tabs the guild has, then 0x4BD with the perk of the tab `tab` it
-/// bought.
+/// bought. Tabs are bought in order, so that tab is the last.
 pub fn tab_bought(
   realm_id realm_id: Int,
   guild_id guild_id: Int,
-  count count: Int,
   tab tab: Int,
 ) -> List(Frame) {
   let counted =
     frame.of(
       message_id: guild_bank_tab_count.message_id,
-      message: GuildBankTabCount(realm_id:, guild_id:, count:),
+      message: GuildBankTabCount(realm_id:, guild_id:, count: tab + 1),
       encode: guild_bank_tab_count.encode,
     )
   // A tab's perk is the one at its place among the five.

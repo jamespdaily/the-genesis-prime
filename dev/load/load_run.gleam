@@ -426,9 +426,7 @@ pub fn start_server_sampling(
     True -> load_sample.start()
     False -> Nil
   }
-  let #(tables, _count) = genesis_prime.load_tables()
-  let spawns = genesis_prime.load_content(tables:)
-  let settings = genesis_prime.settings(tables:, spawns:)
+  let settings = loaded_settings()
   let login = settings.login
   let settings =
     server.Settings(
@@ -471,6 +469,13 @@ pub fn with_game_settings(
       connection_state.Settings(..made, game: change(made.game))
     }),
   )
+}
+
+/// The server's settings over its tables and content, loaded as its start loads them.
+pub fn loaded_settings() -> Settings {
+  let #(tables, _count) = genesis_prime.load_tables()
+  let spawns = genesis_prime.load_content(tables:)
+  genesis_prime.settings(tables:, spawns:)
 }
 
 /// The settings with the three listeners on a port the operating system picks (port 0),

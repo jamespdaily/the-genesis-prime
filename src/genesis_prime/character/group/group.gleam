@@ -214,7 +214,7 @@ pub type Removal {
 pub type State {
   State(
     service: ServiceWatch,
-    group: Option(GroupId),
+    membership: Option(Membership),
     invite: Option(OpenInvite),
     told: List(PeerTell),
     next_watch: Int,
@@ -225,10 +225,6 @@ pub type State {
     reporting: Reporting,
     /// The map the player stands in, `None` before its first arrival and once it leaves a copy.
     stands: Option(MapId),
-    /// The group's leader, `None` with no group.
-    leader: Option(Identity),
-    /// The characters of the group, this one among them, none with no group.
-    members: List(Identity),
     /// The countdown that runs, `None` with none.
     removal: Option(Removal),
     /// The countdowns begun, the last one's number.
@@ -242,6 +238,11 @@ pub type State {
     /// A map change keeps it, and an arrival anywhere but that copy forgets it.
     way_back: Option(WayBack),
   )
+}
+
+/// The group the player is in: its leader and its characters, this one among them.
+pub type Membership {
+  Membership(group: GroupId, leader: Identity, members: List(Identity))
 }
 
 /// The place a player stood at when its match moved it into the copy `copy`.
@@ -315,7 +316,7 @@ pub type Effect {
 pub fn new() -> State {
   State(
     service: Unwatched,
-    group: None,
+    membership: None,
     invite: None,
     told: [],
     next_watch: first_watch,
@@ -325,8 +326,6 @@ pub fn new() -> State {
     allowance: None,
     reporting: Idle,
     stands: None,
-    leader: None,
-    members: [],
     removal: None,
     removals: 0,
     awaiting_entry: False,
@@ -480,7 +479,23 @@ pub fn me(group group: State) -> Option(Identity) {
 
 /// Whether the player may reset its owner's copy: alone, or the group's leader.
 pub fn leads(group group: State) -> Bool {
-  group.group == None || group.leader == me(group:)
+  case group.membership {
+    None -> True
+    Some(membership) -> Some(membership.leader) == me(group:)
+  }
+}
+
+/// The characters of the player's group, this one among them, none with no group.
+pub fn members(group group: State) -> List(Identity) {
+  case group.membership {
+    Some(membership) -> membership.members
+    None -> []
+  }
+}
+
+/// The group the player is in.
+fn own_group(group: State) -> Option(GroupId) {
+  option.map(group.membership, fn(membership) { membership.group })
 }
 
 fn countdown_ended(group group: State) -> #(State, List(Effect)) {
@@ -548,7 +563,7 @@ fn countdown_began(
 /// Sync to Group button shows by: it is out of the group's instance only in a dungeon copy that
 /// is not the group's.
 fn own_place(group: State) -> List(Effect) {
-  case group.group, group.service, group.stands {
+  case own_group(group), group.service, group.stands {
     Some(groups_rule.GroupId(group_id)), Up(me:, ..), Some(map) -> {
       let in_instance = case residence_map.stand(map:) {
         residence_map.OwnCopy -> 0
@@ -737,7 +752,7 @@ pub fn says(
   now_ms now_ms: Int,
   line line: chat.PartyLine,
 ) -> #(State, List(Effect)) {
-  case group.group, group.service {
+  case own_group(group), group.service {
     Some(id), Up(watch:, me:) -> {
       let throttled = #(group, [refused_line(line:, result: Throttled)])
       case
@@ -777,7 +792,7 @@ pub fn reported(
   connection connection: ConnectionId,
   values values: MemberValues,
 ) -> #(State, List(Effect)) {
-  case group.group, group.service, group.reporting {
+  case own_group(group), group.service, group.reporting {
     Some(_), Up(watch:, me:), Idle -> {
       let #(WatchId(request), group) = numbered(group:)
       let reporting = Awaiting(connection:, request:, newest: None)
@@ -820,7 +835,7 @@ fn refused_line(
 
 /// The id of the group the client shows, 0 for none: what a unit is started with.
 pub fn held_id(group group: State) -> Int {
-  case group.group {
+  case own_group(group) {
     Some(groups_rule.GroupId(number)) -> number
     None -> 0
   }
@@ -961,7 +976,7 @@ fn numbered(group group: State) -> #(WatchId, State) {
 /// window closes, the join requests waiting expire and the service is watched again after
 /// `retry_ms`.
 fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
-  let out = case group.group {
+  let out = case own_group(group) {
     Some(id) -> [
       left_frame(group: id, reason: group_remove_reason.RemovedByServer),
       CopiesToUnit(group_id: 0),
@@ -994,9 +1009,7 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
       ..group,
       finder: found,
       service: Down(me:),
-      group: None,
-      leader: None,
-      members: [],
+      membership: None,
       awaiting_entry: False,
       invite: None,
       asked_to_join: None,
@@ -1288,15 +1301,16 @@ fn asked_of_finder(
   }
 }
 
-/// The state with the members changed, for a change of the group the player is in.
-fn with_members(
+/// The state with the membership changed, for a change of the group the player is in.
+fn with_membership(
   group: State,
   id: groups_rule.GroupId,
-  change: fn(List(Identity)) -> List(Identity),
+  change: fn(Membership) -> Membership,
 ) -> State {
-  case group.group == Some(id) {
-    True -> State(..group, members: change(group.members))
-    False -> group
+  case group.membership {
+    Some(membership) if membership.group == id ->
+      State(..group, membership: Some(change(membership)))
+    Some(_) | None -> group
   }
 }
 
@@ -1326,7 +1340,7 @@ fn deliver(
     }
     groups_rule.ReportTaken(request:) -> report_taken(group:, request:)
     groups_rule.MemberNews(group: id, members:) ->
-      case group.group == Some(id) {
+      case own_group(group) == Some(id) {
         True -> #(group, member_news(group: id, members:))
         False -> #(group, [])
       }
@@ -1343,7 +1357,7 @@ fn deliver(
         }
       }
     groups_rule.Heard(group: id, from:, spoken:) ->
-      case group.group == Some(id) {
+      case own_group(group) == Some(id) {
         True -> #(group, [Chats(chat.PartyHeard(from:, spoken:))])
         False -> #(group, [])
       }
@@ -1398,11 +1412,13 @@ fn deliver(
     }
     groups_rule.Joined(roster:) -> {
       let groups_rule.GroupId(number) = roster.group
-      let leader = Some(roster.leader)
-      let members =
-        list.map(roster.members, fn(member) { member.card.identity })
-      let group = State(..group, group: Some(roster.group), leader:, members:)
-      #(State(..group, invite: None), [
+      let membership =
+        Membership(
+          group: roster.group,
+          leader: roster.leader,
+          members: list.map(roster.members, fn(member) { member.card.identity }),
+        )
+      #(State(..group, membership: Some(membership), invite: None), [
         sent(
           group_join.message_id,
           GroupJoin(
@@ -1433,7 +1449,10 @@ fn deliver(
     groups_rule.Added(group: id, member:, order:) -> {
       let groups_rule.GroupId(number) = id
       let group =
-        with_members(group, id, list.append(_, [member.card.identity]))
+        with_membership(group, id, fn(held) {
+          let members = list.append(held.members, [member.card.identity])
+          Membership(..held, members:)
+        })
       #(group, [
         sent(
           group_add.message_id,
@@ -1449,7 +1468,10 @@ fn deliver(
     groups_rule.Removed(group: id, member:, reason:) -> {
       let groups_rule.GroupId(number) = id
       let group =
-        with_members(group, id, list.filter(_, fn(one) { one != member }))
+        with_membership(group, id, fn(held) {
+          let members = list.filter(held.members, fn(one) { one != member })
+          Membership(..held, members:)
+        })
       #(group, [
         sent(
           group_remove.message_id,
@@ -1464,16 +1486,14 @@ fn deliver(
         ),
       ])
     }
-    groups_rule.Left(group: id, reason:) -> #(
-      State(..group, group: None, leader: None, members: []),
-      [left_frame(group: id, reason:), CopiesToUnit(group_id: 0)],
-    )
+    groups_rule.Left(group: id, reason:) -> #(State(..group, membership: None), [
+      left_frame(group: id, reason:),
+      CopiesToUnit(group_id: 0),
+    ])
     groups_rule.Promoted(group: id, leader:) -> {
       let groups_rule.GroupId(number) = id
-      let group = case group.group == Some(id) {
-        True -> State(..group, leader: Some(leader))
-        False -> group
-      }
+      let group =
+        with_membership(group, id, fn(held) { Membership(..held, leader:) })
       #(group, [
         sent(
           group_member_promoted.message_id,

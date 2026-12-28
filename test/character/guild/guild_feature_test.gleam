@@ -13,7 +13,6 @@ import genesis_prime/character/character_rule.{
   ToUnit,
 }
 import genesis_prime/character/experience.{Credited, LevelRose, Progress}
-import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild.{
   type Effect, type Player, type ShellEffect, type State as Feature,
   CancelsRetry, JoinChannel, LeaveChannel, Player, Send, Shell, Shows,
@@ -94,6 +93,7 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/game_connection_support
+import support/group_feature_support as feature_support
 import support/guilds_rule_support as guilds
 import support/path_change_support
 import support/path_unlock_support
@@ -1509,10 +1509,12 @@ pub fn character_kill_at_the_highest_level_still_tells_its_experience_test() -> 
     State(
       ..medic.character,
       guild: a_member(),
-      group: group.State(..medic.character.group, members: [
-        Identity(realm_id: realm, character_id: own),
-        Identity(realm_id: realm, character_id: own + 1),
-      ]),
+      group: feature_support.in_group(
+        state: medic.character.group,
+        number: 1,
+        leader: Identity(realm_id: realm, character_id: own),
+        others: [Identity(realm_id: realm, character_id: own + 1)],
+      ),
     )
   // The weight of creature 1939's difficulty row is 0.2: 75,000 of level 50, a quarter of it
   // for a kill, a fifth of that.
@@ -1690,6 +1692,37 @@ pub fn guild_character_a_money_move_keeps_the_influence_shown_test() -> Nil {
       InfluenceChanged(guild:, influence: 700_000, bonus_used: 100_000),
     )
   assert funds_shown(earned) == #(700_000, 100_000, 5000)
+}
+
+pub fn guild_character_a_standing_with_other_funds_alone_sends_the_funds_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let standing = fn(influence, bonus_used, money) {
+    Standing(
+      guild: Some(
+        store.GuildStanding(
+          ..guilds.standing(1, guild: 7, rank: 0, members: 2),
+          influence:,
+          bonus_used:,
+          bank_money: money,
+        ),
+      ),
+      online_count: 1,
+      enter_number: 1,
+    )
+  }
+  let #(state, _) = given(entered(), standing(600_000, 50_000, 900))
+  let rows = [
+    // A level gained after midnight (UTC), when nothing of the pool is used.
+    #("the bonus", standing(600_000, 0, 900), #(600_000, 200_000, 900)),
+    #("the influence", standing(700_000, 50_000, 900), #(700_000, 150_000, 900)),
+    #("the money", standing(600_000, 50_000, 500), #(600_000, 150_000, 500)),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, standing, funds) = row
+    let #(_, effects) = given(state, standing)
+    assert ids(effects) == [guild_funds.message_id] as what
+    assert funds_shown(effects) == funds as what
+  })
 }
 
 pub fn guild_character_refuses_a_perk_that_is_no_tab_and_an_operation_in_the_wrong_message_test() -> Nil {

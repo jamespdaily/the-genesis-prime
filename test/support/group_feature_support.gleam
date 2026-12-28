@@ -3,10 +3,13 @@
 
 import genesis_prime/character/group/group.{type Effect, type State, Send, Shell}
 import genesis_prime/platform/address/map_id
-import genesis_prime/platform/groups/groups_rule.{Addressed}
+import genesis_prime/platform/groups/groups_rule.{
+  type Identity, Addressed, GroupId,
+}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import gleam/list
+import gleam/option.{Some}
 import support/groups_rule_support as groups
 
 /// The feature of the player `number` on the connection of that number, in the world.
@@ -19,6 +22,22 @@ pub fn up(number number: Int) -> State {
       map: map_id.MapId(world_id: 870, instance: 0),
     )
   state
+}
+
+/// The feature of a player in the group numbered `number`, led by the `leader`, the first of
+/// its characters.
+pub fn in_group(
+  state state: State,
+  number number: Int,
+  leader leader: Identity,
+  others others: List(Identity),
+) -> State {
+  let membership =
+    group.Membership(group: GroupId(number), leader:, members: [
+      leader,
+      ..others
+    ])
+  group.State(..state, membership: Some(membership))
 }
 
 /// The frames the effects write, in order.

@@ -1733,35 +1733,25 @@ fn taken(
         ),
       )
     character_message.GuildAsked(request:, own_realm:) ->
-      case state.leaving {
-        Some(_) -> dropped(state:, what: "a guild request of a leaving player")
-        None ->
-          guild_decided(
-            state:,
-            decided: guild.operated(
-              state: state.guild,
-              player: guild_player(state:, rules:),
-              request:,
-              realm_id: own_realm,
-              now_ms: now.monotonic_ms,
-            ),
-          )
-      }
+      guild_asked(state:, asked: fn() {
+        guild.operated(
+          state: state.guild,
+          player: guild_player(state:, rules:),
+          request:,
+          realm_id: own_realm,
+          now_ms: now.monotonic_ms,
+        )
+      })
     character_message.GuildTabAsked(request:, own_realm:) ->
-      case state.leaving {
-        Some(_) -> dropped(state:, what: "a guild request of a leaving player")
-        None ->
-          guild_decided(
-            state:,
-            decided: guild.tab_asked(
-              state: state.guild,
-              player: guild_player(state:, rules:),
-              request:,
-              realm_id: own_realm,
-              now_ms: now.monotonic_ms,
-            ),
-          )
-      }
+      guild_asked(state:, asked: fn() {
+        guild.tab_asked(
+          state: state.guild,
+          player: guild_player(state:, rules:),
+          request:,
+          realm_id: own_realm,
+          now_ms: now.monotonic_ms,
+        )
+      })
     character_message.GuildDelivered(addressed:) -> {
       let #(guild, effects) =
         guild.delivered(
@@ -5937,6 +5927,18 @@ fn guild_shown(
   #(state, out)
 }
 
+/// What the guild feature decides of a client's request, which a leaving player's is dropped
+/// without.
+fn guild_asked(
+  state state: State,
+  asked asked: fn() -> #(guild.State, List(guild.Effect)),
+) -> #(State, List(Out)) {
+  case state.leaving {
+    Some(_) -> dropped(state:, what: "a guild request of a leaving player")
+    None -> guild_decided(state:, decided: asked())
+  }
+}
+
 /// The guild feature's new state and what it decided, as outs in the order made.
 fn guild_decided(
   state state: State,
@@ -8997,8 +8999,14 @@ fn killed_in_full(
         unit: slain,
       ),
     )
-  // The guild earns from the experience of the level held as the kill is taken.
-  let #(state, guilded) = guild_earned(state:, rules:, credit:)
+  let base =
+    experience.kill_gain(
+      credit:,
+      player_level: state.loaded.level,
+      tables: rules.tables,
+      numbers: rules.numbers,
+    )
+  let #(state, guilded) = guild_earned(state:, rules:, experience: base)
   let #(state, outs) =
     gained(
       state:,
@@ -9010,9 +9018,9 @@ fn killed_in_full(
           level: state.loaded.level,
           rest_experience: state.rest_experience,
         ),
-        credit:,
+        base:,
+        unit_id: credit.unit_id,
         tables: rules.tables,
-        numbers: rules.numbers,
       ),
       told: Some(told),
     )
@@ -9024,20 +9032,15 @@ fn killed_in_full(
 fn guild_earned(
   state state: State,
   rules rules: Rules,
-  credit credit: Credit,
+  experience experience: Int,
 ) -> #(State, List(Out)) {
   guild_decided(
     state:,
     decided: guild.earned(
       state: state.guild,
       player: guild_player(state:, rules:),
-      experience: experience.kill_gain(
-        credit:,
-        player_level: state.loaded.level,
-        tables: rules.tables,
-        numbers: rules.numbers,
-      ),
-      group: list.map(state.group.members, fn(member) {
+      experience:,
+      group: list.map(group.members(group: state.group), fn(member) {
         store.character_id(member.character_id)
       }),
     ),

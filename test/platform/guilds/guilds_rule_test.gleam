@@ -1905,6 +1905,45 @@ pub fn guild_rule_a_batch_with_an_unknown_answer_is_not_sent_again_test() -> Nil
   assert batched(late) == [#(guild, 500)]
 }
 
+pub fn guild_rule_a_batch_that_was_not_written_is_asked_again_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state = in_the_world([#(1, guild), #(2, guild)])
+  let told = earns(state:, ms: 10, number: 1, experience: 3750, group: [1, 2])
+  let assert [#(timer, _)] = support.timers(told) as "the batch's timer"
+  let fired = support.fired(state: told.state, ms: 20, timer:)
+  let answered = fn(outcome) {
+    support.answered(
+      state: fired.state,
+      ms: 30,
+      ask: support.ask_id(fired),
+      outcome:,
+    )
+  }
+  let again = fn(state, timer) {
+    let more = earns(state:, ms: 40, number: 1, experience: 1000, group: [1, 2])
+    assert support.timers(more) == [] as "the timer runs already"
+    batched(support.fired(state: more.state, ms: 10_030, timer:))
+  }
+
+  let away = answered(step.NotRunning)
+  assert away.ask == None && support.sent(away) == []
+  let assert [#(timer, 10_000)] = support.timers(away) as "the timer again"
+  assert again(away.state, timer) == [#(guild, 4750)] as "no store took the ask"
+
+  // A later settle raised the epoch: the service takes the new one first.
+  let stale = answered(step.Answer(store.ForGuilds(store.StaleWriter)))
+  assert support.settling(stale) == [] && support.sent(stale) == []
+  let assert [#(timer, 10_000)] = support.timers(stale) as "the timer again"
+  let settled =
+    support.answered(
+      state: stale.state,
+      ms: 31,
+      ask: support.ask_id(stale),
+      outcome: support.settled([]),
+    )
+  assert again(settled.state, timer) == [#(guild, 4750)]
+}
+
 pub fn guild_rule_a_disband_drops_the_waiting_sum_test() -> Nil {
   use <- owned_test.run(5000)
   let state = in_the_world([#(1, 7), #(2, 7), #(3, 8), #(4, 8)])
