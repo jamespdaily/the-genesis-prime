@@ -27,7 +27,6 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_drop.{Row}
-import gleam/dynamic/decode
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -42,6 +41,7 @@ import support/game_wire_support.{
   without_paralytic_surges_recharge,
 }
 import support/login_support
+import support/mail_store_support
 import tools/owned_test
 
 const stimpack = 14_838
@@ -271,7 +271,7 @@ pub fn a_kills_money_is_taken_and_saved_on_the_wire_test() -> Nil {
     as "0x1405fe2f0: loot type 2 is cash, its item id the CurrencyType"
   assert cash.amount >= 1 as "0x1403a6440: a loot of amount 0 cannot be taken"
   let pool = pog.named_connection(started.settings.pool.pool_name)
-  let before = credits(pool:, character_id:)
+  let before = mail_store_support.credits_in(pool:, character_id:)
   let assert Ok(body) =
     take_loot.encode(take_loot.TakeLoot(
       owner_unit_id: money.owner_unit_id,
@@ -291,26 +291,11 @@ pub fn a_kills_money_is_taken_and_saved_on_the_wire_test() -> Nil {
   let assert [taken] =
     bot_frames.decoded(taking, loot_taken.message_id, loot_taken.decode)
   assert taken.owner_unit_id == beast_unit_id && taken.item == cash
-  assert credits(pool:, character_id:) == before + cash.amount
+  assert mail_store_support.credits_in(pool:, character_id:)
+    == before + cash.amount
     as "the money is saved"
   game_client.close(game:)
   login_support.stop(started)
-}
-
-/// The character's saved credits.
-fn credits(pool pool: pog.Connection, character_id character_id: Int) -> Int {
-  let assert Ok(pog.Returned(rows: [amount], ..)) =
-    pog.query(
-      "select coalesce(sum(amount), 0)::bigint from character_currency where currency_type_id = 1 and character_id = $1",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.returning({
-      use amount <- decode.field(0, decode.int)
-      decode.success(amount)
-    })
-    |> pog.execute(pool)
-    as "the purse is read"
-  amount
 }
 
 /// Quest 9077 accepted with its objective 16380 (Omni-Plasm, count 5) at 0.
