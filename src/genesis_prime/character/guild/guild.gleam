@@ -1226,13 +1226,7 @@ fn taken(
         BankUseChanged(guild:, bank_use:) -> {
           let state =
             kept(state, guild, fn(shown) { GuildStanding(..shown, bank_use:) })
-          noticed(state, guild, [
-            Send(guild_bank.own_use(
-              realm_id: state.realm_id,
-              guild_id: number(guild),
-              use_: bank_use,
-            )),
-          ])
+          noticed(state, guild, [own_use(state.realm_id, guild, bank_use)])
         }
         TabRead(guild:, tab:, read:) ->
           case held(state, number(guild)), read {
@@ -1291,6 +1285,11 @@ fn subject(player: Player, result: GuildResult, name: String) -> String {
     True -> player.name
     False -> name
   }
+}
+
+/// 0x4A1 with what the character has taken from the bank today.
+fn own_use(realm_id: Int, guild: GuildId, bank_use: store.BankUse) -> Effect {
+  Send(guild_bank.own_use(realm_id:, guild_id: number(guild), use_: bank_use))
 }
 
 /// 0x48D with all it carries of the guild as the view holds it, only while the client shows
@@ -1453,11 +1452,23 @@ fn standing(
       }),
     ]
     True, Some(guild) ->
-      case state.settled && shown_alike(old, guild), funds_alike(old, guild) {
-        True, True -> []
-        // The client takes a 0x493 as a guild joined: it shows the message of the day again.
-        True, False -> [funds(state.realm_id, tables, guild)]
-        False, _ -> [
+      // The client takes a 0x493 as a guild joined: it shows the message of the day again, so
+      // a change it has a frame for is sent in that frame.
+      case state.settled && shown_alike(old, guild) {
+        True ->
+          list.append(
+            case funds_alike(old, guild) {
+              True -> []
+              False -> [funds(state.realm_id, tables, guild)]
+            },
+            case use_alike(old, guild) {
+              True -> []
+              False -> [
+                own_use(state.realm_id, guild.guild_id, guild.bank_use),
+              ]
+            },
+          )
+        False -> [
           sent(
             guild_joined.message_id,
             GuildJoined(
@@ -1492,7 +1503,8 @@ fn removed(realm_id: Int, guild: GuildStanding) -> Effect {
   )
 }
 
-/// Whether the client shows `old` as it would show `guild`, but for what 0x48D carries.
+/// Whether the client shows `old` as it would show `guild`, but for what 0x48D and 0x4A1
+/// carry.
 fn shown_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
   case old {
     None -> False
@@ -1502,7 +1514,6 @@ fn shown_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
       && old.message_of_the_day == guild.message_of_the_day
       && old.info_message == guild.info_message
       && old.ranks == guild.ranks
-      && old.bank_use == guild.bank_use
       && old.bank_tabs == guild.bank_tabs
       && old.member.rank_index == guild.member.rank_index
   }
@@ -1517,6 +1528,11 @@ fn funds_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
       && old.bonus_used == guild.bonus_used
       && old.bank_money == guild.bank_money
   }
+}
+
+/// Whether what 0x4A1 carries of `old` is as it is of `guild`.
+fn use_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
+  option.map(old, fn(old) { old.bank_use }) == Some(guild.bank_use)
 }
 
 fn nameplate_of(guild: Option(GuildStanding)) -> Option(Nameplate) {

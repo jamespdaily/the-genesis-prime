@@ -1725,6 +1725,51 @@ pub fn guild_character_a_standing_with_other_funds_alone_sends_the_funds_test() 
   })
 }
 
+/// What the member has taken from the bank today is a count the service zeroes after midnight
+/// (UTC), so the next standing differs in it alone. The client has 0x4a1 for it, and takes a
+/// 0x493 as a guild joined.
+pub fn guild_character_a_standing_with_another_day_use_sends_the_use_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let used = store.BankUse(..store.no_bank_use, money_taken: 60)
+  let standing = fn(influence, bank_use) {
+    Standing(
+      guild: Some(
+        store.GuildStanding(
+          ..guilds.standing(1, guild: 7, rank: 0, members: 2),
+          influence:,
+          bank_use:,
+        ),
+      ),
+      online_count: 1,
+      enter_number: 1,
+    )
+  }
+  let #(state, _) = given(entered(), standing(600_000, used))
+  let rows = [
+    #("the day's use", standing(600_000, store.no_bank_use), [
+      guild_own_bank_state.message_id,
+    ]),
+    #("the influence and the use", standing(700_000, store.no_bank_use), [
+      guild_funds.message_id,
+      guild_own_bank_state.message_id,
+    ]),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, standing, sends) = row
+    let #(_, effects) = given(state, standing)
+    assert ids(effects) == sends as what
+    let assert [own] =
+      bot_frames.decoded(
+        frames(effects),
+        guild_own_bank_state.message_id,
+        guild_own_bank_state.decode,
+      )
+      as what
+    assert #(own.guild_id, own.bank_state.money_withdrawn_today) == #(7, 0)
+      as what
+  })
+}
+
 pub fn guild_character_refuses_a_perk_that_is_no_tab_and_an_operation_in_the_wrong_message_test() -> Nil {
   use <- owned_test.run(10_000)
   let buys = fn(perk) {
