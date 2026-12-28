@@ -11,6 +11,7 @@ import bots/spell_sweep/crash
 import bots/spell_sweep/expect.{type Expected}
 import bots/spell_sweep/flag
 import bots/spell_sweep/gate
+import bots/spell_sweep/must_reach
 import bots/spell_sweep/plan
 import bots/spell_sweep/tier_pass
 import genesis_prime/character/ability/ability_points
@@ -336,15 +337,35 @@ pub fn far_tiered_run_of(faction_id faction_id: Int) -> List(ClassRun) {
   six_classes(faction_id:, tiers: True, stand: Far)
 }
 
-/// The run as the gate reads it: the classes it seated and a line for each ability.
+/// The run as the gate reads it: the classes it seated, a line for each ability and what each
+/// line's spell has to reach.
 pub fn gate_run(runs runs: List(ClassRun)) -> gate.Run {
   let plan = plan.of_tables(client_tables.shared())
+  let lines =
+    list.flat_map(runs, fn(run) {
+      spell_sweep.lines(rows: run.sweep.rows, planned: planned_in(plan:))
+    })
   gate.Run(
     seated: list.map(runs, fn(run) { run.class_id }),
-    lines: list.flat_map(runs, fn(run) {
-      spell_sweep.lines(rows: run.sweep.rows, planned: planned_in(plan:))
-    }),
+    lines:,
+    expected: expected_of(lines:),
   )
+}
+
+/// What each line's spell has to reach, from the client's tables. A row they lack stops the
+/// run and names it.
+pub fn expected_of(
+  lines lines: List(gate.Line),
+) -> dict.Dict(Int, must_reach.CalledFor) {
+  case
+    must_reach.of_spells(
+      tables: client_tables.shared(),
+      spell4_ids: list.map(lines, fn(line) { line.spell4_id }),
+    )
+  {
+    Ok(expected) -> expected
+    Error(failure) -> panic as must_reach.describe(failure:)
+  }
 }
 
 fn planned_in(plan plan: plan.Plan) -> fn(spell_sweep.Row) -> Bool {

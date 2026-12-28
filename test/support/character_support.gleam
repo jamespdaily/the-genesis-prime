@@ -598,7 +598,7 @@ pub fn unequipped(
   characters characters: List(store.Character),
 ) -> List(store.ListedCharacter) {
   list.map(characters, fn(character) {
-    store.ListedCharacter(character:, worn: [])
+    store.ListedCharacter(character:, worn: [], costume: None)
   })
 }
 

@@ -1,8 +1,9 @@
 -- The account's characters as the character list needs them, in the order they
 -- were created, each with the Item2 ids of the items it holds at location 0
--- (worn), in bag order.
+-- (worn), in bag order, and the costume it wears (`worn_costume_index`, -1 for a character that
+-- wears none or whose worn index holds no saved costume).
 select
-  character_id,
+  character.character_id,
   name,
   gender::int as gender,
   race_id::int as race_id,
@@ -30,7 +31,13 @@ select
     where character_item.character_id = character.character_id
       and location = 0
     order by bag_index
-  ) as worn_item2_ids
+  ) as worn_item2_ids,
+  coalesce(worn.costume_index::int, -1) as worn_costume_index,
+  coalesce(worn.shown_slots, 0) as worn_shown_slots,
+  coalesce(worn.item2_ids, '{}') as worn_costume_item2_ids
 from character
+left join character_costume as worn
+  on worn.character_id = character.character_id
+  and worn.costume_index = character.costume_index
 where account_id = $1
-order by character_id;
+order by character.character_id;

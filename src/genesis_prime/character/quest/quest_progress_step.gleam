@@ -18,6 +18,7 @@ import genesis_prime/character/character_frame
 import genesis_prime/character/character_out.{type Out, ToUnit}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{type Told, Told}
+import genesis_prime/character/costume/costume
 import genesis_prime/character/experience.{
   type Credited, Credited, GainSent, LevelRose,
 }
@@ -135,7 +136,12 @@ pub fn gained(
           at_ms: step.unix_milliseconds(now:),
         )
       let worn =
-        gear.of_items(tables:, items: state.items, level: progress.level)
+        gear.of_dressed(
+          tables:,
+          items: state.items,
+          level: progress.level,
+          costume: costume.worn_costume(wardrobe: state.wardrobe),
+        )
       let #(counted, revision) =
         barrier.sent(barrier: state.barrier, kind: LevelKind)
       let #(counted, gear_revision) =

@@ -884,7 +884,7 @@ pub fn turn_in_answered(
           told: None,
         )
       let #(state, geared, gear_waits) =
-        holding_step.gear_copied(state:, rules:)
+        holding_step.gear_copied(state:, rules:, before: [])
       let #(then_logs, then_frames) =
         character_step.trade_effects(effects: then)
       let #(state, after) = character_step.writing(state:, frames: then_frames)

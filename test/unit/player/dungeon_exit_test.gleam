@@ -27,6 +27,7 @@ pub fn an_exit_two_dungeons_share_leaves_the_players_own_test() -> Nil {
       entry: dungeon.WalkedInto(None),
       fall_height: None,
       finder_map_id: None,
+      landings: [],
     )
   }
   let key = owned_key.new_fixture_key()

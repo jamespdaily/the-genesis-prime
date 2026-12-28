@@ -38,6 +38,7 @@ import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The amounts held, by currency type (1 to 15); a type with no row is 0.
@@ -72,6 +73,21 @@ pub fn with_amount(
   total total: Int,
 ) -> Currencies {
   Currencies(amounts: dict.insert(currencies.amounts, currency_type_id, total))
+}
+
+/// The currencies once the store has kept a payment, `None` for nothing paid, and the frame that
+/// tells the client the amount left.
+pub fn paid(
+  currencies currencies: Currencies,
+  paid paid: Option(store.CurrencyChange),
+) -> #(Currencies, List(Frame)) {
+  case paid {
+    Some(store.CurrencyChange(currency_type_id:, after:, ..)) -> #(
+      with_amount(currencies:, currency_type_id:, total: after),
+      [changed_frame(currency_type_id:, total: after)],
+    )
+    None -> #(currencies, [])
+  }
 }
 
 /// What is held of a currency type, 0 when there is no row.
