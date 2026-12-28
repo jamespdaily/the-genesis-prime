@@ -129,6 +129,7 @@ pub fn door_stand(door door: Door) -> Stand {
     keep_height: False,
     prop: door.prop,
     open: False,
+    faction_ids: [],
   )
 }
 
@@ -159,7 +160,8 @@ pub fn plan(
   use doors <- result.try(graded(door_stands, dict.new()))
   use #(start_location_id, start_mark) <- result.try(start(place))
   use finder_map_id <- result.try(finder_map(place, facts))
-  let #(exit, exit_missing) = exit(place, options, facts)
+  let #(exit, exit_mark, exit_missing) =
+    exit(place, options, spawns.placed, facts)
   use entry <- result.try(entrances(place, options, facts))
   let #(door_sources, door_goal_sources, door_missing) =
     door_rows(place, event, found, facts)
@@ -182,6 +184,17 @@ pub fn plan(
       [event_row(place, event, found)],
     )
     _, _ -> #([], [])
+  }
+  // The row's source stands for its start, its exit and how it is entered.
+  let dungeon_source = case options.exit, options.entrance {
+    None, None ->
+      case
+        list.contains([start_mark, exit_mark, entry.mark], place_file.Guess)
+      {
+        True -> goals.source(place_file.Guess)
+        False -> goals.source(start_mark)
+      }
+    _, _ -> "server_choice"
   }
   let stops =
     list.flatten([
@@ -213,7 +226,7 @@ pub fn plan(
       windows: found.windows,
     ),
     goals: found,
-    dungeon_source: goals.source(start_mark),
+    dungeon_source:,
     circle_source: option.map(entry.circle, fn(one) { goals.source(one.mark) }),
     // Without a timer only the place file says which event the place runs.
     event_source: option.map(found.timer, fn(one) { one.source })
@@ -230,7 +243,8 @@ pub fn plan(
       place.missing,
       event.missing,
       found.missing,
-      unwritten_place(place, event, found),
+      unwritten_place(place, event, found, finder_map_id),
+      file_factions(spawns.placed),
       exit_missing,
       entry.missing,
       door_missing,
@@ -242,12 +256,13 @@ pub fn plan(
   ))
 }
 
-/// What the place file gives that no row holds: its other events, the time of an
-/// event with no timer, and the landings beside its start.
+/// What the place file gives that no row holds: its other events and finder maps, the
+/// time of an event with no timer, and the landings beside its start.
 fn unwritten_place(
   place: Place,
   event: Event,
   found: goals.Goals,
+  finder_map_id: Option(Int),
 ) -> List(Missing) {
   let starts =
     list.filter(place.entrances, fn(one) { one.kind == place_file.Start })
@@ -266,6 +281,8 @@ fn unwritten_place(
   list.flatten([
     list.filter(place.event_ids, fn(id) { id != event.id })
       |> list.map(fn(id) { Missing("public_event_ids", int.to_string(id)) }),
+    list.filter(place.finder_map_ids, fn(id) { Some(id) != finder_map_id })
+      |> list.map(fn(id) { Missing("matching_game_map_ids", int.to_string(id)) }),
     case found.timer, place.timer_bonus_minutes {
       None, Some(minutes) -> [
         Missing(
@@ -277,6 +294,26 @@ fn unwritten_place(
     },
     landed,
   ])
+}
+
+/// The factions the file gives a written stand that its Creature2 row does not: the
+/// row's is written, and another may change whom the unit fights.
+fn file_factions(placed: List(grade.Placed)) -> List(Missing) {
+  list.flat_map(placed, fn(one) {
+    list.unique(one.stand.faction_ids)
+    |> list.filter(fn(id) { id != one.creature.faction_id })
+    |> list.map(fn(id) {
+      Missing(
+        "spawns.faction",
+        one.stand.id
+          <> ": "
+          <> int.to_string(id)
+          <> " in the file, "
+          <> int.to_string(one.creature.faction_id)
+          <> " in Creature2",
+      )
+    })
+  })
 }
 
 /// The circles of an entrance or exit beyond the `written` ones.
@@ -332,8 +369,9 @@ fn finder_map(place: Place, facts: Facts) -> Result(Option(Int), Failure) {
 fn exit(
   place: Place,
   options: Options,
+  placed: List(grade.Placed),
   facts: Facts,
-) -> #(Option(Int), List(Missing)) {
+) -> #(Option(Int), place_file.Mark, List(Missing)) {
   let named =
     list.filter(place.entrances, fn(one) { one.kind == place_file.ExitPortal })
     |> list.filter_map(fn(one) { option.to_result(one.creature_id, Nil) })
@@ -366,7 +404,28 @@ fn exit(
     |> list.flat_map(fn(one) {
       unwritten_circles(option.unwrap(one.creature_id, 0), one.triggers, 0)
     })
-  #(chosen, list.append(others, circles))
+  let absent = case chosen {
+    Some(id) ->
+      case list.any(placed, fn(one) { one.creature.id == id }) {
+        True -> []
+        False -> [
+          Missing(
+            "exit_portal",
+            "Creature2 "
+              <> int.to_string(id)
+              <> " does not stand in the place as written",
+          ),
+        ]
+      }
+    None -> []
+  }
+  let mark =
+    list.find(place.entrances, fn(one) {
+      one.kind == place_file.ExitPortal && one.creature_id == chosen
+    })
+    |> result.map(fn(one) { one.mark })
+    |> result.unwrap(place_file.Guess)
+  #(chosen, mark, list.flatten([others, circles, absent]))
 }
 
 /// The entrance rows, and how the first of them is entered.
@@ -375,6 +434,8 @@ type Entry {
     rows: List(dungeon_rows.EntranceRow),
     clicked: Bool,
     circle: Option(place_file.Circle),
+    /// The mark of the first of them.
+    mark: place_file.Mark,
     missing: List(Missing),
   )
 }
@@ -388,6 +449,7 @@ type Portal {
     at: Point,
     faction_id: Option(Int),
     triggers: List(place_file.Circle),
+    mark: place_file.Mark,
   )
 }
 
@@ -402,7 +464,11 @@ fn entrances(
     Some(id) ->
       case list.find(facts.stands_at(id), fn(one) { one.0 != place.world_id }) {
         Ok(#(world_id, at)) ->
-          Ok(list.append(filed, [Portal(id, world_id, at, None, [])]))
+          Ok(
+            list.append(filed, [
+              Portal(id, world_id, at, None, [], place_file.Guess),
+            ]),
+          )
         Error(Nil) ->
           Error(NoRow("a stored spawn of Creature2 " <> int.to_string(id)))
       }
@@ -493,7 +559,11 @@ fn entrances(
         _ -> []
       },
     ])
-  Ok(Entry(rows:, clicked:, circle:, missing:))
+  let mark =
+    list.first(portals)
+    |> result.map(fn(one) { one.mark })
+    |> result.unwrap(place_file.Guess)
+  Ok(Entry(rows:, clicked:, circle:, mark:, missing:))
 }
 
 fn portal(entrance: Entrance) -> Result(Portal, Nil) {
@@ -505,6 +575,7 @@ fn portal(entrance: Entrance) -> Result(Portal, Nil) {
     at: entrance.at,
     faction_id: entrance.faction_id,
     triggers: entrance.triggers,
+    mark: entrance.mark,
   )
 }
 

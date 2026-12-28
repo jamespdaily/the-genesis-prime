@@ -268,6 +268,8 @@ def lines(client: dungeon_scan.Client, asset: str, request: dict) -> list[str]:
     every = frozenset(prop.id for prop in candidates)
     barring = way.barring(doors + way.opening(doors, changing))
     opened = way.reached(every)
+    # What the barring doors do not open together, one of several others must.
+    alone = "" if way.reached(frozenset(barring)) == opened else " by itself"
     unreached = []
     every_stand = frozenset(range(len(way.stands)))
     for why, numbers in (("behind a shut prop", opened - shut), ("no way found", every_stand - opened - shut)):
@@ -291,7 +293,7 @@ def lines(client: dungeon_scan.Client, asset: str, request: dict) -> list[str]:
             verdict = "bars the way to " + stand_names([way.stands[n] for n in sorted(barring[prop.id])])
         else:
             # Where a start has no floor, part of the place may not have been walked.
-            verdict = "not on the way walked" if way.floorless else "not on the way"
+            verdict = "not on the way walked" if way.floorless else "not on the way" + alone
         if prop.id in way.held:
             verdict = "claimed, with no door row: " + verdict
         said.append("         %d %s (%.1f %.1f %.1f): %s" % (prop.id, name_of(prop), *origin(prop), verdict))

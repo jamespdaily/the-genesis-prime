@@ -113,6 +113,19 @@ pub fn a_place_file_is_read_whole_or_refused_by_name_test() -> Nil {
     )
   let assert [_, hive_queen] = both.encounters
   assert hive_queen.autos == [76_263]
+  // `false` names a creature that never swings, which no row can say.
+  let assert Ok(still) =
+    place_file.place(
+      file: "outpost-m-13",
+      text: changed(
+        "outpost-m-13",
+        "\"auto_attack\": true,",
+        "\"auto_attack\": false,",
+      ),
+    )
+  let swing = "encounters.script.encounter.auto_attack false"
+  assert list.contains(still.missing, place_file.Missing(swing, "hive_queen"))
+  assert !list.contains(missing_keys(outpost.missing), swing)
 
   let storm_event = read_event(145)
   assert storm_event.sequence == [[539], [312], [313], [540], [314]]
@@ -305,6 +318,7 @@ fn stand(id: String, creature_id: Int, x: Float, z: Float) -> Stand {
     keep_height: False,
     prop: 0,
     open: False,
+    faction_ids: [],
   )
 }
 
@@ -791,6 +805,7 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
         [4697],
         [1439],
         [5134],
+        [254],
       ],
       enter: [1439],
       credit: dict.from_list([
@@ -822,6 +837,10 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
       Stand(..stand("two-b", 23_470, 30.0, 0.0), phase: 6),
       Stand(..stand("door", 22_494, 0.0, 0.0), prop: 5, open: True),
     ])
+  let place =
+    Place(..place, encounters: [
+      Encounter(..encounter("rorgh", 23_455, [], []), objective_id: Some(254)),
+    ])
   let plan = planned(place, event, facts)
   let kind = fn(id) { goal_of(plan, id).kind }
   assert kind(312) == dungeon_rows.KillsOfItsGroup
@@ -837,6 +856,16 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
   assert goal_of(plan, 5134).area_z == Some(136.91)
   assert goal_of(plan, 5134).area_radius == Some(5.0)
   assert goal_of(plan, 312).step == Some(2)
+  // The file says what finishes a goal it credits; that the death of a boss
+  // finishes one is this tool's own choice (goal 1662 of Space Madness).
+  let source = fn(id) {
+    let assert Ok(goal) =
+      list.find(plan.goals.goals, fn(goal) { goal.row.objective_id == id })
+    goal.source
+  }
+  assert source(253) == "bezgelor"
+  assert source(254) == "server_choice"
+  assert goal_of(plan, 254).creature_ids == [23_455]
   // A count the rule works out is nothing; another is missing, with both numbers.
   assert has_missing(plan, "counts", "4697: the file says 8, our rule 1")
   assert !has_missing(plan, "counts", "1440")
@@ -965,6 +994,62 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
   assert has_missing(unheld, "entrances.triggers", "36660: 1 of 1")
   assert has_missing(unheld, "radii", "1442")
   assert has_missing(unheld, "timer_bonus_minutes", "40")
+  // The dungeon row is worth no more than its start, exit and first entrance.
+  assert exits.dungeon_source == "bezgelor"
+  let guessed =
+    Place(
+      ..base_place(),
+      entrances: list.map(base_place().entrances, fn(one) {
+        case one.kind {
+          place_file.ExitPortal -> Entrance(..one, mark: Guess)
+          _ -> one
+        }
+      }),
+    )
+  assert planned(guessed, base_event(), base_facts()).dungeon_source
+    == "bezgelor_guess"
+  let assert Ok(chosen) =
+    plan.plan(
+      place: base_place(),
+      event: base_event(),
+      facts: base_facts(),
+      options: plan.Options(..no_options(), exit: Some(36_660)),
+    )
+  assert chosen.dungeon_source == "server_choice"
+  // An exit no written stand is a unit of cannot be used.
+  assert has_missing(chosen, "exit_portal", "36660 does not stand")
+  // Of the finder's maps only the first of a dungeon's queue is written.
+  let queued =
+    planned(
+      Place(..base_place(), finder_map_ids: [73, 80, 116]),
+      base_event(),
+      Facts(
+        ..base_facts(),
+        finder_maps: dict.from_list([
+          #(73, facts.FinderMap(73, 1319, 5)),
+          #(80, facts.FinderMap(80, 1319, 1)),
+          #(116, facts.FinderMap(116, 1319, 1)),
+        ]),
+      ),
+    )
+  let assert [queue] = queued.rows.dungeons
+  assert queue.finder_map_id == Some(80)
+  assert list.filter(missing_of(queued), fn(one) {
+      one.0 == "matching_game_map_ids"
+    })
+    == [#("matching_game_map_ids", "73"), #("matching_game_map_ids", "116")]
+  // A faction of the file that is not its Creature2 row's is not written.
+  let factions =
+    planned(
+      Place(..base_place(), stands: [
+        Stand(..stand("same", 41_201, 0.0, 0.0), faction_ids: [219]),
+        Stand(..stand("other", 41_201, 50.0, 0.0), faction_ids: [219, 586]),
+      ]),
+      base_event(),
+      base_facts(),
+    )
+  assert list.filter(missing_of(factions), fn(one) { one.0 == "spawns.faction" })
+    == [#("spawns.faction", "other: 586 in the file, 219 in Creature2")]
   // The entrance returns to the nearest WorldLocation2 row of its world.
   let assert [entry] = exits.rows.entrances
   assert entry.return_location_id == 17_000
@@ -1004,7 +1089,6 @@ fn encounter(
     id:,
     objective_id: None,
     creature_id: Some(creature_id),
-    mark: Guess,
     autos:,
     abilities: list.map(specials, fn(spell) {
       Ability(spell4_id: Some(spell), first_ms: 1000, every_ms: 2000)

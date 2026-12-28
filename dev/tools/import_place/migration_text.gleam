@@ -249,7 +249,10 @@ fn goal_rows(plan: Plan) -> String {
         <> string.join(list.map(row.creature_ids, int.to_string), ",")
         <> "}",
       ),
-      maybe(goal.creature_source, quoted),
+      case row.creature_ids {
+        [] -> "null"
+        _ -> quoted(goal.source)
+      },
       maybe(row.location_id, int.to_string),
       maybe(row.location_id, fn(_) { quoted(plan.goals.source) }),
       maybe(row.area_zone_id, int.to_string),
@@ -260,7 +263,7 @@ fn goal_rows(plan: Plan) -> String {
         True -> quoted(plan.goals.source)
         False -> "null"
       },
-      quoted(plan.goals.source),
+      quoted(goal.source),
     ]
   })
   |> insert(

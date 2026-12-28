@@ -17,13 +17,10 @@ import tools/import_place/place_file.{
   type Event, type Missing, type Place, type Stand, type Thresholds, Missing,
 }
 
-/// A goal's row with its objective, and the source of the creatures it names.
+/// A goal's row with its objective, and the source of the row and of the creatures
+/// it names.
 pub type Goal {
-  Goal(
-    row: dungeon_rows.GoalRow,
-    objective: Objective,
-    creature_source: Option(String),
-  )
+  Goal(row: dungeon_rows.GoalRow, objective: Objective, source: String)
 }
 
 pub type Timer {
@@ -42,7 +39,7 @@ pub type Stop {
 
 pub type Goals {
   Goals(
-    /// The source of every row the event's file gives.
+    /// The source of what the event's file gives.
     source: String,
     goals: List(Goal),
     /// None where the event has no type 25 row.
@@ -236,14 +233,14 @@ fn home(objective: Objective, event: Event, place: Place) -> Result(Goal, Nil) {
       opens_with_id: None,
       opens_after_id: None,
     )
-  let made = fn(kind, creature_ids, creature_source) {
+  let made = fn(kind, creature_ids, source) {
     Goal(
       row: dungeon_rows.GoalRow(..row, kind:, creature_ids:),
       objective:,
-      creature_source:,
+      source:,
     )
   }
-  let filed = Some(source(event.mark))
+  let filed = source(event.mark)
   let kills_its_group = list.contains(group_kill_types, objective.type_number)
   let is_group = fn(ids) {
     set.from_list(ids) == set.from_list(objective.group)
@@ -252,15 +249,15 @@ fn home(objective: Objective, event: Event, place: Place) -> Result(Goal, Nil) {
     list.contains(event.enter, id) || objective.type_number == arrival_type,
     dict.get(event.credit, id)
   {
-    True, _ -> Ok(arrival(made(dungeon_rows.Arrival, [], None), event))
+    True, _ -> Ok(arrival(made(dungeon_rows.Arrival, [], filed), event))
     False, Ok(place_file.Kill(ids)) ->
       case kills_its_group && is_group(ids) {
-        True -> Ok(made(dungeon_rows.KillsOfItsGroup, [], None))
+        True -> Ok(made(dungeon_rows.KillsOfItsGroup, [], filed))
         False -> Ok(made(dungeon_rows.DeathsOfNamed, ids, filed))
       }
     False, Ok(place_file.Use(ids)) ->
       case is_group(ids) {
-        True -> Ok(made(dungeon_rows.UsesOfItsGroup, [], None))
+        True -> Ok(made(dungeon_rows.UsesOfItsGroup, [], filed))
         False -> Ok(made(dungeon_rows.UsesOfNamed, ids, filed))
       }
     False, Error(Nil) -> {
@@ -271,24 +268,23 @@ fn home(objective: Objective, event: Event, place: Place) -> Result(Goal, Nil) {
           option.to_result(one.creature_id, Nil)
         })
         |> list.unique
-      case bosses, ids {
-        [boss, ..], [_, ..] ->
+      case ids {
+        [_, ..] ->
           case
             kills_its_group && list.all(ids, list.contains(objective.group, _))
           {
-            True -> Ok(made(dungeon_rows.KillsOfItsGroup, [], None))
-            False ->
-              Ok(made(dungeon_rows.DeathsOfNamed, ids, Some(source(boss.mark))))
+            True -> Ok(made(dungeon_rows.KillsOfItsGroup, [], filed))
+            False -> Ok(made(dungeon_rows.DeathsOfNamed, ids, "server_choice"))
           }
-        _, _ ->
+        [] ->
           case
             objective.group,
             kills_its_group,
             list.contains(use_types, objective.type_number)
           {
             [], _, _ -> Error(Nil)
-            _, True, _ -> Ok(made(dungeon_rows.KillsOfItsGroup, [], None))
-            _, _, True -> Ok(made(dungeon_rows.UsesOfItsGroup, [], None))
+            _, True, _ -> Ok(made(dungeon_rows.KillsOfItsGroup, [], filed))
+            _, _, True -> Ok(made(dungeon_rows.UsesOfItsGroup, [], filed))
             _, _, _ -> Error(Nil)
           }
       }

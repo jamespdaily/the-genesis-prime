@@ -207,12 +207,14 @@ fn run(arguments: List(String)) -> Result(String, Stopped) {
     migration_text.text(plan: planned, header:, target: command.target)
   {
     migration_text.DryRun, _ -> Ok(said)
-    migration_text.ToFile(path), Some(text) ->
+    migration_text.ToFile(path), Some(text) -> {
+      io.println(said)
       // The migrator takes every .sql file, so a run cut off must leave none.
       simplifile.write(path <> ".part", text)
       |> result.try(fn(_) { simplifile.rename(at: path <> ".part", to: path) })
-      |> result.map(fn(_) { said <> "wrote " <> path })
+      |> result.map(fn(_) { "wrote " <> path })
       |> result.map_error(FileFailed(path, _))
+    }
     migration_text.ToFile(path), None -> {
       io.println(said)
       Error(Stands(path))
@@ -223,10 +225,11 @@ fn run(arguments: List(String)) -> Result(String, Stopped) {
 fn parse(arguments: List(String)) -> Result(Command, Stopped) {
   case arguments {
     [slug, target, ..rest] -> {
-      let target = case target {
-        "--dry-run" -> migration_text.DryRun
-        path -> migration_text.ToFile(path)
-      }
+      use target <- result.try(case target, string.ends_with(target, ".sql") {
+        "--dry-run", _ -> Ok(migration_text.DryRun)
+        path, True -> Ok(migration_text.ToFile(path))
+        _, False -> Error(Usage)
+      })
       options(rest, plan.Options(leave_out: [], exit: None, entrance: None))
       |> result.map(Command(slug, target, _))
       |> result.replace_error(Usage)

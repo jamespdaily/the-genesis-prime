@@ -33,7 +33,8 @@ pub type Circle {
 
 /// A creature the file stands somewhere. `creature_id` is the Normal one, `None`
 /// for a creature given for Veteran alone. `yaw` is in degrees, `phase` 0 for none,
-/// `prop` the claimed ActivePropId, 0 for none.
+/// `prop` the claimed ActivePropId, 0 for none; `faction_ids` are the file's own,
+/// which no row takes.
 pub type Stand {
   Stand(
     id: String,
@@ -46,6 +47,7 @@ pub type Stand {
     keep_height: Bool,
     prop: Int,
     open: Bool,
+    faction_ids: List(Int),
   )
 }
 
@@ -93,7 +95,6 @@ pub type Encounter {
     id: String,
     objective_id: Option(Int),
     creature_id: Option(Int),
-    mark: Mark,
     autos: List(Int),
     abilities: List(Ability),
   )
@@ -172,8 +173,7 @@ const silent_place = [
 ]
 
 const silent_stand = [
-  "encounter", "role", "height", "faction1", "faction2", "faction_basis",
-  "entity_type", "display_info",
+  "encounter", "role", "height", "faction_basis", "entity_type", "display_info",
 ]
 
 const silent_entrance = ["yaw", "instance_portal_id"]
@@ -320,14 +320,19 @@ fn creature_id() -> Decoder(Option(Int)) {
   or_of_normal(decode.map(decode.int, Some), None)
 }
 
-/// The auto-attack spells, none for `true` or `false`; or the Normal ones of
-/// `{normal, veteran}`.
-fn auto_spells() -> Decoder(List(Int)) {
-  let spells =
-    decode.one_of(decode.list(decode.int), or: [
-      decode.map(decode.bool, fn(_) { [] }),
-    ])
-  or_of_normal(spells, [])
+/// The auto-attack spells, or the Normal ones of `{normal, veteran}`. `true` names
+/// none, and the creature keeps its kind's attack. So it does for `false`, a creature
+/// that never swings, which is missing under `key`.
+fn auto_spells(key: String) -> Decoder(Read(List(Int))) {
+  let named = decode.map(decode.list(decode.int), fn(spells) { #(spells, []) })
+  let swings = {
+    use swings <- decode.map(decode.bool)
+    case swings {
+      True -> #([], [])
+      False -> #([], [Missing(key <> " false", "")])
+    }
+  }
+  or_of_normal(decode.one_of(named, or: [swings]), #([], []))
 }
 
 /// A value, or the Normal one of `{normal, veteran}`; `none` where that names
@@ -510,7 +515,7 @@ fn stand() -> Decoder(Read(Stand)) {
   let what = fn(stand: Stand) { stand.id }
   let read = [
     "id", "creature_id", "position", "yaw", "phase", "keep_height",
-    "active_prop_id", "open",
+    "active_prop_id", "open", "faction1", "faction2",
   ]
   object(prefix: "spawns.", what:, read:, also_silent: silent_stand, decoder: {
     use id <- decode.field("id", decode.string)
@@ -523,6 +528,8 @@ fn stand() -> Decoder(Read(Stand)) {
     use keep_height <- decode.optional_field("keep_height", False, decode.bool)
     use prop <- decode.optional_field("active_prop_id", 0, decode.int)
     use open <- decode.optional_field("open", False, decode.bool)
+    use faction1 <- int_field("faction1")
+    use faction2 <- int_field("faction2")
     decode.success(
       #(
         Stand(
@@ -536,6 +543,7 @@ fn stand() -> Decoder(Read(Stand)) {
           keep_height:,
           prop:,
           open:,
+          faction_ids: option.values([faction1, faction2]),
         ),
         [],
       ),
@@ -550,25 +558,13 @@ fn encounter(prefix: String) -> Decoder(Read(Encounter)) {
     use id <- decode.field("id", decode.string)
     use objective_id <- int_field("objective_id")
     use creature_id <- decode.field("creature_id", creature_id())
-    // Where the entry has no mark of its own, its script's stands for it.
-    use own <- decode.optional_field(
-      "provenance",
-      None,
-      decode.map(mark(), Some),
-    )
-    use scripted <- decode.then(decode.optionally_at(
-      ["script", "provenance"],
-      Guess,
-      mark(),
-    ))
     use #(#(autos, abilities), missing) <- decode.optional_field(
       "script",
       #(#([], []), []),
       script(prefix),
     )
-    let mark = option.unwrap(own, scripted)
     decode.success(#(
-      Encounter(id:, objective_id:, creature_id:, mark:, autos:, abilities:),
+      Encounter(id:, objective_id:, creature_id:, autos:, abilities:),
       list.map(missing, fn(one) { Missing(..one, what: id) }),
     ))
   })
@@ -584,13 +580,17 @@ fn script(prefix: String) -> Decoder(Read(#(List(Int), List(Ability)))) {
       read: ["auto_attack", "abilities"],
       also_silent: silent_script,
       decoder: {
-        use autos <- decode.optional_field("auto_attack", [], auto_spells())
+        use #(autos, still) <- decode.optional_field(
+          "auto_attack",
+          #([], []),
+          auto_spells(prefix <> "script.encounter.auto_attack"),
+        )
         use #(abilities, missing) <- decode.optional_field(
           "abilities",
           #([], []),
           each(ability(prefix)),
         )
-        decode.success(#(#(autos, abilities), missing))
+        decode.success(#(#(autos, abilities), list.append(still, missing)))
       },
     )
   object(

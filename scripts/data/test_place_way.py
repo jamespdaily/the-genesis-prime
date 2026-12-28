@@ -13,6 +13,11 @@ import place_way  # noqa: E402
 from test_cave_floors import cave, doorway, level, quad  # noqa: E402
 from test_dungeon_scan import client_of  # noqa: E402
 
+
+def wall(x: float, low: float, high: float):
+    return quad((x, 0.0, low), (x, 4.0, low), (x, 4.0, high), (x, 0.0, high))
+
+
 # A door's shut shape, across a gap from z = -1 to z = 1.
 SHUT = quad((0.0, 0.0, -1.0), (0.0, 4.0, -1.0), (0.0, 4.0, 1.0), (0.0, 0.0, 1.0))
 DOOR = 101
@@ -68,6 +73,20 @@ class PlaceWay(unittest.TestCase):
         self.assertIn("not on the way walked", partly)
         with self.assertRaisesRegex(place_way.Refused, "no floor under the start .*teleport WorldLocation2 7"):
             said(only_way, [], [AIR])
+
+        # Behind a first door two more stand side by side: none opens the way alone, and one of the two must.
+        files = cave(
+            *[floor, *doorway(5.0, -1.0, 1.0), wall(9.0, -4.0, -3.0), wall(9.0, -1.0, 1.0), wall(9.0, 3.0, 4.0)],
+            props=[
+                ("prp_door_a", SHUT, 5.0),
+                ("prp_door_b", wall(0.0, -3.0, -1.0), 9.0),
+                ("prp_door_c", wall(0.0, 1.0, 3.0), 9.0),
+            ],
+        )
+        stands = [[312, "the boss", 12.0, 0.0, 0.0, 0.0]]
+        request = {"door_words": ["door"], "claimed": [], "held": [], "starts": [START], "stands": stands}
+        pair = place_way.lines(client_of(files), "Map\\Test", request)
+        self.assertEqual(2, sum(line.endswith("not on the way by itself") for line in pair), pair)
 
 
 if __name__ == "__main__":
