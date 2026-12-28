@@ -200,9 +200,12 @@ import genesis_prime/data/message/group_leave.{type GroupLeave}
 import genesis_prime/data/message/group_promote.{type GroupPromote}
 import genesis_prime/data/message/group_request_answer.{type GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{type GroupRequestJoin}
+import genesis_prime/data/message/guild_bank_bag_move.{type GuildBankBagMove}
+import genesis_prime/data/message/guild_bank_item_move.{type GuildBankItemMove}
 import genesis_prime/data/message/guild_bank_money_request.{
   type GuildBankMoneyRequest,
 }
+import genesis_prime/data/message/guild_bank_tab_open.{type GuildBankTabOpen}
 import genesis_prime/data/message/guild_bank_tab_request.{
   type GuildBankTabRequest,
 }
@@ -635,6 +638,9 @@ pub type ClientMessage {
   StoreHistoryRequest(message: StoreHistoryRequest)
   RuneInstallRequest(message: RuneInstallRequest)
   GuildBankMoneyRequest(message: GuildBankMoneyRequest)
+  GuildBankTabOpen(message: GuildBankTabOpen)
+  GuildBankItemMove(message: GuildBankItemMove)
+  GuildBankBagMove(message: GuildBankBagMove)
 }
 
 /// Why a body is not a message the client sends.
@@ -1448,6 +1454,12 @@ pub fn decode(
         guild_bank_money_request.decode,
         GuildBankMoneyRequest,
       )
+    0x0477 ->
+      decoded(body, message_id, guild_bank_tab_open.decode, GuildBankTabOpen)
+    0x0471 ->
+      decoded(body, message_id, guild_bank_item_move.decode, GuildBankItemMove)
+    0x0473 ->
+      decoded(body, message_id, guild_bank_bag_move.decode, GuildBankBagMove)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1719,6 +1731,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     StoreHistoryRequest(message:) -> store_history_request.encode(message)
     RuneInstallRequest(message:) -> rune_install_request.encode(message)
     GuildBankMoneyRequest(message:) -> guild_bank_money_request.encode(message)
+    GuildBankTabOpen(message:) -> guild_bank_tab_open.encode(message)
+    GuildBankItemMove(message:) -> guild_bank_item_move.encode(message)
+    GuildBankBagMove(message:) -> guild_bank_bag_move.encode(message)
   }
 }
 
@@ -1954,6 +1969,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     StoreHistoryRequest(..) -> store_history_request.message_id
     RuneInstallRequest(..) -> rune_install_request.message_id
     GuildBankMoneyRequest(..) -> guild_bank_money_request.message_id
+    GuildBankTabOpen(..) -> guild_bank_tab_open.message_id
+    GuildBankItemMove(..) -> guild_bank_item_move.message_id
+    GuildBankBagMove(..) -> guild_bank_bag_move.message_id
   }
 }
 
@@ -2188,7 +2206,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | StorePurchaseForCharacter(..)
     | StoreHistoryRequest(..)
     | RuneInstallRequest(..)
-    | GuildBankMoneyRequest(..) -> None
+    | GuildBankMoneyRequest(..)
+    | GuildBankTabOpen(..)
+    | GuildBankItemMove(..)
+    | GuildBankBagMove(..) -> None
   }
 }
 
@@ -2424,6 +2445,9 @@ pub fn name(message: ClientMessage) -> String {
     StoreHistoryRequest(..) -> "store_history_request"
     RuneInstallRequest(..) -> "rune_install_request"
     GuildBankMoneyRequest(..) -> "guild_bank_money_request"
+    GuildBankTabOpen(..) -> "guild_bank_tab_open"
+    GuildBankItemMove(..) -> "guild_bank_item_move"
+    GuildBankBagMove(..) -> "guild_bank_bag_move"
   }
 }
 

@@ -9272,6 +9272,111 @@ fields = [
 ]
 
 [[message]]
+id = 0x0477
+name = "guild_bank_tab_open"
+direction = "client_to_server"
+feature = "guild_bank"
+process = "character_after_unit"
+reads = ["picture", "place"]
+evidence = "opcode.0x477"
+summary = "the client asks for the content of a guild bank tab it has not loaded: the guild's identity and the tab's item location, 100 + tab for a guild"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x477", named_by = "opcode.0x477" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x477", named_by = "opcode.0x477" },
+  { name = "location", kind = "unsigned", bits = 9, evidence = "opcode.0x477", named_by = "0x14057ee50" },
+]
+
+[[message]]
+id = 0x0471
+name = "guild_bank_item_move"
+direction = "client_to_server"
+feature = "guild_bank"
+process = "character_after_unit"
+reads = ["picture", "place"]
+evidence = "opcode.0x471"
+summary = "the client moves an item inside the guild bank: the guild's identity, the moved item's guid, the guid of the item at the destination (0 for none), the place it leaves, the place it goes to and a count, 0 for the whole stack"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x471", named_by = "0x140091980" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x471", named_by = "0x140091980" },
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "0x140090fb0", named_by = "opcode.0x471" },
+  { name = "destination_item_guid", kind = "unsigned", bits = 64, evidence = "0x140090fb0", named_by = "opcode.0x471" },
+  { name = "source", kind = "record", record = "item_place", evidence = "0x140090fb0", named_by = "opcode.0x471" },
+  { name = "destination", kind = "record", record = "item_place", evidence = "0x140090fb0", named_by = "opcode.0x471" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "0x140090fb0", named_by = "opcode.0x471" },
+]
+
+[[message]]
+id = 0x0473
+name = "guild_bank_bag_move"
+direction = "client_to_server"
+feature = "guild_bank"
+process = "character_after_unit"
+reads = ["picture", "place"]
+evidence = "opcode.0x473"
+summary = "the client moves an item between the bags and the guild bank: the guild's identity, the bank item's guid, the bag item's guid, the bank item's Item2 id, the destination, the source, one bit that asks for any free bag slot and a count, 0 for the whole stack"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x473", named_by = "0x140091840" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x473", named_by = "0x140091840" },
+  { name = "bank_item_guid", kind = "unsigned", bits = 64, evidence = "0x140091840", named_by = "opcode.0x473" },
+  { name = "bag_item_guid", kind = "unsigned", bits = 64, evidence = "0x140091840", named_by = "opcode.0x473" },
+  { name = "item_id", kind = "unsigned", bits = 18, evidence = "0x140091840", named_by = "opcode.0x473" },
+  { name = "destination", kind = "record", record = "item_place", evidence = "0x140091840", named_by = "opcode.0x473" },
+  { name = "source", kind = "record", record = "item_place", evidence = "0x140091840", named_by = "opcode.0x473" },
+  { name = "any_free_slot", kind = "unsigned", bits = 1, evidence = "0x140091840", named_by = "opcode.0x473" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "0x140091840", named_by = "opcode.0x473" },
+]
+
+[[message]]
+id = 0x047A
+name = "guild_bank_tab"
+direction = "server_to_client"
+evidence = "opcode.0x47a"
+summary = "the content of one guild bank tab: the guild's identity, the tab's item location and its items; the client keeps the tab as loaded and ignores an item whose guid it holds"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x47a", named_by = "0x14057cdc0" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x47a", named_by = "0x14057cdc0" },
+  { name = "location", kind = "unsigned", bits = 9, evidence = "opcode.0x47a", named_by = "0x14057cdc0" },
+  { name = "items", kind = "array", count_bits = 32, element = "shared_item", evidence = "opcode.0x47a", named_by = "0x14057cdc0" },
+]
+
+[[message]]
+id = 0x046F
+name = "guild_bank_item_added"
+direction = "server_to_client"
+evidence = "opcode.0x46f"
+summary = "an item of a guild bank: the guild's identity and the item; the client ignores a guid its tab holds"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x46f", named_by = "0x14057d190" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x46f", named_by = "0x14057d190" },
+  { name = "item", kind = "record", record = "shared_item", evidence = "opcode.0x46f", named_by = "0x14057d190" },
+]
+
+[[message]]
+id = 0x0470
+name = "guild_bank_item_removed"
+direction = "server_to_client"
+evidence = "opcode.0x470"
+summary = "an item left the guild bank: the guild's identity and the item's guid"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x470", named_by = "0x14057d370" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x470", named_by = "0x14057d370" },
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x470", named_by = "0x14057d370" },
+]
+
+[[message]]
+id = 0x0476
+name = "guild_bank_item_count"
+direction = "server_to_client"
+evidence = "opcode.0x476"
+summary = "a guild bank stack has a new count: the guild's identity, the item's guid and the count"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x476", named_by = "0x14057d530" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x476", named_by = "0x14057d530" },
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x476", named_by = "0x14057d530" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "opcode.0x476", named_by = "0x14057d530" },
+]
+
+[[message]]
 id = 0x0478
 name = "guild_bank_tab_count"
 direction = "server_to_client"
