@@ -1071,12 +1071,12 @@ pub type Role {
   /// `counted_with` (none for a child a proc fire, a tick or the server started), and reads an
   /// item's passed-in value as the item's cast does: `from` is the item that pressed the cast
   /// that started it, its use or its worn spell (`handed_down`), none otherwise.
-  /// `named_player` is the player the child is truly started on (`Live.named_player`), none
-  /// for a child on a struck unit or on the caster as a stand-in. `named_creature` is the creature the child was started on when a bag press
-  /// named that creature (`Live.named_creature`). `fired` says the cast belongs to a proc's result: the cast a proc fire
-  /// starts and every Proxy child, tick child and delayed child below it. A fired cast raises
-  /// no event for any proc (`cast_proc` module doc, the reading
-  /// `Spell4Effects.effectType.14.chaining`).
+  /// `named_player` is the player the child is truly started on (`Live.named_player`), none for a
+  /// child on a struck unit or on the caster as a stand-in. `named_creature` is the creature the
+  /// child was started on when a bag press named that creature (`Live.named_creature`). `fired`
+  /// says the cast belongs to a proc's result: the cast a proc fire starts and every Proxy child,
+  /// tick child and delayed child below it. A fired cast raises no event for any proc (`cast_proc`
+  /// module doc, the reading `Spell4Effects.effectType.14.chaining`).
   Child(
     counted_with: AdvanceWith,
     from: Option(PressedFrom),

@@ -1009,15 +1009,15 @@ fn node_ended_now(
   }
 }
 
-/// The Proxies of a go that start their child at each tick (`Proxy.period`); the others
-/// start theirs at the go. One aimed at the caster ticks on the caster; one aimed at the
-/// primary target ticks on the player the cast is aimed at (`press_target`) or the creature
-/// the bag press named (`named_creature`), or on the caster when there is neither, as the go
-/// starts its child. One aimed at the primary target of a cast truly on the caster is kept as
-/// one aimed at the caster, so that its ticks name the caster too. One aimed at the area ticks on the
-/// cast's primary target, the unit whose node ends it, and carries the go's `phase`, the pose
-/// the cast started at and the pose the primary target stood in at the go (`primary_pose`,
-/// none for the caster), which the units inside the area are found around at each tick.
+/// The Proxies of a go that start their child at each tick (`Proxy.period`); the others start
+/// theirs at the go. One aimed at the caster ticks on the caster; one aimed at the primary target
+/// ticks on the player the cast is aimed at (`press_target`) or the creature the bag press named
+/// (`named_creature`), or on the caster when there is neither, as the go starts its child. One
+/// aimed at the primary target of a cast truly on the caster is kept as one aimed at the caster, so
+/// that its ticks name the caster too. One aimed at the area ticks on the cast's primary target,
+/// the unit whose node ends it, and carries the go's `phase`, the pose the cast started at and the
+/// pose the primary target stood in at the go (`primary_pose`, none for the caster), which the
+/// units inside the area are found around at each tick.
 pub fn proxies_ticking(
   proxies proxies: List(Proxy),
   caster caster: Caster,
