@@ -105,7 +105,7 @@ import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kinds}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_unit_type.{
-  Harvest, NonPlayer, Turret,
+  Destructible, Harvest, NonPlayer, Turret,
 }
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/player/departures
@@ -2477,7 +2477,7 @@ fn is_unrun_turret(
     kinds
   {
     Turret, Some(kinds) -> !dict.has_key(kinds.by_creature, creature.id)
-    Turret, None | NonPlayer, _ | Harvest, _ -> False
+    Turret, None | NonPlayer, _ | Harvest, _ | Destructible, _ -> False
   }
 }
 
