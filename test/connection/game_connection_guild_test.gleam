@@ -1,8 +1,8 @@
 //// How the game connection takes guild frames it cannot take. A 0x0481 or 0x04B1 body cut short
-//// is one the client's writer does not make, so the connection ends. The client sends 0x04B2
-//// and 0x04B3 for guild actions the first guild steps do not use (`sent_message.all()` holds
-//// them: the client's own senders). A whole frame the server does not know is logged as
-//// unhandled and the connection goes on, answering a ping as before.
+//// is one the client's writer does not make, so the connection ends. The client sends 0x04A6
+//// (`sent_message.all()` holds it: the client's own senders), of which the server has no
+//// entry. A whole frame the server does not know is logged as unhandled and the connection
+//// goes on, answering a ping as before.
 
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/client_message
@@ -24,14 +24,14 @@ import tools/owned_test
 
 pub fn guild_codec_unknown_guild_frame_is_unhandled_test() -> Nil {
   use <- owned_test.run(60_000)
-  // 0x04B2 is a guild opcode the client sends and the schema has no entry for.
-  let unknown = 0x04B2
+  // 0x04A6 is an opcode the client sends and the schema has no entry for.
+  let unknown = 0x04A6
   assert list.contains(sent_message.all(), unknown)
     && !list.contains(game_connection.taken_message_ids(), unknown)
-    as "0x04B2 is a message the client sends and the server takes no row of"
+    as "0x04A6 is a message the client sends and the server takes no row of"
   assert client_message.decode(message_id: unknown, body: <<>>)
     == Error(client_message.UnknownMessage(message_id: unknown))
-    as "the schema has no entry for 0x04B2"
+    as "the schema has no entry for 0x04A6"
   // The control: 0x04B1 has an entry, so the same decoder reads its whole body (the widths of the
   // client's writer: the identity, a 32-bit and a 64-bit value, an empty name, the operation in 6
   // bits) as a message and not as an unknown one.
@@ -57,7 +57,7 @@ pub fn guild_codec_unknown_guild_frame_is_unhandled_test() -> Nil {
         operation: Leave,
       )),
     )
-    as "0x04B1 is a guild frame the schema reads, unlike 0x04B2"
+    as "0x04B1 is a guild frame the schema reads, unlike 0x04A6"
   let frames = [
     #(
       "sent on its own",
