@@ -95,6 +95,44 @@ pub fn mounted(
   unit unit: unit_state.State,
   spell4_id spell4_id: Int,
 ) -> #(unit_state.State, List(Out)) {
+  self_cast(unit:, spell: instant(spell4_id:))
+}
+
+/// The unit riding `mount`, put on it as `mounted` does.
+pub fn mounted_on(
+  unit unit: unit_state.State,
+  mount mount: ride.Mount,
+) -> #(unit_state.State, List(Out)) {
+  let spell = instant(spell4_id: ground_spell)
+  let assert [row, ..] =
+    list.filter_map(spell.effects, fn(planned) {
+      case planned.kind {
+        spell_plan.MountEffect(mount: row) -> Ok(row)
+        _ -> Error(Nil)
+      }
+    })
+    as "a mount's spell has a mount row"
+  let row =
+    spell_plan.MountRow(
+      ..row,
+      creature_id: mount.creature_id,
+      vehicle_id: mount.vehicle_id,
+      board_display_id: mount.board_display_id,
+    )
+  self_cast(
+    unit:,
+    spell: cast_support.with_effects(spell:, kinds: [
+      spell_plan.MountEffect(mount: row),
+    ]),
+  )
+}
+
+/// The unit once a spell it casts on itself has gone and its input is settled, and what that
+/// wrote.
+pub fn self_cast(
+  unit unit: unit_state.State,
+  spell spell: spell_plan.Spell,
+) -> #(unit_state.State, List(Out)) {
   let unit_settings = unit_take_support.the_unit_settings()
   let now = world_entry_support.now()
   let #(unit, boarded) =
@@ -105,7 +143,7 @@ pub fn mounted(
       taken: cast.level_up_started(
         cast: unit.cast,
         caster: casting.caster_of(tables: unit_settings.tables, entered: unit),
-        spell: instant(spell4_id:),
+        spell:,
         now:,
       ),
     )

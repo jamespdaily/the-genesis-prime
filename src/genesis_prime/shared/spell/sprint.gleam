@@ -227,7 +227,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sprint",
-      missing: "a press while mounted is not refused, and the passive abilities that trigger on a sprint are not handled: no event of the cast rule fires a sprint's procs",
+      missing: "the passive abilities that trigger on a sprint are not handled: no event of the cast rule fires a sprint's procs",
     ),
     gap.Entry(
       area: "Mount sprint",

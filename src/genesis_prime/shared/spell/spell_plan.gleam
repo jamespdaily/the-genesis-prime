@@ -2808,6 +2808,8 @@ pub type LeftOutReason {
   /// when its delay is 0 (`0x1405d6880.delayed_apply`) and its own handling of the delay for this
   /// type is not read, so the row gives nothing (a guess).
   ChargeGiveDelayed
+  /// A Disembark row with a delayTime, which no rule waits for: it takes nobody off.
+  DismountDelayed
   /// A mount row whose creature has no unitVehicleId and which names no UnitVehicle itself.
   SummonWithoutVehicle
   /// A row of a summoned unit whose targetFlags is not 1: it reaches past the caster.
@@ -4186,7 +4188,7 @@ fn given_mount_spells(tables tables: table_store.Tables) -> List(Int) {
   |> list.unique
 }
 
-/// The riding licences an item gives, by Spell4 id, each with what it adds to the mount's
+/// The riding licences the AddSpell rows give, by Spell4 id, each with what it adds to the mount's
 /// speed: dataBits00 of each AddSpell row whose spell is a licence (`licence_speed_in`).
 fn given_licences(
   tables tables: table_store.Tables,
@@ -7317,11 +7319,15 @@ fn charge_change_reading(
 }
 
 /// A Disembark row as a `Dismount`, with its apply prerequisites read as a heal's are
-/// (`applied_condition_of`).
+/// (`applied_condition_of`). Left out with `DismountDelayed` when it has a delayTime.
 fn dismount_reading(
   tables tables: table_store.Tables,
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(RowReading, PlanError) {
+  use <- bool.guard(
+    when: effect.delay_time > 0,
+    return: Ok(LeftOut(why: DismountDelayed)),
+  )
   use condition <- result.map(applied_condition_of(
     tables:,
     effect:,

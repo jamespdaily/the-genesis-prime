@@ -1745,6 +1745,16 @@ pub fn standing_changed(
   unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
+  let #(entered, effects) = standing_decided(entered:, unit_settings:, now:)
+  cast_effects(entered:, unit_settings:, now:, effects:)
+}
+
+/// What `standing_changed` decides, kept in the unit, with the effects still to be carried out.
+fn standing_decided(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(cast_state.Effect)) {
   let wanted =
     wanted_of(
       entered:,
@@ -1760,11 +1770,9 @@ pub fn standing_changed(
       wanted: wanted.standing,
       now:,
     )
-  cast_effects(
-    entered: with_cast(entered:, cast: changed),
-    unit_settings:,
-    now:,
-    effects: list.flatten([wanted.warnings, unbuilt, decided]),
+  #(
+    with_cast(entered:, cast: changed),
+    list.flatten([wanted.warnings, unbuilt, decided]),
   )
 }
 
@@ -2227,14 +2235,17 @@ fn carried_out(
 }
 
 /// What a step left, then the standing casts made what the unit now wants
-/// (`standing_changed`): a riding licence stands while the unit rides.
+/// (`standing_decided`): a riding licence stands while the unit rides. The ride changes inside
+/// an effect, so no proc fires here (`carried_out`).
 fn then_standing(
   done done: #(unit_state.State, List(Out)),
   unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   let #(entered, outs) = done
-  let #(entered, standing) = standing_changed(entered:, unit_settings:, now:)
+  let #(entered, effects) = standing_decided(entered:, unit_settings:, now:)
+  let #(entered, standing) =
+    carried_out(entered:, unit_settings:, now:, effects:)
   #(entered, list.append(outs, standing))
 }
 
