@@ -12,6 +12,7 @@
 ////   guess.
 
 import character/world_entry_support
+import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_visual
@@ -25,19 +26,34 @@ import genesis_prime/data/message/vehicle_seat_left.{VehicleSeatLeft}
 import genesis_prime/data/message/vehicle_seat_taken
 import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/data/world/start_place
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{OwnEffect}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/ride
+import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_id_range
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/unit/exchange
+import genesis_prime/unit/movement/in_world_move
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out
 import genesis_prime/unit/ride/ride_step
+import genesis_prime/unit/sight/player_address
+import genesis_prime/unit/spell/casting
+import genesis_prime/unit/state as unit_state
+import gleam/dict
 import gleam/list
+import gleam/option.{None, Some}
 import root/unit_take_support
 import shared/spell/crowd_control_support
+import support/connection_rule_support as rule_support
 import support/game_connection_support as connection_support
 import support/game_wire_support
 import support/ride_support
+import support/unit_driver
 import tools/owned_test
 
 fn ids(frames: List(Frame)) -> List(Int) {
@@ -291,6 +307,149 @@ pub fn the_death_of_a_rider_ends_the_ride_first_test() -> Nil {
       #("control", ride_support.rider),
       #("destroyed", mount.unit_id),
       #("control", unit_id_range.ghost_unit_id(ride_support.rider)),
+    ]
+}
+
+/// The ride each move to a viewer says, the place it says and its commands.
+fn said(outs: List(out.Out)) -> List(move_stamp.Move) {
+  list.filter_map(outs, fn(sent) {
+    case sent {
+      out.TellMove(move:, ..) -> Ok(move)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The unit, seen by the player of connection 3.
+fn seen(entered: unit_state.State) -> unit_state.State {
+  unit_state.State(
+    ..entered,
+    viewers: dict.from_list([
+      #(
+        connection_support.viewer_address(3),
+        player_address.Viewer(
+          unit_id: connection_support.viewer_unit_id(3),
+          generation: connection_support.viewer_sight(3),
+        ),
+      ),
+    ]),
+  )
+}
+
+fn unit_of(state: game_connection.State) -> unit_state.State {
+  let assert Some(entered) = unit_driver.unit_of(state:)
+    as "the player is in the world"
+  entered
+}
+
+pub fn a_ride_that_stands_still_is_seen_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let entered = seen(unit_take_support.entered())
+  let mount =
+    ride.Ride(
+      key: ride.Key(cast_id: 1, effect_id: Spell4EffectsId(224_965)),
+      mount: ride_support.board(),
+      unit_id: unit_id_range.mount_unit_id(rider: entered.unit_id, count: 0),
+    )
+  let assert Ok(#(riding, outs)) =
+    ride_step.boarded(
+      entered:,
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      ride: mount,
+    )
+  let place = movement.place(state: riding.movement)
+  let assert [start] = said(outs) as "a start with no move is told"
+  assert start.unit_id == entered.unit_id
+  assert start.ride
+    == Some(ride.Ridden(
+      ride: mount,
+      level: unit_state.level_of(entered:),
+      faction_id: entered.unit.tail.faction_id,
+    ))
+  assert start.place == place
+  assert start.commands == in_world_move.commands(place:)
+    as "the position and the facing"
+  let #(_, outs) =
+    ride_step.left(entered: riding, now: world_entry_support.now(), ride: mount)
+  let assert [end] = said(outs) as "and so is its end"
+  assert end.ride == None && end.commands == in_world_move.commands(place:)
+}
+
+pub fn a_rider_who_dies_or_is_moved_is_off_the_mount_first_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _) = ride_support.boarded_seen_by(viewers: [3])
+  let #(_, dead) = connection_support.killed(state)
+  let order =
+    list.filter_map(rule_support.effects_of(dead), fn(effect) {
+      case effect {
+        OwnEffect(step.Tell(
+          request: connection_exchange.AskGame(exchange.TellMove(move:)),
+          ..,
+        )) ->
+          case move.ride {
+            None -> Ok("off the mount")
+            Some(_) -> Ok("riding")
+          }
+        OwnEffect(step.Tell(
+          request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
+            news: unit_news.PeerNews(news: unit_news.Died, ..),
+            ..,
+          ))),
+          ..,
+        )) -> Ok("died")
+        _ -> Error(Nil)
+      }
+    })
+  assert order == ["off the mount", "died"]
+  let entered = unit_of(state)
+  let was = movement.place(state: entered.movement)
+  let to =
+    start_place.moved(
+      place: was,
+      x: ride_support.course_x,
+      y: ride_support.course_y,
+      z: ride_support.course_z,
+    )
+  let #(_, outs) =
+    casting.server_moved(
+      entered:,
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      place: to,
+    )
+  assert list.map(said(outs), fn(move) { #(move.ride, move.place) })
+    == [#(None, was), #(None, to)]
+}
+
+/// The two halves of a second summon, told in order: the old ride's end says no ride,
+/// though the unit holds the new one by then.
+pub fn a_second_summon_tells_the_end_and_then_the_new_ride_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _) = ride_support.boarded_seen_by(viewers: [3])
+  let entered = unit_of(state)
+  let #(_, outs) =
+    casting.ride_stepped(
+      entered:,
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      input: ride.Mounted(
+        owner: entered.unit_id,
+        key: ride.Key(cast_id: 900, effect_id: Spell4EffectsId(4742)),
+        mount: ride.Mount(
+          creature_id: Creature2Id(8725),
+          vehicle_id: 1,
+          board_display_id: 0,
+        ),
+        alive: True,
+      ),
+    )
+  assert list.map(said(outs), fn(move) {
+      option.map(move.ride, fn(told) { told.ride.unit_id })
+    })
+    == [
+      None,
+      Some(unit_id_range.mount_unit_id(rider: entered.unit_id, count: 1)),
     ]
 }
 

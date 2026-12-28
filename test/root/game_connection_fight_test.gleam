@@ -134,6 +134,7 @@ pub fn a_viewer_writes_a_cast_start_only_for_a_caster_its_client_shows_and_a_go_
         news: Appeared(
           game_connection_support.another_unit(),
           generation: generation.first(),
+          ride: None,
         ),
       )),
     )
@@ -198,6 +199,7 @@ pub fn a_viewer_writes_the_finish_of_each_cast_of_a_unit_before_the_unit_is_remo
         news: Appeared(
           game_connection_support.another_unit(),
           generation: generation.first(),
+          ride: None,
         ),
       )),
     )

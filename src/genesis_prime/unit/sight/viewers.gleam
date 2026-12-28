@@ -435,6 +435,7 @@ pub fn map_sent(
                 news: unit_news.Appeared(
                   unit: appearance(entered:, now:),
                   generation:,
+                  ride: None,
                 ),
               ),
               ..list.append(
@@ -794,7 +795,7 @@ pub fn viewer_takes(
     return: #(entered, [refusal_logged(unit_id:)]),
   )
   case news.news {
-    unit_news.Appeared(unit:, generation:) -> {
+    unit_news.Appeared(unit:, generation:, ..) -> {
       use <- bool.guard(when: set.contains(entered.gone, unit_id), return: {
         let #(viewing, dropped) =
           move_stamp.departed(viewing: entered.viewing, unit_id:, generation:)
@@ -1538,6 +1539,7 @@ fn viewer_unseen(
 /// notice leave that sight remembered as ended, so its moves are dropped. A hold that overflows is warned of once.
 pub fn move_sent(
   entered entered: unit_state.State,
+  unit_settings _unit_settings: UnitSettings,
   now now: Now,
   move move: move_stamp.Move,
 ) -> #(unit_state.State, List(Out)) {

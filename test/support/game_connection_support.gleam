@@ -2534,7 +2534,29 @@ pub fn moving(
   server_time_ms server_time_ms: Int,
   commands commands: List(relayed_movement.RelayedMovement),
 ) -> move_stamp.Move {
-  move_stamp.Move(unit_id:, generation:, server_time_ms:, commands:)
+  move_stamp.Move(
+    unit_id:,
+    generation:,
+    server_time_ms:,
+    commands:,
+    ride: None,
+    place: a_place(),
+  )
+}
+
+/// A place a move holds where no test reads it: the origin of World 1.
+pub fn a_place() -> Place {
+  let assert Ok(place) =
+    start_place.place(
+      world_id: 1,
+      world_zone_id: 0,
+      x: 0.0,
+      y: 0.0,
+      z: 0.0,
+      facing: start_place.unturned,
+    )
+    as "World 1 is a world"
+  place
 }
 
 /// A chunk of a move of the tests' player's unit as its connection sends it to the player of
@@ -2677,7 +2699,11 @@ pub fn event_of(step: Step) -> Event(ConnectionEvent(Message, Answer)) {
     Appears ->
       sent_by_a_peer(news_of(
         unit_id: 9,
-        news: Appeared(unit: another_unit(), generation: generation.first()),
+        news: Appeared(
+          unit: another_unit(),
+          generation: generation.first(),
+          ride: None,
+        ),
       ))
     AppearsLater ->
       sent_by_a_peer(news_of(
@@ -2685,6 +2711,7 @@ pub fn event_of(step: Step) -> Event(ConnectionEvent(Message, Answer)) {
         news: Appeared(
           unit: another_unit(),
           generation: generation.after(generation: generation.first()),
+          ride: None,
         ),
       ))
     Moves ->
@@ -4871,6 +4898,7 @@ pub fn armor_pressed_at_the_ally(
         news: Appeared(
           unit: UnitCreatePlayer(..another_unit(), unit_id: ally_unit),
           generation: generation.first(),
+          ride: None,
         ),
       )),
     )

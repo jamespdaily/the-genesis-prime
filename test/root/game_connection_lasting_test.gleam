@@ -29,7 +29,7 @@ import genesis_prime/shared/unit/unit_news.{
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import map/map_support
 import support/connection_rule_support as support
 import support/game_connection_support
@@ -65,6 +65,7 @@ pub fn a_viewer_writes_0x811_and_0x813_only_for_a_cast_whose_start_it_wrote_test
         news: Appeared(
           game_connection_support.another_unit(),
           generation: generation.first(),
+          ride: None,
         ),
       )),
     )
@@ -138,6 +139,7 @@ pub fn a_cast_the_client_destroyed_with_a_0x811_is_forgotten_and_no_stale_finish
         news: Appeared(
           game_connection_support.another_unit(),
           generation: generation.first(),
+          ride: None,
         ),
       )),
     )
@@ -234,6 +236,7 @@ pub fn a_viewer_gets_a_tick_only_for_a_cast_it_was_shown_test() -> Nil {
         news: Appeared(
           game_connection_support.another_unit(),
           generation: generation.first(),
+          ride: None,
         ),
       )),
     )
@@ -295,7 +298,7 @@ pub fn a_cast_listed_in_a_unit_create_is_written_and_finished_like_a_watched_one
   let #(state, taken) =
     told(
       game_connection_support.in_world(),
-      Appeared(created, generation: generation.first()),
+      Appeared(created, generation: generation.first(), ride: None),
     )
   assert game_connection_support.written_ids(taken) == [0x0262]
   let go =
@@ -323,7 +326,7 @@ pub fn a_cast_listed_in_a_unit_create_is_written_and_finished_like_a_watched_one
   assert game_connection_support.written_ids(taken) == [0x0811]
     as "a listed cast's 0x811 is written"
   let #(state, taken) =
-    told(state, Appeared(created, generation: generation.first()))
+    told(state, Appeared(created, generation: generation.first(), ride: None))
   assert game_connection_support.written_ids(taken) == []
     as "a second create of the shown unit writes nothing"
   let #(after, taken) = told(state, CastFinished(cast_id: first))
@@ -338,7 +341,7 @@ pub fn a_cast_listed_in_a_unit_create_is_written_and_finished_like_a_watched_one
   let #(shown, _) =
     told(
       game_connection_support.in_world(),
-      Appeared(created, generation: generation.first()),
+      Appeared(created, generation: generation.first(), ride: None),
     )
   let #(_, taken) = told(shown, Removed)
   assert game_connection_support.written_ids(taken) == [0x07FE, 0x07FE, 0x0355]

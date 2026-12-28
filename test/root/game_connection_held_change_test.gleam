@@ -1107,7 +1107,11 @@ fn showing_casts(
         state:,
         event: from_caster(
           caster:,
-          news: Appeared(unit: unit(caster), generation: generation.first()),
+          news: Appeared(
+            unit: unit(caster),
+            generation: generation.first(),
+            ride: None,
+          ),
         ),
       )
     list.fold(cast_ids, state, fn(state, cast_id) {
@@ -1416,6 +1420,7 @@ pub fn the_end_of_a_kept_change_whose_caster_left_the_players_sight_writes_the_c
                   unit_id: support.viewer_unit_id(3),
                 ),
                 generation: generation.first(),
+                ride: None,
               ),
             )
           CasterSeenListing(cast_id:) ->
@@ -1432,6 +1437,7 @@ pub fn the_end_of_a_kept_change_whose_caster_left_the_players_sight_writes_the_c
                   cast_id: 0,
                 ),
                 generation: generation.first(),
+                ride: None,
               ),
             )
           CasterFinishes ->
@@ -2307,6 +2313,7 @@ fn caster_shown_casting(
       news: Appeared(
         unit: UnitCreatePlayer(..support.another_unit(), unit_id: caster_unit),
         generation: support.viewer_sight(3),
+        ride: None,
       ),
     )),
     support.sent_by_a_peer(support.news_of(

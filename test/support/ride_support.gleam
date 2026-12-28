@@ -128,8 +128,23 @@ pub fn frames_of(steps steps: List(ConnectionStep(Request))) -> List(Frame) {
 /// The projector used at the connection's clock 0 and its casts run: the rider and every
 /// frame written.
 pub fn boarded() -> #(game_connection.State, List(Frame)) {
-  let #(state, started) =
-    departures_support.press_at(state: at_the_projector(), ms: 0)
+  boarded_from(state: at_the_projector())
+}
+
+/// The same, with the players of these connections seeing the rider.
+pub fn boarded_seen_by(
+  viewers viewers: List(Int),
+) -> #(game_connection.State, List(Frame)) {
+  boarded_from(state: connection_support.watched_by(
+    state: at_the_projector(),
+    viewers:,
+  ))
+}
+
+fn boarded_from(
+  state state: game_connection.State,
+) -> #(game_connection.State, List(Frame)) {
+  let #(state, started) = departures_support.press_at(state:, ms: 0)
   let #(state, _, steps) =
     connection_support.casts_left(
       state:,

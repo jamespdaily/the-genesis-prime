@@ -35,7 +35,9 @@
 ////   it issues their generations, so the viewer shows nothing for it.
 
 import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/generation.{type Generation}
+import genesis_prime/shared/spell/ride.{type Ridden}
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option}
@@ -47,13 +49,16 @@ pub const most_held_chunks = 16
 
 /// One chunk of a move of the unit `unit_id`, of at most 31 relayed commands in the
 /// order sent, stamped with the generation of the relation it was sent for and the
-/// map's clock at the move.
+/// map's clock at the move, with the ride the unit is on and the place it stands at after
+/// the commands.
 pub type Move {
   Move(
     unit_id: Int,
     generation: Generation,
     server_time_ms: Int,
     commands: List(RelayedMovement),
+    ride: Option(Ridden),
+    place: Place,
   )
 }
 
@@ -102,10 +107,12 @@ pub fn moves(
   generation generation: Generation,
   server_time_ms server_time_ms: Int,
   commands commands: List(RelayedMovement),
+  ride ride: Option(Ridden),
+  place place: Place,
 ) -> List(Move) {
   list.sized_chunk(commands, most_commands_in_a_chunk)
   |> list.map(fn(chunk) {
-    Move(unit_id:, generation:, server_time_ms:, commands: chunk)
+    Move(unit_id:, generation:, server_time_ms:, commands: chunk, ride:, place:)
   })
 }
 

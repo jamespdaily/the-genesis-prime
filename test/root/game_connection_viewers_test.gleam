@@ -289,6 +289,7 @@ pub fn a_0x262_or_0x355_naming_the_viewers_own_unit_or_unit_0_is_refused_with_an
             unit_id:,
           ),
           generation: generation.first(),
+          ride: None,
         ),
         Removed,
       ],
@@ -544,6 +545,7 @@ pub fn a_watched_makes_the_owner_send_the_viewer_its_0x262_at_its_current_place_
       game_connection_support.told(news: Appeared(
         unit: without_the_sprint,
         generation: game_connection_support.viewer_sight(2),
+        ride: None,
       )),
     ]
     == [
@@ -556,6 +558,7 @@ pub fn a_watched_makes_the_owner_send_the_viewer_its_0x262_at_its_current_place_
           ),
         ),
         generation: game_connection_support.viewer_sight(2),
+        ride: None,
       )),
     ]
     as "the snapshot holds the unit at once, from the origin the map's Joined carried, and its copy lists the passive's buffs"
@@ -1991,6 +1994,7 @@ pub fn a_unit_create_lists_the_casts_of_the_unit_and_the_casts_of_others_it_hold
               news: Appeared(
                 game_connection_support.another_unit_casting(casts:, cast_id:),
                 generation: generation.first(),
+                ride: None,
               ),
             ),
           ),
@@ -2086,6 +2090,7 @@ fn created_listing(
       unit_id:,
     ),
     generation: generation.first(),
+    ride: None,
   )
 }
 
@@ -2834,6 +2839,7 @@ pub fn a_creatures_entry_is_kept_only_for_a_cast_the_viewer_was_given_test() -> 
         cast_id: given,
       ),
       generation: generation.first(),
+      ride: None,
     ))
   list.each(
     [
@@ -3308,6 +3314,7 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
           place: there,
         ),
         generation: generation.first(),
+        ride: None,
       ),
     )
   }
@@ -4041,6 +4048,7 @@ fn appeared(
           unit_id:,
         ),
         generation: sight(n: sight_number),
+        ride: None,
       ),
     ),
   )
@@ -4429,6 +4437,7 @@ pub fn a_viewer_holds_at_most_sixteen_chunks_of_a_unit_drops_the_oldest_with_one
           news: Appeared(
             unit: game_connection_support.another_unit(),
             generation: sight(n: 6),
+            ride: None,
           ),
         )),
       ),

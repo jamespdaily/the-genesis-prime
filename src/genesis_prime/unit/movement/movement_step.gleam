@@ -529,6 +529,8 @@ pub fn sends_the_move_to_the_viewers(
         generation: { viewer.1 }.generation,
         server_time_ms:,
         commands:,
+        ride: None,
+        place: movement.place(state: entered.movement),
       ),
       fn(move) { out.TellMove(to: viewer.0, move:) },
     )

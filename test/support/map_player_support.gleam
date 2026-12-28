@@ -22,7 +22,7 @@ import genesis_prime/shared/unit/unit_news.{
 }
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, Some}
+import gleam/option.{type Option, None, Some}
 import map/map_support
 import support/character_support
 import support/connection_rule_support as support
@@ -161,6 +161,7 @@ pub fn appeared(
         realm_id: 1,
       ),
       generation:,
+      ride: None,
     ),
   )
 }

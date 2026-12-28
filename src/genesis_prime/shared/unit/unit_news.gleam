@@ -27,6 +27,8 @@ import genesis_prime/shared/creature/creature_combat.{
 import genesis_prime/shared/creature/creature_path.{type Path}
 import genesis_prime/shared/creature/creature_turn.{type Face}
 import genesis_prime/shared/creature/creature_unit_type.{type CreatureUnitType}
+import genesis_prime/shared/spell/ride.{type Ridden}
+import gleam/option.{type Option}
 
 /// News of one unit from its owner, a player's connection or a creature's
 /// process, to the connection of a player who sees it: the owner's unit in the
@@ -57,8 +59,13 @@ pub type News {
   /// The unit as the client creates it, at the owner's current place and stamped
   /// from the map's clock: 0x262 (opcode.0x262), for the sight `generation` names:
   /// the viewer's moves of the unit are for that generation from now on
-  /// (genesis_prime/shared/unit/move_stamp).
-  Appeared(unit: UnitCreatePlayer, generation: Generation)
+  /// (genesis_prime/shared/unit/move_stamp). A rider's comes with its ride and the place
+  /// its mount stands at.
+  Appeared(
+    unit: UnitCreatePlayer,
+    generation: Generation,
+    ride: Option(#(Ridden, Place)),
+  )
   /// A creature as the client creates it, at its spawn and stamped from the
   /// map's clock: 0x262 of type 0 (opcode.0x262.creature), or of type 13 when
   /// `unit_type` is a Turret (opcode.0x262.simple), at its current health

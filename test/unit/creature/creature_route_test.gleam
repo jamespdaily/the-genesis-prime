@@ -541,7 +541,9 @@ fn the_throw() -> creature_path.Path {
 fn rows() -> List(Row) {
   let player =
     game_connection_support.another_unit()
-    |> fn(unit) { unit_news.Appeared(unit:, generation: generation.first()) }
+    |> fn(unit) {
+      unit_news.Appeared(unit:, generation: generation.first(), ride: None)
+    }
   [
     walk_row(
       name: "a route of mode 1 (one way, back and forth): the walk as it is at the report",

@@ -57,6 +57,7 @@ fn appeared(
     news: unit_news.Appeared(
       unit: UnitCreatePlayer(..seen, unit_id:, group_id: 0),
       generation: generation.first(),
+      ride: None,
     ),
   )
 }

@@ -1034,6 +1034,8 @@ pub fn an_unseen_ends_a_real_cast_the_departed_ally_is_relayed_nothing_after_it_
         generation: sight,
         server_time_ms: 0,
         commands: [relayed_movement.Mode(movement_mode.MovementMode(mode: 0))],
+        ride: None,
+        place: connection_support.a_place(),
       ),
     )
   let without_the_move = scene.settle(scene: leaving)

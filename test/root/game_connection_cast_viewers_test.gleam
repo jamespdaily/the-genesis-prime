@@ -111,9 +111,10 @@ fn news_as_seen(news news: News, sender sender: Int) -> News {
       )
     unit_news.CastWent(go:) ->
       unit_news.CastWent(go: gone_as_seen(go:, sender:))
-    Appeared(unit:, generation:) ->
+    Appeared(unit:, generation:, ride:) ->
       Appeared(
         generation:,
+        ride:,
         unit: UnitCreatePlayer(
           ..unit,
           unit_id: unit_as_seen(unit_id: unit.unit_id, sender:),
@@ -324,6 +325,7 @@ fn appears(unit_id unit_id: Int) -> News {
   Appeared(
     unit: UnitCreatePlayer(..connection_support.another_unit(), unit_id:),
     generation: generation.first(),
+    ride: None,
   )
 }
 

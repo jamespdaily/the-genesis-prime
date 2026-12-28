@@ -141,6 +141,7 @@ fn player_at(
 ) -> unit_state.State {
   viewers.move_sent(
     entered:,
+    unit_settings: unit_take_support.the_unit_settings(),
     now: now_at(now_ms),
     move: game_connection_support.moving(
       unit_id:,
@@ -213,6 +214,7 @@ fn player_appearing(
       tail: UnitCreateTail(..unit.tail, movement_commands: []),
     ),
     generation:,
+    ride: None,
   )
 }
 
