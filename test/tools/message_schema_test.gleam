@@ -1368,6 +1368,10 @@ pub fn a_feature_with_no_module_in_the_schema_is_refused_test() -> Nil {
     ))
     == Error(refused)
     as "another feature's entry gives it no module"
+  let entry = "\n[[feature]]\nname = \"kite\"\nmodule = \"character/kite\"\n"
+  assert message_schema.parse(schema_of_a_new_feature(entry <> entry))
+    == Error(message_schema.FeatureNamedTwice(feature: "kite"))
+    as "one feature with two entries, as a join of two steps can leave"
   list.each(["kite_flown", "kite", "[[feature]]"], fn(word) {
     assert string.contains(message_schema.describe(refused), word)
       as { "the generator's text names " <> word }

@@ -262,6 +262,8 @@ pub type SchemaError {
   UnknownRouteWord(message: String, key: String, word: String)
   /// A message names a feature that no `[[feature]]` entry gives a module.
   FeatureWithoutModule(message: String, feature: String)
+  /// Two `[[feature]]` entries have one name, so one module would win in silence.
+  FeatureNamedTwice(feature: String)
   /// A message says the unit leaves its picture out, and that its feature reads it.
   OwnFactsWithPicture(message: String)
   /// An array field names a record the schema does not hold.
@@ -347,6 +349,16 @@ pub fn parse(text: String) -> Result(Schema, SchemaError) {
     key: "feature",
   ))
   use modules <- result.try(list.try_map(feature_tables, parse_feature))
+  use Nil <- result.try(
+    list.try_fold(modules, [], fn(seen, entry) {
+      let #(name, _) = entry
+      case list.contains(seen, name) {
+        True -> Error(FeatureNamedTwice(feature: name))
+        False -> Ok([name, ..seen])
+      }
+    })
+    |> result.replace(Nil),
+  )
   use messages <- result.try(
     list.try_map(message_tables, parse_message(
       _,
@@ -1409,6 +1421,7 @@ pub fn describe(error: SchemaError) -> String {
       <> " names the feature "
       <> feature
       <> ", which no [[feature]] entry gives a module"
+    FeatureNamedTwice(feature:) -> "two [[feature]] entries name " <> feature
     OwnFactsWithPicture(message:) ->
       message <> " says own_facts_alone, and its reads name the picture"
     UnknownRouteWord(message:, key:, word:) ->
