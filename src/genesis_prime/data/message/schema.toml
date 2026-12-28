@@ -9500,6 +9500,18 @@ fields = [
 ]
 
 [[message]]
+id = 0x048B
+name = "guild_flags"
+direction = "server_to_client"
+evidence = "opcode.0x48b"
+summary = "a guild's flags word, of which bit 0 is the tax: the client stores it and raises GuildFlags"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140086e70", named_by = "opcode.0x48b" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140086e70", named_by = "opcode.0x48b" },
+  { name = "flags", kind = "unsigned", bits = 32, evidence = "0x140086e70", named_by = "0x1405825e0" },
+]
+
+[[message]]
 id = 0x048D
 name = "guild_funds"
 direction = "server_to_client"

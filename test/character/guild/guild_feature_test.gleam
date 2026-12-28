@@ -1201,7 +1201,6 @@ pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil
     [
       guild_operation.NominateOrVote,
       guild_operation.SetNameplate,
-      guild_operation.SetFlags,
       guild_operation.SetRecruitment,
     ],
     fn(operation) {

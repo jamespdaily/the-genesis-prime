@@ -106,12 +106,12 @@ pub fn run(
       )
       store.GuildBankTabRead(list.map(rows, guild_bank_requests.item_of))
     }
-    store.AddGuildInfluence(epoch:, experience:, limits:) ->
+    store.AddGuildInfluence(epoch:, experience:, taxed:, limits:) ->
       fenced(
         pool:,
         epoch:,
         work: fn(connection) {
-          add_influence(connection, experience, limits)
+          add_influence(connection, experience, taxed, limits)
           |> result.map_error(Failed)
         },
         refused: fn(_) { option.None },
@@ -239,6 +239,7 @@ fn standing(
     influence: row.influence,
     bonus_used: row.bonus_used,
     bank_tabs: row.bank_tabs,
+    flags: row.flags,
     member: store.GuildMemberRow(
       character_id: store.character_id(row.character_id),
       rank_index: row.rank_index,
@@ -348,15 +349,20 @@ fn fenced(
 
 /// Adds to each guild the influence its experience earns, in one transaction: the rows are
 /// locked in the order of their ids, so two batches never wait for each other. A guild that is
-/// gone, or whose influence does not change, has no entry in the answer.
+/// gone, or whose influence does not change, has no entry in the answer. The answer also holds
+/// the money in the bank of each guild of `taxed`, which the loot's own transaction changed.
 fn add_influence(
   connection: pog.Connection,
   experience: List(#(store.GuildId, Int)),
+  taxed: List(store.GuildId),
   limits: guild_influence.Limits,
 ) -> Result(store.GuildsAnswer, pog.QueryError) {
   let ids =
-    list.map(experience, fn(sum) {
-      let #(store.GuildId(guild_id), _) = sum
+    list.map(experience, fn(sum) { sum.0 })
+    |> list.append(taxed)
+    |> list.unique
+    |> list.map(fn(guild) {
+      let store.GuildId(guild_id) = guild
       guild_id
     })
   let sums = dict.from_list(experience)
@@ -381,7 +387,16 @@ fn add_influence(
           ))
       }
     })
-  use <- bool.guard(changed == [], Ok(store.GuildInfluenceAdded([])))
+  let banks =
+    list.filter_map(locked.rows, fn(row) {
+      let guild_id = store.GuildId(row.guild_id)
+      case list.contains(taxed, guild_id) {
+        True -> Ok(#(guild_id, row.bank_money))
+        False -> Error(Nil)
+      }
+    })
+  let answer = store.GuildInfluenceAdded(changed, banks)
+  use <- bool.guard(changed == [], Ok(answer))
   use _ <- result.map(sql.set_guild_influence(
     connection,
     list.map(changed, fn(one) {
@@ -391,7 +406,7 @@ fn add_influence(
     list.map(changed, fn(one) { one.influence }),
     list.map(changed, fn(one) { one.bonus_used }),
   ))
-  store.GuildInfluenceAdded(changed)
+  answer
 }
 
 /// The character that asks a change, under the login that holds it.
@@ -479,10 +494,12 @@ fn facts(
     | store.SetRankBank(..)
     | store.BuyTab(..)
     | store.NameTab(..)
-    | store.MoveItem(..) -> Ok(option.None)
+    | store.MoveItem(..)
+    | store.PayRepair(..)
+    | store.SetFlags(..) -> Ok(option.None)
   })
   use bank <- result.map(case change {
-    store.MoveMoney(..) ->
+    store.MoveMoney(..) | store.PayRepair(..) ->
       counted_bank(connection, guild_id, actor, money, influence)
     store.Join(..)
     | store.Leave(..)
@@ -497,7 +514,8 @@ fn facts(
     | store.SetMessageOfTheDay(..)
     | store.SetInfo(..)
     | store.SetNote(..)
-    | store.SetRankBank(..) -> Ok(untabbed(money, influence))
+    | store.SetRankBank(..)
+    | store.SetFlags(..) -> Ok(untabbed(money, influence))
     store.BuyTab(..) | store.NameTab(..) -> {
       use tabs <- result.map(tabs_bought(connection, guild_id))
       guild_change.BankFacts(..untabbed(money, influence), tabs:)
@@ -614,41 +632,110 @@ fn money_moved(
     after,
   ))
   use <- bool.guard(paid.rows == [], Ok(store.GuildPurseNotHeld))
-  use moved <- result.try(sql.move_guild_money(connection, guild_id, delta))
-  let bank_money = case moved.rows {
-    [row] -> row.bank_money
-    _ -> panic as "a locked guild's money moves"
-  }
+  use bank_money <- result.try(move_money(connection, guild_id, delta))
   use own_use <- result.try(case delta < 0 {
     False -> Ok(own_use)
-    True -> {
-      use counted <- result.map(sql.add_guild_bank_use(
-        connection,
-        guild_id,
-        login.actor,
-        0 - delta,
-        store.no_bank_use.items_taken,
-      ))
-      case counted.rows {
-        [row] -> guild_bank_requests.use_of(row)
-        _ -> panic as "an upsert gives the row it wrote"
-      }
-    }
+    True -> counted_use(connection, guild_id, login.actor, 0 - delta, 0)
   })
   let kind = case delta < 0 {
     True -> store.TakenOut
     False -> store.PutIn
   }
-  use _ <- result.map(sql.add_guild_bank_log(
+  use _ <- result.map(logged(
     connection,
     guild_id,
     store.guild_money_log,
-    store.bank_move_number(kind),
+    kind,
     login.actor,
     int.absolute_value(delta),
-    0,
   ))
   store.GuildChanged(store.MoneyMoved(purse: after, bank_money:, own_use:))
+}
+
+/// Moves the money in the bank of a guild whose row the transaction holds by `delta`, and gives
+/// what is left.
+pub fn move_money(
+  connection: pog.Connection,
+  guild_id: Int,
+  delta: Int,
+) -> Result(Int, pog.QueryError) {
+  use moved <- result.map(sql.move_guild_money(connection, guild_id, delta))
+  case moved.rows {
+    [row] -> row.bank_money
+    _ -> panic as "a locked guild's money moves"
+  }
+}
+
+/// Adds the credits taken and those spent on repairs to the asker's count of the day, and gives
+/// the count.
+fn counted_use(
+  connection: pog.Connection,
+  guild_id: Int,
+  actor: Int,
+  taken: Int,
+  repaired: Int,
+) -> Result(store.BankUse, pog.QueryError) {
+  use counted <- result.map(sql.add_guild_bank_use(
+    connection,
+    guild_id,
+    actor,
+    taken,
+    store.no_bank_use.items_taken,
+    repaired,
+  ))
+  case counted.rows {
+    [row] -> guild_bank_requests.use_of(row)
+    _ -> panic as "an upsert gives the row it wrote"
+  }
+}
+
+/// A line of the bank's log `log` of money.
+fn logged(
+  connection: pog.Connection,
+  guild_id: Int,
+  log: Int,
+  kind: store.BankMove,
+  actor: Int,
+  amount: Int,
+) -> Result(pog.Returned(sql.AddGuildBankLogRow), pog.QueryError) {
+  sql.add_guild_bank_log(
+    connection,
+    guild_id,
+    log,
+    store.bank_move_number(kind),
+    actor,
+    amount,
+    0,
+  )
+}
+
+/// What of `sum` looted credits goes to the bank of the guild `guild_id` from the character
+/// `looter`, whose row the transaction holds: nothing with the tax off, the looter no member,
+/// the guild gone or a bank that cannot hold the part. It takes the guild's row lock, so the
+/// flag and the money stay as read until the transaction ends.
+pub fn tax_due(
+  connection: pog.Connection,
+  looter: Int,
+  guild_id: Int,
+  sum: Int,
+) -> Result(Int, pog.QueryError) {
+  let #(_, part) = guild_change.taxed(sum:)
+  use <- bool.guard(part == 0, Ok(0))
+  use locked <- result.try(sql.lock_guild(connection, guild_id))
+  use own <- result.map(membership(connection, looter))
+  case locked.rows, own {
+    [row], option.Some(member) -> {
+      let due =
+        member.guild == store.GuildId(guild_id)
+        && guild_change.taxes(flags: row.flags)
+        && row.bank_money + part <= guild_change.no_limit
+      case due {
+        True -> part
+        False -> 0
+      }
+    }
+    _, _ -> 0
+  }
 }
 
 fn membership(
@@ -741,6 +828,46 @@ fn written(
     }
     guild_change.MoveMoney(..) ->
       panic as "the money's move is written by money_moved"
+    guild_change.PayRepair(guild: store.GuildId(guild_id), worn:, cost:) -> {
+      use repaired <- result.try(
+        statements(fn() {
+          sql.repair_guild_paid_items(
+            connection,
+            actor,
+            list.map(worn, fn(item) { item.item_guid }),
+            list.map(worn, fn(item) { item.lost }),
+          )
+        }),
+      )
+      // An item not as named undoes the whole repair.
+      use <- bool.guard(
+        list.length(repaired.rows) != list.length(worn),
+        Error(unit_of_work.Unchanged),
+      )
+      use <- statements
+      use bank_money <- result.try(move_money(connection, guild_id, 0 - cost))
+      use own_use <- result.try(counted_use(
+        connection,
+        guild_id,
+        actor,
+        0,
+        cost,
+      ))
+      use _ <- result.map(logged(
+        connection,
+        guild_id,
+        store.guild_repair_log,
+        store.TakenOut,
+        actor,
+        cost,
+      ))
+      store.RepairPaid(bank_money:, own_use:)
+    }
+    guild_change.SetGuildFlags(guild: store.GuildId(guild_id), flags:) -> {
+      use <- statements
+      use _ <- result.map(sql.set_guild_flags(connection, guild_id, flags))
+      store.FlagsWritten(flags:)
+    }
     guild_change.InsertTab(guild: store.GuildId(guild_id), tab:, cost:) -> {
       use <- statements
       use spent <- result.try(sql.spend_guild_influence(

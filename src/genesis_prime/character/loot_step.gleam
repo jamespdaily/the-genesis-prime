@@ -30,6 +30,8 @@ import genesis_prime/character/character_out.{
 }
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
+import genesis_prime/character/guild/guild
+import genesis_prime/character/guild/guild_step
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/holding_step
 import genesis_prime/character/loot_holder
@@ -49,7 +51,7 @@ import genesis_prime/shared/unit/pinata_look
 import genesis_prime/shared/unit/unit_facts
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The first owed item is started. A drop asks the host for the entropy its pick takes, with
@@ -250,25 +252,23 @@ fn loot_take_started(
     Ok(drop) if drop.loot_type == loot_holder.CashLoot -> {
       let currency_type_id = drop.item2_id.value
       let held = currency.held(currencies: state.currencies, currency_type_id:)
+      let after =
+        currency.added(
+          held:,
+          paid: drop.count,
+          cap: currency.cap(tables: rules.tables, currency_type_id:),
+        )
+      let #(request, taxing) =
+        cash_request(state:, rules:, currency_type_id:, held:, after:)
       character_step.asks_store(
         state:,
-        request: store.Items(store.SetCurrency(
-          account_id: rules.account_id,
-          character_id: state.character_id,
-          session_epoch: state.saves.session_epoch,
-          currency_type_id:,
-          held:,
-          after: currency.added(
-            held:,
-            paid: drop.count,
-            cap: currency.cap(tables: rules.tables, currency_type_id:),
-          ),
-        )),
+        request: store.Items(request),
         kind: character_ask.TakingCash(
           loot_id:,
           currency_type_id:,
           held:,
           looter_unit_id: facts.own_unit_id,
+          taxing:,
         ),
       )
     }
@@ -338,16 +338,56 @@ pub fn loot_left_holder(
   }
 }
 
+/// What the store is asked for a take of cash, and the tax it asks with: looted credits of a
+/// guild with the tax on go to the purse and the guild's bank together, any other sum to the
+/// purse alone.
+fn cash_request(
+  state state: State,
+  rules rules: Rules,
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  after after: Int,
+) -> #(store.ItemsRequest, Option(character_ask.Taxing)) {
+  let session_epoch = state.saves.session_epoch
+  case guild.taxing_guild(state: state.guild) {
+    Some(guild) if currency_type_id == currency.credits_type -> #(
+      store.TakeTaxedCredits(
+        account_id: rules.account_id,
+        character_id: state.character_id,
+        session_epoch:,
+        held:,
+        after:,
+        guild:,
+      ),
+      Some(character_ask.Taxing(guild:, after:)),
+    )
+    _ -> #(
+      store.SetCurrency(
+        account_id: rules.account_id,
+        character_id: state.character_id,
+        session_epoch:,
+        currency_type_id:,
+        held:,
+        after:,
+      ),
+      None,
+    )
+  }
+}
+
 /// The store answered the set of a currency for a take of cash: the total the answer holds, the
 /// client's frames and the answer to the looter, and the drop out of the holder; or the failure
-/// logged once and the drop kept.
+/// logged once and the drop kept. A total short of the one asked paid the guild's tax, which the
+/// guilds service is told.
 pub fn cash_taken_answered(
   state state: State,
+  rules rules: Rules,
   now now: Now,
   loot_id loot_id: Int,
   currency_type_id currency_type_id: Int,
   held held: Int,
   looter_unit_id looter_unit_id: Int,
+  taxing taxing: Option(character_ask.Taxing),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let what = "the take of the cash of loot " <> int.to_string(loot_id)
@@ -376,7 +416,19 @@ pub fn cash_taken_answered(
             taken,
           ),
         )
-      #(state, list.append(written, moves))
+      let #(state, told) = case taxing {
+        Some(character_ask.Taxing(guild: taxed, after:)) if amount < after ->
+          guild_step.guild_decided(
+            state:,
+            decided: guild.tax_paid(
+              state: state.guild,
+              player: guild_step.guild_player(state:, rules:),
+              guild: taxed,
+            ),
+          )
+        _ -> #(state, [])
+      }
+      #(state, list.flatten([written, moves, told]))
     }
     store.ItemsNotSaved as answer
     | store.SaveRefused(..) as answer

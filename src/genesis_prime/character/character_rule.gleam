@@ -485,7 +485,8 @@ fn taken(
     character_message.Drawn(entropy:) -> drawn(state:, rules:, now:, entropy:)
     character_message.Answered(outcome:) ->
       answered(state:, rules:, now:, outcome:)
-    character_message.Save(then:) -> save_step.pull(state:, rules:, now:, then:)
+    character_message.Save(then:) ->
+      save_step.asked(state:, rules:, now:, then:)
     character_message.SaveRetry -> save_step.retry_due(state:, rules:, now:)
     character_message.Reported(from:, request:, report:) ->
       save_step.reported(state:, rules:, now:, from:, request:, report:)
@@ -718,6 +719,16 @@ fn answered(
           trade_step.trade_delivered(state:, rules:, now:, delivery:)
         character_ask.ReadBank(guild:, seq:, answer:) ->
           guild_step.bank_money_answered(state:, guild:, seq:, answer:)
+        character_ask.ReadGuildRepair(worn:, facts:, seq:, answer:) ->
+          vendor_step.guild_repair_answered(
+            state:,
+            rules:,
+            now:,
+            worn:,
+            facts:,
+            seq:,
+            answer:,
+          )
         character_ask.ReadGuildItems(seq:, facts:, bag:) ->
           guild_step.bank_items_answered(
             state:,
@@ -774,7 +785,10 @@ fn answered(
             // Another ask failing while an end's or a camp's save waits for its retry ends
             // nothing, so its line is logged and a stop of its wait leaves nothing: the held save
             // is the one the end or the leave waits for, and its retry ends it.
-            None, True -> #(state, failed_while_a_save_is_held(next:))
+            None, True -> #(
+              save_step.unsure_repair(state:, asked: Some(kind)),
+              failed_while_a_save_is_held(next:),
+            )
             None, False -> #(state, ended_without_a_save(kind:, next:))
           }
       }
@@ -931,15 +945,18 @@ fn read_store(
       currency_type_id:,
       held:,
       looter_unit_id:,
+      taxing:,
       answer:,
     ) ->
       loot_step.cash_taken_answered(
         state:,
+        rules:,
         now:,
         loot_id:,
         currency_type_id:,
         held:,
         looter_unit_id:,
+        taxing:,
         answer:,
       )
     character_ask.ReadPayingFare(fare:, for:, answer:) ->
@@ -1369,6 +1386,7 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadTrades(..)
     | character_ask.ReadBank(..)
     | character_ask.ReadGuildItems(..)
+    | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
@@ -1411,6 +1429,7 @@ fn ended_without_a_save(
     | character_ask.ReadTrades(..)
     | character_ask.ReadBank(..)
     | character_ask.ReadGuildItems(..)
+    | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)

@@ -38,6 +38,12 @@
 ////                    BankUseChanged ──▶ the asker, after a withdrawal
 //// content: conn ── BankTab ──▶ guilds ── ReadGuildBankTab ──▶ store
 ////          guilds ── TabRead ──▶ conn
+//// repair:  conn ── BankRepair, asked ──▶ guilds ── ChangeGuild(PayRepair) ──▶ store
+////          guilds ── BankAnswered, FundsChanged, BankUseChanged, as a bank move
+//// flags:   the change SetFlags, as a change above: FlagsChanged ──▶ the members online
+//// tax:     conn ── TaxPaid ──▶ guilds: the guild joins the next batch, whose answer holds the
+////          money in its bank; FundsChanged ──▶ the members online. The loot's own transaction
+////          wrote the money, so a lost notice loses no credit: the next change tells the sum.
 //// log:     conn ── BankLog ──▶ guilds ── ReadGuildBankLog ──▶ store
 ////          guilds ── BankLogRead, Done ──▶ conn
 //// kill:    conn ── Earned ──▶ guilds: summed by guild; the first after a batch starts 10 s
@@ -71,7 +77,8 @@
 ////   it is not added twice, and nobody is unsettled. One that was certainly not written, for
 ////   want of a store or under an old epoch, which a settle then renews, keeps its sums for
 ////   the next. While the last settle failed, none is asked and the sums wait. The sums of the
-////   last 10 s are lost when the service stops.
+////   last 10 s are lost when the service stops. The taxed guilds of a batch go the same way:
+////   only the notice of their bank's sum is lost.
 //// - **A roster read gets no certain answer:** `Done(UnableToProcess)`. Nothing was written,
 ////   so nothing is owed.
 //// - **A count after a delete gets no certain answer,** or the last settle failed: nobody is
@@ -172,6 +179,18 @@ pub type Command {
     session_epoch: store.SessionEpoch,
     answer_by_ms: Int,
   )
+  /// 0x14C with a guild: the bank of the guild pays `cost` for a repair of the items `worn`.
+  /// It is asked and answered once with `BankAnswered`, as `BankMoney` is.
+  BankRepair(
+    guild: GuildId,
+    worn: List(store.DurabilityChange),
+    cost: Int,
+    account_id: store.AccountId,
+    session_epoch: store.SessionEpoch,
+    answer_by_ms: Int,
+  )
+  /// A looted tax of the character went to the bank of `guild`.
+  TaxPaid(guild: GuildId)
   /// 0x477: what the guild's bank tab `tab` holds.
   BankTab(guild: GuildId, tab: Int, sent_ms: Int)
   /// 0x4B1, operation 31: the log `log` of the character's guild (`guild_bank_log.log`).
@@ -209,6 +228,8 @@ pub type BankAnswer {
   /// The item moved: what the asker's bag became. The tabs' changes reach it as they reach
   /// every member, by `BankItemsChanged`.
   ItemMoved(bag: List(store.BagChange))
+  /// The bank paid the repair.
+  Repaired
   /// Nothing was written, and `result` says why.
   Refused(result: GuildResult)
   /// The store may or may not have committed the move.
@@ -272,6 +293,8 @@ pub type Delivery {
     member_count: Int,
     online_count: Int,
   )
+  /// 0x48B: the guild's flags word.
+  FlagsChanged(guild: GuildId, flags: Int)
   /// 0x4C5: the guild's ten ranks.
   RanksChanged(guild: GuildId, ranks: List(store.GuildRank))
   /// 0x4A5: the guild's message of the day.
@@ -320,8 +343,9 @@ type Asking {
   /// The count of the members left after `character` was deleted.
   Counting(guild: GuildId, character: CharacterId)
   Changing(actor: CharacterId, change: store.GuildChange, guild_name: String)
-  /// The batch of the guilds' influence, for these `sums`.
-  AddingInfluence(sums: Dict(GuildId, Int))
+  /// The batch of the guilds' influence, for these `sums`, and of the banks of the `taxed`
+  /// guilds.
+  AddingInfluence(sums: Dict(GuildId, Int), taxed: List(GuildId))
   /// The settle after a change nobody knows the end of, whose actor still has it out.
   SettlingAfter(actor: CharacterId, change: store.GuildChange, name: String)
 }
@@ -343,6 +367,8 @@ pub opaque type State {
     retrying: Option(TimerId),
     /// The experience of each guild's kills that no batch has asked the store to add.
     sums: Dict(GuildId, Int),
+    /// The guilds whose bank took a tax that no batch has asked the store to read.
+    taxed: List(GuildId),
     /// The batch's timer runs.
     batch_due: Option(TimerId),
     /// The number of the next watch and the next ask.
@@ -388,6 +414,7 @@ pub fn new(settings: Settings) -> State {
     settle_due: None,
     retrying: None,
     sums: dict.new(),
+    taxed: [],
     batch_due: None,
     next_number: 1,
   )
@@ -460,6 +487,29 @@ pub fn step(
             character:,
             caller:,
             change: store.MoveItem(guild:, move:, limits:),
+            account_id:,
+            session_epoch:,
+            answer_by_ms:,
+            now:,
+          )
+        FromCharacter(
+          connection:,
+          character:,
+          command: BankRepair(
+            guild:,
+            worn:,
+            cost:,
+            account_id:,
+            session_epoch:,
+            answer_by_ms:,
+          ),
+        ) ->
+          banking_asked(
+            state:,
+            connection:,
+            character:,
+            caller:,
+            change: store.PayRepair(guild:, worn:, cost:),
             account_id:,
             session_epoch:,
             answer_by_ms:,
@@ -639,6 +689,8 @@ fn told(
         arrived:,
         enter_number:,
       ))
+    // The bank changed whether or not the looter is still here.
+    FromCharacter(command: TaxPaid(guild:), ..) -> done(tax_noted(state, guild))
     FromCharacter(connection:, character:, command:) ->
       case dict.get(state.online, character) {
         Ok(presence) if presence.connection == connection ->
@@ -700,8 +752,9 @@ fn told(
                 request: store.ReadGuildBankLog(guild, log),
                 asking: ReadingLog(character:, guild:, log:),
               )
-            BankMoney(..) | BankItem(..) ->
+            BankMoney(..) | BankItem(..) | BankRepair(..) ->
               panic as "a bank move is asked, never told"
+            TaxPaid(..) -> panic as "a tax is taken from any connection"
             Earned(experience:, group:) ->
               done(earned(state, character, presence, experience:, group:))
           }
@@ -739,7 +792,17 @@ fn summed(state: State, guild: GuildId, experience: Int) -> Done {
     dict.upsert(state.sums, guild, fn(sum) {
       option.unwrap(sum, 0) + experience
     })
-  let state = State(..state, sums:)
+  batched(State(..state, sums:))
+}
+
+/// The guild's bank is read by the next batch.
+fn tax_noted(state: State, guild: GuildId) -> Done {
+  let taxed = list.unique([guild, ..state.taxed])
+  batched(State(..state, taxed:))
+}
+
+/// The batch's timer runs, started when none does.
+fn batched(state: State) -> Done {
   case state.batch_due {
     Some(_) -> #(state, [])
     None -> batch_timer(state)
@@ -752,25 +815,29 @@ fn batch_timer(state: State) -> Done {
   #(State(..state, batch_due: Some(timer)), [start])
 }
 
-/// One ask for every guild with a sum. While nothing is settled the sums wait for the next
-/// timer.
+/// One ask for every guild with a sum or a tax. While nothing is settled they wait for the
+/// next timer.
 fn batch(
   state: State,
   now: Now,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
-  use <- bool.guard(dict.is_empty(state.sums), done(#(state, [])))
+  use <- bool.guard(
+    dict.is_empty(state.sums) && state.taxed == [],
+    done(#(state, [])),
+  )
   // While nothing may be written the sums stay, and the next timer tries again.
   write_epoch(state, late: False, view: Ok(Nil))
   |> result.map(fn(epoch) {
     ask(
-      state: State(..state, sums: dict.new()),
+      state: State(..state, sums: dict.new(), taxed: []),
       effects: [],
       request: store.AddGuildInfluence(
         epoch:,
         experience: dict.to_list(state.sums),
+        taxed: state.taxed,
         limits: state.settings.influence,
       ),
-      asking: AddingInfluence(sums: state.sums),
+      asking: AddingInfluence(sums: state.sums, taxed: state.taxed),
       now:,
     )
   })
@@ -789,7 +856,7 @@ fn epoch_renewed(
     state: State(..state, settle_due: None),
     effects: [
       warning(
-        "the guilds service held an old writer epoch for its guilds' influence, and settles",
+        "the guilds service held an old writer epoch for its guilds' batch, and settles",
       ),
       ..timed
     ],
@@ -972,27 +1039,35 @@ fn answered(
     Banking(actor:, caller:, guild:), _ ->
       bank_answered(state:, actor:, caller:, guild:, outcome:, now:)
     AddingInfluence(..),
-      step.Answer(store.ForGuilds(store.GuildInfluenceAdded(guilds:)))
-    -> done(influence_told(state, guilds))
+      step.Answer(store.ForGuilds(store.GuildInfluenceAdded(guilds:, banks:)))
+    -> {
+      let #(state, influence) = influence_told(state, guilds)
+      let funds =
+        list.flat_map(banks, fn(bank) { funds_told(state, bank.0, bank.1) })
+      done(#(state, list.append(influence, funds)))
+    }
     // The server is stopping, and nothing more is sent.
     AddingInfluence(..), step.StoppedWaiting -> done(#(state, []))
-    AddingInfluence(sums:), step.NotRunning -> {
-      let #(state, effects) = batch_timer(State(..state, sums:))
+    AddingInfluence(sums:, taxed:), step.NotRunning -> {
+      let #(state, effects) = batch_timer(State(..state, sums:, taxed:))
       done(
         #(state, [
           warning(
-            "the guilds service found no store for its guilds' influence, and asks again",
+            "the guilds service found no store for its guilds' batch, and asks again",
           ),
           ..effects
         ]),
       )
     }
-    AddingInfluence(sums:), step.Answer(store.ForGuilds(store.StaleWriter)) ->
-      epoch_renewed(State(..state, sums:), now)
+    AddingInfluence(sums:, taxed:),
+      step.Answer(store.ForGuilds(store.StaleWriter))
+    -> epoch_renewed(State(..state, sums:, taxed:), now)
     AddingInfluence(..), _ ->
       done(
         #(state, [
-          warning("the guilds service could not add its guilds' influence"),
+          warning(
+            "the guilds service could not add its guilds' influence and read their banks",
+          ),
         ]),
       )
     ReadingLog(character:, guild:, log:),
@@ -1079,7 +1154,9 @@ fn shown(change: store.GuildChange, guild_name: String) -> String {
     | store.SetRankBank(..)
     | store.BuyTab(..)
     | store.NameTab(..)
-    | store.MoveItem(..) -> guild_name
+    | store.MoveItem(..)
+    | store.PayRepair(..)
+    | store.SetFlags(..) -> guild_name
   }
 }
 
@@ -1151,7 +1228,9 @@ fn change_asked(
     | store.SetRankBank(..)
     | store.BuyTab(..)
     | store.NameTab(..)
-    | store.MoveItem(..) -> own_guild(state, actor, presence, change.guild)
+    | store.MoveItem(..)
+    | store.PayRepair(..)
+    | store.SetFlags(..) -> own_guild(state, actor, presence, change.guild)
   }
   case write_epoch(state, late:, view:) {
     Ok(epoch) ->
@@ -1235,8 +1314,15 @@ fn change_answered(
           members_changed(state, change, named, others, now_ms)
           |> ending(actor, change, name, None)
         }
-        store.MoneyMoved(..) | store.ItemsMoved(..) ->
+        store.MoneyMoved(..) | store.ItemsMoved(..) | store.RepairPaid(..) ->
           panic as "a bank move is asked, not a change"
+        store.FlagsWritten(flags:) ->
+          text_written(
+            state,
+            change.guild,
+            FlagsChanged(guild: change.guild, flags:),
+          )
+          |> ending(actor, change, name, None)
         store.TabBought(tab:, influence:, bonus_used:) ->
           tab_bought(state, actor, change.guild, tab:, influence:, bonus_used:)
           |> ending(actor, change, name, None)
@@ -1304,18 +1390,23 @@ fn bank_answered(
       purse:,
       bank_money:,
       own_use:,
-    )))) -> {
-      let funds = FundsChanged(guild:, money: bank_money)
+    )))) ->
       done(
         #(state, [
           reply(Moved(purse:)),
-          ..list.append(
-            to_each(state, online_members(state, guild), [funds]),
-            send(state, actor, BankUseChanged(guild:, bank_use: own_use)),
-          )
+          ..money_told(state, actor, guild, bank_money, own_use)
         ]),
       )
-    }
+    step.Answer(store.ForGuilds(store.GuildChanged(done: store.RepairPaid(
+      bank_money:,
+      own_use:,
+    )))) ->
+      done(
+        #(state, [
+          reply(Repaired),
+          ..money_told(state, actor, guild, bank_money, own_use)
+        ]),
+      )
     step.Answer(store.ForGuilds(store.GuildChanged(done: store.ItemsMoved(
       bag:,
       bank:,
@@ -1341,9 +1432,7 @@ fn bank_answered(
     step.Answer(store.ForGuilds(store.GuildStackNotHeld)) ->
       done(
         #(state, [
-          warning(
-            "the store found another stack than the one an item move names",
-          ),
+          warning("the store found another item than the one a bank move names"),
           reply(Refused(guild_result.BankItemMoved)),
         ]),
       )
@@ -1375,6 +1464,25 @@ fn bank_answered(
         now:,
       )
   }
+}
+
+/// What is told after credits left or entered the bank by the actor's move: the members
+/// online the bank's money, and the actor its count of the day.
+fn money_told(
+  state: State,
+  actor: CharacterId,
+  guild: GuildId,
+  bank_money: Int,
+  own_use: store.BankUse,
+) -> List(Out) {
+  list.append(
+    funds_told(state, guild, bank_money),
+    send(state, actor, BankUseChanged(guild:, bank_use: own_use)),
+  )
+}
+
+fn funds_told(state: State, guild: GuildId, money: Int) -> List(Out) {
+  to_each(state, online_members(state, guild), [FundsChanged(guild:, money:)])
 }
 
 /// Nobody knows whether the store committed the change: the actor and the guild's members
@@ -1568,6 +1676,7 @@ fn disbanded(state: State, guild: GuildId, guild_name: String) -> Done {
       ..state,
       member_counts: dict.delete(state.member_counts, guild),
       sums: dict.delete(state.sums, guild),
+      taxed: list.filter(state.taxed, fn(other) { other != guild }),
     )
   let notice = guild_said(guild, guild_result.GuildDisbanded, guild_name)
   let told =
@@ -1628,7 +1737,9 @@ fn announced(change: store.GuildChange) -> Option(#(GuildResult, Int)) {
     | store.SetRankBank(..)
     | store.BuyTab(..)
     | store.NameTab(..)
-    | store.MoveItem(..) -> None
+    | store.MoveItem(..)
+    | store.PayRepair(..)
+    | store.SetFlags(..) -> None
   }
 }
 

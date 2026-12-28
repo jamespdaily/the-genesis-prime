@@ -7,10 +7,12 @@
 
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_out.{type Out, Breaks}
+import genesis_prime/character/character_out.{type Out, AsksGuildRepair, Breaks}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
+import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
+import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/holding_step.{ItemsLeft}
 import genesis_prime/character/loot_step
 import genesis_prime/character/trade/trade
@@ -18,6 +20,7 @@ import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
+import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/message/vendor_repair.{type VendorRepair} as _
@@ -180,6 +183,11 @@ pub fn repair_taken(
       repair:,
       items: state.items,
       currencies: state.currencies,
+      guild: guild.bank_asked(
+        state: state.guild,
+        realm_id: state.guild.realm_id,
+        guild_id: repair.guild_id,
+      ),
       opened: interaction.vendor_of(window: state.window),
       life: facts.life,
       player: character_step.standing_of(state:, place: facts.place),
@@ -189,6 +197,30 @@ pub fn repair_taken(
       logged: state.logged,
     )
   {
+    Ok(vendor_repair.AsksGuild(guild: payer, worn:, cost:, logged:)) -> #(
+      State(
+        ..state,
+        logged:,
+        // As for a repair of the player's own money: no later save repeats the last one.
+        saves: character.forget_acknowledged(saves: state.saves),
+        asking: Some(character_ask.BankingGuild(
+          guild: payer,
+          seq:,
+          facts:,
+          paying: Some(worn),
+        )),
+      ),
+      [
+        AsksGuildRepair(
+          connection: rules.connection,
+          guild: payer,
+          worn:,
+          cost:,
+          account_id: rules.account_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+      ],
+    )
     Ok(vendor_repair.Refused(effects:, logged:)) -> {
       let #(logs, frames) = character_step.trade_effects(effects:)
       character_step.intent_settled(
@@ -337,7 +369,6 @@ pub fn repair_answered(
   seq seq: Int,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let held_before = state.items
   let #(items, currencies, effects) =
     vendor_repair.answered(
       tables: rules.tables,
@@ -346,6 +377,51 @@ pub fn repair_answered(
       currencies: state.currencies,
       answer:,
     )
+  repair_left(state:, rules:, now:, facts:, seq:, items:, currencies:, effects:)
+}
+
+/// The guilds service answered a repair the guild's bank was to pay.
+pub fn guild_repair_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  worn worn: List(store.DurabilityChange),
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  answer answer: Result(Nil, GuildResult),
+) -> #(State, List(Out)) {
+  let #(items, effects, logged) =
+    vendor_repair.guild_answered(
+      tables: rules.tables,
+      worn:,
+      items: state.items,
+      answer:,
+      logged: state.logged,
+    )
+  repair_left(
+    state: State(..state, logged:),
+    rules:,
+    now:,
+    facts:,
+    seq:,
+    items:,
+    currencies: state.currencies,
+    effects:,
+  )
+}
+
+/// What a repair's answer leaves: its items, amounts held and effects.
+fn repair_left(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  items items: List(store.HeldItem),
+  currencies currencies: Currencies,
+  effects effects: List(vendor_trade.Effect),
+) -> #(State, List(Out)) {
+  let held_before = state.items
   let #(logs, frames) = character_step.trade_effects(effects:)
   holding_step.items_left(
     state:,

@@ -107,6 +107,16 @@ pub type Out {
     account_id: store.AccountId,
     session_epoch: store.SessionEpoch,
   )
+  /// Asks the guilds service that the bank of `guild` pay the repair of `worn`, as
+  /// `AsksGuildBank` asks a move of money.
+  AsksGuildRepair(
+    connection: step.ConnectionId,
+    guild: store.GuildId,
+    worn: List(store.DurabilityChange),
+    cost: Int,
+    account_id: store.AccountId,
+    session_epoch: store.SessionEpoch,
+  )
   /// An item move with the guild bank, asked of the guilds service with the player held.
   AsksGuildItem(
     connection: ConnectionId,

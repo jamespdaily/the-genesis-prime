@@ -16,7 +16,8 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
 import genesis_prime/character/character_out.{
-  type Out, Ask, AskBy, AskCopy, AskMap, AsksGuildBank, AsksGuildItem, AsksReady,
+  type Out, Ask, AskBy, AskCopy, AskMap, AsksGuildBank, AsksGuildItem, AsksGuildRepair,
+  AsksReady,
   Breaks, CancelsReportDeadline, CancelsSaveRetry, CancelsStayTimers, Channelled,
   Chatted, Draw, Ends, Fails, Goes, Grouped, Guilded, Invited, Joins, Listed,
   Log, LooksUpInvited, MovesDeadline, Online, ReadFriends, RunCommand, SaveDone,
@@ -560,6 +561,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Channelled(..)
     | Traded(..)
     | AsksGuildBank(..)
+    | AsksGuildRepair(..)
     | AsksGuildItem(..)
     | Listed(..)
     | RunCommand(..)

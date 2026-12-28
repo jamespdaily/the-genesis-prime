@@ -573,6 +573,13 @@ pub fn own_request(
       SellToVendor(..request, account_id:, character_id:, session_epoch:)
     SetCurrency(..) ->
       SetCurrency(..request, account_id:, character_id:, session_epoch:)
+    store.TakeTaxedCredits(..) ->
+      store.TakeTaxedCredits(
+        ..request,
+        account_id:,
+        character_id:,
+        session_epoch:,
+      )
     SetAccountCurrency(..) ->
       SetAccountCurrency(..request, account_id:, character_id:, session_epoch:)
     TurnInQuest(..) ->
