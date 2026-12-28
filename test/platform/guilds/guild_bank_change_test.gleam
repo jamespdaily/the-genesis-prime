@@ -262,6 +262,11 @@ fn asked(world: World, op: Op) -> Result(#(Int, BankItemMove), Nil) {
           from: at(from),
           to: BankPlace(tab:, slot:),
           count:,
+          onto_guid: list.find(world.bank, fn(item) {
+            at(item) == BankPlace(tab:, slot:)
+          })
+            |> result.map(fn(item) { item.item_guid })
+            |> option.from_result,
         ),
       )
     }
@@ -433,6 +438,7 @@ pub fn guild_bank_tab_rights_decide_each_move_test() -> Nil {
       from: BankPlace(tab: 0, slot: 0),
       to: BankPlace(tab: 0, slot: 1),
       count: 0,
+      onto_guid: None,
     )
   let across =
     WithinBank(
@@ -440,12 +446,25 @@ pub fn guild_bank_tab_rights_decide_each_move_test() -> Nil {
       from: BankPlace(tab: 0, slot: 0),
       to: BankPlace(tab: 1, slot: 1),
       count: 0,
+      onto_guid: None,
+    )
+  // Onto the other item of tab 1, which the swap moves to tab 0.
+  let swap =
+    WithinBank(
+      item_guid: 2,
+      from: BankPlace(tab: 0, slot: 0),
+      to: BankPlace(tab: 1, slot: 2),
+      count: 0,
+      onto_guid: Some(3),
     )
   let answer = fn(rights, move) {
     // A move into the bank meets an empty tab, and every other the item it moves.
     let items = case move {
       FromBag(..) -> []
-      ToBag(..) | WithinBank(..) -> [banked(2, 1, 0, 0, 5)]
+      ToBag(..) | WithinBank(..) -> [
+        banked(2, 1, 0, 0, 5),
+        banked(3, 2, 1, 2, 5),
+      ]
     }
     decide(rights, items, move) |> result.replace(Nil)
   }
@@ -499,6 +518,37 @@ pub fn guild_bank_tab_rights_decide_each_move_test() -> Nil {
         word(open, rights(7, False, True)),
         across,
         hidden,
+      ),
+      // A swap moves both items, so each tab's rights are asked both ways.
+      #(
+        "swap, the other may not come back",
+        word(rights(7, True, False), rights(0, True, True)),
+        swap,
+        no_deposits,
+      ),
+      #(
+        "swap, the tabs' rights exchanged",
+        word(rights(0, True, True), rights(7, True, False)),
+        swap,
+        no_deposits,
+      ),
+      #(
+        "swap, the other may not be withdrawn",
+        word(open, rights(0, True, True)),
+        swap,
+        no_withdrawals,
+      ),
+      #(
+        "swap, deposit and a limit on both",
+        word(rights(1, True, True), rights(1, True, True)),
+        swap,
+        Ok(Nil),
+      ),
+      #(
+        "no deposit here, to an empty slot there",
+        word(rights(7, True, False), rights(0, True, True)),
+        across,
+        Ok(Nil),
       ),
     ],
     fn(row) {
@@ -586,12 +636,25 @@ pub fn guild_bank_drop_joins_swaps_or_is_refused_test() -> Nil {
   let other = banked(5, 2, 0, 3, 2)
   let items = [source, same, full, other]
   let place = fn(slot) { BankPlace(tab: 0, slot:) }
-  let inside = fn(slot, count) {
+  // `seen` is the guid of the item the client saw at the destination.
+  let onto = fn(slot, count, seen) {
     decide(
       all_rights(),
       items,
-      WithinBank(item_guid: 2, from: place(0), to: place(slot), count:),
+      WithinBank(
+        item_guid: 2,
+        from: place(0),
+        to: place(slot),
+        count:,
+        onto_guid: seen,
+      ),
     )
+  }
+  let inside = fn(slot, count) {
+    let seen =
+      list.find(items, fn(item) { item.bag_index == slot })
+      |> result.map(fn(item) { item.item_guid })
+    onto(slot, count, option.from_result(seen))
   }
   assert inside(9, 0) == Ok(Within(source, 8, Free(place(9))))
   assert inside(9, 3) == Ok(Within(source, 3, Free(place(9))))
@@ -604,6 +667,16 @@ pub fn guild_bank_drop_joins_swaps_or_is_refused_test() -> Nil {
   assert inside(3, 1) == Error(guild_result.CannotDepositBankItem)
     as "a part cannot swap"
   assert inside(0, 0) == Error(guild_result.UnableToProcess)
+
+  // The slot holds another item than the client saw: another member has just filled it.
+  let filled = Error(guild_result.CannotDepositBankItem)
+  assert onto(3, 0, None) == filled as "seen empty, holding another item"
+  assert onto(3, 0, Some(99)) == filled as "seen holding an item that left"
+  assert onto(2, 0, None) == filled as "seen empty, holding a full stack"
+  assert onto(1, 0, None) == Ok(Within(source, 4, Joins(same)))
+    as "seen empty, holding the same item with room"
+  assert onto(9, 0, Some(99)) == Ok(Within(source, 8, Free(place(9))))
+    as "an empty slot takes the stack whatever the client saw"
 
   let into = fn(held: HeldItem, slot) {
     decide(all_rights(), items, FromBag(held:, count: 0, to: place(slot)))

@@ -93,6 +93,7 @@ pub fn bank_move(
       from:,
       to:,
       count: message.count,
+      onto_guid: None,
     ),
   )
 }

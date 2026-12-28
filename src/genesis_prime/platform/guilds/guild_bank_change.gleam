@@ -168,7 +168,7 @@ pub fn decide(
       use <- withdrawal(rights, taken, limits, from.tab)
       take_out(bank, count:, bag_index:, onto:, stack: limits.stack)
     }
-    store.WithinBank(item_guid:, from:, to:, count:) -> {
+    store.WithinBank(item_guid:, from:, to:, count:, ..) -> {
       use bank <- result.try(item_at(items, item_guid, from))
       use count <- result.try(part_of(bank, count))
       use <- bool.guard(from == to, Error(guild_result.UnableToProcess))

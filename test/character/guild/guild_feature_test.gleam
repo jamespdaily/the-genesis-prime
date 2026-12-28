@@ -9,8 +9,8 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered, StoppedWaiting}
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, AsksGuildBank, AsksGuildItem, Ends, Guilded, ToLink,
-  ToUnit,
+  type Out, type Rules, Ask, AsksGuildBank, AsksGuildItem, Ends, Guilded, Log,
+  ToLink, ToUnit,
 }
 import genesis_prime/character/experience.{Credited, LevelRose, Progress}
 import genesis_prime/character/guild/guild.{
@@ -30,12 +30,14 @@ import genesis_prime/data/message/guild_bank_bag_move.{
 }
 import genesis_prime/data/message/guild_bank_item_added
 import genesis_prime/data/message/guild_bank_item_count
+import genesis_prime/data/message/guild_bank_item_move.{GuildBankItemMove}
 import genesis_prime/data/message/guild_bank_item_removed
 import genesis_prime/data/message/guild_bank_money_request.{
   GuildBankMoneyRequest,
 }
 import genesis_prime/data/message/guild_bank_tab
 import genesis_prime/data/message/guild_bank_tab_count
+import genesis_prime/data/message/guild_bank_tab_open.{GuildBankTabOpen}
 import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
 import genesis_prime/data/message/guild_funds
 import genesis_prime/data/message/guild_info_message
@@ -59,10 +61,11 @@ import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_removed
 import genesis_prime/data/message/trade_asked
 import genesis_prime/data/message/trade_invite.{TradeInvite}
 import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id}
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/groups/groups_rule.{Identity}
 import genesis_prime/platform/guilds/guild_change
@@ -1835,22 +1838,34 @@ const all_tabs = 0x1F7DF7DF
 
 const first_tab_unseen = 0x1F7DF7D7
 
+const second_tab_unseen = 0x1F7DF5DF
+
 /// The standing of the guild 7 with two tabs, its leader's rank holding the word `rights`.
 fn with_tabs(rights: Int) -> store.GuildStanding {
   let standing = guilds.standing(1, guild: 7, rank: 0, members: 2)
   store.GuildStanding(..standing, bank_tabs: ["", ""], ranks: [
-    store.GuildRank(
-      rank_index: 0,
-      name: "Leader",
-      permissions: 0,
-      bank: store.RankBank(tab_rights: rights, money_limit: 0, repair_limit: 0),
-    ),
+    tab_rank(0, rights),
   ])
 }
 
+/// The rank in the slot `index` with the tabs' word `rights`.
+fn tab_rank(index: Int, rights: Int) -> store.GuildRank {
+  store.GuildRank(
+    rank_index: index,
+    name: "Rank",
+    permissions: 0,
+    bank: store.RankBank(tab_rights: rights, money_limit: 0, repair_limit: 0),
+  )
+}
+
 fn standing_of_tabs(state: State, rights: Int) -> Delivery {
+  standing_now(state, with_tabs(rights))
+}
+
+/// The standing `guild` as the service answers the character's last Enter.
+fn standing_now(state: State, guild: store.GuildStanding) -> Delivery {
   Standing(
-    guild: Some(with_tabs(rights)),
+    guild: Some(guild),
     online_count: 1,
     enter_number: state.guild.enter_number,
   )
@@ -2021,13 +2036,179 @@ pub fn guild_character_writes_changes_only_for_loaded_tabs_test() -> Nil {
     told(state, news([store.BankAdded(kept_in(501, 1, 0))]))
   assert ids == [] as "tab 1 is not loaded"
 
-  // A tab the rank may no longer see is not loaded when it may see it again.
+  // The client never asks again for a tab it holds, so one the rank may no longer see is
+  // dropped by the client too: the standing that answers the next Enter sends 0x495, 0x493.
   let #(state, _, _) = told(state, standing_of_tabs(state, first_tab_unseen))
   let #(state, ids, _) = told(state, news([store.BankRemoved(0, 500)]))
   assert ids == []
-  let #(state, _, _) = told(state, standing_of_tabs(state, all_tabs))
-  let #(_, ids, _) = told(state, news([store.BankRemoved(0, 500)]))
-  assert ids == []
+  let #(_, ids, _) = told(state, standing_of_tabs(state, all_tabs))
+  assert ids == [guild_removed.message_id, guild_joined.message_id]
+}
+
+pub fn guild_character_a_tab_that_leaves_sight_is_loaded_anew_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let item = kept_in(500, 0, 0)
+  // The leader's rank is the character's own; rank 9 does not see tab 0.
+  let ranks = fn(own) { [tab_rank(0, own), tab_rank(9, first_tab_unseen)] }
+  let guild = fn(own, rank) {
+    let standing = with_tabs(own)
+    store.GuildStanding(
+      ..standing,
+      member: guilds.member(1, rank:),
+      ranks: ranks(own),
+    )
+  }
+  let own_record = fn(rank) {
+    MemberChanged(
+      guild: GuildId(7),
+      member: Member(row: guilds.member(1, rank:), last_online_days: 0.0),
+      member_count: 2,
+      online_count: 1,
+    )
+  }
+  let changed = fn(rights) {
+    guilds_rule.RanksChanged(guild: GuildId(7), ranks: ranks(rights))
+  }
+  list.each(
+    [
+      #(
+        "the rank's rights change",
+        changed(first_tab_unseen),
+        guild(first_tab_unseen, 0),
+        changed(all_tabs),
+      ),
+      #(
+        "the character is demoted",
+        own_record(9),
+        guild(all_tabs, 9),
+        own_record(0),
+      ),
+    ],
+    fn(row) {
+      let #(name, hides, hidden, shows) = row
+      let #(state, rules) = at_the_bank([])
+      let #(state, _) =
+        sent_by_guilds(state, rules, standing_now(state, guild(all_tabs, 0)))
+      let #(state, _) = sent_by_guilds(state, rules, content(0, [item]))
+
+      // A change that hides no loaded tab changes nothing.
+      let #(state, outs) =
+        sent_by_guilds(state, rules, changed(second_tab_unseen))
+      assert told_by(outs) == [] as name
+      let #(state, _) = sent_by_guilds(state, rules, changed(all_tabs))
+
+      let #(state, outs) = sent_by_guilds(state, rules, hides)
+      let assert [Enter(arrived: False, ..)] = told_by(outs) as name
+      assert bank_messages(outs) == [] as name
+      let #(state, outs) =
+        sent_by_guilds(state, rules, standing_now(state, hidden))
+      assert bank_messages(outs)
+        == [guild_removed.message_id, guild_joined.message_id]
+        as name
+
+      // Seen again, the client asks for the tab, which is loaded and written as before.
+      let #(state, outs) = sent_by_guilds(state, rules, shows)
+      assert told_by(outs) == [] as name
+      let #(state, outs) =
+        item_intent(
+          state,
+          rules,
+          guild_bank_asked.GuildBankTabOpen(message: GuildBankTabOpen(
+            realm_id: realm,
+            guild_id: 7,
+            location: 100,
+          )),
+        )
+      let assert [guilds_rule.BankTab(tab: 0, ..)] = told_by(outs) as name
+      let #(state, outs) = sent_by_guilds(state, rules, content(0, [item]))
+      assert bank_messages(outs) == [guild_bank_tab.message_id] as name
+      let #(_, outs) =
+        sent_by_guilds(state, rules, news([store.BankRemoved(0, 500)]))
+      assert bank_messages(outs) == [guild_bank_item_removed.message_id] as name
+    },
+  )
+}
+
+/// The client keeps a bank's items apart from its bags, so the tabs are told by the service's
+/// news alone, in the service's order.
+pub fn guild_character_the_answer_of_a_move_writes_the_bags_alone_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = at_the_bank([carried(10, tradable, 2)])
+  let #(state, _) =
+    sent_by_guilds(state, rules, content(0, [kept_in(500, 0, 5)]))
+  // Another member takes the item from slot 5 as the character puts its own there.
+  let #(state, _) =
+    bag_moved(state:, rules:, move: deposit(10, slot: 2, tab: 0, to: 5))
+  let mine = kept_in(10, 0, 5)
+  let #(state, outs) =
+    answered(
+      state,
+      rules,
+      banked(
+        guilds_rule.ItemMoved(bag: [store.BagGone(10)], bank: [
+          store.BankAdded(mine),
+        ]),
+      ),
+    )
+  assert list.any(written(outs), fn(frame) {
+    frame.message_id == item_removed.message_id
+  })
+    as "the bag loses the item"
+  assert bank_messages(outs) == [] as "no tab frame"
+  let #(state, outs) =
+    sent_by_guilds(state, rules, news([store.BankRemoved(0, 500)]))
+  assert bank_messages(outs) == [guild_bank_item_removed.message_id]
+  let #(_, outs) = sent_by_guilds(state, rules, news([store.BankAdded(mine)]))
+  assert bank_messages(outs) == [guild_bank_item_added.message_id]
+}
+
+/// The Item2 field of a deposit is that of the item at the destination, 0 for an empty slot
+/// (`0x14057f0b0`).
+pub fn guild_character_logs_a_deposit_that_names_another_item2_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let there = HeldItem(..kept_in(500, 0, 1), item2_id: Item2Id(account_bound))
+  let logged = fn(to, item_id) {
+    let #(state, rules) = at_the_bank([carried(10, tradable, 2)])
+    let #(state, _) = sent_by_guilds(state, rules, content(0, [there]))
+    let move = GuildBankBagMove(..deposit(10, slot: 2, tab: 0, to:), item_id:)
+    let #(_, outs) = bag_moved(state:, rules:, move:)
+    assert list.length(item_asks(outs)) == 1
+    list.count(outs, fn(out) {
+      case out {
+        Log(..) -> True
+        _ -> False
+      }
+    })
+  }
+  assert logged(0, 0) == 0 as "an empty slot"
+  assert logged(1, account_bound) == 0 as "the stack at the destination"
+  assert logged(0, tradable) == 1 as "an empty slot named as an item"
+  assert logged(1, tradable) == 1 as "another item than the destination's"
+}
+
+pub fn guild_character_passes_on_the_item_seen_at_the_destination_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = at_the_bank([])
+  let #(state, _) =
+    sent_by_guilds(state, rules, content(0, [kept_in(500, 0, 0)]))
+  let seen = fn(destination_item_guid) {
+    let message =
+      GuildBankItemMove(
+        realm_id: realm,
+        guild_id: 7,
+        item_guid: 500,
+        destination_item_guid:,
+        source: ItemPlace(location: 100, bag_index: 0),
+        destination: ItemPlace(location: 100, bag_index: 1),
+        count: 0,
+      )
+    let #(_, outs) =
+      item_intent(state, rules, guild_bank_asked.GuildBankItemMove(message:))
+    let assert [#(store.WithinBank(onto_guid:, ..), _)] = item_asks(outs)
+    onto_guid
+  }
+  assert seen(501) == Some(501)
+  assert seen(0) == None as "an empty slot"
 }
 
 pub fn guild_character_clears_its_tabs_after_an_unknown_change_test() -> Nil {

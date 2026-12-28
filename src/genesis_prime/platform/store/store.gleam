@@ -1320,7 +1320,13 @@ pub type BankItemMove {
     onto: Option(HeldItem),
   )
   /// `count` of the bank item to another slot of the bank.
-  WithinBank(item_guid: Int, from: BankPlace, to: BankPlace, count: Int)
+  WithinBank(
+    item_guid: Int,
+    from: BankPlace,
+    to: BankPlace,
+    count: Int,
+    onto_guid: Option(Int),
+  )
 }
 
 /// What the tables say of the item a move is of: the most one stack of it holds, and the

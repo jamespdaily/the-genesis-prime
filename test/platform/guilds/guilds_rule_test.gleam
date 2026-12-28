@@ -1999,6 +1999,7 @@ fn an_item_move() -> store.BankItemMove {
     from: store.BankPlace(tab: 0, slot: 0),
     to: store.BankPlace(tab: 0, slot: 1),
     count: 0,
+    onto_guid: None,
   )
 }
 

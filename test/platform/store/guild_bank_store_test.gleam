@@ -451,7 +451,13 @@ pub fn guild_store_part_of_a_stack_gets_a_new_guid_test() -> Nil {
     moved(moves(
       bank,
       member,
-      WithinBank(item_guid: 2001, from: place(1, 0), to: place(1, 1), count: 2),
+      WithinBank(
+        item_guid: 2001,
+        from: place(1, 0),
+        to: place(1, 1),
+        count: 2,
+        onto_guid: None,
+      ),
     ))
   let assert [BankCounted(1, 2001, 6), BankAdded(split)] = news
   assert split.item_guid != 2001 && split.stack_count == 2
