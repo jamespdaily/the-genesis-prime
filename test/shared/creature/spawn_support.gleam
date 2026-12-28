@@ -907,16 +907,19 @@ pub fn hive_pod_row(number number: Int) -> Row {
   )
 }
 
+/// The spawns that start in a selection, its static objects apart.
+pub fn started_spawns(selection: spawn.Selection) -> List(Spawn) {
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.values(world.by_id) })
+}
+
 /// The spawn the load starts from `hive_pod_row` numbered 1.
 pub fn stored_hive_pod() -> Spawn {
-  let selection =
-    selected_from_client(
+  let assert [pod] =
+    started_spawns(selected_from_client(
       rows: [hive_pod_row(number: 1)],
       vendor_creatures: set.new(),
-    )
-  let assert [pod] =
-    dict.values(selection.worlds)
-    |> list.flat_map(fn(world) { dict.values(world.by_id) })
+    ))
     as "the stored Hive Pod row starts"
   pod
 }

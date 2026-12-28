@@ -164,12 +164,6 @@ fn started(selection: Selection) -> List(Int) {
   |> list.sort(int.compare)
 }
 
-/// The spawns that start.
-fn started_spawns(selection: Selection) -> List(Spawn) {
-  dict.values(selection.worlds)
-  |> list.flat_map(fn(world) { dict.values(world.by_id) })
-}
-
 /// How many NonPlayer rows of the world were left out for the reason.
 fn left_out(
   selection selection: Selection,
@@ -191,7 +185,9 @@ pub fn a_stored_destructible_starts_with_health_and_no_attack_test() -> Nil {
   let pod = spawn_support.stored_hive_pod()
   let row = spawn_support.hive_pod_row(number: 1)
   let assert [as_nonplayer] =
-    started_spawns(selected(rows: [spawn.Row(..row, entity_type: 0)]))
+    spawn_support.started_spawns(
+      selected(rows: [spawn.Row(..row, entity_type: 0)]),
+    )
     as "the row starts as a NonPlayer"
   assert pod.unit_type == Destructible
   assert pod.health > 0
