@@ -132,7 +132,9 @@ fn load() -> WorldContent {
   world_content_over(database:)
 }
 
-/// A database of its own, not shared, with the world database's spawn file imported.
+/// A database of its own, not shared, with the world database's spawn file imported and the
+/// spawns of the later places deleted (`content_support.empty_later_places`): a test counts
+/// over the six places and the open worlds.
 pub fn imported_database() -> String {
   let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
     as "the guard saw GENESIS_WORLD_DATA"
@@ -143,6 +145,7 @@ pub fn imported_database() -> String {
       folder: world_data,
     )
     as "the world database imports"
+  content_support.empty_later_places(database:)
   database
 }
 

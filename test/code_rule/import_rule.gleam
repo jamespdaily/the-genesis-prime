@@ -64,7 +64,7 @@ import code_rule/list_file
 import code_rule/repository
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
 import code_rule/syntax
-import genesis_prime/data/message/client_route
+import genesis_prime/data/message/client_request
 import genesis_prime/link/routing
 import glance
 import gleam/dict
@@ -433,7 +433,7 @@ pub type Rule {
   /// `rows` are the owner and `reads` of each routing row the feature's messages have.
   UnitFacts(
     feature: String,
-    rows: List(#(routing.Owner, List(client_route.Fact))),
+    rows: List(#(routing.Owner, List(client_request.Fact))),
   )
   /// The rule module of an owner decodes no client message and names no decode error.
   NoDecode(owner: routing.Owner, enforced: List(routing.Owner))
@@ -662,15 +662,12 @@ pub const unit_fact_features = [
   #("character/interaction", [0x07EA, 0x0356]),
   #("character/item/inventory", [0x0182, 0x017D, 0x0149, 0x00B6]),
   #("character/item/satchel_move", [0x012A, 0x0184]),
-  #("character/item/conversion", [0x00D7]),
   #("character/vendor/vendor_purchase", [0x00BE, 0x00BB]),
   #("character/vendor/vendor_sale", [0x0166, 0x0167]),
-  #("character/vendor/vendor_repair", [0x014C]),
   #("character/loot_take", [0x014F, 0x01AD]),
   #("character/tradeskill/tradeskill_trainer", [0x0857]),
   #("character/tradeskill/talents", [0x084E, 0x0858]),
   #("character/tradeskill/grid_craft", [0x0851, 0x084A, 0x084D]),
-  #("character/item/rune_edit", [0x0859, 0x085A, 0x085C]),
   #("character/item/rune_install", [0x085B]),
   #("character/ability/limited_action_set", [0x00B1, 0x0174]),
   #("character/ability/amp_reset", [0x0151]),
@@ -709,28 +706,17 @@ pub const unit_fact_features = [
   ]),
 ]
 
-/// `unit_fact_features` and the features whose messages name them in the message schema, each
-/// with the ids of its messages.
+/// `unit_fact_features` and, for each message the message schema gives to its feature that no
+/// row of them lists, the module the feature's `[[feature]]` entry names, each with the ids of
+/// its messages.
 pub fn feature_messages() -> List(#(String, List(Int))) {
-  let messages_of = fn(feature) {
-    list.filter(client_route.after_unit, fn(route) { route.feature == feature })
-    |> list.map(fn(route) { route.message_id })
-  }
-  list.append(unit_fact_features, [
-    #("character/trade/trade", messages_of(client_route.Trade)),
-    #("character/instance", messages_of(client_route.Instance)),
-    #("character/item_store/item_store", messages_of(client_route.ItemStore)),
-    #("character/residence/decor", messages_of(client_route.HousingDecor)),
-    #("character/residence/house", messages_of(client_route.HousingPlug)),
-    #("character/residence/visit", messages_of(client_route.HousingVisit)),
-    #("character/market/commodity", messages_of(client_route.Market)),
-    #("character/market/auction", messages_of(client_route.Auction)),
-    #(
-      "character/friendship/friend_status",
-      messages_of(client_route.FriendWindow),
-    ),
-    #("character/group/finder", messages_of(client_route.Finder)),
-  ])
+  let listed = list.flat_map(unit_fact_features, fn(feature) { feature.1 })
+  client_request.after_unit
+  |> list.filter(fn(route) { !list.contains(listed, route.message_id) })
+  |> list.fold(unit_fact_features, fn(features, route) {
+    let taken = list.key_find(features, route.module) |> result.unwrap([])
+    list.key_set(features, route.module, list.append(taken, [route.message_id]))
+  })
 }
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it
@@ -1108,7 +1094,7 @@ fn view_builder_breaches(files files: List(SourceFile)) -> List(Breach) {
 /// breach.
 fn unit_facts_breaches(
   file file: SourceFile,
-  rows rows: List(#(routing.Owner, List(client_route.Fact))),
+  rows rows: List(#(routing.Owner, List(client_request.Fact))),
 ) -> List(Breach) {
   case list.any(rows, fn(row) { is_the_characters(row.0) }) {
     False -> []
@@ -1161,28 +1147,28 @@ fn is_a_take(name: String) -> Bool {
 fn facts_taken(
   function: glance.Function,
   body body: String,
-) -> List(#(client_route.Fact, String)) {
+) -> List(#(client_request.Fact, String)) {
   list.flat_map(function.parameters, fn(parameter) {
     case parameter.label {
-      Some("picture") -> [#(client_route.PictureFact, "picture")]
+      Some("picture") -> [#(client_request.PictureFact, "picture")]
       Some("facts") ->
         list.flatten([
-          [#(client_route.PictureFact, "facts")],
+          [#(client_request.PictureFact, "facts")],
           case string.contains(body, "facts.life") {
-            True -> [#(client_route.LifeFact, "life of the facts")]
+            True -> [#(client_request.LifeFact, "life of the facts")]
             False -> []
           },
           case string.contains(body, "facts.place") {
-            True -> [#(client_route.PlaceFact, "place of the facts")]
+            True -> [#(client_request.PlaceFact, "place of the facts")]
             False -> []
           },
           case string.contains(body, "facts.control") {
-            True -> [#(client_route.ControlFact, "control of the facts")]
+            True -> [#(client_request.ControlFact, "control of the facts")]
             False -> []
           },
         ])
-      Some("life") -> [#(client_route.LifeFact, "life")]
-      Some("place") -> [#(client_route.PlaceFact, "place")]
+      Some("life") -> [#(client_request.LifeFact, "life")]
+      Some("place") -> [#(client_request.PlaceFact, "place")]
       _ -> []
     }
   })

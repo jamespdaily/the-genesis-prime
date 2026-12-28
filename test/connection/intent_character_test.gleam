@@ -70,7 +70,7 @@ import genesis_prime/data/message/chat_channel_password_request.{
   ChatChannelPasswordRequest,
 }
 import genesis_prime/data/message/client_message
-import genesis_prime/data/message/client_route
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/daily_login_rewards_request.{
   DailyLoginRewardsRequest,
@@ -987,50 +987,68 @@ fn rows() -> List(Row) {
     Row(
       0x0192,
       <<7:32-little>>,
-      character.Trade(asked: asked.TradeInvite(TradeInvite(partner_unit_id: 7))),
+      character.AfterUnit(
+        client_request.Trade(
+          asked: asked.TradeInvite(TradeInvite(partner_unit_id: 7)),
+        ),
+      ),
       Refused,
       "0x0192, the invite of the player at unit 7",
     ),
     Row(
       0x018C,
       <<>>,
-      character.Trade(asked: asked.TradeAccept(TradeAccept)),
+      character.AfterUnit(
+        client_request.Trade(asked: asked.TradeAccept(TradeAccept)),
+      ),
       NothingToCut,
       "0x018C, the accept of the invite",
     ),
     Row(
       0x0191,
       <<>>,
-      character.Trade(asked: asked.TradeDecline(TradeDecline)),
+      character.AfterUnit(
+        client_request.Trade(asked: asked.TradeDecline(TradeDecline)),
+      ),
       NothingToCut,
       "0x0191, the decline of the invite",
     ),
     Row(
       0x018F,
       <<>>,
-      character.Trade(asked: asked.TradeCancel(TradeCancel)),
+      character.AfterUnit(
+        client_request.Trade(asked: asked.TradeCancel(TradeCancel)),
+      ),
       NothingToCut,
       "0x018F, the cancel of the trade",
     ),
     Row(
       0x018D,
       <<7:64-little>>,
-      character.Trade(asked: asked.TradeItemAdd(TradeItemAdd(item_guid: 7))),
+      character.AfterUnit(
+        client_request.Trade(
+          asked: asked.TradeItemAdd(TradeItemAdd(item_guid: 7)),
+        ),
+      ),
       Refused,
       "0x018D, the offer of the item 7",
     ),
     Row(
       0x0190,
       <<>>,
-      character.Trade(asked: asked.TradeCommit(TradeCommit)),
+      character.AfterUnit(
+        client_request.Trade(asked: asked.TradeCommit(TradeCommit)),
+      ),
       NothingToCut,
       "0x0190, the commit",
     ),
     Row(
       0x0194,
       <<7:64-little>>,
-      character.Trade(
-        asked: asked.TradeItemRemove(TradeItemRemove(item_guid: 7)),
+      character.AfterUnit(
+        client_request.Trade(
+          asked: asked.TradeItemRemove(TradeItemRemove(item_guid: 7)),
+        ),
       ),
       Refused,
       "0x0194, the item 7 taken back",
@@ -1038,7 +1056,11 @@ fn rows() -> List(Row) {
     Row(
       0x0197,
       <<500:64-little>>,
-      character.Trade(asked: asked.TradeMoneySet(TradeMoneySet(amount: 500))),
+      character.AfterUnit(
+        client_request.Trade(
+          asked: asked.TradeMoneySet(TradeMoneySet(amount: 500)),
+        ),
+      ),
       Refused,
       "0x0197, the offer of 500 credits",
     ),
@@ -1076,9 +1098,11 @@ fn rows() -> List(Row) {
     Row(
       0x082E,
       <<>>,
-      character.ItemStore(asked: item_store_asked.StoreHistoryRequest(
-        StoreHistoryRequest,
-      )),
+      character.AfterUnit(
+        client_request.ItemStore(asked: item_store_asked.StoreHistoryRequest(
+          StoreHistoryRequest,
+        )),
+      ),
       NothingToCut,
       "0x082E, the read of the store's purchase history",
     ),
@@ -1215,21 +1239,33 @@ fn rows() -> List(Row) {
     Row(
       0x0477,
       bit_stream.must(opening, guild_bank_tab_open.encode),
-      character.GuildBank(asked: guild_bank_asked.GuildBankTabOpen(opening)),
+      character.AfterUnit(
+        client_request.GuildBank(asked: guild_bank_asked.GuildBankTabOpen(
+          opening,
+        )),
+      ),
       Refused,
       "0x0477, the opening of guild 7's first bank tab",
     ),
     Row(
       0x0471,
       bit_stream.must(within, guild_bank_item_move.encode),
-      character.GuildBank(asked: guild_bank_asked.GuildBankItemMove(within)),
+      character.AfterUnit(
+        client_request.GuildBank(asked: guild_bank_asked.GuildBankItemMove(
+          within,
+        )),
+      ),
       Refused,
       "0x0471, a move inside guild 7's bank",
     ),
     Row(
       0x0473,
       bit_stream.must(banked, guild_bank_bag_move.encode),
-      character.GuildBank(asked: guild_bank_asked.GuildBankBagMove(banked)),
+      character.AfterUnit(
+        client_request.GuildBank(asked: guild_bank_asked.GuildBankBagMove(
+          banked,
+        )),
+      ),
       Refused,
       "0x0473, a bag item put into guild 7's bank",
     ),
@@ -1386,12 +1422,14 @@ fn rows() -> List(Row) {
         ResourceConvert(conversion_id: 46, amount: 2, item_guid: 0),
         resource_convert.encode,
       ),
-      character.Conversion(
-        conversion_asked.ResourceConvert(ResourceConvert(
-          conversion_id: 46,
-          amount: 2,
-          item_guid: 0,
-        )),
+      character.AfterUnit(
+        client_request.Conversion(
+          conversion_asked.ResourceConvert(ResourceConvert(
+            conversion_id: 46,
+            amount: 2,
+            item_guid: 0,
+          )),
+        ),
       ),
       Refused,
       "0x00D7, two turns of conversion 46",
@@ -1601,8 +1639,8 @@ pub fn take_and_vacuum_routing_and_intent_rows_test() -> Nil {
         <> " is decided by the character after the unit read the facts"
       }
     assert list.length(routed.reads) == 2
-      && list.contains(routed.reads, client_route.LifeFact)
-      && list.contains(routed.reads, client_route.PlaceFact)
+      && list.contains(routed.reads, client_request.LifeFact)
+      && list.contains(routed.reads, client_request.PlaceFact)
       as {
         "0x"
         <> named

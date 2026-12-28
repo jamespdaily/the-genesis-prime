@@ -80,6 +80,7 @@ import genesis_prime/character/travel_step
 import genesis_prime/character/vendor/vendor_step
 import genesis_prime/character/who_list
 import genesis_prime/character/who_step
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/guild_bank_asked
 import genesis_prime/data/message/repair_asked
@@ -912,8 +913,7 @@ pub fn watch_ended(
   })
 }
 
-/// A client intent the unit forwarded with the facts it read. Only the ability builder's save
-/// is forwarded in part 7a1.
+/// A client intent the unit forwarded with the facts it read.
 fn forwarded(
   state state: State,
   rules rules: Rules,
@@ -971,7 +971,7 @@ fn forwarded(
       panic as "the info request is the character's own and is not forwarded by the unit"
     intent_character.Friendship(..) ->
       panic as "the friendship request is the character's own and is not forwarded by the unit"
-    intent_character.FriendWindow(asked:) ->
+    intent_character.AfterUnit(client_request.FriendWindow(asked:)) ->
       friendship_step.friend_window_asked(state:, rules:, seq:, asked:)
     intent_character.Group(..) ->
       panic as "the group request is the character's own and is not forwarded by the unit"
@@ -981,9 +981,9 @@ fn forwarded(
       panic as "the channel request is the character's own and is not forwarded by the unit"
     intent_character.GuildRegister(register:) ->
       guild_step.guild_registered(state:, rules:, seq:, facts:, register:)
-    intent_character.Instance(asked:) ->
+    intent_character.AfterUnit(client_request.Instance(asked:)) ->
       instance_step.instance_taken(state:, rules:, seq:, facts:, asked:)
-    intent_character.Finder(asked:) ->
+    intent_character.AfterUnit(client_request.Finder(asked:)) ->
       instance_step.finder_taken(state:, rules:, seq:, facts:, asked:)
     intent_character.GuildInviteResponse(..) ->
       panic as "the guild invite answer is the character's own and is not forwarded by the unit"
@@ -1042,21 +1042,23 @@ fn forwarded(
         facts:,
         entry_id: request.entry_id,
       )
-    intent_character.Trade(asked:) ->
+    intent_character.AfterUnit(client_request.Trade(asked:)) ->
       trade_step.trade_asked(state:, rules:, now:, seq:, facts:, asked:)
-    intent_character.Market(asked:) ->
+    intent_character.AfterUnit(client_request.Market(asked:)) ->
       market_step.market_asked(state:, rules:, seq:, facts:, asked:)
-    intent_character.Auction(asked:) ->
+    intent_character.AfterUnit(client_request.Auction(asked:)) ->
       market_step.auction_asked(state:, rules:, seq:, facts:, asked:)
-    intent_character.ItemStore(asked:) ->
+    intent_character.AfterUnit(client_request.ItemStore(asked:)) ->
       item_store_step.item_store_asked(state:, rules:, now:, seq:, asked:)
-    intent_character.Decor(asked:) ->
+    intent_character.AfterUnit(client_request.HousingDecor(asked:)) ->
       decor_step.decor_asked(state:, rules:, seq:, facts:, asked:)
-    intent_character.Repair(asked: repair_asked.VendorRepair(message:)) ->
-      vendor_step.repair_taken(state:, rules:, seq:, facts:, repair: message)
-    intent_character.Conversion(asked: conversion_asked.ResourceConvert(
+    intent_character.AfterUnit(client_request.Repair(repair_asked.VendorRepair(
       message:,
-    )) ->
+    ))) ->
+      vendor_step.repair_taken(state:, rules:, seq:, facts:, repair: message)
+    intent_character.AfterUnit(client_request.Conversion(conversion_asked.ResourceConvert(
+      message:,
+    ))) ->
       item_step.conversion_taken(
         state:,
         rules:,
@@ -1065,27 +1067,27 @@ fn forwarded(
         facts:,
         request: message,
       )
-    intent_character.HousingPlug(asked:) ->
+    intent_character.AfterUnit(client_request.HousingPlug(asked:)) ->
       decor_step.plug_asked(state:, rules:, seq:, facts:, asked:)
-    intent_character.HousingVisit(asked:) ->
+    intent_character.AfterUnit(client_request.HousingVisit(asked:)) ->
       home_step.visit_asked(state:, rules:, seq:, facts:, asked:)
-    intent_character.RuneSlots(asked:) ->
+    intent_character.AfterUnit(client_request.RuneSlots(asked:)) ->
       case rune_edit.received(asked:) {
         rune_edit.Fill(message:) ->
           item_step.rune_fill_requested(state:, rules:, facts:, seq:, message:)
         rune_edit.Shape(asked:) ->
           item_step.rune_slot_asked(state:, rules:, facts:, seq:, asked:)
       }
-    intent_character.GuildBank(asked: guild_bank_asked.GuildBankMoneyRequest(
+    intent_character.AfterUnit(client_request.GuildBank(guild_bank_asked.GuildBankMoneyRequest(
       message:,
-    )) -> guild_step.bank_money_asked(state:, rules:, seq:, facts:, message:)
-    intent_character.GuildBank(asked: guild_bank_asked.GuildBankTabOpen(
+    ))) -> guild_step.bank_money_asked(state:, rules:, seq:, facts:, message:)
+    intent_character.AfterUnit(client_request.GuildBank(guild_bank_asked.GuildBankTabOpen(
       message:,
-    )) ->
+    ))) ->
       guild_step.bank_tab_asked(state:, rules:, now:, seq:, facts:, message:)
-    intent_character.GuildBank(asked: guild_bank_asked.GuildBankItemMove(
+    intent_character.AfterUnit(client_request.GuildBank(guild_bank_asked.GuildBankItemMove(
       message:,
-    )) ->
+    ))) ->
       guild_step.bank_item_asked(
         state:,
         rules:,
@@ -1096,9 +1098,9 @@ fn forwarded(
         judged: guild_items.bank_move(message:, holds: _),
         now:,
       )
-    intent_character.GuildBank(asked: guild_bank_asked.GuildBankBagMove(
+    intent_character.AfterUnit(client_request.GuildBank(guild_bank_asked.GuildBankBagMove(
       message:,
-    )) ->
+    ))) ->
       guild_step.bank_item_asked(
         state:,
         rules:,

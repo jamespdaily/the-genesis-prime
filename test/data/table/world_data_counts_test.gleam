@@ -212,15 +212,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
-  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
-    as "the guard saw the variable"
-  let database = database_support.new_database(on: database_support.shared())
-  let assert Ok(_) =
-    import_world_data.import_spawns(
-      db: content_support.connect(database:),
-      folder:,
-    )
-    as "the world database imports"
+  let database = world_content_support.imported_database()
   let tables = client_tables.with_content_tables()
   let key = owned_key.new_fixture_key()
   let pool =

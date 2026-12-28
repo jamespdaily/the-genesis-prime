@@ -15,12 +15,12 @@ import tools/message_schema.{
   ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy,
   ArrayOfRecordCountedByField, ArrayOfUnsigned, Both, ConflictingValues,
   Constant, CountFieldNotUnsigned, DuplicateTag, DuplicateValue,
-  DuplicateValueName, DuplicateVariantName, HalfFloatAtLeast, MissingKey,
-  NamedValues, NeverTag, OneRecord, OpenAndNamed, OpenTag, TagBeyondRefused,
-  Union, UnknownCountField, UnknownRecord, UnknownVariantRecord, Unsigned,
-  UnsignedArrayCountedBy, UnsignedBelow, ValueNamedOther, ValuesOnOtherKind,
-  Variant, VariantKindDisagrees, WholeFrameInRecord, WholeFramesInMessage,
-  WrongTypeOfKey,
+  DuplicateValueName, DuplicateVariantName, FeatureWithoutModule,
+  HalfFloatAtLeast, MissingKey, NamedValues, NeverTag, OneRecord, OpenAndNamed,
+  OpenTag, TagBeyondRefused, Union, UnknownCountField, UnknownRecord,
+  UnknownVariantRecord, Unsigned, UnsignedArrayCountedBy, UnsignedBelow,
+  ValueNamedOther, ValuesOnOtherKind, Variant, VariantKindDisagrees,
+  WholeFrameInRecord, WholeFramesInMessage, WrongTypeOfKey,
 }
 import tools/owned_test
 
@@ -109,15 +109,9 @@ pub fn a_fixed_value_is_written_by_the_encoder_and_is_no_field_of_the_type_test(
   { name = \"id\", kind = \"unsigned\", bits = 32, evidence = \"x\" },",
     ))
     as "the planted schema parses"
-  let assert [
-    file,
-    _record,
-    _client_message,
-    _server_message,
-    _client_request,
-    _client_route,
-  ] = message_generator.generate(schema)
-    as "one message and one record are two modules, then come the four modules that dispatch by message"
+  let assert [file, _record, _client_message, _server_message, _client_request] =
+    message_generator.generate(schema)
+    as "one message and one record are two modules, then come the three modules that dispatch by message"
   assert string.contains(
     file.text,
     "bit_stream.write_constant(\"kind\", 20, 6)",
@@ -150,15 +144,9 @@ pub fn the_reader_knows_a_value_below_a_limit_and_a_message_sent_both_ways_test(
   let assert [message] = schema.messages as "one message"
   assert message.direction == Both
     as "a message either side sends has the direction both"
-  let assert [
-    file,
-    _record,
-    _client_message,
-    _server_message,
-    _client_request,
-    _client_route,
-  ] = message_generator.generate(schema)
-    as "one message and one record are two modules, then come the four modules that dispatch by message"
+  let assert [file, _record, _client_message, _server_message, _client_request] =
+    message_generator.generate(schema)
+    as "one message and one record are two modules, then come the three modules that dispatch by message"
   assert string.contains(file.text, "either direction")
   assert string.contains(
     file.text,
@@ -1256,6 +1244,7 @@ pub fn a_value_the_client_sends_and_the_server_writes_back_has_one_width_both_wa
 fn routed_schema(keys: String, direction: String) -> String {
   schema_with_gaps(keys, "")
   |> string.replace("client_to_server", direction)
+  <> "\n[[feature]]\nname = \"planted\"\nmodule = \"character/planted\"\n"
 }
 
 pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Nil {
@@ -1272,17 +1261,41 @@ pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Ni
   let sent = "client_to_server"
   assert read(feature <> process <> reads, sent)
     == Ok([
-      Some(
-        message_schema.Route(feature: "planted", reads: [
+      Some(message_schema.Route(
+        feature: "planted",
+        module: "character/planted",
+        reads: [
           message_schema.PictureFact,
           message_schema.LifeFact,
           message_schema.PlaceFact,
           message_schema.ControlFact,
-        ]),
-      ),
+        ],
+        own_facts_alone: False,
+      )),
     ])
+  assert read(feature <> process <> "own_facts_alone = true\n", sent)
+    == Ok([
+      Some(message_schema.Route(
+        feature: "planted",
+        module: "character/planted",
+        reads: [],
+        own_facts_alone: True,
+      )),
+    ])
+  assert read(feature <> process <> reads <> "own_facts_alone = true\n", sent)
+    == Error(message_schema.OwnFactsWithPicture("planted"))
+    as "a rule that reads the picture is sent it"
+  assert read(feature <> process <> "own_facts_alone = 1\n", sent)
+    == Error(WrongTypeOfKey("planted", "own_facts_alone"))
   assert read(feature <> process, sent)
-    == Ok([Some(message_schema.Route(feature: "planted", reads: []))])
+    == Ok([
+      Some(message_schema.Route(
+        feature: "planted",
+        module: "character/planted",
+        reads: [],
+        own_facts_alone: False,
+      )),
+    ])
   assert read("", sent) == Ok([None])
   assert read(feature <> process, "server_to_client")
     == Error(message_schema.RouteOfServerMessage("planted"))
@@ -1297,4 +1310,70 @@ pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Ni
     == Error(WrongTypeOfKey("planted", "reads"))
   assert read(feature <> process <> "read = [\"life\"]\n", sent)
     == Error(message_schema.UnknownKey("planted", "read"))
+}
+
+/// A schema with one message of a feature no real schema has, and `entry` after it.
+fn schema_of_a_new_feature(entry: String) -> String {
+  "[[message]]\nid = 0x0001\nname = \"kite_flown\"\ndirection = \"client_to_server\"\nfeature = \"kite\"\nprocess = \"character_after_unit\"\nreads = [\"picture\"]\nevidence = \"opcode.0x1\"\nsummary = \"a planted message\"\nfields = []\n\n[[record]]\nname = \"planted_record\"\nevidence = \"x\"\nsummary = \"a planted record\"\nfields = []\n"
+  <> entry
+}
+
+/// A message of a feature the server has no code for reaches the character inside the one
+/// variant for every feature, so who takes it needs no arm of its own.
+pub fn a_schema_feature_reaches_the_character_with_no_arm_of_its_own_test() -> Nil {
+  use <- owned_test.run(5000)
+  let requests =
+    generated_file(
+      generated(schema_of_a_new_feature(
+        "\n[[feature]]\nname = \"kite\"\nmodule = \"character/kite\"\n",
+      )),
+      "client_request",
+    )
+  list.each(
+    [
+      #(
+        "pub type ClientRequest {\n  AfterUnit(request: AfterUnit)\n}",
+        "one variant of the request holds every feature",
+      ),
+      #(
+        "pub type AfterUnit {\n  Kite(asked: KiteAsked)\n}",
+        "the new feature is a variant of it",
+      ),
+      #(
+        "AfterUnit(Kite(kite_asked.KiteFlown(message:)))",
+        "the message is given to its feature inside it",
+      ),
+      #(
+        "Route(0x0001, \"character/kite\", [PictureFact])",
+        "its route names the feature's module and what it reads",
+      ),
+      #(
+        "pub fn own_facts_alone(request: AfterUnit) -> Bool {\n  case request {\n    Kite(kite_asked.KiteFlown(..)) -> False\n  }\n}",
+        "a message whose entry says nothing carries the unit's picture",
+      ),
+    ],
+    fn(expected) {
+      assert string.contains(requests, expected.0) as expected.1
+    },
+  )
+}
+
+pub fn a_feature_with_no_module_in_the_schema_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  let refused = FeatureWithoutModule(message: "kite_flown", feature: "kite")
+  assert message_schema.parse(schema_of_a_new_feature("")) == Error(refused)
+    as "a feature no `[[feature]]` entry names"
+  assert message_schema.parse(schema_of_a_new_feature(
+      "\n[[feature]]\nname = \"boat\"\nmodule = \"character/boat\"\n",
+    ))
+    == Error(refused)
+    as "another feature's entry gives it no module"
+  let entry = "\n[[feature]]\nname = \"kite\"\nmodule = \"character/kite\"\n"
+  assert message_schema.parse(schema_of_a_new_feature(entry <> entry))
+    == Error(message_schema.FeatureNamedTwice(feature: "kite"))
+    as "one feature with two entries, as a join of two steps can leave"
+  list.each(["kite_flown", "kite", "[[feature]]"], fn(word) {
+    assert string.contains(message_schema.describe(refused), word)
+      as { "the generator's text names " <> word }
+  })
 }

@@ -21,6 +21,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/visit
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_decor_prop_report.{
   type HousingDecorPropReport, HousingDecorPropReport,
@@ -374,8 +375,10 @@ pub fn changing_the_house_takes_both_doors_down_test() {
       decor_rule_support.intends(
         state:,
         rules:,
-        intent: intent_character.HousingPlug(
-          asked: housing_plug_asked.HousingPlugUpdate(order),
+        intent: intent_character.AfterUnit(
+          client_request.HousingPlug(
+            asked: housing_plug_asked.HousingPlugUpdate(order),
+          ),
         ),
         place: support.skyplot_place(),
       )
@@ -440,11 +443,13 @@ fn presses(
   driver.steps(state:, rules:, messages: [
     character_message.Forwarded(
       seq: 1,
-      intent: intent_character.HousingPlug(
-        asked: housing_plug_asked.HousingDoorUse(HousingDoorUse(
-          residence_realm: realm,
-          residence_id:,
-        )),
+      intent: intent_character.AfterUnit(
+        client_request.HousingPlug(
+          asked: housing_plug_asked.HousingDoorUse(HousingDoorUse(
+            residence_realm: realm,
+            residence_id:,
+          )),
+        ),
       ),
       facts: unit_facts.Facts(
         ..facts_support.none(),

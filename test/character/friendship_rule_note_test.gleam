@@ -31,6 +31,7 @@ import genesis_prime/character/character_rule
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/friend_window_asked
 import genesis_prime/data/message/friendship_note_changed.{FriendshipNoteChanged}
 import genesis_prime/data/message/friendship_set_note_by_name.{
@@ -842,9 +843,11 @@ fn noted_by_name(
     rules:,
     now: world_entry_support.now(),
     message: character_take_support.forwarded(
-      intent: intent_character.FriendWindow(
-        asked: friend_window_asked.FriendshipSetNoteByName(
-          message: FriendshipSetNoteByName(name:, realm_name:, note:),
+      intent: intent_character.AfterUnit(
+        client_request.FriendWindow(
+          asked: friend_window_asked.FriendshipSetNoteByName(
+            message: FriendshipSetNoteByName(name:, realm_name:, note:),
+          ),
         ),
       ),
       facts: facts_support.none(),

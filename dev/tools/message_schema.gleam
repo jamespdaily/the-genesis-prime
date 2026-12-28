@@ -44,11 +44,19 @@ pub type Message {
 }
 
 /// Who takes a message of the client: the feature it joins (`feature`, in snake
-/// case) and the facts of the unit the feature reads for it (`reads`, none when
-/// the key is absent). The entry's `process` is not held, since it takes one
-/// word, `character_after_unit`.
+/// case), the path of the feature's module under `src/genesis_prime/` (`module`,
+/// which the feature's `[[feature]]` entry gives) and the facts of the unit the
+/// feature reads for it (`reads`, none when the key is absent), and whether the
+/// unit leaves its picture out of the message (`own_facts_alone`, no when the key
+/// is absent). The entry's `process` is not held, since it takes one word,
+/// `character_after_unit`.
 pub type Route {
-  Route(feature: String, reads: List(Fact))
+  Route(
+    feature: String,
+    module: String,
+    reads: List(Fact),
+    own_facts_alone: Bool,
+  )
 }
 
 /// A fact of the unit that a feature reads for a message.
@@ -252,6 +260,12 @@ pub type SchemaError {
   RouteOfServerMessage(message: String)
   /// A key of a message's route holds a word that is none of its words.
   UnknownRouteWord(message: String, key: String, word: String)
+  /// A message names a feature that no `[[feature]]` entry gives a module.
+  FeatureWithoutModule(message: String, feature: String)
+  /// Two `[[feature]]` entries have one name, so one module would win in silence.
+  FeatureNamedTwice(feature: String)
+  /// A message says the unit leaves its picture out, and that its feature reads it.
+  OwnFactsWithPicture(message: String)
   /// An array field names a record the schema does not hold.
   UnknownRecord(field: String, record: String)
   /// A field is counted by a field that is not an array before it in the same
@@ -329,8 +343,28 @@ pub fn parse(text: String) -> Result(Schema, SchemaError) {
     list.try_map(record_tables, parse_record(_, item_names)),
   )
   use unions <- result.try(list.try_map(union_tables, parse_union(_, records)))
+  use feature_tables <- result.try(optional_tables(
+    table: document,
+    owner: "schema",
+    key: "feature",
+  ))
+  use modules <- result.try(list.try_map(feature_tables, parse_feature))
+  use Nil <- result.try(
+    list.try_fold(modules, [], fn(seen, entry) {
+      let #(name, _) = entry
+      case list.contains(seen, name) {
+        True -> Error(FeatureNamedTwice(feature: name))
+        False -> Ok([name, ..seen])
+      }
+    })
+    |> result.replace(Nil),
+  )
   use messages <- result.try(
-    list.try_map(message_tables, parse_message(_, item_names)),
+    list.try_map(message_tables, parse_message(
+      _,
+      item_names,
+      dict.from_list(modules),
+    )),
   )
   use Nil <- result.try(check_values_types(messages:, records:))
   Ok(Schema(messages:, records:, unions:))
@@ -398,6 +432,16 @@ fn parse_union(
     never_tags:,
     open_tags:,
   ))
+}
+
+/// A `[[feature]]` entry: the feature's name and the path of its module under
+/// `src/genesis_prime/`.
+fn parse_feature(
+  table: Dict(String, Toml),
+) -> Result(#(String, String), SchemaError) {
+  use name <- result.try(string_of(table:, owner: "feature", key: "name"))
+  use module <- result.map(string_of(table:, owner: name, key: "module"))
+  #(name, module)
 }
 
 /// The tables of an array key, none when the key is absent.
@@ -598,13 +642,14 @@ fn check_values_types(
 
 /// The keys a message's entry may hold.
 const message_keys = [
-  "id", "name", "direction", "feature", "process", "reads", "evidence",
-  "summary", "gaps", "fields",
+  "id", "name", "direction", "feature", "process", "reads", "own_facts_alone",
+  "evidence", "summary", "gaps", "fields",
 ]
 
 fn parse_message(
   table: Dict(String, Toml),
   record_names: List(String),
+  modules: Dict(String, String),
 ) -> Result(Message, SchemaError) {
   use name <- result.try(string_of(table:, owner: "message", key: "name"))
   use Nil <- result.try(
@@ -629,7 +674,12 @@ fn parse_message(
   })
   use evidence <- result.try(string_of(table:, owner: name, key: "evidence"))
   use summary <- result.try(string_of(table:, owner: name, key: "summary"))
-  use route <- result.try(parse_route(table:, message: name, direction:))
+  use route <- result.try(parse_route(
+    table:,
+    message: name,
+    direction:,
+    modules:,
+  ))
   use gaps <- result.try(parse_gaps(table:, owner: name))
   use fields <- result.try(parse_fields(
     owner: table,
@@ -658,13 +708,17 @@ fn parse_route(
   table table: Dict(String, Toml),
   message message: String,
   direction direction: Direction,
+  modules modules: Dict(String, String),
 ) -> Result(Option(Route), SchemaError) {
   use feature <- result.try(optional_text(
     table:,
     owner: message,
     key: "feature",
   ))
-  case feature, list.any(["process", "reads"], dict.has_key(table, _)) {
+  case
+    feature,
+    list.any(["process", "reads", "own_facts_alone"], dict.has_key(table, _))
+  {
     None, False -> Ok(None)
     None, True -> Error(MissingKey(table: message, key: "feature"))
     Some(feature), _ -> {
@@ -681,8 +735,25 @@ fn parse_route(
         "character_after_unit" -> Ok(Nil)
         word -> Error(UnknownRouteWord(message:, key: "process", word:))
       })
-      use reads <- result.map(parse_reads(table:, message:))
-      Some(Route(feature:, reads:))
+      use reads <- result.try(parse_reads(table:, message:))
+      use own_facts_alone <- result.try(
+        case tom.get_bool(table, ["own_facts_alone"]) {
+          Error(tom.NotFound(_)) -> Ok(False)
+          Error(tom.WrongType(..)) ->
+            Error(WrongTypeOfKey(message, "own_facts_alone"))
+          Ok(True) ->
+            case list.contains(reads, PictureFact) {
+              True -> Error(OwnFactsWithPicture(message:))
+              False -> Ok(True)
+            }
+          Ok(False) -> Ok(False)
+        },
+      )
+      use module <- result.map(
+        dict.get(modules, feature)
+        |> result.replace_error(FeatureWithoutModule(message:, feature:)),
+      )
+      Some(Route(feature:, module:, reads:, own_facts_alone:))
     }
   }
 }
@@ -1345,6 +1416,14 @@ pub fn describe(error: SchemaError) -> String {
     UnknownKey(message:, key:) -> message <> " has the unknown key " <> key
     RouteOfServerMessage(message:) ->
       message <> " names a feature, and no client sends it"
+    FeatureWithoutModule(message:, feature:) ->
+      message
+      <> " names the feature "
+      <> feature
+      <> ", which no [[feature]] entry gives a module"
+    FeatureNamedTwice(feature:) -> "two [[feature]] entries name " <> feature
+    OwnFactsWithPicture(message:) ->
+      message <> " says own_facts_alone, and its reads name the picture"
     UnknownRouteWord(message:, key:, word:) ->
       message <> " has the unknown " <> key <> " " <> word
     UnknownRecord(field:, record:) ->

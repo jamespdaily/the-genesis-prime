@@ -43,6 +43,7 @@ import genesis_prime/data/message/auction_asked
 import genesis_prime/data/message/auction_filter
 import genesis_prime/data/message/auction_filter_level.{AuctionFilterLevel}
 import genesis_prime/data/message/auction_post_result
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/item_auction_bid.{ItemAuctionBid}
 import genesis_prime/data/message/item_auction_bid_posted
@@ -598,7 +599,7 @@ fn from_client(
 ) -> character_message.Message {
   character_message.Forwarded(
     seq:,
-    intent: intent_character.Auction(asked:),
+    intent: intent_character.AfterUnit(client_request.Auction(asked:)),
     facts: facts_support.none(),
   )
 }

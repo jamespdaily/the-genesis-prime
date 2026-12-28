@@ -18,6 +18,7 @@ import genesis_prime/character/character_settings
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/trade_accept.{TradeAccept}
 import genesis_prime/data/message/trade_asked as asked
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
@@ -431,8 +432,8 @@ fn facts_beside_bo() -> unit_facts.Facts {
 fn invites_bo() -> character_message.Message {
   character_message.Forwarded(
     seq: 1,
-    intent: intent_character.Trade(
-      asked.TradeInvite(TradeInvite(desk.unit_id(bo))),
+    intent: intent_character.AfterUnit(
+      client_request.Trade(asked.TradeInvite(TradeInvite(desk.unit_id(bo)))),
     ),
     facts: facts_beside_bo(),
   )

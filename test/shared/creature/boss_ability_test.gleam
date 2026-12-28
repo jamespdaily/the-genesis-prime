@@ -204,9 +204,8 @@ pub fn a_boss_kit_with_a_facility_modification_row_still_loads_test() -> Nil {
   Nil
 }
 
-/// The rows of the migrated database's boss_ability table, read as the load reads them.
-fn committed_rows() -> List(Row) {
-  let database = database_support.new_database(on: database_support.shared())
+/// The rows of the database's boss_ability table, read as the load reads them.
+fn committed_rows(database database: String) -> List(Row) {
   let assert Ok(rows) =
     content_boss_ability.rows(db: content_support.connect(database:))
     as "the query ran"
@@ -218,9 +217,17 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.with_content_tables()
-  let rows = committed_rows()
-  // Each boss: its autos in turn, and its specials as spell, first cast, cooldown and the
-  // health above which and at most which it is cast.
+  let database = database_support.new_database(on: database_support.shared())
+  let rows = committed_rows(database:)
+  // The creatures whose kit this project chose. A kit of another mark is judged by the load
+  // and the starts alone.
+  let chosen =
+    content_support.ids(
+      database:,
+      sql: "select creature_id from boss_ability where source = 'server_choice'",
+    )
+  // Each chosen kit: its autos in turn, and its specials as spell, first cast, cooldown and
+  // the health above which and at most which it is cast.
   let kits = [
     #(17_160, [38_818], [
       #(39_935, 6000, 8000, 0, 100),
@@ -328,13 +335,16 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
   let spawned =
     spawn_support.started_over_kinds(
       tables:,
-      rows: list.index_map(kits, fn(kit, number) {
-        spawn_support.creature_row_of(
-          tables:,
-          number: number + 1,
-          creature_id: kit.0,
-        )
-      }),
+      rows: list.index_map(
+        boss_ability.creature_ids(rows:),
+        fn(creature_id, number) {
+          spawn_support.creature_row_of(
+            tables:,
+            number: number + 1,
+            creature_id:,
+          )
+        },
+      ),
       kinds:,
     )
   let found =
@@ -356,7 +366,8 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
         }),
       )
     })
-  assert found == kits as "each boss starts with its kit and nothing else"
+  assert list.filter(found, fn(kit) { list.contains(chosen, kit.0) }) == kits
+    as "each boss starts with its kit and nothing else"
   list.each(spawned, fn(spawn) {
     let listed =
       list.map(spawn.combat.specials, fn(special) { special.attack.spell4_id })
@@ -369,6 +380,7 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
     assert !list.any(started, list.contains(listed, _))
       as "no kit lists a spell another of its spells starts"
   })
-  assert boss_ability.creature_ids(rows:) == list.map(kits, fn(kit) { kit.0 })
-    as "no committed row is of a creature left out of the kits"
+  assert list.filter(boss_ability.creature_ids(rows:), list.contains(chosen, _))
+    == list.map(kits, fn(kit) { kit.0 })
+    as "no chosen row is of a creature left out of the kits"
 }

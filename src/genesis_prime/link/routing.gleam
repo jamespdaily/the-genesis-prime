@@ -3,13 +3,13 @@
 //// stage of the connection it is taken in. A new message of the player in the
 //// world is one row here and the feature's own code and tests, or, for a feature
 //// the message schema names, its entry's keys and no row here
-//// (genesis_prime/data/message/client_route, which the generator writes).
+//// (genesis_prime/data/message/client_request, which the generator writes).
 ////
 //// ```
 //// whole frame in the client's wrapper 0x0244 ─▶ route(stage, OnItsOwn, id)
 ////                                                 ─▶ the row's feature: the connection's own part, character select, world entry or the 0x038C wrapper
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
-////                                                 ─▶ the row's feature: one `Feature` variant for each group of messages
+////                                                 ─▶ the row's feature: one `Feature` variant for each group of messages, and `AfterUnit` for the schema's features
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -70,7 +70,7 @@ import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_default_attack
 import genesis_prime/data/message/client_option
-import genesis_prime/data/message/client_route.{
+import genesis_prime/data/message/client_request.{
   type Fact, ControlFact, LifeFact, PictureFact, PlaceFact,
 }
 import genesis_prime/data/message/client_set_target
@@ -215,15 +215,6 @@ pub type Feature {
   /// The press or hold of an ability or the cancel of a cast
   /// (genesis_prime/unit/cast/cast).
   Cast
-  /// A change of the player's decor, or the use of a decor item from the bags
-  /// (genesis_prime/character/residence/decor).
-  HousingDecor
-  /// A change of a plot's plug, or the ask for its list
-  /// (genesis_prime/character/residence/house).
-  HousingPlug
-  /// A visit of another player's home, or the way back to one's own
-  /// (genesis_prime/character/residence/visit).
-  HousingVisit
   /// The right-click of a unit, the client's cast of its activate spell
   /// (genesis_prime/unit/cast/cast `activate`).
   Activation
@@ -380,37 +371,11 @@ pub type Feature {
   Channel
   /// The /who search.
   Who
-  /// The player trade's messages, which the message schema names
-  /// (genesis_prime/character/trade/trade).
-  Trade
-  /// The repair at the open vendor (genesis_prime/character/vendor/vendor_repair).
-  Repair
-  /// The requests that put runes into an item's slots
-  /// (genesis_prime/character/item/rune_install).
-  RuneSlots
-  /// A resource conversion (genesis_prime/character/item/conversion).
-  Conversion
-  /// The messages of a dungeon's copy, which the message schema names
-  /// (genesis_prime/character/instance).
-  Instance
-  /// The group finder's messages, which the message schema names
-  /// (genesis_prime/character/group/finder).
-  Finder
-  /// The commodity exchange's messages, which the message schema names
-  /// (genesis_prime/character/market/commodity).
-  Market
-  /// The auction house's messages, which the message schema names
-  /// (genesis_prime/character/market/auction).
-  Auction
-  /// The messages of the friends window that read the unit's facts first, which the message
-  /// schema names: the zones of friends and a note set by name
-  /// (genesis_prime/character/friendship).
-  FriendWindow
-  /// The item store's messages, which the message schema names
-  /// (genesis_prime/character/item_store/item_store).
-  ItemStore
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
+  /// A message whose entry in the message schema names its feature
+  /// (genesis_prime/data/message/client_request), by the path of the feature's module.
+  AfterUnit(module: String)
 }
 
 /// Where the connection is when it takes a message.
@@ -1646,7 +1611,7 @@ fn find(
     row.message_id == message_id && row.arrival == arrival
   })
   |> result.lazy_or(fn() {
-    list.find(client_route.after_unit, fn(route) {
+    list.find(client_request.after_unit, fn(route) {
       arrival == InsideWorldMessage && route.message_id == message_id
     })
     |> result.map(after_unit_row)
@@ -1655,34 +1620,18 @@ fn find(
 
 /// Every row: the table's, then those of the messages that name their feature.
 fn rows() -> List(Row) {
-  list.append(table, list.map(client_route.after_unit, after_unit_row))
+  list.append(table, list.map(client_request.after_unit, after_unit_row))
 }
 
 /// The row of a message the schema gives to its feature after the unit: the client sends it
 /// inside 0x038C with the player in the world. The item store's two purchases (0x082A, 0x0828)
 /// also come at character select, where the link refuses them itself
 /// (genesis_prime/link/link `carried_at_select`).
-fn after_unit_row(route: client_route.Route) -> Row {
-  let feature = case route.feature {
-    client_route.Trade -> Trade
-    client_route.GuildBank -> Guild
-    client_route.Repair -> Repair
-    client_route.RuneSlots -> RuneSlots
-    client_route.Conversion -> Conversion
-    client_route.HousingDecor -> HousingDecor
-    client_route.HousingPlug -> HousingPlug
-    client_route.HousingVisit -> HousingVisit
-    client_route.Instance -> Instance
-    client_route.Finder -> Finder
-    client_route.Market -> Market
-    client_route.Auction -> Auction
-    client_route.FriendWindow -> FriendWindow
-    client_route.ItemStore -> ItemStore
-  }
+fn after_unit_row(route: client_request.Route) -> Row {
   Row(
     message_id: route.message_id,
     arrival: InsideWorldMessage,
-    feature:,
+    feature: AfterUnit(route.module),
     owner: CharacterAfterUnit,
     reads: route.reads,
     taken_in: [AtWorld],

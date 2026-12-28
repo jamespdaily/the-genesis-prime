@@ -12,11 +12,16 @@ import genesis_prime/connection/state.{
   Waiting,
 } as connection_state
 import genesis_prime/connection/unit_handle
+import genesis_prime/connection/world as connection_world
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/platform/hand_off
+import genesis_prime/platform/socket/exchange
+import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{AccountId}
-import genesis_prime/shared/player/after_save.{Camped, Leaving, Playing}
+import genesis_prime/shared/player/after_save.{
+  Camped, Leaving, Playing, Rejoining,
+}
 import gleam/list
 import gleam/option.{None, Some}
 import support/game_connection_support as support
@@ -176,4 +181,48 @@ pub fn a_record_written_to_the_player_is_kept_in_each_status_that_holds_one_test
       }
     }
   })
+}
+
+/// A timer of the stay that fires while a leaving ask is out was on its way when the stay's
+/// timers were cancelled: it is dropped and the player goes on. A firing while any other ask
+/// is out ends the connection.
+pub fn a_leaving_ask_lets_the_player_go_on_and_any_other_ends_the_connection_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let holder = support.holder()
+  let entered = support.the_unit()
+  let now = step.Now(monotonic_ms: 0, filetime: 0)
+  let session_asking = fn(kind) {
+    support.session_in(status: asked(holder:, entered:, kind:))
+  }
+  list.each(
+    [
+      #(
+        "a save before the connection ends",
+        character_ask.SavingPlace(then: Leaving(notice: None)),
+      ),
+      #("a camp's save", character_ask.SavingPlace(then: Camped)),
+      #(
+        "a save before the player joins a map again",
+        character_ask.SavingPlace(then: Rejoining(
+          place: world_entry_support.skyplot_place(),
+          health: None,
+        )),
+      ),
+      #("a map's leave", character_ask.LeavingMap(then: ToCharacterSelect)),
+    ],
+    fn(row) {
+      let session = session_asking(row.1)
+      assert connection_world.save_due(session:, now:)
+        == exchange.Continue(session, [])
+        as row.0
+    },
+  )
+  let session = session_asking(character_ask.SavingPlace(then: Playing))
+  assert connection_world.save_due(session:, now:)
+    == connection_state.end_for(
+      session:,
+      now:,
+      text: "a timer the rule did not start fired",
+    )
+    as "a save the player plays on after"
 }

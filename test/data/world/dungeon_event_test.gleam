@@ -422,7 +422,11 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let rows = content_support.stored_spawns(database:)
-  let tables = character_tables.shared()
+  let tables =
+    content_support.with_stored_dungeons(
+      database:,
+      tables: character_tables.shared(),
+    )
   // A door is unit type 4 (`opcode.0x262.type_data`).
   let stored =
     list.filter(rows, fn(row) {
@@ -462,12 +466,17 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
     })
   })
 
-  // Every model the scan found is sorted, and the scan covers every built dungeon.
+  // The scan, the shut props and the claims below are of the six places of the records: a
+  // later place's unclaimed doors are listed by the report of its import.
+  let six = content_support.six_places()
+  let stored = list.filter(stored, fn(row) { list.contains(six, row.world_id) })
+
+  // Every model the scan found is sorted, and the scan covers each of the six.
   let scanned = scanned()
   assert list.map(scanned, fn(prop) { prop.0 })
     |> list.unique
     |> list.sort(int.compare)
-    == list.sort(dungeon.worlds(tables), int.compare)
+    == list.sort(six, int.compare)
   let found = set.from_list(list.map(scanned, fn(prop) { prop.2 }))
   assert set.to_list(found) |> list.sort(string.compare)
     == list.map(models, fn(model) { model.0 }) |> list.sort(string.compare)

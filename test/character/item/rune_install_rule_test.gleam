@@ -23,6 +23,7 @@ import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/code_enum_tradeskill_result.{
   type CodeEnumTradeskillResult, DuplicateRune, InvalidItem, InvalidSlot,
   MissingRune, RuneExists, Success, UnknownError,
@@ -77,11 +78,13 @@ fn entered(items items: List(HeldItem)) -> #(character.State, Rules) {
 
 fn installs(guid guid: Int, ids ids: List(Int)) -> character_message.Message {
   rune_support.sends(
-    intent_character.RuneSlots(
-      rune_slots_asked.RuneInstallRequest(RuneInstallRequest(
-        item_guid: guid,
-        rune_item_ids: ids,
-      )),
+    intent_character.AfterUnit(
+      client_request.RuneSlots(
+        rune_slots_asked.RuneInstallRequest(RuneInstallRequest(
+          item_guid: guid,
+          rune_item_ids: ids,
+        )),
+      ),
     ),
   )
 }

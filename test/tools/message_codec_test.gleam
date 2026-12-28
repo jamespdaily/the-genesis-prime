@@ -109,7 +109,7 @@ fn named_paths(schema: message_schema.Schema) -> List(String) {
       }
     })
       |> list.unique,
-    ["client_message", "server_message", "client_request", "client_route"],
+    ["client_message", "server_message", "client_request"],
   ])
   |> list.map(fn(name) { folder <> name <> ".gleam" })
 }
