@@ -1,0 +1,10 @@
+["Spell4.creature_field"]
+statement = "Three boss spells are ChanneledField casts (castMethod 3) at a place (targeting mechanic 10, kind 4, for 36614 and 39826; mechanic 19, kind 8, for 43316) and hold the times of a field that stays 10 s. Stormtalon's Lightning Storm 39826: castTime 1500, channelInitialDelay 1500, channelPulseTime 1000, channelMaxTime 10000. Ondu's Plague Splatter 43316: castTime 1500, 500, 500, 10000. Octog's Noxious Ink 36614: castTime 0, 500, 500, 10000. By the count the client makes (0x14053d1f0) they have 9, 20 and 20 gos. Each has castBarType 0. Their bases name the creatures 37388, 43233 and 54016 (creature2IdPositionalAoe)."
+proof = "`tools/table_rows -- Spell4 39826 43316 36614` and `-- Spell4Base` for 24059, 27494 and 22108. (10000 - 1500 + 1000) / 1000 = 9 in whole numbers; (10000 - 500 + 500) / 500 = 20."
+grade = "sure"
+gap = "The rows are sure. That the pulses count from the 0x7ff and not from the end of the cast time is the server's choice: the client counts the cast's length from the start, and the warning circle of 39826 ends at 1500 ms, its first pulse."
+
+["Spell4.creature_field.telegraphs"]
+statement = "The circles of the three boss fields. 39826: TelegraphDamage 2301, a circle of 3 m with no end time, and 3212, the same circle that ends at 1500 ms; both have flag 0x1000 and targetTypeFlags 0. 43316: rows 3658 to 3662, five circles of 5 m, one at the spot and the others 9 m from it, with flag 0x1000 and targetTypeFlags 2. 36614: row 1226, a circle of 2.5 m with flag 0x4000 and targetTypeFlags 0. All but 3212 have start and end 0 and displayFlags 14, so the client draws them from the start until the cast's 0x7fe (TelegraphDamage.telegraphTimeStartMs), and all are placed by the server's initial or telegraph position (0x140546e60.placement_branches)."
+proof = "`tools/table_rows -- TelegraphDamage 2301 3212 3658 3659 3660 3661 3662 1226`; Spell4Telegraph rows 4366 and 5989 join 39826 to 2301 and 3212."
+grade = "sure"

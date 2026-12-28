@@ -230,9 +230,10 @@ pub fn stormtalon_and_ondu_cast_their_fields_from_the_kits_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   // The boss, its field, the field's go count (`0x14053d1f0`) and how long the fight is run:
-  // past the kit's first time of the field (58,000 and 15,000 ms), its 10 s and the strikes.
+  // past the kit's first time of the field (58,000 and 15,000 ms), the casts that hold its
+  // attack tick up, its 10 s and the strikes, and short of its second time.
   list.each(
-    [#(17_163, 39_826, 9, 75_000), #(28_721, 43_316, 20, 32_000)],
+    [#(17_163, 39_826, 9, 90_000), #(28_721, 43_316, 20, 40_000)],
     fn(case_) {
       let #(creature_id, spell4_id, count, run_ms) = case_
       let time = driven_time.new()

@@ -158,13 +158,9 @@ pub type Unevaluated {
   MultiplierNotFinite(spell4_effects_id: Int, bits: Int)
   /// The special's Spell4 has no row in the client's table.
   NoSpellRow(spell4_id: Int)
-  /// The special is a ChanneledField cast (Spell4Base.castMethod 3) with a cast time of 0: the
-  /// client keeps a channel record for it that a creature's plan leaves out, so the number of gos
-  /// the client expects of it is not settled.
-  ChanneledFieldNotRead(spell4_id: Int)
-  /// The special is a channel whose last pulse falls before its channelMaxTime, where the
+  /// The special is a Channeled cast whose last pulse falls before its channelMaxTime, where the
   /// client's cast ends; the creature's round writes its 0x7fe after the last go and has no
-  /// later finish.
+  /// later finish. A field (ChanneledField) has one.
   ChannelEndsAfterItsLastPulse(
     spell4_id: Int,
     max_time_ms: Int,
@@ -948,43 +944,36 @@ pub type NotAimed {
   TelegraphDrawn(spell4_telegraph_id: Int)
 }
 
-/// The plan of a spell a creature casts, planned alone: a ChanneledField has no
-/// channel in it, since how a creature casts a field is not settled.
+/// The plan of a spell a creature casts, planned alone.
 pub fn creature_spell(
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
   spell4_id spell4_id: Int,
 ) -> Result(spell_plan.Spell, spell_plan.PlanError) {
-  use spell <- result.map(
-    spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: []),
-  )
-  case spell.method == spell_plan.ChanneledField {
-    True -> spell_plan.Spell(..spell, channel: None)
-    False -> spell
-  }
+  spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
 }
 
 /// A channel the creature's round can carry, given the spell's go times (`times_ms`, which
-/// `gos_rise` has found to hold a go): a ChanneledField cast with a cast time of 0 is refused,
-/// and so is a channel with a finish after its last pulse (`spell_plan.finish_after_ms`). A
-/// ChanneledField cast with a cast time is cast as the plan's one go at that time, though the
-/// client keeps a channel record for it and the number of gos it expects is not settled.
+/// `gos_rise` has found to hold a go). A field (ChanneledField) is carried whatever its
+/// finish, which the creature's fight writes (`creature_combat.Field`). A Channeled spell with a
+/// finish after its last pulse (`spell_plan.finish_after_ms`) is refused.
 fn channel_carried(
   spell4_id spell4_id: Int,
   spell spell: spell_plan.Spell,
   times_ms times_ms: List(Int),
 ) -> Result(Nil, Unevaluated) {
-  let field_unread =
-    spell.method == spell_plan.ChanneledField && spell.cast_time_ms == 0
-  case field_unread, spell_plan.finish_after_ms(spell:), list.last(times_ms) {
-    True, _, _ -> Error(ChanneledFieldNotRead(spell4_id:))
-    False, Some(max_time_ms), Ok(last_pulse_ms) ->
+  use <- bool.guard(
+    when: spell.method == spell_plan.ChanneledField,
+    return: Ok(Nil),
+  )
+  case spell_plan.finish_after_ms(spell:), list.last(times_ms) {
+    Some(max_time_ms), Ok(last_pulse_ms) ->
       Error(ChannelEndsAfterItsLastPulse(
         spell4_id:,
         max_time_ms:,
         last_pulse_ms:,
       ))
-    False, _, _ -> Ok(Nil)
+    _, _ -> Ok(Nil)
   }
 }
 
@@ -1971,10 +1960,6 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       "Spell4 "
       <> int.to_string(spell4_id)
       <> " has no row in the client's Spell4 table"
-    ChanneledFieldNotRead(spell4_id:) ->
-      "Spell4 "
-      <> int.to_string(spell4_id)
-      <> " is a ChanneledField cast (castMethod 3) with a cast time of 0, whose channel record a creature's plan leaves out, so its go count is not settled"
     ChannelEndsAfterItsLastPulse(spell4_id:, max_time_ms:, last_pulse_ms:) ->
       "Spell4 "
       <> int.to_string(spell4_id)

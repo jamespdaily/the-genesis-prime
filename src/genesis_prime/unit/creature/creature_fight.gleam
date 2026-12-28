@@ -133,6 +133,22 @@
 ////   Fluff row (`Attack.holds_ms`), and a cast whose area leaves that spell out passes it over
 ////   (`Attack.leaves_out`).
 ////
+//// A field (`creature_combat.Field`, a ChanneledField such as Stormtalon's Lightning Storm,
+//// Spell4 39826) is a round in `children` with no parent, beside the creature's casts:
+////
+//// ```
+//// charges ─▶ 0x7ff, the field's round, the attack tick after the cast time with its Hold ─▶ it fights on
+//// CastEnds(go n) ─▶ who stands inside now ─▶ strikes, 0x7f4 ─▶ CastEnds(go n+1)
+//// Charging ── last go ──▶ Finishing ── channelMaxTime ──▶ Striking ── last answer ──▶ 0x7fe
+////          └── no later finish (Spell4 43316) ─────────▶ Striking
+//// ```
+////
+//// - **Each pulse selects anew**, from the threat list's newest sightings, around where the
+////   cast's target stood at its start, whoever walks (`centre_of`).
+//// - **A state or a throw breaks a field only before its first go**, and ends its hold (a server
+////   choice: the client has no rule). After it the field goes on, and so does the hold, which its
+////   tick ends.
+////
 //// A go whose rows include crowd-control states (`creature_combat.GoState`), and the states' end
 //// when the go's strike is never answered:
 ////
@@ -435,6 +451,11 @@
 //// | the next auto-attack reaches farther than the first | the creature closes in to the next's reach | `the_next_alternates_reach_is_closed_in_on_test` |
 //// | a round names an alternate's spell after the creature's values change | the attack is found among the alternates | `a_round_naming_an_alternates_spell_finds_its_attack_test` |
 //// | a viewer arrives between a special's gos, or while its strikes are out | it is sent the open cast and the gos that went | `a_viewer_arriving_between_gos_gets_the_open_cast_and_the_gos_so_far_test` |
+//// | a state or a throw takes hold before a field's first go | the field is broken (0x7f9, 0x7fe, `ChargeInterrupted`), its hold ends and the next tick starts after the interval; from the first go on nothing is broken | `a_stun_breaks_a_field_only_before_its_first_go_test` |
+//// | C dies, leashes or loses its last target with a field open, its finish still to come too | the go or finish timer is cancelled and the cast finishes once | `a_field_ends_once_with_its_boss_test` |
+//// | a field's strike is answered late, or its finish falls before the last answer | each go is written at its answer or deadline, in order, and the 0x7fe after the last | `a_field_waits_for_its_last_answer_before_its_finish_test` |
+//// | a field is cast while another of the same spell lies | two rounds, two cast ids, each with its own timers | `two_fields_of_one_spell_pulse_side_by_side_test` |
+//// | a viewer arrives after a field's last go and before its finish | it is sent the open cast and every go | `a_viewer_who_arrives_before_the_finish_sees_the_field_test` |
 //// | Charge start: the guard holds the number `next_cast` offers | the round takes the next free id and `next_cast` moves past that id, so two charges in a row take different ids and a late answer to the first closes nothing of the second | `two_charges_under_a_held_guard_take_different_cast_ids_test` |
 //// | CastEnds timer: it fires for the open charge | each fighter on the threat list inside the rectangle along the bearing to the target now gets a strike, and the strike deadline starts; none inside, the go (0x7f4) names no unit and 0x7fe follows | `at_its_end_the_charge_strikes_each_fighter_inside_its_rectangle_test`, `a_charge_faces_its_target_test`, `a_charge_with_nobody_inside_goes_with_no_target_test` |
 //// | CastEnds timer: it fires for a charge that ended (a death or a leash) or of an old generation | it does nothing | `a_stale_cast_end_does_nothing_test` |
@@ -732,7 +753,8 @@ pub type CastTarget {
 
 /// Where a round stands. An attack with no cast time starts at `Striking` with one entry
 /// awaiting its answer; a charge is `Charging` while a go is still to come, then `Striking`:
-/// every go has been reached and the entries still open are all that is left.
+/// every go has been reached and the entries still open are all that is left. A field whose
+/// channel ends after its last pulse (`creature_combat.Field`) is `Finishing` between the two.
 pub type Stage {
   /// The cast is under way: the generation of the `CastEnds` timer of the go it waits for, the
   /// index of that go in the attack's `Charged.gos` (the phase its 0x7f4 carries), and the
@@ -740,6 +762,8 @@ pub type Stage {
   /// armed for `max(0, due - now_ms)`, so a late timer does not push the later gos. A state
   /// that takes hold while it lasts breaks it (`held`).
   Charging(ends: Int, go: Int, started_ms: Int)
+  /// Every go is reached and the finish timer, of generation `ends`, is still to fire.
+  Finishing(ends: Int)
   /// Every go is reached. The round closes (0x7fe) when its last entry is written.
   Striking
 }
@@ -921,7 +945,8 @@ pub type Timer {
   /// The walk home is run.
   HomeArrival(generation: Int)
   /// A go of the charge is due (`Charged.gos`, counted from the 0x7ff): a go that strikes
-  /// sends the strikes, any other sends its 0x7f4 and arms the next go.
+  /// sends the strikes, any other sends its 0x7f4 and arms the next go. Also the finish of a
+  /// field whose channel ends after its last go (`Finishing`).
   CastEnds(generation: Int)
   /// The thrown creature's path is run: it stands at the path's last point, and acts
   /// again unless a state holds it.
@@ -1920,7 +1945,7 @@ fn round_news(
       let place = place_at(state:, now_ms:)
       let reached = case stage {
         Charging(go:, ..) -> go
-        Striking -> list.length(gos)
+        Finishing(..) | Striking -> list.length(gos)
       }
       let gone = reached - list.length(go_rounds)
       [
@@ -2998,7 +3023,7 @@ fn settled(
         }
       }
     }
-    Striking, [_, ..] | Charging(..), _ -> #(
+    Striking, [_, ..] | Charging(..), _ | Finishing(..), _ -> #(
       with_round(state:, round: Round(..round, go_rounds: waiting)),
       written,
       [],
@@ -3037,7 +3062,9 @@ fn written_entry(
 /// viewers, and `StartTimer(CastEnds)` for the first go. A special's cooldown starts here, at
 /// the cast's start. The attack tick's generation moves on to one no timer carries, so the tick
 /// that opened the charge, or a later copy of it, does nothing, and no attack tick starts: the
-/// round's close starts it.
+/// round's close starts it. A field (`Charged.field`) is a round beside the creature's casts,
+/// in `children` with no parent: the next attack tick starts here, after the cast time, with
+/// the hold it ends.
 fn charges(
   state state: State,
   fighter fighter: Fighter,
@@ -3051,8 +3078,7 @@ fn charges(
   let here = creature_path.place_at(path: state.path, now_ms:)
   let cast_id = minted(state:, fighter:)
   let #(state, ends) = generation(state)
-  let #(state, tick) = generation(state)
-  let assert Fighting(target:, ..) as fighting = state.status
+  let assert Fighting(target:, ..) = state.status
     as "a creature charges only while Fighting"
   let spell4_id = attack.spell4_id
   let #(round, opened) =
@@ -3072,15 +3098,30 @@ fn charges(
       dict.insert(state.ready_at, spell4_id.value, now_ms + special.cooldown_ms)
     Error(Nil) -> state.ready_at
   }
-  #(
-    State(
-      ..state,
-      next_cast: cast_state.number_of(cast_id:) + 1,
-      ready_at:,
-      status: Fighting(..fighting, round: Some(round), tick:),
-    ),
-    list.append(turned, opened),
-  )
+  let state =
+    State(..state, next_cast: cast_state.number_of(cast_id:) + 1, ready_at:)
+  let effects = list.append(turned, opened)
+  let assert Fighting(children:, ..) as fighting = state.status
+    as "a creature charges only while Fighting"
+  case attack.cast {
+    Charged(field: Some(_), cast_ms:, ..) ->
+      tick_after(
+        state: State(
+          ..state,
+          status: Fighting(..fighting, children: list.append(children, [round])),
+        ),
+        effects:,
+        after_ms: cast_ms,
+        hold_until_ms: Some(now_ms + cast_ms),
+      )
+    Charged(field: None, ..) | TargetAlone(..) | Instant | InCone(..) -> {
+      let #(state, tick) = generation(state)
+      #(
+        State(..state, status: Fighting(..fighting, round: Some(round), tick:)),
+        effects,
+      )
+    }
+  }
 }
 
 /// A cast with a timeline as it opens: its round, waiting for its first go on the `CastEnds`
@@ -3195,7 +3236,8 @@ fn due_in(
 }
 
 /// A `CastEnds` timer fired: the go of the open round that waits for this generation is
-/// reached, or the child that waits for it is cast; any other generation is stale.
+/// reached, or the field that waits for its finish is closed with its last answer, or the
+/// child that waits for it is cast; any other generation is stale.
 fn cast_ends(
   state state: State,
   fighter fighter: Fighter,
@@ -3203,14 +3245,24 @@ fn cast_ends(
   viewers viewers: Set(UnitAddress),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let charging =
+  let waited_for =
     list.find(open_rounds(state:), fn(round) {
       case round.stage {
-        Charging(ends:, ..) -> ends == generation
+        Charging(ends:, ..) | Finishing(ends:) -> ends == generation
         Striking -> False
       }
     })
-  case charging, state.status {
+  case waited_for, state.status {
+    Ok(Round(stage: Finishing(..), ..) as round), _ -> {
+      let #(state, written, ticking) =
+        settled(
+          state:,
+          fighter:,
+          round: Round(..round, stage: Striking),
+          now_ms:,
+        )
+      #(state, list.append(written, ticking))
+    }
     Ok(round), _ -> go_reached(state:, fighter:, round:, viewers:, now_ms:)
     Error(Nil), Fighting(waiting:, ..) as fighting ->
       case list.partition(waiting, fn(child) { child.ends == generation }) {
@@ -3242,7 +3294,8 @@ fn cast_ends(
 /// a go with no strike, or whose strike finds no one inside, or no centre (`centre_of`: a row on
 /// a target that is no longer a viewer), is an empty entry, complete at once. The `CastEnds` of
 /// the next go is armed, of a new generation, for what is left of its due time; after the last
-/// go the round is `Striking`. Whatever is ready is then written (`settled`), so a go is
+/// go the round is `Striking`, or `Finishing` with its finish timer armed when its field's
+/// channel ends later. Whatever is ready is then written (`settled`), so a go is
 /// written only after every go before it, and the cast finishes after its last entry. A go that
 /// turns the creature starts the turn, and its children are cast or wait for their delay. A
 /// state is held then only for a child with no cast bar: one that took hold between the gos broke
@@ -3292,7 +3345,26 @@ fn go_reached(
         ),
       ])
     }
-    Error(Nil) -> #(state, Striking, [])
+    Error(Nil) ->
+      case attack.cast {
+        Charged(
+          field: Some(creature_combat.Field(finish_after_ms: Some(at_ms))),
+          ..,
+        ) -> {
+          let #(state, ends) = generation(state)
+          #(state, Finishing(ends:), [
+            StartTimer(
+              timer: CastEnds(ends),
+              after_ms: due_in(started_ms:, at_ms:, now_ms:),
+            ),
+          ])
+        }
+        Charged(..) | TargetAlone(..) | Instant | InCone(..) -> #(
+          state,
+          Striking,
+          [],
+        )
+      }
   }
   let round =
     Round(..round, stage:, go_rounds: list.append(round.go_rounds, [entry]))
@@ -4192,7 +4264,9 @@ fn written_all(fighter fighter: Fighter, round round: Round) -> List(Effect) {
 /// cancelled or has fired).
 fn cancels_of(round round: Round) -> List(Effect) {
   let pending = case round.stage {
-    Charging(ends:, ..) -> [CancelTimer(timer: CastEnds(ends))]
+    Charging(ends:, ..) | Finishing(ends:) -> [
+      CancelTimer(timer: CastEnds(ends)),
+    ]
     Striking -> []
   }
   let deadlines =
@@ -4252,7 +4326,7 @@ fn child_holds(state state: State, fighter fighter: Fighter) -> Bool {
       list.any(children, fn(round) {
         case round.stage {
           Charging(..) -> shows_a_cast(round_attack(fighter:, round:))
-          Striking -> False
+          Finishing(..) | Striking -> False
         }
       })
       || list.any(waiting, fn(child) {
@@ -4279,6 +4353,14 @@ fn casting_or_holding(state state: State, fighter fighter: Fighter) -> Bool {
         Charged(..) | TargetAlone(..) -> True
         Instant | InCone(..) -> False
       }
+    Fighting(..) -> in_a_hold(state:)
+    Resting | Returning(..) -> False
+  }
+}
+
+/// Whether the attack tick still to fire ends a hold (`Hold`).
+fn in_a_hold(state state: State) -> Bool {
+  case state.status {
     Fighting(tick:, hold: Some(Hold(ends:, ..)), ..) -> ends == tick
     Fighting(..) | Resting | Returning(..) -> False
   }
@@ -4721,7 +4803,8 @@ fn held(
 /// The open charges are broken, by a state or a throw, and every waiting child is never cast.
 /// With the attack's charge open, it and every child it started are broken. Of the children
 /// whose parent has closed, each still charging that shows a cast bar (`Attack.cast_bar`) is
-/// broken, and one with none runs on. A broken
+/// broken, and one with none runs on. The creature's own field is broken before its first go,
+/// and the hold it started ends; from that go on it runs on. A broken
 /// charge: every timer it waits on is cancelled, the entries it reached are written at once in
 /// go order with what was struck so far (the viewers' connections forget a cast at its 0x7f9,
 /// so a go listed after it would be lost), then 0x7f9 of result 11 and 0x7fe of its cast. The
@@ -4743,7 +4826,16 @@ fn charge_broken(
       let charging = fn(round: Round) {
         case round.stage {
           Charging(..) -> True
-          Striking -> False
+          Finishing(..) | Striking -> False
+        }
+      }
+      // A field the creature cast itself, still before its first go: the one kind of round
+      // beside its casts with no parent.
+      let unstarted_field = fn(round: Round) {
+        round.parent == None
+        && case round.stage {
+          Charging(go:, ..) -> go == 0
+          Finishing(..) | Striking -> False
         }
       }
       let main_broken = case main {
@@ -4757,10 +4849,13 @@ fn charge_broken(
       let #(broken, kept) =
         list.partition(children, fn(child) {
           parent_broken(child)
+          || unstarted_field(child)
           || {
             charging(child) && round_attack(fighter:, round: child).cast_bar
           }
         })
+      // The field's hold ends with it: no round of the creature's own is open in it.
+      let hold_dropped = list.any(broken, unstarted_field) && in_a_hold(state:)
       let left = case main_broken {
         True -> None
         False ->
@@ -4778,7 +4873,7 @@ fn charge_broken(
           let #(state, ticked) = next_tick(state:, fighter:, effects: [])
           #(state, [round, ..broken], ticked)
         }
-        None, _ if held_by_a_child -> {
+        None, _ if held_by_a_child || hold_dropped -> {
           let #(state, ticked) = next_tick(state:, fighter:, effects: [])
           #(state, broken, ticked)
         }

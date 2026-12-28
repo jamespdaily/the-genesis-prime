@@ -630,8 +630,7 @@ pub type Spell {
     threshold_ms: Int,
     /// The spells a tap or charge level casts, in order.
     stages: List(Stage),
-    /// The pulse times of a Channeled or ChanneledField spell; none for a field a creature
-    /// casts (`creature_attack.creature_spell`).
+    /// The pulse times of a Channeled or ChanneledField spell.
     channel: Option(Channel),
     /// The spell's effect rows, each an envelope (`genesis_prime/shared/spell/spell_effect`) round
     /// its kind, sorted by the rank of the kind and, within a kind, in row order (`rank`).

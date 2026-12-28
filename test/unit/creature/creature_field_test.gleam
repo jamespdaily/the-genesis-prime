@@ -66,6 +66,18 @@ fn attack_ticks(fight: Fight) -> List(Int) {
   })
 }
 
+/// The delays of the attack ticks started at `at_ms`.
+fn ticks_armed(fight: Fight, at_ms at_ms: Int) -> List(Int) {
+  list.filter_map(fight.log, fn(logged) {
+    case logged.1 {
+      creature_fight.StartTimer(timer: creature_fight.AttackTick(..), after_ms:)
+        if logged.0 == at_ms
+      -> Ok(after_ms)
+      _ -> Error(Nil)
+    }
+  })
+}
+
 /// Whether a go or finish timer is still to fire.
 fn waits_on_a_go(fight: Fight) -> Bool {
   list.any(fight.timers, fn(armed) {
@@ -273,9 +285,25 @@ pub fn a_stun_breaks_a_field_only_before_its_first_go_test() -> Nil {
       let cast_id = one_cast(taken, spell4_id).cast_id
       case breaks_it {
         True -> {
-          assert attack_ticks(taken) == [cast_at + after + 1500]
+          assert ticks_armed(taken, at_ms: cast_at + after) == [1500]
             && !waits_on_a_go(taken)
-            as "the hold is dropped for one tick after the interval"
+            as "one tick after the interval, and no go to come"
+          // The hold is gone: freed, he steps after a target that has walked off.
+          let freed = run(taken, cast_at + after + 400)
+          let freed =
+            Fight(
+              ..freed,
+              fighter: creature_fight.Fighter(
+                ..freed.fighter,
+                holds_a_state: False,
+                attack_refused: False,
+                turn_held: False,
+                still: False,
+              ),
+            )
+            |> moved(player: 1, place: at(0.0, -30.0))
+          assert paths_after(freed, cast_at + after + 399) != []
+            as "the hold is dropped"
           let ran = taken |> hit(Stun) |> run(20_000)
           assert interrupted(ran, cast_id) == [cast_at + after]
             && finished(ran, cast_id) == []
