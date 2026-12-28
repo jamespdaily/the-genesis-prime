@@ -186,7 +186,8 @@ pub type DungeonEvent {
     steps: List(List(Goal)),
     /// In the order they are judged, so one that waits for another comes after it.
     bonus: List(Bonus),
-    timer: TimerBonus,
+    /// `None` for an event with no goal of time.
+    timer: Option(TimerBonus),
     /// `None` for an event whose rows give no medal points.
     medals: Option(Medals),
     /// The goals whose stored units are held back until the goal opens.
@@ -281,6 +282,15 @@ fn walk_creatures(record: DungeonEvent) -> List(Creature2Id) {
       }
     }),
   ])
+}
+
+/// The objective rows the run holds: the goals, and the timer bonus where there is one.
+pub fn objectives_run(record: DungeonEvent) -> List(PublicEventObjectiveId) {
+  let goals = list.map(goals(record), fn(goal) { goal.objective })
+  case record.timer {
+    Some(timer) -> [timer.objective, ..goals]
+    None -> goals
+  }
 }
 
 /// The goals of the record: its steps' in the steps' order, then its bonus goals.

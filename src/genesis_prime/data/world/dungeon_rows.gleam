@@ -23,7 +23,7 @@ import genesis_prime/data/table/public_event_objective.{
   type PublicEventObjective,
 }
 import genesis_prime/data/table/spline2
-import genesis_prime/data/table/spline2_node
+import genesis_prime/data/table/spline2_node.{type Spline2Node}
 import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/dungeon.{type Dungeon, type Pad, Dungeon}
 import genesis_prime/data/world/dungeon_event.{
@@ -68,8 +68,8 @@ pub type EventRow {
   EventRow(
     event_id: Int,
     world_id: Int,
-    timer_objective_id: Int,
-    timer_within_ms: Int,
+    timer_objective_id: Option(Int),
+    timer_within_ms: Option(Int),
     medal_bronze: Option(Int),
     medal_silver: Option(Int),
     medal_gold: Option(Int),
@@ -237,7 +237,7 @@ pub fn select(
       refused(
         "dungeon_pad",
         rows.pads,
-        fn(row) { RowId(row.creature_id) },
+        fn(row) { key([row.world_id, row.creature_id]) },
         pad_rule(rows, tables, _),
       ),
       refused(
@@ -318,17 +318,7 @@ pub fn select_with_splines(
       },
       fn(row) {
         case spline_of(rows, row) {
-          Ok(spline_id) ->
-            holds(
-              list.any(nodes, fn(node) {
-                node.spline_id == spline_id
-                && node.event_id == row.node_event_id
-              }),
-              "Spline2 "
-                <> int.to_string(spline_id)
-                <> " has no node of eventId "
-                <> int.to_string(row.node_event_id),
-            )
+          Ok(spline_id) -> ambush_node(nodes, rows, spline_id, row)
           // `select` refuses it.
           Error(Nil) -> Ok(Nil)
         }
@@ -338,6 +328,43 @@ pub fn select_with_splines(
     selected, [] -> selected
     Ok(_), refusals -> Error(refusals)
     Error(others), refusals -> Error(list.append(others, refusals))
+  }
+}
+
+/// Whether the spline has the node the walker stops at, further along than those of the
+/// ambushes before it: they are met in the order of their node event ids.
+fn ambush_node(
+  nodes: List(Spline2Node),
+  rows: Rows,
+  spline_id: Int,
+  row: AmbushRow,
+) -> Result(Nil, Broken) {
+  let ordinal_of = fn(event_id: Int) {
+    list.find(nodes, fn(node) {
+      node.spline_id == spline_id && node.event_id == event_id
+    })
+    |> result.map(fn(node) { node.ordinal })
+  }
+  case ordinal_of(row.node_event_id) {
+    Error(Nil) ->
+      Error(Broken(
+        "Spline2 "
+        <> int.to_string(spline_id)
+        <> " has no node of eventId "
+        <> int.to_string(row.node_event_id),
+      ))
+    Ok(ordinal) ->
+      holds(
+        !list.any(rows.ambushes, fn(other) {
+          other.event_id == row.event_id
+          && other.creature_id == row.creature_id
+          && other.position == row.position
+          && other.node_event_id < row.node_event_id
+          && result.unwrap(ordinal_of(other.node_event_id), ordinal - 1)
+          >= ordinal
+        }),
+        "its node lies before that of an ambush met earlier",
+      )
   }
 }
 
@@ -507,11 +534,10 @@ fn event_rule(
       <> " is no event of World "
       <> int.to_string(row.world_id),
   ))
-  use _timer <- result.try(objective(
-    tables,
-    row.timer_objective_id,
-    row.event_id,
-  ))
+  use Nil <- result.try(case row.timer_objective_id {
+    None -> Ok(Nil)
+    Some(timer) -> objective(tables, timer, row.event_id) |> result.replace(Nil)
+  })
   use Nil <- result.try(holds(
     list.any(rows.goals, fn(goal) {
       goal.event_id == row.event_id && goal.step != None
@@ -520,7 +546,7 @@ fn event_rule(
   ))
   holds(
     !list.any(rows.goals, fn(goal) {
-      goal.objective_id == row.timer_objective_id
+      Some(goal.objective_id) == row.timer_objective_id
     }),
     "its timer's objective is a goal too",
   )
@@ -725,6 +751,7 @@ fn records(rows: Rows) -> Selected {
     dungeons: list.map(rows.dungeons, dungeon_of(rows, _)),
     pads: list.map(rows.pads, fn(row) {
       dungeon.Pad(
+        world_id: row.world_id,
         creature_id: row.creature_id,
         landing_location_id: row.landing_location_id,
         after: option.map(row.after_goal_id, PublicEventObjectiveId),
@@ -804,10 +831,11 @@ fn event_of(rows: Rows, row: EventRow) -> DungeonEvent {
           )
       }
     }),
-    timer: dungeon_event.TimerBonus(
-      PublicEventObjectiveId(row.timer_objective_id),
-      within_ms: row.timer_within_ms,
-    ),
+    timer: case row.timer_objective_id, row.timer_within_ms {
+      Some(timer), Some(within_ms) ->
+        Some(dungeon_event.TimerBonus(PublicEventObjectiveId(timer), within_ms:))
+      _, _ -> None
+    },
     medals: case row.medal_bronze, row.medal_silver, row.medal_gold {
       Some(bronze), Some(silver), Some(gold) ->
         Some(dungeon_event.Medals(bronze:, silver:, gold:))

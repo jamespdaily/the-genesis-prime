@@ -3973,7 +3973,7 @@ id = 0x0247
 name = "combat_log"
 direction = "server_to_client"
 evidence = "opcode.0x247"
-summary = "a combat log entry: the type in 6 bits picks the entry's layout, and the client's reader fails a type above 35; the schema holds types 1 (crowd-control state), 2 (state break), 14 (Interrupt Armor change), 18 (immunity), 19 (interrupted), 22 (death), 23 (resurrect), 24 (stealth) and 29 (durability loss), and a spell hit's line is made by the client from its damage description"
+summary = "a combat log entry: the type in 6 bits picks the entry's layout, and the client's reader fails a type above 35; the schema holds types 1 (crowd-control state), 2 (state break), 14 (Interrupt Armor change), 15 (transference), 18 (immunity), 19 (interrupted), 22 (death), 23 (resurrect), 24 (stealth) and 29 (durability loss), and a spell hit's line is made by the client from its damage description"
 fields = [
   { name = "entry", kind = "record", record = "combat_log_entry", evidence = "opcode.0x247", named_by = "opcode.0x247" },
 ]
@@ -4000,7 +4000,6 @@ open_tags = [
   { tag = 9, question = "life_steal: what builds it: a life-steal effect, none is built; the order of its two amounts is read from the copy order only", named_by = "opcode.0x247.life_steal" },
   { tag = 10, question = "delay_death: what builds it: a delay-death effect, none is built", named_by = "opcode.0x247.delay_death" },
   { tag = 11, question = "dispel: what builds it: a dispel effect, none is built", named_by = "opcode.0x247.dispel" },
-  { tag = 15, question = "transference: what builds it: a transference effect, none is built; its 3-bit value and four amounts are named only by analogy with type 3", named_by = "opcode.0x247.transference" },
   { tag = 16, question = "vital_modifier: what builds it: the resource gains of spells are built and only this type logs them; did retail set bShowCombatLog for them (a recording of a resource gain settles it)", named_by = "opcode.0x247.vital_modifier" },
   { tag = 20, question = "kill_streak: what builds it: kill streaks, which only PvP raises", named_by = "opcode.0x247.kill_streak" },
   { tag = 21, question = "kill_pvp: what builds it: PvP kill assists", named_by = "opcode.0x247.kill_pvp" },
@@ -4019,6 +4018,7 @@ variants = [
   { tag = 1, name = "cc_state", record = "combat_log_cc_state", named_by = "opcode.0x247.cc_state" },
   { tag = 2, name = "cc_state_break", record = "combat_log_cc_state_break", named_by = "opcode.0x247.cc_state" },
   { tag = 14, name = "modify_interrupt_armor", record = "combat_log_modify_interrupt_armor", named_by = "opcode.0x247.modify_interrupt_armor" },
+  { tag = 15, name = "transference", record = "combat_log_transference", named_by = "opcode.0x247.transference" },
   { tag = 18, name = "immunity", record = "combat_log_immunity", named_by = "opcode.0x247.immunity" },
   { tag = 19, name = "interrupted", record = "combat_log_interrupted", named_by = "opcode.0x247.interrupted" },
   { tag = 22, name = "death", record = "combat_log_death", named_by = "opcode.0x247.death" },
@@ -4065,6 +4065,38 @@ fields = [
   { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x247.modify_interrupt_armor", named_by = "opcode.0x247.modify_interrupt_armor" },
   { name = "spell4_id", kind = "unsigned", bits = 18, evidence = "opcode.0x247.modify_interrupt_armor", named_by = "opcode.0x247.modify_interrupt_armor" },
   { name = "combat_result", kind = "unsigned", bits = 4, evidence = "opcode.0x247.modify_interrupt_armor", named_by = "opcode.0x247.modify_interrupt_armor", values_type = "CombatResult", values = [ { value = 0, name = "avoid", evidence = "GameLib.CodeEnumCombatResult" }, { value = 1, name = "critical", evidence = "GameLib.CodeEnumCombatResult" }, { value = 2, name = "hit", evidence = "GameLib.CodeEnumCombatResult" }, { value = 3, name = "needs_telegraph_evaluation", evidence = "GameLib.CodeEnumCombatResult" }, { value = 4, name = "outside_telegraph", evidence = "GameLib.CodeEnumCombatResult" }, { value = 5, name = "outside_telegraph_invalid", evidence = "GameLib.CodeEnumCombatResult" }, { value = 6, name = "inside_telegraph", evidence = "GameLib.CodeEnumCombatResult" }, { value = 7, name = "needs_hit_result_calc", evidence = "GameLib.CodeEnumCombatResult" } ] },
+]
+
+[[record]]
+name = "combat_log_transference"
+evidence = "0x14009f6b0"
+summary = "a combat log entry of type 15: damage that paid health back, the damage as a damage line shows it (the damage without the overkill, its type, the shield part, the absorbed part, the overkill and the glance amount), whether the target was vulnerable, the heals it paid, then the cast data: the caster, the target, the Spell4 and the combat result"
+fields = [
+  { name = "kind", kind = "constant", bits = 6, value = 15, evidence = "opcode.0x247.transference", named_by = "opcode.0x247.transference" },
+  { name = "damage_amount", kind = "unsigned", bits = 32, evidence = "0x14009f6b0", named_by = "opcode.0x247.transference" },
+  { name = "damage_type", kind = "unsigned", bits = 3, evidence = "0x14009f6b0", named_by = "opcode.0x247.transference", values_type = "DamageType", values = [ { value = 1, name = "physical", evidence = "GameLib.CodeEnumDamageType" }, { value = 2, name = "tech", evidence = "GameLib.CodeEnumDamageType" }, { value = 3, name = "magic", evidence = "GameLib.CodeEnumDamageType" }, { value = 4, name = "heal", evidence = "GameLib.CodeEnumDamageType" }, { value = 5, name = "heal_shields", evidence = "GameLib.CodeEnumDamageType" }, { value = 6, name = "fall", evidence = "GameLib.CodeEnumDamageType" }, { value = 7, name = "suffocate", evidence = "GameLib.CodeEnumDamageType" } ] },
+  { name = "shield", kind = "unsigned", bits = 32, evidence = "0x14009f6b0", named_by = "opcode.0x247.transference" },
+  { name = "absorption", kind = "unsigned", bits = 32, evidence = "0x14009f6b0", named_by = "opcode.0x247.transference" },
+  { name = "overkill", kind = "unsigned", bits = 32, evidence = "0x14009f6b0", named_by = "opcode.0x247.transference" },
+  { name = "glance_amount", kind = "unsigned", bits = 32, evidence = "0x14009f6b0", named_by = "opcode.0x247.transference" },
+  { name = "target_vulnerable", kind = "unsigned", bits = 1, evidence = "0x14009f6b0", open = "Is the struck foe in its moment of opportunity when a drain hits it? The server does not tell the caster.", safe_by = "opcode.0x247.transference" },
+  { name = "heals", kind = "array", count_bits = 32, element = "transference_heal", evidence = "0x14009f6b0", named_by = "opcode.0x247.transference" },
+  { name = "caster_unit_id", kind = "unsigned", bits = 32, evidence = "0x14009f6b0", named_by = "opcode.0x247.transference" },
+  { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "0x14009f6b0", named_by = "opcode.0x247.transference" },
+  { name = "spell4_id", kind = "unsigned", bits = 18, evidence = "0x14009f6b0", named_by = "opcode.0x247.transference" },
+  { name = "combat_result", kind = "unsigned", bits = 4, evidence = "0x14009f6b0", named_by = "opcode.0x247.transference", values_type = "CombatResult", values = [ { value = 0, name = "avoid", evidence = "GameLib.CodeEnumCombatResult" }, { value = 1, name = "critical", evidence = "GameLib.CodeEnumCombatResult" }, { value = 2, name = "hit", evidence = "GameLib.CodeEnumCombatResult" }, { value = 3, name = "needs_telegraph_evaluation", evidence = "GameLib.CodeEnumCombatResult" }, { value = 4, name = "outside_telegraph", evidence = "GameLib.CodeEnumCombatResult" }, { value = 5, name = "outside_telegraph_invalid", evidence = "GameLib.CodeEnumCombatResult" }, { value = 6, name = "inside_telegraph", evidence = "GameLib.CodeEnumCombatResult" }, { value = 7, name = "needs_hit_result_calc", evidence = "GameLib.CodeEnumCombatResult" } ] },
+]
+
+[[record]]
+name = "transference_heal"
+evidence = "0x14009f610"
+summary = "one heal of a transference entry: the unit healed, the amount, the vital (the Vital id), the part the vital had no room for and the part a heal absorb took"
+fields = [
+  { name = "unit_healed", kind = "unsigned", bits = 32, evidence = "0x14009f610", named_by = "opcode.0x247.transference" },
+  { name = "heal_amount", kind = "unsigned", bits = 32, evidence = "0x14009f610", named_by = "opcode.0x247.transference" },
+  { name = "vital_type", kind = "unsigned", bits = 5, evidence = "0x14009f610", named_by = "opcode.0x247.transference" },
+  { name = "overheal", kind = "unsigned", bits = 32, evidence = "0x14009f610", named_by = "opcode.0x247.transference" },
+  { name = "absorption", kind = "unsigned", bits = 32, evidence = "0x14009f610", named_by = "opcode.0x247.transference" },
 ]
 
 [[record]]

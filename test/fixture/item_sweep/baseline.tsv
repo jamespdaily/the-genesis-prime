@@ -555,7 +555,7 @@
 14900	35210	refused 285	kept	-	-
 14901	35227	refused 285	kept	-	-
 14907	35224	refused 285	kept	-	-
-14908	35144	refused 285	kept	-	-
+14908	35144	effect	removed	-	-
 14909	35177	refused 285	kept	-	-
 14910	35050	effect	removed	-	-
 14911	39712	effect	removed	-	-
@@ -565,7 +565,7 @@
 14915	39768	effect	removed	-	-
 14916	35178	refused 285	kept	-	-
 14917	35212	refused 285	kept	-	-
-14918	35146	refused 285	kept	-	-
+14918	35146	effect	removed	-	-
 14919	39811	refused 285	kept	-	-
 14920	39714	effect	removed	-	-
 14921	35179	refused 285	kept	-	-
@@ -1466,7 +1466,7 @@
 49340	39715	effect	removed	-	-
 49341	35166	effect	removed	-	-
 49342	35180	refused 285	kept	-	-
-49343	35147	refused 285	kept	-	-
+49343	35147	effect	removed	-	-
 49344	35080	effect	removed	-	-
 49345	35221	effect	removed	-	-
 49348	77545	no target	kept	-	schematic:3296
@@ -1498,7 +1498,7 @@
 49431	75865	refused 285	kept	-	-
 49445	75973	effect	removed	-	-
 49446	78926	effect	kept	-	-
-49447	35148	refused 285	kept	-	-
+49447	35148	effect	removed	-	-
 49449	75970	no target	removed	-	schematic:3336
 49450	75971	no target	removed	-	schematic:3337,3338
 49451	75974	effect	removed	-	-

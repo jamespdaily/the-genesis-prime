@@ -220,11 +220,12 @@ pub type CasterChange {
   /// (genesis_prime/shared/item/look `start`). It ends with the modifiers' own end,
   /// `CasterChangeEnds`.
   Look(disguise: look.Disguise)
-  /// A heal (a Heal or HealShields effect): the connection raises the player's `vital`
-  /// by `amount`, the formula's value worked out at the go, and the life applies the heal
-  /// multipliers and the shield conversion to it and caps each vital at its maximum
-  /// (genesis_prime/unit/life/player_life `healed`); the go's 0x7f4 shows the result of the
-  /// same split (genesis_prime/unit/life/heal_split). `critical` is whether the heal rolled
+  /// A heal (a Heal or HealShields effect, or what a Transference effect pays back): the
+  /// connection raises the player's `vital` by `amount`, the formula's value worked out at the
+  /// go or a drain's share of the damage dealt, and the life applies the heal multipliers and
+  /// the shield conversion to it and caps each vital at its maximum
+  /// (genesis_prime/unit/life/player_life `healed`); the go's 0x7f4, or a drain's 0x247, shows
+  /// the result of the same split (genesis_prime/unit/life/heal_split). `critical` is whether the heal rolled
   /// a critical, whose severity `amount` already holds.
   Heal(vital: effect_kind.Vital, amount: Int, critical: Bool)
 }
@@ -707,8 +708,28 @@ pub type Refusal {
   UnknownTransportNode(node_id: Int)
 }
 
+/// A blow of a Transference row that landed: the unit it struck, the row's delay, what its
+/// description says and the row's `Drain`.
+pub type Dealt {
+  Dealt(
+    unit_id: Int,
+    delay_ms: Int,
+    damage: SpellDamageDescription,
+    drain: spell_plan.Drain,
+  )
+}
+
 /// What a timer of the rule is for, which `State` keeps by the timer's id.
 pub type Due {
+  /// The drains of a go of the cast `cast_id` whose rows wait for their delay: what was dealt,
+  /// whether the cast was fired and the spell the heal's events name, since the cast can be gone.
+  /// Neither the cast's end, the struck unit's death nor the caster's cancels it.
+  DrainDue(
+    cast_id: Int,
+    spell: proc_event.EventSpell,
+    dealt: List(Dealt),
+    fired: Bool,
+  )
   /// The go of phase `phase` of the live cast `cast_id`.
   Go(cast_id: Int, phase: Int)
   /// The live channel `cast_id`'s finish timer: the channel ends at the later of
@@ -2290,6 +2311,7 @@ pub fn source_of(due due: Due) -> Option(unit_properties.Source) {
     | CooldownModifierEnds(source:) -> Some(source)
     TargetModifierStart(on:, ..) | ForcedMoveStart(on:, ..) -> Some(on.source)
     PlayerChangeEnd(..)
+    | DrainDue(..)
     | Go(..)
     | Finish(..)
     | StartChild(..)
@@ -2354,11 +2376,12 @@ pub fn without_cancels(
 }
 
 /// Whether the timer outlives the caster's death: a timer that holds QuestAdvanceObjective
-/// rows back for their delay (`cast.died`), and a recharge step of an ability, which is the
-/// player's and no cast's.
+/// rows back for their delay (`cast.died`), a recharge step of an ability, which is the
+/// player's and no cast's, and a drain that waits for its delay, since its hit was dealt and
+/// is still to be shown.
 pub fn survives_death(due due: Due) -> Bool {
   case due {
-    QuestAdvanceDue(..) | ChargeStep(..) -> True
+    QuestAdvanceDue(..) | ChargeStep(..) | DrainDue(..) -> True
     Go(..)
     | Finish(..)
     | StartChild(..)
@@ -2398,6 +2421,7 @@ pub fn waits_for_caster_change(
     | CooldownModifierStarts(..)
     | CooldownModifierEnds(..)
     | PlayerChangeEnd(..)
+    | DrainDue(..)
     | Go(..)
     | Finish(..)
     | StartChild(..)

@@ -105,7 +105,7 @@ import genesis_prime/unit/cast/state.{
   type Unbuilt, type Verdict, Accept, Activation, AnswerSucceeded, AutoAttack,
   AwaitingAnswer, Base, CancelTimer, CannotTell, ChargeLevel, ChargeStep, Child,
   ClientCast, CooldownModifierEnds, CooldownModifierStarts, CreatureSeen,
-  DroppedControls, DroppedDespawns, DroppedLeftOut, DroppedSignals,
+  DrainDue, DroppedControls, DroppedDespawns, DroppedLeftOut, DroppedSignals,
   DroppedUnitStates, FieldLook, Finish, ForcedMoveStart, GateFails, Go, HeldKey,
   Hold, HoldForCast, Holding, Log, ModifierEnd, ModifierStart, NoInteraction,
   NodesEnd, NotBuilt, OnCaster, OnNamedCreature, OnPlayer, Passive,
@@ -1444,6 +1444,7 @@ pub fn stop_pending(
       | CooldownModifierEnds(..)
       | ProcDue(..)
       | QuestAdvanceDue(..)
+      | DrainDue(..)
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)

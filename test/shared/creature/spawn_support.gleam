@@ -340,15 +340,19 @@ pub fn beast_at(number number: Int, place place: Place) -> Spawn {
   Spawn(..battle_beast(number:, x: 0.0), place:)
 }
 
-/// A Beast standing at `place` that never deflects, so no roll of a caster's seed
-/// changes what a hit does to it: every hit lands for the damage the formula gives. Its
-/// BaseAvoidChance (101) and Rating_AvoidIncrease (33) are 0, so a deflect chance worked
-/// out again from changed properties (`spawn.values_of`) is 0 too, as its stated one is.
+/// A Beast standing at `place` that never deflects (`without_deflect`).
 pub fn beast_without_deflect_at(
   number number: Int,
   place place: Place,
 ) -> Spawn {
-  let beast = beast_at(number:, place:)
+  without_deflect(spawn: beast_at(number:, place:))
+}
+
+/// The spawn made one that never deflects, so no roll of a caster's seed changes what a
+/// hit does to it: every hit lands for the damage the formula gives. Its BaseAvoidChance
+/// (101) and Rating_AvoidIncrease (33) are 0, so a deflect chance worked out again from
+/// changed properties (`spawn.values_of`) is 0 too, as its stated one is.
+pub fn without_deflect(spawn spawn: Spawn) -> Spawn {
   let never_avoids = fn(entry: #(UnitProperty2Id, Float)) {
     case entry.0.value {
       101 | 33 -> #(entry.0, 0.0)
@@ -356,11 +360,11 @@ pub fn beast_without_deflect_at(
     }
   }
   Spawn(
-    ..beast,
-    bases: list.map(beast.bases, never_avoids),
+    ..spawn,
+    bases: list.map(spawn.bases, never_avoids),
     combat: Combat(
-      ..beast.combat,
-      defence: Defence(..beast.combat.defence, deflect_chance: 0.0),
+      ..spawn.combat,
+      defence: Defence(..spawn.combat.defence, deflect_chance: 0.0),
     ),
   )
 }

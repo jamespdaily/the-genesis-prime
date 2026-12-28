@@ -4357,3 +4357,8 @@ Item2	49854	a rented mount item	cast_item_use_test
 AccountItem	14	account item of a mount item	character_account_inventory_rule_test
 Spell4	18990	the mount Item2 4101 teaches	world_entry_collected_test
 Spell4	66663	the mount Item2 41024 teaches	world_entry_collected_test
+Spell4	39361	Nano Virus	cast_drain_test
+Spell4	39581	Nano Dart	cast_drain_test
+Spell4	70744	Nano Virus tick	cast_drain_test
+Spell4Effects	575	transference row of multiplier 2.0	cast_drain_test
+SpellLevel	1165	Stalker ability after level 1: Nano Virus	cast_drain_test

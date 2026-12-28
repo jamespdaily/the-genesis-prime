@@ -23,7 +23,7 @@ import genesis_prime/data/message/residence_privacy_level.{
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{LogError, LogInfo, LogWarning}
+import genesis_prime/platform/step/step.{type Now, LogError, LogInfo, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
@@ -231,6 +231,8 @@ fn home_judged(
 /// on its way out is not judged, and what was to be read is kept.
 pub fn visit_due(
   state state: State,
+  rules _rules: Rules,
+  now _now: Now,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   use <- bool.guard(
@@ -358,6 +360,7 @@ pub fn settle_asked(
 pub fn settle_chosen(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
 ) -> #(State, List(Out)) {
   let #(state, asked) =
     settle_asked(state:, rules:, asker: character_ask.DevCommand)

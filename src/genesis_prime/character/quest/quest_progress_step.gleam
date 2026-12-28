@@ -23,6 +23,7 @@ import genesis_prime/character/experience.{
 }
 import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest_advance
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/data/message/bit_stream
@@ -34,6 +35,7 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/objective_advance.{type Advance}
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
@@ -190,7 +192,7 @@ pub fn counted_by(
 }
 
 /// The log after `advancing` moved it and after what that opened is counted as well.
-pub fn advanced_by(
+fn advanced_by(
   state state: State,
   rules rules: Rules,
   now now: Now,
@@ -333,4 +335,47 @@ pub fn calls_due_in(state state: State, rules rules: Rules) -> List(Frame) {
         )
       })
   }
+}
+
+/// What a shared kill or a group credited the player with.
+pub fn credited(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  credited credited: Credited,
+) -> #(State, List(Out)) {
+  gained(state:, rules:, now:, credited:, told: None)
+}
+
+/// A cast's QuestAdvanceObjective rows.
+pub fn advanced(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  advances advances: List(Advance),
+  with with: Option(objective_event.Event),
+) -> #(State, List(Out)) {
+  let #(state, told) =
+    advanced_by(state:, rules:, now:, facts:, advancing: fn(log) {
+      quest_advance.advance(
+        log:,
+        tables: rules.tables,
+        advances:,
+        with:,
+        now_ms: now.monotonic_ms,
+      )
+    })
+  character_step.event_outs(state:, told:)
+}
+
+/// The player's place changed: what the place opens is counted.
+pub fn moved(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let #(state, told) = settled_by(state:, rules:, now:, facts:)
+  character_step.event_outs(state:, told:)
 }

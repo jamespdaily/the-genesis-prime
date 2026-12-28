@@ -1024,6 +1024,7 @@ fn sign_of(news: unit_news.News) -> Result(load_round.Sign, Nil) {
     | unit_news.CastWent(..)
     | unit_news.CastMissed(..)
     | unit_news.CastTicked(..)
+    | unit_news.DrainLogged(..)
     | unit_news.CastTargetsRemoved(..)
     | unit_news.CastStackRemoved(..)
     | unit_news.CastFinished(..)

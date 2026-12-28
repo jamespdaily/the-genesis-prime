@@ -25,6 +25,8 @@
 ////   until removed (flags bit 2) ticks until the end of its spell when that is an aura that ends
 ////   (`schedule_of_damage_row`); any other is left out and `checker` refuses it
 ////   (`TickingUntilRemoved`).
+//// - A Transference row whose aim or formula is not read is left out on its own, so the rest of
+////   its spell is planned (`damage_rows_of`).
 //// - A periodic Proxy aimed at the area (`Spell4Effects.effectType.26.periodic`, texts 574032
 ////   and 306769) ticks on the units inside at each tick (`PhaseStrike.ticks_on_area`).
 //// - An area row's targetSelection (Spell4AoeTargetConstraints): 1 Closest, 2 Furthest,
@@ -248,8 +250,9 @@ pub type SpellArea {
 }
 
 /// Why the areas cannot be built from the tables. Every error but `TickingUntilRemoved`
-/// fails the area load; a periodic row that lasts until removed is left out of its
-/// spell's area, and `checker` refuses the spell.
+/// fails the area load, save those a Transference row is left out for (`damage_rows_of`);
+/// a periodic row that lasts until removed is left out of its spell's area, and `checker`
+/// refuses the spell.
 pub type AreaError {
   /// A table row the tree names is missing: the table, and the id.
   NoRow(table: String, id: Int)
@@ -312,9 +315,9 @@ pub type AreaError {
   /// A periodic damage effect lives shorter than one tick (genesis_prime/shared/spell/ticking
   /// `NoTick`).
   TickingNoTick(spell4_id: Int, effect_id: Int, tick_ms: Int, duration_ms: Int)
-  /// A damage effect's multiplier (`dataBits00`, read as 32 bits) is an infinity or a
-  /// number that is not one.
-  MultiplierNotFinite(spell4_id: Int, effect_id: Int, bits: Int)
+  /// A damage effect's multiplier, the column named (`dataBits00`, a Transference row's
+  /// `dataBits02`), read as 32 bits, is an infinity or a number that is not one.
+  MultiplierNotFinite(spell4_id: Int, effect_id: Int, column: String, bits: Int)
   /// A damage effect is behind an apply prerequisite the strike cannot check for the units
   /// it reaches (`spell_plan.row_condition_of`).
   ApplyGateNotRead(error: spell_plan.PlanError)
@@ -459,12 +462,14 @@ pub fn describe(error error: AreaError) -> String {
       <> int.to_string(duration_ms)
       <> ", shorter than one tick"
     ApplyGateNotRead(error:) -> spell_plan.describe(error:)
-    MultiplierNotFinite(spell4_id:, effect_id:, bits:) ->
+    MultiplierNotFinite(spell4_id:, effect_id:, column:, bits:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
       <> " has a damage effect "
       <> int.to_string(effect_id)
-      <> " whose multiplier, dataBits00 "
+      <> " whose multiplier, "
+      <> column
+      <> " "
       <> int.to_string(bits)
       <> ", is not a finite 32-bit float"
   }
@@ -1354,7 +1359,9 @@ fn placements_of(
   }
 }
 
-/// The damage rows of the spell (effect type 8), each read by `damage_row_of`.
+/// The damage rows of the spell, effect type 8 and the Transference rows (5) whose blows
+/// pay the caster back, each read by `damage_row_of`. A Transference row whose aim or formula
+/// is not read is not among them: the spell keeps its other rows.
 fn damage_rows_of(
   tables tables: table_store.Tables,
   effects effects: Dict(Int, List(spell4_effects.Spell4Effects)),
@@ -1362,10 +1369,18 @@ fn damage_rows_of(
 ) -> List(Result(RowDamage, AreaError)) {
   dict.get(effects, id)
   |> result.unwrap([])
-  |> list.filter(fn(effect) {
-    effect_kind.kind_of(effect.effect_type) == effect_kind.Damage
+  |> list.filter_map(fn(effect) {
+    let kind = effect_kind.kind_of(effect.effect_type)
+    use <- bool.guard(
+      when: kind != effect_kind.Damage && kind != effect_kind.Transference,
+      return: Error(Nil),
+    )
+    let drain = kind == effect_kind.Transference
+    case damage_row_of(tables:, spell4_id: id, effect:) {
+      Error(AimNotRead(..)) | Error(FormulaNotRead(..)) if drain -> Error(Nil)
+      read -> Ok(read)
+    }
   })
-  |> list.map(fn(effect) { damage_row_of(tables:, spell4_id: id, effect:) })
 }
 
 /// The first damage row of the spell that lasts until removed (`TickingUntilRemoved`), which
@@ -1385,7 +1400,7 @@ fn until_removed_damage_row_of(
   |> option.from_result
 }
 
-/// The damage effects of the spell (effect type 8), each with the unit it aims at and
+/// The damage effects of the spell (`damage_rows_of`), each with the unit it aims at and
 /// its formula: those that strike once, and the periodic ones with their schedules. A
 /// periodic row that lasts until removed in a spell that is no aura that ends
 /// (`TickingUntilRemoved`) is left out and the load goes on; any other refusal fails it.
@@ -1466,27 +1481,35 @@ fn ends_as_aura(
   }
 }
 
-/// One damage row (effect type 8) of the spell `spell4_id` as a damage effect, or the error
-/// that refuses it: its dataBits00 must be a finite 32-bit float, its targetFlags one the
+/// One damage row (effect type 8) or Transference row (5) of the spell `spell4_id` as a damage
+/// effect, or the error that refuses it: its multiplier, dataBits00 or a Transference row's
+/// dataBits02, must be a finite 32-bit float, its targetFlags one the
 /// rule aims by (1 to 7), its formula must read only the parameter types a player's
 /// value reads (genesis_prime/shared/combat/damage `unread`). A row with a tickTime is periodic,
 /// with the schedule of its ticks (`schedule_of_damage_row`), read before
 /// its apply gates so that an until-removed row is left out whatever its gates are. Every
 /// refusal but `TickingUntilRemoved` fails the area load, and `TickingUntilRemoved`
-/// leaves the row out. The area load and the coverage measure both read a row through it.
+/// leaves the row out, as does an aim or formula refusal of a Transference row
+/// (`damage_rows_of`). The area load and the coverage measure both read a row through it.
 pub fn damage_row_of(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(RowDamage, AreaError) {
-  use formula <- result.try(
-    damage.formula_of(effect:)
-    |> result.replace_error(MultiplierNotFinite(
-      spell4_id:,
-      effect_id: effect.id,
-      bits: effect.data_bits00,
-    )),
-  )
+  let #(formula, column, bits) = case
+    effect_kind.kind_of(effect.effect_type) == effect_kind.Transference
+  {
+    True -> #(
+      damage.transference_formula_of(effect:),
+      "dataBits02",
+      effect.data_bits02,
+    )
+    False -> #(damage.formula_of(effect:), "dataBits00", effect.data_bits00)
+  }
+  use formula <- result.try(result.replace_error(
+    formula,
+    MultiplierNotFinite(spell4_id:, effect_id: effect.id, column:, bits:),
+  ))
   use aim <- result.try(
     spell_plan.aim_of(target_flags: effect.target_flags)
     |> result.replace_error(AimNotRead(

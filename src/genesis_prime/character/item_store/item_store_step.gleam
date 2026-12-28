@@ -553,3 +553,20 @@ pub fn account_item_given(
       panic as "a new account item is answered with its entry"
   }
 }
+
+/// An account item chosen for the account by the server's own command.
+pub fn account_item_give_chosen(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  account_item_id account_item_id: Int,
+) -> #(State, List(Out)) {
+  character_step.asks_store(
+    state:,
+    request: store.AccountItems(store.AddAccountItem(
+      account_id: rules.account_id,
+      account_item_id:,
+    )),
+    kind: character_ask.GivingAccountItem,
+  )
+}

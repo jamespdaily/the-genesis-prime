@@ -4,6 +4,9 @@
 //// (genesis_prime/unit/sight/viewers). It sits below the map
 //// (genesis_prime/map/map) so that the map and the creature can name it.
 
+import genesis_prime/data/message/combat_log_transference.{
+  type CombatLogTransference,
+}
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/message/spell_effect_tick.{type SpellEffectTick}
@@ -105,6 +108,9 @@ pub type News {
   /// Some targets of a cast of the unit were missed: 0x7fb (opcode.0x7fb), written for
   /// a cast the viewer wrote the start of, after its 0x7f4.
   CastMissed(missed: SpellMissed)
+  /// A drain of the unit's cast paid it: the 0x247 entry of type 15 each viewer writes unless
+  /// its combat log options hide the kind (genesis_prime/unit/combat_log_options).
+  DrainLogged(log: CombatLogTransference)
   /// A periodic row of a cast of the unit ticks on a unit: 0x7f8 (opcode.0x7f8),
   /// written for a cast the viewer wrote the start of.
   CastTicked(tick: SpellEffectTick)

@@ -51,7 +51,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
-import genesis_prime/platform/step/step.{LogError, LogInfo, LogWarning}
+import genesis_prime/platform/step/step.{type Now, LogError, LogInfo, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/cast_refusal
@@ -70,7 +70,7 @@ import gleam/string
 /// that entrance (`dungeon.return_place`); a move to any other place goes where it asks. The
 /// way out is told by its place alone, so a dungeon the finder queues needs one entrance for
 /// each faction, as all of them have: of several, the unit may name another than this reads.
-pub fn way_out(
+fn way_out(
   state state: State,
   rules rules: Rules,
   move move: character_message.Move,
@@ -99,7 +99,7 @@ pub fn way_out(
 /// A move the unit asked for: a paused character hands it back whole to the unit, which sends
 /// it again; one of a player already leaving its map is dropped, so the first move wins; any
 /// other takes the player out of the map to enter at the move's place (`map_change_taken`).
-pub fn move_taken(
+fn move_taken(
   state state: State,
   move move: character_message.Move,
 ) -> #(State, List(Out)) {
@@ -161,6 +161,7 @@ fn ordered_to(
 pub fn recall_taken(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   action action: RecallAction,
   source source: character_message.RecallSource,
   health health: Int,
@@ -252,6 +253,7 @@ pub fn recall_taken(
 pub fn leave_plot_taken(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   health health: Int,
   alive alive: Bool,
   map map: MapId,
@@ -536,6 +538,7 @@ pub fn to_plots(
 pub fn flight_purchased(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   request request: FlightPurchaseRequest,
 ) -> #(State, List(Out)) {
   let faction = character_step.faction_of(state:)
@@ -590,6 +593,7 @@ pub fn flight_purchased(
 pub fn rapid_transport_taken(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   ride ride: rapid_transport.Ride,
   client_cast_id client_cast_id: Int,
   spell4_id spell4_id: Int,
@@ -777,6 +781,7 @@ pub fn taxi_node_answered(
 pub fn bind_taken(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   bind_point_id bind_point_id: Int,
 ) -> #(State, List(Out)) {
   use <- bool.guard(
@@ -825,4 +830,14 @@ pub fn bind_answered(
       character_step.refused_log(named:, constraint:, undone: "bound"),
     ])
   }
+}
+
+/// The unit's move to another map.
+pub fn map_changed(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  move move: character_message.Move,
+) -> #(State, List(Out)) {
+  move_taken(state:, move: way_out(state:, rules:, move:))
 }
