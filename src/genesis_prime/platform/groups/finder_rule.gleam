@@ -12,6 +12,7 @@
 //// - **An entry** is taken into a team whole or not at all, and waits `short_ms` of its own:
 ////   then it starts a team from itself, full or not.
 
+import genesis_prime/platform/groups/match_rule
 import genesis_prime/platform/step/step.{type Now}
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -186,10 +187,6 @@ type Check(id, card) {
   Check(number: Int, entries: List(Entry(id, card)), accepted: List(id))
 }
 
-type Match {
-  Match(map: Int, came: Came)
-}
-
 /// Where the finder holds a player, with what holds it.
 type Place(id, card) {
   Free
@@ -197,7 +194,7 @@ type Place(id, card) {
   Waiting(entry: Entry(id, card))
   /// In the ready check, by its entry of it.
   Checked(check: Check(id, card), entry: Entry(id, card))
-  Holding(match: Match)
+  Holding(match: match_rule.Match(id, Came), came: Came)
 }
 
 pub opaque type State(id, card) {
@@ -208,7 +205,7 @@ pub opaque type State(id, card) {
     /// In the order the entries queued.
     queue: List(Entry(id, card)),
     checks: List(Check(id, card)),
-    matched: Dict(id, Match),
+    matches: match_rule.Matches(id, Came),
     /// The waits of the entries of the last matches, newest last.
     waits: List(Int),
   )
@@ -241,7 +238,7 @@ pub fn new(settings: Settings) -> State(id, card) {
     role_checks: [],
     queue: [],
     checks: [],
-    matched: dict.new(),
+    matches: match_rule.new(),
     waits: [],
   )
 }
@@ -262,7 +259,7 @@ pub fn held(state state: State(id, card), player player: id) -> Held {
     RoleChecked(..) -> InRoleCheck
     Waiting(..) -> InQueue
     Checked(..) -> InCheck
-    Holding(match) -> Matched(match.came)
+    Holding(came:, ..) -> Matched(came)
   }
 }
 
@@ -354,10 +351,11 @@ pub fn joined(
           why: Withdrew(offline: False),
           silent: [],
         )
-      Holding(Match(came: Alone, ..)) -> unmatched(state, player)
-      Holding(Match(came: WithParty, ..))
-      | Holding(Match(came: Added, ..))
-      | Free -> #(state, [])
+      Holding(came: Alone, ..) -> unmatched(state, player)
+      Holding(came: WithParty, ..) | Holding(came: Added, ..) | Free -> #(
+        state,
+        [],
+      )
     }
   })
 }
@@ -375,12 +373,9 @@ pub fn parted(
       party_unqueued(state, entry, offline: False, silent: [])
     Checked(check:, entry: Entry(as_party: True, ..) as entry) ->
       dropped(state:, check:, entry:, why: Withdrew(offline: False), silent: [])
-    Holding(Match(came: WithParty, ..)) | Holding(Match(came: Added, ..)) ->
+    Holding(came: WithParty, ..) | Holding(came: Added, ..) ->
       unmatched(state, player)
-    Holding(Match(came: Alone, ..)) | Waiting(..) | Checked(..) | Free -> #(
-      state,
-      [],
-    )
+    Holding(came: Alone, ..) | Waiting(..) | Checked(..) | Free -> #(state, [])
   }
 }
 
@@ -406,8 +401,8 @@ pub fn gone(
         why: Withdrew(offline: !replaced),
         silent: [player],
       )
-    Holding(Match(came: Alone, ..)) if !replaced -> #(
-      State(..state, matched: dict.delete(state.matched, player)),
+    Holding(came: Alone, ..) if !replaced -> #(
+      State(..state, matches: match_rule.removed(state.matches, player)),
       [],
     )
     Holding(..) | Free -> #(state, [])
@@ -419,7 +414,7 @@ pub fn shown(
   state state: State(id, card),
   player player: id,
 ) -> Done(id, card) {
-  case dict.get(state.matched, player) {
+  case match_rule.of(state.matches, player) {
     Ok(match) -> #(state, [Tell(player, MatchShown(match.map))])
     Error(Nil) -> #(state, [])
   }
@@ -476,12 +471,19 @@ fn place(state: State(id, card), player: id) -> Place(id, card) {
     Ok(entry), _ -> Waiting(entry)
     Error(Nil), Ok(check) -> RoleChecked(check)
     Error(Nil), Error(Nil) ->
-      case check_of(state, player), dict.get(state.matched, player) {
+      case check_of(state, player), holding(state, player) {
         Ok(#(check, entry)), _ -> Checked(check:, entry:)
-        Error(Nil), Ok(match) -> Holding(match)
+        Error(Nil), Ok(place) -> place
         Error(Nil), Error(Nil) -> Free
       }
   }
+}
+
+/// The match the player is in, as its place.
+fn holding(state: State(id, card), player: id) -> Result(Place(id, card), Nil) {
+  use match <- result.try(match_rule.of(state.matches, player))
+  use came <- result.map(match_rule.came(match:, player:))
+  Holding(match:, came:)
 }
 
 fn everybody(entries: List(Entry(id, card))) -> List(Player(id, card)) {
@@ -802,7 +804,7 @@ fn queue_left(
 }
 
 fn unmatched(state: State(id, card), player: id) -> Done(id, card) {
-  #(State(..state, matched: dict.delete(state.matched, player)), [
+  #(State(..state, matches: match_rule.removed(state.matches, player)), [
     Tell(player, MatchLeft),
   ])
 }
@@ -929,14 +931,19 @@ fn started(
     False -> None
   }
   let matched =
-    list.fold(players, state.matched, fn(matched, player) {
+    list.map(players, fn(player) {
       let came = case alone, list.contains(ids(kept), player.id) {
         True, _ -> Alone
         False, True -> WithParty
         False, False -> Added
       }
-      dict.insert(matched, player.id, Match(map:, came:))
+      #(player.id, came)
     })
+  let matches =
+    match_rule.started(
+      matches: state.matches,
+      match: match_rule.Match(number: check.number, map:, players: matched),
+    )
   let checks =
     list.filter(state.checks, fn(other) { other.number != check.number })
   let cards = fn(players: List(Player(id, card))) {
@@ -961,7 +968,7 @@ fn started(
     }
   }
   #(
-    State(..state, matched:, checks:, waits:),
+    State(..state, matches:, checks:, waits:),
     list.flatten([
       told,
       [CancelTimer(check.number)],
