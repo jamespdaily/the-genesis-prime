@@ -55,6 +55,7 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/guilds_rule_support as guilds
+import support/kill_credit_support
 import support/path_unlock_support
 import support/place_support
 import tools/owned_test
@@ -296,7 +297,7 @@ fn killed(perks perks: List(Int), rested rested: Int) {
           level: 48,
           place: place_support.live_character_place(),
           corpse_for_ms: driver.corpse_for_ms,
-          share: kill_credit.Full,
+          share: kill_credit_support.paid_in_full(),
           checklist_index: 0,
         )),
       ),

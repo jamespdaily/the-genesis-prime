@@ -100,6 +100,7 @@ import support/character_rule_driver_support.{type Player, Seen} as driver
 import support/character_tables
 import support/facts_support
 import support/game_connection_support
+import support/kill_credit_support
 import support/place_support
 import support/quest_support
 import support/vendor_support
@@ -1021,7 +1022,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
       level: 1,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
-      share: kill_credit.Full,
+      share: kill_credit_support.paid_in_full(),
       checklist_index: 0,
     )
   let #(_, outs) =
@@ -2439,7 +2440,7 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
       level: 1,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
-      share: kill_credit.Full,
+      share: kill_credit_support.paid_in_full(),
       checklist_index: 0,
     )
   let report =
@@ -3905,7 +3906,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
       level: 1,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
-      share: kill_credit.Full,
+      share: kill_credit_support.paid_in_full(),
       checklist_index: 0,
     )
   let kinds = [

@@ -19,17 +19,20 @@
 //// - The removal of loot is 0x08A1, by the owner unit id (0x1405ff100); the removal of a unit is
 ////   0x0355, whose bit the client reads only for a unit of type 1 (0x14007c340).
 //// - Quest 5474's objective 8080 (type 4, item 13391, count 1) is named by the pane of Creature2
-////   23428; Item2 14838 stacks to 50 (`character_loot_test`), and Creature2 73464 is the creature
-////   whose list these tests plant.
+////   23428; Item2 14838 stacks to 50 (`character_loot_test`).
+//// - The tests of the item drops plant the list of Creature2 4064, of difficulty 0, whose kill
+////   owes no money. A kill of Creature2 73464 (difficulty 1) or 4148 (difficulty 4) owes money
+////   behind its items (`genesis_prime/shared/creature/kill_money`).
 
 import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_out.{
-  type Out, CancelsStayTimers, MovesDeadline, OfLoot,
+  type Out, CancelsStayTimers, Draw, MovesDeadline, OfLoot,
 }
 import genesis_prime/character/character_rule
 import genesis_prime/character/character_settings.{type Rules, Rules}
+import genesis_prime/character/item/currency
 import genesis_prime/character/loot_holder.{Corpse}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/loot_notify.{type LootNotify}
@@ -45,6 +48,7 @@ import genesis_prime/shared/deadline_timer.{
   CancelDeadlineTimer, StartDeadlineTimer,
 }
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/unit/pinata_look.{Look}
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_id_range
 import gleam/list
@@ -54,16 +58,20 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/collect_placement_support as collect
 import support/facts_support
+import support/kill_credit_support
 import support/pinata_support
 import support/place_support
 import support/quest_support
 import tools/owned_test
 
 /// The creature the kills use: its list is planted by `listed`.
-const beast = 73_464
+const beast = 4064
 
 /// The creature of quest 5474's pane 6364, the one the kills of a quest item use.
 const chompy = 23_428
+
+/// A Creature2 of difficulty 1, whose kill owes money.
+const ranked = 73_464
 
 /// Quest 5474's collect item (objective 8080).
 const collected = 13_391
@@ -114,7 +122,7 @@ fn a_kill(
       level: 1,
       place: place_support.live_character_place(),
       corpse_for_ms:,
-      share: kill_credit.Full,
+      share: kill_credit_support.paid_in_full(),
       checklist_index: 0,
     )),
   )
@@ -219,7 +227,7 @@ pub fn a_kill_with_a_drop_puts_it_in_the_holder_and_not_the_bags_test() -> Nil {
       kill: driver.a_kill_of(creature: beast, from: entered.unit.address),
     )
   let assert [drop] = state.loot_holder.drops as "the pick is in the holder"
-  assert drop.item2_id == Item2Id(stimpack)
+  assert drop.loot_type == loot_holder.ItemLoot(Item2Id(stimpack))
     && drop.count == rules.numbers.loot_stack_count
     as "the list's item, a stack of the game number's count"
   assert drop.corpse
@@ -397,14 +405,13 @@ pub fn a_drops_kind_and_flags_are_written_as_the_clients_words_test() -> Nil {
   let lootable =
     loot_holder.Drop(
       loot_id: 1,
-      item2_id: Item2Id(stimpack),
       count: 3,
       corpse: Corpse(
         unit_id: 7,
         place: place_support.live_character_place(),
         deadline_ms: 0,
       ),
-      loot_type: loot_holder.ItemLoot,
+      loot_type: loot_holder.ItemLoot(Item2Id(stimpack)),
       can_loot: True,
       explosion: False,
     )
@@ -412,7 +419,7 @@ pub fn a_drops_kind_and_flags_are_written_as_the_clients_words_test() -> Nil {
     #("an item drop", lootable, #(0, 1, 0)),
     #(
       "a cash drop",
-      loot_holder.Drop(..lootable, loot_type: loot_holder.CashLoot),
+      loot_holder.Drop(..lootable, loot_type: loot_holder.CashLoot(1)),
       #(2, 1, 0),
     ),
     #(
@@ -553,7 +560,7 @@ pub fn a_kill_given_collect_item_goes_to_the_holder_and_a_use_given_one_to_the_b
     )
   let assert [drop] = state.loot_holder.drops
     as "a kill's quest item is in the holder"
-  assert drop.item2_id == Item2Id(collected)
+  assert drop.loot_type == loot_holder.ItemLoot(Item2Id(collected))
     && drop.count == 1
     && drop.corpse.unit_id == driver.killed_unit_id
     as "1 of objective 8080's item, at the corpse"
@@ -590,20 +597,152 @@ pub fn a_kill_given_collect_item_goes_to_the_holder_and_a_use_given_one_to_the_b
     as "a use has no corpse: nothing is held or sent"
 }
 
-pub fn a_creature_with_no_drop_list_sends_no_loot_test() -> Nil {
+pub fn a_full_kill_owes_money_after_its_item_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = driver.a_player_with(quests: [])
-  let #(state, outs) =
+  let unit = entered.unit.address
+  let kill_of = fn(creature, unit_id) {
+    a_kill(creature:, unit_id:, corpse_for_ms: 60_000, from: unit)
+  }
+  let credits = loot_holder.CashLoot(currency.credits_type)
+  // With a list: the item's pick, then the money's roll, each with its own draw.
+  let with_list = listed(rules:, creature: ranked)
+  let #(picking, first) =
+    run(state: entered.character, rules: with_list, at_ms: 0, messages: [
+      kill_of(ranked, 7),
+      loot.end_of_input(),
+    ])
+  assert list.count(first, loot.is_draw) == 1
+    as "the item's pick is drawn first"
+  let #(rolling, after_pick) =
+    run(state: picking, rules: with_list, at_ms: 0, messages: [
+      loot.drawn(<<0:32>>),
+    ])
+  assert list.map(rolling.loot_holder.drops, fn(drop) { drop.loot_type })
+    == [loot_holder.ItemLoot(Item2Id(stimpack))]
+    as "the item is held before the money is drawn"
+  assert list.filter(after_pick, loot.is_draw) == [Draw(count: 4)]
+    as "then the money draws its 4 bytes"
+  let #(held, _) =
+    run(state: rolling, rules: with_list, at_ms: 0, messages: [
+      loot.drawn(<<0:32>>),
+    ])
+  assert list.map(held.loot_holder.drops, fn(drop) { drop.loot_type })
+    == [loot_holder.ItemLoot(Item2Id(stimpack)), credits]
+    as "the item first, then the money"
+  // Without a list: the money alone. A level 1 creature of difficulty 1 has a share under 1
+  // copper, and the least is 1.
+  let #(rolling, outs) =
     a_collect_at(
       state: entered.character,
       rules:,
       at_ms: 0,
-      kill: driver.a_kill_of(creature: beast, from: entered.unit.address),
+      kill: kill_of(ranked, 7),
     )
-  assert !list.any(outs, loot.is_draw)
-    as "a creature with no list drops nothing: no draw"
-  assert state.loot_holder.drops == [] && loot_frame_ids(outs:) == []
-    as "nothing is held and no loot frame is sent"
+  assert list.filter(outs, loot.is_draw) == [Draw(count: 4)]
+    as "a creature with no list pays money"
+  let #(held, _) =
+    run(state: rolling, rules:, at_ms: 0, messages: [loot.drawn(<<0:32>>)])
+  assert list.map(held.loot_holder.drops, fn(drop) {
+      #(drop.loot_type, drop.count)
+    })
+    == [#(credits, 1)]
+  // No money: a creature of difficulty 0 has no weight, and a quest-only credit is paid none.
+  let quest_only =
+    character_message.Event(
+      from: unit,
+      facts: facts_support.none(),
+      event: character_message.Killed(credit: Credit(
+        unit_id: 7,
+        creature_id: Creature2Id(ranked),
+        faction_id: Faction2Id(0),
+        level: 1,
+        place: place_support.live_character_place(),
+        corpse_for_ms: 60_000,
+        share: kill_credit.QuestOnly,
+        checklist_index: 0,
+      )),
+    )
+  list.each(
+    [
+      #(kill_of(beast, 7), "a creature of difficulty 0"),
+      #(quest_only, "a quest-only credit"),
+    ],
+    fn(row) {
+      let #(kill, why) = row
+      let #(state, outs) =
+        a_collect_at(state: entered.character, rules:, at_ms: 0, kill:)
+      assert !list.any(outs, loot.is_draw) as { why <> ": no draw" }
+      assert state.loot_owed == [] && state.loot_holder.drops == []
+        as { why <> ": no money" }
+    },
+  )
+  // A second kill while the first roll waits: its money waits and is rolled after.
+  let #(waiting, _) =
+    a_collect_at(
+      state: entered.character,
+      rules:,
+      at_ms: 0,
+      kill: kill_of(ranked, 7),
+    )
+  let #(waiting, during) =
+    a_collect_at(state: waiting, rules:, at_ms: 0, kill: kill_of(ranked, 8))
+  assert !list.any(during, loot.is_draw) as "the first roll is not overwritten"
+  let #(second, _) =
+    run(state: waiting, rules:, at_ms: 0, messages: [
+      loot.drawn(<<0:32>>),
+    ])
+  let #(both, _) =
+    run(state: second, rules:, at_ms: 0, messages: [loot.drawn(<<0:32>>)])
+  assert list.map(both.loot_holder.drops, fn(drop) {
+      #(drop.corpse.unit_id, drop.loot_type)
+    })
+    == [#(7, credits), #(8, credits)]
+    as "the second kill's money is not lost"
+}
+
+pub fn held_money_is_sent_as_cash_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  // Creature2 4148 has difficulty 4, weight 0.8: at level 20 the share is 400 copper, and the
+  // middle word of the roll gives the share itself.
+  let kill =
+    character_message.Event(
+      from: entered.unit.address,
+      facts: facts_support.none(),
+      event: character_message.Killed(credit: Credit(
+        unit_id: 7,
+        creature_id: Creature2Id(4148),
+        faction_id: Faction2Id(0),
+        level: 20,
+        place: place_support.live_character_place(),
+        corpse_for_ms: 60_000,
+        share: kill_credit_support.paid_in_full(),
+        checklist_index: 0,
+      )),
+    )
+  let #(state, outs) =
+    run(state: entered.character, rules:, at_ms: 0, messages: [
+      kill,
+      loot.end_of_input(),
+      loot.drawn(<<0x80000000:32>>),
+    ])
+  assert loot_frame_ids(outs:)
+    == [loot_notify.message_id, unit_create_pinata.message_id]
+    as "the notify, then the pickup unit"
+  let assert [drop] = state.loot_holder.drops
+  let assert [notify] = notifies(outs:)
+  let assert [item] = notify.items
+  assert #(item.loot_id, item.loot_type, item.item_id, item.amount)
+    == #(drop.loot_id, 2, 1, 400)
+    as "0x1405fe2f0: loot type 2 is cash, its item id the CurrencyType (Credits 1)"
+  assert #(item.can_loot, item.explosion) == #(1, 0)
+  let assert [pickup] = pickups(outs:)
+  assert #(pickup.unit_id, pickup.loot_type, pickup.item_id, pickup.item_count)
+    == #(drop.loot_id, 2, 1, 400)
+    as "the pickup unit stands for the same loot"
+  assert pickup.creature_id == 19_828
+    as "0x1403da850: an amount from 100 to 9999 takes the chest creature 19828"
 }
 
 pub fn a_kill_fills_the_holder_whatever_the_bags_hold_test() -> Nil {
@@ -667,6 +806,23 @@ pub fn a_held_quest_item_counts_toward_the_objectives_need_test() -> Nil {
     as "objective 8080 needs one and the holder holds one: the second kill gives none"
   assert notifies(outs:) == [] && pickups(outs:) == []
     as "nothing is offered that the take would refuse"
+  // Held cash names its CurrencyType where a drop of an item names its Item2: Credits, 1, is
+  // no Item2 1 (0x1405fe2f0).
+  let cash =
+    loot_holder.hold(
+      holder: loot_holder.empty(),
+      corpse: Corpse(
+        unit_id: 7,
+        place: place_support.live_character_place(),
+        deadline_ms: 60_000,
+      ),
+      loot_type: loot_holder.CashLoot(currency.credits_type),
+      count: 40,
+      look: Look(creature_id: 19_830, display_info_id: 1),
+      now_ms: 0,
+    )
+  assert loot_holder.count_of(holder: cash.holder, item2_id: Item2Id(1)) == 0
+    as "held cash counts toward no item"
 }
 
 pub fn the_deadline_clears_the_holder_and_sends_remove_and_a_removal_per_unit_test() -> Nil {
@@ -688,8 +844,10 @@ pub fn the_deadline_clears_the_holder_and_sends_remove_and_a_removal_per_unit_te
         from: unit,
       ),
     )
-  let assert [first, second] = held.loot_holder.drops
-    as "the corpse's two drops, the pick and the quest item"
+  let #(held, _) =
+    run(state: held, rules:, at_ms: 1000, messages: [loot.drawn(<<0:32>>)])
+  let assert [first, second, money] = held.loot_holder.drops
+    as "the corpse's three drops, the pick, the quest item and the money"
   let timer = character_message.Timer(timer: character_message.LootHolderTimer)
   // Row: a fire before the earliest deadline only re-arms.
   let #(early, outs) =
@@ -705,7 +863,8 @@ pub fn the_deadline_clears_the_holder_and_sends_remove_and_a_removal_per_unit_te
   assert cleared.loot_holder.drops == [] as "the corpse's drops are gone"
   assert removed_owners(outs:) == [driver.killed_unit_id]
     as "0x1405ff100: one removal by the owner, however many drops it had"
-  assert destroyed_units(outs:) == [#(first.loot_id, 0), #(second.loot_id, 0)]
+  assert destroyed_units(outs:)
+    == [#(first.loot_id, 0), #(second.loot_id, 0), #(money.loot_id, 0)]
     as "one removal of each pickup unit, its bit 0 (0x14007c340 reads it for a chest only)"
   assert moves(outs:) == [] as "no deadline is left: no timer runs"
   // Row: a later corpse's drops stay and the timer moves to it.

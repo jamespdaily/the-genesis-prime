@@ -8,6 +8,7 @@ import character/character_loot_support as loot
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_out.{type Out, Ask}
 import genesis_prime/character/character_settings.{type Rules, Rules}
+import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
 import genesis_prime/data/message/experience_gained
@@ -28,6 +29,7 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/fixture_tables
+import support/kill_credit_support
 import support/message_support
 import support/place_support
 import support/planted_table
@@ -159,7 +161,7 @@ fn quest_kill_and_the_rest() -> Nil {
       owed(creature: beast, from: entered.unit.address, share:, index: 0),
     ])
   }
-  let #(full, full_outs) = kill(Full)
+  let #(full, full_outs) = kill(kill_credit_support.paid_in_full())
   let #(quest_only, quest_outs) = kill(QuestOnly)
   assert loot.quest_frames(outs: full_outs) != []
   assert loot.quest_frames(outs: quest_outs)
@@ -191,7 +193,7 @@ fn challenge_kill() -> Nil {
       frame.message_id == 0x00C7
     })
   }
-  assert records(Full) != []
+  assert records(kill_credit_support.paid_in_full()) != []
   assert records(QuestOnly) == [] as "no challenge count"
   Nil
 }
@@ -226,7 +228,7 @@ fn collect_kill() -> Nil {
         ]),
       ),
     ])
-  assert list.map(held.loot_holder.drops, fn(drop) { drop.item2_id }) == []
+  assert list.map(held.loot_holder.drops, fn(drop) { drop.loot_type }) == []
     as "nothing waits in the loot holder"
   assert held.items != entered.character.items as "the item is in the bags"
 }
@@ -287,7 +289,7 @@ pub fn a_checklist_quest_counts_a_kill_the_member_did_not_see_test() -> Nil {
       quest_support.accepted(quest_id: 3487, progress: [0, 0, 0]),
     ])
   let rows = [
-    #(Full, "a full credit"),
+    #(kill_credit_support.paid_in_full(), "a full credit"),
     #(QuestOnly, "a quest-only credit"),
   ]
   list.each(rows, fn(row) {
@@ -349,7 +351,7 @@ pub fn two_members_roll_their_own_loot_and_earn_by_their_own_level_test() -> Nil
       rule: first_hit.FirstHit,
       dungeon: False,
     )
-  assert list.map(owed_to, fn(one) { one.1 }) == [Full, Full]
+  assert list.map(owed_to, fn(one) { one.1 }) == [Full(2), Full(2)]
     as "one credit for each of the two members"
   let rolled = fn(player: #(driver.Player, Rules), share, entropy: BitArray) {
     let #(entered, rules) = player
@@ -363,7 +365,7 @@ pub fn two_members_roll_their_own_loot_and_earn_by_their_own_level_test() -> Nil
         loot.drawn(entropy),
       ])
     #(
-      list.map(done.loot_holder.drops, fn(drop) { drop.item2_id }),
+      list.map(done.loot_holder.drops, fn(drop) { drop.loot_type }),
       gains(on_kill),
     )
   }
@@ -371,8 +373,8 @@ pub fn two_members_roll_their_own_loot_and_earn_by_their_own_level_test() -> Nil
   let #(first_drops, first_gains) = rolled(first, first_share, <<0:32>>)
   let #(second_drops, second_gains) =
     rolled(second, second_share, <<0xFFFFFFFF:32>>)
-  assert first_drops == [Item2Id(stimpack)]
-    && second_drops == [Item2Id(other_drop)]
+  assert first_drops == [loot_holder.ItemLoot(Item2Id(stimpack))]
+    && second_drops == [loot_holder.ItemLoot(Item2Id(other_drop))]
     as "each member rolls with its own entropy"
   // The server's formula (`experience_test`) on XpPerLevel row 1 (baseQuestXpPerLevel 100) and
   // Creature2Difficulty 1 (0.2): 100 x 0.25 x 0.2 is 5 at the creature's level 1, and x 0.5 for

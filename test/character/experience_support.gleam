@@ -23,6 +23,7 @@ import gleam/option.{type Option}
 import shared/creature/spawn_support
 import support/character_tables
 import support/game_connection_support as support
+import support/kill_credit_support
 import support/place_support
 
 /// The unit id of the creature the credits name.
@@ -46,7 +47,7 @@ pub fn credited_by_rule(
         level: creature_level,
         place: place_support.live_character_place(),
         corpse_for_ms: 60_000,
-        share: kill_credit.Full,
+        share: kill_credit_support.paid_in_full(),
         checklist_index: 0,
       ),
       player_level: progress.level,
@@ -109,7 +110,7 @@ pub fn credited_of_faction(
         level:,
         place: place_support.live_character_place(),
         corpse_for_ms: 60_000,
-        share: kill_credit.Full,
+        share: kill_credit_support.paid_in_full(),
         checklist_index: 0,
       )),
     ),
