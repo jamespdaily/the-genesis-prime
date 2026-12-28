@@ -172,25 +172,14 @@ pub fn a_base_with_no_row_keeps_its_tree_test() -> Nil {
 
 // ---- an added cast on an ability learned after level 1 ----
 
-/// Ricochet's row: base 25626, go 0, the gain 35741.
-fn ricochet_row() -> server_proxy.Row {
-  Row(spell4_base_id: 25_626, phase: 0, spell4_id: 35_741)
-}
-
 /// Ricochet's plan of the tier with the server's Proxies of these plans' rows planted.
 fn ricochet_at(tier tier: Int) -> Spell {
-  let tables = fixture_tables.shared()
-  let assert Ok(proxies) =
-    server_proxy.select(
-      rows: [seed(), ricochet_row()],
-      tables:,
-      plans: spell_plan.plans_with_later(tables:),
-    )
-    as "both rows select"
   let plans =
     server_proxy.planted_into(
-      plans: spell_tables.plans_held(tables:, held: [#(25_626, tier)]),
-      proxies:,
+      plans: spell_tables.plans_held(tables: fixture_tables.shared(), held: [
+        #(25_626, tier),
+      ]),
+      proxies: spell_tables.proxies_with_ricochet(),
     )
   let assert Ok(spell) = spell_plan.in_plans(plans:, base: Spell4BaseId(25_626))
     as "the plans hold Ricochet"
@@ -216,18 +205,10 @@ pub fn the_host_of_an_added_cast_is_a_spell_that_strikes_test() -> Nil {
     as "tier 9 starts its buff"
   assert started(buff.spell) == []
     as "78138 strikes nobody (its rows 204774 to 204776 name no damage), so it hosts no added cast"
-  let tables = fixture_tables.shared()
-  let assert Ok(proxies) =
-    server_proxy.select(
-      rows: [seed(), ricochet_row()],
-      tables:,
-      plans: spell_plan.plans_with_later(tables:),
-    )
-    as "both rows select"
   let pulse =
     server_proxy.planted_into(
-      plans: spell_plan.plans_with_later(tables:),
-      proxies:,
+      plans: spell_plan.plans_with_later(tables: fixture_tables.shared()),
+      proxies: spell_tables.proxies_with_ricochet(),
     )
   assert started(striking_proxy(pulse).spell) == [42_148]
     as "Pulse Blast's added cast stays in the damage spell 37302, which strikes"

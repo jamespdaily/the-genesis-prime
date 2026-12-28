@@ -15,7 +15,7 @@
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id, UnitProperty2Id}
 import genesis_prime/shared/spell/class_resource.{Gain}
-import genesis_prime/shared/spell/server_proxy.{Row}
+import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_properties
@@ -245,16 +245,10 @@ pub fn a_facility_modification_row_is_listed_and_lasts_like_a_fluff_row_test() -
 
 /// The seed row and Ricochet's, planted into the plans of every ability.
 fn planted() -> spell_plan.Plans {
-  let tables = fixture_tables.shared()
-  let plans = spell_plan.plans_with_later(tables:)
-  let assert Ok(proxies) =
-    server_proxy.select(
-      rows: [spell_tables.volatility_row(), Row(25_626, 0, 35_741)],
-      tables:,
-      plans:,
-    )
-    as "both rows select"
-  server_proxy.planted_into(plans:, proxies:)
+  server_proxy.planted_into(
+    plans: spell_plan.plans_with_later(tables: fixture_tables.shared()),
+    proxies: spell_tables.proxies_with_ricochet(),
+  )
 }
 
 /// An Engineer with nothing in its Volatility whose one ability is Ricochet.

@@ -264,7 +264,7 @@
 2	41623	cast	foe	-	-	-
 2	42803	effect	self	-	-	-
 2	52133	refused 51	refused 51	-	-	-
-2	41429	no target	nothing	-	-	Its damage and bounce rows name a second go, and the cast has one go.
+2	41429	cast	foe	-	-	-
 2	42572	refused 285	refused 285	-	-	-
 2	34426	cast	foe+ally+self	-	-	-
 2	42833	refused 151	refused 151	-	-	-
@@ -283,7 +283,7 @@
 2	55339	cast	foe+self	-	-	-
 2	56156	cast	foe+self	-	-	-
 2	56199	no target	foe+self	-	-	-
-2	54836	no target	nothing	-	-	Its damage and bounce rows name a second go, and the cast has one go. The buff its other row starts aims at the primary target, which a child started on its caster does not have, so nobody gets that either.
+2	54836	cast	foe	-	-	-
 2	55549	refused 51	refused 51	-	-	-
 2	54940	effect	foe	-	-	-
 2	55411	refused 151	refused 151	-	-	-
@@ -299,7 +299,7 @@
 2	56196	no target	foe	-	-	-
 2	55103	refused 285	refused 285	-	-	-
 2	55774	no target	foe+self	-	-	-
-2	54833	no target	nothing	-	-	Its damage and bounce rows name a second go, and the cast has one go.
+2	54833	cast	foe	-	-	-
 2	55212	effect	self	-	-	-
 2	56256	no target	self+summon	-	-	-
 2	54937	effect	foe	-	-	-
@@ -322,7 +322,7 @@
 2	55338	cast	foe+self	-	-	-
 2	55260	cast	foe+self	-	-	-
 2	56198	no target	foe	-	-	-
-2	54835	no target	nothing	-	-	Its damage and bounce rows name a second go, and the cast has one go.
+2	54835	cast	foe	-	-	-
 2	54939	effect	foe	-	-	-
 2	56098	refused 51	refused 51	-	-	-
 2	55410	refused 151	refused 151	-	-	-
@@ -356,7 +356,7 @@
 2	54754	cast	foe+ally+self	-	-	-
 2	55337	cast	foe+self	-	-	-
 2	56197	no target	foe	-	-	-
-2	54834	no target	nothing	-	-	Its damage and bounce rows name a second go, and the cast has one go.
+2	54834	cast	foe	-	-	-
 2	54938	effect	foe	-	-	-
 2	55257	cast	foe+self	-	-	-
 2	55409	refused 151	refused 151	-	-	-
@@ -400,7 +400,7 @@
 2	55133	cast	foe	-	-	-
 2	54862	refused 51	refused 51	-	-	-
 2	56195	no target	foe	-	-	-
-2	54832	no target	nothing	-	-	Its damage and bounce rows name a second go, and the cast has one go.
+2	54832	cast	foe	-	-	-
 2	55547	refused 51	refused 51	-	-	-
 2	54926	cast	foe+self	-	-	-
 2	55646	refused 51	refused 51	-	-	-
@@ -421,13 +421,13 @@
 2	56024	no target	self+summon	-	-	-
 2	56313	refused 151	refused 151	-	-	-
 2	55726	no target	nothing	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so nobody gets the buff.
-2	54829	no target	nothing	-	-	Its damage and bounce rows name a second go, and the cast has one go.
+2	54829	cast	foe	-	-	-
 2	55132	cast	foe	-	-	-
 2	54861	refused 51	refused 51	-	-	-
 2	55648	refused 51	refused 51	-	-	-
 2	55334	cast	foe+self	-	-	-
 2	56194	no target	foe	-	-	-
-2	54831	no target	nothing	-	-	Its damage and bounce rows name a second go, and the cast has one go.
+2	54831	cast	foe	-	-	-
 2	54935	effect	foe	-	-	-
 2	55405	refused 151	refused 151	-	-	-
 2	56384	refused 51	refused 51	-	-	-
@@ -452,7 +452,7 @@
 2	55647	refused 51	refused 51	-	-	-
 2	55333	cast	foe+self	-	-	-
 2	56193	no target	foe	-	-	-
-2	54830	no target	nothing	-	-	Its damage and bounce rows name a second go, and the cast has one go.
+2	54830	cast	foe	-	-	-
 2	54934	effect	foe	-	-	-
 2	55404	refused 151	refused 151	-	-	-
 2	56383	refused 51	refused 51	-	-	-
@@ -496,7 +496,7 @@
 3	32823	cast	ally	-	-	-
 3	33181	unplanned	unplanned	-	-	-
 3	32821	cast	ally	-	-	-
-3	36155	no target	self	-	-	-
+3	36155	cast	foe+self	-	-	-
 3	32814	refused 151	refused 151	-	-	-
 3	36233	cast	ally+self	-	-	-
 3	36821	cast	foe+ally+self	-	-	-
@@ -547,7 +547,7 @@
 3	55804	cast	ally+self	-	-	-
 3	55381	no target	self	-	-	-
 3	55446	refused 151	refused 151	-	-	-
-3	55895	no target	self	-	-	-
+3	55895	cast	foe+self	-	-	-
 3	55166	cast	ally+self	-	-	-
 3	55124	cast	foe+self	-	-	-
 3	61126	cast	foe+ally+self	-	-	-
@@ -583,7 +583,7 @@
 3	52087	effect	foe	-	-	-
 3	55803	cast	ally+self	-	-	-
 3	55380	no target	self	-	-	-
-3	55894	no target	self	-	-	-
+3	55894	cast	foe+self	-	-	-
 3	54900	effect	ally	-	-	-
 3	55165	cast	ally+self	-	-	-
 3	61125	cast	foe+ally+self	-	-	-
@@ -616,7 +616,7 @@
 3	55083	cast	foe	-	-	-
 3	55802	cast	ally+self	-	-	-
 3	55379	no target	self	-	-	-
-3	55893	no target	self	-	-	-
+3	55893	cast	foe+self	-	-	-
 3	55265	effect	self	-	-	-
 3	55164	cast	ally+self	-	-	-
 3	61124	cast	foe+ally+self	-	-	-
@@ -636,7 +636,7 @@
 3	52052	effect	foe	-	-	-
 3	51359	refused 51	refused 51	-	-	-
 3	55378	no target	self	-	-	-
-3	55892	no target	self	-	-	-
+3	55892	cast	foe+self	-	-	-
 3	55163	cast	ally+self	-	-	-
 3	61123	cast	foe+ally+self	-	-	-
 3	54532	cast	foe	-	-	-
@@ -662,7 +662,7 @@
 3	52338	cast	ally	-	-	-
 3	55800	cast	ally+self	-	-	-
 3	55377	no target	self	-	-	-
-3	55891	no target	self	-	-	-
+3	55891	cast	foe+self	-	-	-
 3	55162	cast	ally+self	-	-	-
 3	61122	cast	foe+ally+self	-	-	-
 3	52351	cast	foe	-	-	-
@@ -685,7 +685,7 @@
 3	55080	effect	foe	-	-	-
 3	55799	cast	ally+self	-	-	-
 3	55376	cast	foe+self	-	-	-
-3	55890	no target	self	-	-	-
+3	55890	cast	foe+self	-	-	-
 3	55161	cast	ally+self	-	-	-
 3	61121	cast	foe+ally+self	-	-	-
 3	51894	unplanned	unplanned	-	-	-
@@ -709,7 +709,7 @@
 3	55079	effect	foe	-	-	-
 3	55798	cast	ally+self	-	-	-
 3	55375	cast	foe+self	-	-	-
-3	55889	no target	self	-	-	-
+3	55889	cast	foe+self	-	-	-
 3	55160	cast	ally+self	-	-	-
 3	61120	cast	foe+ally+self	-	-	-
 3	51893	unplanned	unplanned	-	-	-
@@ -725,7 +725,7 @@
 3	55078	effect	foe	-	-	-
 3	55797	cast	ally+self	-	-	-
 3	55374	cast	foe+self	-	-	-
-3	55888	no target	self	-	-	-
+3	55888	cast	foe+self	-	-	-
 3	55159	cast	ally+self	-	-	-
 3	61119	cast	foe+ally+self	-	-	-
 3	51892	unplanned	unplanned	-	-	-
