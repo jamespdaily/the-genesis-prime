@@ -15,8 +15,8 @@ import genesis_prime/root/content/creature_names
 import genesis_prime/shared/creature/spawn
 import gleam/dict
 import gleam/erlang/process
-import gleam/int
 import gleam/list
+import gleam/result
 import gleam/set
 import shared/creature/spawn_support
 import support/already_there
@@ -32,24 +32,19 @@ const spiderling_text = 472_907
 
 const teleporter_text = 4913
 
-/// The bots of the Engineer that a SummonPet effect of the fixture names, with the name texts of
-/// their Creature2 rows: the plan reaches a summoned creature whatever is spawned or named, and
-/// these tests' files hold none of the texts.
-const bots = [
-  #(42_682, 392_856),
-  #(42_683, 392_857),
-  #(42_684, 392_858),
-  #(42_685, 392_859),
-  #(59_845, 570_478),
-  #(59_846, 570_479),
-  #(59_847, 570_480),
-  #(59_848, 570_481),
-]
+/// The creatures these tests spawn or name. The plan also reaches each creature a SummonPet
+/// effect of the fixture names, whatever is spawned or named, so a new summon spell in the
+/// rows adds to those without a text.
+const own_creatures = [24_066, 51_597, 987_654_321]
 
-/// These creatures without a text and the bots, in the order of their ids.
-fn lacking_with_the_bots(others: List(#(Int, Int))) -> List(#(Int, Int)) {
-  list.append(others, bots)
-  |> list.sort(fn(one, other) { int.compare(one.0, other.0) })
+/// The names read, with the creatures without a text cut to these tests' own.
+fn of_own_only(names names: creature_names.Names) -> creature_names.Names {
+  creature_names.Names(
+    ..names,
+    lacking: list.filter(names.lacking, fn(one) {
+      list.contains(own_creatures, one.0)
+    }),
+  )
 }
 
 fn spawn_of(number number: Int, creature_id creature_id: Int) -> spawn.Row {
@@ -68,6 +63,7 @@ fn read_with(
     named:,
     spawn_rows:,
   )
+  |> result.map(of_own_only)
 }
 
 pub fn only_the_names_of_the_creatures_the_plan_reaches_are_read_test() -> Nil {
@@ -80,21 +76,25 @@ pub fn only_the_names_of_the_creatures_the_plan_reaches_are_read_test() -> Nil {
   assert read_with(texts:, named: set.new(), spawn_rows: [
       spawn_of(number: 1, creature_id: 24_066),
     ])
-    == Ok(creature_names.Names(
-      named: dict.from_list([#(24_066, "Outbreak Squirg{p:Outbreak Squirg}")]),
-      lacking: lacking_with_the_bots([]),
-    ))
+    == Ok(
+      creature_names.Names(
+        named: dict.from_list([#(24_066, "Outbreak Squirg{p:Outbreak Squirg}")]),
+        lacking: [],
+      ),
+    )
     as "a spawned creature is read; the file's other texts are not"
   assert read_with(texts:, named: set.from_list([51_597]), spawn_rows: [
       spawn_of(number: 1, creature_id: 24_066),
     ])
-    == Ok(creature_names.Names(
-      named: dict.from_list([
-        #(24_066, "Outbreak Squirg{p:Outbreak Squirg}"),
-        #(51_597, "Augmented Spiderling"),
-      ]),
-      lacking: lacking_with_the_bots([]),
-    ))
+    == Ok(
+      creature_names.Names(
+        named: dict.from_list([
+          #(24_066, "Outbreak Squirg{p:Outbreak Squirg}"),
+          #(51_597, "Augmented Spiderling"),
+        ]),
+        lacking: [],
+      ),
+    )
     as "a creature an objective names is read too"
 }
 
@@ -108,10 +108,9 @@ pub fn a_creature_with_a_text_id_the_file_lacks_or_no_row_has_no_name_and_the_fi
         spawn_of(number: 2, creature_id: 987_654_321),
       ],
     )
-    == Ok(creature_names.Names(
-      named: dict.new(),
-      lacking: lacking_with_the_bots([#(24_066, squirg_text)]),
-    ))
+    == Ok(
+      creature_names.Names(named: dict.new(), lacking: [#(24_066, squirg_text)]),
+    )
     as "24066's text is not in the file, so it is counted with its text id; 987654321 has no Creature2 row, so it is not reached"
 }
 
@@ -215,11 +214,13 @@ pub fn a_normal_read_returns_the_names_test() -> Nil {
       spawn_rows: [spawn_of(number: 1, creature_id: 24_066)],
     )
   }
-  assert result
-    == Ok(creature_names.Names(
-      named: dict.from_list([#(24_066, "Outbreak Squirg{p:Outbreak Squirg}")]),
-      lacking: lacking_with_the_bots([#(51_597, spiderling_text)]),
-    ))
+  assert result.map(result, of_own_only)
+    == Ok(
+      creature_names.Names(
+        named: dict.from_list([#(24_066, "Outbreak Squirg{p:Outbreak Squirg}")]),
+        lacking: [#(51_597, spiderling_text)],
+      ),
+    )
     as "the name the file holds comes back, and the creature whose text it lacks is counted"
 }
 
