@@ -61,8 +61,6 @@
 ////   RestXpCap (the client names them, and what they scale is not read), and the stats and
 ////   points a level gives.
 
-import genesis_prime/data/table/creature2
-import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{GameFormulaId, XpPerLevelId}
 import genesis_prime/data/table/loader/store as table_store
@@ -264,15 +262,7 @@ pub fn kill_gain(
       id: XpPerLevelId(int.clamp(credit.level, min: 1, max: highest)),
     )
     as "the load requires an XpPerLevel row for every level from 1 to the highest"
-  let assert Ok(creature) = creature2.get(tables:, id: credit.creature_id)
-    as "a creature is spawned from a Creature2 row"
-  let difficulty =
-    creature2_difficulty.get(
-      tables:,
-      id: creature2.creature2_difficulty_id(creature),
-    )
-    |> result.map(fn(row) { row.cluster_contribution_value_difficulty })
-    |> result.unwrap(or: 0.0)
+  let difficulty = kill_credit.weight(credit:, tables:)
   let gap = int.clamp(credit.level - player_level, min: -4, max: 4)
   let assert Ok(multiplier) =
     numbers.kill_experience_multipliers |> list.drop(gap + 4) |> list.first

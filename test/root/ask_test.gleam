@@ -62,6 +62,7 @@ import support/event_wait
 import support/fixture_tables
 import support/game_wire_support
 import support/gate_rule
+import support/kill_credit_support
 import support/login_support
 import support/mailbox_support
 import support/place_support
@@ -992,7 +993,7 @@ fn kill_told(unit_id unit_id: Int) -> map_message.Outgoing {
         level: 1,
         place: place_support.live_character_place(),
         corpse_for_ms: 60_000,
-        share: kill_credit.Full,
+        share: kill_credit_support.paid_in_full(),
         checklist_index: 0,
       )),
     ),

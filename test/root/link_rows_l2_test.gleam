@@ -78,6 +78,7 @@ import support/connection_rule_support as support
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
+import support/kill_credit_support
 import support/place_support
 import support/planted_table
 import support/quest_support
@@ -161,7 +162,7 @@ fn a_kill_taken_after_the_answer_of_a_buy_counts_once() -> Nil {
           level: 1,
           place: place_support.live_character_place(),
           corpse_for_ms: 60_000,
-          share: kill_credit.Full,
+          share: kill_credit_support.paid_in_full(),
           checklist_index: 0,
         )),
       ),

@@ -74,8 +74,8 @@ pub fn crossing_a_level_sends_stat_10_to_the_player_and_its_viewers_test() -> Ni
   assert experience.gains(taken:) == [gain_of(experience: 5)]
   assert experience.level_writes(taken:) == [#(support.own_unit_id, 2)]
     as "0x938 {the player's unit, stat 10, 2}: the level the client raises (opcode.0x938)"
-  assert support.written_ids(taken) == [0x01AC, 0x0938, 0x093A]
-    as "the experience first, then the level it made, then the properties the level moves (a_level_up_sends_property_7_at_the_new_level_test)"
+  assert support.written_ids(taken) == [0x01AC, 0x0938, 0x093A, 0x07F2, 0x0262]
+    as "the experience first, then the level it made, then the properties the level moves (a_level_up_sends_property_7_at_the_new_level_test), and last the kill's money: its notify and its pickup unit"
   assert support.news_broadcast(taken)
     == [
       unit_news.Level(level: 2),

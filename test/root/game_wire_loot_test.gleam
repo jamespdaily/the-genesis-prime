@@ -16,6 +16,7 @@ import bots/fight_bot
 import bots/game_client
 import bots/item_bot
 import genesis_prime/character/character_frame
+import genesis_prime/character/item/currency
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/loot_notify
 import genesis_prime/data/message/loot_taken
@@ -26,6 +27,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_drop.{Row}
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -40,6 +42,7 @@ import support/game_wire_support.{
   without_paralytic_surges_recharge,
 }
 import support/login_support
+import support/mail_store_support
 import tools/owned_test
 
 const stimpack = 14_838
@@ -56,6 +59,7 @@ type Killed {
     game: game_client.Game,
     frames: List(Frame),
     beast_unit_id: Int,
+    character_id: Int,
   )
 }
 
@@ -146,19 +150,32 @@ fn killed_for_a_drop(
       beast: beast.unit_id,
       cast_id: 1,
     )
+  // Two drops, the list's item and then the kill's money, each a notify and a pickup.
   let #(more, _) =
     game_client.read_until(game:, have:, found: fn(frames) {
-      let ids =
-        list.map(list.append(fight, frames), fn(frame) { frame.message_id })
-      list.contains(ids, loot_notify.message_id)
-      && list.contains(ids, unit_create_pinata.message_id)
+      let frames = list.append(fight, frames)
+      let told = fn(id) {
+        list.count(frames, fn(frame) { frame.message_id == id })
+      }
+      told(loot_notify.message_id) >= 2 && list.length(pickups(frames)) >= 2
     })
   Killed(
     started:,
     game:,
     frames: list.append(fight, more),
     beast_unit_id: beast.unit_id,
+    character_id: character,
   )
+}
+
+/// The pickup units of the frames: the 0x262s of type 18, the one type the pinata's reader takes.
+fn pickups(frames: List(Frame)) -> List(unit_create_pinata.UnitCreatePinata) {
+  use frame <- list.filter_map(frames)
+  use <- bool.guard(
+    when: frame.message_id != unit_create_pinata.message_id,
+    return: Error(Nil),
+  )
+  unit_create_pinata.decode(frame.body) |> result.replace_error(Nil)
 }
 
 // Whole server: the loot of a kill and its take need the holder, the store's ask and the frames' order together under a listener, which no layer below holds
@@ -167,26 +184,21 @@ pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_throu
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
   ])
-  let Killed(started:, game:, frames:, beast_unit_id:) =
+  let Killed(started:, game:, frames:, beast_unit_id:, ..) =
     killed_for_a_drop(tables:, item2_id: stimpack, planted: fn(_, _) { Nil })
   let notifies =
     bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
-  let assert [notify] = notifies as "one loot notify for the one drop"
+  let assert [notify, money] = notifies
+    as "one loot notify for the item's drop, then one for the kill's money"
+  assert money.owner_unit_id == beast_unit_id && list.length(money.items) == 1
+    as "the money is loot of the same corpse"
   assert notify.owner_unit_id == beast_unit_id
     as "opcode.0x7f2: the loot is of the corpse, the unit the kill left"
   let assert [item] = notify.items as "one item"
   assert #(item.item_id, item.can_loot, item.explosion) == #(stimpack, 1, 0)
     as "the list's one item, lootable, with no explosion (0x1403a64f0)"
-  let pickups =
-    list.filter_map(frames, fn(frame) {
-      case frame.message_id == unit_create_pinata.message_id {
-        True ->
-          unit_create_pinata.decode(frame.body) |> result.replace_error(Nil)
-        False -> Error(Nil)
-      }
-    })
-  let assert [pickup] = pickups
-    as "one 0x262 of type 18: the other 0x262s are of other types, which the pinata's reader refuses"
+  let assert [pickup, _money] = pickups(frames)
+    as "two 0x262s of type 18, the item's and the money's: the other 0x262s are of other types, which the pinata's reader refuses"
   assert pickup.unit_id == item.loot_id && pickup.item_id == stimpack
     as "the pickup unit's id is the loot id (0x1403a64f0), and it stands for the item"
   assert item_bot.answer_in(frames:).added == []
@@ -201,9 +213,10 @@ pub fn a_kill_then_a_take_sends_the_bag_update_and_the_0x8a5_in_order_test() -> 
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
   ])
-  let Killed(started:, game:, frames:, beast_unit_id:) =
+  let Killed(started:, game:, frames:, beast_unit_id:, ..) =
     killed_for_a_drop(tables:, item2_id: stimpack, planted: fn(_, _) { Nil })
-  let assert [notify] =
+  // The item's notify, then the money's.
+  let assert [notify, _money] =
     bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
   let assert [item] = notify.items
   let assert Ok(body) =
@@ -231,6 +244,49 @@ pub fn a_kill_then_a_take_sends_the_bag_update_and_the_0x8a5_in_order_test() -> 
     as "the answer names the corpse, the owner the notify named"
   assert taken.item.loot_id == item.loot_id
     as "and the loot id of the pickup unit the client destroys on it (0x1403db050)"
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+// Whole server: a kill's money reaching the saved wallet needs the map's share, the holder, the store's commit and the frames' order together, which no layer below holds
+pub fn a_kills_money_is_taken_and_saved_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- fixture_tables.changes(edits: [
+    without_paralytic_surges_recharge,
+  ])
+  let Killed(started:, game:, frames:, beast_unit_id:, character_id:) =
+    killed_for_a_drop(tables:, item2_id: stimpack, planted: fn(_, _) { Nil })
+  let assert [_, money] =
+    bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
+    as "a loot notify for the item and one for the money"
+  let assert [cash] = money.items
+  assert #(cash.loot_type, cash.item_id) == #(2, currency.credits_type)
+    as "0x1405fe2f0: loot type 2 is cash, its item id the CurrencyType"
+  assert cash.amount >= 1 as "0x1403a6440: a loot of amount 0 cannot be taken"
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let before = mail_store_support.credits_in(pool:, character_id:)
+  let assert Ok(body) =
+    take_loot.encode(take_loot.TakeLoot(
+      owner_unit_id: money.owner_unit_id,
+      loot_id: cash.loot_id,
+      one_item: 0,
+    ))
+  game_client.send_world(game:, message_id: take_loot.message_id, body:)
+  let #(taking, _) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      list.any(frames, fn(frame) { frame.message_id == loot_taken.message_id })
+    })
+  assert list.filter(list.map(taking, fn(frame) { frame.message_id }), fn(id) {
+      id == 0x0919 || id == 0x00DD || id == loot_taken.message_id
+    })
+    == [0x0919, 0x00DD, loot_taken.message_id]
+    as "the new total, the notice of the gain, then the answer to the looter"
+  let assert [taken] =
+    bot_frames.decoded(taking, loot_taken.message_id, loot_taken.decode)
+  assert taken.owner_unit_id == beast_unit_id && taken.item == cash
+  assert mail_store_support.credits_in(pool:, character_id:)
+    == before + cash.amount
+    as "the money is saved"
   game_client.close(game:)
   login_support.stop(started)
 }
@@ -267,7 +323,8 @@ pub fn a_taken_material_raises_the_satchel_count_and_the_collect_objective_test(
       item2_id: omni_plasm,
       planted: the_collect_quest_is_accepted,
     )
-  let assert [notify] =
+  // The item's notify, then the money's.
+  let assert [notify, _money] =
     bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
   let assert [item] = notify.items as "one item"
   assert item.item_id == omni_plasm

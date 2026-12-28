@@ -62,7 +62,7 @@ fn sent(
   )
 }
 
-/// The kill of the beast and the end of its input, which puts one drop in the holder: the state
+/// The kill of the beast and the end of its input, which puts its item and its money in the holder: the state
 /// after and the two steps' effects.
 fn killed(
   state state: game_connection.State,
@@ -123,15 +123,16 @@ pub fn the_loot_holder_timer_fired_removes_the_drops_whose_corpse_ended_test() -
   assert loot_timer_moves(effects: rule_support.effects_of(early))
     == [#("start", 1000)]
     as "and the timer starts again for the 1000 ms left"
-  // Fired at the deadline: the loot remove of the corpse, then the removal of the pickup unit.
+  // Fired at the deadline: the loot remove of the corpse, then the removal of its two pickup
+  // units, the item's and the money's.
   let #(_, due) =
     item_expiry_support.fired_at(
       state:,
       timer: connection_state.loot_holder_timer,
       after_ms: driver.corpse_for_ms,
     )
-  let assert [remove, removed] = removals(taken: due)
-    as "the loot remove and the pickup unit's removal go out once each"
+  let assert [remove, removed, money_removed] = removals(taken: due)
+    as "the loot remove goes out once, then each pickup unit's removal"
   assert remove.message_id == loot_remove.message_id
     as "the loot remove comes first"
   let assert Ok(remove) = loot_remove.decode(remove.body)
@@ -140,6 +141,8 @@ pub fn the_loot_holder_timer_fired_removes_the_drops_whose_corpse_ended_test() -
     as "it names the unit of the corpse"
   assert removed.message_id == unit_destroyed.message_id
     as "the pickup unit's removal comes second"
+  assert money_removed.message_id == unit_destroyed.message_id
+    as "and the money's pickup unit is removed after it"
   assert loot_timer_moves(effects: rule_support.effects_of(due)) == []
     as "no drop is left, so the timer does not start again"
 }
