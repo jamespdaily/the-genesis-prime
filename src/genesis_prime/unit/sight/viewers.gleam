@@ -1033,7 +1033,21 @@ pub fn viewer_takes(
         frame: cast_frame.missed_frame(missed:),
         forgetting: False,
       )
-    unit_news.DrainLogged(..) -> #(entered, [])
+    // Every client that shows the caster is told, as its own combat log options allow: a
+    // guess, since no record says who reads another player's drain.
+    unit_news.DrainLogged(log:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(
+        entered,
+        combat_log_options.written(
+          options: entered.combat_log,
+          kind: combat_log_options.transference,
+          unit_id: log.caster_unit_id,
+          own_unit_id: entered.unit_id,
+          frame: cast_frame.transference_logged_frame(log:),
+        ),
+      )
+    }
     unit_news.CastTicked(tick:) ->
       written_cast_frame(
         entered:,

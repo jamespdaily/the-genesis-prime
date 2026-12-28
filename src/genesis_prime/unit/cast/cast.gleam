@@ -104,6 +104,7 @@ import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/control as cast_control
 import genesis_prime/unit/cast/cost as cast_cost
+import genesis_prime/unit/cast/drain
 import genesis_prime/unit/cast/field as cast_field
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/gate as cast_gate
@@ -4643,7 +4644,10 @@ fn fire(
           charge_level_reached(cast:, spell4_id:, level:)
         ChargeStep(base:) -> charge_step_ended(cast:, caster:, base:)
         FieldLook(cast_id:) -> field_look_due(cast:, cast_id:, now_ms:)
-        DrainDue(..) -> #(cast, [])
+        DrainDue(cast_id:, spell:, dealt:, fired: _) -> #(
+          cast,
+          drain.paid(dealt:, caster:, cast_id:, spell4_id: spell.spell4_id),
+        )
       }
     }
   }
@@ -5047,7 +5051,7 @@ pub fn ticked(
     caster:,
     now_ms: now.monotonic_ms,
   )
-  tick_closed(cast:, now_ms: now.monotonic_ms, asked:, struck:)
+  tick_closed(cast:, caster:, now_ms: now.monotonic_ms, asked:, struck:)
 }
 
 /// The units inside the area of a periodic Proxy's tick are found (the connection's
@@ -5193,6 +5197,7 @@ fn proxy_tick_closed(
 /// (`cast_tick.tick_outcome`).
 fn tick_closed(
   cast cast: State,
+  caster caster: Caster,
   now_ms now_ms: Int,
   asked asked: TickAsked,
   struck struck: Option(Struck),
@@ -5202,8 +5207,19 @@ fn tick_closed(
     cast_id: asked.cast_id,
     key: cast_state.tick_key(unit_id: asked.unit_id, effect_id: asked.effect_id),
     now_ms:,
-    landing: fn(cast, _holder, row) {
-      cast_tick.tick_outcome(cast:, row:, asked:, struck:, now_ms:)
+    landing: fn(cast, holder, row) {
+      let drains = holder.spell.drains
+      let #(cast, written) =
+        cast_tick.tick_outcome(cast:, row:, asked:, struck:, drains:, now_ms:)
+      // A tick's drain is shown at once, whatever its row's delay.
+      let paid =
+        drain.paid(
+          dealt: drain.dealt_in(drains:, struck: option.values([struck])),
+          caster:,
+          cast_id: asked.cast_id,
+          spell4_id: holder.spell.spell4_id,
+        )
+      #(cast, list.append(written, paid))
     },
   )
 }
@@ -7024,6 +7040,7 @@ fn go(
           struck: struck_listed(struck:, listed: aimed.units, node_left_out:),
           listed: aimed.units,
         )
+        |> cast_frame.drains_listed_plain(drains: spell.drains)
       let missed = cast_frame.missed_message(cast_id:, struck:)
       let going =
         list.flatten([
@@ -7065,6 +7082,15 @@ fn go(
             Hit(..) | Immune(..) | Deflected(..) -> Error(Nil)
           }
         })
+      let #(cast, drained) =
+        drain.landing(
+          cast:,
+          dealt: drain.dealt_in(drains: spell.drains, struck:),
+          caster:,
+          cast_id:,
+          spell: cast_proc.event_spell(spell:),
+          fired: live.fired,
+        )
       let shown =
         cast_control.restrictions_shown(restricting:, cast_id:, caster:)
       let #(cast, removed) = removed_by_go(cast:, aimed:, now_ms:)
@@ -7325,6 +7351,7 @@ fn go(
         cast,
         list.flatten([
           going,
+          drained,
           immune,
           armor_logged,
           shown,

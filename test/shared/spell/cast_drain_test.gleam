@@ -47,6 +47,7 @@ import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/drain
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/spell/strike
@@ -1015,7 +1016,8 @@ pub fn a_caster_that_leaves_before_its_drain_lands_is_paid_nothing_test() -> Nil
       ]),
     ])
   let timer = timer_of(effects:, after_ms: 300)
-  let #(state, left) = cast.owner_left(cast: state, now: support.at(ms: 1100))
+  // The player's leaving, as `unit/player/leave` takes it.
+  let #(state, left) = cast_tick.left(cast: state)
   assert list.contains(support.cancelled_timers(effects: left), timer)
     as "the timer ends with the unit"
   let #(_, fired) =

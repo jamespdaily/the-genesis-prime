@@ -187,6 +187,7 @@ pub type Vital {
 pub fn kind_of(effect_type effect_type: Int) -> Kind {
   case effect_type {
     26 -> Proxy
+    5 -> Transference
     8 -> Damage
     1 -> VitalModifier
     17 -> Fluff

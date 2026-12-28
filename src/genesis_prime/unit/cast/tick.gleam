@@ -925,8 +925,9 @@ fn tick_written(
 /// map, the description being what the player applied (`cast_heal.applied`), and heals
 /// nothing here; a hit writes its 0x7f8 to the map,
 /// whichever go's schedule asked it, since the unit took the damage and its health news
-/// goes out, and one that kills drops the unit's ticks; a deflect or an immunity writes
-/// nothing; no answer for a round of the row's current schedule (the unit is gone, or
+/// goes out, and one that kills drops the unit's ticks, while the description of a row of
+/// `drains` is left out of the 0x7f8, which is not written when none is left (the 0x247 of
+/// type 15 shows it); a deflect or an immunity writes nothing; no answer for a round of the row's current schedule (the unit is gone, or
 /// refused the tick for a life it no longer has) drops the unit's ticks and ends its node
 /// now (`node_ended_now`), so the cast's 0x811 or 0x7fe goes when the round closes. No
 /// answer for a round of an earlier schedule does nothing: the later go's own ticks ask
@@ -936,6 +937,7 @@ pub fn tick_outcome(
   row row: Ticking,
   asked asked: TickAsked,
   struck struck: Option(Struck),
+  drains drains: List(spell_plan.Drain),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let cast_id = asked.cast_id
@@ -952,15 +954,22 @@ pub fn tick_outcome(
       ),
     )
     Some(Hit(descriptions:, ..)), _ -> {
-      let written =
-        tick_written(
-          cast_id:,
-          effect_id: asked.effect_id,
-          unit_id: asked.unit_id,
-          descriptions: list.map(descriptions, fn(description) {
-            description.damage
-          }),
-        )
+      let shown =
+        list.filter(descriptions, fn(description) {
+          !list.any(drains, fn(drain) {
+            drain.effect_id.value == description.spell4_effects_id
+          })
+        })
+      let written = case shown, descriptions {
+        [], [_, ..] -> []
+        _, _ ->
+          tick_written(
+            cast_id:,
+            effect_id: asked.effect_id,
+            unit_id: asked.unit_id,
+            descriptions: list.map(shown, fn(description) { description.damage }),
+          )
+      }
       let killed =
         list.any(descriptions, fn(description) {
           description.damage.killed != 0

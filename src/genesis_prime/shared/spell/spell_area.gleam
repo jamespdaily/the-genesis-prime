@@ -1356,7 +1356,8 @@ fn placements_of(
   }
 }
 
-/// The damage rows of the spell (effect type 8), each read by `damage_row_of`.
+/// The damage rows of the spell, effect type 8 and the Transference rows (5) whose blows
+/// pay the caster back, each read by `damage_row_of`.
 fn damage_rows_of(
   tables tables: table_store.Tables,
   effects effects: Dict(Int, List(spell4_effects.Spell4Effects)),
@@ -1365,7 +1366,8 @@ fn damage_rows_of(
   dict.get(effects, id)
   |> result.unwrap([])
   |> list.filter(fn(effect) {
-    effect_kind.kind_of(effect.effect_type) == effect_kind.Damage
+    let kind = effect_kind.kind_of(effect.effect_type)
+    kind == effect_kind.Damage || kind == effect_kind.Transference
   })
   |> list.map(fn(effect) { damage_row_of(tables:, spell4_id: id, effect:) })
 }
@@ -1481,15 +1483,20 @@ pub fn damage_row_of(
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(RowDamage, AreaError) {
-  use formula <- result.try(
-    damage.formula_of(effect:)
-    |> result.replace_error(MultiplierNotFinite(
-      spell4_id:,
-      effect_id: effect.id,
-      column: "dataBits00",
-      bits: effect.data_bits00,
-    )),
-  )
+  let #(formula, column, bits) = case
+    effect_kind.kind_of(effect.effect_type) == effect_kind.Transference
+  {
+    True -> #(
+      damage.transference_formula_of(effect:),
+      "dataBits02",
+      effect.data_bits02,
+    )
+    False -> #(damage.formula_of(effect:), "dataBits00", effect.data_bits00)
+  }
+  use formula <- result.try(result.replace_error(
+    formula,
+    MultiplierNotFinite(spell4_id:, effect_id: effect.id, column:, bits:),
+  ))
   use aim <- result.try(
     spell_plan.aim_of(target_flags: effect.target_flags)
     |> result.replace_error(AimNotRead(

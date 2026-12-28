@@ -159,9 +159,14 @@ pub fn formula_of(
 /// A Transference row's formula (`Spell4Effects.effectType.5`): a damage row's, with the
 /// multiplier in dataBits02 and the flat base in dataBits03 (`0x140565600`).
 pub fn transference_formula_of(
-  effect _effect: spell4_effects.Spell4Effects,
+  effect effect: spell4_effects.Spell4Effects,
 ) -> Result(Formula, Nil) {
-  Error(Nil)
+  use multiplier <- result.map(float32.of_column(number: effect.data_bits02))
+  Formula(
+    multiplier:,
+    base: unsigned_unit_value(number: effect.data_bits03),
+    parameters: parameters_of(effect:),
+  )
 }
 
 /// An Absorption row's formula (`Spell4Effects.effectType.29`): dataBits00 is the

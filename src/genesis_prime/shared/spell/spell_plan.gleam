@@ -495,12 +495,25 @@ pub fn drain_of(
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(Drain, PlanError) {
-  Error(DrainNotRead(
-    spell4_id:,
-    effect_id: effect.id,
-    column: "dataBits00",
-    bits: effect.data_bits00,
-  ))
+  let unread = fn(column, bits) {
+    DrainNotRead(spell4_id:, effect_id: effect.id, column:, bits:)
+  }
+  use counts <- result.try(case effect.data_bits00 {
+    1 -> Ok(HealthPart)
+    2 -> Ok(ShieldPart)
+    3 -> Ok(BothParts)
+    bits -> Error(unread("dataBits00", bits))
+  })
+  use restores <- result.try(case effect.data_bits01 {
+    1 -> Ok(effect_kind.Health)
+    2 -> Ok(effect_kind.Shield)
+    bits -> Error(unread("dataBits01", bits))
+  })
+  use share <- result.map(
+    float32.of_column(number: effect.data_bits05)
+    |> result.replace_error(unread("dataBits05", effect.data_bits05)),
+  )
+  Drain(effect_id: Spell4EffectsId(effect.id), counts:, restores:, share:)
 }
 
 /// A spell and what it starts. `spell4_id` is the id of the Spell4 row; the cast
@@ -2423,9 +2436,9 @@ pub fn area_effects(
   |> set.from_list
 }
 
-/// Whether a spell hits foes, from its own Spell4Effects rows: one of its damage (8) or
-/// crowd control (4) rows has a targetFlags from 2 to 7, which names the primary target or
-/// the area.
+/// Whether a spell hits foes, from its own Spell4Effects rows: one of its damage (8),
+/// Transference (5) or crowd control (4) rows has a targetFlags from 2 to 7, which names the
+/// primary target or the area.
 ///
 /// [F] What "hits foes" means is the server's choice: the client's tables
 /// hold no flag for it. A spell that hits none has an area the server reads as a friendly
@@ -2435,7 +2448,11 @@ pub fn spell_hits_foes(
 ) -> Bool {
   list.any(effects, fn(effect) {
     let kind = effect_kind.kind_of(effect_type: effect.effect_type)
-    { kind == effect_kind.Damage || kind == effect_kind.CrowdControl }
+    {
+      kind == effect_kind.Damage
+      || kind == effect_kind.Transference
+      || kind == effect_kind.CrowdControl
+    }
     && effect.target_flags >= 2
     && effect.target_flags <= 7
   })
@@ -5027,6 +5044,13 @@ fn spell_of(
     ),
   )
   use struck_gates <- result.try(struck_gates_of(tables:, place:, readings:))
+  use drains <- result.try(
+    list.filter(effects, fn(effect) {
+      effect_kind.kind_of(effect_type: effect.effect_type)
+      == effect_kind.Transference
+    })
+    |> list.try_map(drain_of(spell4_id: row.id, effect: _)),
+  )
   use stealth_change <- result.try(stealth_change_of(
     spell4_id:,
     value: row.spell_cast_stealth_change,
@@ -5191,7 +5215,7 @@ fn spell_of(
       dropped_controls: dropped_controls_of(readings:),
       area_effects: area_effects(effects:),
       struck_gates:,
-      drains: [],
+      drains:,
       cooldown_groups:,
       stealth_change:,
       alternate: None,
@@ -7082,7 +7106,8 @@ fn kind_reading(
     effect_kind.Proxy ->
       proxy_reading(tables:, sources:, place:, spell4_id:, effect:)
     effect_kind.Damage -> Ok(ReadByArea)
-    effect_kind.Transference -> Ok(LeftOut(why: TypeNotRead))
+    effect_kind.Transference ->
+      drain_of(spell4_id:, effect:) |> result.replace(ReadByArea)
     effect_kind.Activate -> Ok(ReadByActivation)
     effect_kind.Teleport ->
       case recall_spells.plays_teleport(tables:, spell4_id:) {

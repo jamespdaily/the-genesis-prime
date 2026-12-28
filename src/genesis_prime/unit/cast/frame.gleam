@@ -30,6 +30,7 @@ import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,
 }
 import genesis_prime/data/message/spell_effect_damage.{SpellEffectDamage}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
 import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_effect_tick.{type SpellEffectTick}
 import genesis_prime/data/message/spell_failed.{SpellFailed}
@@ -39,7 +40,9 @@ import genesis_prime/data/message/spell_miss.{SpellMiss}
 import genesis_prime/data/message/spell_missed.{type SpellMissed, SpellMissed}
 import genesis_prime/data/message/spell_stack_removed.{type SpellStackRemoved}
 import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
-import genesis_prime/data/message/spell_target_info.{type SpellTargetInfo}
+import genesis_prime/data/message/spell_target_info.{
+  type SpellTargetInfo, SpellTargetInfo,
+}
 import genesis_prime/data/message/spell_targets_removed.{
   type SpellTargetsRemoved,
 }
@@ -903,6 +906,30 @@ fn struck_target(
   )
 }
 
+/// The go with each Transference row of `drains` listed with the plain result in place of
+/// its damage, which the 0x247 of type 15 shows after the row's delay. The target's combat
+/// result stays as the blows set it.
+pub fn drains_listed_plain(
+  go go: SpellGo,
+  drains drains: List(spell_plan.Drain),
+) -> SpellGo {
+  let drained = list.map(drains, fn(drain) { drain.effect_id.value })
+  SpellGo(
+    ..go,
+    targets: list.map(go.targets, fn(target) {
+      SpellTargetInfo(
+        ..target,
+        effects: list.map(target.effects, fn(effect) {
+          case list.contains(drained, effect.spell4_effects_id) {
+            True -> SpellEffectInfo(..effect, result: target_info.bit())
+            False -> effect
+          }
+        }),
+      )
+    }),
+  )
+}
+
 /// The type 15 entry of a drain's blow: the damage as the client's damage line reads it, the
 /// heals it paid and the cast data.
 pub fn transference_log(
@@ -913,12 +940,15 @@ pub fn transference_log(
   heals heals: List(TransferenceHeal),
 ) -> CombatLogTransference {
   CombatLogTransference(
-    damage_amount: 0,
+    damage_amount: int.max(
+      damage.health_damage_with_overkill - damage.overkill,
+      0,
+    ),
     damage_type: damage.damage_type,
-    shield: 0,
-    absorption: 0,
-    overkill: 0,
-    glance_amount: 0,
+    shield: damage.shield_absorbed,
+    absorption: damage.absorbed,
+    overkill: damage.overkill,
+    glance_amount: damage.glance,
     target_vulnerable: 0,
     heals:,
     caster_unit_id:,
@@ -929,8 +959,13 @@ pub fn transference_log(
 }
 
 /// 0x247 of type 15 (`opcode.0x247.transference`).
-pub fn transference_logged_frame(log _log: CombatLogTransference) -> Frame {
-  Frame(message_id: combat_log.message_id, body: <<>>)
+pub fn transference_logged_frame(log log: CombatLogTransference) -> Frame {
+  let body =
+    bit_stream.must(
+      CombatLog(entry: combat_log_entry.Transference(log)),
+      combat_log.encode,
+    )
+  Frame(message_id: combat_log.message_id, body:)
 }
 
 /// The effect that writes the type 15 entry to the caster, unless its combat log options hide

@@ -515,11 +515,19 @@ pub fn a_transference_row_is_no_creature_attack_test() -> Nil {
     Error(_) -> []
   }
   assert strikes == [] as "an auto-attack does not strike with a drain row"
-  // Synthetic: a boss special's damage row made a Transference.
-  use tables <- fixture_tables.changed(
+  // Synthetic: a Transference row beside the blow of a boss's special, holding what such a
+  // row holds: health counted and restored, both multipliers 1.0.
+  use tables <- fixture_tables.added(
     table: "Spell4Effects",
-    id: 91_222,
-    with: [#("effectType", Integer(5))],
+    copy_of: 91_222,
+    id: 9_912_220,
+    with: [
+      #("effectType", Integer(5)),
+      #("dataBits00", Integer(1)),
+      #("dataBits01", Integer(1)),
+      #("dataBits02", Integer(1_065_353_216)),
+      #("dataBits05", Integer(1_065_353_216)),
+    ],
   )
   assert creature_attack.special_checked(
       tables:,
@@ -527,7 +535,7 @@ pub fn a_transference_row_is_no_creature_attack_test() -> Nil {
       spell4_id: 39_342,
       reading: BossKit(casts: []),
     )
-    == Error(OtherEffectType(spell4_effects_id: 91_222, effect_type: 5))
+    == Error(OtherEffectType(spell4_effects_id: 9_912_220, effect_type: 5))
     as "a special with a drain row is refused, as before the row had a kind"
 }
 

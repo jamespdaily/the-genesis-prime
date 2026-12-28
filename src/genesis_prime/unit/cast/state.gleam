@@ -707,10 +707,15 @@ pub type Refusal {
   UnknownTransportNode(node_id: Int)
 }
 
-/// A blow of a Transference row that landed: the unit it struck, what its description says
-/// and the row's `Drain`.
+/// A blow of a Transference row that landed: the unit it struck, the row's delay, what its
+/// description says and the row's `Drain`.
 pub type Dealt {
-  Dealt(unit_id: Int, damage: SpellDamageDescription, drain: spell_plan.Drain)
+  Dealt(
+    unit_id: Int,
+    delay_ms: Int,
+    damage: SpellDamageDescription,
+    drain: spell_plan.Drain,
+  )
 }
 
 /// What a timer of the rule is for, which `State` keeps by the timer's id.
@@ -2370,13 +2375,13 @@ pub fn without_cancels(
 }
 
 /// Whether the timer outlives the caster's death: a timer that holds QuestAdvanceObjective
-/// rows back for their delay (`cast.died`), and a recharge step of an ability, which is the
-/// player's and no cast's.
+/// rows back for their delay (`cast.died`), a recharge step of an ability, which is the
+/// player's and no cast's, and a drain that waits for its delay, since its hit was dealt and
+/// is still to be shown.
 pub fn survives_death(due due: Due) -> Bool {
   case due {
-    QuestAdvanceDue(..) | ChargeStep(..) -> True
-    DrainDue(..)
-    | Go(..)
+    QuestAdvanceDue(..) | ChargeStep(..) | DrainDue(..) -> True
+    Go(..)
     | Finish(..)
     | StartChild(..)
     | NodesEnd(..)
