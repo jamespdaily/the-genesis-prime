@@ -35,6 +35,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import qcheck
+import support/guilds_rule_support as guilds
 import tools/owned_test
 
 const ours = GuildId(1)
@@ -43,7 +44,15 @@ const theirs = GuildId(2)
 
 /// The bank of a change that reads none.
 const no_funds =
-  BankFacts(money: 0, used: None, today: 0, influence: 0, tabs: [], items: [])
+  BankFacts(
+    money: 0,
+    used: None,
+    today: 0,
+    influence: 0,
+    tabs: [],
+    items: [],
+    perks: [],
+  )
 
 /// The leader's mask, the council's and a member's, by rank.
 fn mask(rank rank: Int) -> Int {
@@ -63,15 +72,6 @@ fn of(guild: GuildId, number: Int, rank: Int) -> Membership {
   )
 }
 
-fn check(
-  rows: List(#(String, Facts, GuildChange, Result(Write, GuildResult))),
-) -> Nil {
-  list.each(rows, fn(row) {
-    let #(name, facts, change, expected) = row
-    assert guild_change.decide(facts:, change:) == expected as name
-  })
-}
-
 pub fn guild_decide_join_rechecks_inviter_and_room_test() -> Nil {
   use <- owned_test.run(5000)
   let join = Join(guild: ours, inviter: store.character_id(1))
@@ -87,7 +87,7 @@ pub fn guild_decide_join_rechecks_inviter_and_room_test() -> Nil {
   }
   let leader = Some(of(ours, 1, 0))
   let joins = Ok(Insert(guild: ours, rank_index: 9))
-  check([
+  guilds.check_decisions([
     #("an invite of the leader", facts(None, 1, leader), join, joins),
     #(
       "an invite of the council",
@@ -156,7 +156,7 @@ pub fn guild_decide_kick_needs_the_right_and_a_lower_target_test() -> Nil {
   let lacks = Error(guild_result.RankLacksSufficientPermissions)
   let too_high = Error(guild_result.CannotKickHigherOrEqualRankedMember)
   let not_ours = Error(guild_result.CharacterNotInYourGuild)
-  check([
+  guilds.check_decisions([
     #(
       "the leader kicks the council",
       by(of(ours, 1, 0), target(1)),
@@ -208,7 +208,7 @@ pub fn guild_decide_leader_cannot_leave_and_only_leader_disbands_test() -> Nil {
   let removes =
     Ok(Remove(guild: ours, member: store.character_id(1), kicked: False))
   let lacks = Error(guild_result.RankLacksSufficientPermissions)
-  check([
+  guilds.check_decisions([
     #(
       "the leader leaves",
       by(0),
@@ -235,7 +235,7 @@ pub fn guild_decide_refuses_another_guild_or_realm_test() -> Nil {
     #("kick", Kick(guild: theirs, name: "Abe Cd")),
     #("disband", Disband(guild: theirs)),
   ]
-  check(
+  guilds.check_decisions(
     list.flat_map(changes, fn(row) {
       let #(what, change) = row
       [
@@ -606,7 +606,7 @@ pub fn guild_decide_add_rank_takes_an_empty_slot_test() -> Nil {
   let no = Error(guild_result.UnableToProcess)
   let bad = Error(guild_result.InvalidRankName)
   let alike = Error(guild_result.DuplicateRankName)
-  check([
+  guilds.check_decisions([
     #("the first empty slot", leader, add(2, "Elder"), added(2, "Elder")),
     #("the last slot", leader, add(8, "Elder"), added(8, "Elder")),
     #(
@@ -663,7 +663,7 @@ pub fn guild_decide_delete_rank_refuses_default_and_held_ranks_test() -> Nil {
   let default = Error(guild_result.CannotDeleteDefaultRanks)
   let above = Error(guild_result.CanOnlyModifyRanksBelowYours)
   let no = Error(guild_result.UnableToProcess)
-  check([
+  guilds.check_decisions([
     #("an empty rank", leader, delete(2), deleted),
     #("the leader's rank", leader, delete(0), default),
     #("the second rank", leader, delete(1), default),
@@ -710,7 +710,7 @@ pub fn guild_decide_modify_rank_needs_a_lower_rank_and_guild_bits_test() -> Nil 
   }
   let above = Error(guild_result.CanOnlyModifyRanksBelowYours)
   let no = Error(guild_result.UnableToProcess)
-  check([
+  guilds.check_decisions([
     #(
       "guild chat and invite",
       leader,
@@ -777,7 +777,7 @@ pub fn guild_decide_rename_rank_refuses_leader_duplicate_and_bad_name_test() -> 
   let above = Error(guild_result.CanOnlyModifyRanksBelowYours)
   let bad = Error(guild_result.InvalidRankName)
   let alike = Error(guild_result.DuplicateRankName)
-  check([
+  guilds.check_decisions([
     #("a new name", leader, rename(9, "Recruit"), renamed("Recruit")),
     #(
       "its own name in other case",
@@ -829,7 +829,7 @@ pub fn guild_decide_promote_and_demote_move_one_existing_rank_test() -> Nil {
   let lowest = Error(guild_result.MemberIsAlreadyLowestRank)
   let not_ours = Error(guild_result.CharacterNotInYourGuild)
   let lacks = Error(guild_result.RankLacksSufficientPermissions)
-  check([
+  guilds.check_decisions([
     #("promote from the lowest", leader(9), up, moved(5)),
     #("promote over an empty slot", leader(5), up, moved(2)),
     #("promote to the second rank", leader(2), up, moved(1)),
@@ -878,7 +878,7 @@ pub fn guild_decide_make_leader_swaps_leader_and_council_test() -> Nil {
       former: store.character_id(1),
     ))
   let not_ours = Error(guild_result.CharacterNotInYourGuild)
-  check([
+  guilds.check_decisions([
     #("to a member", by(leader, Some(of(ours, 2, 9))), pass(1), passed),
     #("to the second rank", by(leader, Some(of(ours, 2, 1))), pass(1), passed),
     #("to itself", by(leader, Some(of(ours, 1, 0))), pass(1), not_ours),
@@ -914,7 +914,7 @@ pub fn guild_decide_texts_need_the_right_and_the_length_test() -> Nil {
   let lacks = Error(guild_result.RankLacksSufficientPermissions)
   let long = fn(units) { string.repeat("a", units) }
   let noted = fn(note) { Ok(SetMemberNote(ours, store.character_id(1), note)) }
-  check([
+  guilds.check_decisions([
     #(
       "day message",
       leader,
@@ -1095,6 +1095,7 @@ fn banking(
       influence: 0,
       tabs: [],
       items: [],
+      perks: [],
     ),
   )
 }
@@ -1214,6 +1215,7 @@ fn moved_money(purses: Purses, step: Banked) -> Purses {
             influence: 0,
             tabs: [],
             items: [],
+            perks: [],
           ),
         )
       let decided = guild_change.decide(facts:, change: move(amount, held:))
@@ -1276,7 +1278,7 @@ pub fn guild_bank_decide_takes_no_more_than_the_ranks_daily_limit_test() -> Nil 
   let member = fn(used) { banking(rank: 9, ranks:, money: 1000, used:) }
   let over = Error(guild_result.ExceededMoneyWithdrawLimitToday)
   let huge = no_limit - 1
-  check([
+  guilds.check_decisions([
     #("60 of 100", member(None), move(60, held: 0), taken(60, held: 0)),
     #(
       "41 more is past it",
@@ -1330,7 +1332,7 @@ pub fn guild_bank_decide_refuses_what_the_guild_or_the_purse_does_not_hold_test(
   let no = Error(guild_result.UnableToProcess)
   let guild_lacks = Error(guild_result.InsufficientMoneyInGuild)
   let purse_lacks = Error(guild_result.InsufficientMoneyOnCharacter)
-  check([
+  guilds.check_decisions([
     #("all the bank holds", facts, move(50, held: 0), taken(50, held: 0)),
     #("one more", facts, move(51, held: 0), guild_lacks),
     #("all the purse holds", facts, move(-7, held: 7), put(7, held: 7)),
@@ -1395,7 +1397,7 @@ pub fn guild_bank_decide_rank_limits_need_a_lower_rank_and_the_right_test() -> N
   let lacks = Error(guild_result.RankLacksSufficientPermissions)
   let above = Error(guild_result.CanOnlyModifyRanksBelowYours)
   let no = Error(guild_result.UnableToProcess)
-  check([
+  guilds.check_decisions([
     #(
       "sixty bits of tab rights",
       leader,
@@ -1503,7 +1505,7 @@ pub fn guild_decide_buys_tabs_in_order_with_the_right_and_the_influence_test() -
     let by = fn(permissions, influence, tabs) {
       with_tabs(permissions:, influence:, tabs:)
     }
-    check([
+    guilds.check_decisions([
       #(
         "bought with all it costs",
         by(spend_influence, cost, bought),
@@ -1538,7 +1540,7 @@ pub fn guild_decide_buys_tabs_in_order_with_the_right_and_the_influence_test() -
     case tab {
       0 -> Nil
       _ ->
-        check([
+        guilds.check_decisions([
           #(
             "the tab before it is missing",
             by(spend_influence, cost, list.take([0, 1, 2, 3, 4], tab - 1)),
@@ -1559,7 +1561,7 @@ pub fn guild_decide_names_only_a_bought_tab_test() -> Nil {
   let bad = Error(guild_result.InvalidBankTabName)
   let longest = string.repeat("a", 20)
   let no_tab = Error(guild_result.NotABankTab)
-  check([
+  guilds.check_decisions([
     #("a bought tab", facts, name(1, "Herbs"), named(1, "Herbs")),
     #("20 units", facts, name(0, longest), named(0, longest)),
     #("an inner space", facts, name(0, "a b"), named(0, "a b")),
@@ -1609,7 +1611,7 @@ pub fn guild_bank_decide_repair_keeps_to_the_ranks_daily_limit_test() -> Nil {
   }
   let over = Error(guild_result.ExceededMoneyWithdrawLimitToday)
   let short = Error(guild_result.InsufficientMoneyInGuild)
-  check([
+  guilds.check_decisions([
     #("the whole of the limit", by(100, 1000, today, 0), repair(100), pays(100)),
     #("what is left of it", by(100, 1000, today, 40), repair(60), pays(60)),
     #("one over what is left", by(100, 1000, today, 40), repair(61), over),
@@ -1677,7 +1679,7 @@ pub fn guild_decide_flags_need_the_right_to_change_ranks_test() -> Nil {
   let leader = by(Some(of(ours, 1, 0)))
   let lacks = Error(guild_result.RankLacksSufficientPermissions)
   let unknown = Error(guild_result.UnableToProcess)
-  check([
+  guilds.check_decisions([
     #("the leader turns the tax on", leader, sets(1), written(1)),
     #("and off", leader, sets(0), written(0)),
     #("row 3 alone is enough", holding(0x8), sets(1), written(1)),

@@ -1220,6 +1220,8 @@ pub type GuildsRequest {
   /// The items in the guild's bank tab `tab` (0 to 4), by slot. Answered by `ForGuilds` with
   /// `GuildBankTabRead`.
   ReadGuildBankTab(guild_id: GuildId, tab: Int)
+  /// The newest lines of the guild's news list. Answered by `ForGuilds` with `GuildNewsRead`.
+  ReadGuildNews(guild_id: GuildId)
   /// Founds a guild with its ranks and its founder as the member of rank 0, and takes `cost` of
   /// the currency from the founder, all or none, while the login is the character's current
   /// one, the character holds `held` and is in no guild, and no guild has the name. Answered by
@@ -1238,7 +1240,8 @@ pub type GuildsRequest {
   /// One change of a guild that the guilds service asks for the character under its
   /// current login, in one transaction that writes nothing once a settle raised the writer's
   /// epoch past `epoch`. Answered by `ForGuilds` with `GuildChanged`, `GuildChangeRefused`,
-  /// `GuildPurseNotHeld` or `StaleWriter`.
+  /// `GuildPurseNotHeld` or `StaleWriter`. A change that adds to the guild's news is answered
+  /// with `GuildNoted` in place of `GuildChanged`.
   ChangeGuild(
     epoch: Int,
     account_id: AccountId,
@@ -1316,6 +1319,87 @@ pub type GuildChange {
   /// The character sets the guild's flags word (`opcode.0x48b`), of which only the tax is
   /// stored.
   SetFlags(guild: GuildId, flags: Int)
+  /// The character buys the guild's perk for `cost` influence. It needs the perks `requires`,
+  /// and `needs_achievement` when its row names a guild achievement.
+  BuyPerk(
+    guild: GuildId,
+    perk: Int,
+    cost: Int,
+    requires: List(Int),
+    needs_achievement: Bool,
+  )
+  /// The character activates the guild's perk for `cost` influence, for the `lasts_ms` of its
+  /// spell, `None` for a perk with no spell.
+  ActivatePerk(guild: GuildId, perk: Int, cost: Int, lasts_ms: Option(Int))
+}
+
+/// A perk the guild has, other than a bank tab's: `active_until_ms` is when it ends, in Unix
+/// milliseconds, or `None` when it is not active.
+pub type GuildPerkHeld {
+  GuildPerkHeld(perk_id: Int, active_until_ms: Option(Int))
+}
+
+/// What a line of a guild's news list tells.
+pub type GuildNewsEvent {
+  PerkWasUnlocked(perk_id: Int)
+  PerkWasActivated(perk_id: Int)
+  MemberWasAdded(character_id: CharacterId)
+  MemberWasRemoved(character_id: CharacterId)
+  RankWasChanged(character_id: CharacterId, old_rank: Int, new_rank: Int)
+  MessageOfTheDayWasSet
+}
+
+/// The line's `GuildLib.CodeEnumGuildEventType` and the numbers it holds, as the table keeps
+/// them: the member of a member's or a rank's line (else 0), then the perk of a perk's line or
+/// the old rank, then the new rank.
+pub fn news_fields(event event: GuildNewsEvent) -> #(Int, Int, Int, Int) {
+  case event {
+    PerkWasUnlocked(perk_id:) -> #(1, 0, perk_id, 0)
+    PerkWasActivated(perk_id:) -> #(2, 0, perk_id, 0)
+    MemberWasAdded(character_id:) -> #(
+      3,
+      character_id_number(character_id),
+      0,
+      0,
+    )
+    MemberWasRemoved(character_id:) -> #(
+      4,
+      character_id_number(character_id),
+      0,
+      0,
+    )
+    RankWasChanged(character_id:, old_rank:, new_rank:) -> #(
+      5,
+      character_id_number(character_id),
+      old_rank,
+      new_rank,
+    )
+    MessageOfTheDayWasSet -> #(6, 0, 0, 0)
+  }
+}
+
+/// The line that `news_fields` gave these numbers.
+pub fn news_event(
+  kind kind: Int,
+  character_id number: Int,
+  value_1 value_1: Int,
+  value_2 value_2: Int,
+) -> GuildNewsEvent {
+  let member = character_id(number:)
+  case kind {
+    1 -> PerkWasUnlocked(value_1)
+    2 -> PerkWasActivated(value_1)
+    3 -> MemberWasAdded(member)
+    4 -> MemberWasRemoved(member)
+    5 -> RankWasChanged(member, old_rank: value_1, new_rank: value_2)
+    6 -> MessageOfTheDayWasSet
+    _ -> panic as "the table holds only the kinds of migration 0160"
+  }
+}
+
+/// One line of a guild's news list; a line with a later `entry_id` is newer.
+pub type GuildNewsLine {
+  GuildNewsLine(entry_id: Int, event: GuildNewsEvent, at_ms: Int)
 }
 
 /// A slot of one of a guild's bank tabs, both counted from 0.
@@ -1424,6 +1508,15 @@ pub type GuildChangeDone {
   RepairPaid(bank_money: Int, own_use: BankUse)
   /// The guild's flags word is now `flags`.
   FlagsWritten(flags: Int)
+  /// The guild has the perk now, and `influence` and `bonus_used` are what it holds.
+  PerkUnlocked(perk: Int, influence: Int, bonus_used: Int)
+  /// The perk is active until `active_until_ms`.
+  PerkActivated(
+    perk: Int,
+    active_until_ms: Int,
+    influence: Int,
+    bonus_used: Int,
+  )
 }
 
 /// One rank of a guild: its place (0 the leader's), its name and its permission bits.
@@ -1527,6 +1620,8 @@ pub type GuildStanding {
     bank_tabs: List(String),
     /// The guild's flags word, of which only the tax is ever set.
     flags: Int,
+    /// The guild's perks, but for its bank tabs'.
+    perks: List(GuildPerkHeld),
   )
 }
 
@@ -1543,6 +1638,8 @@ pub type GuildsAnswer {
   GuildMembersCounted(member_count: Int)
   GuildBankLogRead(entries: List(BankLogEntry))
   GuildBankTabRead(items: List(HeldItem))
+  /// The newest first.
+  GuildNewsRead(lines: List(GuildNewsLine))
   /// A stack an item move names, in the bag or in the bank, is not as named. Nothing was
   /// written.
   GuildStackNotHeld
@@ -1565,6 +1662,8 @@ pub type GuildsAnswer {
   /// breaks: a bug of the server's, so nothing was changed.
   GuildRefused(constraint: String)
   GuildChanged(done: GuildChangeDone)
+  /// As `GuildChanged`, with the lines the change added to the guild's news, in their order.
+  GuildNoted(done: GuildChangeDone, lines: List(GuildNewsLine))
   /// The change is one the guild's rules refuse: nothing was changed.
   GuildChangeRefused(result: GuildResult)
   /// The character does not hold the credits the change names: nothing was changed. The

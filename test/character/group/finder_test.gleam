@@ -26,6 +26,7 @@ import genesis_prime/data/message/match_type
 import genesis_prime/data/world/dungeon
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/groups/finder_rule
+import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/step/step
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -51,7 +52,7 @@ fn queue() -> FinderQueue {
 fn asks(
   level: Int,
   message: FinderQueue,
-) -> #(finder.State, Option(finder_rule.Ask), List(finder.Effect)) {
+) -> #(finder.State, Option(finder_rule.Ask(groups_rule.Identity)), List(finder.Effect)) {
   finder.asked(
     state: finder.new(),
     player: player(level:),

@@ -22,6 +22,8 @@ pub type MatchQueueResult {
   GroupMemberMatching
   /// The value 9, the fact file's `MatchMakingLib.MatchQueueResult`.
   InvalidGame
+  /// The value 10, the fact file's `MatchMakingLib.MatchQueueResult`.
+  InvalidTeamMember
   /// The value 11, the fact file's `MatchMakingLib.MatchQueueResult`.
   Left
   /// The value 12, the fact file's `MatchMakingLib.MatchQueueResult`.
@@ -30,10 +32,30 @@ pub type MatchQueueResult {
   UnableToQueue
   /// The value 15, the fact file's `MatchMakingLib.MatchQueueResult`.
   RemovedByServer
+  /// The value 18, the fact file's `MatchMakingLib.MatchQueueResult`.
+  CannotKickYourself
+  /// The value 19, the fact file's `MatchMakingLib.MatchQueueResult`.
+  KickAlreadyActive
+  /// The value 20, the fact file's `MatchMakingLib.MatchQueueResult`.
+  PersonalKickCooldown
   /// The value 21, the fact file's `MatchMakingLib.MatchQueueResult`.
   NotQueued
   /// The value 23, the fact file's `MatchMakingLib.MatchQueueResult`.
   NotWaitingToAccept
+  /// The value 24, the fact file's `MatchMakingLib.MatchQueueResult`.
+  GlobalKickCooldown
+  /// The value 29, the fact file's `MatchMakingLib.MatchQueueResult`.
+  SurrenderAlreadyActive
+  /// The value 30, the fact file's `MatchMakingLib.MatchQueueResult`.
+  PersonalSurrenderCooldown
+  /// The value 33, the fact file's `MatchMakingLib.MatchQueueResult`.
+  SurrenderPermissionDenied
+  /// The value 40, the fact file's `MatchMakingLib.MatchQueueResult`.
+  VoteKickMustBeOnWorld
+  /// The value 42, the fact file's `MatchMakingLib.MatchQueueResult`.
+  SurrenderMustBeOnWorld
+  /// The value 46, the fact file's `MatchMakingLib.MatchQueueResult`.
+  VoteKickDisabled
   /// A value the schema does not name.
   Other(Int)
 }
@@ -49,12 +71,23 @@ pub fn to_value(value: MatchQueueResult) -> Int {
     NotInGroup -> 7
     GroupMemberMatching -> 8
     InvalidGame -> 9
+    InvalidTeamMember -> 10
     Left -> 11
     Declined -> 12
     UnableToQueue -> 14
     RemovedByServer -> 15
+    CannotKickYourself -> 18
+    KickAlreadyActive -> 19
+    PersonalKickCooldown -> 20
     NotQueued -> 21
     NotWaitingToAccept -> 23
+    GlobalKickCooldown -> 24
+    SurrenderAlreadyActive -> 29
+    PersonalSurrenderCooldown -> 30
+    SurrenderPermissionDenied -> 33
+    VoteKickMustBeOnWorld -> 40
+    SurrenderMustBeOnWorld -> 42
+    VoteKickDisabled -> 46
     Other(number) -> number
   }
 }
@@ -70,12 +103,23 @@ pub fn from_value(number: Int) -> MatchQueueResult {
     7 -> NotInGroup
     8 -> GroupMemberMatching
     9 -> InvalidGame
+    10 -> InvalidTeamMember
     11 -> Left
     12 -> Declined
     14 -> UnableToQueue
     15 -> RemovedByServer
+    18 -> CannotKickYourself
+    19 -> KickAlreadyActive
+    20 -> PersonalKickCooldown
     21 -> NotQueued
     23 -> NotWaitingToAccept
+    24 -> GlobalKickCooldown
+    29 -> SurrenderAlreadyActive
+    30 -> PersonalSurrenderCooldown
+    33 -> SurrenderPermissionDenied
+    40 -> VoteKickMustBeOnWorld
+    42 -> SurrenderMustBeOnWorld
+    46 -> VoteKickDisabled
     other -> Other(other)
   }
 }

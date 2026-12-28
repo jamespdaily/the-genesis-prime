@@ -7,6 +7,7 @@
 //// the project's guesses (the difficulties of bezgelor's `public_event/rewards.ex`).
 
 import genesis_prime/character/experience
+import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn, TurnIn}
@@ -25,13 +26,14 @@ import gleam/result
 const ordinary = 3
 
 /// The turn-in that pays the event `event_id` won with `reward`, for the character as it
-/// stands: its quest log goes on unchanged.
+/// stands: its quest log goes on unchanged. Its guild's `bonus` raises the experience.
 pub fn turn_in(
   event_id event_id: PublicEventId,
   reward reward: Reward,
   log log: QuestLog,
   progress progress: experience.Progress,
   currencies currencies: Currencies,
+  bonus bonus: guild_perk_bonus.Bonus,
   tables tables: table_store.Tables,
 ) -> TurnIn {
   let level = progress.level
@@ -50,7 +52,7 @@ pub fn turn_in(
     log:,
     credited: experience.gained(
       progress:,
-      gain:,
+      gain: guild_perk_bonus.raised(bonus, guild_perk_bonus.Experience, gain),
       kind: experience.event_kind,
       unit_id: 0,
       tables:,

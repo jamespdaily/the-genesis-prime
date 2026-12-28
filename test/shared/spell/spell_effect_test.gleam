@@ -192,7 +192,9 @@ fn outcomes_of(kind kind: effect_kind.Kind) -> List(String) {
     | effect_kind.RapidTransport
     | effect_kind.UnlockActionBar
     | effect_kind.UnlockMount
-    | effect_kind.UnlockVanityPet -> ["ReadByActivation"]
+    | effect_kind.UnlockVanityPet
+    | effect_kind.SummonCreature
+    | effect_kind.RewardPropertyModifier -> ["ReadByActivation"]
     effect_kind.Despawn -> ["DespawnEffect"]
     effect_kind.NpcExecutionDelay -> ["DelayEffect"]
     effect_kind.QuestAdvance -> ["QuestAdvanceEffect"]
@@ -217,8 +219,8 @@ pub fn every_read_effect_kind_plans_one_variant_or_names_why_not_test() -> Nil {
     list.map(effects, fn(effect) { effect_kind.kind_of(effect.effect_type) })
     |> list.unique
     |> list.filter(fn(kind) { outcomes_of(kind:) != [] })
-  assert list.length(kinds) == 38
-    as "the client's table holds a row of each of the 38 kinds the plan reads (Disembark: a row takes a rider off; AddSpell: its row is read for the riding licence items alone; Transference: a drain's row; Teleport joins: its row is read for the recall spells alone; ChargeChange: a give row of a cast with a charge base; RapidTransport joins: its row is read for the two transport spells alone; UnlockActionBar: its row is read for the unlock items alone; SummonPet: an Engineer bot's row; SummonMount: a mount's row; UnlockMount: its row is read for the mount items alone; SummonVanityPet: a vanity pet's row; UnlockVanityPet: its row is read for the pet items alone)"
+  assert list.length(kinds) == 40
+    as "the client's table holds a row of each of the 40 kinds the plan reads (Disembark: a row takes a rider off; AddSpell: its row is read for the riding licence items alone; Transference: a drain's row; Teleport joins: its row is read for the recall spells alone; ChargeChange: a give row of a cast with a charge base; RapidTransport joins: its row is read for the two transport spells alone; UnlockActionBar: its row is read for the unlock items alone; SummonPet: an Engineer bot's row; SummonMount: a mount's row; UnlockMount: its row is read for the mount items alone; SummonVanityPet: a vanity pet's row; UnlockVanityPet: its row is read for the pet items alone; SummonCreature and RewardPropertyModifier: their rows are read for the guild perks' spells alone)"
   list.each(kinds, fn(kind) {
     let outcome =
       list.find_map(effects, fn(effect) {

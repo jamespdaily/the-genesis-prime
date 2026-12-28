@@ -191,6 +191,14 @@ pub type Kind {
   /// gives its spell a life on the unit it aims at, as a Fluff row does
   /// (`Spell4Effects.effectType.71`). What it modifies is not built.
   FacilityModification
+  /// A SummonCreature effect (21): the creature `dataBits00` names, for the row's
+  /// durationTime (`Spell4Effects.effectType.21`). Only a guild perk's row is played
+  /// (genesis_prime/character/guild/guild_perk_bonus), so no row is read by its aim
+  /// (`is_row_read`) and the plan reads one by its spell (`spell_plan` `kind_reading`).
+  SummonCreature
+  /// A RewardPropertyModifier effect (50): raises what a character gains
+  /// (`Spell4Effects.effectType.50`). Read as SummonCreature is.
+  RewardPropertyModifier
   /// A type no rule reads.
   Unread(effect_type: Int)
 }
@@ -247,6 +255,8 @@ pub fn kind_of(effect_type effect_type: Int) -> Kind {
     139 -> RapidTransport
     132 -> Disembark
     57 -> AddSpell
+    21 -> SummonCreature
+    50 -> RewardPropertyModifier
     other -> Unread(effect_type: other)
   }
 }
@@ -295,16 +305,19 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
     | AddSpell
     | SummonMount
     | SummonVanityPet
-    | UnlockVanityPet -> True
+    | UnlockVanityPet
+    | SummonCreature
+    | RewardPropertyModifier -> True
     Immunity | SummonPet | GiveSchematic | Unread(..) -> False
   }
 }
 
 /// Whether the activate cast and an item's press play rows of the type: `is_read` but for a
 /// Teleport, which only the Stuck window's recall plays (a creature's activate spell or an
-/// item's spell with a Teleport row moves nobody), a RapidTransport, and an UnlockActionBar,
-/// an UnlockMount, an UnlockVanityPet and an AddSpell, which no go applies (an item's press
-/// gives what they name with the item's spend).
+/// item's spell with a Teleport row moves nobody), a RapidTransport, a SummonCreature and a
+/// RewardPropertyModifier, which only a guild perk plays, and an UnlockActionBar, an
+/// UnlockMount, an UnlockVanityPet and an AddSpell, which no go applies (an item's press gives
+/// what they name with the item's spend).
 pub fn is_played_by_press(effect_type effect_type: Int) -> Bool {
   is_read(effect_type:)
   && kind_of(effect_type:) != Teleport
@@ -313,6 +326,8 @@ pub fn is_played_by_press(effect_type effect_type: Int) -> Bool {
   && kind_of(effect_type:) != UnlockMount
   && kind_of(effect_type:) != UnlockVanityPet
   && kind_of(effect_type:) != AddSpell
+  && kind_of(effect_type:) != SummonCreature
+  && kind_of(effect_type:) != RewardPropertyModifier
 }
 
 /// Whether a row gives a mount or a vanity pet the player keeps: an UnlockMount or
@@ -390,6 +405,8 @@ pub fn is_row_read(
     | UnlockMount
     | UnlockVanityPet
     | AddSpell
+    | SummonCreature
+    | RewardPropertyModifier
     | Unread(..) -> False
   }
 }

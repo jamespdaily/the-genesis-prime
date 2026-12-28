@@ -49,6 +49,13 @@
 //// kill:    conn ── Earned ──▶ guilds: summed by guild; the first after a batch starts 10 s
 ////          guilds ── AddGuildInfluence(epoch, every sum) ──▶ store ── GuildInfluenceAdded
 ////          guilds ── InfluenceChanged ──▶ the members online of each guild that gained
+//// perk:    the changes BuyPerk and ActivatePerk, as a change above:
+////          bought: InfluenceChanged, PerkUnlocked ──▶ the members online
+////          activated: InfluenceChanged, PerkActive ──▶ the members online
+////          the end: the timer of the earliest end ──▶ guilds ── PerkEnded ──▶ the members online
+//// news:    conn ── News ──▶ guilds ── ReadGuildNews ──▶ store
+////          guilds ── NewsRead ──▶ conn; a change that adds lines: NewsAdded ──▶ the members
+////          online
 //// tab:     the changes BuyTab and NameTab, as a change above:
 ////          bought: InfluenceChanged, TabBought, Notice ──▶ the members online
 ////          named:  TabNamesChanged ──▶ the members online
@@ -79,6 +86,9 @@
 ////   the next. While the last settle failed, none is asked and the sums wait. The sums of the
 ////   last 10 s are lost when the service stops. The taxed guilds of a batch go the same way:
 ////   only the notice of their bank's sum is lost.
+//// - **The end of a perk** is held from each settle's standings and each activation. After a
+////   restart or an unsettled guild the settle that follows sets it anew. A guild with no member
+////   online has none to tell, and the store holds a perk past its end as not active.
 //// - **A roster read gets no certain answer:** `Done(UnableToProcess)`. Nothing was written,
 ////   so nothing is owed.
 //// - **A count after a delete gets no certain answer,** or the last settle failed: nobody is
@@ -99,9 +109,9 @@ import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/last_online
 import genesis_prime/platform/step/step.{
   type ConnectionId, type Now, type ServiceInput, type ServiceStep, type TimerId,
-  type WatchId, Ask, AskId, Connection, ConnectionId, Effects, EffectsThenAsk,
-  Log, LogInfo, LogLine, LogWarning, OwnEffect, Rule, Send, StartServiceTimer,
-  Stop, Stopping, TimerId, Unwatch, Watch, WatchId,
+  type WatchId, Ask, AskId, CancelServiceTimer, Connection, ConnectionId,
+  Effects, EffectsThenAsk, Log, LogInfo, LogLine, LogWarning, OwnEffect, Rule,
+  Send, StartServiceTimer, Stop, Stopping, TimerId, Unwatch, Watch, WatchId,
 }
 import genesis_prime/platform/store/store.{
   type CharacterId, type GuildId, type GuildMemberRow, type GuildStanding,
@@ -109,6 +119,7 @@ import genesis_prime/platform/store/store.{
 }
 import gleam/bool
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -195,6 +206,8 @@ pub type Command {
   BankTab(guild: GuildId, tab: Int, sent_ms: Int)
   /// 0x4B1, operation 31: the log `log` of the character's guild (`guild_bank_log.log`).
   BankLog(guild: GuildId, log: Int, sent_ms: Int)
+  /// 0x4B1, operation 32: the guild's news list.
+  News(guild: GuildId, sent_ms: Int)
   /// The character left the world for character select.
   Absent
   /// 0x4B1, operation 11: the members of the character's guild.
@@ -261,6 +274,17 @@ pub type Delivery {
   InfluenceChanged(guild: GuildId, influence: Int, bonus_used: Int)
   /// 0x478 and 0x4BD: the guild bought its bank tab `tab`.
   TabBought(guild: GuildId, tab: Int)
+  /// 0x4BD: the guild has the perk now.
+  PerkUnlocked(guild: GuildId, perk: Int)
+  /// 0x4B6: the perk is active until `active_until_ms`, in Unix milliseconds. `own` for the
+  /// member who activated it.
+  PerkActive(guild: GuildId, perk: Int, active_until_ms: Int, own: Bool)
+  /// 0x4BA: the perk's time is over.
+  PerkEnded(guild: GuildId, perk: Int)
+  /// 0x489 with its bank bit clear: the guild's news list, the newest first.
+  NewsRead(guild: GuildId, read: Result(List(store.GuildNewsLine), GuildResult))
+  /// 0x487: one line was added to the guild's news list.
+  NewsAdded(guild: GuildId, line: store.GuildNewsLine)
   /// 0x479: the names of the guild's tabs, in their order.
   TabNamesChanged(guild: GuildId, names: List(String))
   /// 0x4A1: the character has taken `bank_use` from the bank today. The asker of a move is sent
@@ -338,6 +362,7 @@ type Asking {
   ReadingRoster(character: CharacterId, guild: GuildId)
   ReadingLog(character: CharacterId, guild: GuildId, log: Int)
   ReadingTab(character: CharacterId, guild: GuildId, tab: Int)
+  ReadingNews(character: CharacterId, guild: GuildId)
   /// A move of money or of an item with the bank, whose `caller` waits for the answer.
   Banking(actor: CharacterId, caller: step.CallerId, guild: GuildId)
   /// The count of the members left after `character` was deleted.
@@ -371,6 +396,10 @@ pub opaque type State {
     taxed: List(GuildId),
     /// The batch's timer runs.
     batch_due: Option(TimerId),
+    /// When each active perk of the guilds that were settled ends, on the monotonic clock.
+    ends: Dict(#(GuildId, Int), Int),
+    /// The timer of the earliest of the ends, with that end.
+    end_timer: Option(#(TimerId, Int)),
     /// The number of the next watch and the next ask.
     next_number: Int,
   )
@@ -416,6 +445,8 @@ pub fn new(settings: Settings) -> State {
     sums: dict.new(),
     taxed: [],
     batch_due: None,
+    ends: dict.new(),
+    end_timer: None,
     next_number: 1,
   )
 }
@@ -427,8 +458,26 @@ type Out =
 type Done =
   #(State, List(Out))
 
-/// One input in, the new state and what the shell must do out.
+/// One input in, the new state and what the shell must do out, and after it the timer moved
+/// to the earliest end of a perk.
 pub fn step(
+  state state: State,
+  input input: ServiceInput(Message, store.Answer),
+) -> #(State, ServiceStep(store.Request, Addressed)) {
+  let #(state, taken) = taken(state:, input:)
+  let #(state, moved) = end_timer_moved(state, input.now)
+  let after = fn(effects) { list.append(effects, moved) }
+  case taken {
+    Effects(effects) -> #(state, Effects(after(effects)))
+    EffectsThenAsk(effects:, ask:) -> #(
+      state,
+      EffectsThenAsk(effects: after(effects), ask:),
+    )
+  }
+}
+
+/// What the input itself brings.
+fn taken(
   state state: State,
   input input: ServiceInput(Message, store.Answer),
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
@@ -752,6 +801,18 @@ fn told(
                 request: store.ReadGuildBankLog(guild, log),
                 asking: ReadingLog(character:, guild:, log:),
               )
+            News(guild:, sent_ms:) ->
+              read_asked(
+                state:,
+                character:,
+                presence:,
+                guild:,
+                sent_ms:,
+                now:,
+                refused: fn(code) { NewsRead(guild:, read: Error(code)) },
+                request: store.ReadGuildNews(guild),
+                asking: ReadingNews(character:, guild:),
+              )
             BankMoney(..) | BankItem(..) | BankRepair(..) ->
               panic as "a bank move is asked, never told"
             TaxPaid(..) -> panic as "a tax is taken from any connection"
@@ -980,10 +1041,89 @@ fn timer_fired(
   timer timer: TimerId,
   now now: Now,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
-  case state.batch_due == Some(timer) {
-    True -> batch(State(..state, batch_due: None), now)
-    False -> settle_timer_fired(state, timer, now)
+  let ending = case state.end_timer {
+    Some(#(running, _)) -> running == timer
+    None -> False
   }
+  case state.batch_due == Some(timer), ending {
+    True, _ -> batch(State(..state, batch_due: None), now)
+    False, True -> done(perks_ended(State(..state, end_timer: None), now))
+    False, False -> settle_timer_fired(state, timer, now)
+  }
+}
+
+/// The perks whose time is over, told to the members online of their guilds.
+fn perks_ended(state: State, now: Now) -> Done {
+  let due =
+    dict.filter(state.ends, fn(_, end_ms) { end_ms <= now.monotonic_ms })
+  let state = State(..state, ends: dict.drop(state.ends, dict.keys(due)))
+  let told =
+    dict.keys(due)
+    |> list.sort(fn(first, second) { int.compare(first.1, second.1) })
+    |> list.flat_map(fn(perk) {
+      let #(guild, perk) = perk
+      to_each(state, online_members(state, guild), [PerkEnded(guild:, perk:)])
+    })
+  #(state, told)
+}
+
+/// The one timer, set to the earliest end held: cancelled when that end moves or none is
+/// left, and started for the new one (`shared/deadline_timer` does the same for the rules
+/// that may import it).
+fn end_timer_moved(state: State, now: Now) -> Done {
+  let earliest =
+    dict.fold(state.ends, None, fn(least, _, end_ms) {
+      Some(option.map(least, int.min(_, end_ms)) |> option.unwrap(end_ms))
+    })
+  let set_for = option.map(state.end_timer, fn(running) { running.1 })
+  use <- bool.guard(when: set_for == earliest, return: #(state, []))
+  let cancelled = case state.end_timer {
+    Some(#(timer, _)) -> [OwnEffect(CancelServiceTimer(timer:))]
+    None -> []
+  }
+  case earliest {
+    None -> #(State(..state, end_timer: None), cancelled)
+    Some(end_ms) -> {
+      let #(state, timer, started) =
+        new_timer(state, after_ms: int.max(0, end_ms - now.monotonic_ms))
+      #(
+        State(..state, end_timer: Some(#(timer, end_ms))),
+        list.append(cancelled, [started]),
+      )
+    }
+  }
+}
+
+/// The ends of the standings' guilds as the standings hold them, in place of what was held of
+/// those guilds.
+fn ends_read(
+  state: State,
+  standings: List(store.GuildStanding),
+  now: Now,
+) -> State {
+  let guilds = list.map(standings, fn(standing) { standing.guild_id })
+  let kept =
+    dict.filter(state.ends, fn(perk, _) { !list.contains(guilds, perk.0) })
+  let ends =
+    list.fold(standings, kept, fn(ends, standing) {
+      list.fold(standing.perks, ends, fn(ends, perk) {
+        case perk.active_until_ms {
+          Some(until_ms) ->
+            dict.insert(
+              ends,
+              #(standing.guild_id, perk.perk_id),
+              monotonic_of(until_ms, now),
+            )
+          None -> ends
+        }
+      })
+    })
+  State(..state, ends:)
+}
+
+/// The monotonic time of a moment the store gives in Unix milliseconds.
+fn monotonic_of(unix_ms: Int, now: Now) -> Int {
+  now.monotonic_ms + { unix_ms - step.unix_milliseconds(now:) }
 }
 
 fn settle_timer_fired(
@@ -1024,9 +1164,9 @@ fn answered(
   assert out == ask as "the service makes one ask at a time"
   let state = State(..state, asking: None)
   case asking, outcome {
-    Settling, _ -> done(settle_answered(state, outcome))
+    Settling, _ -> done(settle_answered(state, outcome, now))
     SettlingAfter(actor:, change:, name:), _ -> {
-      let #(state, effects) = settle_answered(state, outcome)
+      let #(state, effects) = settle_answered(state, outcome, now)
       // Only a settle that succeeded leaves no retry to come.
       let result = case state.retrying {
         None -> None
@@ -1098,6 +1238,16 @@ fn answered(
         TabRead(guild:, tab:, read: Error(guild_result.UnableToProcess))
       unread(state, character, read, "a bank's tab")
     }
+    ReadingNews(character:, guild:),
+      step.Answer(store.ForGuilds(store.GuildNewsRead(lines:)))
+    -> {
+      let read = NewsRead(guild:, read: Ok(lines))
+      done(#(state, send(state, character, read)))
+    }
+    ReadingNews(character:, guild:), _ -> {
+      let read = NewsRead(guild:, read: Error(guild_result.UnableToProcess))
+      unread(state, character, read, "a guild's news")
+    }
     ReadingRoster(character:, guild:),
       step.Answer(store.ForGuilds(store.GuildRosterRead(members:)))
     -> done(#(state, roster_read(state:, character:, guild:, members:, now:)))
@@ -1120,10 +1270,20 @@ fn answered(
   }
 }
 
-fn settle_answered(state: State, outcome: step.Outcome(store.Answer)) -> Done {
+fn settle_answered(
+  state: State,
+  outcome: step.Outcome(store.Answer),
+  now: Now,
+) -> Done {
   case outcome {
-    step.Answer(store.ForGuilds(store.GuildsSettled(epoch:, standings:))) ->
-      settled(state: State(..state, epoch: Some(epoch)), standings:)
+    step.Answer(store.ForGuilds(store.GuildsSettled(epoch:, standings:))) -> {
+      let read =
+        list.filter_map(standings, fn(one) {
+          option.to_result(one.standing, Nil)
+        })
+      let state = ends_read(State(..state, epoch: Some(epoch)), read, now)
+      settled(state:, standings:)
+    }
     step.Answer(_)
     | step.NotRunning
     | step.EndedBeforeAnswer
@@ -1156,7 +1316,9 @@ fn shown(change: store.GuildChange, guild_name: String) -> String {
     | store.NameTab(..)
     | store.MoveItem(..)
     | store.PayRepair(..)
-    | store.SetFlags(..) -> guild_name
+    | store.SetFlags(..)
+    | store.BuyPerk(..)
+    | store.ActivatePerk(..) -> guild_name
   }
 }
 
@@ -1230,7 +1392,9 @@ fn change_asked(
     | store.NameTab(..)
     | store.MoveItem(..)
     | store.PayRepair(..)
-    | store.SetFlags(..) -> own_guild(state, actor, presence, change.guild)
+    | store.SetFlags(..)
+    | store.BuyPerk(..)
+    | store.ActivatePerk(..) -> own_guild(state, actor, presence, change.guild)
   }
   case write_epoch(state, late:, view:) {
     Ok(epoch) ->
@@ -1274,6 +1438,103 @@ fn own_guild(
   }
 }
 
+/// What the members are told of a change the store wrote, and the actor its end.
+fn written_told(
+  state: State,
+  actor: CharacterId,
+  change: store.GuildChange,
+  name: String,
+  guild_name: String,
+  written: store.GuildChangeDone,
+  now: Now,
+) -> Done {
+  case written {
+    store.MemberJoined(standing:) -> joined(state, actor, standing)
+    store.MemberLeft(member:, member_count:) ->
+      left(state, change.guild, name, member, member_count)
+    store.MemberKicked(member:, member_count:) ->
+      kicked(state, change.guild, guild_name, member, member_count)
+      |> ending(actor, change, name, None)
+    store.Disbanded(mailed:) -> {
+      let #(state, effects) =
+        disbanded(state, change.guild, guild_name)
+        |> ending(actor, change, name, None)
+      // Last, as the connection asks the store for its mail when it reads this.
+      let mail = case mailed {
+        True -> send(state, actor, BankMailed)
+        False -> []
+      }
+      #(state, list.append(effects, mail))
+    }
+    store.RanksChanged(ranks:) ->
+      ranks_changed(state, change, name, ranks)
+      |> ending(actor, change, name, None)
+    store.MembersChanged(named:, others:) -> {
+      let now_ms = step.unix_milliseconds(now:)
+      members_changed(state, change, named, others, now_ms)
+      |> ending(actor, change, name, None)
+    }
+    store.MoneyMoved(..) | store.ItemsMoved(..) | store.RepairPaid(..) ->
+      panic as "a bank move is asked, not a change"
+    store.FlagsWritten(flags:) ->
+      text_written(
+        state,
+        change.guild,
+        FlagsChanged(guild: change.guild, flags:),
+      )
+      |> ending(actor, change, name, None)
+    store.TabBought(tab:, influence:, bonus_used:) ->
+      tab_bought(state, actor, change.guild, tab:, influence:, bonus_used:)
+      |> ending(actor, change, name, None)
+    store.PerkUnlocked(perk:, influence:, bonus_used:) -> {
+      let guild = change.guild
+      let deliveries = [
+        InfluenceChanged(guild:, influence:, bonus_used:),
+        PerkUnlocked(guild:, perk:),
+      ]
+      #(state, to_each(state, online_members(state, guild), deliveries))
+      |> ending(actor, change, name, None)
+    }
+    store.PerkActivated(perk:, active_until_ms:, influence:, bonus_used:) -> {
+      let guild = change.guild
+      let state =
+        State(
+          ..state,
+          ends: dict.insert(
+            state.ends,
+            #(guild, perk),
+            monotonic_of(active_until_ms, now),
+          ),
+        )
+      let told =
+        list.flat_map(online_members(state, guild), fn(member) {
+          to_each(state, [member], [
+            InfluenceChanged(guild:, influence:, bonus_used:),
+            PerkActive(guild:, perk:, active_until_ms:, own: member == actor),
+          ])
+        })
+      #(state, told) |> ending(actor, change, name, None)
+    }
+    store.TabNamed(names:) ->
+      text_written(
+        state,
+        change.guild,
+        TabNamesChanged(guild: change.guild, names:),
+      )
+      |> ending(actor, change, name, None)
+    store.MessageWritten(text:) ->
+      text_written(
+        state,
+        change.guild,
+        MessageChanged(guild: change.guild, text:),
+      )
+      |> ending(actor, change, name, None)
+    store.InfoWritten(text:) ->
+      text_written(state, change.guild, InfoChanged(guild: change.guild, text:))
+      |> ending(actor, change, name, None)
+  }
+}
+
 fn change_answered(
   state state: State,
   actor actor: CharacterId,
@@ -1288,66 +1549,14 @@ fn change_answered(
   }
   case outcome {
     step.Answer(store.ForGuilds(store.GuildChanged(done: written))) ->
-      done(case written {
-        store.MemberJoined(standing:) -> joined(state, actor, standing)
-        store.MemberLeft(member:, member_count:) ->
-          left(state, change.guild, name, member, member_count)
-        store.MemberKicked(member:, member_count:) ->
-          kicked(state, change.guild, guild_name, member, member_count)
-          |> ending(actor, change, name, None)
-        store.Disbanded(mailed:) -> {
-          let #(state, effects) =
-            disbanded(state, change.guild, guild_name)
-            |> ending(actor, change, name, None)
-          // Last, as the connection asks the store for its mail when it reads this.
-          let mail = case mailed {
-            True -> send(state, actor, BankMailed)
-            False -> []
-          }
-          #(state, list.append(effects, mail))
-        }
-        store.RanksChanged(ranks:) ->
-          ranks_changed(state, change, name, ranks)
-          |> ending(actor, change, name, None)
-        store.MembersChanged(named:, others:) -> {
-          let now_ms = step.unix_milliseconds(now:)
-          members_changed(state, change, named, others, now_ms)
-          |> ending(actor, change, name, None)
-        }
-        store.MoneyMoved(..) | store.ItemsMoved(..) | store.RepairPaid(..) ->
-          panic as "a bank move is asked, not a change"
-        store.FlagsWritten(flags:) ->
-          text_written(
-            state,
-            change.guild,
-            FlagsChanged(guild: change.guild, flags:),
-          )
-          |> ending(actor, change, name, None)
-        store.TabBought(tab:, influence:, bonus_used:) ->
-          tab_bought(state, actor, change.guild, tab:, influence:, bonus_used:)
-          |> ending(actor, change, name, None)
-        store.TabNamed(names:) ->
-          text_written(
-            state,
-            change.guild,
-            TabNamesChanged(guild: change.guild, names:),
-          )
-          |> ending(actor, change, name, None)
-        store.MessageWritten(text:) ->
-          text_written(
-            state,
-            change.guild,
-            MessageChanged(guild: change.guild, text:),
-          )
-          |> ending(actor, change, name, None)
-        store.InfoWritten(text:) ->
-          text_written(
-            state,
-            change.guild,
-            InfoChanged(guild: change.guild, text:),
-          )
-          |> ending(actor, change, name, None)
-      })
+      done(written_told(state, actor, change, name, guild_name, written, now))
+    step.Answer(store.ForGuilds(store.GuildNoted(done: written, lines:))) -> {
+      let #(state, effects) =
+        written_told(state, actor, change, name, guild_name, written, now)
+      let added = list.map(lines, NewsAdded(guild: change.guild, line: _))
+      let news = to_each(state, online_members(state, change.guild), added)
+      done(#(state, list.append(effects, news)))
+    }
     step.Answer(store.ForGuilds(store.GuildChangeRefused(result:))) ->
       done(#(state, refused(result)))
     step.NotRunning ->
@@ -1677,6 +1886,7 @@ fn disbanded(state: State, guild: GuildId, guild_name: String) -> Done {
       member_counts: dict.delete(state.member_counts, guild),
       sums: dict.delete(state.sums, guild),
       taxed: list.filter(state.taxed, fn(other) { other != guild }),
+      ends: dict.filter(state.ends, fn(perk, _) { perk.0 != guild }),
     )
   let notice = guild_said(guild, guild_result.GuildDisbanded, guild_name)
   let told =
@@ -1739,7 +1949,9 @@ fn announced(change: store.GuildChange) -> Option(#(GuildResult, Int)) {
     | store.NameTab(..)
     | store.MoveItem(..)
     | store.PayRepair(..)
-    | store.SetFlags(..) -> None
+    | store.SetFlags(..)
+    | store.BuyPerk(..)
+    | store.ActivatePerk(..) -> None
   }
 }
 

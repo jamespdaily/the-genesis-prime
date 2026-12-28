@@ -19,6 +19,7 @@ import genesis_prime/character/character_out.{type Out, Log}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
 import genesis_prime/character/experience.{Progress}
+import genesis_prime/character/guild/guild
 import genesis_prime/character/path_step
 import genesis_prime/character/public_event_pay
 import genesis_prime/character/quest/quest_step
@@ -58,6 +59,11 @@ pub fn completing(
           currencies: state.currencies,
           standings: state.standings,
           tradeskills: state.tradeskills,
+          bonus: guild.bonus(
+            state: state.guild,
+            tables: rules.tables,
+            now_unix_ms: step.unix_milliseconds(now:),
+          ),
           wearer:,
           tables:,
           unix_seconds: step.unix_seconds_of(now:),
@@ -133,6 +139,11 @@ fn event_paid(
         rest_experience: state.rest_experience,
       ),
       currencies: state.currencies,
+      bonus: guild.bonus(
+        state: state.guild,
+        tables: rules.tables,
+        now_unix_ms: step.unix_milliseconds(now:),
+      ),
       tables: rules.tables,
     ),
     effects: [],

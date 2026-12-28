@@ -17,6 +17,7 @@
 ////   and the faction's change.
 //// - `GameLib.CodeEnumGenericError`: 2 Item_PlayerBusy, 5 DbFailure, 27 Item_InventoryFull.
 
+import character/world_entry_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character
 import genesis_prime/character/character_settings.{Rules}
@@ -36,6 +37,7 @@ import genesis_prime/data/message/trade_invite.{TradeInvite}
 import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{
   AccountCurrencySpend, CurrencyChange, HeldAccountCurrency, HeldCurrency,
   ReputationChange, SoldStack,
@@ -50,6 +52,7 @@ import map/map_support
 import support/character_rule_driver_support as driver
 import support/conversion_support as converters
 import support/fixture_tables
+import support/guilds_rule_support as guilds
 import support/mail_support
 import support/path_unlock_support
 import support/place_support
@@ -402,7 +405,11 @@ pub fn the_amount_is_rounded_down_to_whole_turns_test() -> Nil {
 pub fn each_conversion_type_takes_and_gives_its_own_test() -> Nil {
   use <- owned_test.run(60_000)
   an_item_for_an_item()
-  an_item_for_reputation()
+  // With no guild, and as a member whose guild has the reputation perk 18 active
+  // (Spell4Effects 104215, 0.1).
+  list.each([#([], 60.0), #([18], 66.0)], fn(row) {
+    an_item_for_reputation(perks: row.0, gain: row.1)
+  })
   account_currency_for_reputation()
   a_currency_for_a_currency()
 }
@@ -443,8 +450,12 @@ fn an_item_for_an_item() -> Nil {
 }
 
 /// Type 1, row 18.
-fn an_item_for_reputation() -> Nil {
+fn an_item_for_reputation(perks perks: List(Int), gain gain: Float) -> Nil {
   let #(state, rules, facts) = at_loftite(held: holding([notes(count: 3)]))
+  let until_ms =
+    step.unix_milliseconds(now: world_entry_support.now()) + 86_400_000
+  let state =
+    character.State(..state, guild: guilds.view_with_perks(perks:, until_ms:))
   let #(state, outs) =
     driver.steps(state:, rules:, messages: [
       converters.convert(conversion_id: 18, amount: 3, facts:),
@@ -464,7 +475,7 @@ fn an_item_for_reputation() -> Nil {
   assert taken
     == [SoldStack(item_guid: 1, location: 1, held_count: 3, sold_count: 3)]
   assert reputations
-    == [ReputationChange(faction2_id: 260, held: None, after: 60.0)]
+    == [ReputationChange(faction2_id: 260, held: None, after: gain)]
   let #(after, outs) =
     path_unlock_support.answered_and_applied(
       state:,
@@ -473,9 +484,9 @@ fn an_item_for_reputation() -> Nil {
     )
   assert after.items == []
   assert reputation_standing.held(standings: after.standings, faction2_id: 260)
-    == Ok(60.0)
+    == Ok(gain)
   assert told(frames: mail_support.written(outs:))
-    == [Removed(guid: 1, reason:), gained(faction: 260, amount: 60.0)]
+    == [Removed(guid: 1, reason:), gained(faction: 260, amount: gain)]
 }
 
 /// Type 3, row 46.

@@ -310,6 +310,11 @@ pub type CharacterTold {
   /// The player of the unit `unit` no longer sits in the chair `chair_unit_id`. A
   /// release from a unit that does not hold the claim changes nothing.
   ReleaseChair(unit: UnitAddress, chair_unit_id: Int)
+  /// The player of the unit `unit` calls the creature `creature_id` to where they stand, for
+  /// `lasts_ms` (a guild perk's summon, genesis_prime/character/guild): the map makes it a
+  /// run-only spawn there and tells it to retire when the time is over. A tell, with no
+  /// answer: a creature the map cannot make, or a unit that is not here, is logged.
+  CallCreature(unit: UnitAddress, creature_id: Creature2Id, lasts_ms: Int)
   /// The player of the unit `unit` has a decor whose active prop stands: the map holds it as
   /// a static object with no process, under a run-only spawn id, shows it to the players who
   /// see it and answers `map_answer.PropStood` with its unit id. A prop it already holds for

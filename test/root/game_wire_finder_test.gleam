@@ -1,11 +1,14 @@
 //// The group finder on the whole server: two players in no party queue for the Ruins of Kel
 //// Voreth over real sockets, accept the match, are put in one party and one copy, and one
-//// leaves it. A party of two queues too and plays with a stranger. Expected values come from these places.
+//// leaves it. A party of two queues too, plays with a stranger and votes the stranger out.
+//// Expected values come from these places.
 //// - `opcode.0x5ef`, `0x5df`, `0x5ca`, `0x5c8`, `0x5c6`, `0x5bf`, `0x5da`, `0x5dc`.
 //// - `opcode.0x5f3`, `0x5f1`, `0x5b2`, `0x600`: a party's queue and its role check.
 //// - `opcode.0xad`: the map change. `World 1336` is the Ruins of Kel Voreth.
 //// - `opcode.0x262`: the unit of another player, created for a client that sees it.
 //// - `opcode.0x689`: the removal window of a player in a copy that is not its group's.
+//// - `opcode.0x5d1`, `0x617`, `0x614`, `0x61a`: a vote to kick. `0x5c0`, `0x5dc`, `0x5be`:
+////   the target is out. `0x5e1`: result 14, unable to queue. `0x5d9`: its wait.
 //// - The wait of 45,000 ms for a full team is a guess (`finder_rule.Settings`).
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
@@ -13,20 +16,28 @@ import bots/bot_frames
 import bots/game_client.{type Game}
 import bots/group_bot
 import genesis_prime/data/message/enter_world
+import genesis_prime/data/message/finder_kick_vote
+import genesis_prime/data/message/finder_kick_vote_passed
+import genesis_prime/data/message/finder_kick_vote_start
+import genesis_prime/data/message/finder_kick_vote_started
 import genesis_prime/data/message/finder_leave_match
 import genesis_prime/data/message/finder_match_entered
+import genesis_prime/data/message/finder_match_exited
 import genesis_prime/data/message/finder_match_left
 import genesis_prime/data/message/finder_match_ready
 import genesis_prime/data/message/finder_member_roles
+import genesis_prime/data/message/finder_penalties
 import genesis_prime/data/message/finder_queue
 import genesis_prime/data/message/finder_queue_as_group
 import genesis_prime/data/message/finder_queue_joined
 import genesis_prime/data/message/finder_ready_answer
+import genesis_prime/data/message/finder_result
 import genesis_prime/data/message/finder_role_answer
 import genesis_prime/data/message/finder_role_check
 import genesis_prime/data/message/group_invited
 import genesis_prime/data/message/group_join
 import genesis_prime/data/message/group_left
+import genesis_prime/data/message/match_queue_result
 import genesis_prime/data/message/match_type
 import genesis_prime/data/message/pending_removal_start
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -275,6 +286,58 @@ pub fn a_party_queues_and_plays_one_dungeon_with_a_stranger_on_the_wire_test() -
     && list.contains(seen, entered.first_character)
     && list.contains(seen, entered.second_character)
     as "the three see each other: one copy"
+
+  let assert [own, ..] =
+    bot_frames.decoded(c.0, group_join.message_id, group_join.decode)
+  game_client.send_encoded(
+    game: entered.first,
+    message_id: finder_kick_vote_start.message_id,
+    encoded: finder_kick_vote_start.encode(
+      finder_kick_vote_start.FinderKickVoteStart(
+        realm_id: own.realm_id,
+        character_id: third_character,
+      ),
+    ),
+  )
+  let #(a, b, c) = read_three(time, entered:, third:, haves: #(a.1, b.1, c.1))
+  assert list.contains(ids(b.0), finder_kick_vote_started.message_id)
+    && !list.contains(ids(c.0), finder_kick_vote_started.message_id)
+    as "the second is asked to vote, and the target is not"
+  game_client.send_encoded(
+    game: entered.second,
+    message_id: finder_kick_vote.message_id,
+    encoded: finder_kick_vote.encode(finder_kick_vote.FinderKickVote(
+      realm_id: own.realm_id,
+      character_id: third_character,
+      vote: 1,
+    )),
+  )
+  let #(a, b, c) = read_three(time, entered:, third:, haves: #(a.1, b.1, c.1))
+  list.each([a.0, b.0], fn(frames) {
+    assert list.contains(ids(frames), finder_kick_vote_passed.message_id)
+      as "the vote passed"
+  })
+  assert list.contains(ids(c.0), finder_match_exited.message_id)
+    && list.contains(ids(c.0), finder_match_left.message_id)
+    && list.contains(ids(c.0), group_left.message_id)
+    && worlds(c.0) != []
+    && !list.contains(worlds(c.0), 1336)
+    as "the stranger is out of the match, the party and the dungeon"
+
+  queues(third)
+  let #(_, _, c) = read_three(time, entered:, third:, haves: #(a.1, b.1, c.1))
+  assert bot_frames.decoded(c.0, finder_result.message_id, finder_result.decode)
+    |> list.map(fn(told) { told.result })
+    == [match_queue_result.UnableToQueue]
+    as "its next queue is refused"
+  let assert [wait] =
+    bot_frames.decoded(
+      c.0,
+      finder_penalties.message_id,
+      finder_penalties.decode,
+    )
+  assert wait.dungeon_ms > 0
+    && !list.contains(ids(c.0), finder_queue_joined.message_id)
 }
 
 fn takes_damage(game: Game) -> Nil {
