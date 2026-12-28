@@ -14,11 +14,8 @@ import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{type GuildStandardPart}
 import genesis_prime/data/table/dye_color_ramp
-import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/guild_standard_part as part_table
-import genesis_prime/data/table/id.{
-  DyeColorRampId, GameFormulaId, GuildStandardPartId,
-}
+import genesis_prime/data/table/id.{DyeColorRampId, GuildStandardPartId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import gleam/bool
@@ -74,11 +71,7 @@ fn part_fits(
 
 /// The influence a new standard costs.
 pub fn change_cost(tables tables: table_store.Tables) -> Int {
-  case game_formula.get(tables:, id: GameFormulaId(change_formula)) {
-    Ok(row) -> row.dataint0
-    Error(Nil) ->
-      panic as "the standard's requirements fail the load without its GameFormula row"
-  }
+  formula_requirement.required_row(tables:, id: change_formula).dataint0
 }
 
 /// What the tables must hold at load: the cost of a new standard.

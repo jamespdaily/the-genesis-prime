@@ -336,11 +336,11 @@ fn lock_asked(
   state state: State,
   blocked blocked: Bool,
 ) -> #(State, List(Effect)) {
-  use <- bool.guard(
-    when: state.stored.friend_requests_blocked == blocked,
-    return: #(state, [flags_sent(stored: state.stored)]),
+  flags_asked(
+    state:,
+    held: state.stored.friend_requests_blocked == blocked,
+    write: WritesBlock(blocked:),
   )
-  #(state, [Save(write: WritesBlock(blocked:))])
 }
 
 /// The client's 0x010C: the four flags it now wants. It sends the message only when they differ
@@ -349,13 +349,24 @@ fn holomark_asked(
   state state: State,
   choice choice: store.HolomarkChoice,
 ) -> #(State, List(Effect)) {
-  use <- bool.guard(
-    when: state.stored.holomark == choice,
-    return: #(state, [
-      flags_sent(stored: state.stored),
-    ]),
+  flags_asked(
+    state:,
+    held: state.stored.holomark == choice,
+    write: WritesHolomark(choice:),
   )
-  #(state, [Save(write: WritesHolomark(choice:))])
+}
+
+/// A change of a value the flags word carries: one already `held` is answered with the word at
+/// once, any other is saved.
+fn flags_asked(
+  state state: State,
+  held held: Bool,
+  write write: Write,
+) -> #(State, List(Effect)) {
+  case held {
+    True -> #(state, [flags_sent(stored: state.stored)])
+    False -> #(state, [Save(write:)])
+  }
 }
 
 fn choice_of(message: HolomarkVisibility) -> store.HolomarkChoice {
