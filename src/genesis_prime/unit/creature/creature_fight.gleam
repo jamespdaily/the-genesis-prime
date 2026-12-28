@@ -113,8 +113,9 @@
 ////
 //// ```
 //// a go of the parent, its delay past (else a `Waiting` child and its CastEnds timer):
-////                                                         one child on the boss, or one on each unit the go
-////                                                         selected that passes its facing gate
+////                                                         one child on the boss, one on each unit the go
+////                                                         selected that passes its facing gate, or one at
+////                                                         the parent's target (`ChildTarget`)
 ////                                                         ─0x7ff(own cast id, root and parent the parent's Spell4)─▶
 ////                                                         a second open round beside the parent's, with its
 ////                                                            own gos, strike deadlines, 0x7f4 and 0x7fe
@@ -151,9 +152,16 @@
 ////   cast on its target.
 //// - **Each pulse selects anew**, from the threat list's newest sightings, around where the
 ////   cast's target stood at its start, whoever walks (`centre_of`).
-//// - **A state or a throw breaks a field only before its first go**, and ends its hold (a server
-////   choice: the client has no rule). After it the field goes on, and so does the hold, which its
-////   tick ends.
+//// - **A state or a throw breaks a field the creature cast itself only before its first go**,
+////   and ends its hold (a server choice: the client has no rule). After it the field goes on,
+////   and so does the hold, which its tick ends.
+//// - **A field another cast starts** (Spell4 43316 from 42424, 39826 from 39825, 36614 from
+////   36613) is a child, and no state or throw stops it: not one open, not one waiting, not one
+////   that falls due while the state is held (a server choice).
+//// - **A child at the parent's target** lies where the parent's picture lies when the parent's
+////   area is fixed at its target (42424), and the target need not be there any more. Of a parent
+////   with no area (36613) it is cast on the target where it then is, and on nobody once the
+////   target is off the threat list or out of sight.
 ////
 //// A go whose rows include crowd-control states (`creature_combat.GoState`), and the states' end
 //// when the go's strike is never answered:
@@ -445,9 +453,9 @@
 //// | the target or another fighter moves, is named or leaves, a state that held it ends, or a kill retargets, in a hold, a cast or the strikes of a charged round | the creature starts no path | `a_creature_in_its_hold_neither_chases_nor_strikes_test`, `a_specials_cone_faces_its_target_test`, `no_path_starts_while_a_charged_round_strikes_or_holds_test` |
 //// | a ready special whose reach the target is beyond | the creature closes to the special's reach, then casts it | `a_ready_special_closes_to_its_own_reach_test` |
 //// | C dies, leaves or leashes with child casts open or waiting | each open cast is finished once, each waiting child is dropped, late timers and answers do nothing | `a_boss_that_dies_or_leashes_ends_every_child_and_starts_no_waiting_one_test` |
-//// | a state or a throw takes hold while the parent charges | the parent and every open child are broken (0x7f9, 0x7fe) and no waiting child is cast | `a_state_on_the_boss_breaks_its_charging_casts_and_drops_every_waiting_child_test` |
-//// | a state takes hold after the parent closed | a child with a cast bar is broken, one with none runs on; no waiting child is cast | the same test |
-//// | a child falls due while C holds a state | it is never cast | the same test |
+//// | a state or a throw takes hold while the parent charges | the parent and every open child but a field are broken (0x7f9, 0x7fe) and no waiting child but a field is cast | `a_state_on_the_boss_breaks_its_charging_casts_and_drops_every_waiting_child_test`, `no_state_stops_a_field_a_cast_started_test` |
+//// | a state takes hold after the parent closed | a child with a cast bar is broken, one with none runs on; no waiting child but a field is cast | the same tests |
+//// | a child that is no field falls due while C holds a state | it is never cast | the same tests |
 //// | a state takes hold after the parent closed, the child that holds C waiting or charging | it is dropped or broken, the hold ends and C acts at its next tick | `a_stun_after_pin_closed_drops_or_breaks_big_bang_test` |
 //// | a child's strike is never answered, or answered after its cast ended | the go leaves the player out at the deadline; the late answer and the old timer do nothing | `children_open_at_once_each_keep_their_own_timers_and_answers_test` |
 //// | a viewer arrives during a child cast or a turn | it is sent the parent and each open child, and the turn with its start | `a_viewer_that_arrives_during_a_child_cast_or_a_turn_is_sent_it_test` |
@@ -673,15 +681,20 @@ pub type Round {
 }
 
 /// A child cast that is not due yet: the generation of the `CastEnds` timer it waits for, the
-/// Spell4 of the cast that started it, its own, and the unit it is cast on, none for a child
-/// on the creature.
+/// Spell4 of the cast that started it, its own, and what it is cast on.
 pub type Waiting {
-  Waiting(
-    ends: Int,
-    parent: Spell4Id,
-    spell4_id: Spell4Id,
-    on: Option(UnitAddress),
-  )
+  Waiting(ends: Int, parent: Spell4Id, spell4_id: Spell4Id, on: ChildTarget)
+}
+
+/// What a child is cast on.
+pub type ChildTarget {
+  /// The creature itself.
+  OnCreature
+  /// A unit, where it is when the child is cast; nothing is cast once it is off the threat
+  /// list or out of sight.
+  OnUnit(unit: UnitAddress)
+  /// Where the parent's picture lies, whoever is there by then.
+  AtPicture(cast_target: CastTarget)
 }
 
 /// One go of a round that was reached and not yet written (0x7f4), in go order: the go's
@@ -1996,13 +2009,18 @@ fn target_unit_of(fighter fighter: Fighter, start start: Start) -> Int {
   }
 }
 
+/// The field the attack's cast leaves, none for any other attack.
+fn field_of(attack: Attack) -> Option(creature_combat.Field) {
+  case attack.cast {
+    Charged(field:, ..) -> field
+    TargetAlone(..) | Instant | InCone(..) -> None
+  }
+}
+
 /// The unit a field's cast lies at: none for any other attack, and for a field whose base
 /// names none.
 fn unit_of_field(attack: Attack) -> Option(FieldUnit) {
-  case attack.cast {
-    Charged(field: Some(field), ..) -> field.unit
-    Charged(field: None, ..) | TargetAlone(..) | Instant | InCone(..) -> None
-  }
+  option.then(field_of(attack), fn(field) { field.unit })
 }
 
 /// The unit a field's cast is on, told before its 0x7ff: none for any other cast.
@@ -3370,8 +3388,9 @@ fn cast_ends(
 /// channel ends later. Whatever is ready is then written (`settled`), so a go is
 /// written only after every go before it, and the cast finishes after its last entry. A go that
 /// turns the creature starts the turn, and its children are cast or wait for their delay. A
-/// state is held then only for a child with no cast bar or a field past its first go: one that
-/// took hold between the gos broke every other cast (`charge_broken`), and its `CastEnds` is stale.
+/// state is held then only for a child with no cast bar, a field another cast started or a
+/// field past its first go: one that took hold between the gos broke every other cast
+/// (`charge_broken`), and its `CastEnds` is stale.
 fn go_reached(
   state state: State,
   fighter fighter: Fighter,
@@ -3458,7 +3477,8 @@ fn go_reached(
     started(
       state:,
       fighter:,
-      parent: round.spell4_id,
+      round:,
+      attack:,
       children: this.starts,
       selected: dict.get(round.selected, this.phase) |> result.unwrap([]),
       viewers:,
@@ -3498,25 +3518,32 @@ fn turning(
   }
 }
 
-/// The children a go starts, in their order: one on the creature, or one on each unit the go
-/// selected that passes the child's facing gate; each cast at once, or waiting for its delay.
+/// The children a go of the round `round`, a cast of `attack`, starts, in their order: one on
+/// the creature, one on each unit the go selected that passes the child's facing gate, or one at
+/// the cast's target; each cast at once, or waiting for its delay.
 fn started(
   state state: State,
   fighter fighter: Fighter,
-  parent parent: Spell4Id,
+  round round: Round,
+  attack attack: Attack,
   children children: List(creature_combat.Child),
   selected selected: List(UnitAddress),
   viewers viewers: Set(UnitAddress),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
+  let parent = round.spell4_id
   let casts =
     list.flat_map(children, fn(child) {
       case child.on {
-        creature_combat.OnBoss -> [#(child, None)]
-        creature_combat.OnTarget -> []
+        creature_combat.OnBoss -> [#(child, OnCreature)]
+        creature_combat.OnTarget ->
+          case at_parents_target(round:, attack:) {
+            Ok(on) -> [#(child, on)]
+            Error(Nil) -> []
+          }
         creature_combat.OnEachStruck(faced:) ->
           list.filter(selected, faces(state:, gate: faced, unit: _, now_ms:))
-          |> list.map(fn(unit) { #(child, Some(unit)) })
+          |> list.map(fn(unit) { #(child, OnUnit(unit:)) })
       }
     })
   let #(state, effects) =
@@ -3551,24 +3578,48 @@ fn started(
   #(state, list.flatten(effects))
 }
 
-/// A child cast opens: nothing when the creature no longer fights or holds a state, or the unit
-/// it is cast on is off the threat list or out of the world. It casts from the creature's place
-/// now, along the creature's facing, or toward the unit it is cast on. It starts no cooldown and
+/// Where a child at its parent's target (`creature_combat.OnTarget`) is cast: where the
+/// parent's picture lies when the parent's area is fixed at its target or its target is a
+/// spot, else on the unit the parent is cast on. None for a parent cast on no one.
+fn at_parents_target(
+  round round: Round,
+  attack attack: Attack,
+) -> Result(ChildTarget, Nil) {
+  let fixed_at_target = case attack.cast {
+    Charged(anchor:, ..) -> anchor == area.FixedAtTarget
+    TargetAlone(..) | Instant | InCone(..) -> False
+  }
+  case round.start.target {
+    None -> Error(Nil)
+    Some(CastSpot(..) as spot) -> Ok(AtPicture(cast_target: spot))
+    Some(CastUnit(unit:, ..) as cast_target) ->
+      case fixed_at_target {
+        True -> Ok(AtPicture(cast_target:))
+        False -> Ok(OnUnit(unit:))
+      }
+  }
+}
+
+/// A child cast opens: nothing when the creature no longer fights, holds a state and the child
+/// is no field, or the unit it is cast on is off the threat list or out of the world. It casts
+/// from the creature's place now, along the creature's facing, or toward what it is cast on. It starts no cooldown and
 /// no attack tick. One with a cast time and a cast bar holds the creature (`child_holds`).
 fn open_child(
   state state: State,
   fighter fighter: Fighter,
   parent parent: Spell4Id,
   attack attack: Attack,
-  on on: Option(UnitAddress),
+  on on: ChildTarget,
   viewers viewers: Set(UnitAddress),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  case state.status, fighter.holds_a_state {
+  let held = fighter.holds_a_state && option.is_none(field_of(attack))
+  case state.status, held {
     Fighting(threat:, children:, ..) as fighting, False -> {
       let cast_target = case on {
-        None -> Ok(None)
-        Some(unit) ->
+        OnCreature -> Ok(None)
+        AtPicture(cast_target:) -> Ok(Some(cast_target))
+        OnUnit(unit:) ->
           case
             dict.has_key(threat, unit) && set.contains(viewers, unit),
             dict.get(state.sightings, unit)
@@ -4913,11 +4964,12 @@ fn held(
   #(state, list.flatten([placed, stopped, broken]))
 }
 
-/// The open charges are broken, by a state or a throw, and every waiting child is never cast.
-/// With the attack's charge open, it and every child it started are broken. Of the children
-/// whose parent has closed, each still charging that shows a cast bar (`Attack.cast_bar`) is
-/// broken, and one with none runs on. The creature's own field is broken before its first go,
-/// and the hold it started, its cast time, ends; from that go on it runs on. A broken
+/// The open charges are broken, by a state or a throw, and no waiting child is cast but a
+/// field. With the attack's charge open, it and every child it started that is no field are
+/// broken. Of the children whose parent has closed, each still charging that shows a cast bar
+/// (`Attack.cast_bar`) is broken, and one with none runs on. The creature's own field is broken
+/// before its first go, and the hold it started, its cast time, ends; from that go on it runs
+/// on. A field another cast started is never broken. A broken
 /// charge: every timer it waits on is cancelled, the entries it reached are written at once in
 /// go order with what was struck so far (the viewers' connections forget a cast at its 0x7f9,
 /// so a go listed after it would be lost), then 0x7f9 of result 11 and 0x7fe of its cast. The
@@ -4958,7 +5010,18 @@ fn charge_broken(
       let parent_broken = fn(child: Round) {
         main_broken
         && child.parent == option.map(main, fn(round) { round.spell4_id })
+        && option.is_none(field_of(round_attack(fighter:, round: child)))
       }
+      let #(fields_waiting, dropped) =
+        list.partition(waiting, fn(child) {
+          child_attack(
+            fighter:,
+            parent: child.parent,
+            spell4_id: child.spell4_id,
+          )
+          |> field_of
+          |> option.is_some
+        })
       let #(broken, kept) =
         list.partition(children, fn(child) {
           parent_broken(child)
@@ -4982,7 +5045,12 @@ fn charge_broken(
       let state =
         State(
           ..state,
-          status: Fighting(..fighting, round: left, children: kept, waiting: []),
+          status: Fighting(
+            ..fighting,
+            round: left,
+            children: kept,
+            waiting: fields_waiting,
+          ),
         )
       let #(state, broken, ticked) = case main, main_broken {
         Some(round), True -> {
@@ -5010,7 +5078,7 @@ fn charge_broken(
         state,
         list.flatten([
           stopped,
-          waiting_cancelled(waiting:),
+          waiting_cancelled(waiting: dropped),
           ended,
           ticked,
           interrupted,

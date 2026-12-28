@@ -207,7 +207,8 @@ pub type ChildOn {
   OnBoss
   /// One cast for each unit the go selects that passes `faced`.
   OnEachStruck(faced: Option(Prerequisite))
-  /// One cast at the parent's target.
+  /// One cast at the parent's target, whoever was struck: where the parent's picture lies
+  /// when its area is fixed at its target, else on the target wherever it is by then.
   OnTarget
 }
 
