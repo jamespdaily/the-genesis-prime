@@ -10,9 +10,9 @@
 ////   the same no-answer as one that was not running.
 
 import genesis_prime/character/character_ask.{
-  Answered, EndedBeforeAnswer, Lost, Mapped, Misdirected, NoAnswerInTime,
-  NotAsked, NotRunning, ReadSavingShownTitle, ReadStore, SavingShownTitle,
-  StoppedWaiting,
+  Answered, EndedBeforeAnswer, ForTitle, Lost, Mapped, Misdirected,
+  NoAnswerInTime, NotAsked, NotRunning, ReadSavingShownTitle, ReadStore,
+  SavingShownTitle, StoppedWaiting,
 }
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/store/store
@@ -87,7 +87,7 @@ pub fn the_ask_for_the_shown_title_save_is_lost_when_no_answer_comes_test() -> N
         outcome: Answered(answer: store.ForTitles(answer:)),
       )
       as { "an answer of the titles is read: " <> string.inspect(answer) }
-    assert reading == ReadSavingShownTitle(title_id: 7, answer:)
+    assert reading == ForTitle(ReadSavingShownTitle(title_id: 7, answer:))
       as {
         "the reading holds the title and the answer: " <> string.inspect(answer)
       }

@@ -833,17 +833,8 @@ pub type Reading {
   )
   /// The answer of a saved taxi node.
   ReadSavingTaxiNode(node_id: Int, seq: Int, answer: store.TaxiNodesAnswer)
-  /// The answer of a saved title.
-  ReadSavingTitle(
-    title_id: Int,
-    received_unix_seconds: Int,
-    source: TitleSource,
-    answer: store.TitlesAnswer,
-  )
-  /// The answer of a revoked title.
-  ReadRevokingTitle(title_id: Int, answer: store.TitlesAnswer)
-  /// The answer of a saved shown title.
-  ReadSavingShownTitle(title_id: Int, answer: store.TitlesAnswer)
+  /// What an ask about a title is answered with.
+  ForTitle(reading: TitleReading)
   ReadFoundingGuild(
     founding: founding.Founding,
     held: Int,
@@ -884,6 +875,21 @@ pub type Reading {
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
   )
+}
+
+/// What an ask about a title is answered with.
+pub type TitleReading {
+  /// The answer of a saved title.
+  ReadSavingTitle(
+    title_id: Int,
+    received_unix_seconds: Int,
+    source: TitleSource,
+    answer: store.TitlesAnswer,
+  )
+  /// The answer of a revoked title.
+  ReadRevokingTitle(title_id: Int, answer: store.TitlesAnswer)
+  /// The answer of a saved shown title.
+  ReadSavingShownTitle(title_id: Int, answer: store.TitlesAnswer)
 }
 
 /// What an ask about a key set is answered with.
@@ -1904,12 +1910,21 @@ fn expects(kind kind: Kind) -> Expects {
       })
     SavingTitle(title_id:, received_unix_seconds:, source:) ->
       ExpectsTitles(fn(answer) {
-        ReadSavingTitle(title_id:, received_unix_seconds:, source:, answer:)
+        ForTitle(ReadSavingTitle(
+          title_id:,
+          received_unix_seconds:,
+          source:,
+          answer:,
+        ))
       })
     RevokingTitle(title_id:) ->
-      ExpectsTitles(fn(answer) { ReadRevokingTitle(title_id:, answer:) })
+      ExpectsTitles(fn(answer) {
+        ForTitle(ReadRevokingTitle(title_id:, answer:))
+      })
     SavingShownTitle(title_id:) ->
-      ExpectsTitles(fn(answer) { ReadSavingShownTitle(title_id:, answer:) })
+      ExpectsTitles(fn(answer) {
+        ForTitle(ReadSavingShownTitle(title_id:, answer:))
+      })
     FoundingGuild(founding:, held:, seq:) ->
       ExpectsGuilds(fn(answer) {
         ReadFoundingGuild(founding:, held:, seq:, answer:)

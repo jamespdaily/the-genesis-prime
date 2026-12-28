@@ -10,7 +10,7 @@
 ////   the same no-answer as one that was not running.
 
 import genesis_prime/character/character_ask.{
-  Answered, ByDevCommand, EndedBeforeAnswer, Lost, Mapped, Misdirected,
+  Answered, ByDevCommand, EndedBeforeAnswer, ForTitle, Lost, Mapped, Misdirected,
   NoAnswerInTime, NotAsked, NotRunning, ReadSavingTitle, ReadStore, SavingTitle,
   StoppedWaiting,
 }
@@ -89,12 +89,12 @@ pub fn a_title_save_without_an_answer_is_lost_and_a_wrong_answer_is_not_asked_te
       )
       as { "an answer of the titles is read: " <> string.inspect(answer) }
     assert reading
-      == ReadSavingTitle(
+      == ForTitle(ReadSavingTitle(
         title_id: 7,
         received_unix_seconds: 100,
         source: ByDevCommand,
         answer:,
-      )
+      ))
       as {
         "the reading holds the title and the answer: " <> string.inspect(answer)
       }

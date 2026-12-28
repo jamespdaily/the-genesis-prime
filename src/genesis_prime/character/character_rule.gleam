@@ -976,24 +976,8 @@ fn read_store(
       keys_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadDecor(save:, answer:) ->
       decor_step.decor_answered(state:, rules:, now:, save:, answer:)
-    character_ask.ReadSavingTitle(
-      title_id:,
-      received_unix_seconds:,
-      source:,
-      answer:,
-    ) ->
-      title_step.titles_answered(
-        state:,
-        rules:,
-        title_id:,
-        received_unix_seconds:,
-        source:,
-        answer:,
-      )
-    character_ask.ReadRevokingTitle(title_id:, answer:) ->
-      title_step.title_revoke_answered(state:, title_id:, answer:)
-    character_ask.ReadSavingShownTitle(title_id:, answer:) ->
-      title_step.title_show_answered(state:, title_id:, answer:)
+    character_ask.ForTitle(reading:) ->
+      title_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadFoundingGuild(founding:, held:, seq:, answer:) ->
       guild_step.guild_founded(
         state:,
