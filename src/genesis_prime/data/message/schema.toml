@@ -466,7 +466,7 @@ reads = ["picture", "place"]
 evidence = "opcode.0x144"
 summary = "the client buys a new look at a stylist: the race, the sex, the whole look as its labels and their values, the bone values and whether to pay in service tokens"
 fields = [
-  { name = "race_id", kind = "unsigned", bits = 8, evidence = "opcode.0x144", named_by = "opcode.0x144" },
+  { name = "race_id", kind = "unsigned", bits = 5, evidence = "opcode.0x144", named_by = "opcode.0x144" },
   { name = "sex", kind = "unsigned", bits = 2, evidence = "opcode.0x144", named_by = "opcode.0x144" },
   { name = "customisation_labels", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x144", named_by = "opcode.0x144" },
   { name = "customisation_values", kind = "array", counted_by = "customisation_labels", element = "unsigned", element_bits = 32, evidence = "opcode.0x144", named_by = "opcode.0x144" },
@@ -4175,7 +4175,7 @@ direction = "server_to_client"
 evidence = "opcode.0x931"
 summary = "a unit's bone values change: the unit and the values, which take the place of the ones the client holds. The client ignores an unknown unit and gives them to the model at the unit's next update"
 fields = [
-  { name = "unit_id", kind = "unsigned", bits = 16, evidence = "opcode.0x931", named_by = "opcode.0x931" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x931", named_by = "opcode.0x931" },
   { name = "bone_values", kind = "array", count_bits = 32, element = "float32", evidence = "opcode.0x931", named_by = "opcode.0x931" },
 ]
 

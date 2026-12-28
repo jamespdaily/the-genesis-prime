@@ -8,7 +8,6 @@
 ////                                                  └─▶ not kept: the client's failure result
 //// ```
 
-import genesis_prime/character/account_currency
 import genesis_prime/character/barrier.{type Wait}
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
@@ -24,8 +23,7 @@ import genesis_prime/data/message/costume_asked.{type CostumeAsked}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogError, LogWarning}
 import genesis_prime/platform/store/store.{
-  type CurrencyChange, type HeldItem, type Payment, HeldItem, ItemWords,
-  PaidInCredits, PaidInTokens,
+  type CurrencyChange, type HeldItem, HeldItem, ItemWords,
 }
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/account_entitlement
@@ -256,7 +254,7 @@ fn kept(
     costume.Forgot(..) -> looks_copied(state:, seq:, frames: answered)
     // The unit redraws the player when the costume worn now draws something else.
     costume.Saved(paid:, ..) -> {
-      let #(state, spent) = paid_for(state:, paid:)
+      let #(state, spent) = character_step.paid_for(state:, paid:)
       redrawn(state:, rules:, seq:, frames: list.append(spent, answered))
     }
     costume.Wore(..) -> redrawn(state:, rules:, seq:, frames: answered)
@@ -306,37 +304,6 @@ fn settled(
     told: character_step.quiet,
     copied: waits,
   )
-}
-
-/// The character once a save's dyes are paid, and the frame that tells the client the total.
-fn paid_for(
-  state state: State,
-  paid paid: Option(Payment),
-) -> #(State, List(Frame)) {
-  case paid {
-    None -> #(state, [])
-    Some(PaidInCredits(change:)) -> {
-      let #(currencies, frames) =
-        currency.paid(currencies: state.currencies, paid: Some(change))
-      #(State(..state, currencies:), frames)
-    }
-    Some(PaidInTokens(change:)) -> #(
-      State(
-        ..state,
-        account_currencies: account_currency.saved_total(
-          account_currencies: state.account_currencies,
-          account_currency_type_id: change.currency_type_id,
-          amount: change.after,
-        ),
-      ),
-      [
-        account_currency.total_frame(
-          account_currency_type_id: change.currency_type_id,
-          total: change.after,
-        ),
-      ],
-    )
-  }
 }
 
 /// A look is kept: the item holds its new flags and the credits are paid, both of which the

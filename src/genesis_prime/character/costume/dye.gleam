@@ -21,6 +21,7 @@
 ////   rampIndex in 10 bits each, channel 0 lowest.
 
 import genesis_prime/character/item/equip_requirement
+import genesis_prime/character/payment.{type Price, Credits, Free, Tokens}
 import genesis_prime/data/message/code_enum_costume_save_result as save_result
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/dye_color_ramp.{type DyeColorRamp}
@@ -58,13 +59,6 @@ pub type Piece {
     /// The packed dye the stored costume holds for the piece.
     saved: Int,
   )
-}
-
-/// What a save's dyes cost.
-pub type Price {
-  Free
-  Credits(amount: Int)
-  Tokens(amount: Int)
 }
 
 /// The pieces' packed dyes, in the order given, and what they cost.

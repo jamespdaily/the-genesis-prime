@@ -31,7 +31,7 @@ pub type NewLookRequest {
 /// written.
 pub fn encode(message: NewLookRequest) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("race_id", message.race_id, 8)
+  |> bit_stream.write_unsigned("race_id", message.race_id, 5)
   |> bit_stream.write_unsigned("sex", message.sex, 2)
   |> bit_stream.write_unsigned_array(
     "customisation_labels",
@@ -53,7 +53,7 @@ pub fn encode(message: NewLookRequest) -> Result(BitArray, EncodeError) {
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(NewLookRequest, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(race_id, reader) <- result.try(bit_stream.read_unsigned(reader, 8))
+  use #(race_id, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
   use #(sex, reader) <- result.try(bit_stream.read_unsigned(reader, 2))
   use #(customisation_labels, reader) <- result.try(
     bit_stream.read_unsigned_array(reader, 32, 32),

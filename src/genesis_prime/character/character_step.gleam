@@ -20,6 +20,7 @@ import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/wearer
 import genesis_prime/character/message as character_message
+import genesis_prime/character/payment
 import genesis_prime/character/quest/quest
 import genesis_prime/character/trade/trade
 import genesis_prime/character/vendor/vendor_trade
@@ -635,6 +636,21 @@ pub fn asks_store(
   kind kind: character_ask.Kind,
 ) -> #(State, List(Out)) {
   #(State(..state, asking: Some(kind)), [Ask(request:, kind:)])
+}
+
+/// The character once the store has kept the price of a change of its look, and the frame that
+/// tells the client the total left.
+pub fn paid_for(
+  state state: State,
+  paid paid: Option(store.Payment),
+) -> #(State, List(Frame)) {
+  let #(currencies, account_currencies, frames) =
+    payment.paid_for(
+      currencies: state.currencies,
+      account_currencies: state.account_currencies,
+      paid:,
+    )
+  #(State(..state, currencies:, account_currencies:), frames)
 }
 
 /// A request the client never sends, or the server does not answer: the intent settles at once

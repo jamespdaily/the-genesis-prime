@@ -25,7 +25,7 @@ pub type UnitBonesChanged {
 /// written.
 pub fn encode(message: UnitBonesChanged) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("unit_id", message.unit_id, 16)
+  |> bit_stream.write_unsigned("unit_id", message.unit_id, 32)
   |> bit_stream.write_float32_array("bone_values", message.bone_values, 32)
   |> bit_stream.finish
 }
@@ -33,7 +33,7 @@ pub fn encode(message: UnitBonesChanged) -> Result(BitArray, EncodeError) {
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(UnitBonesChanged, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(unit_id, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(unit_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(bone_values, reader) <- result.try(bit_stream.read_float32_array(
     reader,
     32,
