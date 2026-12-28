@@ -4327,3 +4327,9 @@ GuildPerk	7	BankTab3, the guild's bank tab 3	guild_bank.requirements
 GuildPerk	8	BankTab4, the guild's bank tab 4	guild_bank.requirements
 GuildPerk	9	BankTab5, the guild's bank tab 5	guild_bank.requirements
 Spell4	2823	ground mount summon, a SummonMount row	ride_step_test
+Item2	4101	the mount item of Spell4 18990	character_collected_rule_test
+Item2	41024	the mount item AccountItem 14 gives	character_account_inventory_rule_test
+Item2	49854	a rented mount item	cast_item_use_test
+AccountItem	14	account item of a mount item	character_account_inventory_rule_test
+Spell4	18990	the mount Item2 4101 teaches	world_entry_collected_test
+Spell4	66663	the mount Item2 41024 teaches	world_entry_collected_test

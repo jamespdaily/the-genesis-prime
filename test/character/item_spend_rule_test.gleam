@@ -33,6 +33,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   type HeldItem, DeleteItem, ForItems, ItemsNotSaved, ItemsSaved, SpendItem,
 }
@@ -226,12 +227,11 @@ fn press(scene scene: Scene, guid guid: Int) -> Result(Scene, Nil) {
           unit:,
           to_character: list.append(scene.to_character, [
             character_message.Spend(
-              open_sets: [],
               from: scene.address,
               ref:,
               item_guid: guid,
               facts: facts_support.none(),
-              teaches: [],
+              gives: item_gives.nothing,
             ),
           ]),
         ),
@@ -413,6 +413,7 @@ fn changed_by_the_character(
           answered: scene.character.spend_answered,
           schematics: scene.character.schematics,
           generic_unlocks: set.from_list(scene.character.generic_unlocks),
+          collected: scene.character.collected,
           offered: set.new(),
         ),
         before:,
@@ -665,12 +666,11 @@ pub fn the_optimistic_item_spend_rows_test() -> Nil {
     && predicted.to_character
     == [
       character_message.Spend(
-        open_sets: [],
         from: stack_scene.address,
         ref: 1,
         item_guid: stack_guid,
         facts: facts_support.none(),
-        teaches: [],
+        gives: item_gives.nothing,
       ),
     ]
     as "the press writes the inventory frame (0x17f, the stack lowered) and tells the character the spend numbered 1"
@@ -805,7 +805,10 @@ fn the_unlock_press(scene scene: Scene) -> Scene {
     to_character: list.map(pressed.to_character, fn(message) {
       case message {
         character_message.Spend(..) ->
-          character_message.Spend(..message, open_sets: [1])
+          character_message.Spend(
+            ..message,
+            gives: item_gives.ItemGives(..item_gives.nothing, action_sets: [1]),
+          )
         _ -> message
       }
     }),
@@ -825,9 +828,9 @@ fn bar_copies(scene scene: Scene) -> List(#(List(Int), List(Frame))) {
 }
 
 fn asked_to_open(scene scene: Scene) -> List(Int) {
-  let assert Some(#(store.Items(DeleteItem(open_sets:, ..)), _)) = scene.asked
+  let assert Some(#(store.Items(DeleteItem(gives:, ..)), _)) = scene.asked
     as "the last charge asks the store to delete the item"
-  open_sets
+  gives.action_sets
 }
 
 pub fn an_unlock_spend_opens_the_set_once_the_store_answers_test() -> Nil {

@@ -2980,6 +2980,53 @@ returning auction_id;
   |> pog.execute(db)
 }
 
+/// Stores the spells `$2` (Spell4 ids) as collected by the character `$1`, each at the next free
+/// position in the order given, in the same transaction as the spend of the item that gave them,
+/// after the spend statement (spend_character_item.sql or delete_character_item.sql) matched: the
+/// caller runs it only then, so the item's change and the spells are saved together or not at
+/// all. A spell the character holds already raises
+/// (character_collected_spell_pkey), which rolls the whole transaction back, the spend with it.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so two writes for one
+/// character cannot take one position.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn collect_character_spells(
+  db: pog.Connection,
+  character_id: Int,
+  arg_2: List(Int),
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- Stores the spells `$2` (Spell4 ids) as collected by the character `$1`, each at the next free
+-- position in the order given, in the same transaction as the spend of the item that gave them,
+-- after the spend statement (spend_character_item.sql or delete_character_item.sql) matched: the
+-- caller runs it only then, so the item's change and the spells are saved together or not at
+-- all. A spell the character holds already raises
+-- (character_collected_spell_pkey), which rolls the whole transaction back, the spend with it.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so two writes for one
+-- character cannot take one position.
+insert into character_collected_spell (character_id, spell4_id, position)
+select
+  $1,
+  given.spell4_id,
+  (
+    select coalesce(max(position), -1)
+    from character_collected_spell
+    where character_id = $1
+  ) + given.place::int
+from unnest($2::int[]) with ordinality as given(spell4_id, place);
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `convert_resource` query
 /// defined in `./src/genesis_prime/platform/store/sql/convert_resource.sql`.
 ///
@@ -8178,6 +8225,45 @@ select
 from character_action_slot
 where character_id = $1
 order by action_set, slot;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_character_collected_spells` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_collected_spells.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterCollectedSpellsRow {
+  LoadCharacterCollectedSpellsRow(spell4_id: Int, position: Int)
+}
+
+/// The spells a character has collected, in position order, as the load hands them to world entry
+/// (genesis_prime/shared/spell/ability_book).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_collected_spells(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterCollectedSpellsRow), pog.QueryError) {
+  let decoder = {
+    use spell4_id <- decode.field(0, decode.int)
+    use position <- decode.field(1, decode.int)
+    decode.success(LoadCharacterCollectedSpellsRow(spell4_id:, position:))
+  }
+
+  "-- The spells a character has collected, in position order, as the load hands them to world entry
+-- (genesis_prime/shared/spell/ability_book).
+select spell4_id, position
+from character_collected_spell
+where character_id = $1
+order by position;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))

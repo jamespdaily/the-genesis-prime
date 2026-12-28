@@ -76,6 +76,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{
   type Now, type TimerId, LogDebug, LogInfo, LogWarning,
 }
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/shared/combat/ability_charges.{type Charges}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
@@ -84,6 +85,7 @@ import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource.{type Payment}
 import genesis_prime/shared/spell/craft_spell
@@ -1189,18 +1191,17 @@ fn item_used(
           )
           |> result.map(fn(checked) {
             case checked {
-              #(ActivationPassed(start:), teaches, open_sets) ->
+              #(ActivationPassed(start:), gives) ->
                 ItemChecked(
                   press: ItemPress(
                     client_cast_id:,
                     spell4_id: item_checked.spell4_id.value,
                     place: press.item,
-                    teaches:,
-                    open_sets:,
+                    gives:,
                   ),
                   start:,
                 )
-              #(ActivationAnswered(taken:), _, _) -> ItemAnswered(taken:)
+              #(ActivationAnswered(taken:), _) -> ItemAnswered(taken:)
             }
           })
       }
@@ -1269,7 +1270,7 @@ fn item_spell_cast(
   spell4_id spell4_id: Int,
   level_refusal level_refusal: Option(cast_result.CastResult),
   late late: fn() -> Result(Nil, cast_result.CastResult),
-) -> Result(#(ActivationChecked, List(Int), List(Int)), Refusal) {
+) -> Result(#(ActivationChecked, ItemGives), Refusal) {
   let refusal = fn(spell4_id, result) {
     Ok(
       ActivationAnswered(
@@ -1279,8 +1280,8 @@ fn item_spell_cast(
       ),
     )
   }
-  let teaching = fn(checked) {
-    result.map(checked, fn(checked) { #(checked, [], []) })
+  let giving_nothing = fn(checked) {
+    result.map(checked, fn(checked) { #(checked, item_gives.nothing) })
   }
   case shortcut_spell.item_spell_of(shortcuts:, spell4_id:) {
     shortcut_spell.NotBuilt(why:) ->
@@ -1292,8 +1293,8 @@ fn item_spell_cast(
         result: cast_result.IllegalSpellCast,
         why:,
       ))
-      |> teaching
-    shortcut_spell.PlayedOnUser(spell:, teaches:, open_sets:) ->
+      |> giving_nothing
+    shortcut_spell.PlayedOnUser(spell:, gives:) ->
       item_on_user(
         cast:,
         caster:,
@@ -1309,14 +1310,25 @@ fn item_spell_cast(
       |> result.try(fn(checked) {
         case checked {
           ActivationPassed(..) ->
-            case teaches_nothing_new(teaches:, held: caster.schematics) {
-              True -> refusal(spell4_id, cast_result.SchematicAlreadyKnown)
-              False -> Ok(checked)
+            case
+              teaches_nothing_new(
+                teaches: gives.recipes,
+                held: caster.schematics,
+              ),
+              ability_book.holds_every(
+                collected: caster.collected,
+                spell4_ids: gives.collected,
+              )
+            {
+              True, _ -> refusal(spell4_id, cast_result.SchematicAlreadyKnown)
+              // The client's own check of the press gives it (`0x1403b1f40`).
+              False, True -> refusal(spell4_id, cast_result.ItemAlreadyUnlocked)
+              False, False -> Ok(checked)
             }
           ActivationAnswered(..) -> Ok(checked)
         }
       })
-      |> result.map(fn(checked) { #(checked, teaches, open_sets) })
+      |> result.map(fn(checked) { #(checked, gives) })
     shortcut_spell.PlayedAtAUnit(spell:) ->
       case
         tool_press.judged(
@@ -1356,7 +1368,7 @@ fn item_spell_cast(
           )
           |> after_the_spells_checks(late:, spell4_id:, refusal:)
       }
-      |> teaching
+      |> giving_nothing
     shortcut_spell.OnAUnit ->
       item_on_a_unit(
         cast:,
@@ -1374,7 +1386,7 @@ fn item_spell_cast(
         refusal:,
       )
       |> after_the_spells_checks(late:, spell4_id:, refusal:)
-      |> teaching
+      |> giving_nothing
   }
 }
 

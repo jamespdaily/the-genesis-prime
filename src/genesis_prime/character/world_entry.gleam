@@ -369,6 +369,7 @@ pub opaque type State {
     action_sets: store.ActionSets,
     /// The TradeskillSchematic2 ids the store holds, as it held them: the join judges them once.
     schematics: List(Int),
+    collected: List(ability_book.Collected),
     /// The reward tracks the store holds, as it held them: the join judges them once.
     reward_tracks: List(store.HeldRewardTrack),
     /// The tradeskills the store holds, as it held them, in its order: the character keeps them
@@ -465,6 +466,7 @@ pub opaque type State {
     /// (genesis_prime/character/tradeskill/schematic_book `judged`); a map change keeps the
     /// stay's own.
     schematics: Set(Int),
+    collected: List(ability_book.Collected),
     /// The tradeskills the character holds, as the store held them; a map change keeps the
     /// stay's own.
     tradeskills: List(store.HeldTradeskill),
@@ -571,8 +573,9 @@ pub type Loaded {
   Fill(state: State, effects: List(Effect))
   /// The character is not entered; character select refuses the play.
   Refused(character_id: Int, warning: String)
-  /// The character's saved quest log holds an entry the client would refuse. Only
-  /// the server writes the log, so it is a bug of the server's, and nothing
+  /// The character's saved quest log holds an entry the client would refuse, or a spell it
+  /// collected has no Spell4 row, which no gift can store (`spell_plan.plans_mount`). Only
+  /// the server writes these rows, so it is a bug of the server's, and nothing
   /// repairs the row: the connection is ended and the text is logged as an error.
   Fault(text: String)
 }
@@ -641,6 +644,7 @@ fn start_or_fault(
       quests:,
       action_sets:,
       schematics:,
+      collected:,
       tradeskills:,
       generic_unlocks:,
       bind_point_id:,
@@ -691,6 +695,7 @@ fn start_or_fault(
         quests: character.quests_copy(quests:, buttons: set.new()),
         items:,
         schematics:,
+        collected:,
         generic_unlocks: set.from_list(generic_unlocks),
         worn: gear.of_items(tables:, items:, level: character.level),
         tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
@@ -747,6 +752,7 @@ fn unit_start_of(
   quests quests: copy.Quests,
   items items: List(store.HeldItem),
   schematics schematics: Set(Int),
+  collected collected: List(ability_book.Collected),
   generic_unlocks generic_unlocks: Set(Int),
   worn worn: gear.Gear,
   tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
@@ -772,6 +778,7 @@ fn unit_start_of(
     quests:,
     items:,
     schematics:,
+    collected:,
     generic_unlocks:,
     gear: worn,
     path: character.path,
@@ -1202,6 +1209,7 @@ pub fn loaded(
         action_sets:,
         reputations:,
         schematics:,
+        collected: stored_collected,
         reward_tracks:,
         bind_point_id:,
         account_currencies: held_account_currencies,
@@ -1266,16 +1274,25 @@ pub fn loaded(
         Some(place) ->
           case
             quest_log.from_rows(rows: quests, tables:)
-            |> result.map(quest_log.without_lost_spawns(log: _, spawns:))
+            |> result.map(quest_log.without_lost_spawns(log: _, spawns:)),
+            ability_book.collected_of(tables:, stored: stored_collected)
           {
-            Error(refused) ->
+            _, Error(spell4_id) ->
+              Fault(
+                text: "a play of character "
+                <> int.to_string(store.character_id_number(character_id))
+                <> ", which collected the spell "
+                <> int.to_string(spell4_id)
+                <> " that has no Spell4 row",
+              )
+            Error(refused), _ ->
               Fault(
                 text: "a play of character "
                 <> int.to_string(store.character_id_number(character_id))
                 <> ", whose saved quest log the client would refuse: "
                 <> quest_log.describe(refused:),
               )
-            Ok(#(log, lost)) ->
+            Ok(#(log, lost)), Ok(collected) ->
               case unset {
                 [] ->
                   joining_a_play(
@@ -1303,6 +1320,7 @@ pub fn loaded(
                     lost:,
                     action_sets:,
                     schematics:,
+                    collected:,
                     reward_tracks:,
                     tradeskills:,
                     talent_picks:,
@@ -1361,6 +1379,7 @@ pub fn loaded(
                     lost:,
                     action_sets:,
                     schematics:,
+                    collected:,
                     reward_tracks:,
                     tradeskills:,
                     talent_picks:,
@@ -1410,6 +1429,7 @@ pub fn loaded(
       quests:,
       action_sets:,
       schematics:,
+      collected:,
       reward_tracks:,
       tradeskills:,
       talent_picks:,
@@ -1461,6 +1481,7 @@ pub fn loaded(
             lost: [],
             action_sets:,
             schematics:,
+            collected:,
             reward_tracks:,
             tradeskills:,
             talent_picks:,
@@ -1580,6 +1601,7 @@ fn charges_asked(
   lost lost: List(quest_log.Lost),
   action_sets action_sets: store.ActionSets,
   schematics stored_schematics: List(Int),
+  collected collected: List(ability_book.Collected),
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
   tradeskills tradeskills: List(store.HeldTradeskill),
   talent_picks talent_picks: List(store.HeldTalent),
@@ -1641,6 +1663,7 @@ fn charges_asked(
           quests:,
           action_sets:,
           schematics: stored_schematics,
+          collected:,
           reward_tracks: held_reward_tracks,
           tradeskills:,
           talent_picks:,
@@ -1744,6 +1767,7 @@ fn joining_a_play(
   lost lost: List(quest_log.Lost),
   action_sets action_sets: store.ActionSets,
   schematics stored_schematics: List(Int),
+  collected collected: List(ability_book.Collected),
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
   tradeskills tradeskills: List(store.HeldTradeskill),
   talent_picks talent_picks: List(store.HeldTalent),
@@ -1868,6 +1892,7 @@ fn joining_a_play(
                 account_currencies:,
                 quests:,
                 action_sets:,
+                collected:,
                 // The set holds the recipes the client learns for itself at the book's tiers, which the
                 // login list leaves out and no store row holds.
                 schematics: set.union(
@@ -2036,6 +2061,7 @@ pub fn joined(
       quests:,
       action_sets:,
       schematics:,
+      collected:,
       tradeskills:,
       talent_picks:,
       achievements:,
@@ -2159,6 +2185,7 @@ pub fn joined(
               quests: loaded_quests,
               items:,
               schematics:,
+              collected:,
               generic_unlocks: set.from_list(generic_unlocks),
               worn:,
               tradeskill_tiers: tradeskill_book.tiers(
@@ -2275,6 +2302,7 @@ pub fn joined(
                 action_sets:,
                 book:,
                 tiers: spell_tier.tiers(tables:),
+                collected:,
               ),
               [
                 Send(path_window.path_frame(
@@ -2321,6 +2349,7 @@ pub fn joined(
               quests:,
               action_sets:,
               schematics:,
+              collected:,
               tradeskills:,
               talent_picks:,
               achievements:,
@@ -2615,6 +2644,8 @@ fn with_max_health(
 
 /// The character's saved action slots, tiers and AMPs judged as at entry against the player's
 /// `book` and level: the one judgement of the join's character side and of the unit's start.
+/// The mounts they collected are not in it: the client allows none in these slots
+/// (`0x1404aacb0`).
 fn judged_bars(
   tables tables: table_store.Tables,
   character character: Character,
@@ -3187,6 +3218,7 @@ pub fn rejoining(
     quests: character.quests,
     action_sets: limited_action_set.rows(saved: character.action_sets),
     schematics: character.schematics,
+    collected: character.collected,
     tradeskills: character.tradeskills,
     talent_picks: character.talent_picks,
     achievements: character.achievements,
@@ -3259,6 +3291,7 @@ fn joining(
   quests quests: QuestLog,
   action_sets action_sets: store.ActionSets,
   schematics schematics: Set(Int),
+  collected collected: List(ability_book.Collected),
   tradeskills tradeskills: List(store.HeldTradeskill),
   talent_picks talent_picks: List(store.HeldTalent),
   achievements achievements: List(store.HeldAchievement),
@@ -3337,6 +3370,7 @@ fn joining(
       quests:,
       action_sets:,
       schematics:,
+      collected:,
       tradeskills:,
       talent_picks:,
       achievements:,
@@ -3549,7 +3583,7 @@ fn amp_lists_sent(
 /// ability book (the bag and the alternates a surged press casts, `ability_book.book`, each
 /// alternate at the tier of the ability that names it, `limited_action_set.shown_tier_of`, 0 for a gated ability whose AMP the set lacks),
 /// each open action set with the bar the player has in it (the class's, or the one saved in
-/// the builder) and the innate's index.
+/// the builder) and the innate's index. The collected spells follow the bag's tiers.
 fn loadout_sent(
   character_number character_number: Int,
   loadout loadout: Loadout,
@@ -3557,6 +3591,7 @@ fn loadout_sent(
   action_sets action_sets: limited_action_set.Saved,
   book book: List(Spell4BaseId),
   tiers tiers: spell_tier.SpellTiers,
+  collected collected: List(ability_book.Collected),
 ) -> List(Effect) {
   let abilities =
     list.index_map(ability_book.bag(loadout:, level:), fn(base, bag_index) {
@@ -3593,6 +3628,7 @@ fn loadout_sent(
         ),
       ),
     ],
+    list.map(ability_book_frame.collected(character_number:, collected:), Send),
     list.map(
       limited_action_set.opened_frames(
         saved: action_sets,

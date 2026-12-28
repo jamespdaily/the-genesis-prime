@@ -11,6 +11,7 @@
 ////   ended there has committed nothing.
 
 import genesis_prime/platform/service/service.{ToWorker}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   type HeldItem, type SessionEpoch, CharacterLoaded, DeleteItem, ForItems,
   ForWorld, ItemsNotSaved, ItemsSaved, LoadCharacter, SaveRefused, SpendItem,
@@ -67,19 +68,19 @@ fn spend(
   learn learn: List(Int),
   open_sets open_sets: List(Int),
 ) -> store.Request {
-  store.Items(
-    SpendItem(
-      open_sets:,
-      account_id: stored.account,
-      character_id: stored.character_id,
-      session_epoch: epoch,
-      item:,
-      stack_count:,
-      charges:,
-      learn:,
-      unlock: [],
+  store.Items(SpendItem(
+    account_id: stored.account,
+    character_id: stored.character_id,
+    session_epoch: epoch,
+    item:,
+    stack_count:,
+    charges:,
+    gives: item_gives.ItemGives(
+      ..item_gives.nothing,
+      recipes: learn,
+      action_sets: open_sets,
     ),
-  )
+  ))
 }
 
 fn delete(
@@ -89,17 +90,17 @@ fn delete(
   learn learn: List(Int),
   open_sets open_sets: List(Int),
 ) -> store.Request {
-  store.Items(
-    DeleteItem(
-      open_sets:,
-      account_id: stored.account,
-      character_id: stored.character_id,
-      session_epoch: epoch,
-      item:,
-      learn:,
-      unlock: [],
+  store.Items(DeleteItem(
+    account_id: stored.account,
+    character_id: stored.character_id,
+    session_epoch: epoch,
+    item:,
+    gives: item_gives.ItemGives(
+      ..item_gives.nothing,
+      recipes: learn,
+      action_sets: open_sets,
     ),
-  )
+  ))
 }
 
 /// The recipe rows the character holds, in id order.
