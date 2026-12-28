@@ -1391,7 +1391,8 @@ fn led(
       let #(state, left) = flight_cleared(state:)
       let news = case creature_path.rest_of(path:, now_ms:) {
         Standing(at:) -> unit_news.CreaturePlaced(place: at, at_ms: now_ms)
-        rest -> unit_news.CreatureMoved(path: rest)
+        Running(..) as rest | Timed(..) as rest | Routed(..) as rest ->
+          unit_news.CreatureMoved(path: rest)
       }
       #(
         State(..state, path:, turn: Fixed(start_place.facing(end))),

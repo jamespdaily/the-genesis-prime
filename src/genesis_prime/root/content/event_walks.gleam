@@ -214,7 +214,11 @@ fn joined(stretches: List(Stretch)) -> List(Stretch) {
         Way(list.append(points, more)),
         ..rest
       ]
-      _, _ -> [stretch, ..after]
+      Way(..), [Way(points: []), ..]
+      | Way(..), [Stop(..), ..]
+      | Way(..), []
+      | Stop(..), _
+      -> [stretch, ..after]
     }
   })
 }

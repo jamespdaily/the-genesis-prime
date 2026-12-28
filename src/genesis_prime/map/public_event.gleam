@@ -1402,10 +1402,10 @@ fn walks_kept(
         && opening_holds(dungeon_event.WithGoal(walk.opens), live)
       case sets_out, dict.get(legs, walk.creature) {
         True, Ok(legs) -> {
-          let assert Ok(started) =
-            event_walk.start(company: walk.company, legs:, now_ms: at_ms)
-            as "a walk's legs begin with a way"
-          dict.insert(walks, walk.creature, started)
+          case event_walk.start(company: walk.company, legs:, now_ms: at_ms) {
+            Ok(started) -> dict.insert(walks, walk.creature, started)
+            Error(Nil) -> panic as "a walk's legs begin with a way"
+          }
         }
         _, _ -> walks
       }

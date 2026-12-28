@@ -20,7 +20,9 @@ import genesis_prime/data/world/dungeon_event.{
   type Company, type Mark, Alone, AtEnd, AtPause, WithTheGroup,
 }
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/shared/creature/creature_path.{type Path, Running, Standing}
+import genesis_prime/shared/creature/creature_path.{
+  type Path, Routed, Running, Standing, Timed,
+}
 import genesis_prime/shared/creature/spawn.{type WalkLeg, Along, Ambush, Pause}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -80,12 +82,13 @@ fn enter(state: State, now_ms: Int) -> State {
         [] -> #([], from)
         [to, ..before] -> #(list.reverse(before), to)
       }
-      let assert Ok(path) =
-        creature_path.through(from:, via:, to:, speed:, now_ms:)
-        as "the content load refuses a way of more points than one message holds"
-      case path {
-        Running(..) -> State(..state, doing: Walking(path))
-        _ -> finish(State(..state, at: to), now_ms)
+      case creature_path.through(from:, via:, to:, speed:, now_ms:) {
+        Ok(Running(..) as path) -> State(..state, doing: Walking(path))
+        // A way of no length is over as it begins.
+        Ok(Standing(..)) | Ok(Timed(..)) | Ok(Routed(..)) ->
+          finish(State(..state, at: to), now_ms)
+        Error(creature_path.TooManyPoints(..)) ->
+          panic as "the content load refuses a way of more points than one message holds"
       }
     }
     [Along(points: []), ..] -> finish(state, now_ms)
@@ -129,9 +132,9 @@ pub fn changed(state state: State, at_ms at_ms: Int) -> State {
     Some(due_ms) if due_ms <= at_ms ->
       case state.doing {
         Walking(path: Running(to:, ..)) -> finish(State(..state, at: to), at_ms)
-        _ -> finish(state, at_ms)
+        Walking(..) | Waiting(..) | Held(..) | Over -> finish(state, at_ms)
       }
-    _ -> state
+    Some(_) | None -> state
   }
 }
 
@@ -147,7 +150,9 @@ pub fn cleared(
         True -> finish(state, now_ms)
         False -> state
       }
-    _, _ -> state
+    Held(..), [Pause(..), ..] | Held(..), [Along(..), ..] | Held(..), [] ->
+      state
+    Walking(..), _ | Waiting(..), _ | Over, _ -> state
   }
 }
 
@@ -172,7 +177,8 @@ pub fn accompanied(
       {
         False, Running(from:, via:, to:, ..) ->
           State(..state, doing: Waiting(from:, via:, to:))
-        _, _ -> state
+        False, Standing(..) | False, Timed(..) | False, Routed(..) | True, _ ->
+          state
       }
     WithTheGroup, Waiting(from:, via:, to:) ->
       case close(from) {
@@ -183,7 +189,7 @@ pub fn accompanied(
           )
         False -> state
       }
-    WithTheGroup, _ -> state
+    WithTheGroup, Held(..) | WithTheGroup, Over -> state
   }
 }
 
@@ -216,7 +222,7 @@ pub fn ambushed(
 ) -> Bool {
   let here = case state.doing, state.ahead {
     Held(..), [leg, ..] -> [leg, ..state.done]
-    _, _ -> state.done
+    Held(..), [] | Walking(..), _ | Waiting(..), _ | Over, _ -> state.done
   }
   list.any(here, fn(leg) {
     case leg {

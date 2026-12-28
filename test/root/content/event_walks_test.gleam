@@ -127,7 +127,7 @@ fn way_length(way: List(Place)) -> Float {
 }
 
 pub fn the_points_of_each_leg_lie_on_the_clients_spline_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
   list.each([21_838, 21_841, 21_842, 21_920, 21_412], fn(spline_id) {
     let nodes = travelled(tables, spline_id)

@@ -1418,7 +1418,7 @@ fn ran(walker: Walker, unit_id: Int) -> Bool {
 
 // Whole server: a talk joins the unit's mark, the character's answer and the map's count, and Hugo's walk the map's clock and his creature's sends, which no lower test joins, from the transport's click to the exit
 pub fn hugo_runs_to_the_ship_and_the_event_ends_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
   let time = driven_time.new()
   let started =
