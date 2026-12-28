@@ -9,8 +9,8 @@
 //// - The client's table: no Creature2 row (56,369) has a creation type of 26 or more.
 
 import genesis_prime/data/kind/creation_type.{
-  BindPoint, Harvest, Mailbox, NonPlayer, Other, Refused, SimpleCollidable,
-  Turret,
+  BindPoint, Destructible, Harvest, Mailbox, NonPlayer, Other, Refused,
+  SimpleCollidable, Turret,
 }
 import genesis_prime/data/table/creature2
 import gleam/int
@@ -24,6 +24,8 @@ pub fn creation_type_decodes_each_value_to_its_kind_test() -> Nil {
   assert creation_type.kind_of(0) == NonPlayer
     as "0x140479560: creation type 0 is a non-player"
   assert creation_type.kind_of(13) == Turret as "13 is the turret creation type"
+  assert creation_type.kind_of(2) == Destructible
+    as "creation type 2 stands as unit type 2, Destructible (`0x140649e20`)"
   assert creation_type.kind_of(18) == BindPoint
     as "18 is a bind point (world database, guess)"
   assert creation_type.kind_of(20) == SimpleCollidable
@@ -33,7 +35,7 @@ pub fn creation_type_decodes_each_value_to_its_kind_test() -> Nil {
   assert creation_type.kind_of(12) == Mailbox as "0x140479560: 12 is a mailbox"
   let others =
     list.flatten([
-      through(1, 4),
+      [1, 3, 4],
       through(6, 11),
       through(14, 17),
       [19],
@@ -82,6 +84,7 @@ pub fn creation_type_reads_every_row_of_the_real_table_test() -> Nil {
       case creation_type.kind_of(row.creation_type_enum) {
         Refused(_) -> True
         NonPlayer
+        | Destructible
         | Harvest
         | Mailbox
         | Turret

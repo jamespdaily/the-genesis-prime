@@ -55,7 +55,7 @@ import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kinds}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
-import genesis_prime/shared/creature/creature_unit_type.{Turret}
+import genesis_prime/shared/creature/creature_unit_type.{Destructible, Turret}
 import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn.{
   type Row, type Selection, Dead, FriendlyToBoth,
@@ -164,6 +164,12 @@ fn started(selection: Selection) -> List(Int) {
   |> list.sort(int.compare)
 }
 
+/// The spawns that start.
+fn started_spawns(selection: Selection) -> List(Spawn) {
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.values(world.by_id) })
+}
+
 /// How many NonPlayer rows of the world were left out for the reason.
 fn left_out(
   selection selection: Selection,
@@ -178,14 +184,55 @@ fn left_out(
   found.1
 }
 
+pub fn a_stored_destructible_starts_with_health_and_no_attack_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 23514, a Hive Pod. Its health is a creature's: that of the same row
+  // standing as a NonPlayer (the game rule).
+  let pod = spawn_support.stored_hive_pod()
+  let row = spawn_support.hive_pod_row(number: 1)
+  let assert [as_nonplayer] =
+    started_spawns(selected(rows: [spawn.Row(..row, entity_type: 0)]))
+    as "the row starts as a NonPlayer"
+  assert pod.unit_type == Destructible
+  assert pod.health > 0
+  assert pod.health == pod.max_health
+  assert pod.max_health == as_nonplayer.max_health
+  assert pod.health_source == creature_spawn.ClientDefault
+  assert !pod.combat.fights as "it picks no fight and strikes nobody"
+  assert pod.combat.alternates == []
+  assert pod.combat.specials == []
+  assert pod.combat.attackable == as_nonplayer.combat.attackable
+  // Named by a kill objective, so the guess would judge it were it a NonPlayer.
+  let derived =
+    creature_attack_guess.plan_of_rows(
+      names: dict.new(),
+      tables: character_tables.content_tables(),
+      kills: set.new(),
+      kind_rows: [],
+      special_rows: [],
+      auto_attack_rows: [],
+      retail_rows: [],
+      spawn_rows: [row],
+      named: set.from_list([23_514]),
+      factions: creature_faction.none(),
+    )
+  let judged =
+    list.flatten([
+      list.map(derived.guesses, fn(guess) { guess.creature_id }),
+      list.map(derived.punching, fn(punch) { punch.creature_id }),
+      list.map(derived.no_strike, fn(punch) { punch.creature_id }),
+    ])
+  assert !list.contains(judged, 23_514) as "it gets no guessed attack"
+}
+
 pub fn only_creature_and_node_rows_start_and_every_other_type_is_counted_for_the_coverage_test() -> Nil {
   use <- owned_test.run(5000)
-  // 0x140649e20: type 0 is NonPlayer, 2 Destructible, 5 Harvest (`world_data.entity_type`).
+  // 0x140649e20: type 0 is NonPlayer, 5 Harvest, 9 Taxi (`world_data.entity_type`).
   // The Battle Beast names no TradeskillHarvestingInfo row, so a Harvest row of it is no node.
   let selection =
     selected(rows: [
       spawn_support.beast_row(number: 1),
-      spawn.Row(..spawn_support.beast_row(number: 2), entity_type: 2),
+      spawn.Row(..spawn_support.beast_row(number: 2), entity_type: 9),
       spawn.Row(..spawn_support.beast_row(number: 3), entity_type: 5),
       spawn.Row(..spawn_support.beast_row(number: 4), entity_type: 5),
     ])
@@ -195,8 +242,8 @@ pub fn only_creature_and_node_rows_start_and_every_other_type_is_counted_for_the
   assert list.sort(coverage.other_types, fn(first, second) {
       int.compare(first.0, second.0)
     })
-    == [#(2, 1)]
-    as "each other type counted: one Destructible"
+    == [#(9, 1)]
+    as "each other type counted: one Taxi"
   assert left_out(
       selection:,
       reason: spawn.UnservedNode(why: harvest_node.NoHarvestingInfo),

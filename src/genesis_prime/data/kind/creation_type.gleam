@@ -21,6 +21,8 @@
 pub type Kind {
   /// Creation type 0: a creature that fights and moves.
   NonPlayer
+  /// Creation type 2: a destructible.
+  Destructible
   /// Creation type 5: a harvest node.
   Harvest
   /// Creation type 12: a mailbox.
@@ -57,6 +59,7 @@ pub fn is_accepted(kind: Kind) -> Bool {
   case kind {
     Refused(..) -> False
     NonPlayer
+    | Destructible
     | Harvest
     | Mailbox
     | Turret
@@ -72,6 +75,7 @@ pub fn is_accepted(kind: Kind) -> Bool {
 pub fn unit_type(kind: Kind) -> Int {
   case kind {
     NonPlayer -> 0
+    Destructible -> 2
     Harvest -> 5
     Mailbox -> 12
     Turret -> 13

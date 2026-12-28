@@ -90,6 +90,9 @@ import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
 import genesis_prime/data/message/unit_combat_state
 import genesis_prime/data/message/unit_create_bind_point
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
+import genesis_prime/data/message/unit_create_destructible.{
+  type UnitCreateDestructible,
+}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
 import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
@@ -1199,6 +1202,7 @@ pub fn pickups_in(frames frames: List(Frame)) -> List(Pickup) {
           | Ok(GhostCreated(..))
           | Ok(CreatureCreated(..))
           | Ok(HarvestCreated(..))
+          | Ok(DestructibleCreated(..))
           | Ok(PlugCreated(..))
           | Ok(PetCreated(..))
           | Ok(MountCreated(..))
@@ -1785,6 +1789,7 @@ pub fn map_times_in(frames frames: List(Frame)) -> List(Int) {
         CreatureCreated(unit:) -> unit.tail
         PickupCreated(unit:) -> unit.tail
         HarvestCreated(unit:) -> unit.tail
+        DestructibleCreated(unit:) -> unit.tail
         PlugCreated(unit:) -> unit.tail
         PetCreated(unit:) -> unit.tail
         MountCreated(unit:) -> unit.tail
@@ -2043,6 +2048,8 @@ pub type Created {
   PickupCreated(unit: UnitCreatePinata)
   /// A harvest node (type 5): a creature that only a gathering tool's use names.
   HarvestCreated(unit: UnitCreateHarvest)
+  /// A destructible (type 2), created by its Creature2 id alone.
+  DestructibleCreated(unit: UnitCreateDestructible)
   /// A house plot's plug (type 15), which a housing world holds.
   PlugCreated(unit: UnitCreatePlug)
   /// A bot a player owns (type 24, `opcode.0x262.pet`).
@@ -2069,6 +2076,7 @@ pub fn life_created_in(frame frame: Frame) -> Result(#(Int, Bool), Nil) {
   case created {
     CreatureCreated(unit:) -> life(unit.unit_id, unit.tail)
     HarvestCreated(unit:) -> life(unit.unit_id, unit.tail)
+    DestructibleCreated(unit:) -> life(unit.unit_id, unit.tail)
     PetCreated(unit:) -> life(unit.unit_id, unit.tail)
     MountCreated(unit:) -> life(unit.unit_id, unit.tail)
     ObjectCreated(unit_id:, unit_type: static_object.Turret, tail:)
@@ -2189,6 +2197,8 @@ fn created(others others: Others, body body: BitArray) -> Others {
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     HarvestCreated(unit:) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
+    DestructibleCreated(unit:) ->
+      dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     PetCreated(unit:) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     MountCreated(unit:) ->
@@ -2223,6 +2233,7 @@ pub fn creatures_created_in(
           | Ok(GhostCreated(..))
           | Ok(PickupCreated(..))
           | Ok(HarvestCreated(..))
+          | Ok(DestructibleCreated(..))
           | Ok(PlugCreated(..))
           | Ok(PetCreated(..))
           | Ok(MountCreated(..))

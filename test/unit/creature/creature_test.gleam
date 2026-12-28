@@ -621,6 +621,51 @@ fn striker_of_two() -> kill_share.Hit {
   )
 }
 
+pub fn a_struck_destructible_dies_and_never_strikes_back_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The Hive Pod of its stored row (Creature2 23514). Its health, death, kill credit and
+  // return are every creature's; that it picks no fight is the game rule.
+  let pod = spawn_support.stored_hive_pod()
+  let #(state, _) =
+    feed(
+      state: creature_at(spawn: pod, viewers: [ConnectionId(2)]),
+      at_ms: 5000,
+      event: OwnEvent(Started),
+    )
+  let #(state, approached) =
+    told_raw(state:, at_ms: 5500, message: approached_by_2())
+  assert creature_news_support.said_to_the_map(approached) == []
+    as "a player in aggro range starts no fight"
+  let #(state, struck) =
+    told_raw(state:, at_ms: 6000, message: strike_of(damage: 10, cast_id: 1))
+  assert creature_news_support.said_to_the_map(struck)
+    == ["answer to 2", "health to all"]
+    as "it loses health and does nothing else: no target, no threat, no movement"
+  assert timers_started(struck) == [] as "it starts no attack"
+  let #(state, killed) =
+    told_raw(
+      state:,
+      at_ms: 7000,
+      message: strike_of(damage: 1_000_000, cast_id: 2),
+    )
+  let assert [creature.KillShared(credit:, hits:, fights: False, ..)] =
+    creature_news_support.kills_shared(killed)
+    as "the kill is shared as that of a creature that does not fight"
+  assert credit.creature_id == Creature2Id(23_514)
+    as "the credit names the creature, which quests and events count"
+  assert hits == [striker_of_two()]
+  assert timers_started(killed) == [#(corpse_timer, 60_000)]
+    as "it lies for the kind's respawn time"
+  let #(_, fired) =
+    feed_raw(
+      state:,
+      at_ms: 67_000,
+      event: OwnEvent(step.ServiceTimerFired(corpse_timer)),
+    )
+  assert creature_news_support.said_to_the_map(fired) == ["expired 7 of life 3"]
+    as "the map starts its next life"
+}
+
 pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {
   use <- owned_test.run(5000)
   // The Beast has 52 health (spawn_support.battle_beast): a strike of 10 leaves it

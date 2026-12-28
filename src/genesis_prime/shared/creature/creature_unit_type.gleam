@@ -10,6 +10,8 @@ import genesis_prime/data/kind/creation_type
 
 /// The unit types a creature stands as.
 pub type CreatureUnitType {
+  /// Type 2: a creature that stands, is struck and dies.
+  Destructible
   /// Type 0: a creature that fights, and moves unless it is placed as part of a map
   /// object (`can_move`).
   NonPlayer
@@ -37,7 +39,7 @@ pub fn of_entity_type(
 /// Turret do, a harvest node never does.
 pub fn is_fighting(entity_type entity_type: Int) -> Bool {
   case of_entity_type(entity_type:) {
-    Ok(NonPlayer) | Ok(Turret) -> True
+    Ok(NonPlayer) | Ok(Turret) | Ok(Destructible) -> True
     Ok(Harvest) | Error(Nil) -> False
   }
 }
@@ -52,6 +54,7 @@ pub fn of_creation_type(creation_type number: Int) -> CreatureUnitType {
     creation_type.Harvest -> Harvest
     creation_type.NonPlayer
     | creation_type.Mailbox
+    | creation_type.Destructible
     | creation_type.BindPoint
     | creation_type.SimpleCollidable
     | creation_type.Other(..)
@@ -62,7 +65,7 @@ pub fn of_creation_type(creation_type number: Int) -> CreatureUnitType {
 /// The number message 0x262 carries as the unit type.
 pub fn entity_type(unit_type unit_type: CreatureUnitType) -> Int {
   case unit_type {
-    NonPlayer -> 0
+    NonPlayer | Destructible -> 0
     Harvest -> 5
     Turret -> 13
   }
@@ -79,7 +82,7 @@ pub fn can_move(
   world_object_id world_object_id: Int,
 ) -> Bool {
   case unit_type {
-    NonPlayer -> world_object_id == 0
+    NonPlayer | Destructible -> world_object_id == 0
     Harvest | Turret -> False
   }
 }

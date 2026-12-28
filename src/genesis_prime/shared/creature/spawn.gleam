@@ -154,7 +154,7 @@ import genesis_prime/shared/creature/creature_spawn.{
   Recorded, Spawn,
 }
 import genesis_prime/shared/creature/creature_unit_type.{
-  type CreatureUnitType, Harvest, NonPlayer, Turret,
+  type CreatureUnitType, Destructible, Harvest, NonPlayer, Turret,
 }
 import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn_cell.{type Cells}
@@ -325,7 +325,7 @@ pub fn values_of(
         combat: harvest_node.combat(values.combat),
         max_shield: 0,
       )
-    NonPlayer | Turret -> values
+    NonPlayer | Turret | Destructible -> values
   }
 }
 
@@ -1141,7 +1141,7 @@ fn light_row(
                 health:,
                 health_source:,
               )
-            NonPlayer | Turret ->
+            NonPlayer | Turret | Destructible ->
               left_out_for(
                 attackable:,
                 creature:,
@@ -1362,6 +1362,8 @@ pub fn creature_unit_type_of(
   case unit_type, dict.has_key(kinds.by_creature, row.creature_id) {
     NonPlayer, True
     | NonPlayer, False
+    | Destructible, True
+    | Destructible, False
     | Harvest, True
     | Harvest, False
     | Turret, True
@@ -3065,7 +3067,7 @@ fn left_out_of(
         health: checked.spawn.health,
         health_source: checked.spawn.health_source,
       )
-    NonPlayer | Turret ->
+    NonPlayer | Turret | Destructible ->
       left_out_for(
         attackable: checked.spawn.combat.attackable,
         creature: checked.creature,
@@ -3535,7 +3537,8 @@ fn vitals_of(
   use Drawn(creature:, place:) <- result.try(client_checks(catalog:, row:))
   use vitals <- result.try(case unit_type {
     Harvest -> node_vitals(catalog:, creature:, row:)
-    NonPlayer | Turret -> creature_vitals(catalog:, creature:, row:)
+    NonPlayer | Turret | Destructible ->
+      creature_vitals(catalog:, creature:, row:)
   })
   Ok(#(Drawn(creature:, place:), vitals))
 }
@@ -3614,7 +3617,7 @@ fn load_checks(
   )
   let combat = case unit_type {
     Harvest -> harvest_node.combat(combat)
-    NonPlayer | Turret -> combat
+    NonPlayer | Turret | Destructible -> combat
   }
   Ok(#(
     Checked(
