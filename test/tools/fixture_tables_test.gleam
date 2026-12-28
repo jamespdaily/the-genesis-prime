@@ -97,7 +97,8 @@ pub fn the_committed_files_are_what_the_generator_makes_from_the_client_test() -
       Ok(committed) ->
         fixture_rows.differences(file:, committed:, regenerated:, key_columns:)
         |> fixture_rows.beyond_topics(topics:, section:, key_columns:)
-      Error(_) -> {
+      Error(error) -> {
+        assert error == simplifile.Enoent as { file <> ".tsv is read" }
         assert list.any(topics, fn(topic) {
           dict.has_key(topic.sections, section)
         })
@@ -1092,6 +1093,18 @@ fn put_roots(topics: String, name: String, spells: List(Int)) -> Nil {
   ])
 }
 
+/// Removes a topic's file, which may not be there yet.
+fn remove_topic(topics: String, name: String) -> Nil {
+  case simplifile.delete(topics <> "/" <> name <> ".tsv") {
+    Ok(Nil) -> Nil
+    Error(error) -> {
+      assert error == simplifile.Enoent
+        as { "the topic " <> name <> " is gone" }
+      Nil
+    }
+  }
+}
+
 pub fn a_topic_file_does_not_depend_on_another_topic_test() -> Nil {
   use <- owned_test.run(55_000)
   use client, base, topics, others <- in_planted_client
@@ -1123,14 +1136,14 @@ pub fn a_topic_file_does_not_depend_on_another_topic_test() -> Nil {
     qcheck.tuple3(spells, spells, spells),
     fn(drawn) {
       let chosen = fn(indices) { list.filter_map(indices, dict.get(pool, _)) }
-      let _ = simplifile.delete(topics <> "/b.tsv")
-      let _ = simplifile.delete(topics <> "/c.tsv")
+      remove_topic(topics, "b")
+      remove_topic(topics, "c")
       put_roots(topics, "a", chosen(drawn.0))
       let alone = make("a")
       put_roots(topics, "b", chosen(drawn.1))
-      let _ = store("b")
+      assert store("b") != ""
       put_roots(topics, "c", list.append(chosen(drawn.0), chosen(drawn.2)))
-      let _ = store("c")
+      assert store("c") != ""
       assert make("a") == alone
     },
   )
