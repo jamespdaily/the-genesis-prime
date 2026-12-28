@@ -7,8 +7,10 @@
 ////   (`scripts/data/stored_floors.py`, over the client's area, layout, structure and model
 ////   files). A structure triangle is solid when its flags have bit 0x2
 ////   (`structure_file.collision_flags`). For a unit of a dungeon's goal the walk starts at the
-////   dungeon's start and landing places, and a floor within 4 of it counts as reached, the
-////   reach of a click.
+////   dungeon's start and at the places its pads carry a player to, with the stored doors open,
+////   and then at each stored creature of no goal's kind that it has not reached, as Kel
+////   Voreth's way in is shut to it; a floor within 4 of the unit counts as reached, a marked
+////   guess of the reach of a click.
 //// - A stored creature within 2 of the ground starts on it (`spawn_ground.started_place`);
 ////   the wings lie 50 to 220 under the ground, so a creature there keeps its stored height.
 //// - An object starts at its stored height (`spawn_ground.grounded`).
