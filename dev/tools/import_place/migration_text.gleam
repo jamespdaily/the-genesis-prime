@@ -257,6 +257,8 @@ fn goal_rows(plan: Plan) -> String {
       maybe(row.creature_weights, fn(_) { quoted(goal.source) }),
       maybe(row.location_id, int.to_string),
       maybe(row.location_id, fn(_) { quoted(plan.goals.source) }),
+      maybe(row.landing_location_id, int.to_string),
+      maybe(row.landing_location_id, fn(_) { quoted(plan.goals.landing_source) }),
       maybe(row.area_zone_id, int.to_string),
       maybe(row.area_x, number),
       maybe(row.area_z, number),
@@ -270,7 +272,7 @@ fn goal_rows(plan: Plan) -> String {
   })
   |> insert(
     "dungeon_goal",
-    "objective_id, event_id, step, position, kind, creature_ids, creature_source, creature_weights, weight_source, location_id, location_source, area_zone_id, area_x, area_z, area_radius, area_source, source",
+    "objective_id, event_id, step, position, kind, creature_ids, creature_source, creature_weights, weight_source, location_id, location_source, landing_location_id, landing_source, area_zone_id, area_x, area_z, area_radius, area_source, source",
     _,
   )
 }

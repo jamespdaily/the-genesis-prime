@@ -1,5 +1,5 @@
-//// The goals, timer, medals, windows and doors a place's event describes, as the
-//// server's dungeon rows.
+//// The goals, timer, medals, windows, doors and landings a place's event describes, as
+//// the server's dungeon rows.
 
 import genesis_prime/data/world/dungeon_rows
 import genesis_prime/map/public_event
@@ -14,7 +14,8 @@ import gleam/set.{type Set}
 import gleam/string
 import tools/import_place/facts.{type Facts, type Objective, Objective}
 import tools/import_place/place_file.{
-  type Event, type Missing, type Place, type Stand, type Thresholds, Missing,
+  type Event, type Missing, type Place, type Stand, type Teleport,
+  type Thresholds, Missing,
 }
 
 /// A goal's row with its objective, and the source of the row and of the creatures
@@ -42,6 +43,8 @@ pub type Goals {
     /// The source of what the event's file gives.
     source: String,
     goals: List(Goal),
+    /// The source of the goals' landings, which the place's file gives.
+    landing_source: String,
     /// None where the event has no type 25 row.
     timer: Option(Timer),
     medals: Option(Thresholds),
@@ -168,12 +171,21 @@ pub fn goals(
       )
     })
 
-  let #(windows, waiting, phase_missing) = windows(event, place, run_ids)
+  let rules =
+    list.map(event.phases, fn(rule) {
+      #(rule.0, opening(rule.1, event, run_ids))
+    })
+  let #(windows, waiting, phase_missing) = windows(event, place, rules)
+  let #(run, landing_missing) = landed(run, place.teleports, rules)
   let points = list.map(running, fn(one) { one.medal_points }) |> int.sum
   let #(medals, medal_missing) = medals(event, points)
   Ok(Goals(
     source: source(event.mark),
     goals: run,
+    landing_source: case place.teleports {
+      [one, ..] -> source(one.mark)
+      [] -> source(event.mark)
+    },
     timer:,
     medals:,
     windows:,
@@ -183,6 +195,7 @@ pub fn goals(
     missing: list.flatten([
       bonus_missing,
       phase_missing,
+      landing_missing,
       medal_missing,
       counts(event, place, run),
       unwritten_places(event, run),
@@ -461,17 +474,83 @@ fn medals(event: Event, points: Int) -> #(Option(Thresholds), List(Missing)) {
   }
 }
 
+/// The goals with the landing of each teleport on the goal that opens its phase, and the
+/// teleports no goal of a step takes.
+fn landed(
+  run: List(Goal),
+  teleports: List(Teleport),
+  rules: List(#(Int, Opening)),
+) -> #(List(Goal), List(Missing)) {
+  let #(run, missing) =
+    list.fold(teleports, #(run, []), fn(found, teleport) {
+      let #(run, missing) = found
+      let phase = int.to_string(teleport.phase)
+      let taken = case list.key_find(rules, teleport.phase) {
+        Ok(From(goal)) -> with_landing(run, goal, teleport.location_id)
+        Ok(Waits(goal)) ->
+          Error("goal " <> int.to_string(goal) <> " is not run")
+        Ok(Homeless(why)) -> Error(why)
+        Error(Nil) -> Error("no rule for the phase")
+      }
+      case taken {
+        Ok(run) -> #(run, missing)
+        Error(why) -> #(run, [
+          Missing(
+            "shiphand.teleports",
+            "phase "
+              <> phase
+              <> " to WorldLocation2 "
+              <> int.to_string(teleport.location_id)
+              <> ": "
+              <> why,
+          ),
+          ..missing
+        ])
+      }
+    })
+  #(run, list.reverse(missing))
+}
+
+/// The goals with the landing on `goal`, or why it takes none.
+fn with_landing(
+  run: List(Goal),
+  goal: Int,
+  location_id: Int,
+) -> Result(List(Goal), String) {
+  let named = "goal " <> int.to_string(goal)
+  use found <- result.try(
+    list.find(run, fn(one) { one.row.objective_id == goal })
+    |> result.replace_error(named <> " is not run"),
+  )
+  case found.row.step, found.row.landing_location_id {
+    None, _ -> Error(named <> " is a bonus goal")
+    Some(_), Some(_) -> Error(named <> " has a landing already")
+    Some(_), None ->
+      Ok(
+        list.map(run, fn(one) {
+          case one.row.objective_id == goal {
+            True ->
+              Goal(
+                ..one,
+                row: dungeon_rows.GoalRow(
+                  ..one.row,
+                  landing_location_id: Some(location_id),
+                ),
+              )
+            False -> one
+          }
+        }),
+      )
+  }
+}
+
 /// The creatures' windows, the phases whose goal is not run, and the phases the
 /// server has no home for.
 fn windows(
   event: Event,
   place: Place,
-  run_ids: Set(Int),
+  rules: List(#(Int, Opening)),
 ) -> #(List(dungeon_rows.WindowRow), Dict(Int, Int), List(Missing)) {
-  let rules =
-    list.map(event.phases, fn(rule) {
-      #(rule.0, opening(rule.1, event, run_ids))
-    })
   let waiting =
     list.filter_map(rules, fn(rule) {
       case rule.1 {
