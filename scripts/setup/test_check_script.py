@@ -3871,7 +3871,6 @@ class QuickCheckTest(unittest.TestCase):
                 ".github/workflows/check.yml", ".tool-versions", ".gitattributes",
                 scripts + "/check_support.py", scripts + "/query_client.py", scripts + "/ghidra_env.py", scripts + "/formulas_by_hand.py",
                 "test/tools/test_shard.gleam", "test/tools/test_shard_test.gleam", "test/fixture/client_tables/**",
-                "test/fixture/client_topics/**",
             ],
             "test_repeat_tests": [".github/workflows/check.yml", "test/genesis_prime_test.gleam"],
             "client-suite": [
@@ -3882,6 +3881,7 @@ class QuickCheckTest(unittest.TestCase):
         for check, paths in reads.items():
             for path in paths:
                 self.assertIn((path, check), rows, "%s reads %s" % (check, path))
+        self.assertNotIn(("test/fixture/client_topics/**", "test_check_script"), rows, "it reads nothing in a topic's file")
 
     def test_the_header_names_the_gap_of_the_bot_closure_and_what_ci_only_runs(self):
         text = header_text().replace("\n#", "")

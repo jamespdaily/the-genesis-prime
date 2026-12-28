@@ -83,70 +83,16 @@ pub fn the_committed_files_are_what_the_generator_makes_from_the_client_test() -
   use <- owned_test.run(570_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
-  let assert Ok(topics) = fixture_rows.read_topics(fixture_rows.topics_folder)
-    as "the topic files are read"
-  let assert Ok(base_roots) =
-    simplifile.read(fixture_tables.folder <> "/roots.tsv")
-  let assert Ok(base_roots) = fixture_rows.parse_roots(base_roots)
   let assert Ok(client) = fixture_rows.client(client_tables.folder())
-  let assert Ok(fixture) =
-    fixture_rows.generate_from(client:, roots: base_roots)
-  // A base file against the generator: what the base lacks, a topic may hold.
-  let compare = fn(section, file, regenerated, key_columns) {
-    case simplifile.read(fixture_tables.folder <> "/" <> file <> ".tsv") {
-      Ok(committed) ->
-        fixture_rows.differences(file:, committed:, regenerated:, key_columns:)
-        |> fixture_rows.beyond_topics(topics:, section:, key_columns:)
-      Error(error) -> {
-        assert error == simplifile.Enoent as { file <> ".tsv is read" }
-        assert list.any(topics, fn(topic) {
-          dict.has_key(topic.sections, section)
-        })
-          as { "no file holds the table " <> section }
-        []
-      }
-    }
-  }
-  let base_differences =
-    list.flatten([
-      list.flat_map(fixture_rows.files(), fn(pair) {
-        let #(table, file) = pair
-        let assert Ok(regenerated) = dict.get(fixture.tables, table)
-        compare(table, file, regenerated, 1)
-      }),
-      compare(
-        fixture_rows.stale_file,
-        fixture_rows.stale_file,
-        fixture.stale,
-        4,
-      ),
-      compare(
-        fixture_rows.whole_file,
-        fixture_rows.whole_file,
-        fixture.whole,
-        1,
-      ),
-    ])
-  let topic_differences = case topics {
-    [] -> []
-    _ -> {
-      let assert Ok(base) =
-        fixture_rows.read_base(client:, folder: fixture_tables.folder)
-      list.flat_map(topics, fn(topic) {
-        let assert Ok(made) =
-          fixture_rows.topic_text(client:, base:, topic:, topics:)
-          as { "the topic " <> topic.path <> " is made" }
-        let assert Ok(differences) =
-          fixture_rows.topic_differences(
-            base: fixture_tables.folder,
-            topic:,
-            made:,
-          )
-        differences
-      })
-    }
-  }
-  let differences = list.append(base_differences, topic_differences)
+  // One generation for the base's and every topic's roots, whatever the number
+  // of topics.
+  let assert Ok(differences) =
+    fixture_rows.joined_differences(
+      client:,
+      base: fixture_tables.folder,
+      topics: fixture_rows.topics_folder,
+    )
+    as "the files are compared with the client"
   assert differences == []
     as string.join(
       list.map(differences, fixture_rows.describe_difference),
@@ -1017,6 +963,116 @@ pub fn two_topics_with_different_rows_of_one_id_are_refused_test() -> Nil {
   )
 }
 
+/// The id a row holds first.
+fn first_cell(row: List(planted_table.Cell)) -> Int {
+  let assert [planted_table.Integer(id), ..] = row as "a row holds its id first"
+  id
+}
+
+/// The spell a row of Spell4Effects belongs to.
+fn spell_of_effect(row: List(planted_table.Cell)) -> Int {
+  let assert Ok(at) =
+    list.index_map(spell4_effects.schema.columns, fn(column, at) {
+      #(column.name, at)
+    })
+    |> list.key_find("spellId")
+  let assert [planted_table.Integer(spell), ..] = list.drop(row, at)
+    as "spellId holds an integer"
+  spell
+}
+
+/// The ids of a spell's committed effects.
+fn effects_of(spell: Int) -> List(Int) {
+  fixture_tables.committed_rows(spell4_effects.schema)
+  |> list.filter(fn(row) { spell_of_effect(row) == spell })
+  |> list.map(first_cell)
+}
+
+/// The first of these spells, two of which have effects of their own.
+fn two_with_effects(spells: List(Int)) -> #(Int, Int, Int, Int) {
+  let assert [#(one, one_effect), #(two, two_effect), ..] =
+    list.filter_map(spells, fn(spell) {
+      effects_of(spell)
+      |> list.first
+      |> result.map(fn(effect) { #(spell, effect) })
+    })
+    as "two of the planted spells have effects"
+  #(one, one_effect, two, two_effect)
+}
+
+/// The base's root in the planted client, and one of its effects.
+fn base_spell_effect() -> Int {
+  let assert [first, ..] = fixture_tables.committed_rows(spell4.schema)
+  let assert [effect, ..] = effects_of(first_cell(first))
+    as "the base's spell has an effect"
+  effect
+}
+
+/// The ids of the rows a topic's text holds of a table.
+fn section_ids(text: String, table: String) -> List(Int) {
+  case string.split_once(text, "[" <> table <> "]\n") {
+    Error(Nil) -> []
+    Ok(#(_, rest)) -> {
+      let body = case string.split_once(rest, "\n[") {
+        Ok(#(body, _)) -> body
+        Error(Nil) -> rest
+      }
+      list.filter_map(string.split(body, "\n"), fn(line) {
+        string.split(line, "\t") |> list.first |> result.try(int.parse)
+      })
+    }
+  }
+}
+
+/// A topic's text without its section `name`.
+fn without_section(text: String, name: String) -> String {
+  let assert [first, ..sections] = string.split(text, "\n[")
+  [
+    first,
+    ..list.filter(sections, fn(section) {
+      !string.starts_with(section, name <> "]")
+    })
+  ]
+  |> string.join("\n[")
+}
+
+/// Takes the rows of Spell4Effects and their stale references out of the base,
+/// as a base made before anything brought them in.
+fn without_base_effects(base: String) -> Nil {
+  let #(header, _) = committed_lines(spell4_effects.schema)
+  put_file(base <> "/Spell4Effects.tsv", [header])
+  let assert Ok(stale) = simplifile.read(base <> "/stale.tsv")
+  put_file(
+    base <> "/stale.tsv",
+    string.split(string.trim_end(stale), "\n")
+      |> list.filter(fn(line) { !string.starts_with(line, "Spell4Effects\t") }),
+  )
+}
+
+/// Makes a topic of the planted client and writes it.
+fn made_topic(
+  client: fixture_rows.Client,
+  base: String,
+  topics: String,
+  name: String,
+) -> String {
+  let assert Ok(text) = fixture_rows.make_topic(client:, base:, topics:, name:)
+    as { "the topic " <> name <> " is made" }
+  let assert Ok(Nil) = fixture_rows.store_topic(topics:, name:, text:)
+  text
+}
+
+fn joined(
+  client: fixture_rows.Client,
+  base: String,
+  topics: String,
+) -> List(fixture_rows.Difference) {
+  let assert Ok(differences) =
+    fixture_rows.joined_differences(client:, base:, topics:)
+    as "the files are compared with the planted client"
+  differences
+}
+
 /// Runs the body on a client of its own: a file of every table the server
 /// loads, each empty but XpPerLevel, and Spell4 and Spell4Effects, which hold
 /// the fixture's first 600 spells and their effects, too large to go in whole.
@@ -1027,25 +1083,12 @@ fn in_planted_client(
   body: fn(fixture_rows.Client, String, String, List(Int)) -> a,
 ) -> a {
   let committed = fixture_tables.committed_rows
-  let id_of = fn(row) {
-    let assert [planted_table.Integer(id), ..] = row
-      as "a row holds its id first"
-    id
-  }
   let spells = list.take(committed(spell4.schema), 600)
-  let ids = list.map(spells, id_of)
+  let ids = list.map(spells, first_cell)
   let chosen = set.from_list(ids)
-  let assert Ok(spell_column) =
-    list.index_map(spell4_effects.schema.columns, fn(column, at) {
-      #(column.name, at)
-    })
-    |> list.key_find("spellId")
   let effects =
     list.filter(committed(spell4_effects.schema), fn(row) {
-      case list.drop(row, spell_column) {
-        [planted_table.Integer(spell), ..] -> set.contains(chosen, spell)
-        _ -> False
-      }
+      set.contains(chosen, spell_of_effect(row))
     })
   let files =
     list.map(fixture_tables.schemas(), fn(schema) {
@@ -1185,4 +1228,182 @@ pub fn a_loaded_table_no_file_holds_is_refused_test() -> Nil {
   let assert Ok(rows) =
     fixture_tables.rows_in(base:, topics:, schema: xp_per_level.schema)
   assert list.length(rows) == 3 as "every row of the whole table"
+}
+
+pub fn the_rows_the_base_and_the_topics_join_to_are_compared_with_the_client_test() -> Nil {
+  use <- owned_test.run(55_000)
+  use client, base, topics, others <- in_planted_client
+  let #(one, one_effect, two, _) = two_with_effects(others)
+  put_roots(topics, "a", [one])
+  let a = made_topic(client, base, topics, "a")
+  put_roots(topics, "b", [two])
+  made_topic(client, base, topics, "b")
+  assert joined(client, base, topics) == []
+    as "the files of the base and two topics are what the client makes"
+  let path = topics <> "/a.tsv [Spell4]"
+  let row = int.to_string(one)
+  let assert Ok(line) =
+    list.find(string.split(a, "\n"), string.starts_with(_, row <> "\t"))
+    as "the topic holds its spell"
+  // The second column is the row's `description`.
+  let assert [_, _, ..rest] = string.split(line, "\t")
+  let put = fn(text) {
+    let assert Ok(Nil) = simplifile.write(topics <> "/a.tsv", text)
+    Nil
+  }
+  put(string.replace(a, line, string.join([row, "1", ..rest], "\t")))
+  assert joined(client, base, topics)
+    == [fixture_rows.Difference(path, row, fixture_rows.Changed)]
+    as "a row that differs from the client names its topic"
+  put(string.replace(
+    a,
+    line,
+    line <> "\n" <> string.join(["999999", "1", ..rest], "\t"),
+  ))
+  assert joined(client, base, topics)
+    == [fixture_rows.Difference(path, "999999", fixture_rows.Removed)]
+    as "a row no root reaches is reported"
+  put(without_section(a, "Spell4Effects"))
+  assert list.contains(
+    joined(client, base, topics),
+    fixture_rows.Difference(
+      "Spell4Effects",
+      int.to_string(one_effect),
+      fixture_rows.Added,
+    ),
+  )
+    as "a row no file holds is reported"
+}
+
+pub fn a_step_that_adds_a_closure_rule_holds_the_rows_in_its_own_topic_file_test() -> Nil {
+  use <- owned_test.run(55_000)
+  use client, base, topics, others <- in_planted_client
+  let #(one, one_effect, two, two_effect) = two_with_effects(others)
+  // The base and topic b as made before the rule that reaches a spell's
+  // effects: neither holds one.
+  without_base_effects(base)
+  put_roots(topics, "b", [two])
+  let b = made_topic(client, base, topics, "b")
+  let assert Ok(Nil) =
+    fixture_rows.store_topic(
+      topics:,
+      name: "b",
+      text: without_section(b, "Spell4Effects"),
+    )
+  // The step that adds the rule names the table it reaches in its own topic.
+  put_file(topics <> "/a.tsv", [
+    "[roots]",
+    roots_header,
+    root_line(one),
+    "[tables]",
+    "table",
+    "Spell4Effects",
+  ])
+  let held = section_ids(made_topic(client, base, topics, "a"), "Spell4Effects")
+  list.each([base_spell_effect(), one_effect, two_effect], fn(effect) {
+    assert list.contains(held, effect)
+      as { "the step's file holds the effect " <> int.to_string(effect) }
+  })
+  assert joined(client, base, topics) == [] as "topic b is not made again"
+}
+
+pub fn only_the_topic_that_names_a_table_with_no_base_file_brings_the_bases_rows_test() -> Nil {
+  use <- owned_test.run(55_000)
+  use client, base, topics, others <- in_planted_client
+  let #(one, _, two, two_effect) = two_with_effects(others)
+  without_base_effects(base)
+  let assert Ok(Nil) = simplifile.delete(base <> "/Spell4Effects.tsv")
+  put_file(topics <> "/bringer.tsv", [
+    "[roots]",
+    roots_header,
+    root_line(one),
+    "[tables]",
+    "table",
+    "Spell4Effects",
+  ])
+  put_roots(topics, "other", [two])
+  let held =
+    section_ids(made_topic(client, base, topics, "other"), "Spell4Effects")
+  assert list.contains(held, two_effect) as "it holds what its roots reach"
+  assert !list.contains(held, base_spell_effect())
+    as "it does not copy the rows the base needs"
+  made_topic(client, base, topics, "bringer")
+  assert joined(client, base, topics) == []
+}
+
+pub fn a_table_two_topics_hold_only_the_header_of_is_reported_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use client, base, topics, _ <- in_planted_client
+  without_base_effects(base)
+  let assert Ok(Nil) = simplifile.delete(base <> "/Spell4Effects.tsv")
+  let #(header, _) = committed_lines(spell4_effects.schema)
+  put_file(topics <> "/x.tsv", ["[Spell4Effects]", header])
+  put_file(topics <> "/y.tsv", ["[Spell4Effects]", header])
+  assert list.contains(
+    joined(client, base, topics),
+    fixture_rows.Difference(
+      "Spell4Effects",
+      int.to_string(base_spell_effect()),
+      fixture_rows.Added,
+    ),
+  )
+}
+
+pub fn a_roots_list_without_its_header_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert fixture_rows.parse_roots("Spell4\t1\ta\tb\nSpell4\t2\tc\td\n")
+    == Error(fixture_rows.RootsHeader)
+    as "the first root is not dropped as a header"
+  assert string.contains(
+    fixture_rows.describe(fixture_rows.RootsHeader),
+    "used_by",
+  )
+    as "the text gives the header"
+  use _, topics <- in_topic_folders
+  put_file(topics <> "/a.tsv", ["[roots]", "Spell4\t1\ta\tb"])
+  let assert Ok([topic]) = fixture_rows.read_topics(topics)
+  assert fixture_rows.topic_roots(topic)
+    == Error(fixture_rows.InTopic(topics <> "/a.tsv", fixture_rows.RootsHeader))
+}
+
+pub fn the_fix_a_difference_names_fits_who_holds_the_row_test() -> Nil {
+  use <- owned_test.run(5000)
+  let says = fn(file, row, change) {
+    fixture_rows.describe_difference(fixture_rows.Difference(file, row, change))
+  }
+  let base = says("client_tables/Spell4.tsv", "41276", fixture_rows.Changed)
+  assert string.contains(base, "`gleam run -m tools/fixture_rows`")
+    && !string.contains(base, "[tables]")
+    as "only making the base again changes a base row"
+  let topic =
+    says("client_topics/a.tsv [Spell4]", "41276", fixture_rows.Removed)
+  assert string.contains(topic, "`gleam run -m tools/fixture_rows -- a`")
+    as "a topic's row is made again with its topic"
+  list.each(
+    [
+      #("Quest2Reward", "12", "Quest2Reward"),
+      #("stale", "Spell4Effects 5 Spell4 7", "Spell4Effects"),
+      #("whole", "XpPerLevel", "XpPerLevel"),
+    ],
+    fn(missing) {
+      let #(file, row, table) = missing
+      assert string.contains(
+        says(file, row, fixture_rows.Added),
+        "name " <> table <> " under [tables]",
+      )
+        as { "a row of " <> file <> " no file holds names the table to add" }
+    },
+  )
+}
+
+pub fn a_topic_is_written_with_the_folders_notice_test() -> Nil {
+  use <- owned_test.run(5000)
+  use _, topics <- in_topic_folders
+  let text = "[roots]\n" <> roots_header <> "\n"
+  let assert Ok(Nil) = fixture_rows.store_topic(topics:, name: "a", text:)
+  assert simplifile.read(topics <> "/a.tsv") == Ok(text)
+  let assert Ok(notice) = simplifile.read(topics <> "/NOTICE")
+    as "the folder says where its rows come from"
+  assert string.contains(notice, "copied unchanged from the WildStar client")
+  assert string.contains(notice, "tools/fixture_rows -- <topic>")
 }

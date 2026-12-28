@@ -172,6 +172,8 @@ pub type Refusal {
   FileFailed(path: String, reason: String)
   /// The file of the tables that go in whole does not start with its header.
   WholeHeader
+  /// A list of roots does not start with its header.
+  RootsHeader
   /// A table the server loads that neither the base nor a topic holds.
   NoFileHolds(table: String)
   /// There is no file of the topic the command names.
@@ -214,6 +216,7 @@ pub fn describe(refusal: Refusal) -> String {
       <> table
       <> ", which has no such column"
     WholeHeader -> "a list of tables does not start with the line `table`"
+    RootsHeader -> ""
     NoFileHolds(table:) ->
       "no file holds the table "
       <> table
@@ -2168,6 +2171,15 @@ pub fn make_topic(
   topic_text(client:, base:, topic:, topics: held)
 }
 
+/// Writes a topic's file into the folder.
+pub fn store_topic(
+  topics topics: String,
+  name name: String,
+  text text: String,
+) -> Result(Nil, Refusal) {
+  write_file(topics <> "/" <> name <> ".tsv", text)
+}
+
 // ------------------------------------------------------------ differences
 
 /// How a made text differs from the kept one in a row.
@@ -2303,6 +2315,16 @@ pub fn topic_differences(
     )
   })
   |> result.map(list.flatten)
+}
+
+/// The rows that differ between what the base and the topics hold together and
+/// what the generator makes for all their roots.
+pub fn joined_differences(
+  client _client: Client,
+  base _base: String,
+  topics _topics: String,
+) -> Result(List(Difference), Refusal) {
+  Error(Usage)
 }
 
 /// The names of the tables the server loads, in the order of its entries, with
