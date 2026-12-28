@@ -15,10 +15,9 @@ statement = "Spell4Base.creature2IdPositionalAoe names the creature of a unit th
 proof = "Saved C. FillSpellRecord 0x140568540 line 86: spell record word 0x9c = Spell4Base offset 0x20 (creature2IdPositionalAoe); line 82: word 0x18 = offset 0x50 (castMethod). 0x140543630 lines 90 to 104: word 0x7c (the kind) below 8 and in the mask 0x85 (0, 2, 7), or word 0x18 == 3 and word 0x9c == 0 and (kind - 4 & ~4) == 0 (kinds 4 and 8), picks param_4 (the caster) over param_7 for FindUnit. 0x1403b4ec0 (made under 8eb22adb6de47956) is the same test alone and returns 1; 0x140540430 lines 64 to 67 holds it again."
 grade = "fairly sure"
 gap = "Read from the saved C, not run. That retail put a unit of this creature at the spot is worked out from the column, from the creatures' names ('Invisible Unit for Field Spell Visuals') and from this test; no retail recording was looked at. That word 0x7c is the kind rests on its use. A live cast of Spell4 43316 at a type 10 unit settles where the art is drawn."
-name = "creature2IdPositionalAoe"
 
 ["Creature2.field_unit"]
 statement = "The creatures the three boss fields name are invisible units: 37388 'Stormtalon - Lightning Storm Invis Unit', 43233 'Ondu - Plague Splatter Invis Unit' and 54016 'Invisible Unit for Field Spell Visuals'. Each has CreationTypeEnum 10 (unit type Simple), faction 682, race 37, model info 2956 and display group 26126."
 proof = "`tools/table_rows -- Creature2 37388 43233 54016`, columns description, CreationTypeEnum, factionId, unitRaceId, creature2ModelInfoId, creature2DisplayGroupId."
-grade = "sure"
+grade = "fairly sure"
 gap = "That model info 2956 draws nothing by itself is read from its name by a lead (bezgelor), not seen live."

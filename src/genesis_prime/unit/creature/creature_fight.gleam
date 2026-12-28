@@ -137,12 +137,18 @@
 //// Spell4 39826) is a round in `children` with no parent, beside the creature's casts:
 ////
 //// ```
-//// charges ─▶ 0x7ff, the field's round, the attack tick after the cast time with its Hold ─▶ it fights on
+//// charges ─▶ FieldStood, the 0x7ff on that unit, the field's round, the attack tick after the cast time with its Hold ─▶ it fights on
 //// CastEnds(go n) ─▶ who stands inside now ─▶ strikes, 0x7f4 ─▶ CastEnds(go n+1)
-//// Charging ── last go ──▶ Finishing ── channelMaxTime ──▶ Striking ── last answer ──▶ 0x7fe
+//// Charging ── last go ──▶ Finishing ── channelMaxTime ──▶ Striking ── last answer ──▶ 0x7fe, FieldGone
 ////          └── no later finish (Spell4 43316) ─────────▶ Striking
 //// ```
 ////
+//// - **A field lies at a unit of its own** (genesis_prime/shared/creature/field_unit) when its
+////   row names one (`Spell4Base.creature2IdPositionalAoe`): the cast is on the spot where its
+////   target stood (`CastSpot`), the 0x7ff names the unit, and no viewer is asked for the
+////   target (`centre_of`). Its id follows from the cast (`unit_id_range.field_unit_id`). The
+////   unit is gone when the cast ends, however it ends (`round_ended`). A field with no unit is
+////   cast on its target.
 //// - **Each pulse selects anew**, from the threat list's newest sightings, around where the
 ////   cast's target stood at its start, whoever walks (`centre_of`).
 //// - **A state or a throw breaks a field only before its first go**, and ends its hold (a server
@@ -530,10 +536,12 @@ import genesis_prime/shared/creature/creature_path.{
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_route_phase
 import genesis_prime/shared/creature/creature_turn.{type Face, Fixed}
+import genesis_prime/shared/creature/field_unit.{type FieldUnit}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/sight
+import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_news.{type News}
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state as cast_state
@@ -743,13 +751,15 @@ pub type Start {
   )
 }
 
-/// The unit a charge is cast on, which the 0x7ff names as its primary target and the client
-/// draws a client-placed target row on (`opcode.0x7ff`, `0x140546e60.placement_branches`): its
-/// address, and its unit and place when the cast began, the one value the entries are made
-/// from and a fixed row is struck around. It is the target the creature had then; the 0x908
-/// target of a later moment does not change it.
+/// What a charge is cast on, which the 0x7ff names as its primary target and the client
+/// draws a client-placed target row on (`opcode.0x7ff`, `0x140546e60.placement_branches`):
+/// a unit id and a place, fixed when the cast began, which the entries are made from and a
+/// fixed row is struck around. The 0x908 target of a later moment does not change it.
 pub type CastTarget {
-  CastTarget(unit: UnitAddress, placed: telegraph_entries.Placed)
+  /// The player the creature had as its target then, by its address.
+  CastUnit(placed: telegraph_entries.Placed, unit: UnitAddress)
+  /// A field's spot, where its target stood: the id is the field's own unit's.
+  CastSpot(placed: telegraph_entries.Placed)
 }
 
 /// Where a round stands. An attack with no cast time starts at `Striking` with one entry
@@ -1949,7 +1959,7 @@ fn round_news(
         Finishing(..) | Striking -> list.length(gos)
       }
       let gone = reached - list.length(go_rounds)
-      [
+      let started =
         unit_news.CastStarted(start: cast_frame.creature_started(
           cast_id:,
           spell4_id: spell4_id.value,
@@ -1958,8 +1968,9 @@ fn round_news(
           place:,
           opening: start.opening,
           parent:,
-        )),
-        ..list.map(list.take(gos, gone), fn(go) {
+        ))
+      let written =
+        list.map(list.take(gos, gone), fn(go) {
           unit_news.CastWent(
             go: cast_frame.creature_went(
               cast_id:,
@@ -1970,7 +1981,7 @@ fn round_news(
             ),
           )
         })
-      ]
+      list.append(field_stood(attack:, start:), [started, ..written])
     }
     Instant | InCone(..) -> []
   }
@@ -1982,6 +1993,37 @@ fn target_unit_of(fighter fighter: Fighter, start start: Start) -> Int {
   case start.target {
     Some(cast_target) -> cast_target.placed.unit_id
     None -> fighter.unit_id
+  }
+}
+
+/// The unit a field's cast lies at: none for any other attack, and for a field whose base
+/// names none.
+fn unit_of_field(attack: Attack) -> Option(FieldUnit) {
+  case attack.cast {
+    Charged(field: Some(field), ..) -> field.unit
+    Charged(field: None, ..) | TargetAlone(..) | Instant | InCone(..) -> None
+  }
+}
+
+/// The unit a field's cast is on, told before its 0x7ff: none for any other cast.
+fn field_stood(attack attack: Attack, start start: Start) -> List(News) {
+  case unit_of_field(attack), start.target {
+    Some(unit), Some(CastSpot(placed:)) -> [
+      unit_news.FieldStood(unit:, unit_id: placed.unit_id, place: placed.place),
+    ]
+    Some(_), Some(CastUnit(..)) | Some(_), None | None, _ -> []
+  }
+}
+
+/// What the viewers are told as a round closes: `ending`, then that its field's unit, if it
+/// stands at one, is gone.
+fn round_ended(round round: Round, ending ending: News) -> List(Effect) {
+  case round.start.target {
+    Some(CastSpot(placed:)) -> [
+      ToViewers(ending),
+      ToViewers(unit_news.FieldGone(unit_id: placed.unit_id)),
+    ]
+    Some(CastUnit(..)) | None -> [ToViewers(ending)]
   }
 }
 
@@ -3002,9 +3044,13 @@ fn settled(
       let assert Fighting(round: main, children:, ..) as fighting = state.status
         as "a round closes only while Fighting"
       let finished =
-        list.append(written, [
-          ToViewers(unit_news.CastFinished(cast_id: round.cast_id)),
-        ])
+        list.append(
+          written,
+          round_ended(
+            round:,
+            ending: unit_news.CastFinished(cast_id: round.cast_id),
+          ),
+        )
       // A child's close leaves the attack's round and its tick as they are.
       case main {
         Some(Round(cast_id:, ..)) if cast_id == round.cast_id -> {
@@ -3142,6 +3188,7 @@ fn cast_opened(
     Charged(draws:, ..) -> draws
     TargetAlone(..) | Instant | InCone(..) -> []
   }
+  let target = at_field_spot(fighter:, attack:, cast_id:, target:)
   let opening =
     opening_of(fighter:, draws:, aim:, here:, target: case target {
       Some(cast_target) -> cast_target.placed
@@ -3160,23 +3207,49 @@ fn cast_opened(
       selected: dict.new(),
       hold_dropped: False,
     )
-  #(round, [
-    ToViewers(
-      unit_news.CastStarted(start: cast_frame.creature_started(
-        cast_id:,
-        spell4_id: spell4_id.value,
-        caster_unit_id: fighter.unit_id,
-        target_unit_id: target_unit_of(fighter:, start:),
-        place: here,
-        opening:,
-        parent:,
-      )),
-    ),
-    StartTimer(
-      timer: CastEnds(ends),
-      after_ms: due_in(started_ms: now_ms, at_ms: first.at_ms, now_ms:),
-    ),
-  ])
+  let started =
+    unit_news.CastStarted(start: cast_frame.creature_started(
+      cast_id:,
+      spell4_id: spell4_id.value,
+      caster_unit_id: fighter.unit_id,
+      target_unit_id: target_unit_of(fighter:, start:),
+      place: here,
+      opening:,
+      parent:,
+    ))
+  let told = list.append(field_stood(attack:, start:), [started])
+  #(
+    round,
+    list.append(list.map(told, ToViewers), [
+      StartTimer(
+        timer: CastEnds(ends),
+        after_ms: due_in(started_ms: now_ms, at_ms: first.at_ms, now_ms:),
+      ),
+    ]),
+  )
+}
+
+/// What a cast of `attack` on `target` is cast on: the spot where the target stands for a
+/// field with a unit of its own, under that unit's id, else the target.
+fn at_field_spot(
+  fighter fighter: Fighter,
+  attack attack: Attack,
+  cast_id cast_id: Int,
+  target target: Option(CastTarget),
+) -> Option(CastTarget) {
+  case unit_of_field(attack), target {
+    Some(_), Some(cast_target) ->
+      Some(
+        CastSpot(placed: telegraph_entries.Placed(
+          unit_id: unit_id_range.field_unit_id(
+            creature: fighter.unit_id,
+            cast_number: cast_state.number_of(cast_id:),
+          ),
+          place: cast_target.placed.place,
+        )),
+      )
+    Some(_), None | None, _ -> target
+  }
 }
 
 /// The unit a cast is cast on, placed as its newest sighting has it.
@@ -3184,7 +3257,7 @@ fn cast_target_of(
   unit unit: UnitAddress,
   sighting sighting: Sighting,
 ) -> CastTarget {
-  CastTarget(
+  CastUnit(
     unit:,
     placed: telegraph_entries.Placed(
       unit_id: sighting.unit_id,
@@ -3687,18 +3760,16 @@ fn cast_target_in_reach(
   here here: Place,
 ) -> List(#(UnitAddress, Threat, Sighting)) {
   case cast_target_in_world(round:, viewers:) {
-    None -> []
-    Some(cast_target) ->
-      case
-        dict.get(threat, cast_target.unit),
-        dict.get(state.sightings, cast_target.unit)
-      {
+    // A field's spot is no fighter: its cast strikes by its area.
+    None | Some(CastSpot(..)) -> []
+    Some(CastUnit(unit:, ..)) ->
+      case dict.get(threat, unit), dict.get(state.sightings, unit) {
         Ok(entry), Ok(sighting) ->
           case
             creature_path.distance(from: here, to: sighting.place)
             <=. reach_of(attack:, target: sighting)
           {
-            True -> [#(cast_target.unit, entry, sighting)]
+            True -> [#(unit, entry, sighting)]
             False -> []
           }
         _, _ -> []
@@ -3936,7 +4007,8 @@ fn facing_toward(body body: area.Pose, place place: Place) -> area.Pose {
 /// which holds for a server-placed row too), not when the unit leaves the fight. So the row is struck while the target is a viewer, a target
 /// that died or left the threat list still being in the world, and nobody is struck once
 /// the target is no longer a viewer (`Unseen`: it left, logged out, camped or was
-/// despawned).
+/// despawned). A field's spot holds its own unit, which its viewers keep, so its rows are
+/// struck whoever has left.
 fn centre_of(
   state state: State,
   fighter fighter: Fighter,
@@ -3971,26 +4043,43 @@ fn centre_of(
   }
 }
 
-/// The newest sighting of the unit a charge is cast on.
+/// Where what a charge is cast on is now: the newest sighting of the unit, or a field's spot,
+/// which stays and has no radius.
 fn seen_target(
   state state: State,
   cast_target cast_target: CastTarget,
 ) -> Sighting {
-  let assert Ok(sighting) = dict.get(state.sightings, cast_target.unit)
-    as "a cast target was sighted, and a sighting is never dropped"
-  sighting
+  case cast_target {
+    CastUnit(unit:, ..) -> {
+      let assert Ok(sighting) = dict.get(state.sightings, unit)
+        as "a cast target was sighted, and a sighting is never dropped"
+      sighting
+    }
+    CastSpot(placed:) ->
+      Sighting(
+        unit_id: placed.unit_id,
+        place: placed.place,
+        seq: 0,
+        hit_radius: 0.0,
+      )
+  }
 }
 
-/// The unit the round's charge is cast on while it is in the viewers' world, which is while
-/// its address is a viewer of the creature; none for a cast on no one.
+/// What the round's charge is cast on while it is in the viewers' world: a player while its
+/// address is a viewer of the creature, a field's spot whoever watches; none for a cast on
+/// no one.
 fn cast_target_in_world(
   round round: Round,
   viewers viewers: Set(UnitAddress),
 ) -> Option(CastTarget) {
   option.then(round.start.target, fn(cast_target) {
-    case set.contains(viewers, cast_target.unit) {
-      True -> Some(cast_target)
-      False -> None
+    case cast_target {
+      CastSpot(..) -> Some(cast_target)
+      CastUnit(unit:, ..) ->
+        case set.contains(viewers, unit) {
+          True -> Some(cast_target)
+          False -> None
+        }
     }
   })
 }
@@ -4248,7 +4337,7 @@ fn closed_round(
     cancels_of(round:),
     unlisted_of(entries: round.go_rounds, closing: GoWritten),
     written_all(fighter:, round:),
-    [ToViewers(ending)],
+    round_ended(round:, ending:),
   ])
 }
 
@@ -4970,7 +5059,10 @@ fn killed(
           list.flatten([
             cancels_of(round:),
             unlisted_of(entries: round.go_rounds, closing: NoGoWritten),
-            [ToViewers(unit_news.CastFinished(cast_id: round.cast_id))],
+            round_ended(
+              round:,
+              ending: unit_news.CastFinished(cast_id: round.cast_id),
+            ),
           ])
         })
         |> list.append(waiting_cancelled(waiting:))
