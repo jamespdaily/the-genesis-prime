@@ -797,8 +797,8 @@ pub type Reading {
     taxing: Option(Taxing),
     answer: store.ItemsAnswer,
   )
-  /// The answer of the items to the payment of a fare.
-  ReadPayingFare(fare: Int, for: FareFor, answer: store.ItemsAnswer)
+  /// What the store answers an ask of travel with.
+  ForTravel(reading: TravelReading)
   /// The answer of a save of the player's place, with what follows the save.
   ReadSave(then: AfterSave, answer: store.MoveAnswer)
   /// What an ask about a tradeskill, a recipe or a talent is answered with.
@@ -825,8 +825,6 @@ pub type Reading {
     changes: List(store.HeldAchievement),
     answer: store.AchievementsAnswer,
   )
-  /// The answer of a saved taxi node.
-  ReadSavingTaxiNode(node_id: Int, seq: Int, answer: store.TaxiNodesAnswer)
   /// What an ask about a title is answered with.
   ForTitle(reading: TitleReading)
   ReadFoundingGuild(
@@ -835,8 +833,6 @@ pub type Reading {
     seq: Int,
     answer: store.GuildsAnswer,
   )
-  /// The answer of a saved bind point.
-  ReadBinding(bind_point_id: Int, answer: store.BindAnswer)
   /// The answer of a character's row to the request `asked`.
   ReadInfo(asked: CharacterInfoRequest, answer: store.InfoAnswer)
   /// What an ask of friendship's is answered with: the lists, the account's friends and the neighbours.
@@ -869,6 +865,16 @@ pub type Reading {
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
   )
+}
+
+/// What the store answers an ask of travel with.
+pub type TravelReading {
+  /// The answer of the items to the payment of a fare.
+  ReadPayingFare(fare: Int, for: FareFor, answer: store.ItemsAnswer)
+  /// The answer of a saved taxi node.
+  ReadSavingTaxiNode(node_id: Int, seq: Int, answer: store.TaxiNodesAnswer)
+  /// The answer of a saved bind point.
+  ReadBinding(bind_point_id: Int, answer: store.BindAnswer)
 }
 
 /// What an ask about a reward is answered with.
@@ -1724,7 +1730,9 @@ fn expects(kind kind: Kind) -> Expects {
         )
       })
     PayingFare(fare:, for:) ->
-      ExpectsItems(fn(answer) { ReadPayingFare(fare:, for:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForTravel(ReadPayingFare(fare:, for:, answer:))
+      })
     Spending(ref:, item:, spend:, facts:, gives:) ->
       ExpectsItems(fn(answer) {
         ForItem(ReadSpending(ref:, item:, spend:, facts:, gives:, answer:))
@@ -1801,7 +1809,7 @@ fn expects(kind kind: Kind) -> Expects {
         ForPath(ReadChanging(change:, seq:, place:, answer:))
       })
     Binding(bind_point_id:) ->
-      ExpectsBind(fn(answer) { ReadBinding(bind_point_id:, answer:) })
+      ExpectsBind(fn(answer) { ForTravel(ReadBinding(bind_point_id:, answer:)) })
     Informing(asked:) -> ExpectsInfo(fn(answer) { ReadInfo(asked:, answer:) })
     Finding(then:) ->
       ExpectsFriendships(fn(answer) { ForFriendship(ReadFound(then:, answer:)) })
@@ -1914,7 +1922,7 @@ fn expects(kind kind: Kind) -> Expects {
       })
     SavingTaxiNode(node_id:, seq:) ->
       ExpectsTaxiNodes(fn(answer) {
-        ReadSavingTaxiNode(node_id:, seq:, answer:)
+        ForTravel(ReadSavingTaxiNode(node_id:, seq:, answer:))
       })
     SavingTitle(title_id:, received_unix_seconds:, source:) ->
       ExpectsTitles(fn(answer) {

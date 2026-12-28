@@ -884,14 +884,12 @@ fn read_store(
         taxing:,
         answer:,
       )
-    character_ask.ReadPayingFare(fare:, for:, answer:) ->
-      travel_step.fare_paid_answered(state:, fare:, for:, answer:)
+    character_ask.ForTravel(reading:) ->
+      travel_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadSave(then:, answer:) ->
       save_step.save_answered(state:, rules:, now:, then:, answer:)
     character_ask.ForTradeskill(reading:) ->
       tradeskill_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadSavingTaxiNode(node_id:, seq:, answer:) ->
-      travel_step.taxi_node_answered(state:, node_id:, seq:, answer:)
     character_ask.ForPath(reading:) ->
       path_step.answered(state:, rules:, now:, reading:)
     character_ask.ForReward(reading:) ->
@@ -927,8 +925,6 @@ fn read_store(
         changes:,
         answer:,
       )
-    character_ask.ReadBinding(bind_point_id:, answer:) ->
-      travel_step.bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
       info_step.info_read(state:, asked:, answer:)
     character_ask.ForMail(reading:) ->
