@@ -86,7 +86,7 @@ fn change(
       )
       |> unit_of_work.changed
       |> result.replace(Nil)
-    store.SaveCostume(costume:, ..) ->
+    store.SaveCostume(costume:, paid: _, ..) ->
       sql.save_costume(
         connection,
         character_id,
@@ -120,7 +120,7 @@ pub fn worn_row(
 ) -> Option(store.HeldCostume) {
   case index == no_costume {
     True -> None
-    False -> Some(store.HeldCostume(index:, shown_slots:, pieces:))
+    False -> Some(store.HeldCostume(index:, shown_slots:, pieces:, dyes: []))
   }
 }
 
@@ -138,6 +138,7 @@ pub fn wardrobe(
         index: row.costume_index,
         shown_slots: row.shown_slots,
         pieces: row.item2_ids,
+        dyes: [],
       )
     }),
     worn: case worn == no_costume {

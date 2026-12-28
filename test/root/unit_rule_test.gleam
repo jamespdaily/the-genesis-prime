@@ -143,6 +143,7 @@ fn start(
     schematics: set.new(),
     tradeskill_tiers: dict.new(),
     generic_unlocks: set.new(),
+    looks: set.new(),
     group_id: 0,
   )
 }

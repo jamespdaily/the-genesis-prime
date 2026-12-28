@@ -18,6 +18,7 @@
 ////   8534 a shield.
 
 import character/item/equip_requirement_support
+import genesis_prime/character/account_currency
 import genesis_prime/character/costume/costume.{type Wardrobe, Wardrobe}
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
@@ -283,7 +284,18 @@ pub fn a_look_a_costume_uses_is_not_forgotten_test() -> Nil {
     Wardrobe(
       ..holding([chest]),
       costumes: dict.from_list([
-        #(2, HeldCostume(index: 2, shown_slots: 127, pieces:)),
+        #(
+          2,
+          HeldCostume(index: 2, shown_slots: 127, pieces:, dyes: [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+          ]),
+        ),
       ]),
     )
   }
@@ -343,6 +355,9 @@ fn save(
     tables: character_tables.shared(),
     wardrobe:,
     wearer: warrior(),
+    items: [],
+    currencies: currency.Currencies(dict.new()),
+    account_currencies: account_currency.from_held(held: []),
     open: 4,
     request:,
   )
@@ -398,9 +413,11 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
     },
   )
   assert save(wardrobe:, request: good)
-    == Ok(
-      costume.Saved(
-        costume: HeldCostume(index: 0, shown_slots: 0x7F, pieces: [
+    == Ok(costume.Saved(
+      costume: HeldCostume(
+        index: 0,
+        shown_slots: 0x7F,
+        pieces: [
           chest,
           0,
           0,
@@ -408,9 +425,11 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
           0,
           0,
           0,
-        ]),
+        ],
+        dyes: [0, 0, 0, 0, 0, 0, 0],
       ),
-    )
+      paid: None,
+    ))
     as "a costume of unlocked looks is saved"
   // A look forgotten since the save stays in that costume, and a new use of it is refused.
   let kept =
@@ -419,15 +438,20 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
       costumes: dict.from_list([
         #(
           0,
-          HeldCostume(index: 0, shown_slots: 0x7F, pieces: [
-            chest,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-          ]),
+          HeldCostume(
+            index: 0,
+            shown_slots: 0x7F,
+            pieces: [
+              chest,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+            ],
+            dyes: [0, 0, 0, 0, 0, 0, 0],
+          ),
         ),
       ]),
     )
@@ -454,15 +478,21 @@ pub fn a_save_is_refused_with_the_clients_code_test() -> Nil {
     as "a refusal is answered with 0x257"
   assert costume.unsaved_frames(
       change: costume.Saved(
-        costume: HeldCostume(index: 1, shown_slots: 0x7F, pieces: [
-          chest,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-        ]),
+        costume: HeldCostume(
+          index: 1,
+          shown_slots: 0x7F,
+          pieces: [
+            chest,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+          ],
+          dyes: [0, 0, 0, 0, 0, 0, 0],
+        ),
+        paid: None,
       ),
       constraint: None,
     )

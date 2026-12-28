@@ -477,15 +477,20 @@ pub fn the_select_screen_shows_the_worn_costume_test() -> Nil {
       worn: list.map(under, Item2Id),
       // The weapon slot (bit 6) is hidden.
       costume: Some(
-        store.HeldCostume(index: 0, shown_slots: 0x3F, pieces: [
-          chest_costume,
-          0,
-          head_costume,
-          0,
-          0,
-          0,
-          0,
-        ]),
+        store.HeldCostume(
+          index: 0,
+          shown_slots: 0x3F,
+          pieces: [
+            chest_costume,
+            0,
+            head_costume,
+            0,
+            0,
+            0,
+            0,
+          ],
+          dyes: [0, 0, 0, 0, 0, 0, 0],
+        ),
       ),
     )
   // A character whose worn index has no stored costume is listed with none.

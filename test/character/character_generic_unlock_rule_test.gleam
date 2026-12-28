@@ -419,3 +419,22 @@ pub fn every_shipped_set_has_one_account_scope_entry_test() -> Nil {
   assert planted([#("genericUnlockEntryId00", Integer(0))])
     == "the GenericUnlockSet row 101 gives 0 entries, and only one entry is built"
 }
+
+/// Every Item2 row with a GenericUnlockSet holds a charge (all 418 are type 332 with maxCharges
+/// 1), which the use of one takes: Item2 29004 with no charge is a changed row.
+pub fn the_load_refuses_a_dye_item_with_no_charge_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(rows) =
+    fixture_tables.change(
+      rows: fixture_tables.rows(),
+      table: "Item2",
+      id: 29_004,
+      with: [#("maxCharges", Integer(0))],
+    )
+  let assert Error(table_store.DerivationFailed(name:, reason:)) =
+    fixture_tables.load(rows:)
+    as "an item whose unlock takes nothing fails the load"
+  assert name == "GenericUnlockSets"
+  assert reason
+    == "the Item2 row 29004 names a GenericUnlockSet and holds no charge for a use to take"
+}

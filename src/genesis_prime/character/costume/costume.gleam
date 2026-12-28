@@ -26,6 +26,7 @@
 ////   15, the server's rule: a first message that came late makes an honest second one look early.
 ////   A wardrobe a play loaded holds no time of a change.
 
+import genesis_prime/character/account_currency
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/tradeskill/circuit_craft
@@ -49,8 +50,8 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
-  type CurrencyChange, type HeldCostume, type HeldItem, type HeldWardrobe,
-  CurrencyChange, HeldCostume,
+  type CostumePayment, type CurrencyChange, type HeldCostume, type HeldItem,
+  type HeldWardrobe, CurrencyChange, HeldCostume,
 }
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_lookup
@@ -100,7 +101,8 @@ pub type Change {
   /// The look of this held item, which gains the bits `flags_set` and costs `paid`.
   Unlocked(item: HeldItem, flags_set: Int, paid: Option(CurrencyChange))
   Forgot(item2_id: Int)
-  Saved(costume: HeldCostume)
+  /// The costume, with what its dyes cost.
+  Saved(costume: HeldCostume, paid: Option(CostumePayment))
   Wore(index: Option(Int))
 }
 
@@ -291,6 +293,9 @@ pub fn save(
   tables tables: table_store.Tables,
   wardrobe wardrobe: Wardrobe,
   wearer wearer: equip_requirement.Wearer,
+  items _items: List(HeldItem),
+  currencies _currencies: currency.Currencies,
+  account_currencies _account_currencies: account_currency.AccountCurrencies,
   open open: Int,
   request request: CostumeSaveRequest,
 ) -> Result(Change, Refusal) {
@@ -324,13 +329,15 @@ pub fn save(
     })
   case checked {
     Ok(Nil) ->
-      Ok(
-        Saved(costume: HeldCostume(
+      Ok(Saved(
+        costume: HeldCostume(
           index:,
           shown_slots: request.shown_slots,
           pieces: list.map(pieces, fn(piece) { piece.item2_id }),
-        )),
-      )
+          dyes: list.map(pieces, fn(_) { 0 }),
+        ),
+        paid: None,
+      ))
     Error(Unfit(why)) -> refused(why)
     Error(Unchecked(why)) -> Error(PieceUnchecked(why:, index:, kind:))
   }
@@ -442,7 +449,7 @@ pub fn applied(wardrobe wardrobe: Wardrobe, change change: Change) -> Wardrobe {
       )
     Forgot(item2_id:) ->
       Wardrobe(..wardrobe, looks: set.delete(wardrobe.looks, item2_id))
-    Saved(costume:) ->
+    Saved(costume:, ..) ->
       Wardrobe(
         ..wardrobe,
         costumes: dict.insert(wardrobe.costumes, costume.index, costume),
@@ -460,7 +467,7 @@ pub fn answer_frames(change change: Change) -> List(Frame) {
     Forgot(item2_id:) -> [
       look_frame(item2_id, look_result.ForgetItemSuccess),
     ]
-    Saved(costume:) -> [
+    Saved(costume:, ..) -> [
       Frame(
         message_id: costume_changed.message_id,
         body: bit_stream.must(
@@ -507,7 +514,7 @@ pub fn unsaved_frames(
     Forgot(item2_id:) -> [
       look_frame(item2_id, look_result.ForgetItemFailed),
     ]
-    Saved(costume:) -> [
+    Saved(costume:, ..) -> [
       save_frame(costume.index, own_kind, save_result.UnknownError),
     ]
     Wore(..) -> []

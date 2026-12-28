@@ -83,6 +83,9 @@ pub fn asked(
           tables: rules.tables,
           wardrobe: state.wardrobe,
           wearer: character_step.wearer_of(state:, rules:, place: facts.place),
+          items: state.items,
+          currencies: state.currencies,
+          account_currencies: state.account_currencies,
           open: open_slots(rules:),
           request: message,
         ),
@@ -178,8 +181,14 @@ fn request(
       )
     costume.Forgot(item2_id:) ->
       store.ForgetLook(account_id:, character_id:, session_epoch:, item2_id:)
-    costume.Saved(costume:) ->
-      store.SaveCostume(account_id:, character_id:, session_epoch:, costume:)
+    costume.Saved(costume:, paid:) ->
+      store.SaveCostume(
+        account_id:,
+        character_id:,
+        session_epoch:,
+        costume:,
+        paid:,
+      )
     costume.Wore(index:) ->
       store.WearCostume(account_id:, character_id:, session_epoch:, index:)
   }

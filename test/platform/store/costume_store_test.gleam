@@ -9,14 +9,16 @@
 
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
-  type HeldItem, CostumeNotSaved, CostumeRefused, CostumeSaved, CurrencyChange,
-  ForCostumes, HeldCostume, HeldItem, HeldWardrobe,
+  type HeldItem, AccountId, CostumeNotSaved, CostumeRefused, CostumeSaved,
+  CurrencyChange, ForCostumes, HeldCostume, HeldItem, HeldWardrobe,
+  PaidInCredits, PaidInTokens,
 }
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Stored}
 import support/character_support
+import support/game_wire_support
 import tools/owned_test
 
 const chest = 81_359
@@ -133,15 +135,20 @@ pub fn an_unlock_pays_binds_and_stores_together_test() -> Nil {
 }
 
 fn costume(index: Int, item2_id: Int) -> store.HeldCostume {
-  HeldCostume(index:, shown_slots: 0xFFFFFFFF, pieces: [
-    item2_id,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-  ])
+  HeldCostume(
+    index:,
+    shown_slots: 0xFFFFFFFF,
+    pieces: [
+      item2_id,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+    ],
+    dyes: [0, 0, 0, 0, 0, 0, 0],
+  )
 }
 
 fn save(
@@ -157,6 +164,7 @@ fn save(
       character_id:,
       session_epoch: epoch,
       costume:,
+      paid: None,
     ),
   )
 }
@@ -270,4 +278,73 @@ pub fn a_save_a_wear_and_a_forget_change_nothing_for_a_later_login_test() -> Nil
   let #(_, after, _, _) = login(stored, character_id)
   assert after.worn == None as "and none is worn"
   account_store_support.stop(stored.store)
+}
+
+/// A dyed costume at the index 0, its chest dyed.
+fn dyed(dye: Int) -> store.HeldCostume {
+  HeldCostume(..costume(0, chest), dyes: [dye, 0, 0, 0, 0, 0, 0])
+}
+
+pub fn a_dyed_save_pays_and_stores_together_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stored = holding_a_chest()
+  let character_id = stored.character_id
+  let AccountId(account) = stored.account
+  game_wire_support.stored_row(
+    stored.store.pool,
+    "insert into account_currency (account_id, account_currency_type_id, amount) values ($1, 9, 25)",
+    [account],
+  )
+  let #(epoch, _, _, _) = login(stored, character_id)
+  let save_paid = fn(epoch, dye, paid) {
+    asked(
+      stored:,
+      request: store.SaveCostume(
+        account_id: stored.account,
+        character_id:,
+        session_epoch: epoch,
+        costume: dyed(dye),
+        paid: Some(paid),
+      ),
+    )
+  }
+  let credits = fn(held, after) {
+    PaidInCredits(CurrencyChange(currency_type_id: 1, held:, after:))
+  }
+  let tokens = fn(held, after) {
+    PaidInTokens(CurrencyChange(currency_type_id: 9, held:, after:))
+  }
+  list.each(
+    [
+      #("fewer credits are held than named", epoch, credits(2000, 1000)),
+      #("fewer tokens are held than named", epoch, tokens(35, 25)),
+      #("more tokens than named", epoch, tokens(15, 5)),
+    ],
+    fn(row) {
+      let #(name, epoch, paid) = row
+      assert save_paid(epoch, 0x8000_0001, paid) == CostumeNotSaved as name
+    },
+  )
+  assert save_paid(epoch, 0x8000_0001, credits(1000, 600)) == CostumeSaved
+    as "paid in credits"
+  assert save_paid(epoch, 0xBFFF_FFFF, tokens(25, 15)) == CostumeSaved
+    as "paid in tokens"
+  let #(second, wardrobe, held, _) = login(stored, character_id)
+  assert held == 600 as "the credits were taken once"
+  assert wardrobe.costumes == [dyed(0xBFFF_FFFF)] as "the last dyes are kept"
+  assert save_paid(epoch, 0x8000_0002, credits(600, 500)) == CostumeNotSaved
+    as "an earlier login changes nothing"
+  assert save_paid(second, 0x8000_0002, tokens(15, 5)) == CostumeSaved
+    as "the tokens left are as held"
+  let assert store.CharacterLoaded(wardrobe:, account_currencies:, ..) =
+    account_store_support.load_character(
+      store: stored.store,
+      account: stored.account,
+      character_id:,
+    )
+    as "the account's character loads"
+  assert wardrobe.costumes == [dyed(0x8000_0002)]
+    as "a payment and its costume are kept together"
+  assert account_currencies == [store.HeldAccountCurrency(9, 5)]
+    as "the tokens were taken twice"
 }

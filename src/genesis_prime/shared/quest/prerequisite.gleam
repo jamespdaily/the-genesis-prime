@@ -645,6 +645,10 @@ pub type Checker {
     /// The GenericUnlockEntry ids the account holds: what type 245 reads (`0x1404a1790`). `None`
     /// is a check with no copy of them, whose conditions of type 245 are not read.
     generic_unlocks: Option(Set(Int)),
+    /// The Item2 ids of the looks the account has unlocked: what type 275 reads
+    /// (`Prerequisite.prerequisiteTypeId.275.account_items`). `None` is a check with no copy of
+    /// them, whose conditions of type 275 are not read.
+    looks: Option(Set(Int)),
     /// The EldanAugmentation ids of the active action set's AMPs: what type 227 reads
     /// (`Prerequisite.prerequisiteTypeId.227`). `None` is a check with no copy of them, whose
     /// conditions of type 227 are not read.
@@ -1103,6 +1107,7 @@ pub fn of_world() -> Subject {
       bar: None,
       achievements: None,
       generic_unlocks: None,
+      looks: None,
       amps: None,
       entitlements: None,
     )),

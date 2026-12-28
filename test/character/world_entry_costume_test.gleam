@@ -28,15 +28,20 @@ fn wearing_a_chest() -> store.HeldWardrobe {
   HeldWardrobe(
     looks: [chest_costume],
     costumes: [
-      HeldCostume(index: 0, shown_slots: 0x7F, pieces: [
-        chest_costume,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-      ]),
+      HeldCostume(
+        index: 0,
+        shown_slots: 0x7F,
+        pieces: [
+          chest_costume,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+        ],
+        dyes: [0, 0, 0, 0, 0, 0, 0],
+      ),
     ],
     worn: Some(0),
   )

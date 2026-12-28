@@ -421,6 +421,7 @@ pub fn items_copied(
         answered: state.spend_answered,
         schematics: state.schematics,
         generic_unlocks: set.from_list(state.generic_unlocks),
+        looks: set.new(),
         collected: state.collected,
         offered: trade.offered(trade: state.trade, items:),
       ),

@@ -147,6 +147,7 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       answered: 0,
       schematics: set.new(),
       generic_unlocks: set.new(),
+      looks: set.new(),
       collected: [],
       offered: set.new(),
     )
@@ -395,6 +396,7 @@ fn a_unit_holding(revisions revisions: Revisions) -> Copies {
     schematics: set.new(),
     tradeskill_tiers: dict.new(),
     generic_unlocks: set.new(),
+    looks: set.new(),
     collected: [],
     offered: set.new(),
   )

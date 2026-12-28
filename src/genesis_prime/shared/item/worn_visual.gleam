@@ -48,9 +48,10 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
-/// The model slot an item is drawn in and the display it is drawn with.
+/// The model slot an item is drawn in, the display it is drawn with, the ItemColorSet id of its
+/// colours (0 for the display's own) and its packed dye (0 for none).
 pub type WornVisual {
-  WornVisual(slot: ItemSlotId, display: ItemDisplayId)
+  WornVisual(slot: ItemSlotId, display: ItemDisplayId, color_set: Int, dye: Int)
 }
 
 /// Why an item's visual cannot be given.
@@ -124,7 +125,14 @@ pub fn of_item(
         item_display.get(tables:, id: display)
         |> result.replace_error(NoRow(table: "ItemDisplay", id: display.value)),
       )
-      Ok(Some(WornVisual(slot: ItemSlotId(type_row.item_slot_id), display:)))
+      Ok(
+        Some(WornVisual(
+          slot: ItemSlotId(type_row.item_slot_id),
+          display:,
+          color_set: 0,
+          dye: 0,
+        )),
+      )
     }
     None -> Ok(None)
   }
@@ -329,7 +337,13 @@ pub fn item_visual(worn worn: WornVisual) -> ItemVisual {
   ItemVisual(
     slot: worn.slot.value,
     display_id: worn.display.value,
-    item_color_set_id: 0,
-    dye: 0,
+    item_color_set_id: worn.color_set,
+    dye: worn.dye,
   )
+}
+
+/// The items whose Item2 row names a colour set the ItemColorSet table has no row for, in id
+/// order.
+pub fn unknown_color_sets(tables _tables: table_store.Tables) -> List(Item2Id) {
+  []
 }

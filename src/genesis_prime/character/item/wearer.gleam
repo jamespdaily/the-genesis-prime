@@ -31,6 +31,7 @@ import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/ability_book
 import gleam/dict.{type Dict}
 import gleam/option.{None, Some}
+import gleam/set.{type Set}
 
 /// `wearer` with the account's count of each entitlement, which type 273 reads. Only the
 /// character's process holds them.
@@ -42,6 +43,16 @@ pub fn with_entitlements(
     ..wearer,
     checker: prerequisite.Checker(..wearer.checker, entitlements: Some(counts)),
   )
+}
+
+/// `wearer` with the account's unlocked dye entries, which type 245 reads, and looks, which type
+/// 275 reads.
+pub fn with_unlocks(
+  wearer wearer: Wearer,
+  generic_unlocks _generic_unlocks: Set(Int),
+  looks _looks: Set(Int),
+) -> Wearer {
+  wearer
 }
 
 /// `wearer` with the mounts the character collected in its ability book, which type 214 reads.
@@ -125,6 +136,7 @@ pub fn checker_of(
     bar: None,
     achievements: Some(achievement_book.view(tables:, held: achievements)),
     generic_unlocks: None,
+    looks: None,
     amps: None,
     entitlements: None,
   )

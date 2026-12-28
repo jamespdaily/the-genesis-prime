@@ -701,6 +701,7 @@ fn start_or_fault(
         schematics:,
         collected:,
         generic_unlocks: set.from_list(generic_unlocks),
+        looks: set.new(),
         worn: gear.of_dressed(
           tables:,
           items:,
@@ -763,6 +764,7 @@ fn unit_start_of(
   schematics schematics: Set(Int),
   collected collected: List(ability_book.Collected),
   generic_unlocks generic_unlocks: Set(Int),
+  looks looks: Set(Int),
   worn worn: gear.Gear,
   tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
   group_id group_id: Int,
@@ -789,6 +791,7 @@ fn unit_start_of(
     schematics:,
     collected:,
     generic_unlocks:,
+    looks:,
     gear: worn,
     path: character.path,
     tradeskill_tiers:,
@@ -2208,6 +2211,7 @@ pub fn joined(
               schematics:,
               collected:,
               generic_unlocks: set.from_list(generic_unlocks),
+              looks: set.new(),
               worn:,
               tradeskill_tiers: tradeskill_book.tiers(
                 book: tradeskills,

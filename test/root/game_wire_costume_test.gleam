@@ -231,3 +231,134 @@ pub fn a_player_unlocks_saves_and_wears_a_costume_another_player_sees_test() -> 
   game_client.close(game: entered.first)
   login_support.stop(entered.started)
 }
+
+/// The 0x933 of `unit_id` among the frames draws the costume's chest with this dye.
+fn dyed_redraw(frames: List(Frame), unit_id: Int, dye: Int) -> Bool {
+  bot_frames.decoded(
+    frames,
+    unit_item_visuals_changed.message_id,
+    unit_item_visuals_changed.decode,
+  )
+  |> list.any(fn(changed) {
+    changed.unit_id == unit_id
+    && list.any(changed.item_visuals, fn(visual) {
+      visual.display_id == 4595 && visual.dye == dye
+    })
+  })
+}
+
+// Whole server: a paid, dyed save and its wear pass the sockets, the connection, the character, the store, the unit and the map to two clients, which no layer below holds together
+pub fn a_player_dyes_a_costume_another_player_sees_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started = login_support.start(time:)
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let account_of =
+    "select account_id, $2::int from character where character_id = $1"
+  let entered =
+    two_players_enter_seeded(started:, seed: fn(first, _) {
+      game_wire_support.stored_row(
+        pool,
+        "insert into account_costume_item (account_id, item2_id) " <> account_of,
+        [first, chest_costume],
+      )
+      // GenericUnlockEntry 186 and 65 unlock the DyeColorRamp rows 4 and 3.
+      list.each([186, 65], fn(entry) {
+        game_wire_support.stored_row(
+          pool,
+          "insert into account_generic_unlock (account_id, generic_unlock_entry_id) "
+            <> account_of,
+          [first, entry],
+        )
+      })
+      game_wire_support.stored_row(
+        pool,
+        "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, $2) on conflict (character_id, currency_type_id) do update set amount = excluded.amount",
+        [first, 10_000],
+      )
+    })
+  let assert Ok(seen_first) =
+    list.last(
+      list.filter(entered.second_burst, fn(frame) { frame.message_id == 0x0262 }),
+    )
+    as "the second's burst ends with the first player's create"
+  let first_unit = unit_of(seen_first)
+  let none = CostumePiece(item2_id: 0, dye_1: 0, dye_2: 0, dye_3: 0)
+  game_client.send_world(
+    game: entered.first,
+    message_id: costume_save_request.message_id,
+    body: game_client.encoded_body(
+      costume_save_request.encode(CostumeSaveRequest(
+        index: 0,
+        kind: 0,
+        mannequin_decor_id: 0,
+        chest: CostumePiece(
+          item2_id: chest_costume,
+          dye_1: 4,
+          dye_2: 3,
+          dye_3: 0,
+        ),
+        legs: none,
+        head: none,
+        shoulder: none,
+        feet: none,
+        hands: none,
+        weapon: none,
+        shown_slots: 0x7F,
+        service_token: 0,
+      )),
+    ),
+  )
+  let #(saved, first_have) =
+    game_wire_support.await_settled(
+      time:,
+      game: entered.first,
+      have: entered.first_have,
+      what: "the answer to the save",
+      found: fn(frames) {
+        list.contains(ids(frames), costume_save_result.message_id)
+      },
+    )
+  // The ramps 4 and 3 have the rampIndexes 3 and 2.
+  let dye = 0x8000_0000 + 3 + 2 * 1024
+  let assert [changed] =
+    bot_frames.decoded(
+      saved,
+      costume_changed.message_id,
+      costume_changed.decode,
+    )
+    as "one 0xD8"
+  assert changed.costume.dye_chest == dye as "the packed dye of the chest"
+  // Level 1: 90.2 and 33.1 credits, each rounded up (0x14070c8c0).
+  assert list.contains(
+    saved,
+    currency.changed_frame(currency_type_id: 1, total: 10_000 - 91 - 34),
+  )
+    as "the dyes are paid"
+  game_client.send_world(
+    game: entered.first,
+    message_id: costume_wear_request.message_id,
+    body: game_client.encoded_body(
+      costume_wear_request.encode(CostumeWearRequest(index: 0)),
+    ),
+  )
+  let #(_, _) =
+    game_wire_support.await_settled(
+      time:,
+      game: entered.first,
+      have: first_have,
+      what: "the sender's dyed 0x933",
+      found: dyed_redraw(_, first_unit, dye),
+    )
+  let #(_, _) =
+    game_wire_support.await_settled(
+      time:,
+      game: entered.second,
+      have: entered.second_have,
+      what: "the other player's dyed 0x933",
+      found: dyed_redraw(_, first_unit, dye),
+    )
+  game_client.close(game: entered.second)
+  game_client.close(game: entered.first)
+  login_support.stop(entered.started)
+}

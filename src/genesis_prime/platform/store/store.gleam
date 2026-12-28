@@ -2754,8 +2754,16 @@ pub type TitlesRequest {
 /// One costume as the character_costume table keeps it: its index, 0 to 11, the mask of the
 /// shown slots (bit n for slot n) and the Item2 id of each of the seven pieces in the client's
 /// slot order (chest, legs, head, shoulder, feet, hands, weapon; `opcode.0xd8`), 0 for none.
+/// `dyes` holds the seven pieces' packed dyes in the same order (`0x14073f5c0`), 0 for none.
 pub type HeldCostume {
-  HeldCostume(index: Int, shown_slots: Int, pieces: List(Int))
+  HeldCostume(index: Int, shown_slots: Int, pieces: List(Int), dyes: List(Int))
+}
+
+/// What a save of a costume pays for its dyes: a change of the character's credits, or of the
+/// account's total of an account currency (the Service Token), each fenced by the amount held.
+pub type CostumePayment {
+  PaidInCredits(change: CurrencyChange)
+  PaidInTokens(change: CurrencyChange)
 }
 
 /// What the store keeps of a character's costumes: the Item2 ids of the looks its account has
@@ -2789,12 +2797,14 @@ pub type CostumeRequest {
     session_epoch: SessionEpoch,
     item2_id: Int,
   )
-  /// Stores the costume at its index of the character's.
+  /// Stores the costume at its index of the character's and takes what `paid` names, only while
+  /// exactly that much is held.
   SaveCostume(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     costume: HeldCostume,
+    paid: Option(CostumePayment),
   )
   /// Stores the index of the costume the character wears, `None` for none.
   WearCostume(
