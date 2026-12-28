@@ -14,7 +14,8 @@ import gleam/option.{None}
 
 /// Message 0x262 for a pinata of `count` of a loot, as unit `loot_id`, at `place`, with the
 /// creature and display `look` names. `loot_type` and `item_id` are the loot record's: 0 and
-/// the Item2 row for an item, 2 and the CurrencyType for cash (`0x1405fe2f0`). The tail
+/// the Item2 row for an item, 2 and the CurrencyType for cash, whose id the client does not read
+/// here (`0x140096540`, `0x140456960`): it takes it from the loot notify. The tail
 /// has no health, level, stats or properties (the client's type 18 case reads none,
 /// `0x140096540`); the factions and the outfit info are open (the
 /// schema asks what each should be) and are sent as 0; the world object and socket are 0 and the

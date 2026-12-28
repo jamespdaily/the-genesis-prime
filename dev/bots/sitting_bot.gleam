@@ -1348,7 +1348,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sitting bot loot",
-      missing: "a cash drop and the loot spells: the vacuum names a cash drop at any range as the client's check does, but the sitting never ran a creature that drops cash, and the bot does not take a drop by walking over it (that takes only cash and loot spells)",
+      missing: "a taken cash drop's new total and notice (0x0919, 0x00DD) are not checked, only its 0x08A5; and the bot does not take a drop by walking over it (that takes only cash and loot spells)",
     ),
     gap.Entry(
       area: "Sitting bot loot",

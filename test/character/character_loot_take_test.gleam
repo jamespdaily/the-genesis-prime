@@ -288,13 +288,16 @@ pub fn a_take_of_a_loot_the_client_would_refuse_changes_nothing_test() -> Nil {
   })
 }
 
-pub fn a_click_take_beyond_five_is_refused_and_within_is_accepted_test() -> Nil {
+pub fn a_click_take_of_an_item_reaches_as_far_as_a_vacuum_test() -> Nil {
   use <- owned_test.run(10_000)
+  // The client measures its 5.0 from where it threw the pickup, 4 to 8 units or more from the
+  // corpse (0x14045f080), which the server never learns.
   // The edge gap is the distance less the player's hit radius, the pickup unit's radius being 0.
-  let reach = 5.0 +. place_support.player_hit_radius
+  let reach = 30.0 +. place_support.player_hit_radius
   let rows = [
-    #(reach -. 0.01, True, "just inside 5.0 between the edges"),
-    #(reach +. 0.01, False, "just outside 5.0 between the edges"),
+    #(13.0, True, "on a pickup thrown 13 units from its corpse"),
+    #(reach -. 0.01, True, "just inside 30.0 between the edges"),
+    #(reach +. 0.01, False, "just outside 30.0 between the edges"),
   ]
   list.each(rows, fn(row) {
     let #(distance, accepted, why) = row
@@ -313,9 +316,8 @@ pub fn a_click_take_beyond_five_is_refused_and_within_is_accepted_test() -> Nil 
   })
 }
 
-pub fn a_click_take_of_cash_beyond_five_is_refused_and_a_vacuum_takes_cash_at_any_range_test() -> Nil {
+pub fn a_click_and_a_vacuum_take_cash_at_any_range_test() -> Nil {
   use <- owned_test.run(10_000)
-  let reach = 5.0 +. place_support.player_hit_radius
   let cash_at = fn(distance) {
     let #(held, rules) = holding(drops: [#(credits, 1, distance)])
     let held =
@@ -333,35 +335,12 @@ pub fn a_click_take_of_cash_beyond_five_is_refused_and_a_vacuum_takes_cash_at_an
       _ -> False
     }
   }
-  // A click is held to 5.0 whatever the loot type (0x1403a6440 has no case for cash).
-  let rows = [
-    #(reach -. 0.01, True, "a click of cash just inside 5.0 between the edges"),
-    #(
-      reach +. 0.01,
-      False,
-      "a click of cash just outside 5.0 between the edges",
-    ),
-    #(500.0, False, "a click of cash 500 away"),
-  ]
-  list.each(rows, fn(row) {
-    let #(distance, accepted, why) = row
-    let #(held, rules, drop) = cash_at(distance)
-    let #(after, outs) =
-      take_support.input(state: held, rules:, message: take_support.take(drop:))
-    case accepted {
-      True -> {
-        assert asks_to_set(outs)
-          as { why <> ": the take is accepted and sets the currency" }
-        Nil
-      }
-      False -> take_support.unchanged(before: held, after:, outs:, why:)
-    }
-  })
-  // Only the vacuum takes cash at any range (0x1403a64f0 sets the can-vacuum flag).
-  let #(held, rules, _) = cash_at(500.0)
-  let #(_, outs) =
-    take_support.input(state: held, rules:, message: take_support.vacuum())
-  assert asks_to_set(outs) as "a vacuum takes the cash 500 away"
+  // 0x1403a64f0 has no range for cash; a click's own range is measured from the thrown pickup.
+  use distance <- list.each([7.0, 500.0])
+  let #(held, rules, drop) = cash_at(distance)
+  use message <- list.each([take_support.take(drop:), take_support.vacuum()])
+  let #(_, outs) = take_support.input(state: held, rules:, message:)
+  assert asks_to_set(outs) as "the take sets the currency"
 }
 
 pub fn a_take_with_the_one_bit_is_refused_and_listed_test() -> Nil {

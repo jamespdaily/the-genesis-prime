@@ -19,7 +19,6 @@ import genesis_prime/shared/creature/first_hit.{type FirstHit}
 import genesis_prime/shared/unit/sight
 import gleam/bool
 import gleam/dict.{type Dict}
-import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -106,8 +105,8 @@ pub fn recipients(
 
 /// How many of the paid are of the paid member's party, itself included: 1 with no party.
 fn sharers(member: Member, paid: List(Member)) -> Int {
-  let claim = Claim(player: None, group_id: member.group_id)
-  int.max(1, list.length(party_of(claim, paid)))
+  use <- bool.guard(when: member.group_id == 0, return: 1)
+  list.count(paid, fn(other) { other.group_id == member.group_id })
 }
 
 fn claim_of(hit: Hit, by_address: Dict(UnitAddress, Member)) -> Claim {
