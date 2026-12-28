@@ -54,13 +54,11 @@ import gleam/set
 import gleam/string
 import support/character_intent_support
 import support/character_rule_driver_support as driver
-import support/character_tables
 import support/client_tables
 import support/facts_support
 import support/planted_table.{type Cell, Float, Integer}
 import support/quest_request_support
 import support/quest_walker_support
-import support/tradeskill_learn_support
 import support/vendor_support
 import tools/coverage/gaps
 import tools/owned_test
@@ -91,20 +89,18 @@ fn after_saving(
 ) -> List(Effect) {
   let #(turn_in, _) = support.asked(scene:, tables:)
   let assert quest_turn_in.Saved(then:, ..) =
-    quest_turn_in.answered(
-      tables: character_tables.shared(),
-      turn_in:,
-      items: [],
-      currencies: support.credits(total: scene.credits),
-      account_currencies: support.no_account_currencies(),
-      tradeskills: [],
-      talents: tradeskill_learn_support.no_talents(),
-      answer: store.TurnedIn(
-        credits: scene.credits,
-        made: [],
-        account_currencies: [],
+    support.answered(
+      support.Answering(
+        ..support.answering(
+          turn_in:,
+          answer: store.TurnedIn(
+            credits: scene.credits,
+            made: [],
+            account_currencies: [],
+          ),
+        ),
+        currencies: support.credits(total: scene.credits),
       ),
-      now_unix_ms: 0,
     )
     as "the store's answer is saved"
   then

@@ -26,7 +26,6 @@ import genesis_prime/shared/spell/spell_plan.{
 }
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/strike
@@ -107,24 +106,17 @@ fn went_effects(
   round round: #(List(cast_state.Struck), dict.Dict(Int, List(Int))),
 ) -> List(cast_state.Effect) {
   let #(_, effects) =
-    cast.went(
-      cast: state,
-      caster: support.caster(),
-      now: cast_struck_support.at(ms: 1100),
-      cast_id: asked.cast_id,
-      phase: asked.phase,
-      spell: Error(Nil),
-      struck: round.0,
-      gates_passed: round.1,
-      poses: dict.new(),
-      indexes: dict.new(),
-      units: dict.new(),
-      rolls: [],
-      fired: False,
-      heal_rolls: [],
-      node_left_out: dict.new(),
-      stack_lodged: [],
-      in_area: [],
+    support.answer_go(
+      support.GoAnswer(
+        ..support.go_answer(
+          cast: state,
+          now: cast_struck_support.at(ms: 1100),
+          cast_id: asked.cast_id,
+          phase: asked.phase,
+        ),
+        struck: round.0,
+        gates_passed: round.1,
+      ),
     )
   effects
 }
@@ -521,24 +513,16 @@ fn primary_target_go(
     )
   let assert [parent_asked] = support.goes_asked(effects: raw)
   let #(cast, started) =
-    cast.went(
-      cast: pressed,
-      caster: support.caster(),
-      now: cast_struck_support.at(ms: 1000),
-      cast_id: parent_asked.cast_id,
-      phase: parent_asked.phase,
-      spell: Error(Nil),
-      struck: support.hits([20]),
-      gates_passed: dict.new(),
-      poses: dict.new(),
-      indexes: dict.new(),
-      units: dict.new(),
-      rolls: [],
-      fired: False,
-      heal_rolls: [],
-      node_left_out: dict.new(),
-      stack_lodged: [],
-      in_area: [],
+    support.answer_go(
+      support.GoAnswer(
+        ..support.go_answer(
+          cast: pressed,
+          now: cast_struck_support.at(ms: 1000),
+          cast_id: parent_asked.cast_id,
+          phase: parent_asked.phase,
+        ),
+        struck: support.hits([20]),
+      ),
     )
   let assert [asked] = support.goes_asked(effects: started)
     as "the parent's go starts the child, which asks for its own go"

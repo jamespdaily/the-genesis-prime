@@ -10,10 +10,7 @@ import code_rule/planted
 import code_rule/repository
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
-import glance
-import gleam/int
 import gleam/list
-import gleam/option.{None}
 import gleam/string
 import tools/owned_test
 import unitest
@@ -27,22 +24,14 @@ const full_writers = [
   ),
 ]
 
-/// Each call in the file of the store's `HeldItem` or `ItemWords` constructor, in a function or
-/// in a constant. A call with `..` is a record update and no call.
+/// Each call in the file of the store's `HeldItem` or `ItemWords` constructor.
 fn breaches(file: SourceFile) -> List(Breach) {
-  let module = with_constants_walked(syntax.parse(file))
-  let constructors =
-    syntax.references_to(
-      module:,
-      from: ["genesis_prime/platform/store/store"],
+  let starts =
+    syntax.call_starts_of(
+      file:,
+      from: "genesis_prime/platform/store/store",
       named: ["HeldItem", "ItemWords"],
     )
-    |> list.map(syntax.location_of)
-  let starts =
-    syntax.calls(module)
-    |> list.filter(fn(call) { list.contains(constructors, call.function) })
-    |> list.map(fn(call) { call.function.start })
-    |> list.sort(int.compare)
   syntax.lines_of(text: file.text, byte_offsets: starts)
   |> list.map(fn(line) {
     Breach(
@@ -51,27 +40,6 @@ fn breaches(file: SourceFile) -> List(Breach) {
       rule: "a held item or its words written in full",
     )
   })
-}
-
-/// The module with each constant's value as the body of a function too, because the walk of
-/// `syntax` reads functions only.
-fn with_constants_walked(module: glance.Module) -> glance.Module {
-  let walked =
-    list.map(module.constants, fn(constant) {
-      let glance.Definition(attributes:, definition:) = constant
-      glance.Definition(
-        attributes:,
-        definition: glance.Function(
-          location: definition.location,
-          name: definition.name,
-          publicity: definition.publicity,
-          parameters: [],
-          return: None,
-          body: [glance.Expression(definition.value)],
-        ),
-      )
-    })
-  glance.Module(..module, functions: list.append(module.functions, walked))
 }
 
 pub fn no_test_writes_a_held_item_or_its_words_in_full_test() -> Nil {

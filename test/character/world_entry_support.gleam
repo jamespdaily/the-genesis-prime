@@ -186,6 +186,56 @@ pub fn saved_at_entry() -> Int {
   connection_rule_support.unix_ms_of_filetime(filetime:)
 }
 
+/// The store's answer to a play of a character that holds nothing: a test names over it
+/// (`store.CharacterLoaded(..bare, ...)`) only the fields it is about.
+pub fn character_loaded(character character: Character) -> store.WorldAnswer {
+  store.CharacterLoaded(
+    character:,
+    session_epoch: character_support.epoch(1),
+    saved_health: None,
+    saved_experience: None,
+    items: [],
+    unset: [],
+    quests: [],
+    currencies: [],
+    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    reputations: [],
+    schematics: [],
+    collected: [],
+    taxi_nodes: [],
+    reward_tracks: [],
+    bind_point_id: 0,
+    account_currencies: [],
+    tradeskills: [],
+    talent_picks: [],
+    current_craft: None,
+    hidden_centres: [],
+    achievements: [],
+    path_missions: [],
+    path_rewards: [],
+    titles: [],
+    materials: [],
+    daily_login: store.no_daily_login,
+    generic_unlocks: [],
+    account_items: [],
+    account_entitlements: [],
+    own_status: store.no_own_status,
+    friendships: [],
+    friend_cards: [],
+    neighbours: [],
+    residence: None,
+    privacy: residence_privacy_level.Public,
+    decor: [],
+    rest_experience: 0,
+    path_experience: character_support.no_path_experience,
+    unlocked_paths: character_support.only_its_own_path(character:),
+    path_changed_at: None,
+    saved_at_unix_ms: saved_at_entry(),
+    return_place: None,
+    copy: None,
+  )
+}
+
 /// What the store's answer to a play of the character leads to on these tables,
 /// when it holds these items: the map is asked, or the play is refused.
 pub fn loaded(
@@ -729,12 +779,12 @@ fn loaded_after_rest(
   collected collected: List(store.CollectedSpell),
 ) -> #(world_entry.State, world_entry.Loaded) {
   let state = asked_to_play()
+  let assert store.CharacterLoaded(..) as bare = character_loaded(character:)
   let assert Ok(loaded) =
     world_entry.loaded(
       state:,
       answer: store.CharacterLoaded(
-        character:,
-        session_epoch: character_support.epoch(1),
+        ..bare,
         saved_health:,
         saved_experience:,
         items:,
@@ -753,14 +803,11 @@ fn loaded_after_rest(
         talent_picks:,
         hidden_centres:,
         achievements:,
-        path_missions: [],
         path_rewards:,
         titles:,
         materials:,
         friendships:,
-        friend_cards: [],
         neighbours:,
-        daily_login: store.no_daily_login,
         taxi_nodes:,
         generic_unlocks:,
         account_items:,
@@ -771,8 +818,6 @@ fn loaded_after_rest(
         decor:,
         rest_experience:,
         path_experience:,
-        unlocked_paths: character_support.only_its_own_path(character:),
-        path_changed_at: None,
         saved_at_unix_ms:,
         return_place:,
         copy:,

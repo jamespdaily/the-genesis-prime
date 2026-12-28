@@ -4,11 +4,9 @@
 
 import bots/game_client
 import character/world_entry_support
-import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/guild/guild
 import genesis_prime/connection/state.{Settings} as connection_state
-import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/platform/channels/channels_rule
@@ -35,7 +33,6 @@ import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
-import support/character_support
 import support/connection_rule_support as support
 import support/game_connection_support
 import support/unit_driver
@@ -226,64 +223,23 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
       outcome: step.Answer(FromStore(ForSelect(Listed([], [])))),
     )
   let #(state, taken) = game_connection_support.playing_from(state, 42)
+  let assert CharacterLoaded(..) as bare =
+    world_entry_support.character_loaded(
+      game_connection_support.world_character(),
+    )
   let #(state, taken) =
     game_connection_support.answer(
       state:,
       taken:,
       outcome: step.Answer(
-        FromStore(
-          ForWorld(CharacterLoaded(
-            game_connection_support.world_character(),
-            character_support.epoch(1),
-            None,
-            None,
-            world_entry_support.novice_items(
+        FromStore(ForWorld(
+          CharacterLoaded(
+            ..bare,
+            items: world_entry_support.novice_items(
               character: game_connection_support.world_character(),
             ),
-            [],
-            [],
-            [],
-            action_sets: limited_action_set.rows(
-              saved: limited_action_set.none(),
-            ),
-            reputations: [],
-            schematics: [],
-            collected: [],
-            reward_tracks: [],
-            bind_point_id: 0,
-            account_currencies: [],
-            tradeskills: [],
-            current_craft: None,
-            talent_picks: [],
-            hidden_centres: [],
-            achievements: [],
-            path_missions: [],
-            path_rewards: [],
-            titles: [],
-            materials: [],
-            daily_login: store.no_daily_login,
-            taxi_nodes: [],
-            generic_unlocks: [],
-            account_items: [],
-            account_entitlements: [],
-            own_status: store.no_own_status,
-            friendships: [],
-            friend_cards: [],
-            neighbours: [],
-            privacy: residence_privacy_level.Public,
-            residence: None,
-            decor: [],
-            rest_experience: 0,
-            path_experience: character_support.no_path_experience,
-            unlocked_paths: character_support.only_its_own_path(
-              character: game_connection_support.world_character(),
-            ),
-            path_changed_at: None,
-            saved_at_unix_ms: world_entry_support.saved_at_entry(),
-            return_place: None,
-            copy: None,
-          )),
-        ),
+          ),
+        )),
       ),
     )
   let #(_, joined_again) = game_connection_support.mapped(map_state:, taken:)

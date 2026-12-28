@@ -42,12 +42,10 @@ import tools/open_wait
 import tools/owned_test
 
 fn row(character character: Int, name name: String) -> WhoRow(String) {
-  WhoRow(
-    character_id: character,
+  who_support.who_row(
+    character:,
     connection: ConnectionId(character),
     player: name,
-    hides: who_index.hides_nobody(),
-    account_id: 1000 + character,
   )
 }
 
@@ -265,10 +263,11 @@ pub fn a_numeric_who_term_filters_inside_the_table_test() -> Nil {
   list.each(players, fn(player) {
     let row =
       WhoRow(
-        character_id: player.character_id,
-        connection: ConnectionId(player.character_id),
-        player:,
-        hides: who_index.hides_nobody(),
+        ..who_support.who_row(
+          character: player.character_id,
+          connection: ConnectionId(player.character_id),
+          player:,
+        ),
         account_id: player.account_id,
       )
     let assert Ok(Nil) =
@@ -448,12 +447,10 @@ pub fn look_up_gives_only_the_asked_rows_test() -> Nil {
     int.range(from: 1, to: 5001, with: [], run: fn(ids, id) { [id, ..ids] })
   list.each(ids, fn(id) {
     let row =
-      WhoRow(
-        character_id: id,
+      who_support.who_row(
+        character: id,
         connection: ConnectionId(id),
         player: player(id, level: 10),
-        hides: who_index.hides_nobody(),
-        account_id: 1000 + id,
       )
     let assert Ok(Nil) =
       who_table.apply(name: table, from: process.self(), change: Put(row))

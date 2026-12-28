@@ -31,13 +31,10 @@ import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Speaker}
-import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_advance.{Advance}
-import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{Revisions}
-import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
@@ -47,6 +44,7 @@ import gleam/set
 import support/character_intent_support
 import support/character_tables
 import support/facts_support
+import support/game_connection_support
 import support/place_support
 import support/quest_support
 import unit/cast/cast_support
@@ -709,15 +707,7 @@ pub fn nothing_seen() -> Seen {
 pub fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
   character_message.UnitEnded(
     from:,
-    carried: unit_carried.Carried(
-      move_seq: 0,
-      report_seq: 0,
-      unrelayed_logged: set.new(),
-      sprint_setting: sprint_rule.sprint_setting,
-      charges: ability_charges.new(),
-      camping: False,
-      moving: False,
-    ),
+    carried: game_connection_support.carried(),
     report: None,
   )
 }

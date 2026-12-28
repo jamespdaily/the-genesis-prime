@@ -91,7 +91,7 @@ fn table(
   start start: Int,
   age age_ms: Int,
 ) -> Result(LookedUp(WhoPlayer), Nil) {
-  Ok(LookedUp(players:, hidden: [], start:, age_ms:))
+  Ok(LookedUp(..who_support.looked_up(players:), start:, age_ms:))
 }
 
 /// A table that holds `players`' rows and, kept from the asker, those of `hidden`.
@@ -894,7 +894,7 @@ fn rows_of(model: Model, ids: List(Int)) -> Result(LookedUp(WhoPlayer), Nil) {
     |> list.partition(set.contains(model.hidden, _))
   let players =
     list.map(shown, fn(id) { player(id, level: level_of(model, id), zone: 1) })
-  Ok(LookedUp(players:, hidden:, start:, age_ms:))
+  Ok(LookedUp(..who_support.looked_up(players:), hidden:, start:, age_ms:))
 }
 
 /// Whether the player is shown this friend: in the world and not hidden from it.

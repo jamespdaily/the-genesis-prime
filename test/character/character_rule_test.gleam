@@ -62,7 +62,6 @@ import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{type Line, Line, Said, Speaker}
-import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer
@@ -71,7 +70,6 @@ import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/worn_gear
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/save_retry
-import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{
   type Kind, type Revisions, BarsChanged, BarsKind, GearKind, ItemsKind,
   LevelChanged, LevelKind, PathChanged, PathKind, QuestsKind, Revisions,
@@ -4693,13 +4691,8 @@ pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second
       character_message.UnitEnded(
         from: unit,
         carried: unit_carried.Carried(
-          move_seq: 0,
+          ..game_connection_support.carried(),
           report_seq: 5,
-          unrelayed_logged: set.new(),
-          sprint_setting: sprint_rule.sprint_setting,
-          charges: ability_charges.new(),
-          camping: False,
-          moving: False,
         ),
         report: Some(last),
       ),
@@ -4847,13 +4840,8 @@ fn a_map_lost(
   character_message.MapLost(
     from:,
     carried: unit_carried.Carried(
-      move_seq: 0,
+      ..game_connection_support.carried(),
       report_seq: 5,
-      unrelayed_logged: set.new(),
-      sprint_setting: sprint_rule.sprint_setting,
-      charges: ability_charges.new(),
-      camping: False,
-      moving: False,
     ),
     report:,
   )

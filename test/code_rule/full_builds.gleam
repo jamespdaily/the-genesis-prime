@@ -3,7 +3,10 @@
 //// `..` does not. So a call of a listed constructor or function outside its builder's file is
 //// reported. A record update and a pattern are no calls.
 
-import code_rule/source.{type Breach, type SourceFile}
+import code_rule/source.{type Breach, type SourceFile, Breach}
+import code_rule/syntax
+import gleam/list
+import gleam/string
 
 /// One listed record: the module it is from, its constructor (or the function that takes its
 /// fields as arguments) and the test support file that builds it.
@@ -64,18 +67,51 @@ pub const listed = [
   ),
 ]
 
+/// The line of each full build of the row's record in the file.
+fn built_at(row: Listed, file: SourceFile) -> List(Int) {
+  // A file that calls it names it, at the call or in its import.
+  case string.contains(file.text, row.name) {
+    False -> []
+    True ->
+      syntax.lines_of(
+        text: file.text,
+        byte_offsets: syntax.call_starts_of(file:, from: row.from, named: [
+          row.name,
+        ]),
+      )
+  }
+}
+
 /// Each full build in the files of a listed record outside its builder's file.
 pub fn breaches(
-  rows _rows: List(Listed),
-  files _files: List(SourceFile),
+  rows rows: List(Listed),
+  files files: List(SourceFile),
 ) -> List(Breach) {
-  panic as "the rule is not written yet"
+  list.flat_map(files, fn(file) {
+    list.filter(rows, fn(row) { row.builder != file.path })
+    |> list.flat_map(fn(row) {
+      list.map(built_at(row, file), fn(line) {
+        Breach(path: file.path, line:, rule: row.name <> " built in full")
+      })
+    })
+  })
 }
 
 /// Each row whose builder's file is not among the files or no longer builds the record.
 pub fn unbuilt(
-  rows _rows: List(Listed),
-  files _files: List(SourceFile),
+  rows rows: List(Listed),
+  files files: List(SourceFile),
 ) -> List(Breach) {
-  panic as "the rule is not written yet"
+  list.filter(rows, fn(row) {
+    !list.any(files, fn(file) {
+      file.path == row.builder && built_at(row, file) != []
+    })
+  })
+  |> list.map(fn(row) {
+    Breach(
+      path: row.builder,
+      line: 1,
+      rule: "listed as the builder of " <> row.name <> ", but does not build it",
+    )
+  })
 }
