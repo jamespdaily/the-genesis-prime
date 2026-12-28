@@ -219,8 +219,14 @@ pub fn unlock(
   let price =
     formula_requirement.required_row(tables:, id: price_formula).dataint0
     * item_level
-  let held = currency.credits(currencies:)
-  use <- bool.guard(held < price, refused(look_result.InsufficientCredits))
+  use change <- result.try(
+    taken(
+      currency_type_id: currency.credits_type,
+      held: currency.credits(currencies:),
+      amount: price,
+    )
+    |> result.replace_error(look_refusal(look_result.InsufficientCredits, id)),
+  )
   Ok(
     Unlocked(
       item:,
@@ -230,12 +236,7 @@ pub fn unlock(
       ),
       paid: case price {
         0 -> None
-        _ ->
-          Some(CurrencyChange(
-            currency_type_id: currency.credits_type,
-            held:,
-            after: held - price,
-          ))
+        _ -> Some(change)
       },
     ),
   )
@@ -294,9 +295,10 @@ pub fn save(
 ) -> Result(Change, Refusal) {
   let index = request.index
   let kind = request.kind
-  let refused = fn(why) {
-    Error(CostumeRefused(result: save_result.to_value(why), index:, kind:))
+  let refusal = fn(why) {
+    CostumeRefused(result: save_result.to_value(why), index:, kind:)
   }
+  let refused = fn(why) { Error(refusal(why)) }
   use <- bool.guard(
     kind != own_kind,
     refused(save_result.UnknownMannequinError),
@@ -311,7 +313,7 @@ pub fn save(
     request.hands, request.weapon,
   ]
   let previous = dict.get(wardrobe.costumes, index) |> option.from_result
-  let checked =
+  use Nil <- result.try(
     list.zip(worn_visual.costume_slots, pieces)
     |> list.index_map(fn(entry, place) { #(entry.0, entry.1, place) })
     |> list.try_each(fn(entry) {
@@ -320,37 +322,35 @@ pub fn save(
         held_at_place(previous, place, fn(costume) { costume.pieces })
       checked_piece(tables:, wardrobe:, wearer:, slot:, piece:, stored:)
     })
-  case checked {
-    Error(Unfit(why)) -> refused(why)
-    Error(Unchecked(why)) -> Error(PieceUnchecked(why:, index:, kind:))
-    Ok(Nil) -> {
-      let judged =
-        dye.judged(
-          tables:,
-          wearer:,
-          pieces: dyed_pieces(tables:, items:, pieces:, previous:),
-          in_tokens: request.service_token != 0,
-        )
-      let paid =
-        result.try(judged, fn(dyed) {
-          payment(price: dyed.price, currencies:, account_currencies:)
-          |> result.map(fn(paid) { #(dyed.dyes, paid) })
-        })
-      case paid {
-        Error(why) -> refused(why)
-        Ok(#(dyes, paid)) ->
-          Ok(Saved(
-            costume: HeldCostume(
-              index:,
-              shown_slots: request.shown_slots,
-              pieces: list.map(pieces, fn(piece) { piece.item2_id }),
-              dyes:,
-            ),
-            paid:,
-          ))
+    |> result.map_error(fn(unsaved) {
+      case unsaved {
+        Unfit(why) -> refusal(why)
+        Unchecked(why) -> PieceUnchecked(why:, index:, kind:)
       }
-    }
-  }
+    }),
+  )
+  use dyed <- result.try(
+    dye.judged(
+      tables:,
+      wearer:,
+      pieces: dyed_pieces(tables:, items:, pieces:, previous:),
+      in_tokens: request.service_token != 0,
+    )
+    |> result.map_error(refusal),
+  )
+  use paid <- result.map(
+    payment(price: dyed.price, currencies:, account_currencies:)
+    |> result.map_error(refusal),
+  )
+  Saved(
+    costume: HeldCostume(
+      index:,
+      shown_slots: request.shown_slots,
+      pieces: list.map(pieces, fn(piece) { piece.item2_id }),
+      dyes: dyed.dyes,
+    ),
+    paid:,
+  )
 }
 
 /// What the stored costume holds at a place of the seven, 0 for none.
@@ -403,37 +403,33 @@ fn payment(
 ) -> Result(Option(CostumePayment), save_result.CodeEnumCostumeSaveResult) {
   case price {
     dye.Free -> Ok(None)
-    dye.Credits(amount:) -> {
-      let held = currency.credits(currencies:)
-      use <- bool.guard(held < amount, Error(save_result.InsufficientFunds))
-      Ok(
-        Some(
-          PaidInCredits(CurrencyChange(
-            currency_type_id: currency.credits_type,
-            held:,
-            after: held - amount,
-          )),
-        ),
+    dye.Credits(amount:) ->
+      taken(
+        currency_type_id: currency.credits_type,
+        held: currency.credits(currencies:),
+        amount:,
       )
-    }
-    dye.Tokens(amount:) -> {
-      let held =
-        account_currency.held(
-          account_currencies:,
-          account_currency_type_id: path_window.service_token_type,
-        )
-      use <- bool.guard(held < amount, Error(save_result.NotEnoughTokens))
-      Ok(
-        Some(
-          PaidInTokens(CurrencyChange(
-            currency_type_id: path_window.service_token_type,
-            held:,
-            after: held - amount,
-          )),
-        ),
+      |> result.map(fn(change) { Some(PaidInCredits(change)) })
+      |> result.replace_error(save_result.InsufficientFunds)
+    dye.Tokens(amount:) ->
+      taken(
+        currency_type_id: path_window.service_token_type,
+        held: path_window.tokens_held(account_currencies:),
+        amount:,
       )
-    }
+      |> result.map(fn(change) { Some(PaidInTokens(change)) })
+      |> result.replace_error(save_result.NotEnoughTokens)
   }
+}
+
+/// The change that takes `amount` of a currency from what is held, `Error(Nil)` for less.
+fn taken(
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  amount amount: Int,
+) -> Result(CurrencyChange, Nil) {
+  use <- bool.guard(held < amount, Error(Nil))
+  Ok(CurrencyChange(currency_type_id:, held:, after: held - amount))
 }
 
 /// Why one piece of a save is not taken.
@@ -451,7 +447,7 @@ fn checked_piece(
   stored stored: Int,
 ) -> Result(Nil, Unsaved) {
   let id = piece.item2_id
-  use _ <- result.try(case id {
+  case id {
     0 -> Ok(Nil)
     _ -> {
       use #(_, fits) <- result.try(
@@ -465,8 +461,7 @@ fn checked_piece(
       )
       may_wear(tables:, wearer:, slot:, item2_id: id)
     }
-  })
-  Ok(Nil)
+  }
 }
 
 /// Whether the player may use the item in a costume: the equip checks with the level forgiven

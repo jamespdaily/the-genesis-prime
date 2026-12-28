@@ -2,8 +2,8 @@
 
 import genesis_prime/platform/store/store.{type HeldCostume, HeldCostume}
 
-/// The costume at `index` whose one piece is the chest `item2_id`, 0 for none, with no dye and the mask
-/// `shown_slots`.
+/// The costume at `index` whose one piece is the chest `item2_id`, 0 for none, with no dye and
+/// the mask `shown_slots`.
 pub fn chest_only(
   index index: Int,
   shown_slots shown_slots: Int,

@@ -333,10 +333,10 @@ fn mask_bit(slot slot: Int) -> Result(Int, Nil) {
 }
 
 /// The slot mask of drawn visuals: a bit for each armour or weapon slot with a
-/// visual, and the id of the item that gave it in the bit's place, 0 elsewhere,
-/// with the visual's dye beside each. The client draws these slots from the item the bit names, which for an item
-/// with no display of its own (`itemDisplayId` 0) falls back to the list's
-/// visual (`opcode.0x117.costume_slots`).
+/// visual, and the id of the item that gave it in the bit's place, 0 elsewhere, with the
+/// visual's dye beside each. The client draws these slots from the item the bit names, which for
+/// an item with no display of its own (`itemDisplayId` 0) falls back to the list's visual
+/// (`opcode.0x117.costume_slots`).
 pub fn slot_mask(drawn drawn: List(Drawn)) -> SlotMask {
   let bits =
     list.filter_map(drawn, fn(item) {

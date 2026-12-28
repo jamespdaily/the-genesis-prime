@@ -32,7 +32,8 @@ import platform/store/craft_store_support
 import pog
 import support/driven_time
 import support/game_wire_support.{
-  new_player_at_level, send_play, two_players_enter_seeded, unit_of,
+  type TwoEntered, new_player_at_level, send_play, two_players_enter_seeded,
+  unit_of,
 }
 import support/login_support
 import support/mail_store_support
@@ -62,6 +63,16 @@ fn redrawn(frames: List(Frame), unit_id: Int, dye: Int) -> Bool {
   })
 }
 
+/// The first player's unit, from the create that ends the second player's burst.
+fn first_players_unit(entered: TwoEntered) -> Int {
+  let assert Ok(seen_first) =
+    list.last(
+      list.filter(entered.second_burst, fn(frame) { frame.message_id == 0x0262 }),
+    )
+    as "the second's burst ends with the first player's create"
+  unit_of(seen_first)
+}
+
 // Whole server: the unlock, the save and the wear pass the sockets, the connection, the character, the store, the unit and the map to two clients and a third who enters later, which no layer below holds together
 pub fn a_player_unlocks_saves_and_wears_a_costume_another_player_sees_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -85,12 +96,7 @@ pub fn a_player_unlocks_saves_and_wears_a_costume_another_player_sees_test() -> 
       )
     })
   let first_unit = unit_of(entered.seen_second)
-  let assert Ok(seen_first) =
-    list.last(
-      list.filter(entered.second_burst, fn(frame) { frame.message_id == 0x0262 }),
-    )
-    as "the second's burst ends with the first player's create"
-  let first_unit_seen = unit_of(seen_first)
+  let first_unit_seen = first_players_unit(entered)
   assert first_unit_seen != first_unit as "the two players are two units"
 
   game_client.send_encoded(
@@ -264,37 +270,25 @@ pub fn a_player_dyes_a_costume_another_player_sees_test() -> Nil {
         amount: 10_000,
       )
     })
-  let assert Ok(seen_first) =
-    list.last(
-      list.filter(entered.second_burst, fn(frame) { frame.message_id == 0x0262 }),
-    )
-    as "the second's burst ends with the first player's create"
-  let first_unit = unit_of(seen_first)
+  let first_unit = first_players_unit(entered)
   let none = CostumePiece(item2_id: 0, dye_1: 0, dye_2: 0, dye_3: 0)
-  game_client.send_world(
+  game_client.send_encoded(
     game: entered.first,
     message_id: costume_save_request.message_id,
-    body: game_client.encoded_body(
-      costume_save_request.encode(CostumeSaveRequest(
-        index: 0,
-        kind: 0,
-        mannequin_decor_id: 0,
-        chest: CostumePiece(
-          item2_id: chest_costume,
-          dye_1: 4,
-          dye_2: 3,
-          dye_3: 0,
-        ),
-        legs: none,
-        head: none,
-        shoulder: none,
-        feet: none,
-        hands: none,
-        weapon: none,
-        shown_slots: 0x7F,
-        service_token: 0,
-      )),
-    ),
+    encoded: costume_save_request.encode(CostumeSaveRequest(
+      index: 0,
+      kind: 0,
+      mannequin_decor_id: 0,
+      chest: CostumePiece(item2_id: chest_costume, dye_1: 4, dye_2: 3, dye_3: 0),
+      legs: none,
+      head: none,
+      shoulder: none,
+      feet: none,
+      hands: none,
+      weapon: none,
+      shown_slots: 0x7F,
+      service_token: 0,
+    )),
   )
   let #(saved, first_have) =
     game_wire_support.await_settled(
@@ -322,12 +316,10 @@ pub fn a_player_dyes_a_costume_another_player_sees_test() -> Nil {
     currency.changed_frame(currency_type_id: 1, total: 10_000 - 91 - 34),
   )
     as "the dyes are paid"
-  game_client.send_world(
+  game_client.send_encoded(
     game: entered.first,
     message_id: costume_wear_request.message_id,
-    body: game_client.encoded_body(
-      costume_wear_request.encode(CostumeWearRequest(index: 0)),
-    ),
+    encoded: costume_wear_request.encode(CostumeWearRequest(index: 0)),
   )
   let #(_, _) =
     game_wire_support.await_settled(

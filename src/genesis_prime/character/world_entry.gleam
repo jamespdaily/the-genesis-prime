@@ -396,8 +396,8 @@ pub opaque type State {
     status: own_status.State,
     /// The account's daily login row as the store held it at login, as the character keeps it.
     daily_login: store.HeldDailyLogin,
-    /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
-    /// character keeps them and a play's 0x981 is built from them.
+    /// The GenericUnlockEntry ids the account holds as the store held them: the character keeps
+    /// them and a play's 0x981 is built from them.
     generic_unlocks: Set(Int),
     wardrobe: costume.Wardrobe,
     account_items: List(store.HeldAccountItem),
@@ -506,8 +506,8 @@ pub opaque type State {
     reward_tracks: List(store.HeldRewardTrack),
     /// The account's daily login row as the store held it at login, as the character keeps it.
     daily_login: store.HeldDailyLogin,
-    /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
-    /// character keeps them and a play's 0x981 is built from them.
+    /// The GenericUnlockEntry ids the account holds as the store held them: the character keeps
+    /// them and a play's 0x981 is built from them.
     generic_unlocks: Set(Int),
     wardrobe: costume.Wardrobe,
     account_items: List(store.HeldAccountItem),

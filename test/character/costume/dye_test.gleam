@@ -18,10 +18,10 @@
 
 import character/item/equip_requirement_support
 import genesis_prime/character/costume/dye.{Credits, Dyed, Free, Piece, Tokens}
-import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
+import genesis_prime/character/item/equip_requirement.{type Wearer}
+import genesis_prime/character/item/wearer
 import genesis_prime/data/message/code_enum_costume_save_result as save_result
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/shared/quest/prerequisite.{Checker}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
@@ -50,15 +50,11 @@ const unlocked = [101, 65, 186, 98]
 
 /// A player of `level` whose account holds the entries.
 fn dyer(level level: Int, entries entries: List(Int)) -> Wearer {
-  let engineer =
-    equip_requirement_support.engineer()
-    |> equip_requirement_support.at_level(level)
-  Wearer(
-    ..engineer,
-    checker: Checker(
-      ..engineer.checker,
-      generic_unlocks: Some(set.from_list(entries)),
-    ),
+  equip_requirement_support.engineer()
+  |> equip_requirement_support.at_level(level)
+  |> wearer.with_unlocks(
+    generic_unlocks: set.from_list(entries),
+    looks: set.new(),
   )
 }
 
@@ -75,22 +71,13 @@ fn packed(first: Int, second: Int, third: Int) -> Int {
   0x8000_0000 + first + second * 1024 + third * 1_048_576
 }
 
-fn judged(
-  tables tables: table_store.Tables,
-  wearer wearer: Wearer,
-  pieces pieces: List(dye.Piece),
-  in_tokens in_tokens: Bool,
-) {
-  dye.judged(tables:, wearer:, pieces:, in_tokens:)
-}
-
 fn price_of(
   tables tables: table_store.Tables,
   level level: Int,
   pieces pieces: List(dye.Piece),
 ) {
   let assert Ok(Dyed(price:, ..)) =
-    judged(
+    dye.judged(
       tables:,
       wearer: dyer(level:, entries: unlocked),
       pieces:,
@@ -155,7 +142,7 @@ pub fn only_a_changed_channel_is_paid_for_test() -> Nil {
   let tables = fixture_tables.shared()
   let saved = packed(1, 2, 3)
   let asked = fn(asked) {
-    judged(
+    dye.judged(
       tables:,
       wearer: dyer(level: 10, entries: unlocked),
       pieces: [Piece(item_slot: 1, shown: Some(chest), asked:, saved:)],
@@ -177,7 +164,7 @@ pub fn tokens_pay_10_for_a_priced_save_and_nothing_for_a_free_one_test() -> Nil 
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let in_tokens = fn(asked, saved) {
-    judged(
+    dye.judged(
       tables:,
       wearer: dyer(level: 50, entries: unlocked),
       pieces: [Piece(item_slot: 1, shown: Some(chest), asked:, saved:)],
@@ -196,7 +183,7 @@ pub fn a_dye_is_refused_with_the_clients_code_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let refused = fn(shown, item_slot, asked, entries) {
-    judged(
+    dye.judged(
       tables:,
       wearer: dyer(level: 10, entries:),
       pieces: [Piece(item_slot:, shown:, asked:, saved: 0)],
@@ -260,14 +247,14 @@ pub fn a_dye_is_refused_with_the_clients_code_test() -> Nil {
     body: fn(tables) {
       let pieces = [piece(item_slot: 1, shown: chest, asked: #(4, 0, 0))]
       let engineer = dyer(level: 10, entries: unlocked)
-      assert judged(tables:, wearer: engineer, pieces:, in_tokens: False)
+      assert dye.judged(tables:, wearer: engineer, pieces:, in_tokens: False)
         == Error(save_result.DyeNotUnlocked)
         as "its prerequisite fails"
       let warrior =
         dyer(level: 10, entries: unlocked)
         |> equip_requirement_support.of_class(1)
       let assert Ok(_) =
-        judged(tables:, wearer: warrior, pieces:, in_tokens: False)
+        dye.judged(tables:, wearer: warrior, pieces:, in_tokens: False)
         as "its prerequisite passes"
       Nil
     },
@@ -280,7 +267,7 @@ pub fn a_saved_dye_stays_when_the_worn_piece_changes_test() -> Nil {
   let saved = packed(0, 0, 3)
   // The head holds channel 0 alone, and the account no longer holds the dye's entry.
   let shown = fn(shown, asked) {
-    judged(
+    dye.judged(
       tables:,
       wearer: dyer(level: 10, entries: []),
       pieces: [Piece(item_slot: 1, shown:, asked:, saved:)],
@@ -300,7 +287,7 @@ pub fn three_ramps_are_packed_as_the_client_unpacks_them_test() -> Nil {
   let tables = fixture_tables.shared()
   let packed_of = fn(asked) {
     let assert Ok(Dyed(dyes:, ..)) =
-      judged(
+      dye.judged(
         tables:,
         wearer: dyer(level: 10, entries: unlocked),
         pieces: [piece(item_slot: 1, shown: chest, asked:)],

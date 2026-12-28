@@ -566,8 +566,8 @@ pub fn entitlement_counts(
 
 /// The player the equip checks and the quest checks read, from the shared builder
 /// (`wearer.of`), which the session's equip comparison and the bots' reward prediction build
-/// their wearer with as well, with the account's entitlement counts added for type 273 and what it has unlocked for types
-/// 245 and 275.
+/// their wearer with as well, with the account's entitlement counts added for type 273 and what
+/// it has unlocked for types 245 and 275.
 pub fn wearer_of(
   state state: State,
   rules rules: Rules,

@@ -145,6 +145,16 @@ fn save(
   epoch epoch: store.SessionEpoch,
   costume costume: store.HeldCostume,
 ) -> store.CostumesAnswer {
+  save_paying(stored:, character_id:, epoch:, costume:, paid: None)
+}
+
+fn save_paying(
+  stored stored: Stored,
+  character_id character_id: store.CharacterId,
+  epoch epoch: store.SessionEpoch,
+  costume costume: store.HeldCostume,
+  paid paid: option.Option(store.CostumePayment),
+) -> store.CostumesAnswer {
   asked(
     stored:,
     request: store.SaveCostume(
@@ -152,7 +162,7 @@ fn save(
       character_id:,
       session_epoch: epoch,
       costume:,
-      paid: None,
+      paid:,
     ),
   )
 }
@@ -285,15 +295,12 @@ pub fn a_dyed_save_pays_and_stores_together_test() -> Nil {
   )
   let #(epoch, _, _, _) = login(stored, character_id)
   let save_paid = fn(epoch, dye, paid) {
-    asked(
+    save_paying(
       stored:,
-      request: store.SaveCostume(
-        account_id: stored.account,
-        character_id:,
-        session_epoch: epoch,
-        costume: dyed(dye),
-        paid: Some(paid),
-      ),
+      character_id:,
+      epoch:,
+      costume: dyed(dye),
+      paid: Some(paid),
     )
   }
   let credits = fn(held, after) {

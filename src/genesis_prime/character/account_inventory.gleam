@@ -57,7 +57,6 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -203,9 +202,9 @@ pub type Refusal {
 }
 
 /// The take of the entry `entry_id` of the entries the account holds, judged in turn: the entry,
-/// what its row gives, the row's prerequisite on the player (`asker`, with the unlocks the account
-/// holds, which types 245 reads, and whether it is dead, which type 12 reads), an unlock set
-/// the account holds whole, and what the account's entitlement counts (`counts`, given plus
+/// what its row gives, the row's prerequisite on the player (`asker`, with what the account has
+/// unlocked, and whether it is dead, which type 12 reads), an unlock set the account holds whole
+/// (`generic_unlocks`), and what the account's entitlement counts (`counts`, given plus
 /// stored) forbid: an entitlement past its maxCount, and Fortune Coins. The room in the bags is
 /// the caller's to judge.
 pub fn take(
@@ -226,16 +225,11 @@ pub fn take(
     |> result.replace_error(RowNotInTables(entry.account_item_id)),
   )
   use grant <- result.try(grant_of(tables:, row:) |> result.map_error(Refused))
-  let checker =
-    prerequisite.Checker(
-      ..asker.checker,
-      generic_unlocks: Some(generic_unlocks),
-    )
   use Nil <- result.try(
     quest.prerequisite_told(
       tables:,
       prerequisite_id: row.prerequisite_id,
-      asker: quest.Asker(..asker, checker:),
+      asker:,
       told: prerequisite.with_death(subject: _, dead:),
     )
     |> result.replace_error(PrerequisiteNotMet(row.prerequisite_id)),

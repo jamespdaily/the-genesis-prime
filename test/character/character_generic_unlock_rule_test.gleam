@@ -387,6 +387,26 @@ pub fn unlock_request_beyond_the_clients_item_place_is_refused_test() -> Nil {
   )
 }
 
+/// Why the load of the sets fails once the row `id` of `table` is changed.
+fn load_refusal(
+  table table: String,
+  id id: Int,
+  changes changes: List(#(String, planted_table.Cell)),
+) -> String {
+  let assert Ok(rows) =
+    fixture_tables.change(
+      rows: fixture_tables.rows(),
+      table:,
+      id:,
+      with: changes,
+    )
+  let assert Error(table_store.DerivationFailed(name:, reason:)) =
+    fixture_tables.load(rows:)
+    as "a row the unlock rule cannot use fails the load"
+  assert name == "GenericUnlockSets"
+  reason
+}
+
 pub fn every_shipped_set_has_one_account_scope_entry_test() -> Nil {
   use <- owned_test.run(60_000)
   // Every set of the client's table is scope 0 with one entry, so the load holds them.
@@ -400,18 +420,7 @@ pub fn every_shipped_set_has_one_account_scope_entry_test() -> Nil {
       as "the shipped sets give one entry each"
   })
   let planted = fn(changes) {
-    let assert Ok(rows) =
-      fixture_tables.change(
-        rows: fixture_tables.rows(),
-        table: "GenericUnlockSet",
-        id: 101,
-        with: changes,
-      )
-    let assert Error(table_store.DerivationFailed(name:, reason:)) =
-      fixture_tables.load(rows:)
-      as "a set the rule cannot give fails the load"
-    assert name == "GenericUnlockSets"
-    reason
+    load_refusal(table: "GenericUnlockSet", id: 101, changes:)
   }
   assert planted([#("genericUnlockScopeEnum", Integer(1))])
     == "the GenericUnlockSet row 101 has scope 1, and only scope 0 (the account) is built"
@@ -425,17 +434,8 @@ pub fn every_shipped_set_has_one_account_scope_entry_test() -> Nil {
 /// 1), which the use of one takes: Item2 29004 with no charge is a changed row.
 pub fn the_load_refuses_a_dye_item_with_no_charge_test() -> Nil {
   use <- owned_test.run(60_000)
-  let assert Ok(rows) =
-    fixture_tables.change(
-      rows: fixture_tables.rows(),
-      table: "Item2",
-      id: 29_004,
-      with: [#("maxCharges", Integer(0))],
-    )
-  let assert Error(table_store.DerivationFailed(name:, reason:)) =
-    fixture_tables.load(rows:)
-    as "an item whose unlock takes nothing fails the load"
-  assert name == "GenericUnlockSets"
-  assert reason
+  assert load_refusal(table: "Item2", id: 29_004, changes: [
+      #("maxCharges", Integer(0)),
+    ])
     == "the Item2 row 29004 names a GenericUnlockSet and holds no charge for a use to take"
 }

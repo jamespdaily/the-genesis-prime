@@ -104,17 +104,9 @@ pub fn judged(
   use judged <- result.map(
     list.try_map(pieces, fn(piece) {
       let #(first, second, third) = piece.asked
-      list.index_map([first, second, third], fn(ramp_id, channel) {
-        #(ramp_id, channel)
-      })
-      |> list.try_map(fn(asked) {
-        channel_judged(
-          tables:,
-          wearer:,
-          piece:,
-          ramp_id: asked.0,
-          channel: asked.1,
-        )
+      list.try_map([#(first, 0), #(second, 1), #(third, 2)], fn(asked) {
+        let #(ramp_id, channel) = asked
+        channel_judged(tables:, wearer:, piece:, ramp_id:, channel:)
       })
     }),
   )
