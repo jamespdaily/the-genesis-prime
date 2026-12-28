@@ -12,8 +12,7 @@
 //// The client has a service token price for each too, which the server does not take.
 
 import genesis_prime/data/message/float32
-import genesis_prime/data/table/game_formula.{type GameFormula}
-import genesis_prime/data/table/id.{GameFormulaId, ItemQualityId}
+import genesis_prime/data/table/id.{ItemQualityId}
 import genesis_prime/data/table/item_quality
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
@@ -57,25 +56,21 @@ pub fn of(
   }
   let base = base(tables:, multiplier:, level:)
   let add =
-    share(of: base, share: formula(tables:, id: add_formula).datafloat01)
+    share(
+      of: base,
+      share: formula_requirement.required_row(tables:, id: add_formula).datafloat01,
+    )
   Costs(
     add:,
     recover: share(
       of: add,
-      share: formula(tables:, id: recover_formula).datafloat0,
+      share: formula_requirement.required_row(tables:, id: recover_formula).datafloat0,
     ),
     reroll: share(
       of: base,
-      share: formula(tables:, id: reroll_formula).datafloat01,
+      share: formula_requirement.required_row(tables:, id: reroll_formula).datafloat01,
     ),
   )
-}
-
-fn formula(tables tables: table_store.Tables, id id: Int) -> GameFormula {
-  case game_formula.get(tables:, id: GameFormulaId(id)) {
-    Ok(row) -> row
-    Error(Nil) -> panic as "the load requires the rune cost GameFormula rows"
-  }
 }
 
 fn base(
@@ -83,7 +78,7 @@ fn base(
   multiplier multiplier: Float,
   level level: Int,
 ) -> Int {
-  let row = formula(tables:, id: base_formula)
+  let row = formula_requirement.required_row(tables:, id: base_formula)
   let factor =
     float32.quotient(float32.product(row.datafloat0, multiplier), 100.0)
   let exponent =

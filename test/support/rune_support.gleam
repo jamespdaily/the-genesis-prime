@@ -8,6 +8,7 @@
 ////   level 70). A word's slot types are 1 Air, 2 Water, 3 Earth, 4 Fire, 5 Logic, 6 Life and
 ////   7 Fusion, three bits each from bit 7 (`opcode.0x56d`, `0x14040f320`).
 
+import genesis_prime/character/character_rule.{type Out}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/code_enum_tradeskill_result.{
   type CodeEnumTradeskillResult,
@@ -22,6 +23,8 @@ import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import support/fixture_tables
+import support/mail_support
+import support/path_unlock_support
 import support/vendor_support
 
 pub const air = 1
@@ -121,4 +124,15 @@ pub fn result_frame(result result: CodeEnumTradeskillResult) -> Frame {
     message_id: rune_result.message_id,
     body: bit_stream.must(RuneResult(result:), rune_result.encode),
   )
+}
+
+/// The request the outs ask the store, `Error` when they ask none.
+pub fn asked(outs outs: List(Out)) -> Result(store.Request, Nil) {
+  list.first(path_unlock_support.asked(outs:))
+}
+
+/// The frames with one of these message ids among those the outs write.
+pub fn written_of(outs outs: List(Out), ids ids: List(Int)) -> List(Frame) {
+  mail_support.written(outs:)
+  |> list.filter(fn(frame) { list.contains(ids, frame.message_id) })
 }

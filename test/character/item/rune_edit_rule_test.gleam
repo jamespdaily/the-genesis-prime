@@ -52,7 +52,6 @@ import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
 import support/mail_support
-import support/path_unlock_support
 import support/planted_table.{Integer}
 import support/rune_support
 import tools/owned_test
@@ -161,13 +160,8 @@ fn answer(answer answer: store.ItemsAnswer) -> character_message.Message {
   character_message.Answered(outcome: Answered(answer: store.ForItems(answer:)))
 }
 
-fn asked(outs outs: List(Out)) -> Result(store.Request, Nil) {
-  list.first(path_unlock_support.asked(outs:))
-}
-
 fn answers(outs outs: List(Out)) -> List(Frame) {
-  mail_support.written(outs:)
-  |> list.filter(fn(frame) { list.contains(answer_ids, frame.message_id) })
+  rune_support.written_of(outs:, ids: answer_ids)
 }
 
 /// Whether the request is refused with `code`, after the draw an add or a reroll makes: the
@@ -190,7 +184,7 @@ fn refused(
     True -> driver.steps(state: drawing, rules:, messages: [drew(word: 0)])
     False -> #(drawing, first)
   }
-  asked(outs:) == Error(Nil)
+  rune_support.asked(outs:) == Error(Nil)
   && answers(outs:) == [rune_support.result_frame(result: code)]
   && after.items == state.items
   && after.currencies == state.currencies
@@ -302,7 +296,7 @@ pub fn rune_slot_add_puts_one_slot_and_keeps_the_others_test() -> Nil {
       slot_word: word(types: list.append(held, [rune_support.fire]), added: 1),
       rune_item_ids: [0, 0, 0],
     )
-  assert asked(outs:)
+  assert rune_support.asked(outs:)
     == Ok(change(
       state:,
       rules:,
@@ -351,7 +345,7 @@ pub fn rune_slot_add_is_refused_and_takes_nothing_test() -> Nil {
   assert refused(state:, rules:, message: add, code: InsufficentFund)
   let #(state, rules) = entered(items: [legs()], credits: legs_costs.add)
   let #(_, outs) = driver.steps(state:, rules:, messages: [add, drew(word: 0)])
-  assert asked(outs:) != Error(Nil) as "the exact amount pays"
+  assert rune_support.asked(outs:) != Error(Nil) as "the exact amount pays"
   let banked = HeldItem(..legs(), location: 2, bag_index: 0)
   let #(state, rules) = entered(items: [banked], credits: purse)
   assert refused(state:, rules:, message: add, code: InvalidItem)
@@ -402,7 +396,7 @@ pub fn rune_destroy_empties_the_slot_for_nothing_test() -> Nil {
       slot_word: rune_support.word(types: rune_support.chest_types),
       rune_item_ids: [78_240, 0, 0, 0, 0],
     )
-  assert asked(outs:)
+  assert rune_support.asked(outs:)
     == Ok(change(state:, rules:, item: held, runes:, cost: 0, made: None))
   let #(emptied, outs) =
     driver.steps(state: waiting, rules:, messages: [
@@ -443,7 +437,7 @@ pub fn rune_recover_places_the_rune_and_takes_credits_test() -> Nil {
       ),
     )
   let #(waiting, outs) = driver.steps(state:, rules:, messages: [recover])
-  assert asked(outs:)
+  assert rune_support.asked(outs:)
     == Ok(change(
       state:,
       rules:,
@@ -497,7 +491,7 @@ pub fn rune_recover_places_the_rune_and_takes_credits_test() -> Nil {
     })
   let #(state, rules) = entered(items: [held, ..filling], credits: purse)
   let #(after, outs) = driver.steps(state:, rules:, messages: [recover])
-  assert asked(outs:) == Error(Nil)
+  assert rune_support.asked(outs:) == Error(Nil)
   assert mail_support.written(outs:)
     |> list.contains(inventory.failed(guid: 60, code: inventory.inventory_full))
   assert after.items == state.items && after.currencies == state.currencies
@@ -528,7 +522,7 @@ pub fn rune_reroll_gives_another_element_test() -> Nil {
           slot_word: rune_support.word(types: [element, rune_support.water]),
           rune_item_ids: [0, 0],
         )
-      assert asked(outs:)
+      assert rune_support.asked(outs:)
         == Ok(change(
           state:,
           rules:,
@@ -577,7 +571,7 @@ pub fn rune_shape_with_no_certain_answer_ends_the_connection_test() -> Nil {
       adds(guid: 60, chosen: 0, element: 0),
       drew(word: 0),
     ])
-  assert asked(outs:) != Error(Nil) as "the store is asked"
+  assert rune_support.asked(outs:) != Error(Nil) as "the store is asked"
   let #(_, outs) =
     driver.answered(
       state: waiting,

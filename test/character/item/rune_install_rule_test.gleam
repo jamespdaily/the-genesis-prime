@@ -48,7 +48,6 @@ import support/crafted_support
 import support/facts_support
 import support/fixture_tables
 import support/mail_support
-import support/path_unlock_support
 import support/rune_support
 import tools/owned_test
 
@@ -109,15 +108,9 @@ fn saved() -> character_message.Message {
   )
 }
 
-/// The request the outs ask the store, `Error` when they ask none.
-fn asked(outs outs: List(Out)) -> Result(store.Request, Nil) {
-  list.first(path_unlock_support.asked(outs:))
-}
-
 /// The frames of the answers among those the outs write.
 fn answers(outs outs: List(Out)) -> List(Frame) {
-  mail_support.written(outs:)
-  |> list.filter(fn(frame) { list.contains(answer_ids, frame.message_id) })
+  rune_support.written_of(outs:, ids: answer_ids)
 }
 
 /// Whether the request for `ids` in the item `guid` is refused with `code`: the client is told
@@ -141,7 +134,7 @@ fn refused_by(
 ) -> Bool {
   let #(after, outs) =
     driver.steps(state:, rules:, messages: [installs(guid:, ids:)])
-  asked(outs:) == Error(Nil)
+  rune_support.asked(outs:) == Error(Nil)
   && answers(outs:) == [rune_support.result_frame(result: code)]
   && after.items == state.items
 }
@@ -155,7 +148,7 @@ fn taken(
   let #(state, rules) = entered(items:)
   let #(_, outs) =
     driver.steps(state:, rules:, messages: [installs(guid:, ids:)])
-  result.is_ok(asked(outs:))
+  result.is_ok(rune_support.asked(outs:))
 }
 
 pub fn a_fitting_rune_fills_an_empty_slot_test() -> Nil {
@@ -177,28 +170,26 @@ pub fn a_fitting_rune_fills_an_empty_slot_test() -> Nil {
   let runes = store.ItemRunes(slot_word:, rune_item_ids: [78_250])
   let #(waiting, outs) =
     driver.steps(state:, rules:, messages: [installs(guid: 60, ids: [78_250])])
-  assert asked(outs:)
+  assert rune_support.asked(outs:)
     == Ok(
-      store.Items(
-        store.ChangeItemRunes(
-          account_id: AccountId(7),
-          character_id: state.character_id,
-          session_epoch: state.saves.session_epoch,
-          item: host,
-          flags_set: 1,
-          runes:,
-          taken: [
-            store.SoldStack(
-              item_guid: 61,
-              location: 1,
-              held_count: 1,
-              sold_count: 1,
-            ),
-          ],
-          paid: None,
-          made: None,
-        ),
-      ),
+      store.Items(store.ChangeItemRunes(
+        account_id: AccountId(7),
+        character_id: state.character_id,
+        session_epoch: state.saves.session_epoch,
+        item: host,
+        flags_set: 1,
+        runes:,
+        taken: [
+          store.SoldStack(
+            item_guid: 61,
+            location: 1,
+            held_count: 1,
+            sold_count: 1,
+          ),
+        ],
+        paid: None,
+        made: None,
+      )),
     )
   assert answers(outs:) == [] as "nothing is told before the store answers"
   let #(filled, outs) =
@@ -262,7 +253,8 @@ pub fn a_list_that_changes_a_filled_slot_is_refused_test() -> Nil {
     driver.steps(state:, rules:, messages: [
       installs(guid: 60, ids: [78_240, 78_240]),
     ])
-  let assert Ok(store.Items(store.ChangeItemRunes(runes:, ..))) = asked(outs:)
+  let assert Ok(store.Items(store.ChangeItemRunes(runes:, ..))) =
+    rune_support.asked(outs:)
     as "a list shorter than the slots asks the store"
   assert runes.rune_item_ids == [78_240, 78_240, 0, 0, 0]
     as "a slot past the end of the list asks for no rune"
@@ -314,7 +306,8 @@ pub fn a_rune_the_bags_lack_is_refused_test() -> Nil {
     driver.steps(state:, rules:, messages: [
       installs(guid: 60, ids: [78_240, 78_240, 0, 0, 0]),
     ])
-  let assert Ok(store.Items(store.ChangeItemRunes(taken:, ..))) = asked(outs:)
+  let assert Ok(store.Items(store.ChangeItemRunes(taken:, ..))) =
+    rune_support.asked(outs:)
     as "the store is asked"
   assert taken
     == list.map([61, 62], fn(item_guid) {
@@ -354,7 +347,7 @@ pub fn a_fill_the_store_does_not_save_changes_nothing_and_is_told_test() -> Nil 
         driver.steps(state: after, rules:, messages: [
           installs(guid: 60, ids: [78_250]),
         ])
-      assert result.is_ok(asked(outs:))
+      assert result.is_ok(rune_support.asked(outs:))
     },
   )
 }
@@ -630,7 +623,7 @@ pub fn a_unique_rune_is_worn_once_test() -> Nil {
   let #(state, rules) = entered(items: [chest([90_720, 0]), legs([90_720, 0])])
   let #(_, outs) =
     driver.steps(state:, rules:, messages: [moves_to_slot(from: 1, to: 1)])
-  assert asked(outs:) == Error(Nil) as "the move asks no store"
+  assert rune_support.asked(outs:) == Error(Nil) as "the move asks no store"
   assert list.contains(
     mail_support.written(outs:),
     inventory.failed(guid: 62, code: item_unique),
@@ -639,7 +632,7 @@ pub fn a_unique_rune_is_worn_once_test() -> Nil {
     let #(state, rules) = entered(items:)
     let #(_, outs) =
       driver.steps(state:, rules:, messages: [moves_to_slot(from: 1, to: 1)])
-    result.is_ok(asked(outs:))
+    result.is_ok(rune_support.asked(outs:))
   }
   // A swap: the item taken off holds the same rune.
   let taken_off = HeldItem(..worn_legs([90_720, 0]), item_guid: 63)
