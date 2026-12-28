@@ -100,14 +100,22 @@ pub fn select(
   }
 }
 
+/// Where a player in the WorldZone, or in a zone inside it, takes part.
+pub fn zone_start(
+  tables tables: table_store.Tables,
+  world_zone_id world_zone_id: Int,
+) -> Start {
+  Zone(
+    world_zone_id:,
+    zones: set.from_list(top_zone.zones_under(tables:, world_zone_id:)),
+  )
+}
+
 /// The table's checks give each kind of start its columns, so a row without them is a bug.
 fn start(tables: table_store.Tables, run: RunRow) -> Start {
   case run {
     RunRow(start_kind: "zone", world_zone_id: Some(zone), ..) ->
-      Zone(
-        world_zone_id: zone,
-        zones: set.from_list(top_zone.zones_under(tables:, world_zone_id: zone)),
-      )
+      zone_start(tables:, world_zone_id: zone)
     RunRow(start_kind: "area", x: Some(x), z: Some(z), radius: Some(radius), ..) ->
       Area(Circle(x:, z:, radius:))
     RunRow(

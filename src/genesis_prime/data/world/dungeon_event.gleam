@@ -32,6 +32,9 @@
 ////   its direction points to (`QuestDirection.2352`). Which Creature2 stands when
 ////   (`Creature2.68860` has their descriptions), and which Skeech lie in wait where, are
 ////   guesses.
+//// - **The areas** of 4430, 4443 (Fragment Zero) and 1005 (Infestation) are another server's
+////   (bezgelor), guesses: the client gives each a marker of radius 1 and no area, and a group
+////   can pass a marker by.
 //// - **The orders** are retail guides' and another server's (bezgelor). No row gives one:
 ////   no objective has a parent or a display order. The goals' texts agree: 445 says the
 ////   Blood Pit is fought through first, 313 "gain access to the summoning area".
@@ -89,12 +92,13 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
   type WorldLocation2Id, Creature2Id, PublicEventId, PublicEventObjectiveId,
-  WorldLocation2Id,
+  WorldLocation2Id, WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/target_group
 import gleam/int
 import gleam/list
@@ -182,11 +186,11 @@ pub type Window {
 
 /// Where the arrival goal `objective` counts a player too, beside the circle of its marker:
 /// the client gives some goals a marker and no area.
-pub type Area {
+pub type FurtherArea {
   /// In the WorldZone, or in a zone inside it.
-  Rooms(objective: PublicEventObjectiveId, world_zone_id: Int)
+  InZone(objective: PublicEventObjectiveId, world_zone_id: Int)
   /// Within `radius` of the place on the ground.
-  Ground(objective: PublicEventObjectiveId, x: Float, z: Float, radius: Float)
+  InCircle(objective: PublicEventObjectiveId, x: Float, z: Float, radius: Float)
 }
 
 /// The goal `objective` opens only once the walk of `creature` has reached `mark`.
@@ -264,7 +268,7 @@ pub type DungeonEvent {
     walks: List(Walk),
     windows: List(Window),
     waits: List(Wait),
-    areas: List(Area),
+    further_areas: List(FurtherArea),
     /// What this dungeon's event does not do, beside what every record lacks (`gaps`).
     gaps: List(String),
   )
@@ -328,7 +332,7 @@ const kel_voreth =
     walks: [],
     windows: [],
     waits: [],
-    areas: [],
+    further_areas: [],
     gaps: [
       "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
       "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
@@ -446,7 +450,7 @@ const stormtalons_lair =
     walks: [],
     windows: [],
     waits: [],
-    areas: [],
+    further_areas: [],
     gaps: [
       "Stormtalon's Lair places no Overseer Drift-Catcher, who stands behind the Launch Pads where no walk reaches, and of its other minibosses only Arcanist Breeze-Binder",
       "4 of the 31 places of Stormtalon's Lair where retail players saw creatures hold none, since the walk that placed them, on a grid of 2 m, found no floor there",
@@ -535,7 +539,7 @@ const swordmaiden =
     walks: [],
     windows: [],
     waits: [],
-    areas: [],
+    further_areas: [],
     gaps: [
       "the Torine Spirit-Relics and Selene's ritual are not built in the Sanctuary of the Swordmaiden, so she stands ready from the start behind the temple's shut door",
       "the client's files give no walk from the Sanctuary's wings to its temple, so three teleport pads, this project's guess, carry a player there, and there is no pad back: a player who left a wing unfinished has to jump into the pit, which leads to the start",
@@ -606,7 +610,7 @@ const skullcano =
     walks: [],
     windows: [],
     waits: [],
-    areas: [],
+    further_areas: [],
     gaps: [
       "the ride of Skullcano's lift (Creature2 25365) is not shown, and there is no way down from the upper part",
       "where the console of Skullcano's lift stands is this project's guess, as is that it moves its user only after Octog's death",
@@ -674,7 +678,10 @@ const infestation =
     walks: [],
     windows: [],
     waits: [],
-    areas: [],
+    further_areas: [
+      // bezgelor's area, a marked guess: 1005's row gives a marker in a hall 26 units wide.
+      InCircle(PublicEventObjectiveId(1005), x: 0.03, z: 71.0, radius: 50.0),
+    ],
     gaps: [
       "Infestation's optional goals to heal the shiphands (231), rescue them (1006) and tag the cargo (4699), and its Veteran goal (4698), are not run",
       "the fumes of Infestation's vents, its quake, its dark, the lines spoken and the vent that lets a creature out are not shown, and a vent looks the same before and after it is closed",
@@ -683,6 +690,7 @@ const infestation =
       "Infestation's boss strikes with the creatures' guessed attack",
       "one player who stands still elsewhere holds up Infestation's Medical Bay goal for the whole group",
       "the circle of an arrival goal of Infestation ignores height",
+      "how far round its marker Infestation's first goal counts is another server's guess",
       "the parasites of Infestation's last step (goals 229 and 1500) are not marked as targets",
       "that a player can walk Infestation from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
     ],
@@ -912,7 +920,12 @@ const fragment_zero =
         mark: AtEnd,
       ),
     ],
-    areas: [],
+    further_areas: [
+      // bezgelor's areas, marked guesses: the rows give a marker each, and the Life-Overseer's
+      // Creche (WorldZone 4623) holds both.
+      InZone(PublicEventObjectiveId(4430), world_zone_id: 4623),
+      InZone(PublicEventObjectiveId(4443), world_zone_id: 4623),
+    ],
     gaps: [
       "Captain Hugo cannot be hurt and his way back cannot fail, and the Skeech that lie in wait for him attack only players",
       "Captain Hugo does not run on into the ship after his last talk (spline 21963), says none of his lines and casts no Life-Overseer's Boon, and the Veteran version's runner (Creature2 69695) is not used",
@@ -931,6 +944,7 @@ const fragment_zero =
       "a player above level 9 enters Fragment Zero at its own level, where the client's documentation says retail scaled it down",
       "no Ambusher or Trapper of Fragment Zero stands anywhere but at the ambush",
       "the arrival circles of Fragment Zero ignore height, so a player on a floor above or below a circle counts",
+      "that any room of the Life-Overseer's Creche counts for the two goals on the way to Captain Hugo is another server's guess",
       "the first step of Fragment Zero shows no number of players waited for, since the client reads no needed count for its type",
       "one player who stands still elsewhere holds up each goal of Fragment Zero that waits for all",
       "the creatures of Fragment Zero's wings chase in straight lines",
@@ -1057,6 +1071,23 @@ pub fn requirements() -> List(table_store.Requirement) {
         |> list.map(fn(id) { id.value })
       },
     ),
+    table_store.Requirement(
+      from_table: "dungeon events",
+      column: "WorldZone id of an arrival goal's area",
+      to_table: "WorldZone",
+      missing: fn(tables) {
+        use record <- list.flat_map(all())
+        use area <- list.filter_map(record.further_areas)
+        case area {
+          InZone(world_zone_id:, ..) ->
+            case world_zone.get(tables:, id: WorldZoneId(world_zone_id)) {
+              Ok(_) -> Error(Nil)
+              Error(Nil) -> Ok(world_zone_id)
+            }
+          InCircle(..) -> Error(Nil)
+        }
+      },
+    ),
   ]
 }
 
@@ -1136,6 +1167,7 @@ fn named(record: DungeonEvent) -> List(PublicEventObjectiveId) {
     record.unrun,
     list.map(record.walks, fn(walk) { walk.opens }),
     list.map(record.waits, fn(wait) { wait.objective }),
+    list.map(record.further_areas, fn(area) { area.objective }),
     option.values(
       list.flat_map(record.windows, fn(window) { [window.from, window.until] }),
     ),

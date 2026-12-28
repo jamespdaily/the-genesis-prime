@@ -48,7 +48,7 @@
 //// kill, script    the units the copy holds as dead (`Dead`)      the count, or the number left
 //// use, types 3, 4 the stored units used or talked to while it    the count, or a mask of their
 //// 5, 17 and 22    was open (`UsedUnit`), each once               checklist indexes (type 4)
-//// arrive, types   the players standing in its circle             the count and the number needed
+//// arrive, types   the players standing in one of its areas       the count and the number needed
 //// 5, 6, 9 and 25
 //// ```
 ////
@@ -58,7 +58,8 @@
 //// event's end too. An arrival goal needs its row's count of players, and every
 //// participant where the row's count is 0 (bezgelor's rules, as is the circle of at least
 //// 5), but one of types 5 and 9 needs one player (`0x1405f7a10`); it is judged again when a
-//// player crosses the circle's edge, joins or leaves. A door stands open once every goal that
+//// player enters or leaves its areas, joins or leaves the map. Its areas are the circle of its
+//// marker and any further area its record gives. A door stands open once every goal that
 //// opens it has succeeded, or once the unit that opens it was used.
 
 import genesis_prime/data/gap
@@ -93,6 +94,7 @@ import genesis_prime/shared/public_event/news.{
   Ended as EventEnded, Joined, Left, ObjectiveChanged, ObjectiveNews,
   Participant, Snapshot, Standing,
 }
+import genesis_prime/shared/public_event/records
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -304,8 +306,9 @@ type By {
   /// The uses of the stored units that the function takes; a `spent` unit leaves sight once
   /// its use is counted.
   Uses(counts: fn(target_group.Unit) -> Bool, spent: Bool)
-  /// The participants who stand in the circle; with `all`, it needs each of them.
-  Stand(circle: public_event.Circle, all: Bool)
+  /// The participants who stand in any of the areas, the marker's circle first; with `all`,
+  /// it needs each of them.
+  Stand(areas: List(public_event.Start), all: Bool)
   /// The walk of `creature` has come to `mark`.
   Reached(creature: Creature2Id, mark: dungeon_event.Mark)
 }
@@ -336,7 +339,7 @@ type Live {
     dead: List(target_group.Unit),
     /// The stored units used in a dungeon's run, each with its checklist index.
     used: Dict(SpawnId, #(target_group.Unit, Int)),
-    /// The participants inside the circle of each arrival goal of a dungeon's run.
+    /// The participants inside an area of each arrival goal of a dungeon's run.
     inside: Dict(PublicEventObjectiveId, Set(UnitAddress)),
     /// The walks of a dungeon's run that have set out.
     walks: Dict(Creature2Id, event_walk.State),
@@ -508,7 +511,8 @@ fn dungeon_rules(
     }
   }
   let built = fn(named: dungeon_event.Goal) {
-    goal(tables:, objective: row(named.objective), named:, stored:)
+    let objective = row(named.objective)
+    goal(tables:, objective:, named:, areas: record.further_areas, stored:)
   }
   let steps = list.map(record.steps, list.map(_, built))
   let enough = fn(goal: Goal) {
@@ -563,6 +567,7 @@ fn goal(
   tables tables: table_store.Tables,
   objective objective: Objective,
   named named: dungeon_event.Goal,
+  areas areas: List(dungeon_event.FurtherArea),
   stored stored: List(Stored),
 ) -> Goal {
   let at_least_one =
@@ -623,24 +628,44 @@ fn goal(
           place:,
         )
       let spot = public_event.anchor(tables:, place: location)
+      let marker =
+        public_event.Area(circle: public_event.Circle(
+          x: spot.x,
+          z: spot.z,
+          radius: float.max(spot.radius, least_arrival_radius),
+        ))
+      let further =
+        list.filter_map(areas, further_area(
+          tables:,
+          goal: objective.id,
+          area: _,
+        ))
       let objective = case one_does {
         True -> at_least_one
         False -> objective
       }
       Goal(
         objective:,
-        by: Stand(
-          circle: public_event.Circle(
-            x: spot.x,
-            z: spot.z,
-            radius: float.max(spot.radius, least_arrival_radius),
-          ),
-          all: objective.needed == 0,
-        ),
+        by: Stand(areas: [marker, ..further], all: objective.needed == 0),
         shows: CountOfTotal,
       )
     }
   }
+}
+
+/// The record's further area as the goal `goal` counts it, `Error(Nil)` for another goal's.
+fn further_area(
+  tables tables: table_store.Tables,
+  goal goal: PublicEventObjectiveId,
+  area area: dungeon_event.FurtherArea,
+) -> Result(Start, Nil) {
+  use <- bool.guard(when: area.objective != goal, return: Error(Nil))
+  Ok(case area {
+    dungeon_event.InZone(world_zone_id:, ..) ->
+      records.zone_start(tables:, world_zone_id:)
+    dungeon_event.InCircle(x:, z:, radius:, ..) ->
+      public_event.Area(circle: public_event.Circle(x:, z:, radius:))
+  })
 }
 
 /// Whether the unit is one of these creatures.
@@ -1304,7 +1329,7 @@ fn apply(
       case tracked.run {
         Running(live) -> {
           let inside = placed(goals, live.inside, player, Some(place))
-          // Every move of a player comes here, and most cross no circle's edge.
+          // Every move of a player comes here, and most cross no area's edge.
           use <- bool.guard(when: inside == live.inside, return: #(tracked, []))
           let live = Live(..live, inside:)
           advance(state, tracked, live, now_ms, function.identity)
@@ -1467,7 +1492,7 @@ fn stands(
   }
 }
 
-/// Who is inside each arrival goal's circle once `player` stands at `place`.
+/// Who is inside an area of each arrival goal once `player` stands at `place`.
 fn placed(
   goals: List(Goal),
   inside: Dict(PublicEventObjectiveId, Set(UnitAddress)),
@@ -1477,16 +1502,10 @@ fn placed(
   use inside, goal <- list.fold(goals, inside)
   case goal.by {
     Slain(..) | Uses(..) | Reached(..) -> inside
-    Stand(circle:, ..) -> {
+    Stand(areas:, ..) -> {
       let held = inside_of(inside, goal.objective.id)
       let is_in = case place {
-        Some(place) ->
-          public_event.inside(
-            circle,
-            x: start_place.x(place),
-            z: start_place.z(place),
-            radii: 1.0,
-          )
+        Some(place) -> list.any(areas, within(_, place, radii: 1.0))
         None -> False
       }
       let now = case is_in {
