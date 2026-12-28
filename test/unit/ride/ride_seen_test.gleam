@@ -19,15 +19,14 @@ import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_create_mount
-import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
-import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_item_visuals_changed
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/vehicle_seat.{VehicleSeat}
 import genesis_prime/data/message/vehicle_seat_left.{VehicleSeatLeft}
 import genesis_prime/data/message/vehicle_seat_taken.{VehicleSeatTaken}
-import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -50,6 +49,7 @@ import support/game_wire_support
 import support/ride_support
 import support/unit_driver
 import tools/owned_test
+import unit/cast/cast_support
 
 /// The rider's unit id at its viewer.
 const rider = 9
@@ -82,11 +82,7 @@ fn board(count count: Int) -> ride.Ride {
 fn ground(count count: Int) -> ride.Ride {
   ride.Ride(
     key: ride.Key(cast_id: 7 + count, effect_id: Spell4EffectsId(4742)),
-    mount: ride.Mount(
-      creature_id: Creature2Id(8725),
-      vehicle_id: 1,
-      board_display_id: 0,
-    ),
+    mount: ride_support.ground(),
     unit_id: unit_id_range.mount_unit_id(rider:, count:),
   )
 }
@@ -137,19 +133,13 @@ fn riding_appears(
   ride ride: ride.Ride,
   at place: Place,
 ) -> Event(ConnectionEvent(Message, Answer)) {
-  let unit = connection_support.another_unit()
   connection_support.sent_by_a_peer(connection_support.news_of(
     unit_id: rider,
     news: Appeared(
-      unit: UnitCreatePlayer(
-        ..unit,
-        tail: UnitCreateTail(
-          ..unit.tail,
-          movement_commands: standing_commands(place),
-        ),
-      ),
+      unit: connection_support.another_unit(),
       generation: generation.first(),
       ride: Some(told(ride)),
+      place:,
     ),
   ))
 }
@@ -175,10 +165,6 @@ fn viewing() -> game_connection.State {
     state: connection_support.in_world(),
     event: connection_support.event_of(Appears),
   ).0
-}
-
-fn ids(frames: List(Frame)) -> List(Int) {
-  list.map(frames, fn(frame) { frame.message_id })
 }
 
 fn movements(frames: List(Frame)) -> List(unit_movement.UnitMovement) {
@@ -269,13 +255,8 @@ pub fn a_viewer_sees_a_ride_begin_before_its_first_move_test() -> Nil {
   let mount = board(count: 0)
   let start = placed(ride: Some(told(mount)), at: place(x: 30.0, yaw: 1.5))
   let #(state, frames) = sent(state: viewing(), move: start)
-  assert ids(frames) == [create, seat_taken, moved, visuals, moved]
-  let assert [created] =
-    connection_support.decoded(
-      frames,
-      unit_create_mount.message_id,
-      unit_create_mount.decode,
-    )
+  assert cast_support.ids(frames) == [create, seat_taken, moved, visuals, moved]
+  let assert [created] = ride_support.mounts(frames:)
   assert #(
       created.unit_id,
       created.creature_id,
@@ -319,7 +300,8 @@ pub fn a_late_viewer_sees_the_rider_and_then_the_mount_test() -> Nil {
   let at = place(x: 30.0, yaw: 1.5)
   let #(_, frames) =
     fed(state: connection_support.in_world(), event: riding_appears(mount, at:))
-  assert ids(frames) == [create, create, seat_taken, moved, visuals]
+  assert cast_support.ids(frames)
+    == [create, create, seat_taken, moved, visuals]
   let assert [first, second, ..] = frames
   let assert Ok(player) = unit_create_player.decode(first.body)
   assert player.unit_id == rider as "the client holds the passenger first"
@@ -340,7 +322,7 @@ pub fn a_viewer_who_arrives_as_the_ride_ends_keeps_no_mount_test() -> Nil {
   assert held == []
   let #(state, frames) =
     fed(state:, event: riding_appears(mount, at: place(x: 30.0, yaw: 1.5)))
-  assert ids(frames)
+  assert cast_support.ids(frames)
     == [
       create, create, seat_taken, moved, visuals, moved, seat_left, removed,
       visuals, moved,
@@ -362,7 +344,7 @@ pub fn a_viewer_sees_the_rider_get_off_where_the_mount_stood_test() -> Nil {
   let at = place(x: 45.0, yaw: 2.5)
   let end = placed(ride: None, at:)
   let #(state, frames) = sent(state:, move: end)
-  assert ids(frames) == [moved, seat_left, removed, visuals, moved]
+  assert cast_support.ids(frames) == [moved, seat_left, removed, visuals, moved]
   assert movements(frames) == [off(at), relayed(rider, end)]
   assert connection_support.decoded(
       frames,
@@ -399,7 +381,7 @@ pub fn a_rider_who_leaves_sight_takes_the_mount_along_test() -> Nil {
       Removes -> {
         let #(state, frames) =
           fed(state:, event: connection_support.event_of(AppearsLater))
-        assert ids(frames) == [create]
+        assert cast_support.ids(frames) == [create]
         let later =
           move_stamp.Move(
             ..placed(ride: None, at: place(x: 45.0, yaw: 0.5)),
@@ -407,7 +389,7 @@ pub fn a_rider_who_leaves_sight_takes_the_mount_along_test() -> Nil {
           )
         let #(_, frames) = sent(state:, move: later)
         assert movements(frames) == [relayed(rider, later)]
-        assert ids(frames) == [moved]
+        assert cast_support.ids(frames) == [moved]
       }
       _ -> Nil
     }
@@ -422,15 +404,11 @@ pub fn a_viewer_that_lost_moves_shows_the_ride_of_the_next_one_test() -> Nil {
   list.each([in_world_move.commands(place: at), turning], fn(commands) {
     let next = move(ride: Some(told(mount)), at:, commands:)
     let #(state, frames) = sent(state: viewing(), move: next)
-    assert ids(frames) == [create, seat_taken, moved, visuals, moved]
+    assert cast_support.ids(frames)
+      == [create, seat_taken, moved, visuals, moved]
     assert movements(frames)
       == [onto(mount.unit_id), relayed(mount.unit_id, next)]
-    let assert [created] =
-      connection_support.decoded(
-        frames,
-        unit_create_mount.message_id,
-        unit_create_mount.decode,
-      )
+    let assert [created] = ride_support.mounts(frames:)
     assert list.all(standing_commands(at), list.contains(
       created.tail.movement_commands,
       _,
@@ -439,7 +417,8 @@ pub fn a_viewer_that_lost_moves_shows_the_ride_of_the_next_one_test() -> Nil {
     // The end was lost too: the next move says the rider is on foot.
     let walking = move(ride: None, at:, commands: turning)
     let #(_, frames) = sent(state:, move: walking)
-    assert ids(frames) == [moved, seat_left, removed, visuals, moved]
+    assert cast_support.ids(frames)
+      == [moved, seat_left, removed, visuals, moved]
     assert movements(frames) == [off(at), relayed(rider, walking)]
   })
 }
@@ -453,7 +432,7 @@ pub fn another_mount_replaces_the_first_in_a_viewers_sight_test() -> Nil {
     sent(state: viewing(), move: placed(ride: Some(told(first)), at:))
   let replacing = placed(ride: Some(told(second)), at:)
   let #(state, frames) = sent(state:, move: replacing)
-  assert ids(frames)
+  assert cast_support.ids(frames)
     == [moved, seat_left, removed, visuals, create, seat_taken, moved, moved]
   assert game_wire_support.destroyed_units(frames) == [first.unit_id]
   assert movements(frames)
@@ -465,7 +444,7 @@ pub fn another_mount_replaces_the_first_in_a_viewers_sight_test() -> Nil {
       at:,
     )
   let #(_, frames) = sent(state:, move: levelled)
-  assert ids(frames) == [moved]
+  assert cast_support.ids(frames) == [moved]
   assert movements(frames) == [relayed(second.unit_id, levelled)]
 }
 
@@ -487,7 +466,7 @@ pub fn a_board_shows_on_the_rider_for_every_viewer_test() -> Nil {
       state: viewing(),
       move: placed(ride: Some(told(ground(count: 0))), at:),
     )
-  assert list.contains(ids(grounded), create)
+  assert list.contains(cast_support.ids(grounded), create)
   let #(_, left) = sent(state:, move: placed(ride: None, at:))
-  assert !list.contains(ids(list.append(grounded, left)), visuals)
+  assert !list.contains(cast_support.ids(list.append(grounded, left)), visuals)
 }

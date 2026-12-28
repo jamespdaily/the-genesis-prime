@@ -511,9 +511,9 @@ pub fn unit_moved_frame(
   moved_frame(unit_id:, server_time_ms:, reset: 0, kept: 0, commands:)
 }
 
-/// 0x638 that puts another player's unit on a mount or takes it off, with the reset bit 1
-/// and the kept bit 0, as the unit's own client gets it
-/// (genesis_prime/unit/movement/in_world_move `movement_frame`).
+/// 0x638 the client takes at once, with the reset bit 1 and the kept bit 0: each one the server
+/// moves a player's own unit with (genesis_prime/unit/movement/in_world_move
+/// `movement_frame`), and another player's unit put on a mount or taken off it.
 pub fn unit_replatformed_frame(
   unit_id unit_id: Int,
   server_time_ms server_time_ms: Int,

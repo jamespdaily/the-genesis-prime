@@ -124,7 +124,8 @@
 //// - **A rider** is told by its moves and its 0x262, not by the map, so a mount and the moves
 ////   of it cannot arrive in the wrong order. Each move says the ride its player is on and the
 ////   place it stands at, and the viewer keeps the mount it shows for each player
-////   (`State.rides_shown`), compared by the mount's unit id alone (`ride_seen`):
+////   (`State.rides_shown`), compared by the mount's unit id alone
+////   (genesis_prime/unit/ride/ride_step `shown_as_told`):
 ////
 ////   ```
 ////   owner's connection                      viewer's connection
@@ -209,7 +210,6 @@ import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/movement_rotation.{type MovementRotation}
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/data/message/start_movement
@@ -257,7 +257,6 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/pet_unit
-import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_frame
@@ -465,6 +464,7 @@ pub fn map_sent(
                     ride.riding(state: entered.cast.ride),
                     movement_step.ridden(entered:, ride: _),
                   ),
+                  place: movement.place(entered.movement),
                 ),
               ),
               ..list.append(
@@ -721,7 +721,28 @@ pub fn player_appeared(
     in_combat: False,
     held: [],
     place: player_place(
-      commands: stands(commands: unit.tail.movement_commands).0,
+      commands: list.filter_map(unit.tail.movement_commands, fn(command) {
+        case command {
+          start_movement.Position(position) -> Ok(position)
+          start_movement.Rotation(_)
+          | start_movement.Time(_)
+          | start_movement.Platform(_)
+          | start_movement.TimedPath(_)
+          | start_movement.Path(_)
+          | start_movement.SplineWalk(_)
+          | start_movement.Velocity(_)
+          | start_movement.VelocityDefault(_)
+          | start_movement.MoveAsked(_)
+          | start_movement.MoveDefault(_)
+          | start_movement.FaceUnit(_)
+          | start_movement.FacePoint(_)
+          | start_movement.Spin(_)
+          | start_movement.RotationDefault(_)
+          | start_movement.StateFlags(_)
+          | start_movement.StateDefault(_)
+          | start_movement.Mode(_) -> Error(Nil)
+        }
+      }),
       world_place: movement.place(entered.movement),
     ),
     hit_radius: hit_radius.of_playing(tables:, race_id: RaceId(unit.race_id)),
@@ -803,7 +824,7 @@ pub fn viewer_takes(
     return: #(entered, [refusal_logged(unit_id:)]),
   )
   case news.news {
-    unit_news.Appeared(unit:, generation:, ride: told) -> {
+    unit_news.Appeared(unit:, generation:, ride: told, place:) -> {
       use <- bool.guard(when: set.contains(entered.gone, unit_id), return: {
         let #(viewing, dropped) =
           move_stamp.departed(viewing: entered.viewing, unit_id:, generation:)
@@ -825,30 +846,28 @@ pub fn viewer_takes(
       let entered = viewing_set(entered:, viewing:)
       // The ride is written after the rider's own create and before the moves held for it:
       // a held end of the ride then takes the mount away again.
-      let ride_told = fn(entered) {
-        ride_seen(
-          entered:,
-          unit_settings:,
-          unit_id:,
-          told:,
-          standing: fn() { standing_in(unit:) },
-          server_time: server_clock.server_time(
-            origin_ms: entered.clock_origin_ms,
-            monotonic_ms: now.monotonic_ms,
-          ),
-        )
-      }
-      use <- bool.guard(when: shown, return: {
-        let #(entered, ridden) = ride_told(entered)
+      let ridden_and_moved = fn(entered) {
+        let #(entered, ridden) =
+          ride_step.shown_as_told(
+            entered:,
+            unit_settings:,
+            unit_id:,
+            told:,
+            place:,
+            server_time: server_clock.server_time(
+              origin_ms: entered.clock_origin_ms,
+              monotonic_ms: now.monotonic_ms,
+            ),
+          )
         let #(entered, written) =
           moves_released(entered:, unit_settings:, now:, released:)
+        #(entered, list.append(ridden, written))
+      }
+      use <- bool.guard(when: shown, return: {
+        let #(entered, written) = ridden_and_moved(entered)
         #(
           entered,
-          list.flatten([
-            moves_dropped_logged(unit_id:, dropped:),
-            ridden,
-            written,
-          ]),
+          list.append(moves_dropped_logged(unit_id:, dropped:), written),
         )
       })
       let unit =
@@ -884,10 +903,8 @@ pub fn viewer_takes(
       let created = [
         out.Write(unit_frame.unit_created_frame(unit:)),
       ]
-      let #(entered, ridden) = ride_told(entered)
-      let #(entered, written) =
-        moves_released(entered:, unit_settings:, now:, released:)
-      #(entered, list.flatten([created, ridden, written]))
+      let #(entered, written) = ridden_and_moved(entered)
+      #(entered, list.append(created, written))
     }
     unit_news.CreatureAppeared(
       unit:,
@@ -1667,7 +1684,7 @@ fn moves_released(
   })
 }
 
-/// A move of a unit the client shows: the ride it says is shown first (`ride_seen`), then its
+/// A move of a unit the client shows: the ride it says is shown first, then its
 /// 0x638 is written, under the mount's id while the unit rides one, and the picture's place
 /// of the unit follows the move's last position; a unit the client does not show is written
 /// nothing.
@@ -1702,17 +1719,17 @@ fn move_applied(
         None -> resolved
       }
       let #(seen, ridden) =
-        ride_seen(
+        ride_step.shown_as_told(
           entered: placed,
           unit_settings:,
           unit_id:,
           told: move.ride,
-          standing: fn() { Ok(player_unit.standing(place: move.place)) },
+          place: move.place,
           server_time: server_time_ms,
         )
-      let moved_unit_id = case dict.get(seen.rides_shown, unit_id) {
-        Ok(ride.Seen(ride: on, made: True)) -> on.unit_id
-        Ok(ride.Seen(made: False, ..)) | Error(Nil) -> unit_id
+      let moved_unit_id = case ride_step.mount_shown(entered: seen, unit_id:) {
+        Some(on) -> on.unit_id
+        None -> unit_id
       }
       #(
         seen,
@@ -1726,151 +1743,6 @@ fn move_applied(
       )
     }
   }
-}
-
-/// The viewer brought to the ride it is told the rider `unit_id` is on, None for on foot,
-/// and what it writes for that; nothing when it shows that mount already, so a level the mount
-/// gained is no new ride. A mount it shows is left first, then the told one made, the rider
-/// standing as `standing` says. A mount that cannot be made leaves the rider on foot, with one
-/// error line.
-fn ride_seen(
-  entered entered: unit_state.State,
-  unit_settings unit_settings: UnitSettings,
-  unit_id unit_id: Int,
-  told told: Option(ride.Ridden),
-  standing standing: fn() ->
-    Result(#(UnitPositionCommand, MovementRotation), Nil),
-  server_time server_time: Int,
-) -> #(unit_state.State, List(Out)) {
-  let was = option.from_result(dict.get(entered.rides_shown, unit_id))
-  use <- bool.guard(
-    when: option.map(was, fn(seen) { seen.ride.unit_id })
-      == option.map(told, fn(next) { next.ride.unit_id }),
-    return: #(entered, []),
-  )
-  case standing() {
-    Ok(standing) ->
-      ride_changed(
-        entered:,
-        unit_settings:,
-        unit_id:,
-        was:,
-        told:,
-        standing:,
-        server_time:,
-      )
-    Error(Nil) -> #(entered, [
-      out.Log(
-        level: step.LogError,
-        text: "a player's 0x262 holds no position and rotation, so a change of its ride is not shown: unit "
-          <> int.to_string(unit_id),
-      ),
-    ])
-  }
-}
-
-/// The mount `was` shown left and the `told` one made, for `ride_seen`.
-fn ride_changed(
-  entered entered: unit_state.State,
-  unit_settings unit_settings: UnitSettings,
-  unit_id unit_id: Int,
-  was was: Option(ride.Seen),
-  told told: Option(ride.Ridden),
-  standing standing: #(UnitPositionCommand, MovementRotation),
-  server_time server_time: Int,
-) -> #(unit_state.State, List(Out)) {
-  let left = case was {
-    Some(ride.Seen(ride: on, made: True)) ->
-      list.map(
-        ride_step.seen_left(
-          rider_unit_id: unit_id,
-          ride: on,
-          standing:,
-          server_time:,
-        ),
-        out.Write,
-      )
-    Some(ride.Seen(made: False, ..)) | None -> []
-  }
-  let shows = fn(rides_shown, written) {
-    #(unit_state.State(..entered, rides_shown:), list.append(left, written))
-  }
-  case told {
-    None -> shows(dict.delete(entered.rides_shown, unit_id), [])
-    Some(next) -> {
-      let seen = fn(made) {
-        dict.insert(
-          entered.rides_shown,
-          unit_id,
-          ride.Seen(ride: next.ride, made:),
-        )
-      }
-      case
-        ride_step.seen_boarded(
-          tables: unit_settings.tables,
-          rider_unit_id: unit_id,
-          told: next,
-          standing:,
-          server_time:,
-        )
-      {
-        Ok(frames) -> shows(seen(True), list.map(frames, out.Write))
-        Error(why) ->
-          shows(seen(False), [
-            out.Log(
-              level: step.LogError,
-              text: "no mount of Creature2 "
-                <> int.to_string(next.ride.mount.creature_id.value)
-                <> " is made for unit "
-                <> int.to_string(unit_id)
-                <> ": "
-                <> pet_unit.body_error_text(why),
-            ),
-          ])
-      }
-    }
-  }
-}
-
-/// The position and rotation a player's 0x262 puts it at, which every one the server builds
-/// holds (genesis_prime/unit/sight/frames `appearance`).
-fn standing_in(
-  unit unit: UnitCreatePlayer,
-) -> Result(#(UnitPositionCommand, MovementRotation), Nil) {
-  let #(positions, rotations) = stands(commands: unit.tail.movement_commands)
-  use position <- result.try(list.last(positions))
-  use rotation <- result.map(list.last(rotations))
-  #(position, rotation)
-}
-
-/// The position commands and the rotation commands of a 0x262's movement commands, each in
-/// order.
-fn stands(
-  commands commands: List(start_movement.StartMovement),
-) -> #(List(UnitPositionCommand), List(MovementRotation)) {
-  list.fold_right(commands, #([], []), fn(held, command) {
-    let #(positions, rotations) = held
-    case command {
-      start_movement.Position(position) -> #([position, ..positions], rotations)
-      start_movement.Rotation(rotation) -> #(positions, [rotation, ..rotations])
-      start_movement.Time(_)
-      | start_movement.Platform(_)
-      | start_movement.TimedPath(_)
-      | start_movement.Path(_)
-      | start_movement.SplineWalk(_)
-      | start_movement.Velocity(_)
-      | start_movement.VelocityDefault(_)
-      | start_movement.MoveAsked(_)
-      | start_movement.MoveDefault(_)
-      | start_movement.FaceUnit(_)
-      | start_movement.FacePoint(_)
-      | start_movement.Spin(_)
-      | start_movement.RotationDefault(_)
-      | start_movement.StateFlags(_)
-      | start_movement.StateDefault(_)
-      | start_movement.Mode(_) -> held
-    }
-  })
 }
 
 /// The position commands of a move's relayed commands, in order.
@@ -2184,11 +2056,9 @@ pub fn unit_removed(
       unit_id:,
     )
   // Removing a rider's unit does not remove its mount (0x1403d9590).
-  let mount = case dict.get(entered.rides_shown, unit_id) {
-    Ok(ride.Seen(ride: on, made: True)) -> [
-      out.Write(unit_frame.unit_removed_frame(unit_id: on.unit_id)),
-    ]
-    Ok(ride.Seen(made: False, ..)) | Error(Nil) -> []
+  let mount = case ride_step.mount_shown(entered:, unit_id:) {
+    Some(on) -> [out.Write(unit_frame.unit_removed_frame(unit_id: on.unit_id))]
+    None -> []
   }
   #(
     after,

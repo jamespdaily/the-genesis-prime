@@ -97,6 +97,7 @@ import support/world_support
 import support/world_watch_support
 import tools/owned_test
 import unit/cast/cast_support
+import unit/life/player_life_support
 import unitest
 
 fn spell_go_of(cast_id cast_id: Int) -> spell_go.SpellGo {
@@ -135,6 +136,7 @@ pub fn a_viewer_writes_a_cast_start_only_for_a_caster_its_client_shows_and_a_go_
           game_connection_support.another_unit(),
           generation: generation.first(),
           ride: None,
+          place: player_life_support.place(),
         ),
       )),
     )
@@ -200,6 +202,7 @@ pub fn a_viewer_writes_the_finish_of_each_cast_of_a_unit_before_the_unit_is_remo
           game_connection_support.another_unit(),
           generation: generation.first(),
           ride: None,
+          place: player_life_support.place(),
         ),
       )),
     )

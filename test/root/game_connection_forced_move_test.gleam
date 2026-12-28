@@ -29,7 +29,6 @@ import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/platform/step/step.{type ConnectionStep, Map, OwnEffect}
-import genesis_prime/shared/unit/move_stamp
 import genesis_prime/unit/exchange.{type Request, TellMap}
 import gleam/int
 import gleam/list
@@ -151,8 +150,10 @@ pub fn a_blink_the_client_reports_after_the_go_is_taken_and_relayed_as_any_move_
   let sent_to = fn(viewer) {
     #(
       viewer,
-      move_stamp.Move(
-        ..support.moved_for(viewer:, server_time_ms: 1000, commands: relayed),
+      support.moved_for(
+        viewer:,
+        server_time_ms: 1000,
+        commands: relayed,
         place: landing,
       ),
     )

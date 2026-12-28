@@ -59,9 +59,14 @@ pub type News {
   /// The unit as the client creates it, at the owner's current place and stamped
   /// from the map's clock: 0x262 (opcode.0x262), for the sight `generation` names:
   /// the viewer's moves of the unit are for that generation from now on
-  /// (genesis_prime/shared/unit/move_stamp). A rider's comes with its ride, whose mount the
-  /// viewer makes where `unit` puts the rider.
-  Appeared(unit: UnitCreatePlayer, generation: Generation, ride: Option(Ridden))
+  /// (genesis_prime/shared/unit/move_stamp). It says the ride the unit is on and the place it
+  /// stands at, as each of its moves does.
+  Appeared(
+    unit: UnitCreatePlayer,
+    generation: Generation,
+    ride: Option(Ridden),
+    place: Place,
+  )
   /// A creature as the client creates it, at its spawn and stamped from the
   /// map's clock: 0x262 of type 0 (opcode.0x262.creature), or of type 13 when
   /// `unit_type` is a Turret (opcode.0x262.simple), at its current health

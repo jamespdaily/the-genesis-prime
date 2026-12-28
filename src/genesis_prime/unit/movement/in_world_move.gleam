@@ -32,7 +32,6 @@ import genesis_prime/data/message/client_control_withdrawn
 import genesis_prime/data/message/relayed_movement.{
   type RelayedMovement, Position, Rotation,
 }
-import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/world_loading_screen_shown
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -41,6 +40,7 @@ import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/readiness.{type Readiness}
+import genesis_prime/unit/sight/frames
 import genesis_prime/unit/state as unit_state
 
 /// The movement commands that place the player's unit at `place` at once: the kind 2 at
@@ -100,19 +100,13 @@ pub fn movement_frame(
   commands commands: List(RelayedMovement),
   now now: Now,
 ) -> Frame {
-  frame.of(
-    message_id: unit_movement.message_id,
-    message: UnitMovement(
-      unit_id: entered.unit_id,
-      server_time: server_clock.server_time(
-        origin_ms: entered.clock_origin_ms,
-        monotonic_ms: now.monotonic_ms,
-      ),
-      reset_movement: 1,
-      kept: 0,
-      commands:,
+  frames.unit_replatformed_frame(
+    unit_id: entered.unit_id,
+    server_time_ms: server_clock.server_time(
+      origin_ms: entered.clock_origin_ms,
+      monotonic_ms: now.monotonic_ms,
     ),
-    encode: unit_movement.encode,
+    commands:,
   )
 }
 

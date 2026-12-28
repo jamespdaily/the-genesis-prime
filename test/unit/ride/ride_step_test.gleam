@@ -24,7 +24,7 @@ import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_stat_value
 import genesis_prime/data/message/vehicle_seat_left.{VehicleSeatLeft}
 import genesis_prime/data/message/vehicle_seat_taken
-import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
@@ -225,11 +225,7 @@ pub fn a_hoverboard_shows_its_board_on_the_rider_test() -> Nil {
       now: world_entry_support.now(),
       ride: ride.Ride(
         key: ride.Key(cast_id: 1, effect_id: Spell4EffectsId(4742)),
-        mount: ride.Mount(
-          creature_id: Creature2Id(8725),
-          vehicle_id: 1,
-          board_display_id: 0,
-        ),
+        mount: ride_support.ground(),
         unit_id: unit_id_range.mount_unit_id(rider: 9, count: 0),
       ),
     )
@@ -438,11 +434,7 @@ pub fn a_second_summon_tells_the_end_and_then_the_new_ride_test() -> Nil {
       input: ride.Mounted(
         owner: entered.unit_id,
         key: ride.Key(cast_id: 900, effect_id: Spell4EffectsId(4742)),
-        mount: ride.Mount(
-          creature_id: Creature2Id(8725),
-          vehicle_id: 1,
-          board_display_id: 0,
-        ),
+        mount: ride_support.ground(),
         alive: True,
       ),
     )

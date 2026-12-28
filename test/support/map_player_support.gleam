@@ -162,6 +162,7 @@ pub fn appeared(
       ),
       generation:,
       ride: None,
+      place: place_support.live_character_place(),
     ),
   )
 }

@@ -54,6 +54,11 @@ pub fn board() -> ride.Mount {
   )
 }
 
+/// The mount of Spell4Effects 4742 (Creature2 8725), a ground mount, which has no board.
+pub fn ground() -> ride.Mount {
+  ride.Mount(creature_id: Creature2Id(8725), vehicle_id: 1, board_display_id: 0)
+}
+
 /// The plan of a mount's spell, alone, on the client's tables.
 pub fn planned(spell4_id spell4_id: Int) -> spell_plan.Spell {
   let tables = client_tables.shared()

@@ -65,6 +65,7 @@ import support/planted_table
 import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support
+import unit/life/player_life_support
 import unitest
 
 /// A creature's blow of `damage` on the player, before its armor and shield.
@@ -932,6 +933,7 @@ pub fn a_press_at_a_player_the_connection_saw_die_walk_off_or_change_faction_is_
           unit: exile,
           generation: generation.first(),
           ride: None,
+          place: player_life_support.place(),
         ),
       )),
     )

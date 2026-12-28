@@ -14,7 +14,6 @@ import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/spell/ride
 import genesis_prime/shared/unit/mount_unit
-import genesis_prime/shared/unit/player_unit
 import gleam/dict
 import gleam/list
 import support/client_tables
@@ -45,17 +44,17 @@ fn hoverboard_create() -> Frame {
   let assert Ok(frame) =
     mount_unit.create(
       tables: client_tables.shared(),
-      ride: ride.Ride(
-        key: ride.Key(cast_id: 100, effect_id: Spell4EffectsId(224_965)),
-        mount: ride_support.board(),
-        unit_id: mount,
+      told: ride.Ridden(
+        ride: ride.Ride(
+          key: ride.Key(cast_id: 100, effect_id: Spell4EffectsId(224_965)),
+          mount: ride_support.board(),
+          unit_id: mount,
+        ),
+        level: 3,
+        faction_id: 167,
       ),
       owner_unit_id: owner,
-      level: 3,
-      faction_id: 167,
-      standing: player_unit.standing(
-        place: place_support.live_character_place(),
-      ),
+      place: place_support.live_character_place(),
       server_time: 5000,
     )
     as "the hoverboard's creature has health and a display"

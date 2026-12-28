@@ -553,6 +553,8 @@ pub fn sends_the_move_of_a_ride(
       origin_ms: entered.clock_origin_ms,
       monotonic_ms: now.monotonic_ms,
     )
+  let told = option.map(ride, ridden(entered:, ride: _))
+  let place = movement.place(state: entered.movement)
   list.flat_map(unit_state.sorted_viewers(entered:), fn(viewer) {
     list.map(
       move_stamp.moves(
@@ -560,8 +562,8 @@ pub fn sends_the_move_of_a_ride(
         generation: { viewer.1 }.generation,
         server_time_ms:,
         commands:,
-        ride: option.map(ride, ridden(entered:, ride: _)),
-        place: movement.place(state: entered.movement),
+        ride: told,
+        place:,
       ),
       fn(move) { out.TellMove(to: viewer.0, move:) },
     )

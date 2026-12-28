@@ -64,6 +64,7 @@ import support/game_connection_support
 import support/place_support
 import support/shown_creature_support
 import tools/owned_test
+import unit/life/player_life_support
 
 fn now_at(ms: Int) -> Now {
   Now(..world_entry_support.now(), monotonic_ms: ms)
@@ -217,6 +218,7 @@ fn player_appearing(
     ),
     generation:,
     ride: None,
+    place: player_life_support.place(),
   )
 }
 

@@ -49,6 +49,7 @@ import support/map_spawn_support
 import support/route_walk_support as route_support
 import support/simple_unit_support
 import tools/owned_test
+import unit/life/player_life_support
 
 const ship = MapId(world_id: 3460, instance: 0)
 
@@ -542,7 +543,12 @@ fn rows() -> List(Row) {
   let player =
     game_connection_support.another_unit()
     |> fn(unit) {
-      unit_news.Appeared(unit:, generation: generation.first(), ride: None)
+      unit_news.Appeared(
+        unit:,
+        generation: generation.first(),
+        ride: None,
+        place: player_life_support.place(),
+      )
     }
   [
     walk_row(

@@ -17,7 +17,6 @@ import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/message/unit_create_mount
-import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
@@ -61,6 +60,45 @@ fn after_the_cast(
   #(list.append(started, ended), have)
 }
 
+/// A new Exile of level 3 beside the Hoverboard Projector: its client and its character.
+fn beside_the_projector(
+  started: login_support.Started,
+  number: Int,
+  character_name: String,
+) -> #(game_client.Game, Int) {
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number:,
+      character_name:,
+      class_id: 4,
+      level: 3,
+    )
+  character_support.exile_at(
+    pool: pog.named_connection(started.settings.pool.pool_name),
+    character_id: character,
+    world_id: 3460,
+    world_zone_id: 5967,
+    position: #(58.4379, -848.928, -501.248),
+  )
+  #(game, character)
+}
+
+/// The character's entry into the world, read to its end: the frames and the bytes left.
+fn plays(
+  time: driven_time.Time,
+  game: game_client.Game,
+  character: Int,
+) -> #(List(Frame), BitArray) {
+  game_wire_support.send_play(game:, character_id: character)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      game_client.entry_ended(frames)
+    })
+  let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
+  #(list.append(entry, settled), have)
+}
+
 /// The Exile's Combat Simulation (Quest2 10527) with the objectives before the hoverboard
 /// done, which opens the Hoverboard Projector to the character.
 fn given_the_simulation(pool: pog.Connection, character: Int) -> Nil {
@@ -86,29 +124,9 @@ pub fn the_tutorial_board_reaches_the_finish_line_test() -> Nil {
       tutorial: False,
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
-  let #(game, character) =
-    game_wire_support.new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Rida Vex",
-      class_id: 4,
-      level: 3,
-    )
-  character_support.exile_at(
-    pool:,
-    character_id: character,
-    world_id: 3460,
-    world_zone_id: 5967,
-    position: #(58.4379, -848.928, -501.248),
-  )
+  let #(game, character) = beside_the_projector(started, 1, "Rida Vex")
   given_the_simulation(pool, character)
-  game_wire_support.send_play(game:, character_id: character)
-  let #(entry, have) =
-    game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      game_client.entry_ended(frames)
-    })
-  let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
-  let shown = list.append(entry, settled)
+  let #(shown, have) = plays(time, game, character)
   let board =
     game_wire_support.object_unit_of(
       frames: shown,
@@ -203,20 +221,9 @@ fn ride_frames(frames: List(Frame), mount: Int) -> List(Int) {
   })
 }
 
-/// The units of the mounts the 0x262s among the frames create; every other unit type is
-/// refused by the mount's reader and left out.
+/// The units of the mounts the frames create.
 fn mount_units(frames: List(Frame)) -> List(Int) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id, unit_create_mount.decode(frame.body) {
-      0x0262, Ok(mount) -> Ok(mount.unit_id)
-      _, _ -> Error(Nil)
-    }
-  })
-}
-
-fn moved_units(frames: List(Frame)) -> List(Int) {
-  bot_frames.decoded(frames, unit_movement.message_id, unit_movement.decode)
-  |> list.map(fn(movement) { movement.unit_id })
+  list.map(ride_support.mounts(frames:), fn(mount) { mount.unit_id })
 }
 
 // Whole server: two players and a third that arrives: what the rider's unit tells each viewer's unit and what the map hands a new viewer need their connections, their units, the map and the store together under a listener
@@ -231,39 +238,13 @@ pub fn two_players_see_each_other_ride_test() -> Nil {
       tutorial: False,
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
-  let beside_the_projector = fn(number, character_name) {
-    let #(game, character) =
-      game_wire_support.new_player_at_level(
-        started:,
-        number:,
-        character_name:,
-        class_id: 4,
-        level: 3,
-      )
-    character_support.exile_at(
-      pool:,
-      character_id: character,
-      world_id: 3460,
-      world_zone_id: 5967,
-      position: #(58.4379, -848.928, -501.248),
-    )
-    #(game, character)
-  }
-  let plays = fn(game: game_client.Game, character: Int) {
-    game_wire_support.send_play(game:, character_id: character)
-    let #(entry, have) =
-      game_client.read_until(game:, have: <<>>, found: fn(frames) {
-        game_client.entry_ended(frames)
-      })
-    let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
-    #(list.append(entry, settled), have)
-  }
-  let #(rider, rider_character) = beside_the_projector(1, "Rida Vex")
-  let #(watcher, watcher_character) = beside_the_projector(2, "Wata Vex")
-  let #(late, late_character) = beside_the_projector(3, "Lata Vex")
+  let #(rider, rider_character) = beside_the_projector(started, 1, "Rida Vex")
+  let #(watcher, watcher_character) =
+    beside_the_projector(started, 2, "Wata Vex")
+  let #(late, late_character) = beside_the_projector(started, 3, "Lata Vex")
   given_the_simulation(pool, rider_character)
-  let #(shown, have) = plays(rider, rider_character)
-  let #(_, watched) = plays(watcher, watcher_character)
+  let #(shown, have) = plays(time, rider, rider_character)
+  let #(_, watched) = plays(time, watcher, watcher_character)
   let board =
     game_wire_support.object_unit_of(
       frames: shown,
@@ -288,9 +269,9 @@ pub fn two_players_see_each_other_ride_test() -> Nil {
   let #(_, have) = game_wire_support.read_settled(time:, game: rider, have:)
   let #(riding, watched) =
     game_wire_support.read_settled(time:, game: watcher, have: watched)
-  assert list.contains(moved_units(riding), mount)
+  assert ride_support.movements_of(frames: riding, unit_id: mount) != []
 
-  let #(arrived, late_have) = plays(late, late_character)
+  let #(arrived, late_have) = plays(time, late, late_character)
   assert mount_units(arrived) == [mount]
   assert ride_frames(arrived, mount) == [0x0262, 0x086F]
 

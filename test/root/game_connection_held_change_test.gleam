@@ -87,6 +87,7 @@ import support/place_support
 import support/planted_table
 import tools/owned_test
 import unit/cast/cast_support
+import unit/life/player_life_support
 
 /// UnitProperty2 161's default, 1.0, and the value row 203798 gives it, 0.86f.
 const one_bits = 0x3F800000
@@ -1111,6 +1112,7 @@ fn showing_casts(
             unit: unit(caster),
             generation: generation.first(),
             ride: None,
+            place: player_life_support.place(),
           ),
         ),
       )
@@ -1421,6 +1423,7 @@ pub fn the_end_of_a_kept_change_whose_caster_left_the_players_sight_writes_the_c
                 ),
                 generation: generation.first(),
                 ride: None,
+                place: player_life_support.place(),
               ),
             )
           CasterSeenListing(cast_id:) ->
@@ -1438,6 +1441,7 @@ pub fn the_end_of_a_kept_change_whose_caster_left_the_players_sight_writes_the_c
                 ),
                 generation: generation.first(),
                 ride: None,
+                place: player_life_support.place(),
               ),
             )
           CasterFinishes ->
@@ -2314,6 +2318,7 @@ fn caster_shown_casting(
         unit: UnitCreatePlayer(..support.another_unit(), unit_id: caster_unit),
         generation: support.viewer_sight(3),
         ride: None,
+        place: player_life_support.place(),
       ),
     )),
     support.sent_by_a_peer(support.news_of(
