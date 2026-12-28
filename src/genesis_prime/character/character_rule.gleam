@@ -718,6 +718,16 @@ fn answered(
           trade_step.trade_delivered(state:, rules:, now:, delivery:)
         character_ask.ReadBank(guild:, seq:, answer:) ->
           guild_step.bank_money_answered(state:, guild:, seq:, answer:)
+        character_ask.ReadGuildRepair(worn:, facts:, seq:, answer:) ->
+          vendor_step.guild_repair_answered(
+            state:,
+            rules:,
+            now:,
+            worn:,
+            facts:,
+            seq:,
+            answer:,
+          )
         character_ask.ReadGuildItems(seq:, facts:, bag:) ->
           guild_step.bank_items_answered(
             state:,
@@ -762,7 +772,8 @@ fn answered(
         character_ask.Lost(..) as next
         | character_ask.Unanswered(..) as next
         | character_ask.Stopped as next
-        | character_ask.NotAsked(..) as next ->
+        | character_ask.NotAsked(..) as next -> {
+          let state = vendor_step.unsure_repair(state:, kind:)
           case
             character_ask.saved_then(kind:),
             character_step.save_held(state:)
@@ -777,6 +788,7 @@ fn answered(
             None, True -> #(state, failed_while_a_save_is_held(next:))
             None, False -> #(state, ended_without_a_save(kind:, next:))
           }
+        }
       }
     }
   }
@@ -931,15 +943,18 @@ fn read_store(
       currency_type_id:,
       held:,
       looter_unit_id:,
+      taxing:,
       answer:,
     ) ->
       loot_step.cash_taken_answered(
         state:,
+        rules:,
         now:,
         loot_id:,
         currency_type_id:,
         held:,
         looter_unit_id:,
+        taxing:,
         answer:,
       )
     character_ask.ReadPayingFare(fare:, for:, answer:) ->
@@ -1369,6 +1384,7 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadTrades(..)
     | character_ask.ReadBank(..)
     | character_ask.ReadGuildItems(..)
+    | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
@@ -1411,6 +1427,7 @@ fn ended_without_a_save(
     | character_ask.ReadTrades(..)
     | character_ask.ReadBank(..)
     | character_ask.ReadGuildItems(..)
+    | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)

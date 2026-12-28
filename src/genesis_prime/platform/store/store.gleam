@@ -1247,13 +1247,15 @@ pub type GuildsRequest {
     change: GuildChange,
   )
   /// Adds each guild's influence for the kills of `experience` in all since the last such ask,
-  /// with the day's bonus, up to the cap (`guild_influence`), in one transaction that writes
-  /// nothing once a settle raised the writer's epoch past `epoch`. Answered by `ForGuilds` with
-  /// `GuildInfluenceAdded`, which has no entry for a guild that is gone or that nothing changed,
-  /// or with `StaleWriter`.
+  /// with the day's bonus, up to the cap (`guild_influence`), and reads the bank's money of each
+  /// guild of `taxed`, whose bank a looted tax added to since the last such ask, in one
+  /// transaction that writes nothing once a settle raised the writer's epoch past `epoch`.
+  /// Answered by `ForGuilds` with `GuildInfluenceAdded`, which has no entry for a guild that is
+  /// gone or that nothing changed, or with `StaleWriter`.
   AddGuildInfluence(
     epoch: Int,
     experience: List(#(GuildId, Int)),
+    taxed: List(GuildId),
     limits: guild_influence.Limits,
   )
 }
@@ -1306,6 +1308,14 @@ pub type GuildChange {
   /// The character moves an item into, out of or inside the bank. It is answered by
   /// `GuildStackNotHeld` when a stack the move names is not as named.
   MoveItem(guild: GuildId, move: BankItemMove, limits: BankItemLimits)
+  /// The guild's bank pays `cost` credits for the character's repair at a vendor. `worn` is
+  /// each item as the connection holds it, with the points it has lost, and each ends whole.
+  /// It is answered by `GuildStackNotHeld` when an item is not the character's, is not worn or
+  /// in its bags, or its row has lost more than that.
+  PayRepair(guild: GuildId, worn: List(DurabilityChange), cost: Int)
+  /// The character sets the guild's flags word (`opcode.0x48b`), of which only the tax is
+  /// stored.
+  SetFlags(guild: GuildId, flags: Int)
 }
 
 /// A slot of one of a guild's bank tabs, both counted from 0.
@@ -1409,6 +1419,11 @@ pub type GuildChangeDone {
     bank: List(BankNews),
     own_use: Option(BankUse),
   )
+  /// The bank paid a repair and holds `bank_money`; `own_use` is what the character has taken
+  /// from it today.
+  RepairPaid(bank_money: Int, own_use: BankUse)
+  /// The guild's flags word is now `flags`.
+  FlagsWritten(flags: Int)
 }
 
 /// One rank of a guild: its place (0 the leader's), its name and its permission bits.
@@ -1446,6 +1461,9 @@ pub fn bank_move(number number: Int) -> BankMove {
     _ -> panic as "a bank log's line is of money put in or taken out"
   }
 }
+
+/// The `guild_bank_log.log` of the repairs the bank paid (migration 0153).
+pub const guild_repair_log = 11
 
 /// The `guild_bank_log.kind` of a line (migration 0153).
 pub fn bank_move_number(move move: BankMove) -> Int {
@@ -1507,6 +1525,8 @@ pub type GuildStanding {
     bonus_used: Int,
     /// The names of the guild's bank tabs in their order, one for each it has bought.
     bank_tabs: List(String),
+    /// The guild's flags word, of which only the tax is ever set.
+    flags: Int,
   )
 }
 
@@ -1526,7 +1546,11 @@ pub type GuildsAnswer {
   /// A stack an item move names, in the bag or in the bank, is not as named. Nothing was
   /// written.
   GuildStackNotHeld
-  GuildInfluenceAdded(guilds: List(GuildInfluence))
+  /// `banks` is the money in the bank of each guild asked as taxed that still is.
+  GuildInfluenceAdded(
+    guilds: List(GuildInfluence),
+    banks: List(#(GuildId, Int)),
+  )
   GuildFounded(guild_id: GuildId)
   /// The founder is in a guild already: nothing was changed.
   FounderInGuild
@@ -3091,6 +3115,20 @@ pub type ItemsRequest {
     held: Int,
     cost: Int,
     repaired: List(DurabilityChange),
+  )
+  /// Looted credits of a character whose guild taxes them: the purse goes from `held` to
+  /// `after`, less the tax of the sum between (`guild_change.taxed`), which goes to the bank of
+  /// `guild`, both or neither, in one transaction. Under the guild's row it reads the flag and
+  /// the membership: with either gone, or a bank that cannot hold the tax, the purse gets all.
+  /// Answered by `CurrencySet` with the credits the purse holds after, or `ItemsNotSaved` as
+  /// `SetCurrency` is.
+  TakeTaxedCredits(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    held: Int,
+    after: Int,
+    guild: GuildId,
   )
   /// Changes the rune slots of the item `item`, all or none, in one statement: a rune put
   /// in, or a slot added, emptied or rerolled. Each stack of `taken` is lowered by its

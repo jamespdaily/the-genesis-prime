@@ -572,6 +572,7 @@ pub fn guild_service_answers_no_one_twice_after_its_restart_test() -> Nil {
         guild: GuildId(guild_id),
         seq: 1,
         facts: facts_support.none(),
+        paying: None,
       ),
       outcome: character_ask.EndedBeforeAnswer,
     )

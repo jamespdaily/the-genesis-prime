@@ -1471,6 +1471,7 @@ fn added(
     request: store.Guilds(store.AddGuildInfluence(
       epoch:,
       experience:,
+      taxed: [],
       limits: guilds_rule_support.influence,
     )),
   )
@@ -1549,7 +1550,7 @@ pub fn guild_store_influence_tabs_and_names_survive_a_restart_test() -> Nil {
           influence: 500_000,
           bonus_used: 200_000,
         ),
-      ]),
+      ], []),
     )
     as "a tenth of the experience and the whole pool"
   assert changed(
@@ -1597,7 +1598,7 @@ pub fn guild_store_a_new_day_opens_a_full_bonus_pool_test() -> Nil {
   }
   let batch = fn(experience, guilds) {
     assert added(store:, epoch:, experience:)
-      == ForGuilds(store.GuildInfluenceAdded(guilds))
+      == ForGuilds(store.GuildInfluenceAdded(guilds, []))
   }
   batch([#(one, 2_000_000)], [held(one, 400_000, 200_000)])
   batch([#(one, 1000)], [held(one, 400_100, 200_000)])
@@ -1618,7 +1619,10 @@ pub fn guild_store_a_new_day_opens_a_full_bonus_pool_test() -> Nil {
       #(one, 1000),
     ])
     == ForGuilds(
-      store.GuildInfluenceAdded([held(one, 400_300, 100), held(two, 400, 200)]),
+      store.GuildInfluenceAdded(
+        [held(one, 400_300, 100), held(two, 400, 200)],
+        [],
+      ),
     )
     as "a batch opens a full pool, and a guild that is gone has no entry"
   account_store_support.stop(store)

@@ -247,6 +247,7 @@ pub fn guild_founded(
           influence: 0,
           bonus_used: 0,
           bank_tabs: [],
+          flags: 0,
           member: store.GuildMemberRow(
             character_id: state.character_id,
             rank_index: 0,
@@ -440,7 +441,8 @@ pub fn bank_item_asked(
           account_id: rules.account_id,
           session_epoch: state.saves.session_epoch,
         )
-      let asking = Some(character_ask.BankingGuild(guild:, seq:, facts:))
+      let asking =
+        Some(character_ask.BankingGuild(guild:, seq:, facts:, paying: None))
       #(
         State(..state, asking:),
         list.append(list.map(notes, Log(level: LogInfo, text: _)), [asks]),
@@ -537,7 +539,12 @@ pub fn bank_money_asked(
   #(
     State(
       ..state,
-      asking: Some(character_ask.BankingGuild(guild:, seq:, facts:)),
+      asking: Some(character_ask.BankingGuild(
+        guild:,
+        seq:,
+        facts:,
+        paying: None,
+      )),
     ),
     [
       AsksGuildBank(

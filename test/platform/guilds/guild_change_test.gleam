@@ -1580,3 +1580,158 @@ pub fn guild_decide_names_only_a_bought_tab_test() -> Nil {
     #("a refused unit", facts, name(0, "He\u{00A0}rbs"), bad),
   ])
 }
+
+// ---- the guild's repairs, flags and tax ----
+
+/// The guild's ranks, each with this daily repair limit.
+fn repair_limited(limit: Int) -> List(GuildRank) {
+  list.map(ranks_with([]), fn(rank) {
+    GuildRank(
+      ..rank,
+      bank: store.RankBank(..guild_change.no_bank, repair_limit: limit),
+    )
+  })
+}
+
+/// The expected values are the client's own check of what it offers to repair on the guild's
+/// money (`0x1403c2a20`): the cost against what the rank may still spend today and against the
+/// bank.
+pub fn guild_bank_decide_repair_keeps_to_the_ranks_daily_limit_test() -> Nil {
+  use <- owned_test.run(5000)
+  let worn = [store.DurabilityChange(item_guid: 60, lost: 5)]
+  let repair = fn(cost) { store.PayRepair(guild: ours, worn:, cost:) }
+  let pays = fn(cost) { Ok(guild_change.PayRepair(ours, worn, cost)) }
+  let by = fn(limit, money, day, spent) {
+    Facts(
+      ..banking(rank: 1, ranks: repair_limited(limit), money:, used: None),
+      bank: BankFacts(
+        ..no_funds,
+        money:,
+        today:,
+        used: Some(#(
+          day,
+          store.BankUse(..store.no_bank_use, repair_spent: spent),
+        )),
+      ),
+    )
+  }
+  let over = Error(guild_result.ExceededMoneyWithdrawLimitToday)
+  let short = Error(guild_result.InsufficientMoneyInGuild)
+  check([
+    #("the whole of the limit", by(100, 1000, today, 0), repair(100), pays(100)),
+    #("what is left of it", by(100, 1000, today, 40), repair(60), pays(60)),
+    #("one over what is left", by(100, 1000, today, 40), repair(61), over),
+    #("yesterday's use", by(100, 1000, today - 1, 100), repair(100), pays(100)),
+    #("a rank that repairs nothing", by(0, 1000, today, 0), repair(1), over),
+    #("the last of the bank", by(1000, 100, today, 0), repair(100), pays(100)),
+    #("too little in the bank", by(1000, 99, today, 0), repair(100), short),
+    #(
+      "no limit, after much use",
+      by(no_limit, 1000, today, 5_000_000),
+      repair(1000),
+      pays(1000),
+    ),
+    #(
+      "no limit, too little in the bank",
+      by(no_limit, 999, today, 0),
+      repair(1000),
+      short,
+    ),
+    #(
+      "money taken today is its own count",
+      Facts(
+        ..by(100, 1000, today, 0),
+        bank: BankFacts(
+          ..no_funds,
+          money: 1000,
+          today:,
+          used: Some(counted(#(today, 100))),
+        ),
+      ),
+      repair(100),
+      pays(100),
+    ),
+    #(
+      "no longer a member",
+      Facts(..by(100, 1000, today, 0), actor: None),
+      repair(1),
+      Error(guild_result.NotInAGuild),
+    ),
+    #(
+      "a member of another guild now",
+      Facts(..by(100, 1000, today, 0), actor: Some(of(theirs, 1, 0))),
+      repair(1),
+      Error(guild_result.NotInThatGuild),
+    ),
+  ])
+}
+
+/// The tax buttons show for a rank that may change rank rights (`GuildInfo.lua`,
+/// PopulateInfoPane), and the tax is flag 1 of the guild's word, the only one built.
+pub fn guild_decide_flags_need_the_right_to_change_ranks_test() -> Nil {
+  use <- owned_test.run(5000)
+  let by = fn(membership) {
+    Facts(
+      actor: membership,
+      member_count: 3,
+      other: None,
+      ranks: ranks_with([]),
+      held_ranks: [],
+      bank: no_funds,
+    )
+  }
+  let holding = fn(permissions) {
+    by(Some(Membership(..of(ours, 1, 1), permissions:)))
+  }
+  let sets = fn(flags) { store.SetFlags(guild: ours, flags:) }
+  let written = fn(flags) { Ok(guild_change.SetGuildFlags(ours, flags)) }
+  let leader = by(Some(of(ours, 1, 0)))
+  let lacks = Error(guild_result.RankLacksSufficientPermissions)
+  let unknown = Error(guild_result.UnableToProcess)
+  check([
+    #("the leader turns the tax on", leader, sets(1), written(1)),
+    #("and off", leader, sets(0), written(0)),
+    #("row 3 alone is enough", holding(0x8), sets(1), written(1)),
+    #("every right but row 3 is not", holding(0x28003ffc - 0x8), sets(1), lacks),
+    #("a member", by(Some(of(ours, 1, 9))), sets(1), lacks),
+    #("the next bit", leader, sets(2), unknown),
+    #("the tax and another", leader, sets(3), unknown),
+    #("every bit", leader, sets(0xFFFFFFFF), unknown),
+    #("no guild", by(None), sets(1), Error(guild_result.NotInAGuild)),
+    #(
+      "another guild",
+      by(Some(of(theirs, 1, 0))),
+      sets(1),
+      Error(guild_result.NotInThatGuild),
+    ),
+  ])
+}
+
+/// 5% of looted money (texts 634078 and 620531). The rounding has no source: the server rounds
+/// the guild's part down, a guess.
+pub fn guild_loot_tax_takes_five_in_a_hundred_rounded_down_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let largest = no_limit
+  list.each(
+    [
+      #(0, 0, 0),
+      #(19, 19, 0),
+      #(20, 19, 1),
+      #(39, 38, 1),
+      #(100, 95, 5),
+      #(largest, largest - 461_168_601_842_738_790, 461_168_601_842_738_790),
+    ],
+    fn(row) {
+      let #(sum, purse, bank) = row
+      assert guild_change.taxed(sum:) == #(purse, bank)
+    },
+  )
+  let sums =
+    qcheck.from_generators(qcheck.bounded_int(from: 0, to: 2000), [
+      qcheck.bounded_int(from: 0, to: largest),
+    ])
+  use sum <- qcheck.run(qcheck.default_config(), sums)
+  let #(purse, bank) = guild_change.taxed(sum:)
+  assert purse + bank == sum
+  assert bank * 20 <= sum && sum < { bank + 1 } * 20
+}

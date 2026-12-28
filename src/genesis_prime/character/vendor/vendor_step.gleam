@@ -7,9 +7,10 @@
 
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_out.{type Out, Breaks}
+import genesis_prime/character/character_out.{type Out, AsksGuildRepair, Breaks}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
+import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
 import genesis_prime/character/item/holding_step.{ItemsLeft}
 import genesis_prime/character/loot_step
@@ -18,6 +19,7 @@ import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
+import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/message/vendor_repair.{type VendorRepair} as _
@@ -27,6 +29,7 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/set
 
 /// The client's 0x00BE.
 pub fn bought(
@@ -180,6 +183,11 @@ pub fn repair_taken(
       repair:,
       items: state.items,
       currencies: state.currencies,
+      guild: guild.bank_asked(
+        state: state.guild,
+        realm_id: state.guild.realm_id,
+        guild_id: repair.guild_id,
+      ),
       opened: interaction.vendor_of(window: state.window),
       life: facts.life,
       player: character_step.standing_of(state:, place: facts.place),
@@ -189,6 +197,30 @@ pub fn repair_taken(
       logged: state.logged,
     )
   {
+    Ok(vendor_repair.AsksGuild(guild: payer, worn:, cost:, logged:)) -> #(
+      State(
+        ..state,
+        logged:,
+        // As for a repair of the player's own money: no later save repeats the last one.
+        saves: character.forget_acknowledged(saves: state.saves),
+        asking: Some(character_ask.BankingGuild(
+          guild: payer,
+          seq:,
+          facts:,
+          paying: Some(worn),
+        )),
+      ),
+      [
+        AsksGuildRepair(
+          connection: rules.connection,
+          guild: payer,
+          worn:,
+          cost:,
+          account_id: rules.account_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+      ],
+    )
     Ok(vendor_repair.Refused(effects:, logged:)) -> {
       let #(logs, frames) = character_step.trade_effects(effects:)
       character_step.intent_settled(
@@ -217,6 +249,25 @@ pub fn repair_taken(
         kind: character_ask.Repairing(repair:, facts:, seq:),
       )
     Error(refusal) -> #(state, [Breaks(text: vendor_trade.describe(refusal:))])
+  }
+}
+
+/// A repair the guild's bank was to pay, whose end nobody knows, is left out of the items the
+/// character saves, so no later save undoes it. Every other ask leaves the state.
+pub fn unsure_repair(
+  state state: State,
+  kind kind: character_ask.Kind,
+) -> State {
+  case character_ask.repair_paid_by_a_guild(kind:) {
+    Some(worn) ->
+      State(
+        ..state,
+        items: item_lookup.without(
+          items: state.items,
+          guids: set.from_list(list.map(worn, fn(change) { change.item_guid })),
+        ),
+      )
+    None -> state
   }
 }
 
@@ -337,7 +388,6 @@ pub fn repair_answered(
   seq seq: Int,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let held_before = state.items
   let #(items, currencies, effects) =
     vendor_repair.answered(
       tables: rules.tables,
@@ -346,6 +396,50 @@ pub fn repair_answered(
       currencies: state.currencies,
       answer:,
     )
+  let after = #(items, currencies, effects)
+  repair_left(state:, rules:, now:, facts:, seq:, after:)
+}
+
+/// The guilds service answered a repair the guild's bank was to pay.
+pub fn guild_repair_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  worn worn: List(store.DurabilityChange),
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  answer answer: Result(Nil, GuildResult),
+) -> #(State, List(Out)) {
+  let #(items, effects, logged) =
+    vendor_repair.guild_answered(
+      tables: rules.tables,
+      worn:,
+      items: state.items,
+      answer:,
+      logged: state.logged,
+    )
+  let after = #(items, state.currencies, effects)
+  repair_left(
+    state: State(..state, logged:),
+    rules:,
+    now:,
+    facts:,
+    seq:,
+    after:,
+  )
+}
+
+/// What a repair's answer leaves: its items, amounts held and effects.
+fn repair_left(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  after after: #(List(store.HeldItem), _, List(vendor_trade.Effect)),
+) -> #(State, List(Out)) {
+  let #(items, currencies, effects) = after
+  let held_before = state.items
   let #(logs, frames) = character_step.trade_effects(effects:)
   holding_step.items_left(
     state:,

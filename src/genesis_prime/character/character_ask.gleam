@@ -240,11 +240,14 @@
 ////             not running, ended, no answer in time
 ////                                     ─▶ ReadTrades(Unknown)   the trade feature ends the
 ////                                                connection, the place saved
-//// BankingGuild an answer of the guilds service ─▶ ReadBank (moved, refused), ReadGuildItems
-////             not running             ─▶ ReadBank(refused)   nothing was written
+//// BankingGuild an answer of the guilds service ─▶ ReadBank (moved, refused), ReadGuildItems,
+////                                                ReadGuildRepair (paid, refused)
+////             not running             ─▶ ReadBank or ReadGuildRepair(refused)  nothing was
+////                                                written
 ////             unknown, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
-////                                                (the store may have committed the move)
+////                                                (the store may have committed the move; the
+////                                                items of a repair are left out of the save)
 //// Swapping    an answer of the items   ─▶ ReadSwap   (saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ ReadSwap(Error)   the service is told Unknown, then the
@@ -375,6 +378,12 @@ pub type FareFor {
   RapidTransport(place: Place, health: Int)
 }
 
+/// A looted tax asked of the store: the guild whose bank takes it, and the credits the purse
+/// would hold with no tax, against which the store's answer is read.
+pub type Taxing {
+  Taxing(guild: GuildId, after: Int)
+}
+
 /// An ask the character has out. It is held in the state while it is out, and the next message
 /// of the character is its answer.
 pub type Kind {
@@ -428,6 +437,8 @@ pub type Kind {
     currency_type_id: Int,
     held: Int,
     looter_unit_id: Int,
+    /// The tax the store was asked to take of the cash, `None` for a take of no tax.
+    taxing: Option(Taxing),
   )
   /// The payment of the fare `fare` of the flight or shuttle over the routes, or of the rapid
   /// transport to a place, as `for` says: the store is asked to set the credits to the total
@@ -645,7 +656,14 @@ pub type Kind {
   Readying
   /// A move of money or of an item with the character's guild bank, out to the guilds service.
   /// The intent `seq` settles with its answer; `facts` are those it was asked with.
-  BankingGuild(guild: GuildId, seq: Int, facts: unit_facts.Facts)
+  BankingGuild(
+    guild: GuildId,
+    seq: Int,
+    facts: unit_facts.Facts,
+    /// The items, each with the points it has lost, of the repair the guild's bank pays;
+    /// `None` for a move of money or of an item.
+    paying: Option(List(store.DurabilityChange)),
+  )
   /// The store is asked for the swap the trades service allowed this side, the inviter, which
   /// tells the service how it ended.
   Swapping(invite: InviteRef, attempt: Int, swap: store.TradeSwap)
@@ -802,6 +820,7 @@ pub type Reading {
     currency_type_id: Int,
     held: Int,
     looter_unit_id: Int,
+    taxing: Option(Taxing),
     answer: store.ItemsAnswer,
   )
   /// The answer of the items to the payment of a fare.
@@ -1073,6 +1092,13 @@ pub type Next {
   ReadBank(guild: GuildId, seq: Int, answer: Result(Int, GuildResult))
   /// An item moved (`BankingGuild`): what the bags became.
   ReadGuildItems(seq: Int, facts: unit_facts.Facts, bag: List(store.BagChange))
+  /// What became of a repair the guild's bank was to pay (`BankingGuild`).
+  ReadGuildRepair(
+    worn: List(store.DurabilityChange),
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: Result(Nil, GuildResult),
+  )
   /// No map holds the player (the map was not running, or ended before it answered): the leave
   /// is done, as if the map had said `Left`.
   NoMapHolds
@@ -1121,6 +1147,16 @@ pub type Next {
   Stopped
   /// The answer is none this ask asked: reason 8, a server's bug.
   NotAsked(text: String)
+}
+
+/// The items of a repair a guild's bank pays, when the ask that is out is one.
+pub fn repair_paid_by_a_guild(
+  kind kind: Kind,
+) -> Option(List(store.DurabilityChange)) {
+  case kind {
+    BankingGuild(paying:, ..) -> paying
+    _ -> None
+  }
 }
 
 /// What follows the place save `kind` is: `Some` for the save, `None` for every other kind
@@ -1243,8 +1279,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
     Readying -> next_of_the_trades(kind:, outcome:)
-    BankingGuild(guild:, seq:, facts:) ->
-      next_of_the_guilds(kind:, guild:, seq:, facts:, outcome:)
+    BankingGuild(guild:, seq:, facts:, paying:) ->
+      next_of_the_guilds(kind:, guild:, seq:, facts:, paying:, outcome:)
     TurningIn(..)
     | ResettingAmps(..)
     | SavingPlace(..)
@@ -1338,19 +1374,32 @@ fn next_of_the_guilds(
   guild guild: GuildId,
   seq seq: Int,
   facts facts: unit_facts.Facts,
+  paying paying: Option(List(store.DurabilityChange)),
   outcome outcome: Outcome,
 ) -> Next {
-  let read = fn(answer) { ReadBank(guild:, seq:, answer:) }
   let lost = fn(why) { Lost(text: what(kind:) <> ": " <> why) }
+  let refused = fn(result) {
+    case paying {
+      Some(worn) -> ReadGuildRepair(worn:, facts:, seq:, answer: Error(result))
+      None -> ReadBank(guild:, seq:, answer: Error(result))
+    }
+  }
   case outcome {
     Banked(delivery: guilds_rule.BankAnswered(answer:)) ->
-      case answer {
-        guilds_rule.Moved(purse:) -> read(Ok(purse))
-        guilds_rule.ItemMoved(bag:) -> ReadGuildItems(seq:, facts:, bag:)
-        guilds_rule.Refused(result:) -> read(Error(result))
-        guilds_rule.Unknown -> lost("whether the store moved it is unknown")
+      case answer, paying {
+        guilds_rule.Moved(purse:), None ->
+          ReadBank(guild:, seq:, answer: Ok(purse))
+        guilds_rule.ItemMoved(bag:), None -> ReadGuildItems(seq:, facts:, bag:)
+        guilds_rule.Repaired, Some(worn) ->
+          ReadGuildRepair(worn:, facts:, seq:, answer: Ok(Nil))
+        guilds_rule.Refused(result:), _ -> refused(result)
+        guilds_rule.Unknown, _ -> lost("whether the store moved it is unknown")
+        guilds_rule.Moved(..), Some(_)
+        | guilds_rule.ItemMoved(..), Some(_)
+        | guilds_rule.Repaired, None
+        -> not_asked(kind:)
       }
-    NotRunning -> read(Error(guild_result.UnableToProcess))
+    NotRunning -> refused(guild_result.UnableToProcess)
     EndedBeforeAnswer -> lost("the guilds service ended before it answered")
     NoAnswerInTime -> lost("the guilds service gave no answer in time")
     StoppedWaiting -> Stopped
@@ -1589,13 +1638,14 @@ fn expects(kind kind: Kind) -> Expects {
       })
     Granting(grant:) ->
       ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
-    TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:) ->
+    TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:, taxing:) ->
       ExpectsItems(fn(answer) {
         ReadTakingCash(
           loot_id:,
           currency_type_id:,
           held:,
           looter_unit_id:,
+          taxing:,
           answer:,
         )
       })

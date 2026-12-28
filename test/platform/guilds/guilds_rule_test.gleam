@@ -1754,6 +1754,7 @@ fn added(guilds: List(#(Int, Int, Int))) -> store.GuildsAnswer {
         bonus_used: one.2,
       )
     }),
+    [],
   )
 }
 
