@@ -13,7 +13,7 @@ import genesis_prime/data/message/vehicle_seat_taken.{VehicleSeatTaken}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/shared/spell/ride.{type Ride}
+import genesis_prime/shared/spell/ride.{type Ridden}
 import genesis_prime/shared/unit/pet_unit
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -23,40 +23,38 @@ import gleam/result
 /// The type of the rider's seat, the pilot's (`opcode.0x86f`).
 const pilot_seat = 0
 
-/// The create of a ride's mount (0x0262, unit type 7) at `place`, of the rider's level and
-/// faction, with no seat taken; `server_time` is the map's, which the client takes a sample
-/// of from each create (`0x1404586e0`).
+/// The create of the mount of the ride `told` (0x0262, unit type 7) at `place`, of the rider's
+/// level and faction, with no seat taken; `server_time` is the map's, which the client takes a
+/// sample of from each create (`0x1404586e0`).
 pub fn create(
   tables tables: table_store.Tables,
-  ride ride: Ride,
+  told told: Ridden,
   owner_unit_id owner_unit_id: Int,
-  level level: Int,
-  faction_id faction_id: Int,
   place place: Place,
   server_time server_time: Int,
 ) -> Result(Frame, pet_unit.BodyError) {
   use #(health, display_info_id) <- result.map(pet_unit.body_at(
     tables:,
-    creature_id: ride.mount.creature_id,
-    level:,
+    creature_id: told.ride.mount.creature_id,
+    level: told.level,
   ))
   frame.of(
     message_id: unit_create_mount.message_id,
     message: UnitCreateMount(
-      unit_id: ride.unit_id,
-      creature_id: ride.mount.creature_id.value,
-      vehicle_id: ride.mount.vehicle_id,
+      unit_id: told.ride.unit_id,
+      creature_id: told.ride.mount.creature_id.value,
+      vehicle_id: told.ride.mount.vehicle_id,
       owner_unit_id:,
       seats: [],
       tail: unit_fields.spawned_tail(
         create_flags: 0,
         health: Some(health),
-        level: Some(level),
+        level: Some(told.level),
         interrupt_armor: None,
         base_health: Some(health),
         standing: player_unit.standing(place:),
-        faction_id:,
-        base_faction_id: faction_id,
+        faction_id: told.faction_id,
+        base_faction_id: told.faction_id,
         world_object_id: 0,
         world_socket_id: 0,
         display_info_id:,

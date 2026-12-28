@@ -60,6 +60,58 @@ fn after_the_cast(
   #(list.append(started, ended), have)
 }
 
+/// A new Exile of level 3 beside the Hoverboard Projector: its client and its character.
+fn beside_the_projector(
+  started: login_support.Started,
+  number: Int,
+  character_name: String,
+) -> #(game_client.Game, Int) {
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number:,
+      character_name:,
+      class_id: 4,
+      level: 3,
+    )
+  character_support.exile_at(
+    pool: pog.named_connection(started.settings.pool.pool_name),
+    character_id: character,
+    world_id: 3460,
+    world_zone_id: 5967,
+    position: #(58.4379, -848.928, -501.248),
+  )
+  #(game, character)
+}
+
+/// The character's entry into the world, read to its end: the frames and the bytes left.
+fn plays(
+  time: driven_time.Time,
+  game: game_client.Game,
+  character: Int,
+) -> #(List(Frame), BitArray) {
+  game_wire_support.send_play(game:, character_id: character)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      game_client.entry_ended(frames)
+    })
+  let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
+  #(list.append(entry, settled), have)
+}
+
+/// The Exile's Combat Simulation (Quest2 10527) with the objectives before the hoverboard
+/// done, which opens the Hoverboard Projector to the character.
+fn given_the_simulation(pool: pog.Connection, character: Int) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, 10527, 1, 0, true, 3, '{1,1,0,0,0}', 0, '{0,0,0,0,0}', '{0,0,0,0,0,0}', '{}', '{}')",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the character holds the Combat Simulation with its first two objectives done"
+  Nil
+}
+
 // Whole server: the board is a cast, a unit of its own and a quest: the press, the mount, the client's echo and move, the refusal while riding and the ask to get off need the connection, the unit, the map, the character and the store together under a listener
 pub fn the_tutorial_board_reaches_the_finish_line_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -72,35 +124,9 @@ pub fn the_tutorial_board_reaches_the_finish_line_test() -> Nil {
       tutorial: False,
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
-  let #(game, character) =
-    game_wire_support.new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Rida Vex",
-      class_id: 4,
-      level: 3,
-    )
-  character_support.exile_at(
-    pool:,
-    character_id: character,
-    world_id: 3460,
-    world_zone_id: 5967,
-    position: #(58.4379, -848.928, -501.248),
-  )
-  let assert Ok(_) =
-    pog.query(
-      "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, 10527, 1, 0, true, 3, '{1,1,0,0,0}', 0, '{0,0,0,0,0}', '{0,0,0,0,0,0}', '{}', '{}')",
-    )
-    |> pog.parameter(pog.int(character))
-    |> pog.execute(pool)
-    as "the character holds the Combat Simulation with its first two objectives done"
-  game_wire_support.send_play(game:, character_id: character)
-  let #(entry, have) =
-    game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      game_client.entry_ended(frames)
-    })
-  let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
-  let shown = list.append(entry, settled)
+  let #(game, character) = beside_the_projector(started, 1, "Rida Vex")
+  given_the_simulation(pool, character)
+  let #(shown, have) = plays(time, game, character)
   let board =
     game_wire_support.object_unit_of(
       frames: shown,
@@ -176,5 +202,94 @@ pub fn the_tutorial_board_reaches_the_finish_line_test() -> Nil {
   assert progressed(used) == [4] as "objective 21325, the use"
 
   game_client.close(game:)
+  login_support.stop(started)
+}
+
+/// The frames among `frames` that tell a viewer of the ride, by id: the mount's create, the
+/// seat taken and left, and the removal of the unit `mount`.
+fn ride_frames(frames: List(Frame), mount: Int) -> List(Int) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id, unit_create_mount.decode(frame.body) {
+      0x0262, Ok(_) | 0x086F, _ | 0x08C7, _ -> Ok(frame.message_id)
+      0x0355, _ ->
+        case game_wire_support.destroyed_units(frames: [frame]) == [mount] {
+          True -> Ok(frame.message_id)
+          False -> Error(Nil)
+        }
+      _, _ -> Error(Nil)
+    }
+  })
+}
+
+/// The units of the mounts the frames create.
+fn mount_units(frames: List(Frame)) -> List(Int) {
+  list.map(ride_support.mounts(frames:), fn(mount) { mount.unit_id })
+}
+
+// Whole server: two players and a third that arrives: what the rider's unit tells each viewer's unit and what the map hands a new viewer need their connections, their units, the map and the store together under a listener
+pub fn two_players_see_each_other_ride_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(
+      folder: "test/fixture/world_data_tutorial_path",
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(rider, rider_character) = beside_the_projector(started, 1, "Rida Vex")
+  let #(watcher, watcher_character) =
+    beside_the_projector(started, 2, "Wata Vex")
+  let #(late, late_character) = beside_the_projector(started, 3, "Lata Vex")
+  given_the_simulation(pool, rider_character)
+  let #(shown, have) = plays(time, rider, rider_character)
+  let #(_, watched) = plays(time, watcher, watcher_character)
+  let board =
+    game_wire_support.object_unit_of(
+      frames: shown,
+      creature_id: ride_support.projector,
+    )
+
+  click(rider, 1, board)
+  let #(boarding, have) = after_the_cast(time, rider, have)
+  let assert [mount] = mount_units(boarding) as "the rider has its board"
+  let assert [#(_, value)] = ride_support.controls(frames: boarding)
+  let #(seen, watched) =
+    game_wire_support.read_settled(time:, game: watcher, have: watched)
+  assert mount_units(seen) == [mount]
+  assert ride_frames(seen, mount) == [0x0262, 0x086F]
+
+  game_client.echo_control(game: rider, echo_value: value)
+  game_wire_support.send_move(
+    game: rider,
+    position: #(55.0, -848.928, -501.248),
+    rotation: #(0.0, 0.0, 0.0),
+  )
+  let #(_, have) = game_wire_support.read_settled(time:, game: rider, have:)
+  let #(riding, watched) =
+    game_wire_support.read_settled(time:, game: watcher, have: watched)
+  assert ride_support.movements_of(frames: riding, unit_id: mount) != []
+
+  let #(arrived, late_have) = plays(time, late, late_character)
+  assert mount_units(arrived) == [mount]
+  assert ride_frames(arrived, mount) == [0x0262, 0x086F]
+
+  game_client.send_world(
+    game: rider,
+    message_id: leave_ride_request.message_id,
+    body: <<>>,
+  )
+  let #(_, _) = game_wire_support.read_settled(time:, game: rider, have:)
+  list.each([#(watcher, watched), #(late, late_have)], fn(viewer) {
+    let #(game, have) = viewer
+    let #(left, _) = game_wire_support.read_settled(time:, game:, have:)
+    assert ride_frames(left, mount) == [0x08C7, 0x0355]
+    assert game_wire_support.destroyed_units(frames: left) == [mount]
+  })
+
+  game_client.close(game: rider)
+  game_client.close(game: watcher)
+  game_client.close(game: late)
   login_support.stop(started)
 }
