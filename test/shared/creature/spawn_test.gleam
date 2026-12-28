@@ -54,7 +54,7 @@ import genesis_prime/shared/creature/creature_combat.{
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kinds}
 import genesis_prime/shared/creature/creature_quest
-import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/creature_unit_type.{Turret}
 import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn.{
@@ -79,6 +79,7 @@ import support/character_tables
 import support/client_tables
 import support/content_support
 import support/fixture_tables
+import support/literal_area
 import support/place_support
 import support/planted_table.{Float, Integer}
 import support/vendor_support
@@ -4707,4 +4708,109 @@ pub fn difficulty_zero_multiplies_health_only_test() -> Nil {
       1.0,
     )
     as "Stamina takes row 1 with health; every other property stays at x1.0"
+}
+
+/// The number a spawn's property list holds for a UnitProperty2 id.
+fn held(spawn spawn: Spawn, property property: Int) -> Float {
+  let assert Ok(number) = list.key_find(spawn.bases, UnitProperty2Id(property))
+    as "a property list holds every id"
+  number
+}
+
+pub fn spawns_of_one_creature_and_level_hold_one_property_list_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 11467: displays 26051 and 26052 are both in its display group
+  // 28335, faction 171 is its own and 1441 is the Battle Beast's. Creature2
+  // 11704 and 11710 are two creatures whose lists are equal: both are level 3,
+  // archetype 25, difficulty 4 and tier 1, with no Creature2OverrideProperties row.
+  let row = fn(number, display_info_id, faction_id) {
+    spawn.Row(
+      ..spawn_support.beast_row(number:),
+      creature_id: 11_467,
+      display_info_id:,
+      faction_id:,
+      base_faction_id: faction_id,
+    )
+  }
+  let selection =
+    selected(rows: [
+      row(1, 26_051, 171),
+      row(2, 26_052, 171),
+      row(3, 26_051, 1441),
+      row(4, 26_052, 1441),
+      spawn.Row(..row(5, 26_306, 171), creature_id: 11_704),
+      spawn.Row(..row(6, 25_987, 171), creature_id: 11_710),
+    ])
+  assert selection.refusals == [] as "the client loads every row"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let list_of = fn(number) {
+    let assert Ok(spawn) = dict.get(world.by_id, SpawnId(number))
+      as "every row starts"
+    spawn.bases
+  }
+  assert literal_area.same_term(list_of(1), list_of(2))
+    as "another display holds the very same list"
+  assert literal_area.same_term(list_of(1), list_of(3))
+    as "another faction holds the very same list"
+  assert literal_area.same_term(list_of(1), list_of(4))
+    as "another display and faction hold the very same list"
+  assert literal_area.same_term(list_of(5), list_of(6))
+    as "another creature with an equal list holds the very same list"
+}
+
+pub fn spawns_at_two_levels_hold_the_values_of_their_own_level_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 73464 (archetype 1, difficulty 1, tier 1) reads CreatureLevel rows 3
+  // and 8. Archetype 1 and tier 1 multiply by 1.0; Creature2Difficulty row 1 by
+  // 0.68 for Strength (property 0) and 0.387 for Base Health (property 7), which
+  // then takes 14 x the override of Stamina (property 40), 1.0. Each product is
+  // a 32-bit float.
+  let selection =
+    selected(rows: [
+      spawn.Row(..spawn_support.beast_row(number: 1), level: Some(3.0)),
+      spawn.Row(..spawn_support.beast_row(number: 2), level: Some(8.0)),
+    ])
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(third) = dict.get(world.by_id, SpawnId(1))
+  let assert Ok(eighth) = dict.get(world.by_id, SpawnId(2))
+  assert #(held(third, 0), held(third, 7), held(third, 40))
+    == #(25.214780807495117, 146.3874053955078, 1.0)
+    as "CreatureLevel 3: 37.0806 x 0.68, and 342.0863 x 0.387 + 14"
+  assert #(held(eighth, 0), held(eighth, 7), held(eighth, 40))
+    == #(56.20874786376953, 677.7666625976562, 1.0)
+    as "CreatureLevel 8: 82.6599 x 0.68, and 1715.1594 x 0.387 + 14"
+}
+
+pub fn a_creature_with_an_override_row_keeps_its_own_property_list_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 11467 and 11704 are both level 3. Creature2OverrideProperties row
+  // 2866 gives 11467 property 7 (base health) 5000.0; 11704 has no row, so its
+  // property 7 is CreatureLevel 3's 342.0863 x Creature2ArcheType 25's 1.405 x
+  // Creature2Difficulty 4's 0.7717. Each adds 14 x its own Stamina (8.06 and
+  // 11.96135).
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 1),
+        creature_id: 11_467,
+        display_info_id: 26_051,
+        faction_id: 171,
+        base_faction_id: 171,
+      ),
+      spawn.Row(
+        ..spawn_support.beast_row(number: 2),
+        creature_id: 11_704,
+        display_info_id: 26_306,
+        faction_id: 171,
+        base_faction_id: 171,
+      ),
+    ])
+  assert selection.refusals == [] as "the client loads both creatures"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(overridden) = dict.get(world.by_id, SpawnId(1))
+  let assert Ok(plain) = dict.get(world.by_id, SpawnId(2))
+  assert held(overridden, 7) == 5112.83984375
+    as "the override's 5000.0 plus 14 x Stamina 8.06"
+  assert held(plain, 7) == 538.362060546875
+    as "370.9032 from the client's rows plus 14 x Stamina 11.96135"
 }

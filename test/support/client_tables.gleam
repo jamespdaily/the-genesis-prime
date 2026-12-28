@@ -17,6 +17,7 @@ import simplifile
 import support/database_support
 import support/genesis_home
 import support/language_file_support
+import support/literal_area
 import support/table_cache
 
 /// Whether the client's files are on this machine: false only where
@@ -66,12 +67,19 @@ pub fn files() -> List(String) {
 /// Never load the tables again for a test that reads the real files; a test of
 /// the load itself reads its own on its heap.
 pub fn shared() -> store.Tables {
+  shared_with_its_room().0
+}
+
+/// `shared`, with the bytes its one store of the run took of the VM's room for
+/// persistent terms (`literal_area.growth`).
+pub fn shared_with_its_room() -> #(store.Tables, Int) {
   database_support.once("client_tables", fn() {
-    saved_server_tables(
-      in: table_cache.directory(),
-      build: parsed_server_tables,
-    )
-    |> store.store_under
+    let tables =
+      saved_server_tables(
+        in: table_cache.directory(),
+        build: parsed_server_tables,
+      )
+    literal_area.growth(fn() { store.store_under(tables) })
   })
 }
 
