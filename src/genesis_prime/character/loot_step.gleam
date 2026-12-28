@@ -1,7 +1,7 @@
 //// The drops a kill owes the player: their pick, the loot holder and the take.
 ////
-//// - **A kill's drop** is decided here, at the character that takes the kill, and no process
-////   waits for it: a creature with a list owes the player one pick of it for each item a kill
+//// - **A kill's drop** is decided at the character that takes the kill
+////   (`event_step.loot_owed_by`), and no process waits for it: a creature with a list owes the player one pick of it for each item a kill
 ////   drops (`State.loot_owed`), and the end of the input starts the first when nothing else
 ////   waits (`Completing`: no ask out, no draw being answered). The pick takes 4 bytes of the
 ////   connection's stream (`creature_drop.pick`); the picked item is put in the player's holder

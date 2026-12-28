@@ -1,7 +1,7 @@
 //// The character's and the account's currency totals as a development command sets them.
 ////
 //// ```
-////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(Granting)
+////   CurrencySet, AccountCurrencySet ─▶ Ask(Granting)
 //// ```
 
 import genesis_prime/character/account_currency

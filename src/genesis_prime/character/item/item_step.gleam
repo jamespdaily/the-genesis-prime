@@ -2,8 +2,9 @@
 //// the rune slots, a generic unlock, the items that run out and the wear of a death.
 ////
 //// ```
-////   Forwarded(seq, Inventory | SatchelMove, facts), Expiring(facts) ─▶ refused: Settled;
+////   Forwarded(seq, Inventory | SatchelMove, facts) ─▶ refused: Settled;
 ////        accepted: Ask(MovingItem | MovingSatchel)
+////   Expiring(facts) ─▶ Ask(MovingItem) for a held item that has run out
 ////   Forwarded(seq, Conversion, facts) ─▶ refused: Settled; accepted: Ask(Converting), one save of
 ////        every holding it takes and gives (genesis_prime/character/item/conversion); saved:
 ////        Copy(Items, before: the conversion's frames); refused by the store: DbFailure

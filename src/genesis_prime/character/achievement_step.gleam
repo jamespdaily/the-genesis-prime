@@ -1,8 +1,8 @@
 //// The character's achievements: the save of what the subjects owed tick, and what its answer
 //// leaves.
 ////
-//// - **The achievements of a kill, a zone, a use and a level** are owed here too, and no process
-////   waits for them: the creature a kill's credit names (as a creature and as the unit a
+//// - **The achievements of a kill, a zone, a use and a level** are owed too (`event_step`:
+////   `killed_in_full`, `zones_owed_by`), and no process waits for them: the creature a kill's credit names (as a creature and as the unit a
 ////   TargetGroup holds), the zone a report names with the zones above it (`top_zone.chain`),
 ////   the creature a use of its own counts (the same two ways) and the level a rise reaches are
 ////   queued
@@ -14,7 +14,7 @@
 ////   held list and sends one 0x00AF (`achievement_book.update_frames`), then asks for the titles the
 ////   completed achievements name, one at a time (`SavingTitle`, `achievement_earn.titles_of`); a play
 ////   asks the same way, at its first end of an input, for the titles its loaded achievements name that
-////   the character lacks (`titles_reconciled`). Marked
+////   the character lacks (`owed_step.titles_reconciled`). Marked
 ////   guesses: a kill
 ////   earns a type 5 achievement for each player it is owed to in full and none for a quest-only
 ////   credit; a zone report
@@ -24,7 +24,7 @@
 ////   the draining input's FILETIME.
 //// - **A judging of the saved state** (`achievement_stands`, `JudgingAchievements`) goes before
 ////   the events' batch: a play owes one, and so does a reward recipe a slot names. No answer to it
-////   ends nothing; the next event asks it again (`achievements_started`).
+////   ends nothing; the next event asks it again (`owed_step.achievements_started`).
 
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/achievement_stands

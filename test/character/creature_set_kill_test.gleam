@@ -1,5 +1,5 @@
 //// What the character's rule does with the kill of a creature the creature_set table gives
-//// a set (`genesis_prime/character/character_rule` `killed_unit`, `objective.counts`).
+//// a set (`genesis_prime/shared/creature/killed_unit`, `objective.counts`).
 //// Expected values come from these places.
 //// - `TargetGroupContainsUnit` (`0x1403b4a20`, case 9) tests a unit's value against each
 ////   non-zero word of the group, and `QuestObjectiveCountsUnit` (`0x140550c50`) counts a
