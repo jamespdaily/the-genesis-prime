@@ -133,3 +133,10 @@ proof = "Saved C 8eb22adb6de47956: compares the bits of the flags word, then sen
 grade = "fairly sure"
 gap = "Read from Ghidra's saved decompile only, not run."
 name = "SendGuildHolomarkVisibility"
+
+["0x140092370"]
+statement = "Reads message 0x4d0: the guild identity and the standard."
+proof = "Saved C b94a1e3e5c2b3902: registered as the reader of 0x4d0 in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildStandardChange"
