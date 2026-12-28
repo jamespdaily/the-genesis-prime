@@ -5,10 +5,14 @@
 //// ```
 //// 0x14C {item guid, guild id, limit} ─▶ take(...)
 ////                                        ├─ refused ─▶ Refused([Refuse(code), Log])   nothing asked
-////                                        └─ accepted ─▶ Asks(repair) ─▶ the store (request(..))
+////                                        ├─ guild 0 ─▶ Asks(repair) ─▶ the store (request(..))
+////                                        └─ a guild ─▶ AsksGuild(guild, worn, cost) ─▶ the guilds service
 //// the store's answer ─▶ answered(repair, items, currencies, answer)
 ////                        ItemsSaved: items restored; 0x919, a 0x1A7 per item, 0x14D
 ////                        ItemsNotSaved, SaveRefused: the log, 0x106 5, nothing changed
+//// the service's answer ─▶ guild_answered(worn, items, answer)
+////                        paid: items restored; a 0x1A7 per item, 0x14D, and no 0x919
+////                        refused: the log, 0x106 20, nothing changed
 //// ```
 ////
 //// - **The price** is what the client's window shows for each item (`item_price.repair_cost`),
@@ -16,11 +20,14 @@
 //// - **The checks**, each a 0x106 with its code, the first that fails answering. The window's
 ////   are a buy's (`vendor_trade`): no window 16, a dead player 57, then the vendor's unit
 ////   (59, 16, 17 or 62). The control states are not tested: the client's repair senders test
-////   none (`0x14050cf00`, `0x1403c2a20`). Then a repair a guild pays is 20 and logged, as
-////   the server holds no guild allowance; no damaged item to repair (an unknown guid, a
-////   whole item, one in a bank) is 18; a sum over the client's limit, which it sets only for
-////   a repair of all, or over the credits held is 20. The client sends one only when its cost
-////   is strictly below the money held; the server takes a cost equal to it.
+////   none (`0x14050cf00`, `0x1403c2a20`). Then a repair on the money of a guild the player is
+////   not in, as the server holds it, is 20 and logged; no damaged item to repair (an unknown
+////   guid, a whole item, one in a bank) is 18; a sum over the client's limit, which it sets
+////   only for a repair of all, or, with no guild, over the credits held is 20. The client
+////   sends one only when its cost is strictly below the money held; the server takes a cost
+////   equal to it.
+//// - **A guild's repair** is judged again by the store against the rank's daily repair limit
+////   and the bank (`guild_change`), and is all or nothing.
 
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
@@ -62,12 +69,12 @@ pub type Repair {
 pub type Taken {
   Refused(effects: List(Effect), logged: Set(String))
   Asks(repair: Repair, logged: Set(String))
-  /// The bank of the guild `guild` is asked to pay: `worn` is each item with the points it has
-  /// lost.
+  /// The bank of the guild `guild` is asked to pay `cost`: `worn` is each item with the points
+  /// it has lost.
   AsksGuild(
     guild: GuildId,
-    repair: Repair,
     worn: List(DurabilityChange),
+    cost: Int,
     logged: Set(String),
   )
 }
@@ -121,10 +128,7 @@ pub fn take(
   {
     Error(vendor_trade.Declined(effects:, logged:)) ->
       Ok(Refused(effects:, logged:))
-    Ok(_) -> {
-      let _ = guild
-      priced(repair:, items:, currencies:, tables:, logged:)
-    }
+    Ok(_) -> priced(repair:, items:, currencies:, guild:, tables:, logged:)
   }
 }
 
@@ -133,15 +137,21 @@ fn priced(
   repair repair: VendorRepair,
   items items: List(HeldItem),
   currencies currencies: Currencies,
+  guild guild: Result(GuildId, GuildResult),
   tables tables: table_store.Tables,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
-  use <- bool.lazy_guard(repair.guild_id != 0, fn() {
+  // Guild id 0 is the player's own money.
+  let payer = case repair.guild_id {
+    0 -> Ok(option.None)
+    _ -> result.map(guild, option.Some)
+  }
+  use <- bool.lazy_guard(result.is_error(payer), fn() {
     Ok(refused_logged(
       reason: "guild",
       text: "0x14C asks guild "
         <> int.to_string(repair.guild_id)
-        <> " to pay a repair, and the server holds no guild repair allowance, so it answers "
+        <> " to pay a repair, and the server does not hold the player as its member, so it answers "
         <> int.to_string(not_enough_cash),
       code: not_enough_cash,
       logged:,
@@ -178,20 +188,35 @@ fn priced(
   )
   let held = currency.credits(currencies:)
   // The client sets the limit only for a repair of all.
-  case cost > held || { repair.item_guid == 0 && cost > repair.limit } {
-    True -> Refused(effects: [Refuse(code: not_enough_cash)], logged:)
-    False ->
-      Asks(
-        repair: Repair(
-          held:,
-          cost:,
-          repaired: list.map(damaged, fn(item) {
-            DurabilityChange(item_guid: item.item_guid, lost: 0)
-          }),
-        ),
+  let over_limit = repair.item_guid == 0 && cost > repair.limit
+  case payer {
+    Ok(option.Some(guild)) if !over_limit ->
+      AsksGuild(
+        guild:,
+        worn: list.map(damaged, fn(item) {
+          DurabilityChange(
+            item_guid: item.item_guid,
+            lost: item.words.durability_lost,
+          )
+        }),
+        cost:,
         logged:,
       )
+    Ok(option.None) if !over_limit && cost <= held ->
+      Asks(
+        repair: Repair(held:, cost:, repaired: made_whole(damaged)),
+        logged:,
+      )
+    Ok(_) | Error(_) ->
+      Refused(effects: [Refuse(code: not_enough_cash)], logged:)
   }
+}
+
+/// The change that takes every point of loss from each item of `items`.
+fn made_whole(items: List(HeldItem)) -> List(DurabilityChange) {
+  list.map(items, fn(item) {
+    DurabilityChange(item_guid: item.item_guid, lost: 0)
+  })
 }
 
 fn refused_logged(
@@ -223,16 +248,50 @@ pub fn request(
   ))
 }
 
-/// What the guilds service's answer leaves: the items, and the effects in order.
+/// What the guilds service's answer leaves of a repair of the items `worn`: the items, the
+/// effects in order and the log keys used.
 pub fn guild_answered(
   tables tables: table_store.Tables,
-  repair repair: Repair,
+  worn worn: List(DurabilityChange),
   items items: List(HeldItem),
   answer answer: Result(Nil, GuildResult),
   logged logged: Set(String),
 ) -> #(List(HeldItem), List(Effect), Set(String)) {
-  let _ = #(tables, repair, answer)
-  #(items, [], logged)
+  case answer {
+    Ok(Nil) -> {
+      let changes =
+        list.map(worn, fn(change) {
+          DurabilityChange(..change, lost: 0)
+        })
+      let #(restored, told) = restored(tables:, items:, changes:)
+      #(restored, list.append(told, [Send(done_frame())]), logged)
+    }
+    Error(_) -> {
+      let vendor_trade.Declined(effects:, logged:) =
+        vendor_trade.refused_logged(
+          trade:,
+          reason: "guild refused",
+          text: "the guild did not pay a repair of "
+            <> int.to_string(list.length(worn))
+            <> " items, so the server answers "
+            <> int.to_string(not_enough_cash),
+          code: not_enough_cash,
+          logged:,
+        )
+      #(items, effects, logged)
+    }
+  }
+}
+
+/// `items` with the changes of a repair made, and the frames that tell the client each item's
+/// durability.
+fn restored(
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+  changes changes: List(DurabilityChange),
+) -> #(List(HeldItem), List(Effect)) {
+  let items = wear.applied(items:, changes:)
+  #(items, list.map(wear.durability_frames(tables:, items:, changes:), Send))
 }
 
 /// What the store's answer leaves: the items, the amounts held and the effects, in order.
@@ -246,9 +305,10 @@ pub fn answered(
   case answer {
     store.ItemsSaved -> {
       let total = repair.held - repair.cost
-      let restored = wear.applied(items:, changes: repair.repaired)
+      let #(items, told) =
+        restored(tables:, items:, changes: repair.repaired)
       #(
-        restored,
+        items,
         currency.with_amount(
           currencies:,
           currency_type_id: currency.credits_type,
@@ -261,14 +321,7 @@ pub fn answered(
               total:,
             )),
           ],
-          list.map(
-            wear.durability_frames(
-              tables:,
-              items: restored,
-              changes: repair.repaired,
-            ),
-            Send,
-          ),
+          told,
           [Send(done_frame())],
         ]),
       )

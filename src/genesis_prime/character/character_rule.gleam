@@ -1115,12 +1115,12 @@ fn answered(
           trade_step.trade_delivered(state:, rules:, now:, delivery:)
         character_ask.ReadBank(guild:, seq:, answer:) ->
           guild_step.bank_money_answered(state:, guild:, seq:, answer:)
-        character_ask.ReadGuildRepair(repair:, facts:, seq:, answer:) ->
+        character_ask.ReadGuildRepair(worn:, facts:, seq:, answer:) ->
           vendor_step.guild_repair_answered(
             state:,
             rules:,
             now:,
-            repair:,
+            worn:,
             facts:,
             seq:,
             answer:,

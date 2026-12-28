@@ -11,6 +11,7 @@
 ////   a repair of all with what the rank may still spend today, and 0 for one item
 ////   (`0x1403c28f0`, `0x1403c2a20`). One over what may be spent is vendor result 20.
 
+import character/character_loot_support as loot
 import character/quest/dorian_support
 import character/world_entry_support
 import genesis_prime/character/character
@@ -306,7 +307,7 @@ pub fn a_repair_with_the_players_own_guild_is_asked_and_another_is_refused_test(
   assert repaired.items
     == [weapon(item2_id: 13_176, location: 0, bag_index: 16, lost: 0)]
   assert repaired.currencies == credits
-  assert dorian_support.frames_of(outs:)
+  assert loot.written(outs:)
     == [
       durability_support.durability_frame(guid: 60, fraction: 1.0),
       durability_support.repair_done_frame(),

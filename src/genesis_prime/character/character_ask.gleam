@@ -657,8 +657,9 @@ pub type Kind {
     guild: GuildId,
     seq: Int,
     facts: unit_facts.Facts,
-    /// The repair the guild's bank pays, `None` for a move of money or of an item.
-    paying: Option(vendor_repair.Repair),
+    /// The items, each with the points it has lost, of the repair the guild's bank pays;
+    /// `None` for a move of money or of an item.
+    paying: Option(List(store.DurabilityChange)),
   )
   /// The store is asked for the swap the trades service allowed this side, the inviter, which
   /// tells the service how it ended.
@@ -1090,7 +1091,7 @@ pub type Next {
   ReadGuildItems(seq: Int, facts: unit_facts.Facts, bag: List(store.BagChange))
   /// What became of a repair the guild's bank was to pay (`BankingGuild`).
   ReadGuildRepair(
-    repair: vendor_repair.Repair,
+    worn: List(store.DurabilityChange),
     facts: unit_facts.Facts,
     seq: Int,
     answer: Result(Nil, GuildResult),
@@ -1265,8 +1266,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
     Readying -> next_of_the_trades(kind:, outcome:)
-    BankingGuild(guild:, seq:, facts:, paying: _) ->
-      next_of_the_guilds(kind:, guild:, seq:, facts:, outcome:)
+    BankingGuild(guild:, seq:, facts:, paying:) ->
+      next_of_the_guilds(kind:, guild:, seq:, facts:, paying:, outcome:)
     TurningIn(..)
     | ResettingAmps(..)
     | SavingPlace(..)
@@ -1360,20 +1361,34 @@ fn next_of_the_guilds(
   guild guild: GuildId,
   seq seq: Int,
   facts facts: unit_facts.Facts,
+  paying paying: Option(List(store.DurabilityChange)),
   outcome outcome: Outcome,
 ) -> Next {
-  let read = fn(answer) { ReadBank(guild:, seq:, answer:) }
   let lost = fn(why) { Lost(text: what(kind:) <> ": " <> why) }
+  let refused = fn(result) {
+    case paying {
+      Some(worn) ->
+        ReadGuildRepair(worn:, facts:, seq:, answer: Error(result))
+      None -> ReadBank(guild:, seq:, answer: Error(result))
+    }
+  }
   case outcome {
     Banked(delivery: guilds_rule.BankAnswered(answer:)) ->
-      case answer {
-        guilds_rule.Moved(purse:) -> read(Ok(purse))
-        guilds_rule.ItemMoved(bag:) -> ReadGuildItems(seq:, facts:, bag:)
-        guilds_rule.Repaired -> not_asked(kind:)
-        guilds_rule.Refused(result:) -> read(Error(result))
-        guilds_rule.Unknown -> lost("whether the store moved it is unknown")
+      case answer, paying {
+        guilds_rule.Moved(purse:), None ->
+          ReadBank(guild:, seq:, answer: Ok(purse))
+        guilds_rule.ItemMoved(bag:), None ->
+          ReadGuildItems(seq:, facts:, bag:)
+        guilds_rule.Repaired, Some(worn) ->
+          ReadGuildRepair(worn:, facts:, seq:, answer: Ok(Nil))
+        guilds_rule.Refused(result:), _ -> refused(result)
+        guilds_rule.Unknown, _ -> lost("whether the store moved it is unknown")
+        guilds_rule.Moved(..), Some(_)
+        | guilds_rule.ItemMoved(..), Some(_)
+        | guilds_rule.Repaired, None
+        -> not_asked(kind:)
       }
-    NotRunning -> read(Error(guild_result.UnableToProcess))
+    NotRunning -> refused(guild_result.UnableToProcess)
     EndedBeforeAnswer -> lost("the guilds service ended before it answered")
     NoAnswerInTime -> lost("the guilds service gave no answer in time")
     StoppedWaiting -> Stopped

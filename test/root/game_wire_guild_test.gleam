@@ -647,15 +647,7 @@ pub fn guild_bank_two_members_see_each_others_deposit_test() -> Nil {
 
   // The line is made a day old on the server's clock.
   let pool = pog.named_connection(started.settings.pool.pool_name)
-  let now_unix_ms = step.unix_milliseconds(driven_time.now(time:))
-  let assert Ok(pog.Returned(rows: [entry_id], ..)) =
-    pog.query(
-      "update guild_bank_log set at = to_timestamp($1::bigint / 1000.0) - interval '1 day' returning entry_id",
-    )
-    |> pog.parameter(pog.int(now_unix_ms))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(pool)
-    as "the one line of the log"
+  let entry_id = day_old_line(time:, pool:)
   guild_bot.operate_rank(
     game: ab,
     realm_id: created.realm_id,
@@ -1006,6 +998,20 @@ fn counted_rows(pool: pog.Connection, query: String) -> Int {
   number
 }
 
+/// Makes the one line of a bank log a day old on the server's clock, and gives its id.
+fn day_old_line(time time: Time, pool pool: pog.Connection) -> Int {
+  let now_unix_ms = step.unix_milliseconds(driven_time.now(time:))
+  let assert Ok(pog.Returned(rows: [entry_id], ..)) =
+    pog.query(
+      "update guild_bank_log set at = to_timestamp($1::bigint / 1000.0) - interval '1 day' returning entry_id",
+    )
+    |> pog.parameter(pog.int(now_unix_ms))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(pool)
+    as "the one line of the log"
+  entry_id
+}
+
 /// A weapon of Item2 13176 the founder carries, broken, so that a repair of all has a cost.
 const worn_weapon = 900_010
 
@@ -1104,6 +1110,7 @@ pub fn guild_repair_and_tax_reach_the_bank_and_its_log_test() -> Nil {
 
   // The repair log: asked and written under type 2000, with the member and the amount
   // (`0x14057f020`, `0x14057acf0`), in the layout of the money's lines (`0x140091140`).
+  let entry_id = day_old_line(time:, pool:)
   guild_bot.operate_rank(
     game: ab,
     realm_id: created.realm_id,
@@ -1115,8 +1122,6 @@ pub fn guild_repair_and_tax_reach_the_bank_and_its_log_test() -> Nil {
   )
   let #(read, ab_have) =
     until(time:, game: ab, have: ab_have, message_id: guild_log.message_id)
-  let entry_id =
-    counted_rows(pool, "select entry_id from guild_bank_log where log = 11")
   let assert [log] =
     list.filter(read, fn(frame) { frame.message_id == guild_log.message_id })
     as "one log"
@@ -1132,8 +1137,8 @@ pub fn guild_repair_and_tax_reach_the_bank_and_its_log_test() -> Nil {
       #(64, 0),
       #(64, cost),
       #(64, 0),
-      // 0.0 days, as a 32-bit float.
-      #(32, 0),
+      // -1.0 as a 32-bit float.
+      #(32, 0xbf800000),
     ])
 
   // The tax is turned on, and 1,000 credits are looted.
