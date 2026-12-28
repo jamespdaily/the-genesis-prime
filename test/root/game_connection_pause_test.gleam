@@ -25,7 +25,7 @@ import genesis_prime/link/link.{ClaimingSession, Playing, WaitingToClaim} as gam
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/socket/exchange.{Asking, Continue, Done} as _
 import genesis_prime/platform/step/step.{
-  CancelTimer, ConnectionId, LogError, OwnEffect, StartTimer, TimerId,
+  ConnectionId, LogError, OwnEffect, StartTimer, TimerId,
 }
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/player/place_save
@@ -91,10 +91,6 @@ fn not_playing() -> Session {
   game_connection_support.session_in(status: NotPlaying)
 }
 
-/// The timers of the stay, the save timer first. The save retry's timer (19) is no stay timer:
-/// the character's rule cancels a periodic wait and keeps an end's.
-const stay_timers = [2, 10, 11, 13, 17, 21, 18, 23, 25, 27, 28, 29, 30]
-
 /// A timer of the connection that is no timer of the stay: a cast's, a strike's.
 const another_timer = 1000
 
@@ -106,11 +102,8 @@ pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
     connection_world.paused(session: playing(paused: False), now:)
     as "pausing a player in the world goes on"
   assert paused.paused as "the character is paused"
-  assert cancelled
-    == list.map(stay_timers, fn(timer) {
-      OwnEffect(CancelTimer(TimerId(timer)))
-    })
-    as "the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login, who list, mail, commodity exchange, friend status, auction house and visit timers are cancelled"
+  assert cancelled == game_connection_support.stay_timers_cancelled()
+    as "every timer of the stay is cancelled"
   // A pause where no player is held has nothing to pause.
   let assert Continue(unchanged, []) =
     connection_world.paused(session: not_playing(), now:)
@@ -152,7 +145,7 @@ pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
     assert option.is_some(connection_state.held_in_the_world(session))
       == takes_sends
       as { name <> ": a send is taken unless the claim's ask is out" }
-    list.each(stay_timers, fn(timer) {
+    list.each(game_connection_support.stay_timers, fn(timer) {
       assert connection_state.stay_timer_fired_paused(
           session:,
           timer: TimerId(timer),

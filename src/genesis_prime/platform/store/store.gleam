@@ -2152,6 +2152,9 @@ pub type AccountFriendsRequest {
   /// Answered with `AccountFriendRemoved`, or `AccountFriendMissing` when the actor's account
   /// holds no row with that id.
   RemoveAccountFriend(actor: AcceptParty, friendship_id: Int, friend: AccountId)
+  /// Keeps `note` as the private note of the actor's own row of the friendship. Answered with
+  /// `AccountFriendNoted` or, when the account has no such row, `AccountFriendMissing`.
+  SetAccountFriendNote(actor: AcceptParty, friendship_id: Int, note: String)
 }
 
 /// How an invite names the invited account.
@@ -2200,6 +2203,8 @@ pub type AccountFriend {
     name: String,
     public_note: String,
     last_played_unix_ms: Option(Int),
+    /// The note only the account that reads the row sees.
+    private_note: String,
   )
 }
 
@@ -2235,6 +2240,8 @@ pub type AccountFriendsAnswer {
   AccountInviteSeen
   AccountFriendRemoved(other_names: List(String))
   AccountFriendMissing
+  /// The private note now stored.
+  AccountFriendNoted(note: String)
   AccountFriendsNotHeld
 }
 

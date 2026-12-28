@@ -464,6 +464,7 @@ fn is_pull(out: character_rule.Out) -> Bool {
     | character_rule.Chatted(..)
     | character_rule.Online(..)
     | character_rule.ReadFriends(..)
+    | character_rule.StartsAccountRound(..)
     | character_rule.StartsFriendRound(..)
     | character_rule.RunCommand(..)
     | character_rule.Goes(..)

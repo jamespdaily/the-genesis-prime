@@ -2017,6 +2017,8 @@ fn what(kind kind: Kind) -> String {
       "the decline of an account friend invite"
     WritingAccountFriends(sent: account_friends.Seeing(..)) ->
       "the mark of an account friend invite seen"
+    WritingAccountFriends(sent: account_friends.Noting(..)) ->
+      "the save of a private note on an account friend"
     WritingAccountFriends(sent: account_friends.Removing(..)) ->
       "the removal of an account friend"
     Settling(asker: DevCommand) -> "dev command !settle"

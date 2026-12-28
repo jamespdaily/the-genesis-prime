@@ -569,11 +569,16 @@ pub fn directory(settings: Settings) -> Directory {
         reply(FromGame(FromPresence(online:)))
         Ok(service.ToService(pid: process.self()))
       }
-      AskGame(AskFriends(asker:, character_ids:)) -> {
+      AskGame(AskFriends(asker:, named:)) -> {
         // As the presence lookup: read in the asker's own process, so the answer is in its
         // mailbox before the ask's wait starts.
         let found =
-          who_table.look_up(settings.who.table, asker, character_ids)
+          case named {
+            who_table.Characters(ids:) ->
+              who_table.look_up(settings.who.table, asker, ids)
+            who_table.Accounts(ids:) ->
+              who_table.look_up_accounts(settings.who.table, asker, ids)
+          }
           |> result.replace_error(Nil)
         reply(FromGame(FromFriends(found:)))
         Ok(service.ToService(pid: process.self()))
