@@ -186,6 +186,7 @@ import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/experience
+import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
@@ -2355,6 +2356,7 @@ pub fn joined(
               visiting:,
               home_asked: home_asked_at(entry:),
               bind_point_id:,
+              account_friends: account_friends.NotRead,
               mail: mail.NotListed,
               market:,
               auction:,
@@ -3624,7 +3626,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "World entry",
-      missing: "the friend invites and the account friends lists (0x3BA, 0x3A3, 0x39F): a play sends none, since no friend is stored that would fill them and the client's lists start empty",
+      missing: "the friend invites list (0x3BA): a play sends none, since no friend invite is stored and the client's lists are empty at each entry from character select; a map change keeps them, and nothing is sent again (fact 0x1405dd5a0.lists_map_change, only fairly sure)",
     ),
     gap.Entry(
       area: "World entry",

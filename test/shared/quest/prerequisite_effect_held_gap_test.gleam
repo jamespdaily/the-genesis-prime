@@ -93,7 +93,7 @@ pub fn type_123_reads_and_its_gap_is_listed_test() -> Nil {
       #("type 117", "it says what type 117 gives"),
       #("counts 0", "it says every objective counts 0 for type 123"),
       #(
-        "the visibility of a creature reads every event goal as inactive",
+        "the visibility of a creature reads the goals its player is told of",
         "it says what visibility gives type 118",
       ),
       #("leaves type 119 not read", "it says what visibility does with 119"),
@@ -101,10 +101,7 @@ pub fn type_123_reads_and_its_gap_is_listed_test() -> Nil {
         "the character's checks",
         "it names the checks that are told of no goal",
       ),
-      #(
-        "a creature's own gates",
-        "it names the other checks that hold no goal",
-      ),
+      #("a creature's own gates", "it names the other checks that hold no goal"),
       #("no bit as counted", "it says what they give type 119"),
     ],
     fn(word) {

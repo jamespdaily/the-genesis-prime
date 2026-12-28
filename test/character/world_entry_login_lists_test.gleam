@@ -195,8 +195,7 @@ pub fn the_login_list_gaps_are_listed_with_their_reason_test() -> Nil {
   let entered = world_entry.gaps()
   let printed = list.map(gaps.registry(), fn(entry) { entry.missing })
   let rows = [
-    #("friend invites", "no friend is stored"),
-    #("account friends", "no friend is stored"),
+    #("friend invites", "no friend invite is stored"),
     #("mail", "read after the join"),
     #("collectibles", "the client waits for no message"),
     #("costume", "decompile of it failed"),

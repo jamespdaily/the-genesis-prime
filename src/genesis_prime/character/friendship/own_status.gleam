@@ -113,7 +113,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Own status",
-      missing: "no other player sees the display name or the public note, and ignoring the requests of strangers changes nothing, since account friends are not built",
+      missing: "no stranger sees the display name, the public note or the box for strangers: the name and the note are shown to account friends and in an invite's list alone, and the box refuses the account friend invites of strangers",
     ),
     gap.Entry(
       area: "Own status",

@@ -1097,6 +1097,13 @@ pub fn long_tests() -> List(LongTest) {
       "samples the walk of every stored route: 124.9 s on CI (run 51032599666)",
     ),
     LongTest(
+      "test/root/spell_sweep_wire_test.gleam",
+      "every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test",
+      "world-data",
+      103_600,
+      "makes the spell sweep from 12 m of every class and tier for itself: the build took 103.6 s on the development Mac; CI's time is not measured",
+    ),
+    LongTest(
       "test/data/table/world_data_counts_test.gleam",
       "the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test",
       "spawn-counts",

@@ -171,6 +171,7 @@ import genesis_prime/character/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
 import genesis_prime/character/flight_purchase
+import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
@@ -771,8 +772,7 @@ fn entry_rights_changed(
     when: state.privacy == before.privacy
       && state.neighbouring.neighbours == before.neighbouring.neighbours
       && {
-      state.friendships == before.friendships
-      || state.ignored == before.ignored
+      state.friendships == before.friendships || state.ignored == before.ignored
     },
     return: #(state, []),
   )
@@ -2258,6 +2258,15 @@ fn answered(
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
         character_ask.MailUnlisted(text:) ->
           mail_told(state:, effects: mail.unlisted(text:))
+        character_ask.AccountFriendsUnlisted(text:) -> #(
+          State(
+            ..state,
+            account_friends: account_friends.unlisted(
+              state: state.account_friends,
+            ),
+          ),
+          [Log(level: LogWarning, text:)],
+        )
         character_ask.OwedAgain(text:) -> owed_again(state:, text:)
         character_ask.MarketUnanswered(asking:, intent:, text:) ->
           market_unanswered(state:, now:, asking:, intent:, text:)
@@ -2627,6 +2636,10 @@ fn read_store(
       key_set_kind_saved(state:, kind:, answer:)
     character_ask.ReadOwnStatusSaved(write:, answer:) ->
       own_status_saved(state:, rules:, write:, answer:)
+    character_ask.ReadAccountFriends(answer:) ->
+      account_friends_listed(state:, rules:, now:, answer:)
+    character_ask.ReadAccountFriendsWritten(sent:, answer:) ->
+      account_friends_written(state:, rules:, sent:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
     character_ask.ReadDecor(save:, answer:) ->
@@ -2764,7 +2777,8 @@ fn friend_window_asked(
 ) -> #(State, List(Out)) {
   let #(state, outs) = case asked {
     friend_window_asked.FriendshipLocationsRequest(message:) -> {
-      // The other ids are account friendships', which the server does not hold.
+      // The other ids are account friendships'; every account friend reads as offline, so no
+      // zone is told of them.
       let asked =
         friend_status.asked_friends(
           held: state.friendships,
@@ -2809,6 +2823,36 @@ fn friend_window_asked(
       )
     friend_window_asked.FriendshipSetLock(message:) ->
       own_status_asked(state:, rules:, asked: own_status.SetsLock(message:))
+    friend_window_asked.AccountFriendInviteByEmail(message:) ->
+      account_friends_asked(
+        state:,
+        rules:,
+        asked: account_friends.InvitesByEmail(message:),
+      )
+    friend_window_asked.AccountFriendInviteByFriend(message:) ->
+      account_friends_asked(
+        state:,
+        rules:,
+        asked: account_friends.InvitesFriend(message:),
+      )
+    friend_window_asked.AccountFriendInviteAnswer(message:) ->
+      account_friends_asked(
+        state:,
+        rules:,
+        asked: account_friends.Answers(message:),
+      )
+    friend_window_asked.AccountFriendInviteSeen(message:) ->
+      account_friends_asked(
+        state:,
+        rules:,
+        asked: account_friends.Sees(message:),
+      )
+    friend_window_asked.AccountFriendRemove(message:) ->
+      account_friends_asked(
+        state:,
+        rules:,
+        asked: account_friends.Removes(message:),
+      )
     friend_window_asked.NeighbourInviteRequest(message:) ->
       neighbour_invite_asked(state:, rules:, message:)
     friend_window_asked.NeighbourInviteAnswer(message:) ->
@@ -2978,6 +3022,12 @@ fn friendship_asked(
         kind: character_ask.Finding(then:),
       )
     friendship.WriteAtOnce(change:) -> friendship_write(state:, rules:, change:)
+    friendship.InvitesAccount(name:, note:) ->
+      account_friends_asked(
+        state:,
+        rules:,
+        asked: account_friends.InvitesByName(name:, note:),
+      )
     friendship.Answers(message:) ->
       case
         friend_invite.answered(
@@ -2994,11 +3044,7 @@ fn friendship_asked(
             asks_store(
               state:,
               request: store.Friendships(request: store.AcceptFriendship(
-                accepter: store.AcceptParty(
-                  account_id: rules.account_id,
-                  character_id: state.character_id,
-                  session_epoch: state.saves.session_epoch,
-                ),
+                accepter: own_party(state:, rules:),
                 inviter: store.AcceptParty(
                   account_id: held.sender.account_id,
                   character_id: store.character_id(
@@ -3304,8 +3350,19 @@ fn mail_listed(
   answer answer: store.MailAnswer,
 ) -> #(State, List(Out)) {
   case mail.listed(listing:, state: state.mail, tables: rules.tables, answer:) {
-    Ok(#(held, effects)) ->
-      mail_told(state: State(..state, mail: held), effects:)
+    Ok(#(held, effects)) -> {
+      let #(state, told) =
+        mail_told(state: State(..state, mail: held), effects:)
+      // The entry's listing is followed by the read of the account's friends; a later listing
+      // is not.
+      case listing {
+        mail.PlayBegins(..) -> {
+          let #(state, asked) = account_friends_read(state:, rules:)
+          #(state, list.append(told, asked))
+        }
+        mail.MailCame -> #(state, told)
+      }
+    }
     Error(Nil) ->
       mail_unreadable(
         state:,
@@ -4089,6 +4146,157 @@ fn friendship_accepted(
   }
 }
 
+// ---- account friends ----
+
+/// The character as a write that fences it by its login names it.
+fn own_party(state state: State, rules rules: Rules) -> store.AcceptParty {
+  store.AcceptParty(
+    account_id: rules.account_id,
+    character_id: state.character_id,
+    session_epoch: state.saves.session_epoch,
+  )
+}
+
+/// One of the client's requests about the account's friends, or an invite by name the friendship
+/// rule passed: the rule answers it, or asks the store to write it (`account_friends.asked`).
+fn account_friends_asked(
+  state state: State,
+  rules rules: Rules,
+  asked asked: account_friends.Asked,
+) -> #(State, List(Out)) {
+  case
+    account_friends.asked(
+      state: state.account_friends,
+      asked:,
+      actor: own_party(state:, rules:),
+      own_realm: rules.realm_id,
+      friendships: state.friendships,
+      friend_name: friend_status.named(state: state.friends, character_id: _),
+    )
+  {
+    account_friends.Settled(state: held, effects:) ->
+      account_friends_decided(
+        state: State(..state, account_friends: held),
+        effects:,
+      )
+    account_friends.Writes(state: held, request:, sent:) ->
+      asks_store(
+        state: State(..state, account_friends: held),
+        request: store.AccountFriends(request:),
+        kind: character_ask.WritingAccountFriends(sent:),
+      )
+  }
+}
+
+/// The log lines and the frames of the account friends rule's effects, in that order.
+fn account_friends_decided(
+  state state: State,
+  effects effects: List(account_friends.Effect),
+) -> #(State, List(Out)) {
+  let #(logs, frames, _) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        account_friends.Log(level:, text:) -> AsLine(level:, text:)
+        account_friends.Send(frame:) -> AsFrame(frame:)
+      }
+    })
+  let #(state, written) = writing(state:, frames:)
+  #(state, list.append(logs, written))
+}
+
+/// The account's friends and invites asked of the store, to send the client what differs.
+fn account_friends_read(
+  state state: State,
+  rules rules: Rules,
+) -> #(State, List(Out)) {
+  asks_store(
+    state:,
+    request: store.AccountFriends(request: store.LoadAccountFriends(
+      account_id: rules.account_id,
+    )),
+    kind: character_ask.ListingAccountFriends,
+  )
+}
+
+/// The store's answer to that read (`account_friends.listed`).
+fn account_friends_listed(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  answer answer: store.AccountFriendsAnswer,
+) -> #(State, List(Out)) {
+  case
+    account_friends.listed(
+      state: state.account_friends,
+      answer:,
+      account_id: rules.account_id,
+      now_ms: step.unix_milliseconds(now:),
+    )
+  {
+    Ok(#(held, effects)) ->
+      account_friends_decided(
+        state: State(..state, account_friends: held),
+        effects:,
+      )
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the read of the account's friends was answered with none a read has",
+      ),
+    ])
+  }
+}
+
+/// The store's answer to a write of the account's friends: the frames, the tells of the other
+/// account's characters and then the read of the player's own list, which ends the step.
+fn account_friends_written(
+  state state: State,
+  rules rules: Rules,
+  sent sent: account_friends.Sent,
+  answer answer: store.AccountFriendsAnswer,
+) -> #(State, List(Out)) {
+  case
+    account_friends.written(
+      state: state.account_friends,
+      sent:,
+      answer:,
+      account_id: rules.account_id,
+    )
+  {
+    Ok(account_friends.Done(state: held, effects:, tell:, reads:)) -> {
+      let #(state, decided) =
+        account_friends_decided(
+          state: State(..state, account_friends: held),
+          effects:,
+        )
+      let told =
+        list.flat_map(tell, name_told(
+          name: _,
+          tell: friend_tell.AccountFriendsChanged,
+        ))
+      let #(state, read) = case reads {
+        True -> account_friends_read(state:, rules:)
+        False -> #(state, [])
+      }
+      #(state, list.flatten([decided, told, read]))
+    }
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "a write of the account's friends was answered with none it has",
+      ),
+    ])
+  }
+}
+
+/// What tells the character this name a tell that awaits no answer
+/// (`friend_invite.told_by_name`).
+fn name_told(name name: String, tell tell: friend_tell.Tell) -> List(Out) {
+  list.map(friend_invite.told_by_name(name:, tell:), fn(effect) {
+    Invited(effect:)
+  })
+}
+
 /// The invites a step left and what it decided: the lines first, as the other rules' effects
 /// are, then the frames behind a pending level, then the watches, tells and timers in the order
 /// made.
@@ -4145,6 +4353,11 @@ fn friend_told(
           visit_changed(state:, change: nothing_placed)
         Some(_) | None -> #(state, [])
       }
+    friend_tell.AccountFriendsChanged ->
+      case account_friends.reads_on_tell(state: state.account_friends) {
+        True -> account_friends_read(state:, rules:)
+        False -> #(state, [])
+      }
     friend_tell.Neighbour(tell:) -> {
       let neighbour_invite.Told(state: neighbouring, card:, effects:) =
         neighbour_invite.told(
@@ -4199,11 +4412,7 @@ fn neighbour_decided(
         neighbours.Log(level:, text:) -> AsLine(level:, text:)
         neighbours.Send(frame:) -> AsFrame(frame:)
         neighbours.Tell(name:, tell:) ->
-          AsCarried(
-            list.map(friend_invite.neighbour_told(name:, tell:), fn(effect) {
-              Invited(effect:)
-            }),
-          )
+          AsCarried(name_told(name:, tell: friend_tell.Neighbour(tell:)))
         neighbours.StartsTimer ->
           timer(deadline_timer.StartDeadlineTimer(
             after_ms: neighbour_invite.timeout_ms,
@@ -4598,6 +4807,8 @@ fn read_map(
     | character_ask.SavingKeySet
     | character_ask.SavingKeySetKind(..)
     | character_ask.SavingOwnStatus(..)
+    | character_ask.ListingAccountFriends
+    | character_ask.WritingAccountFriends(..)
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
     | character_ask.SavingPrivacy(..)
@@ -4849,6 +5060,7 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
+    | character_ask.AccountFriendsUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
     | character_ask.AuctionUnanswered(..)
@@ -4888,6 +5100,7 @@ fn ended_without_a_save(
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
+    | character_ask.AccountFriendsUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
     | character_ask.AuctionUnanswered(..)
@@ -10651,10 +10864,7 @@ fn drawn(
         seq:,
         entropy:,
       )
-    Some(character.Rolling(
-      waiting: character.WaitingBagOpen(bag:, drops:),
-      ..,
-    )) ->
+    Some(character.Rolling(waiting: character.WaitingBagOpen(bag:, drops:), ..)) ->
       bag_drawn(
         state: State(..state, rolling: None),
         rules:,
@@ -16917,8 +17127,7 @@ fn bag_saved(
       ),
     ])
   let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
-  let #(state, counted) =
-    fired(state:, trigger: character_message.HeldChange)
+  let #(state, counted) = fired(state:, trigger: character_message.HeldChange)
   #(
     state,
     list.flatten([

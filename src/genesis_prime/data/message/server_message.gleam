@@ -22,6 +22,18 @@ import genesis_prime/data/message/account_entitlement_changed.{
   type AccountEntitlementChanged,
 }
 import genesis_prime/data/message/account_entitlements.{type AccountEntitlements}
+import genesis_prime/data/message/account_friend_invite_removed.{
+  type AccountFriendInviteRemoved,
+}
+import genesis_prime/data/message/account_friend_invites_received.{
+  type AccountFriendInvitesReceived,
+}
+import genesis_prime/data/message/account_friend_removed.{
+  type AccountFriendRemoved,
+}
+import genesis_prime/data/message/account_friends_received.{
+  type AccountFriendsReceived,
+}
 import genesis_prime/data/message/account_item_added.{type AccountItemAdded}
 import genesis_prime/data/message/account_item_list.{type AccountItemList}
 import genesis_prime/data/message/account_item_removed.{type AccountItemRemoved}
@@ -663,6 +675,10 @@ pub type ServerMessage {
   HousingDecorUnit(message: HousingDecorUnit)
   HousingResult(message: HousingResult)
   NeighbourList(message: NeighbourList)
+  AccountFriendInvitesReceived(message: AccountFriendInvitesReceived)
+  AccountFriendInviteRemoved(message: AccountFriendInviteRemoved)
+  AccountFriendsReceived(message: AccountFriendsReceived)
+  AccountFriendRemoved(message: AccountFriendRemoved)
   NeighbourInvited(message: NeighbourInvited)
   NeighbourChanged(message: NeighbourChanged)
   RandomHomes(message: RandomHomes)
@@ -1386,6 +1402,34 @@ pub fn decode(
       decoded(body, message_id, housing_decor_unit.decode, HousingDecorUnit)
     0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
     0x0507 -> decoded(body, message_id, neighbour_list.decode, NeighbourList)
+    0x039F ->
+      decoded(
+        body,
+        message_id,
+        account_friend_invites_received.decode,
+        AccountFriendInvitesReceived,
+      )
+    0x03A0 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_invite_removed.decode,
+        AccountFriendInviteRemoved,
+      )
+    0x03A3 ->
+      decoded(
+        body,
+        message_id,
+        account_friends_received.decode,
+        AccountFriendsReceived,
+      )
+    0x03B0 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_removed.decode,
+        AccountFriendRemoved,
+      )
     0x0514 ->
       decoded(body, message_id, neighbour_invited.decode, NeighbourInvited)
     0x0519 ->
@@ -1861,6 +1905,10 @@ pub fn name(message: ServerMessage) -> String {
     HousingDecorUnit(..) -> "housing_decor_unit"
     HousingResult(..) -> "housing_result"
     NeighbourList(..) -> "neighbour_list"
+    AccountFriendInvitesReceived(..) -> "account_friend_invites_received"
+    AccountFriendInviteRemoved(..) -> "account_friend_invite_removed"
+    AccountFriendsReceived(..) -> "account_friends_received"
+    AccountFriendRemoved(..) -> "account_friend_removed"
     NeighbourInvited(..) -> "neighbour_invited"
     NeighbourChanged(..) -> "neighbour_changed"
     RandomHomes(..) -> "random_homes"
