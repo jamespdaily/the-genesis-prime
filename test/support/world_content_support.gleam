@@ -35,6 +35,7 @@ import simplifile
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/literal_area
 import support/owned_key
 import tools/import_world_data
 import tools/owned_test
@@ -44,10 +45,11 @@ import tools/owned_test
 pub const pinned_spawn_sha256 =
   "e343e8f9966072cf0147fe738cb19e2ebc9987440e9f8325babda3133ddef002"
 
-/// The content a load put under `key`, with the manifest it recorded and the database the world
-/// database's spawn file was imported into, which holds the rows as the world database records them.
+/// The content a load put under `key`, with the manifest it recorded, the database the world
+/// database's spawn file was imported into, which holds the rows as the world database records them,
+/// and the bytes the load's terms took (`literal_area.growth`).
 pub type WorldContent {
-  WorldContent(key: Key, manifest: Manifest, database: String)
+  WorldContent(key: Key, manifest: Manifest, database: String, room: Int)
 }
 
 /// Whether both folders the load reads are there: the world database is named, and the
@@ -163,8 +165,9 @@ pub fn world_content_over(database database: String) -> WorldContent {
       pool_name: process.new_name("world_content_pool"),
       pool_size: 1,
     )
-  let loaded =
+  let #(loaded, room) =
     client_tables.with_language_file(fn(file) {
+      use <- literal_area.growth
       content.load(
         tables:,
         migrations: genesis_prime.load_migrations(),
@@ -188,5 +191,5 @@ pub fn world_content_over(database database: String) -> WorldContent {
     as "the real world database loads over the client's whole tables and the real ground"
   let assert Some(manifest) = manifest.of(key)
     as "the load recorded a manifest of the spawn file it read"
-  WorldContent(key:, manifest:, database:)
+  WorldContent(key:, manifest:, database:, room:)
 }

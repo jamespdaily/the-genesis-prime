@@ -6,8 +6,8 @@
 ////   is bezgelor's.
 //// - `opcode.0x635`: the client gives the value of a 0x636 back, so a 0x637 before it comes
 ////   from before the placement. `0x14057a630`: the client's 0x637 then gives the mount's place.
-//// - Spell4Effects 224965: Creature2 58424, UnitVehicle 411, ItemDisplay 8581. `ItemSlot`
-////   row 65 holds the board a hoverboard shows on its rider.
+//// - Spell4Effects 224965: Creature2 58424, whose UnitVehicle is 536, and ItemDisplay 8581.
+////   `ItemSlot` row 65 holds the board a hoverboard shows on its rider.
 //// - Spell4 56476 (Daze) takes a player off a mount; that one hit does not is this server's
 ////   guess.
 
@@ -89,8 +89,8 @@ pub fn a_ride_begins_with_the_mount_then_the_seat_then_the_control_test() -> Nil
   let #(_, frames) = ride_support.boarded()
   let assert [mount] = ride_support.mounts(frames:) as "one mount is created"
   assert mount.creature_id == ride_support.hoverboard
-  assert mount.vehicle_id == 411
-    as "Spell4Effects 224965's dataBits01 is the UnitVehicle"
+  assert mount.vehicle_id == 536
+    as "Creature2 58424's unitVehicleId is the UnitVehicle"
   assert mount.owner_unit_id == ride_support.rider && mount.seats == []
   assert unit_id_range.bot_owner(mount.unit_id) == Error(Nil)
   assert list.any(mount.tail.stats, fn(stat) {

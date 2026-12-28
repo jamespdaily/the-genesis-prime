@@ -320,6 +320,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/store.{
   type GuildId, type HeldItem, type MoveAnswer, ActionSetRefused,
   ExperienceRefused, HealthRefused, NothingSaved, PlaceRefused, PlaceSaved,
@@ -438,16 +439,15 @@ pub type Kind {
   PayingFare(fare: Int, for: FareFor)
   /// The spend of `item`, as the character holds it, which the unit predicted as `ref` and the
   /// store is asked to save (`spend`: the lowered count or charges, or the item removed), made
-  /// against `facts`, together with the recipes `teaches` its spell teaches, which the same
-  /// store request saves. Its answer, whatever it is, is an items copy that names `ref`
+  /// against `facts`, together with what the item `gives`, which the same store request
+  /// saves. Its answer, whatever it is, is an items copy that names `ref`
   /// answered; a failure to answer ends the connection and sends none.
   Spending(
     ref: Int,
     item: HeldItem,
     spend: item_charge.Spend,
     facts: unit_facts.Facts,
-    teaches: List(Int),
-    open_sets: List(Int),
+    gives: ItemGives,
   )
   /// The learn of the crafting recipes the store is asked to save (`schematic_book.learn` made
   /// each of `messages`): the frames and the set change wait for the store's answer.
@@ -816,8 +816,7 @@ pub type Reading {
     item: HeldItem,
     spend: item_charge.Spend,
     facts: unit_facts.Facts,
-    teaches: List(Int),
-    open_sets: List(Int),
+    gives: ItemGives,
     answer: store.ItemsAnswer,
   )
   /// The answer of a save of the player's place, with what follows the save.
@@ -1133,84 +1132,7 @@ pub type Next {
 pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
   case kind {
     SavingPlace(then:) -> Some(then)
-    TurningIn(..)
-    | ResettingAmps(..)
-    | MovingItem(..)
-    | MovingSatchel(..)
-    | Buying(..)
-    | Selling(..)
-    | Repairing(..)
-    | ChangingRunes(..)
-    | Converting(..)
-    | Granting(..)
-    | TakingCash(..)
-    | PayingFare(..)
-    | Spending(..)
-    | Learning(..)
-    | LearningReward(..)
-    | Tradeskilling(..)
-    | ChangingTalents(..)
-    | Unlocking(..)
-    | ClaimingDailyLogin(..)
-    | ClaimingRewardTrack(..)
-    | TakingAccountItem(..)
-    | GivingAccountItem
-    | BuyingOffer(..)
-    | ListingPurchases(..)
-    | UnlockingGeneric(..)
-    | OpeningBag(..)
-    | Crafting(..)
-    | GridCrafting(..)
-    | Gathering(..)
-    | Changing(..)
-    | SavingAchievements(..)
-    | JudgingAchievements(..)
-    | SavingPathMissions(..)
-    | ClaimingPathReward(..)
-    | SavingTitle(..)
-    | SavingTaxiNode(..)
-    | RevokingTitle(..)
-    | SavingShownTitle(..)
-    | FoundingGuild(..)
-    | Binding(..)
-    | Summoning(..)
-    | LeavingMap(..)
-    | Visiting(..)
-    | Resetting(..)
-    | Loading
-    | Joining
-    | Informing(..)
-    | Finding(..)
-    | Listing(..)
-    | FindingMailRecipient(..)
-    | SendingMail(..)
-    | ListingMail(..)
-    | OpeningMail(..)
-    | TakingMail(..)
-    | DeletingMail(..)
-    | Marketing(..)
-    | Auctioning(..)
-    | SavingReport
-    | FindingReportedPlayer(..)
-    | SavingPlayerReport(..)
-    | LoadingKeySet(..)
-    | SavingKeySet
-    | SavingKeySetKind(..)
-    | SavingOwnStatus(..)
-    | ListingAccountFriends
-    | WritingAccountFriends(..)
-    | Accepting(..)
-    | Settling(..)
-    | SavingPrivacy(..)
-    | Decorating(..)
-    | FindingHome(..)
-    | ReadingHome(..)
-    | ListingHomes(..)
-    | FindingNeighbour(..)
-    | Neighbouring(..)
-    | BankingGuild(..)
-    | Readying
-    | Swapping(..) -> None
+    _ -> None
   }
 }
 
@@ -1683,9 +1605,9 @@ fn expects(kind kind: Kind) -> Expects {
       })
     PayingFare(fare:, for:) ->
       ExpectsItems(fn(answer) { ReadPayingFare(fare:, for:, answer:) })
-    Spending(ref:, item:, spend:, facts:, teaches:, open_sets:) ->
+    Spending(ref:, item:, spend:, facts:, gives:) ->
       ExpectsItems(fn(answer) {
-        ReadSpending(ref:, item:, spend:, facts:, teaches:, open_sets:, answer:)
+        ReadSpending(ref:, item:, spend:, facts:, gives:, answer:)
       })
     SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
     Learning(messages:) ->

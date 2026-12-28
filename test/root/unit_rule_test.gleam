@@ -136,6 +136,7 @@ fn start(
     unrelayed_logged: set.from_list([2, 5]),
     sprint_setting: sprint_rule.sprint_setting,
     charges: ability_charges.new(),
+    collected: [],
     camping: False,
     seed: <<1, 2, 3, 4>>,
     stay: 1,

@@ -22,6 +22,7 @@ import genesis_prime/data/message/action_set_switch_result.{
 import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/message/amp_reset_result.{AmpResetResult}
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/mount_unlocked.{MountUnlocked}
 import genesis_prime/data/message/spell_update.{SpellUpdate}
 import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -37,7 +38,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The location of the held items that are abilities (`opcode.0x111.ability_bag`).
-const ability_location = 4
+pub const ability_location = 4
 
 /// The reason an item is added for when it is held from the start: 49, which adds an
 /// ability without raising the ability book's change (`opcode.0x111.ability_level_up`)
@@ -269,6 +270,44 @@ pub fn every_set() -> List(Int) {
 /// The tier of an ability nobody has raised.
 pub fn first_tier_of(_set: Int, _ability: Spell4BaseId) -> Int {
   first_tier
+}
+
+/// The frames of collected spells, at a play and when one is gained: 0x0111 of each at the bag
+/// index of its place, then one 0x01A0 of them at the first tier in each set; none for none.
+pub fn collected(
+  character_number character_number: Int,
+  collected collected: List(ability_book.Collected),
+) -> List(Frame) {
+  case collected {
+    [] -> []
+    [_, ..] ->
+      list.append(
+        list.map(collected, fn(held) {
+          held_ability(
+            character_number:,
+            bag_index: ability_book.collected_index(position: held.position),
+            base: held.base,
+          )
+        }),
+        [
+          tiers(
+            abilities: ability_book.collected_bases(collected:),
+            sets: every_set(),
+            tier_of: first_tier_of,
+          ),
+        ],
+      )
+  }
+}
+
+/// 0x0129 of a mount the player gained: the chat line of a new collectible and the collection
+/// window's reload (`opcode.0x129`). The client reads an id with no spell unchecked, so only a
+/// spell with a Spell4 row is named.
+pub fn mount_unlocked(spell4_id spell4_id: Int) -> Frame {
+  Frame(
+    message_id: mount_unlocked.message_id,
+    body: bit_stream.must(MountUnlocked(spell4_id:), mount_unlocked.encode),
+  )
 }
 
 /// The frames of a level rise: 0x0111 of each ability it grants, at the bag indexes after

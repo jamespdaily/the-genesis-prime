@@ -313,6 +313,7 @@ pub fn loaded_unlocking(
     hidden_centres: [],
     return_place: None,
     copy: None,
+    collected: [],
   )
 }
 
@@ -424,6 +425,43 @@ pub fn loaded_with_unset(
     unset:,
     schematics: [],
   )
+}
+
+/// The player a play leaves when the store holds these collected spells for the character.
+pub fn entry_collecting(
+  tables tables: table_store.Tables,
+  character character: Character,
+  collected collected: List(store.CollectedSpell),
+) -> Played {
+  let loaded = loaded_collecting(tables:, character:, collected:)
+  played_in(joined_after_the_load(tables:, character:, loaded:))
+}
+
+/// What the store's answer to a play of the character leads to when it holds these collected
+/// spells.
+pub fn loaded_collecting(
+  tables tables: table_store.Tables,
+  character character: Character,
+  collected collected: List(store.CollectedSpell),
+) -> world_entry.Loaded {
+  let #(_, loaded) =
+    loaded_after_pools(
+      tables:,
+      character:,
+      neighbours: [],
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+      path_rewards: [],
+      taxi_nodes: [],
+      account_items: [],
+      account_currencies: [],
+      account_entitlements: [],
+      own_status: store.no_own_status,
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+      collected:,
+    )
+  loaded
 }
 
 /// What the store's answer to a play of the character leads to when its stored recipes are
@@ -641,6 +679,7 @@ fn loaded_answer(
     hidden_centres: [],
     return_place: None,
     copy: None,
+    collected: [],
   )
 }
 
@@ -687,6 +726,7 @@ fn loaded_after_rest(
   hidden_centres hidden_centres: List(store.HiddenCentre),
   return_place return_place: Option(Place),
   copy copy: Option(Int),
+  collected collected: List(store.CollectedSpell),
 ) -> #(world_entry.State, world_entry.Loaded) {
   let state = asked_to_play()
   let assert Ok(loaded) =
@@ -704,6 +744,7 @@ fn loaded_after_rest(
         unset:,
         action_sets:,
         schematics:,
+        collected:,
         reward_tracks:,
         bind_point_id:,
         account_currencies:,
@@ -803,6 +844,7 @@ pub fn loaded_saved_at(
       hidden_centres: [],
       return_place:,
       copy:,
+      collected: [],
     )
   loaded
 }
@@ -1112,6 +1154,7 @@ fn loaded_with_decor(
     hidden_centres: [],
     return_place: None,
     copy: None,
+    collected: [],
   )
 }
 
@@ -1157,6 +1200,7 @@ pub fn entry_with_neighbours(
       own_status: store.no_own_status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
+      collected: [],
     )
   let Played(character: played, unit:, effects:, ..) =
     played_in(joined_after_the_load(tables:, character:, loaded:))
@@ -1308,6 +1352,7 @@ fn entry_holding_state(
       hidden_centres:,
       return_place: None,
       copy: None,
+      collected: [],
     )
   let Played(character: played, unit:, effects:, ..) =
     played_in(joined_after_the_load_in_realm(
@@ -1351,6 +1396,7 @@ pub fn entry_rewarded(
       own_status: store.no_own_status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
+      collected: [],
     )
   played_in(joined_after_the_load(tables:, character:, loaded:))
 }
@@ -1684,6 +1730,7 @@ pub fn entry_with_status(
       own_status: status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
+      collected: [],
     )
   played_in(joined_after_the_load(tables:, character:, loaded:))
 }
@@ -1705,6 +1752,7 @@ fn loaded_after_pools(
   own_status own_status: store.OwnStatus,
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
+  collected collected: List(store.CollectedSpell),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
     own_status:,
@@ -1747,6 +1795,7 @@ fn loaded_after_pools(
     hidden_centres: [],
     return_place: None,
     copy: None,
+    collected:,
   )
 }
 
@@ -1772,6 +1821,7 @@ pub fn entry_with_path_experience(
       own_status: store.no_own_status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
+      collected: [],
     )
   let Played(character: played, effects:, ..) =
     played_in(joined_after_the_load(tables:, character:, loaded:))
@@ -1800,6 +1850,7 @@ pub fn entry_with_taxi_nodes(
       own_status: store.no_own_status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
+      collected: [],
     )
   let Played(character: played, effects:, ..) =
     played_in(joined_after_the_load(tables:, character:, loaded:))
@@ -1863,6 +1914,7 @@ pub fn entry_with_account_items(
       own_status: store.no_own_status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
+      collected: [],
     )
     as "the store holds the character, its place and its level's row"
   let Played(character: played, effects:, ..) =
@@ -2244,6 +2296,7 @@ pub fn pool_on_entry(
       own_status: store.no_own_status,
       saved_at_unix_ms:,
       now:,
+      collected: [],
     )
   let assert world_entry.Join(state:, ..) = loaded
     as "the store's answer leads to the join of a character with no unset item"

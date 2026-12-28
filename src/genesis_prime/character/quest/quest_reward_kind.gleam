@@ -1,7 +1,7 @@
 //// The kind of a Quest2Reward row, decoded once from its type and object: the one place
 //// the server names the numbers of the client's reward types. A rule that sorts rewards
-//// matches on `Kind`, so a type that gains a variant names every place that must handle
-//// it. Each variant carries what the row's object names for its type; types with no
+//// matches on `Kind`, so a type that gains a variant names every place that sorts them;
+//// one that looks for a single kind ignores the rest. Each variant carries what the row's object names for its type; types with no
 //// variant are `Unread`.
 ////
 //// ```text
@@ -88,13 +88,7 @@ pub fn of_row(row: Quest2Reward) -> Kind {
 pub fn given_item(kind: Kind) -> Result(Item2Id, Nil) {
   case kind {
     Item(item2_id:) -> Ok(item2_id)
-    Reputation
-    | Money(_)
-    | TradeskillExperience
-    | TradeskillGrant
-    | AccountCurrency
-    | RotationEssence
-    | Unread(_) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -147,13 +141,7 @@ pub fn is_account_currency(kind: Kind) -> Bool {
 pub fn unread_type(kind: Kind) -> Result(Int, Nil) {
   case kind {
     Unread(type_number:) -> Ok(type_number)
-    Item(_)
-    | Reputation
-    | Money(_)
-    | TradeskillExperience
-    | TradeskillGrant
-    | AccountCurrency
-    | RotationEssence -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

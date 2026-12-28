@@ -124,28 +124,7 @@ pub fn ticking_heals(
           schedule:,
           kind: cast_state.heal_tick(vital:, formula:, passed_in:),
         ))
-      spell_plan.HealEffect(..), _
-      | spell_plan.ProxyEffect(..), _
-      | spell_plan.ReturnProxyEffect(..), _
-      | spell_plan.GainEffect(..), _
-      | spell_plan.LastingEffect(..), _
-      | spell_plan.RemoveEffect(..), _
-      | spell_plan.ModifierEffect(..), _
-      | spell_plan.ForcedMoveEffect(..), _
-      | spell_plan.StruckMoveEffect(..), _
-      | spell_plan.DespawnEffect(..), _
-      | spell_plan.UnitStateEffect(..), _
-      | spell_plan.CooldownEffect(..), _
-      | spell_plan.StealthEffect(..), _
-      | spell_plan.RemoveStealthEffect(..), _
-      | spell_plan.ProcEffect(..), _
-      | spell_plan.DelayEffect(..), _
-      | spell_plan.QuestAdvanceEffect(..), _
-      | spell_plan.ChargeGiveEffect(..), _
-      | spell_plan.SummonEffect(..), _
-      | spell_plan.MountEffect(..), _
-      | spell_plan.ControlEffect(..), _
-      -> Error(Nil)
+      _, _ -> Error(Nil)
     }
   })
 }

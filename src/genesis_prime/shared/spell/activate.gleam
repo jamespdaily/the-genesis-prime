@@ -404,7 +404,7 @@ fn plan_of_spell(
 ) -> Result(Spell, Nil) {
   case planned_of(activations:, spell4_id:) {
     Ok(Planned(spell:, ..)) -> Ok(spell)
-    Ok(NoSpell4Row) | Ok(CannotBePlanned(..)) | Error(Nil) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

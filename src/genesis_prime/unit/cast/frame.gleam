@@ -908,7 +908,7 @@ pub fn missed_message(
       case one {
         Deflected(unit_id:) ->
           Ok(SpellMiss(unit_id:, reason: miss_reason.Dodge, time_ms: 0))
-        Hit(..) | Immune(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   {

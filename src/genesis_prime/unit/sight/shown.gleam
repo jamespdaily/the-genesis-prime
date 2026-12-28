@@ -366,7 +366,6 @@ fn foe_of(
   caster_unit_id caster_unit_id: Int,
 ) -> Result(FoeCreature, Nil) {
   case shown {
-    ShownPlayer(..) | ShownObject(..) | ShownPet(..) -> Error(Nil)
     ShownCreature(
       path:,
       life:,
@@ -385,6 +384,7 @@ fn foe_of(
         True -> Ok(FoeCreature(unit_id:, life:, path:, hit_radius:))
         False -> Error(Nil)
       }
+    _ -> Error(Nil)
   }
 }
 
@@ -479,8 +479,7 @@ pub fn place_of(
 pub fn face_of(picture picture: Picture, unit_id unit_id: Int) -> Option(Face) {
   case dict.get(picture, unit_id) {
     Ok(ShownCreature(face:, ..)) -> face
-    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) ->
-      None
+    _ -> None
   }
 }
 
@@ -552,8 +551,7 @@ pub fn pose_of(
         Error(Nil) -> held
       })
     }
-    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) ->
-      Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -725,8 +723,7 @@ pub fn life_of(
 ) -> Result(Int, Nil) {
   case dict.get(picture, unit_id) {
     Ok(ShownCreature(life:, ..)) -> Ok(life)
-    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) ->
-      Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

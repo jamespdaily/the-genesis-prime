@@ -11,8 +11,8 @@
 ////       there is no spend to carry them)
 ////     otherwise, in this order:
 ////       the inventory frame, cast.item_started at the press (adopted with the press id), its
-////       effects, then Spend(unit, ref, guid, facts, teaches) taken by the character, which asks
-////       the store to save the spend and the recipes together (the connection waits on it,
+////       effects, then Spend(unit, ref, guid, facts, gives) taken by the character, which asks
+////       the store to save the spend and what the item gives together (the connection waits on it,
 ////       other inputs held)
 //// ```
 ////
@@ -96,8 +96,7 @@ pub fn pressed(
           ref:,
           item_guid: item.item_guid,
           facts: unit_state.facts_of(entered:, now:),
-          teaches: press.teaches,
-          open_sets: press.open_sets,
+          gives: press.gives,
         )),
       ]),
     )
@@ -105,7 +104,7 @@ pub fn pressed(
       entered,
       list.append(
         written,
-        list.map(press.teaches, fn(tradeskill_schematic2_id) {
+        list.map(press.gives.recipes, fn(tradeskill_schematic2_id) {
           out.ToCharacter(message: character_message.Learn(
             from: entered.address,
             tradeskill_schematic2_id:,

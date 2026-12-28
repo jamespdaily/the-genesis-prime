@@ -991,9 +991,7 @@ pub fn nonplayer_spawns(rows rows: List(Row)) -> List(#(Int, Int)) {
   list.filter_map(rows, fn(row) {
     case creature_unit_type.of_entity_type(entity_type: row.entity_type) {
       Ok(creature_unit_type.NonPlayer) -> Ok(#(row.creature_id, row.faction_id))
-      Ok(creature_unit_type.Turret)
-      | Ok(creature_unit_type.Harvest)
-      | Error(Nil) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }

@@ -57,13 +57,7 @@ pub fn frames(outs outs: List(Out)) -> List(Frame) {
   list.filter_map(outs, fn(out) {
     case out {
       Write(frame:) -> Ok(frame)
-      TellMap(..)
-      | TellMove(..)
-      | StartTimer(..)
-      | CancelTimer(..)
-      | Log(..)
-      | ToCharacter(..)
-      | End(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }

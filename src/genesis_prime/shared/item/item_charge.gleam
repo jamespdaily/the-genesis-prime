@@ -37,6 +37,7 @@
 
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type SessionEpoch, HeldItem,
 }
@@ -83,17 +84,14 @@ pub fn spend(
 
 /// The store's request for the spend, fenced by the login's epoch and holding the item as
 /// it is: `SpendItem` for a lowered stack or charge count, `DeleteItem` for `Gone`, none
-/// for `NothingToSpend`. `learn` are the recipes, `open_sets` the action sets and `unlock` the
-/// account's GenericUnlockEntry ids the same transaction stores when the spend is made.
+/// for `NothingToSpend`. `gives` is what the same transaction stores when the spend is made.
 pub fn request(
   spend spend: Spend,
   item item: HeldItem,
   account_id account_id: AccountId,
   character_id character_id: CharacterId,
   session_epoch session_epoch: SessionEpoch,
-  learn learn: List(Int),
-  open_sets open_sets: List(Int),
-  unlock unlock: List(Int),
+  gives gives: ItemGives,
 ) -> Option(store.Request) {
   let lowered = fn(stack_count, charges) {
     Some(
@@ -104,9 +102,7 @@ pub fn request(
         item:,
         stack_count:,
         charges:,
-        learn:,
-        open_sets:,
-        unlock:,
+        gives:,
       )),
     )
   }
@@ -121,9 +117,7 @@ pub fn request(
           character_id:,
           session_epoch:,
           item:,
-          learn:,
-          open_sets:,
-          unlock:,
+          gives:,
         )),
       )
   }
