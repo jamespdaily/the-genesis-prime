@@ -16,8 +16,7 @@
 ////   78632 a Fire set rune, 80982 and 81037 runes with a spell, 90720 a unique Logic rune, 83331
 ////   a PvP rune of the class 1, 80966 a rune with Item2.flags 0x800.
 
-import character/world_entry_support
-import genesis_prime/character/character.{State}
+import genesis_prime/character/character
 import genesis_prime/character/character_ask.{Answered}
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/intent/character as intent_character
@@ -45,7 +44,6 @@ import gleam/option.{None, Some}
 import gleam/result
 import support/character_rule_driver_support as driver
 import support/crafted_support
-import support/facts_support
 import support/fixture_tables
 import support/mail_support
 import support/rune_support
@@ -63,12 +61,12 @@ fn entered_as(
   level level: Int,
   items items: List(HeldItem),
 ) -> #(character.State, Rules) {
-  let tables = fixture_tables.shared()
-  let held = world_entry_support.character(class:, faction: 167, level:)
-  let #(_, played, _) =
-    world_entry_support.entry_holding_played(tables:, character: held, items:)
-  let rules = world_entry_support.character_rules(character: played, tables:)
-  #(State(..played, items:), rules)
+  rune_support.entered_on(
+    tables: fixture_tables.shared(),
+    class:,
+    level:,
+    items:,
+  )
 }
 
 /// A warrior of level 50 entered holding `items`.
@@ -76,12 +74,8 @@ fn entered(items items: List(HeldItem)) -> #(character.State, Rules) {
   entered_as(class: 1, level: 50, items:)
 }
 
-fn sends(intent: intent_character.Intent) -> character_message.Message {
-  character_message.Forwarded(seq: 1, intent:, facts: facts_support.none())
-}
-
 fn installs(guid guid: Int, ids ids: List(Int)) -> character_message.Message {
-  sends(
+  rune_support.sends(
     intent_character.RuneSlots(
       rune_slots_asked.RuneInstallRequest(RuneInstallRequest(
         item_guid: guid,
@@ -92,7 +86,7 @@ fn installs(guid guid: Int, ids ids: List(Int)) -> character_message.Message {
 }
 
 fn moves_to_slot(from from: Int, to to: Int) -> character_message.Message {
-  sends(
+  rune_support.sends(
     intent_character.Inventory(
       inventory.MoveRequested(item_move.ItemMove(
         from: ItemPlace(location: 1, bag_index: from),

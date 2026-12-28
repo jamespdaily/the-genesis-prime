@@ -6,7 +6,8 @@
 //// the word of its chosen properties, its power core, the multipliers of its sockets'
 //// charges and its maker, and has the rune slots of its core's power level.
 ////
-//// An item with runes put in is sent the word stored with them, and the runes' ids.
+//// An item whose slots or runes were changed is sent the word stored with them, and the
+//// runes' ids.
 ////
 //// ```
 //// random-stat word, u64    the stored word; armor or a weapon with none stored is sent
@@ -28,9 +29,11 @@
 
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/game_formula
-import genesis_prime/data/table/id.{type Item2Id, GameFormulaId, UnitProperty2Id}
+import genesis_prime/data/table/id.{
+  type Item2Id, type ItemQualityId, GameFormulaId, UnitProperty2Id,
+}
 import genesis_prime/data/table/item2.{type Item2}
-import genesis_prime/data/table/item_quality
+import genesis_prime/data/table/item_quality.{type ItemQuality}
 import genesis_prime/data/table/item_rune_instance
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
@@ -60,8 +63,12 @@ const last_defined_type = 13
 
 const defined_type_offset = 6
 
-/// The types a slot the row leaves open may get: the elements, never fusion (0x14040eed0).
-const elements = 6
+/// The slot types that are elements, which a slot the row leaves open or a roll may get,
+/// never fusion (0x14040eed0).
+pub const elements = [1, 2, 3, 4, 5, 6]
+
+/// The slot type that takes any element.
+pub const fusion = 7
 
 /// The two words, the power core, the multipliers as 32-bit float bits and the maker, as an
 /// item message carries them: 0, no multiplier and 0 for an item no one crafted.
@@ -69,8 +76,8 @@ pub type SentWords {
   SentWords(
     random_stats: Int,
     rune_slots: Int,
-    /// The Item2 id of the rune in each slot, 0 in an empty one; none for an item no
-    /// rune was ever put in.
+    /// The Item2 id of the rune in each slot, 0 in an empty one; none for an item whose
+    /// slots and runes were never changed.
     rune_item_ids: List(Int),
     core_item2_id: Int,
     multipliers: List(Int),
@@ -148,7 +155,7 @@ pub fn of(
   )
   let level = power_level(tables:, item:, crafted: words.crafted)
   let #(rune_slots, rune_item_ids) = case words.runes {
-    // A filled item is sent the word it was filled under, which names its slots.
+    // A changed item is sent the word stored with its runes, which names its slots.
     Some(runes) -> #(runes.slot_word, runes.rune_item_ids)
     None -> #(rune_slots(tables:, item:, level:, item_guid:), [])
   }
@@ -209,6 +216,18 @@ pub fn power_level(
   }
 }
 
+/// The ItemQuality row of an armor or weapon, which the load requires (`requirements`).
+pub fn quality_row(
+  tables tables: table_store.Tables,
+  id id: ItemQualityId,
+) -> ItemQuality {
+  case item_quality.get(tables:, id:) {
+    Ok(quality) -> quality
+    Error(Nil) ->
+      panic as "the load requires the ItemQuality row of each armor and weapon"
+  }
+}
+
 /// The rune slots an armor or weapon of the power level `power_level` has before any is added,
 /// and the most it may have (0x14040efb0): none below the level of GameFormula 1024.
 pub fn slot_range(
@@ -224,13 +243,7 @@ pub fn slot_range(
       panic as "the load requires the GameFormula row of the rune level"
   }
   use <- bool.guard(when: power_level < lowest.dataint01, return: #(0, 0))
-  let quality = case
-    item_quality.get(tables:, id: item2.item_quality_id(item))
-  {
-    Ok(quality) -> quality
-    Error(Nil) ->
-      panic as "the load requires the ItemQuality row of each armor and weapon"
-  }
+  let quality = quality_row(tables:, id: item2.item_quality_id(item))
   let #(has, can_have) = case
     item_rune_instance.get(tables:, id: item2.item_rune_instance_id(item))
   {
@@ -278,7 +291,7 @@ fn rune_slots(
       // the number must be a mixing hash: a CRC-32 ties the slots of an item together.
       _ -> {
         let seed = <<item_guid:64, item2.id(item).value:32, slot:8>>
-        digest.number(seed) % elements + 1
+        digest.number(seed) % list.length(elements) + 1
       }
     }
     int.bitwise_or(word, int.bitwise_shift_left(kind, slot_at(slot)))
@@ -288,9 +301,12 @@ fn rune_slots(
 /// The bit the count of the added slots starts at, three bits (0x14040bcd0).
 const added_at = 3
 
+/// The most the count of the added slots holds: the mask of its three bits (0x14040bcd0).
+pub const most_added = 7
+
 /// The slots added to the item whose rune slot word is `word`.
 pub fn added(word word: Int) -> Int {
-  int.bitwise_and(int.bitwise_shift_right(word, added_at), 7)
+  int.bitwise_and(int.bitwise_shift_right(word, added_at), most_added)
 }
 
 /// `word` with a slot of the type `kind` added after its slots: the type, and the count of

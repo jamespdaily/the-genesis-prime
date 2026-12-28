@@ -276,7 +276,6 @@ import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
-import genesis_prime/data/message/code_enum_tradeskill_result
 import genesis_prime/data/message/communicator_message.{CommunicatorMessage}
 import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/disconnect_reason.{
@@ -327,7 +326,6 @@ import genesis_prime/data/message/residence_privacy_level.{
 }
 import genesis_prime/data/message/resource_convert.{type ResourceConvert}
 import genesis_prime/data/message/rune_install_request.{type RuneInstallRequest}
-import genesis_prime/data/message/rune_slots_asked
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
@@ -6641,55 +6639,13 @@ fn forwarded(
       plug_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingVisit(asked:) ->
       visit_asked(state:, rules:, seq:, facts:, asked:)
-    intent_character.RuneSlots(asked: rune_slots_asked.RuneInstallRequest(
-      message:,
-    )) -> rune_fill_requested(state:, rules:, facts:, seq:, message:)
-    intent_character.RuneSlots(asked: rune_slots_asked.RuneSlotAddRequest(
-      message:,
-    )) ->
-      rune_slot_asked(
-        state:,
-        rules:,
-        now:,
-        facts:,
-        seq:,
-        asked: rune_edit.Add(
-          item_guid: message.item_guid,
-          // A request whose bit is 0 and whose element is not is none the client sends.
-          chosen: message.element_chosen == 1 || message.element != 0,
-        ),
-      )
-    intent_character.RuneSlots(asked: rune_slots_asked.RuneSlotClearRequest(
-      message:,
-    )) ->
-      rune_slot_asked(
-        state:,
-        rules:,
-        now:,
-        facts:,
-        seq:,
-        asked: rune_edit.Clear(
-          item_guid: message.item_guid,
-          slot: message.slot,
-          recover: message.recover == 1,
-          service_token: message.service_token == 1,
-        ),
-      )
-    intent_character.RuneSlots(asked: rune_slots_asked.RuneSlotRerollRequest(
-      message:,
-    )) ->
-      rune_slot_asked(
-        state:,
-        rules:,
-        now:,
-        facts:,
-        seq:,
-        asked: rune_edit.Reroll(
-          item_guid: message.item_guid,
-          slot: message.slot,
-          element: message.element,
-        ),
-      )
+    intent_character.RuneSlots(asked:) ->
+      case rune_edit.received(asked:) {
+        rune_edit.Fill(message:) ->
+          rune_fill_requested(state:, rules:, facts:, seq:, message:)
+        rune_edit.Shape(asked:) ->
+          rune_slot_asked(state:, rules:, facts:, seq:, asked:)
+      }
     intent_character.GuildBank(asked: guild_bank_asked.GuildBankMoneyRequest(
       message:,
     )) -> bank_money_asked(state:, rules:, seq:, facts:, message:)
@@ -11320,7 +11276,6 @@ fn drawn(
       rune_slot_drawn(
         state: State(..state, rolling: None),
         rules:,
-        now:,
         asked:,
         facts:,
         seq:,
@@ -11556,18 +11511,14 @@ fn roll_drawn(
   range range: roll.Range,
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
-  case random.words(bytes: entropy) {
-    [word, ..] ->
-      writing(state, [
-        roll.frame(
-          realm:,
-          character_id: store.character_id_number(id: state.character_id),
-          range:,
-          result: roll.result(range:, word:),
-        ),
-      ])
-    [] -> panic as "the host draws the word a roll asks for"
-  }
+  writing(state, [
+    roll.frame(
+      realm:,
+      character_id: store.character_id_number(id: state.character_id),
+      range:,
+      result: roll.result(range:, word: random.first_word(bytes: entropy)),
+    ),
+  ])
 }
 
 /// The store is asked to save the turn-in with the place the facts hold: the entropy rolls its
@@ -15944,7 +15895,6 @@ fn rune_fill_requested(
 fn rune_slot_asked(
   state state: State,
   rules rules: Rules,
-  now now: Now,
   facts facts: unit_facts.Facts,
   seq seq: Int,
   asked asked: rune_edit.Asked,
@@ -15956,7 +15906,6 @@ fn rune_slot_asked(
     otherwise: rune_slot_drawn(
       state: _,
       rules:,
-      now:,
       asked:,
       facts:,
       seq:,
@@ -15968,7 +15917,6 @@ fn rune_slot_asked(
 fn rune_slot_drawn(
   state state: State,
   rules rules: Rules,
-  now now: Now,
   asked asked: rune_edit.Asked,
   facts facts: unit_facts.Facts,
   seq seq: Int,
@@ -15986,7 +15934,6 @@ fn rune_slot_drawn(
       tables: rules.tables,
       items: state.items,
       currencies: state.currencies,
-      now_unix_ms: step.unix_milliseconds(now:),
       asked:,
       entropy:,
     ),
@@ -16005,45 +15952,25 @@ fn rune_change_judged(
     Ok(change) ->
       asks_store(
         state:,
-        request: store.Items(store.ChangeItemRunes(
+        request: rune_install.request(
+          change:,
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
-          item: change.item,
-          flags_set: change.flags_set,
-          runes: change.runes,
-          taken: change.taken,
-          paid: change.paid,
-          made: change.made,
-        )),
+        ),
         kind: character_ask.ChangingRunes(change:, facts:, seq:),
       )
-    Error(rune_install.Refused(code:)) ->
-      intent_refused(
-        state:,
-        seq:,
-        frame: rune_install.result_frame(result: code),
-      )
-    Error(rune_install.BagsFull(guid:)) ->
-      intent_refused(
-        state:,
-        seq:,
-        frame: inventory.failed(guid:, code: inventory.inventory_full),
-      )
-    Error(rune_install.Broken(item2_id:, error:)) -> #(state, [
-      Breaks(
-        text: "a rune request cannot read the tables for Item2 "
-        <> int.to_string(item2_id.value)
-        <> ": "
-        <> equip_requirement.describe(error:),
-      ),
-    ])
+    Error(refusal) ->
+      case rune_install.reply(refusal:) {
+        rune_install.Told(frame:) -> intent_refused(state:, seq:, frame:)
+        rune_install.Broke(text:) -> #(state, [Breaks(text:)])
+      }
   }
 }
 
-/// The store answered a rune request's change. Saved: the client is told what changed, then
-/// the result (`rune_install.installed`). A save the store did not make changes nothing and
-/// is told UnknownError. Any other answer ends the connection, the state kept.
+/// The store answered a rune request's change: what the answer leaves is held and told
+/// (`rune_install.answered`). An answer no rune change settles on ends the connection, the
+/// state kept.
 fn runes_answered(
   state state: State,
   rules rules: Rules,
@@ -16053,92 +15980,46 @@ fn runes_answered(
   seq seq: Int,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let named = "the runes of item " <> int.to_string(change.item.item_guid)
   let held_before = state.items
-  let left = fn(logs, frames, items, currencies) {
-    items_left(
-      state:,
-      rules:,
-      now:,
-      facts:,
-      seq: Some(seq),
-      left: ItemsLeft(
-        logs:,
-        frames:,
-        items:,
-        currencies:,
-        buyback: state.buyback,
-        spend_answered: None,
-        timer: fn(held) { items_timer(before: held_before, after: held, now:) },
-      ),
-    )
-  }
-  let not_made = fn(level, why) {
-    left(
-      [Log(level:, text: named <> " changed nothing: " <> why)],
-      [
-        rune_install.result_frame(
-          result: code_enum_tradeskill_result.UnknownError,
-        ),
-      ],
-      state.items,
-      state.currencies,
-    )
-  }
-  let saved = fn(made_guid) {
-    let #(items, frames) =
-      rune_install.installed(
-        tables: rules.tables,
-        items: state.items,
-        change:,
-        made_guid:,
-        now_unix_ms: step.unix_milliseconds(now:),
-      )
-    let currencies = case change.paid {
-      Some(store.Debit(currency_type_id:, held:, cost:)) ->
-        currency.with_amount(
-          currencies: state.currencies,
-          currency_type_id:,
-          total: held - cost,
-        )
-      None -> state.currencies
-    }
-    left([], frames, items, currencies)
-  }
-  let unexpected = fn() {
-    items_answer_ends(
-      state:,
-      named:,
+  case
+    rune_install.answered(
+      tables: rules.tables,
+      change:,
+      items: state.items,
+      currencies: state.currencies,
       answer:,
-      held: "the item, the runes and the credits",
-      asked: "a rune change",
+      now_unix_ms: step.unix_milliseconds(now:),
     )
-  }
-  case answer, change.made {
-    store.ItemsSaved, None -> saved(None)
-    store.ItemMade(item_guid:), Some(_) -> saved(Some(item_guid))
-    store.ItemsNotSaved, _ ->
-      not_made(
-        LogWarning,
-        "a later login holds the character, or the item, the runes or the credits are not as the server held them",
+  {
+    Error(Nil) ->
+      items_answer_ends(
+        state:,
+        named: rune_install.named(change:),
+        answer:,
+        held: "the item, the runes and the credits",
+        asked: "a rune change",
       )
-    store.SaveRefused(constraint:), _ ->
-      not_made(
-        LogError,
-        "the store refused the change by the constraint " <> constraint,
+    Ok(rune_install.Answered(items:, currencies:, effects:)) -> {
+      let #(logs, frames) = inventory_effects(effects:)
+      items_left(
+        state:,
+        rules:,
+        now:,
+        facts:,
+        seq: Some(seq),
+        left: ItemsLeft(
+          logs:,
+          frames:,
+          items:,
+          currencies:,
+          buyback: state.buyback,
+          spend_answered: None,
+          timer: fn(held) {
+            items_timer(before: held_before, after: held, now:)
+          },
+        ),
       )
-    store.ItemsSaved, Some(_)
-    | store.ItemMade(..), None
-    | store.CurrencySet(..), _
-    | store.StacksMade(..), _
-    | store.Bought(..), _
-    | store.Sold(..), _
-    | store.TurnedIn(..), _
-    | store.DailyLoginClaimed(..), _
-    | store.RewardTrackClaimed(..), _
-    | store.RewardTrackAlreadyClaimed(..), _
-    | store.DailyLoginAlreadyClaimed(..), _
-    -> unexpected()
+    }
   }
 }
 

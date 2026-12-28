@@ -1927,8 +1927,7 @@ fn what(kind kind: Kind) -> String {
     Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
     Repairing(repair:, ..) -> vendor_repair.not_repaired(repair:)
-    ChangingRunes(change:, ..) ->
-      "the runes of item " <> int.to_string(change.item.item_guid)
+    ChangingRunes(change:, ..) -> rune_install.named(change:)
     Converting(..) -> "the conversion"
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     TakingCash(loot_id:, ..) ->

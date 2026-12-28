@@ -1,11 +1,14 @@
 //// The requests that shape an item's rune slots: add a slot (0x0859), take a rune out
 //// (0x085A) and reroll the type of an empty slot (0x085C). Each gives the change the store
 //// is asked to save (`rune_install.Change`) or why it is refused, and a refusal takes
-//// nothing. The codes are `CodeEnumTradeskillResult`.
+//// nothing. The codes are `CodeEnumTradeskillResult`. The messages of these and of a fill
+//// (0x085B) are read here (`received`).
 ////
 //// ```
-//// 0x0859, 0x085C ─▶ Draw ─▶ plan ─▶ Change ─▶ store.ChangeItemRunes ─▶ rune_install.installed
-//// 0x085A ─────────────────▶ plan      └─▶ Refusal ─▶ 0x085D, or the bags' 0x0106
+//// a message ─▶ received ─▶ Fill (0x085B) ─▶ rune_install.plan
+////                       └▶ Shape ─▶ Draw (0x0859, 0x085C) ─▶ plan ─▶ Change or Refusal
+////
+//// Either plan's Change ─▶ rune_install.request ─▶ the store ─▶ rune_install.answered
 //// ```
 ////
 //// - The item is armor or a weapon, worn or in the bags, else InvalidItem. No request of
@@ -19,7 +22,9 @@
 ////   back to the bags for credits; bags with no place for it are refused with the item error
 ////   of a full inventory, a guess, as no result code says it.
 //// - **Reroll**: an empty slot takes one of the other five elements. A filled slot is
-////   RuneExists, and a slot the item lacks or a Fusion slot InvalidSlot, both guesses.
+////   RuneExists, and a slot the item lacks or a Fusion slot InvalidSlot, both guesses. A
+////   slot whose type the item's row fixes is rerolled as any other, because the client
+////   allows every slot with no rune (0x1405a24f0).
 //// - The costs are the client's (`rune_cost`), in credits, else InsufficentFund.
 
 import genesis_prime/character/item/currency.{type Currencies}
@@ -31,36 +36,64 @@ import genesis_prime/data/message/code_enum_tradeskill_result.{
   type CodeEnumTradeskillResult, InsufficentFund, InvalidItem, InvalidSlot,
   MissingRune, RuneExists, RuneSlotLimit,
 }
+import genesis_prime/data/message/rune_install_request.{type RuneInstallRequest}
+import genesis_prime/data/message/rune_slots_asked
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2.{type Item2}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/rune_cost.{type Costs}
-import genesis_prime/shared/item/sent_words.{type SentWords}
+import genesis_prime/shared/item/sent_words
 import gleam/bool
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
-import gleam/string
 
-/// The types a slot the server rolls may take: the six elements, never Fusion.
-const elements = [1, 2, 3, 4, 5, 6]
+/// What a message of the client about rune slots asks for.
+pub type Received {
+  /// Runes put into the slots, which `rune_install.plan` judges.
+  Fill(message: RuneInstallRequest)
+  /// A change of the slots themselves, which `plan` judges.
+  Shape(asked: Asked)
+}
 
-const fusion = 7
-
-/// The most a word's count of added slots holds (0x14040bcd0).
-const most_added = 7
-
-/// What the client asks of one of an item's rune slots.
+/// What the client asks of one of an item's rune slots. `by_token`: paid with service
+/// tokens; the client chooses an element only for them.
 pub type Asked {
-  /// `chosen` when the request names an element.
-  Add(item_guid: Int, chosen: Bool)
+  Add(item_guid: Int, by_token: Bool)
   /// The rune of the slot counted from 0, recovered or destroyed.
-  Clear(item_guid: Int, slot: Int, recover: Bool, service_token: Bool)
-  /// `element` 0 for a random one.
-  Reroll(item_guid: Int, slot: Int, element: Int)
+  Clear(item_guid: Int, by_token: Bool, slot: Int, recover: Bool)
+  /// The slot counted from 0, its element rolled.
+  Reroll(item_guid: Int, by_token: Bool, slot: Int)
+}
+
+/// What the client's message asks.
+pub fn received(asked asked: rune_slots_asked.RuneSlotsAsked) -> Received {
+  case asked {
+    rune_slots_asked.RuneInstallRequest(message:) -> Fill(message:)
+    rune_slots_asked.RuneSlotAddRequest(message:) ->
+      Shape(Add(
+        item_guid: message.item_guid,
+        // A request whose bit is 0 and whose element is not is none the client sends.
+        by_token: message.element_chosen == 1 || message.element != 0,
+      ))
+    rune_slots_asked.RuneSlotClearRequest(message:) ->
+      Shape(Clear(
+        item_guid: message.item_guid,
+        by_token: message.service_token == 1,
+        slot: message.slot,
+        recover: message.recover == 1,
+      ))
+    rune_slots_asked.RuneSlotRerollRequest(message:) ->
+      Shape(Reroll(
+        item_guid: message.item_guid,
+        by_token: message.element != 0,
+        slot: message.slot,
+      ))
+  }
 }
 
 /// The bytes of entropy the request's roll takes: a word for an element.
@@ -71,13 +104,14 @@ pub fn entropy_needed(asked asked: Asked) -> Int {
   }
 }
 
-/// The item of a request as it is held, with its row, the words it is sent with and the
-/// costs of its slots.
+/// The item of a request as it is held, with its row, the rune slot word it is sent with,
+/// the rune in each of its slots, 0 in an empty one, and the costs of its slots.
 type Shaped {
   Shaped(
     item: HeldItem,
     row: Item2,
-    sent: SentWords,
+    word: Int,
+    runes: List(Int),
     level: Int,
     costs: Costs,
     credits: Int,
@@ -90,7 +124,6 @@ pub fn plan(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
   currencies currencies: Currencies,
-  now_unix_ms now_unix_ms: Int,
   asked asked: Asked,
   entropy entropy: BitArray,
 ) -> Result(Change, Refusal) {
@@ -103,18 +136,24 @@ pub fn plan(
     when: !item_property.is_armor_or_weapon(family: row.item2_family_id),
     return: refused(InvalidItem),
   )
-  use <- bool.guard(when: by_token(asked), return: refused(InsufficentFund))
+  use <- bool.guard(when: asked.by_token, return: refused(InsufficentFund))
   let level =
     sent_words.power_level(tables:, item: row, crafted: item.words.crafted)
+  let sent =
+    sent_words.of(
+      tables:,
+      item2_id: item.item2_id,
+      item_guid: item.item_guid,
+      words: item.words,
+    )
   let shaped =
     Shaped(
       item:,
       row:,
-      sent: sent_words.of(
-        tables:,
-        item2_id: item.item2_id,
-        item_guid: item.item_guid,
-        words: item.words,
+      word: sent.rune_slots,
+      runes: rune_install.padded(
+        ids: sent.rune_item_ids,
+        slots: list.length(sent_words.rune_types(word: sent.rune_slots)),
       ),
       level:,
       costs: rune_cost.of(tables:, quality: row.item_quality_id, level:),
@@ -123,18 +162,8 @@ pub fn plan(
   case asked {
     Add(..) -> add(tables:, shaped:, entropy:)
     Clear(slot:, recover:, ..) ->
-      clear(tables:, items:, shaped:, slot:, recover:, now_unix_ms:)
+      clear(tables:, items:, shaped:, slot:, recover:)
     Reroll(slot:, ..) -> reroll(shaped:, slot:, entropy:)
-  }
-}
-
-/// Whether the request is paid with service tokens: the client chooses an element only for
-/// tokens.
-fn by_token(asked: Asked) -> Bool {
-  case asked {
-    Add(chosen:, ..) -> chosen
-    Clear(service_token:, ..) -> service_token
-    Reroll(element:, ..) -> element != 0
   }
 }
 
@@ -161,34 +190,19 @@ fn change(
     paid: case cost {
       0 -> None
       _ ->
-        Some(store.Debit(
+        Some(store.CurrencyChange(
           currency_type_id: currency.credits_type,
           held: shaped.credits,
-          cost:,
+          after: shaped.credits - cost,
         ))
     },
     made: None,
   ))
 }
 
-/// The rune in each slot of the item, 0 in an empty one.
-fn runes_held(shaped: Shaped) -> List(Int) {
-  case shaped.sent.rune_item_ids {
-    [] ->
-      list.repeat(
-        0,
-        list.length(sent_words.rune_types(word: shaped.sent.rune_slots)),
-      )
-    ids -> ids
-  }
-}
-
 /// The element a roll of `entropy` takes among `choices`.
 fn rolled(choices choices: List(Int), entropy entropy: BitArray) -> Int {
-  let word = case random.words(bytes: entropy) {
-    [word, ..] -> word
-    [] -> panic as "an element's roll takes a word"
-  }
+  let word = random.first_word(bytes: entropy)
   let place = random.scaled(word:, count: list.length(choices))
   case list.drop(choices, place) {
     [element, ..] -> element
@@ -201,18 +215,21 @@ fn add(
   shaped shaped: Shaped,
   entropy entropy: BitArray,
 ) -> Result(Change, Refusal) {
-  let word = shaped.sent.rune_slots
+  let word = shaped.word
   let #(_, most) =
     sent_words.slot_range(tables:, item: shaped.row, level: shaped.level)
   use <- bool.guard(
     when: list.length(sent_words.rune_types(word:)) >= most
-      || sent_words.added(word:) >= most_added,
+      || sent_words.added(word:) >= sent_words.most_added,
     return: refused(RuneSlotLimit),
   )
   change(
     shaped:,
-    word: sent_words.with_slot(word:, kind: rolled(choices: elements, entropy:)),
-    ids: list.append(runes_held(shaped), [0]),
+    word: sent_words.with_slot(
+      word:,
+      kind: rolled(choices: sent_words.elements, entropy:),
+    ),
+    ids: list.append(shaped.runes, [0]),
     cost: shaped.costs.add,
   )
 }
@@ -222,8 +239,8 @@ fn slot_of(
   shaped shaped: Shaped,
   slot slot: Int,
 ) -> Result(#(Int, Int), Refusal) {
-  sent_words.rune_types(word: shaped.sent.rune_slots)
-  |> list.zip(runes_held(shaped))
+  sent_words.rune_types(word: shaped.word)
+  |> list.zip(shaped.runes)
   |> list.drop(slot)
   |> list.first
   |> result.replace_error(Refused(InvalidSlot))
@@ -235,12 +252,11 @@ fn clear(
   shaped shaped: Shaped,
   slot slot: Int,
   recover recover: Bool,
-  now_unix_ms now_unix_ms: Int,
 ) -> Result(Change, Refusal) {
   use #(_, rune_id) <- result.try(slot_of(shaped:, slot:))
   use <- bool.guard(when: rune_id == 0, return: refused(MissingRune))
   let ids =
-    list.index_map(runes_held(shaped), fn(id, index) {
+    list.index_map(shaped.runes, fn(id, index) {
       case index == slot {
         True -> 0
         False -> id
@@ -250,35 +266,38 @@ fn clear(
     True -> shaped.costs.recover
     False -> 0
   }
-  use emptied <- result.try(change(
-    shaped:,
-    word: shaped.sent.rune_slots,
-    ids:,
-    cost:,
-  ))
+  use emptied <- result.try(change(shaped:, word: shaped.word, ids:, cost:))
   use <- bool.guard(when: !recover, return: Ok(emptied))
-  let item2_id = Item2Id(rune_id)
   let size = case inventory.size(items:, tables:) {
     Ok(size) -> size
     Error(reason) ->
-      panic as { "a worn bag has its Item2 row: " <> string.inspect(reason) }
+      panic as {
+        "a worn bag has its Item2 row: " <> inventory.describe(refusal: reason)
+      }
   }
-  // The rune is one an install took, so its row exists.
   case
-    inventory.placed(
+    inventory.empty_slots(
       items:,
-      item2_id:,
+      location: bank_place.inventory_location,
       size:,
-      limit: 1,
-      wanted: 1,
-      words: store.plain_words,
-      now_unix_ms:,
-      joins: False,
     )
   {
-    Ok(#(_, [stack])) ->
-      Ok(Change(..emptied, made: Some(store.Returned(item2_id:, stack:))))
-    _ -> Error(BagsFull(guid: shaped.item.item_guid))
+    [bag_index, ..] ->
+      Ok(
+        Change(
+          ..emptied,
+          made: Some(store.Returned(
+            item2_id: Item2Id(rune_id),
+            stack: store.NewStack(
+              location: bank_place.inventory_location,
+              bag_index:,
+              stack_count: 1,
+              words: store.plain_words,
+            ),
+          )),
+        ),
+      )
+    [] -> Error(BagsFull(guid: shaped.item.item_guid))
   }
 }
 
@@ -289,16 +308,20 @@ fn reroll(
 ) -> Result(Change, Refusal) {
   use #(kind, rune_id) <- result.try(slot_of(shaped:, slot:))
   use <- bool.guard(when: rune_id != 0, return: refused(RuneExists))
-  use <- bool.guard(when: kind == fusion, return: refused(InvalidSlot))
-  let choices = list.filter(elements, fn(element) { element != kind })
+  use <- bool.guard(
+    when: kind == sent_words.fusion,
+    return: refused(InvalidSlot),
+  )
+  let choices =
+    list.filter(sent_words.elements, fn(element) { element != kind })
   change(
     shaped:,
     word: sent_words.retyped(
-      word: shaped.sent.rune_slots,
+      word: shaped.word,
       slot:,
       kind: rolled(choices:, entropy:),
     ),
-    ids: runes_held(shaped),
+    ids: shaped.runes,
     cost: shaped.costs.reroll,
   )
 }

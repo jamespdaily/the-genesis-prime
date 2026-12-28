@@ -289,14 +289,13 @@ pub fn a_filled_item_sold_and_bought_back_keeps_its_runes_test() -> Nil {
     as "a later login"
 }
 
-/// A change of `host`'s runes to `runes` that pays `cost` of the `held` credits and places
-/// `made`, under a login read just before it.
+/// A change of `host`'s runes to `runes` that pays `paid` and places `made`, under a login
+/// read just before it.
 fn shape(
   cast cast: Cast,
   host host: HeldItem,
   runes runes: store.ItemRunes,
-  held held: Int,
-  cost cost: Int,
+  paid paid: Option(store.CurrencyChange),
   made made: Option(store.Returned),
 ) -> store.Answer {
   account_store_support.ask(
@@ -309,10 +308,15 @@ fn shape(
       flags_set: 0,
       runes:,
       taken: [],
-      paid: Some(store.Debit(currency_type_id: 1, held:, cost:)),
+      paid:,
       made:,
     )),
   )
+}
+
+/// `cost` of the `held` credits, as a change pays them.
+fn paying(held held: Int, cost cost: Int) -> Option(store.CurrencyChange) {
+  Some(store.CurrencyChange(currency_type_id: 1, held:, after: held - cost))
 }
 
 pub fn a_shape_takes_its_credits_and_places_the_rune_or_nothing_test() -> Nil {
@@ -341,8 +345,7 @@ pub fn a_shape_takes_its_credits_and_places_the_rune_or_nothing_test() -> Nil {
       cast:,
       host:,
       runes:,
-      held: credits - 1,
-      cost: 10,
+      paid: paying(held: credits - 1, cost: 10),
       made: returned(5),
     )
     == store.ForItems(store.ItemsNotSaved)
@@ -351,18 +354,29 @@ pub fn a_shape_takes_its_credits_and_places_the_rune_or_nothing_test() -> Nil {
       cast:,
       host:,
       runes:,
-      held: credits,
-      cost: credits + 1,
+      paid: paying(held: credits, cost: credits + 1),
       made: returned(5),
     )
     == store.ForItems(store.ItemsNotSaved)
   unchanged("more than the purse holds")
   let assert store.ForItems(store.SaveRefused(..)) =
-    shape(cast:, host:, runes:, held: credits, cost: 10, made: returned(1))
+    shape(
+      cast:,
+      host:,
+      runes:,
+      paid: paying(held: credits, cost: 10),
+      made: returned(1),
+    )
     as "the place holds an item"
   unchanged("a taken place")
   let assert store.ForItems(store.ItemMade(item_guid:)) =
-    shape(cast:, host:, runes:, held: credits, cost: 10, made: returned(5))
+    shape(
+      cast:,
+      host:,
+      runes:,
+      paid: paying(held: credits, cost: 10),
+      made: returned(5),
+    )
     as "the rune is made"
   assert db.credits_of(store: cast.store, character_id: cast.mine)
     == credits - 10
@@ -388,14 +402,13 @@ pub fn a_change_planned_on_an_older_slot_word_changes_nothing_test() -> Nil {
   let holds = fn(item: HeldItem, held) {
     HeldItem(..item, words: ItemWords(..item.words, runes: Some(held)))
   }
-  assert shape(cast:, host:, runes: older, held: credits, cost: 0, made: None)
+  assert shape(cast:, host:, runes: older, paid: None, made: None)
     == store.ForItems(store.ItemsSaved)
   assert shape(
       cast:,
       host: holds(host, older),
       runes: rerolled,
-      held: credits,
-      cost: 0,
+      paid: None,
       made: None,
     )
     == store.ForItems(store.ItemsSaved)
@@ -418,8 +431,7 @@ pub fn a_change_planned_on_an_older_slot_word_changes_nothing_test() -> Nil {
       cast:,
       host: holds(host, older),
       runes: older,
-      held: credits,
-      cost: 10,
+      paid: paying(held: credits, cost: 10),
       made: None,
     )
     == store.ForItems(store.ItemsNotSaved)
@@ -437,21 +449,7 @@ pub fn rune_shape_survives_login_auction_and_mail_test() -> Nil {
   let runes = ItemRunes(slot_word: 520, rune_item_ids: [0])
   let shaped = fn(bag_index) {
     let item = house.held(cast, mine(), bag_index)
-    let who = mine()
-    assert account_store_support.ask(
-        store: cast.store,
-        request: store.Items(store.ChangeItemRunes(
-          account_id: who.account,
-          character_id: store.character_id(who.number),
-          session_epoch: who.epoch,
-          item:,
-          flags_set: 0,
-          runes:,
-          taken: [],
-          paid: None,
-          made: None,
-        )),
-      )
+    assert shape(cast:, host: item, runes:, paid: None, made: None)
       == store.ForItems(store.ItemsSaved)
     let loaded =
       stack_store_support.loaded_at(

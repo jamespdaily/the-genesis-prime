@@ -6292,8 +6292,9 @@ fn repair_items(
   |> items_answer(saved: fn(_) { ItemsSaved })
 }
 
-/// The runes put into an item: change_item_runes.sql, answered with `ItemsSaved` when it took
-/// the rune stacks, set the item's flags and stored its runes.
+/// A change of an item's rune slots: change_item_runes.sql, answered with `ItemsSaved` when
+/// it took the change, or with `ItemMade` when the change made the rune that came out of a
+/// slot.
 fn change_item_runes(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -6303,17 +6304,24 @@ fn change_item_runes(
   flags_set flags_set: Int,
   runes runes: store.ItemRunes,
   taken taken: List(store.SoldStack),
-  paid paid: Option(store.Debit),
+  paid paid: Option(store.CurrencyChange),
   made made: Option(store.Returned),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let debit =
-    option.unwrap(paid, store.Debit(currency_type_id: 0, held: 0, cost: 0))
-  let returned = case made {
-    Some(returned) -> [returned]
-    None -> []
-  }
+  let paid =
+    option.unwrap(
+      paid,
+      store.CurrencyChange(currency_type_id: 0, held: 0, after: 0),
+    )
+  // A rune that comes out is one stack to make, or none.
+  let made =
+    stack_columns(placed: case made {
+      Some(store.Returned(item2_id:, stack:)) -> [
+        store.Placed(item2_id:, grow: [], make: [stack]),
+      ]
+      None -> []
+    })
   // What the statement reads of an item with no item_runes row.
   let held =
     option.unwrap(
@@ -6336,16 +6344,16 @@ fn change_item_runes(
       list.map(taken, fn(stack) { stack.held_count }),
       list.map(taken, fn(stack) { stack.sold_count }),
       held.rune_item_ids,
-      debit.currency_type_id,
-      debit.held,
-      debit.cost,
-      list.map(returned, fn(made) { made.item2_id.value }),
-      list.map(returned, fn(made) { made.stack.location }),
-      list.map(returned, fn(made) { made.stack.bag_index }),
-      list.map(returned, fn(made) { made.stack.stack_count }),
-      list.map(returned, fn(made) { made.stack.words.random_stats }),
-      list.map(returned, fn(made) { made.stack.words.charges }),
-      list.map(returned, fn(made) { made.stack.words.item_flags }),
+      paid.currency_type_id,
+      paid.held,
+      paid.held - paid.after,
+      made.made_item2_ids,
+      made.made_locations,
+      made.made_bag_indexes,
+      made.made_stack_counts,
+      made.made_words.random_stats,
+      made.made_words.charges,
+      made.made_words.item_flags,
       held.slot_word,
     )
   })

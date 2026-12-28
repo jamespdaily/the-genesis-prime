@@ -79,6 +79,14 @@ pub fn words(bytes bytes: BitArray) -> List(Int) {
   }
 }
 
+/// The first 32-bit number of a draw of at least `word_bytes`, for a roll that takes one.
+pub fn first_word(bytes bytes: BitArray) -> Int {
+  case words(bytes:) {
+    [word, ..] -> word
+    [] -> panic as "a roll of a word takes 4 bytes"
+  }
+}
+
 /// HMAC-SHA256's output is 32 bytes.
 const block_size = 32
 

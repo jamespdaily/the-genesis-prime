@@ -15,17 +15,18 @@
 ////   two slots of a most of three, 84804 of quality 3 and level 5 with one of two, 69754 of
 ////   quality 6 and level 100 with its five.
 
+import character/character_loot_support
 import character/world_entry_support
-import genesis_prime/character/character.{State}
+import genesis_prime/character/character
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{type Out, type Rules, Ends}
+import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/code_enum_tradeskill_result.{
   type CodeEnumTradeskillResult, InsufficentFund, InvalidItem, InvalidSlot,
-  MissingRune, RuneExists, RuneSlotLimit, Success,
+  MissingRune, RuneExists, RuneSlotLimit, Success, UnknownError,
 }
 import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/item_added
@@ -49,7 +50,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
-import support/facts_support
 import support/fixture_tables
 import support/mail_support
 import support/planted_table.{Integer}
@@ -79,32 +79,15 @@ fn entered(
   entered_on(tables: fixture_tables.shared(), items:, credits:)
 }
 
+/// A warrior of level 50 entered holding `items` and `credits`, under `tables`.
 fn entered_on(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
   credits credits: Int,
 ) -> #(character.State, Rules) {
-  let held = world_entry_support.character(class: 1, faction: 167, level: 50)
-  let #(_, played, _) =
-    world_entry_support.entry_holding_played(tables:, character: held, items:)
-  let rules = world_entry_support.character_rules(character: played, tables:)
-  let currencies =
-    currency.with_amount(
-      currencies: played.currencies,
-      currency_type_id: currency.credits_type,
-      total: credits,
-    )
-  #(State(..played, items:, currencies:), rules)
-}
-
-fn sends(
-  asked asked: rune_slots_asked.RuneSlotsAsked,
-) -> character_message.Message {
-  character_message.Forwarded(
-    seq: 1,
-    intent: intent_character.RuneSlots(asked:),
-    facts: facts_support.none(),
-  )
+  let #(state, rules) =
+    rune_support.entered_on(tables:, class: 1, level: 50, items:)
+  #(mail_support.holding(state:, credits:), rules)
 }
 
 fn adds(
@@ -112,12 +95,14 @@ fn adds(
   chosen chosen: Int,
   element element: Int,
 ) -> character_message.Message {
-  sends(
-    rune_slots_asked.RuneSlotAddRequest(RuneSlotAddRequest(
-      item_guid: guid,
-      element_chosen: chosen,
-      element:,
-    )),
+  rune_support.sends(
+    intent_character.RuneSlots(
+      rune_slots_asked.RuneSlotAddRequest(RuneSlotAddRequest(
+        item_guid: guid,
+        element_chosen: chosen,
+        element:,
+      )),
+    ),
   )
 }
 
@@ -127,13 +112,15 @@ fn clears(
   recover recover: Int,
   token token: Int,
 ) -> character_message.Message {
-  sends(
-    rune_slots_asked.RuneSlotClearRequest(RuneSlotClearRequest(
-      item_guid: guid,
-      slot:,
-      recover:,
-      service_token: token,
-    )),
+  rune_support.sends(
+    intent_character.RuneSlots(
+      rune_slots_asked.RuneSlotClearRequest(RuneSlotClearRequest(
+        item_guid: guid,
+        slot:,
+        recover:,
+        service_token: token,
+      )),
+    ),
   )
 }
 
@@ -142,12 +129,14 @@ fn rerolls(
   slot slot: Int,
   element element: Int,
 ) -> character_message.Message {
-  sends(
-    rune_slots_asked.RuneSlotRerollRequest(RuneSlotRerollRequest(
-      item_guid: guid,
-      slot:,
-      element:,
-    )),
+  rune_support.sends(
+    intent_character.RuneSlots(
+      rune_slots_asked.RuneSlotRerollRequest(RuneSlotRerollRequest(
+        item_guid: guid,
+        slot:,
+        element:,
+      )),
+    ),
   )
 }
 
@@ -173,14 +162,7 @@ fn refused(
   code code: CodeEnumTradeskillResult,
 ) -> Bool {
   let #(drawing, first) = driver.steps(state:, rules:, messages: [message])
-  let #(after, outs) = case
-    list.any(first, fn(out) {
-      case out {
-        character_rule.Draw(..) -> True
-        _ -> False
-      }
-    })
-  {
+  let #(after, outs) = case list.any(first, character_loot_support.is_draw) {
     True -> driver.steps(state: drawing, rules:, messages: [drew(word: 0)])
     False -> #(drawing, first)
   }
@@ -230,10 +212,10 @@ fn change(
   let paid = case cost {
     0 -> None
     _ ->
-      Some(store.Debit(
+      Some(store.CurrencyChange(
         currency_type_id: currency.credits_type,
         held: currency.credits(currencies: state.currencies),
-        cost:,
+        after: currency.credits(currencies: state.currencies) - cost,
       ))
   }
   store.Items(store.ChangeItemRunes(
@@ -563,6 +545,37 @@ pub fn rune_reroll_is_refused_and_takes_nothing_test() -> Nil {
   assert refused(state:, rules:, message: reroll(2), code: InsufficentFund)
 }
 
+pub fn a_recovery_the_store_does_not_make_takes_nothing_and_may_be_asked_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) =
+    entered(items: [chest([78_240, 0, 0, 0, 0])], credits: purse)
+  let recover = clears(guid: 60, slot: 0, recover: 1, token: 0)
+  let #(waiting, outs) = driver.steps(state:, rules:, messages: [recover])
+  let asked = rune_support.asked(outs:)
+  assert asked != Error(Nil) as "the store is asked"
+  list.fold(
+    [
+      store.ItemsNotSaved,
+      store.SaveRefused(constraint: "character_item_place_key"),
+    ],
+    waiting,
+    fn(waiting, not_made) {
+      let #(after, outs) =
+        driver.steps(state: waiting, rules:, messages: [
+          answer(answer: not_made),
+        ])
+      assert answers(outs:) == [rune_support.result_frame(result: UnknownError)]
+      assert after.items == state.items
+      assert after.currencies == state.currencies
+      let #(waiting, outs) =
+        driver.steps(state: after, rules:, messages: [recover])
+      assert rune_support.asked(outs:) == asked as "the same request again"
+      waiting
+    },
+  )
+  Nil
+}
+
 pub fn rune_shape_with_no_certain_answer_ends_the_connection_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) = entered(items: [legs()], credits: purse)
@@ -578,11 +591,6 @@ pub fn rune_shape_with_no_certain_answer_ends_the_connection_test() -> Nil {
       rules:,
       outcome: character_ask.NoAnswerInTime,
     )
-  assert list.any(outs, fn(out) {
-    case out {
-      Ends(..) -> True
-      _ -> False
-    }
-  })
+  assert driver.ends(outs:)
   assert answers(outs:) == [] as "nothing is told of a change not known made"
 }

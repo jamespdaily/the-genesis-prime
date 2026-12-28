@@ -19,6 +19,7 @@ import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dynamic/decode
 import gleam/list
+import gleam/result
 import pog
 import support/character_tables
 import support/driven_time
@@ -96,10 +97,11 @@ fn value_of(entry: UnitProperty) -> Float {
   value
 }
 
-// Whole server: a new message
-pub fn a_player_fills_a_slot_of_a_worn_item_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let time = driven_time.new()
+/// A whole server with a level 50 warrior that wears the host chest and is not yet in the
+/// world: the server, its database, the game client, the character and the chest's guid.
+fn wearing_the_host(
+  time time: driven_time.Time,
+) -> #(login_support.Started, pog.Connection, game_client.Game, Int, Int) {
   let started =
     game_wire_support.world_on(
       folder:,
@@ -118,52 +120,87 @@ pub fn a_player_fills_a_slot_of_a_worn_item_test() -> Nil {
     )
   let host =
     put(pool:, character:, item2_id: host_item, location: 0, bag_index: 0)
-  let rune =
-    put(pool:, character:, item2_id: rune_item, location: 1, bag_index: 0)
-  assert rune != host as "two items"
+  #(started, pool, game, character, host)
+}
+
+/// Enters the world: the rune's property as the entry gives it, and the bytes read past the
+/// entry.
+fn enter(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  character character: Int,
+) -> #(Float, BitArray) {
   send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
       game_client.entry_ended(frames)
     })
   let #(settled, have) = read_settled(time:, game:, have:)
-  let entered = list.append(entry, settled)
-  let before = entered_with(frames: entered)
-  let assert Ok(request) =
-    rune_install_request.encode(
-      RuneInstallRequest(item_guid: host, rune_item_ids: [rune_item, 0, 0, 0, 0]),
-    )
-    as "the 0x085B encodes"
-  game_client.send_world(
-    game:,
-    message_id: rune_install_request.message_id,
-    body: request,
-  )
+  #(entered_with(frames: list.append(entry, settled)), have)
+}
+
+/// Sends a rune request and reads until its 0x085D of success.
+fn succeed(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+  message_id message_id: Int,
+  body body: BitArray,
+) -> List(Frame) {
+  game_client.send_world(game:, message_id:, body:)
   let result = rune_support.result_frame(result: Success)
   let #(told, _) =
     await_settled(
       time:,
       game:,
       have:,
-      what: "the fill's 0x085D",
+      what: "the request's 0x085D",
       found: fn(frames) { list.contains(frames, result) },
+    )
+  told
+}
+
+/// The rune's property in each 0x93a among `frames` that gives it.
+fn changed_values(frames frames: List(Frame)) -> List(Float) {
+  list.filter_map(frames, fn(frame) {
+    case
+      frame.message_id == unit_properties_changed.message_id,
+      unit_properties_changed.decode(frame.body)
+    {
+      True, Ok(message) -> property(message.properties) |> result.map(value_of)
+      _, _ -> Error(Nil)
+    }
+  })
+}
+
+// Whole server: a new message
+pub fn a_player_fills_a_slot_of_a_worn_item_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let #(started, pool, game, character, host) = wearing_the_host(time:)
+  let rune =
+    put(pool:, character:, item2_id: rune_item, location: 1, bag_index: 0)
+  assert rune != host as "two items"
+  let #(before, have) = enter(time:, game:, character:)
+  let assert Ok(body) =
+    rune_install_request.encode(
+      RuneInstallRequest(item_guid: host, rune_item_ids: [rune_item, 0, 0, 0, 0]),
+    )
+    as "the 0x085B encodes"
+  let told =
+    succeed(
+      time:,
+      game:,
+      have:,
+      message_id: rune_install_request.message_id,
+      body:,
     )
   assert list.filter(cast_support.ids(frames: told), fn(id) {
       list.contains([0x0148, 0x017F, 0x0567, 0x056D, 0x085D], id)
     })
     == [0x0148, 0x0567, 0x056D, 0x085D]
     as "the rune leaves the bags, the item's flags, its runes, then the result"
-  let changed =
-    list.filter_map(told, fn(frame) {
-      case
-        frame.message_id == unit_properties_changed.message_id,
-        unit_properties_changed.decode(frame.body)
-      {
-        True, Ok(message) -> property(message.properties)
-        _, _ -> Error(Nil)
-      }
-    })
-  assert list.map(changed, value_of) == [float32.sum(before, rune_value)]
+  assert changed_values(frames: told) == [float32.sum(before, rune_value)]
     as "one 0x93a gives the property the rune's 80.0 more"
   game_client.close(game:)
   login_support.stop(started)
@@ -173,24 +210,7 @@ pub fn a_player_fills_a_slot_of_a_worn_item_test() -> Nil {
 pub fn rune_cleared_from_a_worn_item_removes_its_stats_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
-  let started =
-    game_wire_support.world_on(
-      folder:,
-      tables: character_tables.shared(),
-      time:,
-      tutorial: False,
-    )
-  let pool = pog.named_connection(started.settings.pool.pool_name)
-  let #(game, character) =
-    game_wire_support.new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Zed Qu",
-      class_id: 1,
-      level: 50,
-    )
-  let host =
-    put(pool:, character:, item2_id: host_item, location: 0, bag_index: 0)
+  let #(started, pool, game, character, host) = wearing_the_host(time:)
   let assert Ok(_) =
     pog.query(
       "insert into item_runes (item_guid, slot_word, rune_item_ids) values ($1, $2, $3)",
@@ -202,14 +222,8 @@ pub fn rune_cleared_from_a_worn_item_removes_its_stats_test() -> Nil {
     |> pog.parameter(pog.array(pog.int, [rune_item, 0, 0, 0, 0]))
     |> pog.execute(pool)
     as "the rune is in the chest's first slot"
-  send_play(game:, character_id: character)
-  let #(entry, have) =
-    game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      game_client.entry_ended(frames)
-    })
-  let #(settled, have) = read_settled(time:, game:, have:)
-  let before = entered_with(frames: list.append(entry, settled))
-  let assert Ok(request) =
+  let #(before, have) = enter(time:, game:, character:)
+  let assert Ok(body) =
     rune_slot_clear_request.encode(RuneSlotClearRequest(
       item_guid: host,
       slot: 0,
@@ -217,31 +231,16 @@ pub fn rune_cleared_from_a_worn_item_removes_its_stats_test() -> Nil {
       service_token: 0,
     ))
     as "the 0x085A encodes"
-  game_client.send_world(
-    game:,
-    message_id: rune_slot_clear_request.message_id,
-    body: request,
-  )
-  let result = rune_support.result_frame(result: Success)
-  let #(told, _) =
-    await_settled(
+  let told =
+    succeed(
       time:,
       game:,
       have:,
-      what: "the clear's 0x085D",
-      found: fn(frames) { list.contains(frames, result) },
+      message_id: rune_slot_clear_request.message_id,
+      body:,
     )
-  let changed =
-    list.filter_map(told, fn(frame) {
-      case
-        frame.message_id == unit_properties_changed.message_id,
-        unit_properties_changed.decode(frame.body)
-      {
-        True, Ok(message) -> property(message.properties)
-        _, _ -> Error(Nil)
-      }
-    })
-  assert list.map(changed, value_of) == [float32.difference(before, rune_value)]
+  assert changed_values(frames: told)
+    == [float32.difference(before, rune_value)]
     as "one 0x93a takes the rune's 80.0 from the property"
   game_client.close(game:)
   login_support.stop(started)

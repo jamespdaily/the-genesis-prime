@@ -13,10 +13,10 @@
 
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/id.{ItemQualityId}
-import genesis_prime/data/table/item_quality
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/sent_words
 import gleam/float
 import gleam/int
 import gleam/list
@@ -49,11 +49,8 @@ pub fn of(
   quality quality: Int,
   level level: Int,
 ) -> Costs {
-  let multiplier = case item_quality.get(tables:, id: ItemQualityId(quality)) {
-    Ok(row) -> row.rune_cost_multiplier
-    Error(Nil) ->
-      panic as "the load requires the ItemQuality row of each armor and weapon"
-  }
+  let multiplier =
+    sent_words.quality_row(tables:, id: ItemQualityId(quality)).rune_cost_multiplier
   let base = base(tables:, multiplier:, level:)
   let add =
     share(

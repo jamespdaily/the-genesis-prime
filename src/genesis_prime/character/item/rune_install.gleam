@@ -1,10 +1,11 @@
 //// A request to put runes into the slots of an item (0x085B): what it changes, or the
-//// result code it is refused with. The change and its refusal are those of every rune
-//// request: the requests that shape the slots make them too (`rune_edit`).
+//// result code it is refused with. The change, its refusal, the store's request and what
+//// the store's answer leaves are those of every rune request: the requests that shape the
+//// slots make their changes too (`rune_edit`).
 ////
 //// ```
-//// 0x085B ─▶ plan ─▶ Install ─▶ store.ChangeItemRunes ─▶ saved ─▶ installed
-////              └─▶ Refusal ─▶ 0x085D
+//// 0x085B ─▶ plan ─▶ Change ─▶ request ─▶ the store ─▶ answered ─▶ Answered
+////              └─▶ Refusal ─▶ reply
 //// ```
 ////
 //// The client's sender sends a list of the item's slots that may be shorter than them
@@ -32,13 +33,14 @@
 ////   open trade is not taken from. Bags short of any is MissingRune.
 //// - The item becomes soulbound, as the client's window warns (`0x14059d250`).
 
-import genesis_prime/character/item/currency
+import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/inventory
+import genesis_prime/character/item/item_placement
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/code_enum_tradeskill_result.{
   type CodeEnumTradeskillResult, DuplicateRune, InvalidItem, InvalidSlot,
-  MissingRune, RuneExists, Success,
+  MissingRune, RuneExists, Success, UnknownError,
 }
 import genesis_prime/data/message/item_runes_changed.{ItemRunesChanged}
 import genesis_prime/data/message/rune_result.{RuneResult}
@@ -46,7 +48,11 @@ import genesis_prime/data/table/id.{type Item2Id, Item2Id}
 import genesis_prime/data/table/item2.{type Item2}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
+import genesis_prime/platform/step/step.{LogError, LogWarning}
+import genesis_prime/platform/store/store.{
+  type AccountId, type CharacterId, type HeldItem, type SessionEpoch, HeldItem,
+  ItemWords,
+}
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_lookup
@@ -70,7 +76,7 @@ pub type Change {
     flags_set: Int,
     runes: store.ItemRunes,
     taken: List(store.SoldStack),
-    paid: Option(store.Debit),
+    paid: Option(store.CurrencyChange),
     made: Option(store.Returned),
   )
 }
@@ -83,6 +89,24 @@ pub type Refusal {
   Broken(item2_id: Item2Id, error: equip_requirement.CheckError)
   /// The bags have no place for the rune taken out of the item `guid`.
   BagsFull(guid: Int)
+}
+
+/// How a refused request is answered.
+pub type Reply {
+  /// The frame the client is told.
+  Told(frame: Frame)
+  /// The tables cannot be read: what the break says.
+  Broke(text: String)
+}
+
+/// What the store's answer to a change leaves: the items, the amounts held and the effects,
+/// in order.
+pub type Answered {
+  Answered(
+    items: List(HeldItem),
+    currencies: Currencies,
+    effects: List(inventory.Effect),
+  )
 }
 
 /// What the request to make the slots of the item `guid` hold `ids` changes for the
@@ -110,11 +134,8 @@ pub fn plan(
     when: list.length(ids) > slots,
     return: Error(Refused(InvalidSlot)),
   )
-  let padded = fn(held) {
-    list.append(held, list.repeat(0, slots - list.length(held)))
-  }
-  let held = padded(sent.rune_item_ids)
-  let asked = padded(ids)
+  let held = padded(ids: sent.rune_item_ids, slots:)
+  let asked = padded(ids:, slots:)
   use new <- result.try(new_runes(held:, asked:, types:))
   use _ <- result.try(wearable(
     tables:,
@@ -151,6 +172,12 @@ pub fn plan(
     paid: None,
     made: None,
   )
+}
+
+/// `ids`, one for each of the `slots` slots of an item in slot order: each slot past the end
+/// of the list holds 0, no rune.
+pub fn padded(ids ids: List(Int), slots slots: Int) -> List(Int) {
+  list.append(ids, list.repeat(0, slots - list.length(ids)))
 }
 
 /// The item a rune request names, worn or in the bags, with its row.
@@ -325,31 +352,117 @@ fn drawn(
   |> result.map(list.flatten)
 }
 
-/// The items and the frames of a saved change: each stack lowered or gone, the item's
-/// flags when any is set, the rune that came out as the item `made_guid`, what is left of
-/// the credits, the item's runes and the result, in that order.
-pub fn installed(
-  tables tables: table_store.Tables,
-  items items: List(HeldItem),
+/// The store's request for the change.
+pub fn request(
   change change: Change,
-  made_guid made_guid: Option(Int),
-  now_unix_ms now_unix_ms: Int,
-) -> #(List(HeldItem), List(Frame)) {
-  let Change(item: host, flags_set:, runes:, taken:, paid:, made:) = change
-  let item_flags = int.bitwise_or(host.words.item_flags, flags_set)
-  let returned = case made, made_guid {
-    Some(store.Returned(item2_id:, stack:)), Some(item_guid) -> [
-      HeldItem(
-        item_guid:,
-        item2_id:,
-        location: stack.location,
-        bag_index: stack.bag_index,
-        stack_count: stack.stack_count,
-        words: stack.words,
-      ),
-    ]
-    _, _ -> []
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  session_epoch session_epoch: SessionEpoch,
+) -> store.Request {
+  store.Items(store.ChangeItemRunes(
+    account_id:,
+    character_id:,
+    session_epoch:,
+    item: change.item,
+    flags_set: change.flags_set,
+    runes: change.runes,
+    taken: change.taken,
+    paid: change.paid,
+    made: change.made,
+  ))
+}
+
+/// The answer to a refused request.
+pub fn reply(refusal refusal: Refusal) -> Reply {
+  case refusal {
+    Refused(code:) -> Told(result_frame(result: code))
+    BagsFull(guid:) ->
+      Told(inventory.failed(guid:, code: inventory.inventory_full))
+    Broken(item2_id:, error:) ->
+      Broke(
+        "a rune request cannot read the tables for Item2 "
+        <> int.to_string(item2_id.value)
+        <> ": "
+        <> equip_requirement.describe(error:),
+      )
   }
+}
+
+/// What a log line calls a change the store is asked to save.
+pub fn named(change change: Change) -> String {
+  "the runes of item " <> int.to_string(change.item.item_guid)
+}
+
+/// What the store's answer to `change` leaves. A saved change is told (`installed`), and a
+/// save the store did not make changes nothing and is told UnknownError. `Error` for an
+/// answer no rune change settles on.
+pub fn answered(
+  tables tables: table_store.Tables,
+  change change: Change,
+  items items: List(HeldItem),
+  currencies currencies: Currencies,
+  answer answer: store.ItemsAnswer,
+  now_unix_ms now_unix_ms: Int,
+) -> Result(Answered, Nil) {
+  let saved = fn(returned) {
+    Ok(installed(tables:, change:, items:, currencies:, returned:, now_unix_ms:))
+  }
+  let not_made = fn(level, why) {
+    Ok(
+      Answered(items:, currencies:, effects: [
+        inventory.Log(
+          level:,
+          text: named(change:) <> " changed nothing: " <> why,
+        ),
+        inventory.Send(frame: result_frame(result: UnknownError)),
+      ]),
+    )
+  }
+  case answer, change.made {
+    store.ItemsSaved, None -> saved([])
+    store.ItemMade(item_guid:), Some(store.Returned(item2_id:, stack:)) ->
+      item_placement.made_held(item2_id:, make: [stack])
+      |> list.map(fn(item) { HeldItem(..item, item_guid:) })
+      |> saved
+    store.ItemsNotSaved, _ ->
+      not_made(
+        LogWarning,
+        "a later login holds the character, or the item, the runes or the credits are not as the server held them",
+      )
+    store.SaveRefused(constraint:), _ ->
+      not_made(
+        LogError,
+        "the store refused the change by the constraint " <> constraint,
+      )
+    store.ItemsSaved, Some(_)
+    | store.ItemMade(..), None
+    | store.CurrencySet(..), _
+    | store.StacksMade(..), _
+    | store.Bought(..), _
+    | store.Sold(..), _
+    | store.TurnedIn(..), _
+    | store.DailyLoginClaimed(..), _
+    | store.RewardTrackClaimed(..), _
+    | store.RewardTrackAlreadyClaimed(..), _
+    | store.DailyLoginAlreadyClaimed(..), _
+    -> Error(Nil)
+  }
+}
+
+/// What a saved change leaves, `returned` the rune that came out as an item, none for a
+/// change that takes none out. The frames: each stack lowered or gone, the item's flags
+/// when any is set, the rune that came out, what is left of the credits, the item's runes
+/// and the result, in that order.
+fn installed(
+  tables tables: table_store.Tables,
+  change change: Change,
+  items items: List(HeldItem),
+  currencies currencies: Currencies,
+  returned returned: List(HeldItem),
+  now_unix_ms now_unix_ms: Int,
+) -> Answered {
+  let Change(item: host, flags_set:, runes:, taken:, paid:, ..) = change
+  let item_flags = int.bitwise_or(host.words.item_flags, flags_set)
   let changed =
     inventory.lowered(items:, taken:)
     |> inventory.changed(guid: host.item_guid, with: fn(item) {
@@ -359,6 +472,13 @@ pub fn installed(
       )
     })
     |> list.append(returned)
+  let #(currencies, payment) = case paid {
+    Some(store.CurrencyChange(currency_type_id:, after:, ..)) -> #(
+      currency.with_amount(currencies:, currency_type_id:, total: after),
+      [currency.changed_frame(currency_type_id:, total: after)],
+    )
+    None -> #(currencies, [])
+  }
   let frames =
     list.flatten([
       list.map(taken, inventory.lowered_frame(_, reason: item_frame.crafting)),
@@ -376,15 +496,14 @@ pub fn installed(
           reason: item_frame.crafting,
         )
       }),
-      case paid {
-        Some(store.Debit(currency_type_id:, held:, cost:)) -> [
-          currency.changed_frame(currency_type_id:, total: held - cost),
-        ]
-        None -> []
-      },
+      payment,
       [runes_frame(guid: host.item_guid, runes:), result_frame(result: Success)],
     ])
-  #(changed, frames)
+  Answered(
+    items: changed,
+    currencies:,
+    effects: list.map(frames, inventory.Send),
+  )
 }
 
 fn runes_frame(guid guid: Int, runes runes: store.ItemRunes) -> Frame {
@@ -401,7 +520,7 @@ fn runes_frame(guid guid: Int, runes runes: store.ItemRunes) -> Frame {
 }
 
 /// The 0x085D with the result code.
-pub fn result_frame(result result: CodeEnumTradeskillResult) -> Frame {
+fn result_frame(result result: CodeEnumTradeskillResult) -> Frame {
   Frame(
     message_id: rune_result.message_id,
     body: bit_stream.must(RuneResult(result:), rune_result.encode),

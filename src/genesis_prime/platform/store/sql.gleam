@@ -8522,7 +8522,7 @@ pub type LoadCharacterItemsRow {
 /// `refund_currency_type_id` are the open refund of a stack bought from a vendor, all NULL for any other.
 /// `durability_lost` is the points of durability the item has lost.
 /// The columns after them are the item's crafted_item row, all NULL for an item no one crafted,
-/// then its item_runes row, NULL for an item no rune was put into.
+/// then its item_runes row, NULL for an item whose slots and runes were never changed.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -8596,7 +8596,7 @@ pub fn load_character_items(
 -- `refund_currency_type_id` are the open refund of a stack bought from a vendor, all NULL for any other.
 -- `durability_lost` is the points of durability the item has lost.
 -- The columns after them are the item's crafted_item row, all NULL for an item no one crafted,
--- then its item_runes row, NULL for an item no rune was put into.
+-- then its item_runes row, NULL for an item whose slots and runes were never changed.
 select
   item.item_guid,
   item.item2_id,
