@@ -1094,7 +1094,9 @@ fn kill_all(walker: Walker, creature_id: Int) -> Walker {
     {
       True -> walker
       False -> {
-        let walker = walk_to(walker, x, y, z +. 3.0)
+        // 6 units off, so that a creature that ran at the walker is still in front of it: a
+        // step closer passes the creature, and a press after a miss then touches nobody.
+        let walker = walk_to(walker, x, y, z +. 6.0)
         let casts = walker.casts + 100
         let #(have, _, frames) =
           game_wire_support.press_until_dead_reading(
