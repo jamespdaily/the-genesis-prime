@@ -47,6 +47,8 @@
 //// goal            what counts                                    the client is told
 //// kill, script    the units the copy holds as dead (`Dead`),     the count, or the number left
 ////                 each by its weight where the goal has weights
+//// kill, a squad   every stored unit of its TargetGroup, dead    0, then 1
+////                 together (`is_squad`)
 //// use, types 3, 4 the stored units used or talked to while it    the count, or a mask of their
 //// 5, 17 and 22    was open (`UsedUnit`), each once               checklist indexes (type 4)
 //// arrive, types   the players standing in one of its areas       the count and the number needed
@@ -309,8 +311,9 @@ type By {
   /// The copy's dead units, each worth what the function gives it: 0 for a unit that does
   /// not count.
   Slain(worth: fn(target_group.Unit) -> Int)
-  /// A squad: every stored unit the function takes, dead together, counts 1.
-  Squad(holds: fn(target_group.Unit) -> Bool)
+  /// A squad (`is_squad`) of `size` stored units, those the function takes: it counts 1 once
+  /// all of them are dead, and 0 before.
+  Squad(holds: fn(target_group.Unit) -> Bool, size: Int)
   /// The uses of the stored units that the function takes; a `spent` unit leaves sight once
   /// its use is counted.
   Uses(counts: fn(target_group.Unit) -> Bool, spent: Bool)
@@ -532,7 +535,8 @@ fn dungeon_rules(
       Slain(worth:) -> spawns_worth(stored, worth) >= goal.objective.needed
       Uses(counts:, ..) ->
         spawns_counting(stored, counts) >= goal.objective.needed
-      Squad(..) | Stand(..) | Reached(..) -> True
+      Squad(size:, ..) -> size > 0
+      Stand(..) | Reached(..) -> True
     }
   }
   let bonus =
@@ -597,7 +601,7 @@ fn one_each(
 /// A goal that names its creatures counts their deaths, each by its weight, up to its row's
 /// count, and needs one where the row has none: the worth of all of those stored, for a kill
 /// the client shows as the number left. A goal of uses needs its row's count of the units of its row's TargetGroup, or of
-/// those it names.
+/// those it names. A squad's goal (`is_squad`) needs every stored unit of its TargetGroup.
 fn goal(
   tables tables: table_store.Tables,
   objective objective: Objective,
@@ -630,9 +634,12 @@ fn goal(
       }
       let row = table_row(tables, objective.id)
       let by = case
-        row.public_event_objective_type_enum == 14 && objective.needed == 1
+        is_squad(
+          type_number: row.public_event_objective_type_enum,
+          count: objective.needed,
+        )
       {
-        True -> Squad(holds:)
+        True -> Squad(holds:, size: spawns_counting(stored, holds))
         False -> Slain(worth: one_each(_, holds))
       }
       Goal(objective:, by:, shows: CountAlone)
@@ -977,7 +984,7 @@ fn held_goals(tracked: Tracked, unit: target_group.Unit) -> List(Goal) {
         list.contains(held, goal.objective.id)
         && case goal.by {
           Slain(worth:) -> worth(unit) > 0
-          Squad(holds:) -> holds(unit)
+          Squad(holds:, ..) -> holds(unit)
           Uses(counts:, ..) -> counts(unit)
           Stand(..) | Reached(..) -> False
         }
@@ -1458,13 +1465,22 @@ fn looked_at(
 fn ambushes_cleared(live: Live, stored: List(Stored), at_ms: Int) -> Live {
   let dead = fn(creatures) {
     let counts = one_of(creatures)
-    list.count(live.dead, counts) >= spawns_counting(stored, counts)
+    all_dead(live, counts, spawns_counting(stored, counts))
   }
   let walks =
     dict.map_values(live.walks, fn(_, walk) {
       event_walk.cleared(state: walk, dead:, now_ms: at_ms)
     })
   Live(..live, walks:)
+}
+
+/// Whether as many units the function takes are dead as the `stored` there are of them.
+fn all_dead(
+  live: Live,
+  counts: fn(target_group.Unit) -> Bool,
+  stored: Int,
+) -> Bool {
+  list.count(live.dead, counts) >= stored
 }
 
 /// The run with each walk set out whose goal is open, the walks that keep with the group
@@ -1680,7 +1696,13 @@ fn judged_goal(
       goal.objective.needed,
       list.length(used_by(live, counts)),
     )
-    Squad(..) -> #(goal.objective.needed, 0)
+    Squad(holds:, size:) -> #(
+      goal.objective.needed,
+      case all_dead(live, holds, size) {
+        True -> goal.objective.needed
+        False -> 0
+      },
+    )
     Stand(all:, ..) -> {
       let needed = case all {
         True -> int.max(list.length(live.participants), 1)
@@ -2621,6 +2643,16 @@ fn mask(indexes: List(Int)) -> Int {
 
 /// The arrival goals one participant does: 5, Script, and 9.
 const one_participant_types = [5, 9]
+
+/// `publicEventObjectiveTypeEnum` 14, KillClusterTargetGroup.
+const kill_cluster = 14
+
+/// Whether a kill goal of this type and row count asks for one whole squad, its
+/// TargetGroup's units, and not for one death: PublicEventObjective 1869 and 1871 are of
+/// type 14 with count 1, over groups of three and of two.
+pub fn is_squad(type_number type_number: Int, count count: Int) -> Bool {
+  type_number == kill_cluster && count == 1
+}
 
 /// The `publicEventObjectiveTypeEnum` values the rule runs: 3, 4, 5, 6, 9, 17, 22 and 25 only
 /// as a goal or the timer bonus of a dungeon's record. For type 22, VirtualCollect, the client

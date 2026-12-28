@@ -50,7 +50,8 @@ pub fn each_once(creatures: List(Creature2Id)) -> List(Weighed) {
 
 /// One goal of a step of the event.
 pub type Goal {
-  /// Its row counts the kills of its TargetGroup.
+  /// Its row counts the kills of its TargetGroup, but a squad's
+  /// (`genesis_prime/map/public_event`, `is_squad`) is done when all of it is dead.
   Counted(objective: PublicEventObjectiveId)
   /// The deaths of these creatures count for it, each by its weight: it needs its row's
   /// count, and one where the row has none.
@@ -431,6 +432,16 @@ pub fn gaps() -> List(gap.Entry) {
     "3 of the 7 special abilities of Outpost M-13's two bosses are left out: Spell4 49350, 53868 and 53424",
     "one player who stands still elsewhere holds up Outpost M-13's goal of the cargo hold for the whole group",
     "that 12 marauders stand in Outpost M-13's cargo hold, and where, is read from retail sightings, a guess",
+    "The Gauntlet runs the same fights every time: the Bash Brothers, The Handler, the Charnel Chamber with its three bosses, Pyro and Maniac, and Showtime never come",
+    "The Gauntlet has no Golden Skulls, tokens, score, Splorg or dance-off, and saving a contestant counts nothing",
+    "The Gauntlet has no electric beams, announcer, cameras, penalty boxes or flight cinematic",
+    "The Gauntlet's Swarm Pit has no waves: its 15 creatures stand at once, and its goal ends with three named ones",
+    "all gates of The Gauntlet are open from the start, as which step opened which is in neither the client nor the retail record",
+    "both teams of The Gauntlet are seen, where retail showed only the opposing one",
+    "there is no way out of The Gauntlet before its end, and a second exit that retail players saw in the shuttle is not placed",
+    "one player who stands still holds up The Gauntlet's goals 1818, 1842, 1977, 1857 and 1858 for the whole group",
+    "10 of the 35 specials of The Gauntlet's creatures are left out, so Jakra, Zynri and the Darkspur Bandits have only the guessed attack, and Shock King has the creature formula's health where retail pages give 82,094",
+    "The Gauntlet is not in the group finder, has no Veteran version or medals and does not scale a level 50 player down, its timer runs from the event's start, and where its teams, most of its arena creatures and the heights of its products stand are guesses",
   ]
   |> list.map(fn(missing) { gap.Entry(area: "Dungeons", missing:) })
 }
