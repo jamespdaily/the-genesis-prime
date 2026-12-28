@@ -45,6 +45,23 @@ import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
+/// The answer to an ask of this feature (`character_ask.GuildReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.GuildReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadFoundingGuild(founding:, held:, seq:, answer:) ->
+      guild_founded(state:, rules:, now:, founding:, held:, seq:, answer:)
+    character_ask.ReadBank(guild:, seq:, answer:) ->
+      bank_money_answered(state:, guild:, seq:, answer:)
+    character_ask.ReadGuildItems(seq:, facts:, bag:) ->
+      bank_items_answered(state:, rules:, now:, facts:, seq:, bag:)
+  }
+}
+
 /// What the guild feature reads of this character.
 pub fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
   guild.Player(

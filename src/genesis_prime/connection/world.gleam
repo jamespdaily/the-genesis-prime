@@ -1403,8 +1403,6 @@ fn entry_not_answered(
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
-    | character_ask.ReadBank(..)
-    | character_ask.ReadGuildItems(..)
     | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)

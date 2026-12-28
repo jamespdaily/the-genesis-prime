@@ -710,8 +710,6 @@ fn answered(
           read_map(state:, rules:, kind:, answer:)
         character_ask.ReadTrades(delivery:) ->
           trade_step.trade_delivered(state:, rules:, now:, delivery:)
-        character_ask.ReadBank(guild:, seq:, answer:) ->
-          guild_step.bank_money_answered(state:, guild:, seq:, answer:)
         character_ask.ReadGuildRepair(worn:, facts:, seq:, answer:) ->
           vendor_step.guild_repair_answered(
             state:,
@@ -721,15 +719,6 @@ fn answered(
             facts:,
             seq:,
             answer:,
-          )
-        character_ask.ReadGuildItems(seq:, facts:, bag:) ->
-          guild_step.bank_items_answered(
-            state:,
-            rules:,
-            now:,
-            facts:,
-            seq:,
-            bag:,
           )
         character_ask.NoMapHolds -> travel_step.left_answered(state:, rules:)
         character_ask.NotAnswered(text:) ->
@@ -890,16 +879,8 @@ fn read_store(
       decor_step.answered(state:, rules:, now:, reading:)
     character_ask.ForTitle(reading:) ->
       title_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadFoundingGuild(founding:, held:, seq:, answer:) ->
-      guild_step.guild_founded(
-        state:,
-        rules:,
-        now:,
-        founding:,
-        held:,
-        seq:,
-        answer:,
-      )
+    character_ask.ForGuild(reading:) ->
+      guild_step.answered(state:, rules:, now:, reading:)
   }
 }
 
@@ -1054,8 +1035,6 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
-    | character_ask.ReadBank(..)
-    | character_ask.ReadGuildItems(..)
     | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
@@ -1092,8 +1071,6 @@ fn ended_without_a_save(
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
-    | character_ask.ReadBank(..)
-    | character_ask.ReadGuildItems(..)
     | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)

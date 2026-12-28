@@ -800,12 +800,8 @@ pub type Reading {
   ForAchievement(reading: AchievementReading)
   /// What an ask about a title is answered with.
   ForTitle(reading: TitleReading)
-  ReadFoundingGuild(
-    founding: founding.Founding,
-    held: Int,
-    seq: Int,
-    answer: store.GuildsAnswer,
-  )
+  /// What an ask of the guild's is answered with, by the store or the guilds service.
+  ForGuild(reading: GuildReading)
   /// What the store answers a character info lookup with.
   ForInfo(reading: InfoReading)
   /// What an ask of friendship's is answered with: the lists, the account's friends and the neighbours.
@@ -829,6 +825,21 @@ pub type Reading {
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
   )
+}
+
+/// What an ask of the guild's is answered with, by the store or the guilds service.
+pub type GuildReading {
+  ReadFoundingGuild(
+    founding: founding.Founding,
+    held: Int,
+    seq: Int,
+    answer: store.GuildsAnswer,
+  )
+  /// What became of a money move with the guild bank (`BankingGuild`): the purse's credits, or
+  /// why nothing was written, of an item move too.
+  ReadBank(guild: GuildId, seq: Int, answer: Result(Int, GuildResult))
+  /// An item moved (`BankingGuild`): what the bags became.
+  ReadGuildItems(seq: Int, facts: unit_facts.Facts, bag: List(store.BagChange))
 }
 
 /// What an ask of the markets is answered with.
@@ -1249,11 +1260,6 @@ pub type Next {
   ReadMap(answer: map_message.Outgoing)
   /// The trades service's answer to a `Ready` (`Readying`), which the trade feature reads.
   ReadTrades(delivery: trades_rule.Delivery)
-  /// What became of a money move with the guild bank (`BankingGuild`): the purse's credits, or
-  /// why nothing was written, of an item move too.
-  ReadBank(guild: GuildId, seq: Int, answer: Result(Int, GuildResult))
-  /// An item moved (`BankingGuild`): what the bags became.
-  ReadGuildItems(seq: Int, facts: unit_facts.Facts, bag: List(store.BagChange))
   /// What became of a repair the guild's bank was to pay (`BankingGuild`).
   ReadGuildRepair(
     worn: List(store.DurabilityChange),
@@ -1519,15 +1525,21 @@ fn next_of_the_guilds(
   let refused = fn(result) {
     case paying {
       Some(worn) -> ReadGuildRepair(worn:, facts:, seq:, answer: Error(result))
-      None -> ReadBank(guild:, seq:, answer: Error(result))
+      None ->
+        ReadStore(
+          reading: ForGuild(ReadBank(guild:, seq:, answer: Error(result))),
+        )
     }
   }
   case outcome {
     Banked(delivery: guilds_rule.BankAnswered(answer:)) ->
       case answer, paying {
         guilds_rule.Moved(purse:), None ->
-          ReadBank(guild:, seq:, answer: Ok(purse))
-        guilds_rule.ItemMoved(bag:), None -> ReadGuildItems(seq:, facts:, bag:)
+          ReadStore(
+            reading: ForGuild(ReadBank(guild:, seq:, answer: Ok(purse))),
+          )
+        guilds_rule.ItemMoved(bag:), None ->
+          ReadStore(reading: ForGuild(ReadGuildItems(seq:, facts:, bag:)))
         guilds_rule.Repaired, Some(worn) ->
           ReadGuildRepair(worn:, facts:, seq:, answer: Ok(Nil))
         guilds_rule.Refused(result:), _ -> refused(result)
@@ -2015,7 +2027,7 @@ fn expects(kind kind: Kind) -> Expects {
       })
     FoundingGuild(founding:, held:, seq:) ->
       ExpectsGuilds(fn(answer) {
-        ReadFoundingGuild(founding:, held:, seq:, answer:)
+        ForGuild(ReadFoundingGuild(founding:, held:, seq:, answer:))
       })
     Summoning(..)
     | LeavingMap(..)
