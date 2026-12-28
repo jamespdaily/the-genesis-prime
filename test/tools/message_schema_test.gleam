@@ -15,12 +15,12 @@ import tools/message_schema.{
   ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy,
   ArrayOfRecordCountedByField, ArrayOfUnsigned, Both, ConflictingValues,
   Constant, CountFieldNotUnsigned, DuplicateTag, DuplicateValue,
-  DuplicateValueName, DuplicateVariantName, HalfFloatAtLeast, MissingKey,
-  NamedValues, NeverTag, OneRecord, OpenAndNamed, OpenTag, TagBeyondRefused,
-  Union, UnknownCountField, UnknownRecord, UnknownVariantRecord, Unsigned,
-  UnsignedArrayCountedBy, UnsignedBelow, ValueNamedOther, ValuesOnOtherKind,
-  Variant, VariantKindDisagrees, WholeFrameInRecord, WholeFramesInMessage,
-  WrongTypeOfKey,
+  DuplicateValueName, DuplicateVariantName, FeatureWithoutModule,
+  HalfFloatAtLeast, MissingKey, NamedValues, NeverTag, OneRecord, OpenAndNamed,
+  OpenTag, TagBeyondRefused, Union, UnknownCountField, UnknownRecord,
+  UnknownVariantRecord, Unsigned, UnsignedArrayCountedBy, UnsignedBelow,
+  ValueNamedOther, ValuesOnOtherKind, Variant, VariantKindDisagrees,
+  WholeFrameInRecord, WholeFramesInMessage, WrongTypeOfKey,
 }
 import tools/owned_test
 
@@ -1297,4 +1297,62 @@ pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Ni
     == Error(WrongTypeOfKey("planted", "reads"))
   assert read(feature <> process <> "read = [\"life\"]\n", sent)
     == Error(message_schema.UnknownKey("planted", "read"))
+}
+
+/// A schema with one message of a feature no real schema has, and `entry` after it.
+fn schema_of_a_new_feature(entry: String) -> String {
+  "[[message]]\nid = 0x0001\nname = \"kite_flown\"\ndirection = \"client_to_server\"\nfeature = \"kite\"\nprocess = \"character_after_unit\"\nreads = [\"picture\"]\nevidence = \"opcode.0x1\"\nsummary = \"a planted message\"\nfields = []\n\n[[record]]\nname = \"planted_record\"\nevidence = \"x\"\nsummary = \"a planted record\"\nfields = []\n"
+  <> entry
+}
+
+/// A message of a feature the server has no code for reaches the character inside the one
+/// variant for every feature, so who takes it needs no arm of its own.
+pub fn a_schema_feature_reaches_the_character_with_no_arm_of_its_own_test() -> Nil {
+  use <- owned_test.run(5000)
+  let requests =
+    generated_file(
+      generated(schema_of_a_new_feature(
+        "\n[[feature]]\nname = \"kite\"\nmodule = \"character/kite\"\n",
+      )),
+      "client_request",
+    )
+  list.each(
+    [
+      #(
+        "pub type ClientRequest {\n  AfterUnit(request: AfterUnit)\n}",
+        "one variant of the request holds every feature",
+      ),
+      #(
+        "pub type AfterUnit {\n  Kite(asked: KiteAsked)\n}",
+        "the new feature is a variant of it",
+      ),
+      #(
+        "AfterUnit(Kite(kite_asked.KiteFlown(message:)))",
+        "the message is given to its feature inside it",
+      ),
+      #(
+        "Route(0x0001, \"character/kite\", [PictureFact])",
+        "its route names the feature's module and what it reads",
+      ),
+    ],
+    fn(expected) {
+      assert string.contains(requests, expected.0) as expected.1
+    },
+  )
+}
+
+pub fn a_feature_with_no_module_in_the_schema_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  let refused = FeatureWithoutModule(message: "kite_flown", feature: "kite")
+  assert message_schema.parse(schema_of_a_new_feature("")) == Error(refused)
+    as "a feature no `[[feature]]` entry names"
+  assert message_schema.parse(schema_of_a_new_feature(
+      "\n[[feature]]\nname = \"boat\"\nmodule = \"character/boat\"\n",
+    ))
+    == Error(refused)
+    as "another feature's entry gives it no module"
+  list.each(["kite_flown", "kite", "[[feature]]"], fn(word) {
+    assert string.contains(message_schema.describe(refused), word)
+      as { "the generator's text names " <> word }
+  })
 }

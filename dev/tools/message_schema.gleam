@@ -252,6 +252,8 @@ pub type SchemaError {
   RouteOfServerMessage(message: String)
   /// A key of a message's route holds a word that is none of its words.
   UnknownRouteWord(message: String, key: String, word: String)
+  /// A message names a feature that no `[[feature]]` entry gives a module.
+  FeatureWithoutModule(message: String, feature: String)
   /// An array field names a record the schema does not hold.
   UnknownRecord(field: String, record: String)
   /// A field is counted by a field that is not an array before it in the same
@@ -1345,6 +1347,7 @@ pub fn describe(error: SchemaError) -> String {
     UnknownKey(message:, key:) -> message <> " has the unknown key " <> key
     RouteOfServerMessage(message:) ->
       message <> " names a feature, and no client sends it"
+    FeatureWithoutModule(..) -> "a feature has no module"
     UnknownRouteWord(message:, key:, word:) ->
       message <> " has the unknown " <> key <> " " <> word
     UnknownRecord(field:, record:) ->
