@@ -260,7 +260,7 @@ fn healing_spell(
 /// and a heal of the shields or of any other vital counts as a heal as a health heal
 /// does (the client reads no Proc row to say what a heal is,
 /// `Spell4Effects.effectType.14.dataBits00`). The event's spell is the spell of the cast
-/// whose row healed, as `after` holds it or, for a cast the input ended, `before`.
+/// whose row healed (`healing_spell`).
 pub fn heals_landed(
   before before: State,
   after after: State,

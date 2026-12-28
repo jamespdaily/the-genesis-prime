@@ -220,11 +220,12 @@ pub type CasterChange {
   /// (genesis_prime/shared/item/look `start`). It ends with the modifiers' own end,
   /// `CasterChangeEnds`.
   Look(disguise: look.Disguise)
-  /// A heal (a Heal or HealShields effect): the connection raises the player's `vital`
-  /// by `amount`, the formula's value worked out at the go, and the life applies the heal
-  /// multipliers and the shield conversion to it and caps each vital at its maximum
-  /// (genesis_prime/unit/life/player_life `healed`); the go's 0x7f4 shows the result of the
-  /// same split (genesis_prime/unit/life/heal_split). `critical` is whether the heal rolled
+  /// A heal (a Heal or HealShields effect, or what a Transference effect pays back): the
+  /// connection raises the player's `vital` by `amount`, the formula's value worked out at the
+  /// go or a drain's share of the damage dealt, and the life applies the heal multipliers and
+  /// the shield conversion to it and caps each vital at its maximum
+  /// (genesis_prime/unit/life/player_life `healed`); the go's 0x7f4, or a drain's 0x247, shows
+  /// the result of the same split (genesis_prime/unit/life/heal_split). `critical` is whether the heal rolled
   /// a critical, whose severity `amount` already holds.
   Heal(vital: effect_kind.Vital, amount: Int, critical: Bool)
 }

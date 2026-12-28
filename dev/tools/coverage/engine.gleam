@@ -486,7 +486,7 @@ fn spell_effects() -> EngineDeclaration {
       ),
       Missing(
         type_number: 5,
-        reason: "11 drain rows are left out of their spells, which keep their other rows: 5 whose aim is not read (99436, 99437, 159477, 187487, 187488) and 6 whose formula holds a parameter a player's value does not read (181677, 215321, 216644, 217733, 217814, 227950), among them the drains the equip spells 81833, 82334, 82723 and 82724 start",
+        reason: "rows aimed by 10, which holds bit 8, and rows with a formula parameter a player's value does not read (the weapon type 9, the passed-in value 18), each left out of its spell, which keeps its other rows; the drains the equip spells 81833, 82334, 82723 and 82724 start are among them; no row's dataBits04 or dataBits07 is read, whose meaning is not known",
         fact_key: "Spell4Effects.effectType.5",
       ),
       Missing(

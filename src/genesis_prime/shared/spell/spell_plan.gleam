@@ -2467,9 +2467,9 @@ pub fn spell_hits_foes(
 }
 
 /// Whether a spell's area finds the caster's allies rather than foes: the mechanic is
-/// beneficial (`target_mechanic.is_beneficial`), none of the spell's own damage or crowd-control
-/// rows names the primary target or the area (`spell_hits_foes`), and its area row orders
-/// by distance, at random or by health (`Spell4AoeTargetConstraints.targetSelection` 1 to 5,
+/// beneficial (`target_mechanic.is_beneficial`), none of the spell's own damage,
+/// Transference or crowd-control rows names the primary target or the area
+/// (`spell_hits_foes`), and its area row orders by distance, at random or by health (`Spell4AoeTargetConstraints.targetSelection` 1 to 5,
 /// the orders the strike builds; 0 is no area row). The client selects no unit from an area
 /// (`Spell4AoeTargetConstraints.client_use`), so this is the server's reading of the texts'
 /// "yourself and N allies" (361096, 508644).

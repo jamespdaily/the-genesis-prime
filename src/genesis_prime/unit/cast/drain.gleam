@@ -27,6 +27,7 @@ import genesis_prime/unit/cast/state.{
   type Caster, type Dealt, type Effect, type State, type Struck, Broadcast,
   CasterChangeStarts, Dealt, Deflected, Hit, Immune,
 } as cast_state
+import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
@@ -38,6 +39,7 @@ pub fn dealt_in(
   drains drains: List(Drain),
   struck struck: List(Struck),
 ) -> List(Dealt) {
+  use <- bool.guard(when: list.is_empty(drains), return: [])
   list.flat_map(struck, fn(one) {
     case one {
       Hit(unit_id:, descriptions:, ..) ->

@@ -6130,11 +6130,12 @@ fn all_ended(cast cast: State, now now: Now) -> #(State, List(Effect)) {
   let modifiers_ended = cast_proc.modifiers_pending(cast:)
   // The go applied a QuestAdvanceObjective row already; its delay only holds the count back, so
   // the caster's death leaves its timer (a server choice). A recharge step is the player's,
-  // not a cast's, and also stays.
-  let advance_timers =
+  // not a cast's, and also stays, as does a drain that waits for its delay, whose hit was dealt
+  // and is still to be shown.
+  let surviving_timers =
     dict.filter(cast.timers, fn(_, due) { cast_state.survives_death(due:) })
   let #(cast, cancelled) = cast_tick.left(cast:)
-  let cast = State(..cast, timers: dict.merge(cast.timers, advance_timers))
+  let cast = State(..cast, timers: dict.merge(cast.timers, surviving_timers))
   #(
     cast_proc.standing_restored(cast:, aside:),
     list.flatten([
@@ -6143,7 +6144,7 @@ fn all_ended(cast cast: State, now now: Now) -> #(State, List(Effect)) {
       ended,
       lingering_finished,
       modifiers_ended,
-      cast_state.without_cancels(effects: cancelled, of: advance_timers),
+      cast_state.without_cancels(effects: cancelled, of: surviving_timers),
     ]),
   )
 }

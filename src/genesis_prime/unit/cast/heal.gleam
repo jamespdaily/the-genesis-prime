@@ -240,9 +240,10 @@ fn not_landed_log(
 /// the vitals' room leaves, by the very function the life raises the vital by
 /// (genesis_prime/unit/life/player_life `healed`), so the 0x7f4 tells what the health does,
 /// which the client's heal log reads as nHealAmount and nOverheal
-/// (`spell.heal_result_log`). The room is that of the vitals before the go, so two heal
-/// rows of one go, or a heal that lands after a delay, each measure it from there and not
-/// from what the other rows or the time in between changed.
+/// (`spell.heal_result_log`). The room is that of `caster`'s vitals. A go's heal rows give the
+/// vitals before the go, so two of one go, or a heal that lands after a delay, each measure it
+/// from there and not from what the other rows or the time in between changed; a drain gives
+/// the vitals as the drains paid before it leave them (`drain.paid`).
 pub fn split_of(
   vital vital: effect_kind.Vital,
   amount amount: Int,

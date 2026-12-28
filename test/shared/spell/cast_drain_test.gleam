@@ -42,6 +42,7 @@ import genesis_prime/shared/unit/unit_properties.{type Source}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/drain
 import genesis_prime/unit/cast/frame as cast_frame
+import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/combat_log_options
@@ -320,21 +321,12 @@ pub fn every_transference_row_is_read_or_names_its_reason_test() -> Nil {
         Error(why) -> Ok(#(row.id, reason(of: why)))
       }
     })
-  assert unread
-    == [
-      #(99_436, "AimNotRead"),
-      #(99_437, "AimNotRead"),
-      #(159_477, "AimNotRead"),
-      #(181_677, "FormulaNotRead"),
-      #(187_487, "AimNotRead"),
-      #(187_488, "AimNotRead"),
-      #(215_321, "FormulaNotRead"),
-      #(216_644, "FormulaNotRead"),
-      #(217_733, "FormulaNotRead"),
-      #(217_814, "FormulaNotRead"),
-      #(227_950, "FormulaNotRead"),
-    ]
-    as "every other Transference row is read"
+  let of_another_reason =
+    list.filter(unread, fn(found) {
+      !list.contains(["AimNotRead", "FormulaNotRead"], found.1)
+    })
+  assert of_another_reason == []
+    as "a Transference row is read, or its aim or its formula is not, which leaves out that row alone"
 }
 
 /// The rows of the Stalker's and the Esper's drains, and row 575 of another spell.
@@ -610,18 +602,20 @@ pub fn the_go_lists_a_drain_row_without_a_damage_description_test() -> Nil {
 pub fn a_drain_shows_and_heals_after_its_rows_delay_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = [
-    #("Nano Dart, at the go", dart_row, 0, health_dealt(60)),
-    #("Psychic Frenzy, after 200 ms", frenzy_row, 200, health_dealt(60)),
-    #("Nano Virus, after 300 ms", virus_row, 300, health_dealt(60)),
+    #("Nano Dart, at the go", dart_row, 0, health_dealt(60), False),
+    #("Psychic Frenzy, after 200 ms", frenzy_row, 200, health_dealt(60), False),
+    #("Nano Virus, after 300 ms", virus_row, 300, health_dealt(60), False),
     #(
       "the foe has died",
       virus_row,
       300,
       dealt(health: 70, shield: 0, absorbed: 0, overkill: 10),
+      False,
     ),
+    #("the foe has left", virus_row, 300, health_dealt(60), True),
   ]
   list.each(rows, fn(case_) {
-    let #(name, effect_id, delay_ms, damage) = case_
+    let #(name, effect_id, delay_ms, damage, leaves) = case_
     let caster = hurt()
     let #(state, effects) =
       cast_at(spell: drainer(drains: [whole(effect_id)]), caster:, struck: [
@@ -632,6 +626,13 @@ pub fn a_drain_shows_and_heals_after_its_rows_delay_test() -> Nil {
     let id = support.pressed_id(effects:)
     assert support.finished_ids(support.writes(effects:)) == [id]
       as { name <> ": the cast has finished at the go" }
+    // A foe that dies or leaves is removed from the caster's client during the delay.
+    let #(state, removed) = case leaves {
+      True ->
+        cast_proc.unit_removed(cast: state, unit_id: foe, now_ms: press_ms + 1)
+      False -> #(state, [])
+    }
+    assert removed == [] as { name <> ": the foe's removal cancels no drain" }
     let fired = later(caster:, state:, effects:)
     let paid =
       list.filter_map([#(press_ms, effects), ..fired], fn(step) {

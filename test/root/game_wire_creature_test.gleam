@@ -639,7 +639,8 @@ fn removed_units(frames: List(Frame)) -> List(Int) {
 // Whole server: the press, the cast's go, the creature's answer through the map, the row's timer in the player's unit, and the 0x247 of type 15 with the health it raises need the connection, the unit, the map and the creature under a listener and the driven clock
 pub fn a_stalkers_nano_virus_hurts_a_creature_and_heals_the_stalker_test() -> Nil {
   use <- owned_test.run(60_000)
-  let dagun = spawn_support.dagun(number: 1, x: 0.0)
+  let dagun =
+    spawn_support.without_deflect(spawn: spawn_support.dagun(number: 1, x: 0.0))
   let time = driven_time.new()
   let started =
     world_with_spawns_respawning(
