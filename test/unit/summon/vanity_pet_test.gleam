@@ -10,6 +10,7 @@
 
 import character/world_entry_support
 import genesis_prime/character/ability/ability_book_frame
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId, Spell4Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/step/step.{LogDebug, Now}
@@ -198,6 +199,47 @@ pub fn a_moving_owners_request_starts_no_cast_test() -> Nil {
   assert out(state) == None
   assert logged(effects) == 1
   assert list.length(effects) == 1 as "nothing to the client"
+}
+
+pub fn a_running_pet_cast_outlives_a_move_and_ends_with_the_clients_cancel_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, effects) =
+    cast.pet_asked(
+      cast: cast_state.new(),
+      caster: owner(),
+      base: Spell4BaseId(vind_pup_base),
+      plans: plans(),
+      now: support.at(ms: 1000),
+    )
+  let cast_id = support.started_cast_id(effects:, spell4_id: vind_pup)
+  let #(moved, _) =
+    support.run_timers_until_as(
+      caster: cast_state.Caster(..owner(), state_flags: moving),
+      state:,
+      effects:,
+      from_ms: 1000,
+      until_ms: 4000,
+    )
+  assert out(moved) == Some(vind_pup) as "the owner moved during the cast"
+  // A jump ends the cast by the client's own 0x801.
+  let assert Ok(#(cancelled, _)) =
+    support.cancelled_in(
+      plans: plans(),
+      state:,
+      cast_id:,
+      reason: cast_result.SpellCancelled,
+      bit: 1,
+      at: 1500,
+    )
+  let #(cancelled, _) =
+    support.run_timers_until_as(
+      caster: owner(),
+      state: cancelled,
+      effects:,
+      from_ms: 1500,
+      until_ms: 4000,
+    )
+  assert out(cancelled) == None
 }
 
 /// The pet of a unit's test, out: its summon and the id of the first pet of the owner 7.
