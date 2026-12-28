@@ -42,7 +42,6 @@ import genesis_prime/character/friendship/account_status
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship_step
-import genesis_prime/character/friendship/own_status
 import genesis_prime/character/group/group
 import genesis_prime/character/group/group_step
 import genesis_prime/character/group/instance_step
@@ -112,8 +111,6 @@ import genesis_prime/platform/step/step.{
   type Now, LogDebug, LogError, LogWarning,
 }
 import genesis_prime/platform/store/store
-import genesis_prime/platform/who_index
-import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/combat/kill_credit
 import genesis_prime/shared/creature/killed_unit
@@ -124,7 +121,6 @@ import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
-import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -604,115 +600,31 @@ fn taken(
             },
           )
       }
-    character_message.Applied(from:, kind:, revision:) ->
-      case from == state.unit {
-        False -> character_step.dropped(state:, what: "an Applied")
-        True -> {
-          let #(barrier, release) =
-            barrier.applied(barrier: state.barrier, kind:, revision:)
-          chat_step.released_with_chat(
-            state: State(..state, barrier:),
-            release:,
-          )
-        }
-      }
-    character_message.Chatted(asked:) -> {
-      let #(chat, effects) = chat_step.chat_taken(state:, rules:, asked:)
-      case effects {
-        // The group is read now, not after a level's wait (`barrier.own_decision`), so a line
-        // never goes to a group joined after it was typed.
-        [chat.SaysToParty(line:)] ->
-          group_step.group_decided(
-            state: State(..state, chat:),
-            decided: group.says(
-              group: state.group,
-              connection: rules.connection,
-              now_ms: now.monotonic_ms,
-              line:,
-            ),
-          )
-        // The guild is read now too, as the group is.
-        [chat.SaysToGuild(line:)] -> {
-          let verdict =
-            guild.may_say(
-              state: state.guild,
-              channel_type: line.line.channel_type,
-              channel_id: line.line.channel_id,
-            )
-          let effects = chat.guild_answered(chat:, line:, verdict:)
-          chat_step.chat_decided(state:, chat:, effects:)
-        }
-        // And the custom channels held.
-        [chat.SaysToCustom(line:)] -> {
-          let #(channels, verdict) =
-            custom_channels.may_say(
-              state: state.channels,
-              channel_id: line.line.channel_id,
-              now_ms: now.monotonic_ms,
-            )
-          let effects = chat.custom_answered(chat:, line:, verdict:)
-          chat_step.chat_decided(
-            state: State(..state, channels:),
-            chat:,
-            effects:,
-          )
-        }
-        _ -> chat_step.chat_decided(state:, chat:, effects:)
-      }
+    character_message.Applied(from:, kind:, revision:) -> {
+      use <- from_unit(state:, from:, what: "an Applied")
+      chat_step.barrier_applied(state:, rules:, now:, kind:, revision:)
     }
-    // A guild's line is shown only while the guild feature's view shows its channel.
-    character_message.Told(tell: chat_tell.GuildLine(line:, ..) as tell) -> {
-      use <- bool.guard(
-        when: !guild.hears(
-          state: state.guild,
-          channel_type: line.channel_type,
-          channel_id: line.channel_id,
-        ),
-        return: #(state, []),
+    character_message.Chatted(asked:) ->
+      chat_step.chatted(state:, rules:, now:, asked:)
+    character_message.Told(tell: chat_tell.GuildLine(line:, ..) as tell) ->
+      chat_step.guild_line_told(state:, rules:, now:, line:, tell:)
+    character_message.Told(tell: chat_tell.RealmLine(line:, ..) as tell) ->
+      chat_step.realm_line_told(state:, rules:, now:, line:, tell:)
+    character_message.Told(tell: chat_tell.Whisper(
+      whisper:,
+      speaker:,
+      from:,
+      line:,
+    )) ->
+      chat_step.whisper_told(
+        state:,
+        rules:,
+        now:,
+        whisper:,
+        speaker:,
+        from:,
+        line:,
       )
-      let #(chat, effects) = chat.told(chat: state.chat, tell:)
-      chat_step.chat_decided(state:, chat:, effects:)
-    }
-    // A custom channel's line is shown only while the channel is held.
-    character_message.Told(tell: chat_tell.RealmLine(line:, ..) as tell) -> {
-      use <- bool.guard(
-        when: line.channel_type == chat_channel.Custom
-          && !custom_channels.hears(
-          state: state.channels,
-          channel_id: line.channel_id,
-        ),
-        return: #(state, []),
-      )
-      let #(chat, effects) = chat.told(chat: state.chat, tell:)
-      chat_step.chat_decided(state:, chat:, effects:)
-    }
-    // A whisper to a player who hides from its sender is not heard, so the sender reads what it
-    // reads of a player who is not there (`opcode.0x1d9.text`, a marked guess); one's own
-    // whisper is heard. A target that hears it answers it by itself while away or busy.
-    character_message.Told(tell: chat_tell.Whisper(speaker:, ..) as tell) -> {
-      use <- bool.guard(
-        when: who_index.hidden_from(
-          asker: speaker.character_id,
-          character_id: store.character_id_number(id: state.character_id),
-          hides: who_step.hides(state:),
-        ),
-        return: #(state, chat_step.without_player(tell:)),
-      )
-      let #(chat, effects) =
-        chat.told_answering(
-          chat: state.chat,
-          tell: chat_tell.Whisper(
-            ..tell,
-            line: chat_step.shown_to_the_client(
-              state:,
-              speaker:,
-              line: tell.line,
-            ),
-          ),
-          reply: own_status.reply(state: state.status),
-        )
-      chat_step.chat_decided(state:, chat:, effects:)
-    }
     character_message.Told(tell: chat_tell.MailWaiting) ->
       mail_step.mail_waiting(state:, rules:)
     character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) -> {
@@ -735,10 +647,8 @@ fn taken(
         effects:,
       )
     }
-    character_message.Told(tell:) -> {
-      let #(chat, effects) = chat.told(chat: state.chat, tell:)
-      chat_step.chat_decided(state:, chat:, effects:)
-    }
+    character_message.Told(tell:) ->
+      chat_step.chat_told(state:, rules:, now:, tell:)
     character_message.FriendTold(tell:) ->
       friendship_step.friend_told(state:, rules:, tell:)
     character_message.GroupEntered(own_realm:, map:) ->
@@ -767,40 +677,11 @@ fn taken(
     character_message.GroupDelivered(addressed:) ->
       group_step.group_delivered(state:, rules:, now:, addressed:)
     character_message.ChannelsEntered ->
-      chat_step.channels_decided(
-        state:,
-        decided: custom_channels.entered(
-          state: state.channels,
-          player: chat_step.channel_player(state:, rules:),
-        ),
-      )
+      chat_step.channels_entered(state:, rules:, now:)
     character_message.ChannelAsked(request:) ->
-      case state.leaving {
-        Some(_) ->
-          character_step.dropped(
-            state:,
-            what: "a channel request of a leaving player",
-          )
-        None ->
-          chat_step.channels_decided(
-            state:,
-            decided: custom_channels.asked(
-              state: state.channels,
-              player: chat_step.channel_player(state:, rules:),
-              request:,
-              now_ms: now.monotonic_ms,
-            ),
-          )
-      }
+      chat_step.channel_asked(state:, rules:, now:, request:)
     character_message.ChannelDelivered(addressed:) ->
-      chat_step.channels_decided(
-        state:,
-        decided: custom_channels.delivered(
-          state: state.channels,
-          player: chat_step.channel_player(state:, rules:),
-          addressed:,
-        ),
-      )
+      chat_step.channel_delivered(state:, rules:, now:, addressed:)
     character_message.GuildEntered(own_realm:) ->
       guild_step.guild_entered(state:, rules:, now:, own_realm:)
     character_message.GuildAsked(request:, own_realm:) ->
@@ -2443,13 +2324,7 @@ fn timer_fired(
     character_message.GroupRetryTimer ->
       group_step.group_retry_fired(state:, rules:, now:)
     character_message.ChannelRetryTimer ->
-      chat_step.channels_decided(
-        state:,
-        decided: custom_channels.retry_due(
-          state: state.channels,
-          player: chat_step.channel_player(state:, rules:),
-        ),
-      )
+      chat_step.channel_retry_fired(state:, rules:, now:)
     character_message.GuildRetryTimer ->
       guild_step.guild_retry_fired(state:, rules:, now:)
     character_message.GuildInviteTimer(invite:) ->
