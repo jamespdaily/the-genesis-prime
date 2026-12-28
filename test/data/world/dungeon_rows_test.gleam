@@ -90,7 +90,7 @@ fn goal_row(
     event_id:,
     step:,
     position:,
-    kind: "counted",
+    kind: dungeon_rows.KillsOfItsGroup,
     creature_ids: [],
     location_id: None,
     area_zone_id: None,
@@ -118,29 +118,29 @@ fn base() -> Rows {
     ],
     events: [event_row(680, 3180, 4690)],
     goals: [
-      GoalRow(..goal_row(4397, 680, Some(1), 1), kind: "arrived"),
+      GoalRow(..goal_row(4397, 680, Some(1), 1), kind: dungeon_rows.Arrival),
       GoalRow(
         ..goal_row(4425, 680, Some(2), 1),
-        kind: "named",
+        kind: dungeon_rows.DeathsOfNamed,
         creature_ids: [67_999, 68_000],
         held: True,
       ),
       GoalRow(
         ..goal_row(4421, 680, Some(3), 1),
-        kind: "arrived",
+        kind: dungeon_rows.Arrival,
         location_id: Some(48_716),
       ),
       GoalRow(
         ..goal_row(4655, 680, Some(4), 1),
-        kind: "walked",
+        kind: dungeon_rows.WalkToMark,
         walker_id: Some(68_886),
-        walk_mark: Some("pause"),
+        walk_mark: Some(dungeon_event.AtPause),
       ),
       GoalRow(
         ..goal_row(4641, 680, Some(5), 1),
-        kind: "used",
+        kind: dungeon_rows.UsesOfItsGroup,
         walker_id: Some(68_886),
-        walk_mark: Some("end"),
+        walk_mark: Some(dungeon_event.AtEnd),
       ),
       goal_row(4416, 680, None, 1),
       GoalRow(..goal_row(4584, 680, None, 2), opens_after_id: Some(4416)),
@@ -482,7 +482,7 @@ pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
     ),
     #(
       "an arrival with no place",
-      goal(base(), 4655, fn(row) { GoalRow(..row, kind: "arrived") }),
+      goal(base(), 4655, fn(row) { GoalRow(..row, kind: dungeon_rows.Arrival) }),
       [#("dungeon_goal", "an arrival with no place")],
     ),
     #(
@@ -559,15 +559,11 @@ fn normalised(records: Selected) -> Selected {
         dungeon_event.DungeonEvent(
           ..record,
           held: sorted(record.held, fn(held) { held.value }),
-          // A creature's prop is under a thousand, so the two make one key.
-          doors: sorted(record.doors, fn(door) {
-            door.creature.value
-            * 1000
-            + case door {
-              dungeon_event.Door(..) -> 0
-              dungeon_event.PropDoor(prop:, ..) -> prop
-            }
-          }),
+          // A stable sort by the prop, then by the creature.
+            doors: sorted(record.doors, fn(door) {
+              option.unwrap(dungeon_event.prop_of(door), 0)
+            })
+            |> sorted(fn(door) { door.creature.value }),
           walks: sorted(record.walks, fn(walk) { walk.creature.value }),
           windows: sorted(record.windows, fn(window) { window.creature.value }),
           waits: sorted(record.waits, fn(wait) { wait.objective.value }),

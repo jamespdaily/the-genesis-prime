@@ -13,7 +13,7 @@
 //// ```
 ////
 //// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/kind/world_kind),
-////   or a world with a record here, as the expedition Infestation is (World type 1, which
+////   or a world with a dungeon row, as the expedition Infestation is (World type 1, which
 ////   179 worlds have, most of them quest worlds). Each keeps a copy for a group; which copy
 ////   a character enters is genesis_prime/character/residence/residence_map's.
 //// - **Entrances** are portals outside (genesis_prime/unit/movement/portal), walked into or
@@ -224,13 +224,7 @@ pub fn return_place(
   let row = fn(entrance: Entrance) {
     start_place.place_of_row(tables:, location_id: entrance.return_location_id)
   }
-  let own =
-    list.filter(dungeon.entrances, fn(entrance) {
-      case entrance.faction {
-        Some(own) -> own == faction
-        None -> True
-      }
-    })
+  let own = list.filter(dungeon.entrances, serves(_, faction))
   let used = fn(kept) {
     list.find_map(own, fn(entrance) {
       use place <- result.try(row(entrance))
@@ -251,6 +245,14 @@ pub fn return_place(
   |> option.to_result(Nil)
   |> result.try(used)
   |> result.lazy_or(fn() { list.first(own) |> result.try(row) })
+}
+
+/// Whether players of the faction are returned beside the entrance.
+pub fn serves(entrance: Entrance, faction: Faction2Id) -> Bool {
+  case entrance.faction {
+    Some(own) -> own == faction
+    None -> True
+  }
 }
 
 /// How far a kept place may lie from a return row, on each of x and z.

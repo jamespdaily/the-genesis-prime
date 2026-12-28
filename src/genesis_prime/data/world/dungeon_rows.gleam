@@ -18,15 +18,16 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/matching_game_map
 import genesis_prime/data/table/public_event
-import genesis_prime/data/table/public_event_objective
-import genesis_prime/data/table/world_location2
+import genesis_prime/data/table/public_event_objective.{
+  type PublicEventObjective,
+}
 import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/dungeon.{type Dungeon, type Pad, Dungeon}
 import genesis_prime/data/world/dungeon_event.{
   type DungeonEvent, type Goal, type Mark, DungeonEvent,
 }
 import genesis_prime/data/world/public_event as event_rows
-import genesis_prime/data/world/start_place
+import genesis_prime/data/world/start_place.{type Place}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -71,6 +72,16 @@ pub type EventRow {
   )
 }
 
+/// What finishes a goal, its row's `kind`.
+pub type Kind {
+  KillsOfItsGroup
+  DeathsOfNamed
+  UsesOfItsGroup
+  UsesOfNamed
+  Arrival
+  WalkToMark
+}
+
 /// A row of `dungeon_goal`.
 pub type GoalRow {
   GoalRow(
@@ -78,7 +89,7 @@ pub type GoalRow {
     event_id: Int,
     step: Option(Int),
     position: Int,
-    kind: String,
+    kind: Kind,
     creature_ids: List(Int),
     location_id: Option(Int),
     area_zone_id: Option(Int),
@@ -88,7 +99,7 @@ pub type GoalRow {
     spent: Bool,
     held: Bool,
     walker_id: Option(Int),
-    walk_mark: Option(String),
+    walk_mark: Option(Mark),
     opens_with_id: Option(Int),
     opens_after_id: Option(Int),
   )
@@ -295,12 +306,15 @@ fn creatures(
   list.try_each(creature_ids, creature(tables, _))
 }
 
-/// A WorldLocation2 row a player can be put at (`start_place.place_of_row`).
-fn place(tables: table_store.Tables, location_id: Int) -> Result(Nil, Broken) {
-  holds(
-    result.is_ok(start_place.place_of_row(tables:, location_id:)),
+/// The place of a WorldLocation2 row a player can be put at.
+fn place(
+  tables: table_store.Tables,
+  location_id: Int,
+) -> Result(Place, Broken) {
+  start_place.place_of_row(tables:, location_id:)
+  |> result.replace_error(Broken(
     "WorldLocation2 " <> int.to_string(location_id) <> " has no row",
-  )
+  ))
 }
 
 /// A WorldLocation2 row of the world.
@@ -309,12 +323,9 @@ fn place_in(
   world_id: Int,
   location_id: Int,
 ) -> Result(Nil, Broken) {
-  use Nil <- result.try(place(tables, location_id))
+  use found <- result.try(place(tables, location_id))
   holds(
-    case world_location2.get(tables:, id: WorldLocation2Id(location_id)) {
-      Ok(row) -> row.world_id == world_id
-      Error(Nil) -> False
-    },
+    start_place.world_id(found) == world_id,
     "WorldLocation2 "
       <> int.to_string(location_id)
       <> " is not in World "
@@ -329,27 +340,27 @@ fn world_of(rows: Rows, event_id: Int) -> Result(Int, Broken) {
   |> result.replace_error(Broken("its event has no dungeon_event row"))
 }
 
-/// An objective of the event.
+/// The row of an objective of the event.
 fn objective(
   tables: table_store.Tables,
   objective_id: Int,
   event_id: Int,
-) -> Result(Nil, Broken) {
-  holds(
-    case
-      public_event_objective.get(
-        tables:,
-        id: PublicEventObjectiveId(objective_id),
-      )
-    {
-      Ok(row) -> row.public_event_id == event_id
-      Error(Nil) -> False
-    },
-    "PublicEventObjective "
-      <> int.to_string(objective_id)
-      <> " is no objective of PublicEvent "
-      <> int.to_string(event_id),
-  )
+) -> Result(PublicEventObjective, Broken) {
+  case
+    public_event_objective.get(
+      tables:,
+      id: PublicEventObjectiveId(objective_id),
+    )
+  {
+    Ok(row) if row.public_event_id == event_id -> Ok(row)
+    Ok(_) | Error(Nil) ->
+      Error(Broken(
+        "PublicEventObjective "
+        <> int.to_string(objective_id)
+        <> " is no objective of PublicEvent "
+        <> int.to_string(event_id),
+      ))
+  }
 }
 
 fn dungeon_rule(
@@ -377,7 +388,7 @@ fn dungeon_rule(
   holds(
     list.any(rows.entrances, fn(entrance) {
       entrance.world_id == row.world_id
-      && { entrance.faction_id == None || entrance.faction_id == Some(faction) }
+      && dungeon.serves(entrance_of(entrance), Faction2Id(faction))
     }),
     "faction " <> int.to_string(faction) <> " has no entrance",
   )
@@ -388,7 +399,7 @@ fn entrance_rule(
   row: EntranceRow,
 ) -> Result(Nil, Broken) {
   use Nil <- result.try(creature(tables, row.creature_id))
-  place(tables, row.return_location_id)
+  place(tables, row.return_location_id) |> result.replace(Nil)
 }
 
 fn event_rule(
@@ -406,7 +417,11 @@ fn event_rule(
       <> " is no event of World "
       <> int.to_string(row.world_id),
   ))
-  use Nil <- result.try(objective(tables, row.timer_objective_id, row.event_id))
+  use _timer <- result.try(objective(
+    tables,
+    row.timer_objective_id,
+    row.event_id,
+  ))
   holds(
     list.any(rows.goals, fn(goal) {
       goal.event_id == row.event_id && goal.step != None
@@ -420,11 +435,15 @@ fn goal_rule(
   tables: table_store.Tables,
   row: GoalRow,
 ) -> Result(Nil, Broken) {
-  use Nil <- result.try(objective(tables, row.objective_id, row.event_id))
+  use found <- result.try(objective(tables, row.objective_id, row.event_id))
   use Nil <- result.try(creatures(tables, row.creature_ids))
   use Nil <- result.try(case row.kind {
-    "arrived" -> arrival_place(rows, tables, row)
-    _ -> Ok(Nil)
+    Arrival -> arrival_place(rows, tables, row, found)
+    KillsOfItsGroup
+    | DeathsOfNamed
+    | UsesOfItsGroup
+    | UsesOfNamed
+    | WalkToMark -> Ok(Nil)
   })
   use Nil <- result.try(case row.area_zone_id {
     None -> Ok(Nil)
@@ -435,7 +454,7 @@ fn goal_rule(
       )
   })
   use Nil <- result.try(case row.walk_mark, row.walker_id {
-    Some("pause"), Some(walker) ->
+    Some(dungeon_event.AtPause), Some(walker) ->
       holds(
         list.any(rows.parts, fn(part) {
           part.event_id == row.event_id
@@ -450,10 +469,8 @@ fn goal_rule(
   let waited = option.or(row.opens_with_id, row.opens_after_id)
   holds(
     !list.any(rows.goals, fn(other) {
-      row.step == None
+      waited == Some(other.objective_id)
       && other.step == None
-      && other.event_id == row.event_id
-      && waited == Some(other.objective_id)
       && other.position >= row.position
     }),
     "it waits for a bonus goal that is judged after it",
@@ -465,17 +482,11 @@ fn arrival_place(
   rows: Rows,
   tables: table_store.Tables,
   row: GoalRow,
+  found: PublicEventObjective,
 ) -> Result(Nil, Broken) {
-  use objective <- result.try(
-    public_event_objective.get(
-      tables:,
-      id: PublicEventObjectiveId(row.objective_id),
-    )
-    |> result.replace_error(Broken("an arrival with no place")),
-  )
   let location =
     dungeon_event.arrival_location(
-      row: objective,
+      row: found,
       place: option.map(row.location_id, WorldLocation2Id),
     )
   case location.value {
@@ -608,13 +619,7 @@ fn dungeon_of(rows: Rows, row: DungeonRow) -> Dungeon {
       |> list.sort(fn(first, second) {
         int.compare(first.position, second.position)
       })
-      |> list.map(fn(entrance) {
-        dungeon.Entrance(
-          creature_id: entrance.creature_id,
-          return_location_id: entrance.return_location_id,
-          faction: option.map(entrance.faction_id, Faction2Id),
-        )
-      }),
+      |> list.map(entrance_of),
     exit_creature_id: row.exit_creature_id,
     start_location_id: row.start_location_id,
     entry: case row.clicked {
@@ -628,6 +633,14 @@ fn dungeon_of(rows: Rows, row: DungeonRow) -> Dungeon {
     },
     fall_height: row.fall_height,
     finder_map_id: row.finder_map_id,
+  )
+}
+
+fn entrance_of(row: EntranceRow) -> dungeon.Entrance {
+  dungeon.Entrance(
+    creature_id: row.creature_id,
+    return_location_id: row.return_location_id,
+    faction: option.map(row.faction_id, Faction2Id),
   )
 }
 
@@ -700,13 +713,12 @@ fn event_of(rows: Rows, row: EventRow) -> DungeonEvent {
       }),
     // A walked goal's mark is what finishes it; any other goal's mark is what it waits for.
     waits: list.filter_map(goals, fn(goal) {
-      case goal.kind, goal.walker_id, goal.walk_mark {
-        "walked", _, _ -> Error(Nil)
-        _, Some(walker), Some(mark) ->
+      case goal.kind == WalkToMark, goal.walker_id, goal.walk_mark {
+        False, Some(walker), Some(mark) ->
           Ok(dungeon_event.Wait(
             PublicEventObjectiveId(goal.objective_id),
             creature: Creature2Id(walker),
-            mark: mark_of(mark),
+            mark:,
           ))
         _, _, _ -> Error(Nil)
       }
@@ -714,30 +726,25 @@ fn event_of(rows: Rows, row: EventRow) -> DungeonEvent {
   )
 }
 
-/// The schema's checks give each kind its columns and name each kind and mark, so any other
-/// row is a bug.
+/// The schema's checks give a walked goal its walker and mark, so one without is a bug.
 fn goal_of(row: GoalRow) -> Goal {
   let objective = PublicEventObjectiveId(row.objective_id)
   let creatures = list.map(row.creature_ids, Creature2Id)
   case row.kind, row.walker_id, row.walk_mark {
-    "counted", _, _ -> dungeon_event.Counted(objective)
-    "named", _, _ -> dungeon_event.Named(objective, creatures:)
-    "used_of", _, _ ->
+    KillsOfItsGroup, _, _ -> dungeon_event.Counted(objective)
+    DeathsOfNamed, _, _ -> dungeon_event.Named(objective, creatures:)
+    UsesOfNamed, _, _ ->
       dungeon_event.UsedOf(objective, creatures:, spent: row.spent)
-    "used", _, _ -> dungeon_event.Used(objective)
-    "arrived", _, _ ->
+    UsesOfItsGroup, _, _ -> dungeon_event.Used(objective)
+    Arrival, _, _ ->
       dungeon_event.Arrived(
         objective,
         place: option.map(row.location_id, WorldLocation2Id),
         further: further_of(row),
       )
-    "walked", Some(walker), Some(mark) ->
-      dungeon_event.Walked(
-        objective,
-        creature: Creature2Id(walker),
-        mark: mark_of(mark),
-      )
-    _, _, _ -> panic as "the schema's checks allow no other goal row"
+    WalkToMark, Some(walker), Some(mark) ->
+      dungeon_event.Walked(objective, creature: Creature2Id(walker), mark:)
+    WalkToMark, _, _ -> panic as "dungeon_goal_a_walked_goal_has_a_mark holds"
   }
 }
 
@@ -748,14 +755,6 @@ fn further_of(row: GoalRow) -> Option(dungeon_event.ArrivalArea(Int)) {
     None, Some(x), Some(z), Some(radius) ->
       Some(dungeon_event.InCircle(event_rows.Circle(x:, z:, radius:)))
     None, _, _, _ -> None
-  }
-}
-
-fn mark_of(mark: String) -> Mark {
-  case mark {
-    "pause" -> dungeon_event.AtPause
-    "end" -> dungeon_event.AtEnd
-    _ -> panic as "the schema's checks allow no other mark"
   }
 }
 

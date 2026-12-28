@@ -521,20 +521,14 @@ fn read(
   )
   use harvest_rows <- result.try(harvest_queried(db))
   use event_rows <- result.try(events_queried(db))
-  use dungeon_row_sets <- result.try(
-    content_dungeon.rows(db:, failed: fn(table) {
-      fn(error) {
-        QueryFailed(table:, reason: worker.describe_query_error(error))
-      }
-    }),
-  )
-  use store_rows <- result.try(
-    content_store_catalog.rows(db:, failed: fn(table) {
-      fn(error) {
-        QueryFailed(table:, reason: worker.describe_query_error(error))
-      }
-    }),
-  )
+  use dungeon_row_sets <- result.try(content_dungeon.rows(
+    db:,
+    failed: query_failed,
+  ))
+  use store_rows <- result.try(content_store_catalog.rows(
+    db:,
+    failed: query_failed,
+  ))
   // The first term put, before any reader below: the selections, the placement and the
   // judging of the spawns read the dungeons through these tables. A query that fails stops
   // the load with no term put; a row refused below leaves these two, which nothing reads. A
@@ -968,6 +962,11 @@ fn read(
   }
 }
 
+/// The load's failure for a query of the table that fails.
+fn query_failed(table: String) -> fn(pog.QueryError) -> LoadError {
+  fn(error) { QueryFailed(table:, reason: worker.describe_query_error(error)) }
+}
+
 /// The rows of the three harvest tables.
 fn harvest_queried(
   db: pog.Connection,
@@ -979,22 +978,17 @@ fn harvest_queried(
   ),
   LoadError,
 ) {
-  let failed = fn(table) {
-    fn(error) {
-      QueryFailed(table:, reason: worker.describe_query_error(error))
-    }
-  }
   use yields <- result.try(
     content_harvest.yields(db)
-    |> result.map_error(failed(harvest_yield.yield_table)),
+    |> result.map_error(query_failed(harvest_yield.yield_table)),
   )
   use steps <- result.try(
     content_harvest.steps(db)
-    |> result.map_error(failed(harvest_yield.step_table)),
+    |> result.map_error(query_failed(harvest_yield.step_table)),
   )
   use grants <- result.map(
     content_harvest.grants(db)
-    |> result.map_error(failed(harvest_yield.grant_table)),
+    |> result.map_error(query_failed(harvest_yield.grant_table)),
   )
   #(yields, steps, grants)
 }
@@ -1010,22 +1004,17 @@ fn events_queried(
   ),
   LoadError,
 ) {
-  let failed = fn(table) {
-    fn(error) {
-      QueryFailed(table:, reason: worker.describe_query_error(error))
-    }
-  }
   use runs <- result.try(
     content_public_event.runs(db)
-    |> result.map_error(failed(public_event.run_table)),
+    |> result.map_error(query_failed(public_event.run_table)),
   )
   use goals <- result.try(
     content_public_event.goals(db)
-    |> result.map_error(failed("public_event_goal")),
+    |> result.map_error(query_failed("public_event_goal")),
   )
   use units <- result.map(
     content_public_event.units(db)
-    |> result.map_error(failed("public_event_unit")),
+    |> result.map_error(query_failed("public_event_unit")),
   )
   #(runs, goals, units)
 }

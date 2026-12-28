@@ -429,5 +429,7 @@ pub fn with_stored_dungeons(
   database database: String,
   tables tables: table_store.Tables,
 ) -> table_store.Tables {
-  content_dungeon.beside(tables:, selected: dungeon_records(database:, tables:))
+  let key = owned_key.new_fixture_key()
+  content_dungeon.put(key:, selected: dungeon_records(database:, tables:))
+  table_store.with_content(tables:, key:)
 }
