@@ -4467,3 +4467,12 @@ pub fn every_planned_spell_whose_caster_the_flag_counts_differently_is_listed_te
     |> list.map(fn(found) { found.spell4_id.value })
   assert loses == [87_595] as "no other spell loses its caster"
 }
+
+pub fn a_mount_an_item_gives_has_its_area_built_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 18990 is the mount of item 4101's UnlockMount row, and no class's ability: a go of a
+  // spell with no area selects nobody.
+  let assert Ok(areas) = spell_area.build(tables: fixture_tables.shared())
+    as "the fixture builds its areas"
+  assert result.is_ok(spell_area.of_spell(areas:, spell4_id: Spell4Id(18_990)))
+}

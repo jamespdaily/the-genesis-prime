@@ -44,7 +44,7 @@ import genesis_prime/data/message/account_item_take_request.{
 import genesis_prime/data/message/account_operation_result.{
   type AccountOperationResult, AccountOperationResult,
 }
-import genesis_prime/data/table/id.{AccountItemId, Item2Id}
+import genesis_prime/data/table/id.{AccountItemId, Item2Id, Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldAccountCurrency, type HeldAccountItem, HeldAccountCurrency,
@@ -52,6 +52,7 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/quest/prerequisite.{Fails, NotRead, Passes}
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import genesis_prime/unit/sight/shown
 import gleam/dict
@@ -1084,4 +1085,28 @@ pub fn an_item_taken_from_the_account_inventory_is_soulbound_test() -> Nil {
   assert onto.make == []
   let assert [_] = onto.grow as "the bound stack grows"
   Nil
+}
+
+/// AccountItem 14 gives Item2 41024, the item of the mount Spell4 66663 (Spell4Base 44433),
+/// under Prerequisite 33307, one of whose conditions is that the character does not hold that
+/// ability.
+pub fn an_account_item_for_a_known_mount_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let item = HeldAccountItem(entry_id: entry, account_item_id: 14)
+  let #(state, rules) = holding(items: [item], currencies: [])
+  let #(_, outs) =
+    stepped(state:, rules:, message: take(entry, facts_support.none()))
+  let assert store.TakeAccountItem(..) = driver.account_items_asked(outs:)
+    as "a character that does not know the mount takes the item"
+  let known =
+    State(..state, collected: [
+      ability_book.Collected(
+        spell4_id: 66_663,
+        position: 0,
+        base: Spell4BaseId(44_433),
+      ),
+    ])
+  let #(_, outs) =
+    stepped(state: known, rules:, message: take(entry, facts_support.none()))
+  assert results(settled(outs:)) == [result(result_prerequisite)]
 }

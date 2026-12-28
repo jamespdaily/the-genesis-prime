@@ -70,7 +70,7 @@ pub fn stat(
   list.find_map(tail.stats, fn(stat) {
     case stat.stat_id == stat_id, stat.value {
       True, unit_stat_value.Integer(UnitStatInteger(value:)) -> Ok(value)
-      True, unit_stat_value.Float(..) | False, _ -> Error(Nil)
+      _, _ -> Error(Nil)
     }
   })
 }

@@ -529,7 +529,7 @@ fn read(
     server_proxy.select(
       rows: proxy_rows,
       tables:,
-      plans: spell_plan.plans(tables:),
+      plans: spell_plan.plans_with_later(tables:),
     )
   let proxy_refusals = case proxies {
     Ok(..) -> []

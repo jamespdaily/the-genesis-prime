@@ -1765,8 +1765,7 @@ fn player_snapshot_taken(
       Relation(generation: held, state: AwaitingSnapshot)
         if held == generation
       -> Ok(#(player_unit.unit_id(unit: owner.unit), viewing))
-      Relation(state: AwaitingSnapshot, ..) | Relation(state: Relaying, ..) ->
-        Error(Nil)
+      _ -> Error(Nil)
     }
   }
   case awaited {
@@ -2015,9 +2014,7 @@ fn snapshot_taken(
       Ok(Relation(generation: held, state: AwaitingSnapshot))
         if held == generation
       -> Ok(Nil)
-      Ok(Relation(state: AwaitingSnapshot, ..))
-      | Ok(Relation(state: Relaying, ..))
-      | Error(Nil) -> Error(Nil)
+      _ -> Error(Nil)
     })
     Ok(#(spawn, spawn_state, relations))
   }
@@ -3499,12 +3496,7 @@ fn swept(
         Live(unit_id:, life:, idle_since_ms: Some(since_ms), ..)
           if now_ms - since_ms >= state.settings.idle_stop_ms
         -> Ok(#(entry.0, unit_id, life))
-        Live(..)
-        | Retiring(..)
-        | Respawning(..)
-        | Releasing(..)
-        | WaitingForRestart
-        | Failed -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
     |> list.filter(fn(idle) {

@@ -632,6 +632,7 @@ pub fn select_rows_3_test() -> Nil {
         quests: [],
         action_sets: limited_action_set.rows(saved: limited_action_set.none()),
         schematics: [],
+        collected: [],
         reward_tracks: [],
         bind_point_id: 0,
         account_currencies: [],

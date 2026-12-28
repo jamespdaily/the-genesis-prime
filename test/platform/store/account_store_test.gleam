@@ -36,6 +36,7 @@ import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/migration
 import genesis_prime/platform/service/service.{ToWorker}
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, type ActionSlotRow, type ActiveQuest, type QuestRow, Abandoned,
@@ -1194,6 +1195,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       limited_action_set.rows(saved: limited_action_set.none()),
       [],
       [],
+      collected: [],
       reward_tracks: [],
       bind_point_id: 0,
       account_currencies: [],
@@ -1337,6 +1339,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       limited_action_set.rows(saved: limited_action_set.none()),
       [],
       [],
+      collected: [],
       reward_tracks: [],
       bind_point_id: 0,
       account_currencies: [],
@@ -3049,17 +3052,13 @@ fn destroy(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Items(
-      DeleteItem(
-        open_sets: [],
-        account_id: account,
-        character_id:,
-        session_epoch: character_support.epoch(epoch),
-        item:,
-        learn: [],
-        unlock: [],
-      ),
-    ),
+    request: Items(DeleteItem(
+      account_id: account,
+      character_id:,
+      session_epoch: character_support.epoch(epoch),
+      item:,
+      gives: item_gives.nothing,
+    )),
   )
 }
 
@@ -6937,19 +6936,15 @@ fn spend(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Items(
-      SpendItem(
-        open_sets: [],
-        account_id: account,
-        character_id:,
-        session_epoch: character_support.epoch(epoch),
-        item:,
-        stack_count:,
-        charges:,
-        learn: [],
-        unlock: [],
-      ),
-    ),
+    request: Items(SpendItem(
+      account_id: account,
+      character_id:,
+      session_epoch: character_support.epoch(epoch),
+      item:,
+      stack_count:,
+      charges:,
+      gives: item_gives.nothing,
+    )),
   )
 }
 

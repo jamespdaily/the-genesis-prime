@@ -243,7 +243,7 @@ fn entries_of(
           case draw.placing {
             AtTelegraphPosition ->
               Ok(telegraph_position_of(draw:, unit:, role_bit:))
-            AtInitialPosition | OnTheUnit -> Error(Nil)
+            _ -> Error(Nil)
           }
         }),
       )

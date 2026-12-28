@@ -691,25 +691,7 @@ fn rights_word_of(change: store.GuildChange) -> Option(#(GuildId, Int)) {
   case change {
     store.SetRankBank(guild:, rank_index:, value: store.TabRights(_)) ->
       Some(#(guild, rank_index))
-    store.SetRankBank(value: store.MoneyLimit(_), ..)
-    | store.SetRankBank(value: store.RepairLimit(_), ..)
-    | store.Join(..)
-    | store.Leave(..)
-    | store.Kick(..)
-    | store.Disband(..)
-    | store.AddRank(..)
-    | store.RemoveRank(..)
-    | store.ModifyRank(..)
-    | store.RenameRank(..)
-    | store.Promote(..)
-    | store.Demote(..)
-    | store.MakeLeader(..)
-    | store.SetMessageOfTheDay(..)
-    | store.SetInfo(..)
-    | store.SetNote(..)
-    | store.MoveMoney(..)
-    | store.BuyTab(..)
-    | store.NameTab(..) -> None
+    _ -> None
   }
 }
 

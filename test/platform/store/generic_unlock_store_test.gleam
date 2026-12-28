@@ -14,6 +14,7 @@
 
 import character/world_entry_support
 import genesis_prime/data/message/generic_unlock_list
+import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{
   CharacterLoaded, DeleteItem, ForItems, ItemsNotSaved, ItemsSaved, SaveRefused,
 }
@@ -36,13 +37,11 @@ fn deleting(
   unlock unlock: List(Int),
 ) -> store.Request {
   store.Items(DeleteItem(
-    open_sets: [],
     account_id: stored.account,
     character_id: stored.character_id,
     session_epoch: epoch,
     item:,
-    learn: [],
-    unlock:,
+    gives: item_gives.ItemGives(..item_gives.nothing, account_unlocks: unlock),
   ))
 }
 

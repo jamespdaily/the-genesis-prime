@@ -4331,9 +4331,29 @@ Creature2	69062	an ambushing Skeech	fragment_zero_event_test
 Creature2	69063	an ambushing Skeech	fragment_zero_event_test
 Creature2	69064	an ambushing Skeech	fragment_zero_event_test
 Creature2	69065	an ambushing Skeech	fragment_zero_event_test
+Spell4	41429	Ricochet tier 1	cast_normal_go_test
+Spell4	54829	Ricochet tier 2	cast_normal_go_test
+Spell4	54830	Ricochet tier 3	cast_normal_go_test
+Spell4	54831	Ricochet tier 4	cast_normal_go_test
+Spell4	54832	Ricochet tier 5	cast_normal_go_test
+Spell4	54833	Ricochet tier 6	cast_normal_go_test
+Spell4	54834	Ricochet tier 7	cast_normal_go_test
+Spell4	54835	Ricochet tier 8	cast_normal_go_test
+Spell4	54836	Ricochet tier 9	cast_normal_go_test
+Spell4	35741	the 20 Volatility a Ricochet gives	cast_normal_go_test
+Spell4	78138	the buff Ricochet tier 9 starts	server_proxy_test
+Spell4	42277	Pulse Blast's tier 8 buff, a row of phaseFlags 2	normal_cast_phase_test
+Spell4	55895	Geist tier 9, a type 71 row on the caster	cast_normal_go_test
+SpellLevel	1201	Ricochet, an Engineer ability of level 20	server_proxy_test
 GuildPerk	36	BankTab1, the guild's bank tab 1	guild_bank.requirements
 GuildPerk	3	BankTab2, the guild's bank tab 2	guild_bank.requirements
 GuildPerk	7	BankTab3, the guild's bank tab 3	guild_bank.requirements
 GuildPerk	8	BankTab4, the guild's bank tab 4	guild_bank.requirements
 GuildPerk	9	BankTab5, the guild's bank tab 5	guild_bank.requirements
 Spell4	2823	ground mount summon, a SummonMount row	ride_step_test
+Item2	4101	the mount item of Spell4 18990	character_collected_rule_test
+Item2	41024	the mount item AccountItem 14 gives	character_account_inventory_rule_test
+Item2	49854	a rented mount item	cast_item_use_test
+AccountItem	14	account item of a mount item	character_account_inventory_rule_test
+Spell4	18990	the mount Item2 4101 teaches	world_entry_collected_test
+Spell4	66663	the mount Item2 41024 teaches	world_entry_collected_test

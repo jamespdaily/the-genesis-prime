@@ -300,7 +300,7 @@ fn by_a_row(
               failed: list.filter_map(verdicts, fn(pair) {
                 case pair.1 {
                   Fails(code:) -> Ok(#(pair.0, code))
-                  Holds | NotRead(..) | Unloadable(..) -> Error(Nil)
+                  _ -> Error(Nil)
                 }
               }),
             ),

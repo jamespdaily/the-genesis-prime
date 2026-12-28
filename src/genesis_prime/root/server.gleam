@@ -1384,25 +1384,7 @@ fn who_index_sent(
 ) -> Result(Nil, Nil) {
   case to {
     step.WhoTable -> who_table.apply(name: table, from: process.self(), change:)
-    step.Sessions
-    | step.HandOff
-    | step.Store
-    | step.Maps
-    | step.Map(..)
-    | step.Connection(..)
-    | step.Unit(..)
-    | step.Creature(..)
-    | step.CharacterNamed(..)
-    | step.ZoneChannel(..)
-    | step.RealmChannel(..)
-    | step.GuildChannel(..)
-    | step.HomeVisitors(..)
-    | step.CustomChannel(..)
-    | step.WhoIndex
-    | step.Groups
-    | step.Guilds
-    | step.Channels
-    | step.Trades -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -1696,26 +1678,7 @@ pub fn unit_launch(
 ) -> Result(start.UnitLaunch, Nil) {
   case outgoing {
     map_message.StartsUnit(launch:) -> Ok(launch)
-    map_message.Joined(..)
-    | map_message.NotJoined(..)
-    | map_message.UnitFailedToStart(..)
-    | map_message.Summoned(..)
-    | map_message.NotSummoned(..)
-    | map_message.Left
-    | map_message.Noticed(..)
-    | map_message.Relayed(..)
-    | map_message.Seen(..)
-    | map_message.Unseen(..)
-    | map_message.Retire
-    | map_message.Walk(..)
-    | map_message.Approached(..)
-    | map_message.Withdrew(..)
-    | map_message.PlayerDied(..)
-    | map_message.CasterGone(..)
-    | map_message.Looked(..)
-    | map_message.ToldCreature(..)
-    | map_message.CopyUse(..)
-    | map_message.CopyReset(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -1963,26 +1926,7 @@ fn creature_reach(
               )),
             ),
           ))
-        step.Sessions
-        | step.HandOff
-        | step.Store
-        | step.Maps
-        | step.Map(..)
-        | step.Connection(..)
-        | step.Unit(..)
-        | step.Creature(..)
-        | step.CharacterNamed(..)
-        | step.ZoneChannel(..)
-        | step.RealmChannel(..)
-        | step.GuildChannel(..)
-        | step.HomeVisitors(..)
-        | step.CustomChannel(..)
-        | step.WhoIndex
-        | step.WhoTable
-        | step.Groups
-        | step.Guilds
-        | step.Channels
-        | step.Trades -> Error(Nil)
+        _ -> Error(Nil)
       }
     },
     start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },

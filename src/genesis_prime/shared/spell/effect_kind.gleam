@@ -146,6 +146,11 @@ pub type Kind {
   /// so no row is read by its aim (`is_row_read`): an item's press opens it
   /// (genesis_prime/unit/spell/shortcut_spell).
   UnlockActionBar
+  /// An UnlockMount effect (125): the player gains the mount whose spell `dataBits00` names
+  /// (`Spell4Effects.effectType.125`); a row with a duration rents it. No go applies it, so no
+  /// row is read by its aim (`is_row_read`): an item's press gives a mount without a duration
+  /// (genesis_prime/unit/spell/shortcut_spell).
+  UnlockMount
   /// A Teleport effect (65): the client gives it no behaviour, so every move is the server's
   /// (`Spell4Effects.effectType.65`). Only the bind recall's and the Recall Ability item's
   /// (`recall_spells.plays_teleport`) are played, by the recall cast, to the bind point the
@@ -161,6 +166,10 @@ pub type Kind {
   /// number of charges and `dataBits02` not 0 a lasting bonus; 0 gives the charges once
   /// (`Spell4Effects.effectType.90`, `opcode.0x914`, client apply `0x1405da480`).
   ChargeChange
+  /// A FacilityModification effect (71): the client gives it no behaviour, so its row only
+  /// gives its spell a life on the unit it aims at, as a Fluff row does
+  /// (`Spell4Effects.effectType.71`). What it modifies is not built.
+  FacilityModification
   /// A type no rule reads.
   Unread(effect_type: Int)
 }
@@ -208,7 +217,9 @@ pub fn kind_of(effect_type effect_type: Int) -> Kind {
     90 -> ChargeChange
     38 -> GiveSchematic
     20 -> UnlockActionBar
+    125 -> UnlockMount
     65 -> Teleport
+    71 -> FacilityModification
     139 -> RapidTransport
     other -> Unread(effect_type: other)
   }
@@ -251,6 +262,8 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
     | Teleport
     | RapidTransport
     | UnlockActionBar
+    | FacilityModification
+    | UnlockMount
     | SummonMount -> True
     Immunity | SummonPet | GiveSchematic | Unread(..) -> False
   }
@@ -258,13 +271,24 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
 
 /// Whether the activate cast and an item's press play rows of the type: `is_read` but for a
 /// Teleport, which only the Stuck window's recall plays (a creature's activate spell or an
-/// item's spell with a Teleport row moves nobody), a RapidTransport and an UnlockActionBar,
-/// which no go applies (an item's press opens its set with the item's spend).
+/// item's spell with a Teleport row moves nobody), a RapidTransport, and an UnlockActionBar
+/// and an UnlockMount, which no go applies (an item's press gives what they name with the
+/// item's spend).
 pub fn is_played_by_press(effect_type effect_type: Int) -> Bool {
   is_read(effect_type:)
   && kind_of(effect_type:) != Teleport
   && kind_of(effect_type:) != RapidTransport
   && kind_of(effect_type:) != UnlockActionBar
+  && kind_of(effect_type:) != UnlockMount
+}
+
+/// Whether a row gives a mount the player keeps: an UnlockMount row with no duration. One with a
+/// duration rents its mount (`Spell4Effects.effectType.125`), which the server does not give.
+pub fn keeps_mount(
+  effect_type effect_type: Int,
+  duration_time duration_time: Int,
+) -> Bool {
+  kind_of(effect_type:) == UnlockMount && duration_time == 0
 }
 
 /// Whether an UnlockActionBar row with this `dataBits00` names one of the four action sets
@@ -319,13 +343,15 @@ pub fn is_row_read(
     | Scale
     | ItemVisualSwap
     | RavelSignal
-    | Activate -> True
+    | Activate
+    | FacilityModification -> True
     Immunity
     | SummonPet
     | GiveSchematic
     | Teleport
     | RapidTransport
     | UnlockActionBar
+    | UnlockMount
     | Unread(..) -> False
   }
 }

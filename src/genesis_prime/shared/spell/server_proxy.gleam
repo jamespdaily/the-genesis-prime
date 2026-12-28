@@ -18,22 +18,24 @@
 //// - **A row** names an ability by its Spell4Base, one of its goes by index, and the
 ////   spell cast on the caster at that go. It is a server choice, until a retail recording says otherwise.
 //// - **The Proxy goes with the last go of the spell that strikes.** The Proxy is planted
-////   into the first spell the row's go starts at once on the caster with no gate, which is
-////   the spell that strikes when the go is a Proxy to its damage spell (Pulse Blast's
-////   95881 to 37302, whose damage is in its goes 1 to 3: `Spell4Effects` 79090, 79092,
-////   79093), and goes with that spell's last go. A creature that the first go struck has
+////   into the first spell the row's go starts at once on the caster with no gate that
+////   strikes a foe (`spell_plan.Spell.hits_foes`), which is the damage spell when the go is
+////   a Proxy to it (Pulse Blast's 95881 to 37302, whose damage is in its goes 1 to 3:
+////   `Spell4Effects` 79090, 79092, 79093), and goes with that spell's last go. A spell the
+////   go starts that strikes nobody, such as Ricochet tier 9's buff 78138, is passed over. A creature that the first go struck has
 ////   then sent its answer and its `Threatened`, and sent its later answers after both
 ////   (genesis_prime/unit/creature/creature `struck`: one process, one order; the strike rounds
 ////   of a cast close in phase order), so prerequisite 903 (in combat) passes at the
-////   opener. A go that starts no such spell takes the Proxy itself.
+////   opener. A go that starts no such spell takes the Proxy itself, as Ricochet's one go does:
+////   its opener then gives 0.
 //// - **The opener's flag.** The opener gives 0 when the first strike's threat has not
 ////   reached the player by the last go's round: the go's selection finds no creature that
 ////   threatened (the creature left the area between go 1 and go 3), the rounds close at
 ////   their 1 s deadline before a late `Threatened`, or the creature died before the last
 ////   go. A host with a single go gives 0 at the opener, as the answer closes its round
 ////   before the threat.
-//// - **A row is refused** when its base has no plan (it is not a class's level-1
-////   ability or innate), when its phase is not a go of that plan
+//// - **A row is refused** when its base has no plan (the plans hold no ability of it, at
+////   any level), when its phase is not a go of that plan
 ////   (`spell_plan.go_count`, the length of `spell_plan.go_times_ms`), or when its spell has no row or its tree cannot be
 ////   planned, for the plan's own reason; a tree that leads back to the ability or to the
 ////   spell that strikes fails as a cycle.
@@ -52,7 +54,7 @@
 //// | a row names a phase the ability does not go at | the load stops, naming the row |
 //// | a tier of the ability does not go at the phase, or has another host for the Proxy | the load stops, naming the row and the tier |
 //// | a row names a Spell4 the tables lack, or a tree the plan refuses | the load stops, naming the row and the plan's reason |
-//// | the plans hold the base's ability but no go starts a child at once | the Proxy is planted into the ability's own go |
+//// | the plans hold the base's ability but no go starts at once a child that strikes | the Proxy is planted into the ability's own go |
 
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowName}
 import genesis_prime/data/gap
@@ -81,7 +83,7 @@ type Planned {
 
 /// Why a row is refused.
 type NotPlanned {
-  /// Its base is no class's level-1 ability or innate spell.
+  /// The plans hold no ability of its base.
   NoPlan
   /// Its phase is no go of the ability, which goes `goes` times.
   NotAGo(phase: Int, goes: Int)
@@ -97,8 +99,7 @@ type NotPlanned {
 
 fn describe(not_planned not_planned: NotPlanned) -> String {
   case not_planned {
-    NoPlan ->
-      "its base has no plan: it is not a level-1 ability or an innate spell of a class"
+    NoPlan -> "its base has no plan: the plans hold no ability of it"
     NotAGo(phase:, goes:) ->
       "phase "
       <> int.to_string(phase)
@@ -108,7 +109,7 @@ fn describe(not_planned not_planned: NotPlanned) -> String {
     HostDiffers(phase:) ->
       "phase "
       <> int.to_string(phase)
-      <> " starts no spell at once on the caster in this plan, though the other plans of the ability do (or the other way round), so the Proxy would go with another go"
+      <> " starts no spell at once on the caster that strikes a foe in this plan, though the other plans of the ability do (or the other way round), so the Proxy would go with another go"
     CannotPlan(error:) ->
       "its spell cannot be planned: " <> spell_plan.describe(error:)
     InTier(tier:, spell4_id:, why:) ->
@@ -250,7 +251,7 @@ fn planned_in(
 }
 
 /// The Proxy of the ability that starts, at its go `phase`, a spell on the caster at once
-/// with no gate: the first of them is the spell that strikes. A periodic Proxy starts its
+/// with no gate that strikes a foe: the first of them. A periodic Proxy starts its
 /// spell at each tick, not at the go, so it is never chosen.
 fn host_of(ability ability: Spell, phase phase: Int) -> Result(Proxy, Nil) {
   spell_plan.in_phase(
@@ -260,7 +261,8 @@ fn host_of(ability ability: Spell, phase phase: Int) -> Result(Proxy, Nil) {
     as_kind: spell_plan.as_proxy,
   )
   |> list.find(fn(proxy) {
-    proxy.delay_ms == 0
+    proxy.spell.hits_foes
+    && proxy.delay_ms == 0
     && proxy.period == None
     && case proxy.target, proxy.condition {
       spell_plan.OnCaster, spell_plan.Always
@@ -362,7 +364,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Proxy openers",
-      missing: "that a Proxy's opener flag is on when the first strike's threat reaches the player late: the opener gives 0 when the creature left the area between the first and last go, the rounds close at their deadline before the threat, the creature died before the last go, or the host has a single go",
+      missing: "that a Proxy's opener flag is on when the first strike's threat reaches the player late: the opener gives 0 when the creature left the area between the first and last go, the rounds close at their deadline before the threat, the creature died before the last go, the host has a single go, or the Proxy sits in the only go of the cast, as Ricochet's does, so a Ricochet that opens a fight gives no Volatility",
     ),
   ]
 }

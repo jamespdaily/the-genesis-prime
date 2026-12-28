@@ -773,7 +773,7 @@ pub fn select_routed(
 ) -> Selection {
   let catalog = catalog(tables:, kinds:, kills:, rows:)
   let #(_shared, judged_by_checks) =
-    list.map_fold(rows, dict.new(), fn(shared, row) {
+    list.map_fold(rows, nothing_shared(), fn(shared, row) {
       judge_row(
         catalog:,
         formulas:,
@@ -817,9 +817,9 @@ fn judge_row(
   kinds kinds: Kinds,
   factions factions: Factions,
   vendor_creatures vendor_creatures: Set(Creature2Id),
-  shared shared: SharedCombats,
+  shared shared: Shared,
   row row: Row,
-) -> #(SharedCombats, Judged) {
+) -> #(Shared, Judged) {
   case
     creature_unit_type_of(kinds:, row:),
     static_object.unit_type_of(entity_type: row.entity_type)
@@ -896,11 +896,7 @@ fn started_in(
             ),
           ),
         )
-      Other(..)
-      | Excluded(..)
-      | Refused(..)
-      | ObjectSent(..)
-      | ObjectDead(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -919,8 +915,7 @@ fn sent_in(
             checklist_index: index_of(indexes, object.id),
           ),
         )
-      Started(..) | Other(..) | Excluded(..) | Refused(..) | ObjectDead(..) ->
-        Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -929,11 +924,7 @@ fn refusals_in(judged: List(Judged)) -> List(Refusal) {
   list.filter_map(judged, fn(one) {
     case one {
       Refused(refusal) -> Ok(refusal)
-      Other(..)
-      | Excluded(..)
-      | Started(..)
-      | ObjectSent(..)
-      | ObjectDead(..) -> Error(Nil)
+      _ -> Error(Nil)
     }
   })
 }
@@ -1214,17 +1205,15 @@ pub fn world_ids(plan plan: Plan) -> List(Int) {
 }
 
 /// The second pass for one world: the rows of the world are judged as `select_routed` judges them.
-/// The combat values worked out for one creature are shared among the spawns of this world only:
-/// a dictionary carried across worlds grew to 310 MiB flat on the real rows (a 200-entry
-/// `Bases` list per creature, level, display and faction) and every collection of the loading
-/// process copied it, so the loading took twice as long and held 300 MiB more than without it.
-/// The same creature in two worlds is worked out in each, with the same values.
+/// What the spawns share (`Shared`) lives for this world only: every collection of the loading
+/// process copies it, and one carried across worlds would grow with each world. The same creature
+/// in two worlds is worked out in each, with the same values.
 pub fn judge_world(plan plan: Plan, world_id world_id: Int) -> WorldJudged {
   let #(_shared, judged) =
     dict.get(plan.rows_by_world, world_id)
     |> result.unwrap([])
     |> list.filter(fn(row) { !set.contains(plan.refused, row.id) })
-    |> list.map_fold(dict.new(), fn(shared, row) {
+    |> list.map_fold(nothing_shared(), fn(shared, row) {
       let #(shared, one) =
         judge_row(
           catalog: plan.catalog,
@@ -1501,7 +1490,7 @@ pub fn summoned(
       formulas:,
       kinds:,
       vendor_creatures:,
-      shared: dict.new(),
+      shared: nothing_shared(),
       row:,
       has_override: has_chosen_faction(factions:, creature2_id: creature.id),
       unit_type: creature_unit_type.of_creation_type(
@@ -2036,12 +2025,24 @@ pub fn station_rows(tables tables: table_store.Tables) -> StationRows {
   )
 }
 
-/// The combat values and their context already worked out in a load, with the
-/// creature's bases, by creature, level, display, faction and whether the creature moves: the spawns
-/// that share them hold one term, so the load's term is small (a persistent term
-/// keeps the sharing).
-type SharedCombats =
-  Dict(#(Int, Int, Int, Int, Bool), #(Combat, CombatContext, Bases))
+/// What the judging of rows carries from row to row, so the spawns that share a
+/// value hold one term and the load's term is small (a persistent term keeps the
+/// sharing).
+type Shared {
+  Shared(
+    /// The combat values and their context, with the creature's bases, by
+    /// creature, level, display, faction and whether the creature moves.
+    worked: Dict(#(Int, Int, Int, Int, Bool), #(Combat, CombatContext, Bases)),
+    /// Each distinct property list, by itself: the displays and factions of a
+    /// creature, and creatures whose numbers are equal, hold one list.
+    bases: Dict(Bases, Bases),
+  )
+}
+
+/// Nothing shared yet.
+fn nothing_shared() -> Shared {
+  Shared(worked: dict.new(), bases: dict.new())
+}
 
 /// A creature's base of each UnitProperty2 id, 0 to 199 in id order.
 type Bases =
@@ -3279,11 +3280,7 @@ fn coverage_of(judged: List(Judged)) -> List(WorldCoverage) {
       other_types: list.filter_map(ones, fn(one) {
         case one {
           Other(row:) -> Ok(row.entity_type)
-          Excluded(..)
-          | Started(..)
-          | Refused(..)
-          | ObjectSent(..)
-          | ObjectDead(..) -> Error(Nil)
+          _ -> Error(Nil)
         }
       })
         |> list.group(fn(entity_type) { entity_type })
@@ -3551,11 +3548,11 @@ fn load_checks(
   formulas formulas: Formulas,
   kinds kinds: Kinds,
   vendor_creatures vendor_creatures: Set(Creature2Id),
-  shared shared: SharedCombats,
+  shared shared: Shared,
   row row: Row,
   has_override has_override: Bool,
   unit_type unit_type: CreatureUnitType,
-) -> Result(#(Checked, SharedCombats), SpawnError) {
+) -> Result(#(Checked, Shared), SpawnError) {
   let creature_id = Creature2Id(row.creature_id)
   use
     #(
@@ -3576,16 +3573,17 @@ fn load_checks(
     can_move,
   )
   use #(#(combat, context, bases), shared) <- result.try(
-    case dict.get(shared, key) {
+    case dict.get(shared.worked, key) {
       Ok(worked) -> Ok(#(worked, shared))
       Error(Nil) -> {
-        use bases <- result.try(bases_of(
+        use own <- result.try(bases_of(
           tables: catalog.tables,
           overrides: catalog.overrides,
           property_rows: catalog.property_rows,
           row: creature,
           level:,
         ))
+        let #(bases, shared) = bases_shared(shared:, bases: own)
         combat_of(
           catalog:,
           formulas:,
@@ -3606,9 +3604,10 @@ fn load_checks(
           has_override:,
           can_move:,
         )
-        |> result.map(fn(worked) {
-          let worked = #(worked.0, worked.1, bases)
-          #(worked, dict.insert(shared, key, worked))
+        |> result.map(fn(built) {
+          let worked = #(built.0, built.1, bases)
+          let held = dict.insert(shared.worked, key, worked)
+          #(worked, Shared(..shared, worked: held))
         })
       }
     },
@@ -3647,6 +3646,18 @@ fn load_checks(
     ),
     shared,
   ))
+}
+
+/// The list equal to `bases` that `shared` holds, and `bases` itself, then held,
+/// when it holds none.
+fn bases_shared(shared shared: Shared, bases bases: Bases) -> #(Bases, Shared) {
+  case dict.get(shared.bases, bases) {
+    Ok(held) -> #(held, shared)
+    Error(Nil) -> {
+      let held = dict.insert(shared.bases, bases, bases)
+      #(bases, Shared(..shared, bases: held))
+    }
+  }
 }
 
 /// The creature's visibility prerequisite, `None` for 0, which the client reads
@@ -4061,14 +4072,7 @@ fn left_out_counts(ones ones: List(Judged)) -> List(#(LeftOut, Int)) {
     list.filter_map(ones, fn(one) {
       case one {
         Excluded(reason: UnservedNode(..) as reason, ..) -> Ok(reason)
-        Excluded(reason: FriendlyToBoth, ..)
-        | Excluded(reason: ServiceLink, ..)
-        | Excluded(reason: Dead, ..)
-        | Other(..)
-        | Started(..)
-        | Refused(..)
-        | ObjectSent(..)
-        | ObjectDead(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
     |> list.unique

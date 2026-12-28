@@ -18,6 +18,7 @@ import genesis_prime/shared/combat/ability_charges.{type Book}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/copy.{type Bars, type Quests, type Revisions}
 import gleam/dict.{type Dict}
 import gleam/option.{type Option}
@@ -98,6 +99,9 @@ pub type UnitStart {
     /// The GenericUnlockEntry ids the account holds as the character holds them at the start: the
     /// unit's own copy of them follows each items copy (`ItemsChanged`).
     generic_unlocks: Set(Int),
+    /// The mounts the character holds at the start: the unit's own copy of them follows each
+    /// items copy.
+    collected: List(ability_book.Collected),
     gear: Gear,
     /// The character's path (0 to 3) as the store holds it at the start: the unit's own copy of it
     /// follows a change in the path window (`PathKind`).

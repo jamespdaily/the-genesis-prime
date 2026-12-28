@@ -322,7 +322,7 @@ pub fn channels_left(
       case effect {
         custom_channels.Shell(effect:) -> Ok(channel_effect(effect:))
         // `left` only asks the shell.
-        custom_channels.Send(..) | custom_channels.Log(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   #(Session(..session, last_channel_entry: left.entry), shell)
@@ -362,8 +362,7 @@ pub fn guild_left(
       case effect {
         guild.Shell(effect:) -> Ok(guild_effect(effect:))
         // `left` only asks the shell.
-        guild.Send(..) | guild.Log(..) | guild.Shows(..) | guild.Mailed ->
-          Error(Nil)
+        _ -> Error(Nil)
       }
     })
   #(
@@ -1364,12 +1363,7 @@ pub fn groups_left(
       case effect {
         group.Shell(effect:) -> Ok(group_effect(effect:))
         // `left` only asks the shell.
-        group.Send(..)
-        | group.Log(..)
-        | group.Chats(..)
-        | group.CopiesToUnit(..)
-        | group.MovesOut
-        | group.Enters(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   #(Session(..session, next_group_watch: left.next_watch), shell)
@@ -1387,7 +1381,7 @@ pub fn invites_left(
       case effect {
         friend_invite.Shell(effect:) -> Ok(invite_effect(effect:))
         // The client goes to character select, which clears its invites.
-        friend_invite.Send(..) | friend_invite.Log(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   #(

@@ -211,11 +211,7 @@ pub fn not_here(tell tell: Tell) -> Result(Tell, Nil) {
         from: Sender(character_id: tell.to, name:),
         news: neighbour_tell.Refused(code: offline, name:),
       ))
-    neighbour_tell.Refused(..)
-    | neighbour_tell.Accepted(..)
-    | neighbour_tell.Declined
-    | neighbour_tell.Expired
-    | neighbour_tell.Removed -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

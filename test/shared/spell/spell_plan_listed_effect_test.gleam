@@ -127,7 +127,9 @@ pub fn a_scale_row_aimed_at_the_caster_is_a_lasting_row_with_its_columns_test() 
       tag: spend.EqualTo(value: 0),
     ))
     as "the delay and durationTime are the row's; the row's emmComparison 0 and emmValue 0 are the tag"
-  // The same row with a delay, flags bit 2, one phase and a caster prerequisite.
+  // The same row with a delay, flags bit 2, a phase mask of 2 and a caster prerequisite. The
+  // spell is a Normal cast with no phase rows, so the mask names its one go
+  // (`Spell4Effects.phaseFlags.normal`).
   let spell =
     spell_tables.planned_with_row(
       row: spell_tables.effect_row_with(
@@ -144,22 +146,15 @@ pub fn a_scale_row_aimed_at_the_caster_is_a_lasting_row_with_its_columns_test() 
     )
   let assert Ok(row) = spell_tables.lasting_row_of(spell:, effect_id: 99_101)
   assert row.row == LastingRow(delay_ms: 250, lasts: lasts.UntilRemoved)
-  assert row.phase_flags == 2
+  assert row.phase_flags == -1
   let assert GatedOnCaster(gates: [_]) = row.condition
   assert list.length(spell_plan.in_phase(
-      spell:,
-      phase: 1,
-      spent: None,
-      as_kind: spell_plan.as_lasting,
-    ))
-    == 1
-  assert spell_plan.in_phase(
       spell:,
       phase: 0,
       spent: None,
       as_kind: spell_plan.as_lasting,
-    )
-    == []
+    ))
+    == 1
 }
 
 pub fn a_scale_or_ravel_signal_row_is_held_for_each_aim_the_plan_reads_test() -> Nil {

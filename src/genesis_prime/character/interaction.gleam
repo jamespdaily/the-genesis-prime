@@ -275,17 +275,7 @@ pub type Window {
 pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
   case window {
     Some(Vendor(opened:)) -> Some(opened)
-    Some(Trainer(..))
-    | Some(Station(..))
-    | Some(EngravingStation(..))
-    | Some(Banker(..))
-    | Some(RealmBanker(..))
-    | Some(Registrar(..))
-    | Some(GuildBanker(..))
-    | Some(Broker(..))
-    | Some(Auctioneer(..))
-    | Some(Converter(..))
-    | None -> None
+    _ -> None
   }
 }
 
@@ -295,17 +285,7 @@ pub fn trainer_of(
 ) -> Option(tradeskill_trainer.Opened) {
   case window {
     Some(Trainer(opened:)) -> Some(opened)
-    Some(Vendor(..))
-    | Some(Station(..))
-    | Some(EngravingStation(..))
-    | Some(Banker(..))
-    | Some(RealmBanker(..))
-    | Some(Registrar(..))
-    | Some(GuildBanker(..))
-    | Some(Broker(..))
-    | Some(Auctioneer(..))
-    | Some(Converter(..))
-    | None -> None
+    _ -> None
   }
 }
 
@@ -1279,17 +1259,7 @@ pub fn converter_held(
         |> result.replace_error(Nil)
       }
       |> option.from_result
-    None
-    | Some(Vendor(..))
-    | Some(Trainer(..))
-    | Some(Station(..))
-    | Some(EngravingStation(..))
-    | Some(Banker(..))
-    | Some(RealmBanker(..))
-    | Some(Registrar(..))
-    | Some(GuildBanker(..))
-    | Some(Broker(..))
-    | Some(Auctioneer(..)) -> None
+    _ -> None
   }
 }
 

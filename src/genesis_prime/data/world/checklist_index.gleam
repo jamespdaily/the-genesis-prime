@@ -131,11 +131,7 @@ fn event_checklists(
         targets:,
       ))
     }
-    dungeon_event.Counted(..)
-    | dungeon_event.Named(..)
-    | dungeon_event.UsedOf(..)
-    | dungeon_event.Arrived(..)
-    | dungeon_event.Walked(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

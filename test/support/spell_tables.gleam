@@ -1466,19 +1466,50 @@ pub fn volatility_row() -> server_proxy.Row {
   server_proxy.Row(spell4_base_id: 26_468, phase: 1, spell4_id: 42_148)
 }
 
+/// The row of migration 0151: Ricochet's base 25626, go 0, the gain 35741.
+pub fn ricochet_row() -> server_proxy.Row {
+  server_proxy.Row(spell4_base_id: 25_626, phase: 0, spell4_id: 35_741)
+}
+
+/// The server's Proxies of these rows, selected over the client's rows and these plans of
+/// them, built once under the name.
+fn selected_proxies(
+  name name: String,
+  rows rows: List(server_proxy.Row),
+  plans plans: fn(table_store.Tables) -> spell_plan.Plans,
+) -> server_proxy.ServerProxies {
+  database_support.once(name, fn() {
+    let tables = fixture_tables.shared()
+    let assert Ok(proxies) =
+      server_proxy.select(rows:, tables:, plans: plans(tables))
+      as "the server's rows select"
+    proxies
+  })
+}
+
+/// The server's Proxies of the seed row and Ricochet's, selected over the plans of every
+/// ability, later levels' included: Ricochet is learned at level 20.
+pub fn proxies_with_ricochet() -> server_proxy.ServerProxies {
+  selected_proxies(
+    name: "spell_tables_proxies_with_ricochet",
+    rows: [volatility_row(), ricochet_row()],
+    plans: spell_plan.plans_with_later,
+  )
+}
+
 /// The server's Proxies of the seed row, selected over the client's rows
 /// (genesis_prime/shared/spell/server_proxy), built once. The value holds the planned spell
 /// and no table, so a connection made with other tables can plant it.
 pub fn server_proxies() -> server_proxy.ServerProxies {
-  database_support.once("spell_tables_server_proxies", fn() {
-    let tables = fixture_tables.shared()
-    let assert Ok(plans) = spell_plan.build(tables:)
-      as "the fixture's rows build the spell plans"
-    let assert Ok(proxies) =
-      server_proxy.select(rows: [volatility_row()], tables:, plans:)
-      as "the seed row selects"
-    proxies
-  })
+  selected_proxies(
+    name: "spell_tables_server_proxies",
+    rows: [volatility_row()],
+    plans: fn(tables) {
+      let assert Ok(plans) = spell_plan.build(tables:)
+        as "the fixture's rows build the spell plans"
+      plans
+    },
+  )
 }
 
 /// The plans of the client's rows with the server's Proxy planted, built once.

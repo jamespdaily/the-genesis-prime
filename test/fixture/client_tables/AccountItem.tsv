@@ -3,6 +3,7 @@ ID	flags	item2Id	entitlementId	entitlementCount	entitlementScopeEnum	instantEven
 2	0	0	1	1	0	0	0	0		0	0	0		0	0	0
 5	0	0	0	1	0	1	0	0		0	0	0		0	0	0
 10	3	40611	0	1	0	0	0	0		39786	0	0		0	0	0
+14	3	41024	0	1	0	0	0	0		33307	0	0		0	0	0
 22	0	0	0	1	0	0	1	1	Icon_ItemMisc_UI_Item_CREDD	0	0	0		0	0	0
 28	2	7964	0	1	0	0	0	0		0	1	0		0	0	0
 31	0	0	0	1	0	0	3	1	IconSprites:Icon_ItemMisc_Icon_Store_Character_Rename_Small	0	0	159		0	0	0

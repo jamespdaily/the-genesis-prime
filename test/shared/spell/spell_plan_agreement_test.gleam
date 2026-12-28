@@ -433,6 +433,8 @@ fn children_of(
           | effect_kind.Teleport
           | effect_kind.RapidTransport
           | effect_kind.UnlockActionBar
+          | effect_kind.FacilityModification
+          | effect_kind.UnlockMount
           | effect_kind.Unread(..) -> Error(Nil)
         }
       })

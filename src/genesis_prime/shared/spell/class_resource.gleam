@@ -1036,7 +1036,7 @@ pub fn gain(
         Gain(slot:, amount:) ->
           meter_at(resources:, slot:)
           |> result.map(fn(_) { #(slot, amount) })
-        ClassVitalGain(..) | FocusShare(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   use <- bool.guard(

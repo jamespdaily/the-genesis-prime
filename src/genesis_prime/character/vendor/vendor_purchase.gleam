@@ -759,8 +759,7 @@ fn asked(
           // free; a sale from a stack may leave the id in use.
           reuse_item_guid: case kind {
             BoughtBack(item_guid:, ..) if limit == 1 -> Some(item_guid)
-            BoughtBack(..) | Bought | Given | Pushed | Looted | Taking(..) ->
-              None
+            _ -> None
           },
         ),
         logged:,
@@ -985,7 +984,7 @@ pub fn answered(
         ),
         took: case purchase.kind {
           Taking(loot_id:) -> Ok(loot_id)
-          Bought | BoughtBack(..) | Given | Pushed | Looted -> Error(Nil)
+          _ -> Error(Nil)
         },
         effects: list.flatten([
           case purchase.kind {

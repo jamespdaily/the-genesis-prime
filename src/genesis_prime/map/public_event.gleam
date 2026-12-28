@@ -2008,7 +2008,7 @@ fn run_with(tracked: Tracked, player: UnitAddress) -> Result(Live, Nil) {
         True -> Ok(live)
         False -> Error(Nil)
       }
-    Idle | Resting(..) | Done(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2018,7 +2018,7 @@ fn run_of(tracked: Tracked, key: Key) -> Result(Live, Nil) {
     Running(live)
       if tracked.runs == key.run && tracked.event.id == key.event_id
     -> Ok(live)
-    Running(..) | Idle | Resting(..) | Done(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 

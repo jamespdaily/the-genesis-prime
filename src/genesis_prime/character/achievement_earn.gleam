@@ -538,12 +538,7 @@ fn build(tables tables: table_store.Tables) -> Index {
       list.filter_map(dict.keys(keyed), fn(key) {
         case key {
           Named(subject:) -> Ok(subject)
-          AnyLevel
-          | AnyStanding(..)
-          | AnyTier(..)
-          | AnyContract
-          | AnyMissionTotal
-          | AnyKindTotal(..) -> Error(Nil)
+          _ -> Error(Nil)
         }
       }),
     )

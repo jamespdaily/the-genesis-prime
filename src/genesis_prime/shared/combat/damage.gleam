@@ -509,13 +509,7 @@ fn stat_of(attacker attacker: Attacker, kind kind: Int) -> Float {
 fn stat_named_by(kind: ParameterKind) -> Option(Stat) {
   case kind {
     Stat(stat) -> Some(stat)
-    NoParameter
-    | Weapon
-    | WeaponDps
-    | CasterLevel
-    | PassedIn
-    | Vital(..)
-    | Other(_) -> None
+    _ -> None
   }
 }
 

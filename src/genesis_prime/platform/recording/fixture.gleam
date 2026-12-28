@@ -58,6 +58,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Recorded sessions",
+      missing: "a replay's starting rows hold no collected mount (`character_collected_spell`), so a character that owned mounts when the session was recorded enters with none, and a press of the Mount key is refused in the replay.",
+    ),
+    gap.Entry(
+      area: "Recorded sessions",
       missing: "a replay's starting rows hold no opened action set (`character_action_set_unlock`) but keep the active one, so only set 0 is open in the replay, a switch to a set the player had opened is refused in it, and a character saved on set 1, 2 or 3 enters on a set that is not open and is sent no bar for it.",
     ),
     gap.Entry(

@@ -32,8 +32,8 @@
 ////        Copy(Items, before: the conversion's frames); refused by the store: DbFailure
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
-////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
-////        the recipes); its answer, saved or refused (a saved one also owes the item's use to the
+////   Spend(from, ref, item, facts, gives) ─▶ Ask(Spending) (one store request: the spend and
+////        what the item gives); its answer, saved or refused (a saved one also owes the item's use to the
 ////        type 80 slots that list it, as a saved generic unlock does): Copy(Items, answered: ref, before: one 0x085F
 ////        for each recipe the set lacked, the set having gained them), the objectives, the timer
 ////        (genesis_prime/shared/item/item_charge)
@@ -361,6 +361,7 @@ import genesis_prime/platform/step/step.{
   LogWarning,
 }
 import genesis_prime/platform/store/hobby
+import genesis_prime/platform/store/item_gives.{type ItemGives, ItemGives}
 import genesis_prime/platform/store/store.{
   type AccountId, type HeldItem, AccountId,
 }
@@ -1268,26 +1269,10 @@ fn taken(
       title_revoked(state:, rules:, title_id:)
     character_message.TitleShowRequested(title_id:) ->
       title_show_requested(state:, rules:, now:, title_id:)
-    character_message.Spend(
-      from:,
-      ref:,
-      item_guid:,
-      facts:,
-      teaches:,
-      open_sets:,
-    ) ->
+    character_message.Spend(from:, ref:, item_guid:, facts:, gives:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
-        True ->
-          spend_taken(
-            state:,
-            rules:,
-            ref:,
-            item_guid:,
-            facts:,
-            teaches:,
-            open_sets:,
-          )
+        True -> spend_taken(state:, rules:, ref:, item_guid:, facts:, gives:)
       }
     character_message.Learn(from:, tradeskill_schematic2_id:) ->
       case from == state.unit {
@@ -2587,15 +2572,7 @@ fn read_store(
       )
     character_ask.ReadPayingFare(fare:, for:, answer:) ->
       fare_paid_answered(state:, fare:, for:, answer:)
-    character_ask.ReadSpending(
-      ref:,
-      item:,
-      spend:,
-      facts:,
-      teaches:,
-      open_sets:,
-      answer:,
-    ) ->
+    character_ask.ReadSpending(ref:, item:, spend:, facts:, gives:, answer:) ->
       spend_answered(
         state:,
         rules:,
@@ -2604,8 +2581,7 @@ fn read_store(
         item:,
         spend:,
         facts:,
-        teaches:,
-        open_sets:,
+        gives:,
         answer:,
       )
     character_ask.ReadSave(then:, answer:) ->
@@ -11960,6 +11936,7 @@ fn wearer_of(
     open_sets: limited_action_set.open_sets(saved: state.action_sets),
   )
   |> wearer.with_entitlements(counts: entitlement_counts(state:, rules:))
+  |> wearer.with_collected(collected: state.collected)
 }
 
 /// The ask the character makes of the store for `kind`: the state records the kind it is
@@ -15188,6 +15165,7 @@ fn items_copied(
         answered: state.spend_answered,
         schematics: state.schematics,
         generic_unlocks: set.from_list(state.generic_unlocks),
+        collected: state.collected,
         offered: trade.offered(trade: state.trade, items:),
       ),
       before:,
@@ -15249,8 +15227,7 @@ fn spend_taken(
   ref ref: Int,
   item_guid item_guid: Int,
   facts facts: unit_facts.Facts,
-  teaches teaches: List(Int),
-  open_sets open_sets: List(Int),
+  gives gives: ItemGives,
 ) -> #(State, List(Out)) {
   let held = item_lookup.held_with_guid(items: state.items, guid: item_guid)
   case ref > state.spend_answered, held {
@@ -15270,21 +15247,38 @@ fn spend_taken(
           <> int.to_string(item_guid)
           <> ": its use is not charged",
       )
-    True, Some(item) ->
-      spend_asked(state:, rules:, ref:, item:, facts:, teaches:, open_sets:)
+    True, Some(item) -> spend_asked(state:, rules:, ref:, item:, facts:, gives:)
   }
 }
 
-/// The spend of the item the character holds: the store is asked, unless the row takes nothing.
+/// The spend of the item the character holds: the store is asked, unless the row takes nothing
+/// or the character holds every mount the item gives. The unit refuses such an item at its
+/// press; one pressed before the unit heard of the mount arrives here, and stays. No item gives
+/// a mount the character holds beside one it lacks, or one mount twice: each of the 314 item
+/// spells that give a mount gives one (`mount_unlock_rows_test`).
 fn spend_asked(
   state state: State,
   rules rules: Rules,
   ref ref: Int,
   item item: HeldItem,
   facts facts: unit_facts.Facts,
-  teaches teaches: List(Int),
-  open_sets open_sets: List(Int),
+  gives gives: ItemGives,
 ) -> #(State, List(Out)) {
+  use <- bool.lazy_guard(
+    when: ability_book.holds_every(
+      collected: state.collected,
+      spell4_ids: gives.collected,
+    ),
+    return: fn() {
+      spend_unwritten(
+        state:,
+        ref:,
+        why: "the item "
+          <> int.to_string(item.item_guid)
+          <> " gives only mounts the character holds: its use is not charged",
+      )
+    },
+  )
   case spend_of_row(tables: rules.tables, item:) {
     Error(error) -> #(state, [
       Breaks(
@@ -15302,23 +15296,14 @@ fn spend_asked(
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
-          learn: teaches,
-          open_sets:,
-          unlock: [],
+          gives:,
         )
       {
         Some(request) ->
           asks_store(
             state:,
             request:,
-            kind: character_ask.Spending(
-              ref:,
-              item:,
-              spend:,
-              facts:,
-              teaches:,
-              open_sets:,
-            ),
+            kind: character_ask.Spending(ref:, item:, spend:, facts:, gives:),
           )
         None ->
           spend_unwritten(
@@ -15375,8 +15360,7 @@ fn spend_answered(
   item item: HeldItem,
   spend spend: item_charge.Spend,
   facts facts: unit_facts.Facts,
-  teaches teaches: List(Int),
-  open_sets open_sets: List(Int),
+  gives gives: ItemGives,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let what =
@@ -15402,18 +15386,25 @@ fn spend_answered(
   case answer {
     store.ItemsSaved -> {
       let #(taught, logs, frames) =
-        recipes_taught(state:, rules:, teaches:, because: what)
+        recipes_taught(state:, rules:, teaches: gives.recipes, because: what)
+      let #(given, broken, mounts) =
+        mounts_gained(
+          state: taught,
+          rules:,
+          spell4_ids: gives.collected,
+          because: what,
+        )
       let #(spent, outs) =
         answered(
-          achievements_owed_by(state: taught, rules:, subjects: [
+          achievements_owed_by(state: given, rules:, subjects: [
             achievement_earn.ItemUsed(item.item2_id.value),
           ]),
           item_charge.spent(items: state.items, item:, spend:).0,
-          logs,
-          frames,
+          list.append(logs, broken),
+          list.append(frames, mounts),
         )
       let #(opened, told) =
-        action_sets_opened(state: spent, rules:, sets: open_sets)
+        action_sets_opened(state: spent, rules:, sets: gives.action_sets)
       #(opened, list.append(outs, told))
     }
     store.ItemsNotSaved ->
@@ -15533,6 +15524,50 @@ fn recipes_taught(
     logs,
     list.map(taught.told, fn(message) { schematic_book.frame(message:) }),
   )
+}
+
+/// The mounts a saved item use gave: the character holds them from here on, and the client is
+/// told each as a held ability and its tiers, then the chat line of each, so that the Mount key
+/// finds it in the book.
+fn mounts_gained(
+  state state: State,
+  rules rules: Rules,
+  spell4_ids spell4_ids: List(Int),
+  because because: String,
+) -> #(State, List(Out), List(Frame)) {
+  case
+    ability_book.collected_added(
+      tables: rules.tables,
+      held: state.collected,
+      spell4_ids:,
+    )
+  {
+    Error(spell4_id) -> #(
+      state,
+      [
+        Breaks(
+          text: because
+          <> " gave the spell "
+          <> int.to_string(spell4_id)
+          <> ", which has no Spell4 row",
+        ),
+      ],
+      [],
+    )
+    Ok(gained) -> #(
+      State(..state, collected: list.append(state.collected, gained)),
+      [],
+      list.append(
+        ability_book_frame.collected(
+          character_number: store.character_id_number(state.loaded.character_id),
+          collected: gained,
+        ),
+        list.map(gained, fn(mount) {
+          ability_book_frame.mount_unlocked(spell4_id: mount.spell4_id)
+        }),
+      ),
+    )
+  }
 }
 
 /// What a move, a buy or a sale left of the held items, in the order the client reads it: the
@@ -19024,9 +19059,7 @@ fn generic_unlock_asked(
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
-          learn: [],
-          open_sets: [],
-          unlock: entries,
+          gives: ItemGives(..item_gives.nothing, account_unlocks: entries),
         )
       {
         Some(request) ->
