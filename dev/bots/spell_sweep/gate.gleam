@@ -1,6 +1,8 @@
 //// How a run of the sweep is held to the committed baseline: a spell whose result is not the
 //// baseline's and not a rise in rank fails, one that rises is a line to re-baseline, and a run
-//// that is not whole (a missing spell, a new one, fewer than six classes) fails.
+//// that is not whole (a missing spell, a new one, fewer than six classes) fails. A spell that
+//// does nothing to any unit fails too, unless its baseline line gives the cause, and a line
+//// with a cause fails once its spell does anything else, so the causes cannot go stale.
 ////
 //// The baseline records this server's own answers at the commit that wrote it. Nothing traces
 //// a line of it to the client: it holds the server to what it answered then, so a change of
@@ -11,13 +13,15 @@ import bots/sweep_gate.{type BadLine, type Verdict, BadLine, Verdict}
 import gleam/bool
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/string
 
 /// One line of the baseline: the class, the row's Spell4 id, what the server answered with its
 /// first go (`answer.word`), whom the press reached (`answer.baseline_word`, the result word),
-/// whether the press was made again after a refusal for Actuators and whether the real client
-/// checks the spell by sight.
+/// whether the press was made again after a refusal for Actuators, whether the real client
+/// checks the spell by sight and, on a baseline line, why the spell does nothing (a run's lines
+/// hold no cause).
 pub type Line {
   Line(
     class_id: Int,
@@ -26,6 +30,7 @@ pub type Line {
     result: String,
     pressed_again: Bool,
     sample: Bool,
+    cause: Option(String),
   )
 }
 
@@ -39,7 +44,8 @@ pub const classes = [1, 2, 3, 4, 5, 7]
 
 /// The text of a file that holds a line of the table on each of its lines: the class, the row's
 /// Spell4 id, the first go's word, the result word, `again` when the press was made again, else
-/// `-`, and `sample` when the real client checks the spell, else `-`, separated by tabs.
+/// `-`, `sample` when the real client checks the spell, else `-`, and the cause, else `-`,
+/// separated by tabs.
 pub fn render(lines lines: List(Line)) -> String {
   list.map(lines, fn(line) {
     string.join(
@@ -50,6 +56,7 @@ pub fn render(lines lines: List(Line)) -> String {
         line.result,
         flag_word(set: line.pressed_again, word: again_word),
         flag_word(set: line.sample, word: sample_word),
+        option.unwrap(line.cause, "-"),
       ],
       "\t",
     )
@@ -83,8 +90,8 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
   |> list.filter(fn(line) { line != "" })
   |> list.try_map(fn(line) {
     case string.split(line, "\t") {
-      [class_id, spell4_id, first_go, result, again, sample]
-        if first_go != "" && result != ""
+      [class_id, spell4_id, first_go, result, again, sample, cause]
+        if first_go != "" && result != "" && cause != ""
       ->
         case
           int.parse(class_id),
@@ -100,12 +107,21 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
               result:,
               pressed_again:,
               sample:,
+              cause: cause_of(column: cause),
             ))
           _, _, _, _ -> Error(BadLine(line:))
         }
       _ -> Error(BadLine(line:))
     }
   })
+}
+
+/// The cause a column holds: none for `-`, else its sentence.
+fn cause_of(column column: String) -> Option(String) {
+  case column {
+    "-" -> None
+    _ -> Some(column)
+  }
 }
 
 /// The word of a row the plans leave out whose press the server refuses as an unknown spell
@@ -175,7 +191,9 @@ fn result_rank(word word: String) -> Int {
 /// player would meet; else a rise of either is a note that says to re-baseline. A press made
 /// again after a refusal for Actuators is a note, and fails until the baseline says so. A spell
 /// the baseline or the run lacks fails, and so does a run that seated fewer than the six
-/// classes.
+/// classes. A line that does nothing fails though the baseline says the same, unless the
+/// baseline gives its cause; a line with a cause fails when its spell no longer does nothing.
+/// Each cause is noted once with the number of casts the baseline gives it.
 pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
   let seated = list.filter(classes, list.contains(run.seated, _))
   let not_seated = case list.length(seated) == list.length(classes) {
@@ -187,16 +205,30 @@ pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
       <> " classes were seated",
     ]
   }
-  sweep_gate.compare(
-    baseline:,
-    run: run.lines,
-    whole: not_seated,
-    key: fn(line: Line) { #(line.class_id, line.spell4_id) },
-    compared: fn(_) { True },
-    judge: fn(was, now) { judge(was:, now:) },
-    run_lacks: fn(was) { lacks(was, "the run lacks it") },
-    baseline_lacks: fn(now) { lacks(now, "the baseline lacks it") },
-  )
+  let verdict =
+    sweep_gate.compare(
+      baseline:,
+      run: run.lines,
+      whole: not_seated,
+      key: fn(line: Line) { #(line.class_id, line.spell4_id) },
+      compared: fn(_) { True },
+      judge: fn(was, now) { judge(was:, now:) },
+      run_lacks: fn(was) { lacks(was, "the run lacks it") },
+      baseline_lacks: fn(now) { lacks(now, "the baseline lacks it") },
+    )
+  Verdict(..verdict, notes: list.append(verdict.notes, cause_notes(baseline:)))
+}
+
+/// Each cause the baseline gives, once, in the order it first stands, with its number of casts.
+fn cause_notes(baseline baseline: List(Line)) -> List(String) {
+  let causes =
+    list.filter_map(baseline, fn(line) { option.to_result(line.cause, Nil) })
+  list.map(list.unique(causes), fn(cause) {
+    "does nothing, casts: "
+    <> int.to_string(list.count(causes, fn(other) { other == cause }))
+    <> ", cause: "
+    <> cause
+  })
 }
 
 fn lacks(line line: Line, why why: String) -> String {
@@ -209,7 +241,7 @@ fn lacks(line line: Line, why why: String) -> String {
 }
 
 fn judge(was was: Line, now now: Line) -> Verdict {
-  let words = judge_words(was:, now:)
+  let words = judge_cause(words: judge_words(was:, now:), was:, now:)
   let again = judge_again(was:, now:)
   Verdict(
     failures: list.append(words.failures, again.failures),
@@ -217,18 +249,54 @@ fn judge(was was: Line, now now: Line) -> Verdict {
   )
 }
 
+/// Whether a result word is a press that did nothing to any unit: it went and reached nothing,
+/// or it was not refused and had no go.
+fn does_nothing(result result: String) -> Bool {
+  case result {
+    "confirmed" | "started" | "none" -> True
+    _ -> answer.parts_of(result) == Ok([])
+  }
+}
+
+/// The verdict on a line's words, held to the baseline's cause too: a run that does nothing
+/// with no cause fails, and so does one that no longer does nothing where a cause is given. A
+/// change of words that already fails says it alone.
+fn judge_cause(words words: Verdict, was was: Line, now now: Line) -> Verdict {
+  use <- bool.guard(words.failures != [], words)
+  case was.cause, does_nothing(now.result) {
+    None, True ->
+      Verdict(
+        [changed(was:, now:, what: "it does nothing and has no cause")],
+        [],
+      )
+    Some(_), False ->
+      Verdict(
+        [changed(was:, now:, what: "it works now, take its cause out")],
+        [],
+      )
+    None, False | Some(_), True -> words
+  }
+}
+
+/// What is said of a line, with both lines' words.
+fn changed(was was: Line, now now: Line, what what: String) -> String {
+  lacks(
+    now,
+    what <> " (baseline: " <> held(was) <> "; run: " <> held(now) <> ")",
+  )
+}
+
+/// A line's two words as a message holds them.
+fn held(line line: Line) -> String {
+  line.first_go <> ", " <> line.result
+}
+
 fn judge_words(was was: Line, now now: Line) -> Verdict {
   let changes = [
     first_go_change(was: was.first_go, now: now.first_go),
     result_change(was: was.result, now: now.result),
   ]
-  let held = fn(line: Line) { line.first_go <> ", " <> line.result }
-  let named = fn(what) {
-    lacks(
-      now,
-      what <> " (baseline: " <> held(was) <> "; run: " <> held(now) <> ")",
-    )
-  }
+  let named = fn(what) { changed(was:, now:, what:) }
   let has = list.contains(changes, _)
   case has(Worse), has(Differs), has(Better) {
     True, _, _ -> Verdict([named("it does worse")], [])
