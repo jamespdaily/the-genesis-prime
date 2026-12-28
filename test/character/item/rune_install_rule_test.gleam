@@ -179,24 +179,26 @@ pub fn a_fitting_rune_fills_an_empty_slot_test() -> Nil {
     driver.steps(state:, rules:, messages: [installs(guid: 60, ids: [78_250])])
   assert asked(outs:)
     == Ok(
-      store.Items(store.ChangeItemRunes(
-        account_id: AccountId(7),
-        character_id: state.character_id,
-        session_epoch: state.saves.session_epoch,
-        item: host,
-        flags_set: 1,
-        runes:,
-        taken: [
-          store.SoldStack(
-            item_guid: 61,
-            location: 1,
-            held_count: 1,
-            sold_count: 1,
-          ),
-        ],
-        paid: None,
-        made: None,
-      )),
+      store.Items(
+        store.ChangeItemRunes(
+          account_id: AccountId(7),
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          item: host,
+          flags_set: 1,
+          runes:,
+          taken: [
+            store.SoldStack(
+              item_guid: 61,
+              location: 1,
+              held_count: 1,
+              sold_count: 1,
+            ),
+          ],
+          paid: None,
+          made: None,
+        ),
+      ),
     )
   assert answers(outs:) == [] as "nothing is told before the store answers"
   let #(filled, outs) =

@@ -643,7 +643,8 @@ pub fn a_name_the_client_would_not_send_is_refused_and_asks_nothing_test() -> Ni
   |> list.each(fn(row) {
     let #(name, expected, reason) = row
     list.each(naming(name:), fn(request) {
-      let planned = channel_rule.request(asker: ann(), request:, epoch: 3)
+      let planned =
+        channel_rule.request(asker: ann(), request:, epoch: 3)
       case expected {
         True -> {
           assert is_ask(planned:) as reason

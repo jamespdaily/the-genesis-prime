@@ -264,7 +264,13 @@ pub fn units_off(
     cast_field.units_of(cast:, cast_id:, holder:)
     |> list.filter(fn(unit_id) {
       unit_id != caster.unit_id
-      && !holds_under(spell: holder.spell, cast:, caster:, subject:, unit_id:)
+      && !holds_under(
+        spell: holder.spell,
+        cast:,
+        caster:,
+        subject:,
+        unit_id:,
+      )
     })
     |> list.map(fn(unit_id) { lasting.NodeOff(cast_id:, unit_id:) })
   })
@@ -303,22 +309,26 @@ fn row_persistences_checked(
   result result: cast_result.CastResult,
   subject subject: prerequisite.Subject,
 ) -> #(State, List(Effect), Bool) {
-  list.fold_until(gates, #(cast, [], False), fn(so_far, persistence) {
-    let #(cast, logs, _) = so_far
-    let #(cast, more, fails) =
-      persistence_column(
-        cast:,
-        spell:,
-        result:,
-        gate: Some(persistence),
-        subject:,
-      )
-    let so_far = #(cast, list.append(logs, more), fails)
-    case fails {
-      True -> list.Stop(so_far)
-      False -> list.Continue(so_far)
-    }
-  })
+  list.fold_until(
+    gates,
+    #(cast, [], False),
+    fn(so_far, persistence) {
+      let #(cast, logs, _) = so_far
+      let #(cast, more, fails) =
+        persistence_column(
+          cast:,
+          spell:,
+          result:,
+          gate: Some(persistence),
+          subject:,
+        )
+      let so_far = #(cast, list.append(logs, more), fails)
+      case fails {
+        True -> list.Stop(so_far)
+        False -> list.Continue(so_far)
+      }
+    },
+  )
 }
 
 /// One persistence column checked: whether it fails, and the debug line when it cannot

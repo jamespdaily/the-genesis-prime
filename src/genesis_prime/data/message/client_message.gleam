@@ -1918,13 +1918,11 @@ pub fn message_id(message: ClientMessage) -> Int {
     HousingDecorPropReport(..) -> housing_decor_prop_report.message_id
     VisitHomeRequest(..) -> visit_home_request.message_id
     AccountFriendInviteByEmail(..) -> account_friend_invite_by_email.message_id
-    AccountFriendInviteByFriend(..) ->
-      account_friend_invite_by_friend.message_id
+    AccountFriendInviteByFriend(..) -> account_friend_invite_by_friend.message_id
     AccountFriendInviteAnswer(..) -> account_friend_invite_answer.message_id
     AccountFriendInviteSeen(..) -> account_friend_invite_seen.message_id
     AccountFriendRemove(..) -> account_friend_remove.message_id
-    AccountFriendPrivateNoteSet(..) ->
-      account_friend_private_note_set.message_id
+    AccountFriendPrivateNoteSet(..) -> account_friend_private_note_set.message_id
     NeighbourInviteRequest(..) -> neighbour_invite_request.message_id
     NeighbourInviteAnswer(..) -> neighbour_invite_answer.message_id
     NeighbourEvictRequest(..) -> neighbour_evict_request.message_id
