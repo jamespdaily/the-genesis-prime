@@ -1,0 +1,36 @@
+["opcode.0xe9"]
+statement = "Message 0xe9 (233), client to world server: decline the duel the player was challenged to. It has no body. The client sends it only while it holds a challenge made to it; a challenger has no message that takes a challenge back."
+proof = "Lua sender 0x140701180 (saved C 8eb22adb6de47956): SendWorldMessage with 0xe9 when game 0x6ee4 is 1. Registered in 0x14006c290 line 369 with the empty body. The senders of 0xe8, 0xe9, 0xea and 0xec were read; no other duel sender was found among the registrations with a client writer in that function."
+grade = "sure"
+
+["opcode.0xeb"]
+statement = "Message 0xeb (235), world server to client: why a challenge failed. Body: the reason (5 bits). The client prints one text for each reason and changes no duel state (enum.DuelFailure). A reason outside 1 to 18 prints nothing."
+proof = "Reader 0x14007e950 by llvm-objdump: 0x14007e95e mov r8d, 5 and a jump to the bit reader 0x14006c090. Registered in 0x14006c290 line 501 with a record of 4 bytes. Handler 0x1403cbb60 (saved C): a switch over the reason, one text each."
+grade = "fairly sure"
+gap = "That the default of the switch prints nothing was read from the saved C only. Send reason 0 in a live try."
+
+["enum.DuelFailure"]
+statement = "The reasons of message 0xeb by the text the client prints: 1 the player has a request pending, 2 the target has one, 3 the player is in combat, 4 the target is in combat, 5 the player is dueling already, 6 the target is dueling already, 7 the player cannot duel right now, 8 too far away, 9 only a player of the same faction, 10 another phase, 11 the target ignores the player, 12 invalid target, 13 the player cannot duel here, 14 the target cannot duel where it is, 15 the target takes no duel requests, 16 the player is dead, 17 the target is dead, 18 one of the two is in a cross-faction group."
+proof = "Handler 0x1403cbb60 (saved C), the localized text of each case: 1 30185, 2 432246, 3 30026, 4 432250, 5 30027, 6 432254, 7 30028, 8 30029, 9 30030, 10 30031, 11 30076, 12 374221, 13 432286, 14 432287, 15 432686, 16 589699, 17 589700, 18 765512; the texts were read in the client's language file."
+grade = "sure"
+
+["opcode.0x896"]
+statement = "Message 0x896 (2198), world server to client: a player challenged another to a duel. Body: the challenger's unit id and the opponent's (32 bits each). The challenger's client waits for the answer, the opponent's client shows the question, and any other client only prints a line with both names, which it finds by unit id. A client that has no unit of its own yet, because it still loads, takes the way of any other client: it is asked nothing. The question has no time limit in the client: message 0x894 closes it."
+proof = "Reader 0x14007a040 (saved C): two 0x20-bit reads. Handler 0x1403ddec0 (saved C 8eb22adb6de47956): line 41 sets game 0x6ee4 to 2 for the challenger, line 104 to 1 for the opponent, lines 43 and 106 store the other's id at 0x6ee0; both tests need the own unit (game 0x78), so a client without one is an onlooker; an onlooker takes lines 60 to 62, FindUnit twice and the text 431348. UI/MatchMaker/Duel.lua starts no timer for the question."
+grade = "sure"
+
+["opcode.0x894"]
+statement = "Message 0x894 (2196), world server to client: a duel ended. Body: the winner's unit id, the loser's (32 bits each) and the reason (3 bits): 0 defeated, 4 declined, 5 cancelled, any other a forfeit. Reason 5 clears the duel of every client that receives it, whoever it names. With another reason the winner's and the loser's clients clear theirs, and any other client prints a line with both names, except for 4, for which it prints nothing. For a loser in a Sanctuary the forfeit and the decline have texts of their own."
+proof = "Reader 0x14007bf40 (saved C): widths 0x20, 0x20, 3. Handler 0x1403de240 (saved C 8eb22adb6de47956): param_2[2] == 5 zeroes 0x6ee0 and 0x6ee4 with no id test; then the own unit against param_2[0] and param_2[1]; reasons 0 and 4 have a branch and the rest share one. Texts 431352, 431617, 431618, 448365, 448363."
+grade = "sure"
+
+["0x1403b6de0.duel"]
+statement = "Message 0xad, the move to another world, clears the client's duel: its state and its opponent. So a player who leaves the map in a duel or with a request open needs no message 0x894."
+proof = "0x1403b6de0 (saved C) sets param_1[0xddc], the eight bytes at game 0x6ee0 (the opponent) and 0x6ee4 (the state), to 0 before it calls LoadWorld. The constructor 0x1403e1400 (saved C) does the same at a play."
+grade = "sure"
+
+["0x1403c9210"]
+statement = "The PvP rule of the zone the player is in: the first non-zero WorldZone.zonePvpRulesEnum from the zone up its parents; when all are 0, 4 (PvP) while the player is flagged and the flag is forced, else 0. In the order the interface lists them: 0 None, 1 ExileStronghold, 2 DominionStronghold, 3 Sanctuary, 4 Pvp, 5 ExilePVPStronghold, 6 DominionPVPStronghold. The player menu offers no duel in a Sanctuary."
+proof = "0x1403c9210 (saved C) walks parentZoneId and returns 4 for the forced flag; 0x1403de240 compares its answer with 3 for the Sanctuary texts. UI/MiniMap/MiniMap.lua lines 45 to 51; UI/ContextMenuPlayer/ContextMenuPlayer.lua lines 377 and 378."
+grade = "fairly sure"
+gap = "Only 3 and 4 are read as numbers in code; 1, 2, 5 and 6 follow the order of the list. Read the values RegisterGameLib 0x140709460 gives CodeEnumZonePvpRules (line 1112)."

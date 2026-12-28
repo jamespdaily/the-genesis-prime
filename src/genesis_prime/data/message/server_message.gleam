@@ -134,6 +134,9 @@ import genesis_prime/data/message/delete_character_result.{
   type DeleteCharacterResult,
 }
 import genesis_prime/data/message/disconnect_notice.{type DisconnectNotice}
+import genesis_prime/data/message/duel_challenged.{type DuelChallenged}
+import genesis_prime/data/message/duel_ended.{type DuelEnded}
+import genesis_prime/data/message/duel_failed.{type DuelFailed}
 import genesis_prime/data/message/enter_world.{type EnterWorld}
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/finder_disband_refused.{
@@ -863,6 +866,9 @@ pub type ServerMessage {
   GuildFunds(message: GuildFunds)
   GuildOwnBankState(message: GuildOwnBankState)
   GuildLog(message: GuildLog)
+  DuelFailed(message: DuelFailed)
+  DuelChallenged(message: DuelChallenged)
+  DuelEnded(message: DuelEnded)
 }
 
 /// Why a body is not a message the server sends.
@@ -1930,6 +1936,9 @@ pub fn decode(
     0x04A1 ->
       decoded(body, message_id, guild_own_bank_state.decode, GuildOwnBankState)
     0x0489 -> decoded(body, message_id, guild_log.decode, GuildLog)
+    0x00EB -> decoded(body, message_id, duel_failed.decode, DuelFailed)
+    0x0896 -> decoded(body, message_id, duel_challenged.decode, DuelChallenged)
+    0x0894 -> decoded(body, message_id, duel_ended.decode, DuelEnded)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -2271,6 +2280,9 @@ pub fn name(message: ServerMessage) -> String {
     GuildFunds(..) -> "guild_funds"
     GuildOwnBankState(..) -> "guild_own_bank_state"
     GuildLog(..) -> "guild_log"
+    DuelFailed(..) -> "duel_failed"
+    DuelChallenged(..) -> "duel_challenged"
+    DuelEnded(..) -> "duel_ended"
   }
 }
 

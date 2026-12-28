@@ -1462,6 +1462,10 @@ fn told_by(
     LifeChanged(unit:, alive:) -> life_changed(state:, unit:, alive:)
     map_message.GroupChanged(unit:, group_id:) ->
       group_changed(state:, unit:, group_id:)
+    map_message.DuelAsked(..) | map_message.DuelDeclined(..) -> #(
+      state,
+      Effects([]),
+    )
     VisibilityChanged(unit:, hidden:) ->
       visibility_changed(state:, unit:, hidden:, now_ms:)
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
