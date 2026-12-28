@@ -30,7 +30,8 @@ pub type Check {
 pub type Sent {
   /// 0x014F naming the corpse and the loot id.
   Took(owner_unit_id: Int, loot_id: Int)
-  /// 0x01AD, expected to take the drops of these loot ids in this order.
+  /// 0x01AD, expected to take the drops of these loot ids in this order. It may also take
+  /// cash whose notice the bot had not read when it sent this.
   Vacuumed(loot_ids: List(Int))
 }
 
@@ -63,7 +64,8 @@ pub opaque type State {
     told: List(Told),
     held: List(#(Int, Int)),
     took: Option(#(Int, Int, Int, Int)),
-    vacuumed: Option(#(List(Int), Int, Int)),
+    /// With it, the loot ids the notices had named when the vacuum was sent.
+    vacuumed: Option(#(List(Int), Int, Int, set.Set(Int))),
     closed: Option(String),
     last_ms: Int,
   )
@@ -100,10 +102,20 @@ pub fn sent(state state: State, sent sent: Sent, at_ms at_ms: Int) -> State {
             took: Some(#(owner_unit_id, loot_id, at_ms, told_so_far)),
           )
         Vacuumed(loot_ids:) ->
-          State(..state, vacuumed: Some(#(loot_ids, at_ms, told_so_far)))
+          State(
+            ..state,
+            vacuumed: Some(#(loot_ids, at_ms, told_so_far, noticed(state))),
+          )
       }
     }
   }
+}
+
+/// The loot ids every notice read so far has named.
+fn noticed(state: State) -> set.Set(Int) {
+  list.fold(state.notices, set.new(), fn(ids, notice) {
+    list.fold(notice.1, ids, set.insert)
+  })
 }
 
 /// The checks after the server told something at `at_ms` since the sitting began.
@@ -281,7 +293,7 @@ fn take_outcome(state: State, now_ms: Int) -> Outcome {
     None -> Outcome(NotSeen, "no take was sent")
     Some(#(owner, loot_id, sent_ms, count)) -> {
       let vacuum_count = case state.vacuumed {
-        Some(#(_, _, vacuum_count)) -> Some(vacuum_count)
+        Some(#(_, _, vacuum_count, _)) -> Some(vacuum_count)
         None -> None
       }
       let own_gots =
@@ -346,7 +358,9 @@ fn take_outcome(state: State, now_ms: Int) -> Outcome {
 fn vacuum_outcome(state: State) -> Outcome {
   case state.vacuumed {
     None -> Outcome(NotSeen, "no vacuum was sent")
-    Some(#(expected, _, count)) -> {
+    Some(#(expected, _, count, known)) -> {
+      // Cash first noticed after the send: the server held it, the bot could not name it.
+      let unread = set.difference(state.cash, known)
       let got =
         list.filter_map(told_between(state, count, None), fn(told) {
           case told {
@@ -356,6 +370,7 @@ fn vacuum_outcome(state: State) -> Outcome {
             Got(..) | Added(..) -> Error(Nil)
           }
         })
+        |> list.filter(fn(id) { !set.contains(unread, id) })
       let extra = list.find(got, fn(id) { !list.contains(expected, id) })
       let missing = list.find(expected, fn(id) { !list.contains(got, id) })
       case got, extra, missing {
