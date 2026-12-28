@@ -3,6 +3,7 @@
 //// The ranks 0, 1 and 9 are the server's guess; `permission.bits` gives the leader's mask and
 //// GameFormula row 764 the cost.
 
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type GuildId, type SessionEpoch, ForGuilds,
   GuildId, GuildRank,
@@ -20,9 +21,24 @@ pub const credits = 150_000
 
 pub fn ranks() -> List(store.GuildRank) {
   [
-    GuildRank(rank_index: 0, name: "Guild Master", permissions: master_mask),
-    GuildRank(rank_index: 1, name: "Council", permissions: 0x1BC0),
-    GuildRank(rank_index: 9, name: "Member", permissions: 0x800),
+    GuildRank(
+      rank_index: 0,
+      name: "Guild Master",
+      permissions: master_mask,
+      bank: guild_change.full_bank,
+    ),
+    GuildRank(
+      rank_index: 1,
+      name: "Council",
+      permissions: 0x1BC0,
+      bank: guild_change.full_bank,
+    ),
+    GuildRank(
+      rank_index: 9,
+      name: "Member",
+      permissions: 0x800,
+      bank: guild_change.no_bank,
+    ),
   ]
 }
 

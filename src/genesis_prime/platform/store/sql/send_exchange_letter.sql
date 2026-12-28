@@ -1,4 +1,5 @@
--- A letter of the commodity exchange or of the auction house to the character `$1`: the body
+-- A letter of the commodity exchange, of the auction house or of a disbanded guild's bank to
+-- the character `$1`: the body
 -- `$2`, the credits `$3` and the kind `$4`, with no sender and no subject, due at once, not
 -- returnable and never running out, however much mail the character holds. It returns the
 -- mail's id.

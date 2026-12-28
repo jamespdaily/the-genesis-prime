@@ -42,7 +42,6 @@ import genesis_prime/platform/step/step.{
   CancelTimer, LogWarning, OwnEffect, StartTimer, TimerId, WatchId, Write,
 }
 import genesis_prime/platform/store/store
-import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_table
 import genesis_prime/shared/creature/creature_drop.{type DropLists}
 import genesis_prime/shared/creature/creature_set.{type Sets}
@@ -968,22 +967,23 @@ pub fn asking_copy(
   )
 }
 
-/// The connection waits for the trades service's answer to the character's `Ready`, with
-/// `within_ms` to be answered, after the effects `before`.
-pub fn asking_trades(
+/// The connection waits for a service's answer to the character's ask `ask` (the trades'
+/// `Ready`, the guilds' `BankMoney`), with `within_ms` to be answered, after the effects
+/// `before`.
+pub fn asking_service(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   character character: character.State,
   entered entered: unit_handle.Unit,
-  message message: trades_rule.Message,
+  ask ask: exchange.GameAsk,
   before before: List(Effect(ConnectionEffect(Request))),
   within_ms within_ms: Int,
 ) -> exchange.Handled(Session) {
   ask_within(
     session: awaiting(session:, holder:, character:, entered:),
     now:,
-    request: connection_exchange.AskGame(exchange.AskTrades(message)),
+    request: connection_exchange.AskGame(ask),
     before:,
     within_ms:,
   )
@@ -1159,6 +1159,7 @@ fn carried_save(
         | character_rule.AskMap(..)
         | character_rule.AskCopy(..)
         | character_rule.AsksReady(..)
+        | character_rule.AsksGuildBank(..)
         | character_rule.AskBy(..)
         | character_rule.Joins(..)
         | character_rule.CancelsStayTimers

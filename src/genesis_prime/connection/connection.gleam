@@ -756,6 +756,7 @@ fn character_intent(
     | intent_character.AccountItemTake(..)
     | intent_character.ChairSit(..)
     | intent_character.GuildRegister(..)
+    | intent_character.GuildBank(..)
     | intent_character.Mail(..)
     | intent_character.Trade(..)
     | intent_character.Market(..)

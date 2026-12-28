@@ -1,5 +1,6 @@
 -- The guild of each of the characters `$1` that is in one, with the character's own member
--- record and what its row says of it, and the guild's member count.
+-- record and what its row says of it, the guild's member count and the money in its bank, and
+-- what the character took from the bank today (UTC).
 select
   member.character_id,
   guild.guild_id,
@@ -19,8 +20,15 @@ select
   character.path,
   character.level,
   (extract(epoch from character.last_saved_at) * 1000)::bigint as last_saved_ms,
-  member.note
+  member.note,
+  guild.bank_money,
+  coalesce(used.money_taken, 0) as money_taken,
+  coalesce(used.repair_spent, 0) as repair_spent
 from "character".guild_member as member
 join "character".guild as guild on guild.guild_id = member.guild_id
 join character on character.character_id = member.character_id
+left join "character".guild_bank_use as used
+  on used.guild_id = member.guild_id
+  and used.character_id = member.character_id
+  and used.day = (now() at time zone 'utc')::date
 where member.character_id = any($1::bigint[]);

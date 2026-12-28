@@ -240,6 +240,11 @@
 ////             not running, ended, no answer in time
 ////                                     ─▶ ReadTrades(Unknown)   the trade feature ends the
 ////                                                connection, the place saved
+//// BankingGuild an answer of the guilds service ─▶ ReadBank   (moved, refused)
+////             not running             ─▶ ReadBank(refused)   nothing was written
+////             unknown, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the store may have committed the move)
 //// Swapping    an answer of the items   ─▶ ReadSwap   (saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ ReadSwap(Error)   the service is told Unknown, then the
@@ -303,6 +308,7 @@ import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
+import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
 import genesis_prime/data/message/residence_privacy_level.{
   type ResidencePrivacyLevel,
@@ -312,10 +318,12 @@ import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
-  HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
+  type GuildId, type HeldItem, type MoveAnswer, ActionSetRefused,
+  ExperienceRefused, HealthRefused, NothingSaved, PlaceRefused, PlaceSaved,
+  QuestLogRefused,
 }
 import genesis_prime/platform/trades/trades_rule.{type InviteRef}
 import genesis_prime/shared/friendship/neighbour_tell
@@ -639,6 +647,9 @@ pub type Kind {
   /// The trades service is asked `Ready` for an attempt of the open trade: nothing moves, and
   /// no answer ends the connection, the swap perhaps stored.
   Readying
+  /// The money move between the character and its guild's bank, out to the guilds service. The
+  /// intent `seq` settles with its answer.
+  BankingGuild(guild: GuildId, seq: Int)
   /// The store is asked for the swap the trades service allowed this side, the inviter, which
   /// tells the service how it ended.
   Swapping(invite: InviteRef, attempt: Int, swap: store.TradeSwap)
@@ -706,6 +717,8 @@ pub type Outcome {
   Mapped(answer: map_message.Outgoing)
   /// The trades service answered.
   Readied(delivery: trades_rule.Delivery)
+  /// The guilds service's answer to a bank move.
+  Banked(delivery: guilds_rule.Delivery)
   /// A process the ask did not ask answered.
   Misdirected
   /// The asked process was not running.
@@ -1060,6 +1073,9 @@ pub type Next {
   ReadMap(answer: map_message.Outgoing)
   /// The trades service's answer to a `Ready` (`Readying`), which the trade feature reads.
   ReadTrades(delivery: trades_rule.Delivery)
+  /// What became of a money move with the guild bank (`BankingGuild`): the purse's credits, or
+  /// why nothing was written.
+  ReadBank(guild: GuildId, seq: Int, answer: Result(Int, GuildResult))
   /// No map holds the player (the map was not running, or ended before it answered): the leave
   /// is done, as if the map had said `Left`.
   NoMapHolds
@@ -1190,6 +1206,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | ListingHomes(..)
     | FindingNeighbour(..)
     | Neighbouring(..)
+    | BankingGuild(..)
     | Readying
     | Swapping(..) -> None
   }
@@ -1274,6 +1291,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | ListingHomes(..)
     | FindingNeighbour(..)
     | Neighbouring(..)
+    | BankingGuild(..)
     | Readying
     | Swapping(..)
     | Summoning(..)
@@ -1305,6 +1323,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
     Readying -> next_of_the_trades(kind:, outcome:)
+    BankingGuild(guild:, seq:) ->
+      next_of_the_guilds(kind:, guild:, seq:, outcome:)
     TurningIn(..)
     | ResettingAmps(..)
     | SavingPlace(..)
@@ -1386,7 +1406,34 @@ fn next_of_the_trades(kind kind: Kind, outcome outcome: Outcome) -> Next {
     StoppedWaiting -> Stopped
     NotRunning | EndedBeforeAnswer | NoAnswerInTime ->
       ReadTrades(trades_rule.Answered(trades_rule.Unknown))
-    Answered(..) | Mapped(..) | Misdirected -> not_asked(kind:)
+    Banked(..) | Answered(..) | Mapped(..) | Misdirected -> not_asked(kind:)
+  }
+}
+
+/// A move the service did not take, since it was not running, wrote nothing and is refused.
+/// With no answer to one it took, the store may have committed it: the connection ends, and the
+/// next login reads the purse as stored.
+fn next_of_the_guilds(
+  kind kind: Kind,
+  guild guild: GuildId,
+  seq seq: Int,
+  outcome outcome: Outcome,
+) -> Next {
+  let read = fn(answer) { ReadBank(guild:, seq:, answer:) }
+  let lost = fn(why) { Lost(text: what(kind:) <> ": " <> why) }
+  case outcome {
+    Banked(delivery: guilds_rule.BankAnswered(answer:)) ->
+      case answer {
+        guilds_rule.Moved(purse:) -> read(Ok(purse))
+        guilds_rule.Refused(result:) -> read(Error(result))
+        guilds_rule.Unknown -> lost("whether the store moved it is unknown")
+      }
+    NotRunning -> read(Error(guild_result.UnableToProcess))
+    EndedBeforeAnswer -> lost("the guilds service ended before it answered")
+    NoAnswerInTime -> lost("the guilds service gave no answer in time")
+    StoppedWaiting -> Stopped
+    Banked(..) | Readied(..) | Answered(..) | Mapped(..) | Misdirected ->
+      not_asked(kind:)
   }
 }
 
@@ -1406,7 +1453,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           SaveUnanswered(outcome: save_retry.StoppedWaiting, saved: NotSaved)
         None -> Stopped
       }
-    Mapped(..) | Readied(..) -> not_asked(kind:)
+    Mapped(..) | Readied(..) | Banked(..) -> not_asked(kind:)
     Answered(answer:) ->
       case answer, expects(kind:) {
         store.Unavailable, _ ->
@@ -1724,7 +1771,7 @@ fn expects(kind kind: Kind) -> Expects {
     LoadingKeySet(set_id:) ->
       ExpectsKeySets(fn(answer) { ReadKeySetLoaded(set_id:, answer:) })
     SavingKeySet -> ExpectsKeySets(fn(answer) { ReadKeySetSaved(answer:) })
-    Readying -> ExpectsNone
+    Readying | BankingGuild(..) -> ExpectsNone
     Swapping(invite:, attempt:, swap:) ->
       ExpectsSwap(fn(answer) { ReadSwap(invite:, attempt:, swap:, answer:) })
     SavingKeySetKind(kind:) ->
@@ -1834,7 +1881,7 @@ fn next_of_the_map_or_entry(
           Unanswered(text: "the store is unavailable")
         Summon, _ | Leave, _ | Load, _ | Join, _ -> not_asked(kind:)
       }
-    Readied(..) -> not_asked(kind:)
+    Readied(..) | Banked(..) -> not_asked(kind:)
     Mapped(answer:) ->
       case ask, answer {
         Summon, map_message.Summoned(..)
@@ -1863,8 +1910,12 @@ fn next_of_the_copy(
     Visiting(..), Mapped(answer: map_message.CopyUse(..) as answer)
     | Resetting(..), Mapped(answer: map_message.CopyReset(..) as answer)
     -> ReadMap(answer:)
-    _, Mapped(..) | _, Answered(..) | _, Readied(..) | _, Misdirected ->
-      not_asked(kind:)
+    _, Mapped(..)
+    | _, Answered(..)
+    | _, Readied(..)
+    | _, Banked(..)
+    | _, Misdirected
+    -> not_asked(kind:)
   }
 }
 
@@ -1952,6 +2003,7 @@ fn what(kind kind: Kind) -> String {
     LoadingKeySet(..) -> "the load of a key set"
     SavingKeySet -> "the save of a key set"
     Readying -> "the Ready of a trade"
+    BankingGuild(..) -> "a move of money with the guild bank"
     Swapping(..) -> "the swap of a trade"
     SavingKeySetKind(..) -> "the save of the kind of key set"
     Accepting(..) -> "the write of an accepted friend invite"
@@ -2068,6 +2120,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | SavingPlayerReport(..)
     | LoadingKeySet(..)
     | SavingKeySet
+    | BankingGuild(..)
     | Readying
     | Swapping(..)
     | SavingKeySetKind(..)
@@ -2239,6 +2292,7 @@ fn not_asked(kind kind: Kind) -> Next {
     LoadingKeySet(..) -> asked_for(kind:, asked: "a load of a key set")
     SavingKeySet -> asked_for(kind:, asked: "a save of a key set")
     Readying -> asked_for(kind:, asked: "a Ready of a trade")
+    BankingGuild(..) -> asked_for(kind:, asked: "a move of bank money")
     Swapping(..) -> asked_for(kind:, asked: "a swap of a trade")
     SavingKeySetKind(..) ->
       asked_for(kind:, asked: "a save of the kind of key set")
