@@ -106,7 +106,7 @@ pub type Match(id, came) {
     finished: Bool,
     vote: Option(Vote(id)),
     kick_waits: Dict(id, Int),
-    kick_wait_until_ms: Int,
+    kick_wait_until_ms: Option(Int),
     disband_waits: Dict(id, Int),
   )
 }
@@ -139,7 +139,7 @@ pub fn started(
     finished: False,
     vote: None,
     kick_waits: dict.new(),
-    kick_wait_until_ms: 0,
+    kick_wait_until_ms: None,
     disband_waits: dict.new(),
   ))
 }
@@ -229,7 +229,11 @@ pub fn start_kick(
   use <- bool.guard(option.is_some(match.vote), Error(KickRunning))
   let own_wait = left_of(match.kick_waits, starter, now_ms)
   use <- bool.guard(own_wait > 0, Error(KickStarterWaits(own_wait)))
-  let matchs_wait = match.kick_wait_until_ms - now_ms
+  // No time stands for "no wait": the clock runs below zero.
+  let matchs_wait = case match.kick_wait_until_ms {
+    Some(until) -> until - now_ms
+    None -> 0
+  }
   use <- bool.guard(matchs_wait > 0, Error(KickMatchWaits(matchs_wait)))
   let voters = list.filter(players(match), fn(player) { player != target })
   Ok(opened(matches, match, number, Kick(target:), starter, voters))
@@ -366,7 +370,7 @@ fn closed(
       Match(
         ..match,
         kick_waits: dict.insert(match.kick_waits, vote.starter, until),
-        kick_wait_until_ms: now_ms + match_wait_ms,
+        kick_wait_until_ms: Some(now_ms + match_wait_ms),
       )
     Disband, False ->
       Match(
