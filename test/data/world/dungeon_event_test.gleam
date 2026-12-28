@@ -37,8 +37,8 @@ import genesis_prime/data/table/target_group as target_group_rows
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
-  type DungeonEvent, type Goal, AfterGoals, AfterUse, Arrived, Counted, Named,
-  PropDoor, Used, UsedOf, Walked,
+  type DungeonEvent, type Goal, AfterGoals, AfterUse, Arrived, AtEnd, AtPause,
+  Counted, Named, Pause, PropDoor, Spline, Straight, Used, UsedOf, Walked,
 }
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/start_place
@@ -124,6 +124,50 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
       None -> Nil
     }
   })
+}
+
+/// A goal or a wait that reads a walk its record lacks, or a pause the walk lacks, would never
+/// be done. Two ambushes with one creature would both hold a walker for the spawns of the
+/// other, and let them stand at the first.
+pub fn every_mark_is_on_a_walk_of_its_record_and_an_ambusher_lies_in_one_ambush_test() -> Nil {
+  use <- owned_test.run(5000)
+  use record <- list.each(dungeon_event.all())
+  let marks =
+    list.filter_map(dungeon_event.goals(record), fn(goal) {
+      case goal {
+        Walked(creature:, mark:, ..) -> Ok(#(creature, mark))
+        Counted(..) | Named(..) | UsedOf(..) | Used(..) | Arrived(..) ->
+          Error(Nil)
+      }
+    })
+    |> list.append(
+      list.map(record.waits, fn(wait) { #(wait.creature, wait.mark) }),
+    )
+  list.each(marks, fn(entry) {
+    let #(creature, mark) = entry
+    let assert Ok(walk) =
+      list.find(record.walks, fn(walk) { walk.creature == creature })
+      as int.to_string(creature.value)
+    let pauses =
+      list.any(walk.parts, fn(part) {
+        case part {
+          Pause(..) -> True
+          Spline(..) | Straight(..) -> False
+        }
+      })
+    assert mark == AtEnd || { mark == AtPause && pauses }
+      as int.to_string(creature.value)
+  })
+  let ambushers = {
+    use walk <- list.flat_map(record.walks)
+    use part <- list.flat_map(walk.parts)
+    case part {
+      Spline(ambushes:, ..) ->
+        list.flat_map(ambushes, fn(ambush) { ambush.creatures })
+      Straight(..) | Pause(..) -> []
+    }
+  }
+  assert ambushers == list.unique(ambushers)
 }
 
 pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_completes_test() -> Nil {

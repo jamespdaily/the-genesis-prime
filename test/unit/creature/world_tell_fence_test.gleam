@@ -17,6 +17,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/registry.{type MapProcess}
 import genesis_prime/platform/step/step.{RingMember}
 import genesis_prime/shared/combat/strike_tell.{Answered, Landed}
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{CreatureAppeared, PeerNews}
@@ -104,6 +105,11 @@ fn cast_view_set(scene scene: Scene) -> creature.Message {
 
 fn thrown() -> creature.Message {
   creature.Thrown(throw: world_watch_support.throw())
+}
+
+/// The map has the creature stand at a place of its own choosing.
+fn walk() -> creature.Message {
+  creature.Walk(path: creature_path.Standing(at: place_at(x: 25.0)))
 }
 
 fn despawn(scene scene: Scene) -> creature.Message {
@@ -498,6 +504,13 @@ fn rows() -> List(Row) {
       prepare: fn(_scene, _life) { thrown() },
       settle: nothing_to_settle,
       changes: "connection 1: CreatureMoved",
+    ),
+    Row(
+      name: "Walk",
+      kind: Beast,
+      prepare: fn(_scene, _life) { walk() },
+      settle: nothing_to_settle,
+      changes: "connection 1: CreaturePlaced",
     ),
     Row(
       name: "Despawn",

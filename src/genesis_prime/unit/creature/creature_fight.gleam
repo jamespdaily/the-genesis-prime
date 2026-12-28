@@ -1371,10 +1371,7 @@ fn stepped(
   }
 }
 
-/// A throw reaches the creature: dropped when it is dead, walking home or cannot be moved
-/// (`can_be_moved`); else its path is built from where it is (`move_path`), an open charge is
-/// broken as `held` does when the throw displaces the creature, and the creature takes the
-/// path (`path_taken`).
+/// The map has the creature go along `path`: one at rest takes it, any other drops it.
 fn led(
   state state: State,
   alive alive: Bool,
@@ -1383,11 +1380,7 @@ fn led(
 ) -> #(State, List(Effect)) {
   case state.status, alive {
     Resting, True -> {
-      let end =
-        creature_path.place_at(
-          path:,
-          now_ms: creature_path.arrives_ms(path:, now_ms:),
-        )
+      let end = creature_path.end(path:)
       let #(state, left) = flight_cleared(state:)
       let news = case creature_path.rest_of(path:, now_ms:) {
         Standing(at:) -> unit_news.CreaturePlaced(place: at, at_ms: now_ms)
@@ -1403,6 +1396,10 @@ fn led(
   }
 }
 
+/// A throw reaches the creature: dropped when it is dead, walking home or cannot be moved
+/// (`can_be_moved`); else its path is built from where it is (`move_path`), an open charge is
+/// broken as `held` does when the throw displaces the creature, and the creature takes the
+/// path (`path_taken`).
 fn thrown(
   state state: State,
   fighter fighter: Fighter,

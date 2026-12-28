@@ -131,8 +131,9 @@ pub fn changed(state state: State, at_ms at_ms: Int) -> State {
   case next_change(state) {
     Some(due_ms) if due_ms <= at_ms ->
       case state.doing {
-        Walking(path: Running(to:, ..)) -> finish(State(..state, at: to), at_ms)
-        Walking(..) | Waiting(..) | Held(..) | Over -> finish(state, at_ms)
+        Walking(path:) ->
+          finish(State(..state, at: creature_path.end(path:)), at_ms)
+        Waiting(..) | Held(..) | Over -> finish(state, at_ms)
       }
     Some(_) | None -> state
   }
@@ -144,15 +145,13 @@ pub fn cleared(
   dead dead: fn(List(Creature2Id)) -> Bool,
   now_ms now_ms: Int,
 ) -> State {
-  case state.doing, state.ahead {
-    Held(..), [Ambush(creatures:, ..), ..] ->
+  case state.ahead {
+    [Ambush(creatures:, ..), ..] ->
       case dead(creatures) {
         True -> finish(state, now_ms)
         False -> state
       }
-    Held(..), [Pause(..), ..] | Held(..), [Along(..), ..] | Held(..), [] ->
-      state
-    Walking(..), _ | Waiting(..), _ | Over, _ -> state
+    [Pause(..), ..] | [Along(..), ..] | [] -> state
   }
 }
 
@@ -171,14 +170,13 @@ pub fn accompanied(
   case state.company, state.doing {
     Alone, _ -> state
     WithTheGroup, Walking(path:) ->
-      case
-        close(creature_path.place_at(path:, now_ms:)),
-        creature_path.rest_of(path:, now_ms:)
-      {
-        False, Running(from:, via:, to:, ..) ->
-          State(..state, doing: Waiting(from:, via:, to:))
-        False, Standing(..) | False, Timed(..) | False, Routed(..) | True, _ ->
-          state
+      case creature_path.rest_of(path:, now_ms:) {
+        Running(from:, via:, to:, ..) ->
+          case close(from) {
+            True -> state
+            False -> State(..state, doing: Waiting(from:, via:, to:))
+          }
+        Standing(..) | Timed(..) | Routed(..) -> state
       }
     WithTheGroup, Waiting(from:, via:, to:) ->
       case close(from) {
@@ -220,11 +218,8 @@ pub fn ambushed(
   state state: State,
   creatures creatures: List(Creature2Id),
 ) -> Bool {
-  let here = case state.doing, state.ahead {
-    Held(..), [leg, ..] -> [leg, ..state.done]
-    Held(..), [] | Walking(..), _ | Waiting(..), _ | Over, _ -> state.done
-  }
-  list.any(here, fn(leg) {
+  // An ambush at the head of the legs ahead is under way: it holds the walker there.
+  list.any(list.append(list.take(state.ahead, 1), state.done), fn(leg) {
     case leg {
       Ambush(creatures: held, ..) -> held == creatures
       Along(..) | Pause(..) -> False

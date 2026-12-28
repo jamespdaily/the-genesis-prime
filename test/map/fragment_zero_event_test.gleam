@@ -26,9 +26,9 @@ import genesis_prime/data/message/public_event_objective_status.{
   Active, Succeeded,
 }
 import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
-import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event.{
   type Input, type State, Dead, Due, Reset, Ticked, UsedUnit,
@@ -265,7 +265,7 @@ fn steps() -> List(List(#(Int, Input))) {
     // 4446, at 48682.
     at(16_000, [moved(1, #(9830.7, -6316.0))]),
     // 4641, the talk with Hugo at the airlock, which he reaches at 26 s.
-    list.append(at(26_000, [due()]), at(26_000, [used(4, talker(68_886))])),
+    at(26_000, [due(), used(4, talker(68_886))]),
     // 4447, his way back with its three ambushes left alone.
     at(600_000, [due()]),
     // 4642, the talk with Hugo at the ship.
@@ -682,10 +682,7 @@ fn dead_on_the_way(units: List(target_group.Unit)) -> Input {
   Dead(list.flatten([lab_dead(), [creature(69_088), creature(67_522)], units]))
 }
 
-fn walk_of(
-  state: State,
-  creature_id: Int,
-) -> Result(creature_path.Path, Nil) {
+fn walk_of(state: State, creature_id: Int) -> Result(creature_path.Path, Nil) {
   dict.get(events.walks(state), Creature2Id(creature_id))
 }
 
@@ -698,8 +695,7 @@ pub fn the_wait_for_hugo_opens_after_he_is_found_and_ends_with_the_pause_test() 
   use <- owned_test.run(60_000)
   let before = after(14, [1])
   assert walk_of(before, 68_886) == Error(Nil)
-  let #(state, news) =
-    news_of.run(before, at(1000, [used(3, talker(67_961))]))
+  let #(state, news) = news_of.run(before, at(1000, [used(3, talker(67_961))]))
   assert statuses(news, 4655) == [Active]
   assert statuses(news, 4446) == []
   assert walk_of(state, 68_886) == Ok(running(0.0, to: 70.0, started_ms: 1000))
@@ -719,8 +715,7 @@ pub fn the_way_back_is_done_when_hugo_reaches_the_ship_test() -> Nil {
   let #(state, news) =
     news_of.run(after(18, [1]), at(26_000, [moved(1, at_the_ship)]))
   assert statuses(news, 4447) == []
-  let #(state, news) =
-    news_of.run(state, at(26_000, [loaded(2, at_the_ship)]))
+  let #(state, news) = news_of.run(state, at(26_000, [loaded(2, at_the_ship)]))
   assert news_of.told_of(news, 2, 4447) |> list.map(fn(one) { one.status })
     == [Active]
   // Three ways of 10 s with their ambushes of 90 s and the last way: he arrives at 336 s.
@@ -763,10 +758,7 @@ pub fn ambushers_stand_only_from_hugos_arrival_test() -> Nil {
   assert standing_ambushers(state) == [69_062]
   // One of the two dead: he stays.
   let #(state, _) =
-    news_of.run(
-      state,
-      at(40_000, [dead_on_the_way([creature(69_062)])]),
-    )
+    news_of.run(state, at(40_000, [dead_on_the_way([creature(69_062)])]))
   assert walk_of(state, 68_860) == Ok(Standing(at: on_way(70.0)))
   let #(state, _) =
     news_of.run(

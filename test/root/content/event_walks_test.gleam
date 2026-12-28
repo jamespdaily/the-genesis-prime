@@ -15,20 +15,22 @@ import genesis_prime/root/content/event_walks
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book
+import genesis_prime/shared/creature/creature_spawn.{Spawn}
 import genesis_prime/shared/creature/spawn
+import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/set
+import shared/creature/spawn_support
 import support/character_tables
 import support/place_support
 import tools/owned_test
 
 /// The whole numbers below `count`.
 fn whole(count: Int) -> List(Int) {
-  int.range(from: 0, to: count, with: [], run: fn(held, number) {
-    [number, ..held]
-  })
+  int.range(from: 0, to: count, with: [], run: list.prepend)
 }
 
 /// The spline's node rows as the client orders them.
@@ -103,14 +105,7 @@ fn off(place: Place, way: List(Place)) -> Float {
     // lies to it: the least of 101 points along the leg.
     list.fold(whole(101), nearest, fn(nearest, hundredth) {
       let t = int.to_float(hundredth) /. 100.0
-      let on =
-        place_support.at(
-          world_id: 3180,
-          world_zone_id: 4618,
-          x: start_place.x(a) +. { start_place.x(b) -. start_place.x(a) } *. t,
-          y: start_place.y(a) +. { start_place.y(b) -. start_place.y(a) } *. t,
-          z: start_place.z(a) +. { start_place.z(b) -. start_place.z(a) } *. t,
-        )
+      let on = creature_path.along(from: a, to: b, fraction: t)
       case length >. 0.0 {
         True -> float.min(nearest, creature_path.distance(place, on))
         False -> nearest
@@ -224,6 +219,35 @@ pub fn the_run_is_cut_at_its_event_nodes_test() -> Nil {
       assert length >=. units -. 0.1 && length <=. units *. 1.01
     },
   )
+}
+
+/// A world that stores no walker is a database with no world content; one that lacks some of
+/// its walkers would hold a run up for good.
+pub fn a_world_that_stores_some_of_its_walkers_but_not_all_fails_the_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let added = fn(creatures) {
+    let spawns =
+      list.map(creatures, fn(creature_id) {
+        Spawn(
+          ..spawn_support.beast_at(
+            number: creature_id,
+            place: place_support.in_fragment_zero(x: 9597.45, z: -6524.18),
+          ),
+          creature_id: Creature2Id(creature_id),
+        )
+      })
+    event_walks.added(
+      tables:,
+      world_id: 3180,
+      spawns: spawn.world_spawns(spawns:, objects: []),
+    )
+  }
+  let assert Ok(empty) = added([])
+  assert empty.walks == dict.new()
+  let assert Error(refusals) = added([68_886])
+  assert set.from_list(list.map(refusals, fn(refusal) { refusal.row }))
+    == set.from_list([RowId(67_991), RowId(68_860)])
 }
 
 pub fn a_named_spline_with_no_row_fails_the_load_test() -> Nil {

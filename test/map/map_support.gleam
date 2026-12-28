@@ -74,15 +74,7 @@ pub fn in_map_with_objects(
   spawns spawns: List(Spawn),
   objects objects: List(StaticObject),
 ) -> State {
-  built(
-    map:,
-    incarnation: 1,
-    tables: character_tables.shared(),
-    world: spawn.world_spawns(spawns:, objects:),
-    kinds: default_kinds(),
-    summons: spawn_support.summon_checks(),
-    events: [],
-  )
+  in_map_with_walks(map:, spawns:, objects:, walks: dict.new())
 }
 
 /// As `in_map_with_objects`, with the walks of its dungeon events' walkers.

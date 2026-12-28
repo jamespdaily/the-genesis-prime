@@ -41,7 +41,7 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, Asked, CallerId, ConnectionId, OwnEffect, OwnEvent,
+  type QuietServiceStep, Asked, CallerId, ConnectionId, OwnEvent,
   ServiceTimerFired, Started, TimerId, UnitNotStarted, WatchId,
 }
 import genesis_prime/shared/creature/creature_path
@@ -1622,25 +1622,19 @@ fn first_create(
     list.fold(told, #(hugo, []), fn(run, message) {
       let assert Ok(message) = creature.told_by_map(message)
       let #(state, taken) = feed(run.0, OwnEvent(step.Told(message)))
-      let taken = creature_news_support.at_each_player(state:, taken:)
-      #(state, list.append(run.1, connection_news(taken)))
+      let news =
+        creature_news_support.relayed_to(taken:, connection: ConnectionId(1))
+        |> list.filter_map(fn(delivered) {
+          case delivered {
+            map_message.News(news:) -> Ok(news.news)
+            map_message.Tell(..)
+            | map_message.Landed(..)
+            | map_message.Said(..) -> Error(Nil)
+          }
+        })
+      #(state, list.append(run.1, news))
     })
   #(news, path)
-}
-
-/// The news the step sends to player 1's connection.
-fn connection_news(
-  taken: QuietServiceStep(creature.Outgoing),
-) -> List(unit_news.News) {
-  list.filter_map(connection_rule_support.effects_of(taken), fn(effect) {
-    case effect {
-      OwnEffect(step.Send(
-        to: step.Connection(ConnectionId(1)),
-        message: creature.Broadcast(news:, ..),
-      )) -> Ok(news.news)
-      _ -> Error(Nil)
-    }
-  })
 }
 
 /// Whether the first create puts Hugo `units` along his way, started at 7 s, and sends the

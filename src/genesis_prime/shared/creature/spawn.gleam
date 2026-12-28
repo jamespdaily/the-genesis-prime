@@ -176,7 +176,6 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -373,19 +372,12 @@ pub fn with_walks(
   let spread =
     routed_world_spawns(
       spawns: dict.values(world.by_id)
-        |> list.sort(fn(a, b) { compare_ids(a.id, b.id) }),
+        |> list.sort(fn(a, b) { spawn_id.compare(a.id, b.id) }),
       objects: dict.values(world.objects)
-        |> list.sort(fn(a, b) { compare_ids(a.id, b.id) }),
+        |> list.sort(fn(a, b) { spawn_id.compare(a.id, b.id) }),
       bound_of:,
     )
   WorldSpawns(..spread, walks:)
-}
-
-/// Spawns by their ids, lowest first.
-pub fn compare_ids(first: SpawnId, second: SpawnId) -> order.Order {
-  let SpawnId(first) = first
-  let SpawnId(second) = second
-  int.compare(first, second)
 }
 
 /// The sphere around `from` and the points of the legs: the middle of their box, out to the
@@ -532,11 +524,7 @@ pub fn captives(
           _, _ -> False
         }
       })
-      |> list.sort(fn(first, second) {
-        let SpawnId(first_number) = first
-        let SpawnId(second_number) = second
-        int.compare(first_number, second_number)
-      })
+      |> list.sort(spawn_id.compare)
     case neighbours {
       [_, ..] -> dict.insert(found, id, neighbours)
       [] -> found

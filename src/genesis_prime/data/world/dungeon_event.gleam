@@ -250,8 +250,6 @@ pub type DungeonEvent {
     held: List(PublicEventObjectiveId),
     /// The rows that are not run.
     unrun: List(PublicEventObjectiveId),
-    /// Creatures that stand for the event though no goal names them.
-    bystanders: List(Creature2Id),
     /// A door with no record here is never sent a stand state.
     doors: List(Door),
     walks: List(Walk),
@@ -320,7 +318,6 @@ const kel_voreth =
     walks: [],
     windows: [],
     waits: [],
-    bystanders: [],
     gaps: [
       "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
       "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
@@ -438,7 +435,6 @@ const stormtalons_lair =
     walks: [],
     windows: [],
     waits: [],
-    bystanders: [],
     gaps: [
       "Stormtalon's Lair places no Overseer Drift-Catcher, who stands behind the Launch Pads where no walk reaches, and of its other minibosses only Arcanist Breeze-Binder",
       "4 of the 31 places of Stormtalon's Lair where retail players saw creatures hold none, since the walk that placed them, on a grid of 2 m, found no floor there",
@@ -527,7 +523,6 @@ const swordmaiden =
     walks: [],
     windows: [],
     waits: [],
-    bystanders: [],
     gaps: [
       "the Torine Spirit-Relics and Selene's ritual are not built in the Sanctuary of the Swordmaiden, so she stands ready from the start behind the temple's shut door",
       "the client's files give no walk from the Sanctuary's wings to its temple, so three teleport pads, this project's guess, carry a player there, and there is no pad back: a player who left a wing unfinished has to jump into the pit, which leads to the start",
@@ -598,7 +593,6 @@ const skullcano =
     walks: [],
     windows: [],
     waits: [],
-    bystanders: [],
     gaps: [
       "the ride of Skullcano's lift (Creature2 25365) is not shown, and there is no way down from the upper part",
       "where the console of Skullcano's lift stands is this project's guess, as is that it moves its user only after Octog's death",
@@ -666,7 +660,6 @@ const infestation =
     walks: [],
     windows: [],
     waits: [],
-    bystanders: [],
     gaps: [
       "Infestation's optional goals to heal the shiphands (231), rescue them (1006) and tag the cargo (4699), and its Veteran goal (4698), are not run",
       "the fumes of Infestation's vents, its quake, its dark, the lines spoken and the vent that lets a creature out are not shown, and a vent looks the same before and after it is closed",
@@ -904,7 +897,6 @@ const fragment_zero =
         mark: AtEnd,
       ),
     ],
-    bystanders: [Creature2Id(67_991)],
     gaps: [
       "Captain Hugo cannot be hurt and his way back cannot fail, and the Skeech that lie in wait for him attack only players",
       "Captain Hugo does not run on into the ship after his last talk (spline 21963), says none of his lines and casts no Life-Overseer's Boon, and the Veteran version's runner (Creature2 69695) is not used",
@@ -1006,13 +998,13 @@ fn walk_locations(record: DungeonEvent) -> List(WorldLocation2Id) {
 }
 
 /// Each row a record names must be an objective of its event, each creature of a named
-/// goal or a door, and of the use that opens one, and each bystander must be in the tables,
-/// and so must each arrival goal's circle.
+/// goal, a door or a walk, and of the use that opens a door, must be in the tables, and so must
+/// each arrival goal's circle and each place a walk goes straight to.
 pub fn requirements() -> List(table_store.Requirement) {
   [
     table_store.Requirement(
       from_table: "dungeon events",
-      column: "Creature2 id of a goal, a door or a bystander",
+      column: "Creature2 id of a goal, a door or a walk",
       to_table: "Creature2",
       missing: fn(tables) {
         list.flat_map(all(), creatures_named)
@@ -1077,8 +1069,8 @@ pub fn goal_creatures(
 }
 
 /// The Creature2 ids the records need to stand whatever their own rows give: those their
-/// goals of uses and talks name or whose TargetGroups list them, their bystanders and the
-/// creatures of their walks.
+/// goals of uses and talks name or whose TargetGroups list them, and the creatures of their
+/// walks.
 pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
   list.flat_map(all(), fn(record) {
     let used =
@@ -1094,13 +1086,12 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
           Counted(..) | Named(..) | Arrived(..) | Walked(..) -> []
         }
       })
-    let others = list.append(record.bystanders, walk_creatures(record))
-    list.append(used, list.map(others, fn(id) { id.value }))
+    list.append(used, list.map(walk_creatures(record), fn(id) { id.value }))
   })
   |> set.from_list
 }
 
-/// The creatures the record's goals and doors name, its bystanders and its walks'.
+/// The creatures the record's goals, doors and walks name.
 fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
   list.flatten([
     list.flat_map(goals(record), fn(goal) {
@@ -1117,7 +1108,6 @@ fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
         ]
       }
     }),
-    record.bystanders,
     walk_creatures(record),
   ])
 }

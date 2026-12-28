@@ -1410,21 +1410,24 @@ fn walks_kept(
         _, _ -> walks
       }
     })
-  let walks = case live.participants {
-    [] ->
-      dict.map_values(walks, fn(_, walk) {
-        event_walk.accompanied(state: walk, living: [], now_ms: at_ms)
-      })
-    [_, ..] -> walks
+  case live.participants {
+    [] -> {
+      let walks =
+        dict.map_values(walks, fn(_, walk) {
+          event_walk.accompanied(state: walk, living: [], now_ms: at_ms)
+        })
+      Live(..live, walks:, tick_ms: None)
+    }
+    [_, ..] -> {
+      let tick_ms = case
+        list.any(dict.values(walks), event_walk.wants_company)
+      {
+        True -> Some(option.unwrap(live.tick_ms, at_ms + look_ms))
+        False -> None
+      }
+      Live(..live, walks:, tick_ms:)
+    }
   }
-  let looked_at =
-    live.participants != []
-    && list.any(dict.values(walks), event_walk.wants_company)
-  let tick_ms = case looked_at {
-    True -> Some(option.unwrap(live.tick_ms, at_ms + look_ms))
-    False -> None
-  }
-  Live(..live, walks:, tick_ms:)
 }
 
 /// Whether the walk of `creature` has set out and come to `mark`.

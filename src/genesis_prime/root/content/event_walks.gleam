@@ -17,13 +17,17 @@ import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon_event.{
   type Ambush, type Part, type Walk, Pause, Spline, Straight,
 }
+import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route.{type Route}
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
-import genesis_prime/shared/creature/spawn.{type WalkLeg, type WorldSpawns}
+import genesis_prime/shared/creature/spawn.{
+  type WalkLeg, type WorldSpawns, Along,
+}
+import gleam/bool
 import gleam/dict
 import gleam/float
 import gleam/int
@@ -38,45 +42,62 @@ const step_units = 2
 /// What the refusals name.
 const records = "dungeon events"
 
-/// One stretch of a walk before the ways that follow each other are joined.
-type Stretch {
-  Way(points: List(Place))
-  Stop(leg: WalkLeg)
-}
-
 /// The legs of a walk that goes through `parts` from `from`.
 pub fn legs(
   tables tables: table_store.Tables,
   from from: Place,
   parts parts: List(Part),
 ) -> Result(List(WalkLeg), List(Refusal)) {
-  use #(stretches, _) <- result.try(
-    list.try_fold(parts, #([], from), fn(taken, part) {
-      let #(stretches, here) = taken
-      use more <- result.map(stretches_of(tables, here, part))
-      let here =
-        list.fold(more, here, fn(here, stretch) {
-          case stretch {
-            Way(points:) -> list.last(points) |> result.unwrap(here)
-            Stop(..) -> here
-          }
-        })
-      #(list.append(stretches, more), here)
-    })
-    |> result.map_error(fn(refusal) { [refusal] }),
-  )
-  joined(stretches)
-  |> list.try_map(finished)
-  |> result.map_error(fn(refusal) { [refusal] })
+  legs_along(tables, nodes_of(tables, parts), from, parts)
 }
 
-fn stretches_of(
+/// The node rows of the splines the parts name. The table holds a row for each node of each
+/// spline of the client, so the load reads it once for all walks of a world.
+fn nodes_of(
   tables: table_store.Tables,
+  parts: List(Part),
+) -> List(Spline2Node) {
+  let splines =
+    list.filter_map(parts, fn(part) {
+      case part {
+        Spline(id:, ..) -> Ok(id)
+        Straight(..) | Pause(..) -> Error(Nil)
+      }
+    })
+  spline2_node.all(tables)
+  |> list.filter(fn(node) { list.contains(splines, node.spline_id) })
+}
+
+fn legs_along(
+  tables: table_store.Tables,
+  nodes: List(Spline2Node),
+  from: Place,
+  parts: List(Part),
+) -> Result(List(WalkLeg), List(Refusal)) {
+  list.try_fold(parts, #([], from), fn(taken, part) {
+    let #(legs, here) = taken
+    use more <- result.map(legs_of(tables, nodes, here, part))
+    let here =
+      list.fold(more, here, fn(here, leg) {
+        case leg {
+          Along(points:) -> list.last(points) |> result.unwrap(here)
+          spawn.Pause(..) | spawn.Ambush(..) -> here
+        }
+      })
+    #(list.append(legs, more), here)
+  })
+  |> result.try(fn(taken) { list.try_map(joined(taken.0), finished) })
+  |> result.map_error(list.wrap)
+}
+
+fn legs_of(
+  tables: table_store.Tables,
+  nodes: List(Spline2Node),
   here: Place,
   part: Part,
-) -> Result(List(Stretch), Refusal) {
+) -> Result(List(WalkLeg), Refusal) {
   case part {
-    Pause(ms:) -> Ok([Stop(spawn.Pause(ms))])
+    Pause(ms:) -> Ok([spawn.Pause(ms)])
     Straight(to: WorldLocation2Id(number)) ->
       case world_location2.get(tables:, id: WorldLocation2Id(number)) {
         Ok(row) -> {
@@ -88,11 +109,11 @@ fn stretches_of(
               z: row.position2,
             )
             |> start_place.in_zone(world_zone_id: row.world_zone_id)
-          Ok([Way([here, there])])
+          Ok([Along([here, there])])
         }
         Error(Nil) -> Error(refused(number, "has no WorldLocation2 row"))
       }
-    Spline(id:, ambushes:) -> spline_stretches(tables, here, id, ambushes)
+    Spline(id:, ambushes:) -> spline_legs(tables, nodes, here, id, ambushes)
   }
 }
 
@@ -102,18 +123,18 @@ fn refused(row: Int, rule: String) -> Refusal {
 
 /// A spline's way from the node it starts to travel at, cut where each ambush's node is, with
 /// the straight way to that start where the walk stands elsewhere.
-fn spline_stretches(
+fn spline_legs(
   tables: table_store.Tables,
+  nodes: List(Spline2Node),
   here: Place,
   id: Int,
   ambushes: List(Ambush),
-) -> Result(List(Stretch), Refusal) {
+) -> Result(List(WalkLeg), Refusal) {
   use row <- result.try(
     spline2.get(tables, Spline2Id(id))
     |> result.replace_error(refused(id, "has no Spline2 row")),
   )
-  let rows =
-    spline2_node.all(tables) |> list.filter(fn(node) { node.spline_id == id })
+  let rows = list.filter(nodes, fn(node) { node.spline_id == id })
   use route <- result.try(
     // Mode 0 is one way, and a speed of 1 makes a millisecond of the route a thousandth of a
     // unit along it.
@@ -131,7 +152,7 @@ fn spline_stretches(
     start_place.moved(place: here, x: at.0, y: at.1, z: at.2)
   }
   let way = fn(first: Int, last: Int) {
-    Way(between(route, first, last) |> list.map(place_of))
+    Along(between(route, first, last) |> list.map(place_of))
   }
   use cuts <- result.try(
     list.try_map(ambushes, fn(ambush) {
@@ -148,16 +169,13 @@ fn spline_stretches(
       let #(walked, from) = taken
       let #(node, ambush) = cut
       let stop =
-        Stop(spawn.Ambush(
-          creatures: ambush.creatures,
-          at_most_ms: ambush.at_most_ms,
-        ))
+        spawn.Ambush(creatures: ambush.creatures, at_most_ms: ambush.at_most_ms)
       #(list.append(walked, [way(from, node), stop]), node)
     })
   let walked = list.append(walked, [way(reached, last_node)])
   let start = place_of(creature_route.node_place(route:, node: 1))
   case creature_path.distance(from: here, to: start) >. 0.01 {
-    True -> Ok([Way([here, start]), ..walked])
+    True -> Ok([Along([here, start]), ..walked])
     False -> Ok(walked)
   }
 }
@@ -205,43 +223,38 @@ fn between(
   ])
 }
 
-/// The stretches with each run of ways made one way.
-fn joined(stretches: List(Stretch)) -> List(Stretch) {
-  list.fold_right(stretches, [], fn(after, stretch) {
-    case stretch, after {
-      Way(points:), [Way(points: [_, ..more]), ..rest] -> [
-        Way(list.append(points, more)),
+/// The legs with each run of ways made one way.
+fn joined(legs: List(WalkLeg)) -> List(WalkLeg) {
+  list.fold_right(legs, [], fn(after, leg) {
+    case leg, after {
+      Along(points:), [Along(points: [_, ..more]), ..rest] -> [
+        Along(list.append(points, more)),
         ..rest
       ]
-      Way(..), [Way(points: []), ..]
-      | Way(..), [Stop(..), ..]
-      | Way(..), []
-      | Stop(..), _
-      -> [stretch, ..after]
+      Along(..), [Along(points: []), ..]
+      | Along(..), [spawn.Pause(..), ..]
+      | Along(..), [spawn.Ambush(..), ..]
+      | Along(..), []
+      | spawn.Pause(..), _
+      | spawn.Ambush(..), _
+      -> [leg, ..after]
     }
   })
 }
 
-/// The leg of a stretch: a way's points each face the way the walker goes through it.
-fn finished(stretch: Stretch) -> Result(WalkLeg, Refusal) {
-  case stretch {
-    Stop(leg:) -> Ok(leg)
-    Way(points:) -> {
-      let points = facing_the_way(points)
-      case points {
-        [from, ..more] -> {
-          let #(via, to) = case list.reverse(more) {
-            [] -> #([], from)
-            [to, ..before] -> #(list.reverse(before), to)
-          }
-          creature_path.through(from:, via:, to:, speed: 1.0, now_ms: 0)
-          |> result.replace(spawn.Along(points))
-          |> result.replace_error(refused(
-            list.length(points),
+/// The leg with a way's points each facing the way the walker goes through it.
+fn finished(leg: WalkLeg) -> Result(WalkLeg, Refusal) {
+  case leg {
+    spawn.Pause(..) | spawn.Ambush(..) -> Ok(leg)
+    Along(points:) -> {
+      let count = list.length(points)
+      case count > creature_path.most_points {
+        True ->
+          Error(refused(
+            count,
             "points are more than one movement message holds",
           ))
-        }
-        [] -> Ok(spawn.Along(points))
+        False -> Ok(Along(facing_the_way(points)))
       }
     }
   }
@@ -266,7 +279,9 @@ fn facing_the_way(points: List(Place)) -> List(Place) {
 }
 
 /// The spawns of the world with the walks of its dungeon events' walkers, each from the place
-/// of its creature's first stored spawn.
+/// of its creature's first stored spawn. A world that stores none of its walkers holds no world
+/// content (an emptied run database), and has no walks; one that stores some but not all is
+/// refused.
 pub fn added(
   tables tables: table_store.Tables,
   world_id world_id: Int,
@@ -280,8 +295,16 @@ pub fn added(
       |> result.unwrap(False)
     })
     |> list.flat_map(fn(record) { record.walks })
+    |> list.map(fn(walk) { #(walk, first_spawn(spawns, walk.creature)) })
+  use <- bool.guard(
+    when: list.all(walks, fn(entry) { result.is_error(entry.1) }),
+    return: Ok(spawns),
+  )
+  let nodes =
+    nodes_of(tables, list.flat_map(walks, fn(entry) { { entry.0 }.parts }))
   let #(found, refused) =
-    list.map(walks, walk_of(tables, spawns, _)) |> result.partition
+    list.map(walks, fn(entry) { walk_of(tables, nodes, entry.1, entry.0) })
+    |> result.partition
   case list.flatten(refused) {
     [] -> Ok(spawn.with_walks(world: spawns, walks: dict.from_list(found)))
     refused -> Error(refused)
@@ -290,17 +313,22 @@ pub fn added(
 
 fn walk_of(
   tables: table_store.Tables,
-  spawns: WorldSpawns,
+  nodes: List(Spline2Node),
+  stored: Result(Spawn, Nil),
   walk: Walk,
 ) -> Result(#(Creature2Id, List(WalkLeg)), List(Refusal)) {
   use stored <- result.try(
-    first_spawn(spawns, walk.creature)
-    |> result.replace_error([
+    result.replace_error(stored, [
       refused(walk.creature.value, "walks but has no stored spawn"),
     ]),
   )
-  legs(tables:, from: stored.place, parts: walk.parts)
-  |> result.map(fn(legs) { #(walk.creature, legs) })
+  use legs <- result.try(legs_along(tables, nodes, stored.place, walk.parts))
+  case legs {
+    [Along(..), ..] -> Ok(#(walk.creature, legs))
+    // The rule reads from the first way where the walker stands (`event_walk.start`).
+    [spawn.Pause(..), ..] | [spawn.Ambush(..), ..] | [] ->
+      Error([refused(walk.creature.value, "has a walk that begins with no way")])
+  }
 }
 
 fn first_spawn(
@@ -309,6 +337,6 @@ fn first_spawn(
 ) -> Result(Spawn, Nil) {
   dict.values(spawns.by_id)
   |> list.filter(fn(spawn) { spawn.creature_id == creature })
-  |> list.sort(fn(first, second) { spawn.compare_ids(first.id, second.id) })
+  |> list.sort(fn(first, second) { spawn_id.compare(first.id, second.id) })
   |> list.first
 }

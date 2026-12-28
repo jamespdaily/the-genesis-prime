@@ -1388,12 +1388,14 @@ const hugos_way_back = [
   #(9848.1, -766.0, -5838.6, []),
 ]
 
-/// The walker keeps with Hugo to the ship, and kills the Skeech of each ambush.
+/// The walker keeps with Hugo to the ship, and kills the Skeech of each ambush. Hugo runs 38.5
+/// units in the 5.5 s at each waypoint, so he has come to each ambush when its Skeech are
+/// looked for. Every second driven costs the whole server's timers, so no more are given.
 fn keeps_with_hugo(walker: Walker) -> Walker {
   list.fold(hugos_way_back, walker, fn(walker, waypoint) {
     let #(x, y, z, ambush) = waypoint
     let walker = walk_to(walker, x, y, z)
-    driven_time.advance(time: walker.time, ms: 8000)
+    driven_time.advance(time: walker.time, ms: 5500)
     list.fold(ambush, settle(walker), kill_all)
   })
 }
@@ -1508,15 +1510,15 @@ pub fn hugo_runs_to_the_ship_and_the_event_ends_test() -> Nil {
   let assert [hugo] = shown_of(walker, 67_961)
   let walker = use_unit(walker, hugo)
   assert list.contains(succeeded(walker), 4445)
-  // Hugo leaves his cell, runs to the door of his room, pauses and runs to the airlock,
-  // some 80 seconds.
-  driven_time.advance(time: walker.time, ms: 20_000)
+  // Hugo leaves his cell, runs to the door of his room, pauses, 13 s in all, and runs to the
+  // airlock, some 67 s.
+  driven_time.advance(time: walker.time, ms: 15_000)
   let walker = settle(walker)
   assert list.contains(succeeded(walker), 4655)
   let walker = walk_to(walker, 9830.7, -780.8, -6316.0)
   assert list.contains(succeeded(walker), 4446)
   let walker = walk_to(walker, 9853.2, -779.3, -6263.2)
-  driven_time.advance(time: walker.time, ms: 90_000)
+  driven_time.advance(time: walker.time, ms: 70_000)
   let walker = settle(walker)
   let assert [#(hugo_id, _)] = shown_of(walker, 68_886)
   assert ran(walker, hugo_id)

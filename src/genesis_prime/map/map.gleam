@@ -2369,11 +2369,12 @@ fn walks_changed(
     dict.filter(state.settings.spawns.by_id, fn(_, stored) {
       dict.get(was, stored.creature_id) != dict.get(now, stored.creature_id)
     })
-  dict.keys(changed)
-  |> list.sort(spawn.compare_ids)
-  |> list.fold(#(state, []), fn(taken, spawn) {
+  dict.to_list(changed)
+  |> list.sort(fn(one, other) { spawn_id.compare(one.0, other.0) })
+  |> list.fold(#(state, []), fn(taken, entry) {
     let #(state, done) = taken
-    case dict.get(state.spawns, spawn), walk_of(state:, spawn:) {
+    let #(spawn, stored) = entry
+    case dict.get(state.spawns, spawn), dict.get(now, stored.creature_id) {
       Ok(Live(unit_id:, life:, ..)), Ok(path) -> #(
         state,
         list.append(done, [
@@ -2385,18 +2386,29 @@ fn walks_changed(
           ),
         ]),
       )
-      Ok(Live(unit_id:, life:, ..)), Error(Nil) -> #(
-        State(
-          ..state,
-          spawns: dict.insert(state.spawns, spawn, Retiring(unit_id:, life:)),
-        ),
-        list.append(done, [
-          tell_creature(state:, unit_id:, life:, message: Retire),
-        ]),
-      )
+      Ok(Live(unit_id:, life:, ..)), Error(Nil) -> {
+        let #(state, told) = retired(state:, spawn:, unit_id:, life:)
+        #(state, list.append(done, [told]))
+      }
       _, _ -> taken
     }
   })
+}
+
+/// The state with the live creature of `spawn` on its way out, and the tell that ends it.
+fn retired(
+  state state: State,
+  spawn spawn: SpawnId,
+  unit_id unit_id: Int,
+  life life: Int,
+) -> #(State, Effect(ServiceEffect(Outgoing))) {
+  #(
+    State(
+      ..state,
+      spawns: dict.insert(state.spawns, spawn, Retiring(unit_id:, life:)),
+    ),
+    tell_creature(state:, unit_id:, life:, message: Retire),
+  )
 }
 
 /// The path the events have the creature of a stored spawn walk, `Error` for one that walks
@@ -2426,7 +2438,7 @@ fn holding_changed(
       held_back(state:, events: before, spawn:)
       != held_back(state:, events: state.events, spawn:)
     })
-    |> list.sort(spawn.compare_ids)
+    |> list.sort(spawn_id.compare)
   use <- bool.guard(when: changed == [], return: #(state, []))
   let #(state, objects) = objects_redecided(state:, now_ms:)
   list.fold(changed, #(state, objects), fn(taken, spawn) {
@@ -2442,15 +2454,10 @@ fn holding_changed(
             #(state, list.append(done, started))
           }
         }
-      Ok(Live(unit_id:, life:, ..)), True -> #(
-        State(
-          ..state,
-          spawns: dict.insert(state.spawns, spawn, Retiring(unit_id:, life:)),
-        ),
-        list.append(done, [
-          tell_creature(state:, unit_id:, life:, message: Retire),
-        ]),
-      )
+      Ok(Live(unit_id:, life:, ..)), True -> {
+        let #(state, told) = retired(state:, spawn:, unit_id:, life:)
+        #(state, list.append(done, [told]))
+      }
       _, _ -> taken
     }
   })
@@ -2720,7 +2727,7 @@ fn marks_owed(
     return: [],
   )
   dict.to_list(state.event_keys)
-  |> list.sort(fn(one, other) { spawn.compare_ids(one.0, other.0) })
+  |> list.sort(fn(one, other) { spawn_id.compare(one.0, other.0) })
   |> list.flat_map(fn(entry) {
     let #(spawn, key) = entry
     case dict.get(state.spawns, spawn) {
@@ -2758,7 +2765,7 @@ fn event_stored_spawns(
       set.contains(wanted, stored.creature_id)
     })
     |> dict.to_list
-    |> list.sort(fn(one, other) { spawn.compare_ids(one.0, other.0) })
+    |> list.sort(fn(one, other) { spawn_id.compare(one.0, other.0) })
     |> list.group(fn(entry) { { entry.1 }.creature_id })
   let #(found, _) =
     list.fold(records, #(dict.new(), set.new()), fn(taken, record) {
@@ -3493,7 +3500,7 @@ fn swept(
       !dict.has_key(state.run_spawns, idle.0)
       && !dict.has_key(state.event_keys, idle.0)
     })
-    |> list.sort(fn(first, second) { spawn.compare_ids(first.0, second.0) })
+    |> list.sort(fn(first, second) { spawn_id.compare(first.0, second.0) })
   let spawns =
     list.fold(idle, state.spawns, fn(spawns, retired) {
       dict.insert(
@@ -4900,7 +4907,7 @@ fn unseen_sends(
 
 /// The spawns of a set in the order of their numbers.
 fn in_order(spawns: Set(SpawnId)) -> List(SpawnId) {
-  set.to_list(spawns) |> list.sort(spawn.compare_ids)
+  set.to_list(spawns) |> list.sort(spawn_id.compare)
 }
 
 /// The spawns the player sees by their number, so the sends about them are in
@@ -6227,7 +6234,7 @@ fn caster_gone_sends(
   address address: UnitAddress,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
   dict.keys(state.spawns)
-  |> list.sort(spawn.compare_ids)
+  |> list.sort(spawn_id.compare)
   |> list.filter_map(fn(spawn) {
     use spawn_state <- result.try(dict.get(state.spawns, spawn))
     use #(unit_id, life) <- result.map(running_creature(spawn_state:))
