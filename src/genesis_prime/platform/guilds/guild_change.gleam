@@ -93,8 +93,13 @@ pub const full_bank =
     repair_limit: no_limit,
   )
 
-/// The bit of a guild's flags word that is the client's bTax (`0x14069c540`).
+/// The bit of a guild's flags word that is the client's bTax (`0x14069c540`), the only one
+/// built: a change with the recruiting, mercenary or rename bit is refused.
 pub const tax_flag = 0x1
+
+/// The guild's part of each hundred looted credits while the tax is on (texts 634078 and
+/// 620531). No source says how a part of a credit is rounded: it is rounded down, a guess.
+const tax_percent = 5
 
 /// The bit of a request's permission word that is the client's bValid: set for a rank the
 /// client holds as valid, clear for a new one (`0x140696f30`). The store never keeps it.
@@ -212,9 +217,10 @@ fn holds(permissions: Int, bit: Int) -> Bool {
   int.bitwise_and(permissions, bit) != 0
 }
 
-/// Looted credits as they are shared: what the purse gets and what the bank does.
+/// Looted credits of a guild with the tax on: what the purse gets and what the bank does.
 pub fn taxed(sum sum: Int) -> #(Int, Int) {
-  #(sum, 0)
+  let part = sum * tax_percent / 100
+  #(sum - part, part)
 }
 
 /// What the change writes, or the result its asker is told. A join is checked again here
@@ -415,8 +421,28 @@ pub fn decide(
       ))
       MoveItem(guild:, write:)
     }
-    store.PayRepair(..) | store.SetFlags(..) ->
-      Error(guild_result.UnableToProcess)
+    store.PayRepair(guild:, worn:, cost:) -> {
+      use actor <- result.try(own(facts, guild))
+      use rank <- result.try(rank_at(facts, actor.rank_index))
+      use <- within_the_bank(
+        facts.bank,
+        sum: cost,
+        spent: used_today(facts.bank).repair_spent,
+        limit: rank.bank.repair_limit,
+      )
+      Ok(PayRepair(guild:, worn:, cost:))
+    }
+    // The tax buttons show for the rank that may change rank rights (GuildInfo.lua,
+    // PopulateInfoPane).
+    store.SetFlags(guild:, flags:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- bool.guard(
+        flags != 0 && flags != tax_flag,
+        Error(guild_result.UnableToProcess),
+      )
+      use <- needs(actor, change_rank_bit)
+      Ok(SetGuildFlags(guild:, flags:))
+    }
   }
 }
 
@@ -470,18 +496,34 @@ fn taken_out(
   cap cap: Int,
 ) -> Result(Write, GuildResult) {
   use rank <- result.try(rank_at(facts, actor.rank_index))
-  let limit = rank.bank.money_limit
-  let taken = used_today(facts.bank).money_taken
-  use <- bool.guard(
-    limit != no_limit && taken + sum > limit,
-    Error(guild_result.ExceededMoneyWithdrawLimitToday),
-  )
-  use <- bool.guard(
-    sum > facts.bank.money,
-    Error(guild_result.InsufficientMoneyInGuild),
+  use <- within_the_bank(
+    facts.bank,
+    sum:,
+    spent: used_today(facts.bank).money_taken,
+    limit: rank.bank.money_limit,
   )
   use <- bool.guard(held + sum > cap, Error(guild_result.UnableToProcess))
   Ok(MoveMoney(guild:, held:, after: held + sum, delta: 0 - sum))
+}
+
+/// `sum` more on a day that has spent `spent` of the rank's daily `limit`, out of what the bank
+/// holds: a withdrawal and a repair each count against a limit of their own.
+fn within_the_bank(
+  bank: BankFacts,
+  sum sum: Int,
+  spent spent: Int,
+  limit limit: Int,
+  then then: fn() -> Result(Write, GuildResult),
+) -> Result(Write, GuildResult) {
+  use <- bool.guard(
+    limit != no_limit && spent + sum > limit,
+    Error(guild_result.ExceededMoneyWithdrawLimitToday),
+  )
+  use <- bool.guard(
+    sum > bank.money,
+    Error(guild_result.InsufficientMoneyInGuild),
+  )
+  then()
 }
 
 /// The rank's bank values with `value` among them, refused when the store's signed column or the

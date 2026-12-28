@@ -4341,7 +4341,23 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         cost:,
         repaired:,
       )
-    store.TakeTaxedCredits(..) -> Ok(store.ItemsNotSaved)
+    store.TakeTaxedCredits(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      held:,
+      after:,
+      guild:,
+    ) ->
+      take_taxed_credits(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        held:,
+        after:,
+        guild:,
+      )
     store.ConvertResource(
       account_id:,
       character_id:,
@@ -5744,6 +5760,47 @@ fn set_currency(
       held,
       after,
     )
+  })
+  |> items_answer(saved: currency_set(_, amount: fn(row) { row.amount }))
+}
+
+/// Looted credits of a guild's member: the purse and the guild's bank in one transaction, both
+/// or neither. The character's row is locked before the guild's, as a change of a guild locks
+/// them, and the guild's flag and the membership are read under it.
+fn take_taxed_credits(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  held held: Int,
+  after after: Int,
+  guild guild: store.GuildId,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let store.GuildId(guild_id) = guild
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    use tax <- result.try(guild_requests.tax_due(
+      connection,
+      character_id,
+      guild_id,
+      after - held,
+    ))
+    use paid <- result.try(sql.set_currency(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      currency_kind.credits_type,
+      held,
+      after - tax,
+    ))
+    case paid.rows != [] && tax > 0 {
+      True ->
+        guild_requests.move_money(connection, guild_id, tax)
+        |> result.replace(paid)
+      False -> Ok(paid)
+    }
   })
   |> items_answer(saved: currency_set(_, amount: fn(row) { row.amount }))
 }
