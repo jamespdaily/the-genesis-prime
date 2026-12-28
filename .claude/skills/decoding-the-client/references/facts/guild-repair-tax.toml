@@ -15,14 +15,17 @@ name = "HandleGuildFlags"
 ["lua.GuildInfo.PopulateInfoPane"]
 statement = "The guild window shows its two tax buttons, on and off, only to a member whose rank may change rank rights, and checks the one that matches the guild's tax flag. A press calls SetFlags with the tax alone."
 proof = "UI/GuildContentInfo/GuildInfo.lua: PopulateInfoPane checks GuildTaxOnBtn by GetFlags().bTax and shows GuildTaxBtnContainer by bChangeRankPermissions; OnGuildTaxOn and OnGuildTaxOff call SetFlags with a table that holds bTax only."
-grade = "sure"
+grade = "fairly sure"
+gap = "The Lua is read by hand from the client's extracted files; no project tool or test reads it."
 
 ["LocalizedText.634078"]
 statement = "The client says 5% of the money looted by guild members goes to the guild bank, and that item sales, auctions, public event rewards and quest rewards are not affected. It says nothing of rounding."
 proof = "`client_files.py text 634078 620531`."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read with the text tool by hand; no test reads the text."
 
 ["LocalizedText.620531"]
 statement = "The client's Guild Tax text says 5% of looted money goes to the guild bank, not counting item sales, auctions, public event rewards or quest rewards."
 proof = "`client_files.py text 634078 620531`."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read with the text tool by hand; no test reads the text."

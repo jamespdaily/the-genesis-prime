@@ -55,6 +55,7 @@ import gleam/list
 import gleam/option.{type Option}
 import gleam/result
 import gleam/set.{type Set}
+import gleam/string
 
 /// The id of 0x14C.
 pub const message_id = vendor_repair_message.message_id
@@ -146,17 +147,32 @@ fn priced(
     0 -> Ok(option.None)
     _ -> result.map(guild, option.Some)
   }
-  use <- bool.lazy_guard(result.is_error(payer), fn() {
-    Ok(refused_logged(
-      reason: "guild",
-      text: "0x14C asks guild "
-        <> int.to_string(repair.guild_id)
-        <> " to pay a repair, and the server does not hold the player as its member, so it answers "
-        <> int.to_string(not_enough_cash),
-      code: not_enough_cash,
-      logged:,
-    ))
-  })
+  case payer {
+    Ok(payer) -> paid_by(repair:, items:, currencies:, payer:, tables:, logged:)
+    Error(why) ->
+      Ok(refused_logged(
+        reason: "guild",
+        text: "0x14C asks guild "
+          <> int.to_string(repair.guild_id)
+          <> " to pay a repair, and the server does not hold the player as its member ("
+          <> string.inspect(why)
+          <> "), so it answers "
+          <> int.to_string(not_enough_cash),
+        code: not_enough_cash,
+        logged:,
+      ))
+  }
+}
+
+/// `priced`, for the player's own money (`None`) or that of its guild.
+fn paid_by(
+  repair repair: VendorRepair,
+  items items: List(HeldItem),
+  currencies currencies: Currencies,
+  payer payer: Option(GuildId),
+  tables tables: table_store.Tables,
+  logged logged: Set(String),
+) -> Result(Taken, Refusal) {
   let damaged =
     list.filter(items, fn(item) {
       item.words.durability_lost > 0
@@ -190,7 +206,7 @@ fn priced(
   // The client sets the limit only for a repair of all.
   let over_limit = repair.item_guid == 0 && cost > repair.limit
   case payer {
-    Ok(option.Some(guild)) if !over_limit ->
+    option.Some(guild) if !over_limit ->
       AsksGuild(
         guild:,
         worn: list.map(damaged, fn(item) {
@@ -202,12 +218,9 @@ fn priced(
         cost:,
         logged:,
       )
-    Ok(option.None) if !over_limit && cost <= held ->
-      Asks(
-        repair: Repair(held:, cost:, repaired: made_whole(damaged)),
-        logged:,
-      )
-    Ok(_) | Error(_) ->
+    option.None if !over_limit && cost <= held ->
+      Asks(repair: Repair(held:, cost:, repaired: made_whole(damaged)), logged:)
+    option.Some(_) | option.None ->
       Refused(effects: [Refuse(code: not_enough_cash)], logged:)
   }
 }
@@ -260,20 +273,20 @@ pub fn guild_answered(
   case answer {
     Ok(Nil) -> {
       let changes =
-        list.map(worn, fn(change) {
-          DurabilityChange(..change, lost: 0)
-        })
+        list.map(worn, fn(change) { DurabilityChange(..change, lost: 0) })
       let #(restored, told) = restored(tables:, items:, changes:)
       #(restored, list.append(told, [Send(done_frame())]), logged)
     }
-    Error(_) -> {
+    Error(why) -> {
       let vendor_trade.Declined(effects:, logged:) =
         vendor_trade.refused_logged(
           trade:,
           reason: "guild refused",
           text: "the guild did not pay a repair of "
             <> int.to_string(list.length(worn))
-            <> " items, so the server answers "
+            <> " items ("
+            <> string.inspect(why)
+            <> "), so the server answers "
             <> int.to_string(not_enough_cash),
           code: not_enough_cash,
           logged:,
@@ -305,8 +318,7 @@ pub fn answered(
   case answer {
     store.ItemsSaved -> {
       let total = repair.held - repair.cost
-      let #(items, told) =
-        restored(tables:, items:, changes: repair.repaired)
+      let #(items, told) = restored(tables:, items:, changes: repair.repaired)
       #(
         items,
         currency.with_amount(

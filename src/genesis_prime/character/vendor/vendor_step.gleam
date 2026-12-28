@@ -258,8 +258,8 @@ pub fn unsure_repair(
   state state: State,
   kind kind: character_ask.Kind,
 ) -> State {
-  case kind {
-    character_ask.BankingGuild(paying: Some(worn), ..) ->
+  case character_ask.repair_paid_by_a_guild(kind:) {
+    Some(worn) ->
       State(
         ..state,
         items: item_lookup.without(
@@ -267,7 +267,7 @@ pub fn unsure_repair(
           guids: set.from_list(list.map(worn, fn(change) { change.item_guid })),
         ),
       )
-    _ -> state
+    None -> state
   }
 }
 

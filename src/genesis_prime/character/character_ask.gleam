@@ -240,11 +240,14 @@
 ////             not running, ended, no answer in time
 ////                                     ─▶ ReadTrades(Unknown)   the trade feature ends the
 ////                                                connection, the place saved
-//// BankingGuild an answer of the guilds service ─▶ ReadBank (moved, refused), ReadGuildItems
-////             not running             ─▶ ReadBank(refused)   nothing was written
+//// BankingGuild an answer of the guilds service ─▶ ReadBank (moved, refused), ReadGuildItems,
+////                                                ReadGuildRepair (paid, refused)
+////             not running             ─▶ ReadBank or ReadGuildRepair(refused)  nothing was
+////                                                written
 ////             unknown, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
-////                                                (the store may have committed the move)
+////                                                (the store may have committed the move; the
+////                                                items of a repair are left out of the save)
 //// Swapping    an answer of the items   ─▶ ReadSwap   (saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ ReadSwap(Error)   the service is told Unknown, then the
@@ -1146,6 +1149,16 @@ pub type Next {
   NotAsked(text: String)
 }
 
+/// The items of a repair a guild's bank pays, when the ask that is out is one.
+pub fn repair_paid_by_a_guild(
+  kind kind: Kind,
+) -> Option(List(store.DurabilityChange)) {
+  case kind {
+    BankingGuild(paying:, ..) -> paying
+    _ -> None
+  }
+}
+
 /// What follows the place save `kind` is: `Some` for the save, `None` for every other kind
 /// of ask. The one place a kind is told a save from the rest.
 pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
@@ -1367,8 +1380,7 @@ fn next_of_the_guilds(
   let lost = fn(why) { Lost(text: what(kind:) <> ": " <> why) }
   let refused = fn(result) {
     case paying {
-      Some(worn) ->
-        ReadGuildRepair(worn:, facts:, seq:, answer: Error(result))
+      Some(worn) -> ReadGuildRepair(worn:, facts:, seq:, answer: Error(result))
       None -> ReadBank(guild:, seq:, answer: Error(result))
     }
   }
@@ -1377,8 +1389,7 @@ fn next_of_the_guilds(
       case answer, paying {
         guilds_rule.Moved(purse:), None ->
           ReadBank(guild:, seq:, answer: Ok(purse))
-        guilds_rule.ItemMoved(bag:), None ->
-          ReadGuildItems(seq:, facts:, bag:)
+        guilds_rule.ItemMoved(bag:), None -> ReadGuildItems(seq:, facts:, bag:)
         guilds_rule.Repaired, Some(worn) ->
           ReadGuildRepair(worn:, facts:, seq:, answer: Ok(Nil))
         guilds_rule.Refused(result:), _ -> refused(result)
