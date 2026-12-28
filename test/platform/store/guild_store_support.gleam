@@ -1,5 +1,6 @@
 //// What the tests of guilds on the real store share: a character that can pay for a guild under
-//// its current login, the founding it asks and a second member written straight to the table.
+//// its current login, the founding it asks, a second member written straight to the table, the
+//// settle, a change asked at its epoch and two requests asked at once.
 //// The ranks 0, 1 and 9 are the server's guess; `permission.bits` gives the leader's mask and
 //// GameFormula row 764 the cost.
 
@@ -8,10 +9,14 @@ import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type GuildId, type SessionEpoch, ForGuilds,
   GuildId, GuildRank,
 }
+import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
+import gleam/erlang/process
 import gleam/int
+import gleam/list
 import platform/store/account_store_support.{type Store}
 import pog
+import tools/open_wait
 
 pub const master_mask = 0x28003ffc
 
@@ -156,4 +161,68 @@ pub fn joins(
     |> pog.execute(store.pool)
     as "the member joins"
   Nil
+}
+
+/// A store with an account's two characters, each able to pay.
+pub fn two_founders(store store: Store) -> #(Founder, Founder) {
+  let #(account, first, second) =
+    account_store_support.two_characters(store:, class_id: 4)
+  #(
+    founder(store:, account:, number: first),
+    founder(store:, account:, number: second),
+  )
+}
+
+/// Raises the guilds service's writer epoch, and gives it with the standings of `characters`.
+pub fn settle(
+  store store: Store,
+  characters characters: List(CharacterId),
+) -> #(Int, List(store.CharacterStanding)) {
+  let assert ForGuilds(store.GuildsSettled(epoch:, standings:)) =
+    account_store_support.ask(
+      store:,
+      request: store.Guilds(store.SettleGuilds(characters:)),
+    )
+    as "the settle is answered"
+  #(epoch, standings)
+}
+
+/// The change `change` that `founder` asks of the store at the writer's `epoch`.
+pub fn change_of(
+  founder founder: Founder,
+  epoch epoch: Int,
+  change change: store.GuildChange,
+) -> store.Request {
+  store.Guilds(store.ChangeGuild(
+    epoch:,
+    account_id: founder.account,
+    character_id: founder.character,
+    session_epoch: founder.epoch,
+    change:,
+  ))
+}
+
+/// What the store answers to the two requests asked at once, in no order.
+pub fn both(
+  store store: Store,
+  first first: store.Request,
+  second second: store.Request,
+) -> List(store.Answer) {
+  let answers = process.new_subject()
+  list.each([first, second], fn(request) {
+    let assert Ok(_) =
+      worker.ask(
+        store.name,
+        request,
+        account_store_support.ask_deadline(),
+        fn(answer) { process.send(answers, answer) },
+      )
+      as "the store started a worker"
+  })
+  list.map([first, second], fn(_) {
+    open_wait.selected(
+      selector: process.new_selector() |> process.select(answers),
+      what: "an answer of the store",
+    )
+  })
 }

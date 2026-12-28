@@ -40,10 +40,7 @@ type Bank {
 
 fn a_bank(pool_size pool_size: Int) -> Bank {
   let store = account_store_support.start_store(pool_size:)
-  let #(account, first, second) =
-    account_store_support.two_characters(store:, class_id: 4)
-  let leader = guild_store_support.founder(store:, account:, number: first)
-  let member = guild_store_support.founder(store:, account:, number: second)
+  let #(leader, member) = guild_store_support.two_founders(store:)
   let guild =
     guild_store_support.founded(store:, founder: leader, name: "Iron Oak")
   guild_store_support.joins(store:, number: member.number, guild:)
@@ -60,12 +57,8 @@ fn a_bank(pool_size pool_size: Int) -> Bank {
       <> int.to_string(guild_change.full_bank.tab_rights)
       <> " where rank_index = 9",
   )
-  let assert ForGuilds(store.GuildsSettled(epoch:, ..)) =
-    account_store_support.ask(
-      store:,
-      request: store.Guilds(store.SettleGuilds([leader.character])),
-    )
-    as "the settle is answered"
+  let #(epoch, _) =
+    guild_store_support.settle(store:, characters: [leader.character])
   Bank(store:, leader:, member:, guild:, number:, epoch:)
 }
 
@@ -156,13 +149,7 @@ fn request(
   founder: Founder,
   change: store.GuildChange,
 ) -> store.Request {
-  store.Guilds(store.ChangeGuild(
-    epoch: bank.epoch,
-    account_id: founder.account,
-    character_id: founder.character,
-    session_epoch: founder.epoch,
-    change:,
-  ))
+  guild_store_support.change_of(founder:, epoch: bank.epoch, change:)
 }
 
 /// The change that moves an item, of which a stack holds 100 at most, with no daily limit
@@ -581,33 +568,75 @@ pub fn guild_store_kick_and_item_withdrawal_hold_in_both_orders_test() -> Nil {
 
   // Both at once: the item is where the answer says it is.
   let #(bank, kick) = setup(4)
-  let answers = process.new_subject()
-  list.each(
-    [
-      request(bank, bank.leader, kick),
-      request(bank, bank.member, move(bank, takes(1001, 3))),
-    ],
-    fn(ask) {
-      let assert Ok(_) =
-        worker.ask(
-          bank.store.name,
-          ask,
-          account_store_support.ask_deadline(),
-          fn(answer) { process.send(answers, answer) },
-        )
-        as "the store started a worker"
-    },
-  )
   let answered =
-    list.map([1, 2], fn(_) {
-      open_wait.selected(
-        selector: process.new_selector() |> process.select(answers),
-        what: "an answer of the store",
-      )
-    })
+    guild_store_support.both(
+      store: bank.store,
+      first: request(bank, bank.leader, kick),
+      second: request(bank, bank.member, move(bank, takes(1001, 3))),
+    )
   assert list.any(answered, kicked)
   let took = !list.contains(answered, gone)
   assert #(bags(bank) != [], vault(bank) != []) == #(took, !took)
+  account_store_support.stop(bank.store)
+}
+
+pub fn guild_store_disband_and_item_withdrawal_hold_in_both_orders_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let setup = fn(pool_size) {
+    let bank = a_bank(pool_size:)
+    holds(bank, guid: 1001, item2: 9, tab: 0, slot: 0, count: 5)
+    #(bank, store.Disband(bank.guild))
+  }
+  let disbanded = fn(mailed) {
+    ForGuilds(store.GuildChanged(store.Disbanded(mailed:)))
+  }
+  let gone = refused(guild_result.NotInAGuild)
+  // Each mailed item with its letter's reader and its count.
+  let mailed = fn(bank: Bank) {
+    guild_store_support.texts(
+      bank.store,
+      "select concat_ws(' ', mail.recipient_id, item.item_guid, item.stack_count)
+       from mail_item as item join character_mail as mail on mail.mail_id = item.mail_id
+       order by item.item_guid",
+    )
+  }
+  let in_bag = fn(bank: Bank) {
+    #([row([bank.member.number, 1001, 9, 3, 5, 0, 0, 0])], [])
+  }
+  let in_mail = fn(bank: Bank) { #([], [row([bank.leader.number, 1001, 5])]) }
+
+  // The withdrawal first: the disband mails no item.
+  let #(bank, disband) = setup(2)
+  let _taken = moved(moves(bank, bank.member, takes(1001, 3)))
+  assert asks(bank, bank.leader, disband) == disbanded(False)
+  assert #(bags(bank), mailed(bank)) == in_bag(bank)
+  account_store_support.stop(bank.store)
+
+  // The disband first: the withdrawal is refused and changes nothing.
+  let #(bank, disband) = setup(2)
+  assert asks(bank, bank.leader, disband) == disbanded(True)
+  assert #(bags(bank), mailed(bank)) == in_mail(bank)
+  let before = #(tables(bank), mailed(bank))
+  assert moves(bank, bank.member, takes(1001, 3)) == gone
+  assert #(tables(bank), mailed(bank)) == before
+  account_store_support.stop(bank.store)
+
+  // Both at once: the item is in the one place the answers say.
+  let #(bank, disband) = setup(4)
+  let answered =
+    guild_store_support.both(
+      store: bank.store,
+      first: request(bank, bank.leader, disband),
+      second: request(bank, bank.member, move(bank, takes(1001, 3))),
+    )
+  let took = !list.contains(answered, gone)
+  assert list.contains(answered, disbanded(!took))
+  assert #(bags(bank), mailed(bank))
+    == case took {
+      True -> in_bag(bank)
+      False -> in_mail(bank)
+    }
+  assert vault(bank) == []
   account_store_support.stop(bank.store)
 }
 
