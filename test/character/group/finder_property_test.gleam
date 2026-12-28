@@ -494,14 +494,10 @@ fn votes_end_with_their_match(before: Scene, after: Scene) -> Nil {
   })
 }
 
-/// Whether the player may not queue: a press, after a login if it is away, is answered with
-/// the wait (0x05D9).
+/// Whether the player has a wait left: a login is told of it (0x05D9). Asked of a login and
+/// not of a queue, whose refusal is one of the things checked.
 fn barred(scene: Scene, number: Int) -> Bool {
-  let there = case scenes.seat(scene, number).connection {
-    None -> scenes.log_in(scene, number)
-    Some(_) -> scene
-  }
-  scenes.ids_of(scenes.queue(scenes.cleared(there), number), number, [0x5d9])
+  scenes.ids_of(scenes.log_in(scenes.cleared(scene), number), number, [0x5d9])
   != []
 }
 
