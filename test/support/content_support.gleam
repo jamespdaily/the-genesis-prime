@@ -81,9 +81,9 @@ pub fn stored_spawns(database database: String) -> List(Row) {
   rows
 }
 
-/// The entity types of a stored creature, of a static object a player uses and of one a
-/// player collects.
-const unit_entities = [0, 10, 8]
+/// The entity types of a stored creature, of a destructible, of a static object a player uses
+/// and of one a player collects.
+const unit_entities = [0, 2, 10, 8]
 
 /// A unit for each of the world's stored spawns of those types, by its Creature2 row and
 /// its faction.
