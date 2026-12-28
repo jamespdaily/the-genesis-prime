@@ -1410,10 +1410,9 @@ fn standing(
   now_unix_ms now_unix_ms: Int,
 ) -> #(State, List(Effect)) {
   let old = state.guild
-  let channel = case
-    option.map(old, fn(guild) { guild.guild_id }),
-    option.map(guild, fn(guild) { guild.guild_id })
-  {
+  let before = option.map(old, fn(guild) { guild.guild_id })
+  let after = option.map(guild, fn(guild) { guild.guild_id })
+  let channel = case before, after {
     one, other if one == other -> []
     one, other ->
       [option.map(one, LeaveChannel), option.map(other, JoinChannel)]
@@ -1430,11 +1429,7 @@ fn standing(
     False, True, Some(old), Some(_) -> [removed(state.realm_id, old)]
     _, _, _, _ -> []
   }
-  let loaded = case
-    dropped,
-    option.map(old, fn(guild) { guild.guild_id })
-    == option.map(guild, fn(guild) { guild.guild_id })
-  {
+  let loaded = case dropped, before == after {
     [], True -> state.loaded
     _, _ -> dict.new()
   }
@@ -1488,7 +1483,7 @@ fn standing(
       }
   }
   #(
-    pruned(State(..state, guild:, loaded:, settled: True, listed: True)),
+    State(..state, guild:, loaded:, settled: True, listed: True),
     // The unit writes the nameplate for the player too, after the frame that gives the guild.
     list.flatten([channel, dropped, frames, shows]),
   )

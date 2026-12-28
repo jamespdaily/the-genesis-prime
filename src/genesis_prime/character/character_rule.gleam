@@ -568,21 +568,21 @@ pub type Out {
   /// The character's money move with its guild's bank: the host asks the guilds service, with
   /// the moment it stops waiting, and the answer is the next message (`Answered`). It ends the
   /// step.
-  /// An item move with the guild bank, asked of the guilds service with the player held.
-  AsksGuildItem(
-    connection: ConnectionId,
-    guild: store.GuildId,
-    move: store.BankItemMove,
-    limits: store.BankItemLimits,
-    account_id: store.AccountId,
-    session_epoch: store.SessionEpoch,
-  )
   AsksGuildBank(
     connection: step.ConnectionId,
     guild: store.GuildId,
     amount: Int,
     held: Int,
     cap: Int,
+    account_id: store.AccountId,
+    session_epoch: store.SessionEpoch,
+  )
+  /// An item move with the guild bank, asked of the guilds service with the player held.
+  AsksGuildItem(
+    connection: ConnectionId,
+    guild: store.GuildId,
+    move: store.BankItemMove,
+    limits: store.BankItemLimits,
     account_id: store.AccountId,
     session_epoch: store.SessionEpoch,
   )
