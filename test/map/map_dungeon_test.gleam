@@ -1285,6 +1285,7 @@ fn fragment_zero_walking(
           wing_creature(16, 67_961, 466, creche_48680),
           wing_creature(17, 68_886, 466, hall_48682),
           wing_creature(18, 68_854, 466, rest_48683),
+          wing_creature(19, 67_991, 219, start_48725),
         ],
       ]),
       objects: [
@@ -1742,4 +1743,125 @@ pub fn a_walker_is_in_sight_along_its_whole_way_test() -> Nil {
     let #(_, joined) = spawns.join(state:, at_ms: 6000, connection: 1, x:)
     assert #(x, list.sort(starts_at(joined), int.compare)) == #(x, seen)
   })
+}
+
+/// What the step tells the live creature of spawn 19.
+fn told_to_19(
+  state: State,
+  taken: QuietServiceStep(map_message.Outgoing),
+) -> List(map_message.Outgoing) {
+  let #(unit, _) = spawns.creature_of(state:, spawn: 19)
+  list.filter_map(spawns.sends(taken), fn(sent) {
+    case sent.0 {
+      step.Creature(unit_id:, ..) if unit_id == unit -> Ok(sent.1)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The events' timer, as the step set it, fired: the state, the step and the time.
+fn fires(
+  state: State,
+  taken: QuietServiceStep(map_message.Outgoing),
+  now_ms: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing), Int) {
+  let assert [#(timer, after_ms)] = spawns.timers(taken)
+  let at_ms = now_ms + after_ms
+  let #(state, taken) =
+    spawns.feed(
+      state:,
+      at_ms:,
+      event: OwnEvent(ServiceTimerFired(timer: TimerId(timer))),
+    )
+  #(state, taken, at_ms)
+}
+
+pub fn a_live_walker_is_told_each_change_and_starts_again_on_a_new_copy_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let along = fn(from: Float, to: Float) {
+    spawn.Along([in_wing(#(from, -5900.0)), in_wing(#(to, -5900.0))])
+  }
+  let run = fn(from: Float, to: Float, started_ms: Int) {
+    creature_path.Running(
+      from: in_wing(#(from, -5900.0)),
+      via: [],
+      to: in_wing(#(to, -5900.0)),
+      started_ms:,
+      speed: 7.0,
+    )
+  }
+  let state =
+    fragment_zero_walking(
+      crates: [],
+      walks: dict.from_list([
+        #(Creature2Id(67_991), [
+          along(9000.0, 9700.0),
+          spawn.Pause(5000),
+          along(9700.0, 10_400.0),
+        ]),
+      ]),
+    )
+  let #(state, joined, readied) = boards(state, 6000, 1, in_wing(start_48725))
+  assert list.contains(list.append(starts_at(joined), starts_at(readied)), 19)
+  let #(_, life) = spawns.creature_of(state:, spawn: 19)
+  // The ambush's goal opens: he runs 100 s, stands 5 s and runs on.
+  let #(state, taken) = walks(state, #(9870.3, -5920.8))
+  assert told_to_19(state, taken)
+    == [map_message.Walk(run(9000.0, 9700.0, 6500))]
+  let #(state, taken, now_ms) = fires(state, taken, 6500)
+  assert now_ms == 106_500
+  assert told_to_19(state, taken)
+    == [map_message.Walk(creature_path.Standing(in_wing(#(9700.0, -5900.0))))]
+  let #(state, taken, now_ms) = fires(state, taken, now_ms)
+  assert now_ms == 111_500
+  assert told_to_19(state, taken)
+    == [map_message.Walk(run(9700.0, 10_400.0, 111_500))]
+  // The empty copy made new ends him, and he starts again where he is stored.
+  let #(state, _) = spawns.leave(state:, at_ms: 112_000, connection: 1)
+  let #(state, reset) =
+    spawns.feed(
+      state:,
+      at_ms: 112_100,
+      event: OwnEvent(Asked(
+        caller: CallerId(99),
+        message: map_message.ResetCopy(unless_made_since_unix_ms: None),
+      )),
+    )
+  assert list.filter(spawns.creature_sends(reset), fn(sent) {
+      sent.1 == "Retire" || sent.1 == "Walk"
+    })
+    |> list.map(fn(sent) { sent.1 })
+    == ["Retire"]
+  let #(state, _) =
+    spawns.creature_ended(state:, at_ms: 112_200, watch: WatchId(life))
+  let #(_, joined, readied) = boards(state, 113_000, 1, in_wing(start_48725))
+  let first_viewers =
+    list.append(spawns.starts(joined), spawns.starts(readied))
+    |> list.filter_map(fn(start) {
+      case { start.1 }.spawn {
+        spawn_source.Stored(id: SpawnId(19)) ->
+          Ok(list.length({ start.1 }.viewers))
+        _ -> Error(Nil)
+      }
+    })
+  assert first_viewers == [1] as "started with its viewer, so on no walk"
+}
+
+pub fn a_replaced_hugo_is_unseen_by_each_who_saw_him_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state = walked_to_the_first_talk(crates: []).state
+  let from = map_support.unit(state:, connection: 1)
+  let #(hugo, _) = spawns.creature_of(state:, spawn: 17)
+  let #(state, talked) = talk_told(state, from, 17)
+  assert list.contains(spawns.creature_sends(talked), #(hugo, "Retire"))
+  let unseen =
+    list.filter(sent_to(talked, state, 1), fn(message) {
+      case message {
+        map_message.Noticed(notice: map_message.UnitUnseen(unit_id:, ..)) ->
+          unit_id == hugo
+        _ -> False
+      }
+    })
+  assert list.length(unseen) == 1
+    as "player 1 is told that the Hugo of the way out has left its sight"
 }

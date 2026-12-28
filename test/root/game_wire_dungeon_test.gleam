@@ -1515,6 +1515,7 @@ pub fn hugo_runs_to_the_ship_and_the_event_ends_test() -> Nil {
   driven_time.advance(time: walker.time, ms: 15_000)
   let walker = settle(walker)
   assert list.contains(succeeded(walker), 4655)
+  assert shown_of(walker, 67_961) == [] as "the found Hugo has left his cell"
   let walker = walk_to(walker, 9830.7, -780.8, -6316.0)
   assert list.contains(succeeded(walker), 4446)
   let walker = walk_to(walker, 9853.2, -779.3, -6263.2)
@@ -1527,10 +1528,12 @@ pub fn hugo_runs_to_the_ship_and_the_event_ends_test() -> Nil {
 
   // The way back: another Hugo runs it, and the goal is done when he reaches the ship.
   assert !list.contains(succeeded(walker), 4447)
+  assert shown_of(walker, 68_886) == [] as "one Hugo stands at the airlock"
   let assert [#(hugo_id, _)] = shown_of(walker, 68_860)
   let walker = keeps_with_hugo(walker)
   assert ran(walker, hugo_id)
   assert list.contains(succeeded(walker), 4447)
+  assert shown_of(walker, 68_860) == [] as "one Hugo stands at the ship"
   let assert [#(hugo_id, _)] = shown_of(walker, 68_854)
   let walker = talk_to(walker, #(hugo_id, #(9848.11, -765.96, -5838.61)))
   assert list.contains(succeeded(walker), 4642)

@@ -4939,12 +4939,14 @@ fn resumed(
 /// creature stands, and a walk home then has no timer. A creature that stands starts
 /// again from where it stands when its speed is above 0: a fight chases and a walk home
 /// goes on, unless a state holds it (`ControlEnded` starts it then). A creature whose
-/// path is run has nothing to replan.
+/// path is run has nothing to replan, and neither has one at rest: its run is a walk of the
+/// map's (`Led`), whose rule reckons with the speed it gave.
 fn speed_changed(
   state state: State,
   fighter fighter: Fighter,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
+  use <- bool.guard(when: state.status == Resting, return: #(state, []))
   let still_run = creature_path.arrives_ms(path: state.path, now_ms:) > now_ms
   case state.path {
     Running(speed:, ..) as was

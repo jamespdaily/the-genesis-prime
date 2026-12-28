@@ -5692,6 +5692,24 @@ pub fn a_fighting_or_dead_creature_drops_a_walk_test() -> Nil {
   })
 }
 
+pub fn a_changed_run_speed_leaves_a_walk_as_the_map_gave_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: creature.Walk(path: walk_of_70()),
+    )
+  let #(_, taken) =
+    told(
+      state:,
+      at_ms: 7000,
+      message: starting(source: sprint_source(), modifier: sprint()),
+    )
+  assert sent(taken) == to_both(PropertiesChanged([speed_up()]))
+    as "the event's rule reckons his arrival at the speed of the path it gave"
+}
+
 pub fn a_late_viewer_gets_the_rest_of_the_walk_test() -> Nil {
   use <- owned_test.run(5000)
   let path = walk_of_70()

@@ -1172,7 +1172,7 @@ fn settle(
 }
 
 /// The change due at `at_ms`: the rest ends, the empty run is dropped, the event fails, an
-/// objective's time is up, or a dungeon's timer bonus fails.
+/// objective's time is up, a dungeon's timer bonus fails, or a walk's leg ends.
 fn change(
   state: State,
   tracked: Tracked,

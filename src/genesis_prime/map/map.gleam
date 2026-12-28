@@ -2386,28 +2386,39 @@ fn walks_changed(
           ),
         ]),
       )
-      Ok(Live(unit_id:, life:, ..)), Error(Nil) -> {
-        let #(state, told) = retired(state:, spawn:, unit_id:, life:)
-        #(state, list.append(done, [told]))
+      Ok(Live(unit_id:, life:, relations:, ..)), Error(Nil) -> {
+        let #(state, told) =
+          retired(state:, spawn:, unit_id:, life:, relations:)
+        #(state, list.append(done, told))
       }
       _, _ -> taken
     }
   })
 }
 
-/// The state with the live creature of `spawn` on its way out, and the tell that ends it.
+/// The state with the live creature of `spawn` on its way out, the end of each viewer's sight
+/// of it, and the tell that ends it. A retiring creature sends nothing as it ends, so without
+/// the first it would stand on its viewers' screens for good.
 fn retired(
   state state: State,
   spawn spawn: SpawnId,
   unit_id unit_id: Int,
   life life: Int,
-) -> #(State, Effect(ServiceEffect(Outgoing))) {
+  relations relations: Dict(UnitAddress, Relation),
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let unseen =
+    list.flat_map(unit_address.sorted_entries(relations), fn(entry) {
+      let #(address, relation) = entry
+      unseen_sends(state:, unit_id:, life:, address:, relation: Ok(relation))
+    })
   #(
     State(
       ..state,
       spawns: dict.insert(state.spawns, spawn, Retiring(unit_id:, life:)),
     ),
-    tell_creature(state:, unit_id:, life:, message: Retire),
+    list.append(unseen, [
+      tell_creature(state:, unit_id:, life:, message: Retire),
+    ]),
   )
 }
 
@@ -2423,8 +2434,8 @@ fn walk_of(
 
 /// Carry out what changed in which spawns the events hold back since they were `before`:
 /// the players' objects are decided again, a creature starts at each spawn let go of for
-/// those who see it, and a live one held back again, which a run made new does to an empty
-/// copy, is told to retire.
+/// those who see it, and a live one held back again, by a window that shuts or a run made new,
+/// leaves its viewers' sight and is told to retire.
 fn holding_changed(
   state state: State,
   before before: public_event.State,
@@ -2454,9 +2465,10 @@ fn holding_changed(
             #(state, list.append(done, started))
           }
         }
-      Ok(Live(unit_id:, life:, ..)), True -> {
-        let #(state, told) = retired(state:, spawn:, unit_id:, life:)
-        #(state, list.append(done, [told]))
+      Ok(Live(unit_id:, life:, relations:, ..)), True -> {
+        let #(state, told) =
+          retired(state:, spawn:, unit_id:, life:, relations:)
+        #(state, list.append(done, told))
       }
       _, _ -> taken
     }
@@ -2891,7 +2903,7 @@ fn event_timer_moved(
 }
 
 /// The events' timer fired: each player whose client is ready is named where it stands when
-/// an event's rest has ended.
+/// an event's rest has ended or a walk's tick is due, and at a tick where the living stand.
 fn events_due(
   state state: State,
   now_ms now_ms: Int,
@@ -5436,7 +5448,8 @@ fn rings_decided(
   )
 }
 
-/// Whether the spawn's creature walks a route: the map holds a bound for it (`spawn.RouteBound`).
+/// Whether the spawn's creature walks, on a route or by an event: the map holds a bound for it
+/// (`spawn.RouteBound`).
 fn routed(state state: State, spawn spawn: SpawnId) -> Bool {
   dict.has_key(state.settings.spawns.bounds, spawn)
 }
