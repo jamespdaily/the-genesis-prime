@@ -82,12 +82,14 @@ grade = "fairly sure"
 gap = "What gives the spell is not in the rows: no reader was looked for in the client's code, and that the group finder's penalty is this spell is inferred from its name."
 
 ["0x1405c0760"]
+name = "ApplyFinderState"
 statement = "The client ends the match it holds when a state message gives status 0 or 10 and above, or, when it already holds a match type, a different joined type. Ending it clears the finished mark, the held kick vote and the held disband vote. A new match id (0x5c6) clears none of them."
 proof = "Saved C of 0x1405c0760 (hash 2580df99bb1ce2aa): the switch's default case (lines 124 to 141) writes 0 to the finished mark, the kick vote's target and the disband vote's mark, then raises MatchLeft. Saved C of 0x1405c3e40, the handler of 0x5e3 (same hash, lines 17 to 33): the same writes, only when a joined type is held and the new one differs. The handler of 0x5c6 (0x1405c4140) writes to none of the three."
 grade = "fairly sure"
 gap = "Read in the saved C, not in the instructions, and the functions the 0x5c6 handler calls were not read. The disassembly of the stores and a read of those callees settle it."
 
 ["0x14063d070"]
+name = "SlashVoteKick"
 statement = "The slash command votekick sends a kick vote's start (0x5d1) for the target or a named member from any group whose flags have bit 3, when no kick vote is held. It does not ask whether the player is in a match."
 proof = "Registered by 0x14063ae00 (saved C line 93). Saved C of 0x14063d070 (hash 13906f95d07bb7f9): it returns when a kick vote is held, when there is no group and when flags bit 3 is clear, then calls 0x1405c13d0. Neither function reads the joined match type."
 grade = "fairly sure"
