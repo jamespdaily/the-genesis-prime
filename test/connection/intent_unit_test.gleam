@@ -70,6 +70,7 @@ import genesis_prime/data/message/tradeskill_circuit_finish.{
 }
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/tradeskill_grid_finish.{TradeskillGridFinish}
+import genesis_prime/data/message/vanity_pet_request.{VanityPetRequest}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/link/routing.{InsideWorldMessage}
@@ -323,6 +324,14 @@ fn rows() -> List(Row) {
       encoded: leave_ride_request.encode(LeaveRideRequest),
       expected: unit.RideLeaveAsked,
       why: "0x01AF is the ask to get off a mount, with no field",
+    ),
+    row(
+      message_id: 0x082F,
+      encoded: vanity_pet_request.encode(VanityPetRequest(
+        spell4_base_id: 54_313,
+      )),
+      expected: unit.PetAsked(request: VanityPetRequest(spell4_base_id: 54_313)),
+      why: "0x082F asks for the vanity pet of a Spell4Base, or its dismissal",
     ),
     row(
       message_id: 0x0073,

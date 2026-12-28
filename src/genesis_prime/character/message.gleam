@@ -51,6 +51,7 @@ import genesis_prime/data/message/guild_bank_tab_request.{
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
+import genesis_prime/data/message/guild_perk_activate.{type GuildPerkActivate}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
@@ -409,6 +410,8 @@ pub type Message {
   /// The client's guild operation request (0x04B1), read. `own_realm` is the realm this server
   /// serves, which the request must name.
   GuildAsked(request: GuildOperationRequest, own_realm: Int)
+  /// The client's 0x4B2, the activation of a guild perk, read.
+  GuildPerkAsked(request: GuildPerkActivate, own_realm: Int)
   /// The client's 0x4B3 of a bank tab.
   GuildTabAsked(request: GuildBankTabRequest, own_realm: Int)
   /// The guilds service's delivery to this connection.
@@ -498,6 +501,9 @@ pub type Event {
   /// An open-world public event the player was in ended, won or not, with what its end
   /// rewards the player with.
   EventEnded(event_id: PublicEventId, won: Bool, reward: Reward)
+  /// The event of the dungeon copy the player is in has ended, won, or the player arrived in
+  /// a copy whose event had.
+  DungeonEnded
 }
 
 /// The timers the character owns.

@@ -81,11 +81,7 @@ pub fn stored_spawns(database database: String) -> List(Row) {
   rows
 }
 
-/// The entity types of a stored creature, of a destructible, of a static object a player uses
-/// and of one a player collects.
-const unit_entities = [0, 2, 10, 8]
-
-/// A unit for each of the world's stored spawns of those types, by its Creature2 row and
+/// A unit for each of the world's stored spawns the server starts, by its Creature2 row and
 /// its faction.
 pub fn units_of_world(
   rows rows: List(Row),
@@ -93,7 +89,8 @@ pub fn units_of_world(
   world_id world_id: Int,
 ) -> List(target_group.Unit) {
   list.filter(rows, fn(row) {
-    row.world_id == world_id && list.contains(unit_entities, row.entity_type)
+    row.world_id == world_id
+    && spawn.starts_entity_type(entity_type: row.entity_type)
   })
   |> list.map(fn(row) {
     let assert Ok(creature) =

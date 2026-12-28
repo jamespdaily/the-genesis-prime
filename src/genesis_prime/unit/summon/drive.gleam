@@ -1,5 +1,5 @@
-//// The bots of a player unit run: after each input of the owner, each bot's turn
-//// (genesis_prime/unit/summon/pet_order) is given what its owner sees, and what its step
+//// The bots and the vanity pet of a player unit run: after each input of the owner, each bot's
+//// turn (genesis_prime/unit/summon/pet_order) is given what its owner sees, and what its step
 //// (genesis_prime/unit/summon/bot_step) decides is written to the owner and told to the map.
 //// The owner's presses of its pet bar and its stance picks change the bots' orders here.
 ////
@@ -12,6 +12,9 @@
 ////      a channel's pulse: a child cast on each foe in the area, then `bot_strikes`
 ////      a shield due: a child cast on the owner (genesis_prime/unit/spell/casting `bot_shields`)
 //// ```
+////
+//// A vanity pet takes the same turn with the orders of a new bot, which nothing changes, no
+//// attack and no creature in sight, so it only follows its owner (`pet_settled`).
 ////
 //// The bot's `Wait` sets its own timer anew, whose firing is an input like any other.
 
@@ -51,7 +54,7 @@ import gleam/set
 /// client's GameFormula 747 factor and its display's run speed in combat.
 const run_speed = 8.0
 
-/// Each bot's turn, after an input of its owner.
+/// Each bot's turn and then the vanity pet's, after an input of their owner.
 pub fn settled(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -59,6 +62,18 @@ pub fn settled(
 ) -> #(unit_state.State, List(Out)) {
   let #(summoned, jumped) = summoned_unit.jump_taken(state: entered.summoned)
   let entered = unit_state.State(..entered, summoned:)
+  let #(entered, done) = bots_settled(entered:, unit_settings:, now:, jumped:)
+  let #(entered, more) = pet_settled(entered:, unit_settings:, now:, jumped:)
+  #(entered, list.append(done, more))
+}
+
+fn bots_settled(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  jumped jumped: Bool,
+) -> #(unit_state.State, List(Out)) {
+  let summoned = entered.summoned
   case summoned_unit.bots(state: summoned) {
     [] -> #(entered, [])
     [_, ..] as bots -> {
@@ -83,20 +98,56 @@ pub fn settled(
         )
       list.fold(bots, #(entered, []), fn(so_far, running) {
         let #(entered, done) = so_far
+        let speed =
+          run_speed
+          *. unit_properties.value(
+            properties: entered.properties,
+            property: unit_properties.move_speed_multiplier,
+          )
         let #(entered, more) =
-          bot_settled(entered:, unit_settings:, now:, running:, sight:)
+          turned(entered:, unit_settings:, now:, running:, sight:, speed:)
         #(entered, list.append(done, more))
       })
     }
   }
 }
 
-fn bot_settled(
+/// A vanity pet follows its owner at a pace its distance sets (`bot_step.pet_speed`), and is
+/// placed beside one the server placed.
+fn pet_settled(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  jumped jumped: Bool,
+) -> #(unit_state.State, List(Out)) {
+  case summoned_unit.pet(state: entered.summoned) {
+    None -> #(entered, [])
+    Some(running) -> {
+      let owner = movement.place(entered.movement)
+      turned(
+        entered:,
+        unit_settings:,
+        now:,
+        running:,
+        sight: pet_order.Sight(owner:, jumped:, held: None, foes: []),
+        speed: bot_step.pet_speed(
+          bot: running.bot,
+          owner:,
+          now_ms: now.monotonic_ms,
+        ),
+      )
+    }
+  }
+}
+
+/// One turn of a bot or the pet: what it leaves of them, and its effects carried out.
+fn turned(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
   running running: Running,
   sight sight: pet_order.Sight,
+  speed speed: Float,
 ) -> #(unit_state.State, List(Out)) {
   let #(orders, bot, effects) =
     pet_order.turn(
@@ -105,11 +156,7 @@ fn bot_settled(
       attack: running.summon.bot.attack,
       halt: running.halt,
       sight:,
-      speed: run_speed
-        *. unit_properties.value(
-        properties: entered.properties,
-        property: unit_properties.move_speed_multiplier,
-      ),
+      speed:,
       cast_id: next_cast_id(entered:),
       now_ms: now.monotonic_ms,
     )

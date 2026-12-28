@@ -425,6 +425,7 @@ pub fn gaps() -> List(gap.Entry) {
     "no asteroid falls in Outpost M-13, no embryo wakes at a dead miner or stands in the hall, and a broken Hive Pod frees nobody",
     "Outpost M-13 has no space helmet, low gravity or cinematic, and its two parked ships are claimed by no unit",
     "Outpost M-13's Exit Panel moves the player who uses it and not the group",
+    "Outpost M-13's Exit Panel is closed once its event is over, so a player still on the ship then leaves by a recall",
     "a player of level 50 is not scaled down in Outpost M-13",
     "the Hive Queen of Outpost M-13 has the creature formula's health, where a retail record gives 10,489",
     "3 of the 7 special abilities of Outpost M-13's two bosses are left out: Spell4 49350, 53868 and 53424",

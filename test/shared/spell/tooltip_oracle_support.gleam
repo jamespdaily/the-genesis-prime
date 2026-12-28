@@ -716,6 +716,7 @@ fn held_of(kind kind: spell_plan.Kind) -> Result(Held, Nil) {
     | spell_plan.ChargeGiveEffect(..)
     | spell_plan.SummonEffect(..)
     | spell_plan.MountEffect(..)
+    | spell_plan.PetEffect(..)
     | spell_plan.DismountEffect(..) -> Error(Nil)
   }
 }

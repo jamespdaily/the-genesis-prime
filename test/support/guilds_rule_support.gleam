@@ -1,24 +1,30 @@
-//// What the tests of the guilds service's rule share: characters numbered from 1 (each on the
+//// What the tests of the guilds service's rule and of a character's guild feature share:
+//// characters numbered from 1 (each on the
 //// connection of its own number), the store rows a settle and a roster read answer with, the
 //// inputs of a step and what a step sends to whom. Names, guild ids and counts are the tests'
 //// own choices. A character's rank 0 is the leader's and 9 the lowest, a guess the server
 //// makes.
 
+import bots/bot_frames
 import genesis_prime/character/guild/guild
+import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/table/id.{ClassId}
-import genesis_prime/platform/guilds/guild_change
+import genesis_prime/platform/guilds/guild_change.{type Facts, type Write}
 import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Delivery, type Message, type State,
-  Addressed, Enter, FromCharacter,
+  Addressed, Enter, FromCharacter, Standing,
 }
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type AskId, type ConnectionId, type Event, type ServiceEvent, type TimerId,
   type WatchId, ConnectionId, Input, Now, OwnEvent,
 }
 import genesis_prime/platform/store/store.{
-  type CharacterStanding, type GuildMemberRow, type GuildStanding,
-  CharacterStanding, GuildId, GuildMemberRow, GuildRank, GuildStanding,
+  type CharacterStanding, type GuildChange, type GuildMemberRow,
+  type GuildStanding, CharacterStanding, GuildId, GuildMemberRow, GuildPerkHeld,
+  GuildRank, GuildStanding,
 }
 import gleam/int
 import gleam/list
@@ -45,7 +51,12 @@ pub type Stepped {
 
 /// The client's cap and daily bonus: GameFormula 744 and 1020.
 pub const influence =
-  guild_influence.Limits(cap: 2_500_000, pool: 200_000, bonus_factor: 1.0)
+  guild_influence.Limits(
+    cap: 2_500_000,
+    pool: 200_000,
+    bonus_factor: 1.0,
+    perks: [],
+  )
 
 pub fn new() -> State {
   guilds_rule.new(guilds_rule.rule(influence:).settings)
@@ -205,6 +216,7 @@ pub fn standing(
     bonus_used: 0,
     bank_tabs: [],
     flags: 0,
+    perks: [],
     member: member(number, rank:),
   )
 }
@@ -218,6 +230,97 @@ pub fn view(standing standing: GuildStanding) -> guild.State {
     realm_id: 1,
     guild: Some(standing),
   )
+}
+
+/// The view of a member whose guild has the perks `perks` active until `until_ms`, in Unix
+/// milliseconds.
+pub fn view_with_perks(
+  perks perks: List(Int),
+  until_ms until_ms: Int,
+) -> guild.State {
+  let held =
+    list.map(perks, fn(perk) {
+      GuildPerkHeld(perk_id: perk, active_until_ms: Some(until_ms))
+    })
+  view(
+    standing: GuildStanding(
+      ..standing(1, guild: 7, rank: 0, members: 1),
+      perks: held,
+    ),
+  )
+}
+
+/// The feature of the character `player` that entered the world of the realm `realm_id`.
+pub fn entered(
+  player player: guild.Player,
+  realm_id realm_id: Int,
+) -> guild.State {
+  guild.entered(state: guild.new(), player:, realm_id:).0
+}
+
+/// What a character in no guild is told.
+pub const of_none = Standing(guild: None, online_count: 0, enter_number: 1)
+
+/// What the feature of `player` makes of the delivery, as it is.
+pub fn delivered(
+  state state: guild.State,
+  player player: guild.Player,
+  delivery delivery: Delivery,
+  now_unix_ms now_unix_ms: Int,
+) -> #(guild.State, List(guild.Effect)) {
+  guild.delivered(
+    state:,
+    player:,
+    addressed: Addressed(to: player.character_id, delivery:),
+    now_unix_ms:,
+  )
+}
+
+/// As `delivered`, with the delivery as the service sends it now: a standing answers the
+/// feature's last Enter.
+pub fn given(
+  state state: guild.State,
+  player player: guild.Player,
+  delivery delivery: Delivery,
+  now_unix_ms now_unix_ms: Int,
+) -> #(guild.State, List(guild.Effect)) {
+  let delivery = case delivery {
+    Standing(guild:, online_count:, ..) ->
+      Standing(guild:, online_count:, enter_number: state.enter_number)
+    _ -> delivery
+  }
+  delivered(state:, player:, delivery:, now_unix_ms:)
+}
+
+/// The frames the effects send, in order.
+pub fn frames(effects: List(guild.Effect)) -> List(Frame) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      guild.Send(frame:) -> Ok(frame)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The commands the effects tell the service, in order.
+pub fn told(effects: List(guild.Effect)) -> List(Command) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      guild.Shell(guild.TellGuilds(message: FromCharacter(command:, ..), ..)) ->
+        Ok(command)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The result of each 0x4C9 in `frames`.
+pub fn results(frames: List(Frame)) -> List(GuildResult) {
+  bot_frames.decoded(
+    frames,
+    guild_result_notice.message_id,
+    guild_result_notice.decode,
+  )
+  |> list.map(fn(notice) { notice.result })
 }
 
 pub fn in_guild(
@@ -322,4 +425,14 @@ pub fn present(
       outcome: settled([standing]),
     )
   #(done.state, done, watch)
+}
+
+/// Each row's facts decide its change as it expects, named for the failure.
+pub fn check_decisions(
+  rows: List(#(String, Facts, GuildChange, Result(Write, GuildResult))),
+) -> Nil {
+  list.each(rows, fn(row) {
+    let #(name, facts, change, expected) = row
+    assert guild_change.decide(facts:, change:) == expected as name
+  })
 }

@@ -15,6 +15,9 @@
 ////   quest 9741's rows are one of type 3 (currency 3, amount 10) and one of type 1; 7282 is
 ////   currency 4 for 10, 9855 currency 5 for 250, 9760 currency 6 for 25, 9849 currency 7 for
 ////   100 and 9758 currency 9 for 10.
+//// - Spell4Effects rows 104215 (GuildPerk 18, reputation), 107054 (19, renown) and 107055 (20,
+////   money) raise by 0.1. That the money bonus is for looted money alone is the server's
+////   choice.
 
 import character/quest/quest_turn_in_support as support
 import genesis_prime/character/ability/limited_action_set
@@ -23,6 +26,7 @@ import genesis_prime/character/quest/quest_currency_reward.{Rewarded}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/currency_changed.{CurrencyChanged}
 import genesis_prime/data/message/currency_gained.{CurrencyGained}
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/reputation_changed.{ReputationChanged}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
@@ -258,10 +262,16 @@ fn after_saving(
 pub fn a_saved_turn_in_sets_each_currency_total_and_sends_its_frames_after_credits_and_before_reputation_test() -> Nil {
   use <- owned_test.run(10_000)
   // Renown (kind 1) on quest 7980 and Prestige (kind 4) on quest 9855, each with 500 credits
-  // and a reputation of 40 with faction 260 added through the quest's own columns.
-  let cases = [#(7980, 2, 40, 150), #(9855, 5, 100, 250)]
+  // and a reputation of 40 with faction 260 added through the quest's own columns. The last
+  // row is a member whose guild has the reputation, renown and money perks active.
+  let cases = [
+    #(7980, 2, 40, [], 150, 40.0),
+    #(9855, 5, 100, [], 250, 40.0),
+    #(7980, 2, 40, [18, 19, 20], 165, 44.0),
+  ]
   list.each(cases, fn(entry) {
-    let #(quest_id, currency_type_id, held, amount) = entry
+    let #(quest_id, currency_type_id, held, perks, amount, reputation_gain) =
+      entry
     use tables <- support.with_changes(changes: [
       support.receiving(quest_id),
       #("Quest2", quest_id, [
@@ -275,6 +285,7 @@ pub fn a_saved_turn_in_sets_each_currency_total_and_sends_its_frames_after_credi
         ..support.scene(quest_id:),
         credits: 1000,
         other_currencies: [HeldCurrency(currency_type_id:, amount: held)],
+        perks:,
       )
     let #(frames, saved) = after_saving(scene:, tables:)
     assert list.map(frames, fn(frame) { frame.message_id })
@@ -311,8 +322,11 @@ pub fn a_saved_turn_in_sets_each_currency_total_and_sends_its_frames_after_credi
       == Ok(CurrencyGained(currency_type_id:, amount:, signature_amount: 0))
       as "opcode.0xdd: the type, the amount gained, signature 0"
     assert reputation_changed.decode(reputation.body)
-      == Ok(ReputationChanged(faction_id: 260, delta: 0x42200000))
-      as "opcode.0x1a5: faction 260 and 40.0 as float32 bits"
+      == Ok(ReputationChanged(
+        faction_id: 260,
+        delta: float32.to_bits(value: reputation_gain),
+      ))
+      as "opcode.0x1a5: faction 260 and the gain as float32 bits"
     assert currency.held(currencies: saved, currency_type_id:) == held + amount
       as "the state's currencies hold the new total"
     assert currency.credits(currencies: saved) == 1500

@@ -196,6 +196,7 @@ fn effect_rolls_needed(
     | spell_plan.ChargeGiveEffect(..)
     | spell_plan.SummonEffect(..)
     | spell_plan.MountEffect(..)
+    | spell_plan.PetEffect(..)
     | spell_plan.DismountEffect(..)
     | spell_plan.StealthEffect(..)
     | spell_plan.RemoveStealthEffect(..)
@@ -1074,6 +1075,8 @@ pub fn gates_checked_on_caster(
     spell_plan.SummonEffect(summon: row) ->
       Ok(only_on_caster_gates(condition: row.condition))
     spell_plan.MountEffect(mount: row) ->
+      Ok(only_on_caster_gates(condition: row.condition))
+    spell_plan.PetEffect(pet: row) ->
       Ok(only_on_caster_gates(condition: row.condition))
     spell_plan.DismountEffect(dismount: row) ->
       Ok(only_on_caster_gates(condition: row.condition))

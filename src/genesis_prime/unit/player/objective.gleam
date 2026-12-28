@@ -163,7 +163,7 @@ pub fn advanced(
 }
 
 /// The unit's event for the character, with the facts the unit reads now.
-fn told(
+pub fn told(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,

@@ -29,6 +29,9 @@ import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event.{type Input, type State, Dead, UsedUnit} as events
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/root/content/dungeon as content_dungeon
+import genesis_prime/shared/creature/static_object.{
+  type DoorStand, DoorClosed, DoorOpen,
+}
 import genesis_prime/shared/public_event/news.{type News}
 import gleam/int
 import gleam/list
@@ -243,6 +246,15 @@ fn stands(
   |> result.map(fn(one) { #(one.status, one.count) })
 }
 
+/// How the gate of the barracks stands, the one way to the mine.
+fn gate(state: State) -> Result(DoorStand, Nil) {
+  events.door_stand(
+    doors: events.doors(state:),
+    creature: Creature2Id(22_494),
+    prop: 2_502_137,
+  )
+}
+
 pub fn outpost_m13_goes_from_captain_milo_to_his_shuttle_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
@@ -319,11 +331,21 @@ pub fn outpost_m13_goes_from_captain_milo_to_his_shuttle_test() -> Nil {
       ),
       from: 100,
     )
-  let #(state, news) = news_of.run_at_once(state, list.take(miners, 9))
+  let #(before_the_gate, news) =
+    news_of.run_at_once(state, list.take(miners, 9))
   assert stands(news, 656) == Ok(#(Active, 9))
-  let #(state, news) = news_of.run_at_once(state, list.drop(miners, 9))
+  let #(state, news) =
+    news_of.run_at_once(before_the_gate, list.drop(miners, 9))
   assert stands(news, 656) == Ok(#(Succeeded, 10))
   assert stands(news, 1439) == Ok(#(Active, 0))
+
+  // The Door Controls stand from this goal on, and their use opens the gate to the mine.
+  let assert [controls] = first(stored, [41_221], 1)
+  assert events.held(state: before_the_gate, unit: controls, spawn: SpawnId(1))
+  assert !events.held(state:, unit: controls, spawn: SpawnId(1))
+  assert gate(state) == Ok(DoorClosed)
+  let #(state, _) = news_of.run_at_once(state, uses([controls], from: 200))
+  assert gate(state) == Ok(DoorOpen)
 
   // The mine's mouth.
   let #(state, news) =

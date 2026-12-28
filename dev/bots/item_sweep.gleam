@@ -381,8 +381,8 @@ fn held_after(
 ) -> List(SharedItem) {
   let told = item_bot.answer_in(frames:)
   list.append(held, list.map(told.added, fn(added) { added.item }))
-  // A 0x111 at the ability book's location is an ability the use gave, a mount, which the bag
-  // does not hold and no deletion clears.
+  // A 0x111 at the ability book's location is an ability the use gave, a mount or a vanity
+  // pet, which the bag does not hold and no deletion clears.
   |> list.filter(fn(item) {
     item.location != ability_book_frame.ability_location
   })
@@ -488,8 +488,8 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item sweep",
-      missing: "the character already owns the mount that "
-        <> int.to_string(agree.gap_count(gap: agree.MountOwned))
+      missing: "the character already owns the mount or vanity pet that "
+        <> int.to_string(agree.gap_count(gap: agree.CollectedOwned))
         <> " items give, so the server refuses 320: an item earlier in the run gave it, so that answer depends on the order of the run",
     ),
     gap.Entry(
@@ -520,7 +520,7 @@ pub fn gaps() -> List(gap.Entry) {
         <> int.to_string(agree.hidden_count(hidden: agree.NoEffectRows))
         <> " have no Spell4Effects row and "
         <> int.to_string(agree.hidden_count(hidden: agree.OtherEffects))
-        <> " other effects, the mounts of mount items among them, which give no child cast and no recipe; whether retail sends a Proxy's child as a cast of its own, or folds it into the parent's go, is open until a retail capture of one shows it",
+        <> " other effects, the mounts and vanity pets of their items among them, which give no child cast and no recipe; whether retail sends a Proxy's child as a cast of its own, or folds it into the parent's go, is open until a retail capture of one shows it",
     ),
     gap.Entry(
       area: "Item sweep",

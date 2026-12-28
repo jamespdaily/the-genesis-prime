@@ -235,6 +235,7 @@ fn to_character(
     | character_message.ChannelDelivered(..)
     | character_message.GuildEntered(..)
     | character_message.GuildAsked(..)
+    | character_message.GuildPerkAsked(..)
     | character_message.GuildTabAsked(..)
     | character_message.GuildTold(..)
     | character_message.GuildInviteAnswered(..)

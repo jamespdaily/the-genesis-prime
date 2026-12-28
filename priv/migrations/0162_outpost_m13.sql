@@ -9,7 +9,7 @@ values
   ('bezgelor_guess', 0, 29447, 1319, 1540, 9788.18, -932.67, 5260.28, -0.5585, 0, 0, 25459, 9166, 466, 466, 0, 0, null, null, false),
   ('client', 4, 22494, 1319, 1183, 9782.28, -929.38, 5224.59, -3.1416, 0, 0, 24764, 0, 219, 219, 1057013, 0, null, null, false),
   ('bezgelor', 10, 23470, 1319, 1183, 9687.39, -926.88, 5035.08, 2.9363, 0, 0, 23952, 0, 219, 219, 0, 0, null, null, false),
-  ('client', 4, 41224, 1319, 1184, -332.26, -503.97, 156.84, -3.1416, 0, 0, 24764, 0, 219, 219, 2502137, 0, null, null, false),
+  ('client', 4, 22494, 1319, 1184, -332.26, -503.97, 156.84, -3.1416, 0, 0, 24764, 0, 219, 219, 2502137, 0, null, null, false),
   ('bezgelor_guess', 10, 23451, 1319, 1541, 9751.25, -942.9, 5116.56, 0.0, 0, 0, 25444, 0, 219, 219, 0, 0, null, null, false),
   ('bezgelor_guess', 10, 23451, 1319, 1541, 9752.56, -942.9, 5109.07, 0.0, 0, 0, 25444, 0, 219, 219, 0, 0, null, null, false),
   ('bezgelor_guess', 10, 23451, 1319, 1541, 9766.89, -942.9, 5104.0, 0.0, 0, 0, 25444, 0, 219, 219, 0, 0, null, null, false),
@@ -191,6 +191,13 @@ values
   (108, 41221, 1439, null, 'bezgelor_guess'),
   (108, 69886, 5134, null, 'bezgelor_guess');
 
+-- Changed by hand above. Both doors stand as Creature2 22494, "Expedition Door", at the client's
+-- props. The client's own creature for each (23591 on the bridge, 41224 "Barracks Door" at the
+-- gate) has an animation condition that never passes (Prerequisite 4106, a level below 1), and
+-- bezgelor found that the client draws such a door shut whatever stand state it is sent. bezgelor
+-- made the change for the bridge; the gate is this project's change for the same reason.
+-- 56 of the `bezgelor` stands have a facing that bezgelor calls a guess.
+
 -- Written by hand below: what the import has no home for.
 
 -- The two rows of Creature2 34156 are taken out above: they claim the two parked ships (props
@@ -207,11 +214,11 @@ values
   ('retail_record', 0, 23453, 1319, 1541, 9788.0, -942.64, 5111.0, 0.0, 0, 0, 21472, 0, 448, 448, 0, 0, 'http://www.jabbithole.com/npcs/novaburn-corsair-64', '20150416230936', true),
   ('retail_record', 0, 23453, 1319, 1541, 9823.0, -942.60, 5108.0, 0.0, 0, 0, 21472, 0, 448, 448, 0, 0, 'http://www.jabbithole.com/npcs/novaburn-corsair-64', '20150416230936', true),
   ('retail_record', 0, 23453, 1319, 1541, 9762.0, -942.64, 5100.0, 0.0, 0, 0, 21472, 0, 448, 448, 0, 0, 'http://www.jabbithole.com/npcs/novaburn-corsair-64', '20150416230936', true),
-  ('retail_record', 0, 23454, 1319, 1541, 9759.0, -942.45, 5108.0, 0.0, 0, 0, 25050, 0, 395, 395, 0, 0, 'http://www.jabbithole.com/npcs/novaburn-plunderer-64', '20150416233354', true),
-  ('retail_record', 0, 23454, 1319, 1541, 9798.0, -942.64, 5111.0, 0.0, 0, 0, 25050, 0, 395, 395, 0, 0, 'http://www.jabbithole.com/npcs/novaburn-plunderer-64', '20150416233354', true),
+  ('retail_record', 0, 23453, 1319, 1541, 9759.0, -942.45, 5108.0, 0.0, 0, 0, 21472, 0, 448, 448, 0, 0, 'http://www.jabbithole.com/npcs/novaburn-corsair-64', '20150416230936', true),
+  ('retail_record', 0, 23453, 1319, 1541, 9798.0, -942.64, 5111.0, 0.0, 0, 0, 21472, 0, 448, 448, 0, 0, 'http://www.jabbithole.com/npcs/novaburn-corsair-64', '20150416230936', true),
   ('retail_record', 0, 23454, 1319, 1541, 9767.0, -942.63, 5109.0, 0.0, 0, 0, 25050, 0, 395, 395, 0, 0, 'http://www.jabbithole.com/npcs/novaburn-plunderer-64', '20150416233354', true),
   ('retail_record', 0, 23454, 1319, 1541, 9774.0, -942.63, 5109.0, 0.0, 0, 0, 25050, 0, 395, 395, 0, 0, 'http://www.jabbithole.com/npcs/novaburn-plunderer-64', '20150416233354', true),
-  ('retail_record', 0, 23454, 1319, 1541, 9751.0, -942.62, 5107.0, 0.0, 0, 0, 25050, 0, 395, 395, 0, 0, 'http://www.jabbithole.com/npcs/novaburn-plunderer-64', '20150416233354', true),
+  ('retail_record', 0, 23453, 1319, 1541, 9751.0, -942.62, 5107.0, 0.0, 0, 0, 21472, 0, 448, 448, 0, 0, 'http://www.jabbithole.com/npcs/novaburn-corsair-64', '20150416230936', true),
   ('retail_record', 0, 23454, 1319, 1541, 9805.0, -942.56, 5103.0, 0.0, 0, 0, 25050, 0, 395, 395, 0, 0, 'http://www.jabbithole.com/npcs/novaburn-plunderer-64', '20150416233354', true);
 
 insert into content.dungeon_window (event_id, creature_id, from_goal_id, until_goal_id, source)
@@ -225,10 +232,10 @@ insert into content.dungeon_pad (creature_id, world_id, landing_location_id, aft
 values
   (23470, 1319, 17129, 254, 'bezgelor_guess');
 
--- A use of the Door Controls (Creature2 41221) opens the Barracks Door.
+-- A use of the Door Controls (Creature2 41221) opens the gate of the barracks (prop 2502137).
 insert into content.dungeon_door (event_id, creature_id, prop, used_creature_id, source)
 values
-  (108, 41224, 2502137, 41221, 'bezgelor_guess');
+  (108, 22494, 2502137, 41221, 'bezgelor_guess');
 
 -- Each transport returns a player of one faction: the Creature2 rows of 36642 and 51805 name the
 -- Exile (167), that of 23765 the Dominion (166), and 51752 shares InstancePortal 15 with 23765.
