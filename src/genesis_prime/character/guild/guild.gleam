@@ -605,7 +605,7 @@ pub fn tab_opened(
   location location: Int,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let tab = location - store.first_bank_location
+  let tab = store.tab_of_location(location)
   case state.guild {
     None -> #(state, [])
     Some(guild) -> {
@@ -705,7 +705,7 @@ fn told_of(
   now_unix_ms: Int,
 ) -> #(State, List(Frame)) {
   let tab = case news {
-    BankAdded(item:) -> item.location - store.first_bank_location
+    BankAdded(item:) -> guild_bank_change.tab_of(item)
     BankRemoved(tab:, ..) | BankCounted(tab:, ..) -> tab
   }
   let shown = fn(items) {

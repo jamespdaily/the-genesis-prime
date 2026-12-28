@@ -32,7 +32,7 @@ pub type Offer {
 }
 
 /// Bit 3 of the flags byte: no refund (`opcode.0x567`).
-pub const no_refund_bit = 8
+pub const no_refund_bit = store.no_refund_bit
 
 /// The moment a window opened at `now_unix_ms` ends.
 pub fn deadline(now_unix_ms now_unix_ms: Int, window_ms window_ms: Int) -> Int {

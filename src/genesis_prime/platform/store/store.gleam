@@ -1352,6 +1352,11 @@ pub fn bank_location(tab: Int) -> Int {
   first_bank_location + tab
 }
 
+/// The bank tab, counted from 0, of the item location `location`.
+pub fn tab_of_location(location: Int) -> Int {
+  location - first_bank_location
+}
+
 /// The bank value of a rank that a change sets.
 pub type BankValue {
   TabRights(rights: Int)
@@ -2954,6 +2959,12 @@ pub type MoveRequest {
     wear: List(DurabilityChange),
   )
 }
+
+/// The location of the bags' items.
+pub const inventory_location = 1
+
+/// Bit 3 of an item's flags byte: no refund (`opcode.0x567`).
+pub const no_refund_bit = 8
 
 /// The location of the account's realm bank, one bank for every character of the account: a
 /// statement holds its rows as the character's only while it runs.

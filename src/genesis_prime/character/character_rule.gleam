@@ -6908,9 +6908,7 @@ fn bag_changed(
       item_frame.item_removed_frame(guid: item_guid, reason:),
     )
     store.BagCounted(item_guid:, count:) -> #(
-      inventory.changed(items:, guid: item_guid, with: fn(item) {
-        store.HeldItem(..item, stack_count: count)
-      }),
+      inventory.restacked(items:, guid: item_guid, count:),
       item_frame.count_changed_frame(guid: item_guid, count:, reason:),
     )
     store.BagGot(item:) -> #(

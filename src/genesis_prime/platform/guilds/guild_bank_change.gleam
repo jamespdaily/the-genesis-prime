@@ -14,6 +14,7 @@
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/table/id.{type Item2Id}
+import genesis_prime/platform/market/order_book
 import genesis_prime/platform/store/store.{
   type BagChange, type BankItemLimits, type BankItemMove, type BankNews,
   type BankPlace, type HeldItem, BagCounted, BagGone, BagGot, BankAdded,
@@ -36,12 +37,6 @@ const deposit_bit = 16
 
 /// The limit index that has no limit.
 const no_limit_index = 7
-
-/// Bit 3 of an item's flags, which a row in a bank holds: a refund is not kept there.
-const refund_gone_bit = 8
-
-/// The most stacks one mail carries.
-const stacks_a_letter = 10
 
 pub type Write {
   /// `count` of the bag stack `bag` goes into the bank.
@@ -122,7 +117,7 @@ pub fn place(
   tabs tabs: List(Int),
   slots slots: Int,
 ) -> Result(BankPlace, GuildResult) {
-  let tab = location - store.first_bank_location
+  let tab = store.tab_of_location(location)
   use <- bool.guard(!list.contains(tabs, tab), Error(guild_result.NotABankTab))
   use <- bool.guard(
     slot < 0 || slot >= slots,
@@ -336,7 +331,7 @@ fn in_bank(item: HeldItem, place: BankPlace) -> HeldItem {
 
 /// The tab, counted from 0, of an item in the bank.
 pub fn tab_of(item item: HeldItem) -> Int {
-  item.location - store.first_bank_location
+  store.tab_of_location(item.location)
 }
 
 /// A part of a stack as a stack of its own under `guid`: the words that follow a guid, its
@@ -350,14 +345,15 @@ fn part(item: HeldItem, guid: Int, count: Int) -> HeldItem {
   )
 }
 
-/// The stack `item` as the bank holds it after it leaves a bag: a refund is not kept.
+/// The stack `item` as the bank holds it after it leaves a bag: a refund is not kept, which bit
+/// 3 of its flags says.
 pub fn deposited(item item: HeldItem) -> HeldItem {
   let words = item.words
   HeldItem(
     ..item,
     words: store.ItemWords(
       ..words,
-      item_flags: int.bitwise_or(words.item_flags, refund_gone_bit),
+      item_flags: int.bitwise_or(words.item_flags, store.no_refund_bit),
       refund: None,
       expires_at_unix_ms: None,
     ),
@@ -411,7 +407,11 @@ pub fn effects(write write: Write, new_guid new_guid: Int) -> Effects {
         Some(stack) -> BagCounted(stack.item_guid, stack.stack_count + count)
         None ->
           BagGot(
-            HeldItem(..moving(bank, count, new_guid), location: 1, bag_index:),
+            HeldItem(
+              ..moving(bank, count, new_guid),
+              location: store.inventory_location,
+              bag_index:,
+            ),
           )
       }
       Effects(bag: [got], bank: [bank_lowered(bank, count)])
@@ -455,7 +455,7 @@ pub fn letters(
   items items: List(HeldItem),
   money money: Int,
 ) -> List(#(Int, List(HeldItem))) {
-  case list.sized_chunk(items, stacks_a_letter) {
+  case list.sized_chunk(items, order_book.stacks_to_a_letter) {
     [] if money > 0 -> [#(money, [])]
     [] -> []
     [first, ..rest] -> [

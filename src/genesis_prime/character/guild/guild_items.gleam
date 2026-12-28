@@ -23,6 +23,7 @@ import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/guilds/guild_bank_change
 import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/reward_property.{type ItemAllowances}
@@ -33,9 +34,6 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
-
-/// The location of the bags.
-const bags = 1
 
 /// What a move is checked against. `loaded` is what each loaded tab holds, by tab and guid,
 /// `tabs` how many tabs the guild has, `allowed` what the account may give and `offered` the
@@ -69,10 +67,12 @@ pub fn bag_move(
   holds holds: Holds,
 ) -> Result(Asked, GuildResult) {
   case message.source.location, message.destination.location {
-    source, destination if source == bags && destination != bags ->
-      deposit(message, holds)
-    source, destination if source != bags && destination == bags ->
-      withdrawal(message, holds)
+    source, destination
+      if source == inventory.in_bags && destination != inventory.in_bags
+    -> deposit(message, holds)
+    source, destination
+      if source != inventory.in_bags && destination == inventory.in_bags
+    -> withdrawal(message, holds)
     _, _ -> Error(guild_result.UnableToProcess)
   }
 }
@@ -102,12 +102,10 @@ fn deposit(
   holds: Holds,
 ) -> Result(Asked, GuildResult) {
   use held <- result.try(
-    list.find(holds.items, fn(item) {
-      item.location == bags
-      && item.bag_index == message.source.bag_index
-      && item.item_guid == message.bag_item_guid
-    })
-    |> result.replace_error(guild_result.BankItemMoved),
+    case item_lookup.held_at(items: holds.items, place: message.source) {
+      Ok(item) if item.item_guid == message.bag_item_guid -> Ok(item)
+      Ok(_) | Error(Nil) -> Error(guild_result.BankItemMoved)
+    },
   )
   use to <- result.try(place(message.destination, holds))
   let given =
@@ -155,9 +153,13 @@ fn withdrawal(
     |> result.replace_error(guild_result.UnableToProcess),
   )
   use #(bag_index, onto) <- result.try(case message.any_free_slot {
-    0 -> named_slot(holds, bank, message.destination.bag_index, size)
+    0 -> named_slot(holds, bank, message.destination, size)
     _ ->
-      inventory.empty_slots(items: holds.items, location: bags, size:)
+      inventory.empty_slots(
+        items: holds.items,
+        location: inventory.in_bags,
+        size:,
+      )
       |> list.first
       |> result.map(fn(slot) { #(slot, None) })
       |> result.replace_error(guild_result.CannotWithdrawBankItem)
@@ -181,18 +183,15 @@ fn withdrawal(
 fn named_slot(
   holds: Holds,
   bank: HeldItem,
-  bag_index: Int,
+  place: ItemPlace,
   size: Int,
 ) -> Result(#(Int, Option(HeldItem)), GuildResult) {
+  let bag_index = place.bag_index
   use <- bool.guard(
     bag_index < 0 || bag_index >= size,
     Error(guild_result.UnableToProcess),
   )
-  let there =
-    list.find(holds.items, fn(item) {
-      item.location == bags && item.bag_index == bag_index
-    })
-  case there {
+  case item_lookup.held_at(items: holds.items, place:) {
     Error(Nil) -> Ok(#(bag_index, None))
     Ok(stack) -> {
       use limit <- result.try(stack_limit(holds, bank.item2_id))
@@ -201,8 +200,11 @@ fn named_slot(
         && stack.stack_count < limit
         && !item_property.is_soulbound(item_flags: stack.words.item_flags)
         && stack.words.expires_at_unix_ms == None
-        && item_refund.open(words: stack.words, now_unix_ms: holds.now_unix_ms)
-        == None
+        && item_refund.joinable(
+          first: bank.words,
+          second: stack.words,
+          now_unix_ms: holds.now_unix_ms,
+        )
       case takes {
         True -> Ok(#(bag_index, Some(stack)))
         False -> Error(guild_result.CannotWithdrawBankItem)
