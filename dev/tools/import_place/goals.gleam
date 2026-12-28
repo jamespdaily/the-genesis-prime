@@ -45,6 +45,7 @@ pub type Goals {
     goals: List(Goal),
     /// The source of the goals' landings, which the place's file gives.
     landing_source: String,
+    landings: List(Landing),
     /// None where the event has no type 25 row.
     timer: Option(Timer),
     medals: Option(Thresholds),
@@ -55,6 +56,16 @@ pub type Goals {
     /// The main goals with no home that no one named to leave out.
     homeless: List(Int),
     missing: List(Missing),
+  )
+}
+
+/// A goal that takes the group to a place when it opens.
+pub type Landing {
+  Landing(
+    goal: Int,
+    location_id: Int,
+    /// The goal that opens it in the event's file, when that one is not run.
+    instead_of: Option(Int),
   )
 }
 
@@ -176,7 +187,7 @@ pub fn goals(
       #(rule.0, opening(rule.1, event, run_ids))
     })
   let #(windows, waiting, phase_missing) = windows(event, place, rules)
-  let #(run, landing_missing) = landed(run, place.teleports, rules)
+  let #(run, landings, landing_missing) = landed(run, place.teleports, rules)
   let points = list.map(running, fn(one) { one.medal_points }) |> int.sum
   let #(medals, medal_missing) = medals(event, points)
   Ok(Goals(
@@ -186,6 +197,7 @@ pub fn goals(
       [one, ..] -> source(one.mark)
       [] -> source(event.mark)
     },
+    landings:,
     timer:,
     medals:,
     windows:,
@@ -474,28 +486,35 @@ fn medals(event: Event, points: Int) -> #(Option(Thresholds), List(Missing)) {
   }
 }
 
-/// The goals with the landing of each teleport on the goal that opens its phase, and the
-/// teleports no goal of a step takes.
+/// The goals with the landing of each teleport on the goal that opens its phase, those
+/// landings, and the teleports no goal of a step takes.
 fn landed(
   run: List(Goal),
   teleports: List(Teleport),
   rules: List(#(Int, Opening)),
-) -> #(List(Goal), List(Missing)) {
-  let #(run, missing) =
-    list.fold(teleports, #(run, []), fn(found, teleport) {
-      let #(run, missing) = found
+) -> #(List(Goal), List(Landing), List(Missing)) {
+  let #(run, landings, missing) =
+    list.fold(teleports, #(run, [], []), fn(found, teleport) {
+      let #(run, landings, missing) = found
       let taken = case list.key_find(rules, teleport.phase) {
-        Ok(From(goal)) -> with_landing(run, goal, teleport.location_id)
+        Ok(From(goal:, instead_of:)) ->
+          with_landing(run, goal, teleport.location_id)
+          |> result.map(fn(run) {
+            #(
+              run,
+              Landing(goal:, location_id: teleport.location_id, instead_of:),
+            )
+          })
         Ok(Waits(goal)) -> Error(GoalNotRun(goal))
         Ok(Homeless(why)) -> Error(NoOpening(why))
         Error(Nil) -> Error(NoRule)
       }
       case taken {
-        Ok(run) -> #(run, missing)
-        Error(why) -> #(run, [untaken_line(teleport, why), ..missing])
+        Ok(#(run, landing)) -> #(run, [landing, ..landings], missing)
+        Error(why) -> #(run, landings, [untaken_line(teleport, why), ..missing])
       }
     })
-  #(run, list.reverse(missing))
+  #(run, list.reverse(landings), list.reverse(missing))
 }
 
 /// Why no goal takes a teleport.
@@ -571,7 +590,7 @@ fn windows(
     list.filter_map(rules, fn(rule) {
       case rule.1 {
         Waits(goal) -> Ok(#(rule.0, goal))
-        From(_) | Homeless(_) -> Error(Nil)
+        From(..) | Homeless(_) -> Error(Nil)
       }
     })
     |> dict.from_list
@@ -596,7 +615,7 @@ fn windows(
         [0] -> found
         [phase] ->
           case list.key_find(rules, phase) {
-            Ok(From(goal)) -> #(
+            Ok(From(goal:, ..)) -> #(
               [
                 dungeon_rows.WindowRow(event.id, creature_id, Some(goal), None),
                 ..windows
@@ -632,7 +651,9 @@ fn windows(
 
 /// What a phase's rule comes to in our windows.
 type Opening {
-  From(goal: Int)
+  /// `instead_of` is the goal the file means, when it is not run and `goal`, the next one
+  /// run, opens the phase in its place.
+  From(goal: Int, instead_of: Option(Int))
   /// Its goal is not run, so what stands in it never comes.
   Waits(goal: Int)
   Homeless(why: String)
@@ -646,7 +667,7 @@ fn opening(
   case trigger {
     place_file.Active(goal) ->
       case set.contains(run_ids, goal) {
-        True -> From(goal)
+        True -> From(goal:, instead_of: None)
         False -> Waits(goal)
       }
     place_file.Succeeded(goal) -> {
@@ -654,9 +675,16 @@ fn opening(
         list.split_while(event.sequence, fn(step) { !list.contains(step, goal) })
       case after {
         [[_], ..rest] ->
-          case list.flatten(rest) |> list.find(set.contains(run_ids, _)) {
-            Ok(next) -> From(next)
-            Error(Nil) -> Waits(goal)
+          case
+            list.flatten(rest)
+            |> list.split_while(fn(next) { !set.contains(run_ids, next) })
+          {
+            #(skipped, [next, ..]) ->
+              From(
+                goal: next,
+                instead_of: option.from_result(list.first(skipped)),
+              )
+            #(_, []) -> Waits(goal)
           }
         _ ->
           Homeless(

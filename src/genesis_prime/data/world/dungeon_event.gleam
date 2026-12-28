@@ -361,6 +361,7 @@ pub fn gaps() -> List(gap.Entry) {
     "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
     "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
     "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
+    "after a dungeon's map crashes its run starts again at its first goal, but a player comes back where it stood, so one that a goal had moved stands in a part that no way leads out of",
     "that a closed door stops the player's own movement is not seen on a live client",
     "four quests of Kel Voreth cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9340, 9845 and 9846 count Trogun's, and 9360 counts Drokk's",
     "Kel Voreth's Blood Pit Gate (Creature2 32777) is not placed, since no prop of it is known",

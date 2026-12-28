@@ -926,6 +926,8 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
   assert goal_of(gauntlet, 1819).landing_location_id == Some(38_910)
   assert goal_of(gauntlet, 1818).landing_location_id == None
   assert !has_missing(gauntlet, "shiphand.teleports", "38910")
+  assert report.landings(gauntlet.goals)
+    == ["  landing    goal 1819, to WorldLocation2 38910, bezgelor_guess"]
   assert has_missing(gauntlet, "shiphand.teleports", "phase 2")
   assert has_missing(gauntlet, "shiphand.teleports", "phase 3")
   let assert Some(sql) =
@@ -935,6 +937,21 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
       target: migration_text.ToFile("m.sql"),
     )
   assert string.contains(sql, "38910, 'bezgelor_guess'")
+
+  // A goal that is not run gives its landing to the next one that is, and the report says so.
+  let assert Ok(shifted) =
+    plan.plan(
+      place: Place(..place, teleports: [
+        place_file.Teleport(2, 39_512, place_file.Guess),
+      ]),
+      event:,
+      facts:,
+      options: plan.Options(..no_options(), leave_out: [1440, 4697]),
+    )
+  assert report.landings(shifted.goals)
+    == [
+      "  landing    goal 656, to WorldLocation2 39512, bezgelor_guess, in place of goal 1440, which is not run",
+    ]
 
   // With the next step left out, `succeeded` opens with the next goal run.
   let assert Ok(left) =

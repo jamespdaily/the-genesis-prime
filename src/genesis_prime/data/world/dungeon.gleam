@@ -35,7 +35,8 @@
 ////   way leads to; which goal and which place is another server's guess, kept on the row.
 ////   A player that enters is behind the group when its place is nearer to the start, or to
 ////   an earlier landing, than to the last open one. A death comes to this, since the
-////   Holocrypt's place in a dungeon is its start.
+////   Holocrypt's place in a dungeon is its start. That measure, that a player in a fight is
+////   moved and that a dead one is not are this project's guesses.
 
 import genesis_prime/data/kind/world_kind
 import genesis_prime/data/table/id.{
