@@ -1,4 +1,4 @@
-//// The file-lines rule. The character's rule file holds at most 2,500 lines and each
+//// The file-lines rule. The character's rule file holds at most 2,000 lines and each
 //// `*_step.gleam` under `character/` at most 2,000, so a change to one feature stays in that
 //// feature's file. Every case is planted but the last, which reads the real tree.
 
