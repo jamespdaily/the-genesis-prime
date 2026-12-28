@@ -805,14 +805,8 @@ pub type Reading {
   ForTradeskill(reading: TradeskillReading)
   /// What an ask about a path is answered with.
   ForPath(reading: PathReading)
-  /// The answer of the items to a claim of the daily login days.
-  ReadClaimingDailyLogin(placed: List(store.Placed), answer: store.ItemsAnswer)
-  /// The answer of the items to a claim of a reward track milestone.
-  ReadClaimingRewardTrack(
-    grow: List(store.StackGrowth),
-    credits_held: Int,
-    answer: store.ItemsAnswer,
-  )
+  /// What an ask about a reward is answered with.
+  ForReward(reading: RewardReading)
   /// What an ask of the item store's is answered with.
   ForItemStore(reading: ItemStoreReading)
   /// The answer of the items to the opening of a loot bag.
@@ -874,6 +868,18 @@ pub type Reading {
     attempt: Int,
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
+  )
+}
+
+/// What an ask about a reward is answered with.
+pub type RewardReading {
+  /// The answer of the items to a claim of the daily login days.
+  ReadClaimingDailyLogin(placed: List(store.Placed), answer: store.ItemsAnswer)
+  /// The answer of the items to a claim of a reward track milestone.
+  ReadClaimingRewardTrack(
+    grow: List(store.StackGrowth),
+    credits_held: Int,
+    answer: store.ItemsAnswer,
   )
 }
 
@@ -1743,10 +1749,12 @@ fn expects(kind kind: Kind) -> Expects {
     Unlocking(unlock:, seq:) ->
       ExpectsItems(fn(answer) { ForPath(ReadUnlocking(unlock:, seq:, answer:)) })
     ClaimingDailyLogin(placed:) ->
-      ExpectsItems(fn(answer) { ReadClaimingDailyLogin(placed:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForReward(ReadClaimingDailyLogin(placed:, answer:))
+      })
     ClaimingRewardTrack(grow:, credits_held:) ->
       ExpectsItems(fn(answer) {
-        ReadClaimingRewardTrack(grow:, credits_held:, answer:)
+        ForReward(ReadClaimingRewardTrack(grow:, credits_held:, answer:))
       })
     TakingAccountItem(seq:, entry_id:, keeps_entry:, grant:) ->
       ExpectsAccountItems(fn(answer) {

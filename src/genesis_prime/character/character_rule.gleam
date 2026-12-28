@@ -894,17 +894,8 @@ fn read_store(
       travel_step.taxi_node_answered(state:, node_id:, seq:, answer:)
     character_ask.ForPath(reading:) ->
       path_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
-      reward_step.daily_login_answered(state:, rules:, now:, placed:, answer:)
-    character_ask.ReadClaimingRewardTrack(grow:, credits_held:, answer:) ->
-      reward_step.reward_track_claim_answered(
-        state:,
-        rules:,
-        now:,
-        grow:,
-        credits_held:,
-        answer:,
-      )
+    character_ask.ForReward(reading:) ->
+      reward_step.answered(state:, rules:, now:, reading:)
     character_ask.ForItemStore(reading:) ->
       item_store_step.answered(state:, rules:, now:, reading:)
     character_ask.ForCraft(reading:) ->
