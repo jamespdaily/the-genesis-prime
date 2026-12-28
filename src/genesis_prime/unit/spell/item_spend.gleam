@@ -1,7 +1,7 @@
 //// The spend of an item's charge on the game connection (genesis_prime/connection/connection): the unit's
 //// side of a press of a 0x943 that passed its checks. The rule is genesis_prime/shared/item/item_charge's,
 //// which holds the diagram and the failure table; the character's side is
-//// genesis_prime/character/character_rule (`Spend`, `Spending`) and the unit's copies are
+//// genesis_prime/character/item/item_step (`Spend`, `Spending`) and the unit's copies are
 //// genesis_prime/unit/player/copies (`predicted`, `take`).
 ////
 //// ```

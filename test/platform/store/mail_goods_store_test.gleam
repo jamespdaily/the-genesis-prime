@@ -15,7 +15,8 @@
 
 import character/world_entry_support
 import genesis_prime/character/character
-import genesis_prime/character/character_rule
+import genesis_prime/character/character_out
+import genesis_prime/character/character_settings
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id
@@ -473,7 +474,7 @@ pub fn two_takes_of_one_item_at_once_give_it_once_test() -> Nil {
 /// The items with the refund windows that ended closed, as the item timer's firing leaves them.
 fn closed_by_the_timer(
   state: character.State,
-  rules: character_rule.Rules,
+  rules: character_settings.Rules,
 ) -> character.State {
   driver.steps(state:, rules:, messages: [
     character_message.Expiring(facts: facts_support.none()),
@@ -483,7 +484,7 @@ fn closed_by_the_timer(
 /// The items with the refund windows that ended closed, as world entry holds the loaded ones.
 fn closed_by_a_load(
   state: character.State,
-  _rules: character_rule.Rules,
+  _rules: character_settings.Rules,
 ) -> character.State {
   let now_unix_ms = world_entry_support.saved_at_entry()
   character.State(
@@ -551,7 +552,7 @@ pub fn a_bought_item_is_mailed_whatever_became_of_its_refund_test() -> Nil {
       )
     let assert [held] = state.items as why
     assert item_refund.forfeited(words: held.words) == marked as why
-    let rules = character_rule.Rules(..rules, account_id: account)
+    let rules = character_settings.Rules(..rules, account_id: account)
     let #(state, _) =
       mail_support.taken_seeing(
         state:,
@@ -569,7 +570,7 @@ pub fn a_bought_item_is_mailed_whatever_became_of_its_refund_test() -> Nil {
         rules:,
         answer: mail_support.found(number: theirs),
       )
-    let assert [character_rule.Ask(request:, ..)] = outs as why
+    let assert [character_out.Ask(request:, ..)] = outs as why
     let assert store.ForMail(store.MailSent(mail_id:, ..)) =
       account_store_support.ask(store:, request:)
       as { why <> ": the item is mailed" }

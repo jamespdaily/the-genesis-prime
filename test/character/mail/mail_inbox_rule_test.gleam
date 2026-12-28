@@ -20,7 +20,9 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{Ask}
+import genesis_prime/character/character_out.{Ask}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/mail_delete.{MailDelete}
@@ -44,8 +46,8 @@ const purse = 500
 /// The character's step on the world entry's read of the mail.
 fn entered(
   state state: State,
-  rules rules: character_rule.Rules,
-) -> #(State, List(character_rule.Out)) {
+  rules rules: character_settings.Rules,
+) -> #(State, List(character_out.Out)) {
   character_rule.step(
     state:,
     rules:,

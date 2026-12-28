@@ -8,7 +8,9 @@
 
 import bots/bot_frames
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/group/group
 import genesis_prime/character/message as character_message
@@ -111,7 +113,7 @@ fn says(
 fn told(outs: List(Out)) -> List(#(Int, Int, Spoken)) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Grouped(group.TellGroups(
+      character_out.Grouped(group.TellGroups(
         watch: WatchId(number),
         message: groups_rule.Message(
           command: groups_rule.Said(from:, group:, request:, spoken:),

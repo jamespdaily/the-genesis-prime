@@ -9,7 +9,7 @@
 //// ```
 ////
 //// - **What is not here.** The chat groups and the character's four timers are the character's
-////   (`character_rule` `left_behind`), so the unit's leave cancels no timer of the character's.
+////   (`travel_step` `left_behind`), so the unit's leave cancels no timer of the character's.
 //// - **The session keeps the chat's next whisper number**, which counts for the connection's
 ////   life. The stay's messages are dropped while the map's leave is out
 ////   (`connection.unit_sent`), so no creature's news reaches the cast state again.

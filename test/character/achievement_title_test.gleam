@@ -1,5 +1,5 @@
-//// The title an earned achievement grants (`achievement_earn.titles_of`, `character_rule`
-//// `achievements_answered` and `titles_answered`, `title_grant.decide`). Expected values come
+//// The title an earned achievement grants (`achievement_earn.titles_of`, `achievement_step`
+//// `achievements_answered`, `title_step` `titles_answered`, `title_grant.decide`). Expected values come
 //// from these places.
 //// - `Achievement.characterTitleId` (the column's name in the client's table): the achievement
 ////   names the CharacterTitle it grants. The client has no rule that grants it: the only places

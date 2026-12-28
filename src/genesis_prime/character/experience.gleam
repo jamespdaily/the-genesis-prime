@@ -1,6 +1,6 @@
 //// A player's experience and level, and what a kill's credit does to them: the pure
 //// rule, with its effects for the connection's shell to carry out
-//// (genesis_prime/character/character_rule).
+//// (genesis_prime/character/quest/quest_progress_step).
 ////
 //// ```
 //// map: a creature's death ─▶ KillCredit(unit, creature, faction, level, share) ─▶ the connection

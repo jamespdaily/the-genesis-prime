@@ -21,7 +21,8 @@ import genesis_prime/character/account_currency
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
+import genesis_prime/character/character_out.{type Out, ToUnit}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/group/group
@@ -463,7 +464,7 @@ fn turn_in_entries(
   of of: List(Int),
 ) -> List(store.HeldAchievement) {
   let assert [
-    character_rule.Ask(
+    character_out.Ask(
       request: store.Items(store.TurnInQuest(achievements:, ..)),
       ..,
     ),
@@ -480,7 +481,7 @@ fn turned_in(
   of of: List(Int),
 ) -> List(List(store.HeldAchievement)) {
   let assert [
-    character_rule.Ask(kind: character_ask.TurningIn(turn_in:, ..), ..),
+    character_out.Ask(kind: character_ask.TurningIn(turn_in:, ..), ..),
   ] = outs
     as "the turn-in asks the store once"
   then_saves(

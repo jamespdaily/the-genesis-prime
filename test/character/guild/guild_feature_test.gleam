@@ -8,10 +8,12 @@ import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered, StoppedWaiting}
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, AsksGuildBank, AsksGuildItem, Ends, Guilded, Log,
-  ToLink, ToUnit,
+import genesis_prime/character/character_out.{
+  type Out, Ask, AsksGuildBank, AsksGuildItem, Ends, Guilded, Log, ToLink,
+  ToUnit,
 }
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/experience.{Credited, LevelRose, Progress}
 import genesis_prime/character/guild/guild.{
   type Effect, type Player, type ShellEffect, type State as Feature,

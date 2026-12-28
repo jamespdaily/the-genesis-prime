@@ -30,7 +30,8 @@ import character/character_loot_support as loot
 import character/character_take_support as take_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{Ask, Draw, Ends}
+import genesis_prime/character/character_out.{Ask, Draw, Ends}
+import genesis_prime/character/character_settings
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/loot_holder
@@ -79,7 +80,7 @@ const bracer_entropy = <<
 /// A player with the novice set and these drops in the holder.
 fn holding(
   drops drops: List(#(Int, Int, Float)),
-) -> #(State, character_rule.Rules) {
+) -> #(State, character_settings.Rules) {
   let #(player, rules) = driver.a_player_with(quests: [])
   #(take_support.holding(state: player.character, drops:), rules)
 }
@@ -489,7 +490,7 @@ pub fn a_take_of_another_players_loot_is_refused_test() -> Nil {
 /// and the 0x08A5 frames it wrote. Each answer makes the asked item at the bag's slot `slot`.
 fn vacuumed(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   slot slot: Int,
 ) -> #(State, List(Int), List(Int)) {
   let #(state, outs) =
@@ -499,9 +500,9 @@ fn vacuumed(
 
 fn drain(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   slot slot: Int,
-  outs outs: List(character_rule.Out),
+  outs outs: List(character_out.Out),
   asked asked: List(Int),
   taken taken: List(Int),
 ) -> #(State, List(Int), List(Int)) {
@@ -657,7 +658,7 @@ pub fn the_stand_in_instant_grant_is_gone_test() -> Nil {
   use <- unitest.tag("gaps")
   let #(entered, rules) = driver.a_player_with(quests: [])
   let rules =
-    character_rule.Rules(
+    character_settings.Rules(
       ..rules,
       drops: loot.lists_for(creature: beast, items: [#(stimpack, 3)]),
     )
@@ -685,7 +686,11 @@ pub fn the_stand_in_instant_grant_is_gone_test() -> Nil {
 
 /// The answer of a refused or lost store to the ask of a take of the stimpack, from the state
 /// that waits for it.
-fn asked_for_the_stimpack() -> #(State, character_rule.Rules, loot_holder.Drop) {
+fn asked_for_the_stimpack() -> #(
+  State,
+  character_settings.Rules,
+  loot_holder.Drop,
+) {
   let #(held, rules) = holding(drops: [#(stimpack, 3, 1.0)])
   let drop = take_support.drop_at(state: held, index: 0)
   let #(asked, outs) =

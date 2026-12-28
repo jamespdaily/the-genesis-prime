@@ -37,6 +37,7 @@ import genesis_prime/shared/creature/creature_attack.{
 }
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan
 import gleam/dict
@@ -495,6 +496,45 @@ pub fn a_special_whose_damage_rows_are_all_of_a_veteran_world_is_refused_test() 
     )
     == Error(NoStrikePhase(spell4_id: 39_342))
     as "a cast that would strike for nothing is no special"
+}
+
+pub fn a_transference_row_is_no_creature_attack_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert effect_kind.kind_of(5) == effect_kind.Transference
+    as "type 5 is a kind of its own, never Damage (Spell4Effects.effectType.5)"
+  // Synthetic: the one damage row an auto-attack takes at difficulty 4 made a Transference.
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 184_751,
+    with: [#("effectType", Integer(5))],
+  )
+  let strikes =
+    creature_attack.formulas(tables:, spell4_id: 33_251, difficulty: 4)
+    |> result.map(list.map(_, fn(row) { { row.0 }.id }))
+    |> result.unwrap(or: [])
+  assert strikes == [] as "an auto-attack does not strike with a drain row"
+  // Synthetic: a Transference row beside the blow of a boss's special, holding what such a
+  // row holds: health counted and restored, both multipliers 1.0.
+  use tables <- fixture_tables.added(
+    table: "Spell4Effects",
+    copy_of: 91_222,
+    id: 9_912_220,
+    with: [
+      #("effectType", Integer(5)),
+      #("dataBits00", Integer(1)),
+      #("dataBits01", Integer(1)),
+      #("dataBits02", Integer(1_065_353_216)),
+      #("dataBits05", Integer(1_065_353_216)),
+    ],
+  )
+  assert creature_attack.special_checked(
+      tables:,
+      sources: spell_plan.sources_of(tables:),
+      spell4_id: 39_342,
+      reading: BossKit(casts: []),
+    )
+    == Error(OtherEffectType(spell4_effects_id: 9_912_220, effect_type: 5))
+    as "a special with a drain row is refused, as before the row had a kind"
 }
 
 pub fn a_state_row_behind_a_world_difficulty_gate_is_dropped_or_carried_by_the_gate_test() -> Nil {

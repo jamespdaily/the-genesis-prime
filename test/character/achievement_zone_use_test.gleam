@@ -25,7 +25,7 @@ import character/character_loot_support as loot
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{SavingAchievements}
-import genesis_prime/character/character_rule.{type Out}
+import genesis_prime/character/character_out.{type Out}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/address/unit_address

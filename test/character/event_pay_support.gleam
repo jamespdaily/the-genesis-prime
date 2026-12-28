@@ -3,7 +3,8 @@
 
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character_out.{type Out, Ask}
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id.{PublicEventId}
 import genesis_prime/data/world/event_medal.{type Kind, type Tier, Reward}

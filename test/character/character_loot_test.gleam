@@ -37,9 +37,8 @@
 import character/character_loot_support as loot
 import character/quest/quest_turn_in_support
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Draw, Ends, Log, Rules,
-}
+import genesis_prime/character/character_out.{type Out, Draw, Ends, Log}
+import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store

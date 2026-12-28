@@ -15,7 +15,8 @@
 import character/quest/dorian_support
 import character/world_entry_support
 import genesis_prime/character/character
-import genesis_prime/character/character_rule.{type Out, Ask}
+import genesis_prime/character/character_out.{type Out, Ask}
+import genesis_prime/character/character_settings
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/player_path.{type PlayerPath, PlayerPath}
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -63,7 +64,7 @@ fn kept_by_the_save(outs outs: List(Out)) -> PathExperience {
 fn kept_by_each_save(
   held held: character.State,
   entered entered: driver.Player,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   facts facts: unit_facts.Facts,
 ) -> List(#(String, PathExperience)) {
   let unit = entered.unit.address
@@ -95,7 +96,7 @@ fn kept_by_each_save(
     let #(after, outs) = driver.steps(state: ready, rules:, messages: last)
     // A turn-in first asks for the values its rolls need.
     let outs = case outs {
-      [character_rule.Draw(count:)] ->
+      [character_out.Draw(count:)] ->
         driver.steps(state: after, rules:, messages: [
           character_message.Drawn(entropy: dorian_support.zeros(count:)),
         ]).1
@@ -129,7 +130,7 @@ const partway =
 /// `!pathxp 270`.
 fn raised_on_the_scientist_path(
   entered entered: driver.Player,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
 ) -> character.State {
   let held =
     character.State(

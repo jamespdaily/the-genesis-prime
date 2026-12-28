@@ -1,7 +1,7 @@
 //// The player's buy from the open vendor, the client's 0x00BE, and buy back of an entry of
 //// their buyback list, the client's 0x00BB: features of the game connection's rule
 //// (genesis_prime/connection/connection) taken from inside 0x038C with the player in the world.
-//// The sequence is genesis_prime/character/character_rule's.
+//// The sequence is genesis_prime/character/vendor/vendor_step's.
 ////
 //// ```
 //// 0x00BE {unique id, quantity} ─▶ take(body, items, currencies, opened, ...)
@@ -99,14 +99,14 @@
 ////   credit frame is written since the credits do not change. A chat command shows no 0x106,
 ////   so a full bag and a failed save are each one system line.
 //// - **Looted items** are the same purchase of no cost for the items a creature's death drops
-////   (genesis_prime/character/character_rule, `looted`): the reason is 15 (Loot, which the client
+////   (genesis_prime/character/loot_step, `loot_granted`): the reason is 15 (Loot, which the client
 ////   shows as "You receive [item]" in the loot channel), no credit frame and no system line is
 ////   written, and a bag with no room, a store that saved nothing or one that refused the row is
 ////   one log line with no 0x106: the drop is lost.
 //// - **Taken items** are the same purchase for a drop the player took from the holder (`taking`):
 ////   the same reason and frames, but a bag with no room is one log line and the drop stays held,
 ////   and so does one a store did not save or refused; the rule that asked removes the drop only
-////   on `Bought` (genesis_prime/character/character_rule).
+////   on `Bought` (genesis_prime/character/vendor/vendor_step).
 //// - **The roll.** A bought item with random stat entries is made with a word rolled when
 ////   the store is asked (`entropy_needed`, `rolled`, `genesis_prime/character/item/random_stat`), one
 ////   roll for each made stack. A buy back makes no roll: the entry's word returns with the item.

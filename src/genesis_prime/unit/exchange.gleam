@@ -287,7 +287,7 @@ pub type StaySent {
   SentByPlayer(tell: PlayerTell)
   /// The credit for a kill this connection's player is owed, which the map sends to each such
   /// player whether or not it struck (genesis_prime/shared/combat/kill_share) and the character
-  /// turns into quests, loot and experience (genesis_prime/character/character_rule).
+  /// turns into quests, loot and experience (genesis_prime/character/event_step).
   SentByKill(credit: Credit)
   /// What a harvest node that this connection's player broke sends it, told in the stay of the
   /// strike that broke it, which the character turns into the node's items and experience

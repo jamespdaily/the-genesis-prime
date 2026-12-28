@@ -28,7 +28,9 @@ import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{JoinAt, LeavingMap}
-import genesis_prime/character/character_rule.{type Out, AskMap, ToUnit}
+import genesis_prime/character/character_out.{type Out, AskMap, ToUnit}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/housing_result.{type HousingResult}
 import genesis_prime/data/message/recall_action.{
@@ -76,11 +78,13 @@ fn the_start_place() -> Place {
 
 /// A medic at the world's start, holding this bind point, with the bind place of BindPoint 6
 /// in the rules.
-fn holding(bind_point_id bind_point_id: Int) -> #(State, character_rule.Rules) {
+fn holding(
+  bind_point_id bind_point_id: Int,
+) -> #(State, character_settings.Rules) {
   let #(player, rules) = driver.a_medic_at(level: 3)
   #(
     character.State(..player.character, bind_point_id:),
-    character_rule.Rules(
+    character_settings.Rules(
       ..rules,
       bind_places: dict.from_list([#(the_point, the_bind_place())]),
     ),
@@ -98,7 +102,7 @@ fn the_start_map() -> MapId {
 /// and the map its unit is in.
 fn owning(
   residence_id residence_id: Int,
-) -> #(State, character_rule.Rules, MapId) {
+) -> #(State, character_settings.Rules, MapId) {
   let #(player, rules) = driver.a_medic_at(level: 3)
   #(
     character.State(
@@ -115,7 +119,7 @@ fn owning(
 
 fn recalled(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   map map: MapId,
   action action: RecallAction,
   alive alive: Bool,
@@ -133,7 +137,7 @@ fn recalled(
 /// As `recalled`, the recall asked for by `source`.
 fn asked_for(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   map map: MapId,
   action action: RecallAction,
   source source: character_message.RecallSource,

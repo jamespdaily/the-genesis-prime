@@ -11,7 +11,8 @@
 import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask, Rules}
+import genesis_prime/character/character_out.{type Out, Ask}
+import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
 import genesis_prime/character/message as character_message
@@ -99,7 +100,7 @@ fn at_the_window(items items: List(HeldItem)) -> #(character.State, Rules) {
   let rules =
     Rules(
       ..rules,
-      quests: character_rule.QuestRules(
+      quests: character_settings.QuestRules(
         ..rules.quests,
         vendors: vendor_support.stocking(creature_ids: [74_812]),
       ),
@@ -121,7 +122,7 @@ fn at_the_window(items items: List(HeldItem)) -> #(character.State, Rules) {
 fn gear_given(outs outs: List(Out)) -> Bool {
   list.any(outs, fn(out) {
     case out {
-      character_rule.ToUnit(unit_message.Copy(change: copy.GearChanged(..), ..)) ->
+      character_out.ToUnit(unit_message.Copy(change: copy.GearChanged(..), ..)) ->
         True
       _ -> False
     }
@@ -192,7 +193,7 @@ pub fn a_repair_of_an_offered_item_takes_the_offer_back_test() -> Nil {
 fn traded(outs: List(Out)) -> List(trades_rule.Command) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.Traded(effect: trade.TellTrades(message:, ..)) ->
+      character_out.Traded(effect: trade.TellTrades(message:, ..)) ->
         Ok(message.command)
       _ -> Error(Nil)
     }

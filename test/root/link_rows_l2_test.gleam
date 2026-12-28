@@ -36,7 +36,8 @@
 import bots/game_client
 import character/world_entry_support
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, StartsQuestResetTimer}
+import genesis_prime/character/character_out.{type Out, StartsQuestResetTimer}
+import genesis_prime/character/character_rule
 import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry
 import genesis_prime/connection/state as connection_state
@@ -88,8 +89,8 @@ import tools/owned_test
 fn written(outs: List(Out)) -> List(Frame) {
   list.flat_map(outs, fn(out) {
     case out {
-      character_rule.ToLink(link_message.Frames(frames:)) -> frames
-      character_rule.ToUnit(unit_message.Copy(before:, ..)) -> before
+      character_out.ToLink(link_message.Frames(frames:)) -> frames
+      character_out.ToUnit(unit_message.Copy(before:, ..)) -> before
       _ -> []
     }
   })
@@ -198,7 +199,7 @@ fn a_quest_deadline_that_has_passed_botches_the_quest_and_saves() -> Nil {
     as "quest 1872's time ran out at 61,000 ms: the client is told Botched once"
   assert list.any(outs, fn(out) {
     case out {
-      character_rule.ToUnit(unit_message.ReportNow(..)) -> True
+      character_out.ToUnit(unit_message.ReportNow(..)) -> True
       _ -> False
     }
   })

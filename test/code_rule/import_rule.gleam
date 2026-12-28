@@ -561,8 +561,16 @@ pub const character_id_makers = [
     "the client's play request names the character by its number on the wire",
   ),
   #(
-    "src/genesis_prime/character/character_rule.gleam",
-    "the client's character info request and a group's member name the character by its number on the wire",
+    "src/genesis_prime/character/friendship/friendship_step.gleam",
+    "an invite's sender and a neighbour the character holds are kept by number, and the store is asked with the id",
+  ),
+  #(
+    "src/genesis_prime/character/guild/guild_step.gleam",
+    "a group's member names the character by its number on the wire",
+  ),
+  #(
+    "src/genesis_prime/character/info/info_step.gleam",
+    "the client's character info request names the character by its number on the wire",
   ),
   #(
     "src/genesis_prime/character/friendship/friendship.gleam",
@@ -1202,7 +1210,8 @@ pub const no_decode_enforced: List(routing.Owner) = [
 ]
 
 /// The paths of the rule modules of an owner, which the rule reads: the features' rules and
-/// the connection's glue that carries them.
+/// the connection's glue that carries them. The character's row after the unit takes every
+/// step module under `character/`, so a new one needs no edit here.
 pub fn no_decode_modules(owner owner: routing.Owner) -> List(String) {
   let names = case owner {
     routing.Link -> [
@@ -1231,7 +1240,20 @@ pub fn no_decode_modules(owner owner: routing.Owner) -> List(String) {
       "unit/movement/dash_step", "unit/life/life", "connection/world",
     ]
   }
-  list.map(names, fn(name) { source_path <> name <> ".gleam" })
+  let steps = case owner {
+    routing.CharacterAfterUnit -> character_steps()
+    routing.Link | routing.Character | routing.Unit -> []
+  }
+  list.append(
+    list.map(names, fn(name) { source_path <> name <> ".gleam" }),
+    steps,
+  )
+}
+
+fn character_steps() -> List(String) {
+  repository.sources(under: [source_path <> "character"])
+  |> list.filter(fn(file) { string.ends_with(file.path, "_step.gleam") })
+  |> list.map(fn(file) { file.path })
 }
 
 /// A breach for each place the file decodes a client message or names a decode error,

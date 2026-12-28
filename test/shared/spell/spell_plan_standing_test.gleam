@@ -19,6 +19,7 @@
 ////   targetGroupIdAoeGroup, which holds Creature2 rows only, the Engineer's bots
 ////   (`spell_area` `aoe_group`).
 
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/item/item_property
@@ -276,4 +277,27 @@ pub fn coverage_lists_a_standing_spell_whose_ally_area_keeps_a_group_no_player_i
     as "Spell4 82688 is listed as standing only in part"
   assert string.contains(why, "82696") && string.contains(why, "8414")
     as { "it is listed by its child's area and the area's group: " <> why }
+}
+
+pub fn an_equip_spell_keeps_its_plan_when_the_drain_row_it_starts_is_not_read_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let assert Ok(root) = dict.get(spell_plan.standing_plans(tables:), 82_724)
+    as "Spell4 82724 is planned, as it was before a drain row was read"
+  let assert Ok(#(child, _)) =
+    spell_plan.tree_started(spell: root, started: fn(_) { True })
+    |> list.find(fn(started) { { started.0 }.spell4_id.value == 82_725 })
+    as "the spell its Proc starts, 82725, is in the tree"
+  assert list.map(child.effects, fn(effect) { effect.effect_id.value })
+    == [217_735]
+    as "82725 keeps its resource row"
+  let assert Ok(area) =
+    spell_area.of_spell(
+      areas: spell_area.areas(tables:),
+      spell4_id: Spell4Id(82_725),
+    )
+    as "82725 has an area"
+  assert area.damage == [] && area.ticking == []
+    as "with no blow: the formula of its drain row 217733 is not read"
 }

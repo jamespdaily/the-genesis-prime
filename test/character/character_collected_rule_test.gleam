@@ -11,7 +11,9 @@ import character/ability/limited_action_set_support as limited
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{type Out}
+import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/action_set
@@ -39,7 +41,7 @@ const first_guid = 4_000_010
 const second_guid = 4_000_011
 
 /// A character in the world holding two of the mount's items.
-fn holding_two() -> #(State, character_rule.Rules, UnitAddress) {
+fn holding_two() -> #(State, character_settings.Rules, UnitAddress) {
   let tables = fixture_tables.shared()
   let items =
     list.map([#(first_guid, 0), #(second_guid, 1)], fn(one) {
@@ -72,7 +74,7 @@ fn holding_two() -> #(State, character_rule.Rules, UnitAddress) {
 /// The unit's spend of the item `guid`, and the store's answer that it saved.
 fn used(
   state state: State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   address address: UnitAddress,
   ref ref: Int,
   guid guid: Int,

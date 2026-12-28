@@ -26,7 +26,8 @@ import character/quest/quest_turn_in_support as support
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Rules}
+import genesis_prime/character/character_out
+import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
@@ -866,7 +867,7 @@ pub fn an_accept_reads_the_characters_saved_and_gained_standings_test() -> Nil {
     ])
   let #(turning, asked) =
     driver.steps(state: none, rules:, messages: [turning_in(3163, facts:)])
-  let assert [character_rule.Ask(request: store.Items(request), ..)] = asked
+  let assert [character_out.Ask(request: store.Items(request), ..)] = asked
     as "the turn-in asks the store to save"
   let assert store.TurnInQuest(credits_after:, ..) = request
     as "the ask is a turn-in"

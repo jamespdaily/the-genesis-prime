@@ -19,7 +19,7 @@
 ////   whose flags have neither bit 1 nor bit 16, in the table's row order (`0x14065efc0.order`).
 
 import genesis_prime/character/character
-import genesis_prime/character/character_rule.{Log}
+import genesis_prime/character/character_out.{Log}
 import genesis_prime/character/interaction.{Opens, Trainer}
 import genesis_prime/character/tradeskill/tradeskill_trainer.{Opened}
 import genesis_prime/data/table/id.{TradeskillId}

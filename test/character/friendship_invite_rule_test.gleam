@@ -27,9 +27,12 @@
 import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{Invited, Log}
+import genesis_prime/character/character_out.{Invited, Log}
+import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/friendship/friendship_step
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/friendship_invite.{FriendshipInvite}
@@ -288,7 +291,7 @@ pub fn friendship_rule_friend_invite_refusals_give_the_client_result_test() -> N
 /// with `note`.
 fn found_for_an_invite(
   note note: String,
-) -> #(character.State, character_rule.Rules, List(character_rule.Out)) {
+) -> #(character.State, character_settings.Rules, List(character_out.Out)) {
   let #(state, rules) = support.a_player()
   let request =
     support.request(name: sent_name, row: support.friend_row(), note:)
@@ -365,7 +368,7 @@ pub fn friendship_rule_friend_invite_is_told_to_the_other_player_test() -> Nil {
 
 /// The invites of a sender with one invite pending to the character `other_number`, on its first
 /// watch, and the sender itself.
-fn sending() -> #(character.State, character_rule.Rules, Int) {
+fn sending() -> #(character.State, character_settings.Rules, Int) {
   let #(state, rules) = support.a_player()
   let own = support.own_number(state:)
   let state =
@@ -646,7 +649,7 @@ pub fn friendship_rule_camp_drops_the_pending_invites_test() -> Nil {
 // ---- the invitee ----
 
 /// The character that holds the invites, and the id it is.
-fn invitee() -> #(character.State, character_rule.Rules, Int) {
+fn invitee() -> #(character.State, character_settings.Rules, Int) {
   let #(state, rules) = support.a_player()
   #(state, rules, support.own_number(state:))
 }
@@ -937,7 +940,7 @@ pub fn friendship_rule_invite_with_no_player_in_the_world_gives_offline_test() -
       invitee: other_number,
       note: "hi",
     )
-  assert character_rule.friend_without_player(tell:)
+  assert friendship_step.friend_without_player(tell:)
     == [
       Invited(effect: friend_invite.Tell(
         to: ConnectionId(8),
@@ -950,7 +953,7 @@ pub fn friendship_rule_invite_with_no_player_in_the_world_gives_offline_test() -
       )),
     ]
     as "an invite for a connection with no player is answered 4, whisper-fashion"
-  assert character_rule.friend_without_player(tell: friend_tell.Held(
+  assert friendship_step.friend_without_player(tell: friend_tell.Held(
       watch: 1,
       inviter: sender_number,
       invitee: other_number,
@@ -960,7 +963,7 @@ pub fn friendship_rule_invite_with_no_player_in_the_world_gives_offline_test() -
 }
 
 /// The invitee holding the invite 3 from the sender, with its timer.
-fn holding_one() -> #(character.State, character_rule.Rules, Int) {
+fn holding_one() -> #(character.State, character_settings.Rules, Int) {
   let #(state, rules, own) = invitee()
   let state =
     invites_support.holding(
@@ -1317,8 +1320,8 @@ fn the_held(state state: character.State) -> friend_invite.Held {
 /// The invitee after its client sent the accept of the invite 3 (response 0), and the outs.
 fn accepting(
   state state: character.State,
-  rules rules: character_rule.Rules,
-) -> #(character.State, List(character_rule.Out)) {
+  rules rules: character_settings.Rules,
+) -> #(character.State, List(character_out.Out)) {
   invites_support.answered(
     state:,
     rules:,
@@ -1550,9 +1553,9 @@ pub fn friendship_rule_accept_when_the_list_is_full_test() -> Nil {
 /// The state, after the rule took the client's 0x03BD for the invite ids `ids`, and the outs.
 fn seeing(
   state state: character.State,
-  rules rules: character_rule.Rules,
+  rules rules: character_settings.Rules,
   ids ids: List(Int),
-) -> #(character.State, List(character_rule.Out)) {
+) -> #(character.State, List(character_out.Out)) {
   support.taken_asked(
     state:,
     rules:,
