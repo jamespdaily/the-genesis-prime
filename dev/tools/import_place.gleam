@@ -363,9 +363,11 @@ fn gather(
     reads: client.Reads(
       text:,
       floors: fn(x, z) {
-        let assert Ok(heights) = dict.get(floors, #(x, z))
-          as "every place asked of the floors was scanned"
-        heights
+        case dict.get(floors, #(x, z)) {
+          Ok(heights) -> heights
+          // No floor would be an answer the scan never gave.
+          Error(Nil) -> panic as "a place asked of the floors was not scanned"
+        }
       },
       prop_at: fn(prop, at) { prop_at(props, prop, at) },
       stands_at: fn(id) { dict.get(stands_at, id) |> result.unwrap([]) },

@@ -18,7 +18,6 @@
 //// file's order. A sighting is free when no stand of its name is near it and the
 //// client has a floor there.
 
-import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -156,11 +155,9 @@ pub fn stands(
     list.map(read, fn(one) {
       case one {
         Error(left) -> Error(left)
-        Ok(standing) -> {
-          let assert Ok(outcome) = dict.get(settled, standing.stand.id)
-            as "every standing stand was graded"
-          outcome
-        }
+        Ok(standing) ->
+          dict.get(settled, standing.stand.id)
+          |> result.lazy_unwrap(fn() { keep(standing, facts) })
       }
     })
   let #(placed, left_out) = result.partition(outcomes)
@@ -224,15 +221,19 @@ fn move(
   stands stands: List(Stand),
   facts facts: Facts,
 ) -> Result(Placed, LeftOut) {
+  // Each free sighting with the floors the client has there.
   let free =
     facts.sightings(one.name)
-    |> list.filter(fn(sighting) {
-      !list.any(taken, fn(placed) { is_near(sighting, placed.at) })
-      && facts.floors(sighting.x, sighting.z) != []
+    |> list.filter_map(fn(sighting) {
+      let held = list.any(taken, fn(placed) { is_near(sighting, placed.at) })
+      case held, facts.floors(sighting.x, sighting.z) {
+        False, [floor, ..others] -> Ok(#(sighting, floor, others))
+        _, _ -> Error(Nil)
+      }
     })
   let company = fn(sighting: Sighting) {
     list.count(free, fn(other) {
-      is_near(other, Point(sighting.x, 0.0, sighting.z))
+      is_near(other.0, Point(sighting.x, 0.0, sighting.z))
     })
   }
   let away = fn(sighting: Sighting) {
@@ -240,36 +241,38 @@ fn move(
   }
   let best =
     list.sort(free, fn(first, second) {
-      int.compare(company(second), company(first))
-      |> order.break_tie(float.compare(away(first), away(second)))
+      int.compare(company(second.0), company(first.0))
+      |> order.break_tie(float.compare(away(first.0), away(second.0)))
     })
     |> list.first
-  use <- bool.lazy_guard(best == Error(Nil), fn() { keep(one, facts) })
-  let assert Ok(sighting) = best as "a free sighting"
-  let beside =
-    list.filter_map(stands, fn(stand) {
-      case is_near(sighting, stand.at) {
-        True -> Ok(stand.at.y)
-        False -> Error(Nil)
+  case best {
+    Error(Nil) -> keep(one, facts)
+    Ok(#(sighting, floor, others)) -> {
+      let beside =
+        list.filter_map(stands, fn(stand) {
+          case is_near(sighting, stand.at) {
+            True -> Ok(stand.at.y)
+            False -> Error(Nil)
+          }
+        })
+      let heights = case beside {
+        [] -> [one.stand.at.y]
+        _ -> beside
       }
-    })
-  let heights = case beside {
-    [] -> [one.stand.at.y]
-    _ -> beside
+      let y = nearest_to([floor, ..others], heights) |> option.unwrap(floor)
+      let at = Point(sighting.x, y, sighting.z)
+      Ok(Placed(
+        stand: one.stand,
+        creature: one.creature,
+        source: RetailRecord(sighting),
+        at:,
+        rotation: 0.0,
+        facing_guess: True,
+        area_id: area(at, facts),
+        seen_off: seen_off(one, facts),
+      ))
+    }
   }
-  let assert Some(y) = nearest_to(facts.floors(sighting.x, sighting.z), heights)
-    as "a free sighting has a floor"
-  let at = Point(sighting.x, y, sighting.z)
-  Ok(Placed(
-    stand: one.stand,
-    creature: one.creature,
-    source: RetailRecord(sighting),
-    at:,
-    rotation: 0.0,
-    facing_guess: True,
-    area_id: area(at, facts),
-    seen_off: seen_off(one, facts),
-  ))
 }
 
 fn seen_off(one: Standing, facts: Facts) -> Option(Float) {

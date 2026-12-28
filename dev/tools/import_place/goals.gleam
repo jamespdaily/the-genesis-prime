@@ -109,11 +109,10 @@ pub fn goals(
       Error(Nil) -> Ok(Nil)
     },
   )
-  use Nil <- result.try(
-    case list.find(listed, fn(id) { !dict.has_key(objectives, id) }) {
-      Ok(id) -> Error(NotOfEvent(id))
-      Error(Nil) -> Ok(Nil)
-    },
+  use listed_rows <- result.try(
+    list.try_map(listed, fn(id) {
+      dict.get(objectives, id) |> result.replace_error(NotOfEvent(id))
+    }),
   )
   let timers =
     dict.values(objectives)
@@ -126,14 +125,12 @@ pub fn goals(
   use timer <- result.try(timer_of(timer_row, place))
 
   let homes =
-    list.filter(listed, fn(id) {
-      id != timer.objective_id && !list.contains(leave_out, id)
+    list.filter(listed_rows, fn(one) {
+      one.id != timer.objective_id && !list.contains(leave_out, one.id)
     })
-    |> list.filter_map(fn(id) {
-      let assert Ok(objective) = dict.get(objectives, id)
-        as "a listed goal is a row of the event"
+    |> list.filter_map(fn(objective) {
       home(objective, event, place)
-      |> result.map(fn(goal) { #(id, goal) })
+      |> result.map(fn(goal) { #(objective.id, goal) })
     })
     |> dict.from_list
   let steps =
