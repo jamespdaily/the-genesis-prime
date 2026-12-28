@@ -674,11 +674,14 @@ pub fn activation_asked(
   )
 }
 
-/// The client's 0x4A6, a new standard from the designer window (`opcode.0x4a6`): one the tables
-/// do not allow is refused, and the guilds service judges the right and the influence.
+/// The client's 0x4A6, a new standard from the designer window (`opcode.0x4a6`), which only a
+/// guild registrar's window opens (`lua.GuildDesigner.OnCommitBtn`): refused unless that one is
+/// held (`registrar`) and the tables allow the standard. The guilds service judges the right and
+/// the influence.
 pub fn standard_asked(
   state state: State,
   player player: Player,
+  registrar registrar: Bool,
   message message: GuildStandardChange,
   realm_id realm_id: Int,
   now_ms now_ms: Int,
@@ -689,7 +692,12 @@ pub fn standard_asked(
     asked_realm: message.realm_id,
     guild_id: message.guild_id,
   )
-  case guild_banner.checked(tables: player.tables, standard: message.standard) {
+  let checked = case registrar {
+    True ->
+      guild_banner.checked(tables: player.tables, standard: message.standard)
+    False -> Error(guild_result.VendorOutOfRange)
+  }
+  case checked {
     Error(code) -> refusal(state, realm_id, message.guild_id, "", code)
     Ok(banner) ->
       asked_change(
@@ -2106,7 +2114,7 @@ pub fn gaps() -> List(gap.Entry) {
       "Which of the holomark's three item slots is the left, the right and the back mark is read from the names of the client's ItemSlot and ItemDisplay rows: no retail unit with a mark was seen.",
       "A banner's colours reach the item visuals and change nothing to see, since no banner display has a dye map.",
       "A guild's standard is not planted as an object in the world and not shown in a house.",
-      "The request for another guild's standard (0x04CF) is not taken: no shipped window sends it, and what retail answered is not known.",
+      "The second request that sets a guild's standard (0x04CF, Lua SetStandard) is not taken: no shipped window sends it, and what retail did with it is not known.",
       "War parties, arena teams, circles and communities (guild types 2 to 7 of 0x0481) are not built.",
       "Of a guild's flags word only the tax is kept: a change with the recruiting, mercenary or rename flag is refused, and a guild's recruitment listing and classification (0x0480, 0x049F) are not built.",
       "PvP ratings and the queue of a guild (0x04C1, 0x04C3) are sent as zero.",

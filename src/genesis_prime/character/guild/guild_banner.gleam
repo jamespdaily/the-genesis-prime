@@ -6,9 +6,10 @@
 //// - A part is 0, for none, or a GuildStandardPart row of the type of its place: 3 for the
 ////   background icon, 4 for the foreground icon and 5 for the scan lines, the lists the
 ////   client's designer window reads (`holomark.part_display`).
-//// - A colour is 0 or a DyeColorRamp row. The designer window has no colour choice and sends 0
-////   in every channel (`holomark.banner_messages`).
-//// - A new standard costs GameFormula 945's dataint0 of influence (`holomark.change`).
+//// - A colour is 0 or a DyeColorRamp row. No window has a colour choice: the registration sends
+////   0 in every channel (`lua.GuildRegistration.SetDefaultHolomark`), and the designer window
+////   sends back the colours the guild has (`lua.GuildDesigner.OnCommitBtn`).
+//// - A new standard costs GameFormula 945's dataint0 of influence (`0x14075d250`).
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_standard.{type GuildStandard}

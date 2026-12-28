@@ -79,7 +79,26 @@ gap = "Read, not run."
 statement = "A guild's banner reaches a member inside the guild data, right after the ten ranks: message 0x493 (one guild: a founder or a new member) and message 0x497 (every guild, at login). 0x4d0 carries a later change. The founder's design comes to the server in 0x481. No message carries a banner to a player outside the guild."
 proof = "ReadGuildData 0x140090840 reads the standard through 0x140090530; its callers are 0x140091dc0 (0x493) and 0x140091c10 (0x497) and no other (query process, callers). A grep of the saved C for ReadGuildStandard finds 0x140090840 and 0x140092370 (0x4d0) as its only users. 0x481 is in the fact file."
 grade = "fairly sure"
-gap = "Whether the server's 0x493 and 0x497 fill the field was not checked here."
+gap = "Read, not run."
+
+["0x14075d250"]
+statement = "Lua GetHolomarkModifyCost: the influence a change of a guild's banner costs, dataint0 of GameFormula row 945, which is 100."
+proof = "Saved C 73a2c399c3faf4ef: FindGameFormulaRow 0x3b1. The name is in the Lua binding table (bytes at 0x140b75d80, length 512). `gleam run -m tools/table_rows -- GameFormula 945`: dataint0 = 100. GuildDesigner.lua line 223 adds it to the price it shows."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "LuaGetHolomarkModifyCost"
+
+["lua.GuildRegistration.SetDefaultHolomark"]
+statement = "The registration window starts a founder's banner at background part 4, foreground part 5 and scan lines part 6, with colour 0 in all nine channels. It has no colour choice."
+proof = "UI/GuildRegistration/GuildRegistration.lua, SetDefaultHolomark, lines 319 to 346; a grep for idColor in the file finds these nine lines and no other."
+grade = "fairly sure"
+gap = "The Lua is read by hand from the client's extracted files; no project tool or test reads it."
+
+["lua.GuildDesigner.OnCommitBtn"]
+statement = "The designer window sends the guild's own banner back with the parts the player picked: it changes idPart alone and leaves the colours as the guild has them. It waits for one of ten results on a refusal, among them VendorOutOfRange, InvalidStandard, RankLacksSufficientPermissions and InsufficientInfluence; a success comes by the GuildStandard event (0x4d0). The window is opened by the guild registrar's window alone, for a member with bEmblemAndStandard, and closes with it."
+proof = "UI/GuildDesigner/GuildDesigner.lua: SetDefaults takes GetStandard, the part choice writes idPart only, OnCommitBtn lists the results and calls Modify, and GuildRegistrarClose closes the window. UI/GuildRegistration/GuildRegistration.lua, OnGuildRegistrationOn (the GuildRegistrarOpen handler), is the one place in the UI files that raises Event_GuildDesignerOn (grep)."
+grade = "fairly sure"
+gap = "The Lua is read by hand from the client's extracted files; no project tool or test reads it."
 
 ["opcode.0x4a6"]
 statement = "Message 0x4a6, client to world server: change the guild's standard. Body: the guild identity (realm 14 bits, guild id 64 bits), then the standard: three parts (background icon, foreground icon, scan lines), each a GuildStandardPart id and three colour ids of 14 bits. The holomark designer window sends it."

@@ -1085,7 +1085,8 @@ fn forwarded(
       home_step.visit_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.GuildStandard(asked: guild_standard_asked.GuildStandardChange(
       message:,
-    ))) -> guild_step.standard_asked(state:, rules:, now:, seq:, message:)
+    ))) ->
+      guild_step.standard_asked(state:, rules:, now:, seq:, facts:, message:)
     intent_character.AfterUnit(client_request.Costume(asked:)) ->
       costume_step.asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.RuneSlots(asked:)) ->

@@ -58,6 +58,7 @@ import genesis_prime/data/message/guild_standard_changed
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_removed
+import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_item_visuals_changed
 import genesis_prime/data/message/vendor_repair.{VendorRepair}
@@ -1367,30 +1368,49 @@ fn wears_the_banner(frames: List(Frame), unit_id: Int) -> Bool {
     unit_item_visuals_changed.decode,
   )
   |> list.any(fn(changed) {
-    changed.unit_id == unit_id
-    && list.any(changed.item_visuals, fn(visual) {
-      visual.slot == 56 && visual.display_id == 5411
+    changed.unit_id == unit_id && holds_the_banner(changed.item_visuals)
+  })
+}
+
+fn holds_the_banner(visuals: List(ItemVisual)) -> Bool {
+  let shows = fn(slot, display_id) {
+    list.any(visuals, fn(visual) {
+      visual.slot == slot && visual.display_id == display_id
     })
-    && list.any(changed.item_visuals, fn(visual) {
-      visual.slot == 54 && visual.display_id == 2634
-    })
+  }
+  shows(56, 5411) && shows(54, 2634)
+}
+
+/// Each player named `name` the frames create.
+fn created_as(
+  frames: List(Frame),
+  name: String,
+) -> List(unit_create_player.UnitCreatePlayer) {
+  list.filter_map(frames, fn(frame) {
+    case
+      frame.message_id == unit_create_player.message_id,
+      unit_create_player.decode(frame.body)
+    {
+      True, Ok(created) if created.name == name -> Ok(created)
+      _, _ -> Error(Nil)
+    }
+  })
+}
+
+/// Whether the frames show the player named `name` with the holomark's model and background, in
+/// its 0x262 or in a 0x933.
+fn still_marked(frames: List(Frame), name: String) -> Bool {
+  list.any(created_as(frames, name), fn(created) {
+    holds_the_banner(created.tail.item_visuals)
+    || wears_the_banner(frames, created.unit_id)
   })
 }
 
 /// The unit of the player named `name` that the frames create.
 fn unit_named(frames: List(Frame), name: String) -> Int {
-  let assert [unit_id, ..] =
-    list.filter_map(frames, fn(frame) {
-      case
-        frame.message_id == unit_create_player.message_id,
-        unit_create_player.decode(frame.body)
-      {
-        True, Ok(created) if created.name == name -> Ok(created.unit_id)
-        _, _ -> Error(Nil)
-      }
-    })
+  let assert [created, ..] = created_as(frames, name)
     as "the player is in sight"
-  unit_id
+  created.unit_id
 }
 
 // Whole server: the change passes the socket, the connection, the character, the guilds service, the store, then each member's character, unit and map to both clients, which no layer below holds together
@@ -1478,9 +1498,7 @@ pub fn guild_banner_changed_by_one_member_shows_for_the_other_test() -> Nil {
       found: fn(frames) {
         let frames = list.append(again, frames)
         list.any(frames, fn(frame) { frame.message_id == guild_list.message_id })
-        && list.any(frames, fn(frame) {
-          frame.message_id == unit_item_visuals_changed.message_id
-        })
+        && still_marked(frames, "Ab Cd")
       },
     )
   let assert [listing] =
