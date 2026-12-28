@@ -24,6 +24,7 @@ import genesis_prime/character/residence/visit
 import genesis_prime/character/residence/visit_step
 import genesis_prime/character/who_step
 import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
+import genesis_prime/data/message/holomark_visibility.{type HolomarkVisibility}
 import genesis_prime/data/message/neighbour_invite_request.{
   type NeighbourInviteRequest,
 }
@@ -394,6 +395,19 @@ pub fn friend_window_asked(
   #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
 }
 
+/// The client's 0x010C, the choice of the holomark's marks, which the unit forwards: settled
+/// first, as the friends window's requests are.
+pub fn holomark_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  message message: HolomarkVisibility,
+) -> #(State, List(Out)) {
+  let #(state, outs) =
+    own_status_asked(state:, rules:, asked: own_status.SetsHolomark(message:))
+  #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
+}
+
 /// One of the client's requests about the player's own status: the rule's answer and what it
 /// saves. The chat takes the state held, for the mark on the player's lines.
 fn own_status_asked(
@@ -450,7 +464,17 @@ pub fn own_status_saved(
   let AccountId(account_id) = rules.account_id
   let #(status, effects) =
     own_status.saved(state: state.status, write:, answer:, account_id:)
-  own_status_decided(state: State(..state, status:), rules:, effects:)
+  let redrawn = status.stored.holomark != state.status.stored.holomark
+  let #(state, outs) =
+    own_status_decided(state: State(..state, status:), rules:, effects:)
+  // A saved choice of the holomark's marks is drawn by the unit.
+  case redrawn {
+    False -> #(state, outs)
+    True -> {
+      let #(state, shown) = character_step.guild_reshown(state:)
+      #(state, list.append(outs, shown))
+    }
+  }
 }
 
 /// The client asked to add a character to its friend, ignore or rival list by name or identity, to

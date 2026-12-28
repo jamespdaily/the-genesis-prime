@@ -16,6 +16,8 @@
 //// ranks, a text or a member's record changed ──▶ the view, then 0x4C5, 0x4A5, 0x48F or 0x4A3
 //// bank money or the day's use changed ──▶ the view, then 0x48D or 0x4A1 (`guild_bank` writes
 ////   the bank's frames)
+//// 0x4A6, a new standard ──▶ checked (guild/guild_banner) ──▶ tell Change; `BannerChanged` ──▶
+////   the view, 0x4D0 and the unit's holomark
 //// log request (0x4B1, 31) ──▶ tell BankLog; its lines ──▶ 0x489; its `Done` ends it
 //// a perk bought, activated or over ──▶ the view, then 0x4BD, 0x4B6 or 0x4BA; the member who
 ////   activated a perk that calls a creature ──▶ `Calls`, which the step tells the map
@@ -60,6 +62,7 @@
 ////   guild with 0x493.
 
 import genesis_prime/character/guild/guild_bank
+import genesis_prime/character/guild/guild_banner
 import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/guild/guild_perk_bonus
 import genesis_prime/data/gap
@@ -100,10 +103,11 @@ import genesis_prime/data/message/guild_removed.{GuildRemoved}
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice.{GuildResultNotice}
 import genesis_prime/data/message/guild_roster.{GuildRoster}
-import genesis_prime/data/message/guild_standard.{GuildStandard}
-import genesis_prime/data/message/guild_standard_part.{
-  type GuildStandardPart, GuildStandardPart,
+import genesis_prime/data/message/guild_standard.{type GuildStandard}
+import genesis_prime/data/message/guild_standard_change.{
+  type GuildStandardChange,
 }
+import genesis_prime/data/message/guild_standard_changed.{GuildStandardChanged}
 import genesis_prime/data/table/guild_perk.{type GuildPerk as PerkRow}
 import genesis_prime/data/table/id.{type Creature2Id, GuildPerkId}
 import genesis_prime/data/table/loader/store as table_store
@@ -667,6 +671,37 @@ pub fn activation_asked(
     },
     now_ms,
   )
+}
+
+/// The client's 0x4A6, a new standard from the designer window (`opcode.0x4a6`): one the tables
+/// do not allow is refused, and the guilds service judges the right and the influence.
+pub fn standard_asked(
+  state state: State,
+  player player: Player,
+  message message: GuildStandardChange,
+  realm_id realm_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  use <- answered_here(
+    state,
+    realm_id:,
+    asked_realm: message.realm_id,
+    guild_id: message.guild_id,
+  )
+  case guild_banner.checked(tables: player.tables, standard: message.standard) {
+    Error(code) -> refusal(state, realm_id, message.guild_id, "", code)
+    Ok(banner) ->
+      asked_change(
+        state,
+        player,
+        store.SetBanner(
+          guild: GuildId(message.guild_id),
+          banner:,
+          cost: guild_banner.change_cost(tables: player.tables),
+        ),
+        now_ms,
+      )
+  }
 }
 
 /// The client's 0x4B3, the operation that carries a text for a bank tab: its data is the tab,
@@ -1419,6 +1454,23 @@ fn taken(
         }
         // The answer of the character's own ask reaches it as that ask's answer.
         guilds_rule.BankAnswered(..) -> #(state, [])
+        guilds_rule.BannerChanged(guild:, banner:) -> {
+          let state =
+            kept(state, guild, fn(shown) { GuildStanding(..shown, banner:) })
+          let #(state, told) =
+            noticed(state, guild, [
+              standard_changed(state.realm_id, guild, banner),
+            ])
+          // The unit draws the new holomark whether the client's window holds or not: the
+          // next standing would find the view holding this banner already.
+          let drawn = case state.guild {
+            Some(shown) if shown.guild_id == guild -> [
+              Shows(guild: nameplate_of(state.guild)),
+            ]
+            Some(_) | None -> []
+          }
+          #(state, list.append(told, drawn))
+        }
         guilds_rule.FlagsChanged(guild:, flags:) -> {
           let state =
             kept(state, guild, fn(shown) { GuildStanding(..shown, flags:) })
@@ -1638,7 +1690,12 @@ fn standing(
       |> option.values
       |> list.map(Shell)
   }
-  let shows = case nameplate_of(old) == nameplate_of(guild) {
+  // A new unit look: the nameplate, or the banner the holomark is drawn from.
+  let shows = case
+    nameplate_of(old) == nameplate_of(guild)
+    && option.map(old, fn(old) { old.banner })
+    == option.map(guild, fn(guild) { guild.banner })
+  {
     True -> []
     False -> [Shows(guild: nameplate_of(guild))]
   }
@@ -1691,6 +1748,12 @@ fn standing(
                 own_use(state.realm_id, guild.guild_id, guild.bank_use),
               ]
             },
+            case option.map(old, fn(old) { old.banner }) == Some(guild.banner) {
+              True -> []
+              False -> [
+                standard_changed(state.realm_id, guild.guild_id, guild.banner),
+              ]
+            },
           ])
         False -> [
           sent(
@@ -1715,6 +1778,19 @@ fn standing(
     State(..state, guild:, loaded:, news:, settled: True, listed: True),
     // The unit writes the nameplate for the player too, after the frame that gives the guild.
     list.flatten([channel, dropped, frames, shows]),
+  )
+}
+
+/// 0x4D0: the guild's standard.
+fn standard_changed(
+  realm_id: Int,
+  guild: GuildId,
+  standard: GuildStandard,
+) -> Effect {
+  sent(
+    guild_standard_changed.message_id,
+    GuildStandardChanged(realm_id:, guild_id: number(guild), standard:),
+    guild_standard_changed.encode,
   )
 }
 
@@ -1770,6 +1846,11 @@ fn nameplate_of(guild: Option(GuildStanding)) -> Option(Nameplate) {
 /// came.
 pub fn nameplate(state state: State) -> Option(Nameplate) {
   nameplate_of(state.guild)
+}
+
+/// The banner of the character's guild, which its holomark is drawn from.
+pub fn banner(state state: State) -> Option(GuildStandard) {
+  option.map(state.guild, fn(guild) { guild.banner })
 }
 
 /// Whether the character may say a line on this channel of the guild `channel_id`: it holds
@@ -2017,7 +2098,10 @@ pub fn gaps() -> List(gap.Entry) {
       "The influence of the last 10 s of kills is lost when the guilds service stops.",
       "What is left of the day's bonus, on a client that stays in the world over midnight (UTC), is the old day's until the guild's influence next changes, which it does not at the cap, or the character logs in or gains a level.",
       "Each change of the guild's influence or money shows \"success\" for 1.5 s to a member who has the bank window's Cash page open: the client does so for every 0x048D.",
-      "A founder's holomark parts are only checked to exist, not matched to a slot; colours are unchecked; a standard is sent as zero (0x0481, 0x04D0).",
+      "Which of the holomark's three item slots is the left, the right and the back mark is read from the names of the client's ItemSlot and ItemDisplay rows: no retail unit with a mark was seen.",
+      "A banner's colours reach the item visuals and change nothing to see, since no banner display has a dye map.",
+      "A guild's standard is not planted as an object in the world and not shown in a house.",
+      "The request for another guild's standard (0x04CF) is not taken: no shipped window sends it, and what retail answered is not known.",
       "War parties, arena teams, circles and communities (guild types 2 to 7 of 0x0481) are not built.",
       "Of a guild's flags word only the tax is kept: a change with the recruiting, mercenary or rename flag is refused, and a guild's recruitment listing and classification (0x0480, 0x049F) are not built.",
       "PvP ratings and the queue of a guild (0x04C1, 0x04C3) are sent as zero.",
@@ -2084,11 +2168,7 @@ fn data(
     rank_8: slot(7),
     rank_9: slot(8),
     rank_10: slot(9),
-    standard: GuildStandard(
-      background_icon: no_part(),
-      foreground_icon: no_part(),
-      scan_lines: no_part(),
-    ),
+    standard: guild.banner,
     member_count: guild.member_count,
     online_count:,
     influence: guild.influence,
@@ -2175,10 +2255,6 @@ fn ranks_frame(
     ),
     guild_ranks.encode,
   )
-}
-
-fn no_part() -> GuildStandardPart {
-  GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
 }
 
 /// 0x497 with each guild of the character, the member's record of it and its bank state.

@@ -4,7 +4,7 @@
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{
-  type Out, AsksGuildBank, AsksGuildItem, Ends, Guilded, Log,
+  type Out, AsksGuildBank, AsksGuildItem, Ends, Guilded, Log, ToLink,
 }
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{
@@ -35,6 +35,10 @@ import genesis_prime/data/message/guild_operation_request.{
 import genesis_prime/data/message/guild_perk_activate.{type GuildPerkActivate}
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
+import genesis_prime/data/message/guild_standard_change.{
+  type GuildStandardChange,
+}
+import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -42,10 +46,9 @@ import genesis_prime/platform/step/step.{type Now, LogError, LogInfo, LogWarning
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/item/item_frame
-import genesis_prime/shared/unit/copy.{GuildChanged}
 import genesis_prime/shared/unit/unit_facts
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
 
 /// The answer to an ask of this feature (`character_ask.GuildReading`).
 pub fn answered(
@@ -78,18 +81,26 @@ pub fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
   )
 }
 
-/// The unit is copied the guild its nameplate shows.
-pub fn guild_shown(
+/// The client's 0x04A6, a new standard, which the unit forwards: settled first, as the guilds
+/// service answers it on its own.
+pub fn standard_asked(
   state state: State,
-  nameplate nameplate: Option(copy.Nameplate),
-) -> #(State, Out) {
-  let #(state, out, _) =
-    character_step.copy_sent(
-      state:,
-      change: GuildChanged(nameplate:, holomark: None),
-      before: [],
-    )
-  #(state, out)
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  message message: GuildStandardChange,
+) -> #(State, List(Out)) {
+  let #(state, outs) =
+    guild_asked(state:, asked: fn() {
+      guild.standard_asked(
+        state: state.guild,
+        player: guild_player(state:, rules:),
+        message:,
+        realm_id: rules.realm_id,
+        now_ms: now.monotonic_ms,
+      )
+    })
+  #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
 }
 
 /// What the guild feature decides of a client's request, which a leaving player's is dropped
@@ -143,7 +154,7 @@ fn guild_parts(
         )),
       )
       guild.Shows(guild: shown) -> {
-        let #(state, out) = guild_shown(state:, nameplate: shown)
+        let #(state, out) = character_step.guild_shown(state:, nameplate: shown)
         #(state, AsCarried(out))
       }
     }
