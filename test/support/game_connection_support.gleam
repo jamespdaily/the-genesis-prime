@@ -175,6 +175,7 @@ import support/unit_driver
 import support/world_support
 import unit/cast/cast_support
 import unit/cast/class_resource_support
+import unit/life/player_life_support
 import unit/movement/pad_support
 import unit/movement/projector_support
 import unit/spell/strike_support
@@ -2540,23 +2541,8 @@ pub fn moving(
     server_time_ms:,
     commands:,
     ride: None,
-    place: a_place(),
+    place: player_life_support.place(),
   )
-}
-
-/// A place a move holds where no test reads it: the origin of World 1.
-pub fn a_place() -> Place {
-  let assert Ok(place) =
-    start_place.place(
-      world_id: 1,
-      world_zone_id: 0,
-      x: 0.0,
-      y: 0.0,
-      z: 0.0,
-      facing: start_place.unturned,
-    )
-    as "World 1 is a world"
-  place
 }
 
 /// A chunk of a move of the tests' player's unit as its connection sends it to the player of

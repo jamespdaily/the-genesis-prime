@@ -364,7 +364,7 @@ fn body_moving(
                     seq: move_seq,
                   )),
                 ],
-                sends_the_move_to_the_viewers(entered:, now:, commands:),
+                sends_the_move_to_the_viewers(entered: moved, now:, commands:),
                 list.map(player_life.fighters(life: entered.life), fn(fighter) {
                   tells_a_fighter_the_place(
                     entered:,

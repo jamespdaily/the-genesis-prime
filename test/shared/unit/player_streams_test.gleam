@@ -46,6 +46,7 @@ import support/game_connection_support as connection_support
 import support/order_explorer
 import support/planted_table
 import tools/owned_test
+import unit/life/player_life_support
 import unit/spell/strike_support
 
 /// The unit the map gives the player of connection `connection` when the scene's players
@@ -1035,7 +1036,7 @@ pub fn an_unseen_ends_a_real_cast_the_departed_ally_is_relayed_nothing_after_it_
         server_time_ms: 0,
         commands: [relayed_movement.Mode(movement_mode.MovementMode(mode: 0))],
         ride: None,
-        place: connection_support.a_place(),
+        place: player_life_support.place(),
       ),
     )
   let without_the_move = scene.settle(scene: leaving)

@@ -914,26 +914,24 @@ pub fn a_move_is_sent_to_each_viewer_in_the_owners_copy_with_its_own_generation_
       "a viewer's move",
     ]
     as "the map is told the place first, then each viewer's chunks"
+  // Each chunk says the place the whole move ends at, which the map is told too.
+  let assert [place] = game_connection_support.places_told(taken)
+  let chunk = fn(viewer, commands) {
+    #(
+      viewer,
+      move_stamp.Move(
+        ..game_connection_support.moved_for(
+          viewer:,
+          server_time_ms: 1000,
+          commands:,
+        ),
+        place:,
+      ),
+    )
+  }
   assert game_connection_support.move_tells(taken:)
     == list.flat_map([2, 3], fn(viewer) {
-      [
-        #(
-          viewer,
-          game_connection_support.moved_for(
-            viewer:,
-            server_time_ms: 1000,
-            commands: first,
-          ),
-        ),
-        #(
-          viewer,
-          game_connection_support.moved_for(
-            viewer:,
-            server_time_ms: 1000,
-            commands: second,
-          ),
-        ),
-      ]
+      [chunk(viewer, first), chunk(viewer, second)]
     })
     as "to each viewer of the copy, in its stay and stamped with its own sight, the relayed commands in order as 31 and then 9, from the map's clock at the input (the first 0x637 of a connection at 1000 ms from origin 0); none to connection 4 or to the owner itself"
   assert unit_movement.encode(UnitMovement(

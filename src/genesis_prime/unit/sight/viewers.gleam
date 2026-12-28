@@ -1707,7 +1707,7 @@ fn move_applied(
           unit_settings:,
           unit_id:,
           told: move.ride,
-          standing: fn() { player_unit.standing(place: move.place) },
+          standing: fn() { Ok(player_unit.standing(place: move.place)) },
           server_time: server_time_ms,
         )
       let moved_unit_id = case dict.get(seen.rides_shown, unit_id) {
@@ -1738,7 +1738,8 @@ fn ride_seen(
   unit_settings unit_settings: UnitSettings,
   unit_id unit_id: Int,
   told told: Option(ride.Ridden),
-  standing standing: fn() -> #(UnitPositionCommand, MovementRotation),
+  standing standing: fn() ->
+    Result(#(UnitPositionCommand, MovementRotation), Nil),
   server_time server_time: Int,
 ) -> #(unit_state.State, List(Out)) {
   let was = option.from_result(dict.get(entered.rides_shown, unit_id))
@@ -1747,13 +1748,44 @@ fn ride_seen(
       == option.map(told, fn(next) { next.ride.unit_id }),
     return: #(entered, []),
   )
+  case standing() {
+    Ok(standing) ->
+      ride_changed(
+        entered:,
+        unit_settings:,
+        unit_id:,
+        was:,
+        told:,
+        standing:,
+        server_time:,
+      )
+    Error(Nil) -> #(entered, [
+      out.Log(
+        level: step.LogError,
+        text: "a player's 0x262 holds no position and rotation, so a change of its ride is not shown: unit "
+          <> int.to_string(unit_id),
+      ),
+    ])
+  }
+}
+
+/// The mount `was` shown left and the `told` one made, for `ride_seen`.
+fn ride_changed(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  unit_id unit_id: Int,
+  was was: Option(ride.Seen),
+  told told: Option(ride.Ridden),
+  standing standing: #(UnitPositionCommand, MovementRotation),
+  server_time server_time: Int,
+) -> #(unit_state.State, List(Out)) {
   let left = case was {
     Some(ride.Seen(ride: on, made: True)) ->
       list.map(
         ride_step.seen_left(
           rider_unit_id: unit_id,
           ride: on,
-          standing: standing(),
+          standing:,
           server_time:,
         ),
         out.Write,
@@ -1778,7 +1810,7 @@ fn ride_seen(
           tables: unit_settings.tables,
           rider_unit_id: unit_id,
           told: next,
-          standing: standing(),
+          standing:,
           server_time:,
         )
       {
@@ -1804,13 +1836,10 @@ fn ride_seen(
 /// holds (genesis_prime/unit/sight/frames `appearance`).
 fn standing_in(
   unit unit: UnitCreatePlayer,
-) -> #(UnitPositionCommand, MovementRotation) {
+) -> Result(#(UnitPositionCommand, MovementRotation), Nil) {
   let #(positions, rotations) = stands(commands: unit.tail.movement_commands)
-  let assert #(Ok(position), Ok(rotation)) = #(
-    list.last(positions),
-    list.last(rotations),
-  )
-    as "a rider's 0x262 holds its position and rotation"
+  use position <- result.try(list.last(positions))
+  use rotation <- result.map(list.last(rotations))
   #(position, rotation)
 }
 

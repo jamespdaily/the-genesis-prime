@@ -41,6 +41,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/unit/move_stamp
 import genesis_prime/unit/exchange.{type Request, TellMap}
 import gleam/list
 import gleam/option.{Some}
@@ -637,8 +638,7 @@ pub fn a_viewer_is_sent_the_move_to_the_landing_test() -> Nil {
     )
   let #(state, _, pending) = pressed(state:)
   let #(_, _, steps) = run_to(state:, pending:, until_ms: 1000)
-  let placement = #(
-    2,
+  let landed =
     connection_support.moved_for(viewer: 2, server_time_ms: 1000, commands: [
       relayed_movement.Position(bits_of(
         x: 476.4630126953125,
@@ -653,8 +653,8 @@ pub fn a_viewer_is_sent_the_move_to_the_landing_test() -> Nil {
         roll: 0,
         blends: 0,
       )),
-    ]),
-  )
+    ])
+  let placement = #(2, move_stamp.Move(..landed, place: solitude_of_secrets()))
   assert list.count(
       list.flat_map(steps, fn(step) {
         connection_support.viewer_moves(taken: step)
