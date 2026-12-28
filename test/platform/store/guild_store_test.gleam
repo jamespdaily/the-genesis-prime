@@ -10,8 +10,9 @@
 //// - GameFormula row 764: founding costs 100000 copper.
 //// - The contract of the guild requests in `genesis_prime/platform/store/store`, and the
 ////   tables of migration 0106. The ranks 0, 1 and 9 are the server's guess.
-//// The day of a bank's use is the database's own UTC day, which no test moves: one that counts a
-//// day's use would see a second day if UTC midnight passed between its statements.
+//// The day of a bank's use and of the bonus pool is the database's own UTC day, which no test
+//// moves: one that counts either would see a second day if UTC midnight passed between its
+//// statements.
 
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/text_rule

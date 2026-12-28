@@ -9824,33 +9824,32 @@ where member.character_id = any($1::bigint[]);
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type LoadGuildTabsRow {
-  LoadGuildTabsRow(guild_id: Int, tab: Int, name: String)
+  LoadGuildTabsRow(tab: Int, name: String)
 }
 
-/// The bank tabs each of the guilds `$1` has bought, in the order of their numbers.
+/// The bank tabs the guild `$1` has bought, in the order of their numbers.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub fn load_guild_tabs(
   db: pog.Connection,
-  arg_1: List(Int),
+  guild_id: Int,
 ) -> Result(pog.Returned(LoadGuildTabsRow), pog.QueryError) {
   let decoder = {
-    use guild_id <- decode.field(0, decode.int)
-    use tab <- decode.field(1, decode.int)
-    use name <- decode.field(2, decode.string)
-    decode.success(LoadGuildTabsRow(guild_id:, tab:, name:))
+    use tab <- decode.field(0, decode.int)
+    use name <- decode.field(1, decode.string)
+    decode.success(LoadGuildTabsRow(tab:, name:))
   }
 
-  "-- The bank tabs each of the guilds `$1` has bought, in the order of their numbers.
-select guild_id, tab, name
+  "-- The bank tabs the guild `$1` has bought, in the order of their numbers.
+select tab, name
 from \"character\".guild_bank_tab
-where guild_id = any($1::bigint[])
-order by guild_id, tab;
+where guild_id = $1
+order by tab;
 "
   |> pog.query
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
+  |> pog.parameter(pog.int(guild_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

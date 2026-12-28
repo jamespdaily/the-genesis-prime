@@ -455,7 +455,7 @@ fn changed(
     | store.SetNote(..)
     | store.SetRankBank(..) -> Ok(untabbed(money, influence))
     store.BuyTab(..) | store.NameTab(..) -> {
-      use rows <- result.map(sql.load_guild_tabs(connection, [guild_id]))
+      use rows <- result.map(sql.load_guild_tabs(connection, guild_id))
       let tabs = list.map(rows.rows, fn(row) { row.tab })
       guild_change.BankFacts(..untabbed(money, influence), tabs:)
     }
@@ -666,7 +666,7 @@ fn written(
         tab,
         name,
       ))
-      use rows <- result.map(sql.load_guild_tabs(connection, [guild_id]))
+      use rows <- result.map(sql.load_guild_tabs(connection, guild_id))
       store.TabNamed(list.map(rows.rows, fn(row) { row.name }))
     }
     guild_change.SetRankBank(guild: store.GuildId(guild_id), rank:) -> {

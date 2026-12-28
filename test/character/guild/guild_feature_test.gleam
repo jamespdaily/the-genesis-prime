@@ -1658,6 +1658,37 @@ pub fn guild_character_a_money_move_keeps_the_influence_shown_test() -> Nil {
   assert funds_shown(earned) == #(700_000, 100_000, 5000)
 }
 
+pub fn guild_character_a_standing_with_other_funds_alone_sends_the_funds_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let standing = fn(influence, bonus_used, money) {
+    Standing(
+      guild: Some(
+        store.GuildStanding(
+          ..guilds.standing(1, guild: 7, rank: 0, members: 2),
+          influence:,
+          bonus_used:,
+          bank_money: money,
+        ),
+      ),
+      online_count: 1,
+      enter_number: 1,
+    )
+  }
+  let #(state, _) = given(entered(), standing(600_000, 50_000, 900))
+  let rows = [
+    // A level gained after midnight (UTC), when nothing of the pool is used.
+    #("the bonus", standing(600_000, 0, 900), #(600_000, 200_000, 900)),
+    #("the influence", standing(700_000, 50_000, 900), #(700_000, 150_000, 900)),
+    #("the money", standing(600_000, 50_000, 500), #(600_000, 150_000, 500)),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, standing, funds) = row
+    let #(_, effects) = given(state, standing)
+    assert ids(effects) == [guild_funds.message_id] as what
+    assert funds_shown(effects) == funds as what
+  })
+}
+
 pub fn guild_character_refuses_a_perk_that_is_no_tab_and_an_operation_in_the_wrong_message_test() -> Nil {
   use <- owned_test.run(10_000)
   let buys = fn(perk) {

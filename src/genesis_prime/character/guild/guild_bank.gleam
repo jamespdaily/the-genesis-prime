@@ -137,7 +137,7 @@ pub fn asked_log(key key: Int) -> Result(AskedLog, Nil) {
 }
 
 /// What the player has taken from the bank today, as the client keeps it. The items of each tab
-/// are sent as none, since no item is put in a tab yet.
+/// are sent as none, since a tab holds no item.
 pub fn state(use_: store.BankUse) -> GuildBankState {
   GuildBankState(
     money_withdrawn_today: use_.money_taken,

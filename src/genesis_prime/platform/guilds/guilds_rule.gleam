@@ -59,8 +59,10 @@
 ////   left. One that may or may not have committed is answered `Unknown`, on which the
 ////   connection ends, and then the guild's members online are unsettled and settled.
 //// - **A batch of influence gets no certain answer:** it is dropped and never asked again, so
-////   it is not added twice, and nobody is unsettled. While the last settle failed, none is
-////   asked and the sums wait. The sums of the last 10 s are lost when the service stops.
+////   it is not added twice, and nobody is unsettled. One that was certainly not written, for
+////   want of a store or under an old epoch, which a settle then renews, keeps its sums for
+////   the next. While the last settle failed, none is asked and the sums wait. The sums of the
+////   last 10 s are lost when the service stops.
 //// - **A roster read gets no certain answer:** `Done(UnableToProcess)`. Nothing was written,
 ////   so nothing is owed.
 //// - **A count after a delete gets no certain answer,** or the last settle failed: nobody is
@@ -284,8 +286,8 @@ type Asking {
   /// The count of the members left after `character` was deleted.
   Counting(guild: GuildId, character: CharacterId)
   Changing(actor: CharacterId, change: store.GuildChange, guild_name: String)
-  /// The batch of the guilds' influence.
-  AddingInfluence
+  /// The batch of the guilds' influence, for these `sums`.
+  AddingInfluence(sums: Dict(GuildId, Int))
   /// The settle after a change nobody knows the end of, whose actor still has it out.
   SettlingAfter(actor: CharacterId, change: store.GuildChange, name: String)
 }
@@ -671,11 +673,33 @@ fn batch(
         experience: dict.to_list(state.sums),
         limits: state.settings.influence,
       ),
-      asking: AddingInfluence,
+      asking: AddingInfluence(sums: state.sums),
       now:,
     )
   })
   |> result.lazy_unwrap(fn() { done(batch_timer(state)) })
+}
+
+/// A batch was asked under an epoch a later settle has raised, so nothing of it was written: a
+/// settle takes the epoch anew, and the sums wait for the next timer.
+fn epoch_renewed(
+  state: State,
+  now: Now,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
+  let #(state, timed) = batch_timer(state)
+  ask(
+    // The settle asked here answers for those the timer was to settle.
+    state: State(..state, settle_due: None),
+    effects: [
+      warning(
+        "the guilds service held an old writer epoch for its guilds' influence, and settles",
+      ),
+      ..timed
+    ],
+    request: store.SettleGuilds(state.owed),
+    asking: Settling,
+    now:,
+  )
 }
 
 /// Each guild's members online are told its own influence, after one walk of everyone in the
@@ -850,12 +874,25 @@ fn answered(
       change_answered(state:, actor:, change:, guild_name:, outcome:, now:)
     MovingMoney(actor:, caller:, guild:), _ ->
       money_answered(state:, actor:, caller:, guild:, outcome:, now:)
-    AddingInfluence,
+    AddingInfluence(..),
       step.Answer(store.ForGuilds(store.GuildInfluenceAdded(guilds:)))
     -> done(influence_told(state, guilds))
     // The server is stopping, and nothing more is sent.
-    AddingInfluence, step.StoppedWaiting -> done(#(state, []))
-    AddingInfluence, _ ->
+    AddingInfluence(..), step.StoppedWaiting -> done(#(state, []))
+    AddingInfluence(sums:), step.NotRunning -> {
+      let #(state, effects) = batch_timer(State(..state, sums:))
+      done(
+        #(state, [
+          warning(
+            "the guilds service found no store for its guilds' influence, and asks again",
+          ),
+          ..effects
+        ]),
+      )
+    }
+    AddingInfluence(sums:), step.Answer(store.ForGuilds(store.StaleWriter)) ->
+      epoch_renewed(State(..state, sums:), now)
+    AddingInfluence(..), _ ->
       done(
         #(state, [
           warning("the guilds service could not add its guilds' influence"),
