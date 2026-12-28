@@ -17,8 +17,8 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Stored}
+import platform/store/craft_store_support
 import support/character_support
-import support/game_wire_support
 import tools/owned_test
 
 const chest = 81_359
@@ -290,10 +290,10 @@ pub fn a_dyed_save_pays_and_stores_together_test() -> Nil {
   let stored = holding_a_chest()
   let character_id = stored.character_id
   let AccountId(account) = stored.account
-  game_wire_support.stored_row(
-    stored.store.pool,
-    "insert into account_currency (account_id, account_currency_type_id, amount) values ($1, 9, 25)",
-    [account],
+  craft_store_support.seed(
+    pool: stored.store.pool,
+    sql: "insert into account_currency (account_id, account_currency_type_id, amount) values ($1, 9, 25)",
+    params: [account],
   )
   let #(epoch, _, _, _) = login(stored, character_id)
   let save_paid = fn(epoch, dye, paid) {

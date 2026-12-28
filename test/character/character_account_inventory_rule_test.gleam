@@ -34,6 +34,7 @@ import genesis_prime/character/character_out.{type Out, Ask}
 import genesis_prime/character/character_rule
 import genesis_prime/character/character_settings.{type Rules, Rules}
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/costume/costume
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry
@@ -683,6 +684,40 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
       let assert store.TakeAccountItem(..) =
         driver.account_items_asked(outs: taken_with([12]))
       let refused = taken_with([66])
+      assert friendship_support.asks_of(outs: refused) == []
+      assert results(settled(outs: refused)) == [result(result_prerequisite)]
+    },
+  )
+
+  // The same for a costume item: its row asks that the look is not unlocked yet (type 275,
+  // comparison 2), so the server refuses a take that a client asks for all the same.
+  fixture_tables.changes(
+    edits: [
+      #("AccountItem", 180, [#("prerequisiteId", Integer(40_550))]),
+      #("Prerequisite", 40_550, [
+        #("prerequisiteTypeId0", Integer(275)),
+        #("prerequisiteTypeId1", Integer(0)),
+        #("prerequisiteTypeId2", Integer(0)),
+        #("objectId0", Integer(77_686)),
+      ]),
+    ],
+    body: fn(planted) {
+      let held = [HeldAccountItem(entry_id: entry, account_item_id: 180)]
+      let #(free, free_rules) = holding(items: held, currencies: [])
+      let taken_with = fn(looks) {
+        let wardrobe =
+          costume.Wardrobe(..free.wardrobe, looks: set.from_list(looks))
+        let #(_, outs) =
+          stepped(
+            state: State(..free, wardrobe:),
+            rules: Rules(..free_rules, tables: planted),
+            message: take(entry, alive),
+          )
+        outs
+      }
+      let assert store.TakeAccountItem(..) =
+        driver.account_items_asked(outs: taken_with([]))
+      let refused = taken_with([77_686])
       assert friendship_support.asks_of(outs: refused) == []
       assert results(settled(outs: refused)) == [result(result_prerequisite)]
     },

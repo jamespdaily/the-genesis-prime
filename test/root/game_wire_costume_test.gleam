@@ -28,12 +28,14 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import gleam/int
 import gleam/list
+import platform/store/craft_store_support
 import pog
 import support/driven_time
 import support/game_wire_support.{
   new_player_at_level, send_play, two_players_enter_seeded, unit_of,
 }
 import support/login_support
+import support/mail_store_support
 import tools/owned_test
 
 const chest_costume = 69_754
@@ -244,24 +246,25 @@ pub fn a_player_dyes_a_costume_another_player_sees_test() -> Nil {
     "select account_id, $2::int from character where character_id = $1"
   let entered =
     two_players_enter_seeded(started:, seed: fn(first, _) {
-      game_wire_support.stored_row(
-        pool,
-        "insert into account_costume_item (account_id, item2_id) " <> account_of,
-        [first, chest_costume],
+      craft_store_support.seed(
+        pool:,
+        sql: "insert into account_costume_item (account_id, item2_id) "
+          <> account_of,
+        params: [first, chest_costume],
       )
       // GenericUnlockEntry 186 and 65 unlock the DyeColorRamp rows 4 and 3.
       list.each([186, 65], fn(entry) {
-        game_wire_support.stored_row(
-          pool,
-          "insert into account_generic_unlock (account_id, generic_unlock_entry_id) "
+        craft_store_support.seed(
+          pool:,
+          sql: "insert into account_generic_unlock (account_id, generic_unlock_entry_id) "
             <> account_of,
-          [first, entry],
+          params: [first, entry],
         )
       })
-      game_wire_support.stored_row(
-        pool,
-        "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, $2) on conflict (character_id, currency_type_id) do update set amount = excluded.amount",
-        [first, 10_000],
+      mail_store_support.set_credits_in(
+        pool:,
+        character_id: first,
+        amount: 10_000,
       )
     })
   let assert Ok(seen_first) =
