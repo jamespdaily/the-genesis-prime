@@ -21,3 +21,33 @@ statement = "The creatures the three boss fields name are invisible units: 37388
 proof = "`tools/table_rows -- Creature2 37388 43233 54016`, columns description, CreationTypeEnum, factionId, unitRaceId, creature2ModelInfoId, creature2DisplayGroupId."
 grade = "fairly sure"
 gap = "That model info 2956 draws nothing by itself is read from its name by a lead (bezgelor), not seen live."
+
+["Spell4.creature_field.starts"]
+statement = "Another spell of the boss starts each field by a Proxy (effect type 26). Stormtalon's 39825 has nine gos, 750 ms apart, from 0 to 6000 ms, and starts 39826 by row 87646 with targetFlags 4, at every phase, on the 2 units its area row picks. Ondu's 42424, a Multiphase spell with gos at 0, 1500 and 1833 ms, starts 43316 once by row 99050: phaseFlags 2, targetFlags 2, target gate 14409 (Normal); the Veteran row 213185 starts 63321. In the same phase 42424 strikes for 2.0 on Normal (row 96357) and 3.0 on Veteran (row 187700). The fields' own rows are plain damage with no tickTime: 39826 0.65 on Normal and 0.85 on Veteran, 43316 0.3 and, for phase 2 only, 0.7."
+proof = "`tools/table_rows -- Spell4Effects spellId=39825`, `spellId=42424`, `spellId=39826`, `spellId=43316`, one lookup each."
+grade = "fairly sure"
+gap = "The rows are sure. That targetFlags 2 is the cast's own target and 4 each unit struck is the project's reading: the client does not read the column."
+
+["Spell4.36613"]
+statement = "Octog's Ink Bomb is a cast at one unit (targeting mechanic 3, kind 1; castMethod 0, castTime 0) with a client missile (4743, 40 m/s, targetFlags 2) and one circle, TelegraphDamage 1349, 2.5 m, flags 0x4020, targetTypeFlags 2, no end time. It has no area row. Its Proxy 76740 names 36614 in dataBits01 with targetFlags 2, tickTime 500 and durationTime 10000, so by Spell4Effects.effectType.26.periodic it starts one Noxious Ink at its target every 500 ms, 20 in all. Its Blind (row 159026, 10000 ms) is behind target gate 14893 (Veteran). Its prerequisiteIdCasterPersistence is 18228: type 191, comparison 1, value 41872; type 191 asks whether the caster has a cast in progress and does not read the value (Prerequisite.prerequisiteTypeId.191)."
+proof = "`tools/table_rows -- Spell4 36613`, `-- Spell4Base 22107`, `-- TelegraphDamage 1349`, `-- Spell4ClientMissile 4743`, `-- Prerequisite 18228`, `-- Spell4Effects spellId=36613` (rows 76740, 94314, 119109, 159026, 174244)."
+grade = "fairly sure"
+gap = "The rows are sure. That each tick starts its field where the target then stands, and so leaves a trail, is read from targetFlags 2 and the tick; no recording shows it. How long the cast itself stays open is not in the client."
+
+["Spell4.36614"]
+statement = "Octog's Noxious Ink strikes at most 10 units within 5 m, the closest first (Spell4AoeTargetConstraints 114), inside its one circle of 2.5 m, at each of its 20 pulses. Its damage rows have no tickTime: 0.35 and 0.4 of the caster's two values on Normal (row 76741, caster gate 14409), 0.45 on Veteran (row 181917, gate 14893). Both ask that the struck unit is a player (target gate 1050, type 39, comparison 1)."
+proof = "`tools/table_rows -- Spell4 36614` (spell4AoeTargetConstraintsId 114), `-- Spell4AoeTargetConstraints 114`, `-- TelegraphDamage 1226`, `-- Spell4Effects spellId=36614`, `-- Prerequisite 1050`; pulses by Spell4.creature_field."
+grade = "fairly sure"
+gap = "The rows are sure. What the client draws of the pools was not looked at live."
+
+["Spell4.41872"]
+statement = "Octog's Ink Shield (Dance 2) starts his Ink Bomb: its Proxy 94309 names 36613 with targetFlags 4 and phaseFlags 1. The spell's channel times are first pulse 1000 ms, each 7500, 45000 in all, and its area row 532 picks at most 10 units within 100 m. Its two other rows, on himself, are of effect type 80 (SpellForceRemove) and hold 44421 and 44425."
+proof = "`tools/table_rows -- Spell4 41872`, `-- Spell4AoeTargetConstraints 532`, `-- Spell4Effects spellId=41872` (rows 94309, 107929, 107930)."
+grade = "fairly sure"
+gap = "Whether the phaseFlags 1 Proxy starts bombs at the first pulse or at each pulse was not settled: it depends on spellChannelFlags bit 1, which was not looked at. What dataBits01 of the two type 80 rows names was not looked up."
+
+["Spell4.52790"]
+statement = "Spell4 52790, '[SK] e323 - Bosun Octog - Ink - Two Targets - Tier 1', starts Octog's Ink Bomb 36613 with no Ink Shield: a channel with first pulse 0 ms, each 12000, 40000 in all, whose area row 314 picks one unit within 100 m. It has no caster persistence prerequisite."
+proof = "`tools/table_rows -- Spell4 52790`, `-- Spell4AoeTargetConstraints 314`, `-- Spell4Effects spellId=52790`."
+grade = "fairly sure"
+gap = "The rows are sure and the description names Octog. Nothing shows that he cast it: no client table links a creature to its spells, and the local retail record lists 36614 for him and not 52790."

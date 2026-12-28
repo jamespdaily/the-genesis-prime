@@ -24,7 +24,6 @@ import genesis_prime/unit/creature/creature_fight
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/set
 import support/boss_fight_support.{type Fight, Fight}
 import support/fixture_tables
 import support/route_walk_support
@@ -806,6 +805,20 @@ fn bombed() -> Fight {
 
 pub fn ink_drops_where_the_target_stands_at_each_drop_test() -> Nil {
   use <- owned_test.run(60_000)
+  // Each drop has a timer of its own from the bomb's go, so one handled late moves no other.
+  let drop_timers =
+    list.filter_map(bombed().log, fn(logged) {
+      case logged.1 {
+        creature_fight.StartTimer(timer: creature_fight.CastEnds(..), after_ms:)
+          if after_ms > 0
+        -> Ok(after_ms)
+        _ -> Error(Nil)
+      }
+    })
+  assert drop_timers
+    == int.range(from: 20, to: 0, with: [], run: fn(all, drop) {
+      [drop * 500, ..all]
+    })
   let trail =
     walked(fight: bombed(), to: 20) |> boss_fight_support.run(cast_at + 10_000)
   let drops =
@@ -849,32 +862,43 @@ pub fn ink_drops_where_the_target_stands_at_each_drop_test() -> Nil {
 
 pub fn two_bombs_pools_each_stand_at_their_own_unit_test() -> Nil {
   use <- owned_test.run(60_000)
-  // A bomb each 12,000 ms: the second drops pools while pools of the first lie there.
+  // A bomb each 12,000 ms, from the tick at 1500 ms: the second, at 13,500 ms, drops pools
+  // while the last pools of the first lie there, each of 10,000 ms.
+  let second_bomb_ms = cast_at + 12_000
   let fight =
     boss_fight_support.fought(rows: [
       Row(octog, ink_bomb, Special(0, 12_000, 0, 100), 0),
     ])
     |> boss_fight_support.run(35_000)
-  let #(_, most) =
+  let #(_, side_by_side) =
     list.fold(
       boss_fight_support.news(fight),
-      #(set.new(), 0),
+      #(dict.new(), False),
       fn(standing, said) {
-        let #(units, most) = standing
+        let #(units, side_by_side) = standing
         case said.1 {
           unit_news.FieldStood(unit_id:, ..) -> {
-            assert !set.contains(units, unit_id)
+            assert !dict.has_key(units, unit_id)
               as "no two standing fields share a unit id"
-            let units = set.insert(units, unit_id)
-            #(units, int.max(most, set.size(units)))
+            let first_bombs_lie =
+              list.any(dict.values(units), fn(stood_ms) {
+                stood_ms < second_bomb_ms
+              })
+            #(
+              dict.insert(units, unit_id, said.0),
+              side_by_side || { said.0 > second_bomb_ms && first_bombs_lie },
+            )
           }
-          unit_news.FieldGone(unit_id:) -> #(set.delete(units, unit_id), most)
+          unit_news.FieldGone(unit_id:) -> #(
+            dict.delete(units, unit_id),
+            side_by_side,
+          )
           _ -> standing
         }
       },
     )
   assert list.length(stood(fight)) >= 40 as "two bombs at least"
-  assert most > 20 as "the pools of two bombs lay at once"
+  assert side_by_side as "the pools of two bombs lay at once"
 }
 
 /// The boss free of the state that held it.
