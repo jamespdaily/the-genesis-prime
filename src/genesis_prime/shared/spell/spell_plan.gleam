@@ -1653,16 +1653,14 @@ fn summon_reading(
   effect effect: spell4_effects.Spell4Effects,
   class class: SummonClass,
 ) -> Result(RowReading, PlanError) {
-  use <- bool.lazy_guard(
-    when: class == SummonCovered
-      && effect_kind.kind_of(effect_type: effect.effect_type)
-      == effect_kind.SummonMount,
-    return: fn() { mount_reading(tables:, effect:) },
-  )
-  case class, makes_a_bot(effect:) {
-    SummonRefused(why:), _ -> Ok(LeftOut(why:))
-    SummonCovered, False -> Ok(LeftOut(why: SummonNotYetBuilt))
-    SummonCovered, True -> {
+  let mount =
+    effect_kind.kind_of(effect_type: effect.effect_type)
+    == effect_kind.SummonMount
+  case class, mount, makes_a_bot(effect:) {
+    SummonRefused(why:), _, _ -> Ok(LeftOut(why:))
+    SummonCovered, True, _ -> mount_reading(tables:, effect:)
+    SummonCovered, False, False -> Ok(LeftOut(why: SummonNotYetBuilt))
+    SummonCovered, False, True -> {
       use condition <- result.try(applied_condition_of(
         tables:,
         effect:,
@@ -5219,6 +5217,7 @@ fn spell_of(
   )
   let caster_death = caster_death_of(conditions: caster_conditions)
   let target_death = caster_death_of(conditions: target_conditions)
+  let target_bits = bits_of(conditions: target_conditions)
   let assert Ok(#(_, mechanics)) =
     target_mechanic.rows_of_base(
       tables:,
@@ -5228,14 +5227,8 @@ fn spell_of(
   let target_aim =
     target_aim_of(rows: TargetRows(
       limits: limits_of(row:),
-      conditions_mask: case target_conditions {
-        Some(condition) -> condition.condition_mask
-        None -> 0
-      },
-      conditions_value: case target_conditions {
-        Some(condition) -> condition.condition_value
-        None -> 0
-      },
+      conditions_mask: target_bits.mask,
+      conditions_value: target_bits.value,
       begin_innate_requirement: row.target_begin_innate_requirement,
       zone_required: base.world_zone_id_zone_required,
       cast_group_id: base.target_group_id_cast_group,

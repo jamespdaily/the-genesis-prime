@@ -5261,7 +5261,6 @@ pub fn action_set_changed(
 pub fn ride_stepped(
   cast cast: State,
   input input: ride.Input,
-  caster _caster: Caster,
   now now: Now,
 ) -> #(State, List(Effect)) {
   use <- settled(cast:, fired: False, own: [])
@@ -5330,30 +5329,33 @@ fn rides_reconciled(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   case ride.riding(state: cast.ride) {
-    Some(ride.Ride(key:, ..)) -> {
-      let held =
-        list.any(cast_state.holders(cast:), fn(entry) {
-          let #(cast_id, holder) = entry
-          cast_id == key.cast_id
-          && case dict.get(holder.nodes, caster.unit_id) {
-            Ok(node) ->
-              list.any(node.effects, fn(effect) {
-                case effect {
-                  lasting.Listed(effect_id:, ..) -> effect_id == key.effect_id
-                  lasting.LifeOnly(..) -> False
-                }
-              })
-            Error(Nil) -> False
-          }
-        })
-      case held {
+    Some(ride.Ride(key:, ..)) ->
+      case holds_mount_row(cast:, unit_id: caster.unit_id, key:) {
         True -> #(cast, [])
         False ->
           ride_applied(cast:, input: ride.CastEnded(key.cast_id), now_ms:)
       }
-    }
     None -> #(cast, [])
   }
+}
+
+/// Whether the ride's cast still lists its mount row in its node on the unit.
+fn holds_mount_row(
+  cast cast: State,
+  unit_id unit_id: Int,
+  key key: ride.Key,
+) -> Bool {
+  {
+    use holder <- result.try(cast_state.holder_of(cast:, cast_id: key.cast_id))
+    use node <- result.map(dict.get(holder.nodes, unit_id))
+    list.any(node.effects, fn(effect) {
+      case effect {
+        lasting.Listed(effect_id:, ..) -> effect_id == key.effect_id
+        lasting.LifeOnly(..) -> False
+      }
+    })
+  }
+  |> result.unwrap(False)
 }
 
 /// The caster dismissed these summoned units from its pet bar: each ends, with its limiter.

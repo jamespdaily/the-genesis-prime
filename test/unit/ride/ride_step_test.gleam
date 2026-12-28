@@ -18,7 +18,6 @@ import genesis_prime/data/message/item_visual
 import genesis_prime/data/message/movement_platform.{MovementPlatform}
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/relayed_movement
-import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_item_visuals_changed
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_stat_value
@@ -37,21 +36,12 @@ import gleam/list
 import root/unit_take_support
 import shared/spell/crowd_control_support
 import support/game_connection_support as connection_support
+import support/game_wire_support
 import support/ride_support
 import tools/owned_test
 
 fn ids(frames: List(Frame)) -> List(Int) {
   list.map(frames, fn(frame) { frame.message_id })
-}
-
-/// The units the frames' 0x355s take away.
-fn destroyed(frames: List(Frame)) -> List(Int) {
-  connection_support.decoded(
-    frames,
-    unit_destroyed.message_id,
-    unit_destroyed.decode,
-  )
-  |> list.map(fn(gone) { gone.unit_id })
 }
 
 /// The board (ItemSlot 65) each 0x933 of the frames gives the rider.
@@ -161,7 +151,7 @@ pub fn a_ride_ends_with_the_rider_at_the_mounts_place_test() -> Nil {
     ]
   let assert [#(controlled, _)] = ride_support.controls(frames:)
   assert controlled == ride_support.rider
-  assert destroyed(frames) == [mount.unit_id]
+  assert game_wire_support.destroyed_units(frames) == [mount.unit_id]
 }
 
 pub fn a_move_sent_before_the_client_took_the_mount_is_dropped_test() -> Nil {
@@ -253,7 +243,10 @@ pub fn a_hit_leaves_the_rider_on_the_mount_test() -> Nil {
       state:,
       event: connection_support.a_strike_dealing(damage: 12),
     )
-  assert destroyed(connection_support.written(taken: hit)) == []
+  assert game_wire_support.destroyed_units(connection_support.written(
+      taken: hit,
+    ))
+    == []
     as "one hit does not throw the rider off"
   list.each([crowd_control_state.Knockdown, crowd_control_state.Daze], fn(held) {
     let #(state, mount) = fought()
@@ -268,7 +261,10 @@ pub fn a_hit_leaves_the_rider_on_the_mount_test() -> Nil {
           ),
         ]),
       )
-    assert destroyed(connection_support.written(taken: hit)) == [mount]
+    assert game_wire_support.destroyed_units(connection_support.written(
+        taken: hit,
+      ))
+      == [mount]
   })
   assert mount != 0
 }
@@ -281,7 +277,10 @@ pub fn the_death_of_a_rider_ends_the_ride_first_test() -> Nil {
   let frames = connection_support.written(taken: dead)
   let order =
     list.filter_map(frames, fn(frame) {
-      case ride_support.controls(frames: [frame]), destroyed([frame]) {
+      case
+        ride_support.controls(frames: [frame]),
+        game_wire_support.destroyed_units([frame])
+      {
         [#(unit, _)], _ -> Ok(#("control", unit))
         _, [unit] -> Ok(#("destroyed", unit))
         _, _ -> Error(Nil)

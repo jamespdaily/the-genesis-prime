@@ -109,11 +109,14 @@ pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
     CastEnded(cast_id:) ->
       ending(state:, which: fn(ride) { ride.key.cast_id == cast_id })
     // No mount was made, so none is left: only the cast ends.
-    NotMade(cast_id:) -> {
-      let #(after, effects) =
-        ending(state:, which: fn(ride) { ride.key.cast_id == cast_id })
-      #(after, list.filter(effects, fn(effect) { effect == EndCast(cast_id) }))
-    }
+    NotMade(cast_id:) ->
+      case state.ride {
+        Some(ride) if ride.key.cast_id == cast_id -> #(
+          State(..state, ride: None),
+          [EndCast(cast_id)],
+        )
+        Some(_) | None -> #(state, [])
+      }
   }
 }
 
@@ -149,11 +152,15 @@ fn ending(
   state state: State,
   which which: fn(Ride) -> Bool,
 ) -> #(State, List(Effect)) {
-  case option.map(state.ride, fn(ride) { #(which(ride), ride) }) {
-    Some(#(True, ride)) -> #(State(..state, ride: None), [
-      Left(ride),
-      EndCast(ride.key.cast_id),
-    ])
-    Some(#(False, _)) | None -> #(state, [])
+  case state.ride {
+    Some(ride) ->
+      case which(ride) {
+        True -> #(State(..state, ride: None), [
+          Left(ride),
+          EndCast(ride.key.cast_id),
+        ])
+        False -> #(state, [])
+      }
+    None -> #(state, [])
   }
 }

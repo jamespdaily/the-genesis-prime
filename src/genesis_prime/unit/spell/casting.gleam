@@ -98,10 +98,12 @@ import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/craft_spell
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/innate
 import genesis_prime/shared/spell/rapid_transport
-import genesis_prime/shared/unit/pet_unit
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/unit/interaction_player
+import genesis_prime/shared/unit/pet_unit
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/creature_view
 import genesis_prime/unit/cast/frame as cast_frame
@@ -120,14 +122,12 @@ import genesis_prime/unit/life/healing as connection_healing
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/resource as connection_resource
-import genesis_prime/shared/spell/crowd_control
-import genesis_prime/shared/spell/ride
 import genesis_prime/unit/movement/projector
-import genesis_prime/unit/ride/ride_step
 import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/player/copies
 import genesis_prime/unit/player/objective as connection_objective
 import genesis_prime/unit/player/prerequisite_player
+import genesis_prime/unit/ride/ride_step
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/sight/look as connection_look
 import genesis_prime/unit/spell/item_spend as connection_item_spend
@@ -193,8 +193,8 @@ import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/passed_in_value
-import genesis_prime/unit/spell/spell_surge
 import genesis_prime/unit/spell/shortcut_spell
+import genesis_prime/unit/spell/spell_surge
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/summon/bot_step
@@ -595,9 +595,7 @@ pub fn bar_shortcut_message(
       slot: press.slot,
     )
     |> result.try(fn(spell4_id) {
-      case
-        shortcut_spell.planned_of(shortcuts:, spell4_id: spell4_id.value)
-      {
+      case shortcut_spell.planned_of(shortcuts:, spell4_id: spell4_id.value) {
         Ok(shortcut_spell.Planned(spell:))
         | Ok(shortcut_spell.Aimed(spell:, ..)) -> Ok(spell)
         Ok(shortcut_spell.NoSpell4Row)
@@ -869,9 +867,7 @@ fn projector_moved(
   creature_id creature_id: Creature2Id,
   link link: activate.Link,
 ) -> #(unit_state.State, List(Out)) {
-  case
-    projector_step.landing(entered:, unit_settings:, creature_id:, link:)
-  {
+  case projector_step.landing(entered:, unit_settings:, creature_id:, link:) {
     Ok(place) -> server_moved(entered:, unit_settings:, now:, place:)
     Error(projector.NotAProjector) | Error(projector.NotOffered(..)) -> #(
       entered,
@@ -906,12 +902,7 @@ pub fn ride_stepped(
     entered:,
     unit_settings:,
     now:,
-    taken: cast.ride_stepped(
-      cast: entered.cast,
-      input:,
-      caster: caster_of(tables: unit_settings.tables, entered:),
-      now:,
-    ),
+    taken: cast.ride_stepped(cast: entered.cast, input:, now:),
   )
 }
 
@@ -953,15 +944,18 @@ fn thrown_off(
   unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
-  case ride.riding(state: entered.cast.ride) {
-    None -> #(entered, [])
-    Some(_) ->
+  case
+    ride.riding(state: entered.cast.ride),
+    unit_state.own_control(entered:).held_states
+  {
+    None, _ | Some(_), [] -> #(entered, [])
+    Some(_), states ->
       ride_stepped(
         entered:,
         unit_settings:,
         now:,
         input: ride.Held(
-          states: unit_state.own_control(entered:).held_states,
+          states:,
           stopping_mask: crowd_control.stopping_mask(
             tables: unit_settings.tables,
           ),

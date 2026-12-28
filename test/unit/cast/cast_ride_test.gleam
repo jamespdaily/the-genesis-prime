@@ -9,7 +9,7 @@
 ////   moving, bit 0x20 piloting, whose refusals are CastResult 59, 63 and 67.
 
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/spell_plan.{type Spell, Spell}
@@ -23,33 +23,6 @@ import tools/owned_test
 import unit/cast/cast_support as support
 import unitest
 
-fn started(state: State, spell: Spell, at ms: Int) -> State {
-  let #(state, effects) =
-    cast.level_up_started(
-      cast: state,
-      caster: support.caster(),
-      spell:,
-      now: support.at(ms:),
-    )
-  let #(state, effects) =
-    support.answered_with_no_targets(state:, effects:, at: ms)
-  // The goes of the delayed rows: 85563's Proxy is 1 ms behind.
-  support.started_timers(effects:)
-  |> list.filter(fn(timer) { timer.1 <= 10 })
-  |> list.fold(state, fn(state, timer) {
-    support.fired(state:, timer: timer.0, at: ms + timer.1).0
-  })
-}
-
-fn settled(state: State, at ms: Int) -> State {
-  cast.persisted(
-    cast: state,
-    caster: support.caster(),
-    now: support.at(ms:),
-    place_of: fn(_) { Error(Nil) },
-  ).0
-}
-
 fn holds(state: State, spell4_id: Int) -> Bool {
   list.any(cast_state.holders(cast: state), fn(entry) {
     { entry.1 }.spell.spell4_id == Spell4Id(spell4_id)
@@ -59,20 +32,24 @@ fn holds(state: State, spell4_id: Int) -> Bool {
 pub fn the_training_boards_ability_block_lasts_with_the_ride_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  let state = started(cast_state.new(), ride_support.planned(85_562), at: 1000)
-  let state = settled(state, at: 2000)
+  let state =
+    ride_support.started(
+      cast_state.new(),
+      ride_support.planned(85_562),
+      at: 1000,
+    )
+  let state = ride_support.persisted(state, at: 2000)
   assert ride.riding(state: state.ride) != None as "the caster rides"
   assert holds(state, 85_563) as "the block lasts while the board is ridden"
   let #(state, _) =
     cast.ride_stepped(
       cast: state,
       input: ride.LeaveAsked,
-      caster: support.caster(),
       now: support.at(ms: 3000),
     )
   assert ride.riding(state: state.ride) == None
   // The persistences are checked at the end of each input (`cast.persisted`).
-  let state = settled(state, at: 3000)
+  let state = ride_support.persisted(state, at: 3000)
   assert !holds(state, 85_563) && !holds(state, 85_562)
     as "the block ends in the input that ends the ride"
 }
@@ -80,15 +57,23 @@ pub fn the_training_boards_ability_block_lasts_with_the_ride_test() -> Nil {
 pub fn a_ride_ends_under_spell_group_343_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  let state = started(cast_state.new(), ride_support.planned(85_562), at: 1000)
+  let state =
+    ride_support.started(
+      cast_state.new(),
+      ride_support.planned(85_562),
+      at: 1000,
+    )
   assert ride.riding(state: state.ride) != None as "the caster rides"
   let carried =
     Spell(..support.child(spell4_id: 101, base: 3), cast_time_ms: 60_000)
-  let elsewhere = started(state, Spell(..carried, groups: [342]), at: 2000)
-  assert ride.riding(state: settled(elsewhere, at: 2000).ride) != None
+  let elsewhere =
+    ride_support.started(state, Spell(..carried, groups: [342]), at: 2000)
+  assert ride.riding(state: ride_support.persisted(elsewhere, at: 2000).ride)
+    != None
     as "another group leaves the ride"
-  let under = started(state, Spell(..carried, groups: [343]), at: 2000)
-  let under = settled(under, at: 2000)
+  let under =
+    ride_support.started(state, Spell(..carried, groups: [343]), at: 2000)
+  let under = ride_support.persisted(under, at: 2000)
   assert ride.riding(state: under.ride) == None
   assert !holds(under, 85_562) as "and the ride's cast ends"
 }
@@ -113,11 +98,7 @@ fn riding() -> State {
       input: ride.Mounted(
         owner: support.caster().unit_id,
         key: ride.Key(cast_id: 100, effect_id: Spell4EffectsId(224_965)),
-        mount: ride.Mount(
-          creature_id: Creature2Id(58_424),
-          vehicle_id: 411,
-          board_display_id: 8581,
-        ),
+        mount: ride_support.board(),
         alive: True,
       ),
     )

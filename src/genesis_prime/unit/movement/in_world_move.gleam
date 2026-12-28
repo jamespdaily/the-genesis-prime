@@ -76,8 +76,8 @@ pub fn begin(
   ])
 }
 
-/// The unit behind the fence of the 0x636 of `echo_value`, its movement at `place` in the
-/// world's own frame.
+/// The unit behind the fence of the 0x636 of `echo_value`, which it keeps as its move number,
+/// its movement at `place` in the world's own frame.
 pub fn fenced(
   entered entered: unit_state.State,
   place place: Place,
@@ -85,6 +85,7 @@ pub fn fenced(
 ) -> unit_state.State {
   unit_state.State(
     ..entered,
+    move_seq: echo_value,
     movement: movement.placed(state: entered.movement, place:),
     readiness: readiness.Placed(
       echo_value:,

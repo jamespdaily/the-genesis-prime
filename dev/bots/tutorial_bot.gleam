@@ -1205,10 +1205,7 @@ fn carry_out(
 /// one: the server drops the rider's moves until it is.
 fn mounted(bot bot: Bot, since began: Int) -> Bot {
   let granted =
-    list.take(bot.chunks, list.length(bot.chunks) - began)
-    |> list.reverse
-    |> list.flatten
-    |> controls_in(frames: _)
+    controls_in(frames: read_since(bot:, began:))
     |> list.filter(fn(granted) {
       unit_id_range.is_mount(unit_id: granted.unit_id)
     })
@@ -1232,12 +1229,16 @@ fn in_halt(halt halt: Halt, change change: fn(Bot) -> Bot) -> Halt {
   }
 }
 
+/// The frames the bot read since `began` chunks ago, in the order read.
+fn read_since(bot bot: Bot, began began: Int) -> List(Frame) {
+  list.take(bot.chunks, list.length(bot.chunks) - began)
+  |> list.reverse
+  |> list.flatten
+}
+
 /// The bot with the frames read since `began` chunks ago folded into its log as one read.
 fn heard_since(bot bot: Bot, began began: Int) -> Bot {
-  let frames =
-    list.take(bot.chunks, list.length(bot.chunks) - began)
-    |> list.reverse
-    |> list.flatten
+  let frames = read_since(bot:, began:)
   let log = quest_plan.hear(log: bot.log, frames:)
   Bot(
     ..bot,
@@ -1874,7 +1875,15 @@ fn settle_answering_controls(bot: Bot) -> Bot {
 
 /// Sends a 0x635 for each 0x636 among the frames, in order: the same echo value.
 fn echo_controls(bot bot: Bot, frames frames: List(Frame)) -> Nil {
-  list.each(controls_in(frames:), fn(granted) {
+  echo_each(bot:, granted: controls_in(frames:))
+}
+
+/// Sends a 0x635 for each of the 0x636s, in order.
+fn echo_each(
+  bot bot: Bot,
+  granted granted: List(client_control_granted.ClientControlGranted),
+) -> Nil {
+  list.each(granted, fn(granted) {
     game_client.echo_control(game: bot.game, echo_value: granted.echo_value)
   })
 }
@@ -1884,9 +1893,7 @@ fn echoed_and_settled(
   bot: Bot,
   granted granted: List(client_control_granted.ClientControlGranted),
 ) -> Bot {
-  list.each(granted, fn(granted) {
-    game_client.echo_control(game: bot.game, echo_value: granted.echo_value)
-  })
+  echo_each(bot:, granted:)
   settle(bot)
 }
 

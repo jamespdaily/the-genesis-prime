@@ -84,10 +84,10 @@ import genesis_prime/data/table/id.{
   type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
 }
 import genesis_prime/platform/step/step.{type TimerId, LogDebug, LogWarning}
-import genesis_prime/shared/spell/ride
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/recall_spells
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell}
 import genesis_prime/shared/spell/target_mechanic
@@ -116,6 +116,7 @@ import genesis_prime/unit/cast/state.{
   UnreadPrerequisite, UnreadShortcutPick, UnreadSpend, WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/sight/player_state.{type PlayerState}
 import gleam/bool
 import gleam/dict
@@ -133,9 +134,6 @@ const moving_condition = 0x8
 const piloting_condition = 0x20
 
 const embarked_condition = 0x40
-
-/// The bit of the client's state flags that says the unit is moving.
-const moving_state_flag = 0x2
 
 /// What a press is refused or cast without, because the server does not build what the cast
 /// needs: the sentence of each kind of `NotBuilt` or `Dropped*` key, then the limits of the
@@ -1236,7 +1234,7 @@ fn condition_refusal(
   spell spell: Spell,
 ) -> Option(cast_result.CastResult) {
   let riding = option.is_some(ride.riding(state: cast.ride))
-  let moving = int.bitwise_and(caster.state_flags, moving_state_flag) != 0
+  let moving = movement.flags_moving(state_flags: caster.state_flags)
   [
     #(
       combat_condition,

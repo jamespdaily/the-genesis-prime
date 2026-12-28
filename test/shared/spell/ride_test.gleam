@@ -12,9 +12,7 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId, Spell4Id}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/ride
-
 import genesis_prime/shared/unit/unit_id_range
-import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type State} as cast_state
 import gleam/dict
 import gleam/list
@@ -30,14 +28,6 @@ const rider = 7
 
 fn key(cast_id: Int) -> ride.Key {
   ride.Key(cast_id:, effect_id: Spell4EffectsId(224_965))
-}
-
-fn board() -> ride.Mount {
-  ride.Mount(
-    creature_id: Creature2Id(58_424),
-    vehicle_id: 411,
-    board_display_id: 8581,
-  )
 }
 
 fn equivar() -> ride.Mount {
@@ -58,13 +48,13 @@ fn mounted(
 
 pub fn a_mount_row_gives_its_caster_one_ride_test() -> Nil {
   use <- owned_test.run(5000)
-  let #(state, effects) = mounted(ride.new(), 100, board(), True)
+  let #(state, effects) = mounted(ride.new(), 100, ride_support.board(), True)
   let assert Some(on) = ride.riding(state:) as "the caster rides"
-  assert on.key == key(100) && on.mount == board()
+  assert on.key == key(100) && on.mount == ride_support.board()
   assert effects == [ride.Boarded(on)]
   // The same row of the same cast again gives no second ride.
-  assert mounted(state, 100, board(), True) == #(state, [])
-  let #(dead, effects) = mounted(ride.new(), 101, board(), False)
+  assert mounted(state, 100, ride_support.board(), True) == #(state, [])
+  let #(dead, effects) = mounted(ride.new(), 101, ride_support.board(), False)
   assert ride.riding(state: dead) == None as "a dead caster gets no ride"
   assert effects == [ride.EndCast(101)]
 }
@@ -73,7 +63,7 @@ pub fn a_second_summon_ends_the_first_ride_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) = mounted(ride.new(), 100, equivar(), True)
   let assert Some(first) = ride.riding(state:)
-  let #(second_state, effects) = mounted(state, 200, board(), True)
+  let #(second_state, effects) = mounted(state, 200, ride_support.board(), True)
   let assert Some(second) = ride.riding(state: second_state)
   assert effects == [ride.Left(first), ride.EndCast(100), ride.Boarded(second)]
     as "the first mount leaves before the second is boarded"
@@ -85,7 +75,7 @@ pub fn a_second_summon_ends_the_first_ride_test() -> Nil {
   let #(state, effects) = ride.step(state:, input: ride.CastEnded(100))
   assert effects == [ride.Left(first), ride.EndCast(100)]
   assert ride.step(state:, input: ride.CastEnded(100)) == #(state, [])
-  let #(_, effects) = mounted(state, 200, board(), True)
+  let #(_, effects) = mounted(state, 200, ride_support.board(), True)
   let assert [ride.Boarded(_)] = effects
   Nil
 }
@@ -99,14 +89,12 @@ fn stopping(state: crowd_control_state.CrowdControlState) -> ride.Input {
 
 /// The hoverboard's 85562 cast by the tests' player: the caster's state and the cast's id.
 fn hoverboard_cast() -> #(State, Int) {
-  let #(state, effects) =
-    cast.level_up_started(
-      cast: cast_state.new(),
-      caster: support.caster(),
-      spell: ride_support.planned(85_562),
-      now: support.at(ms: 1000),
+  let state =
+    ride_support.started(
+      cast_state.new(),
+      ride_support.planned(85_562),
+      at: 1000,
     )
-  let #(state, _) = support.answered_with_no_targets(state:, effects:, at: 1000)
   let assert Ok(#(cast_id, _)) =
     list.find(cast_state.holders(cast: state), fn(entry) {
       { entry.1 }.spell.spell4_id == Spell4Id(85_562)
@@ -115,19 +103,9 @@ fn hoverboard_cast() -> #(State, Int) {
   #(state, cast_id)
 }
 
-/// The state after the input's persistence pass, which ends what no longer holds.
-fn settled(state: State, at ms: Int) -> State {
-  cast.persisted(
-    cast: state,
-    caster: support.caster(),
-    now: support.at(ms:),
-    place_of: fn(_) { Error(Nil) },
-  ).0
-}
-
 pub fn each_cause_ends_a_ride_once_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(state, _) = mounted(ride.new(), 100, board(), True)
+  let #(state, _) = mounted(ride.new(), 100, ride_support.board(), True)
   let assert Some(on) = ride.riding(state:) as "the caster rides"
   let causes = [
     ride.LeaveAsked,
@@ -170,18 +148,12 @@ pub fn each_cause_ends_a_ride_once_test() -> Nil {
       at: 2000,
     )
     as "the player removes the buff"
-  assert ride.riding(state: settled(removed, at: 2000).ride) == None
+  assert ride.riding(state: ride_support.persisted(removed, at: 2000).ride)
+    == None
   // A push-off: a second mount takes the first's place in Spell4StackGroup 237.
-  let #(pushed, effects) =
-    cast.level_up_started(
-      cast: held,
-      caster: support.caster(),
-      spell: ride_support.planned(85_562),
-      now: support.at(ms: 3000),
-    )
-  let #(pushed, _) =
-    support.answered_with_no_targets(state: pushed, effects:, at: 3000)
-  let pushed = settled(pushed, at: 3000)
+  let pushed =
+    ride_support.started(held, ride_support.planned(85_562), at: 3000)
+    |> ride_support.persisted(at: 3000)
   let assert Some(next) = ride.riding(state: pushed.ride)
   assert next.key.cast_id != cast_id
   assert !dict.has_key(pushed.lingering, cast_id)

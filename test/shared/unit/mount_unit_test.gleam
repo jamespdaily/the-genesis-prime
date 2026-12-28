@@ -9,13 +9,14 @@ import genesis_prime/data/message/leave_ride_request.{LeaveRideRequest}
 import genesis_prime/data/message/unit_create_mount.{UnitCreateMount}
 import genesis_prime/data/message/unit_create_tail
 import genesis_prime/data/message/vehicle_seat.{VehicleSeat}
-import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/spell/ride
 import genesis_prime/shared/unit/mount_unit
 import gleam/list
 import support/client_tables
 import support/place_support
+import support/ride_support
 import tools/owned_test
 import unitest
 
@@ -43,11 +44,7 @@ fn hoverboard_create() -> Frame {
       tables: client_tables.shared(),
       ride: ride.Ride(
         key: ride.Key(cast_id: 100, effect_id: Spell4EffectsId(224_965)),
-        mount: ride.Mount(
-          creature_id: Creature2Id(58_424),
-          vehicle_id: 411,
-          board_display_id: 8581,
-        ),
+        mount: ride_support.board(),
         unit_id: mount,
       ),
       owner_unit_id: owner,

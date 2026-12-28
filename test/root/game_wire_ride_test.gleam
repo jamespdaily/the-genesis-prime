@@ -13,7 +13,6 @@ import bots/bot_frames
 import bots/game_client
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/spell_cast_refused
@@ -27,6 +26,7 @@ import support/character_tables
 import support/driven_time
 import support/game_wire_support
 import support/login_support
+import support/ride_support
 import tools/owned_test
 
 fn click(game: game_client.Game, number: Int, unit: Int) -> Nil {
@@ -37,18 +37,6 @@ fn click(game: game_client.Game, number: Int, unit: Int) -> Nil {
     ))
     as "the press encodes"
   game_client.send_world(game:, message_id: cast_activate.message_id, body:)
-}
-
-/// The echo value of the one 0x636 among the frames.
-fn control(frames: List(Frame)) -> #(Int, Int) {
-  let assert [granted] =
-    bot_frames.decoded(
-      frames,
-      client_control_granted.message_id,
-      client_control_granted.decode,
-    )
-    as "one 0x636"
-  #(granted.unit_id, granted.echo_value)
 }
 
 fn progressed(frames: List(Frame)) -> List(Int) {
@@ -114,7 +102,10 @@ pub fn the_tutorial_board_reaches_the_finish_line_test() -> Nil {
   let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
   let shown = list.append(entry, settled)
   let board =
-    game_wire_support.object_unit_of(frames: shown, creature_id: 73_419)
+    game_wire_support.object_unit_of(
+      frames: shown,
+      creature_id: ride_support.projector,
+    )
 
   click(game, 1, board)
   let #(boarding, have) = after_the_cast(time, game, have)
@@ -126,7 +117,8 @@ pub fn the_tutorial_board_reaches_the_finish_line_test() -> Nil {
     )
     as "the use of the projector creates the board"
   assert progressed(boarding) == [2] as "objective 21324, the use"
-  let #(controlled, value) = control(boarding)
+  let assert [#(controlled, value)] = ride_support.controls(frames: boarding)
+    as "one 0x636"
   assert controlled == mount.unit_id
   game_client.echo_control(game:, echo_value: value)
 
@@ -174,7 +166,8 @@ pub fn the_tutorial_board_reaches_the_finish_line_test() -> Nil {
   )
   let #(left, have) = game_wire_support.read_settled(time:, game:, have:)
   assert game_wire_support.destroyed_units(frames: left) == [mount.unit_id]
-  let #(rider, value) = control(left)
+  let assert [#(rider, value)] = ride_support.controls(frames: left)
+    as "one 0x636"
   assert rider != mount.unit_id
   game_client.echo_control(game:, echo_value: value)
 

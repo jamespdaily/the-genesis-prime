@@ -71,7 +71,6 @@ pub fn placed_at(
     portal.walked(
       entered: unit_state.State(
         ..placed,
-        move_seq: echo_value,
         summoned: summoned_unit.jumped(placed.summoned),
       ),
       tables: unit_settings.tables,

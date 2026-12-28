@@ -144,14 +144,12 @@ fn control_given(
   to unit_id: Int,
 ) -> #(unit_state.State, Frame) {
   let echo_value = entered.move_seq + 1
-  let fenced =
+  #(
     in_world_move.fenced(
       entered:,
       place: movement.place(state: entered.movement),
       echo_value:,
-    )
-  #(
-    unit_state.State(..fenced, move_seq: echo_value),
+    ),
     in_world_move.control_frame(unit_id:, echo_value:),
   )
 }
@@ -167,12 +165,7 @@ fn board(
     0 -> []
     _ -> [
       frames.item_visuals_frame(unit_id: entered.unit_id, item_visuals: [
-        ItemVisual(
-          slot: board_slot,
-          display_id:,
-          item_color_set_id: 0,
-          dye: 0,
-        ),
+        ItemVisual(slot: board_slot, display_id:, item_color_set_id: 0, dye: 0),
       ]),
     ]
   }

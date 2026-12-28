@@ -195,7 +195,12 @@ pub fn entered_moving(place place: Place, moving moving: Bool) -> State {
 
 /// Whether the player is moving (the client's state flags carry the moving bit).
 pub fn is_moving(state state: State) -> Bool {
-  int.bitwise_and(state.state_flags, moving_bit) != 0
+  flags_moving(state_flags: state.state_flags)
+}
+
+/// Whether a word of state flags carries the moving bit.
+pub fn flags_moving(state_flags state_flags: Int) -> Bool {
+  int.bitwise_and(state_flags, moving_bit) != 0
 }
 
 /// The word of state flags the player's client last sent, whole: the word of the last kind 24
