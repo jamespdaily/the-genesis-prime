@@ -14,8 +14,7 @@ import genesis_prime/data/message/spell_damage_description.{
 import genesis_prime/data/message/transference_heal.{
   type TransferenceHeal, TransferenceHeal,
 }
-import genesis_prime/data/table/id.{type Spell4Id}
-import genesis_prime/shared/combat/damage
+import genesis_prime/data/table/id.{type Spell4Id, Spell4EffectsId}
 import genesis_prime/shared/combat/heal_parts
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/spell/effect_kind
@@ -43,9 +42,10 @@ pub fn dealt_in(
     case one {
       Hit(unit_id:, descriptions:, ..) ->
         list.filter_map(descriptions, fn(description) {
-          list.find(drains, fn(drain) {
-            drain.effect_id.value == description.spell4_effects_id
-          })
+          spell_plan.drain_for(
+            drains:,
+            effect_id: Spell4EffectsId(description.spell4_effects_id),
+          )
           |> result.map(fn(drain) {
             Dealt(
               unit_id:,
@@ -61,11 +61,11 @@ pub fn dealt_in(
 }
 
 /// The damage of the blow that counts as dealt.
-pub fn counted(
+fn counted(
   counts counts: Counted,
   damage damage: SpellDamageDescription,
 ) -> Int {
-  let health = int.max(damage.health_damage_with_overkill - damage.overkill, 0)
+  let health = cast_frame.health_dealt(damage:)
   case counts {
     spell_plan.HealthPart -> health
     spell_plan.ShieldPart -> damage.shield_absorbed
@@ -109,14 +109,7 @@ fn paid_one(
       let vital = one.drain.restores
       let split = cast_heal.split_of(vital:, amount:, caster:)
       #(
-        cast_state.Caster(
-          ..caster,
-          vitals: damage.Vitals(
-            ..caster.vitals,
-            health: caster.vitals.health + split.health,
-            shield: caster.vitals.shield + split.shield,
-          ),
-        ),
+        cast_heal.raised_by(caster:, split:),
         entries(unit_id: caster.unit_id, vital:, split:),
         [
           CasterChangeStarts(

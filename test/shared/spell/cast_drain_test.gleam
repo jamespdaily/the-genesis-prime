@@ -14,10 +14,6 @@
 
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/combat_log
-import genesis_prime/data/message/combat_log_entry
-import genesis_prime/data/message/combat_log_transference.{
-  type CombatLogTransference,
-}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/spell_damage_description.{
@@ -142,7 +138,12 @@ fn dealt(
 }
 
 fn health_dealt(amount amount: Int) -> SpellDamageDescription {
-  dealt(health: amount, shield: 0, absorbed: 0, overkill: 0)
+  support.landed_damage(
+    amount:,
+    killed: 0,
+    combat_result: combat_result.Hit,
+    damage_type: damage_type.Tech,
+  )
 }
 
 fn blow(
@@ -217,24 +218,11 @@ fn all(steps steps: List(#(Int, List(Effect)))) -> List(Effect) {
   list.flat_map(steps, fn(step) { step.1 })
 }
 
-/// The type 15 entries of the 0x247 frames among the effects.
-fn logs(effects effects: List(Effect)) -> List(CombatLogTransference) {
-  support.frames_of(message_id: combat_log.message_id, effects:)
-  |> list.filter_map(fn(frame) {
-    let assert Ok(combat_log.CombatLog(entry:)) = combat_log.decode(frame.body)
-      as "a 0x247 the rule wrote decodes"
-    case entry {
-      combat_log_entry.Transference(log) -> Ok(log)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// Each entry's struck unit, damage and the heals it lists.
 fn told(
   effects effects: List(Effect),
 ) -> List(#(Int, Int, List(TransferenceHeal))) {
-  list.map(logs(effects:), fn(log) {
+  list.map(support.drain_logs(effects:), fn(log) {
     #(log.target_unit_id, log.damage_amount, log.heals)
   })
 }
@@ -508,13 +496,13 @@ pub fn a_drain_restores_the_vital_its_row_names_test() -> Nil {
     assert told(effects:)
       == [#(foe, 60, [healed(vital: vital_type, amount: 60, overheal: 0)])]
       as "and the entry names it by its Vital id"
-    assert list.filter_map(effects, fn(effect) {
-        case effect {
-          cast_state.Broadcast(news: unit_news.DrainLogged(log:)) -> Ok(log)
+    assert list.filter_map(support.tells(effects:), fn(news) {
+        case news {
+          unit_news.DrainLogged(log:) -> Ok(log)
           _ -> Error(Nil)
         }
       })
-      == logs(effects:)
+      == support.drain_logs(effects:)
       as "the players who see the caster are told the same entry"
   })
 }
@@ -813,16 +801,18 @@ fn frenzy_cast(
 }
 
 fn payments(effects effects: List(Effect)) -> #(Int, Int) {
-  #(list.length(logs(effects:)), list.length(heals(effects:)))
+  #(list.length(support.drain_logs(effects:)), list.length(heals(effects:)))
 }
 
 fn at(ms ms: Int) -> step.Now {
   Now(monotonic_ms: ms, filetime: 0)
 }
 
-fn landed(description description: hit.Description) -> strike_tell.Outcome {
+fn landed(
+  descriptions descriptions: List(hit.Description),
+) -> strike_tell.Outcome {
   strike_tell.Landed(
-    descriptions: [description],
+    descriptions:,
     controls: [],
     armor_removed: 0,
     gates_passed: [],
@@ -875,14 +865,7 @@ fn ticks_taken(
 fn answered_twice() -> #(Int, Int) {
   let spell = drainer(drains: [whole(frenzy_row)])
   let #(state, effects) = pressed(spell:, caster: hurt())
-  let assert Ok(asked) =
-    list.find_map(effects, fn(effect) {
-      case effect {
-        cast_state.Strike(asked:) -> Ok(asked)
-        _ -> Error(Nil)
-      }
-    })
-    as "the press asks its go"
+  let assert [asked] = support.goes_asked(effects:) as "the press asks its go"
   let #(round, _) =
     strike.begin(
       strike: strike.new(),
@@ -900,7 +883,7 @@ fn answered_twice() -> #(Int, Int) {
         occasion: strike_tell.AtGo(phase: asked.phase),
         unit_id: foe,
       ),
-      outcome: landed(description: frenzy_blow()),
+      outcome: landed(descriptions: [frenzy_blow()]),
     )
   let #(round, first) =
     strike.answered(strike: round, answer:, now: at(ms: press_ms))
@@ -922,7 +905,7 @@ fn tick_answer(asked asked: cast_state.TickAsked) -> strike_tell.Answered {
       ),
       unit_id: asked.unit_id,
     ),
-    outcome: landed(description: tick_blow(killing: False)),
+    outcome: landed(descriptions: [tick_blow(killing: False)]),
   )
 }
 
@@ -1157,13 +1140,7 @@ pub fn a_drain_row_behind_a_target_gate_pays_only_from_a_unit_that_passes_test()
     as "the drain row strikes as a damage row does"
   let #(state, effects) =
     pressed(spell: drainer(drains: [whole(frenzy_row)]), caster: hurt())
-  let assert Ok(asked) =
-    list.find_map(effects, fn(effect) {
-      case effect {
-        cast_state.Strike(asked:) -> Ok(asked)
-        _ -> Error(Nil)
-      }
-    })
+  let assert [asked] = support.goes_asked(effects:) as "the press asks its go"
   let only_the_first = fn(_, side, _, rolls) {
     case side {
       cast_state.UnitSide(unit_id:) if unit_id != foe -> #(
@@ -1201,12 +1178,8 @@ pub fn a_drain_row_behind_a_target_gate_pays_only_from_a_unit_that_passes_test()
               occasion: strike_tell.AtGo(phase: asked.phase),
               unit_id:,
             ),
-            outcome: strike_tell.Landed(
+            outcome: landed(
               descriptions: list.map(tell.offence.blows, fn(_) { frenzy_blow() }),
-              controls: [],
-              armor_removed: 0,
-              gates_passed: [],
-              stack: None,
             ),
           ),
           now: at(ms: press_ms),
@@ -1214,6 +1187,9 @@ pub fn a_drain_row_behind_a_target_gate_pays_only_from_a_unit_that_passes_test()
       #(round, list.append(done, more))
     })
   let #(_, paid) = rounds_taken(state:, closed:)
-  assert list.map(logs(effects: paid), fn(log) { log.target_unit_id }) == [foe]
+  assert list.map(support.drain_logs(effects: paid), fn(log) {
+      log.target_unit_id
+    })
+    == [foe]
     as "only the unit that passes the gate is drained"
 }

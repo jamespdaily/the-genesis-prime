@@ -1377,8 +1377,7 @@ fn damage_rows_of(
     )
     let drain = kind == effect_kind.Transference
     case damage_row_of(tables:, spell4_id: id, effect:) {
-      Error(AimNotRead(..)) if drain -> Error(Nil)
-      Error(FormulaNotRead(..)) if drain -> Error(Nil)
+      Error(AimNotRead(..)) | Error(FormulaNotRead(..)) if drain -> Error(Nil)
       read -> Ok(read)
     }
   })
@@ -1401,7 +1400,7 @@ fn until_removed_damage_row_of(
   |> option.from_result
 }
 
-/// The damage effects of the spell (effect type 8), each with the unit it aims at and
+/// The damage effects of the spell (`damage_rows_of`), each with the unit it aims at and
 /// its formula: those that strike once, and the periodic ones with their schedules. A
 /// periodic row that lasts until removed in a spell that is no aura that ends
 /// (`TickingUntilRemoved`) is left out and the load goes on; any other refusal fails it.
@@ -1482,8 +1481,9 @@ fn ends_as_aura(
   }
 }
 
-/// One damage row (effect type 8) of the spell `spell4_id` as a damage effect, or the error
-/// that refuses it: its dataBits00 must be a finite 32-bit float, its targetFlags one the
+/// One damage row (effect type 8) or Transference row (5) of the spell `spell4_id` as a damage
+/// effect, or the error that refuses it: its multiplier, dataBits00 or a Transference row's
+/// dataBits02, must be a finite 32-bit float, its targetFlags one the
 /// rule aims by (1 to 7), its formula must read only the parameter types a player's
 /// value reads (genesis_prime/shared/combat/damage `unread`). A row with a tickTime is periodic,
 /// with the schedule of its ticks (`schedule_of_damage_row`), read before

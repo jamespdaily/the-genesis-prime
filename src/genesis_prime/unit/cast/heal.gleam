@@ -257,6 +257,21 @@ pub fn split_of(
   )
 }
 
+/// The caster with its vitals raised by the split.
+pub fn raised_by(
+  caster caster: Caster,
+  split split: heal_parts.Split,
+) -> Caster {
+  cast_state.Caster(
+    ..caster,
+    vitals: damage.Vitals(
+      ..caster.vitals,
+      health: caster.vitals.health + split.health,
+      shield: caster.vitals.shield + split.shield,
+    ),
+  )
+}
+
 /// What a formula reads of the caster when it is also the target of its effect: the stats
 /// and the vitals it had before the go's own effects (`cast_tick.subject_of`). The
 /// passed-in value is the cast's own when it has one (an item's), else the caster's at its

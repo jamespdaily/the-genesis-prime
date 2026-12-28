@@ -28,8 +28,6 @@
 
 import connection/intent_support
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/message/combat_log
-import genesis_prime/data/message/combat_log_entry
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/damage_type
@@ -6625,14 +6623,7 @@ pub fn real_rows_of_the_six_chaining_kinds_fire_once_for_one_event_test() -> Nil
 /// The times a step writes a 0x247 of type 15, a drain's blow.
 fn drains_logged_at(steps steps: List(#(Int, List(Effect)))) -> List(Int) {
   list.flat_map(steps, fn(step) {
-    support.frames_of(message_id: combat_log.message_id, effects: step.1)
-    |> list.filter_map(fn(frame) {
-      case combat_log.decode(frame.body) {
-        Ok(combat_log.CombatLog(entry: combat_log_entry.Transference(..))) ->
-          Ok(step.0)
-        _ -> Error(Nil)
-      }
-    })
+    list.map(support.drain_logs(effects: step.1), fn(_) { step.0 })
   })
 }
 

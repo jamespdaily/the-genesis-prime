@@ -50,15 +50,15 @@ import genesis_prime/unit/cast/state.{
   type Aimed, type Caster, type Effect, type GateDecision, type Holder,
   type Paid, type Reached, type State, type StrikeGate, type Struck,
   type TargetVerdict, type TickAsked, type TickKey, type Ticking, type TickingOn,
-  type Verdict, Accept, Broadcast, CancelTimer, Caster, CasterChangeStarts,
-  CasterSide, ChargeLevel, ChargeStep, CooldownModifierEnds,
-  CooldownModifierStarts, Deflected, DrainDue, FieldLook, FindProxyTickUnits,
-  Finish, ForcedMoveStart, Gain, Go, Heal, Healed, HeldChange, Hit,
-  HitOtherPlayer, Immune, Lingering, Live, Look, ModifierEnd, ModifierStart,
-  NodesEnd, NotBuilt, PlayerChangeEnd, ProcDue, ProxyTickAsked, QuestAdvanceDue,
-  Refuse, RepeatHeld, RestrictionEnd, Send, StartChild, StartHeld, Starts, State,
-  StateEnd, StrikeWithBlow, TargetModifierStart, TellHeal, Tick, TickAsked,
-  TickStrike, TickingOn, UnitSide, WindowEnd,
+  type Verdict, Accept, Broadcast, CancelTimer, CasterChangeStarts, CasterSide,
+  ChargeLevel, ChargeStep, CooldownModifierEnds, CooldownModifierStarts,
+  Deflected, DrainDue, FieldLook, FindProxyTickUnits, Finish, ForcedMoveStart,
+  Gain, Go, Heal, Healed, HeldChange, Hit, HitOtherPlayer, Immune, Lingering,
+  Live, Look, ModifierEnd, ModifierStart, NodesEnd, NotBuilt, PlayerChangeEnd,
+  ProcDue, ProxyTickAsked, QuestAdvanceDue, Refuse, RepeatHeld, RestrictionEnd,
+  Send, StartChild, StartHeld, Starts, State, StateEnd, StrikeWithBlow,
+  TargetModifierStart, TellHeal, Tick, TickAsked, TickStrike, TickingOn,
+  UnitSide, WindowEnd,
 } as cast_state
 import genesis_prime/unit/sight/held_state
 import gleam/bool
@@ -878,14 +878,7 @@ fn healed_by_tick(
       critical: rolled.critical,
     )
   #(
-    Caster(
-      ..caster,
-      vitals: damage.Vitals(
-        ..caster.vitals,
-        health: caster.vitals.health + split.health,
-        shield: caster.vitals.shield + split.shield,
-      ),
-    ),
+    cast_heal.raised_by(caster:, split:),
     list.flatten([
       tick_written(cast_id:, effect_id:, unit_id: caster.unit_id, descriptions: [
         cast_heal.heal_description(healed:),
@@ -925,9 +918,9 @@ fn tick_written(
 /// map, the description being what the player applied (`cast_heal.applied`), and heals
 /// nothing here; a hit writes its 0x7f8 to the map,
 /// whichever go's schedule asked it, since the unit took the damage and its health news
-/// goes out, and one that kills drops the unit's ticks, while the description of a row of
-/// `drains` is left out of the 0x7f8, which is not written when none is left (the 0x247 of
-/// type 15 shows it); a deflect or an immunity writes nothing; no answer for a round of the row's current schedule (the unit is gone, or
+/// goes out, and one that kills drops the unit's ticks, while a hit of a row of `drains`
+/// writes no 0x7f8 (the 0x247 of type 15 shows it); a deflect or an immunity writes
+/// nothing; no answer for a round of the row's current schedule (the unit is gone, or
 /// refused the tick for a life it no longer has) drops the unit's ticks and ends its node
 /// now (`node_ended_now`), so the cast's 0x811 or 0x7fe goes when the round closes. No
 /// answer for a round of an earlier schedule does nothing: the later go's own ticks ask
@@ -954,20 +947,18 @@ pub fn tick_outcome(
       ),
     )
     Some(Hit(descriptions:, ..)), _ -> {
-      let shown =
-        list.filter(descriptions, fn(description) {
-          !list.any(drains, fn(drain) {
-            drain.effect_id.value == description.spell4_effects_id
-          })
-        })
-      let written = case shown, descriptions {
-        [], [_, ..] -> []
-        _, _ ->
+      let written = case
+        spell_plan.drain_for(drains:, effect_id: asked.effect_id)
+      {
+        Ok(_) -> []
+        Error(Nil) ->
           tick_written(
             cast_id:,
             effect_id: asked.effect_id,
             unit_id: asked.unit_id,
-            descriptions: list.map(shown, fn(description) { description.damage }),
+            descriptions: list.map(descriptions, fn(description) {
+              description.damage
+            }),
           )
       }
       let killed =

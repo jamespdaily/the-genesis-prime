@@ -490,6 +490,14 @@ pub type Drain {
   )
 }
 
+/// The drain among these whose blows are of the Spell4Effects row `effect_id`.
+pub fn drain_for(
+  drains drains: List(Drain),
+  effect_id effect_id: Spell4EffectsId,
+) -> Result(Drain, Nil) {
+  list.find(drains, fn(drain) { drain.effect_id == effect_id })
+}
+
 /// The `Drain` of a Transference row of the spell, or the column that cannot be read.
 pub fn drain_of(
   spell4_id spell4_id: Int,
@@ -5045,11 +5053,8 @@ fn spell_of(
   )
   use struck_gates <- result.try(struck_gates_of(tables:, place:, readings:))
   use drains <- result.try(
-    list.filter(effects, fn(effect) {
-      effect_kind.kind_of(effect_type: effect.effect_type)
-      == effect_kind.Transference
-    })
-    |> list.try_map(drain_of(spell4_id: row.id, effect: _)),
+    rows_of_kind(readings:, kind: effect_kind.Transference)
+    |> list.try_map(fn(found) { drain_of(spell4_id: row.id, effect: found.0) }),
   )
   use stealth_change <- result.try(stealth_change_of(
     spell4_id:,

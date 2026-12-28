@@ -53,7 +53,9 @@ import genesis_prime/data/message/transference_heal.{type TransferenceHeal}
 import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
 import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
 import genesis_prime/data/message/unit_tether_anchor.{UnitTetherAnchor}
-import genesis_prime/data/table/id.{type Spell4BaseId, type Spell4Id}
+import genesis_prime/data/table/id.{
+  type Spell4BaseId, type Spell4Id, Spell4EffectsId,
+}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/hit
@@ -72,6 +74,7 @@ import genesis_prime/unit/cast/state.{
   WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/combat_log_options
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -913,21 +916,28 @@ pub fn drains_listed_plain(
   go go: SpellGo,
   drains drains: List(spell_plan.Drain),
 ) -> SpellGo {
-  let drained = list.map(drains, fn(drain) { drain.effect_id.value })
+  use <- bool.guard(when: list.is_empty(drains), return: go)
   SpellGo(
     ..go,
     targets: list.map(go.targets, fn(target) {
       SpellTargetInfo(
         ..target,
         effects: list.map(target.effects, fn(effect) {
-          case list.contains(drained, effect.spell4_effects_id) {
-            True -> SpellEffectInfo(..effect, result: target_info.bit())
-            False -> effect
+          let effect_id = Spell4EffectsId(effect.spell4_effects_id)
+          case spell_plan.drain_for(drains:, effect_id:) {
+            Ok(_) -> SpellEffectInfo(..effect, result: target_info.bit())
+            Error(Nil) -> effect
           }
         }),
       )
     }),
   )
+}
+
+/// The health a blow took: its health damage without the overkill, which is the number the
+/// client's damage line reads (`0x140563dc0`).
+pub fn health_dealt(damage damage: SpellDamageDescription) -> Int {
+  int.max(damage.health_damage_with_overkill - damage.overkill, 0)
 }
 
 /// The type 15 entry of a drain's blow: the damage as the client's damage line reads it, the
@@ -940,10 +950,7 @@ pub fn transference_log(
   heals heals: List(TransferenceHeal),
 ) -> CombatLogTransference {
   CombatLogTransference(
-    damage_amount: int.max(
-      damage.health_damage_with_overkill - damage.overkill,
-      0,
-    ),
+    damage_amount: health_dealt(damage:),
     damage_type: damage.damage_type,
     shield: damage.shield_absorbed,
     absorption: damage.absorbed,

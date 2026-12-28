@@ -5211,7 +5211,8 @@ fn tick_closed(
       let drains = holder.spell.drains
       let #(cast, written) =
         cast_tick.tick_outcome(cast:, row:, asked:, struck:, drains:, now_ms:)
-      // A tick's drain is shown at once, whatever its row's delay.
+      // A tick's drain is shown at once, whatever its row's delay: a guess, which no client
+      // fact settles.
       let paid =
         drain.paid(
           dealt: drain.dealt_in(drains:, struck: option.values([struck])),
