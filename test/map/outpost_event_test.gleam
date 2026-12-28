@@ -15,9 +15,8 @@
 import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus, Active, Succeeded,
 }
-import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId,
+  Creature2Id, PublicEventId, PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon_event.{
@@ -204,32 +203,6 @@ pub fn a_step_needs_enough_weight_to_stand_test() -> Nil {
   })
 }
 
-/// The entity types of a stored creature, of a static object a player uses and of one a
-/// player collects.
-const stored_entities = [0, 10, 8]
-
-/// A unit for each stored spawn of World 1319, as the database's rows give it.
-fn stored_units(
-  database: String,
-  tables: store.Tables,
-) -> List(target_group.Unit) {
-  content_support.stored_spawns(database:)
-  |> list.filter(fn(row) {
-    row.world_id == 1319 && list.contains(stored_entities, row.entity_type)
-  })
-  |> list.map(fn(row) {
-    let assert Ok(creature) =
-      creature2.get(tables:, id: Creature2Id(row.creature_id))
-      as int.to_string(row.creature_id)
-    target_group.Unit(
-      creature_id: Creature2Id(row.creature_id),
-      faction_id: Faction2Id(row.faction_id),
-      unit_race_id: creature2.unit_race_id(creature),
-      set_id: 0,
-    )
-  })
-}
-
 /// The first `count` stored units of these creatures, which the world must hold.
 fn first(
   stored: List(target_group.Unit),
@@ -278,7 +251,12 @@ pub fn outpost_m13_goes_from_captain_milo_to_his_shuttle_test() -> Nil {
       database:,
       tables: fixture_tables.shared(),
     )
-  let stored = stored_units(database, tables)
+  let stored =
+    content_support.units_of_world(
+      rows: content_support.stored_spawns(database:),
+      tables:,
+      world_id: 1319,
+    )
   let state =
     events.new(
       tables:,

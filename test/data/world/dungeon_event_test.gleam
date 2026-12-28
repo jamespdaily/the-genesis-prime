@@ -27,8 +27,7 @@
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type Creature2Id, Creature2Id, Faction2Id, PublicEventId, TargetGroupId,
-  WorldLocation2Id,
+  type Creature2Id, Creature2Id, PublicEventId, TargetGroupId, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/public_event
@@ -42,7 +41,6 @@ import genesis_prime/data/world/dungeon_event.{
 }
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/start_place
-import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event as event_rule
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/step/step.{OwnEvent, Started}
@@ -540,14 +538,6 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
   )
 }
 
-/// The entity types of a stored creature, of a static object a player uses and of one a
-/// player collects.
-const creature_entity = 0
-
-const static_entity = 10
-
-const collectible_entity = 8
-
 fn by_world_and_prop(first: #(Int, Int), second: #(Int, Int)) -> order.Order {
   order.break_tie(
     int.compare(first.0, second.0),
@@ -570,25 +560,7 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
     )
   assert dungeon.worlds(tables) != [] as "a dungeon is stored"
   list.each(dungeon.worlds(tables), fn(world_id) {
-    let units =
-      list.filter(rows, fn(row) {
-        row.world_id == world_id
-        && list.contains(
-          [creature_entity, static_entity, collectible_entity],
-          row.entity_type,
-        )
-      })
-      |> list.map(fn(row) {
-        let assert Ok(creature) =
-          creature2.get(tables:, id: Creature2Id(row.creature_id))
-          as int.to_string(row.creature_id)
-        target_group.Unit(
-          creature_id: Creature2Id(row.creature_id),
-          faction_id: Faction2Id(row.faction_id),
-          unit_race_id: creature2.unit_race_id(creature),
-          set_id: 0,
-        )
-      })
+    let units = content_support.units_of_world(rows:, tables:, world_id:)
     let state =
       event_rule.new(
         tables:,
