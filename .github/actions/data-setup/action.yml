@@ -37,25 +37,14 @@ runs:
           return 1
         }
         start_postgres || start_postgres
-    # The client's data is never cached: a fork's pull request can restore caches.
+    # The client's data is never cached: a fork's pull request can restore caches. The script gives each try a time
+    # limit, which actions/checkout does not.
     - name: Fetch the client's data
-      id: client_data
       if: ${{ inputs.client == 'true' }}
-      continue-on-error: true
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        repository: ${{ github.repository_owner }}/genesis-client-data
-        ssh-key: ${{ inputs.client-data-key }}
-        path: client-data
-        persist-credentials: false
-    - name: Fetch the client's data again
-      if: ${{ steps.client_data.outcome == 'failure' }}
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        repository: ${{ github.repository_owner }}/genesis-client-data
-        ssh-key: ${{ inputs.client-data-key }}
-        path: client-data
-        persist-credentials: false
+      shell: bash
+      env:
+        CLIENT_DATA_KEY: ${{ inputs.client-data-key }}
+      run: scripts/data/client_data.sh fetch "$GITHUB_REPOSITORY_OWNER/genesis-client-data" client-data
     # Fails, naming the publishing command, when the data was packed from other versions
     # of the files it is made with. Variables name the client's exe, the world data and the ground, as
     # env.sh does on a development machine; there is no Ghidra here, and only the leg that builds the
