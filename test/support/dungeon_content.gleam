@@ -1,9 +1,44 @@
-//// The built dungeons for a test whose tables come from no content load.
+//// The built dungeons' records as the rule tests walk them, and the pads, for a test whose
+//// tables come from no content load: the dungeon tables hold the same
+//// (`the_stored_dungeons_are_the_records_the_rule_tests_walk_test`).
 
+import genesis_prime/data/table/id.{
+  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId,
+  WorldLocation2Id,
+}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/dungeon_event.{
+  AfterGoal, AfterGoals, AfterUse, Alone, Ambush, Arrived, AtEnd, AtPause, Bonus,
+  Counted, Door, DungeonEvent, InCircle, InZone, Medals, Named, Pause, PropDoor,
+  Spline, Straight, TimerBonus, Used, UsedOf, Wait, Walk, Walked, Window,
+  WithEvent, WithGoal, WithTheGroup,
+}
+import genesis_prime/data/world/dungeon_rows.{type Selected, Selected}
+import genesis_prime/data/world/public_event
+import genesis_prime/data/world/start_place
 import genesis_prime/root/content/dungeon as content_dungeon
+import gleam/option.{None, Some}
 import support/database_support
 import support/owned_key
+
+/// The records, in the order the rule tests walk them.
+pub fn records() -> Selected {
+  Selected(dungeons:, pads:, events: [
+    kel_voreth,
+    stormtalons_lair,
+    swordmaiden,
+    skullcano,
+    infestation,
+    fragment_zero,
+  ])
+}
+
+/// Puts the records' dungeons and events under the key, once, as the content load puts the
+/// rows'.
+pub fn put(key key: store.Key) -> Nil {
+  content_dungeon.put(key:, selected: records())
+}
 
 /// `tables` naming a key that holds the built dungeons and their events, as a load's tables name
 /// its own. The terms are put once for the run.
@@ -11,8 +46,555 @@ pub fn named(tables tables: store.Tables) -> store.Tables {
   let key =
     database_support.once("built_dungeons_key", fn() {
       let key = owned_key.new_shared_key()
-      content_dungeon.put(key:)
+      put(key:)
       key
     })
   store.with_content(tables:, key:)
 }
+
+const dungeons: List(dungeon.Dungeon) = [
+  dungeon.Dungeon(
+    world_id: 1336,
+    entrances: [dungeon.Entrance(33_528, 24_997, faction: None)],
+    exit_creature_id: 40_771,
+    start_location_id: 40_297,
+    entry: dungeon.WalkedInto(None),
+    fall_height: None,
+    finder_map_id: Some(11),
+  ),
+  dungeon.Dungeon(
+    world_id: 382,
+    entrances: [dungeon.Entrance(23_700, 12_676, faction: None)],
+    exit_creature_id: 40_770,
+    start_location_id: 17_697,
+    entry: dungeon.WalkedInto(
+      Some(public_event.Circle(x: 5592.87, z: -1783.6, radius: 2.5)),
+    ),
+    fall_height: None,
+    finder_map_id: Some(10),
+  ),
+  dungeon.Dungeon(
+    world_id: 1271,
+    entrances: [dungeon.Entrance(52_411, 32_913, faction: None)],
+    exit_creature_id: 41_148,
+    // A guess: the row before the three wing entrances 34429 to 34431, on the ground.
+    start_location_id: 34_428,
+    entry: dungeon.WalkedInto(
+      Some(public_event.Circle(x: 549.6, z: -3801.0, radius: 4.0)),
+    ),
+    fall_height: Some(-900.0),
+    finder_map_id: Some(12),
+  ),
+  dungeon.Dungeon(
+    world_id: 1263,
+    entrances: [dungeon.Entrance(32_444, 45_623, faction: None)],
+    exit_creature_id: 40_772,
+    start_location_id: 17_870,
+    entry: dungeon.Clicked(reach: 9.0),
+    fall_height: None,
+    finder_map_id: Some(8),
+  ),
+  dungeon.Dungeon(
+    world_id: 1232,
+    entrances: [
+      dungeon.Entrance(
+        22_988,
+        16_585,
+        faction: Some(Faction2Id(start_place.exile)),
+      ),
+      dungeon.Entrance(
+        36_831,
+        28_998,
+        faction: Some(Faction2Id(start_place.dominion)),
+      ),
+    ],
+    exit_creature_id: 22_806,
+    start_location_id: 49_654,
+    entry: dungeon.Clicked(reach: 9.0),
+    fall_height: None,
+    finder_map_id: None,
+  ),
+  dungeon.Dungeon(
+    world_id: 3180,
+    entrances: [
+      dungeon.Entrance(
+        68_961,
+        49_362,
+        faction: Some(Faction2Id(start_place.dominion)),
+      ),
+      dungeon.Entrance(
+        69_029,
+        49_361,
+        faction: Some(Faction2Id(start_place.dominion)),
+      ),
+      dungeon.Entrance(
+        69_012,
+        49_337,
+        faction: Some(Faction2Id(start_place.exile)),
+      ),
+      dungeon.Entrance(
+        69_030,
+        49_363,
+        faction: Some(Faction2Id(start_place.exile)),
+      ),
+    ],
+    exit_creature_id: 69_013,
+    start_location_id: 48_725,
+    entry: dungeon.Clicked(reach: 9.0),
+    fall_height: None,
+    finder_map_id: None,
+  ),
+]
+
+const pads = [
+  dungeon.Pad(42_801, 22_069, after: None),
+  dungeon.Pad(42_803, 22_069, after: None),
+  dungeon.Pad(42_804, 22_069, after: None),
+  dungeon.Pad(25_368, 18_120, after: Some(PublicEventObjectiveId(323))),
+]
+
+const incubation_airlock =
+  Some(InCircle(public_event.Circle(x: 9680.8, z: -6098.5, radius: 16.0)))
+
+const biomatics_airlock =
+  Some(InCircle(public_event.Circle(x: 10_117.7, z: -6117.8, radius: 16.0)))
+
+const life_overseers_creche = Some(InZone(4623))
+
+const infestation_first_hall =
+  Some(InCircle(public_event.Circle(x: 0.03, z: 71.0, radius: 50.0)))
+
+const kel_voreth =
+  DungeonEvent(
+    event_id: PublicEventId(161),
+    steps: [
+      [
+        Named(
+          PublicEventObjectiveId(445),
+          creatures: [
+            Creature2Id(51_068),
+            Creature2Id(51_069),
+            Creature2Id(50_991),
+            Creature2Id(50_992),
+          ],
+        ),
+      ],
+      [Counted(PublicEventObjectiveId(444))],
+      [Counted(PublicEventObjectiveId(446))],
+      [
+        Named(
+          PublicEventObjectiveId(449),
+          creatures: [Creature2Id(32_531), Creature2Id(32_533)],
+        ),
+      ],
+    ],
+    bonus: [],
+    timer: TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000),
+    medals: Some(Medals(bronze: 4250, silver: 6750, gold: 8350)),
+    held: [],
+    doors: [
+      Door(Creature2Id(32_778), opened_by: [PublicEventObjectiveId(445)]),
+      Door(Creature2Id(32_779), opened_by: [PublicEventObjectiveId(444)]),
+      Door(Creature2Id(54_221), opened_by: [PublicEventObjectiveId(446)]),
+      Door(Creature2Id(34_155), opened_by: []),
+    ],
+    walks: [],
+    windows: [],
+    waits: [],
+  )
+
+const stormtalons_lair =
+  DungeonEvent(
+    event_id: PublicEventId(145),
+    steps: [
+      [Counted(PublicEventObjectiveId(312))],
+      [Counted(PublicEventObjectiveId(313))],
+      [Named(PublicEventObjectiveId(314), creatures: [Creature2Id(17_163)])],
+    ],
+    bonus: [],
+    timer: TimerBonus(PublicEventObjectiveId(3201), within_ms: 2_400_000),
+    medals: Some(Medals(bronze: 1500, silver: 6000, gold: 7600)),
+    held: [],
+    doors: [
+      Door(Creature2Id(35_180), opened_by: [PublicEventObjectiveId(312)]),
+      Door(Creature2Id(40_735), opened_by: []),
+      Door(Creature2Id(36_078), opened_by: [PublicEventObjectiveId(313)]),
+      Door(Creature2Id(36_079), opened_by: []),
+    ],
+    walks: [],
+    windows: [],
+    waits: [],
+  )
+
+const swordmaiden =
+  DungeonEvent(
+    event_id: PublicEventId(166),
+    steps: [
+      [Counted(PublicEventObjectiveId(479))],
+      [
+        Counted(PublicEventObjectiveId(480)),
+        Counted(PublicEventObjectiveId(483)),
+        Counted(PublicEventObjectiveId(486)),
+      ],
+      [Counted(PublicEventObjectiveId(492))],
+    ],
+    bonus: [],
+    timer: TimerBonus(PublicEventObjectiveId(3204), within_ms: 3_600_000),
+    medals: Some(Medals(bronze: 9400, silver: 11_600, gold: 14_300)),
+    held: [],
+    doors: [
+      // A guess that this is the temple's door: its name, "Sanctum Door", and the map's one
+      // boss door.
+      Door(
+        Creature2Id(29_894),
+        opened_by: [
+          PublicEventObjectiveId(480),
+          PublicEventObjectiveId(483),
+          PublicEventObjectiveId(486),
+        ],
+      ),
+      // A guess that these are the vine doors: the name "Torine Route Door" and their model.
+      Door(Creature2Id(39_856), opened_by: []),
+      // A guess that these are the boss walls: the name "Generic Boss Door" and their model.
+      Door(Creature2Id(44_332), opened_by: []),
+    ],
+    walks: [],
+    windows: [],
+    waits: [],
+  )
+
+const skullcano =
+  DungeonEvent(
+    event_id: PublicEventId(148),
+    steps: [
+      [Counted(PublicEventObjectiveId(322))],
+      [Counted(PublicEventObjectiveId(323))],
+      [
+        Named(
+          PublicEventObjectiveId(324),
+          creatures: [Creature2Id(24_489), Creature2Id(24_895)],
+        ),
+      ],
+    ],
+    bonus: [],
+    timer: TimerBonus(PublicEventObjectiveId(3203), within_ms: 2_700_000),
+    medals: Some(Medals(bronze: 6300, silver: 8800, gold: 10_600)),
+    held: [],
+    doors: [
+      Door(Creature2Id(32_942), opened_by: [PublicEventObjectiveId(322)]),
+      // The wall by Octog, a guess that it stands open.
+      Door(Creature2Id(44_332), opened_by: []),
+      Door(Creature2Id(32_943), opened_by: [PublicEventObjectiveId(323)]),
+    ],
+    walks: [],
+    windows: [],
+    waits: [],
+  )
+
+const infestation =
+  DungeonEvent(
+    event_id: PublicEventId(95),
+    steps: [
+      [
+        Arrived(
+          PublicEventObjectiveId(1005),
+          place: None,
+          further: infestation_first_hall,
+        ),
+      ],
+      [Used(PublicEventObjectiveId(228))],
+      [Used(PublicEventObjectiveId(1007))],
+      [
+        Arrived(
+          PublicEventObjectiveId(1438),
+          place: Some(WorldLocation2Id(32_902)),
+          further: None,
+        ),
+      ],
+      [Used(PublicEventObjectiveId(230))],
+      [
+        Named(PublicEventObjectiveId(229), creatures: [Creature2Id(22_669)]),
+        Named(PublicEventObjectiveId(1500), creatures: [Creature2Id(26_833)]),
+      ],
+    ],
+    bonus: [],
+    timer: TimerBonus(PublicEventObjectiveId(4703), within_ms: 1_080_000),
+    medals: None,
+    held: [
+      PublicEventObjectiveId(1007),
+      PublicEventObjectiveId(229),
+      PublicEventObjectiveId(1500),
+    ],
+    doors: [
+      PropDoor(
+        Creature2Id(22_494),
+        prop: 1_070_889,
+        opens: AfterGoals([PublicEventObjectiveId(228)]),
+      ),
+      PropDoor(
+        Creature2Id(22_494),
+        prop: 2_209_465,
+        opens: AfterGoals([PublicEventObjectiveId(1007)]),
+      ),
+      PropDoor(
+        Creature2Id(22_494),
+        prop: 1_070_904,
+        opens: AfterUse(used: Creature2Id(22_662)),
+      ),
+    ],
+    walks: [],
+    windows: [],
+    waits: [],
+  )
+
+const fragment_zero =
+  DungeonEvent(
+    event_id: PublicEventId(680),
+    steps: [
+      [Arrived(PublicEventObjectiveId(4397), place: None, further: None)],
+      [Arrived(PublicEventObjectiveId(4422), place: None, further: None)],
+      [
+        Named(
+          PublicEventObjectiveId(4425),
+          creatures: [Creature2Id(67_999), Creature2Id(68_000)],
+        ),
+      ],
+      [
+        Arrived(
+          PublicEventObjectiveId(4426),
+          place: None,
+          further: incubation_airlock,
+        ),
+      ],
+      [
+        Arrived(
+          PublicEventObjectiveId(4421),
+          place: Some(WorldLocation2Id(48_716)),
+          further: None,
+        ),
+      ],
+      [
+        Counted(PublicEventObjectiveId(4423)),
+        Counted(PublicEventObjectiveId(4449)),
+        Counted(PublicEventObjectiveId(4450)),
+        Used(PublicEventObjectiveId(4424)),
+      ],
+      [
+        Arrived(
+          PublicEventObjectiveId(4427),
+          place: None,
+          further: incubation_airlock,
+        ),
+      ],
+      [
+        Arrived(
+          PublicEventObjectiveId(4429),
+          place: None,
+          further: biomatics_airlock,
+        ),
+      ],
+      [
+        Arrived(
+          PublicEventObjectiveId(4420),
+          place: Some(WorldLocation2Id(48_726)),
+          further: None,
+        ),
+      ],
+      [
+        Counted(PublicEventObjectiveId(4417)),
+        Used(PublicEventObjectiveId(4432)),
+      ],
+      [Arrived(PublicEventObjectiveId(4418), place: None, further: None)],
+      [
+        Arrived(
+          PublicEventObjectiveId(4430),
+          place: None,
+          further: life_overseers_creche,
+        ),
+      ],
+      [
+        Arrived(
+          PublicEventObjectiveId(4443),
+          place: None,
+          further: life_overseers_creche,
+        ),
+      ],
+      [Counted(PublicEventObjectiveId(4444))],
+      [Used(PublicEventObjectiveId(4445))],
+      [
+        Walked(
+          PublicEventObjectiveId(4655),
+          creature: Creature2Id(68_886),
+          mark: AtPause,
+        ),
+      ],
+      [Arrived(PublicEventObjectiveId(4446), place: None, further: None)],
+      [Used(PublicEventObjectiveId(4641))],
+      [
+        Walked(
+          PublicEventObjectiveId(4447),
+          creature: Creature2Id(68_860),
+          mark: AtEnd,
+        ),
+      ],
+      [Used(PublicEventObjectiveId(4642))],
+    ],
+    bonus: [
+      Bonus(Counted(PublicEventObjectiveId(4416)), WithEvent),
+      Bonus(
+        Counted(PublicEventObjectiveId(4584)),
+        AfterGoal(PublicEventObjectiveId(4416)),
+      ),
+      Bonus(
+        Counted(PublicEventObjectiveId(4585)),
+        AfterGoal(PublicEventObjectiveId(4584)),
+      ),
+      Bonus(
+        Counted(PublicEventObjectiveId(4586)),
+        AfterGoal(PublicEventObjectiveId(4585)),
+      ),
+      Bonus(
+        UsedOf(
+          PublicEventObjectiveId(4448),
+          creatures: [Creature2Id(67_967), Creature2Id(67_968)],
+          spent: False,
+        ),
+        AfterGoal(PublicEventObjectiveId(4421)),
+      ),
+      Bonus(
+        Used(PublicEventObjectiveId(4454)),
+        AfterGoal(PublicEventObjectiveId(4421)),
+      ),
+      Bonus(
+        Used(PublicEventObjectiveId(4455)),
+        AfterGoal(PublicEventObjectiveId(4421)),
+      ),
+      Bonus(
+        Named(
+          PublicEventObjectiveId(4632),
+          creatures: [Creature2Id(68_811), Creature2Id(68_812)],
+        ),
+        AfterGoal(PublicEventObjectiveId(4421)),
+      ),
+      Bonus(
+        UsedOf(
+          PublicEventObjectiveId(4431),
+          creatures: [Creature2Id(67_965)],
+          spent: True,
+        ),
+        WithGoal(PublicEventObjectiveId(4429)),
+      ),
+      Bonus(
+        Used(PublicEventObjectiveId(4635)),
+        WithGoal(PublicEventObjectiveId(4420)),
+      ),
+    ],
+    timer: TimerBonus(PublicEventObjectiveId(4690), within_ms: 1_800_000),
+    medals: None,
+    held: [PublicEventObjectiveId(4425)],
+    doors: [
+      PropDoor(
+        Creature2Id(65_769),
+        prop: 16_071_773_869_041,
+        opens: AfterGoals([PublicEventObjectiveId(4425)]),
+      ),
+      PropDoor(
+        Creature2Id(65_769),
+        prop: 16_316_587_004_913,
+        opens: AfterGoals([PublicEventObjectiveId(4426)]),
+      ),
+      PropDoor(
+        Creature2Id(65_769),
+        prop: 52_694_960_002_010,
+        opens: AfterGoals([PublicEventObjectiveId(4427)]),
+      ),
+      PropDoor(
+        Creature2Id(65_769),
+        prop: 52_798_039_217_114,
+        opens: AfterGoals([PublicEventObjectiveId(4429)]),
+      ),
+      PropDoor(
+        Creature2Id(65_769),
+        prop: 46_372_768_142_324,
+        opens: AfterGoals([PublicEventObjectiveId(4418)]),
+      ),
+      PropDoor(
+        Creature2Id(65_769),
+        prop: 46_269_688_927_220,
+        opens: AfterGoals([PublicEventObjectiveId(4430)]),
+      ),
+    ],
+    walks: [
+      // Captain Hugo goes from his cell to his room's door, stops, and runs to the airlock.
+      Walk(
+        creature: Creature2Id(68_886),
+        opens: PublicEventObjectiveId(4655),
+        company: Alone,
+        parts: [
+          Spline(21_838, ambushes: []),
+          Pause(5000),
+          Spline(21_841, ambushes: []),
+          Straight(WorldLocation2Id(48_672)),
+          Straight(WorldLocation2Id(48_529)),
+          Straight(WorldLocation2Id(49_299)),
+        ],
+      ),
+      // His way back to the ship, with the group and through three ambushes.
+      Walk(
+        creature: Creature2Id(68_860),
+        opens: PublicEventObjectiveId(4447),
+        company: WithTheGroup,
+        parts: [
+          Spline(
+            21_842,
+            ambushes: [
+              Ambush(1, [Creature2Id(69_062)], at_most_ms: 90_000),
+              Ambush(2, [Creature2Id(69_063)], at_most_ms: 90_000),
+              Ambush(
+                3,
+                [Creature2Id(69_064), Creature2Id(69_065)],
+                at_most_ms: 90_000,
+              ),
+            ],
+          ),
+          Spline(21_920, ambushes: []),
+        ],
+      ),
+      // The friendly Skeech.
+      Walk(
+        creature: Creature2Id(67_991),
+        opens: PublicEventObjectiveId(4422),
+        company: Alone,
+        parts: [Spline(21_412, ambushes: [])],
+      ),
+    ],
+    windows: [
+      Window(
+        Creature2Id(67_961),
+        from: None,
+        until: Some(PublicEventObjectiveId(4655)),
+      ),
+      Window(
+        Creature2Id(68_886),
+        from: Some(PublicEventObjectiveId(4655)),
+        until: Some(PublicEventObjectiveId(4447)),
+      ),
+      Window(
+        Creature2Id(68_860),
+        from: Some(PublicEventObjectiveId(4447)),
+        until: Some(PublicEventObjectiveId(4642)),
+      ),
+      Window(
+        Creature2Id(68_854),
+        from: Some(PublicEventObjectiveId(4642)),
+        until: None,
+      ),
+    ],
+    waits: [
+      Wait(
+        PublicEventObjectiveId(4641),
+        creature: Creature2Id(68_886),
+        mark: AtEnd,
+      ),
+    ],
+  )

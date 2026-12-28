@@ -61,6 +61,8 @@ type Failure {
   Run(failure: retail_giver_import.Failure)
   /// The database could not be reached.
   Database(failure: dev_database.Failure)
+  /// The dungeon tables gave no records.
+  Dungeons(failure: content_dungeon.LoadFailure)
 }
 
 pub fn main() -> Nil {
@@ -94,10 +96,13 @@ fn run() -> Result(String, Failure) {
   use tables <- result.try(
     table.read(from: table_folder.path()) |> result.map_error(TablesUnreadable),
   )
+  use dungeons <- result.try(
+    content_dungeon.load(db:, tables:) |> result.map_error(Dungeons),
+  )
   use context <- result.try(
     retail_giver_import.read_context(
       // The tool runs no content load, so the built dungeons are put under a key of this run's own.
-      tables: content_dungeon.beside(tables:),
+      tables: content_dungeon.beside(tables:, selected: dungeons),
       language_file: client_folder.language_path(),
       folder: table_folder.terrain_path(),
     )
@@ -163,5 +168,7 @@ fn describe(failure failure: Failure) -> String {
       <> reason
     Run(failure:) -> retail_giver_import.describe(failure:)
     Database(failure:) -> dev_database.describe(failure, "read the spawn rows")
+    Dungeons(failure:) ->
+      "the dungeon rows were not read: " <> content_dungeon.describe(failure:)
   }
 }

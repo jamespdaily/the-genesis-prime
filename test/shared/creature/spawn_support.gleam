@@ -25,7 +25,6 @@ import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_set as content_creature_set
-import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
@@ -73,6 +72,7 @@ import shared/player/zone_welcome_support
 import shared/spell/server_proxy_support
 import support/character_tables
 import support/database_support
+import support/dungeon_content
 import support/literal_area
 import support/owned_key
 import support/place_support
@@ -1191,7 +1191,7 @@ fn put_worlds(
   book book: creature_route_book.RouteBook,
   more_ids more_ids: List(SpawnId),
 ) -> Nil {
-  content_dungeon.put(key:)
+  dungeon_content.put(key:)
   content_game_number.put(key:, numbers:)
   manifest.put(key:, manifest: option.None)
   content_spawn.put_summon_checks(key:, checks: summon_checks())

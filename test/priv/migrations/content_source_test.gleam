@@ -197,6 +197,50 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "public_event_unit",
       "insert into public_event_unit (public_event_id, unit_number, objective_id, creature2_id, origin, x, y, z, facing, creature_source, source) values (1, 1, 1, 1, 'spawned', 0, 0, 0, 0, 'server_choice', 'server_choice')",
     ),
+    Row(
+      "dungeon",
+      "insert into dungeon (world_id, start_location_id, exit_creature_id, clicked, source) values (1, 1, 1, false, 'server_choice')",
+    ),
+    Row(
+      "dungeon_entrance",
+      "insert into dungeon_entrance (creature_id, world_id, position, return_location_id, source) values (1, 1, 1, 1, 'server_choice')",
+    ),
+    Row(
+      "dungeon_event",
+      "insert into dungeon_event (event_id, world_id, timer_objective_id, timer_within_ms, source) values (1, 1, 1, 1, 'server_choice')",
+    ),
+    Row(
+      "dungeon_goal",
+      "insert into dungeon_goal (objective_id, event_id, step, position, kind, source) values (1, 1, 1, 1, 'counted', 'server_choice')",
+    ),
+    Row(
+      "dungeon_pad",
+      "insert into dungeon_pad (creature_id, world_id, landing_location_id, source) values (2, 1, 1, 'server_choice')",
+    ),
+    Row(
+      "dungeon_door",
+      "insert into dungeon_door (event_id, creature_id, prop, source) values (1, 3, 0, 'server_choice')",
+    ),
+    Row(
+      "dungeon_door_goal",
+      "insert into dungeon_door_goal (event_id, creature_id, prop, objective_id, source) values (1, 3, 0, 1, 'server_choice')",
+    ),
+    Row(
+      "dungeon_walk",
+      "insert into dungeon_walk (event_id, creature_id, opens_goal_id, with_group, source) values (1, 4, 1, false, 'server_choice')",
+    ),
+    Row(
+      "dungeon_walk_part",
+      "insert into dungeon_walk_part (event_id, creature_id, position, spline_id, source) values (1, 4, 1, 1, 'server_choice')",
+    ),
+    Row(
+      "dungeon_walk_ambush",
+      "insert into dungeon_walk_ambush (event_id, creature_id, position, node_event_id, ambusher_ids, at_most_ms, at_most_source, source) values (1, 4, 1, 1, '{1}', 1, 'server_choice', 'server_choice')",
+    ),
+    Row(
+      "dungeon_window",
+      "insert into dungeon_window (event_id, creature_id, from_goal_id, source) values (1, 5, 1, 'server_choice')",
+    ),
   ]
   assert list.sort(list.map(rows, fn(row) { row.table }), string.compare)
     == string.split(content_support.psql(database:, sql: content_tables), "\n")
@@ -381,4 +425,74 @@ pub fn retail_page_by_name_is_a_content_source_and_both_creature_spell_tables_le
       "a special's cooldown source stays client or server_choice; Postgres said: "
       <> cooldown
     }
+}
+
+pub fn every_source_column_of_the_dungeon_tables_refuses_an_unknown_source_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  // Each update changes migrated rows: the table, its source column, what is set and where.
+  [
+    #("dungeon", "source", "source = 'nobody'", ""),
+    #(
+      "dungeon",
+      "circle_source",
+      "circle_x = 1, circle_z = 1, circle_radius = 1, circle_source = 'nobody'",
+      " where not clicked",
+    ),
+    #(
+      "dungeon",
+      "fall_height_source",
+      "fall_height = 1, fall_height_source = 'nobody'",
+      "",
+    ),
+    #("dungeon_entrance", "source", "source = 'nobody'", ""),
+    #("dungeon_event", "source", "source = 'nobody'", ""),
+    #(
+      "dungeon_event",
+      "medal_source",
+      "medal_bronze = 1, medal_silver = 2, medal_gold = 3, medal_source = 'nobody'",
+      "",
+    ),
+    #("dungeon_goal", "source", "source = 'nobody'", ""),
+    #(
+      "dungeon_goal",
+      "creature_source",
+      "creature_source = 'nobody'",
+      " where creature_source is not null",
+    ),
+    #(
+      "dungeon_goal",
+      "location_source",
+      "location_source = 'nobody'",
+      " where location_source is not null",
+    ),
+    #(
+      "dungeon_goal",
+      "area_source",
+      "area_zone_id = 1, area_x = null, area_z = null, area_radius = null, area_source = 'nobody'",
+      " where kind = 'arrived'",
+    ),
+    #("dungeon_pad", "source", "source = 'nobody'", ""),
+    #("dungeon_door", "source", "source = 'nobody'", ""),
+    #("dungeon_door_goal", "source", "source = 'nobody'", ""),
+    #("dungeon_walk", "source", "source = 'nobody'", ""),
+    #("dungeon_walk_part", "source", "source = 'nobody'", ""),
+    #("dungeon_walk_ambush", "source", "source = 'nobody'", ""),
+    #("dungeon_walk_ambush", "at_most_source", "at_most_source = 'nobody'", ""),
+    #("dungeon_window", "source", "source = 'nobody'", ""),
+  ]
+  |> list.each(fn(row) {
+    let #(table, column, set, where) = row
+    let refused =
+      content_support.refused(
+        database:,
+        statement: "update " <> table <> " set " <> set <> where,
+      )
+    let constraint = case column {
+      "source" -> table <> "_source_is_a_content_source"
+      _ -> table <> "_" <> column <> "_is_a_content_source"
+    }
+    assert string.contains(refused, constraint)
+      as { table <> " " <> column <> ": " <> refused }
+  })
 }
