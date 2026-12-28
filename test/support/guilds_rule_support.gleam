@@ -1,18 +1,22 @@
-//// What the tests of the guilds service's rule share: characters numbered from 1 (each on the
+//// What the tests of the guilds service's rule and of a character's guild feature share:
+//// characters numbered from 1 (each on the
 //// connection of its own number), the store rows a settle and a roster read answer with, the
 //// inputs of a step and what a step sends to whom. Names, guild ids and counts are the tests'
 //// own choices. A character's rank 0 is the leader's and 9 the lowest, a guess the server
 //// makes.
 
+import bots/bot_frames
 import genesis_prime/character/guild/guild
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/guilds/guild_change.{type Facts, type Write}
 import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Delivery, type Message, type State,
-  Addressed, Enter, FromCharacter,
+  Addressed, Enter, FromCharacter, Standing,
 }
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type AskId, type ConnectionId, type Event, type ServiceEvent, type TimerId,
   type WatchId, ConnectionId, Input, Now, OwnEvent,
@@ -226,6 +230,79 @@ pub fn view(standing standing: GuildStanding) -> guild.State {
     realm_id: 1,
     guild: Some(standing),
   )
+}
+
+/// The feature of the character `player` that entered the world of the realm `realm_id`.
+pub fn entered(
+  player player: guild.Player,
+  realm_id realm_id: Int,
+) -> guild.State {
+  guild.entered(state: guild.new(), player:, realm_id:).0
+}
+
+/// What a character in no guild is told.
+pub const of_none = Standing(guild: None, online_count: 0, enter_number: 1)
+
+/// What the feature of `player` makes of the delivery, as it is.
+pub fn delivered(
+  state state: guild.State,
+  player player: guild.Player,
+  delivery delivery: Delivery,
+  now_unix_ms now_unix_ms: Int,
+) -> #(guild.State, List(guild.Effect)) {
+  guild.delivered(
+    state:,
+    player:,
+    addressed: Addressed(to: player.character_id, delivery:),
+    now_unix_ms:,
+  )
+}
+
+/// As `delivered`, with the delivery as the service sends it now: a standing answers the
+/// feature's last Enter.
+pub fn given(
+  state state: guild.State,
+  player player: guild.Player,
+  delivery delivery: Delivery,
+  now_unix_ms now_unix_ms: Int,
+) -> #(guild.State, List(guild.Effect)) {
+  let delivery = case delivery {
+    Standing(guild:, online_count:, ..) ->
+      Standing(guild:, online_count:, enter_number: state.enter_number)
+    _ -> delivery
+  }
+  delivered(state:, player:, delivery:, now_unix_ms:)
+}
+
+/// The frames the effects send, in order.
+pub fn frames(effects: List(guild.Effect)) -> List(Frame) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      guild.Send(frame:) -> Ok(frame)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The commands the effects tell the service, in order.
+pub fn told(effects: List(guild.Effect)) -> List(Command) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      guild.Shell(guild.TellGuilds(message: FromCharacter(command:, ..), ..)) ->
+        Ok(command)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The result of each 0x4C9 in `frames`.
+pub fn results(frames: List(Frame)) -> List(GuildResult) {
+  bot_frames.decoded(
+    frames,
+    guild_result_notice.message_id,
+    guild_result_notice.decode,
+  )
+  |> list.map(fn(notice) { notice.result })
 }
 
 pub fn in_guild(

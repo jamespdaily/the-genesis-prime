@@ -27,6 +27,7 @@ pub fn guild_influence_is_a_tenth_of_the_experience_and_the_bonus_doubles_it_tes
       held: Held(influence:, bonus_used:),
       experience:,
       limits:,
+      perks: [],
     )
   }
   assert after(0, 200_000, 3750) == Held(influence: 375, bonus_used: 200_000)
@@ -121,7 +122,8 @@ pub fn guild_influence_never_passes_the_cap_or_the_days_pool_test() -> Nil {
               bonus_today,
             )
             Kills(experience:) -> {
-              let after = guild_influence.gained(held:, experience:, limits:)
+              let after =
+                guild_influence.gained(held:, experience:, limits:, perks: [])
               let added = after.influence - held.influence
               let base = experience / 10
               let pool_left = limits.pool - held.bonus_used

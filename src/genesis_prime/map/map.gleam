@@ -1728,13 +1728,21 @@ fn call_ended(
   timer timer: SpawnId,
   called called: SpawnId,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  let effects = case dict.get(state.spawns, called) {
+  let effects = retire_told(state, called)
+  #(State(..state, ending: dict.delete(state.ending, timer)), Effects(effects))
+}
+
+/// The word to the spawn's creature to retire, none unless the spawn is live.
+fn retire_told(
+  state: State,
+  spawn: SpawnId,
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  case dict.get(state.spawns, spawn) {
     Ok(Live(unit_id:, life:, ..)) -> [
       tell_creature(state:, unit_id:, life:, message: Retire),
     ]
     _ -> []
   }
-  #(State(..state, ending: dict.delete(state.ending, timer)), Effects(effects))
 }
 
 /// How a run-only creature spawn is checked: `spawn.summoned` or `spawn.called`.
@@ -2785,14 +2793,9 @@ fn event_unit_removed(
     Error(Nil) -> #(state, [])
     Ok(spawn) -> {
       let state = unkeyed(state, key, spawn)
-      case
-        dict.has_key(state.run_spawns, spawn),
-        dict.get(state.spawns, spawn)
-      {
-        True, Ok(Live(unit_id:, life:, ..)) -> #(state, [
-          tell_creature(state:, unit_id:, life:, message: Retire),
-        ])
-        _, _ -> #(state, [])
+      case dict.has_key(state.run_spawns, spawn) {
+        True -> #(state, retire_told(state, spawn))
+        False -> #(state, [])
       }
     }
   }

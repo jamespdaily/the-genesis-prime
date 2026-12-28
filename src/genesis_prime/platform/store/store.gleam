@@ -1378,6 +1378,25 @@ pub fn news_fields(event event: GuildNewsEvent) -> #(Int, Int, Int, Int) {
   }
 }
 
+/// The line that `news_fields` gave these numbers.
+pub fn news_event(
+  kind kind: Int,
+  character_id number: Int,
+  value_1 value_1: Int,
+  value_2 value_2: Int,
+) -> GuildNewsEvent {
+  let member = character_id(number:)
+  case kind {
+    1 -> PerkWasUnlocked(value_1)
+    2 -> PerkWasActivated(value_1)
+    3 -> MemberWasAdded(member)
+    4 -> MemberWasRemoved(member)
+    5 -> RankWasChanged(member, old_rank: value_1, new_rank: value_2)
+    6 -> MessageOfTheDayWasSet
+    _ -> panic as "the table holds only the kinds of migration 0160"
+  }
+}
+
 /// One line of a guild's news list; a line with a later `entry_id` is newer.
 pub type GuildNewsLine {
   GuildNewsLine(entry_id: Int, event: GuildNewsEvent, at_ms: Int)

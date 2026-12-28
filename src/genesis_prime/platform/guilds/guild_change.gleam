@@ -23,6 +23,11 @@ import gleam/string
 /// bank tab counted from 0.
 pub const tab_perks = [36, 3, 7, 8, 9]
 
+/// The perk of the bank tab `tab`, counted from 0; none past the last tab.
+pub fn tab_perk(tab tab: Int) -> List(Int) {
+  tab_perks |> list.drop(tab) |> list.take(1)
+}
+
 /// The most members a guild holds, a guess the server makes.
 pub const member_cap = 500
 
@@ -558,10 +563,7 @@ pub fn news(
         ),
       ])
     SetMessage(..) -> [store.MessageOfTheDayWasSet]
-    InsertTab(tab:, ..) ->
-      list.drop(tab_perks, tab)
-      |> list.take(1)
-      |> list.map(store.PerkWasUnlocked)
+    InsertTab(tab:, ..) -> list.map(tab_perk(tab:), store.PerkWasUnlocked)
     UnlockPerk(perk:, ..) -> [store.PerkWasUnlocked(perk)]
     ActivatePerk(perk:, ..) -> [store.PerkWasActivated(perk)]
     Delete(..)

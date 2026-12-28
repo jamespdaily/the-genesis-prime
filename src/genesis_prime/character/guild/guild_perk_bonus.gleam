@@ -46,8 +46,8 @@ pub type Summon {
 
 /// What the spell of a perk does.
 type Given {
-  Raises(gain: Gain, percent: Int, lasts_ms: Int)
-  Calls(summon: Summon)
+  Raises(lasts_ms: Int, gain: Gain, percent: Int)
+  Calls(lasts_ms: Int, creature_id: Creature2Id)
 }
 
 /// The bonuses of the guild perks that are active.
@@ -101,9 +101,7 @@ fn read(row: Spell4Effects) -> Result(Given, Nil) {
   let lasts_ms = row.duration_time
   use <- bool.guard(
     when: kind == effect_kind.SummonCreature,
-    return: Ok(
-      Calls(Summon(creature_id: Creature2Id(row.data_bits00), lasts_ms:)),
-    ),
+    return: Ok(Calls(lasts_ms:, creature_id: Creature2Id(row.data_bits00))),
   )
   // A Fluff row holds what it changes in its data: the influence perk's names a unit
   // property.
@@ -135,11 +133,6 @@ fn percent(share: Float) -> Int {
 
 fn given_by(tables: table_store.Tables, perk: Int) -> Result(Given, Nil) {
   table_store.derived(tables:, key: given_key) |> dict.get(perk)
-}
-
-/// No bonus.
-pub fn none() -> Bonus {
-  Bonus(percents: [])
 }
 
 /// The bonuses of the active perks `perks`, by their GuildPerk ids.
@@ -184,11 +177,9 @@ pub fn lasts_ms(
   tables tables: table_store.Tables,
   perk perk: Int,
 ) -> Option(Int) {
-  case given_by(tables, perk) {
-    Ok(Raises(lasts_ms:, ..)) | Ok(Calls(Summon(lasts_ms:, ..))) ->
-      Some(lasts_ms)
-    Error(Nil) -> None
-  }
+  given_by(tables, perk)
+  |> option.from_result
+  |> option.map(fn(given) { given.lasts_ms })
 }
 
 /// The creature the perk `perk` calls, if it calls one.
@@ -197,7 +188,7 @@ pub fn summon(
   perk perk: Int,
 ) -> Option(Summon) {
   case given_by(tables, perk) {
-    Ok(Calls(summon)) -> Some(summon)
+    Ok(Calls(lasts_ms:, creature_id:)) -> Some(Summon(creature_id:, lasts_ms:))
     _ -> None
   }
 }
@@ -212,5 +203,4 @@ pub fn influence_perks(tables tables: table_store.Tables) -> List(#(Int, Int)) {
       _ -> Error(Nil)
     }
   })
-  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
 }

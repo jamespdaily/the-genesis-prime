@@ -290,23 +290,14 @@ fn perk_held(row: sql.LoadGuildPerksRow) -> store.GuildPerkHeld {
 }
 
 fn news_line(row: sql.LoadGuildNewsRow) -> store.GuildNewsLine {
-  let member = fn() { store.character_id(row.character_id) }
   store.GuildNewsLine(
     entry_id: row.entry_id,
-    event: case row.kind {
-      1 -> store.PerkWasUnlocked(row.value_1)
-      2 -> store.PerkWasActivated(row.value_1)
-      3 -> store.MemberWasAdded(member())
-      4 -> store.MemberWasRemoved(member())
-      5 ->
-        store.RankWasChanged(
-          member(),
-          old_rank: row.value_1,
-          new_rank: row.value_2,
-        )
-      6 -> store.MessageOfTheDayWasSet
-      _ -> panic as "the table holds only the kinds of migration 0160"
-    },
+    event: store.news_event(
+      kind: row.kind,
+      character_id: row.character_id,
+      value_1: row.value_1,
+      value_2: row.value_2,
+    ),
     at_ms: row.at_ms,
   )
 }
@@ -436,18 +427,11 @@ fn add_influence(
   let sums = dict.from_list(experience)
   use locked <- result.try(sql.lock_guilds(connection, ids))
   use perks <- result.try(sql.load_guild_perks(connection, ids))
-  let percent = fn(guild_id) {
-    list.fold(limits.perks, 0, fn(sum, raising) {
-      let #(perk, percent) = raising
-      let active =
-        list.any(perks.rows, fn(row) {
-          row.guild_id == guild_id
-          && row.perk_id == perk
-          && row.active_until_ms != 0
-        })
-      case active {
-        True -> sum + percent
-        False -> sum
+  let active = fn(guild_id) {
+    list.filter_map(perks.rows, fn(row) {
+      case row.guild_id == guild_id && row.active_until_ms != 0 {
+        True -> Ok(row.perk_id)
+        False -> Error(Nil)
       }
     })
   }
@@ -461,11 +445,11 @@ fn add_influence(
           bonus_used: row.bonus_used,
         )
       let after =
-        guild_influence.gained_with(
+        guild_influence.gained(
           held:,
           experience: sum,
           limits:,
-          percent: percent(row.guild_id),
+          perks: active(row.guild_id),
         )
       case after == held {
         True -> Error(Nil)

@@ -12,7 +12,7 @@
 import bots/bot_frames
 import character/character_take_support as take_support
 import genesis_prime/character/character.{State}
-import genesis_prime/character/guild/guild.{type State as Feature, Send}
+import genesis_prime/character/guild/guild.{type State as Feature}
 import genesis_prime/character/guild/guild_bank
 import genesis_prime/character/guild/guild_perk_bonus.{
   Currency, Experience, Influence, Reputation,
@@ -26,14 +26,14 @@ import genesis_prime/data/message/guild_perk_activated.{GuildPerkActivated}
 import genesis_prime/data/message/guild_perk_ended.{GuildPerkEnded}
 import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Delivery, Addressed, PerkActive, PerkEnded, Standing,
+  type Delivery, PerkActive, PerkEnded, Standing,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type GuildPerkHeld, GuildId, GuildPerkHeld, GuildStanding,
 }
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/guilds_rule_support as guilds
@@ -75,11 +75,11 @@ pub fn guild_perk_bonus_is_ten_in_a_hundred_and_eight_for_influence_test() -> Ni
   // a hundred more of both. The pool is used by the 1009 alone.
   let limits = guild_bank.limits(tables:)
   assert limits.perks == [#(10, 8)]
-  assert guild_influence.gained_with(
+  assert guild_influence.gained(
       held: guild_influence.Held(influence: 0, bonus_used: 0),
       experience: 10_090,
       limits:,
-      percent: 8,
+      perks: [10],
     )
     == guild_influence.Held(influence: 2179, bonus_used: 1009)
 }
@@ -87,28 +87,12 @@ pub fn guild_perk_bonus_is_ten_in_a_hundred_and_eight_for_influence_test() -> Ni
 /// What the character 1's feature makes of the delivery.
 fn delivered(state: Feature, delivery: Delivery) -> #(Feature, List(Frame)) {
   let #(state, effects) =
-    guild.delivered(
-      state:,
-      player: guilds.player(1),
-      addressed: Addressed(to: guilds.character(1), delivery: case delivery {
-        Standing(guild:, online_count:, ..) ->
-          Standing(guild:, online_count:, enter_number: state.enter_number)
-        other -> other
-      }),
-      now_unix_ms:,
-    )
-  let frames =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        Send(frame:) -> Ok(frame)
-        _ -> Error(Nil)
-      }
-    })
-  #(state, frames)
+    guilds.given(state:, player: guilds.player(1), delivery:, now_unix_ms:)
+  #(state, guilds.frames(effects))
 }
 
 fn entered() -> Feature {
-  guild.entered(state: guild.new(), player: guilds.player(1), realm_id: 1).0
+  guilds.entered(player: guilds.player(1), realm_id: 1)
 }
 
 /// The standing of a member of the guild 7 with these perks.
@@ -120,8 +104,6 @@ fn member_of(perks: List(GuildPerkHeld)) -> Delivery {
     enter_number: 1,
   )
 }
-
-const of_none = Standing(guild: None, online_count: 0, enter_number: 1)
 
 /// The experience perk, with `left_ms` of its time left.
 fn active(left_ms: Int) -> GuildPerkHeld {
@@ -158,14 +140,14 @@ pub fn character_guild_bonus_follows_membership_test() -> Nil {
   assert told_perks(frames) == [[GuildPerk(perk_id: 6, days_left: days(3.0))]]
 
   // A join: a character in no guild is told of one whose perk is active.
-  let #(none, _) = delivered(entered(), of_none)
+  let #(none, _) = delivered(entered(), guilds.of_none)
   assert experience_of(none) == 100
   let #(joined, frames) = delivered(none, member_of([active(7 * day_ms)]))
   assert experience_of(joined) == 110
   assert told_perks(frames) == [[GuildPerk(perk_id: 6, days_left: days(7.0))]]
 
   // It leaves.
-  let #(left, _) = delivered(joined, of_none)
+  let #(left, _) = delivered(joined, guilds.of_none)
   assert experience_of(left) == 100
 
   // A perk activated while the member is in the world, and its end.

@@ -7153,38 +7153,45 @@ fn kind_reading(
       use <- when_reached(reaches:)
       charge_change_reading(tables:, effect:)
     }
-    effect_kind.SummonCreature
-    | effect_kind.RewardPropertyModifier
-    | effect_kind.SummonPet
-    | effect_kind.SummonMount
-    | effect_kind.Unread(..) ->
-      case
-        of_a_guild_perk(tables:, effect:, spell4_id:),
-        summon_class(effect:)
-      {
-        True, _ -> Ok(ReadByActivation)
-        False, Ok(class) ->
-          summon_reading(tables:, sources:, spell4_id:, effect:, class:)
-        False, Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
+    effect_kind.RewardPropertyModifier ->
+      case of_a_guild_perk(tables:, spell4_id:) {
+        True -> Ok(ReadByActivation)
+        False -> Ok(LeftOut(why: TypeNotRead))
       }
+    effect_kind.SummonCreature ->
+      case of_a_guild_perk(tables:, spell4_id:) {
+        True -> Ok(ReadByActivation)
+        False -> unit_reading(tables:, sources:, spell4_id:, effect:)
+      }
+    effect_kind.SummonPet | effect_kind.SummonMount | effect_kind.Unread(..) ->
+      unit_reading(tables:, sources:, spell4_id:, effect:)
     effect_kind.Immunity | effect_kind.GiveSchematic ->
       Ok(LeftOut(why: TypeNotRead))
   }
 }
 
-/// Whether a SummonCreature or RewardPropertyModifier row is of a guild perk's spell, the
-/// one kind of either that a rule plays (`GuildPerk.spell4IdActivate`).
+/// A row of a summoned unit as its `summon_class` reads it, and one of another type left
+/// out as not read.
+fn unit_reading(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(RowReading, PlanError) {
+  case summon_class(effect:) {
+    Ok(class) -> summon_reading(tables:, sources:, spell4_id:, effect:, class:)
+    Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
+  }
+}
+
+/// Whether the spell is a guild perk's (`GuildPerk.spell4IdActivate`), whose
+/// SummonCreature and RewardPropertyModifier rows are the only ones of either that a rule
+/// plays.
 fn of_a_guild_perk(
   tables tables: table_store.Tables,
-  effect effect: spell4_effects.Spell4Effects,
   spell4_id spell4_id: Int,
 ) -> Bool {
-  let kind = effect_kind.kind_of(effect_type: effect.effect_type)
-  {
-    kind == effect_kind.SummonCreature
-    || kind == effect_kind.RewardPropertyModifier
-  }
-  && list.any(guild_perk.all(tables), fn(perk) {
+  list.any(guild_perk.all(tables), fn(perk) {
     perk.spell4_id_activate == spell4_id
   })
 }

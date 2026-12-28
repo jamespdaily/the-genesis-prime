@@ -233,19 +233,26 @@ pub fn tab_bought(
       message: GuildBankTabCount(realm_id:, guild_id:, count: tab + 1),
       encode: guild_bank_tab_count.encode,
     )
-  // A tab's perk is the one at its place among the five.
   let unlocked =
-    guild_change.tab_perks
-    |> list.drop(tab)
-    |> list.take(1)
-    |> list.map(fn(perk_id) {
-      frame.of(
-        message_id: guild_perk_unlocked.message_id,
-        message: GuildPerkUnlocked(realm_id:, guild_id:, perk_id:),
-        encode: guild_perk_unlocked.encode,
-      )
-    })
+    list.map(guild_change.tab_perk(tab:), perk_unlocked(
+      realm_id:,
+      guild_id:,
+      perk_id: _,
+    ))
   [counted, ..unlocked]
+}
+
+/// 0x4BD: the guild has the perk.
+pub fn perk_unlocked(
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  perk_id perk_id: Int,
+) -> Frame {
+  frame.of(
+    message_id: guild_perk_unlocked.message_id,
+    message: GuildPerkUnlocked(realm_id:, guild_id:, perk_id:),
+    encode: guild_perk_unlocked.encode,
+  )
 }
 
 /// The name of the tab `tab`, counted from 0, of the guild's `names`: empty for a tab it has

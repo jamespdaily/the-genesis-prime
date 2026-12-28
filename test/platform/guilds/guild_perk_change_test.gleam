@@ -9,16 +9,14 @@
 ////   server's choice.
 //// - GuildPerks.lua: buying and activating need bSpendInfluence (permission bit 4).
 
-import bots/bot_frames
 import genesis_prime/character/guild/guild
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
 import genesis_prime/data/message/guild_result.{type GuildResult}
-import genesis_prime/data/message/guild_result_notice
 import genesis_prime/platform/guilds/guild_change.{
   type Facts, ActivatePerk, BankFacts, Facts, Membership, UnlockPerk,
 }
-import genesis_prime/platform/guilds/guilds_rule.{Change, FromCharacter}
+import genesis_prime/platform/guilds/guilds_rule.{Change}
 import genesis_prime/platform/store/store.{
   type GuildChange, type GuildPerkHeld, GuildId, GuildPerkHeld,
 }
@@ -88,29 +86,13 @@ fn asked(
       now_ms: 0,
     )
   let changes =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        guild.Shell(guild.TellGuilds(
-          message: FromCharacter(command: Change(change:, ..), ..),
-          ..,
-        )) -> Ok(change)
+    list.filter_map(guilds.told(effects), fn(command) {
+      case command {
+        Change(change:, ..) -> Ok(change)
         _ -> Error(Nil)
       }
     })
-  let frames =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        guild.Send(frame:) -> Ok(frame)
-        _ -> Error(Nil)
-      }
-    })
-  let results =
-    bot_frames.decoded(
-      frames,
-      guild_result_notice.message_id,
-      guild_result_notice.decode,
-    )
-    |> list.map(fn(notice) { notice.result })
+  let results = guilds.results(guilds.frames(effects))
   #(changes, results)
 }
 

@@ -10,6 +10,7 @@
 
 import gleam/float
 import gleam/int
+import gleam/list
 
 /// GameFormula 744's cap, the pool and factor of GameFormula 1020's daily bonus, and the
 /// percent more of each guild perk that raises influence, by its GuildPerk id.
@@ -31,23 +32,23 @@ pub fn bonus_left(limits limits: Limits, used used: Int) -> Int {
   int.max(limits.pool - used, 0)
 }
 
-/// What the guild holds after kills of `experience` in all, with no perk.
+/// What the guild holds after kills of `experience` in all. `perks` are the guild's active
+/// GuildPerk ids: those of `limits.perks` add their percents to what is earned and to the
+/// day's bonus. The part of a unit is cut off.
 pub fn gained(
   held held: Held,
   experience experience: Int,
   limits limits: Limits,
+  perks perks: List(Int),
 ) -> Held {
-  gained_with(held:, experience:, limits:, percent: 0)
-}
-
-/// As `gained`, with `percent` in a hundred more of what is earned and of the day's bonus,
-/// from the guild's active perks. The part of a unit is cut off.
-pub fn gained_with(
-  held held: Held,
-  experience experience: Int,
-  limits limits: Limits,
-  percent percent: Int,
-) -> Held {
+  let percent =
+    list.fold(limits.perks, 0, fn(sum, raising) {
+      let #(perk, percent) = raising
+      case list.contains(perks, perk) {
+        True -> sum + percent
+        False -> sum
+      }
+    })
   let base = experience / experience_per_influence
   let pool_left = bonus_left(limits:, used: held.bonus_used)
   let bonus =

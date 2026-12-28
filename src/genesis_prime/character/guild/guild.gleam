@@ -93,7 +93,6 @@ import genesis_prime/data/message/guild_operation_request.{
 import genesis_prime/data/message/guild_perk.{GuildPerk} as _
 import genesis_prime/data/message/guild_perk_activated.{GuildPerkActivated}
 import genesis_prime/data/message/guild_perk_ended.{GuildPerkEnded}
-import genesis_prime/data/message/guild_perk_unlocked.{GuildPerkUnlocked}
 import genesis_prime/data/message/guild_rank.{type GuildRank, GuildRank}
 import genesis_prime/data/message/guild_ranks.{GuildRanks}
 import genesis_prime/data/message/guild_removed.{GuildRemoved}
@@ -125,9 +124,9 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store.{
   type AccountId, type BankNews, type CharacterId, type GuildId,
-  type GuildMemberRow, type GuildStanding, type HeldItem, type SessionEpoch,
-  BankAdded, BankCounted, BankRemoved, GuildId, GuildPerkHeld, GuildStanding,
-  HeldItem,
+  type GuildMemberRow, type GuildPerkHeld, type GuildStanding, type HeldItem,
+  type SessionEpoch, BankAdded, BankCounted, BankRemoved, GuildId, GuildPerkHeld,
+  GuildStanding, HeldItem,
 }
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/guild/guild_tell.{type Tell}
@@ -1159,7 +1158,11 @@ fn taken(
         PerkUnlocked(guild:, perk:) -> {
           let state = perk_kept(state, guild, perk, None)
           noticed(state, guild, [
-            perk_unlocked(state.realm_id, guild, perk),
+            Send(guild_bank.perk_unlocked(
+              realm_id: state.realm_id,
+              guild_id: number(guild),
+              perk_id: perk,
+            )),
           ])
         }
         PerkActive(guild:, perk:, active_until_ms:, own:) -> {
@@ -1622,18 +1625,14 @@ fn standing(
     [], True -> state.loaded
     _, _ -> dict.new()
   }
+  let alike =
+    state.listed
+    && state.settled
+    && option.map(guild, shown_alike(old, _)) == Some(True)
   // A guild the client is given anew holds no news list.
-  let news = case dropped, state.listed && state.settled {
-    [], True ->
-      case guild {
-        Some(guild) ->
-          case shown_alike(old, guild) {
-            True -> state.news
-            False -> NewsNotAsked
-          }
-        None -> NewsNotAsked
-      }
-    _, _ -> NewsNotAsked
+  let news = case alike {
+    True -> state.news
+    False -> NewsNotAsked
   }
   let frames = case state.listed, guild {
     False, _ -> [
@@ -1651,7 +1650,7 @@ fn standing(
     True, Some(guild) ->
       // The client takes a 0x493 as a guild joined: it shows the message of the day again, so
       // a change it has a frame for is sent in that frame.
-      case state.settled && shown_alike(old, guild) {
+      case alike {
         True ->
           list.flatten([
             perks_moved(state.realm_id, old, guild, now_unix_ms),
@@ -2196,19 +2195,20 @@ pub fn bonus(
   state state: State,
   tables tables: table_store.Tables,
 ) -> guild_perk_bonus.Bonus {
-  let perks = case state.guild {
-    Some(guild) -> guild.perks
-    None -> []
-  }
   guild_perk_bonus.of(
     tables:,
-    perks: list.filter_map(perks, fn(perk) {
+    perks: list.filter_map(perks_of(state.guild), fn(perk) {
       case perk.active_until_ms {
         Some(_) -> Ok(perk.perk_id)
         None -> Error(Nil)
       }
     }),
   )
+}
+
+/// The perks a standing holds; none without a guild.
+fn perks_of(guild: Option(GuildStanding)) -> List(GuildPerkHeld) {
+  option.map(guild, fn(guild) { guild.perks }) |> option.unwrap([])
 }
 
 /// The view with the perk `perk` of the guild held, active until `until` or not active.
@@ -2232,20 +2232,22 @@ fn perks_moved(
   guild: GuildStanding,
   now_unix_ms: Int,
 ) -> List(Effect) {
-  let before = case old {
-    Some(old) -> old.perks
-    None -> []
-  }
+  let before = perks_of(old)
   list.flat_map(guild.perks, fn(perk) {
     let held = list.find(before, fn(other) { other.perk_id == perk.perk_id })
     let unlocked = case held {
       Ok(_) -> []
-      Error(Nil) -> [perk_unlocked(realm_id, guild.guild_id, perk.perk_id)]
+      Error(Nil) -> [
+        Send(guild_bank.perk_unlocked(
+          realm_id:,
+          guild_id: number(guild.guild_id),
+          perk_id: perk.perk_id,
+        )),
+      ]
     }
-    let was = case held {
-      Ok(other) -> other.active_until_ms
-      Error(Nil) -> None
-    }
+    let was =
+      result.map(held, fn(other) { other.active_until_ms })
+      |> result.unwrap(None)
     let moved = case was, perk.active_until_ms {
       _, Some(until) if was != perk.active_until_ms -> [
         perk_activated(
@@ -2261,15 +2263,6 @@ fn perks_moved(
     }
     list.append(unlocked, moved)
   })
-}
-
-/// 0x4BD: the guild has the perk.
-fn perk_unlocked(realm_id: Int, guild: GuildId, perk: Int) -> Effect {
-  sent(
-    guild_perk_unlocked.message_id,
-    GuildPerkUnlocked(realm_id:, guild_id: number(guild), perk_id: perk),
-    guild_perk_unlocked.encode,
-  )
 }
 
 /// 0x4B6: the perk is active for the days left until `until_ms`.

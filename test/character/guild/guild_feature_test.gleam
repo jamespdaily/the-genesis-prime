@@ -145,18 +145,8 @@ fn left(state: Feature) -> #(Feature, List(Effect)) {
   )
 }
 
-fn frames(effects: List(Effect)) -> List(Frame) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      Send(frame:) -> Ok(frame)
-      guild.Log(..) | Shell(..) | Shows(..) | guild.Mailed | guild.Calls(..) ->
-        Error(Nil)
-    }
-  })
-}
-
 fn ids(effects: List(Effect)) -> List(Int) {
-  list.map(frames(effects), fn(frame) { frame.message_id })
+  list.map(guilds.frames(effects), fn(frame) { frame.message_id })
 }
 
 fn shell(effects: List(Effect)) -> List(ShellEffect) {
@@ -169,26 +159,6 @@ fn shell(effects: List(Effect)) -> List(ShellEffect) {
   })
 }
 
-/// The commands the effects tell the service, in order.
-fn told(effects: List(Effect)) -> List(Command) {
-  list.filter_map(shell(effects), fn(effect) {
-    case effect {
-      TellGuilds(message: FromCharacter(command:, ..), ..) -> Ok(command)
-      _ -> Error(Nil)
-    }
-  })
-}
-
-/// The result of each 0x4C9 in `frames`.
-fn results(frames: List(Frame)) -> List(guild_result.GuildResult) {
-  bot_frames.decoded(
-    frames,
-    guild_result_notice.message_id,
-    guild_result_notice.decode,
-  )
-  |> list.map(fn(message) { message.result })
-}
-
 /// The number of guilds of each 0x497 in `frames`.
 fn listed(frames: List(Frame)) -> List(Int) {
   bot_frames.decoded(frames, guild_list.message_id, guild_list.decode)
@@ -197,25 +167,17 @@ fn listed(frames: List(Frame)) -> List(Int) {
 
 /// The feature of a character that entered the world.
 fn entered() -> Feature {
-  guild.entered(state: guild.new(), player: player(), realm_id: realm).0
+  guilds.entered(player: player(), realm_id: realm)
 }
 
-/// The delivery as the service sends it now: a standing answers the feature's last Enter.
+/// `guilds.given` for this file's player.
 fn given(state: Feature, delivery: Delivery) -> #(Feature, List(Effect)) {
-  delivered(state, case delivery {
-    Standing(guild:, online_count:, ..) ->
-      Standing(guild:, online_count:, enter_number: state.enter_number)
-    _ -> delivery
-  })
+  guilds.given(state:, player: player(), delivery:, now_unix_ms:)
 }
 
+/// `guilds.delivered` for this file's player.
 fn delivered(state: Feature, delivery: Delivery) -> #(Feature, List(Effect)) {
-  guild.delivered(
-    state:,
-    player: player(),
-    addressed: Addressed(to: guilds.character(1), delivery:),
-    now_unix_ms:,
-  )
+  guilds.delivered(state:, player: player(), delivery:, now_unix_ms:)
 }
 
 /// The standing of character 1 as the leader of the guild 7 of two members.
@@ -226,8 +188,6 @@ fn of_guild_7() -> Delivery {
     enter_number: 1,
   )
 }
-
-const of_none = Standing(guild: None, online_count: 0, enter_number: 1)
 
 /// The feature of a member of the guild 7 that was sent its list.
 fn a_member() -> Feature {
@@ -291,34 +251,37 @@ pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
   ] = shell(effects)
     as "the watch, then the tell through it"
   assert watch == guild.service_watch && through == watch
-  assert told(effects) == [Enter(level: 12, arrived: True, enter_number: 1)]
-  assert frames(effects) == [] as "nothing is sent before the standing"
+  assert guilds.told(effects)
+    == [Enter(level: 12, arrived: True, enter_number: 1)]
+  assert guilds.frames(effects) == [] as "nothing is sent before the standing"
 
   // In a guild.
   let #(member, effects) = given(state, of_guild_7())
-  assert listed(frames(effects)) == [1]
+  assert listed(guilds.frames(effects)) == [1]
     && ids(effects) == [guild_list.message_id]
   assert shell(effects) == [JoinChannel(GuildId(7))]
   assert list.contains(effects, Shows(Some(Nameplate(7, "Guild7"))))
-  assert frames(given(member, of_guild_7()).1) == [] as "the list goes once"
+  assert guilds.frames(given(member, of_guild_7()).1) == []
+    as "the list goes once"
 
   // In none.
-  let #(_, effects) = given(state, of_none)
-  assert listed(frames(effects)) == [0] && shell(effects) == []
+  let #(_, effects) = given(state, guilds.of_none)
+  assert listed(guilds.frames(effects)) == [0] && shell(effects) == []
 
   // The service cannot say first: an empty list, then the guild as one joined.
   let #(unsettled, effects) = given(state, Unsettled)
-  assert listed(frames(effects)) == [0]
+  assert listed(guilds.frames(effects)) == [0]
   assert ids(given(unsettled, of_guild_7()).1) == [guild_joined.message_id]
 
   // No service: the second watch ends before any delivery.
   let #(again, effects) = ended(state, step.Crashed)
-  assert frames(effects) == []
+  assert guilds.frames(effects) == []
   let #(down, effects) = ended(again, step.Crashed)
-  assert listed(frames(effects)) == [0]
+  assert listed(guilds.frames(effects)) == [0]
   assert shell(effects) == [StartsRetry(after_ms: retry_ms)]
   let #(_, effects) = guild.retry_due(state: down, player: player())
-  assert told(effects) == [Enter(level: 12, arrived: False, enter_number: 3)]
+  assert guilds.told(effects)
+    == [Enter(level: 12, arrived: False, enter_number: 3)]
 
   // A map change.
   let #(moved, effects) = map_changed(member)
@@ -328,16 +291,16 @@ pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
 pub fn guild_character_standing_replaces_the_view_test() -> Nil {
   use <- owned_test.run(10_000)
   // A guild for a character listed with none.
-  let none = given(entered(), of_none).0
+  let none = given(entered(), guilds.of_none).0
   let #(_, effects) = given(none, of_guild_7())
   assert ids(effects) == [guild_joined.message_id]
   assert shell(effects) == [JoinChannel(GuildId(7))]
 
   // None for a member.
-  let #(state, effects) = given(a_member(), of_none)
+  let #(state, effects) = given(a_member(), guilds.of_none)
   let assert [removed] =
     bot_frames.decoded(
-      frames(effects),
+      guilds.frames(effects),
       guild_removed.message_id,
       guild_removed.decode,
     )
@@ -364,13 +327,15 @@ pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {
   let asked = roster_asked(a_member()).0
   let #(again, effects) = ended(asked, step.Crashed)
   let assert [Watch(..), TellGuilds(..)] = shell(effects)
-  assert told(effects) == [Enter(level: 12, arrived: False, enter_number: 2)]
+  assert guilds.told(effects)
+    == [Enter(level: 12, arrived: False, enter_number: 2)]
     as "a watch opened again is no arrival"
-  assert results(frames(roster_asked(again).1))
+  assert guilds.results(guilds.frames(roster_asked(again).1))
     == [guild_result.UnableToProcess]
   // The roster request that was out is free again.
   let settled = given(again, of_guild_7()).0
-  assert told(roster_asked(settled).1) == [Roster(GuildId(7), sent_ms: 0)]
+  assert guilds.told(roster_asked(settled).1)
+    == [Roster(GuildId(7), sent_ms: 0)]
 
   // Stopped: the server is stopping.
   assert ended(a_member(), step.Stopped).1 == []
@@ -378,7 +343,7 @@ pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {
   // Not running: retried by the timer.
   let #(down, effects) = ended(again, step.Crashed)
   assert shell(effects) == [StartsRetry(after_ms: retry_ms)]
-  assert frames(effects) == [] as "the list went already"
+  assert guilds.frames(effects) == [] as "the list went already"
   let #(_, effects) = guild.retry_due(state: down, player: player())
   let assert [Watch(..), TellGuilds(..)] = shell(effects)
 
@@ -387,7 +352,7 @@ pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {
   assert shell(effects) == [CancelsRetry, LeaveChannel(GuildId(7))]
   // A camp while it is up tells the service the character is gone from the world.
   let #(_, effects) = left(a_member())
-  assert told(effects) == [Absent]
+  assert guilds.told(effects) == [Absent]
   let assert [TellGuilds(..), Unwatch(..), LeaveChannel(..)] = shell(effects)
 
   assert guild.watch_ended(
@@ -437,10 +402,12 @@ pub fn guild_character_level_up_enters_again_test() -> Nil {
     guild.changed(state:, player: Player(..player_at(level:), path:))
   }
   let #(state, effects) = changed(a_member(), 13, 1)
-  assert told(effects) == [Enter(level: 13, arrived: False, enter_number: 2)]
+  assert guilds.told(effects)
+    == [Enter(level: 13, arrived: False, enter_number: 2)]
   assert changed(state, 13, 1).1 == []
   let #(state, effects) = changed(state, 13, 2)
-  assert told(effects) == [Enter(level: 13, arrived: False, enter_number: 3)]
+  assert guilds.told(effects)
+    == [Enter(level: 13, arrived: False, enter_number: 3)]
     as "the roster shows the path too"
   assert changed(state, 13, 2).1 == []
   assert changed(guild.new(), 13, 2).1 == []
@@ -457,7 +424,8 @@ pub fn guild_character_drops_a_standing_asked_before_the_founding_test() -> Nil 
       guild: guilds.standing(1, guild: 7, rank: 0, members: 1),
       now_unix_ms:,
     )
-  assert told(effects) == [Enter(level: 12, arrived: False, enter_number: 2)]
+  assert guilds.told(effects)
+    == [Enter(level: 12, arrived: False, enter_number: 2)]
   let none = fn(enter_number) {
     Standing(guild: None, online_count: 0, enter_number:)
   }
@@ -500,7 +468,7 @@ pub fn guild_character_refused_change_names_its_rank_test() -> Nil {
     )
   let assert [notice] =
     bot_frames.decoded(
-      frames(given(a_member(), refusal).1),
+      guilds.frames(given(a_member(), refusal).1),
       guild_result_notice.message_id,
       guild_result_notice.decode,
     )
@@ -617,7 +585,7 @@ fn refused_with(
   let #(state, rules) = founder
   let #(_, outs) = registered(state:, rules:, register:, gap:)
   assert asks(outs) == [] as row
-  assert results(written(outs)) == [result] as row
+  assert guilds.results(written(outs)) == [result] as row
 }
 
 pub fn guild_character_create_refusals_test() -> Nil {
@@ -801,7 +769,7 @@ pub fn guild_character_create_sends_data_result_currency_and_enters_test() -> Ni
   assert written(outs) == [] as "nothing is told before the store answers"
 
   // The character entered the world before it founded.
-  let state = State(..state, guild: given(entered(), of_none).0)
+  let state = State(..state, guild: given(entered(), guilds.of_none).0)
   let #(state, outs) =
     answered(
       state,
@@ -815,7 +783,7 @@ pub fn guild_character_create_sends_data_result_currency_and_enters_test() -> Ni
     as "0x493"
   assert joined.guild.name == "The Dawn Guard"
   assert joined.guild.member_count == 1 && joined.member.rank_index == 0
-  assert results(frames) == [guild_result.YouCreated]
+  assert guilds.results(frames) == [guild_result.YouCreated]
   assert currency.credits(currencies: state.currencies) == 5
   let order = [
     guild_joined.message_id,
@@ -995,7 +963,8 @@ pub fn guild_character_bank_window_opens_only_at_a_banker_in_reach_test() -> Nil
     let #(state, rules) = member
     let #(_, outs) = moved_money(state:, rules:, amount: -100, gap:)
     assert bank_asks(outs) == [] as row
-    assert results(written(outs)) == [guild_result.BankerOutOfRange] as row
+    assert guilds.results(written(outs)) == [guild_result.BankerOutOfRange]
+      as row
   }
   out_of_range(a_bank_member(), 1.0, "no window")
   out_of_range(
@@ -1080,13 +1049,13 @@ pub fn guild_character_money_answer_sends_purse_use_and_no_result_test() -> Nil 
           ),
         )
       assert used(written(outs)) == [#(realm, 7, taken, 0)] as name
-      assert results(list.append(frames, written(outs))) == [] as name
+      assert guilds.results(list.append(frames, written(outs))) == [] as name
     },
   )
   let #(_, credits, frames) =
     answer_to(60, guilds_rule.Refused(guild_result.InsufficientMoneyInGuild))
   assert credits == purse
-  assert results(frames) == [guild_result.InsufficientMoneyInGuild]
+  assert guilds.results(frames) == [guild_result.InsufficientMoneyInGuild]
   assert !sent(frames, 0x0919) && used(frames) == []
 }
 
@@ -1210,7 +1179,8 @@ pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil
     ],
     fn(operation) {
       let #(_, effects) = operated(a_member(), operation)
-      assert results(frames(effects)) == [guild_result.UnableToProcess]
+      assert guilds.results(guilds.frames(effects))
+        == [guild_result.UnableToProcess]
       assert shell(effects) == []
     },
   )
@@ -1247,7 +1217,7 @@ pub fn guild_character_create_answers_what_the_store_refused_test() -> Nil {
       let #(why, answer, result) = row
       let #(after, outs) =
         answered(state, rules, Answered(store.ForGuilds(answer)))
-      assert results(written(outs)) == [result] as why
+      assert guilds.results(written(outs)) == [result] as why
       assert after.currencies == state.currencies && after.guild.guild == None
         as why
     },
@@ -1276,7 +1246,7 @@ pub fn guild_character_new_unit_is_told_the_nameplate_test() -> Nil {
 
 /// The commands the character's outs tell the guilds service, in order.
 fn told_by(outs: List(Out)) -> List(Command) {
-  told(
+  guilds.told(
     list.filter_map(outs, fn(out) {
       case out {
         Guilded(effect:) -> Ok(Shell(effect:))
@@ -1425,7 +1395,9 @@ pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
     channel_id: 7,
   )
   // The invite right follows the rank too.
-  assert results(frames(operated(demoted, guild_operation.Invite).1))
+  assert guilds.results(guilds.frames(
+      operated(demoted, guild_operation.Invite).1,
+    ))
     == [guild_result.RankLacksSufficientPermissions]
 
   // Another member's record leaves the rank as it is.
@@ -1466,7 +1438,7 @@ pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
   )
   let assert [sent] =
     bot_frames.decoded(
-      frames(effects),
+      guilds.frames(effects),
       guild_ranks.message_id,
       guild_ranks.decode,
     )
@@ -1540,7 +1512,7 @@ pub fn character_kill_at_the_highest_level_still_tells_its_experience_test() -> 
         event: character_message.Killed(credit:),
       ),
     )
-  assert results(written(outs)) == []
+  assert guilds.results(written(outs)) == []
   assert list.all(written(outs), fn(frame) {
     frame.message_id != experience_gained.message_id
   })
@@ -1581,7 +1553,7 @@ pub fn guild_character_sends_the_influence_first_and_the_perk_last_at_a_purchase
         rank_index: 0,
       ),
     )
-  let sent = frames(list.flatten([first, second, third]))
+  let sent = guilds.frames(list.flatten([first, second, third]))
   assert list.map(sent, fn(frame) { frame.message_id })
     == [
       guild_funds.message_id,
@@ -1647,7 +1619,7 @@ pub fn guild_character_login_shows_influence_tabs_names_and_perks_test() -> Nil 
     ])
   let assert [message] =
     bot_frames.decoded(
-      frames(effects),
+      guilds.frames(effects),
       guild_list.message_id,
       guild_list.decode,
     )
@@ -1671,7 +1643,7 @@ pub fn guild_character_login_shows_influence_tabs_names_and_perks_test() -> Nil 
 fn funds_shown(effects: List(Effect)) -> #(Int, Int, Int) {
   let assert [funds] =
     bot_frames.decoded(
-      frames(effects),
+      guilds.frames(effects),
       guild_funds.message_id,
       guild_funds.decode,
     )
@@ -1760,7 +1732,7 @@ pub fn guild_character_a_standing_with_another_day_use_sends_the_use_test() -> N
     assert ids(effects) == sends as what
     let assert [own] =
       bot_frames.decoded(
-        frames(effects),
+        guilds.frames(effects),
         guild_own_bank_state.message_id,
         guild_own_bank_state.decode,
       )
@@ -1816,8 +1788,8 @@ pub fn guild_character_refuses_an_unknown_perk_and_an_operation_in_the_wrong_mes
     ],
     fn(one) {
       let #(name, effects, result) = one
-      assert results(frames(effects)) == [result] as name
-      assert told(effects) == [] as name
+      assert guilds.results(guilds.frames(effects)) == [result] as name
+      assert guilds.told(effects) == [] as name
     },
   )
 }
@@ -2301,7 +2273,7 @@ pub fn guild_character_refuses_soulbound_and_expiring_goods_test() -> Nil {
   let tried = fn(items, prepare: fn(State, Rules) -> State) {
     let #(state, rules) = at_the_bank(items)
     let #(_, outs) = bag_moved(state: prepare(state, rules), rules:, move:)
-    #(item_asks(outs), results(written(outs)))
+    #(item_asks(outs), guilds.results(written(outs)))
   }
   let as_is = fn(state, _) { state }
   let assert #([#(store.FromBag(held:, to:, ..), _)], []) = tried([item], as_is)
@@ -2342,7 +2314,10 @@ pub fn guild_character_full_bag_is_refused_without_an_ask_test() -> Nil {
     let #(state, _) =
       sent_by_guilds(state, rules, content(0, [kept_in(500, 0, 0)]))
     let #(_, outs) = bag_moved(state:, rules:, move:)
-    #(list.map(item_asks(outs), fn(ask) { ask.0 }), results(written(outs)))
+    #(
+      list.map(item_asks(outs), fn(ask) { ask.0 }),
+      guilds.results(written(outs)),
+    )
   }
   let refused = #([], [guild_result.CannotWithdrawBankItem])
   assert tried(full, withdrawal(500, slot: 0, any_free: 1)) == refused

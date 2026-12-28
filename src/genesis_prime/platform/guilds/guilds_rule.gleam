@@ -1072,10 +1072,9 @@ fn perks_ended(state: State, now: Now) -> Done {
 /// that may import it).
 fn end_timer_moved(state: State, now: Now) -> Done {
   let earliest =
-    dict.values(state.ends)
-    |> list.sort(int.compare)
-    |> list.first
-    |> option.from_result
+    dict.fold(state.ends, None, fn(least, _, end_ms) {
+      Some(option.map(least, int.min(_, end_ms)) |> option.unwrap(end_ms))
+    })
   let set_for = option.map(state.end_timer, fn(running) { running.1 })
   use <- bool.guard(when: set_for == earliest, return: #(state, []))
   let cancelled = case state.end_timer {
@@ -1509,14 +1508,10 @@ fn written_told(
         )
       let told =
         list.flat_map(online_members(state, guild), fn(member) {
-          let own = member == actor
-          list.flat_map(
-            [
-              InfluenceChanged(guild:, influence:, bonus_used:),
-              PerkActive(guild:, perk:, active_until_ms:, own:),
-            ],
-            send(state, member, _),
-          )
+          to_each(state, [member], [
+            InfluenceChanged(guild:, influence:, bonus_used:),
+            PerkActive(guild:, perk:, active_until_ms:, own: member == actor),
+          ])
         })
       #(state, told) |> ending(actor, change, name, None)
     }
