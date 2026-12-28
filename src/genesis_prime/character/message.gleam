@@ -498,7 +498,7 @@ pub type Event {
   MapAnswered(answer: Answer)
   /// The connection of another player told this one about a trade.
   TradeTold(tell: trade_tell.Tell)
-  /// An open-world public event the player was in ended, won or not, with what its end
+  /// A public event the player was in, of the open world or of a dungeon, ended, won or not, with what its end
   /// rewards the player with.
   EventEnded(event_id: PublicEventId, won: Bool, reward: Reward)
   /// The event of the dungeon copy the player is in has ended, won, or the player arrived in

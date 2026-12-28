@@ -285,33 +285,46 @@ pub fn a_won_dungeon_pays_by_its_medal_test() -> Nil {
 }
 
 /// Stormtalon's Lair's medal achievements (2455 bronze, 2267 silver, 2269 gold, all of
-/// PublicEvent 145) ask for level 17 to 23 (Prerequisite 29883). That a better medal earns
-/// the ones below it is a guess.
+/// PublicEvent 145) ask for level 17 to 23 (Prerequisite 29883), the level at the win: the pay
+/// of the win may raise it. That a better medal earns the ones below it is a guess.
 pub fn a_dungeon_medal_earns_its_achievement_and_those_below_test() -> Nil {
   use <- owned_test.run(60_000)
   let lair = [2267, 2269, 2455]
   list.each(
     [
-      #("gold", 20, Gold, [2267, 2269, 2455]),
-      #("silver", 20, Silver, [2267, 2455]),
-      #("bronze", 20, Bronze, [2455]),
-      #("no medal", 20, NoMedal, []),
-      #("gold above the dungeon's levels", 50, Gold, []),
+      #("gold", 20, 0, Gold, [2267, 2269, 2455]),
+      #("silver", 20, 0, Silver, [2267, 2455]),
+      #("bronze", 20, 0, Bronze, [2455]),
+      #("no medal", 20, 0, NoMedal, []),
+      #("gold above the dungeon's levels", 50, 0, Gold, []),
+      // One experience point short of level 24.
+      #("gold whose pay reaches level 24", 23, 1, Gold, [2267, 2269, 2455]),
     ],
     fn(row) {
-      let #(why, level, tier, earned) = row
+      let #(why, level, short_of_next, tier, earned) = row
       let #(player, rules) = pay.a_player(level:)
+      let experience = case short_of_next {
+        0 -> player.character.experience
+        short -> {
+          let #(next, _) = pay.a_player(level: level + 1)
+          next.character.experience - short
+        }
+      }
       let #(_, outs) =
-        driver.steps(state: player.character, rules:, messages: [
-          pay.ended_in(
-            event_id: 145,
-            unit: player.unit,
-            won: True,
-            kind: Script,
-            tier:,
-          ),
-          pay.completing(),
-        ])
+        driver.steps(
+          state: character.State(..player.character, experience:),
+          rules:,
+          messages: [
+            pay.ended_in(
+              event_id: 145,
+              unit: player.unit,
+              won: True,
+              kind: Script,
+              tier:,
+            ),
+            pay.completing(),
+          ],
+        )
       let assert store.TurnInQuest(achievements:, ..) = pay.asked(outs:)
       let completed =
         list.filter_map(achievements, fn(entry) {

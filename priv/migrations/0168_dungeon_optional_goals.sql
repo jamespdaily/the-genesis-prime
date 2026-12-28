@@ -4,7 +4,8 @@
 -- Each goal stands beside the steps: it has no step, and no step waits for it. A goal of kind
 -- `counted` counts the deaths of the creatures its row's TargetGroup lists (`client`). The
 -- TargetGroups of 501, 502, 503, 630 and 641 are of sets, which the server matches no unit
--- against, so those goals name bezgelor's creatures (`bezgelor`).
+-- against, so those goals name bezgelor's creatures (`bezgelor`). Their type,
+-- KillClusterTargetGroup, counts groups by its name; here each creature killed counts one.
 --
 -- When each opens (`source`):
 --   - 453 (Darkwitch Gurka) once Grond's goal (444) has succeeded, as a community tester of
