@@ -74,7 +74,7 @@ fn carried(
   effect effect: sprint.Effect,
 ) -> #(unit_state.State, List(Out)) {
   case effect {
-    sprint.StartCast ->
+    sprint.StartCast(riding:) ->
       connection_casting.cast_carried(
         entered:,
         unit_settings:,
@@ -85,31 +85,34 @@ fn carried(
             tables: unit_settings.tables,
             entered:,
           ),
-          spell: sprint_spell.spell(tables: unit_settings.tables),
+          spell: sprint_spell.spell(tables: unit_settings.tables, riding:),
           now:,
         ),
       )
-    sprint.EndCast ->
+    sprint.EndCast(riding:) ->
       connection_casting.cast_carried(
         entered:,
         unit_settings:,
         now:,
         taken: cast.sprint_ended(
           cast: entered.cast,
-          spell: sprint_spell.spell(tables: unit_settings.tables),
+          spell: sprint_spell.spell(tables: unit_settings.tables, riding:),
           now:,
         ),
       )
-    sprint.StartCombatCast ->
-      combat_cast_started(entered:, unit_settings:, now:)
-    sprint.EndCombatCast ->
+    sprint.StartCombatCast(riding:) ->
+      combat_cast_started(entered:, unit_settings:, now:, riding:)
+    sprint.EndCombatCast(riding:) ->
       connection_casting.cast_carried(
         entered:,
         unit_settings:,
         now:,
         taken: cast.sprint_ended(
           cast: entered.cast,
-          spell: sprint_spell.combat_spell(tables: unit_settings.tables),
+          spell: sprint_spell.combat_spell(
+            tables: unit_settings.tables,
+            riding:,
+          ),
           now:,
         ),
       )
@@ -125,6 +128,7 @@ fn combat_cast_started(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
+  riding riding: sprint.Riding,
 ) -> #(unit_state.State, List(Out)) {
   case
     cast.sprint_started(
@@ -133,7 +137,7 @@ fn combat_cast_started(
         tables: unit_settings.tables,
         entered:,
       ),
-      spell: sprint_spell.combat_spell(tables: unit_settings.tables),
+      spell: sprint_spell.combat_spell(tables: unit_settings.tables, riding:),
       now:,
     )
   {
@@ -197,7 +201,10 @@ pub fn settled(
     sprint.combat_cast(state: entered.sprint)
     && !cast.spell_stands(
       cast: entered.cast,
-      spell: sprint_spell.combat_spell(tables: unit_settings.tables),
+      spell: sprint_spell.combat_spell(
+        tables: unit_settings.tables,
+        riding: sprint.OnFoot,
+      ),
     )
   use <- bool.guard(when: !gone, return: #(entered, []))
   took(entered:, unit_settings:, now:, input: sprint.CombatCastGone)

@@ -7,25 +7,37 @@
 
 import bots/bot_frames
 import bots/game_client
+import character/world_entry_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/data/message/client_control_granted
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/unit_create_mount.{type UnitCreateMount}
 import genesis_prime/data/message/unit_movement.{type UnitMovement}
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{Creature2Id, UnitProperty2Id}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type State}
 import genesis_prime/unit/exchange.{type Request}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/copies
+import genesis_prime/unit/spell/casting
+import genesis_prime/unit/state as unit_state
+import gleam/float
 import gleam/list
+import gleam/result
+import root/unit_take_support
 import shared/player/departures_support
 import support/client_tables
+import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/quest_support
 import unit/cast/cast_support
@@ -58,6 +70,107 @@ pub fn board() -> ride.Mount {
 /// The mount of Spell4Effects 4742 (Creature2 8725), a ground mount, which has no board.
 pub fn ground() -> ride.Mount {
   ride.Mount(creature_id: Creature2Id(8725), vehicle_id: 1, board_display_id: 0)
+}
+
+/// Spell4 18990, a ground mount (Spell4Base 8740), which the item 4101 gives.
+pub const ground_spell = 18_990
+
+/// The plan of a spell, alone, on the committed rows, with no cast time: its go is at once.
+pub fn instant(spell4_id spell4_id: Int) -> spell_plan.Spell {
+  let tables = fixture_tables.shared()
+  let assert Ok(spell) =
+    spell_plan.spell_alone(
+      tables:,
+      sources: spell_plan.sources_of(tables:),
+      spell4_id:,
+      chain: [],
+    )
+    as "the spell is planned"
+  spell_plan.Spell(..spell, cast_time_ms: 0)
+}
+
+/// The unit once it has cast the mount spell on itself and its input is settled, so it rides,
+/// and what that wrote.
+pub fn mounted(
+  unit unit: unit_state.State,
+  spell4_id spell4_id: Int,
+) -> #(unit_state.State, List(Out)) {
+  let unit_settings = unit_take_support.the_unit_settings()
+  let now = world_entry_support.now()
+  let #(unit, boarded) =
+    casting.cast_carried(
+      entered: unit,
+      unit_settings:,
+      now:,
+      taken: cast.level_up_started(
+        cast: unit.cast,
+        caster: casting.caster_of(tables: unit_settings.tables, entered: unit),
+        spell: instant(spell4_id:),
+        now:,
+      ),
+    )
+  let #(unit, settled) = unit_take_support.settled(state: unit)
+  #(unit, list.append(boarded, settled))
+}
+
+/// The unit back on foot as at its client's 0x01AF, its input settled, and what that wrote.
+pub fn dismounted(
+  unit unit: unit_state.State,
+) -> #(unit_state.State, List(Out)) {
+  let #(unit, left) =
+    casting.ride_stepped(
+      entered: unit,
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      input: ride.LeaveAsked,
+    )
+  let #(unit, settled) = unit_take_support.settled(state: unit)
+  #(unit, list.append(left, settled))
+}
+
+/// The unit with these spells in its collection.
+pub fn collecting(
+  unit unit: unit_state.State,
+  spell4_ids spell4_ids: List(Int),
+) -> unit_state.State {
+  let assert Ok(collected) =
+    ability_book.collected_added(
+      tables: fixture_tables.shared(),
+      held: unit.copies.collected,
+      spell4_ids:,
+    )
+    as "each spell has a Spell4 row"
+  unit_state.State(..unit, copies: copies.Copies(..unit.copies, collected:))
+}
+
+/// The values the 0x93As among the outs give property `property_id`, in order.
+pub fn property_told(
+  outs outs: List(Out),
+  property_id property_id: Int,
+) -> List(Float) {
+  connection_support.property_values(out.frames(outs:), property_id:)
+  |> list.map(fn(bits) {
+    let assert Ok(value) =
+      float32.bits(number: bits) |> result.try(float32.value)
+      as "a finite property value"
+    value
+  })
+}
+
+/// Whether the unit's property is `value`, to a thousandth.
+pub fn property_is(
+  unit unit: unit_state.State,
+  property_id property_id: Int,
+  value value: Float,
+) -> Bool {
+  float.loosely_equals(
+    unit_properties.value(
+      properties: unit.properties,
+      property: UnitProperty2Id(property_id),
+    ),
+    with: value,
+    tolerating: 0.001,
+  )
 }
 
 /// The plan of a mount's spell, alone, on the client's tables.

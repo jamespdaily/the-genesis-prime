@@ -8,6 +8,7 @@
 
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/spell/spell_plan.{type Spell}
+import genesis_prime/shared/spell/sprint
 import gleam/result
 
 /// Spell4 80529 (`sprint.spell_effects`).
@@ -50,11 +51,17 @@ fn derivation_of(
 }
 
 /// The plan of Spell4 80529 the tables' load built.
-pub fn spell(tables tables: table_store.Tables) -> Spell {
+pub fn spell(
+  tables tables: table_store.Tables,
+  riding _riding: sprint.Riding,
+) -> Spell {
   table_store.derived(tables:, key: spell_key)
 }
 
 /// The plan of Spell4 1316 the tables' load built.
-pub fn combat_spell(tables tables: table_store.Tables) -> Spell {
+pub fn combat_spell(
+  tables tables: table_store.Tables,
+  riding _riding: sprint.Riding,
+) -> Spell {
   table_store.derived(tables:, key: combat_spell_key)
 }

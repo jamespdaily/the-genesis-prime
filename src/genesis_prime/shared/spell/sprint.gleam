@@ -52,6 +52,13 @@ pub opaque type State {
   )
 }
 
+/// What the player rides, which picks the sprint's spell.
+pub type Riding {
+  OnFoot
+  OnHoverboard
+  OnMount
+}
+
 /// What happens to the sprint.
 pub type Input {
   /// The client chose a move speed setting (0x63B).
@@ -67,18 +74,20 @@ pub type Input {
   /// The combat cast ended by itself (its persistence), or never started (its press was
   /// refused): the rule holds it no longer and starts no effect for that.
   CombatCastGone
+  /// The player got on a ride, off it, or onto another kind.
+  RideChanged(riding: Riding)
 }
 
 /// What the shell does.
 pub type Effect {
-  /// Start the cast of Spell4 80529.
-  StartCast
+  /// Start the server's own cast of the ride's sprint.
+  StartCast(riding: Riding)
   /// End it.
-  EndCast
-  /// Start the cast of Spell4 1316, the sprint of the client's key in combat.
-  StartCombatCast
+  EndCast(riding: Riding)
+  /// Start the cast of the ride's sprint of the client's key in combat.
+  StartCombatCast(riding: Riding)
   /// End it.
-  EndCombatCast
+  EndCombatCast(riding: Riding)
 }
 
 /// A unit before its arrival and its client's 0x63B: the setting is Sprint, as the client's own
@@ -136,6 +145,7 @@ pub fn take(state state: State, input input: Input) -> #(State, List(Effect)) {
         combat_cast: False,
       )
     CombatCastGone -> State(..state, combat_cast: False)
+    RideChanged(..) -> state
   }
   let #(next, combat_effects) = combat_cast_taken(before: state, next:, input:)
   let wanted =
@@ -164,24 +174,25 @@ fn combat_cast_taken(
   case input {
     KeyChanged(start: True) ->
       case next.alive && next.in_combat && !before.combat_cast {
-        True -> #(State(..next, combat_cast: True), [StartCombatCast])
+        True -> #(State(..next, combat_cast: True), [StartCombatCast(OnFoot)])
         False -> #(next, [])
       }
     KeyChanged(start: False) | CombatChanged(in_combat: False) | Died ->
       case before.combat_cast {
-        True -> #(State(..next, combat_cast: False), [EndCombatCast])
+        True -> #(State(..next, combat_cast: False), [EndCombatCast(OnFoot)])
         False -> #(next, [])
       }
     SettingChosen(..)
     | CombatChanged(in_combat: True)
     | Arrived(..)
-    | CombatCastGone -> #(next, [])
+    | CombatCastGone
+    | RideChanged(..) -> #(next, [])
   }
 }
 
 fn effect(start start: Bool) -> Effect {
-  use <- bool.guard(when: start, return: StartCast)
-  EndCast
+  use <- bool.guard(when: start, return: StartCast(OnFoot))
+  EndCast(OnFoot)
 }
 
 /// What the sprint leaves undone, for the coverage measure.
