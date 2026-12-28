@@ -110,5 +110,6 @@ TradeskillTalentTier
 TradeskillTier
 Tutorial
 UnitProperty2
+UnitVehicle
 WorldSocket
 XpPerLevel
