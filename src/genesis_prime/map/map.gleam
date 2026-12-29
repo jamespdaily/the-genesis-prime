@@ -2123,16 +2123,31 @@ fn landing_told(
   let source_admits = case source {
     relay.NoSourceCheck -> True
     relay.SenderUnitOfRun -> in_run(state:, address: from)
-    relay.SenderOpponent -> False
+    relay.SenderOpponent ->
+      duel.fighting(duels: state.duels, first: from, second: to)
   }
-  case destination_admits && source_admits {
-    True -> #(
+  case destination_admits && source_admits, source {
+    True, _ -> #(
       state,
       Effects([
         delivered_to(to:, delivered: map_message.Landed(landing:)),
       ]),
     )
-    False -> #(state, Effects([]))
+    False, relay.SenderOpponent -> #(
+      state,
+      Effects([
+        log_line(
+          state:,
+          level: LogDebug,
+          about: about_unit(state:, address: from),
+          text: "a blow on a player who is not the striker's duel opponent was dropped",
+        ),
+      ]),
+    )
+    False, relay.NoSourceCheck | False, relay.SenderUnitOfRun -> #(
+      state,
+      Effects([]),
+    )
   }
 }
 
