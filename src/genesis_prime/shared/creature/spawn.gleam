@@ -654,7 +654,8 @@ pub type SpawnError {
   NoOutfitRow(outfit_info_id: Int)
   /// The row's world has no row in the client's World table (world 0 has none).
   InNoWorld(world_id: Int)
-  /// The creature of a decor's prop stands as a unit type that is no static object.
+  /// The creature of a decor's prop or a duel's flag stands as a unit type that is no static
+  /// object.
   NoStaticUnitType(creature_id: Creature2Id, unit_type: Int)
   /// A started spawn or a sent object names a visibility prerequisite the
   /// Prerequisite table has no row for, or one that does not load
@@ -1554,7 +1555,7 @@ fn summon_checked(
   ))
 }
 
-/// The object of a decor's active prop, under the run-only id `id`, or why the creature makes
+/// The object of a decor's active prop or a duel's flag, under the run-only id `id`, or why the creature makes
 /// none: the creature's row at the place (`creature_row`) through the checks of a static
 /// object, of the unit type of its creation type (`creation_type.unit_type`), with its level
 /// and Base Health for every type, since a creature the client creates with no health is dead

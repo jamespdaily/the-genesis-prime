@@ -786,6 +786,17 @@ pub fn registrar_held(
   )
 }
 
+/// Whether a registrar's window is held and its unit still passes the click's check, for the
+/// change of a guild's standard, which names no unit.
+pub fn any_registrar_held(
+  window window: Option(OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
+  unit_window_held(window:, kind: registrar_kind, player:, facts:, tables:)
+}
+
 /// Whether the window held is the one a click of `kind` opens on the unit, and the unit still
 /// passes that click's check.
 fn flagged_held(
@@ -845,7 +856,7 @@ pub fn guild_banker_held(
 }
 
 /// Whether the window held is the one a click of `kind` opens on the unit it holds, for a
-/// request that names no unit (a market's, a guild bank's), and that unit still passes the
+/// request that names no unit (a market's, a guild's), and that unit still passes the
 /// click's check.
 fn unit_window_held(
   window window: Option(OpenWindow),
@@ -858,6 +869,7 @@ fn unit_window_held(
     Some(Broker(unit_id:))
     | Some(Auctioneer(unit_id:))
     | Some(GuildBanker(unit_id:))
+    | Some(Registrar(unit_id:))
     | Some(Stylist(unit_id:)) ->
       flagged_held(window:, kind:, unit_id:, player:, facts:, tables:)
     None
@@ -867,7 +879,6 @@ fn unit_window_held(
     | Some(EngravingStation(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
-    | Some(Registrar(..))
     | Some(Converter(..)) -> False
   }
 }

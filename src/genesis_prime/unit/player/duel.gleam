@@ -6,7 +6,7 @@
 //// 0xEC ─▶ the target, and whether each of the two is in combat ─▶ map
 //// 0xE8, 0xE9 ─▶ the challenger whose question the client was last sent ─▶ map
 //// 0xEA ─▶ map, only while the player is in a duel
-//// map news ─▶ 0xEB, 0x896, 0x893, 0x895, 0x894
+//// map news ─▶ 0xEB, 0x896, 0x893, 0x895, 0x894, 0x114, 0xC1
 //// ```
 ////
 //// - **The opponent** is the player's target: 0xEC has no body (`opcode.0xec`).
@@ -26,7 +26,9 @@ import genesis_prime/data/message/duel_challenged.{DuelChallenged}
 import genesis_prime/data/message/duel_countdown.{DuelCountdown}
 import genesis_prime/data/message/duel_ended.{DuelEnded}
 import genesis_prime/data/message/duel_failed.{DuelFailed}
+import genesis_prime/data/message/duel_left_area.{DuelLeftArea}
 import genesis_prime/data/message/duel_started.{DuelStarted}
+import genesis_prime/data/message/duel_warning_cancelled.{DuelWarningCancelled}
 import genesis_prime/map/message.{type DuelNews} as map_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{LogDebug}
@@ -177,7 +179,9 @@ pub fn told(
     map_message.DuelChallenged(..)
     | map_message.DuelFailed(..)
     | map_message.DuelCountsDown(..)
-    | map_message.DuelEnded(..) -> entered
+    | map_message.DuelEnded(..)
+    | map_message.DuelLeftArea
+    | map_message.DuelWarningCancelled -> entered
   }
   #(entered, [out.Write(frame_of(news))])
 }
@@ -204,6 +208,19 @@ pub fn frame_of(news news: DuelNews) -> Frame {
         body: bit_stream.must(
           DuelStarted(challenger_unit_id:, opponent_unit_id:),
           duel_started.encode,
+        ),
+      )
+    map_message.DuelLeftArea ->
+      Frame(
+        message_id: duel_left_area.message_id,
+        body: bit_stream.must(DuelLeftArea, duel_left_area.encode),
+      )
+    map_message.DuelWarningCancelled ->
+      Frame(
+        message_id: duel_warning_cancelled.message_id,
+        body: bit_stream.must(
+          DuelWarningCancelled,
+          duel_warning_cancelled.encode,
         ),
       )
     map_message.DuelChallenged(challenger_unit_id:, opponent_unit_id:) ->

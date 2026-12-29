@@ -612,6 +612,10 @@ pub type DuelNews {
   DuelStarted(challenger_unit_id: Int, opponent_unit_id: Int)
   /// A challenge or a duel is over (0x894).
   DuelEnded(winner_unit_id: Int, loser_unit_id: Int, reason: DuelEndReason)
+  /// The player left the circle of its duel (0x114).
+  DuelLeftArea
+  /// The player is back in the circle of its duel (0xC1).
+  DuelWarningCancelled
 }
 
 /// What a map tells the connection of a player in it about who sees whom, sent to the

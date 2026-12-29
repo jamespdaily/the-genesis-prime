@@ -1043,6 +1043,12 @@ hung=no
 hung_reason() {
   cat "$work/hung.reason" 2>/dev/null || echo "still running at three times its budget of ${budget}s"
 }
+# being_stopped: whether the watchdog has asked for the stop. Its signal reaches what the check
+# started in no set order, so a part's shell can outlive its command for a moment: it then prints
+# and records nothing of the end, which the summary reports as the hang.
+being_stopped() {
+  [ -f "$work/hung.reason" ]
+}
 on_hung() {
   hung=yes
   stop_everything $$
@@ -1269,6 +1275,9 @@ step() {
   touch "$work/$name.started"
   "$@" >"$work/$name.log" 2>&1
   status=$?
+  if [ "$status" != 0 ] && being_stopped; then
+    return $status
+  fi
   echo "$status" >"$work/$name.status"
   echo $(($(date +%s) - begin)) >"$work/$name.seconds"
   return $status
@@ -1433,6 +1442,9 @@ run_test_vm() {
     run_built genesis_prime_test "$@"
   )
   status=$?
+  if [ "$status" != 0 ] && being_stopped; then
+    return $status
+  fi
   if [ "$status" -gt 128 ]; then
     echo "the test VM of $name died by signal $((status - 128)); the tests it had started and not ended:"
     running_tests "$name" | sed 's/^/  still running: /'

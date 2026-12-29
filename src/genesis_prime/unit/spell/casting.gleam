@@ -769,7 +769,7 @@ fn used_unit(
 /// The shown unit `unit_id` as the quest log remembers a use of it: by the spawn the
 /// picture holds for it (`shown.spawn_of`), with the unit id the release names.
 /// `Error(Nil)` for another player's, and for an object the map made for this run only, which
-/// is a decor's prop. The check refuses a use of any prop, since the picture does not hold whose
+/// is a decor's prop or a duel's flag, which no client can use. The check refuses a use of any prop, since the picture does not hold whose
 /// plot a prop stands on, so a use on another player's plot counts for nothing either
 /// (`decor.gaps`). A use of one's own prop counts for no objective (marked guess): quests 9732
 /// and 9772 (objectives 18639 and 18729, TargetGroup 11100, creature 66088 the Candy Bowl;

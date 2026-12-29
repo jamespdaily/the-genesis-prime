@@ -1444,27 +1444,6 @@ fn banner_of_parts(
   )
 }
 
-/// The founding of "Iron Oak" with this banner.
-fn founded_with(
-  store store: Store,
-  founder founder: Founder,
-  banner banner: GuildStandard,
-) -> store.GuildId {
-  let assert store.Guilds(store.FoundGuild(..) as founding) =
-    guild_store_support.found(
-      founder:,
-      name: "Iron Oak",
-      held: guild_store_support.credits,
-    )
-  let assert ForGuilds(store.GuildFounded(guild_id:)) =
-    account_store_support.ask(
-      store:,
-      request: store.Guilds(store.FoundGuild(..founding, banner:)),
-    )
-    as "the guild is founded"
-  guild_id
-}
-
 /// The writer's epoch, and the banner and influence of the founder's standing.
 fn banner_held(
   store store: Store,
@@ -1481,7 +1460,12 @@ pub fn guild_store_founding_keeps_the_designed_banner_test() -> Nil {
   let store = account_store_support.start_store_in(database:, pool_size: 2)
   let #(leader, _) = guild_store_support.two_founders(store:)
   let banner = banner_of_parts(background: 4, foreground: 5, scan: 6)
-  founded_with(store:, founder: leader, banner:)
+  guild_store_support.founded_with(
+    store:,
+    founder: leader,
+    name: "Iron Oak",
+    banner:,
+  )
   let #(_, held, _) = banner_held(store:, founder: leader)
   assert held == banner as "the standing has the banner the founder designed"
   account_store_support.stop(store)
@@ -1498,7 +1482,13 @@ pub fn guild_store_banner_change_pays_and_writes_together_test() -> Nil {
   let store = account_store_support.start_store_in(database:, pool_size: 4)
   let #(leader, member) = guild_store_support.two_founders(store:)
   let first = banner_of_parts(background: 4, foreground: 5, scan: 6)
-  let guild = founded_with(store:, founder: leader, banner: first)
+  let guild =
+    guild_store_support.founded_with(
+      store:,
+      founder: leader,
+      name: "Iron Oak",
+      banner: first,
+    )
   guild_store_support.joins(store:, number: member.number, guild:)
   chat_store_support.run(store:, sql: "update guild set influence = 250")
   chat_store_support.run(

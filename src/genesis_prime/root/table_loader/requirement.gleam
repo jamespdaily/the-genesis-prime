@@ -113,7 +113,8 @@ import gleam/list
 ///   (genesis_prime/character/costume/costume).
 /// - GameFormula rows 1175 and 1176, what moved bones cost at a stylist and the tokens of a
 ///   change (genesis_prime/character/stylist/stylist).
-/// - GameFormula row 896, the countdown of a duel (genesis_prime/map/duel).
+/// - GameFormula rows 896 and 953, a duel's countdown and the time to come back to its
+///   circle, and the Creature2 rows of its two flags (genesis_prime/map/duel).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),

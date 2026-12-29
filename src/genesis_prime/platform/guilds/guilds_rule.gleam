@@ -1485,11 +1485,9 @@ fn written_told(
       panic as "a bank move is asked, not a change"
     store.BannerWritten(banner:, influence:, bonus_used:) -> {
       let guild = change.guild
-      let deliveries = [
-        InfluenceChanged(guild:, influence:, bonus_used:),
+      influence_spent(state, guild, influence:, bonus_used:, on: [
         BannerChanged(guild:, banner:),
-      ]
-      #(state, to_each(state, online_members(state, guild), deliveries))
+      ])
       |> ending(actor, change, name, None)
     }
     store.FlagsWritten(flags:) ->
@@ -1504,11 +1502,9 @@ fn written_told(
       |> ending(actor, change, name, None)
     store.PerkUnlocked(perk:, influence:, bonus_used:) -> {
       let guild = change.guild
-      let deliveries = [
-        InfluenceChanged(guild:, influence:, bonus_used:),
+      influence_spent(state, guild, influence:, bonus_used:, on: [
         PerkUnlocked(guild:, perk:),
-      ]
-      #(state, to_each(state, online_members(state, guild), deliveries))
+      ])
       |> ending(actor, change, name, None)
     }
     store.PerkActivated(perk:, active_until_ms:, influence:, bonus_used:) -> {
@@ -1929,11 +1925,21 @@ fn tab_bought(
     Ok(Presence(member: None, ..)) | Error(Nil) ->
       panic as "the member that asked a purchase is known in the world"
   }
-  let deliveries = [
-    InfluenceChanged(guild:, influence:, bonus_used:),
+  influence_spent(state, guild, influence:, bonus_used:, on: [
     TabBought(guild:, tab:),
     guild_said(guild, guild_result.BankTabBought, row.name),
-  ]
+  ])
+}
+
+/// The members online are told the influence left, then what it was spent on.
+fn influence_spent(
+  state: State,
+  guild: GuildId,
+  influence influence: Int,
+  bonus_used bonus_used: Int,
+  on on: List(Delivery),
+) -> Done {
+  let deliveries = [InfluenceChanged(guild:, influence:, bonus_used:), ..on]
   #(state, to_each(state, online_members(state, guild), deliveries))
 }
 

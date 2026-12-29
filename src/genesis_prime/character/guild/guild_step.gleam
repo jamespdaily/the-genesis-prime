@@ -88,6 +88,7 @@ pub fn standard_asked(
   rules rules: Rules,
   now now: Now,
   seq seq: Int,
+  facts facts: unit_facts.Facts,
   message message: GuildStandardChange,
 ) -> #(State, List(Out)) {
   let #(state, outs) =
@@ -95,6 +96,12 @@ pub fn standard_asked(
       guild.standard_asked(
         state: state.guild,
         player: guild_player(state:, rules:),
+        registrar: interaction.any_registrar_held(
+          window: state.window,
+          player: character_step.standing_of(state:, place: facts.place),
+          facts:,
+          tables: rules.tables,
+        ),
         message:,
         realm_id: rules.realm_id,
         now_ms: now.monotonic_ms,
@@ -153,8 +160,8 @@ fn guild_parts(
           ),
         )),
       )
-      guild.Shows(guild: shown) -> {
-        let #(state, out) = character_step.guild_shown(state:, nameplate: shown)
+      guild.Shows -> {
+        let #(state, out) = character_step.guild_shown(state:)
         #(state, AsCarried(out))
       }
     }
