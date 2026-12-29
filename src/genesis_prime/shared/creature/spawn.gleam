@@ -2730,7 +2730,12 @@ fn timeline_of(
             list.partition(states, fn(state) { state.row.delay_ms > 0 })
           let selects =
             delayed != []
-            || list.any(starts, fn(child) { child.on != creature_combat.OnBoss })
+            || list.any(starts, fn(child) {
+              case child.on {
+                creature_combat.OnEachStruck(..) -> True
+                creature_combat.OnBoss | creature_combat.OnTarget -> False
+              }
+            })
           let strike =
             strike_of_go(
               tables: catalog.tables,
@@ -2763,25 +2768,20 @@ fn timeline_of(
   }
 }
 
-/// The children go `go` starts, in their Proxy rows' order.
+/// The children go `go` starts, in their Proxy rows' order, each row's by rising delay.
 fn starts_of(
   children children: List(#(creature_attack.Proxy, Built)),
   go go: Int,
 ) -> List(creature_combat.Child) {
-  list.filter_map(children, fn(child) {
+  list.flat_map(children, fn(child) {
     let #(proxy, built) = child
     use <- bool.guard(
       when: !spell_effect.names_phase(phase_flags: proxy.phase_flags, phase: go),
-      return: Error(Nil),
+      return: [],
     )
-    Ok(creature_combat.Child(
-      after_ms: proxy.after_ms,
-      on: case proxy.on_struck {
-        True -> creature_combat.OnEachStruck(faced: proxy.faced)
-        False -> creature_combat.OnBoss
-      },
-      attack: built.attack,
-    ))
+    list.map(proxy.delays_ms, fn(after_ms) {
+      creature_combat.Child(after_ms:, on: proxy.on, attack: built.attack)
+    })
   })
 }
 
