@@ -885,13 +885,13 @@ import genesis_prime/map/message.{
   type Notice, type Outgoing, type Payload, type Prop, type SpawnLookState,
   type StandsFor, type Told, Approached, Broadcast, CallCreature, CasterGone,
   ChairInUse, ClaimChair, CreatureNotStarted, CreatureRefused, DoorOf,
-  DoorStands, Expired, ForCharacter, FromCharacter, Gone, Join, Joined, Leave,
-  Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout, NoPlayerHere,
-  NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen, OwnedNews,
-  PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot, PlayerUnseen,
-  PlotChanged, PlugsStood, Ready, Relay, Relayed, ReleaseChair, Released,
-  RemoveProp, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed, SpawnLive,
-  SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
+  DoorStands, DuelTermsSet, Expired, ForCharacter, FromCharacter, Gone, Join,
+  Joined, Leave, Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout,
+  NoPlayerHere, NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen,
+  OwnedNews, PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot,
+  PlayerUnseen, PlotChanged, PlugsStood, Ready, Relay, Relayed, ReleaseChair,
+  Released, RemoveProp, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed,
+  SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
   SpawnWaitingForRestart, StandPlugs, StandProp, StartsUnit, StealthChanged,
   StoredAt, Summon, Summoned, TalkedInCopy, TellCreature, TellLanding, Tells,
   ToldCreature, UnitFailedToStart, UnitUnseen, Unseen, UnseenBy,
@@ -1564,6 +1564,7 @@ fn character_told(
     Say(from:, said:) -> line_said(state:, from:, said:)
     CallCreature(unit:, creature_id:, lasts_ms:) ->
       creature_called(state:, unit:, creature_id:, lasts_ms:)
+    DuelTermsSet(..) -> #(state, Effects([]))
   }
 }
 
@@ -3147,6 +3148,8 @@ fn duellist(state state: State, player player: Player) -> duel.Duellist {
     address: player.address,
     unit_id: player_unit.unit_id(unit: player.unit),
     faction_id: player_unit.faction_id(player.unit),
+    character_id: player_unit.character_number(player.unit),
+    terms: map_message.open_to_duels(),
     place:,
     alive: player.life == Alive,
     loaded: player.readiness == Loaded,

@@ -63,8 +63,8 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
-  type DuelNews, DuelChallenged, DuelCountsDown, DuelEnded, DuelFailed,
-  DuelLeftArea, DuelStarted, DuelWarningCancelled,
+  type DuelNews, type DuelTerms, DuelChallenged, DuelCountsDown, DuelEnded,
+  DuelFailed, DuelLeftArea, DuelStarted, DuelWarningCancelled,
 }
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
@@ -109,6 +109,9 @@ pub type Duellist {
     loaded: Bool,
     /// The zone it is in is a Sanctuary, which allows no duel.
     sanctuary: Bool,
+    character_id: Int,
+    /// What it takes of duel requests, as its character last told the map.
+    terms: DuelTerms,
   )
 }
 

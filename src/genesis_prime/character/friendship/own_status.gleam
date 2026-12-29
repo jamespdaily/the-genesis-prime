@@ -133,6 +133,8 @@ pub type State {
     presence: FriendshipPresence,
     away_reply: Option(String),
     busy_reply: Option(String),
+    /// The player turned duel requests off (0x170). It is not saved.
+    ignores_duels: Bool,
   )
 }
 
@@ -152,6 +154,8 @@ pub type Asked {
   SetsLock(message: FriendshipSetLock)
   /// 0x010C.
   SetsHolomark(message: HolomarkVisibility)
+  /// 0x0170.
+  SetsIgnoreDuels(ignores: Bool)
 }
 
 /// A save the rule asks, named by the value it changes.
@@ -178,6 +182,7 @@ pub fn loaded(stored stored: OwnStatus) -> State {
     presence: stored.social.presence,
     away_reply: None,
     busy_reply: stored.social.busy_reply,
+    ignores_duels: False,
   )
 }
 
@@ -200,6 +205,7 @@ pub fn asked(
       strangers_asked(state:, ignores: message.ignore_strangers == 1)
     SetsLock(message:) -> lock_asked(state:, blocked: message.blocked == 1)
     SetsHolomark(message:) -> holomark_asked(state:, choice: choice_of(message))
+    SetsIgnoreDuels(..) -> #(state, [])
   }
 }
 
