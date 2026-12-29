@@ -12,6 +12,7 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/spell_started.{type SpellStarted}
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_telegraph
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/strike_tell
@@ -431,6 +432,32 @@ pub fn a_proxy_at_the_casts_target_starts_one_child_test() -> Nil {
     as "one field for none struck"
 }
 
+pub fn each_go_of_the_storm_picks_its_own_two_players_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 39825's area row takes two units at random, and each of its nine gos selects anew: a field
+  // lies where each picked player stands, and the four stand apart.
+  let picked = fn() {
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(stormtalon, storm_starter, 0),
+    ])
+    |> boss_fight_support.joined(2, boss_fight_support.at(2.0, -4.0))
+    |> boss_fight_support.joined(3, boss_fight_support.at(-2.0, -4.0))
+    |> boss_fight_support.joined(4, boss_fight_support.at(0.0, 4.0))
+    |> boss_fight_support.run(20_000)
+    |> boss_fight_support.casts(storm)
+    |> list.map(fn(cast) {
+      let assert [first, ..] = { cast.1 }.initial_positions as "a drawn field"
+      #(cast.0, first.position)
+    })
+  }
+  let fields = picked()
+  assert list.length(list.unique(fields)) == 18
+    as "nine gos of two players each"
+  assert list.length(list.unique(list.map(fields, fn(field) { field.1 }))) == 4
+    as "over the storm each of the four is picked"
+  assert picked() == fields as "the same go of the same cast picks the same two"
+}
+
 pub fn a_repeating_proxy_at_the_target_is_a_row_of_children_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4Effects 76740 (targetFlags 2, tickTime 500, durationTime 10000) starts 36614 at each
@@ -505,6 +532,37 @@ pub fn the_three_starters_load_with_their_fields_test() -> Nil {
       #(0, after, noxious_ink, 20)
     })
     as "and twenty fields"
+}
+
+pub fn a_field_that_starts_a_child_at_its_target_refuses_the_start_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 39825 with its base made a ChanneledField (castMethod 3) and its Proxy row 87646 aimed at
+  // the cast's target (targetFlags 2): the child would lie on the field's own unit.
+  let tables = fixture_tables.shared()
+  let assert Ok(row) = spell4.get(tables:, id: Spell4Id(storm_starter))
+    as "39825 has its row"
+  let refused = fn(tables) {
+    checked(
+      tables:,
+      spell4_id: storm_starter,
+      reading: BossKit(casts: [storm_starter]),
+    )
+  }
+  let a_field = #("Spell4Base", spell4.spell4_base_id_base_spell(row).value, [
+    #("castMethod", Integer(3)),
+  ])
+  let at_target = #("Spell4Effects", 87_646, [#("targetFlags", Integer(2))])
+  use tables <- fixture_tables.changes(edits: [a_field])
+  assert refused(tables) == Ok(Nil)
+    as "a field with a child on each struck unit"
+  use tables <- fixture_tables.changes(edits: [at_target])
+  assert refused(tables) == Ok(Nil) as "a channel with a child at its target"
+  use tables <- fixture_tables.changes(edits: [a_field, at_target])
+  assert refused(tables)
+    == Error(creature_attack.FieldStartsAtTarget(
+      spell4_id: storm_starter,
+      child_id: storm,
+    ))
 }
 
 // ---------------------------------------------------------------- the fight

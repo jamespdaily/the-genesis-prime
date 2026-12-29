@@ -159,8 +159,8 @@
 ////   36613) is a child, and no state or throw stops it: not one open, not one waiting, not one
 ////   that falls due while the state is held (a server choice).
 //// - **A child at the parent's target** lies where the parent's picture lies when the parent's
-////   area is fixed at its target (42424), and the target need not be there any more. Of a parent
-////   with no area (36613) it is cast on the target where it then is, and on nobody once the
+////   area is fixed at its target (42424), and a field with a unit of its own needs nobody there
+////   any more. Of a parent with no area (36613) it is cast on the target where it then is, and on nobody once the
 ////   target is off the threat list or out of sight.
 ////
 //// A go whose rows include crowd-control states (`creature_combat.GoState`), and the states' end
@@ -271,7 +271,7 @@
 ////   phase it was last told (`opcode.0x7f4.phase`), and the player's own cast closes its rounds
 ////   in the order they began (`unit/spell/strike.gleam` `close_ready`).
 //// - **The charge's area** is the attack spell's damage telegraph, in the order of its area
-////   row: nearest or furthest first, or Random by the round's cast id as the seed
+////   row: nearest or furthest first, or Random by the round's cast id and the go as the seed
 ////   (genesis_prime/shared/spell/spell_area `area_of_spell`, genesis_prime/shared/combat/area `select_ordered`),
 ////   centred where the picture is (`Charged.anchor`). A row with TelegraphDamage flag 0x4000 or
 ////   0x1000 is drawn only from the positions the 0x7ff carries (genesis_prime/shared/spell/telegraph_entries),
@@ -693,7 +693,7 @@ pub type ChildTarget {
   /// A unit, where it is when the child is cast; nothing is cast once it is off the threat
   /// list or out of sight.
   OnUnit(unit: UnitAddress)
-  /// Where the parent's picture lies, whoever is there by then.
+  /// Where the parent's picture lies. A field with a unit of its own needs nobody there by then.
   AtPicture(cast_target: CastTarget)
 }
 
@@ -2761,7 +2761,7 @@ fn strikes(
         inside:,
         centre: facing_toward(body:, place: sighting.place),
         fighters: unit_address.sorted_entries(threat),
-        seed: cast_id,
+        seed: go_seed(cast_id:, go: 0),
       )
       |> list.filter_map(fn(found) {
         case found.0 == target {
@@ -3572,8 +3572,8 @@ fn started(
 }
 
 /// Where a child at its parent's target (`creature_combat.OnTarget`) is cast: where the
-/// parent's picture lies when the parent's area is fixed at its target or its target is a
-/// spot, else on the unit the parent is cast on. None for a parent cast on no one.
+/// parent's picture lies when the parent's area is fixed at its target, else on the unit the
+/// parent is cast on. None for a parent cast on no one.
 fn at_parents_target(
   round round: Round,
   attack attack: Attack,
@@ -3584,7 +3584,8 @@ fn at_parents_target(
   }
   case round.start.target {
     None -> Error(Nil)
-    Some(CastSpot(..) as spot) -> Ok(AtPicture(cast_target: spot))
+    Some(CastSpot(..)) ->
+      panic as "a field starts no child at its target (creature_attack.FieldStartsAtTarget)"
     Some(CastUnit(unit:, ..) as cast_target) ->
       case fixed_at_target {
         True -> Ok(AtPicture(cast_target:))
@@ -3595,8 +3596,8 @@ fn at_parents_target(
 
 /// A child cast opens: nothing when the creature no longer fights, holds a state and the child
 /// is no field, or the unit it is cast on is off the threat list or out of the world. It casts
-/// from the creature's place now, along the creature's facing, or toward what it is cast on. It starts no cooldown and
-/// no attack tick. One with a cast time and a cast bar holds the creature (`child_holds`).
+/// from the creature's place now, along the creature's facing, or toward what it is cast on.
+/// It starts no cooldown and no attack tick. One with a cast time and a cast bar holds the creature (`child_holds`).
 fn open_child(
   state state: State,
   fighter fighter: Fighter,
@@ -3743,7 +3744,7 @@ fn go_strikes(
             inside: strike.inside,
             centre:,
             fighters: unit_address.sorted_entries(threat),
-            seed: round.cast_id,
+            seed: go_seed(cast_id: round.cast_id, go: index),
           )
         None -> []
       }
@@ -4124,10 +4125,17 @@ fn cast_target_in_world(
   })
 }
 
+/// The seed of a go's Random order: the cast and the go mixed, not added, so each go of a cast
+/// selects anew and shares its order with no go of the next cast. A server choice: the client
+/// names the order and ranks nothing (`Spell4AoeTargetConstraints.targetSelection` 3).
+fn go_seed(cast_id cast_id: Int, go go: Int) -> Int {
+  cast_id * 0x10000 + go
+}
+
 /// The fighters of the threat list, by their newest sightings, that the attack's area
 /// selects around the pose `centre`, the unit the area is placed on and its facing, in the
-/// area row's order and at most its target count; a Random order is by `seed`, the round's
-/// cast id, so the same round strikes the same fighter.
+/// area row's order and at most its target count; a Random order is by `seed` (`go_seed`), so
+/// the same go of the same cast strikes the same fighters.
 fn inside_rectangle(
   state state: State,
   row row: Row,

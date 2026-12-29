@@ -170,6 +170,10 @@ pub type Unevaluated {
   )
   /// The special is a field (ChanneledField) with no area row, so it has no ground to lie on.
   FieldWithNoArea(spell4_id: Int)
+  /// The special is a field (ChanneledField) whose Proxy row starts Spell4 `child_id` at the
+  /// cast's target (targetFlags 2): the field's target is the unit it lies on, which ends with
+  /// the field, and no rule is read for a child cast there.
+  FieldStartsAtTarget(spell4_id: Int, child_id: Int)
   /// The special's Spell4 names a target conditions row (`spell4CCConditionsIdTarget`) whose
   /// ccStateMask names states: a target that holds one refuses the cast
   /// (`CheckSpellCCConditions`, `0x1403b2c40`), and no creature special learns the states its
@@ -484,12 +488,19 @@ fn checked(
     has_area: row.spell4_aoe_target_constraints_id != 0,
   ))
   let go_count = list.length(times_ms)
-  use #(_, left_out) <- result.try(proxies(
+  use #(started, left_out) <- result.try(proxies(
     tables:,
     sources:,
     spell4_id:,
     reading:,
   ))
+  let at_target =
+    list.find(started, fn(child) { child.on == creature_combat.OnTarget })
+  use Nil <- result.try(case spell.method, at_target {
+    spell_plan.ChanneledField, Ok(child) ->
+      Error(FieldStartsAtTarget(spell4_id:, child_id: child.spell4_id))
+    _, _ -> Ok(Nil)
+  })
   // A Proxy row that starts no child (`proxies`) is nothing the cast does.
   let effects =
     cast_rows(
@@ -2016,6 +2027,12 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       "Spell4 "
       <> int.to_string(spell4_id)
       <> " is a field (ChanneledField) with no area row (spell4AoeTargetConstraintsId 0), so it has no ground to lie on"
+    FieldStartsAtTarget(spell4_id:, child_id:) ->
+      "Spell4 "
+      <> int.to_string(spell4_id)
+      <> " is a field (ChanneledField) that starts Spell4 "
+      <> int.to_string(child_id)
+      <> " at its target (targetFlags 2), which is the field's own unit"
     TargetStatesNotRead(spell4_id:, conditions_id:, mask:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
