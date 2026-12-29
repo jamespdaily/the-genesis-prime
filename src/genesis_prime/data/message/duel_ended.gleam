@@ -2,10 +2,10 @@
 //// never edited by hand.
 ////
 //// Message 0x0894 (duel_ended), server to client: a duel or a challenge ended;
-//// with reason 5 every client that receives it clears its duel; that 2 is a
-//// give-up and 3 a leave is a guess after bezgelor, the client reads both as a
-//// forfeit. Its fields are listed in `schema.toml` with the client's evidence,
-//// and the fact file's `opcode.0x894` names the message.
+//// with reason 5 every client that receives it clears its duel, and any reason
+//// but 0, 4 and 5 is a forfeit to the client, so which end 1, 2 and 3 stand
+//// for is a guess. Its fields are listed in `schema.toml` with the client's
+//// evidence, and the fact file's `opcode.0x894` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/duel_end_reason.{type DuelEndReason}

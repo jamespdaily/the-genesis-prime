@@ -17,10 +17,10 @@ grade = "fairly sure"
 gap = "Read from the saved C, not run. That retail put a unit of this creature at the spot is worked out from the column, from the creatures' names ('Invisible Unit for Field Spell Visuals') and from this test; no retail recording was looked at. That word 0x7c is the kind rests on its use. A live cast of Spell4 43316 at a type 10 unit settles where the art is drawn."
 
 ["Creature2.field_unit"]
-statement = "The creatures the three boss fields name are invisible units: 37388 'Stormtalon - Lightning Storm Invis Unit', 43233 'Ondu - Plague Splatter Invis Unit' and 54016 'Invisible Unit for Field Spell Visuals'. Each has CreationTypeEnum 10 (unit type Simple), faction 682, race 37, model info 2956 and display group 26126."
-proof = "`tools/table_rows -- Creature2 37388 43233 54016`, columns description, CreationTypeEnum, factionId, unitRaceId, creature2ModelInfoId, creature2DisplayGroupId."
+statement = "The creatures the three boss fields name are invisible units: 37388 'Stormtalon - Lightning Storm Invis Unit', 43233 'Ondu - Plague Splatter Invis Unit' and 54016 'Invisible Unit for Field Spell Visuals'. Each has CreationTypeEnum 10 (unit type Simple), faction 682, race 37, model info 2956 and display group 26126. That group gives Creature2DisplayInfo 23539, whose asset path is Art/NPC/InvisibleMan/InvisibleMan.m3 and whose hit radius is 0. Their uiFlags (16431, 30895 and 26799) all have bit 0x4000, the units the client's SetPlayerTarget never sends (`opcode.0x185`)."
+proof = "`tools/table_rows -- Creature2 37388 43233 54016`, columns description, CreationTypeEnum, factionId, unitRaceId, creature2ModelInfoId, creature2DisplayGroupId, uiFlags; `-- Creature2DisplayInfo 23539`."
 grade = "fairly sure"
-gap = "That model info 2956 draws nothing by itself is read from its name by a lead (bezgelor), not seen live."
+gap = "That the InvisibleMan model draws nothing by itself is read from its name, not seen live."
 
 ["Spell4.creature_field.starts"]
 statement = "Another spell of the boss starts each field by a Proxy (effect type 26). Stormtalon's 39825 has nine gos, 750 ms apart, from 0 to 6000 ms, and starts 39826 by row 87646 with targetFlags 4, at every phase, on the 2 units its area row picks. Ondu's 42424, a Multiphase spell with gos at 0, 1500 and 1833 ms, starts 43316 once by row 99050: phaseFlags 2, targetFlags 2, target gate 14409 (Normal); the Veteran row 213185 starts 63321. In the same phase 42424 strikes for 2.0 on Normal (row 96357) and 3.0 on Veteran (row 187700). The fields' own rows are plain damage with no tickTime: 39826 0.65 on Normal and 0.85 on Veteran, 43316 0.3 and, for phase 2 only, 0.7."

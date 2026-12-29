@@ -654,7 +654,8 @@ pub type SpawnError {
   NoOutfitRow(outfit_info_id: Int)
   /// The row's world has no row in the client's World table (world 0 has none).
   InNoWorld(world_id: Int)
-  /// The creature of a decor's prop stands as a unit type that is no static object.
+  /// The creature of a decor's prop or a duel's flag stands as a unit type that is no static
+  /// object.
   NoStaticUnitType(creature_id: Creature2Id, unit_type: Int)
   /// A started spawn or a sent object names a visibility prerequisite the
   /// Prerequisite table has no row for, or one that does not load
@@ -677,7 +678,8 @@ pub type SpawnError {
   /// nothing to strike (a special with none strikes its cast's own target, `TargetAlone`).
   ChargeHasNoArea(creature_id: Creature2Id, spell4_id: Int)
   /// The unit of the creature's field (`Spell4Base.creature2IdPositionalAoe`) needs a row
-  /// that is missing: its Creature2 row, its display group's entry or its display.
+  /// that is missing: its Creature2 row, of CreationTypeEnum 10, its display group's entry
+  /// or its display.
   FieldUnitNotRead(
     creature_id: Creature2Id,
     spell4_id: Int,
@@ -1553,7 +1555,7 @@ fn summon_checked(
   ))
 }
 
-/// The object of a decor's active prop, under the run-only id `id`, or why the creature makes
+/// The object of a decor's active prop or a duel's flag, under the run-only id `id`, or why the creature makes
 /// none: the creature's row at the place (`creature_row`) through the checks of a static
 /// object, of the unit type of its creation type (`creation_type.unit_type`), with its level
 /// and Base Health for every type, since a creature the client creates with no health is dead
@@ -2604,6 +2606,11 @@ fn field_unit_of(
   use row <- result.try(
     creature2.get(catalog.tables, Creature2Id(named))
     |> result.replace_error(missing("Creature2", named)),
+  )
+  // The unit is sent as type 10, which another creature's row would not be.
+  use <- bool.guard(
+    when: row.creation_type_enum != field_unit.creation_type,
+    return: Error(missing("Creature2 (CreationTypeEnum 10)", named)),
   )
   use display_info_id <- result.try(
     first_display(looks: catalog.looks, group: row.creature2_display_group_id)

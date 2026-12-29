@@ -571,8 +571,9 @@
 //// - **A map that ends** ends its creatures: each watches the run.
 //// - **Static objects** (genesis_prime/shared/creature/static_object) are the map's own
 ////   units, with no process: their sight is decided with the creatures', from the
-////   same `spawn_cell.near`, and kept for each player (`objects`). The decor's props are
-////   static objects too, not in the cells: each prop the map holds is checked. The objects a
+////   same `spawn_cell.near`, and kept for each player (`objects`). The decor's props and
+////   the duels' flags are static objects too, not in the cells: each one the map holds is
+////   checked. The objects a
 ////   join or a move brings into sight go to the player's connection in one
 ////   `ObjectsSeen`, in spawn order, each as its 0x262 stamped with the map's
 ////   server time; the ones it leaves, in one `ObjectsUnseen` of their ids. A
@@ -1047,6 +1048,10 @@ pub opaque type State {
     /// The duels, from the challenge to the end (genesis_prime/map/duel), and their one timer.
     duels: duel.Duels,
     duel_timer: RunTimer,
+    /// The flag of each accepted duel, a static object of this run, and each duel's flag by
+    /// its challenger.
+    duel_flags: Dict(SpawnId, StaticObject),
+    flag_of_duel: Dict(UnitAddress, SpawnId),
     copy: dungeon_copy.Copy,
     next_unit_id: Int,
     next_address: Int,
@@ -1357,6 +1362,8 @@ pub fn new(settings: Settings) -> State {
     event_timer: RunTimer(timer: None, set_for: None),
     duels: duel.new(),
     duel_timer: RunTimer(timer: None, set_for: None),
+    duel_flags: dict.new(),
+    flag_of_duel: dict.new(),
     next_unit_id: 1,
     next_address: 1,
     next_watch: 1,
@@ -1502,6 +1509,7 @@ fn told_by(
           from:,
           challenger_unit_id:,
           countdown_ms: duel.countdown_ms(tables: state.settings.tables),
+          left_area_ms: duel.left_area_ms(tables: state.settings.tables),
         ),
         now_ms:,
       )
@@ -3166,44 +3174,121 @@ fn duel_step(
       after: duel.next_deadline(duels),
       now_ms:,
     )
-  let sent = list.flat_map(effects, duel_sends(state:, input:, effect: _))
-  #(State(..state, duel_timer:), list.append(sent, timed))
+  let #(state, sent) =
+    list.fold(effects, #(State(..state, duel_timer:), []), fn(done, effect) {
+      let #(state, sent) = done
+      let #(state, more) = duel_carried_out(state:, input:, effect:, now_ms:)
+      #(state, list.append(sent, more))
+    })
+  #(state, list.append(sent, timed))
 }
 
-/// The sends of one effect of the duels. A player that left the map, the one `input` names
-/// among them, is sent nothing: the move to another world clears its client's duel
-/// (`0x1403b6de0.duel`).
-fn duel_sends(
+/// One effect of the duels carried out: its sends, and its flag that stands or goes. A
+/// player that left the map, the one `input` names among them, is sent nothing: the move to
+/// another world clears its client's duel (`0x1403b6de0.duel`).
+fn duel_carried_out(
   state state: State,
   input input: duel.Input,
   effect effect: duel.Effect,
-) -> List(Effect(ServiceEffect(Outgoing))) {
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let left = case input {
+    duel.Left(player:) -> Some(player)
+    _ -> None
+  }
   let told = fn(addresses, news) {
     list.filter(addresses, fn(address) {
-      in_run(state:, address:) && input != duel.Left(player: address)
+      in_run(state:, address:) && left != Some(address)
     })
     |> list.map(notice_to(address: _, notice: map_message.Duel(news:)))
   }
   case effect {
-    duel.Tell(to:, news:) -> told([to], news)
-    duel.Announce(first:, second:, news:) ->
-      told([first, second, ..seeing_both(state:, first:, second:)], news)
-    duel.NoDuel(from:) -> [
+    duel.Tell(to:, news:) -> #(state, told([to], news))
+    duel.Announce(first:, second:, news:) -> #(
+      state,
+      told([first, second, ..seeing_both(state:, first:, second:)], news),
+    )
+    duel.StandFlag(of:, creature_id:, place:) ->
+      flag_stood(state:, of:, creature_id:, place:, now_ms:)
+    duel.TakeFlag(of:) -> flag_taken(state:, of:, left:, now_ms:)
+    duel.NoDuel(from:) -> #(state, [
       log_line(
         state:,
         level: LogDebug,
         about: about_unit(state:, address: from),
         text: "a duel was given up with no duel of that player under way",
       ),
-    ]
-    duel.NoChallenge(from:) -> [
+    ])
+    duel.NoChallenge(from:) -> #(state, [
       log_line(
         state:,
         level: LogDebug,
         about: about_unit(state:, address: from),
         text: "a duel was answered with no challenge of that player waiting",
       ),
-    ]
+    ])
+  }
+}
+
+/// The flag of the duel `of` its challenger stands at `place`: a static object of the
+/// Creature2 `creature_id`, made as a decor's prop is, under the next run-only id.
+fn flag_stood(
+  state state: State,
+  of of: UnitAddress,
+  creature_id creature_id: Creature2Id,
+  place place: Place,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let id = state.next_run_only_id
+  case
+    spawn.prop_object(checks: state.settings.summons, id:, creature_id:, place:)
+  {
+    // The load checks that the two rows exist, and not what they hold: the duel has no flag
+    // and goes on.
+    Error(error) -> #(state, [
+      log_error(
+        state:,
+        about: about_unit(state:, address: of),
+        text: "a duel's flag makes no unit: " <> spawn.describe(error:),
+      ),
+    ])
+    Ok(object) -> {
+      let state =
+        State(
+          ..state,
+          duel_flags: dict.insert(state.duel_flags, id, object),
+          flag_of_duel: dict.insert(state.flag_of_duel, of, id),
+          next_run_only_id: spawn_source.run_only_id_after(id:),
+        )
+      let #(state, _, seen) = object_stood(state:, id:, object:, now_ms:)
+      #(state, seen)
+    }
+  }
+}
+
+/// The flag of the duel `of` its challenger is taken down, the player who `left` sent
+/// nothing.
+fn flag_taken(
+  state state: State,
+  of of: UnitAddress,
+  left left: Option(UnitAddress),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  case dict.get(state.flag_of_duel, of) {
+    // A flag that made no unit stands nowhere.
+    Error(Nil) -> #(state, [])
+    Ok(id) -> {
+      let #(state, unseen) =
+        objects_taken_down(state:, ids: set.from_list([id]), left:, now_ms:)
+      #(
+        State(
+          ..state,
+          duel_flags: dict.delete(state.duel_flags, id),
+          flag_of_duel: dict.delete(state.flag_of_duel, of),
+        ),
+        unseen,
+      )
+    }
   }
 }
 
@@ -3222,8 +3307,8 @@ fn seeing_both(
   }
 }
 
-/// The duels' timer fired: each challenge whose time is over ends, and each countdown that
-/// is over starts its duel.
+/// The duels' timer fired: each challenge whose time is over ends, each countdown that is
+/// over starts its duel, and a player whose time beyond the circle is over loses.
 fn duels_due(
   state state: State,
   now_ms now_ms: Int,
@@ -4619,8 +4704,8 @@ fn world_in_sight(
 
 /// The stored creature spawns of the map's world within sight of `place`, through the cell
 /// index, but those whose visibility prerequisite is in `hidden` (`shown`), and the static
-/// objects in sight (`object_in_sight`): the stored ones through the cell index and the
-/// props, which it does not hold. A run-only spawn names no creature here.
+/// objects in sight (`object_in_sight`): the stored ones through the cell index, and the
+/// props and duel flags, which it does not hold. A run-only spawn names no creature here.
 fn stored_in_sight(
   state state: State,
   place place: Place,
@@ -4653,17 +4738,17 @@ fn stored_in_sight(
         Error(Nil), Error(Nil) -> found
       }
     })
-  #(
-    creatures,
+  let added = fn(objects, id, object) {
+    case object_in_sight(state:, id:, object:, place:, hidden:) {
+      True -> set.insert(objects, id)
+      False -> objects
+    }
+  }
+  let objects =
     dict.fold(state.props, objects, fn(objects, id, standing) {
-      case
-        object_in_sight(state:, id:, object: standing.object, place:, hidden:)
-      {
-        True -> set.insert(objects, id)
-        False -> objects
-      }
-    }),
-  )
+      added(objects, id, standing.object)
+    })
+  #(creatures, dict.fold(state.duel_flags, objects, added))
 }
 
 /// Whether the player at `place` sees the static object: it is within sight, its
@@ -4682,14 +4767,16 @@ fn object_in_sight(
   && !held_back(state:, events: state.events, spawn: id)
 }
 
-/// The static object of the spawn: a prop's, or the map's world's.
+/// The static object of the spawn: a prop's, a duel's flag, or the map's world's.
 fn object_at(
   state state: State,
   spawn spawn: SpawnId,
 ) -> Result(StaticObject, Nil) {
   case dict.get(state.props, spawn) {
     Ok(standing) -> Ok(standing.object)
-    Error(Nil) -> dict.get(state.settings.spawns.objects, spawn)
+    Error(Nil) ->
+      dict.get(state.duel_flags, spawn)
+      |> result.lazy_or(fn() { dict.get(state.settings.spawns.objects, spawn) })
   }
 }
 
@@ -4823,19 +4910,7 @@ fn prop_made(
           prop_spawns: dict.insert(state.prop_spawns, prop.decor_id, id),
           next_run_only_id: spawn_source.run_only_id_after(id:),
         )
-      let #(state, unit_id) = unit_of(state:, spawn: id)
-      let #(state, seen) =
-        objects_decided_for_all(state:, now_ms:, part: fn(state, player) {
-          let sees =
-            object_in_sight(
-              state:,
-              id:,
-              object:,
-              place: player_unit.place(player.unit),
-              hidden: player.hidden,
-            )
-          #(set.new(), only(id, when: sees))
-        })
+      let #(state, unit_id, seen) = object_stood(state:, id:, object:, now_ms:)
       let stood =
         list.map(players_in_order(state), fn(entry) {
           prop_stood_told(to: entry.0, prop:, unit_id:)
@@ -4843,6 +4918,51 @@ fn prop_made(
       #(state, Effects(list.flatten([replaced, seen, stood])))
     }
   }
+}
+
+/// The static object made this run as `id` stands: it takes its unit id, and each player
+/// who sees it is sent it.
+fn object_stood(
+  state state: State,
+  id id: SpawnId,
+  object object: StaticObject,
+  now_ms now_ms: Int,
+) -> #(State, Int, List(Effect(ServiceEffect(Outgoing)))) {
+  let #(state, unit_id) = unit_of(state:, spawn: id)
+  let #(state, seen) =
+    objects_decided_for_all(state:, now_ms:, part: fn(state, player) {
+      let sees =
+        object_in_sight(
+          state:,
+          id:,
+          object:,
+          place: player_unit.place(player.unit),
+          hidden: player.hidden,
+        )
+      #(set.new(), only(id, when: sees))
+    })
+  #(state, unit_id, seen)
+}
+
+/// The static objects of this run `ids` are taken down: each player who shows any is sent
+/// one `ObjectsUnseen` of their units, but the one who `left` the map, the unit ids are
+/// given up, and a claim of one as a chair ends with no news.
+fn objects_taken_down(
+  state state: State,
+  ids ids: Set(SpawnId),
+  left left: Option(UnitAddress),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let #(state, unseen) =
+    objects_decided_for_all(state:, now_ms:, part: fn(_, player) {
+      case left == Some(player.address) {
+        True -> #(set.new(), set.new())
+        False -> #(set.intersection(player.objects, ids), set.new())
+      }
+    })
+  let state =
+    set.fold(ids, state, fn(state, id) { unit_given_up(state:, spawn: id) })
+  #(state, unseen)
 }
 
 /// The prop of the decor `decor_id` is taken down (`props_removed`) for the owner's character,
@@ -4958,14 +5078,10 @@ fn props_removed(
   // Most reports and changes take nothing down, so no player's sight is decided for them.
   use <- bool.guard(when: list.is_empty(gone), return: #(state, []))
   let ids = set.from_list(list.map(gone, fn(prop) { prop.0 }))
-  let #(state, unseen) =
-    objects_decided_for_all(state:, now_ms:, part: fn(_, player) {
-      #(set.intersection(player.objects, ids), set.new())
-    })
+  let #(state, unseen) = objects_taken_down(state:, ids:, left: None, now_ms:)
   let state =
     list.fold(gone, state, fn(state, prop) {
       let #(id, standing) = prop
-      let state = unit_given_up(state:, spawn: id)
       State(
         ..state,
         props: dict.delete(state.props, id),
