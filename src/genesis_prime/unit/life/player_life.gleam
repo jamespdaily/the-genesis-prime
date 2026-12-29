@@ -792,12 +792,11 @@ pub fn struck(
   rolls rolls: Rolls,
   place place: Place,
 ) -> #(Life, List(Effect)) {
-  let assert step.Creature(unit_id: creature_unit_id, life: creature_life, ..) =
-    strike.from
-    as "a strike on a player is a creature's, told from the creature's own address"
-  let assert strike_tell.CreatureStriker(spell4_id: struck_by, ..) =
-    strike.striker
-    as "a creature's strike names its attack's spell"
+  let assert #(
+    step.Creature(unit_id: creature_unit_id, life: creature_life, ..),
+    strike_tell.CreatureStriker(spell4_id: struck_by, ..),
+  ) = #(strike.from, strike.striker)
+    as "a strike on a player is a creature's, told from the creature's own address with its attack's spell"
   // A creature of the fight has struck the player, by a blow, landed or deflected, or by
   // states alone. A dead player has no fighter.
   let life = case dict.has_key(life.fighters, creature_unit_id) {

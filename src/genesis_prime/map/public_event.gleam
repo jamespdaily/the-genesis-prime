@@ -1755,7 +1755,7 @@ fn entered_places(
   use entered, beside <- list.fold(bonus, entered)
   case beside.circle, place {
     Some(circle), Some(place) ->
-      case within(Area(circle:), place, radii: 1.0) {
+      case in_area(dungeon_event.InCircle(circle:), place) {
         True -> set.insert(entered, beside.goal.objective.id)
         False -> entered
       }
@@ -1862,16 +1862,19 @@ fn judged_goal(
   progress: Progress,
   at_ms: Int,
 ) -> Progress {
-  let dead_before = case goal.by, progress.status {
-    Slain(worth:), Inactive if goal.objective.failure_time_ms > 0 ->
-      list.map(live.dead, worth) |> int.sum
-    _, _ -> progress.dead_before
+  let dead_worth = case goal.by {
+    Slain(worth:) -> int.sum(list.map(live.dead, worth))
+    Squad(..) | Uses(..) | Stand(..) | Reached(..) | Untouched(..) -> 0
+  }
+  // A goal with a time counts only what dies after its opening.
+  let dead_before = case
+    progress.status == Inactive && goal.objective.failure_time_ms > 0
+  {
+    True -> dead_worth
+    False -> progress.dead_before
   }
   let #(needed, count) = case goal.by {
-    Slain(worth:) -> #(
-      goal.objective.needed,
-      int.sum(list.map(live.dead, worth)) - dead_before,
-    )
+    Slain(..) -> #(goal.objective.needed, dead_worth - dead_before)
     Uses(counts:, ..) -> #(
       goal.objective.needed,
       list.length(used_by(live, counts)),

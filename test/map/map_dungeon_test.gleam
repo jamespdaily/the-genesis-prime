@@ -31,8 +31,6 @@
 ////   names the unit the player clicked. Creature2 65769 is the airlocks' iris door, each
 ////   unit claiming one prop of the client's map files.
 
-import genesis_prime/data/message/combat_result
-import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/public_event_objective_status.{
   Active, Failed, Succeeded,
 }
@@ -48,7 +46,6 @@ import genesis_prime/platform/step/step.{
   type QuietServiceStep, Asked, CallerId, ConnectionId, OwnEvent,
   ServiceTimerFired, Started, TimerId, UnitNotStarted, WatchId,
 }
-import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
@@ -71,11 +68,11 @@ import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support
 import support/creature_news_support
+import support/inbound_support
 import support/map_spawn_support as spawns
 import support/place_support
 import support/public_event_support as news_of
 import tools/owned_test
-import unit/cast/cast_support
 
 /// One character's copy of the dungeon.
 const copy = MapId(world_id: 1336, instance: 7)
@@ -1970,28 +1967,6 @@ pub fn a_replaced_hugo_is_unseen_by_each_who_saw_him_test() -> Nil {
     as "player 1 is told that the Hugo of the way out has left its sight"
 }
 
-/// The answer of a player whom one blow of a strike reached.
-fn a_blow() -> strike_tell.Outcome {
-  strike_tell.Landed(
-    descriptions: [
-      hit.Description(
-        spell4_effects_id: 1,
-        delay_ms: 0,
-        damage: cast_support.landed_damage(
-          amount: 21,
-          killed: 0,
-          combat_result: combat_result.Hit,
-          damage_type: damage_type.Physical,
-        ),
-      ),
-    ],
-    controls: [],
-    armor_removed: 0,
-    gates_passed: [],
-    stack: None,
-  )
-}
-
 /// Player 1 tells the creature `striker`, by its unit and life, how the strike of
 /// `spell4_id` went on it.
 fn answers(
@@ -2049,7 +2024,7 @@ pub fn a_landed_strike_is_told_to_the_run_and_a_missed_one_is_not_test() -> Nil 
   let drokk = spawns.creature_of(state:, spawn: 4)
   list.each(
     [
-      #("a blow of Homing Barrage", 39_342, a_blow(), Failed),
+      #("a blow of Homing Barrage", 39_342, inbound_support.a_blow(1), Failed),
       #("a deflected one", 39_342, strike_tell.Deflected([]), Succeeded),
       #(
         "one that found the player dead",
@@ -2063,7 +2038,7 @@ pub fn a_landed_strike_is_told_to_the_run_and_a_missed_one_is_not_test() -> Nil 
         strike_tell.Landed([], [], 0, [], None),
         Succeeded,
       ),
-      #("a blow of his Bash", 39_183, a_blow(), Succeeded),
+      #("a blow of his Bash", 39_183, inbound_support.a_blow(1), Succeeded),
     ],
     fn(row) {
       let #(reason, spell4_id, outcome, status) = row
@@ -2097,7 +2072,7 @@ pub fn a_landed_strike_is_told_to_the_run_and_a_missed_one_is_not_test() -> Nil 
       at_ms: 11_100,
       striker: drokk,
       spell4_id: 39_342,
-      outcome: a_blow(),
+      outcome: inbound_support.a_blow(1),
     )
   assert sky_told(state, 11_200) == [Succeeded]
 }

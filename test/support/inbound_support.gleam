@@ -2,11 +2,14 @@
 //// and the values inside them, so a test that sends every kind through the map and a
 //// test that reads each kind as the creature's message use the same ones.
 
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Tell as StrikeTell, Answered, Key,
 }
@@ -15,9 +18,11 @@ import genesis_prime/shared/unit/unit_casts.{type CastView, CastView}
 import genesis_prime/shared/unit/unit_properties.{type Modifier, type Source}
 import genesis_prime/unit/creature/creature
 import gleam/list
+import gleam/option.{None}
 import map/map_support
 import support/map_spawn_support
 import support/world_watch_support
+import unit/cast/cast_support
 
 /// The strike of connection 1 in its first stay on the creature `unit_id`: one Magic blow
 /// of 5, cast 1, the first phase's go.
@@ -33,6 +38,29 @@ pub fn strike(unit_id unit_id: Int) -> StrikeTell {
     )
     as "the strike message holds a strike"
   tell
+}
+
+/// The answer of a player whom one blow of a strike reached: 21 Physical damage by the
+/// effect `spell4_effects_id`.
+pub fn a_blow(spell4_effects_id: Int) -> strike_tell.Outcome {
+  strike_tell.Landed(
+    descriptions: [
+      hit.Description(
+        spell4_effects_id:,
+        delay_ms: 0,
+        damage: cast_support.landed_damage(
+          amount: 21,
+          killed: 0,
+          combat_result: combat_result.Hit,
+          damage_type: damage_type.Physical,
+        ),
+      ),
+    ],
+    controls: [],
+    armor_removed: 0,
+    gates_passed: [],
+    stack: None,
+  )
 }
 
 /// The player's answer to the creature `unit_id`'s strike: the creature's own strike of

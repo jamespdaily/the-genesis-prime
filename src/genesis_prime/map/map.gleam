@@ -3385,26 +3385,43 @@ fn strike_heard(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   case payload {
-    map_message.StrikeAnswered(
-      answered: strike_tell.Answered(
-        key: strike_tell.Key(occasion: strike_tell.AtGo(phase:), ..),
-        outcome: strike_tell.Landed(descriptions: [_, ..], ..),
-      ),
-      spell4_id:,
-    ) ->
+    map_message.StrikeAnswered(answered:, spell4_id:) ->
       case
+        blow_go(answered),
         public_event.watches(state: state.events, spell4_id:)
         && dungeon_copy.of_this_run(copy: state.copy, life:)
       {
-        True ->
-          events_step(
-            state:,
-            input: public_event.Hit(spell4_id:, go: phase),
-            now_ms:,
-          )
-        False -> #(state, [])
+        Ok(go), True ->
+          events_step(state:, input: public_event.Hit(spell4_id:, go:), now_ms:)
+        Ok(_), False | Error(Nil), _ -> #(state, [])
       }
-    _ -> #(state, [])
+    map_message.Strike(..)
+    | map_message.TargetMoved(..)
+    | map_message.ModifierStarts(..)
+    | map_message.ModifierEnds(..)
+    | map_message.Thrown(..)
+    | map_message.Despawn(..)
+    | map_message.UnitStates(..)
+    | map_message.CastViewSet(..)
+    | map_message.CastViewEnds(..)
+    | map_message.ControlsEnd(..) -> #(state, [])
+  }
+}
+
+/// The go of an answered strike of which at least one blow landed, `Error(Nil)` for any
+/// other answer. A tick's blow is no creature's cast.
+fn blow_go(answered: strike_tell.Answered) -> Result(Int, Nil) {
+  let took = case answered.outcome {
+    strike_tell.Landed(descriptions: [_, ..], ..) -> True
+    strike_tell.Landed(descriptions: [], ..)
+    | strike_tell.Immune(..)
+    | strike_tell.Deflected(..)
+    | strike_tell.Refused(..) -> False
+  }
+  case answered.key.occasion {
+    strike_tell.AtGo(phase:) if took -> Ok(phase)
+    strike_tell.AtGo(..) | strike_tell.AtTick(..) | strike_tell.AtBot ->
+      Error(Nil)
   }
 }
 

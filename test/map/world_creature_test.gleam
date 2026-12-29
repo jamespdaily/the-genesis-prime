@@ -21,8 +21,6 @@
 //// 60 s. Every wait is for an event, with a deadline a passing test never reaches.
 
 import character/world_entry_support
-import genesis_prime/data/message/combat_result
-import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/start_movement
@@ -33,7 +31,7 @@ import genesis_prime/map/registry.{type MapProcess}
 import genesis_prime/platform/service/service
 import genesis_prime/platform/step/step
 import genesis_prime/shared/combat/hit
-import genesis_prime/shared/combat/strike_tell.{Answered, Landed}
+import genesis_prime/shared/combat/strike_tell.{Answered}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_fields
@@ -60,6 +58,7 @@ import support/already_there
 import support/creature_news_support
 import support/driven_time
 import support/event_wait
+import support/inbound_support
 import support/mailbox_support
 import support/place_support
 import support/planted_table.{Integer}
@@ -69,7 +68,6 @@ import support/world_support.{type Message, type World, ForUnit, Marker}
 import support/world_watch_support
 import tools/open_wait
 import tools/owned_test
-import unit/cast/cast_support
 
 /// A world of one Battle Beast at x 0 whose creatures stop on the short times.
 fn one_beast(time time: driven_time.Time, respawn_ms respawn_ms: Int) -> World {
@@ -932,24 +930,7 @@ fn hit_answer(
 ) -> creature.Message {
   creature.StrikeAnswered(answered: Answered(
     key:,
-    outcome: Landed(
-      descriptions: [
-        hit.Description(
-          spell4_effects_id:,
-          delay_ms: 0,
-          damage: cast_support.landed_damage(
-            amount: 21,
-            killed: 0,
-            combat_result: combat_result.Hit,
-            damage_type: damage_type.Physical,
-          ),
-        ),
-      ],
-      controls: [],
-      armor_removed: 0,
-      gates_passed: [],
-      stack: None,
-    ),
+    outcome: inbound_support.a_blow(spell4_effects_id),
   ))
 }
 
