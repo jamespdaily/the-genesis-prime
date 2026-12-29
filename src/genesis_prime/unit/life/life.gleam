@@ -179,22 +179,24 @@ pub fn foe_struck(
   now now: Now,
   tell tell: strike_tell.Tell,
 ) -> #(unit_state.State, List(Out)) {
-  let assert strike_tell.PlayerStriker(unit_id:, ..) = tell.striker
-    as "a duel's strike is a player's"
-  let assert Ok(from) = strike_tell.player_sender(tell:)
-    as "a player's strike is told from its unit's address"
-  case entered.duel_opponent == Some(unit_id) {
-    True -> struck(entered:, unit_settings:, now:, tell:)
-    False ->
-      life_carried(entered:, unit_settings:, now:, effects: [
-        player_life.AnswerFoe(
-          to: from,
-          answered: strike_tell.Answered(
-            key: tell.key,
-            outcome: strike_tell.Refused(why: strike_tell.NotDueling),
-          ),
-        ),
-      ])
+  case tell.striker, strike_tell.player_sender(tell:) {
+    strike_tell.PlayerStriker(unit_id:, ..), Ok(from) ->
+      case entered.duel_opponent == Some(unit_id) {
+        True -> struck(entered:, unit_settings:, now:, tell:)
+        False ->
+          life_carried(entered:, unit_settings:, now:, effects: [
+            player_life.AnswerFoe(
+              to: from,
+              answered: strike_tell.Answered(
+                key: tell.key,
+                outcome: strike_tell.Refused(why: strike_tell.NotDueling),
+              ),
+            ),
+          ])
+      }
+    strike_tell.PlayerStriker(..), Error(Nil)
+    | strike_tell.CreatureStriker(..), _
+    -> panic as "a duel's strike is a player's, told from its unit's address"
   }
 }
 

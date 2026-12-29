@@ -822,8 +822,10 @@ pub fn struck(
   rolls rolls: Rolls,
   place place: Place,
 ) -> #(Life, List(Effect)) {
-  case strike.from, strike.striker {
-    step.Creature(unit_id:, life: creature_life, ..), _ -> {
+  case strike.striker {
+    strike_tell.CreatureStriker(..) -> {
+      let assert step.Creature(unit_id:, life: creature_life, ..) = strike.from
+        as "a creature's strike is told from the creature's own address"
       // A creature of the fight has struck the player, by a blow, landed or deflected, or
       // by states alone. A dead player has no fighter.
       let life = case dict.has_key(life.fighters, unit_id) {
@@ -848,29 +850,35 @@ pub fn struck(
         answering:,
       )
     }
-    step.Unit(address:), strike_tell.PlayerStriker(rolls: strikers, ..) -> {
-      let answering = fn(outcome) {
-        AnswerFoe(to: address, answered: Answered(key: strike.key, outcome:))
+    strike_tell.PlayerStriker(rolls: strikers, ..) ->
+      case strike_tell.player_sender(tell: strike) {
+        Ok(address) -> {
+          let answering = fn(outcome) {
+            AnswerFoe(
+              to: address,
+              answered: Answered(key: strike.key, outcome:),
+            )
+          }
+          case life.state, life.duel {
+            Alive, NoDuel | Alive, Yielded -> #(life, [
+              answering(strike_tell.Refused(why: strike_tell.NotDueling)),
+            ])
+            Alive, Duelling | Dead, _ ->
+              struck_by(
+                life:,
+                defence:,
+                strike:,
+                states:,
+                rolls: strikers,
+                place:,
+                least_health: 1,
+                answering:,
+              )
+          }
+        }
+        Error(Nil) ->
+          panic as "a player's strike is told from its unit's address"
       }
-      case life.state, life.duel {
-        Alive, NoDuel | Alive, Yielded -> #(life, [
-          answering(strike_tell.Refused(why: strike_tell.NotDueling)),
-        ])
-        Alive, Duelling | Dead, _ ->
-          struck_by(
-            life:,
-            defence:,
-            strike:,
-            states:,
-            rolls: strikers,
-            place:,
-            least_health: 1,
-            answering:,
-          )
-      }
-    }
-    _, _ ->
-      panic as "a strike on a player is a creature's or a player's, told from its own address"
   }
 }
 
