@@ -130,32 +130,44 @@ pub fn foe_taken(
         now:,
         taken: player_control.unlisted(state: entered.controls, instance_ids:),
       )
-    strike_tell.Threatened(unit_id:, life: creature_life) -> {
-      let #(life, effects) =
-        player_life.threatened(
+    strike_tell.Threatened(unit_id:, life: creature_life) ->
+      life_taken(
+        entered:,
+        unit_settings:,
+        now:,
+        taken: player_life.threatened(
           life: entered.life,
           unit_id:,
           creature_life:,
           gone: entered.gone,
-        )
-      life_carried(
-        entered: unit_state.State(..entered, life:),
+        ),
+      )
+    strike_tell.Released(unit_id:) ->
+      life_taken(
+        entered:,
         unit_settings:,
         now:,
-        effects:,
+        taken: player_life.released(life: entered.life, unit_id:),
       )
-    }
-    strike_tell.Released(unit_id:) -> {
-      let #(life, effects) = player_life.released(life: entered.life, unit_id:)
-      life_carried(
-        entered: unit_state.State(..entered, life:),
-        unit_settings:,
-        now:,
-        effects:,
-      )
-    }
     strike_tell.Attacks(tell:) -> struck(entered:, unit_settings:, now:, tell:)
   }
+}
+
+/// The unit with the life its rule made of it, and what the rule decided carried out
+/// (`life_carried`).
+pub fn life_taken(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  taken taken: #(player_life.Life, List(player_life.Effect)),
+) -> #(unit_state.State, List(Out)) {
+  let #(life, effects) = taken
+  life_carried(
+    entered: unit_state.State(..entered, life:),
+    unit_settings:,
+    now:,
+    effects:,
+  )
 }
 
 /// The duel opponent's blows on the player (`genesis_prime/unit/spell/strike`), as the

@@ -19,7 +19,9 @@
 ////   A player's first question, a question of the same player again, and one that comes
 ////   later than that take a yes at once.
 //// - **In a duel** from the news of its start to the news of its end that names the player,
-////   as the client is (`opcode.0x895`, `opcode.0x894`).
+////   as the client is (`opcode.0x895`, `opcode.0x894`). Meanwhile the player is in combat,
+////   the opponent is hostile in the picture, and this client holds both as PvP flagged
+////   (0x8bd, to the two alone: `opcode.0x8bd`, `0x1403b4560.in_duel`).
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/duel_challenged.{DuelChallenged}
@@ -31,15 +33,19 @@ import genesis_prime/data/message/duel_started.{DuelStarted}
 import genesis_prime/data/message/duel_warning_cancelled.{DuelWarningCancelled}
 import genesis_prime/map/message.{type DuelNews} as map_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/step/step.{LogDebug}
+import genesis_prime/platform/step/step.{type Now, LogDebug}
+import genesis_prime/unit/life/life as connection_life
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/sight/frames
 import genesis_prime/unit/sight/shown.{
   ShownCreature, ShownObject, ShownPet, ShownPlayer,
 }
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/dict
+import gleam/list
 import gleam/option.{None, Some}
 
 /// How long after a question's end a yes is still taken for that question: a marked guess.
@@ -138,18 +144,21 @@ fn dropped(
   #(entered, [out.Log(level: LogDebug, text:)])
 }
 
-/// The map's news of a duel, taken at `now_ms`: the client's message, the challenger kept
-/// when the news asks this player, and the opponent held from the start to the end.
+/// The map's news of a duel: the client's message, the challenger kept when the news asks
+/// this player, and the opponent held from the start to the end. The start and the end that
+/// name the player change what stands between the two (`started`, `ended`).
 pub fn told(
   entered entered: unit_state.State,
-  now_ms now_ms: Int,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
   news news: DuelNews,
 ) -> #(unit_state.State, List(Out)) {
   let own = entered.unit_id
-  let entered = case news {
+  let message = out.Write(frame_of(news))
+  case news {
     map_message.DuelChallenged(challenger_unit_id:, opponent_unit_id:)
       if opponent_unit_id == own
-    ->
+    -> #(
       unit_state.State(
         ..entered,
         duel_challenger: Some(challenger_unit_id),
@@ -158,32 +167,143 @@ pub fn told(
             entered.duel_yes_from_ms
           Some(_) | None -> None
         },
-      )
+      ),
+      [message],
+    )
     // The start goes to the two alone.
     map_message.DuelStarted(challenger_unit_id:, opponent_unit_id:) ->
-      unit_state.State(
-        ..entered,
-        duel_opponent: Some(case challenger_unit_id == own {
+      started(
+        entered:,
+        unit_settings:,
+        now:,
+        opponent: case challenger_unit_id == own {
           True -> opponent_unit_id
           False -> challenger_unit_id
-        }),
+        },
+        message:,
       )
     map_message.DuelEnded(winner_unit_id:, loser_unit_id:, ..)
       if winner_unit_id == own || loser_unit_id == own
     ->
-      unit_state.State(
-        ..entered,
-        duel_opponent: None,
-        duel_yes_from_ms: Some(now_ms + late_yes_ms),
+      ended(
+        entered: unit_state.State(
+          ..entered,
+          duel_yes_from_ms: Some(now.monotonic_ms + late_yes_ms),
+        ),
+        unit_settings:,
+        now:,
+        message:,
       )
     map_message.DuelChallenged(..)
     | map_message.DuelFailed(..)
     | map_message.DuelCountsDown(..)
     | map_message.DuelEnded(..)
     | map_message.DuelLeftArea
-    | map_message.DuelWarningCancelled -> entered
+    | map_message.DuelWarningCancelled -> #(entered, [message])
   }
-  #(entered, [out.Write(frame_of(news))])
+}
+
+/// The duel with the unit `opponent` has started: this client holds both as PvP flagged
+/// before its 0x895, since it refuses an attack on an opponent that is not
+/// (`0x1403b4560.in_duel`), and the player is in combat from then on.
+fn started(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  opponent opponent: Int,
+  message message: Out,
+) -> #(unit_state.State, List(Out)) {
+  let entered =
+    unit_state.with_shown_unit_changed(
+      entered:,
+      unit_id: opponent,
+      change: shown.with_player_dueling(
+        picture: _,
+        unit_id: opponent,
+        dueling: True,
+      ),
+    )
+  let entered = unit_state.State(..entered, duel_opponent: Some(opponent))
+  let flags = [
+    flagged(unit_id: entered.unit_id),
+    ..case dict.get(entered.shown, opponent) {
+      Ok(ShownPlayer(..)) -> [flagged(unit_id: opponent)]
+      Ok(ShownCreature(..))
+      | Ok(ShownObject(..))
+      | Ok(ShownPet(..))
+      | Error(Nil) -> []
+    }
+  ]
+  let #(entered, combat) =
+    connection_life.life_taken(
+      entered:,
+      unit_settings:,
+      now:,
+      taken: player_life.duel_started(life: entered.life),
+    )
+  #(entered, list.flatten([flags, [message], combat]))
+}
+
+/// The duel is over: after its 0x894 this client is told the two's own PvP flags, and the
+/// player is in combat only while a creature fights it. An end with no duel under way, of a
+/// challenge or a countdown, changes no flag.
+fn ended(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  message message: Out,
+) -> #(unit_state.State, List(Out)) {
+  case entered.duel_opponent {
+    None -> #(entered, [message])
+    Some(opponent) -> {
+      let entered =
+        unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id: opponent,
+          change: shown.with_player_dueling(
+            picture: _,
+            unit_id: opponent,
+            dueling: False,
+          ),
+        )
+      let entered = unit_state.State(..entered, duel_opponent: None)
+      let flags = [
+        flags_of(unit_id: entered.unit_id, pvp_flags: entered.unit.pvp_flags),
+        ..case dict.get(entered.shown, opponent) {
+          Ok(ShownPlayer(state:)) -> [
+            flags_of(unit_id: opponent, pvp_flags: case state.pvp_flagged {
+              True -> pvp_flagged
+              False -> 0
+            }),
+          ]
+          Ok(ShownCreature(..))
+          | Ok(ShownObject(..))
+          | Ok(ShownPet(..))
+          | Error(Nil) -> []
+        }
+      ]
+      let #(entered, combat) =
+        connection_life.life_taken(
+          entered:,
+          unit_settings:,
+          now:,
+          taken: player_life.duel_ended(life: entered.life),
+        )
+      #(entered, list.flatten([[message], flags, combat]))
+    }
+  }
+}
+
+/// Bit 0 of a unit's PvP flags: flagged (`opcode.0x8bd`).
+const pvp_flagged = 1
+
+/// The write that has this client hold the unit as PvP flagged, not forced: a duellist's.
+pub fn flagged(unit_id unit_id: Int) -> Out {
+  flags_of(unit_id:, pvp_flags: pvp_flagged)
+}
+
+fn flags_of(unit_id unit_id: Int, pvp_flags pvp_flags: Int) -> Out {
+  out.Write(frames.unit_pvp_flags_frame(unit_id:, pvp_flags:))
 }
 
 /// The message of the news.

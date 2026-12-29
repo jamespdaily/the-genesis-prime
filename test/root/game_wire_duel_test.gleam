@@ -15,6 +15,8 @@
 ////   0x895 and the true flags, 0 for a player who has not turned PvP on, after 0x894.
 //// - Gamma Rays (Spell4 29874, the Medic's second level-1 ability, bag index 1): one damage in
 ////   an area of 25 m and 180 degrees ahead of the caster, two targets, nearest first.
+//// - Spell4Base 19102 (Spell4 32893, an Esper's level-1 ability): one damage in an area of
+////   30 m all round the caster, five targets, at no cost, so it can be pressed to the end.
 //// - `opcode.0x7f4`, `0x1400946c0`: a damage description with its killed bit; `opcode.0x92f`,
 ////   `opcode.0x937`: a player's health to it and to who sees it. 0x894 ends a duel a blow
 ////   ended with reason 0.
@@ -38,6 +40,7 @@ import gleam/option.{None, Some}
 import gleam/order
 import support/character_tables
 import support/driven_time
+import support/game_connection_support as connection_support
 import support/game_wire_support.{
   type TwoEntered, TwoEntered, beast_place, new_player, plays, read_settled,
   two_players_enter, two_players_enter_saved_each, walk_to, world_with_beasts,
@@ -253,8 +256,8 @@ pub fn a_duellist_walks_out_of_the_circle_and_loses_test() -> Nil {
   login_support.stop(started)
 }
 
-/// Two level-1 Medics, the first challenging the second, who accepts, read to the start of
-/// the duel: the two entries, each player's unit id and the frames each read from the yes on.
+/// Two level-1 players, the first of the given class challenging the second, who accepts,
+/// read to the start of the duel: the two entries, each player's unit id and the frames each read from the yes on.
 type Duelling {
   Duelling(
     entered: TwoEntered,
@@ -270,12 +273,13 @@ type Duelling {
 fn duelling(
   started started: login_support.Started,
   time time: driven_time.Time,
+  first_class first_class: Int,
   second_health second_health: option.Option(Int),
 ) -> Duelling {
   let entered =
     two_players_enter_saved_each(
       started:,
-      first_class: 4,
+      first_class:,
       level: 1,
       first_health: None,
       second_health:,
@@ -321,17 +325,18 @@ fn duelling(
   )
 }
 
-/// Presses Gamma Rays once and lets its cast time and the global cooldown pass, adding what
+/// Presses the ability at the bag index once and lets its cast time and the global cooldown pass, adding what
 /// each player reads.
-fn gamma_rays(
+fn pressed(
   duel duel: Duelling,
   time time: driven_time.Time,
   client_cast_id client_cast_id: Int,
+  bag_index bag_index: Int,
 ) -> Duelling {
   game_client.press_ability(
     game: duel.entered.first,
     client_cast_id:,
-    bag_index: 1,
+    bag_index:,
     target: 0,
   )
   let #(pressed_first, first_have) =
@@ -368,7 +373,17 @@ fn attacked_until_the_end(
   case endings(duel.first), left {
     [], left if left > 0 ->
       attacked_until_the_end(
-        duel: gamma_rays(duel:, time:, client_cast_id: left),
+        duel: pressed(
+          duel:,
+          time:,
+          client_cast_id: left,
+          bag_index: connection_support.bag_index_of(
+            tables: character_tables.shared(),
+            class_id: 3,
+            level: 1,
+            ability: 19_102,
+          ),
+        ),
         time:,
         left: left - 1,
       )
@@ -395,7 +410,12 @@ pub fn a_player_wins_a_duel_by_attacks_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
   let duel =
-    duelling(started: login_support.start(time:), time:, second_health: Some(1))
+    duelling(
+      started: login_support.start(time:),
+      time:,
+      first_class: 3,
+      second_health: Some(1),
+    )
   let Duelling(entered:, one:, two:, ..) = duel
   let flagged = [#(one, 1), #(two, 1)]
   assert list.sort(game_client.pvp_flags_in(duel.first), by_unit) == flagged
@@ -413,7 +433,7 @@ pub fn a_player_wins_a_duel_by_attacks_test() -> Nil {
       second_have:,
     )
 
-  let done = attacked_until_the_end(duel:, time:, left: 30)
+  let done = attacked_until_the_end(duel:, time:, left: 90)
 
   let won = [
     duel_ended.DuelEnded(
@@ -433,14 +453,17 @@ pub fn a_player_wins_a_duel_by_attacks_test() -> Nil {
       player_health.message_id,
       player_health.decode,
     )
-  let assert Ok(last_own) = list.last(own)
-  assert last_own.health == 1 as "0x92f: the loser is left 1 health"
+  assert list.any(own, fn(told) { told.health == 1 })
+    && list.all(own, fn(told) { told.health >= 1 })
+    as "0x92f: the loser is left 1 health, and never less"
   let seen =
     list.filter(game_client.health_in(done.first), fn(health) {
       health.0 == two
     })
-  let assert Ok(last_seen) = list.last(seen)
-  assert last_seen == #(two, 1, False) as "0x937: the winner sees 1, not dead"
+  // Health comes back once the duel is over, so the last news is above 1.
+  assert list.contains(seen, #(two, 1, False))
+    && list.all(seen, fn(health) { health.1 >= 1 && !health.2 })
+    as "0x937: the winner sees 1, and never dead"
   let flags = game_client.pvp_flags_in(done.second)
   assert list.sort(list.drop(flags, 2), by_unit) == [#(one, 0), #(two, 0)]
     as "after the end each is told the true flags"
@@ -466,6 +489,7 @@ pub fn an_area_spell_hits_a_creature_and_the_opponent_in_one_go_test() -> Nil {
         time:,
       ),
       time:,
+      first_class: 4,
       second_health: None,
     )
   let Duelling(entered:, two:, ..) = duel
@@ -482,7 +506,7 @@ pub fn an_area_spell_hits_a_creature_and_the_opponent_in_one_go_test() -> Nil {
     read_settled(time:, game: entered.second, have: duel.second_have)
   let duel = Duelling(..duel, first: [], second: [], first_have:, second_have:)
 
-  let done = gamma_rays(duel:, time:, client_cast_id: 1)
+  let done = pressed(duel:, time:, client_cast_id: 1, bag_index: 1)
 
   let targets =
     list.map(game_client.go_targets_in(frames: done.first), fn(go) {

@@ -671,8 +671,7 @@ pub fn map_sent(
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),
     ])
-    map_message.Duel(news:) ->
-      duel.told(entered:, now_ms: now.monotonic_ms, news:)
+    map_message.Duel(news:) -> duel.told(entered:, unit_settings:, now:, news:)
     // The client does nothing for a unit it does not hold (opcode.0x755).
     map_message.ChairInUse(chair_unit_id:, in_use:) ->
       shown_frame(
@@ -801,7 +800,7 @@ pub fn player_appeared(
     ),
     pvp_flagged: int.bitwise_and(unit.pvp_flags, 1) == 1,
     group_id: unit.group_id,
-    dueling: False,
+    dueling: entered.duel_opponent == Some(unit.unit_id),
     faction_id: unit.tail.faction_id,
   )
 }
@@ -952,8 +951,14 @@ pub fn viewer_takes(
             )),
           ),
         )
+      // The 0x262 carries the player's true PvP flags, so the duel opponent is flagged
+      // again for this client (`duel.flagged`).
       let created = [
         out.Write(unit_frame.unit_created_frame(unit:)),
+        ..case entered.duel_opponent == Some(unit_id) {
+          True -> [duel.flagged(unit_id:)]
+          False -> []
+        }
       ]
       let #(entered, written) = ridden_and_moved(entered)
       #(entered, list.append(created, written))
