@@ -1,0 +1,13 @@
+# The dungeons' challenge goals: which rows they are and which spells their texts name.
+
+["PublicEventObjective.publicEventObjectiveCategoryEnum.3"]
+statement = "The challenge goals of the dungeons' events are the rows of publicEventObjectiveCategoryEnum 3. In the four open dungeons they include 846 (Kel Voreth, count 15 of TargetGroup 3972, failureTimeMs 600000), 843 (Stormtalon's Lair, count 27 of TargetGroup 11121, 900000), 1504 (Sanctuary of the Swordmaiden, count 1 of TargetGroup 3209, 1200000), 841 (Skullcano, count 1, 600000), and 976, 2382, 2385 and 942, which have no failureTimeMs."
+proof = "gleam run -m tools/table_rows -- PublicEventObjective 846 976 843 2382 1504 2385 841 942 (publicEventObjectiveCategoryEnum 3 on each, with the counts, objectId and failureTimeMs named)."
+grade = "fairly sure"
+gap = "Read from the client's tables. What the category does in the client's code is not read."
+
+["Spell4.39596"]
+statement = "Four challenge goals are lost to one named attack each, and one spell of its boss's kit or a follow-up of it shows that name: 2382 'Lightning Reflexes' names Lightning Strike (Spell4 39596, Spell4Base 23920), 976 names Homing Barrage (39342, Spell4Base 23676), 2385 'Splatter Skipper' names the first pulse of Plague Splatter (43316, Spell4Base 27494) and 942 'Jump... Jump Around' names Seismic Tremor (36437, Spell4Base 21985). Thunderfoot's 36283 and 36341 start 36437 by a Spell4Effects row of effect type 26, and 36437 strikes with its own damage row 75900."
+proof = "client_files.py text 524771 314576 524777 303563 (the goals' texts); the localizedTextIdName of Spell4Base 23920, 23676, 27494 and 21985 gives the four names; Spell4Effects rows of 36283, 36341 and 36437. The kits are content.boss_ability; the test each_watched_spell_is_cast_by_its_boss_test holds the four spells to them."
+grade = "fairly sure"
+gap = "That a challenge watches the spell of that name is read from the goal's text. No row joins a goal to a spell, and what the retail server counted as a hit is in neither the client nor a recording."
