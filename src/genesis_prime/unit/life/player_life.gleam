@@ -268,7 +268,7 @@
 
 import genesis_prime/data/message/crowd_control_result.{type CrowdControlResult}
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
-import genesis_prime/data/table/id.{type Spell4Id, Spell4Id, UnitProperty2Id}
+import genesis_prime/data/table/id.{type Spell4Id, UnitProperty2Id}
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
@@ -795,6 +795,9 @@ pub fn struck(
   let assert step.Creature(unit_id: creature_unit_id, life: creature_life, ..) =
     strike.from
     as "a strike on a player is a creature's, told from the creature's own address"
+  let assert strike_tell.CreatureStriker(spell4_id: struck_by, ..) =
+    strike.striker
+    as "a creature's strike names its attack's spell"
   // A creature of the fight has struck the player, by a blow, landed or deflected, or by
   // states alone. A dead player has no fighter.
   let life = case dict.has_key(life.fighters, creature_unit_id) {
@@ -806,7 +809,7 @@ pub fn struck(
       Answer(
         unit_id: creature_unit_id,
         life: creature_life,
-        spell4_id: Spell4Id(0),
+        spell4_id: struck_by,
         answered: Answered(
           key: strike.key,
           outcome: strike_tell.Refused(why: strike_tell.Dead),
@@ -821,7 +824,7 @@ pub fn struck(
           Answer(
             unit_id: creature_unit_id,
             life: creature_life,
-            spell4_id: Spell4Id(0),
+            spell4_id: struck_by,
             answered: Answered(
               key: strike.key,
               outcome: strike_tell.Landed(
@@ -851,7 +854,7 @@ pub fn struck(
           Answer(
             unit_id: creature_unit_id,
             life: creature_life,
-            spell4_id: Spell4Id(0),
+            spell4_id: struck_by,
             answered: Answered(
               key: strike.key,
               outcome: strike_tell.Deflected(gates_passed: []),
@@ -893,7 +896,7 @@ pub fn struck(
                 Answer(
                   unit_id: creature_unit_id,
                   life: creature_life,
-                  spell4_id: Spell4Id(0),
+                  spell4_id: struck_by,
                   answered: Answered(
                     key: strike.key,
                     outcome: strike_tell.Landed(

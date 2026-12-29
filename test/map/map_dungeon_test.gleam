@@ -2075,15 +2075,29 @@ pub fn a_landed_strike_is_told_to_the_run_and_a_missed_one_is_not_test() -> Nil 
 
   // Told after the copy was made new, it counts in no run.
   let #(state, _) = spawns.leave(state:, at_ms: 10_000, connection: 1)
-  let at_ms = 10_000 + reset_ms
-  let #(state, _) = spawns.arrive(state:, at_ms:, connection: 1, x: 95.0)
+  let #(state, _) =
+    spawns.feed(
+      state:,
+      at_ms: 10_100,
+      event: OwnEvent(Asked(
+        caller: CallerId(99),
+        message: map_message.ResetCopy(unless_made_since_unix_ms: None),
+      )),
+    )
+  let state =
+    list.fold([1, 2, 3, 4, 5, 6], state, fn(state, spawn) {
+      let #(_, life) = spawns.creature_of(state:, spawn:)
+      spawns.creature_ended(state:, at_ms: 10_200, watch: WatchId(life)).0
+    })
+  let #(state, _) = spawns.arrive(state:, at_ms: 11_000, connection: 1, x: 95.0)
+  assert spawns.creature_of(state:, spawn: 4) != drokk as "a new Drokk"
   let state =
     answers(
       state:,
-      at_ms: at_ms + 1,
+      at_ms: 11_100,
       striker: drokk,
       spell4_id: 39_342,
       outcome: a_blow(),
     )
-  assert sky_told(state, at_ms + 2) == [Succeeded]
+  assert sky_told(state, 11_200) == [Succeeded]
 }

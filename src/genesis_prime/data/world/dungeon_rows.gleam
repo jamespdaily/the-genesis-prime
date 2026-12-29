@@ -22,6 +22,7 @@ import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective.{
   type PublicEventObjective,
 }
+import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node.{type Spline2Node}
 import genesis_prime/data/table/world_zone
@@ -593,6 +594,15 @@ fn goal_rule(
       <> " never completes",
   ))
   use Nil <- result.try(creatures(tables, row.creature_ids))
+  use Nil <- result.try(opening_place(rows, tables, row))
+  use _ <- result.try(
+    list.try_map(row.spell_ids, fn(id) {
+      holds(
+        result.is_ok(spell4.get(tables:, id: Spell4Id(id))),
+        "Spell4 " <> int.to_string(id) <> " has no row",
+      )
+    }),
+  )
   use Nil <- result.try(case row.kind {
     Arrival -> arrival_place(rows, tables, row, found)
     KillsOfItsGroup
@@ -874,19 +884,7 @@ fn event_of(rows: Rows, row: EventRow) -> DungeonEvent {
     bonus: list.filter_map(goals, fn(goal) {
       case goal.step {
         Some(_) -> Error(Nil)
-        None ->
-          Ok(
-            dungeon_event.Bonus(
-              goal_of(goal),
-              case goal.opens_with_id, goal.opens_after_id {
-                Some(with), _ ->
-                  dungeon_event.WithGoal(PublicEventObjectiveId(with))
-                None, Some(after) ->
-                  dungeon_event.AfterGoal(PublicEventObjectiveId(after))
-                None, None -> dungeon_event.WithEvent
-              },
-            ),
-          )
+        None -> Ok(dungeon_event.Bonus(goal_of(goal), opening_of(goal)))
       }
     }),
     timer: case row.timer_objective_id, row.timer_within_ms {
@@ -933,6 +931,63 @@ fn event_of(rows: Rows, row: EventRow) -> DungeonEvent {
       }
     }),
   )
+}
+
+/// The place that opens a goal, where one does: a circle of a radius about a WorldLocation2
+/// row of the dungeon's world or a ground point, and the goal's only opening.
+fn opening_place(
+  rows: Rows,
+  tables: table_store.Tables,
+  row: GoalRow,
+) -> Result(Nil, Broken) {
+  case
+    row.opens_near_radius,
+    row.opens_near_location_id,
+    row.opens_near_x,
+    row.opens_near_z
+  {
+    None, None, None, None -> Ok(Nil)
+    Some(radius), Some(_), None, None | Some(radius), None, Some(_), Some(_) -> {
+      use Nil <- result.try(holds(radius >. 0.0, "a place's radius is above 0"))
+      use Nil <- result.try(holds(
+        option.values([row.step, row.opens_with_id, row.opens_after_id]) == [],
+        "it has a second opening beside its place",
+      ))
+      case row.opens_near_location_id {
+        Some(location_id) ->
+          place_in_dungeon(rows, tables, row.event_id, location_id)
+        None -> Ok(Nil)
+      }
+    }
+    _, _, _, _ ->
+      Error(Broken(
+        "a place is one WorldLocation2 or one x and z, with its radius",
+      ))
+  }
+}
+
+/// What opens a bonus goal. The load's checks give it one opening at most.
+fn opening_of(goal: GoalRow) -> dungeon_event.BonusOpening {
+  let spot = case
+    goal.opens_near_location_id,
+    goal.opens_near_x,
+    goal.opens_near_z
+  {
+    Some(location_id), _, _ ->
+      Some(dungeon_event.AtLocation(WorldLocation2Id(location_id)))
+    None, Some(x), Some(z) -> Some(dungeon_event.AtGround(x:, z:))
+    None, _, _ -> None
+  }
+  case spot, goal.opens_near_radius {
+    Some(spot), Some(radius) -> dungeon_event.AtPlace(spot:, radius:)
+    _, _ ->
+      case goal.opens_with_id, goal.opens_after_id {
+        Some(with), _ -> dungeon_event.WithGoal(PublicEventObjectiveId(with))
+        None, Some(after) ->
+          dungeon_event.AfterGoal(PublicEventObjectiveId(after))
+        None, None -> dungeon_event.WithEvent
+      }
+  }
 }
 
 /// The schema's checks give a walked goal its walker and mark, so one without is a bug.

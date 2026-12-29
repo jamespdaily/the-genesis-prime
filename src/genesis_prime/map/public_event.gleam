@@ -57,10 +57,13 @@
 //// 5, 17 and 22    was open (`UsedUnit`), each once               checklist indexes (type 4)
 //// arrive, types   the players standing in one of its areas       the count and the number needed
 //// 5, 6, 9 and 25
+//// watched spells  the hits on players (`Hit`), and the boss    0 and then 1, or failed
+////                 goal's success
 //// ```
 ////
-//// A kill made before its goal opens counts when the goal opens (this project's own guess); a
-//// use made before it does not. A unit of a goal that spends its units, a cargo crate, leaves
+//// A kill made before its goal opens counts when the goal opens (this project's own guess),
+//// but a goal with a time counts only the deaths after its opening; a use made before it
+//// does not. A unit of a goal that spends its units, a cargo crate, leaves
 //// every player's sight once its use is counted, and stays away until the run is new, after the
 //// event's end too. An arrival goal needs its row's count of players, and every
 //// participant where the row's count is 0 (bezgelor's rules, as is the circle of at least
@@ -68,6 +71,14 @@
 //// player enters or leaves its areas, joins or leaves the map. Its areas are the circle of its
 //// marker and the further area its record gives. A door stands open once every goal that
 //// opens it has succeeded, or once the unit that opens it was used.
+////
+//// A dungeon's **challenge** is a bonus goal that can be lost. Its row's `failureTimeMs`, where
+//// it has one, runs from its opening. A goal that watches spells (`Unhit`) is lost to a blow of
+//// one of them on any player at any time of the run (`Hit`), and won when its boss's goal
+//// succeeds; of a spell that is a field (Spell4Base `castMethod` 3) only a cast's first pulse
+//// counts, as the text of PublicEventObjective 2385 says of Plague Splatter. A goal that
+//// opens at a place opens once a player stands within its circle, height aside. A goal that
+//// failed stays failed until the run is new, and no wipe stops a time (both guesses).
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
@@ -76,7 +87,7 @@ import genesis_prime/data/message/public_event_objective_status.{
 }
 import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
-  type Spell4Id, Creature2Id,
+  type Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
@@ -103,6 +114,7 @@ import genesis_prime/shared/public_event/news.{
   Participant, PointsChanged, Snapshot, Standing,
 }
 import genesis_prime/shared/public_event/records
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -303,9 +315,14 @@ type Shows {
   Checklist(counts: fn(target_group.Unit) -> Bool)
 }
 
-/// A goal beside the steps of a dungeon's event, with what opens it.
+/// A goal beside the steps of a dungeon's event, with what opens it and, where a place does,
+/// the circle of that place.
 type Bonus {
-  Bonus(goal: Goal, opens: dungeon_event.BonusOpening)
+  Bonus(
+    goal: Goal,
+    opens: dungeon_event.BonusOpening,
+    circle: Option(public_event.Circle),
+  )
 }
 
 /// A goal of a dungeon's event: its objective, with the count it needs, what counts for it
@@ -330,6 +347,13 @@ type By {
   Stand(areas: List(dungeon_event.ArrivalArea(Set(Int))), all: Bool)
   /// The walk of `creature` has come to `mark`.
   Reached(creature: Creature2Id, mark: dungeon_event.Mark)
+  /// No blow of the `spells` on a player, judged once the goal `boss` has succeeded.
+  Untouched(spells: List(Watched), boss: PublicEventObjectiveId)
+}
+
+/// A spell a goal watches, and whether only a cast's first pulse counts.
+type Watched {
+  Watched(spell4_id: Spell4Id, first_go_only: Bool)
 }
 
 type Run {
@@ -360,6 +384,10 @@ type Live {
     used: Dict(SpawnId, #(target_group.Unit, Int)),
     /// The participants inside an area of each arrival goal of a dungeon's run.
     inside: Dict(PublicEventObjectiveId, Set(UnitAddress)),
+    /// The goals of a dungeon's run that open at a place a player has stood in.
+    entered: Set(PublicEventObjectiveId),
+    /// The watched spells that have hit a player in a dungeon's run.
+    hits: Set(Spell4Id),
     /// The walks of a dungeon's run that have set out.
     walks: Dict(Creature2Id, event_walk.State),
     /// When the walks are next looked at for who is close, `None` while none keeps with the
@@ -384,6 +412,8 @@ type Progress {
     status: PublicEventObjectiveStatus,
     count: Int,
     opened_ms: Int,
+    /// What the dead were worth as a goal with a time opened, which it does not count.
+    dead_before: Int,
   )
 }
 
@@ -544,12 +574,16 @@ fn dungeon_rules(
       Uses(counts:, ..) ->
         spawns_counting(stored, counts) >= goal.objective.needed
       Squad(size:, ..) -> size > 0
-      Stand(..) | Reached(..) -> True
+      Stand(..) | Reached(..) | Untouched(..) -> True
     }
   }
   let bonus =
     list.map(record.bonus, fn(beside) {
-      Bonus(goal: built(beside.goal), opens: beside.opens)
+      Bonus(
+        goal: built(beside.goal),
+        opens: beside.opens,
+        circle: opening_circle(tables, beside.opens),
+      )
     })
     |> list.filter(fn(beside) { enough(beside.goal) })
   case list.all(list.flatten(steps), enough) {
@@ -663,12 +697,21 @@ fn goal(
     }
     dungeon_event.UsedOf(creatures:, spent:, ..) ->
       uses_goal(at_least_one, one_of(creatures), spent:)
-    dungeon_event.Unhit(..) ->
+    dungeon_event.Unhit(spells:, boss:, ..) -> {
+      let watched =
+        list.map(spells, fn(spell4_id) {
+          Watched(
+            spell4_id:,
+            first_go_only: spell_plan.cast_method_of(tables:, spell4_id:)
+              == Ok(spell_plan.ChanneledField),
+          )
+        })
       Goal(
         objective: at_least_one,
-        by: Reached(creature: Creature2Id(0), mark: dungeon_event.AtEnd),
+        by: Untouched(spells: watched, boss:),
         shows: CountAlone,
       )
+    }
     dungeon_event.Walked(creature:, mark:, ..) ->
       Goal(
         objective: at_least_one,
@@ -716,6 +759,28 @@ fn goal(
         by: Stand(areas:, all: objective.needed == 0),
         shows: CountOfTotal,
       )
+    }
+  }
+}
+
+/// The circle of a goal that opens at a place, `None` for any other opening.
+fn opening_circle(
+  tables: table_store.Tables,
+  opens: dungeon_event.BonusOpening,
+) -> Option(public_event.Circle) {
+  case opens {
+    dungeon_event.WithEvent
+    | dungeon_event.WithGoal(..)
+    | dungeon_event.AfterGoal(..) -> None
+    dungeon_event.AtPlace(spot:, radius:) -> {
+      let #(x, z) = case spot {
+        dungeon_event.AtLocation(place:) -> {
+          let anchor = public_event.anchor(tables:, place:)
+          #(anchor.x, anchor.z)
+        }
+        dungeon_event.AtGround(x:, z:) -> #(x, z)
+      }
+      Some(public_event.Circle(x:, z:, radius:))
     }
   }
 }
@@ -778,10 +843,28 @@ pub fn walking(
   State(..state, events:)
 }
 
-/// Whether a goal of a dungeon's run here is lost by a blow of the spell.
+/// Whether a goal of a dungeon's event watches the spell, so a hit of it is for the events.
 pub fn watches(state state: State, spell4_id spell4_id: Spell4Id) -> Bool {
-  let _ = #(state, spell4_id)
-  False
+  list.any(state.events, fn(tracked) {
+    case tracked.rules {
+      OpenWorld(..) -> False
+      DungeonRun(goals:, ..) -> spoils(goals, spell4_id, 0)
+    }
+  })
+}
+
+/// Whether a blow of the spell at its go `go` loses a goal.
+fn spoils(goals: List(Goal), spell4_id: Spell4Id, go: Int) -> Bool {
+  list.any(goals, fn(goal) {
+    case goal.by {
+      Untouched(spells:, ..) ->
+        list.any(spells, fn(watched) {
+          watched.spell4_id == spell4_id
+          && { go == 0 || !watched.first_go_only }
+        })
+      Slain(..) | Squad(..) | Uses(..) | Stand(..) | Reached(..) -> False
+    }
+  })
 }
 
 /// The path each walker is on, for each that has set out.
@@ -974,7 +1057,7 @@ fn come_to(
 fn spends_units(goal: Goal) -> Bool {
   case goal.by {
     Uses(spent:, ..) -> spent
-    Slain(..) | Squad(..) | Stand(..) | Reached(..) -> False
+    Slain(..) | Squad(..) | Stand(..) | Reached(..) | Untouched(..) -> False
   }
 }
 
@@ -990,7 +1073,8 @@ fn spends(tracked: Tracked, unit: target_group.Unit) -> Bool {
           | Slain(..)
           | Squad(..)
           | Stand(..)
-          | Reached(..) -> False
+          | Reached(..)
+          | Untouched(..) -> False
         }
       })
   }
@@ -1007,7 +1091,7 @@ fn held_goals(tracked: Tracked, unit: target_group.Unit) -> List(Goal) {
           Slain(worth:) -> worth(unit) > 0
           Squad(holds:, ..) -> holds(unit)
           Uses(counts:, ..) -> counts(unit)
-          Stand(..) | Reached(..) -> False
+          Stand(..) | Reached(..) | Untouched(..) -> False
         }
       })
   }
@@ -1197,11 +1281,15 @@ fn next_change(tracked: Tracked) -> Option(Int) {
     Resting(until_ms:) -> Some(until_ms)
     Running(live) ->
       case tracked.rules {
-        // A dungeon's run changes by itself at its limit and as its walks go on.
-        DungeonRun(timer:, ..) ->
+        // A dungeon's run changes by itself at its limit, as a challenge's time ends
+        // and as its walks go on.
+        DungeonRun(timer:, bonus:, ..) ->
           [
             limit_at(live, timer),
-            ..list.map(dict.values(live.walks), event_walk.next_change)
+            ..list.append(
+              list.map(beside_the_steps(bonus, live), due_at),
+              list.map(dict.values(live.walks), event_walk.next_change),
+            )
           ]
           |> option.values
           |> earliest
@@ -1215,6 +1303,15 @@ fn next_change(tracked: Tracked) -> Option(Int) {
           |> earliest
       }
   }
+}
+
+/// The progress of each of a dungeon run's bonus goals.
+fn beside_the_steps(bonus: List(Bonus), live: Live) -> List(Progress) {
+  list.filter(live.objectives, fn(progress) {
+    list.any(bonus, fn(beside) {
+      beside.goal.objective.id == progress.objective.id
+    })
+  })
 }
 
 /// When a dungeon's timer bonus, still open, fails.
@@ -1293,14 +1390,21 @@ fn change(
     Resting(..) -> #(Tracked(..tracked, run: Idle), [])
     Running(live) ->
       case tracked.rules {
-        DungeonRun(timer:, ..) -> {
+        DungeonRun(timer:, bonus:, ..) -> {
           let walks =
             dict.map_values(live.walks, fn(_, walk) {
               event_walk.changed(state: walk, at_ms:)
             })
           let fails = reached(limit_at(live, timer), at_ms)
+          let overdue =
+            list.filter(beside_the_steps(bonus, live), fn(progress) {
+              reached(due_at(progress), at_ms)
+            })
           advance(state, tracked, Live(..live, walks:), at_ms, fn(progress) {
-            case fails && is_timer(timer, progress) {
+            case
+              { fails && is_timer(timer, progress) }
+              || list.contains(overdue, progress)
+            {
               True -> Progress(..progress, status: Failed)
               False -> progress
             }
@@ -1410,14 +1514,37 @@ fn apply(
         }
         Idle | Resting(..) | Done(..) -> #(tracked, [])
       }
-    Moved(player:, place:), DungeonRun(goals:, ..) ->
+    Moved(player:, place:), DungeonRun(goals:, bonus:, ..) ->
       case tracked.run {
         Running(live) -> {
           let inside = placed(goals, live.inside, player, Some(place))
+          let entered = entered_places(bonus, live.entered, Some(place))
           // Every move of a player comes here, and most cross no area's edge.
-          use <- bool.guard(when: inside == live.inside, return: #(tracked, []))
-          let live = Live(..live, inside:)
+          use <- bool.guard(
+            when: inside == live.inside && entered == live.entered,
+            return: #(tracked, []),
+          )
+          let live = Live(..live, inside:, entered:)
           advance(state, tracked, live, now_ms, function.identity)
+        }
+        Idle | Resting(..) | Done(..) -> #(tracked, [])
+      }
+    Hit(spell4_id:, go:), DungeonRun(goals:, ..) ->
+      case tracked.run {
+        Running(live) -> {
+          use <- bool.guard(
+            when: set.contains(live.hits, spell4_id)
+              || !spoils(goals, spell4_id, go),
+            return: #(tracked, []),
+          )
+          let hits = set.insert(live.hits, spell4_id)
+          advance(
+            state,
+            tracked,
+            Live(..live, hits:),
+            now_ms,
+            function.identity,
+          )
         }
         Idle | Resting(..) | Done(..) -> #(tracked, [])
       }
@@ -1429,7 +1556,7 @@ fn apply(
     | UnitNotStarted(..), DungeonRun(..)
     | UsedUnit(..), OpenWorld(..)
     | Dead(..), OpenWorld(..)
-    | Hit(..), _
+    | Hit(..), OpenWorld(..)
     | Reset, OpenWorld(..)
     -> #(tracked, [])
   }
@@ -1456,7 +1583,7 @@ fn use_noted(
     case goal.by {
       Uses(counts:, ..) ->
         is_at(live, goal.objective.id, Active) && counts(unit)
-      Slain(..) | Squad(..) | Stand(..) | Reached(..) -> False
+      Slain(..) | Squad(..) | Stand(..) | Reached(..) | Untouched(..) -> False
     }
   })
 }
@@ -1571,11 +1698,15 @@ fn stands(
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
   case tracked.rules, tracked.run {
-    DungeonRun(goals:, ..), Running(live) ->
+    DungeonRun(goals:, bonus:, ..), Running(live) ->
       advance(
         state,
         tracked,
-        Live(..live, inside: placed(goals, live.inside, player, place)),
+        Live(
+          ..live,
+          inside: placed(goals, live.inside, player, place),
+          entered: entered_places(bonus, live.entered, place),
+        ),
         now_ms,
         function.identity,
       )
@@ -1596,7 +1727,7 @@ fn placed(
 ) -> Dict(PublicEventObjectiveId, Set(UnitAddress)) {
   use inside, goal <- list.fold(goals, inside)
   case goal.by {
-    Slain(..) | Squad(..) | Uses(..) | Reached(..) -> inside
+    Slain(..) | Squad(..) | Uses(..) | Reached(..) | Untouched(..) -> inside
     Stand(areas:, ..) -> {
       let held = inside_of(inside, goal.objective.id)
       let is_in = case place {
@@ -1612,6 +1743,23 @@ fn placed(
         False -> dict.insert(inside, goal.objective.id, now)
       }
     }
+  }
+}
+
+/// The goals whose place has been stood in, once a player stands at `place`.
+fn entered_places(
+  bonus: List(Bonus),
+  entered: Set(PublicEventObjectiveId),
+  place: Option(Place),
+) -> Set(PublicEventObjectiveId) {
+  use entered, beside <- list.fold(bonus, entered)
+  case beside.circle, place {
+    Some(circle), Some(place) ->
+      case within(Area(circle:), place, radii: 1.0) {
+        True -> set.insert(entered, beside.goal.objective.id)
+        False -> entered
+      }
+    _, _ -> entered
   }
 }
 
@@ -1649,7 +1797,8 @@ fn judged(
   let objectives =
     list.fold(bonus, objectives, fn(objectives, beside) {
       let live = Live(..live, objectives:)
-      case opening_holds(beside.opens, live) {
+      let entered = set.contains(live.entered, beside.goal.objective.id)
+      case entered || opening_holds(beside.opens, live) {
         True -> counted_anew(objectives, [beside.goal], waits, live, at_ms)
         False -> objectives
       }
@@ -1661,7 +1810,8 @@ fn judged(
   }
 }
 
-/// Each objective of these goals that has not succeeded, with what the run holds for it now.
+/// Each objective of these goals that has neither succeeded nor failed, with what the run
+/// holds for it now.
 fn counted_anew(
   objectives: List(Progress),
   goals: List(Goal),
@@ -1671,7 +1821,7 @@ fn counted_anew(
 ) -> List(Progress) {
   list.map(objectives, fn(progress) {
     case goal_of(goals, progress.objective.id) {
-      Ok(goal) if progress.status != Succeeded -> {
+      Ok(goal) if progress.status != Succeeded && progress.status != Failed -> {
         let waiting =
           progress.status == Inactive
           && list.any(waits, fn(wait) {
@@ -1688,8 +1838,8 @@ fn counted_anew(
   })
 }
 
-/// Whether what opens a bonus goal has happened. A goal that names one the run leaves out
-/// stays closed.
+/// Whether the goals that open a bonus goal or a window have. A goal that names one the run
+/// leaves out stays closed, and a place's opening is the run's `entered`.
 fn opening_holds(opens: dungeon_event.BonusOpening, live: Live) -> Bool {
   case opens {
     dungeon_event.WithEvent -> True
@@ -1712,10 +1862,15 @@ fn judged_goal(
   progress: Progress,
   at_ms: Int,
 ) -> Progress {
+  let dead_before = case goal.by, progress.status {
+    Slain(worth:), Inactive if goal.objective.failure_time_ms > 0 ->
+      list.map(live.dead, worth) |> int.sum
+    _, _ -> progress.dead_before
+  }
   let #(needed, count) = case goal.by {
     Slain(worth:) -> #(
       goal.objective.needed,
-      list.map(live.dead, worth) |> int.sum,
+      int.sum(list.map(live.dead, worth)) - dead_before,
     )
     Uses(counts:, ..) -> #(
       goal.objective.needed,
@@ -1735,16 +1890,34 @@ fn judged_goal(
       }
       #(needed, set.size(inside_of(live.inside, goal.objective.id)))
     }
-    Reached(creature:, mark:) -> {
-      let needed = goal.objective.needed
-      case has_come(live, creature, mark) {
-        True -> #(needed, needed)
-        False -> #(needed, 0)
-      }
-    }
+    Reached(creature:, mark:) ->
+      all_or_none(goal.objective.needed, has_come(live, creature, mark))
+    Untouched(boss:, ..) ->
+      all_or_none(goal.objective.needed, is_at(live, boss, Succeeded))
   }
   let objective = Objective(..progress.objective, needed:)
-  open_at(Progress(..progress, objective:), count, at_ms)
+  let counted =
+    open_at(Progress(..progress, objective:, dead_before:), count, at_ms)
+  case goal.by {
+    Untouched(spells:, ..) ->
+      case
+        list.any(spells, fn(watched) {
+          set.contains(live.hits, watched.spell4_id)
+        })
+      {
+        True -> Progress(..counted, status: Failed, count: 0)
+        False -> counted
+      }
+    Slain(..) | Squad(..) | Uses(..) | Stand(..) | Reached(..) -> counted
+  }
+}
+
+/// The needed count of a goal that is done or not, with its count.
+fn all_or_none(needed: Int, done: Bool) -> #(Int, Int) {
+  case done {
+    True -> #(needed, needed)
+    False -> #(needed, 0)
+  }
 }
 
 /// The checklist index of each used unit that the function takes.
@@ -2294,6 +2467,8 @@ fn begin(
       dead: [],
       used: dict.new(),
       inside: dict.new(),
+      entered: set.new(),
+      hits: set.new(),
       walks: dict.new(),
       tick_ms: None,
     )
@@ -2313,7 +2488,7 @@ fn begin(
 /// timer bonus is, and `judged` opens the first step and the bonus goals due with it.
 fn opening(tracked: Tracked, now_ms: Int) -> List(Progress) {
   let as_it_opens = fn(objective, status) {
-    Progress(objective:, status:, count: 0, opened_ms: now_ms)
+    Progress(objective:, status:, count: 0, opened_ms: now_ms, dead_before: 0)
   }
   case tracked.rules {
     OpenWorld(plans:, ..) ->

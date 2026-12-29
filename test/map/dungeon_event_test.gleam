@@ -176,6 +176,8 @@ fn ended(
       #(PublicEventObjectiveId(446), Succeeded),
       #(PublicEventObjectiveId(449), Succeeded),
       #(PublicEventObjectiveId(3202), timer),
+      // "The Sky Is Falling", won as Drokk dies with nobody hit.
+      #(PublicEventObjectiveId(976), Succeeded),
     ],
     standing: Some(
       Standing(
@@ -230,7 +232,8 @@ pub fn a_dungeon_objective_opens_when_the_one_before_it_succeeds_test() -> Nil {
     == [
       changed(446, Succeeded, 1, 1000),
       changed(449, Active, 0, 0),
-      points(1000),
+      changed(976, Succeeded, 1, 0),
+      points(1400),
     ]
 }
 
@@ -263,8 +266,9 @@ pub fn a_kill_made_before_its_objective_opens_counts_when_it_opens_test() -> Nil
           changed(446, Succeeded, 1, 0),
           changed(449, Succeeded, 1, 0),
           changed(3202, Succeeded, 1, 6000),
-          points(4000),
-          ended(6000, Succeeded, 4000, Bronze),
+          changed(976, Succeeded, 1, 0),
+          points(4400),
+          ended(6000, Succeeded, 4400, Bronze),
         ]),
         #([trogun(), drokk(), grond(), osun(), osun(), osun(), osun()], []),
       ]),
@@ -308,8 +312,8 @@ pub fn the_named_creatures_death_completes_a_scripted_objective_test() -> Nil {
   let completed = [
     changed(449, Succeeded, 1, 1000),
     changed(3202, Succeeded, 1, 2000),
-    points(4000),
-    ended(2000, Succeeded, 4000, Bronze),
+    points(4400),
+    ended(2000, Succeeded, 4400, Bronze),
   ]
   list.each(
     [
@@ -336,8 +340,8 @@ pub fn a_dungeon_event_ends_once_when_its_last_step_succeeds_test() -> Nil {
   let end = [
     changed(449, Succeeded, 1, 1000),
     changed(3202, Succeeded, 1, 2000),
-    points(4000),
-    ended(2000, Succeeded, 4000, Bronze),
+    points(4400),
+    ended(2000, Succeeded, 4400, Bronze),
   ]
   assert told(news, 1) == end
   assert told(news, 2) == end
@@ -387,7 +391,7 @@ pub fn a_dungeon_event_with_no_timer_ends_with_its_last_step_and_never_by_time_t
   let assert [_, _, EventEnded(End(won: True, objectives:, ..))] = told(news, 1)
     as "its last step wins it"
   assert list.map(objectives, fn(objective) { objective.0.value })
-    == [445, 444, 446, 449]
+    == [445, 444, 446, 449, 976]
 }
 
 pub fn the_timer_bonus_is_settled_before_the_end_is_told_test() -> Nil {
@@ -401,20 +405,20 @@ pub fn the_timer_bonus_is_settled_before_the_end_is_told_test() -> Nil {
       #("1 ms before the limit", due - 1, [
         changed(449, Succeeded, 1, limit - 1001),
         changed(3202, Succeeded, 1, limit - 1),
-        points(4000),
-        ended(limit - 1, Succeeded, 4000, Bronze),
+        points(4400),
+        ended(limit - 1, Succeeded, 4400, Bronze),
       ]),
       #("at the limit", due, [
         failed,
         changed(449, Succeeded, 1, limit - 1000),
-        points(1500),
-        ended(limit, Failed, 1500, NoMedal),
+        points(1900),
+        ended(limit, Failed, 1900, NoMedal),
       ]),
       #("1 ms after it", due + 1, [
         failed,
         changed(449, Succeeded, 1, limit - 999),
-        points(1500),
-        ended(limit + 1, Failed, 1500, NoMedal),
+        points(1900),
+        ended(limit + 1, Failed, 1900, NoMedal),
       ]),
     ],
     fn(row) {
@@ -524,23 +528,39 @@ pub fn goals_of_one_step_finish_in_any_order_and_the_next_waits_for_all_test() -
   use order <- list.each(wing_orders())
   let dead = [boss(28_600)]
   let #(state, news) = news_of.run(sanctuary(), [#(2000, Dead(dead))])
+  // 2385, "Splatter Skipper", opens with Ondu's goal (480).
   assert statuses(news)
-    == [#(479, Succeeded), #(480, Active), #(483, Active), #(486, Active)]
+    == [
+      #(479, Succeeded),
+      #(480, Active),
+      #(483, Active),
+      #(486, Active),
+      #(2385, Active),
+    ]
     as "the three wings open at once"
   let assert [
     #(first, first_boss),
     #(second, second_boss),
     #(third, third_boss),
   ] = order
+  // Ondu's death wins 2385 with its wing.
+  let done = fn(wing, more) {
+    let won = case wing {
+      480 -> [#(480, Succeeded), #(2385, Succeeded)]
+      _ -> [#(wing, Succeeded)]
+    }
+    list.append(won, more)
+    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  }
   let dead = [boss(first_boss), ..dead]
   let #(state, news) = news_of.run(state, [#(3000, Dead(dead))])
-  assert statuses(news) == [#(first, Succeeded)] as "one wing done"
+  assert statuses(news) == done(first, []) as "one wing done"
   let dead = [boss(second_boss), ..dead]
   let #(state, news) = news_of.run(state, [#(4000, Dead(dead))])
-  assert statuses(news) == [#(second, Succeeded)] as "two wings done"
+  assert statuses(news) == done(second, []) as "two wings done"
   let dead = [boss(third_boss), ..dead]
   let #(_, news) = news_of.run(state, [#(5000, Dead(dead))])
-  assert statuses(news) == [#(third, Succeeded), #(492, Active)]
+  assert statuses(news) == done(third, [#(492, Active)])
     as "the last wing opens Selene's step"
 }
 
@@ -750,7 +770,8 @@ pub fn a_goals_points_are_told_when_it_succeeds_and_not_before_test() -> Nil {
 pub fn the_last_points_are_told_before_the_end_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, news) = news_of.run(started(), [#(2000, Dead(all_but_trogun()))])
-  assert points_told(news) == [1000] as "Grond's 500 and Drokk's 500"
+  assert points_told(news) == [1400]
+    as "Grond's 500, Drokk's 500 and The Sky Is Falling's 400"
   let #(_, news) =
     news_of.run(state, [#(3000, Dead([trogun(), ..all_but_trogun()]))])
   assert told(news, 1)
@@ -758,8 +779,8 @@ pub fn the_last_points_are_told_before_the_end_test() -> Nil {
       changed(449, Succeeded, 1, 1000),
       changed(3202, Succeeded, 1, 2000),
       // Trogun's 500 and the time bonus's 2500.
-      points(4000),
-      ended(2000, Succeeded, 4000, Bronze),
+      points(4400),
+      ended(2000, Succeeded, 4400, Bronze),
     ]
 }
 
@@ -1022,11 +1043,17 @@ pub fn a_timed_goal_counts_only_deaths_since_it_opened_test() -> Nil {
     as "Mordechai died before the time ran"
 }
 
+/// Stormtalon's Lair with its three bosses and the 27 Pell goal 843 counts, its first
+/// player ready.
+fn lair() -> State {
+  begun(382, list.append(pell(27), list.map([17_160, 17_166, 17_163], boss)))
+}
+
 /// Goal 843 opens with the Lair's event and has its row's failureTimeMs, 900,000 ms.
 pub fn a_timed_goal_fails_at_its_time_and_stays_failed_test() -> Nil {
   use <- owned_test.run(30_000)
   let deadline = start + 900_000
-  let state = begun(382, pell(27))
+  let state = lair()
   assert events.next_deadline(state) == Some(deadline)
   let #(almost, _) = news_of.run(state, [#(2000, Dead(pell(26)))])
   let #(_, news) = news_of.run(almost, [#(deadline - 1, Dead(pell(27)))])
@@ -1047,7 +1074,7 @@ pub fn a_wipe_does_not_stop_a_running_time_test() -> Nil {
   use <- owned_test.run(30_000)
   let deadline = start + 900_000
   let #(state, _) =
-    news_of.run(begun(382, pell(27)), [
+    news_of.run(lair(), [
       #(2000, loaded(2)),
       #(3000, Dead(pell(20))),
       #(start + 300_000, Removed(map_support.address(1), Camped)),
@@ -1114,7 +1141,11 @@ pub fn a_goal_opens_when_a_player_reaches_its_place_test() -> Nil {
     ])
   assert goal_told(news, 846) == [#(Active, 0, 15)]
     as "a player who loads in the circle opens it"
-  assert joined(news, 2, 846) == Ok(#(Active, 0, 0))
+  assert list.map(news_of.told_of(news, number: 2, id: 846), fn(one) {
+      one.status
+    })
+    == [Active]
+    as "and is told it too"
 
   let near = fn(off) {
     Moved(
@@ -1191,10 +1222,15 @@ pub fn a_hit_of_the_named_spell_fails_the_challenge_and_another_spell_does_not_t
   let #(_, news) = news_of.run(lost, [#(3000, dead(after))])
   assert goal_told(news, goal) == []
     as "the boss's death does not bring it back"
-  // A hit counts from the run's start, so one before the goal opens fails it at its opening.
-  let #(early, _) = news_of.run(state, [#(1500, Hit(Spell4Id(spell), 0))])
+  // A hit counts from the run's start, so one before the goal opens fails it at its
+  // opening. Goal 942 is open from the start, its boss being the first step.
+  let #(early, at_the_hit) =
+    news_of.run(state, [#(1500, Hit(Spell4Id(spell), 0))])
   let #(_, news) = news_of.run(early, [#(2000, dead(after))])
-  assert list.map(goal_told(news, goal), fn(one) { one.0 }) == [Failed]
+  assert list.map(goal_told(list.append(at_the_hit, news), goal), fn(one) {
+      one.0
+    })
+    == [Failed]
   // A later pulse of the field.
   let #(_, news) = news_of.run(open, [#(2200, Hit(Spell4Id(spell), 1))])
   assert goal_told(news, goal)
