@@ -14,6 +14,7 @@ import bots/bot_frames
 import bots/game_client
 import genesis_prime/character/item/currency
 import genesis_prime/data/message/character_list
+import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/message/new_look_request.{NewLookRequest}
 import genesis_prime/data/message/recall_action.{RecallBind}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
@@ -52,7 +53,7 @@ fn new_bones() -> List(Int) {
 }
 
 /// The body an Aurin man with the new face draws.
-fn new_body() {
+fn new_body() -> List(ItemVisual) {
   appearance.body_visuals(
     index: appearance.index(character_tables.shared()),
     race_id: RaceId(4),

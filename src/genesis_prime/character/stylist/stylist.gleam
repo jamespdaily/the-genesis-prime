@@ -233,8 +233,6 @@ fn moved(saved saved: List(Int), sent sent: List(Int)) -> Bool {
 /// Where a float's 32 bits stand among the floats in order: the bits of a positive one, and
 /// the same count below 0 for a negative one.
 fn float_place(bits: Int) -> Int {
-  case bits < 0x80000000 {
-    True -> bits
-    False -> 0x80000000 - bits
-  }
+  use <- bool.guard(bits < 0x80000000, bits)
+  0x80000000 - bits
 }

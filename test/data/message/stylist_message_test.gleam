@@ -10,7 +10,7 @@ import genesis_prime/data/message/unit_bones_changed
 import support/message_support
 import tools/owned_test
 
-pub fn the_stylist_messages_have_the_clients_bytes_test() {
+pub fn the_stylist_messages_have_the_clients_bytes_test() -> Nil {
   use <- owned_test.run(60_000)
   message_support.assert_codec(
     name: "0x0144 as the client's writer 0x14008b9d0 lays it out",
