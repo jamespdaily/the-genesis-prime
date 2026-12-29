@@ -10,6 +10,7 @@ import genesis_prime/platform/groups/groups_rule.{
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
+import gleam/dict
 import gleam/list
 import gleam/option.{Some}
 import support/fixture_tables
@@ -37,10 +38,12 @@ pub fn in_group(
   others others: List(Identity),
 ) -> State {
   let membership =
-    group.Membership(group: GroupId(number), leader:, members: [
-      leader,
-      ..others
-    ])
+    group.Membership(
+      group: GroupId(number),
+      leader:,
+      members: [leader, ..others],
+      factions: dict.new(),
+    )
   group.State(..state, membership: Some(membership))
 }
 

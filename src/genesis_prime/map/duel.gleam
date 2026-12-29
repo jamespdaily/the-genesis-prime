@@ -25,7 +25,11 @@
 ////
 //// - **One at a time:** a player is in at most one duel, so it ends once.
 //// - **The reasons** of a refusal are the client's (`enum.DuelFailure`); the first that holds
-////   is told, in the order `judged` asks them. A countdown counts as a duel there.
+////   is told, in the order `judged` asks them. A countdown counts as a duel there. A target
+////   that ignores the asker (11) or ignores duel requests (15) comes after the range,
+////   bezgelor's order; a group of both factions (18), after the faction, a server choice.
+//// - **The terms** of a player (`message.DuelTerms`) are the ones its character last told the
+////   map. Only an ask reads them, so a change leaves an open request as it is.
 //// - **Only the player asked** holds a challenge it can answer (`0x140701150`,
 ////   `0x140701180`). The client's yes and no have no body, so the unit names the challenger
 ////   it last sent its client: an answer that the unit took before the next question changes
@@ -53,9 +57,10 @@ import genesis_prime/data/message/duel_end_reason.{
   ForfeitByLeaving, LeftArea, Other,
 }
 import genesis_prime/data/message/duel_failure.{
-  type DuelFailure, AlreadyDueling, Dead, InCombat, InvalidTarget,
-  NotAllowedHere, NotAllowedWhereTargetIs, OtherFaction, RequestPending,
-  TargetAlreadyDueling, TargetDead, TargetInCombat, TargetRequestPending, TooFar,
+  type DuelFailure, AlreadyDueling, CrossFactionGroup, Dead, IgnoredByTarget,
+  InCombat, InvalidTarget, NotAllowedHere, NotAllowedWhereTargetIs, OtherFaction,
+  RequestPending, TargetAlreadyDueling, TargetDead, TargetInCombat,
+  TargetRequestPending, TargetTakesNoRequests, TooFar,
 }
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
@@ -64,7 +69,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
   type DuelNews, type DuelTerms, DuelChallenged, DuelCountsDown, DuelEnded,
-  DuelFailed, DuelLeftArea, DuelStarted, DuelWarningCancelled,
+  DuelFailed, DuelLeftArea, DuelStarted, DuelTerms, DuelWarningCancelled,
 }
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
@@ -186,6 +191,11 @@ type Circle {
 /// One of the two, with the place it was last at before the start.
 type Side {
   Side(address: UnitAddress, unit_id: Int, faction_id: Int, place: Place)
+}
+
+/// The terms of a player whose character told the map none: it refuses nobody.
+pub fn open_terms() -> DuelTerms {
+  DuelTerms(ignores_all: False, ignored: dict.new(), cross_faction_group: False)
 }
 
 /// No duel.
@@ -580,6 +590,11 @@ fn judged(
     when: challenger.faction_id != opponent.faction_id,
     return: Error(OtherFaction),
   )
+  use <- bool.guard(
+    when: challenger.terms.cross_faction_group
+      || opponent.terms.cross_faction_group,
+    return: Error(CrossFactionGroup),
+  )
   use <- bool.guard(when: in_combat, return: Error(InCombat))
   use <- bool.guard(when: target_in_combat, return: Error(TargetInCombat))
   use <- bool.guard(
@@ -589,6 +604,14 @@ fn judged(
     )
       >. range *. range,
     return: Error(TooFar),
+  )
+  use <- bool.guard(
+    when: dict.has_key(opponent.terms.ignored, challenger.character_id),
+    return: Error(IgnoredByTarget),
+  )
+  use <- bool.guard(
+    when: opponent.terms.ignores_all,
+    return: Error(TargetTakesNoRequests),
   )
   Ok(opponent)
 }
@@ -702,10 +725,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Duels",
       missing: "The client's no (0xE9) names no challenge, so a no sent before the client read that its challenge had ended declines the next challenge, if one reached the unit in between.",
-    ),
-    gap.Entry(
-      area: "Duels",
-      missing: "A player cannot ignore duel requests (0x170), so the reasons 11 and 15 are never sent, and reason 18, a cross-faction group, is not sent.",
     ),
     gap.Entry(
       area: "Duels",

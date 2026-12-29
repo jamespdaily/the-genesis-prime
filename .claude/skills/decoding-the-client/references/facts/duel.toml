@@ -65,3 +65,8 @@ grade = "sure"
 statement = "Message 0xc1 (193), world server to client: the player is back in the duel's area, and the warning goes. It has no body."
 proof = "Dispatched at 0x1403ed2f3 in 0x1403ec6a0, which raises DuelCancelWarning with no argument. Registered in 0x14006c290 line 450 with ReadEmptyBody."
 grade = "sure"
+
+["opcode.0x170"]
+statement = "Message 0x170 (368), client to world server: the player's wish to ignore duel requests, 1 bit, 1 to ignore them. The client sends it only when the wish differs from bit 3 (value 8) of the flags word the server last sent (opcode.0xfe), and stores nothing itself, so the server answers with 0xfe."
+proof = "Lua sender 0x140701290 (saved C 8eb22adb6de47956): it reads the word at game 0x6328, sets or clears 8 in a copy by its argument and calls SendWorldMessage with 0x170 and that one value only when the copy differs from the word. Registered in 0x14006c290 line 366 with a record of 4 bytes and the writer 0x14007e610, which writes one bit."
+grade = "sure"

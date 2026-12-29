@@ -727,6 +727,14 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "CharacterTold",
+      variants: ["DuelTermsSet"],
+      cover: Owner(
+        "root/game_wire_duel_test.a_player_sets_ignore_and_is_not_asked_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
       variants: ["Released"],
       cover: Owner(
         "map/map_release_test.a_released_creature_is_gone_for_every_viewer_and_starts_again_after_the_release_time_test",

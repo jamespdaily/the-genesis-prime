@@ -10078,6 +10078,18 @@ summary = "the client gives up the duel in progress; its body is empty"
 fields = []
 
 [[message]]
+id = 0x0170
+name = "duel_ignore_requests"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x170"
+summary = "the client's 'ignore duel requests' switch: 1 to be asked to no duel"
+fields = [
+  { name = "ignore", kind = "unsigned", bits = 1, evidence = "opcode.0x170", named_by = "opcode.0x170" },
+]
+
+[[message]]
 id = 0x00EB
 name = "duel_failed"
 direction = "server_to_client"

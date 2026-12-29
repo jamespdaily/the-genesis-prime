@@ -1,5 +1,6 @@
 //// The character's friends: the friend, ignore and rival lists, the account's friends, the
-//// neighbour links, the status rounds and the player's own status.
+//// neighbour links, the status rounds, the player's own status, and what its map is told of
+//// duel requests.
 
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
@@ -16,6 +17,7 @@ import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/friendship/own_status
+import genesis_prime/character/group/group
 import genesis_prime/character/info/info
 import genesis_prime/character/info/info_step
 import genesis_prime/character/residence/neighbour_invite
@@ -28,6 +30,7 @@ import genesis_prime/data/message/neighbour_invite_request.{
   type NeighbourInviteRequest,
 }
 import genesis_prime/link/message as link_message
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type Now, LogError, LogWarning}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/platform/who_table.{type LookedUp}
@@ -36,6 +39,7 @@ import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/friendship/neighbour_tell
 import gleam/bool
+import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -82,6 +86,49 @@ pub fn ignored_changed(before before: State, state state: State) -> State {
     return: state,
   )
   State(..state, ignored: friendship.ignored(held: state.friendships))
+}
+
+/// What decides whether another player may ask this one to a duel.
+fn duel_terms(state state: State) -> map_message.DuelTerms {
+  map_message.DuelTerms(
+    ignores_all: state.status.ignores_duels,
+    ignored: state.ignored,
+    cross_faction_group: group.crosses_factions(group: state.group),
+  )
+}
+
+/// The tell of the player's duel terms for a new unit, whose map takes its player to refuse
+/// nobody until told: none when it refuses nobody.
+pub fn duel_terms_entered(state state: State) -> List(Out) {
+  let terms = duel_terms(state:)
+  case
+    terms.ignores_all
+    || !dict.is_empty(terms.ignored)
+    || terms.cross_faction_group
+  {
+    True -> [duel_terms_told(state:, terms:)]
+    False -> []
+  }
+}
+
+/// The tell of the player's duel terms after a step that changed them.
+pub fn duel_terms_changed(
+  before before: State,
+  state state: State,
+) -> List(Out) {
+  let terms = duel_terms(state:)
+  use <- bool.guard(when: terms == duel_terms(state: before), return: [])
+  [duel_terms_told(state:, terms:)]
+}
+
+fn duel_terms_told(
+  state state: State,
+  terms terms: map_message.DuelTerms,
+) -> Out {
+  character_step.tells_map(
+    state:,
+    told: map_message.DuelTermsSet(unit: state.unit, terms:),
+  )
 }
 
 /// The friends' state after a step that changed the friend list or the neighbour list.
@@ -332,6 +379,12 @@ pub fn friend_window_asked(
       own_status_asked(state:, rules:, asked: own_status.SetsLock(message:))
     friend_window_asked.HolomarkVisibility(message:) ->
       own_status_asked(state:, rules:, asked: own_status.SetsHolomark(message:))
+    friend_window_asked.DuelIgnoreRequests(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsIgnoreDuels(ignores: message.ignore == 1),
+      )
     friend_window_asked.AccountFriendInviteByEmail(message:) ->
       account_friends_asked(
         state:,

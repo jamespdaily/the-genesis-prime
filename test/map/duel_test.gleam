@@ -54,7 +54,7 @@ fn at(number: Int, x x: Float, y y: Float, z z: Float) -> Duellist {
     loaded: True,
     sanctuary: False,
     character_id: number * 100,
-    terms: map_message.open_to_duels(),
+    terms: duel.open_terms(),
   )
 }
 

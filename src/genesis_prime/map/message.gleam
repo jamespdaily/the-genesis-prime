@@ -373,11 +373,6 @@ pub type DuelTerms {
   )
 }
 
-/// The terms of a player that told its map none: it refuses nobody.
-pub fn open_to_duels() -> DuelTerms {
-  DuelTerms(ignores_all: False, ignored: dict.new(), cross_faction_group: False)
-}
-
 /// One decor's active prop as the character asks the map to stand it.
 pub type Prop {
   Prop(

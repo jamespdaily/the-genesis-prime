@@ -881,21 +881,21 @@ import genesis_prime/data/world/target_group
 import genesis_prime/map/duel
 import genesis_prime/map/dungeon_copy
 import genesis_prime/map/message.{
-  type CharacterTold, type Inbound, type Landing, type Message, type NotJoined,
-  type Notice, type Outgoing, type Payload, type Prop, type SpawnLookState,
-  type StandsFor, type Told, Approached, Broadcast, CallCreature, CasterGone,
-  ChairInUse, ClaimChair, CreatureNotStarted, CreatureRefused, DoorOf,
-  DoorStands, DuelTermsSet, Expired, ForCharacter, FromCharacter, Gone, Join,
-  Joined, Leave, Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout,
-  NoPlayerHere, NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen,
-  OwnedNews, PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot,
-  PlayerUnseen, PlotChanged, PlugsStood, Ready, Relay, Relayed, ReleaseChair,
-  Released, RemoveProp, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed,
-  SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
-  SpawnWaitingForRestart, StandPlugs, StandProp, StartsUnit, StealthChanged,
-  StoredAt, Summon, Summoned, TalkedInCopy, TellCreature, TellLanding, Tells,
-  ToldCreature, UnitFailedToStart, UnitUnseen, Unseen, UnseenBy,
-  VisibilityChanged, Withdrew, WorldLink,
+  type CharacterTold, type DuelTerms, type Inbound, type Landing, type Message,
+  type NotJoined, type Notice, type Outgoing, type Payload, type Prop,
+  type SpawnLookState, type StandsFor, type Told, Approached, Broadcast,
+  CallCreature, CasterGone, ChairInUse, ClaimChair, CreatureNotStarted,
+  CreatureRefused, DoorOf, DoorStands, DuelTermsSet, Expired, ForCharacter,
+  FromCharacter, Gone, Join, Joined, Leave, Left, LifeChanged, Look, Looked,
+  MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined, NotSummoned, Noticed,
+  ObjectsSeen, ObjectsUnseen, OwnedNews, PlayerBroadcast, PlayerDied, PlayerLook,
+  PlayerSnapshot, PlayerUnseen, PlotChanged, PlugsStood, Ready, Relay, Relayed,
+  ReleaseChair, Released, RemoveProp, Retire, Say, Seen, SeenBy, Snapshot,
+  SpawnFailed, SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning,
+  SpawnRetiring, SpawnWaitingForRestart, StandPlugs, StandProp, StartsUnit,
+  StealthChanged, StoredAt, Summon, Summoned, TalkedInCopy, TellCreature,
+  TellLanding, Tells, ToldCreature, UnitFailedToStart, UnitUnseen, Unseen,
+  UnseenBy, VisibilityChanged, Withdrew, WorldLink,
 } as map_message
 import genesis_prime/map/public_event.{type Removal, Camped, Ended}
 import genesis_prime/map/relay
@@ -1173,6 +1173,8 @@ type Player {
     group_id: Int,
     buildings: List(Int),
     owned: Set(Int),
+    /// What it takes of duel requests, as its character last told (`DuelTermsSet`).
+    duel_terms: DuelTerms,
   )
 }
 
@@ -1564,7 +1566,7 @@ fn character_told(
     Say(from:, said:) -> line_said(state:, from:, said:)
     CallCreature(unit:, creature_id:, lasts_ms:) ->
       creature_called(state:, unit:, creature_id:, lasts_ms:)
-    DuelTermsSet(..) -> #(state, Effects([]))
+    DuelTermsSet(unit:, terms:) -> duel_terms_set(state:, unit:, terms:)
   }
 }
 
@@ -3149,7 +3151,7 @@ fn duellist(state state: State, player player: Player) -> duel.Duellist {
     unit_id: player_unit.unit_id(unit: player.unit),
     faction_id: player_unit.faction_id(player.unit),
     character_id: player_unit.character_number(player.unit),
-    terms: map_message.open_to_duels(),
+    terms: player.duel_terms,
     place:,
     alive: player.life == Alive,
     loaded: player.readiness == Loaded,
@@ -5713,6 +5715,22 @@ fn group_changed(
   )
 }
 
+/// What the unit's player takes of duel requests from now on: the map holds it for its
+/// duels and tells nobody.
+fn duel_terms_set(
+  state state: State,
+  unit unit: UnitAddress,
+  terms terms: DuelTerms,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  told_about_player(
+    state:,
+    unit:,
+    about: "duel terms",
+    change: fn(player) { Player(..player, duel_terms: terms) },
+    decided: fn(player) { #(player, []) },
+  )
+}
+
 /// A connection's tell about its player's own state (`StealthChanged`, `LifeChanged`):
 /// from an address that is no unit of the map it is an error line naming `about` and changes
 /// nothing, as for `Moved`; a `change` that leaves the player as it is changes nothing and
@@ -6293,6 +6311,7 @@ fn joined_new(
           group_id: 0,
           buildings: list.map(buildings, fn(building) { building.unit_id }),
           owned: set.new(),
+          duel_terms: duel.open_terms(),
         )
       let launch =
         UnitLaunch(
