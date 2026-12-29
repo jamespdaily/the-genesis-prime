@@ -84,6 +84,7 @@ import genesis_prime/character/who_step
 import genesis_prime/data/message/client_request
 import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/guild_bank_asked
+import genesis_prime/data/message/guild_standard_asked
 import genesis_prime/data/message/repair_asked
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/unit_address
@@ -683,13 +684,8 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
     )
   let released = list.append(joined, released)
   // A new unit shows no guild until it is told.
-  case guild.nameplate(state.guild) {
-    Some(shown) -> {
-      let #(state, out) = guild_step.guild_shown(state:, nameplate: Some(shown))
-      #(state, list.append(released, [out]))
-    }
-    None -> #(state, released)
-  }
+  let #(state, shown) = character_step.guild_reshown(state:)
+  #(state, list.append(released, shown))
 }
 
 /// The ask the character has out ended: the table says what next
@@ -1087,6 +1083,10 @@ fn forwarded(
       decor_step.plug_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.HousingVisit(asked:)) ->
       home_step.visit_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.AfterUnit(client_request.GuildStandard(asked: guild_standard_asked.GuildStandardChange(
+      message:,
+    ))) ->
+      guild_step.standard_asked(state:, rules:, now:, seq:, facts:, message:)
     intent_character.AfterUnit(client_request.Costume(asked:)) ->
       costume_step.asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.RuneSlots(asked:)) ->

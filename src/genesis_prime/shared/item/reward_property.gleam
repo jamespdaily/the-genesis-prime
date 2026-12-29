@@ -239,6 +239,19 @@ pub fn costume_slots(
   value_of(tables:, system:, tier:, property_id: costume_slots_property)
 }
 
+/// The reward property a tier holds other than 0 to show the holomark's left and right marks
+/// (`0x1406f9e90`).
+const guild_holomark_property = 28
+
+/// Whether the tier shows the holomark's left and right marks.
+pub fn holomark_sides(
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
+) -> Bool {
+  value_of(tables:, system:, tier:, property_id: guild_holomark_property) != 0
+}
+
 /// The reward property of the decor a residence owns.
 const owned_decor_property = 31
 

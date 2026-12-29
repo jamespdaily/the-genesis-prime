@@ -61,7 +61,12 @@ import genesis_prime/data/message/guild_register.{
 import genesis_prime/data/message/guild_removed
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_result_notice
-import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard.{
+  type GuildStandard, GuildStandard,
+}
+import genesis_prime/data/message/guild_standard_asked
+import genesis_prime/data/message/guild_standard_change.{GuildStandardChange}
+import genesis_prime/data/message/guild_standard_changed
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_removed
@@ -73,8 +78,8 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/groups/groups_rule.{Identity}
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Command, type Delivery, Absent, Addressed, Done, Earned, Enter,
-  FromCharacter, FundsChanged, InfluenceChanged, InfoChanged, Member,
+  type Command, type Delivery, Absent, Addressed, BannerChanged, Done, Earned,
+  Enter, FromCharacter, FundsChanged, InfluenceChanged, InfoChanged, Member,
   MemberChanged, MessageChanged, Notice, RanksChanged, Roster, Standing,
   TabBought, Unsettled,
 }
@@ -102,6 +107,7 @@ import support/game_connection_support
 import support/group_feature_support as feature_support
 import support/guilds_rule_support as guilds
 import support/kill_credit_support
+import support/own_status_support
 import support/path_change_support
 import support/path_unlock_support
 import support/place_support
@@ -154,7 +160,7 @@ fn shell(effects: List(Effect)) -> List(ShellEffect) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Shell(effect:) -> Ok(effect)
-      guild.Log(..) | Send(..) | Shows(..) | guild.Mailed | guild.Calls(..) ->
+      guild.Log(..) | Send(..) | Shows | guild.Mailed | guild.Calls(..) ->
         Error(Nil)
     }
   })
@@ -261,7 +267,8 @@ pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
   assert listed(guilds.frames(effects)) == [1]
     && ids(effects) == [guild_list.message_id]
   assert shell(effects) == [JoinChannel(GuildId(7))]
-  assert list.contains(effects, Shows(Some(Nameplate(7, "Guild7"))))
+  assert list.contains(effects, Shows)
+  assert guild.nameplate(member) == Some(Nameplate(7, "Guild7"))
   assert guilds.frames(given(member, of_guild_7()).1) == []
     as "the list goes once"
 
@@ -307,7 +314,7 @@ pub fn guild_character_standing_replaces_the_view_test() -> Nil {
     )
   assert removed.guild_id == 7 && ids(effects) == [guild_removed.message_id]
   assert shell(effects) == [LeaveChannel(GuildId(7))]
-  assert list.contains(effects, Shows(None))
+  assert list.contains(effects, Shows)
   assert guild.nameplate(state) == None
 
   // The same again.
@@ -320,6 +327,166 @@ pub fn guild_character_standing_replaces_the_view_test() -> Nil {
   let #(_, effects) = given(unsettled, of_guild_7())
   assert ids(effects) == [guild_removed.message_id, guild_joined.message_id]
     && shell(effects) == []
+}
+
+/// A banner of background part 4 (GuildStandardPart type 3) and nothing else.
+fn a_banner() -> GuildStandard {
+  GuildStandard(
+    ..store.no_banner,
+    background_icon: GuildStandardPart(
+      part_id: 4,
+      color_1: 0,
+      color_2: 0,
+      color_3: 0,
+    ),
+  )
+}
+
+/// The standing of `of_guild_7` with `a_banner`.
+fn of_guild_7_with_a_banner() -> Delivery {
+  Standing(
+    guild: Some(
+      store.GuildStanding(
+        ..guilds.standing(1, guild: 7, rank: 0, members: 2),
+        banner: a_banner(),
+      ),
+    ),
+    online_count: 1,
+    enter_number: 1,
+  )
+}
+
+pub fn guild_character_changed_banner_is_told_and_drawn_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A standing that brings a changed banner, as a settle after a lost answer does.
+  let #(state, effects) = given(a_member(), of_guild_7_with_a_banner())
+  assert ids(effects) == [guild_standard_changed.message_id]
+  assert list.contains(effects, Shows)
+    && guild.banner(state) == Some(a_banner())
+
+  // The same while the view does not hold: 0x493 carries the banner.
+  let unsettled = given(a_member(), Unsettled).0
+  let #(_, effects) = given(unsettled, of_guild_7_with_a_banner())
+  let assert [joined] =
+    bot_frames.decoded(
+      guilds.frames(effects),
+      guild_joined.message_id,
+      guild_joined.decode,
+    )
+  assert joined.guild.standard == a_banner()
+  assert ids(effects) == [guild_removed.message_id, guild_joined.message_id]
+    && list.contains(effects, Shows)
+
+  // A change told while the view does not hold: the unit draws it at once, and the window is
+  // told by the standing that follows, which draws nothing again.
+  let changed = BannerChanged(guild: GuildId(7), banner: a_banner())
+  let #(drawn, effects) = given(unsettled, changed)
+  assert effects == [Shows]
+  let #(_, effects) = given(drawn, of_guild_7_with_a_banner())
+  assert ids(effects) == [guild_removed.message_id, guild_joined.message_id]
+    && !list.contains(effects, Shows)
+
+  // The same banner bought again is told, and the unit draws nothing.
+  let #(_, effects) = given(state, changed)
+  assert ids(effects) == [guild_standard_changed.message_id]
+    && !list.contains(effects, Shows)
+}
+
+/// The step on the client's 0x04A6 of `a_banner` with the creature `gap` from the player.
+fn banner_asked(
+  state state: State,
+  rules rules: Rules,
+  gap gap: Float,
+) -> List(Out) {
+  let picture = trainers.picture(creature_id: registrar, gap:, alive: True)
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.now(),
+    message: character_message.Forwarded(
+      seq: 1,
+      intent: intent_character.AfterUnit(
+        client_request.GuildStandard(
+          asked: guild_standard_asked.GuildStandardChange(
+            message: GuildStandardChange(
+              realm_id: rules.realm_id,
+              guild_id: 7,
+              standard: a_banner(),
+            ),
+          ),
+        ),
+      ),
+      facts: facts_support.at(picture:, now_ms: 0),
+    ),
+  ).1
+}
+
+/// The changes of a guild the outs ask the guilds service for.
+fn changes_asked(outs: List(Out)) -> List(store.GuildChange) {
+  list.filter_map(told_by(outs), fn(command) {
+    case command {
+      guilds_rule.Change(change:, ..) -> Ok(change)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The client opens the designer window from the registrar's alone and closes it with that one,
+/// and waits for VendorOutOfRange among its results (`lua.GuildDesigner.OnCommitBtn`).
+pub fn guild_character_banner_is_changed_only_at_the_registrar_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(away, rules) = a_bank_member()
+  let there = at_the_registrar(state: away, rules:)
+  let outs = banner_asked(state: there, rules:, gap: 1.0)
+  assert changes_asked(outs)
+    == [store.SetBanner(guild: GuildId(7), banner: a_banner(), cost: 100)]
+    as "at the registrar the service is asked"
+
+  let out_of_range = fn(state, gap, row) {
+    let outs = banner_asked(state:, rules:, gap:)
+    assert changes_asked(outs) == [] as row
+    assert guilds.results(written(outs)) == [guild_result.VendorOutOfRange]
+      as row
+  }
+  out_of_range(away, 1.0, "no window")
+  out_of_range(there, 50.0, "walked away")
+}
+
+/// The choices of the holomark's marks the outs copy to the unit with its guild.
+fn copied_choices(outs: List(Out)) -> List(Option(store.HolomarkChoice)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Copy(change: GuildChanged(holomark:, ..), ..)) ->
+        Ok(option.map(holomark, fn(holomark) { holomark.choice }))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn guild_character_saved_mark_choice_is_copied_to_the_unit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(member, rules) = a_bank_member()
+  let back_hidden = own_status_support.holomark(flags: #(0, 0, 1, 0))
+  let #(asking, outs) =
+    own_status_support.asked(state: member, rules:, asked: back_hidden)
+  assert copied_choices(outs) == [] as "the save is not answered yet"
+  let #(_, outs) =
+    own_status_support.answered(
+      state: asking,
+      rules:,
+      answer: store.OwnStatusSaved,
+    )
+  assert copied_choices(outs)
+    == [
+      Some(store.HolomarkChoice(..store.no_holomark_choice, back_hidden: True)),
+    ]
+  let #(_, outs) =
+    own_status_support.answered(
+      state: asking,
+      rules:,
+      answer: store.OwnStatusNotHeld,
+    )
+  assert copied_choices(outs) == [] as "not saved, so nothing is drawn anew"
 }
 
 pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {
@@ -700,6 +867,28 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
       )
     },
   )
+  // A part of another place (GuildStandardPart types 3, 4 and 5 are the background, the
+  // foreground and the scan lines), and a colour that is no DyeColorRamp row.
+  list.each(
+    [
+      GuildStandard(..standard, background_icon: part(5)),
+      GuildStandard(..standard, foreground_icon: part(6)),
+      GuildStandard(..standard, scan_lines: part(4)),
+      GuildStandard(
+        ..standard,
+        background_icon: GuildStandardPart(..part(4), color_1: 16_000),
+      ),
+    ],
+    fn(standard) {
+      refused_with(
+        there,
+        GuildRegister(..a_request(), standard:),
+        1.0,
+        guild_result.InvalidStandard,
+        "a part of another place or an unknown colour",
+      )
+    },
+  )
   refused_with(
     there,
     GuildRegister(..a_request(), alternate_cost: 1),
@@ -707,8 +896,8 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
     guild_result.UnableToProcess,
     "a service token payment",
   )
-  // Part 1 is a row of GuildStandardPart: the choice passes and is dropped.
-  let chosen = GuildStandard(..standard, background_icon: part(1))
+  // Part 4 is a background icon: the choice passes and the founding keeps it.
+  let chosen = GuildStandard(..standard, background_icon: part(4))
   let #(_, outs) =
     registered(
       state: there.0,
@@ -716,8 +905,8 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
       register: GuildRegister(..a_request(), standard: chosen),
       gap: 1.0,
     )
-  let assert [character_ask.FoundingGuild(..)] = asks(outs)
-  Nil
+  let assert [character_ask.FoundingGuild(founding:, ..)] = asks(outs)
+  assert founding.banner == chosen
 }
 
 /// The character that asked the store for the guild of `a_request`, with the ask's outs.
@@ -1229,7 +1418,7 @@ pub fn guild_character_create_answers_what_the_store_refused_test() -> Nil {
 fn copied_nameplates(outs: List(Out)) -> List(Option(Nameplate)) {
   list.filter_map(outs, fn(out) {
     case out {
-      ToUnit(unit_message.Copy(change: GuildChanged(nameplate:), ..)) ->
+      ToUnit(unit_message.Copy(change: GuildChanged(nameplate:, ..), ..)) ->
         Ok(nameplate)
       _ -> Error(Nil)
     }

@@ -8,9 +8,9 @@
 //// ```
 //// 0x03A7 ─▶ asked ─▶ 0x03AA at once, and a save when the value to keep changes
 //// 0x03B7 ─▶       ─▶ the texts held; a save only while busy
-//// 0x039B, 0x03AC, 0x00B8, 0x039E ─▶ a refusal, the answer of an unchanged value, or a save
+//// 0x039B, 0x03AC, 0x00B8, 0x039E, 0x010C ─▶ a refusal, the answer of an unchanged value, or a save
 //// store's answer ─▶ saved ─▶ 0x039C, 0x03AD, 0x00FE, or what puts the old value back
-//// play ─▶ play_frames ─▶ 0x03A6, and 0x00FE when requests are blocked
+//// play ─▶ play_frames ─▶ 0x03A6, and 0x00FE when the flags word is not 0
 //// ```
 ////
 //// - The state asked is always the one confirmed, ahead of any save: a client told another asks
@@ -22,8 +22,10 @@
 ////   were typed, before the first change of state of each play (`0x1405df560`).
 //// - The bounds are the client's text rules 7, 18 and 20 (`0x1403e0b60.account_rules`), with its
 ////   results for a refused name (33), reply (37) and note (33) (`0x1405df280`, `0x1405df1b0`).
-//// - The flags word holds only the block (bit 1): the other bits are switches the server does
-////   not handle, sent as 0 (a marked reading).
+//// - The flags word holds the block (bit 1) and the guild holomark's four bits
+////   (`genesis_prime/shared/guild/holomark`): the other bits are switches the server does not
+////   handle, sent as 0 (a marked reading). The client applies none of them itself, so a saved
+////   choice is answered with the word.
 //// - The display name is unique without regard to case (a marked guess).
 
 import genesis_prime/character/friendship/friendship
@@ -52,6 +54,7 @@ import genesis_prime/data/message/friendship_presence.{
 }
 import genesis_prime/data/message/friendship_set_lock.{type FriendshipSetLock}
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
+import genesis_prime/data/message/holomark_visibility.{type HolomarkVisibility}
 import genesis_prime/data/text_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
@@ -59,6 +62,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type AccountSocial, type CharacterId, type OwnStatus,
   type SessionEpoch, AccountSocial, OwnStatus,
 }
+import genesis_prime/shared/guild/holomark
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -146,6 +150,8 @@ pub type Asked {
   SetsIgnoreStrangers(message: AccountSetIgnoreStrangers)
   /// 0x00B8.
   SetsLock(message: FriendshipSetLock)
+  /// 0x010C.
+  SetsHolomark(message: HolomarkVisibility)
 }
 
 /// A save the rule asks, named by the value it changes.
@@ -155,6 +161,7 @@ pub type Write {
   WritesPublicNote(social: AccountSocial)
   WritesStrangers(social: AccountSocial)
   WritesBlock(blocked: Bool)
+  WritesHolomark(choice: store.HolomarkChoice)
 }
 
 /// What the rule carries out, in order.
@@ -192,6 +199,7 @@ pub fn asked(
     SetsIgnoreStrangers(message:) ->
       strangers_asked(state:, ignores: message.ignore_strangers == 1)
     SetsLock(message:) -> lock_asked(state:, blocked: message.blocked == 1)
+    SetsHolomark(message:) -> holomark_asked(state:, choice: choice_of(message))
   }
 }
 
@@ -328,11 +336,46 @@ fn lock_asked(
   state state: State,
   blocked blocked: Bool,
 ) -> #(State, List(Effect)) {
-  use <- bool.guard(
-    when: state.stored.friend_requests_blocked == blocked,
-    return: #(state, [flags_sent(blocked:)]),
+  flags_asked(
+    state:,
+    held: state.stored.friend_requests_blocked == blocked,
+    write: WritesBlock(blocked:),
   )
-  #(state, [Save(write: WritesBlock(blocked:))])
+}
+
+/// The client's 0x010C: the four flags it now wants. It sends the message only when they differ
+/// from the ones it holds (`0x1403cc480`), and applies none itself.
+fn holomark_asked(
+  state state: State,
+  choice choice: store.HolomarkChoice,
+) -> #(State, List(Effect)) {
+  flags_asked(
+    state:,
+    held: state.stored.holomark == choice,
+    write: WritesHolomark(choice:),
+  )
+}
+
+/// A change of a value the flags word carries: one already `held` is answered with the word at
+/// once, any other is saved.
+fn flags_asked(
+  state state: State,
+  held held: Bool,
+  write write: Write,
+) -> #(State, List(Effect)) {
+  case held {
+    True -> #(state, [flags_sent(stored: state.stored)])
+    False -> #(state, [Save(write:)])
+  }
+}
+
+fn choice_of(message: HolomarkVisibility) -> store.HolomarkChoice {
+  store.HolomarkChoice(
+    left_hidden: message.hide_left == 1,
+    right_hidden: message.hide_right == 1,
+    back_hidden: message.hide_back == 1,
+    near: message.near == 1,
+  )
 }
 
 /// What the store's answer to a save leaves: a saved value is held as stored and told; one that
@@ -355,7 +398,8 @@ pub fn saved(
         | WritesPresence(..)
         | WritesPublicNote(..)
         | WritesStrangers(..)
-        | WritesBlock(..) ->
+        | WritesBlock(..)
+        | WritesHolomark(..) ->
           not_saved(state:, write:, why: "the display name is taken")
       }
     store.OwnStatusNotHeld ->
@@ -382,13 +426,13 @@ fn stored(
     WritesPublicNote(social:) -> #(with(social), [
       note_sent(note: social.public_note, account_id:),
     ])
-    WritesBlock(blocked:) -> #(
-      State(
-        ..state,
-        stored: OwnStatus(..state.stored, friend_requests_blocked: blocked),
-      ),
-      [flags_sent(blocked:)],
-    )
+    WritesBlock(blocked:) ->
+      flags_stored(
+        state,
+        OwnStatus(..state.stored, friend_requests_blocked: blocked),
+      )
+    WritesHolomark(choice:) ->
+      flags_stored(state, OwnStatus(..state.stored, holomark: choice))
   }
 }
 
@@ -398,8 +442,8 @@ fn not_saved(
   why why: String,
 ) -> #(State, List(Effect)) {
   let back = case write {
-    WritesBlock(..) -> [
-      flags_sent(blocked: state.stored.friend_requests_blocked),
+    WritesBlock(..) | WritesHolomark(..) -> [
+      flags_sent(stored: state.stored),
     ]
     WritesStrangers(..) -> [
       Send(frame: privacy_flags(state.stored.social.ignores_strangers)),
@@ -437,6 +481,13 @@ pub fn request(
         session_epoch:,
         blocked:,
       )
+    WritesHolomark(choice:) ->
+      store.SaveHolomarkChoice(
+        account_id:,
+        character_id:,
+        session_epoch:,
+        choice:,
+      )
   })
 }
 
@@ -457,9 +508,9 @@ pub fn play_frames(state state: State) -> List(Frame) {
         friendship_status.encode,
       ),
     )
-  case state.stored.friend_requests_blocked {
-    True -> [status, flags(blocked: True)]
-    False -> [status]
+  case flags_word(state.stored) {
+    0 -> [status]
+    _ -> [status, flags(state.stored)]
   }
 }
 
@@ -509,19 +560,32 @@ fn note_sent(note note: String, account_id account_id: Int) -> Effect {
   ))
 }
 
-fn flags(blocked blocked: Bool) -> Frame {
-  let word = case blocked {
+/// The character's flags word (`opcode.0xfe`): the block and the holomark's four bits.
+fn flags_word(stored: OwnStatus) -> Int {
+  let block = case stored.friend_requests_blocked {
     True -> requests_blocked_bit
     False -> 0
   }
+  block + holomark.flags(stored.holomark)
+}
+
+fn flags(stored: OwnStatus) -> Frame {
   Frame(
     message_id: character_flags.message_id,
-    body: bit_stream.must(CharacterFlags(flags: word), character_flags.encode),
+    body: bit_stream.must(
+      CharacterFlags(flags: flags_word(stored)),
+      character_flags.encode,
+    ),
   )
 }
 
-fn flags_sent(blocked blocked: Bool) -> Effect {
-  Send(frame: flags(blocked:))
+fn flags_sent(stored stored: OwnStatus) -> Effect {
+  Send(frame: flags(stored))
+}
+
+/// The stored value with a changed flags word, and the word the client is told.
+fn flags_stored(state: State, stored: OwnStatus) -> #(State, List(Effect)) {
+  #(State(..state, stored:), [flags_sent(stored:)])
 }
 
 fn privacy_flags(ignores_strangers: Bool) -> Frame {

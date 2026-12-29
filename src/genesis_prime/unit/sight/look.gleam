@@ -8,6 +8,7 @@
 //// the cast rule's CasterChangeStarts(Look) ─▶ look.start ─┐
 //// the cast rule's CasterChangeEnds              ─▶ look.end   ─┤ visuals whose display changed
 //// a worn item moves (the unit's gear copy, genesis_prime/unit/player/copy) ─▶ look.rebased ─┤
+//// the guild's marks change (the unit's guild copy, the same module)   ─▶ look.marked  ─┤
 ////                                                          ├─▶ 0x933 {owner, visuals} to the player's client
 ////                                                          └─▶ LookChanged(visuals) to each viewer
 //// ```
@@ -88,6 +89,14 @@ pub fn rebased(
   base base: List(ItemVisual),
 ) -> #(unit_state.State, List(Out)) {
   changed(entered:, change: look.rebased(look: _, base:))
+}
+
+/// The player's guild marks are now `marks`, none for a player that shows no holomark.
+pub fn marked(
+  entered entered: unit_state.State,
+  marks marks: List(ItemVisual),
+) -> #(unit_state.State, List(Out)) {
+  changed(entered:, change: look.marked(look: _, marks:))
 }
 
 /// The unit with the look changed by `change`, and for the visuals it reports: the look held
