@@ -21,7 +21,7 @@ import genesis_prime/data/message/new_look_request.{
 import genesis_prime/data/table/id.{CharacterCustomizationLabelId, RaceId}
 import genesis_prime/platform/store/store.{
   type Character, Character, CurrencyChange, HeldAccountCurrency, HeldCurrency,
-  LookEntry, PaidInCredits, PaidInTokens,
+  PaidInCredits, PaidInTokens,
 }
 import genesis_prime/shared/item/appearance
 import gleam/list
@@ -78,19 +78,13 @@ fn player(
     ..world_entry_support.character(class: 1, faction:, level: 10),
     race_id: RaceId(race),
     gender: sex,
-    look: look(pairs),
+    look: character_tables.look(pairs),
     bones:,
   )
 }
 
 fn aurin_man(pairs: List(#(Int, Int))) -> Character {
   player(race: 4, sex: 0, faction: 167, pairs:, bones: saved_bones())
-}
-
-fn look(pairs: List(#(Int, Int))) -> List(store.LookEntry) {
-  list.map(pairs, fn(pair) {
-    LookEntry(label: CharacterCustomizationLabelId(pair.0), value: pair.1)
-  })
 }
 
 /// The request the window sends for the character's race and sex.
@@ -157,7 +151,11 @@ fn costing(
   pairs: List(#(Int, Int)),
   bones: List(Int),
 ) -> Result(stylist.Change, stylist.Refusal) {
-  Ok(stylist.Change(look: look(pairs), bones:, paid: credits_paid(price)))
+  Ok(stylist.Change(
+    look: character_tables.look(pairs),
+    bones:,
+    paid: credits_paid(price),
+  ))
 }
 
 fn credits_paid(price: Int) -> Option(store.Payment) {
@@ -228,7 +226,7 @@ pub fn a_new_look_has_the_clients_price_test() -> Nil {
 
   assert bought(man, one, bones, token: 1)
     == Ok(stylist.Change(
-      look: look(one),
+      look: character_tables.look(one),
       bones:,
       paid: Some(
         PaidInTokens(CurrencyChange(

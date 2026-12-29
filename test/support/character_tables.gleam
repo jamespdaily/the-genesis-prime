@@ -27,6 +27,13 @@ import support/fixture_tables
 import support/place_support
 import support/planted_table.{type Cell, Integer}
 
+/// A look of each label with its value, in the order given.
+pub fn look(pairs: List(#(Int, Int))) -> List(LookEntry) {
+  list.map(pairs, fn(pair) {
+    LookEntry(label: CharacterCustomizationLabelId(pair.0), value: pair.1)
+  })
+}
+
 /// The look of the client's CharacterCustomization row 10: its two labels with
 /// their values, by label.
 pub fn row_10_look() -> List(LookEntry) {
@@ -41,9 +48,7 @@ pub fn row_10_look() -> List(LookEntry) {
     #(row.character_customization_label_id01, row.value01),
   ]
   |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
-  |> list.map(fn(entry) {
-    LookEntry(label: CharacterCustomizationLabelId(entry.0), value: entry.1)
-  })
+  |> look
 }
 
 /// The position of the client's WorldLocation2 row 51739, the Exile objective

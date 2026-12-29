@@ -11,7 +11,7 @@ import genesis_prime/data/table/character_customization_label.{
   CharacterCustomizationLabel,
 }
 import genesis_prime/data/table/id.{CharacterCustomizationLabelId, RaceId}
-import genesis_prime/platform/store/store.{type LookEntry, LookEntry}
+import genesis_prime/platform/store/store.{type LookEntry}
 import genesis_prime/shared/item/appearance
 import gleam/dict
 import gleam/list
@@ -22,12 +22,6 @@ import tools/owned_test
 
 /// An Aurin man (race 4, sex 0, Exile) and a Chua (race 13, sex 0, Dominion).
 const bodies = [#(4, 0, 167), #(13, 0, 166)]
-
-fn look(pairs: List(#(Int, Int))) -> List(LookEntry) {
-  list.map(pairs, fn(pair) {
-    LookEntry(label: CharacterCustomizationLabelId(pair.0), value: pair.1)
-  })
-}
 
 fn value_of(look: List(LookEntry), label: Int) -> Result(Int, Nil) {
   list.find(look, fn(entry) {
@@ -95,7 +89,7 @@ fn opening_of(
     race_id: RaceId(1),
     sex: 0,
     faction_id: 167,
-    look: look([#(5, saved)]),
+    look: character_tables.look([#(5, saved)]),
   )
 }
 
@@ -108,7 +102,7 @@ pub fn the_opening_look_is_the_one_the_client_rebuilds_test() -> Nil {
       race_id: RaceId(4),
       sex: 0,
       faction_id: 167,
-      look: look(saved),
+      look: character_tables.look(saved),
     )
   }
 
@@ -126,7 +120,7 @@ pub fn the_opening_look_is_the_one_the_client_rebuilds_test() -> Nil {
     row(id: 2, slot: 25, display: 50, value: 2),
     row(id: 3, slot: 25, display: 50, value: 3),
   ]
-  assert opening_of(shared_display, 3) == look([#(5, 2)])
+  assert opening_of(shared_display, 3) == character_tables.look([#(5, 2)])
     as "one vote each: the lowest value"
   let second_slot =
     list.append(shared_display, [
@@ -134,7 +128,8 @@ pub fn the_opening_look_is_the_one_the_client_rebuilds_test() -> Nil {
       row(id: 5, slot: 26, display: 61, value: 2),
       row(id: 6, slot: 26, display: 62, value: 1),
     ])
-  assert opening_of(second_slot, 3) == look([#(5, 3)]) as "two votes beat one"
+  assert opening_of(second_slot, 3) == character_tables.look([#(5, 3)])
+    as "two votes beat one"
 
   // Whatever one choice the saved look holds, the opening look draws the same body.
   list.each(bodies, fn(body) {
@@ -153,7 +148,7 @@ pub fn the_opening_look_is_the_one_the_client_rebuilds_test() -> Nil {
     list.each(held, fn(choice) {
       let #(label, values) = choice
       list.each(values, fn(value) {
-        let saved = look([#(label, value)])
+        let saved = character_tables.look([#(label, value)])
         let opening =
           appearance.opening_look(
             index:,

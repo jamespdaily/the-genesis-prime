@@ -26,7 +26,6 @@ import genesis_prime/data/table/id.{
   CharacterCustomizationId, CharacterCustomizationLabelId, RaceId,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/store/store.{LookEntry}
 import genesis_prime/shared/item/appearance
 import gleam/int
 import gleam/list
@@ -89,12 +88,6 @@ fn label_of(id id: Int, faction faction: Int) -> CharacterCustomizationLabel {
   )
 }
 
-fn look(pairs: List(#(Int, Int))) -> List(store.LookEntry) {
-  list.map(pairs, fn(pair) {
-    LookEntry(label: CharacterCustomizationLabelId(pair.0), value: pair.1)
-  })
-}
-
 fn visuals(
   rows rows: List(CharacterCustomization),
   labels labels: List(CharacterCustomizationLabel),
@@ -106,7 +99,7 @@ fn visuals(
     race_id: RaceId(1),
     sex: 0,
     faction_id: faction,
-    look: look(pairs),
+    look: character_tables.look(pairs),
   )
 }
 
@@ -280,7 +273,7 @@ fn look_fault(
     race_id: RaceId(race),
     sex:,
     faction_id: faction,
-    look: look(pairs),
+    look: character_tables.look(pairs),
   )
 }
 
@@ -373,7 +366,7 @@ fn assert_the_faces_follow_the_looks_labels(tables: table_store.Tables) -> Nil {
         race_id: RaceId(1),
         sex: 0,
         faction_id: faction,
-        look: look(pairs),
+        look: character_tables.look(pairs),
       )
     let assert Ok(visual) = list.find(visuals, fn(v) { v.slot == 25 })
       as "the face slot has a display"
@@ -409,7 +402,7 @@ pub fn every_slot_of_a_real_look_is_listed_once_in_slot_order_test() -> Nil {
       race_id: RaceId(1),
       sex: 0,
       faction_id: 166,
-      look: look([#(2, 1), #(21, 2)]),
+      look: character_tables.look([#(2, 1), #(21, 2)]),
     )
     |> list.map(fn(visual) { visual.slot })
   assert slots == list.unique(slots) && slots == list.sort(slots, int.compare)

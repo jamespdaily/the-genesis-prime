@@ -3,22 +3,16 @@
 //// payment are written together, only for the login of the request's `session_epoch` and only
 //// while exactly the amount it names is held.
 
-import genesis_prime/data/table/id.{CharacterCustomizationLabelId}
 import genesis_prime/platform/store/store.{
-  AccountId, CurrencyChange, ForStylist, LookEntry, NewLookNotSaved,
-  NewLookSaved, PaidInCredits, PaidInTokens,
+  AccountId, CurrencyChange, ForStylist, NewLookNotSaved, NewLookSaved,
+  PaidInCredits, PaidInTokens,
 }
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import platform/store/account_store_support.{type Stored}
 import platform/store/craft_store_support
+import support/character_tables
 import tools/owned_test
-
-fn look(pairs: List(#(Int, Int))) -> List(store.LookEntry) {
-  list.map(pairs, fn(pair) {
-    LookEntry(label: CharacterCustomizationLabelId(pair.0), value: pair.1)
-  })
-}
 
 /// What a login of the character holds.
 type Held {
@@ -89,8 +83,8 @@ pub fn a_new_look_and_its_price_are_saved_together_test() -> Nil {
     sql: "insert into account_currency (account_id, account_currency_type_id, amount) values ($1, 9, 25)",
     params: [account],
   )
-  let first = look([#(2, 2), #(22, 1)])
-  let second = look([#(2, 1), #(22, 2), #(25, 100)])
+  let first = character_tables.look([#(2, 2), #(22, 1)])
+  let second = character_tables.look([#(2, 1), #(22, 2), #(25, 100)])
   // 0xBF800000 is -1.0 and has its top bit set.
   let first_bones = [0x3F800000, 0, 0xBF800000]
   let second_bones = [0xBF800000, 0x3F800000, 0x80000030]

@@ -19,10 +19,10 @@ import genesis_prime/character/stylist/stylist
 import genesis_prime/data/message/client_request
 import genesis_prime/data/message/new_look_request.{NewLookRequest}
 import genesis_prime/data/message/stylist_asked
-import genesis_prime/data/table/id.{CharacterCustomizationLabelId, RaceId}
+import genesis_prime/data/table/id.{RaceId}
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store.{
-  Character, CurrencyChange, LookEntry, PaidInCredits,
+  Character, CurrencyChange, PaidInCredits,
 }
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/unit/copy
@@ -49,12 +49,6 @@ fn new_pairs() -> List(#(Int, Int)) {
   list.key_set(old_pairs, 1, 2)
 }
 
-fn look(pairs: List(#(Int, Int))) -> List(store.LookEntry) {
-  list.map(pairs, fn(pair) {
-    LookEntry(label: CharacterCustomizationLabelId(pair.0), value: pair.1)
-  })
-}
-
 fn old_bones() -> List(Int) {
   list.repeat(0x3F000000, 46)
 }
@@ -71,7 +65,7 @@ fn at_the_stylist() -> #(State, Rules) {
       ..world_entry_support.character(class: 1, faction: 167, level: 3),
       race_id: RaceId(4),
       gender: 0,
-      look: look(old_pairs),
+      look: character_tables.look(old_pairs),
       bones: old_bones(),
     )
   let #(_, played, _) =
@@ -126,7 +120,7 @@ pub fn a_saved_look_is_paid_and_copied_once_test() -> Nil {
   let #(before, rules) = at_the_stylist()
   let change =
     stylist.Change(
-      look: look(new_pairs()),
+      look: character_tables.look(new_pairs()),
       bones: new_bones(),
       paid: Some(PaidInCredits(paid())),
     )
