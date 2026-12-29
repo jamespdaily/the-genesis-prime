@@ -772,7 +772,7 @@ pub type CastTarget {
   /// The player the creature had as its target then, by its address.
   CastUnit(placed: telegraph_entries.Placed, unit: UnitAddress)
   /// A field's spot, where its target stood: the id is the field's own unit's.
-  CastSpot(placed: telegraph_entries.Placed)
+  CastSpot(placed: telegraph_entries.Placed, unit: FieldUnit)
 }
 
 /// Where a round stands. An attack with no cast time starts at `Striking` with one entry
@@ -1500,7 +1500,6 @@ fn self_moved(
 ) -> #(State, List(Effect)) {
   case move, cast_target_in_world(round:, viewers:), can_be_moved(fighter:) {
     Some(move), Some(cast_target), True -> {
-      let sighting = seen_target(state:, cast_target:)
       let kept = facing_kept_off_route(state:, now_ms:)
       let #(path, displaced) =
         move_path(
@@ -1511,10 +1510,7 @@ fn self_moved(
             round.cast_id:size(32),
             go:size(32),
           >>),
-          reference: forced_move.Reference(
-            place: sighting.place,
-            radius: sighting.hit_radius,
-          ),
+          reference: seen_target(state:, cast_target:),
           now_ms:,
         )
       case displaced {
@@ -1960,8 +1956,7 @@ fn round_news(
   round round: Round,
   now_ms now_ms: Int,
 ) -> List(News) {
-  let Round(cast_id:, spell4_id:, parent:, start:, stage:, go_rounds:, ..) =
-    round
+  let Round(cast_id:, stage:, go_rounds:, ..) = round
   let attack = round_attack(fighter:, round:)
   case attack.cast {
     Charged(..) | TargetAlone(..) -> {
@@ -1972,16 +1967,6 @@ fn round_news(
         Finishing(..) | Striking -> list.length(gos)
       }
       let gone = reached - list.length(go_rounds)
-      let started =
-        unit_news.CastStarted(start: cast_frame.creature_started(
-          cast_id:,
-          spell4_id: spell4_id.value,
-          caster_unit_id: fighter.unit_id,
-          target_unit_id: target_unit_of(fighter:, start:),
-          place:,
-          opening: start.opening,
-          parent:,
-        ))
       let written =
         list.map(list.take(gos, gone), fn(go) {
           unit_news.CastWent(
@@ -1994,7 +1979,7 @@ fn round_news(
             ),
           )
         })
-      list.append(field_stood(attack:, start:), [started, ..written])
+      list.append(opened_news(fighter:, round:, place:), written)
     }
     Instant | InCone(..) -> []
   }
@@ -2023,13 +2008,30 @@ fn unit_of_field(attack: Attack) -> Option(FieldUnit) {
   option.then(field_of(attack), fn(field) { field.unit })
 }
 
-/// The unit a field's cast is on, told before its 0x7ff: none for any other cast.
-fn field_stood(attack attack: Attack, start start: Start) -> List(News) {
-  case unit_of_field(attack), start.target {
-    Some(unit), Some(CastSpot(placed:)) -> [
+/// What a viewer is told of a cast as it opens, or as the viewer arrives during it: its 0x7ff
+/// from `place`, after the unit a field's cast is on.
+fn opened_news(
+  fighter fighter: Fighter,
+  round round: Round,
+  place place: Place,
+) -> List(News) {
+  let Round(cast_id:, spell4_id:, parent:, start:, ..) = round
+  let started =
+    unit_news.CastStarted(start: cast_frame.creature_started(
+      cast_id:,
+      spell4_id: spell4_id.value,
+      caster_unit_id: fighter.unit_id,
+      target_unit_id: target_unit_of(fighter:, start:),
+      place:,
+      opening: start.opening,
+      parent:,
+    ))
+  case start.target {
+    Some(CastSpot(placed:, unit:)) -> [
       unit_news.FieldStood(unit:, unit_id: placed.unit_id, place: placed.place),
+      started,
     ]
-    Some(_), Some(CastUnit(..)) | Some(_), None | None, _ -> []
+    Some(CastUnit(..)) | None -> [started]
   }
 }
 
@@ -2037,7 +2039,7 @@ fn field_stood(attack attack: Attack, start start: Start) -> List(News) {
 /// stands at one, is gone.
 fn round_ended(round round: Round, ending ending: News) -> List(Effect) {
   case round.start.target {
-    Some(CastSpot(placed:)) -> [
+    Some(CastSpot(placed:, ..)) -> [
       ToViewers(ending),
       ToViewers(unit_news.FieldGone(unit_id: placed.unit_id)),
     ]
@@ -3212,38 +3214,28 @@ fn cast_opened(
       Some(cast_target) -> cast_target.placed
       None -> caster_placed(fighter:, aim:, here:)
     })
-  let start = Start(aim:, target:, opening:)
-  let spell4_id = attack.spell4_id
   let round =
     Round(
       cast_id:,
-      spell4_id:,
+      spell4_id: attack.spell4_id,
       parent:,
-      start:,
+      start: Start(aim:, target:, opening:),
       stage: Charging(ends:, go: 0, started_ms: now_ms),
       go_rounds: [],
       selected: dict.new(),
       hold_dropped: False,
     )
-  let started =
-    unit_news.CastStarted(start: cast_frame.creature_started(
-      cast_id:,
-      spell4_id: spell4_id.value,
-      caster_unit_id: fighter.unit_id,
-      target_unit_id: target_unit_of(fighter:, start:),
-      place: here,
-      opening:,
-      parent:,
-    ))
-  let told = list.append(field_stood(attack:, start:), [started])
   #(
     round,
-    list.append(list.map(told, ToViewers), [
-      StartTimer(
-        timer: CastEnds(ends),
-        after_ms: due_in(started_ms: now_ms, at_ms: first.at_ms, now_ms:),
-      ),
-    ]),
+    list.append(
+      opened_news(fighter:, round:, place: here) |> list.map(ToViewers),
+      [
+        StartTimer(
+          timer: CastEnds(ends),
+          after_ms: due_in(started_ms: now_ms, at_ms: first.at_ms, now_ms:),
+        ),
+      ],
+    ),
   )
 }
 
@@ -3256,16 +3248,17 @@ fn at_field_spot(
   target target: Option(CastTarget),
 ) -> Option(CastTarget) {
   case unit_of_field(attack), target {
-    Some(_), Some(cast_target) ->
-      Some(
-        CastSpot(placed: telegraph_entries.Placed(
+    Some(unit), Some(cast_target) ->
+      Some(CastSpot(
+        unit:,
+        placed: telegraph_entries.Placed(
           unit_id: unit_id_range.field_unit_id(
             creature: fighter.unit_id,
             cast_number: cast_state.number_of(cast_id:),
           ),
           place: cast_target.placed.place,
-        )),
-      )
+        ),
+      ))
     Some(_), None | None, _ -> target
   }
 }
@@ -4100,20 +4093,15 @@ fn centre_of(
 fn seen_target(
   state state: State,
   cast_target cast_target: CastTarget,
-) -> Sighting {
+) -> forced_move.Reference {
   case cast_target {
     CastUnit(unit:, ..) -> {
       let assert Ok(sighting) = dict.get(state.sightings, unit)
         as "a cast target was sighted, and a sighting is never dropped"
-      sighting
+      forced_move.Reference(place: sighting.place, radius: sighting.hit_radius)
     }
-    CastSpot(placed:) ->
-      Sighting(
-        unit_id: placed.unit_id,
-        place: placed.place,
-        seq: 0,
-        hit_radius: 0.0,
-      )
+    CastSpot(placed:, ..) ->
+      forced_move.Reference(place: placed.place, radius: 0.0)
   }
 }
 
