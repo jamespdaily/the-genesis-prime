@@ -496,10 +496,11 @@ fn checked(
   ))
   let at_target =
     list.find(started, fn(child) { child.on == creature_combat.OnTarget })
-  use Nil <- result.try(case spell.method, at_target {
-    spell_plan.ChanneledField, Ok(child) ->
+  let is_field = spell.method == spell_plan.ChanneledField
+  use Nil <- result.try(case is_field, at_target {
+    True, Ok(child) ->
       Error(FieldStartsAtTarget(spell4_id:, child_id: child.spell4_id))
-    _, _ -> Ok(Nil)
+    True, Error(Nil) | False, _ -> Ok(Nil)
   })
   // A Proxy row that starts no child (`proxies`) is nothing the cast does.
   let effects =
