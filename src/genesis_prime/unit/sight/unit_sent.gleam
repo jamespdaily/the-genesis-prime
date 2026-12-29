@@ -10,7 +10,8 @@
 ////   SentByLine    ─▶ chat_frame.said_frame         ─▶ a 0x1c8
 ////   SentByFoe     ─▶ life.foe_taken          ─▶ the fight, a death
 ////   SentByTarget  ─▶ casting.target_taken    ─▶ a strike's answer
-////   SentByPlayer  ─▶ landing.struck | landing.changed | casting.player_taken | casting.ally_event_taken
+////   SentByPlayer  ─▶ landing.struck | life.foe_struck | landing.changed | casting.player_taken
+////                  | casting.ally_event_taken
 ////   SentByKill    ─▶ ToCharacter(Event(Killed(credit)))
 ////   SentByGather  ─▶ ToCharacter(Event(Gathered(gathered)))
 ////   SentByPushOff ─▶ casting.pushed_off_taken ─▶ the nodes of the replaced casts end
@@ -65,7 +66,8 @@ pub fn taken(
       case tell {
         exchange.Strike(strike:) ->
           connection_landing.struck(entered:, unit_settings:, now:, strike:)
-        exchange.FoeStrike(tell: _) -> #(entered, [])
+        exchange.FoeStrike(tell:) ->
+          connection_life.foe_struck(entered:, unit_settings:, now:, tell:)
         exchange.FoeAnswer(answered: _) -> #(entered, [])
         exchange.Change(change:) ->
           connection_landing.changed(entered:, unit_settings:, now:, change:)

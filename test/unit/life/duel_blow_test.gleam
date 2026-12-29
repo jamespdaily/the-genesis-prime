@@ -7,6 +7,7 @@
 import genesis_prime/data/message/unit_stealth
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/spell/spell_plan.{BrokenByDamage}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange
@@ -35,16 +36,20 @@ pub fn an_opponents_blow_breaks_stealth_test() -> Nil {
         cast_support.stealth_row(id: 83_834, breaks: BrokenByDamage),
       ]),
     ])
+  let entered = unit_take_support.entered()
   let #(stealthed, _) =
     cast_support.press_by(
-      caster: cast_support.caster(),
+      // The struck unit's own casts: the unit that casts and is struck is one.
+      caster: cast_state.Caster(
+        ..cast_support.caster(),
+        unit_id: entered.unit_id,
+      ),
       plans:,
       state: cast_state.new(),
       bag: 8,
       at: 1000,
     )
   assert cast_state.stealthed(cast: stealthed)
-  let entered = unit_take_support.entered()
   let duelling =
     unit_state.State(
       ..entered,
@@ -62,7 +67,8 @@ pub fn an_opponents_blow_breaks_stealth_test() -> Nil {
           rank: 3,
         ),
         striker:,
-        rolls: player_life_support.rolls,
+        // Above the player's deflect chance, so the blow lands.
+        rolls: hit.Rolls(crit: 0.9, deflect: 0.9, glance: 0.9),
         offence: player_life_support.offence_of(
           damage: 10,
           damage_type: 3,
