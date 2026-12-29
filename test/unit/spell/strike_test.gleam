@@ -315,6 +315,7 @@ pub fn a_strike_carries_the_casters_blows_by_the_clients_formula_with_its_gear_a
         leaves_out_primary: False,
         heals: [],
         stacks: [],
+        foe: None,
       ),
       attacker: Attacker(..strike_support.attacker(), stats: novice),
       formulas: rating_support.formulas(),
@@ -2426,6 +2427,7 @@ fn offence_of_player(
         leaves_out_primary: False,
         heals: [],
         stacks: [],
+        foe: None,
       ),
       attacker: Attacker(
         ..strike_support.attacker(),

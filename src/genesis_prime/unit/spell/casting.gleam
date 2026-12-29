@@ -1138,6 +1138,19 @@ pub fn target_taken(
   round_carried(entered:, unit_settings:, now:, updated:, effects:)
 }
 
+/// The duel opponent's answer to this player's blow: filed as a creature's is, so the round
+/// that closes is the cast rule's `went` (genesis_prime/unit/spell/strike `foe_answered`).
+pub fn foe_taken(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  answered answered: Answered,
+) -> #(unit_state.State, List(Out)) {
+  let #(updated, effects) =
+    strike.foe_answered(strike: entered.strike, answer: answered, now:)
+  round_carried(entered:, unit_settings:, now:, updated:, effects:)
+}
+
 /// A healed player's answer to a heal this player told in this stay (`stay_sent`): filed
 /// as a creature's is, so the round that closes is the cast rule's `went`
 /// (genesis_prime/unit/spell/strike `player_answered`).
@@ -2749,10 +2762,13 @@ fn strike_begins(
       count: strike.entropy_needed(selection:, caster: attacker.unit_id),
     )
   let unit_ids =
-    list.append(
+    list.flatten([
       list.map(selection.units, fn(aimed) { aimed.unit_id }),
       list.map(selection.players, fn(address) { address.unit_id }),
-    )
+      option.values([
+        option.map(selection.foe, fn(address) { address.unit_id }),
+      ]),
+    ])
   let gate =
     cast_tick.strike_gate(
       cast: entered.cast,

@@ -571,7 +571,9 @@ pub type HitUnit {
   /// for that life (`TargetChangeStarts`), and its view is told to that life
   /// (`lasting.StruckCreature`).
   HitCreature(life: Int)
-  /// A player a creature's attack struck (genesis_prime/unit/creature/creature_fight).
+  /// A player a creature's attack struck (genesis_prime/unit/creature/creature_fight), or the
+  /// caster's duel opponent that its go struck (genesis_prime/unit/spell/strike
+  /// `foe_answered`): no ally, so no change of the cast, no proc and no drain reaches it.
   HitPlayer
   /// A player another player's cast healed (genesis_prime/unit/spell/strike `player_answered`):
   /// the heal rows it applied itself, each with the split of its amount (`HealLanded`).
