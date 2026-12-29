@@ -818,10 +818,12 @@ pub fn with_player_group(
 /// The picture with the viewer's duel with the player `unit_id` started or ended.
 pub fn with_player_dueling(
   picture picture: Picture,
-  unit_id _unit_id: Int,
-  dueling _dueling: Bool,
+  unit_id unit_id: Int,
+  dueling dueling: Bool,
 ) -> Picture {
-  picture
+  with_player_state(picture:, unit_id:, change: fn(state) {
+    PlayerState(..state, dueling:)
+  })
 }
 
 /// The picture with the shown player's state changed; a unit that is not a shown player is

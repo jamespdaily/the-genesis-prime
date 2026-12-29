@@ -90,9 +90,23 @@ pub fn shares_group(group_id group_id: Int, state state: PlayerState) -> Bool {
 /// Whether the player is Friendly to a caster in the group `group_id` (0 for none): a member of
 /// that group, whatever its faction, or a player of a Friendly faction. The client asks for the
 /// group after a duel, a threat and the caster's PvP flag, and before the faction's level
-/// (`GetUnitDispositionTo` `0x14045a950`).
+/// (`GetUnitDispositionTo` `0x14045a950`). The viewer's duel opponent is never Friendly,
+/// whatever its group and faction: the client asks for the duel first.
 pub fn is_friendly(group_id group_id: Int, state state: PlayerState) -> Bool {
-  shares_group(group_id:, state:) || state.disposition == faction_level.Friendly
+  !state.dueling
+  && {
+    shares_group(group_id:, state:)
+    || state.disposition == faction_level.Friendly
+  }
+}
+
+/// The player's disposition toward the viewer beyond its group: Hostile for the viewer's duel
+/// opponent (`0x14045a950`), else its faction's.
+pub fn disposition_toward(state state: PlayerState) -> Disposition {
+  case state.dueling {
+    True -> faction_level.Hostile
+    False -> state.disposition
+  }
 }
 
 /// Whether a spell with these valid targets takes the player by its group, for a caster in the
