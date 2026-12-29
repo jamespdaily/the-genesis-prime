@@ -89,7 +89,10 @@ pub fn payloads(unit_id unit_id: Int) -> List(#(String, map_message.Inbound)) {
   let inbounds = [
     map_message.Strike(tell: strike(unit_id:)),
     map_message.TargetMoved(place: place(), seq: 9, hit_radius: 0.75),
-    map_message.StrikeAnswered(answered: answered(unit_id:)),
+    map_message.StrikeAnswered(
+      answered: answered(unit_id:),
+      spell4_id: Spell4Id(39_596),
+    ),
     map_message.ModifierStarts(source: source(), modifier: modifier()),
     map_message.ModifierEnds(source: source()),
     map_message.Thrown(throw: world_watch_support.throw()),

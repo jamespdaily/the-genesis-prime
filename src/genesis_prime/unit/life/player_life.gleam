@@ -268,7 +268,7 @@
 
 import genesis_prime/data/message/crowd_control_result.{type CrowdControlResult}
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
-import genesis_prime/data/table/id.{type Spell4Id, UnitProperty2Id}
+import genesis_prime/data/table/id.{type Spell4Id, Spell4Id, UnitProperty2Id}
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
@@ -378,7 +378,12 @@ pub type Effect {
   ToViewers(news: News)
   /// The answer to a creature's strike, told to the creature `unit_id` of life `life`
   /// through the player's map.
-  Answer(unit_id: Int, life: Int, answered: strike_tell.Answered)
+  Answer(
+    unit_id: Int,
+    life: Int,
+    spell4_id: Spell4Id,
+    answered: strike_tell.Answered,
+  )
   /// Tell the creature `unit_id` of life `life` the player's place now, with its
   /// move sequence number: the start of the stream.
   StreamTo(unit_id: Int, life: Int)
@@ -801,6 +806,7 @@ pub fn struck(
       Answer(
         unit_id: creature_unit_id,
         life: creature_life,
+        spell4_id: Spell4Id(0),
         answered: Answered(
           key: strike.key,
           outcome: strike_tell.Refused(why: strike_tell.Dead),
@@ -815,6 +821,7 @@ pub fn struck(
           Answer(
             unit_id: creature_unit_id,
             life: creature_life,
+            spell4_id: Spell4Id(0),
             answered: Answered(
               key: strike.key,
               outcome: strike_tell.Landed(
@@ -844,6 +851,7 @@ pub fn struck(
           Answer(
             unit_id: creature_unit_id,
             life: creature_life,
+            spell4_id: Spell4Id(0),
             answered: Answered(
               key: strike.key,
               outcome: strike_tell.Deflected(gates_passed: []),
@@ -885,6 +893,7 @@ pub fn struck(
                 Answer(
                   unit_id: creature_unit_id,
                   life: creature_life,
+                  spell4_id: Spell4Id(0),
                   answered: Answered(
                     key: strike.key,
                     outcome: strike_tell.Landed(

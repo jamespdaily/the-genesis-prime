@@ -70,12 +70,12 @@ pub fn life_effects(
       player_life.ToViewers(news:) -> [
         unit_tell.broadcast(entered:, news:),
       ]
-      player_life.Answer(unit_id:, life:, answered:) -> [
+      player_life.Answer(unit_id:, life:, spell4_id:, answered:) -> [
         unit_tell.creature(
           entered:,
           unit_id:,
           life:,
-          payload: map_message.StrikeAnswered(answered:),
+          payload: map_message.StrikeAnswered(answered:, spell4_id:),
         ),
       ]
       player_life.StreamTo(unit_id:, life:) -> [

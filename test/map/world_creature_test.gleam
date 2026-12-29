@@ -1039,7 +1039,10 @@ fn answer_through_the_map(
     run: roaring.run,
     unit_id: roaring.unit_id,
     life: 2,
-    payload: map_message.StrikeAnswered(answered:),
+    payload: map_message.StrikeAnswered(
+      answered:,
+      spell4_id: spawn_support.beast_attack().spell4_id,
+    ),
   )
   driven_time.wait_until_quiet(roaring.time)
 }

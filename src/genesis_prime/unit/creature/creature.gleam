@@ -3006,7 +3006,7 @@ fn told_by_a_player(
     map_message.Strike(tell:) -> Strike(tell:)
     map_message.TargetMoved(place:, seq:, hit_radius:) ->
       TargetMoved(by:, place:, seq:, hit_radius:)
-    map_message.StrikeAnswered(answered:) -> StrikeAnswered(answered:)
+    map_message.StrikeAnswered(answered:, ..) -> StrikeAnswered(answered:)
     map_message.ModifierStarts(source:, modifier:) ->
       ModifierStarts(by:, source:, modifier:)
     map_message.ModifierEnds(source:) -> ModifierEnds(source:)

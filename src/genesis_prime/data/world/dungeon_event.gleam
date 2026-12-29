@@ -21,7 +21,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
-  type WorldLocation2Id, WorldLocation2Id,
+  type Spell4Id, type WorldLocation2Id, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
@@ -74,6 +74,13 @@ pub type Goal {
   )
   /// It is done when the walk of `creature` has reached `mark`.
   Walked(objective: PublicEventObjectiveId, creature: Creature2Id, mark: Mark)
+  /// A challenge: a blow of one of `spells` on a player in the run loses it, and it is won
+  /// when the goal `boss`, which it opens with or after, has succeeded with none.
+  Unhit(
+    objective: PublicEventObjectiveId,
+    spells: List(Spell4Id),
+    boss: PublicEventObjectiveId,
+  )
 }
 
 /// Where an arrival goal counts a player. A record names a zone by its WorldZone id; the
@@ -154,6 +161,16 @@ pub type BonusOpening {
   WithGoal(PublicEventObjectiveId)
   /// When this goal has succeeded.
   AfterGoal(PublicEventObjectiveId)
+  /// When a player stands within `radius` of the spot, on the ground.
+  AtPlace(spot: Spot, radius: Float)
+}
+
+/// The middle of the circle that opens a goal.
+pub type Spot {
+  /// The place of a WorldLocation2 row.
+  AtLocation(place: WorldLocation2Id)
+  /// A place no row holds.
+  AtGround(x: Float, z: Float)
 }
 
 /// An objective that succeeds when the event ends in less than `within_ms`.
@@ -324,7 +341,7 @@ pub fn goal_creatures(
   #(event.world_id, case goal {
     Named(creatures:, ..) -> list.map(creatures, fn(one) { one.creature.value })
     Counted(..) -> target_group.listed_creatures(tables:, group: row.object_id)
-    UsedOf(..) | Used(..) | Arrived(..) | Walked(..) -> []
+    UsedOf(..) | Used(..) | Arrived(..) | Walked(..) | Unhit(..) -> []
   })
 }
 
@@ -343,7 +360,7 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
             })
             |> result.unwrap([])
           UsedOf(creatures:, ..) -> list.map(creatures, fn(id) { id.value })
-          Counted(..) | Named(..) | Arrived(..) | Walked(..) -> []
+          Counted(..) | Named(..) | Arrived(..) | Walked(..) | Unhit(..) -> []
         }
       })
     list.append(used, list.map(walk_creatures(record), fn(id) { id.value }))

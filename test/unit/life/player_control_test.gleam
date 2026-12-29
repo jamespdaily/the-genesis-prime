@@ -27,6 +27,7 @@ import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/player_life
 import gleam/list
 import gleam/option.{None}
+import shared/creature/spawn_support
 import support/properties_support
 import tools/owned_test
 import unit/life/player_life_support
@@ -123,6 +124,7 @@ pub fn a_landed_state_is_held_with_its_end_time_and_answered_with_a_control_land
       player_life.Answer(
         unit_id: 7,
         life: 3,
+        spell4_id: spawn_support.beast_attack().spell4_id,
         answered: strike_tell.Answered(
           key: strike_tell.Key(
             cast_id:,
@@ -352,6 +354,7 @@ pub fn a_dead_player_takes_no_state_test() -> Nil {
       player_life.Answer(
         unit_id: 7,
         life: 3,
+        spell4_id: spawn_support.beast_attack().spell4_id,
         answered: strike_tell.Answered(
           key: strike_tell.Key(
             cast_id:,

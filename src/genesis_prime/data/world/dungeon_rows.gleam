@@ -13,7 +13,7 @@ import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId, RowName
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type PublicEventObjectiveId, Creature2Id, Faction2Id, MatchingGameMapId,
-  PublicEventId, PublicEventObjectiveId, Spline2Id, WorldLocation2Id,
+  PublicEventId, PublicEventObjectiveId, Spell4Id, Spline2Id, WorldLocation2Id,
   WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
@@ -86,6 +86,7 @@ pub type Kind {
   UsesOfNamed
   Arrival
   WalkToMark
+  NoHitBySpells
 }
 
 /// A row of `dungeon_goal`.
@@ -113,6 +114,14 @@ pub type GoalRow {
     walk_mark: Option(Mark),
     opens_with_id: Option(Int),
     opens_after_id: Option(Int),
+    /// The spells a blow of which loses the goal.
+    spell_ids: List(Int),
+    /// The circle whose reaching opens the goal: its radius, with either a WorldLocation2
+    /// row or a point on the ground.
+    opens_near_radius: Option(Float),
+    opens_near_location_id: Option(Int),
+    opens_near_x: Option(Float),
+    opens_near_z: Option(Float),
   )
 }
 
@@ -590,7 +599,8 @@ fn goal_rule(
     | DeathsOfNamed
     | UsesOfItsGroup
     | UsesOfNamed
-    | WalkToMark -> Ok(Nil)
+    | WalkToMark
+    | NoHitBySpells -> Ok(Nil)
   })
   use Nil <- result.try(case row.landing_location_id {
     None -> Ok(Nil)
@@ -949,6 +959,16 @@ fn goal_of(row: GoalRow) -> Goal {
     WalkToMark, Some(walker), Some(mark) ->
       dungeon_event.Walked(objective, creature: Creature2Id(walker), mark:)
     WalkToMark, _, _ -> panic as "dungeon_goal_a_walked_goal_has_a_mark holds"
+    NoHitBySpells, _, _ ->
+      case option.or(row.opens_with_id, row.opens_after_id) {
+        Some(boss) ->
+          dungeon_event.Unhit(
+            objective,
+            spells: list.map(row.spell_ids, Spell4Id),
+            boss: PublicEventObjectiveId(boss),
+          )
+        None -> panic as "dungeon_goal_an_unhit_goal_has_one_opener holds"
+      }
   }
 }
 

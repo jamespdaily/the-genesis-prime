@@ -76,6 +76,7 @@ import genesis_prime/data/message/public_event_objective_status.{
 }
 import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
+  type Spell4Id, Creature2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
@@ -176,6 +177,8 @@ pub type Input {
   UnitNotStarted(key: Key)
   /// The spawns that stay dead in a dungeon's copy changed: the unit of each one.
   Dead(units: List(target_group.Unit))
+  /// A creature's strike of the spell landed a blow on a player, at its go `go`.
+  Hit(spell4_id: Spell4Id, go: Int)
   /// A use of the stored unit at `spawn` finished; `index` is the unit's checklist index.
   UsedUnit(spawn: SpawnId, unit: target_group.Unit, index: Int)
   /// A dungeon's copy became fresh.
@@ -660,6 +663,12 @@ fn goal(
     }
     dungeon_event.UsedOf(creatures:, spent:, ..) ->
       uses_goal(at_least_one, one_of(creatures), spent:)
+    dungeon_event.Unhit(..) ->
+      Goal(
+        objective: at_least_one,
+        by: Reached(creature: Creature2Id(0), mark: dungeon_event.AtEnd),
+        shows: CountAlone,
+      )
     dungeon_event.Walked(creature:, mark:, ..) ->
       Goal(
         objective: at_least_one,
@@ -767,6 +776,12 @@ pub fn walking(
       }
     })
   State(..state, events:)
+}
+
+/// Whether a goal of a dungeon's run here is lost by a blow of the spell.
+pub fn watches(state state: State, spell4_id spell4_id: Spell4Id) -> Bool {
+  let _ = #(state, spell4_id)
+  False
 }
 
 /// The path each walker is on, for each that has set out.
@@ -1056,6 +1071,7 @@ pub fn step(
     | UnitNotStarted(..)
     | Dead(..)
     | UsedUnit(..)
+    | Hit(..)
     | Reset
     | Due(..)
     | Ticked(..) -> state.players
@@ -1103,6 +1119,7 @@ fn noted(state: State, input: Input) -> State {
     | UnitNotStarted(..)
     | Dead(..)
     | UsedUnit(..)
+    | Hit(..)
     | Reset
     | Due(..)
     | Ticked(..) -> state
@@ -1412,6 +1429,7 @@ fn apply(
     | UnitNotStarted(..), DungeonRun(..)
     | UsedUnit(..), OpenWorld(..)
     | Dead(..), OpenWorld(..)
+    | Hit(..), _
     | Reset, OpenWorld(..)
     -> #(tracked, [])
   }
@@ -1680,6 +1698,7 @@ fn opening_holds(opens: dungeon_event.BonusOpening, live: Live) -> Bool {
         progress.objective.id == id && progress.status != Inactive
       })
     dungeon_event.AfterGoal(id) -> is_at(live, id, Succeeded)
+    dungeon_event.AtPlace(..) -> False
   }
 }
 

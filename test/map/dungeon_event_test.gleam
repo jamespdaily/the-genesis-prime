@@ -15,6 +15,9 @@
 ////   479 28600, 492 28735; 312 17160). That 480, 483 and 486 are one step, finished in any
 ////   order, is another server's (bezgelor), and the goals' texts agree. Which creature's
 ////   door opens on which step is this project's guess, on the client's creature names.
+//// - A dungeon's challenge goals are the client's rows of category 3. Their creatures, spells,
+////   times and points are those rows'; where and when each opens is bezgelor's or this
+////   project's guess, as `content.dungeon_goal` marks each.
 //// - Skullcano's event 148: 322 is a kill of Thunderfoot (Creature2 24475), 323 of Octog
 ////   (24486), 324 of Mordechai (24489), in another server's (bezgelor) order.
 
@@ -23,7 +26,8 @@ import genesis_prime/data/message/public_event_objective_status.{
   Active, Failed, Succeeded,
 }
 import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, UnitRaceId,
+  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, Spell4Id,
+  UnitRaceId,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon_event.{DungeonEvent}
@@ -36,7 +40,7 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event.{
-  type Input, type State, Camped, Dead, Due, Ended, Loaded, Moved, Removed,
+  type Input, type State, Camped, Dead, Due, Ended, Hit, Loaded, Moved, Removed,
   UsedUnit,
 } as events
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -45,15 +49,17 @@ import genesis_prime/shared/creature/static_object.{
   type DoorStand, DoorClosed, DoorOpen,
 }
 import genesis_prime/shared/public_event/news.{
-  type News, End, Ended as EventEnded, Left, ObjectiveChanged, PointsChanged,
-  Standing,
+  type News, End, Ended as EventEnded, Joined, Left, ObjectiveChanged,
+  PointsChanged, Standing,
 }
 import genesis_prime/shared/unit/player_faction.{Exile}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/set
 import map/map_support
+import qcheck
 import support/dungeon_content
 import support/fixture_tables
 import support/owned_key
@@ -919,4 +925,416 @@ pub fn a_named_creature_finishes_its_goal_test() -> Nil {
   assert news_of.told_of(news, number: 1, id: goal)
     |> list.map(fn(one) { #(one.status, one.count, one.needed) })
     == [#(Succeeded, 1, 1)]
+}
+
+/// Where Kel Voreth's goal 846 opens: within 20 of this ground place (another server's,
+/// bezgelor's, circle).
+const pit_x = 457.15
+
+const pit_z = 815.21
+
+/// WorldLocation2 32477 of the Sanctuary (World 1271), where goal 1504 opens: within 40 of
+/// its ground place, the row's position0 and position2.
+const prisoner_x = 3583.98
+
+const prisoner_z = -3458.69
+
+/// Player `number` moves to the ground place of Kel Voreth.
+fn reaches(number: Int, x: Float, z: Float) -> Input {
+  Moved(
+    player: map_support.address(number),
+    place: place_support.at(world_id: 1336, world_zone_id: 1660, x:, y: 0.0, z:),
+  )
+}
+
+/// Each time the news told player 1 of the goal: its status, its count and what it needs.
+fn goal_told(
+  news: List(#(UnitAddress, News)),
+  id: Int,
+) -> List(#(public_event_objective_status.PublicEventObjectiveStatus, Int, Int)) {
+  news_of.told_of(news, number: 1, id:)
+  |> list.map(fn(one) { #(one.status, one.count, one.needed) })
+}
+
+/// The goal as the join of player `number` holds it, `Error` when the join holds none of it.
+fn joined(
+  news: List(#(UnitAddress, News)),
+  number: Int,
+  id: Int,
+) -> Result(
+  #(public_event_objective_status.PublicEventObjectiveStatus, Int, Int),
+  Nil,
+) {
+  let assert Ok(snapshot) =
+    list.find_map(told(news, number), fn(one) {
+      case one {
+        Joined(snapshot:) -> Ok(snapshot)
+        _ -> Error(Nil)
+      }
+    })
+    as "the player was told the event it joined"
+  list.find(snapshot.objectives, fn(one) { one.id.value == id })
+  |> result.map(fn(one) { #(one.status, one.count, one.elapsed_ms) })
+}
+
+/// The first `count` of the Blood Pit's gladiators, as the dead of a copy.
+fn gladiators(count: Int) -> List(target_group.Unit) {
+  list.repeat(osun(), count)
+}
+
+/// Kel Voreth with the 20 units goal 846 can count, its bosses, and its first player ready
+/// far from the goal's place.
+fn pit() -> State {
+  begun(1336, list.append(gladiators(20), [trogun(), grond(), drokk()]))
+}
+
+/// The 27 units of goal 843's TargetGroup 11121 that Stormtalon's Lair needs dead.
+fn pell(count: Int) -> List(target_group.Unit) {
+  list.repeat(boss(24_474), count)
+}
+
+/// Skullcano's goal 841 opens after Octog (323) and Kel Voreth's 846 at its place: each
+/// counts only what dies since.
+pub fn a_timed_goal_counts_only_deaths_since_it_opened_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, news) = news_of.run(pit(), [#(2000, Dead(gladiators(3)))])
+  assert goal_told(news, 846) == []
+  let #(state, news) = news_of.run(state, [#(3000, reaches(1, pit_x, pit_z))])
+  assert goal_told(news, 846) == [#(Active, 0, 15)]
+    as "the three dead before it opened count nothing"
+  let #(state, news) = news_of.run(state, [#(4000, Dead(gladiators(4)))])
+  assert goal_told(news, 846) == [#(Active, 1, 15)]
+  let #(state, news) = news_of.run(state, [#(5000, Dead(gladiators(17)))])
+  assert goal_told(news, 846) == [#(Active, 14, 15)]
+  let #(_, news) = news_of.run(state, [#(6000, Dead(gladiators(18)))])
+  assert goal_told(news, 846) == [#(Succeeded, 15, 15)]
+
+  let mordechai = boss(24_489)
+  let thunderfoot = boss(24_475)
+  let octog = boss(24_486)
+  let skullcano = begun(1263, [thunderfoot, octog, mordechai])
+  let #(skullcano, news) =
+    news_of.run(skullcano, [#(2000, Dead([mordechai, thunderfoot]))])
+  assert goal_told(news, 841) == []
+  let #(_, news) =
+    news_of.run(skullcano, [#(3000, Dead([mordechai, thunderfoot, octog]))])
+  assert goal_told(news, 841) == [#(Active, 0, 1)]
+    as "Mordechai died before the time ran"
+}
+
+/// Goal 843 opens with the Lair's event and has its row's failureTimeMs, 900,000 ms.
+pub fn a_timed_goal_fails_at_its_time_and_stays_failed_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let deadline = start + 900_000
+  let state = begun(382, pell(27))
+  assert events.next_deadline(state) == Some(deadline)
+  let #(almost, _) = news_of.run(state, [#(2000, Dead(pell(26)))])
+  let #(_, news) = news_of.run(almost, [#(deadline - 1, Dead(pell(27)))])
+  assert goal_told(news, 843) == [#(Succeeded, 27, 27)]
+    as "one millisecond before its time it can be won"
+  let #(lost, news) = news_of.run(almost, [#(deadline, Due([]))])
+  assert goal_told(news, 843) == [#(Failed, 26, 27)]
+  assert points_told(news) == []
+  assert events.next_deadline(lost) == Some(start + limit)
+    as "only the event's own timer is left"
+  let #(_, news) = news_of.run(lost, [#(deadline + 1, Dead(pell(27)))])
+  assert goal_told(news, 843) == []
+}
+
+/// A wipe is, to the event's run, every player leaving for a Holocrypt and loading again.
+/// That it neither stops nor restarts a running time is this project's guess.
+pub fn a_wipe_does_not_stop_a_running_time_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let deadline = start + 900_000
+  let #(state, _) =
+    news_of.run(begun(382, pell(27)), [
+      #(2000, loaded(2)),
+      #(3000, Dead(pell(20))),
+      #(start + 300_000, Removed(map_support.address(1), Camped)),
+      #(start + 300_000, Removed(map_support.address(2), Camped)),
+      #(start + 320_000, loaded(1)),
+      #(start + 320_000, loaded(2)),
+    ])
+  assert events.next_deadline(state) == Some(deadline)
+  let #(_, news) = news_of.run(state, [#(start + 500_000, Dead(pell(27)))])
+  assert goal_told(news, 843) == [#(Succeeded, 27, 27)]
+    as "the deaths before the wipe count"
+  let #(_, news) = news_of.run(state, [#(deadline, Due([]))])
+  assert goal_told(news, 843) == [#(Failed, 20, 27)]
+    as "at the first time limit"
+}
+
+pub fn a_late_joiner_is_told_a_goals_time_and_its_loss_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, _) = news_of.run(pit(), [#(10_000, reaches(1, pit_x, pit_z))])
+  let #(state, news) = news_of.run(state, [#(210_000, loaded(2))])
+  assert joined(news, 2, 846) == Ok(#(Active, 0, 200_000))
+  assert joined(news, 2, 976) == Error(Nil) as "not before Drokk is dead"
+  let #(_, news) = news_of.run(state, [#(700_000, loaded(3))])
+  let assert Ok(#(Failed, 0, _)) = joined(news, 3, 846)
+  assert joined(news, 3, 976) == Error(Nil)
+}
+
+/// Goal 846 opens by a ground place of its own and 1504 by a WorldLocation2's. The circle
+/// has no height. Kel Voreth's force field (prop 4709293 of World 1336) stands at (474.48,
+/// 836.79), 27.7 from 846's place, so a player held by it is outside the circle.
+pub fn a_goal_opens_when_a_player_reaches_its_place_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, news) =
+    news_of.run(pit(), [#(2000, reaches(1, pit_x +. 20.1, pit_z))])
+  assert goal_told(news, 846) == []
+  let #(state, news) =
+    news_of.run(state, [#(3000, reaches(1, pit_x +. 19.9, pit_z))])
+  assert goal_told(news, 846) == [#(Active, 0, 15)]
+  let #(state, news) =
+    news_of.run(state, [
+      #(4000, reaches(1, 0.0, 0.0)),
+      #(5000, reaches(1, pit_x, pit_z)),
+    ])
+  assert goal_told(news, 846) == []
+  assert events.next_deadline(state) == Some(3000 + 600_000)
+    as "the time runs from the first time it opened"
+
+  let #(_, news) = news_of.run(pit(), [#(2000, reaches(1, 474.48, 836.79))])
+  assert goal_told(news, 846) == [] as "at the shut field"
+  let #(_, news) = news_of.run(pit(), [#(2000, reaches(1, 480.0, 844.0))])
+  assert goal_told(news, 846) == [] as "beyond it"
+
+  let inside =
+    place_support.at(
+      world_id: 1336,
+      world_zone_id: 1660,
+      x: pit_x,
+      y: 0.0,
+      z: pit_z,
+    )
+  let #(_, news) =
+    news_of.run(pit(), [
+      #(2000, Loaded(map_support.address(2), inside, Exile, news_of.who(2))),
+    ])
+  assert goal_told(news, 846) == [#(Active, 0, 15)]
+    as "a player who loads in the circle opens it"
+  assert joined(news, 2, 846) == Ok(#(Active, 0, 0))
+
+  let near = fn(off) {
+    Moved(
+      map_support.address(1),
+      place_support.at(
+        world_id: 1271,
+        world_zone_id: 2180,
+        x: prisoner_x +. off,
+        y: 0.0,
+        z: prisoner_z,
+      ),
+    )
+  }
+  let #(state, news) = news_of.run(sanctuary(), [#(2000, near(40.1))])
+  assert goal_told(news, 1504) == []
+  let #(_, news) = news_of.run(state, [#(3000, near(39.9))])
+  assert goal_told(news, 1504) == [#(Active, 0, 1)]
+}
+
+pub fn a_boss_beaten_with_nobody_hit_wins_the_challenge_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The world, the deaths before the boss's, the boss's own death with them, the goal, its
+  // watched spell and its row's medalPointValue.
+  use #(world, before, after, goal, spell, points) <- list.each([
+    #(382, [17_160, 17_166], [17_160, 17_166, 17_163], 2382, 39_596, 400),
+    #(1271, [28_600], [28_600, 28_721], 2385, 43_316, 300),
+    #(1263, [], [24_475], 942, 36_437, 300),
+  ])
+  let stored = case world {
+    382 -> [17_160, 17_166, 17_163]
+    1271 -> [28_600, 28_721, 28_727, 28_733, 28_735]
+    _ -> [24_475, 24_486, 24_489]
+  }
+  let state = begun(world, list.map(stored, boss))
+  let #(state, _) = news_of.run(state, [#(2000, Dead(list.map(before, boss)))])
+  let #(_, news) = news_of.run(state, [#(2500, loaded(2))])
+  let assert Ok(#(Active, 0, _)) = joined(news, 2, goal)
+    as "it is open while the boss stands"
+  let #(_, news) = news_of.run(state, [#(3000, Dead(list.map(after, boss)))])
+  assert goal_told(news, goal) == [#(Succeeded, 1, 1)]
+  let #(hit, _) = news_of.run(state, [#(2600, Hit(Spell4Id(spell), 0))])
+  let #(_, lost) = news_of.run(hit, [#(3000, Dead(list.map(after, boss)))])
+  let assert Ok(won_total) = list.last(points_told(news))
+  let assert Ok(lost_total) = list.last(points_told(lost))
+  assert won_total - lost_total == points
+}
+
+/// The spells the challenges watch, by their client names: "Lightning Strike" (Spell4
+/// 39596), "Plague Splatter" (43316) and "Seismic Tremor" (36437). Plague Splatter is a field
+/// that pulses, and only its first pulse counts, as goal 2385's text says.
+pub fn a_hit_of_the_named_spell_fails_the_challenge_and_another_spell_does_not_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The world, the deaths that open the goal, the boss's death with them, the goal, its
+  // spell and another spell of the same boss.
+  use #(world, before, after, goal, spell, other) <- list.each([
+    #(382, [17_160, 17_166], [17_160, 17_166, 17_163], 2382, 39_596, 39_579),
+    #(1271, [28_600], [28_600, 28_721], 2385, 43_316, 34_235),
+    #(1263, [], [24_475], 942, 36_437, 5649),
+  ])
+  let stored = case world {
+    382 -> [17_160, 17_166, 17_163]
+    1271 -> [28_600, 28_721, 28_727, 28_733, 28_735]
+    _ -> [24_475, 24_486, 24_489]
+  }
+  let state = begun(world, list.map(stored, boss))
+  assert events.watches(state:, spell4_id: Spell4Id(spell))
+  assert !events.watches(state:, spell4_id: Spell4Id(other))
+  let dead = fn(ids) { Dead(list.map(ids, boss)) }
+  let #(open, _) = news_of.run(state, [#(2000, dead(before))])
+  let #(open, news) = news_of.run(open, [#(2100, Hit(Spell4Id(other), 0))])
+  assert goal_told(news, goal) == []
+  let #(lost, news) = news_of.run(open, [#(2200, Hit(Spell4Id(spell), 0))])
+  assert goal_told(news, goal) == [#(Failed, 0, 1)]
+  let #(_, news) = news_of.run(lost, [#(3000, dead(after))])
+  assert goal_told(news, goal) == []
+    as "the boss's death does not bring it back"
+  // A hit counts from the run's start, so one before the goal opens fails it at its opening.
+  let #(early, _) = news_of.run(state, [#(1500, Hit(Spell4Id(spell), 0))])
+  let #(_, news) = news_of.run(early, [#(2000, dead(after))])
+  assert list.map(goal_told(news, goal), fn(one) { one.0 }) == [Failed]
+  // A later pulse of the field.
+  let #(_, news) = news_of.run(open, [#(2200, Hit(Spell4Id(spell), 1))])
+  assert goal_told(news, goal)
+    == case spell {
+      43_316 -> []
+      _ -> [#(Failed, 0, 1)]
+    }
+}
+
+/// Goal 976 has no opening the client shows: it is judged when Drokk (446) dies, on every
+/// "Homing Barrage" (Spell4 39342) of the run.
+pub fn the_sky_is_falling_is_judged_when_drokk_dies_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(_, news) = news_of.run(started(), [#(2000, Dead([osun()]))])
+  assert goal_told(news, 976) == []
+  let #(hit, news) = news_of.run(started(), [#(2000, Hit(Spell4Id(39_342), 0))])
+  assert goal_told(news, 976) == []
+  let #(_, news) = news_of.run(hit, [#(3000, Dead(all_but_trogun()))])
+  assert goal_told(news, 976) == [#(Failed, 0, 1)]
+  let #(_, news) = news_of.run(started(), [#(3000, Dead(all_but_trogun()))])
+  assert goal_told(news, 976) == [#(Succeeded, 1, 1)]
+}
+
+/// Kel Voreth under any order of kills, hits, walks into goal 846's place and waits.
+pub fn a_challenge_once_judged_stays_so_and_delays_no_step_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let fresh = pit()
+  use actions <- qcheck.given(qcheck.generic_list(
+    qcheck.bounded_int(from: 0, to: 8),
+    qcheck.bounded_int(from: 0, to: 24),
+  ))
+  let #(_, seen) =
+    list.fold(actions, #(fresh, Seen(..seen(), at_ms: 2000)), fn(taken, action) {
+      let #(state, seen) = taken
+      let seen = acted(seen, action)
+      let #(state, news) =
+        news_of.run(state, [#(seen.at_ms, input(seen, action))])
+      #(state, noted(seen, news))
+    })
+  // Every goal's status, from the first it was told: once judged it never changes.
+  list.each([846, 976, 445, 444, 446, 449], fn(goal) {
+    let statuses =
+      list.filter_map(seen.told, fn(one) {
+        case one.0 == goal {
+          True -> Ok(one.1)
+          False -> Error(Nil)
+        }
+      })
+    let from_judged = list.drop_while(statuses, fn(status) { status == Active })
+    assert list.length(list.unique(from_judged)) <= 1
+  })
+  // The steps stand as the dead alone say: each waits for the one before it.
+  let blood_pit = seen.gladiators >= 3
+  let grond_done = blood_pit && seen.grond
+  let drokk_done = grond_done && seen.drokk
+  let succeeded = fn(goal) { list.contains(seen.told, #(goal, Succeeded)) }
+  assert succeeded(445) == blood_pit
+  assert succeeded(444) == grond_done
+  assert succeeded(446) == drokk_done
+  assert succeeded(449) == { drokk_done && seen.trogun }
+  // The Sky Is Falling is lost to a hit before Drokk's step and won by none.
+  assert list.contains(seen.told, #(976, Failed))
+    == { drokk_done && seen.hit_in_time }
+  assert succeeded(976) == { drokk_done && !seen.hit_in_time }
+}
+
+/// What the property has done and been told.
+type Seen {
+  Seen(
+    at_ms: Int,
+    gladiators: Int,
+    grond: Bool,
+    drokk: Bool,
+    trogun: Bool,
+    /// A "Homing Barrage" landed while Drokk's step was not done.
+    hit_in_time: Bool,
+    told: List(#(Int, public_event_objective_status.PublicEventObjectiveStatus)),
+  )
+}
+
+fn seen() -> Seen {
+  Seen(
+    at_ms: 0,
+    gladiators: 0,
+    grond: False,
+    drokk: False,
+    trogun: False,
+    hit_in_time: False,
+    told: [],
+  )
+}
+
+/// 0 to 3 kill a unit, 4 and 5 hit, 6 waits 250 s, 7 and 8 walk.
+fn acted(seen: Seen, action: Int) -> Seen {
+  let done = seen.gladiators >= 3 && seen.grond && seen.drokk
+  let seen = case action {
+    6 -> Seen(..seen, at_ms: seen.at_ms + 250_000)
+    _ -> Seen(..seen, at_ms: seen.at_ms + 1000)
+  }
+  case action {
+    0 -> Seen(..seen, gladiators: int.min(seen.gladiators + 1, 20))
+    1 -> Seen(..seen, grond: True)
+    2 -> Seen(..seen, drokk: True)
+    3 -> Seen(..seen, trogun: True)
+    4 -> Seen(..seen, hit_in_time: seen.hit_in_time || !done)
+    _ -> seen
+  }
+}
+
+fn input(seen: Seen, action: Int) -> Input {
+  case action {
+    4 -> Hit(Spell4Id(39_342), 0)
+    5 -> Hit(Spell4Id(39_183), 0)
+    6 -> Due([])
+    7 -> reaches(1, pit_x, pit_z)
+    8 -> reaches(1, 0.0, 0.0)
+    _ ->
+      Dead(
+        list.flatten([
+          gladiators(seen.gladiators),
+          case seen.grond {
+            True -> [grond()]
+            False -> []
+          },
+          case seen.drokk {
+            True -> [drokk()]
+            False -> []
+          },
+          case seen.trogun {
+            True -> [trogun()]
+            False -> []
+          },
+        ]),
+      )
+  }
+}
+
+fn noted(seen: Seen, news: List(#(UnitAddress, News))) -> Seen {
+  let told =
+    news_of.goals_told(news, number: 1, without: 0)
+    |> list.map(fn(one) { #(one.id, one.status) })
+  Seen(..seen, told: list.append(seen.told, told))
 }

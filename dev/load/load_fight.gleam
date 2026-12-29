@@ -1090,24 +1090,29 @@ fn answered(
   tell tell: strike_tell.Tell,
   taken_us taken_us: Int,
 ) -> Result(#(Pid, Int), Nil) {
-  case tell.from {
-    step.Creature(map:, incarnation:, unit_id:, life:) -> {
+  case tell.from, tell.striker {
+    step.Creature(map:, incarnation:, unit_id:, life:),
+      strike_tell.CreatureStriker(spell4_id:, ..)
+    -> {
       let tell_creature = fn() {
         tell_the_map(
           run:,
           address:,
           unit_id:,
           life:,
-          payload: map_message.StrikeAnswered(answered: strike_tell.Answered(
-            key: tell.key,
-            outcome: strike_tell.Landed(
-              descriptions: [],
-              controls: [],
-              armor_removed: 0,
-              gates_passed: [],
-              stack: None,
+          payload: map_message.StrikeAnswered(
+            answered: strike_tell.Answered(
+              key: tell.key,
+              outcome: strike_tell.Landed(
+                descriptions: [],
+                controls: [],
+                armor_removed: 0,
+                gates_passed: [],
+                stack: None,
+              ),
             ),
-          )),
+            spell4_id:,
+          ),
         )
       }
       use creature <- result.map(creature_registry.find(
@@ -1127,7 +1132,7 @@ fn answered(
       )
       #(creature, unit_id)
     }
-    _ -> Error(Nil)
+    _, _ -> Error(Nil)
   }
 }
 

@@ -3,16 +3,17 @@
 //// (`the_stored_dungeons_are_the_records_the_rule_tests_walk_test`).
 
 import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId,
+  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, Spell4Id,
   WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
-  AfterGoal, AfterGoals, AfterUse, Alone, Ambush, Arrived, AtEnd, AtPause, Bonus,
-  Counted, Door, DungeonEvent, InCircle, InZone, Medals, Named, Pause, PropDoor,
-  Spline, Straight, TimerBonus, Used, UsedOf, Wait, Walk, Walked, Weighed,
-  Window, WithEvent, WithGoal, WithTheGroup,
+  AfterGoal, AfterGoals, AfterUse, Alone, Ambush, Arrived, AtEnd, AtGround,
+  AtLocation, AtPause, AtPlace, Bonus, Counted, Door, DungeonEvent, InCircle,
+  InZone, Medals, Named, Pause, PropDoor, Spline, Straight, TimerBonus, Unhit,
+  Used, UsedOf, Wait, Walk, Walked, Weighed, Window, WithEvent, WithGoal,
+  WithTheGroup,
 }
 import genesis_prime/data/world/dungeon_rows.{type Selected, Selected}
 import genesis_prime/data/world/public_event
@@ -218,9 +219,21 @@ const kel_voreth =
         Used(PublicEventObjectiveId(461)),
         AfterGoal(PublicEventObjectiveId(446)),
       ),
+      Bonus(
+        Counted(PublicEventObjectiveId(846)),
+        AtPlace(AtGround(457.15, 815.21), radius: 20.0),
+      ),
+      Bonus(
+        Unhit(
+          PublicEventObjectiveId(976),
+          spells: [Spell4Id(39_342)],
+          boss: PublicEventObjectiveId(446),
+        ),
+        AfterGoal(PublicEventObjectiveId(446)),
+      ),
     ],
     timer: Some(TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000)),
-    medals: Some(Medals(bronze: 3500, silver: 5625, gold: 6000)),
+    medals: Some(Medals(bronze: 3500, silver: 6000, gold: 6800)),
     held: [],
     doors: [
       Door(Creature2Id(32_778), opened_by: [PublicEventObjectiveId(445)]),
@@ -252,9 +265,18 @@ const stormtalons_lair =
       Bonus(Used(PublicEventObjectiveId(554)), WithEvent),
       Bonus(Used(PublicEventObjectiveId(555)), WithEvent),
       Bonus(Counted(PublicEventObjectiveId(557)), WithEvent),
+      Bonus(Counted(PublicEventObjectiveId(843)), WithEvent),
+      Bonus(
+        Unhit(
+          PublicEventObjectiveId(2382),
+          spells: [Spell4Id(39_596)],
+          boss: PublicEventObjectiveId(314),
+        ),
+        WithGoal(PublicEventObjectiveId(314)),
+      ),
     ],
     timer: Some(TimerBonus(PublicEventObjectiveId(3201), within_ms: 2_400_000)),
-    medals: Some(Medals(bronze: 3125, silver: 5250, gold: 5625)),
+    medals: Some(Medals(bronze: 3125, silver: 5625, gold: 6425)),
     held: [],
     doors: [
       Door(Creature2Id(35_180), opened_by: [PublicEventObjectiveId(312)]),
@@ -355,9 +377,21 @@ const swordmaiden =
         ),
         WithEvent,
       ),
+      Bonus(
+        Counted(PublicEventObjectiveId(1504)),
+        AtPlace(AtLocation(WorldLocation2Id(32_477)), radius: 40.0),
+      ),
+      Bonus(
+        Unhit(
+          PublicEventObjectiveId(2385),
+          spells: [Spell4Id(43_316)],
+          boss: PublicEventObjectiveId(480),
+        ),
+        WithGoal(PublicEventObjectiveId(480)),
+      ),
     ],
     timer: Some(TimerBonus(PublicEventObjectiveId(3204), within_ms: 3_600_000)),
-    medals: Some(Medals(bronze: 6800, silver: 8700, gold: 9000)),
+    medals: Some(Medals(bronze: 6800, silver: 9000, gold: 9600)),
     held: [],
     doors: [
       // A guess that this is the temple's door: its name, "Sanctum Door", and the map's one
@@ -407,9 +441,27 @@ const skullcano =
         AfterGoal(PublicEventObjectiveId(322)),
       ),
       Bonus(Used(PublicEventObjectiveId(365)), WithEvent),
+      Bonus(
+        Named(
+          PublicEventObjectiveId(841),
+          creatures: [
+            Weighed(Creature2Id(24_489), 1),
+            Weighed(Creature2Id(24_895), 1),
+          ],
+        ),
+        AfterGoal(PublicEventObjectiveId(323)),
+      ),
+      Bonus(
+        Unhit(
+          PublicEventObjectiveId(942),
+          spells: [Spell4Id(36_437)],
+          boss: PublicEventObjectiveId(322),
+        ),
+        WithGoal(PublicEventObjectiveId(322)),
+      ),
     ],
     timer: Some(TimerBonus(PublicEventObjectiveId(3203), within_ms: 2_700_000)),
-    medals: Some(Medals(bronze: 4000, silver: 6200, gold: 6500)),
+    medals: Some(Medals(bronze: 4000, silver: 6500, gold: 7100)),
     held: [],
     doors: [
       Door(Creature2Id(32_942), opened_by: [PublicEventObjectiveId(322)]),

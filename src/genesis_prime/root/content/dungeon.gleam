@@ -20,7 +20,7 @@ import genesis_prime/data/world/dungeon_rows.{
 import genesis_prime/platform/store/worker
 import genesis_prime/root/content/sql
 import gleam/list
-import gleam/option
+import gleam/option.{None}
 import gleam/result
 import gleam/string
 import pog
@@ -122,6 +122,11 @@ pub fn rows(
         walk_mark: option.map(row.walk_mark, mark_of),
         opens_with_id: row.opens_with_id,
         opens_after_id: row.opens_after_id,
+        spell_ids: [],
+        opens_near_radius: None,
+        opens_near_location_id: None,
+        opens_near_x: None,
+        opens_near_z: None,
       )
     }),
     pads: list.map(pads.rows, fn(row) {
