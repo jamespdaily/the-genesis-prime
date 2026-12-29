@@ -11,10 +11,16 @@
 //// - The server's choices, which the module's doc names: the newest disguise on a slot
 ////   shows, and a source is held once (the properties' rule, `unit_properties`).
 
-import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
+import genesis_prime/data/message/item_visual.{type ItemVisual, ItemVisual}
 import genesis_prime/data/table/id.{ItemDisplayId, ItemSlotId}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/guild/holomark
 import genesis_prime/shared/item/look.{Disguise}
 import genesis_prime/shared/item/worn_visual.{WornVisual}
+import gleam/list
+import support/character_tables
 import support/game_connection_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -350,4 +356,77 @@ pub fn a_rebase_under_a_held_look_reports_nothing_and_its_end_shows_the_new_base
   assert ended
     == [game_connection_support.look(slot: weapon_slot, display: 1354)]
     as "the end shows the new weapon, the Esper's display 1354"
+}
+
+/// A banner part in its slot, with its dye.
+fn painted(slot slot: Int, display display: Int, dye dye: Int) -> ItemVisual {
+  ItemVisual(..game_connection_support.look(slot:, display:), dye:)
+}
+
+pub fn a_members_look_carries_the_marks_it_may_show_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  // GuildStandardPart 4, 5 and 6: displays 2634, 2635 and 2961. DyeColorRamp 2, 3 and 4 have
+  // the rampIndexes 1, 2 and 3.
+  let part = fn(part_id, color_1, color_2, color_3) {
+    GuildStandardPart(part_id:, color_1:, color_2:, color_3:)
+  }
+  let banner =
+    GuildStandard(
+      background_icon: part(4, 4, 3, 2),
+      foreground_icon: part(5, 0, 0, 0),
+      scan_lines: part(6, 0, 0, 0),
+    )
+  let background_dye = 0x8000_0000 + 3 + 2 * 1024 + 1 * 1_048_576
+  let plain = 0x8000_0000
+  let choice = store.no_holomark_choice
+  let marks = fn(banner, choice, sides) {
+    holomark.marks(tables:, banner:, choice:, sides:)
+  }
+  let mark = game_connection_support.look
+  let painted = [
+    painted(52, 2961, plain),
+    painted(54, 2634, background_dye),
+    painted(55, 2635, plain),
+    mark(56, 5411),
+  ]
+  let back = mark(61, 5580)
+  let left = mark(62, 5581)
+  let right = mark(63, 5582)
+  let all = list.append(painted, [back, left, right])
+
+  assert marks(banner, choice, True) == all as "a member's seven slots"
+  assert marks(banner, store.HolomarkChoice(..choice, back_hidden: True), True)
+    == list.append(painted, [left, right])
+    as "the back one hidden"
+  assert marks(banner, store.HolomarkChoice(..choice, left_hidden: True), True)
+    == list.append(painted, [back, right])
+    as "the left one hidden"
+  assert marks(banner, store.HolomarkChoice(..choice, right_hidden: True), True)
+    == list.append(painted, [back, left])
+    as "the right one hidden"
+  assert marks(banner, store.HolomarkChoice(..choice, near: True), True)
+    == list.append(painted, [
+      mark(61, 7163),
+      mark(62, 7164),
+      mark(63, 7165),
+    ])
+    as "the near distance"
+  assert marks(banner, choice, False) == list.append(painted, [back])
+    as "without reward property 28, no sides"
+  assert marks(store.no_banner, choice, True) == []
+    as "a guild with no banner shows nothing"
+
+  let #(member, changed) = look.marked(look: engineer(), marks: all)
+  assert changed == all
+  assert look.visuals(look: member) == list.append([chest, novice_weapon], all)
+  // A worn item moves: the marks stay.
+  let #(moved, changed) = look.rebased(look: member, base: [novice_weapon])
+  assert changed == [mark(1, 0)]
+  assert look.visuals(look: moved) == list.append([novice_weapon], all)
+
+  let #(left_guild, changed) = look.marked(look: member, marks: [])
+  assert changed == list.map([52, 54, 55, 56, 61, 62, 63], mark(_, 0))
+    as "one who leaves has display 0 in all seven"
+  assert look.visuals(look: left_guild) == [chest, novice_weapon]
 }

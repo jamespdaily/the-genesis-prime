@@ -15,6 +15,7 @@ import genesis_prime/character/character_out.{
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/guild/guild
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/wearer
@@ -39,7 +40,7 @@ import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/quest/prerequisite.{Factions}
-import genesis_prime/shared/unit/copy.{QuestsChanged}
+import genesis_prime/shared/unit/copy.{GuildChanged, QuestsChanged}
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction
 import genesis_prime/unit/message as unit_message
@@ -276,6 +277,31 @@ pub fn copy_sent(
     ToUnit(unit_message.Copy(from: state.address, revision:, change:, before:)),
     Wait(kind:, revision:, before:),
   )
+}
+
+/// The unit is copied the guild its nameplate shows, and what its holomark is drawn from: the
+/// guild's banner and the character's choice of the marks.
+pub fn guild_shown(state state: State) -> #(State, Out) {
+  let nameplate = guild.nameplate(state: state.guild)
+  let holomark =
+    option.map(guild.banner(state: state.guild), fn(banner) {
+      copy.Holomark(banner:, choice: state.status.stored.holomark)
+    })
+  let #(state, out, _) =
+    copy_sent(state:, change: GuildChanged(nameplate:, holomark:), before: [])
+  #(state, out)
+}
+
+/// The unit of a character in a guild is copied it again: a new unit shows none, and a changed
+/// choice of the holomark's marks changes what the unit draws. Nothing for no guild.
+pub fn guild_reshown(state state: State) -> #(State, List(Out)) {
+  case guild.nameplate(state: state.guild) {
+    Some(_) -> {
+      let #(state, out) = guild_shown(state:)
+      #(state, [out])
+    }
+    None -> #(state, [])
+  }
 }
 
 /// The moves of the deadline timer, the copy of the quests the unit reads when what it reads

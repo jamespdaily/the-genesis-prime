@@ -311,6 +311,7 @@ pub type CharactersOfAccountsNamedRow {
     return_rotation_roll: Option(Float),
     copy_instance: Option(Int),
     friend_requests_blocked: Bool,
+    holomark: Int,
     costume_index: Option(Int),
     last_saved_at_unix_ms: Int,
   )
@@ -390,8 +391,9 @@ pub fn characters_of_accounts_named(
     use return_rotation_roll <- decode.field(43, decode.optional(decode.float))
     use copy_instance <- decode.field(44, decode.optional(decode.int))
     use friend_requests_blocked <- decode.field(45, decode.bool)
-    use costume_index <- decode.field(46, decode.optional(decode.int))
-    use last_saved_at_unix_ms <- decode.field(47, decode.int)
+    use holomark <- decode.field(46, decode.int)
+    use costume_index <- decode.field(47, decode.optional(decode.int))
+    use last_saved_at_unix_ms <- decode.field(48, decode.int)
     decode.success(CharactersOfAccountsNamedRow(
       character_id:,
       account_id:,
@@ -439,6 +441,7 @@ pub fn characters_of_accounts_named(
       return_rotation_roll:,
       copy_instance:,
       friend_requests_blocked:,
+      holomark:,
       costume_index:,
       last_saved_at_unix_ms:,
     ))
@@ -510,6 +513,7 @@ select
   return_rotation_roll,
   copy_instance,
   friend_requests_blocked,
+  holomark,
   costume_index,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms

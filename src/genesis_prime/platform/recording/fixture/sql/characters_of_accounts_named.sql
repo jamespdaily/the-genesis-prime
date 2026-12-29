@@ -64,6 +64,7 @@ select
   return_rotation_roll,
   copy_instance,
   friend_requests_blocked,
+  holomark,
   costume_index,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms

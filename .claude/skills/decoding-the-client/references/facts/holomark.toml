@@ -1,0 +1,161 @@
+# How a guild's banner is drawn on its members' units, and the player's choice of the marks.
+
+["holomark.source"]
+statement = "The client never draws a holomark on a unit from guild data. It draws it only from the unit's item visuals, which the server sends in message 0x262 or 0x933, for the player's own unit and for every other unit alike. The banner it holds (0x493, 0x497, 0x4d0) serves only the guild windows. A unit's guild name, guild type and guild id list draw no mark."
+proof = "Every reference to GuildStandardPart was listed with the query process (refs_to 0x140a6a600, 0x140202860, 0x1402028c0, 0x140202810 and 0x140c64aa0): apart from the table's own load and unload code they are 0x1404f9580 and 0x1404f9ca0 (the preview window), 0x14069dd00 (reads a part from Lua) and 0x14075c660 (the Lua part lists). None takes a unit. Callers of 0x140466d20, by the same process: 0x140458db0 (0x262), 0x1403da490 (0x933), 0x1403dbb70 (0x905), 0x1404674c0 (a creature's own displays) and 0x1405d9be0 (a spell effect). Handler 0x140590a90 of 0x4d0 stores twelve values and raises GuildStandard, no more (saved C 2580df99bb1ce2aa). SetUnitGuildName 0x14045b940 only copies the text (saved C 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read, not run. A live 0x933 with the slots of holomark.slots on a second player's unit settles it."
+
+["holomark.slots"]
+statement = "The item visuals that make up a holomark. Slot 56 (GuildStandardChest): display 5411, the model that holds every holomark mesh; without it no mark can be drawn. Slot 54: the background icon's display. Slot 55: the foreground icon's display. Slot 52: the scan lines' display. Then one visual for each shown mark: slot 62 (GuildStandardShoulderL) display 5581, or 7164 for near; slot 63 (GuildStandardShoulderR) display 5582, or 7165 for near; slot 61 (GuildStandardBack) display 5580, or 7163 for near. Slot 53 (trim) has no part in a banner and stays empty."
+proof = "`gleam run -m tools/table_rows -- ItemSlot 52 53 54 55 56 61 62 63`; Item2Type itemSlotId=52..56 gives types 276 to 280, and no type for 61 to 63; `ItemDisplay item2TypeId=280` gives 5411 AMR_Guild_000_Top (skinnedModel AMR_Outfit_Guild_000_Chest.M3), 5580 AMR_Guild_000_Back (modelMeshId00 165), 5581 AMR_Guild_000_Left (162), 5582 AMR_Guild_000_Right (163), 7163 Back_Near (201), 7164 Left_Near (199), 7165 Right_Near (200). `ModelMesh 162 163 165 199 200 201`: Guild_Holomark_Left, _Right, _Back, _Left_Near, _Right_Near, _Back_Near. Drawing: 0x1401e2910, 0x1402f9f10 and holomark.model."
+grade = "fairly sure"
+gap = "The client treats all 72 slots alike when it collects meshes, so which of 61, 62 and 63 takes which display rests on the names in ItemSlot and ItemDisplay. Display 2633 (OLD_GuildBanner_Model_000) names the same model; 5411 is chosen because its region flags and priority equal those of the Left, Right and Back rows. No recording of a retail unit with a mark was looked for."
+
+["holomark.model"]
+statement = "The holomark meshes are in the guild chest model, not in the characters' own models. The guild model has six mesh groups, all hidden until a display names them: 162 left, 163 right, 165 back, 199 left near, 200 right near, 201 back near. It exists for all 13 race and sex pairs a player can have."
+proof = "Scratch scripts m3pull.py, mesh2.py, geo.py and sub.py (session scratchpad) read ClientData through scripts/setup/extract_tables.py: in each of the 13 files Art/Item/Armor/Outfit/Guild_000/AMR_Outfit_Guild_000_Chest_<race>_<sex>.m3 the group list (header 0x200, data base 0x630) is 162, 163, 165, 201, 199, 200, each with flag 0, and the lookup (header 0x210) has 202 entries. Submeshes of the human male file, the one read: each carries a group index 0 to 5. The 13 race models Art/Character/<race>/<sex> have an empty group list. 0x1401dd6d0 adds the race and sex to the file name."
+grade = "fairly sure"
+gap = "The header places were matched to the client's readers 0x1402f98b0 and 0x1402f9b90 (0x200, 0x208, 0x210, 0x218); the data base 0x630 was found from the values, not read in the loader."
+
+["holomark.part_display"]
+statement = "How a banner turns into item visuals. A part's display is its GuildStandardPart row's itemDisplayIdStandard, and the display's Item2Type names the slot: background icons (type 3, 55 rows) slot 54, foreground icons (type 4, 59 rows) slot 55, scan lines (type 5, rows 6 and 167) slot 52. Scan lines row 167 has display 0, which is no scan lines. Types 0, 1 and 2 (a test shape, a scan line and 49 trims) are in no list the client offers."
+proof = "GuildStandardPart read by guildStandardPartTypeEnum=0..6 (167 rows) joined to ItemDisplay item2TypeId=276..280: every type 3 row has a type 278 display, every type 4 row a 279 one, type 5 row 6 a 276 one. The lists: the Lua binding table (bytes at 0x140b75d80) names 0x14075c950 GetBannerScanLines, 0x14075c960 GetBannerBackgroundIcons and 0x14075c970 GetBannerForegroundIcons, which pass 5, 3 and 4 to 0x14075c660. The preview does the same join: 0x1404f9ca0 (saved C 8eb22adb6de47956) takes the part row's fourth column, its ItemDisplay row, that row's Item2Type and its slot."
+grade = "sure"
+
+["holomark.colour"]
+statement = "How a part's three colours go into one item visual's dye value: 0x80000000 + ramp 3 x 2^20 + ramp 2 x 2^10 + ramp 1, where ramp n is the rampIndex (10 bits) of the DyeColorRamp row the colour id names, and 0 for a colour id with no row. The colour set stays 0. The top bit must be set: without it the client ignores the dye value and uses the colour set. The colours change nothing the player can see today, because no banner display has a dye map."
+proof = "0x14057aa00 (saved C 8eb22adb6de47956) packs the three rows' rampIndex with the top bit for the preview's 0x1404f9580 and 0x1404f9ca0; 0x1401fcf20 names DyeColorRamp. 0x140458db0 (saved C 5c0332ef738ce6d5): a dye with the top bit is kept, any other is replaced by the colour set's colour. 0x1401e4b60 (saved C 5c0332ef738ce6d5) loads a dye map only when the display names one. ItemDisplay item2TypeId=276 to 280: 0 of 174 rows have a skinDyeMap or an armorDyeMap, and 0 have an itemColorSetId."
+grade = "fairly sure"
+gap = "Read, not run. Retail's own dye value for a banner part is not known; a recording of a guild member's 0x262 would show it."
+
+["holomark.choice"]
+statement = "The client applies none of the four choices to a unit, not even to the player's own. Its flags word (0xfe) is read back only to tick the boxes in the character window, and the client never holds another player's flags. So the server applies all four: it leaves out slot 62 for left hidden, 63 for right hidden, 61 for back hidden, and uses the three near displays instead of the far ones when near is set. Sending 0x10c does not change the client's own flags word, so the server answers with 0xfe."
+proof = "llvm-objdump of the whole exe for displacement 0x6328: 12 instructions, 2 of them writes (0x1403e2c13 at the start of a play, 0x1403ef888 for 0xfe); the reads are in 0x1403cc480, 0x1405e39e0, 0x1406f9e90, 0x1406f9fb0, 0x140701260, 0x140701290 and 0x14070dfe0, each a Lua getter or a sender of a changed choice (0x140701260 and 0x140701290 read bit 0x8, another switch). 0x1403cc480 (saved C 8eb22adb6de47956) compares and sends, and stores nothing. Near is bit 0x200: 0x1406f9fb0 returns the word shifted right by 9, and Character.lua line 1204 passes true for the near button."
+grade = "fairly sure"
+gap = "A read of the word through a computed address would be missed. What near looks like is taken from the mesh names, not seen."
+
+["0x1406f9db0"]
+statement = "Lua CanShowGuildHolomark: whether the player may show one mark. The back is always allowed. The left and the right need reward property 28 (GuildHolomarkUnlimited) to be other than 0."
+proof = "Saved C 8eb22adb6de47956: place 0 or 1 returns 0x1403abfe0 of property 0x1c, place 2 returns 1, any other place reports 'bad GuildHolomark'. Character.lua lines 463 to 475 enable the three buttons with it and name the property."
+grade = "fairly sure"
+gap = "The Lua name is taken from its use in Character.lua, not from the binding table."
+name = "LuaCanShowGuildHolomark"
+
+["0x1406f9e90"]
+statement = "Lua GetGuildHolomarkVisible: whether one mark is shown: the back when bit 0x80 of the character's flags is clear; the left (0x20) and the right (0x40) when their bit is clear and reward property 28 is not 0. The server should leave out the left and the right for a player without that property, so that the unit agrees with the window."
+proof = "Saved C 8eb22adb6de47956: 0x1403abfe0 with 0x1c for places 0 and 1, then the flags word shifted right by 5, 6 or 7 and inverted."
+grade = "fairly sure"
+gap = "As 0x1406f9db0. That retail's server held back the left and the right without the property is concluded from the window, not read."
+name = "LuaGetGuildHolomarkVisible"
+
+["0x1401e2910"]
+statement = "Shows and hides a character model's meshes. It collects the up to four mesh ids of every display in all 72 slots, then shows the ones that are new and hides the ones no display names any more. So one display can show a mesh of a model another slot brought."
+proof = "Saved C 8eb22adb6de47956: a loop over 0x48 slots reading ItemDisplay's modelMeshId00 to 03 (column offsets 216 to 228), keeping ids below 0xca, sorted, compared with the last set, each change through the body model's 0x1402f9990. Called from the costume update 0x1401e0de0 after a slot changed."
+grade = "fairly sure"
+gap = "Read from the decompile; not run."
+name = "UpdateCostumeMeshes"
+
+["0x1402f9f10"]
+statement = "Builds the list of model parts to draw, for a model and every skinned model worn on it. A part in a mesh group is drawn only when the body model's set of shown meshes holds the group's id, also for a part that belongs to a worn model."
+proof = "Saved C 8eb22adb6de47956: 0x1402f9d70 passes the body model's own set, and the function calls itself on each attached model with the same set. A skinned model is attached by 0x1402fb7e0, which leaves the word the call tests at 0. The list is what the draw pass 0x140310f70 reads."
+grade = "fairly sure"
+gap = "Read from the decompile; not run."
+name = "BuildModelDrawList"
+
+["0x140466d20.slot56"]
+statement = "Slot 56 on a unit also sets the guild model's state by the unit's faction: model sequence 1118 (AP_State0_Idle) for faction 167 (Exiles), 1120 (AP_State1_Idle) for 166 (Dominion), and none for any other faction. A server sends nothing for it."
+proof = "Saved C 5c0332ef738ce6d5: param 0x38, then the slot's model through 0x1401e04a0 and the unit's faction compared with 0xa7 and 0xa6. In 0x140456960 the faction is set (line 705) before the item visuals (line 825). `ModelSequence 1118 1120`; `Faction2 166 167` with texts 15765 and 15767."
+grade = "fairly sure"
+gap = "What the two states look like was not seen."
+
+["holomark.change"]
+statement = "The client leaves a unit's mark as it is when the player leaves the guild (0x495, 0x4a2, 0x4ae) and when the banner changes (0x4d0). The mark changes only when the server sends 0x933 for the unit: display 0 empties a slot, another display replaces it."
+proof = "holomark.source for the callers of 0x140466d20: none is a handler of a guild message. SetCostumeSlotDisplay 0x1401e0240 and SetCostumeSlotVisual 0x1401e0060 (both in the fact file): an id with no row empties the slot and marks the model to be rebuilt. 0x140590a90 and SetUnitGuildName as in holomark.source."
+grade = "fairly sure"
+gap = "Read, not run."
+
+["holomark.banner_messages"]
+statement = "A guild's banner reaches a member inside the guild data, right after the ten ranks: message 0x493 (one guild: a founder or a new member) and message 0x497 (every guild, at login). 0x4d0 carries a later change. The founder's design comes to the server in 0x481. No message carries a banner to a player outside the guild."
+proof = "ReadGuildData 0x140090840 reads the standard through 0x140090530; its callers are 0x140091dc0 (0x493) and 0x140091c10 (0x497) and no other (query process, callers). A grep of the saved C for ReadGuildStandard finds 0x140090840 and 0x140092370 (0x4d0) as its only users. 0x481 is in the fact file."
+grade = "fairly sure"
+gap = "Read, not run."
+
+["0x14075d250"]
+statement = "Lua GetHolomarkModifyCost: the influence a change of a guild's banner costs, dataint0 of GameFormula row 945, which is 100."
+proof = "Saved C 73a2c399c3faf4ef: FindGameFormulaRow 0x3b1. The name is in the Lua binding table (bytes at 0x140b75d80, length 512). `gleam run -m tools/table_rows -- GameFormula 945`: dataint0 = 100. GuildDesigner.lua line 223 adds it to the price it shows."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "LuaGetHolomarkModifyCost"
+
+["lua.GuildRegistration.SetDefaultHolomark"]
+statement = "The registration window starts a founder's banner at background part 4, foreground part 5 and scan lines part 6, with colour 0 in all nine channels. It has no colour choice."
+proof = "UI/GuildRegistration/GuildRegistration.lua, SetDefaultHolomark, lines 319 to 346; a grep for idColor in the file finds these nine lines and no other."
+grade = "fairly sure"
+gap = "The Lua is read by hand from the client's extracted files; no project tool or test reads it."
+
+["lua.GuildDesigner.OnCommitBtn"]
+statement = "The designer window sends the guild's own banner back with the parts the player picked: it changes idPart alone and leaves the colours as the guild has them. It waits for one of ten results on a refusal, among them VendorOutOfRange, InvalidStandard, RankLacksSufficientPermissions and InsufficientInfluence; a success comes by the GuildStandard event (0x4d0). The window is opened by the guild registrar's window alone, for a member with bEmblemAndStandard, and closes with it."
+proof = "UI/GuildDesigner/GuildDesigner.lua: SetDefaults takes GetStandard, the part choice writes idPart only, OnCommitBtn lists the results and calls Modify, and GuildRegistrarClose closes the window. UI/GuildRegistration/GuildRegistration.lua, OnGuildRegistrationOn (the GuildRegistrarOpen handler), is the one place in the UI files that raises Event_GuildDesignerOn (grep)."
+grade = "fairly sure"
+gap = "The Lua is read by hand from the client's extracted files; no project tool or test reads it."
+
+["opcode.0x4a6"]
+statement = "Message 0x4a6, client to world server: change the guild's standard. Body: the guild identity (realm 14 bits, guild id 64 bits), then the standard: three parts (background icon, foreground icon, scan lines), each a GuildStandardPart id and three colour ids of 14 bits. The holomark designer window sends it."
+proof = "Registered in 0x14006c290 with writer 0x140091700; sender 0x14057e670."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x4cf"]
+statement = "Message 0x4cf, client to world server: set the guild's standard, the same body as 0x4a6. Lua SetStandard sends it; no window shipped with the client calls it."
+proof = "Registered in 0x14006c290 with writer 0x140091700; sender 0x140698880."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run. The search for callers covered the UI Lua files only."
+
+["opcode.0x10c"]
+statement = "Message 0x10c, client to world server: which parts of the guild holomark the player shows. Body: four flags of one bit each: hide the left one, hide the right one, hide the back one, show the near distance."
+proof = "Registered in 0x14006c290 with writer 0x140089710; the writer puts one bit for each of the four values; sender 0x1403cc480, called from Lua ShowGuildHolomark 0x1406f9c40."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["0x140091700"]
+statement = "Writes the body of messages 0x4a6 and 0x4cf: the guild identity and the standard."
+proof = "Saved C b94a1e3e5c2b3902: registered as the writer of both in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "WriteGuildStandardChange"
+
+["0x14057e670"]
+statement = "Sends message 0x4a6 with a new standard."
+proof = "Saved C 8eb22adb6de47956: SendWorldMessage 0x4a6."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildStandardModify"
+
+["0x140698880"]
+statement = "Lua guild SetStandard: sends message 0x4cf with a new standard."
+proof = "Saved C 8eb22adb6de47956: SendWorldMessage 0x4cf."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "LuaGuildSetStandard"
+
+["0x140089710"]
+statement = "Writes the body of message 0x10c: four values, one bit each."
+proof = "Saved C 8eb22adb6de47956: a loop of three single bits and a fourth one; registered as the writer of 0x10c in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "WriteGuildHolomarkVisibility"
+
+["0x1403cc480"]
+statement = "Sends message 0x10c when a holomark choice changes the character's flags word: 0x20 left hidden, 0x40 right hidden, 0x80 back hidden, 0x200 near distance."
+proof = "Saved C 8eb22adb6de47956: compares the bits of the flags word, then sends 0x10c."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildHolomarkVisibility"
+
+["0x140092370"]
+statement = "Reads message 0x4d0: the guild identity and the standard."
+proof = "Saved C b94a1e3e5c2b3902: registered as the reader of 0x4d0 in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildStandardChange"
