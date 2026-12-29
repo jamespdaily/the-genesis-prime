@@ -40,6 +40,20 @@
 ////                                Tell(map, TellLanding(P, stay_P, H, stay_H, HealAnswer(PlayerAnswered(key, outcome))))
 //// ```
 ////
+//// A duel (genesis_prime/unit/player/duel) puts both players in combat from its start to its
+//// end, and each takes the other's blows down to 1 health:
+////
+//// ```
+//// the start, 0x895 (`duel_started`) ─▶ in the duel; with no fighter:          ─▶ 0x89a(P, 1) to P and its viewers
+//// FoeStrike(Strike(key, H, PlayerStriker(..), offence)) from the opponent H
+////                             ─▶ no duel, or yielded: AnswerFoe(H, Refused(NotDueling))
+////                                dead: AnswerFoe(H, Refused(Dead))
+////                                else the hit rule, as for a creature's strike, leaving at least 1 health
+////                                                                             ─▶ the same news, AnswerFoe(H, outcome)
+////                                a blow's damage that brought P to 1:         ─▶ Yield: the map ends the duel
+//// the end, 0x894 (`duel_ended`) ─▶ out of the duel; with no fighter:          ─▶ 0x89a(P, 0), CombatLeft
+//// ```
+////
 //// Health and shield regenerate on two timers this rule asks for as effects, as the
 //// class resource's (genesis_prime/shared/spell/class_resource) do. The client predicts
 //// neither (`regen.client`), so each change is a message:
