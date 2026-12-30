@@ -29,6 +29,10 @@ import genesis_prime/character/stylist/stylist
 import genesis_prime/data/message/new_look_request.{
   type NewLookRequest, NewLookRequest,
 }
+import genesis_prime/data/table/character_creation
+import genesis_prime/data/table/character_customization_label
+import genesis_prime/data/table/character_customization_selection
+import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
   CharacterCustomizationLabelId, ClassId, RaceId,
 }
@@ -482,19 +486,13 @@ fn exile(
 
 /// The window's request for a body of `race` and `sex`, paid in tokens.
 fn new_body_request(
+  player: Character,
   race: Int,
   sex: Int,
   pairs: List(#(Int, Int)),
   bones: List(Int),
 ) -> NewLookRequest {
-  NewLookRequest(
-    race_id: race,
-    sex:,
-    customisation_labels: list.map(pairs, fn(pair) { pair.0 }),
-    customisation_values: list.map(pairs, fn(pair) { pair.1 }),
-    bone_values: bones,
-    service_token: 1,
-  )
+  NewLookRequest(..request(player, pairs, bones, token: 1), race_id: race, sex:)
 }
 
 pub fn a_new_body_costs_300_tokens_and_no_credits_test() -> Nil {
@@ -510,7 +508,8 @@ pub fn a_new_body_costs_300_tokens_and_no_credits_test() -> Nil {
     ],
     fn(row) {
       let #(name, player, race, sex) = row
-      let sent = new_body_request(race, sex, stylist_support.mordesh, bones)
+      let sent =
+        new_body_request(player, race, sex, stylist_support.mordesh, bones)
       let answer = fn(sent, tokens) {
         judged(player, sent, held: True, credits: 1_000_000, tokens:)
       }
@@ -559,14 +558,14 @@ pub fn a_new_body_must_be_one_creation_offers_test() -> Nil {
     ],
     fn(row) {
       let #(name, player, race, sex) = row
-      assert answer(player, new_body_request(race, sex, mordesh, bones))
+      assert answer(player, new_body_request(player, race, sex, mordesh, bones))
         == Error(stylist.NotCreatable)
         as name
     },
   )
   // Every choice is checked for the new body, changed from the old or not.
   let to_mordesh = fn(pairs, bones) {
-    answer(aurin(5), new_body_request(16, 0, pairs, bones))
+    answer(aurin(5), new_body_request(aurin(5), 16, 0, pairs, bones))
   }
   assert to_mordesh(stylist_support.aurin, bones) == Error(stylist.WrongLabels)
     as "the old race's labels"
@@ -581,4 +580,33 @@ pub fn a_new_body_must_be_one_creation_offers_test() -> Nil {
     == Error(stylist.WrongBones(appearance.WrongBoneCount(46, 45)))
   assert to_mordesh(mordesh, first_bone(bones, 0x7FC00000))
     == Error(stylist.WrongBones(appearance.BoneNotFinite))
+}
+
+/// Row 242 is race 4's price under label 27, the Exiles'.
+pub fn a_load_without_a_races_price_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(rows) =
+    fixture_tables.remove(
+      rows: fixture_tables.rows(),
+      table: "CharacterCustomizationSelection",
+      id: 242,
+    )
+    as "the client's table holds the row"
+  assert fixture_tables.edited(
+      rows:,
+      entries: [
+        character_creation.entry(),
+        character_customization_label.entry(),
+        character_customization_selection.entry(),
+        game_formula.entry(),
+      ],
+      requirements: stylist.requirements(),
+      derivations: [],
+    )
+    == Error(table_store.RowMissing(
+      from_table: "CharacterCreation",
+      column: "raceId",
+      to_table: "CharacterCustomizationSelection",
+      id: 4,
+    ))
 }

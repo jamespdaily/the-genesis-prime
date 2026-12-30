@@ -116,9 +116,28 @@ fn an_aurin_man(pool pool: pog.Connection, character character: Int) -> Int {
   account
 }
 
-// Whole server: the click, the buy and the recall pass the sockets, the connection, the character, the store, the unit and the map to two clients and the character list, which no layer below holds together
-pub fn a_player_buys_a_new_look_another_player_sees_test() -> Nil {
-  use <- owned_test.run(60_000)
+/// Two players of class `class_id` in the world beside the stylist, the buyer an Aurin man;
+/// what each has read, and the buyer's unit and the stylist's as it sees them.
+type Scene {
+  Scene(
+    time: driven_time.Time,
+    started: login_support.Started,
+    buyer: game_client.Game,
+    watcher: game_client.Game,
+    account: Int,
+    buyer_id: Int,
+    unit_id: Int,
+    stylist_unit: Int,
+    have: BitArray,
+    watcher_have: BitArray,
+  )
+}
+
+/// The `Scene`, with what `ready` saves for the buyer's character and account before it plays.
+fn scene(
+  class_id class_id: Int,
+  ready ready: fn(pog.Connection, Int, Int) -> Nil,
+) -> Scene {
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(
@@ -133,7 +152,7 @@ pub fn a_player_buys_a_new_look_another_player_sees_test() -> Nil {
       started:,
       number: 1,
       character_name: "Ab Cd",
-      class_id: 4,
+      class_id:,
       level: 10,
     )
   let #(watcher, watcher_id) =
@@ -141,37 +160,64 @@ pub fn a_player_buys_a_new_look_another_player_sees_test() -> Nil {
       started:,
       number: 2,
       character_name: "Zed Qu",
-      class_id: 4,
+      class_id:,
       level: 10,
     )
   beside(pool:, character: buyer_id)
   beside(pool:, character: watcher_id)
   let account = an_aurin_man(pool:, character: buyer_id)
-  mail_store_support.set_credits_in(
-    pool:,
-    character_id: buyer_id,
-    amount: 1_000_000,
-  )
+  ready(pool, buyer_id, account)
 
   send_play(game: buyer, character_id: buyer_id)
   let #(entry, have) = game_client.read_entry_kept(game: buyer, have: <<>>)
   let #(settled, have) = read_settled(time:, game: buyer, have:)
-  let unit_id = game_client.unit_create_player_in(frames: entry).unit_id
   send_play(game: watcher, character_id: watcher_id)
   let #(_, watcher_have) =
     game_client.read_entry_kept(game: watcher, have: <<>>)
   let #(_, watcher_have) =
     read_settled(time:, game: watcher, have: watcher_have)
   let #(_, have) = read_settled(time:, game: buyer, have:)
-
-  game_client.click(
-    game: buyer,
-    unit_id: market_support.creature_unit(
+  Scene(
+    time:,
+    started:,
+    buyer:,
+    watcher:,
+    account:,
+    buyer_id:,
+    unit_id: game_client.unit_create_player_in(frames: entry).unit_id,
+    stylist_unit: market_support.creature_unit(
       frames: list.append(entry, settled),
       creature_id: stylist,
     ),
-    kind: 69,
+    have:,
+    watcher_have:,
   )
+}
+
+// Whole server: the click, the buy and the recall pass the sockets, the connection, the character, the store, the unit and the map to two clients and the character list, which no layer below holds together
+pub fn a_player_buys_a_new_look_another_player_sees_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let Scene(
+    time:,
+    started:,
+    buyer:,
+    watcher:,
+    account:,
+    unit_id:,
+    stylist_unit:,
+    have:,
+    watcher_have:,
+    ..,
+  ) =
+    scene(class_id: 4, ready: fn(pool, buyer_id, _account) {
+      mail_store_support.set_credits_in(
+        pool:,
+        character_id: buyer_id,
+        amount: 1_000_000,
+      )
+    })
+
+  game_client.click(game: buyer, unit_id: stylist_unit, kind: 69)
   game_client.send_encoded(
     game: buyer,
     message_id: new_look_request.message_id,
@@ -285,60 +331,29 @@ fn mordesh_shown(frames: List(Frame)) -> List(UnitCreatePlayer) {
 // Whole server: the buy ends the play at character select and the next entry builds both clients the new race, over the sockets, the connection, the character, the store, the unit and the map, which no layer below holds together
 pub fn a_player_changes_race_and_enters_the_world_with_it_test() -> Nil {
   use <- owned_test.run(60_000)
-  let time = driven_time.new()
-  let started =
-    game_wire_support.world_on(
-      folder: "test/fixture/world_data_stylist",
-      tables: character_tables.shared(),
-      time:,
-      tutorial: False,
-    )
-  let pool = pog.named_connection(started.settings.pool.pool_name)
-  let #(buyer, buyer_id) =
-    new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Ab Cd",
-      class_id: 5,
-      level: 10,
-    )
-  let #(watcher, watcher_id) =
-    new_player_at_level(
-      started:,
-      number: 2,
-      character_name: "Zed Qu",
-      class_id: 5,
-      level: 10,
-    )
-  beside(pool:, character: buyer_id)
-  beside(pool:, character: watcher_id)
-  let account = an_aurin_man(pool:, character: buyer_id)
-  let assert Ok(_) =
-    pog.query(
-      "insert into account_currency (account_id, account_currency_type_id, amount) values ($1, 9, 300)",
-    )
-    |> pog.parameter(pog.int(account))
-    |> pog.execute(pool)
-    as "the account holds the tokens"
+  let Scene(
+    time:,
+    started:,
+    buyer:,
+    watcher:,
+    buyer_id:,
+    stylist_unit:,
+    have:,
+    watcher_have:,
+    ..,
+  ) =
+    scene(class_id: 5, ready: fn(pool, _buyer_id, account) {
+      let assert Ok(_) =
+        pog.query(
+          "insert into account_currency (account_id, account_currency_type_id, amount) values ($1, 9, 300)",
+        )
+        |> pog.parameter(pog.int(account))
+        |> pog.execute(pool)
+        as "the account holds the tokens"
+      Nil
+    })
 
-  send_play(game: buyer, character_id: buyer_id)
-  let #(entry, have) = game_client.read_entry_kept(game: buyer, have: <<>>)
-  let #(settled, have) = read_settled(time:, game: buyer, have:)
-  send_play(game: watcher, character_id: watcher_id)
-  let #(_, watcher_have) =
-    game_client.read_entry_kept(game: watcher, have: <<>>)
-  let #(_, watcher_have) =
-    read_settled(time:, game: watcher, have: watcher_have)
-  let #(_, have) = read_settled(time:, game: buyer, have:)
-
-  game_client.click(
-    game: buyer,
-    unit_id: market_support.creature_unit(
-      frames: list.append(entry, settled),
-      creature_id: stylist,
-    ),
-    kind: 69,
-  )
+  game_client.click(game: buyer, unit_id: stylist_unit, kind: 69)
   game_client.send_encoded(
     game: buyer,
     message_id: new_look_request.message_id,

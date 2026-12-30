@@ -185,10 +185,10 @@ pub fn check_row(
   }
 }
 
-/// The rows that make a character for any account: enabled, not the create screen's model
-/// alone, with no entitlement and no cost.
+/// The rows that make a character for any account: of the rows a player can pick
+/// (`loadout.playable_rows`), those with no entitlement and no cost.
 pub fn open_rows(tables tables: table_store.Tables) -> List(CharacterCreation) {
-  character_creation.all(tables)
+  loadout.playable_rows(tables:)
   |> list.filter(fn(row) { result.is_ok(open_to_all(row)) })
 }
 

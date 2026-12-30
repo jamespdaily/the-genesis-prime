@@ -73,19 +73,25 @@ fn at_the_stylist() -> #(State, Rules) {
   )
 }
 
-/// The client's buy of the new look as the unit forwards it, beside the stylist.
-fn buy(seq: Int) -> character_message.Message {
+/// The client's 0x144 as the unit forwards it, beside the stylist.
+fn forwarded(
+  seq: Int,
+  race race: Int,
+  sex sex: Int,
+  pairs pairs: List(#(Int, Int)),
+  token token: Int,
+) -> character_message.Message {
   character_message.Forwarded(
     seq:,
     intent: intent_character.AfterUnit(
       client_request.Stylist(
         asked: stylist_asked.NewLookRequest(NewLookRequest(
-          race_id: 4,
-          sex: 0,
-          customisation_labels: list.map(new_pairs(), fn(pair) { pair.0 }),
-          customisation_values: list.map(new_pairs(), fn(pair) { pair.1 }),
+          race_id: race,
+          sex:,
+          customisation_labels: list.map(pairs, fn(pair) { pair.0 }),
+          customisation_values: list.map(pairs, fn(pair) { pair.1 }),
           bone_values: stylist_support.new_bones(),
-          service_token: 0,
+          service_token: token,
         )),
       ),
     ),
@@ -94,6 +100,11 @@ fn buy(seq: Int) -> character_message.Message {
       now_ms: 0,
     ),
   )
+}
+
+/// The buy of the new look for the Aurin man's own race and sex, in credits.
+fn buy(seq: Int) -> character_message.Message {
+  forwarded(seq, race: 4, sex: 0, pairs: new_pairs(), token: 0)
 }
 
 fn paid() -> store.CurrencyChange {
@@ -194,31 +205,9 @@ pub fn a_saved_look_is_paid_and_copied_once_test() -> Nil {
   assert driver.all_frames(outs:) == []
 }
 
-/// The client's buy of a Mordesh's body of this sex, paid in tokens.
+/// The buy of a Mordesh's body of this sex, in tokens.
 fn buy_a_new_body(seq: Int, sex: Int) -> character_message.Message {
-  character_message.Forwarded(
-    seq:,
-    intent: intent_character.AfterUnit(
-      client_request.Stylist(
-        asked: stylist_asked.NewLookRequest(NewLookRequest(
-          race_id: 16,
-          sex:,
-          customisation_labels: list.map(stylist_support.mordesh, fn(pair) {
-            pair.0
-          }),
-          customisation_values: list.map(stylist_support.mordesh, fn(pair) {
-            pair.1
-          }),
-          bone_values: stylist_support.new_bones(),
-          service_token: 1,
-        )),
-      ),
-    ),
-    facts: facts_support.at(
-      picture: trainers.picture(creature_id: 51_913, gap: 1.0, alive: True),
-      now_ms: 0,
-    ),
-  )
+  forwarded(seq, race: 16, sex:, pairs: stylist_support.mordesh, token: 1)
 }
 
 pub fn a_saved_new_body_ends_the_play_as_a_camp_does_test() -> Nil {

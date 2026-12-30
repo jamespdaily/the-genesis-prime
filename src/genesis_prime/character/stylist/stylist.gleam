@@ -185,13 +185,14 @@ pub fn judged(
   use <- bool.guard(!window_held, Error(NoWindow))
   let race_id = RaceId(request.race_id)
   let sex = request.sex
-  use new_body <- result.try(new_body(
+  use taken <- result.try(new_body(
     tables:,
     character:,
     race_id:,
     sex:,
     in_tokens: request.service_token != 0,
   ))
+  let new_body = option.map(taken, fn(taken) { taken.body })
   let index = appearance.index(tables:)
   // For another race or sex the window's look is reset, so only its labels are read.
   let opening =
@@ -229,12 +230,8 @@ pub fn judged(
     appearance.check_bones(tables:, race_id:, sex:, bones: request.bone_values)
     |> result.map_error(WrongBones),
   )
-  use #(price, bones) <- result.try(case new_body {
-    Some(_) ->
-      Ok(#(
-        race_price(tables:, faction_id: character.faction_id, race_id:),
-        request.bone_values,
-      ))
+  use #(price, bones) <- result.try(case taken {
+    Some(taken) -> Ok(#(payment.Tokens(taken.tokens), request.bone_values))
     None -> same_body_price(tables:, character:, opening:, look:, request:)
   })
   use paid <- result.map(
@@ -244,14 +241,21 @@ pub fn judged(
   Change(new_body:, look:, bones:, paid:)
 }
 
-/// The race and sex the request takes in place of the character's, if it takes another.
+/// Another race or sex a request takes, and the service tokens it costs: the race's cost under
+/// the faction's race label, whichever of the two changes.
+type Taken {
+  Taken(body: store.NewBody, tokens: Int)
+}
+
+/// The race and sex the request takes in place of the character's, if it takes another. The
+/// client's window sets only a race its faction's race label lists (`0x14002eaf0`).
 fn new_body(
   tables tables: table_store.Tables,
   character character: Character,
   race_id race_id: RaceId,
   sex sex: Int,
   in_tokens in_tokens: Bool,
-) -> Result(Option(store.NewBody), Refusal) {
+) -> Result(Option(Taken), Refusal) {
   use <- bool.guard(
     race_id == character.race_id && sex == character.gender,
     Ok(None),
@@ -266,8 +270,17 @@ fn new_body(
     ),
     Error(NotCreatable),
   )
+  use tokens <- result.try(
+    race_cost(
+      tables:,
+      prices: table_store.derived(tables:, key: prices_key),
+      faction_id: character.faction_id,
+      race_id:,
+    )
+    |> result.replace_error(NotCreatable),
+  )
   use <- bool.guard(!in_tokens, Error(NewBodyNeedsTokens))
-  Ok(Some(store.NewBody(race_id:, sex:)))
+  Ok(Some(Taken(body: store.NewBody(race_id:, sex:), tokens:)))
 }
 
 /// The price of a change of the look of the character's own race and sex, and the bones it
@@ -308,24 +321,6 @@ fn same_body_price(
     price(tables:, bought:, bones_moved:, in_tokens: request.service_token != 0),
     bones,
   ))
-}
-
-/// The service tokens another race or sex costs: the race's cost under the faction's race
-/// label, whichever of the two changes.
-fn race_price(
-  tables tables: table_store.Tables,
-  faction_id faction_id: Int,
-  race_id race_id: RaceId,
-) -> payment.Price {
-  let assert Ok(cost) =
-    race_cost(
-      tables:,
-      prices: table_store.derived(tables:, key: prices_key),
-      faction_id:,
-      race_id:,
-    )
-    as "the table load fails without a race price for each pair creation offers"
-  payment.Tokens(cost)
 }
 
 /// The cost of the race under the race label of the faction.
