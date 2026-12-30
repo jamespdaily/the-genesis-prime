@@ -3046,7 +3046,7 @@ fn own_status_of(row row: sql.LoadOwnStatusRow) -> store.OwnStatus {
     ),
     friend_requests_blocked: row.friend_requests_blocked,
     holomark: store.holomark_of(row.holomark),
-    nameplate_guild: None,
+    nameplate_guild: option.map(row.nameplate_guild_id, store.GuildId),
   )
 }
 
@@ -3103,7 +3103,24 @@ fn own_status_saved(
         refused: store.OwnStatusRefused,
       )
     }
-    store.SaveNameplateGuild(..) -> Ok(store.OwnStatusNotHeld)
+    store.SaveNameplateGuild(account_id:, character_id:, session_epoch:, guild:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      let store.GuildId(guild) = guild
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.save_nameplate_guild(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          guild,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) { own_status_held(held: row.held) },
+        refused: store.OwnStatusRefused,
+      )
+    }
     store.SaveHolomarkChoice(
       account_id:,
       character_id:,
