@@ -14,7 +14,7 @@
 //// unit ─ Spend(from, ref, item_guid, facts) ─▶ character ─ Ask(SpendItem | DeleteItem) ─▶ Copy(Items, answered: ref)
 //// unit ─ MemberReport(from, values) ─▶ character ─ Report ─▶ groups service
 //// unit ─ Learn(from, schematic) ─▶ character ─ Ask(LearnSchematic) ─ Learned ─▶ 0x085F
-//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer | ChallengeTimer), Expiring(facts) ─▶ character
+//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer | ChallengeTimer | PvpFlagTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
 //// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
@@ -510,6 +510,8 @@ pub type Timer {
   QuestDeadlineTimer
   /// The earliest moment a drop's corpse in the loot holder runs out.
   LootHolderTimer
+  /// The time until the PvP flag goes off ran out.
+  PvpFlagTimer
   /// The next moment a mail of the player is due or one to or from them runs out.
   MailTimer
   /// The next moment one of the player's commodity orders runs out.

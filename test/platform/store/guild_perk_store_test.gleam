@@ -105,7 +105,7 @@ pub fn guild_store_two_activations_pay_once_test() -> Nil {
   // Every member's next standing carries the perk, with the time it ends.
   let #(_, standings) =
     guild_store_support.settle(store:, characters: [second.character])
-  let assert [store.CharacterStanding(standing: Some(standing), ..)] = standings
+  let assert [store.CharacterStanding(guilds: [standing], ..)] = standings
   let assert [store.GuildPerkHeld(perk_id: 6, active_until_ms: Some(until))] =
     standing.perks
   let now_ms =
@@ -123,7 +123,7 @@ pub fn guild_store_two_activations_pay_once_test() -> Nil {
   )
   let #(_, standings) =
     guild_store_support.settle(store:, characters: [second.character])
-  let assert [store.CharacterStanding(standing: Some(standing), ..)] = standings
+  let assert [store.CharacterStanding(guilds: [standing], ..)] = standings
   assert standing.perks
     == [store.GuildPerkHeld(perk_id: 6, active_until_ms: None)]
   account_store_support.stop(store)

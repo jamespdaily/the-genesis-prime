@@ -27,6 +27,7 @@
 //// - The 99th percentile of a bank ask's wait is under `latency_limit_ms`, every ask is
 ////   answered with its move and every guild has earned influence.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/registry
@@ -42,8 +43,8 @@ import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/io
 import gleam/list
-import gleam/option.{Some}
 import gleam/otp/static_supervisor as supervisor
+import gleam/result
 import load/load_guilds
 import load/load_judged.{Condition, Judged}
 import load/load_queue
@@ -119,7 +120,12 @@ pub fn main() -> Nil {
       settings:,
       connection: member.number,
       character: member.character_id,
-      command: guilds_rule.Enter(level: 50, arrived: True, enter_number: 1),
+      command: guilds_rule.Enter(
+        level: 50,
+        path: 1,
+        arrived: True,
+        enter_number: 1,
+      ),
     )
   })
   let sent = all_settled(settled:, left: list.length(members), held: dict.new())
@@ -143,7 +149,7 @@ pub fn main() -> Nil {
   let turns = seconds * 1000 / turn_ms
   list.each(load_guilds.indices(turns), fn(turn) {
     process.sleep(int.max(0, begin_ms + turn * turn_ms - runtime.monotonic_ms()))
-    kills(settings:, members: by_number, turn:)
+    kills(settings:, members: by_number, guild_of: sent, turn:)
     moves(settings:, members: by_number, guild_of: sent, turn:, answers:)
   })
   let asked = seconds * bank_asks_per_second
@@ -219,10 +225,12 @@ fn seeded(pool: pog.Connection) -> List(Member) {
   |> list.index_map(fn(members, index) {
     load_guilds.write_guild(
       pool:,
+      kind: guild_kind.guild,
       name: "Kill " <> int.to_string(index),
       members:,
     )
   })
+  load_guilds.write_circles(pool:, name: "Kill ring", characters: made.rows)
   list.index_map(made.rows, fn(character_id, index) {
     Member(number: index + 1, character_id:, session_epoch:, account_id:)
   })
@@ -236,9 +244,11 @@ fn member_of(members: Dict(Int, Member), number: Int) -> Member {
 fn guild_sent(message: exchange.Message) -> Result(store.GuildId, Nil) {
   case message {
     exchange.SentByGuilds(addressed: guilds_rule.Addressed(
-      delivery: guilds_rule.Standing(guild: Some(standing), ..),
+      delivery: guilds_rule.Standing(guilds:, ..),
       ..,
-    )) -> Ok(standing.guild_id)
+    )) ->
+      list.find(guilds, fn(one) { one.guild.kind == guild_kind.guild })
+      |> result.map(fn(one) { one.guild.guild_id })
     _ -> Error(Nil)
   }
 }
@@ -270,6 +280,7 @@ fn all_settled(
 fn kills(
   settings settings: server.Settings,
   members members: Dict(Int, Member),
+  guild_of guild_of: Dict(Int, store.GuildId),
   turn turn: Int,
 ) -> Nil {
   let each = kills_per_second * turn_ms / 1000
@@ -283,6 +294,10 @@ fn kills(
       connection: member.number,
       character: member.character_id,
       group: [member.character_id, member_of(members, partner + 1).character_id],
+      guild: load_wait_lock.expect(
+        dict.get(guild_of, member.number),
+        "the member was sent its guild",
+      ),
     )
   })
 }

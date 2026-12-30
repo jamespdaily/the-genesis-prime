@@ -987,7 +987,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Groups",
-      missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no PvP flag exists on the server, and a group may hold both factions.",
+      missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no rule of a group reads a player's flag or faction, and a group may hold both factions.",
     ),
   ]
 }

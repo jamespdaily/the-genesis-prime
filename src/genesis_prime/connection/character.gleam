@@ -1336,12 +1336,14 @@ fn carried_out(
         original:,
         now:,
         outs: rest,
-        written: list.append(written, [
-          connection_state.deadline_timer_move(
+        written: list.append(
+          written,
+          connection_state.deadline_timer_moved(
+            session:,
             timer: connection_state.timer_of(deadline: timer),
             move:,
           ),
-        ]),
+        ),
       )
   }
 }

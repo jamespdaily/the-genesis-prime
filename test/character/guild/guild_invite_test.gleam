@@ -12,7 +12,7 @@
 
 import bots/bot_frames
 import genesis_prime/character/guild/guild.{
-  type Effect, type Player, type State as Feature, Inviting, Player, Send, Shell,
+  type Effect, type Player, type State as Feature, Inviting, Send, Shell,
   TellGuilds,
 }
 import genesis_prime/character/guild/guild_invite
@@ -22,12 +22,11 @@ import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Command, type Delivery, Addressed, Change, ChangeRequest, Done,
+  type Command, type Delivery, Addressed, Change, ChangeRequest, Counted, Done,
   FromCharacter, MemberGone, Roster, RosterRequest, Standing, Unsettled,
 }
 import genesis_prime/platform/step/step.{ConnectionId, WatchId}
 import genesis_prime/platform/store/store.{type GuildStanding, GuildId}
-import genesis_prime/shared/guild/guild_tell.{type Tell}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import platform/store/guild_store_support
@@ -36,20 +35,12 @@ import tools/owned_test
 
 const realm = 3
 
-fn player(number number: Int, name name: String) -> Player {
-  Player(..guilds.player(number), name:, level: 12, path: 1)
-}
-
 fn inviter() -> Player {
-  player(1, "Zed Qu")
+  guilds.named_player(1, "Zed Qu")
 }
 
 fn invitee() -> Player {
-  player(2, "Abe Cd")
-}
-
-fn entered(player: Player) -> Feature {
-  guild.entered(state: guild.new(), player:, realm_id: realm).0
+  guilds.named_player(2, "Abe Cd")
 }
 
 /// The delivery as the service sends it: a standing answers the feature's last Enter.
@@ -59,8 +50,7 @@ fn given(
   delivery: Delivery,
 ) -> #(Feature, List(Effect)) {
   let delivery = case delivery {
-    Standing(guild:, online_count:, ..) ->
-      Standing(guild:, online_count:, enter_number: state.enter_number)
+    Standing(guilds:, ..) -> Standing(guilds:, enter_number: state.enter_number)
     _ -> delivery
   }
   guild.delivered(
@@ -80,13 +70,8 @@ fn standing_of_7(rank rank: Int, members members: Int) -> GuildStanding {
 }
 
 fn in_guild_7(rank rank: Int, members members: Int) -> Feature {
-  let standing =
-    Standing(
-      guild: Some(standing_of_7(rank:, members:)),
-      online_count: 1,
-      enter_number: 1,
-    )
-  given(entered(inviter()), inviter(), standing).0
+  let standing = guilds.standing_of([standing_of_7(rank:, members:)])
+  given(guilds.entered(inviter(), realm), inviter(), standing).0
 }
 
 fn leader() -> Feature {
@@ -95,8 +80,8 @@ fn leader() -> Feature {
 
 /// A character that was told it is in no guild.
 fn in_none(player: Player) -> Feature {
-  let none = Standing(guild: None, online_count: 0, enter_number: 1)
-  given(entered(player), player, none).0
+  let none = Standing(guilds: [], enter_number: 1)
+  given(guilds.entered(player, realm), player, none).0
 }
 
 fn operated(
@@ -194,17 +179,6 @@ fn asked_of_shell(effects: List(Effect)) -> List(guild_invite.ShellEffect) {
   })
 }
 
-/// The tells the effects send another connection.
-fn tells(effects: List(Effect)) -> List(Tell) {
-  list.filter_map(asked_of_shell(effects), fn(effect) {
-    case effect {
-      guild_invite.TellWatched(tell:, ..) | guild_invite.Tell(tell:, ..) ->
-        Ok(tell)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// Each 0x4C9 the effects write: its result and the name it is about.
 fn results(effects: List(Effect)) -> List(#(GuildResult, String)) {
   list.filter_map(effects, fn(effect) {
@@ -226,7 +200,7 @@ fn reaching(
   invitee invitee: Player,
   ignores ignores: List(Int),
 ) -> #(Feature, List(Effect)) {
-  let assert [tell] = tells(invites(leader()).1) as "the invite is told"
+  let assert [tell] = guilds.tells(invites(leader()).1) as "the invite is told"
   guild.told(state:, player: invitee, tell:, ignores:)
 }
 
@@ -241,7 +215,7 @@ fn answers(state: Feature, accepted: Bool) -> #(Feature, List(Effect)) {
 
 /// What the inviter shows of a tell that comes back to it.
 fn back(state: Feature, effects: List(Effect)) -> #(Feature, List(Effect)) {
-  let assert [tell] = tells(effects) as "one tell comes back"
+  let assert [tell] = guilds.tells(effects) as "one tell comes back"
   guild.told(state:, player: inviter(), tell:, ignores: [])
 }
 
@@ -259,7 +233,7 @@ pub fn guild_character_second_change_is_refused_while_one_is_pending_test() -> N
     ],
     fn(second) {
       assert results(second.1) == busy
-      assert commands(second.1) == [] && tells(second.1) == []
+      assert commands(second.1) == [] && guilds.tells(second.1) == []
     },
   )
   // The watch on the service ends: the change will have no Done.
@@ -272,8 +246,9 @@ pub fn guild_character_second_change_is_refused_while_one_is_pending_test() -> N
     )
   let standing =
     Standing(
-      guild: Some(standing_of_7(rank: 0, members: 2)),
-      online_count: 1,
+      guilds: [
+        Counted(guild: standing_of_7(rank: 0, members: 2), online_count: 1),
+      ],
       enter_number: 2,
     )
   let #(settled, _) = given(again, inviter(), standing)
@@ -370,7 +345,7 @@ pub fn guild_character_changes_wait_their_turn_test() -> Nil {
 
   // A change that waits keeps the guild's name of the moment it was asked.
   let waiting = modify.0(add.0(leader(), 1).0, 2).0
-  let none = Standing(guild: None, online_count: 0, enter_number: 1)
+  let none = Standing(guilds: [], enter_number: 1)
   let #(gone, _) = given(waiting, inviter(), none)
   assert commands(finished(gone, None).1) == [change_of(modify.1, sent_ms: 2)]
 
@@ -389,12 +364,7 @@ pub fn guild_character_changes_wait_their_turn_test() -> Nil {
   let once = ended(waiting)
   let twice = guild.retry_due(state: ended(once), player: inviter()).0
   list.each([once, twice], fn(again) {
-    let standing =
-      Standing(
-        guild: Some(standing_of_7(rank: 0, members: 2)),
-        online_count: 1,
-        enter_number: 1,
-      )
+    let standing = guilds.standing_of([standing_of_7(rank: 0, members: 2)])
     let #(settled, _) = given(again, inviter(), standing)
     let #(asked, effects) = rename.0(settled, 6)
     assert commands(effects) == [change_of(rename.1, sent_ms: 6)]
@@ -441,7 +411,7 @@ pub fn guild_character_operation_of_another_realm_is_refused_test() -> Nil {
           now_ms: 0,
         )
       assert results(effects) == [#(guild_result.NotInThatGuild, "")]
-      assert commands(effects) == [] && tells(effects) == []
+      assert commands(effects) == [] && guilds.tells(effects) == []
     },
   )
 }
@@ -485,7 +455,7 @@ pub fn guild_character_invite_reaches_the_named_player_test() -> Nil {
   let #(heard, effects_back) = back(sent, effects)
   assert results(effects_back) == [#(guild_result.InviteSent, "Abe Cd")]
   assert asked_of_shell(effects_back) == [guild_invite.Unwatch(watch:)]
-  assert list.length(tells(invites(heard).1)) == 1
+  assert list.length(guilds.tells(invites(heard).1)) == 1
     as "the inviter keeps nothing about the invite"
 
   let #(_, effects) = answers(held, True)
@@ -505,7 +475,7 @@ pub fn guild_character_invite_reaches_the_named_player_test() -> Nil {
 pub fn guild_character_invite_refusals_test() -> Nil {
   use <- owned_test.run(10_000)
   // What the inviter's own view refuses: nothing is told to anyone.
-  let other = given(entered(inviter()), inviter(), Unsettled).0
+  let other = given(guilds.entered(inviter(), realm), inviter(), Unsettled).0
   list.each(
     [
       #(
@@ -533,19 +503,26 @@ pub fn guild_character_invite_refusals_test() -> Nil {
   // What the invited connection refuses, which frees the inviter's one request.
   let holder = holding()
   let member = in_guild_7(rank: 9, members: 3)
+  let other_guild =
+    given(
+      guilds.entered(invitee(), realm),
+      invitee(),
+      guilds.standing_of([guilds.standing(2, guild: 8, rank: 9, members: 3)]),
+    ).0
   let free = in_none(invitee())
   list.each(
     [
       #(
         "unknown: the connection plays another",
         free,
-        player(2, "Other Name"),
+        guilds.named_player(2, "Other Name"),
         [],
         guild_result.UnknownCharacter,
       ),
+      #("in this guild", member, invitee(), [], guild_result.AlreadyAMember),
       #(
-        "in a guild",
-        member,
+        "in another guild",
+        other_guild,
         invitee(),
         [],
         guild_result.CharacterCannotJoinMoreGuilds,
@@ -574,7 +551,7 @@ pub fn guild_character_invite_refusals_test() -> Nil {
       ),
       #(
         "no standing yet",
-        entered(invitee()),
+        guilds.entered(invitee(), realm),
         invitee(),
         [],
         guild_result.UnableToProcess,
@@ -587,7 +564,7 @@ pub fn guild_character_invite_refusals_test() -> Nil {
       assert results(effects) == [] as name
       let #(freed, effects) = back(invites(leader()).0, effects)
       assert results(effects) == [#(result, "Abe Cd")] as name
-      assert list.length(tells(invites(freed).1)) == 1 as name
+      assert list.length(guilds.tells(invites(freed).1)) == 1 as name
     },
   )
 
@@ -597,7 +574,7 @@ pub fn guild_character_invite_refusals_test() -> Nil {
   let assert Ok(#(freed, effects)) =
     guild.watch_ended(state: sent, player: inviter(), watch:, end: step.Crashed)
   assert results(effects) == [#(guild_result.UnknownCharacter, "Abe Cd")]
-  assert list.length(tells(invites(freed).1)) == 1
+  assert list.length(guilds.tells(invites(freed).1)) == 1
   assert guild.watch_ended(
       state: sent,
       player: inviter(),
@@ -647,8 +624,11 @@ pub fn guild_character_invite_expiry_closes_the_window_test() -> Nil {
   let #(_, effects_back) = back(leader(), effects)
   assert results(effects_back)
     == [#(guild_result.PendingInviteExpired, "Abe Cd")]
-  // An accept after it does nothing.
-  assert answers(after, True) == #(after, [])
+  // An accept after it is told there is none, since a circle's window stays open
+  // (`lua.CirclesMain.invite_window`).
+  let #(still, late) = answers(after, True)
+  assert still == after && commands(late) == []
+  assert results(late) == [#(guild_result.NoPendingInvites, "")]
 
   // The old timer after an answer does nothing.
   list.each([True, False], fn(accepted) {
@@ -668,10 +648,10 @@ pub fn guild_character_decline_tells_the_inviter_test() -> Nil {
   let #(_, effects_back) = back(leader(), effects)
   assert results(effects_back) == [#(guild_result.InviteDeclined, "Abe Cd")]
   // The connection plays another character by now.
-  let assert [tell] = tells(effects)
+  let assert [tell] = guilds.tells(effects)
   assert guild.told(
       state: leader(),
-      player: player(9, "Other Name"),
+      player: guilds.named_player(9, "Other Name"),
       tell:,
       ignores: [],
     ).1
@@ -730,7 +710,7 @@ pub fn guild_character_each_done_frees_its_own_request_test() -> Nil {
 pub fn guild_character_member_counts_follow_the_notices_test() -> Nil {
   use <- owned_test.run(10_000)
   let full = in_guild_7(rank: 0, members: 500)
-  assert tells(invites(full).1) == []
+  assert guilds.tells(invites(full).1) == []
   let gone =
     MemberGone(
       guild: GuildId(7),
@@ -739,7 +719,7 @@ pub fn guild_character_member_counts_follow_the_notices_test() -> Nil {
       online_count: 1,
     )
   let room = given(full, inviter(), gone).0
-  assert list.length(tells(invites(room).1)) == 1
+  assert list.length(guilds.tells(invites(room).1)) == 1
   let joined =
     guilds_rule.MemberChanged(
       guild: GuildId(7),
@@ -750,7 +730,7 @@ pub fn guild_character_member_counts_follow_the_notices_test() -> Nil {
       member_count: 500,
       online_count: 2,
     )
-  assert tells(invites(given(room, inviter(), joined).0).1) == []
+  assert guilds.tells(invites(given(room, inviter(), joined).0).1) == []
 }
 
 pub fn guild_character_save_of_five_tabs_and_two_limits_all_pass_test() -> Nil {

@@ -10,6 +10,7 @@ import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/message as character_message
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/group_invite.{GroupInvite}
 import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
 import genesis_prime/data/message/guild_operation
@@ -96,6 +97,7 @@ pub fn each_arm_no_other_test_reaches_gives_its_outs_test() -> Nil {
           inviter: store.character_id(number: 7),
           inviter_name: "Bo",
           guild: store.GuildId(7),
+          kind: guild_kind.guild,
           guild_name: "Herbalists",
         ),
         invitee: string.lowercase(state.loaded.name),

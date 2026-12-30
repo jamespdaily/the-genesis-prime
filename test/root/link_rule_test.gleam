@@ -849,7 +849,9 @@ pub fn guild_delete_member_tells_the_service_test() -> Nil {
     ).0
   let stage = InCharacterSelect(holder: holder(), select: deleting)
   let answer =
-    store.Deleted(answer: store.CharacterDeletedFromGuild(guild_id: GuildId(3)))
+    store.Deleted(
+      answer: store.CharacterDeletedFromGuilds(guild_ids: [GuildId(3)]),
+    )
   let #(_, outs) =
     game_link.step(
       at(stage),
@@ -2864,6 +2866,7 @@ pub fn a_message_the_character_holds_is_not_told_twice_test() -> Nil {
       guild: 0,
       tradeskills: 0,
       group: 0,
+      pvp_flag: 0,
     )
   let #(held, revision) =
     barrier.sent(barrier: barrier.new(revisions:), kind: copy.BarsKind)

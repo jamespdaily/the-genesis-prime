@@ -124,6 +124,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/world/grid_point
 import genesis_prime/data/world/start_place.{type Place, Facing}
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/migration.{
   type Recorded, Migration, NoRecord, NotOnSearchPath, Recorded, Unreadable,
@@ -157,7 +158,7 @@ import genesis_prime/platform/store/store.{
   AchievementsNotHeld, AchievementsRefused, AchievementsSaved, ActionSetRefused,
   ActionSlotRow, ActiveQuest, AddFriendship, AmpRow, Bind, BindNotHeld,
   BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath, Character,
-  CharacterCreated, CharacterDeleted, CharacterDeletedFromGuild, CharacterFound,
+  CharacterCreated, CharacterDeleted, CharacterDeletedFromGuilds, CharacterFound,
   CharacterLoaded, CharacterNotFound, CharacterRenamed, ChargesFilled,
   CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
   DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount,
@@ -7651,6 +7652,7 @@ fn load_character(
           naming: naming(row.needs_rename),
           shown_title_id: row.shown_title_id,
           input_key_set: row.input_key_set,
+          pvp_flags: 0,
         ),
         collected: list.map(collected_rows, fn(row) {
           store.CollectedSpell(spell4_id: row.spell4_id, position: row.position)
@@ -8283,6 +8285,7 @@ fn character(row: sql.ListCharactersRow) -> Character {
     naming: naming(row.needs_rename),
     shown_title_id: row.shown_title_id,
     input_key_set: row.input_key_set,
+    pvp_flags: 0,
   )
 }
 
@@ -8433,9 +8436,9 @@ type CreateRow {
 /// the row locks of its custom chat channels
 /// (lock_character_chat_channels.sql): the delete removes member rows, and the table's trigger
 /// that keeps a channel whole must decide on rows no leave, kick, pass or join is changing,
-/// and the row lock of its guild (lock_guild_of_character.sql). The guild and the rank are
-/// read after that lock (find_guild_of_character.sql): the leader of a guild is not deleted,
-/// another member's row goes with the character. Then the auctions it sells or leads
+/// and the row locks of its guild and circles (lock_guild_of_character.sql). Each and its rank
+/// are read after those locks (find_guild_of_character.sql): one who leads any of them is not
+/// deleted, another member's rows go with the character. Then the auctions it sells or leads
 /// (`delete_auctions`), then the row locks of the mail to and from it
 /// (lock_character_mail.sql), and the mail that ends with it (delete_character_mail.sql): mail that
 /// holds the goods of a sender who exists stays, unless it never runs out, and the sender's next
@@ -8475,10 +8478,12 @@ fn delete_character(
           character_id,
           account_id,
         ))
-        case guild.rows {
-          [sql.FindGuildOfCharacterRow(rank_index: 0, ..)] ->
-            Ok(unit_of_work.one(GuildLeaderRefused))
-          rows -> {
+        let led =
+          list.count(guild.rows, fn(row) {
+            row.rank_index == guild_change.leader_rank
+          })
+        case led {
+          0 -> {
             use _ <- result.try(delete_auctions(connection, character_id))
             use _ <- result.try(sql.lock_character_mail(
               connection,
@@ -8493,19 +8498,23 @@ fn delete_character(
               character_id,
               account_id,
             ))
-            case deleted.rows, rows {
+            case deleted.rows, guild.rows {
               [], _ -> Ok(unit_of_work.one(NoSuchCharacter))
               [_], [] -> Ok(unit_of_work.one(CharacterDeleted))
-              [_], [sql.FindGuildOfCharacterRow(guild_id:, ..)] ->
+              [_], rows ->
                 Ok(
                   unit_of_work.one(
-                    CharacterDeletedFromGuild(guild_id: store.GuildId(guild_id)),
+                    CharacterDeletedFromGuilds(
+                      guild_ids: list.map(rows, fn(row) {
+                        store.GuildId(row.guild_id)
+                      }),
+                    ),
                   ),
                 )
-              _, _ ->
-                panic as "a character id is unique, and it is in one guild at most"
+              _, _ -> panic as "a character id is unique"
             }
           }
+          _ -> Ok(unit_of_work.one(GuildLeaderRefused(led:)))
         }
       })
     }),

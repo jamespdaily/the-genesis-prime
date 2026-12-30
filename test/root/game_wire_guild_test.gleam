@@ -367,7 +367,37 @@ fn two_on(
   )
 }
 
-// Whole server: two bots found a guild at the content load's registrar, invite, accept, kick and relog over real sockets, which holds the client's frames, the routing, the connections, the guilds service and the store together as no layer below does
+/// The frames up to the last part of the roster of each of the guilds `guild_ids`, and each
+/// guild's members by name.
+fn rosters_of(
+  time time: Time,
+  game game: Game,
+  have have: BitArray,
+  guild_ids guild_ids: List(Int),
+) -> #(List(List(String)), BitArray) {
+  let parts = fn(frames) {
+    bot_frames.decoded(frames, guild_roster.message_id, guild_roster.decode)
+  }
+  let #(frames, have) =
+    await_settled(time:, game:, have:, what: "each roster", found: fn(frames) {
+      list.all(guild_ids, fn(id) {
+        list.any(parts(frames), fn(part) {
+          part.guild_id == id && part.done == 1
+        })
+      })
+    })
+  let names =
+    list.map(guild_ids, fn(id) {
+      parts(frames)
+      |> list.filter(fn(part) { part.guild_id == id })
+      |> list.flat_map(fn(part) { part.members })
+      |> list.map(fn(member) { member.name })
+      |> list.sort(string.compare)
+    })
+  #(names, have)
+}
+
+// Whole server: two bots found a guild at the content load's registrar, invite, accept, kick and relog over real sockets, and share a circle beside it, which holds the client's frames, the routing, the connections, the guilds service and the store together as no layer below does
 pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -379,9 +409,67 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
     zed:,
     zed_id:,
     zed_have:,
+    created:,
     operate:,
     ..,
   ) = two_in_a_guild(time:)
+
+  // The Exile founder and the Dominion member share a circle too.
+  guild_bot.found_circle(game: ab, name: "Dawn Ring")
+  let #(founded, ab_have) =
+    until_result(
+      time:,
+      game: ab,
+      have: ab_have,
+      result: guild_result.YouCreated,
+    )
+  let circle = told(frames: founded, result: guild_result.YouCreated).guild_id
+  driven_time.advance(time, ms: 1)
+  let in_circle = fn(operation, name) {
+    guild_bot.operate(
+      game: ab,
+      realm_id: created.realm_id,
+      guild_id: circle,
+      operation:,
+      name:,
+    )
+  }
+  in_circle(guild_operation.Invite, "zed qu")
+  let #(_, ab_have) =
+    until_result(
+      time:,
+      game: ab,
+      have: ab_have,
+      result: guild_result.InviteSent,
+    )
+  let #(shown, zed_have) =
+    until(time:, game: zed, have: zed_have, message_id: guild_invite.message_id)
+  let assert [invite] =
+    bot_frames.decoded(shown, guild_invite.message_id, guild_invite.decode)
+  assert #(invite.guild_name, invite.guild_type) == #("Dawn Ring", 2)
+  guild_bot.accept(game: zed)
+  let #(_, zed_have) =
+    until_result(
+      time:,
+      game: zed,
+      have: zed_have,
+      result: guild_result.YouJoined,
+    )
+  let #(_, ab_have) =
+    until_result(
+      time:,
+      game: ab,
+      have: ab_have,
+      result: guild_result.InviteAccepted,
+    )
+  operate(guild_operation.RequestRoster, "")
+  in_circle(guild_operation.RequestRoster, "")
+  let #(rosters, ab_have) =
+    rosters_of(time:, game: ab, have: ab_have, guild_ids: [
+      created.guild_id,
+      circle,
+    ])
+  assert rosters == [["Ab Cd", "Zed Qu"], ["Ab Cd", "Zed Qu"]]
 
   operate(guild_operation.Kick, "zed qu")
   let #(news, ab_have) =
@@ -404,15 +492,26 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
   let #(_, zed_have) =
     game_client.camp_and_play(game: zed, have: zed_have, character_id: zed_id)
   driven_time.advance(time, ms: 1)
-  let #(again, _) =
+  let #(again, zed_have) =
     until(time:, game: zed, have: zed_have, message_id: guild_list.message_id)
-  assert listed(frames: again) == [] as "the kicked member relogs in no guild"
+  assert listed(frames: again) == [#("Dawn Ring", 2)]
+    as "the kicked member relogs in its circle alone"
   let #(_, ab_have) =
     game_client.camp_and_play(game: ab, have: ab_have, character_id: ab_id)
   driven_time.advance(time, ms: 1)
   let #(again, _) =
     until(time:, game: ab, have: ab_have, message_id: guild_list.message_id)
-  assert listed(frames: again) == [#("Iron Oak", 1)]
+  assert listed(frames: again) == [#("Iron Oak", 1), #("Dawn Ring", 2)]
+
+  guild_bot.operate(
+    game: zed,
+    realm_id: created.realm_id,
+    guild_id: circle,
+    operation: guild_operation.Leave,
+    name: "",
+  )
+  let #(_, _) =
+    until_result(time:, game: zed, have: zed_have, result: guild_result.YouQuit)
   game_client.close(game: zed)
   game_client.close(game: ab)
   login_support.stop(started)

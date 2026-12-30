@@ -18,7 +18,10 @@
 
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/world/start_place
+import genesis_prime/platform/address/generation
 import genesis_prime/shared/spell/spell_plan.{
   type Spell, type TargetAim, FacesWithin, Limits, MustBeDead, MustBeInCombat,
   OutOfCombatOnly, PetBits, Spell, TargetAim,
@@ -27,13 +30,19 @@ import genesis_prime/shared/spell/target_mechanic.{Targeted, Targeting}
 import genesis_prime/shared/unit/faction_level.{
   type Disposition, Friendly, Hostile, Neutral,
 }
+import genesis_prime/shared/unit/unit_news.{PvpFlags}
 import genesis_prime/unit/cast/press_target
 import genesis_prime/unit/cast/state.{type Caster, type Verdict} as cast_state
 import genesis_prime/unit/sight/held_state.{type HeldState, HeldState}
 import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}
+import genesis_prime/unit/sight/shown.{ShownPlayer}
+import genesis_prime/unit/state as unit_state
+import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import root/unit_take_support
+import support/game_connection_support
 import support/player_state_support
 import support/spell_tables
 import tools/owned_test
@@ -889,4 +898,50 @@ pub fn the_faction_tests_of_a_press_at_another_player_follow_the_clients_branche
       }
     },
   )
+}
+
+// `0x1403b4560`: a press at a Friendly player who is flagged, by a caster who is not, is 323
+// (Caster_MustBe_PvpFlagged); the flag the check reads is the one the viewer's picture holds.
+pub fn a_press_at_a_flagged_friend_follows_the_change_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let entered = unit_take_support.entered()
+  let other = game_connection_support.another_unit()
+  let friend =
+    UnitCreatePlayer(
+      ..other,
+      tail: UnitCreateTail(
+        ..other.tail,
+        faction_id: entered.unit.tail.faction_id,
+      ),
+    )
+  let told = fn(viewer, news) {
+    unit_take_support.with_news(
+      state: viewer,
+      news: [game_connection_support.news_of(unit_id: 9, news:)],
+      monotonic_ms: 0,
+    )
+  }
+  let pressed = fn(viewer: unit_state.State) {
+    let assert Ok(ShownPlayer(state:)) = dict.get(viewer.shown, 9)
+      as "the friend is shown"
+    let ally = ally()
+    first_refusal(
+      spell: mind_over_body(),
+      caster: caster(),
+      target: PlayerState(..state, place: ally.place),
+    )
+  }
+  let viewer =
+    told(
+      entered,
+      game_connection_support.appeared(
+        unit: friend,
+        generation: generation.first(),
+      ),
+    )
+  assert pressed(viewer) == Passes as "a friend with no flag"
+  let flagged = told(viewer, PvpFlags(pvp_flags: 1))
+  assert pressed(flagged) == Refuses(result: 323) as "323 after the news"
+  assert pressed(told(flagged, PvpFlags(pvp_flags: 0))) == Passes
+    as "and passes again once the flag is gone"
 }
