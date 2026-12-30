@@ -4071,9 +4071,15 @@ fn ready_to_strike(
     return: Ok(Gone(bot:)),
   )
   let now_ms = map_now(bot:)
+  // A route judges the reach where the unit will be when the press lands: a wandering
+  // creature can walk out of it in that time, and the press then strikes nothing.
+  let lands_ms = case bot.going {
+    Some(_) -> press.lands_ms
+    None -> 0
+  }
   let #(unit, walking_home) = case motion_of(bot:, unit_id:) {
     Ok(motion) -> #(
-      game_client.place_of(motion:, now_ms:),
+      game_client.place_of(motion:, now_ms: now_ms + lands_ms),
       game_client.walking_home(
         motion:,
         in_combat: set.contains(bot.units.fighting, unit_id),
