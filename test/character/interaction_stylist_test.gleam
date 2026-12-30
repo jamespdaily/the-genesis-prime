@@ -36,8 +36,9 @@ fn click(creature_id creature_id: Int, gap gap: Float) -> interaction.Window {
 
 /// Whether the stylist's window is still held when the player sees these units.
 fn held_seeing(picture: shown.Picture) -> Bool {
-  interaction.stylist_held(
+  interaction.unit_window_held(
     window: Some(Stylist(unit_id: trainers.unit)),
+    kind: interaction.stylist_kind,
     player: trainers.player(faction: Exile, level: 10),
     facts: facts_support.at(picture:, now_ms: 0),
     tables: character_tables.shared(),

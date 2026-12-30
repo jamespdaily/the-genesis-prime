@@ -133,7 +133,7 @@
 ////   window itself (`0x1403a71f0`). The client marks a unit so when its Creature2
 ////   activationFlags hold bit 0x8000 (`0x140479560`). A money move (0x04A8) carries no unit,
 ////   so it is made only while this window is held and its unit passes the check again
-////   (`guild_banker_held`).
+////   (`unit_window_held`).
 //// - **A converter's click** (kind 40 for items into items, 41 for the kinds that give
 ////   reputation) is answered with nothing: the client opens its own window
 ////   (`Creature2.resourceConversionGroupId`). A conversion (0x00D7) carries no unit, so it is
@@ -142,16 +142,16 @@
 //// - **A commodity broker's click** (kind 75) is answered with nothing: the client opens its own
 ////   window inside the click (`0x1403a71f0`), and marks a unit so when its Creature2
 ////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.market`). A post is taken
-////   only while the window is held and its unit passes the same check (`broker_held`); a
+////   only while the window is held and its unit passes the same check (`unit_window_held`); a
 ////   cancel, the prices and the player's own orders need no window.
 //// - **An auctioneer's click** (kind 76) is as the broker's: the client opens its own window and
 ////   marks a unit so when its Creature2 activationFlags hold bit 0x40000
 ////   (`Creature2.activationFlags.market`). A post and a bid are taken only while the window is
-////   held (`auctioneer_held`); a cancel, a search and the player's own auctions need no window.
+////   held (`unit_window_held`); a cancel, a search and the player's own auctions need no window.
 //// - **A stylist's click** (kind 69) is as the broker's: the client opens its own window and
 ////   marks a unit so when its Creature2 activationFlags hold bit 0x1000
 ////   (`Creature2.activationFlags.stylist`). A new look is taken only while the window is held
-////   (`stylist_held`).
+////   (`unit_window_held`).
 //// - **A flight path creature's click** (kinds 45 to 48) is answered with no window of the
 ////   server's: the client opens its taxi map or the shuttle's prompt inside the click
 ////   (`0x140c48150.taxi_and_chair`), and the window is held on the unit. The client sends the one
@@ -796,17 +796,6 @@ pub fn registrar_held(
   )
 }
 
-/// Whether a registrar's window is held and its unit still passes the click's check, for the
-/// change of a guild's standard, which names no unit.
-pub fn any_registrar_held(
-  window window: Option(OpenWindow),
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Bool {
-  unit_window_held(window:, kind: registrar_kind, player:, facts:, tables:)
-}
-
 /// Whether the window held is the one a click of `kind` opens on the unit, and the unit still
 /// passes that click's check.
 fn flagged_held(
@@ -825,50 +814,10 @@ fn flagged_held(
   }
 }
 
-/// Whether the broker's window is held and its unit still passes the click's check.
-pub fn broker_held(
-  window window: Option(OpenWindow),
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Bool {
-  unit_window_held(window:, kind: commodity_kind, player:, facts:, tables:)
-}
-
-/// Whether the auctioneer's window is held and its unit still passes the click's check.
-pub fn auctioneer_held(
-  window window: Option(OpenWindow),
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Bool {
-  unit_window_held(window:, kind: auction_kind, player:, facts:, tables:)
-}
-
-/// Whether the stylist's window is held and its unit still passes the click's check.
-pub fn stylist_held(
-  window window: Option(OpenWindow),
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Bool {
-  unit_window_held(window:, kind: stylist_kind, player:, facts:, tables:)
-}
-
-/// Whether a guild bank's window is held and its unit still passes the click's check.
-pub fn guild_banker_held(
-  window window: Option(OpenWindow),
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Bool {
-  unit_window_held(window:, kind: guild_bank_kind, player:, facts:, tables:)
-}
-
-/// Whether the window held is the one a click of `kind` opens on the unit it holds, for a
-/// request that names no unit (a market's, a guild's), and that unit still passes the
-/// click's check.
-fn unit_window_held(
+/// Whether the window held is the one a click of `kind` opens on the unit it holds, and that
+/// unit still passes the click's check: for a request that names no unit (a market's, a
+/// guild's, a stylist's).
+pub fn unit_window_held(
   window window: Option(OpenWindow),
   kind kind: Int,
   player player: interaction_player.Player,
