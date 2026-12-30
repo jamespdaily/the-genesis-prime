@@ -174,8 +174,8 @@ fn body_copied(
 }
 
 /// A new race or sex is taken by the next entry alone, so the player leaves for character select
-/// by the camp's own finish, at once and in combat too: a marked server guess. A unit, its
-/// viewers and the services then never change a race, and the client builds its own frame anew.
+/// by the camp's own finish, at once and in combat too: a marked server guess. A unit and its
+/// viewers then never change a race, and the client builds its own frame anew.
 fn left_for_select(
   state state: State,
   rules rules: Rules,

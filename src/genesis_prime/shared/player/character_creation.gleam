@@ -53,7 +53,7 @@ pub type Refusal {
   RowDisabled(creation_id: Int)
   /// The row is for the create screen's model and makes no character.
   CostumeOnlyRow(creation_id: Int)
-  /// The row needs an entitlement, which no account holds yet.
+  /// The row needs an entitlement; the account's are not looked up here.
   NeedsEntitlement(creation_id: Int)
   /// The row costs account currency, which no account holds yet.
   CostsCurrency(creation_id: Int)

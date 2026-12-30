@@ -86,6 +86,8 @@ pub type Refusal {
   NoWindow
   /// Creation offers the faction and class no such race and sex.
   NotCreatable
+  /// The faction's race label has no price for the race, which `requirements` refuses at load.
+  RaceUnpriced
   /// Another race or sex asked for in credits, which the client prices at 0.
   NewBodyNeedsTokens
   WrongLabels
@@ -107,6 +109,7 @@ pub fn gaps() -> List(gap.Entry) {
       "with a disguise over a body slot the client's stylist window opens from the disguise's display; the server prices against the player's own body",
       "whether the player's own portrait takes a new face before the next entry was not read",
       "after a change of race the items the player wears that the new race may not wear stay worn: whether the client has such items was not searched",
+      "the client also offers a race and class that an account's entitlement opens (62: race 4 with class 2, 61: race 13 with class 1); the server refuses that change and charges nothing",
       "a group's other members are not sent a member's new race or sex until their clients are sent that member again",
       "a slider moved and put back on its saved value may cost the bones' price in the client's window, when the slider's bones have different limits in the model; the server takes no price for it",
       "a bone value beyond what a slider can give is taken, at a stylist and at creation: the limits are in the client's model files, which the server does not load",
@@ -277,7 +280,7 @@ fn new_body(
       faction_id: character.faction_id,
       race_id:,
     )
-    |> result.replace_error(NotCreatable),
+    |> result.replace_error(RaceUnpriced),
   )
   use <- bool.guard(!in_tokens, Error(NewBodyNeedsTokens))
   Ok(Some(Taken(body: store.NewBody(race_id:, sex:), tokens:)))
