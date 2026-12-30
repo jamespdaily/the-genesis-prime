@@ -7,10 +7,11 @@
 //// - The length of the time is the server's marked guess, 300,000 ms
 ////   (`game_number.pvp_flag_off_ms`).
 
+import character/quest/dorian_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_out.{
-  type Out, MovesDeadline, OfPvpFlag, ToLink, ToUnit,
+  type Out, MovesDeadline, OfPvpFlag, ToUnit,
 }
 import genesis_prime/character/character_rule
 import genesis_prime/character/character_settings.{type Rules}
@@ -20,8 +21,7 @@ import genesis_prime/character/pvp_flag.{type Flag, GoingOff, Off, On}
 import genesis_prime/data/message/client_request
 import genesis_prime/data/message/pvp_flag_asked
 import genesis_prime/data/message/pvp_flag_set.{PvpFlagSet}
-import genesis_prime/link/message as link_message
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step
 import genesis_prime/shared/deadline_timer.{
   CancelDeadlineTimer, StartDeadlineTimer,
@@ -66,17 +66,6 @@ fn stepped(
   )
 }
 
-/// The frames the outs write to the client, the settled intent's included.
-fn told(outs outs: List(Out)) -> List(Frame) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Frames(frames:)) -> frames
-      ToLink(link_message.Settled(frames:, ..)) -> frames
-      _ -> []
-    }
-  })
-}
-
 fn timer_moves(outs outs: List(Out)) -> List(deadline_timer.DeadlineTimer) {
   list.filter_map(outs, fn(out) {
     case out {
@@ -103,12 +92,12 @@ pub fn the_flag_goes_on_at_once_and_off_after_its_time_test() -> Nil {
   assert copies(outs:) == [#(1, copy.PvpFlagChanged(pvp_flags: 1))]
     as "on at once: the unit is copied the flags"
   assert timer_moves(outs:) == [] as "no time runs while the flag is on"
-  assert told(outs:) == []
+  assert dorian_support.frames_of(outs:) == []
   assert on.loaded.pvp_flags == 1 as "the character holds the flags"
   // Turned off: the client is given the time, and the flag stays.
   let #(going, outs) =
     stepped(state: on, rules:, message: wish(on: 0), after_ms: 1000)
-  assert told(outs:)
+  assert dorian_support.frames_of(outs:)
     == [
       Frame(message_id: 0x013E, body: message_support.packed([#(32, 300_000)])),
     ]
@@ -162,7 +151,8 @@ pub fn asking_again_keeps_the_flag_test() -> Nil {
     stepped(state: on, rules:, message: wish(on: 0), after_ms: 1000)
   let #(kept, outs) =
     stepped(state: going, rules:, message: wish(on: 1), after_ms: 2000)
-  assert told(outs:) == [Frame(message_id: 0x013D, body: <<>>)]
+  assert dorian_support.frames_of(outs:)
+    == [Frame(message_id: 0x013D, body: <<>>)]
     as "0x13d ends the time shown"
   assert timer_moves(outs:) == [CancelDeadlineTimer]
   assert copies(outs:) == [] as "the flag never left"
@@ -202,7 +192,9 @@ pub fn a_wish_that_changes_nothing_sends_nothing_test() -> Nil {
   let #(after, outs) =
     stepped(state:, rules:, message: wish(on: 0), after_ms: 0)
   assert after.pvp_flag == Off
-  assert told(outs:) == [] && copies(outs:) == [] && timer_moves(outs:) == []
+  assert dorian_support.frames_of(outs:) == []
+    && copies(outs:) == []
+    && timer_moves(outs:) == []
   assert list.any(outs, fn(out) {
     case out {
       character_out.Log(level: step.LogDebug, ..) -> True
