@@ -12,7 +12,7 @@ import character/quest/dorian_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_out.{type Out, Ask, ToUnit}
+import genesis_prime/character/character_out.{type Out, Ask}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/achievement_entry.{
@@ -33,6 +33,7 @@ import root/unit_take_support
 import support/achievement_support
 import support/character_rule_driver_support as driver
 import support/character_tables
+import support/path_unlock_support
 import tools/owned_test
 
 /// The Megatech Warbot.
@@ -41,21 +42,9 @@ const warbot = 31_792
 /// Creature2 12516, a creature no achievement here names.
 const another_creature = 12_516
 
-/// The achievements copies among the outs, as the messages the unit is sent.
-fn copies_sent(outs outs: List(Out)) -> List(unit_message.CharacterMessage) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      ToUnit(
-        unit_message.Copy(change: copy.AchievementsChanged(..), ..) as message,
-      ) -> Ok(message)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// The entries of each achievements copy among the outs.
 fn entries_sent(outs outs: List(Out)) -> List(List(AchievementEntry)) {
-  list.filter_map(copies_sent(outs:), fn(message) {
+  list.filter_map(path_unlock_support.copies_sent(outs:), fn(message) {
     case message {
       unit_message.Copy(change: copy.AchievementsChanged(entries:), ..) ->
         Ok(entries)
@@ -74,12 +63,12 @@ fn met(id id: Int) -> AchievementEntry {
   )
 }
 
-/// The unit after it takes the achievements copies among the outs.
+/// The unit after it takes the copies among the outs.
 fn taken(
   unit unit: unit_state.State,
   outs outs: List(Out),
 ) -> unit_state.State {
-  list.fold(copies_sent(outs:), unit, fn(unit, message) {
+  list.fold(path_unlock_support.copies_sent(outs:), unit, fn(unit, message) {
     unit_take_support.take(
       state: unit,
       input: unit_input.FromCharacter(message),
