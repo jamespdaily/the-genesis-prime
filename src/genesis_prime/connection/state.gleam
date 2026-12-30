@@ -458,7 +458,7 @@ pub const account_round_timer = TimerId(32)
 
 /// The timer that fires when the earliest running rental's time is over, while the player is in
 /// the world (genesis_prime/shared/spell/ability_book `next_rental_end`).
-pub const rental_timer = TimerId(33)
+pub const rental_timer = TimerId(34)
 
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline

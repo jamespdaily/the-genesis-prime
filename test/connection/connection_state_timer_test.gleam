@@ -19,7 +19,7 @@ pub fn each_deadline_has_its_own_timer_and_a_fired_timer_gives_its_deadline_back
     #(OfItems, 13),
     #(OfLoot, 17),
     #(OfChallenge, 21),
-    #(OfRentals, 33),
+    #(OfRentals, 34),
   ]
   list.each(rows, fn(row) {
     let #(deadline, number) = row
