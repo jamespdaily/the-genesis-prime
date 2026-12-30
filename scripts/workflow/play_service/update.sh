@@ -29,13 +29,14 @@
 #                                                            and waits for its ready line; after 3 hours
 #                                                            with a connection open it logs one line and
 #                                                            posts one alert line (alert in lib.sh)
-#   main's commit new and its image does not build         posts one alert line naming the commit, once
-#                                                            per commit (alert_failed_build), then does
+#   main's commit new and its image does not build, or     posts one alert line naming the commit, once
+#     its migrations or places do not apply                  per commit and failure (alert_once), then does
 #                                                            what the row below on a stopped server or a
 #                                                            changed address says, and exits 1
-#   the new container does not come up                     logs its state and exit code, puts back the
-#                                                            last revision that came up, and does not try
-#                                                            the failed commit again
+#   the new container does not come up                     logs its state and exit code, has the image of
+#                                                            the last revision that came up apply its own
+#                                                            places, puts that revision back, and does not
+#                                                            try the failed commit again
 #   a deploy came up                                       removes dangling images and every
 #                                                            genesis-play image but the running one and
 #                                                            the last good one
@@ -47,7 +48,9 @@
 #                                                            (the commits before the service existed)
 #   this Mac's address changed, or the server stopped      replaces the server container with the same
 #                                                            image, no build (also at the end of a run
-#                                                            that recorded a commit or whose build failed)
+#                                                            that recorded a commit, or whose build or
+#                                                            migrations failed); the image applies its own
+#                                                            places first
 #   none of these                                          nothing
 #
 # The server container is not started before Postgres answers, and restarts at
@@ -203,7 +206,8 @@ build_image() {
   podman tag genesis-play:unchecked "genesis-play:$commit"
 }
 
-# migrate IMAGE: applies the migrations the image holds to the play database.
+# migrate IMAGE: applies the migrations and the place files the image holds to the play
+# database.
 migrate() {
   podman run --rm --network "$network" \
     -e PGHOST="$postgres_container" -e PGPORT=5432 -e PGUSER=postgres -e PGPASSWORD \
@@ -340,6 +344,10 @@ deploy() {
   skip_commit "$commit"
   if [ -n "$previous" ] && [ "$previous" != "$commit" ] && podman image exists "genesis-play:$previous"; then
     log "$commit did not come up; putting back $previous, and $commit is not tried again"
+    # The database holds the failed commit's places, which the server put back would refuse or
+    # could not load, so its own go in first. It is started either way: after a migration it
+    # refuses the database, and says so.
+    migrate "genesis-play:$previous" || log "$previous did not put its places back"
     if with_launcher_of "$previous" replace_server "genesis-play:$previous" "$previous" "$address"; then
       log "$previous is back up"
       prune_images "$previous" "$previous"
@@ -356,18 +364,20 @@ deploy() {
   return 1
 }
 
-# alert_failed_build COMMIT: posts that the commit did not build, once: $state/build_alerted
-# holds the last commit posted. It is written when the alert was posted or its settings are not
-# set; a post that failed leaves it as it was, so the next run tries again.
-alert_failed_build() {
-  [ "$(cat "$state/build_alerted" 2>/dev/null || true)" != "$1" ] || return 0
-  if alert "genesis play: ${1:0:8} did not build, so it is not deployed; play-service.log has the run"; then
-    echo "$1" >"$state/build_alerted"
+# alert_once KIND COMMIT WHAT: posts that the commit is not deployed because it WHAT, once:
+# $state/KIND_alerted holds the last commit posted. It is written when the alert was posted or
+# its settings are not set; a post that failed leaves it as it was, so the next run tries again.
+alert_once() {
+  [ "$(cat "$state/$1_alerted" 2>/dev/null || true)" != "$2" ] || return 0
+  if alert "genesis play: ${2:0:8} $3, so it is not deployed; play-service.log has the run"; then
+    echo "$2" >"$state/$1_alerted"
   fi
 }
 
 # restart_when_needed: replaces the server container with the same image when this Mac's
-# address changed or the server is not running, unless a live session holds the lock.
+# address changed or the server is not running, unless a live session holds the lock. The
+# image applies its own places first: a commit that was not deployed may have left the
+# database without them, or with its own.
 restart_when_needed() {
   if [ -n "$deployed_commit" ] && { [ "$deployed_address" != "$address" ] || [ "$running" != true ]; }; then
     if live_lock_held; then
@@ -375,6 +385,7 @@ restart_when_needed() {
       return 0
     fi
     log "replacing $server_container: $deployed_commit, address $deployed_address -> $address, running $running"
+    migrate "genesis-play:$deployed_commit" || log "$deployed_commit did not put its places back"
     with_launcher_of "$deployed_commit" replace_server "genesis-play:$deployed_commit" "$deployed_commit" "$address" || exit 1
   fi
 }
@@ -459,7 +470,7 @@ if [ -n "$main_commit" ] && [ "$main_commit" != "$deployed_commit" ]; then
           2) exit 0 ;;
           *)
             log "building $main_commit failed; it is not migrated or deployed"
-            alert_failed_build "$main_commit"
+            alert_once build "$main_commit" "did not build"
             restart_when_needed
             exit 1
             ;;
@@ -473,7 +484,12 @@ if [ -n "$main_commit" ] && [ "$main_commit" != "$deployed_commit" ]; then
         exit 0
       fi
       log "applying the migrations of $main_commit to $play_database"
-      migrate "genesis-play:$main_commit" || { log "the migrations of $main_commit failed; the running server is left as it was"; exit 1; }
+      if ! migrate "genesis-play:$main_commit"; then
+        log "the migrations of $main_commit failed; the running server is left as it was"
+        alert_once migration "$main_commit" "did not apply its migrations or places"
+        restart_when_needed
+        exit 1
+      fi
       if live_lock_held; then
         log_once "a live session took the lock during the migration; the server is not replaced"
         exit 0

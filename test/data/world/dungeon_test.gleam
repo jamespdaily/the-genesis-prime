@@ -23,7 +23,8 @@ import unitest
 pub fn every_stored_dungeon_has_its_entrances_exit_start_and_return_places_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  let database = database_support.new_database(on: database_support.shared())
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
   let tables =
     content_support.with_stored_dungeons(
       database:,
@@ -88,7 +89,8 @@ const quest_world_type = 1
 pub fn a_built_expedition_keeps_a_copy_and_no_other_world_of_its_type_does_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  let database = database_support.new_database(on: database_support.shared())
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
   let tables =
     content_support.with_stored_dungeons(
       database:,

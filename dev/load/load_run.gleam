@@ -449,7 +449,10 @@ pub fn start_server_sampling(
         attempt_ms: 2000,
         pause_ms: 250,
       ),
-      files: genesis_prime.load_migrations(),
+      files: list.append(
+        genesis_prime.load_migrations(),
+        genesis_prime.load_places(),
+      ),
     )
     as "the database answered and holds the migrations the build has"
   settings
