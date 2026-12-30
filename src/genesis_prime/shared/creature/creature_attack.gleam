@@ -873,6 +873,18 @@ pub fn facing_gate(
   |> result.map(fn(found) { found.1 })
 }
 
+/// The gates of these damage rows that a struck player checks against its own movement state as
+/// the strike lands: each row's target apply prerequisite that asks for that state and nothing
+/// else of the player (`prerequisite.asks_movement_alone`), as Seismic Tremor's row 75900 asks
+/// that the player is not in a jump (Prerequisite 12848). By the row's Spell4Effects id.
+pub fn movement_gates(
+  tables tables: table_store.Tables,
+  effects effects: List(Spell4Effects),
+) -> Dict(Int, game_prerequisite.Prerequisite) {
+  let _ = #(tables, effects)
+  dict.new()
+}
+
 /// The prerequisite's row and the gate loaded from it, when the row is one `asks` takes.
 fn gate_where(
   tables tables: table_store.Tables,

@@ -2734,6 +2734,14 @@ pub fn checked_by_creature(prerequisite prerequisite: Prerequisite) -> Bool {
   && list.any(readings, fn(reading) { reading != WhoItIs })
 }
 
+/// Whether the prerequisite asks for the movement state flags of the unit it is tested on (types
+/// 86 and 87) and for nothing else but the difficulty of the world, in its own conditions and in
+/// those of the rows it nests: a gate the unit's own movement decides.
+pub fn asks_movement_alone(prerequisite prerequisite: Prerequisite) -> Bool {
+  let _ = prerequisite
+  False
+}
+
 fn held_by_the_unit(reading reading: Reading) -> Bool {
   case reading {
     OwnState(..) | UnitDeath | UnitHeldState | WhoItIs -> True

@@ -954,8 +954,9 @@ const pit_x = 457.15
 
 const pit_z = 815.21
 
-/// WorldLocation2 32477 of the Sanctuary (World 1271), where goal 1504 opens: within 40 of
-/// its ground place, the row's position0 and position2.
+/// WorldLocation2 32477 of the Sanctuary (World 1271), where goal 1504 opens: within 125 of
+/// its ground place, the row's position0 and position2. The walls of Skash's arena stand 69, 93
+/// and 123 from it (props 2695989, 2695987 and 2696034).
 const prisoner_x = 3583.98
 
 const prisoner_z = -3458.69
@@ -1147,22 +1148,27 @@ pub fn a_goal_opens_when_a_player_reaches_its_place_test() -> Nil {
     == [Active]
     as "and is told it too"
 
-  let near = fn(off) {
+  let stands = fn(x, z) {
     Moved(
       map_support.address(1),
-      place_support.at(
-        world_id: 1271,
-        world_zone_id: 2180,
-        x: prisoner_x +. off,
-        y: 0.0,
-        z: prisoner_z,
-      ),
+      place_support.at(world_id: 1271, world_zone_id: 2180, x:, y: 0.0, z:),
     )
   }
-  let #(state, news) = news_of.run(sanctuary(), [#(2000, near(40.1))])
+  let #(state, news) =
+    news_of.run(sanctuary(), [
+      #(2000, stands(prisoner_x -. 125.1, prisoner_z)),
+    ])
   assert goal_told(news, 1504) == []
-  let #(_, news) = news_of.run(state, [#(3000, near(39.9))])
+  let #(_, news) =
+    news_of.run(state, [#(3000, stands(prisoner_x -. 124.9, prisoner_z))])
   assert goal_told(news, 1504) == [#(Active, 0, 1)]
+  // A floor of the arena behind Skash, who stands at (3607.26, -3484.01).
+  let #(state, news) = news_of.run(state, [#(3000, stands(3630.0, -3563.0))])
+  assert goal_told(news, 1504) == [#(Active, 0, 1)]
+    as "a player at Skash's far side has opened the goal"
+  let #(_, news) = news_of.run(state, [#(60_000, Dead([boss(28_727)]))])
+  assert goal_told(news, 1504) == [#(Succeeded, 1, 1)]
+    as "so his death there wins it"
 }
 
 pub fn a_boss_beaten_with_nobody_hit_wins_the_challenge_test() -> Nil {

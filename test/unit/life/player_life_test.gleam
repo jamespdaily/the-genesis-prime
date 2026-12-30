@@ -42,7 +42,6 @@ import genesis_prime/shared/item/loadout
 import genesis_prime/shared/item/worn_gear
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/unit/creature/creature_fight
 import genesis_prime/unit/life/player_life.{
   Answer, CancelTimer, ControlBody, ControlGhost, ControlGiven, EndCasts,
   GhostCreated, GhostRemoved, GoOutside, GoToHolocrypt, OwnCameBackLogged,
@@ -1695,14 +1694,7 @@ pub fn a_follow_up_casts_strike_names_its_own_spell_test() -> Nil {
       boss_fight_support.kit_special(24_475, 36_283, 0),
     ])
     |> boss_fight_support.run(until_ms: 30_000)
-  let strikes =
-    list.filter_map(fight.log, fn(logged) {
-      case logged.1 {
-        creature_fight.ToPlayer(told: strike_tell.Attacks(tell:), ..) ->
-          Ok(tell)
-        _ -> Error(Nil)
-      }
-    })
+  let strikes = list.map(boss_fight_support.tells(fight), fn(told) { told.1 })
   // Spell4Effects 75900 is 36437's own damage row, so the strike with that blow is the
   // child's; 36283 also strikes, with its own 75203.
   let assert Ok(strike) =
