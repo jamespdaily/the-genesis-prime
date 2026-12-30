@@ -24,7 +24,6 @@ import genesis_prime/shared/creature/boss_ability.{Row}
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/life/player_life
-import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out
 import genesis_prime/unit/state as unit_state
 import gleam/list
@@ -37,6 +36,7 @@ import support/fixture_tables
 import support/place_support
 import support/planted_table.{Integer}
 import support/public_event_support as news_of
+import support/state_flags_support
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -67,14 +67,7 @@ fn player(health health: Int, flags flags: Int) -> unit_state.State {
 }
 
 fn with_flags(state: unit_state.State, flags: Int) -> unit_state.State {
-  let assert Ok(movement) =
-    movement.moved(
-      state: state.movement,
-      moves: movement.Moves(client_clock: 0x1234, commands: [
-        movement.StateFlags(flags:),
-      ]),
-    )
-    as "the word is within the client's 18 bits"
+  let movement = state_flags_support.sent(state: state.movement, flags:)
   unit_state.State(..state, movement:)
 }
 
