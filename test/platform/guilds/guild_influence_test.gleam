@@ -77,7 +77,7 @@ fn bought(influence: Int, cost: Int) -> Int {
         guild: GuildId(1),
         character: store.character_id(1),
         rank_index: 0,
-        permissions: guild_change.guild_bits,
+        permissions: guild_kind.guild.rights,
       )),
       member_count: 1,
       other: None,

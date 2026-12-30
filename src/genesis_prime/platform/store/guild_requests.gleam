@@ -19,7 +19,7 @@ import genesis_prime/platform/store/unit_of_work.{
   type Pool, type RolledBack, Failed, Refused, Unexpected, Unreachable,
 }
 import gleam/bool
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option
@@ -65,7 +65,7 @@ pub fn run(
       store.GuildMembersCounted(member_count: member_count(rows))
     }
     store.FoundGuild(
-      kind: _,
+      kind:,
       account_id: AccountId(account_id),
       character_id:,
       session_epoch:,
@@ -78,6 +78,7 @@ pub fn run(
     ) ->
       found_guild(
         pool:,
+        kind:,
         account_id:,
         character_id:,
         session_epoch:,
@@ -196,27 +197,33 @@ fn settle_guilds(
     [answer] -> answer
     _ -> panic as "a settle gives one answer"
   }
+  let of_character = grouped(read.rows, fn(row) { row.character_id })
   store.GuildsSettled(
     epoch:,
     standings: list.map(characters, fn(character_id) {
-      let number = store.character_id_number(character_id)
       let guilds =
-        list.find(read.rows, fn(row) { row.character_id == number })
-        |> result.map(fn(row) { [standing(row, read)] })
+        dict.get(of_character, store.character_id_number(character_id))
         |> result.unwrap([])
+        |> list.map(standing(_, read))
       store.CharacterStanding(character_id:, guilds:)
     }),
   )
 }
 
-/// The member records of those of the characters `ids` that are in a guild, each with its
-/// guild's bank tabs, and the ranks of their guilds.
+/// The member records of the characters `ids`, each guild and circle of one a row, with the
+/// ranks and the perks of those guilds, each by its guild's id.
 type Standings {
   Standings(
     rows: List(sql.LoadGuildStandingsRow),
-    ranks: List(sql.LoadGuildRanksRow),
-    perks: List(sql.LoadGuildPerksRow),
+    ranks: Dict(Int, List(sql.LoadGuildRanksRow)),
+    perks: Dict(Int, List(sql.LoadGuildPerksRow)),
   )
+}
+
+/// The rows of each key, in their order.
+fn grouped(rows: List(row), key: fn(row) -> Int) -> Dict(Int, List(row)) {
+  list.group(rows, key)
+  |> dict.map_values(fn(_, group) { list.reverse(group) })
 }
 
 fn standings_of(
@@ -227,24 +234,36 @@ fn standings_of(
   let guilds = list.map(standings.rows, fn(row) { row.guild_id }) |> list.unique
   use ranks <- result.try(sql.load_guild_ranks(connection, guilds))
   use perks <- result.map(sql.load_guild_perks(connection, guilds))
-  Standings(rows: standings.rows, ranks: ranks.rows, perks: perks.rows)
+  Standings(
+    rows: standings.rows,
+    ranks: grouped(ranks.rows, fn(rank) { rank.guild_id }),
+    perks: grouped(perks.rows, fn(perk) { perk.guild_id }),
+  )
+}
+
+/// The kind of a stored guild's type, which the tables' checks keep to the server's.
+fn kind_of(guild_type: Int) -> guild_kind.Kind {
+  case guild_kind.of(guild_type:) {
+    Ok(kind) -> kind
+    Error(Nil) ->
+      panic as "the table holds the guild types of the server's kinds"
+  }
 }
 
 fn standing(
   row: sql.LoadGuildStandingsRow,
   read: Standings,
 ) -> store.GuildStanding {
-  let ranks =
-    list.filter(read.ranks, fn(rank) { rank.guild_id == row.guild_id })
-    |> list.map(rank_of)
   store.GuildStanding(
     guild_id: store.GuildId(row.guild_id),
-    kind: guild_kind.guild,
+    kind: kind_of(row.guild_type),
     name: row.guild_name,
     message_of_the_day: row.message_of_the_day,
     info_message: row.info_message,
     created_ms: row.created_ms,
-    ranks:,
+    ranks: dict.get(read.ranks, row.guild_id)
+      |> result.unwrap([])
+      |> list.map(rank_of),
     member_count: row.member_count,
     bank_money: row.bank_money,
     bank_use: store.BankUse(
@@ -256,7 +275,8 @@ fn standing(
     bonus_used: row.bonus_used,
     bank_tabs: row.bank_tabs,
     flags: row.flags,
-    perks: list.filter(read.perks, fn(perk) { perk.guild_id == row.guild_id })
+    perks: dict.get(read.perks, row.guild_id)
+      |> result.unwrap([])
       |> list.map(perk_held),
     banner: store.banner_of(row.banner),
     member: store.GuildMemberRow(
@@ -556,22 +576,40 @@ fn facts(
   let actor = login.actor
   let store.GuildId(guild_id) = change.guild
   use locked <- result.try(sql.lock_guild(connection, guild_id))
-  // A guild that is gone holds nothing.
-  let #(money, influence) = case locked.rows {
-    [row] -> #(row.bank_money, row.influence)
-    _ -> #(0, 0)
+  // A guild that is gone holds nothing and has no kind.
+  let #(kind, money, influence) = case locked.rows {
+    [row] -> #(
+      option.Some(kind_of(row.guild_type)),
+      row.bank_money,
+      row.influence,
+    )
+    _ -> #(option.None, 0, 0)
   }
-  use own <- result.try(membership(connection, actor))
+  use own <- result.try(membership(connection, actor, guild_id))
   use counted <- result.try(sql.count_guild_members(connection, guild_id))
   use ranks <- result.try(sql.load_guild_ranks(connection, [guild_id]))
   use held <- result.try(sql.load_guild_held_ranks(connection, guild_id))
-  use other <- result.try(case change {
-    store.Join(inviter:, ..) ->
-      membership(connection, store.character_id_number(inviter))
+  // The other character the change turns on, and for a join how many of the kind the asker
+  // is in.
+  use #(other, memberships) <- result.try(case change {
+    store.Join(inviter:, ..) -> {
+      use inviter <- result.try(membership(
+        connection,
+        store.character_id_number(inviter),
+        guild_id,
+      ))
+      use counted <- result.map(case kind {
+        option.Some(kind) -> memberships(connection, actor, kind)
+        option.None -> Ok(0)
+      })
+      #(inviter, counted)
+    }
     store.Kick(name:, ..)
     | store.Promote(name:, ..)
     | store.Demote(name:, ..)
-    | store.MakeLeader(name:, ..) -> member_named(connection, guild_id, name)
+    | store.MakeLeader(name:, ..) ->
+      member_named(connection, guild_id, name)
+      |> result.map(fn(other) { #(other, 0) })
     store.Leave(..)
     | store.Disband(..)
     | store.AddRank(..)
@@ -590,7 +628,7 @@ fn facts(
     | store.SetFlags(..)
     | store.BuyPerk(..)
     | store.ActivatePerk(..)
-    | store.SetBanner(..) -> Ok(option.None)
+    | store.SetBanner(..) -> Ok(#(option.None, 0))
   })
   use bank <- result.map(case change {
     store.MoveMoney(..) | store.PayRepair(..) ->
@@ -654,8 +692,8 @@ fn facts(
     }
   })
   guild_change.Facts(
-    kind: option.None,
-    memberships: 0,
+    kind:,
+    memberships:,
     actor: own,
     member_count: member_count(counted.rows),
     other:,
@@ -827,12 +865,11 @@ pub fn tax_due(
   let #(_, part) = guild_change.taxed(sum:)
   use <- bool.guard(part == 0, Ok(0))
   use locked <- result.try(sql.lock_guild(connection, guild_id))
-  use own <- result.map(membership(connection, looter))
+  use own <- result.map(membership(connection, looter, guild_id))
   case locked.rows, own {
-    [row], option.Some(member) -> {
+    [row], option.Some(_) -> {
       let due =
-        member.guild == store.GuildId(guild_id)
-        && guild_change.taxes(flags: row.flags)
+        guild_change.taxes(flags: row.flags)
         && row.bank_money + part <= guild_change.no_limit
       case due {
         True -> part
@@ -843,11 +880,34 @@ pub fn tax_due(
   }
 }
 
+/// How many guilds of the kind the character is in.
+fn memberships(
+  connection: pog.Connection,
+  character: Int,
+  kind: guild_kind.Kind,
+) -> Result(Int, pog.QueryError) {
+  use counted <- result.map(sql.count_guilds_of_character(
+    connection,
+    character,
+    kind.guild_type,
+  ))
+  case counted.rows {
+    [row] -> row.memberships
+    _ -> panic as "a count gives one row"
+  }
+}
+
+/// The character's place in the guild, if it is a member of it.
 fn membership(
   connection: pog.Connection,
   character: Int,
+  guild_id: Int,
 ) -> Result(option.Option(guild_change.Membership), pog.QueryError) {
-  use found <- result.map(sql.load_guild_membership(connection, character))
+  use found <- result.map(sql.load_guild_membership(
+    connection,
+    character,
+    guild_id,
+  ))
   list.first(found.rows)
   |> result.map(fn(row) {
     guild_change.Membership(
@@ -906,12 +966,12 @@ fn written(
         actor,
         rank_index,
       ))
-      result.map(standing_of(connection, actor), store.MemberJoined)
+      result.map(standing_of(connection, actor, guild_id), store.MemberJoined)
     }
     guild_change.Remove(guild: store.GuildId(guild_id), member:, kicked:) -> {
       use <- statements
       let member = store.character_id_number(member)
-      use before <- result.try(standing_of(connection, member))
+      use before <- result.try(standing_of(connection, member, guild_id))
       use _ <- result.map(sql.delete_guild_member(connection, guild_id, member))
       let member_count = before.member_count - 1
       case kicked {
@@ -1085,7 +1145,7 @@ fn written(
         member,
         rank_index,
       ))
-      members_changed(connection, named: member, others: [])
+      members_changed(connection, guild_id, named: member, others: [])
     }
     guild_change.PassLead(guild: store.GuildId(guild_id), member:, former:) -> {
       use <- statements
@@ -1105,7 +1165,7 @@ fn written(
         member,
         guild_change.leader_rank,
       ))
-      members_changed(connection, named: member, others: [former])
+      members_changed(connection, guild_id, named: member, others: [former])
     }
     guild_change.SetMessage(guild: store.GuildId(guild_id), text:) -> {
       use <- statements
@@ -1134,7 +1194,7 @@ fn written(
         member,
         note,
       ))
-      members_changed(connection, named: member, others: [])
+      members_changed(connection, guild_id, named: member, others: [])
     }
   }
 }
@@ -1162,14 +1222,15 @@ fn ranks_changed(
   store.RanksChanged(list.map(ranks.rows, rank_of))
 }
 
-/// The records of the members as the change left them.
+/// The records of the guild's members as the change left them.
 fn members_changed(
   connection: pog.Connection,
+  guild_id: Int,
   named named: Int,
   others others: List(Int),
 ) -> Result(store.GuildChangeDone, pog.QueryError) {
   let record = fn(character) {
-    result.map(standing_of(connection, character), fn(standing) {
+    result.map(standing_of(connection, character, guild_id), fn(standing) {
       standing.member
     })
   }
@@ -1178,15 +1239,16 @@ fn members_changed(
   store.MembersChanged(named:, others:)
 }
 
-/// The standing of a character that is in a guild.
+/// The standing in the guild of a character that is its member.
 fn standing_of(
   connection: pog.Connection,
   character: Int,
+  guild_id: Int,
 ) -> Result(store.GuildStanding, pog.QueryError) {
   use read <- result.map(standings_of(connection, [character]))
-  case read.rows {
-    [row] -> standing(row, read)
-    _ -> panic as "a member has one standing"
+  case list.find(read.rows, fn(row) { row.guild_id == guild_id }) {
+    Ok(row) -> standing(row, read)
+    Error(Nil) -> panic as "a member has a standing"
   }
 }
 
@@ -1201,44 +1263,71 @@ fn failed(result: Result(a, pog.QueryError)) -> Result(a, Unfounded) {
   result.map_error(result, FoundingFailed)
 }
 
-/// Founds a guild in one transaction: the founder's row lock, then that it is in no guild, the
-/// debit (set_currency.sql, which changes nothing for another login or another total), the
-/// guild, its ranks and the founder as its member of rank 0.
+/// Founds a guild or a circle in one transaction: the founder's row lock, then that it is in
+/// fewer of the kind than it may be, the debit of a guild's price (set_currency.sql, which
+/// changes nothing for another login or another total), the guild, its ranks and the founder
+/// as its member of rank 0. A circle has no price, so its founding touches no purse and takes
+/// the lock under the founder's login.
 fn found_guild(
   pool pool: Pool,
+  kind kind: guild_kind.Kind,
   account_id account_id: Int,
   character_id character_id: CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
   name name: String,
   ranks ranks: List(store.GuildRank),
   currency_type_id currency_type_id: Int,
-  held held: Int,
+  held held_credits: Int,
   cost cost: Int,
   banner banner: GuildStandard,
 ) -> Result(store.GuildsAnswer, Nil) {
   let character_id = store.character_id_number(character_id)
+  let session_epoch = store.session_epoch_number(session_epoch)
   let founding = fn(connection) {
-    use _ <- result.try(
-      failed(sql.lock_character_for_save(connection, character_id, account_id)),
+    use _ <- result.try(case kind.holds_things {
+      True ->
+        failed(sql.lock_character_for_save(connection, character_id, account_id))
+        |> result.replace(Nil)
+      False -> {
+        let login = Login(actor: character_id, account_id:, session_epoch:)
+        use current <- result.try(failed(held(connection, login)))
+        case current {
+          True -> Ok(Nil)
+          False -> Error(FounderMoved)
+        }
+      }
+    })
+    use counted <- result.try(
+      failed(memberships(connection, character_id, kind)),
     )
-    use member <- result.try(
-      failed(sql.find_guild_of_founder(connection, character_id)),
-    )
-    use <- bool.guard(member.rows != [], Error(FounderIsAMember))
-    use paid <- result.try(
-      failed(sql.set_currency(
-        connection,
-        character_id,
-        account_id,
-        store.session_epoch_number(session_epoch),
-        currency_type_id,
-        held,
-        held - cost,
-      )),
-    )
-    use <- bool.guard(paid.rows == [], Error(FounderMoved))
+    use <- bool.guard(counted >= kind.memberships, Error(FounderIsAMember))
+    use _ <- result.try(case kind.holds_things {
+      True -> {
+        use paid <- result.try(
+          failed(sql.set_currency(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            currency_type_id,
+            held_credits,
+            held_credits - cost,
+          )),
+        )
+        case paid.rows {
+          [] -> Error(FounderMoved)
+          _ -> Ok(Nil)
+        }
+      }
+      False -> Ok(Nil)
+    })
     use made <- result.try(
-      failed(sql.insert_guild(connection, name, store.banner_numbers(banner))),
+      failed(sql.insert_guild(
+        connection,
+        kind.guild_type,
+        name,
+        store.banner_numbers(banner),
+      )),
     )
     let guild_id = case made.rows {
       [sql.InsertGuildRow(guild_id:)] -> guild_id

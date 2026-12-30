@@ -887,7 +887,7 @@ pub fn guild_decide_add_rank_takes_an_empty_slot_test() -> Nil {
       "a character in no guild",
       by(None),
       add(2, "Elder"),
-      Error(guild_result.NotInAGuild),
+      Error(guild_result.NotInThatGuild),
     ),
   ])
 }
@@ -1219,7 +1219,7 @@ pub fn guild_decide_texts_need_the_right_and_the_length_test() -> Nil {
       "note of a character in no guild",
       by(None),
       note("Tank"),
-      Error(guild_result.NotInAGuild),
+      Error(guild_result.NotInThatGuild),
     ),
   ])
 }
@@ -1785,7 +1785,7 @@ pub fn guild_decide_buys_tabs_in_order_with_the_right_and_the_influence_test() -
         "no member",
         Facts(..by(spend_influence, cost, bought), actor: None),
         buy,
-        Error(guild_result.NotInAGuild),
+        Error(guild_result.NotInThatGuild),
       ),
     ])
     case tab {
@@ -1869,7 +1869,7 @@ pub fn guild_decide_banner_needs_the_right_and_100_influence_test() -> Nil {
       "no member",
       Facts(..by(emblem_and_standard, 100), actor: None),
       change,
-      Error(guild_result.NotInAGuild),
+      Error(guild_result.NotInThatGuild),
     ),
     #(
       "another guild's banner",
@@ -1989,7 +1989,7 @@ pub fn guild_decide_flags_need_the_right_to_change_ranks_test() -> Nil {
     #("the next bit", leader, sets(2), unknown),
     #("the tax and another", leader, sets(3), unknown),
     #("every bit", leader, sets(0xFFFFFFFF), unknown),
-    #("no guild", by(None), sets(1), Error(guild_result.NotInAGuild)),
+    #("no guild", by(None), sets(1), Error(guild_result.NotInThatGuild)),
     #(
       "another guild",
       by(Some(of(theirs, 1, 0))),

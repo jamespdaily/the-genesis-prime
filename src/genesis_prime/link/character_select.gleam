@@ -316,7 +316,7 @@ pub fn deleted(
           0,
         )
         store.CharacterDeletedFromGuilds(guild_ids:) -> #(
-          list.map(list.take(guild_ids, 1), fn(guild) {
+          list.map(guild_ids, fn(guild) {
             TellGuilds(guilds_rule.CharacterGone(
               guild:,
               character: store.character_id(character_id),
@@ -325,7 +325,7 @@ pub fn deleted(
           delete_result.DeleteOk,
           0,
         )
-        store.GuildLeaderRefused(led: _) -> #([], delete_result.GuildMaster, 1)
+        store.GuildLeaderRefused(led:) -> #([], delete_result.GuildMaster, led)
       }
       Ok(#(Resting, list.append(extra, [delete_result(result:, data: led)])))
     }

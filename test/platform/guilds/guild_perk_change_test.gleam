@@ -33,7 +33,7 @@ const seven_days_ms = 604_800_000
 
 /// The leader, with every right, in a guild of this much influence and these perks.
 fn facts(influence: Int, perks: List(GuildPerkHeld)) -> Facts {
-  facts_of(rights: guild_change.guild_bits, influence:, perks:)
+  facts_of(rights: guild_kind.guild.rights, influence:, perks:)
 }
 
 fn facts_of(

@@ -288,7 +288,7 @@ pub fn guild_store_disband_removes_ranks_and_members_test() -> Nil {
       as table
   })
   assert account_store_support.ask(store:, request: disband)
-    == ForGuilds(store.GuildChangeRefused(guild_result.NotInAGuild))
+    == ForGuilds(store.GuildChangeRefused(guild_result.NotInThatGuild))
     as "a guild that is gone has no leader"
   account_store_support.stop(store)
 }
@@ -1245,7 +1245,7 @@ pub fn guild_store_kick_and_withdrawal_hold_in_both_orders_test() -> Nil {
       _ -> False
     }
   }
-  let gone = ForGuilds(store.GuildChangeRefused(guild_result.NotInAGuild))
+  let gone = ForGuilds(store.GuildChangeRefused(guild_result.NotInThatGuild))
 
   // The withdrawal first: both stand.
   let #(store, leader, member, guild, epoch, kick) = setup(2)

@@ -186,7 +186,7 @@ pub fn circle_store_the_tax_goes_to_the_named_guild_test() -> Nil {
   guild_store_support.joins(store:, number: looter.number, guild: ring)
   guild_store_support.joins(store:, number: looter.number, guild: oak)
   let #(epoch, _) = guild_store_support.settle(store:, characters: [])
-  let assert ForGuilds(store.GuildNoted(store.FlagsWritten(..), _)) =
+  let assert ForGuilds(store.GuildChanged(store.FlagsWritten(..))) =
     account_store_support.ask(
       store:,
       request: guild_store_support.change_of(

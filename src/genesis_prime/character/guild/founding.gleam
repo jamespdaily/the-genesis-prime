@@ -70,7 +70,7 @@ pub fn ranks(
     store.GuildRank(
       rank_index: guild_change.leader_rank,
       name: leader,
-      permissions: guild_change.guild_bits,
+      permissions: guild_kind.guild.rights,
       bank: guild_change.full_bank,
     ),
     store.GuildRank(

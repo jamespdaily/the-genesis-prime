@@ -1152,7 +1152,7 @@ fn invite(
     Error(code) -> refused("", code)
     Ok(guild) -> {
       let may = guild_change.may_invite(permissions: own_rights(guild))
-      case may, guild.member_count >= guild_change.member_cap, busy(state) {
+      case may, guild.member_count >= guild.kind.member_cap, busy(state) {
         False, _, _ -> refused("", guild_result.RankLacksSufficientPermissions)
         True, True, _ ->
           refused(request.name, guild_result.CannotInviteGuildFull)

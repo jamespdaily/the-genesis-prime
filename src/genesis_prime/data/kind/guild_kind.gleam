@@ -25,6 +25,10 @@ pub type Kind {
   )
 }
 
+/// The most members of either kind is a guess the server makes, and so are the rights the
+/// second and the lowest rank start with: the council's are member chat, invite, kick and
+/// change of a member's rank, the rights to name a bank tab and to read the bank's logs
+/// (`permission.bits`).
 pub const guild =
   Kind(
     guild_type: 1,
@@ -38,17 +42,20 @@ pub const guild =
     holds_things: True,
   )
 
+/// A circle's rights are the rows of the client's GuildPermission that carry its type's bit:
+/// 2, 3, 5, 6, 7, 8, 9 and 11 (`GuildPermission.circle`). Its second rank starts with the
+/// guild's second rank's bits cut to those, a guess the server makes.
 pub const circle =
   Kind(
     guild_type: 2,
     member_cap: 500,
-    memberships: 1,
-    rights: 0x28003ffc,
-    second_rank_rights: 0x20003bc0,
+    memberships: 5,
+    rights: 0xBEC,
+    second_rank_rights: 0xBC0,
     lowest_rank_rights: 0x800,
-    full_at_founding: guild_result.AtMaxGuildCount,
-    full_at_joining: guild_result.CharacterCannotJoinMoreGuilds,
-    holds_things: True,
+    full_at_founding: guild_result.AtMaxCircleCount,
+    full_at_joining: guild_result.AtMaxCircleCount,
+    holds_things: False,
   )
 
 /// The kind of the guild type, for a type the server has.

@@ -49,6 +49,7 @@ import bots/login_client.{type Ports}
 import genesis_prime
 import genesis_prime/character/guild/founding
 import genesis_prime/character/interaction
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_bank_bag_move.{GuildBankBagMove}
 import genesis_prime/data/message/guild_bank_item_added
 import genesis_prime/data/message/guild_bank_item_move.{GuildBankItemMove}
@@ -885,6 +886,7 @@ pub fn write_guild(
     pog.transaction(pool, fn(connection) {
       use inserted <- result.try(sql.insert_guild(
         connection,
+        guild_kind.guild.guild_type,
         name,
         store.banner_numbers(store.no_banner),
       ))
