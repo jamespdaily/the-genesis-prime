@@ -38,6 +38,7 @@ import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
+import tools/coverage/creature_set_reach
 
 pub type Tag {
   Bot
@@ -618,7 +619,8 @@ fn stand_in_lines(gathered: Gathered) -> List(String) {
         <> " m"
       Granted(credits:) -> "credits granted: " <> int.to_string(credits)
       TypedLevel(level:) -> "level typed: " <> int.to_string(level)
-      MarkedDone(quests:) -> "quests marked done: " <> numbers(quests)
+      MarkedDone(quests:) ->
+        "quests marked done: " <> creature_set_reach.numbers(quests)
       Geared(items:) -> "gear worn: " <> int.to_string(items) <> " items"
       Placed(zone:) -> "placed in zone " <> int.to_string(zone)
     }
@@ -691,15 +693,11 @@ fn leg_lines(
         <> " quests, "
         <> int.to_string(group.experience)
         <> " XP ("
-        <> numbers(group.quests)
+        <> creature_set_reach.numbers(group.quests)
         <> ")"
       })
   }
   section(title, lines)
-}
-
-fn numbers(numbers: List(Int)) -> String {
-  string.join(list.map(numbers, int.to_string), ", ")
 }
 
 fn tag_words(tag: Tag) -> String {
