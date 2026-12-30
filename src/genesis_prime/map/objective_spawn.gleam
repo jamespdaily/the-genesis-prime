@@ -8,6 +8,8 @@
 ////     -> `place` -> rows (kill), click_rows (click), skipped, click_skipped, unread_links
 ////
 //// - Kill objectives: QuestObjective types 2, 8 and 16, and the kill table's type 5 rows.
+//// - A kill table row's pane creature that is no NonPlayer and that a stored spawn stands, as
+////   an object too, is not stood again (`stored_objects`).
 //// - Type 2's data is a Creature2 id; types 8 and 16's a TargetGroup (`target_group`).
 //// - An objective's markers are its worldLocationsIdIndicator00 to 03, WorldLocation2 circles.
 //// - A circle: `WorldLocation2.position0` to 2, `radius`, facing0 to 3 as `start_place` reads.
@@ -621,8 +623,15 @@ pub fn place(
     |> list.unique
   let served = set.union(held, set.from_list(dict.keys(doubles)))
   let looks = spawn.looks(tables:)
+  let held_anywhere = stored_creatures(stored:)
   let job_stands =
-    list.map(jobs, fn(job) { #(job, stands_of(job:, held: served)) })
+    list.map(jobs, fn(job) {
+      let held = case set.contains(kills, job.objective_id) {
+        True -> set.union(served, stored_objects(job:, stored: held_anywhere))
+        False -> served
+      }
+      #(job, stands_of(job:, held:))
+    })
   let stands =
     job_stands
     |> list.flat_map(fn(pair) { pair.1 })
@@ -631,7 +640,6 @@ pub fn place(
   let kill_units = kill_units(quests:, job_stands:)
   let #(click_stands, click_skipped, unread_links) =
     click_stands(tables:, clicks:, worlds:, stored:, quests:, kill_units:)
-  let held_anywhere = stored_creatures(stored:)
   let #(talk_stands, talk_skipped) =
     talk_stands(tables:, worlds:, stored: held_anywhere)
   let #(receiver_stands, receiver_skipped) =
@@ -2560,6 +2568,22 @@ fn markers_by_world(job job: Job) -> List(#(Int, List(Marker))) {
       list.filter(job.markers, fn(marker) { marker.row.world_id == world_id }),
     )
   })
+}
+
+/// The (world, creature) pairs of the job's creatures that are no NonPlayer
+/// (`CreationTypeEnum` not 0) and that a stored spawn of the world stands, as a static object
+/// too. A kill table row counts the kill of a NonPlayer, so such a creature of its pane is the
+/// object the world database stands, not a second unit to fight.
+fn stored_objects(
+  job job: Job,
+  stored stored: Set(#(Int, Int)),
+) -> Set(#(Int, Int)) {
+  let others =
+    job.creatures
+    |> list.filter(fn(creature) { creature.creation_type_enum != 0 })
+    |> list.map(fn(creature) { creature.id })
+    |> set.from_list
+  set.filter(stored, fn(pair) { set.contains(others, pair.1) })
 }
 
 /// The stands of one job, world by world.
