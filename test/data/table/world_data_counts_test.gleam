@@ -513,6 +513,17 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       #(one.creature_id.value, one.faction_id)
     })
   }
+  // A use needs no fight, so a static object can take a click: the exit objects of the
+  // start zones stand as static objects.
+  let stood_by_world = fn(world_id) {
+    list.append(
+      started_by_world(world_id),
+      list.map(
+        dict.values(content_spawn.world(key:, world_id:).objects),
+        fn(one) { #(one.creature_id.value, one.faction_id) },
+      ),
+    )
+  }
   let player_factions = fn(quest_id) {
     let assert Ok(quest) = quest2.get(tables:, id: Quest2Id(quest_id))
       as "the listing quest is in the client's table"
@@ -525,8 +536,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     })
   }
   // A click row leaves the stand-in only when its rule can fire: for each player faction its
-  // quest allows, a creature of its reward pane starts in the world of each of its markers and
-  // the client offers that player a click on it (`activate.offers_click`, or for a
+  // quest allows, a creature or static object of its reward pane stands in the world of each
+  // of its markers and the client offers that player a click on it (`activate.offers_click`, or for a
   // path-locked creature `activate.offers_click_through_own_gate`; a Hostile unit is
   // offered no use, `activate.Withheld`).
   let clicked_by = fn(player: Int, started: List(#(Int, Int)), pane: List(Int)) {
@@ -544,7 +555,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       && !faction_level.hostile(levels:, from: player, to: one.1)
     })
   }
-  let unreached = fn(objective_ids, reached_by) {
+  let unreached = fn(objective_ids, standing_in, reached_by) {
     list.filter(objective_ids, fn(objective_id) {
       let assert Ok(row) =
         quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
@@ -559,27 +570,29 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       let factions =
         list.flat_map(places, fn(place) { player_factions({ place.0 }.id) })
       list.any(place_objective.markers(tables:, objective: row), fn(marker) {
-        let started = started_by_world(marker.world_id)
+        let started = standing_in(marker.world_id)
         list.any(factions, fn(player) { !reached_by(player, started, pane) })
       })
     })
   }
   assert unreached(
       set.to_list(content_support.objective_ids(table: kill_objective.table)),
+      started_by_world,
       fought_by,
     )
     == []
     as "every kill row has, for each faction its quest allows, a creature of its pane that starts in each world its markers are in and that faction can fight"
-  assert unreached([4282, 7272, 7491, 7492], fought_by)
+  assert unreached([4282, 7272, 7491, 7492], started_by_world, fought_by)
     == [4282, 7272, 7491, 7492]
     as "the four kill rows left on the stand-in have no such creature (the CI test of the table shows their creatures are Friendly to both factions)"
   assert unreached(
       set.to_list(content_support.objective_ids(table: click_objective.table)),
+      stood_by_world,
       clicked_by,
     )
     == []
     as "every click row has, for each faction its quest allows, a creature of its pane that starts in each world its markers are in and that the client offers that faction a click on"
-  assert unreached([13_760], clicked_by) == [13_760]
+  assert unreached([13_760], stood_by_world, clicked_by) == [13_760]
     as "objective 13760 (quest 6959), left on the stand-in, has no such creature: Creature2 36601 of faction 219 is Friendly to both player factions and the selection leaves it out"
   // A NonPlayer row placed as part of a map object (`active_prop_id` not 0) never
   // moves: `spawn.tsv` holds 630 such rows of 164 creatures, and each one that
