@@ -2238,21 +2238,28 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
   |> int.sum
 }
 
-/// Whether the row's conditions are all of an achievement of the player or of a question open
-/// before it, and there is one: nothing of a quest opens or closes such a gate.
+/// Whether the row's conditions are all of an achievement the player has completed or of a
+/// question open before it, and there is one: nothing of a quest opens or closes such a gate.
 pub fn reads_achievements_and_questions_alone(
   prerequisite prerequisite: Prerequisite,
 ) -> Bool {
   prerequisite.conditions != []
   && list.all(prerequisite.conditions, fn(condition) {
-    result.is_ok(achievement_or_question(condition:))
+    result.is_ok(of_an_achievement(condition:))
+    || result.is_ok(of_a_question(condition:))
   })
 }
 
-fn achievement_or_question(condition condition: Condition) -> Result(Nil, Nil) {
+fn of_an_achievement(condition condition: Condition) -> Result(Int, Nil) {
   case condition {
-    AchievementCompleted(..) | AchievementBitSet(..) | InteractionActive(..) ->
-      Ok(Nil)
+    AchievementCompleted(achievement_id:, ..) -> Ok(achievement_id)
+    _ -> Error(Nil)
+  }
+}
+
+fn of_a_question(condition condition: Condition) -> Result(Int, Nil) {
+  case condition {
+    InteractionActive(interaction_id:, ..) -> Ok(interaction_id)
     _ -> Error(Nil)
   }
 }
