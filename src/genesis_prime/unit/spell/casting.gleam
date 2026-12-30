@@ -2765,9 +2765,7 @@ fn strike_begins(
     list.flatten([
       list.map(selection.units, fn(aimed) { aimed.unit_id }),
       list.map(selection.players, fn(address) { address.unit_id }),
-      option.values([
-        option.map(selection.foe, fn(address) { address.unit_id }),
-      ]),
+      strike.foe_unit_ids(selection:),
     ])
   let gate =
     cast_tick.strike_gate(

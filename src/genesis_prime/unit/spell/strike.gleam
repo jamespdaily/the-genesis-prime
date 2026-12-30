@@ -183,13 +183,13 @@
 ////   that gives one, so its rating is 0 (`player.level1_gear_properties`).
 //// - **The caster's rolls** come from its seeded random, 12 bytes for each selected unit,
 ////   so a recording replays them and the creature keeps no random state.
-//// - **A creature's health news for a unit of an open round** is held until that round's
-////   go is written, so the caster's client shows the number before the death or the
-////   health bar it caused: a creature sends its answer before its news, one sender in
-////   one order. A news held for a unit the client then stops showing (its 0x355) is
-////   dropped, since the unit may stand again under the same id (`forget`). Another
-////   watcher's connection is told the news and the cast's 0x7f4 by two senders, which
-////   no order holds; the live sitting checks it.
+//// - **The health news of a unit of an open round**, a creature's or the duel opponent's, is
+////   held until that round's go is written, so the caster's client shows the number before
+////   the death or the health bar it caused, whichever of the news and the answer comes
+////   first. A news held for a unit the client then stops showing (its 0x355) is dropped,
+////   since the unit may stand again under the same id (`forget`). Another watcher's
+////   connection is told the news and the cast's 0x7f4 by two senders, which no order
+////   holds; the live sitting checks it.
 
 import genesis_prime/data/gap
 import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
@@ -1445,24 +1445,7 @@ fn players_told(
       let selected_for_the_phase =
         selection.acts_on_each_unit && list.contains(selection.area, unit_id)
       // A place that needs no answer: the player's own connection is told nothing.
-      let answered_at_once = fn(unit) {
-        Ok(#(
-          Answered(
-            struck: cast_state.Hit(
-              unit_id:,
-              unit:,
-              descriptions: [],
-              controls: [],
-              armor_removed: 0,
-              ticking: [],
-            ),
-            gates_passed: [],
-            node_left_out: None,
-            lodged: False,
-          ),
-          None,
-        ))
-      }
+      let answered_at_once = fn(unit) { Ok(#(unstruck(unit_id:, unit:), None)) }
       case rows_reaching_unit(rows: reach.heals, unit_id:) {
         rows if unit_id == attacker.unit_id ->
           answered_at_once(
@@ -1546,24 +1529,7 @@ fn foe_told(
       let acted_on =
         selection.acts_on_each_unit && list.contains(selection.area, unit_id)
       case blows {
-        [] if acted_on -> #(
-          [
-            Answered(
-              struck: cast_state.Hit(
-                unit_id:,
-                unit: cast_state.HitPlayer,
-                descriptions: [],
-                controls: [],
-                armor_removed: 0,
-                ticking: [],
-              ),
-              gates_passed: [],
-              node_left_out: None,
-              lodged: False,
-            ),
-          ],
-          [],
-        )
+        [] if acted_on -> #([unstruck(unit_id:, unit: cast_state.HitPlayer)], [])
         [] -> #([], [])
         _ ->
           case rolls_at(entropy:, index: list.length(selection.units)) {
@@ -1901,7 +1867,7 @@ fn tell_of(
   )
 }
 
-/// The place of a creature the go names that no strike is told to: answered at once as a hit with
+/// The place of a unit the go names that no strike is told to: answered at once as a hit with
 /// nothing landed, so its node and the rows aimed at it apply.
 fn unstruck(unit_id unit_id: Int, unit unit: cast_state.HitUnit) -> Place {
   Answered(
@@ -1922,11 +1888,12 @@ fn unstruck(unit_id unit_id: Int, unit unit: cast_state.HitUnit) -> Place {
 /// How many units of the selection a strike's rolls are drawn for: the creatures and the
 /// duel opponent.
 fn rolled_units(selection selection: Selection) -> Int {
-  list.length(selection.units)
-  + case selection.foe {
-    Some(_) -> 1
-    None -> 0
-  }
+  list.length(selection.units) + list.length(foe_unit_ids(selection:))
+}
+
+/// The unit id of the duel opponent the selection strikes, or none.
+pub fn foe_unit_ids(selection selection: Selection) -> List(Int) {
+  option.values([option.map(selection.foe, fn(address) { address.unit_id })])
 }
 
 /// The units a damage row aimed by `aim` strikes at the go, the selected ones and the duel
@@ -1940,9 +1907,7 @@ fn blow_units(
   let struck =
     list.append(
       list.map(selection.units, fn(aimed) { aimed.unit_id }),
-      option.values([
-        option.map(selection.foe, fn(address) { address.unit_id }),
-      ]),
+      foe_unit_ids(selection:),
     )
   case selection.leaves_out_primary {
     True -> {

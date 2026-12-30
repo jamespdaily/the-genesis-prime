@@ -32,6 +32,7 @@ import root/unit_take_support
 import shared/quest/prerequisite_support
 import support/game_connection_support
 import support/message_support
+import support/path_change_support
 import support/player_state_support
 import tools/owned_test
 
@@ -265,11 +266,8 @@ pub fn a_yes_right_after_another_players_question_starts_no_duel_test() -> Nil {
 
 /// The message ids and bodies the unit writes.
 fn written(outs: List(out.Out)) -> List(#(Int, BitArray)) {
-  list.filter_map(outs, fn(made) {
-    case made {
-      out.Write(frame:) -> Ok(#(frame.message_id, frame.body))
-      _ -> Error(Nil)
-    }
+  list.map(path_change_support.written(outs:), fn(frame) {
+    #(frame.message_id, frame.body)
   })
 }
 

@@ -5,19 +5,18 @@
 //// - A duel's opponent is a foe, so its blow ends what a creature's blow ends.
 
 import genesis_prime/data/message/unit_stealth
-import genesis_prime/platform/address/map_id.{MapId}
-import genesis_prime/platform/address/unit_address
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/spell/spell_plan.{BrokenByDamage}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/life/player_life
-import genesis_prime/unit/out
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{Some}
+import map/map_support
 import root/unit_take_support
+import support/path_change_support
 import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support
@@ -55,17 +54,12 @@ pub fn an_opponents_blow_breaks_stealth_test() -> Nil {
       ..entered,
       cast: stealthed,
       duel_opponent: Some(foe),
-      life: player_life.duel_started(life: entered.life).0,
+      life: player_life.duel_started(life: entered.life, opponent: foe).0,
     )
   let struck_by = fn(striker) {
     let tell =
       player_life_support.foe_strike(
-        from: unit_address.issue(
-          map: MapId(world_id: 3460, instance: 0),
-          incarnation: 1,
-          number: 3,
-          rank: 3,
-        ),
+        from: map_support.address(number: 3),
         striker:,
         // Above the player's deflect chance, so the blow lands.
         rolls: hit.Rolls(crit: 0.9, deflect: 0.9, glance: 0.9),
@@ -85,11 +79,8 @@ pub fn an_opponents_blow_breaks_stealth_test() -> Nil {
     )
   }
   let shows = fn(outs) {
-    list.any(outs, fn(made) {
-      case made {
-        out.Write(frame:) -> frame.message_id == unit_stealth.message_id
-        _ -> False
-      }
+    list.any(path_change_support.written(outs:), fn(frame) {
+      frame.message_id == unit_stealth.message_id
     })
   }
   let #(after, outs) = struck_by(foe)

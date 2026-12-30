@@ -213,17 +213,7 @@ fn started(
   opponent opponent: Int,
   message message: Out,
 ) -> #(unit_state.State, List(Out)) {
-  let entered =
-    unit_state.with_shown_unit_changed(
-      entered:,
-      unit_id: opponent,
-      change: shown.with_player_dueling(
-        picture: _,
-        unit_id: opponent,
-        dueling: True,
-      ),
-    )
-  let entered = unit_state.State(..entered, duel_opponent: Some(opponent))
+  let entered = with_duel(entered:, opponent:, dueling: True)
   let flags = [
     flagged(unit_id: entered.unit_id),
     ..case dict.get(entered.shown, opponent) {
@@ -239,7 +229,7 @@ fn started(
       entered:,
       unit_settings:,
       now:,
-      taken: player_life.duel_started(life: entered.life),
+      taken: player_life.duel_started(life: entered.life, opponent:),
     )
   #(entered, list.flatten([flags, [message], combat]))
 }
@@ -256,17 +246,7 @@ fn ended(
   case entered.duel_opponent {
     None -> #(entered, [message])
     Some(opponent) -> {
-      let entered =
-        unit_state.with_shown_unit_changed(
-          entered:,
-          unit_id: opponent,
-          change: shown.with_player_dueling(
-            picture: _,
-            unit_id: opponent,
-            dueling: False,
-          ),
-        )
-      let entered = unit_state.State(..entered, duel_opponent: None)
+      let entered = with_duel(entered:, opponent:, dueling: False)
       let flags = [
         flags_of(unit_id: entered.unit_id, pvp_flags: entered.unit.pvp_flags),
         ..case dict.get(entered.shown, opponent) {
@@ -292,6 +272,25 @@ fn ended(
       #(entered, list.flatten([[message], flags, combat]))
     }
   }
+}
+
+/// The unit in or out of its duel with the unit `opponent`: the opponent it holds and the
+/// picture's mark on it change together.
+fn with_duel(
+  entered entered: unit_state.State,
+  opponent opponent: Int,
+  dueling dueling: Bool,
+) -> unit_state.State {
+  let entered =
+    unit_state.with_shown_unit_changed(
+      entered:,
+      unit_id: opponent,
+      change: shown.with_player_dueling(picture: _, unit_id: opponent, dueling:),
+    )
+  unit_state.State(..entered, duel_opponent: case dueling {
+    True -> Some(opponent)
+    False -> None
+  })
 }
 
 /// Bit 0 of a unit's PvP flags: flagged (`opcode.0x8bd`).

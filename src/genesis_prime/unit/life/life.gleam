@@ -170,41 +170,11 @@ pub fn life_taken(
   )
 }
 
-/// The duel opponent's blows on the player (`genesis_prime/unit/spell/strike`), as the
-/// player's life takes them. Blows of any other player are refused and answered so: the
-/// unit holds the duel it was told, apart from the map that relayed them.
-pub fn foe_struck(
-  entered entered: unit_state.State,
-  unit_settings unit_settings: UnitSettings,
-  now now: Now,
-  tell tell: strike_tell.Tell,
-) -> #(unit_state.State, List(Out)) {
-  case tell.striker, strike_tell.player_sender(tell:) {
-    strike_tell.PlayerStriker(unit_id:, ..), Ok(from) ->
-      case entered.duel_opponent == Some(unit_id) {
-        True -> struck(entered:, unit_settings:, now:, tell:)
-        False ->
-          life_carried(entered:, unit_settings:, now:, effects: [
-            player_life.AnswerFoe(
-              to: from,
-              answered: strike_tell.Answered(
-                key: tell.key,
-                outcome: strike_tell.Refused(why: strike_tell.NotDueling),
-              ),
-            ),
-          ])
-      }
-    strike_tell.PlayerStriker(..), Error(Nil)
-    | strike_tell.CreatureStriker(..), _
-    -> panic as "a duel's strike is a player's, told from its unit's address"
-  }
-}
-
-/// A creature's strike as the player's life takes it (genesis_prime/unit/life/player_life),
-/// carried out in order. The strike's states are taken by `proposed` before the life
+/// A strike of a creature or of the duel opponent as the player's life takes it
+/// (genesis_prime/unit/life/player_life), carried out in order. The strike's states are taken by `proposed` before the life
 /// answers, land with `StatesLanded` (see `carried`) and are listed in the answer only while
 /// the player is alive after the blows with no Interrupt Armor to keep them off.
-fn struck(
+pub fn struck(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,

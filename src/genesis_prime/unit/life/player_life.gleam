@@ -46,7 +46,7 @@
 //// ```
 //// the start, 0x895 (`duel_started`) ─▶ in the duel; with no fighter:          ─▶ 0x89a(P, 1) to P and its viewers
 //// FoeStrike(Strike(key, H, PlayerStriker(..), offence)) from the opponent H
-////                             ─▶ no duel, or yielded: AnswerFoe(H, Refused(NotDueling))
+////                             ─▶ no duel with H, or yielded: AnswerFoe(H, Refused(NotDueling))
 ////                                dead: AnswerFoe(H, Refused(Dead))
 ////                                else the hit rule, as for a creature's strike, leaving at least 1 health
 ////                                                                             ─▶ the same news, AnswerFoe(H, outcome)
@@ -342,11 +342,12 @@ pub opaque type Life {
   )
 }
 
-/// Where the player stands in a duel, from its start to its end. A player that `Yielded` was
-/// brought to 1 health by its opponent and takes no further blow of it.
+/// Where the player stands in a duel, from its start to its end: with the unit `opponent`,
+/// whose blows alone it takes. A player that `Yielded` was brought to 1 health by its
+/// opponent and takes no further blow of it.
 type DuelMark {
   NoDuel
-  Duelling
+  Duelling(opponent: Int)
   Yielded
 }
 
@@ -801,10 +802,10 @@ pub fn defence(
 /// news of both, and the answer; a refusal for a dead player. A creature's strike is taken on
 /// `rolls` from the player's seed and is answered to the creature; one that leaves the player
 /// at 0 kills it: the death's messages follow the health's, and its ghost stands at `place`.
-/// A player's strike is its duel opponent's: it is taken on the rolls it brought, is refused
-/// outside a duel, never leaves less than 1 health, and is answered to the striker's unit. The
-/// first of them that reaches the health and leaves 1 wins the duel: `Yield` follows its
-/// answer.
+/// A player's strike is taken on the rolls it brought and refused from any player but the
+/// opponent of a duel under way; it never leaves less than 1 health, and is answered to the
+/// striker's unit. The first of them that reaches the health and leaves 1 wins the duel:
+/// `Yield` follows its answer.
 ///
 /// `states` are the strike's states as the player would take them
 /// (genesis_prime/unit/life/player_control `proposed`). They land, and the answer lists them,
@@ -823,15 +824,17 @@ pub fn struck(
   place place: Place,
 ) -> #(Life, List(Effect)) {
   case strike_tell.player_sender(tell: strike), strike.striker {
-    Ok(address), strike_tell.PlayerStriker(rolls: strikers, ..) -> {
+    Ok(address), strike_tell.PlayerStriker(unit_id:, rolls: strikers, ..) -> {
       let answering = fn(outcome) {
         AnswerFoe(to: address, answered: Answered(key: strike.key, outcome:))
       }
+      let not_dueling = #(life, [
+        answering(strike_tell.Refused(why: strike_tell.NotDueling)),
+      ])
       case life.state, life.duel {
-        Alive, NoDuel | Alive, Yielded -> #(life, [
-          answering(strike_tell.Refused(why: strike_tell.NotDueling)),
-        ])
-        Alive, Duelling | Dead, _ ->
+        Alive, Duelling(opponent:) if opponent != unit_id -> not_dueling
+        Alive, NoDuel | Alive, Yielded -> not_dueling
+        Alive, Duelling(..) | Dead, _ ->
           struck_by(
             life:,
             defence:,
@@ -1068,9 +1071,8 @@ fn died(life life: Life, place place: Place) -> #(Life, List(Effect)) {
       [
         ToClient(OwnDeathState(dead: True)),
         ToViewers(unit_news.Died),
-        ToClient(OwnCombatState(in_combat: False)),
-        ToViewers(unit_news.CombatState(in_combat: False)),
       ],
+      combat_told(in_combat: False),
       combat_left,
       [
         TellMap(alive: False),
@@ -1232,26 +1234,30 @@ fn absorbs_changed(
   })
 }
 
-/// The player's duel started: it counts as in combat until the duel's end, so its health
-/// does not come back. A dead player is in no duel.
-pub fn duel_started(life life: Life) -> #(Life, List(Effect)) {
+/// The player's duel with the unit `opponent` started: it counts as in combat until the
+/// duel's end, so its health does not come back. A dead player is in no duel.
+pub fn duel_started(
+  life life: Life,
+  opponent opponent: Int,
+) -> #(Life, List(Effect)) {
   use <- bool.guard(when: life.state == Dead, return: #(life, []))
-  marked_and_settled(life:, change: fn(life) { Life(..life, duel: Duelling) })
+  combat_marked(life:, change: fn(life) {
+    Life(..life, duel: Duelling(opponent:))
+  })
 }
 
 /// The player's duel ended.
 pub fn duel_ended(life life: Life) -> #(Life, List(Effect)) {
-  marked_and_settled(life:, change: fn(life) { Life(..life, duel: NoDuel) })
+  combat_marked(life:, change: fn(life) { Life(..life, duel: NoDuel) })
 }
 
-/// The player with the creatures that fight it or its duel changed by `change`, the effects
-/// of the combat flag, which goes on or off when `in_combat` does, the combat left when it
-/// goes off, and apart from them those of the health tick, which runs or not as the player's
-/// state then asks.
+/// The player with the creatures that fight it or its duel changed by `change`: the combat
+/// flag goes on or off when `in_combat` does, with the combat left when it goes off, then the
+/// health tick runs or not as the player's state asks.
 fn combat_marked(
   life life: Life,
   change change: fn(Life) -> Life,
-) -> #(Life, List(Effect), List(Effect)) {
+) -> #(Life, List(Effect)) {
   let changed = change(life)
   let flag = case in_combat(life:), in_combat(life: changed) {
     False, True -> combat_told(in_combat: True)
@@ -1259,16 +1265,7 @@ fn combat_marked(
     True, True | False, False -> []
   }
   let #(changed, timers) = health_clock_settled(life: changed)
-  #(changed, flag, timers)
-}
-
-/// As `combat_marked`, the flag's effects first.
-fn marked_and_settled(
-  life life: Life,
-  change change: fn(Life) -> Life,
-) -> #(Life, List(Effect)) {
-  let #(life, flag, timers) = combat_marked(life:, change:)
-  #(life, list.append(flag, timers))
+  #(changed, list.append(flag, timers))
 }
 
 /// The 0x89a of the player's combat flag, to its client and its viewers.
@@ -1299,14 +1296,11 @@ pub fn threatened(
       || life.state == Dead,
     return: #(life, []),
   )
-  let #(life, flag, timers) =
+  let #(life, marked) =
     combat_marked(life:, change: fn(life) {
       Life(..life, fighters: dict.insert(life.fighters, unit_id, creature_life))
     })
-  #(
-    life,
-    list.flatten([flag, [StreamTo(unit_id:, life: creature_life)], timers]),
-  )
+  #(life, list.append(marked, [StreamTo(unit_id:, life: creature_life)]))
 }
 
 /// The creature `unit_id` released the player, or the map reported it gone: it
@@ -1319,7 +1313,7 @@ pub fn released(
     when: !dict.has_key(life.fighters, unit_id),
     return: #(life, []),
   )
-  marked_and_settled(life:, change: fn(life) {
+  combat_marked(life:, change: fn(life) {
     Life(
       ..life,
       fighters: dict.delete(life.fighters, unit_id),

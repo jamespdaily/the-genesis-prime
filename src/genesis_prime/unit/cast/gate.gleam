@@ -571,8 +571,7 @@ fn player_row(
 /// player the press named (a row aimed at the primary target) or a player the round hit (a row
 /// aimed at the area): the player is in the caster's sight, the row has no delay and its life
 /// is an end after the go, its own or the aura's, or it lasts until removed in a spell that
-/// ends what it gave (`spell_plan.ends_with_holder`). Nothing is held on the caster's duel
-/// opponent, pressed or struck (`opponent_refusal`).
+/// ends what it gave (`spell_plan.ends_with_holder`).
 fn player_hold(
   shape shape: HeldShape,
   unit_id unit_id: Int,
@@ -590,11 +589,7 @@ fn player_hold(
   let found_by_the_area =
     unit_id != caster.unit_id
     && spell_plan.reaches_area(aim: shape.aim)
-    && {
-      list.contains(hit_players(struck:), unit_id)
-      || caster.duel_opponent == Some(unit_id)
-      && list.contains(hit_units(struck:), unit_id)
-    }
+    && list.contains(hit_players(struck:), unit_id)
     && shape.area_holds
   let names_the_player = named_by_the_press || found_by_the_area
   use <- bool.guard(
@@ -610,10 +605,6 @@ fn player_hold(
       aura_ends_ms:,
       go_ms:,
     )
-  use <- bool.guard(
-    when: caster.duel_opponent == Some(unit_id),
-    return: Refused(why: opponent_refusal),
-  )
   case
     dict.has_key(caster.players_in_sight, unit_id),
     shape.life_row.delay_ms > 0,
@@ -636,11 +627,6 @@ fn player_hold(
     True, False, lasting.EndsAt(..) -> Lands
   }
 }
-
-/// Why nothing is held on the caster's duel opponent: no change, lasting row or proc is left
-/// on it, so that nothing of a duel outlasts it.
-pub const opponent_refusal =
-  "the player is the caster's duel opponent, on which nothing lasts"
 
 /// Whether a row that keeps a state until removed is listed on another player, as a change
 /// that alters nothing it has (`player_change.Shows`): the gate of every row held on a player.

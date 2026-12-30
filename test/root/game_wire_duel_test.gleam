@@ -33,7 +33,6 @@ import genesis_prime/data/message/duel_end_reason
 import genesis_prime/data/message/duel_ended.{DuelEnded}
 import genesis_prime/data/message/duel_left_area.{DuelLeftArea}
 import genesis_prime/data/message/duel_started.{DuelStarted}
-import genesis_prime/data/message/player_health
 import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_go
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -452,13 +451,11 @@ pub fn a_player_wins_a_duel_by_attacks_test() -> Nil {
   assert blows != [] && list.all(blows, fn(killed) { killed == 0 })
     as "the loser's go lists its damage, and none of it kills"
   let own =
-    bot_frames.decoded(
-      done.second,
-      player_health.message_id,
-      player_health.decode,
+    game_client.own_health_of(
+      events: game_client.fight_in(frames: done.second),
+      unit: two,
     )
-  assert list.any(own, fn(told) { told.health == 1 })
-    && list.all(own, fn(told) { told.health >= 1 })
+  assert list.contains(own, 1) && list.all(own, fn(health) { health >= 1 })
     as "0x92f: the loser is left 1 health, and never less"
   let seen =
     list.filter(game_client.health_in(done.first), fn(health) {

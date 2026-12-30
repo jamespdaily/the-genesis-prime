@@ -12,8 +12,6 @@
 //// - The answer goes before the yield, a server choice, so the blow is listed in its go.
 
 import genesis_prime/data/table/id.{Spell4EffectsId}
-import genesis_prime/platform/address/map_id.{MapId}
-import genesis_prime/platform/address/unit_address
 import genesis_prime/shared/combat/hit.{type Defence, type Rolls, Defence, Rolls}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/unit/unit_news
@@ -24,20 +22,12 @@ import genesis_prime/unit/life/player_life.{
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import map/map_support
 import tools/owned_test
 import unit/life/player_life_support as support
 
 /// The opponent's unit.
 const foe = 9
-
-fn foe_address() -> unit_address.UnitAddress {
-  unit_address.issue(
-    map: MapId(world_id: 3460, instance: 0),
-    incarnation: 1,
-    number: 3,
-    rank: 3,
-  )
-}
 
 /// A player of 736 health and 450 shield, alive.
 fn player(health health: Int) -> Life {
@@ -51,7 +41,7 @@ fn player(health health: Int) -> Life {
 }
 
 fn duelling(life life: Life) -> Life {
-  player_life.duel_started(life:).0
+  player_life.duel_started(life:, opponent: foe).0
 }
 
 /// A shield of 0.625 and a deflect chance of 0.5, so a roll decides each way.
@@ -62,18 +52,19 @@ fn defence() -> Defence {
 const plain = Rolls(crit: 0.9, deflect: 0.9, glance: 0.9)
 
 /// A Magic blow of `damage` with a crit chance of 0.5 from the opponent, on its `rolls`,
-/// while the struck unit's own draw is `own`.
+/// against `defence`, while the struck unit's own draw is `own`.
 fn struck_by_the_foe(
   life life: Life,
+  defence defence: Defence,
   damage damage: Int,
   rolls rolls: Rolls,
   own own: Rolls,
 ) -> #(Life, List(Effect)) {
   player_life.struck(
     life:,
-    defence: defence(),
+    defence:,
     strike: support.foe_strike(
-      from: foe_address(),
+      from: map_support.address(number: 3),
       striker: foe,
       rolls:,
       offence: support.offence_of(damage:, damage_type: 3, crit_chance: 0.5),
@@ -160,7 +151,13 @@ pub fn a_players_blow_uses_the_strikers_rolls_test() -> Nil {
         False -> plain
       }
       let #(by_foe, told) =
-        struck_by_the_foe(life:, damage: 100, rolls:, own: other)
+        struck_by_the_foe(
+          life:,
+          defence: defence(),
+          damage: 100,
+          rolls:,
+          own: other,
+        )
       let #(by_beast, creature_told) =
         struck_by_the_beast(life:, damage: 100, rolls:)
       assert player_life.health(by_foe) == health
@@ -179,20 +176,7 @@ pub fn the_opponents_last_blow_answers_then_yields_once_test() -> Nil {
   let low = duelling(player(health: 50))
   let shield_gone = Defence(..defence(), shield_mitigation_max: 0.0)
   let blow = fn(life, defence, damage) {
-    player_life.struck(
-      life:,
-      defence:,
-      strike: support.foe_strike(
-        from: foe_address(),
-        striker: foe,
-        rolls: plain,
-        offence: support.offence_of(damage:, damage_type: 3, crit_chance: 0.0),
-        cast_id: 1,
-      ),
-      states: [],
-      rolls: plain,
-      place: support.place(),
-    )
+    struck_by_the_foe(life:, defence:, damage:, rolls: plain, own: plain)
   }
   let #(yielded, effects) = blow(low, shield_gone, 80)
   assert player_life.health(yielded) == 1
@@ -203,7 +187,7 @@ pub fn the_opponents_last_blow_answers_then_yields_once_test() -> Nil {
         player_life.AnswerFoe(to:, answered:) -> {
           let assert strike_tell.Landed(descriptions: [description], ..) =
             answered.outcome
-          assert to == foe_address()
+          assert to == map_support.address(number: 3)
           assert description.damage.health_damage_with_overkill == 80
             && description.damage.killed == 0
             && description.damage.overkill == 0
@@ -265,13 +249,19 @@ fn flag(on on: Bool) -> List(Effect) {
 pub fn a_duel_holds_both_in_combat_test() -> Nil {
   use <- owned_test.run(5000)
   let hurt = player(health: 500)
-  let #(life, started) = player_life.duel_started(life: hurt)
+  let #(life, started) = player_life.duel_started(life: hurt, opponent: foe)
   assert combat(started) == flag(on: True)
   assert player_life.in_combat(life:)
 
   // No health comes back in a duel: a blow starts the shield's timer alone, as in a fight.
   let #(_, blows) =
-    struck_by_the_foe(life:, damage: 10, rolls: plain, own: plain)
+    struck_by_the_foe(
+      life:,
+      defence: defence(),
+      damage: 10,
+      rolls: plain,
+      own: plain,
+    )
   let #(_, fight) =
     player_life.threatened(
       life: hurt,

@@ -441,10 +441,9 @@ pub fn apply(
             let to_health = rest - shielded
             let floor = int.min(least_health, left)
             let after = int.max(floor, left - to_health)
-            let stopped = floor > 0 && left - to_health < floor
-            let overkill = case stopped {
-              True -> 0
-              False -> int.max(0, to_health - left)
+            let overkill = case floor {
+              0 -> int.max(0, to_health - left)
+              _ -> 0
             }
             let kills = left > 0 && after == 0
             let description =

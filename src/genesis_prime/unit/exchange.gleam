@@ -166,7 +166,7 @@ pub type PlayerTell {
   /// into the round it belongs to (genesis_prime/unit/spell/strike).
   Answer(answered: PlayerAnswered)
   /// A blow of the duel opponent's cast on the told player
-  /// (genesis_prime/unit/life/life `foe_struck`).
+  /// (genesis_prime/unit/life/life `struck`).
   /// Not a re-wrap: it is what the told unit takes of `Landing.FoeStrike`, while
   /// `Inbound.Strike` goes to a creature.
   FoeStrike(tell: Tell)
