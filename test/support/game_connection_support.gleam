@@ -180,8 +180,8 @@ import unit/spell/strike_support
 
 /// Every timer that runs while the player stays in the world, in the order the connection
 /// cancels them when a stay pauses or ends: save, quest reset, quest deadline, item expiry,
-/// rental, loot holder, challenge, daily login, who list, mail, commodity exchange, friend status, auction
-/// house, visit and account friends' status. The save retry's timer (19) is none of them: the
+/// rental, loot holder, challenge, daily login, who list, mail, commodity exchange, friend
+/// status, auction house, visit, account friends' status and PvP flag. The save retry's timer (19) is none of them: the
 /// character's rule cancels a periodic wait and keeps an end's.
 pub const stay_timers = [
   2,
@@ -199,6 +199,7 @@ pub const stay_timers = [
   29,
   30,
   32,
+  33,
 ]
 
 /// The cancels of the stay's timers.
@@ -689,6 +690,7 @@ pub fn character(
     naming: NameStands,
     shown_title_id: 0,
     input_key_set: 3,
+    pvp_flags: 0,
   )
 }
 
@@ -832,6 +834,7 @@ pub fn world_character() -> store.Character {
     naming: NameStands,
     shown_title_id: 0,
     input_key_set: 3,
+    pvp_flags: 0,
   )
 }
 

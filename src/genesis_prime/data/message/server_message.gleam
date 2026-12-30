@@ -402,6 +402,8 @@ import genesis_prime/data/message/public_event_objective.{
 import genesis_prime/data/message/public_event_own_stats.{
   type PublicEventOwnStats,
 }
+import genesis_prime/data/message/pvp_flag_timer.{type PvpFlagTimer}
+import genesis_prime/data/message/pvp_flag_timer_ended.{type PvpFlagTimerEnded}
 import genesis_prime/data/message/quest_log.{type QuestLog}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
@@ -894,6 +896,8 @@ pub type ServerMessage {
   GuildFunds(message: GuildFunds)
   GuildOwnBankState(message: GuildOwnBankState)
   GuildLog(message: GuildLog)
+  PvpFlagTimer(message: PvpFlagTimer)
+  PvpFlagTimerEnded(message: PvpFlagTimerEnded)
   DuelFailed(message: DuelFailed)
   DuelChallenged(message: DuelChallenged)
   DuelEnded(message: DuelEnded)
@@ -1989,6 +1993,9 @@ pub fn decode(
     0x04A1 ->
       decoded(body, message_id, guild_own_bank_state.decode, GuildOwnBankState)
     0x0489 -> decoded(body, message_id, guild_log.decode, GuildLog)
+    0x013E -> decoded(body, message_id, pvp_flag_timer.decode, PvpFlagTimer)
+    0x013D ->
+      decoded(body, message_id, pvp_flag_timer_ended.decode, PvpFlagTimerEnded)
     0x00EB -> decoded(body, message_id, duel_failed.decode, DuelFailed)
     0x0896 -> decoded(body, message_id, duel_challenged.decode, DuelChallenged)
     0x0894 -> decoded(body, message_id, duel_ended.decode, DuelEnded)
@@ -2359,6 +2366,8 @@ pub fn name(message: ServerMessage) -> String {
     GuildFunds(..) -> "guild_funds"
     GuildOwnBankState(..) -> "guild_own_bank_state"
     GuildLog(..) -> "guild_log"
+    PvpFlagTimer(..) -> "pvp_flag_timer"
+    PvpFlagTimerEnded(..) -> "pvp_flag_timer_ended"
     DuelFailed(..) -> "duel_failed"
     DuelChallenged(..) -> "duel_challenged"
     DuelEnded(..) -> "duel_ended"

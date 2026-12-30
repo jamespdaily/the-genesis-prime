@@ -1,0 +1,52 @@
+["GuildPermission.circle"]
+statement = "The rights a rank of a circle (guild type 2) can have are the GuildPermission rows 2, 3, 5, 6, 7, 8, 9 and 11: create a rank, change rank rights, rename a rank, vote, change a member's rank, invite, kick and member chat. As bits of the permission word (permission.bits) they are 0xBEC. A circle has none of the guild's other rights: influence (4), emblem and standard (10), council chat (12), bank tab names (13), message of the day (27) and bank log (29)."
+proof = "`gleam run -m tools/table_rows -- GuildPermission` (30 rows, 2026-12-30): guildTypeEnumFlags is 142 for rows 2, 3, 7, 8, 9 and 11, 14 for row 5 and 6 for row 6, each with the bit 4; it is 2 for rows 4, 10, 13, 27 and 29 and 10 for row 12. The bit of a guild type is 1 << type: the Guild rows all have 2 (type 1) and the Community rows 128 (type 7). A search of UI/Circles/CirclesMain.lua and UI/GuildRegistration/CircleRegistration.lua for MessageOfTheDay, Standard and Holomark finds nothing. `test/platform/guilds/guild_change_test.gleam` holds the bits of each type against the rows."
+grade = "fairly sure"
+gap = "Read from the table's rows and the windows' Lua; no client code that tests the type's bit was read."
+
+["lua.CirclesMain.rosters"]
+statement = "The circles window and the guild window can be open at the same time, each with the roster of its own guild. The circles window takes a GuildRoster event only of a guild of type 2 and lists it only when it is the circle the window shows. So a client may have roster requests of several guilds out at once."
+proof = "UI/Circles/CirclesMain.lua: OnGuildRoster returns when guildCurr:GetType() is not GuildType_Circle, and compares guildCurr with the window's data under the comment 'Since Circles and Guild can be up at the same time' (line 185)."
+grade = "fairly sure"
+gap = "Read from the windows' Lua, not run."
+
+["lua.SocialPanel.circles"]
+statement = "The social window shows five places for circles. The place to add one shows while the player is in fewer than five, and its button is on when GuildLib.CanCreate(GuildType_Circle) is true. No code of the client's windows refuses a sixth circle that the server sends."
+proof = "UI/SocialPanel/SocialPanel.lua line 11 knMaxNumberOfCircles = 5, lines 202 to 230 (the list, the add place, the blanks) and 424 to 445 (SetCircleAccess); UI/Circles/CirclesMain.lua line 14 has the same number. CanCreate 0x14075c2a0 (saved C, b94a1e3e5c2b3902) is true when the values of reward property 0x15 for data 0 and for the guild type do not add up to 0; RewardPropertyPremiumModifier row 69 gives property 21, data 0, the value 1 at tier 1 of premium system 1, the tier the server sends."
+grade = "fairly sure"
+gap = "That the values CanCreate reads are the ones message 0x92C sends was not followed. The add button in a running client would show it."
+
+["GuildResult.circle_full"]
+statement = "The results for a player who is in five circles. 55 AtMaxCircleCount shows 'You can't create or join more circles.' (text 470402) and needs no name, so it is for the player it is about. 7 CharacterCannotJoinMoreGuilds shows '$1n can't join another $2n.' (text 470405), with the name sent and the word for the guild's type, so it is for the inviter. The word comes from the guild the result names when the client holds it, else from the registration window that waits for an answer, else it is 'guild': 7 about a circle the reader is not in reads 'another guild'. 76 AlreadyAMember shows '$1n is already a member of this guild.' (text 470491) for every type."
+proof = "UI/GuildAlerts/GuildAlerts.lua line 19 (55), the row of CharacterCannotJoinMoreGuilds, line 95 (AlreadyAMember) and GenerateAlert (lines 244 to 266, the type's word). HandleGuildResult 0x140582560 (saved C, 2580df99bb1ce2aa) passes no guild when 0x1405845f0 does not find the id. Texts: LocalizedEnum rows 4434 and 4437 and GuildResult_AlreadyAMember, read from en-US.bin. CircleRegistration.lua OnCircleRegBtn lists 55 among the answers its window waits for."
+grade = "sure"
+
+["opcode.0x497.no_nameplate"]
+statement = "In message 0x497 the 32-bit index is only compared with each guild's position: an index equal to the count sets no guild's nameplate flag. An index of 0 flags the first guild of the list, whatever its type."
+proof = "Saved C 0x140583ca0.c (2580df99bb1ce2aa) lines 147 to 149: in the loop over the count, FUN_1405848f0 is given uVar15 == param_2[1] as its first and last argument. The index is not used to read a guild."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile, not run."
+
+["0x140584490.circle"]
+statement = "A circle's founding (message 0x481, guild type 2) always carries the registrar's unit id 0 and a standard of 0x30 zero bytes. GuildLib.Create sends it through 0x140584490, which fills the unit only for the types 1, 3 and 7, as the other sender 0x140584360 does. Create clears the standard and fills it only when its sixth Lua argument is a table; the client's circle window passes a name, the type and three rank names."
+proof = "Saved C 0x14075bd20.c (GuildLib.Create, b94a1e3e5c2b3902): line 67 clears the 0x30 bytes of local_c8, line 96 fills them by 0x14069d750 only when the sixth argument is a table, line 98 calls 0x140584490. Saved C 0x140584490.c (2580df99bb1ce2aa): clears its record, copies the 0x30 bytes, and from line 65 compares the interaction kind with 0x46 for type 1, 0x47 for type 3 and 0x54 for type 7; any other type leaves the unit 0. UI/GuildRegistration/CircleRegistration.lua OnCircleRegBtn: GuildLib.Create(strName, eGuildType, strMaster, strCouncil, strMember)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile, not run."
+
+["GuildLib.circle_cost_and_level"]
+statement = "A circle costs nothing to found and needs no level: the client has a price only for the guild types 1 and 7 and a least level only for the types 1 and 3, and answers nil for every other type."
+proof = "Saved C, both b94a1e3e5c2b3902: 0x14075d2a0 (GetCreateCost) compares the type with 1 (GameFormula 0x2fc) and 7 (GameFormula 0x487), 0x14075d4f0 (GetMinimumLevel) with 3 (GameFormula 0x368) and 1 (GameFormula 0x414)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile, not run."
+
+["lua.CirclesMain.invite_window"]
+statement = "The client's window of a circle invitation stays open when the invitation runs out. It closes only when another circle invitation comes, or when the player accepts, declines or reports it. So a player can press Accept after the server has dropped the invitation."
+proof = "UI/Circles/CirclesMain.lua: OnGuildResult (line 729) has no case for GuildResult_PendingInviteExpired, and a search of the file for InviteExpired finds nothing. wndCircleInvite is destroyed at lines 777 (a new invitation), 789 (accept), 796 (decline) and 803 (report) and nowhere else in the file."
+grade = "fairly sure"
+gap = "Read from the windows' Lua, not run."
+
+["lua.GuildMain.invite_expired"]
+statement = "Result 15 PendingInviteExpired closes the client's window of a guild invitation whatever guild the result names. So an inviter who is told that the invitation it sent ran out loses the window of a guild invitation it holds itself. Result 33 InviteDeclined closes no window; it shows '$1n has declined to join your $2n.' (text 470438). Result 14 NoPendingInvites shows 'You have no pending invites.' (text 470416)."
+proof = "UI/Guild/GuildMain.lua lines 232 to 237: OnGuildResult compares only the result and destroys wndGuildInvite; it does not read guildCurr. UI/GuildAlerts/GuildAlerts.lua lines 37 (14), 38 (15) and 56 (33). A search of UI for GuildResult_InviteDeclined and GuildResult_NoPendingInvites finds only GuildAlerts.lua. Texts read from en-US.bin."
+grade = "fairly sure"
+gap = "Read from the windows' Lua, not run."

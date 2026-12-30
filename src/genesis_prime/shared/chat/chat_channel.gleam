@@ -164,7 +164,8 @@ pub fn outcome(row_id row_id: Int) -> Result(Outcome, Nil) {
     1 | 2 | 3 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 31 -> Ok(ServerOnly)
     7 -> Ok(Grouped)
     15 | 16 -> Ok(Guilded)
-    17 | 47 -> Ok(Gap(reason: "no society or community exists"))
+    17 -> Ok(Gap(reason: "a circle's chat is not built"))
+    47 -> Ok(Gap(reason: "no community exists"))
     29 | 30 -> Ok(Gap(reason: "no war party exists"))
     19 | 32 ->
       Ok(Gap(reason: "the client may send on it and the server builds none"))

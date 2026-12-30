@@ -10,6 +10,7 @@ import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/platform/store/unit_of_work.{type Pool}
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/result
 
 /// Runs a `store.StylistRequest`; `Error(Nil)` when the database is away.
@@ -21,6 +22,7 @@ pub fn run(
     account_id: AccountId(account_id),
     character_id:,
     session_epoch:,
+    new_body:,
     look:,
     bones:,
     paid:,
@@ -34,6 +36,10 @@ pub fn run(
     refused: fn(constraint) { store.NewLookRefused(constraint:) },
   )
   let #(kind, change) = store.payment_columns(paid:)
+  let #(takes_body, race_id, sex) = case new_body {
+    Some(store.NewBody(race_id:, sex:)) -> #(True, race_id.value, sex)
+    None -> #(False, 0, 0)
+  }
   sql.save_look(
     connection,
     character_id,
@@ -46,6 +52,9 @@ pub fn run(
     change.currency_type_id,
     change.held,
     change.after,
+    takes_body,
+    race_id,
+    sex,
   )
   |> unit_of_work.changed
   |> result.replace(store.NewLookSaved)

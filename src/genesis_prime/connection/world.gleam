@@ -91,6 +91,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
+import genesis_prime/character/pvp_flag
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/residence/visit
 import genesis_prime/character/who_list
@@ -318,6 +319,8 @@ pub fn daily_login_due(
 /// - The loot holder: the drops whose corpse's time has run out are taken out of the holder, the
 ///   client is told of each (genesis_prime/character/loot_holder `due`), and the timer starts
 ///   again for the next deadline.
+/// - The PvP flag's timer: a flag whose time has run out goes
+///   (genesis_prime/character/pvp_flag `due`), and the unit is told the flags.
 /// - The mail timer: the inbox is asked of the store again (genesis_prime/character/mail/mail),
 ///   and the answer sets the timer for the next moment.
 /// - The rentals: the rented mounts whose time is over are deleted
@@ -351,6 +354,8 @@ pub fn deadline_due(
       character_message.Fired(trigger: character_message.VisitDue)
     character_out.OfNeighbourInvite ->
       character_message.Timer(timer: character_message.NeighbourInviteTimer)
+    character_out.OfPvpFlag ->
+      character_message.Timer(timer: character_message.PvpFlagTimer)
   }
   case deadline {
     // The invite outlasts a map change, so its wait may end with the player between two maps.
@@ -364,16 +369,17 @@ pub fn deadline_due(
     | character_out.OfMail
     | character_out.OfMarket
     | character_out.OfAuction
-    | character_out.OfVisit -> fired_in_the_world(session:, now:, message:)
+    | character_out.OfVisit
+    | character_out.OfPvpFlag -> fired_in_the_world(session:, now:, message:)
   }
 }
 
 /// The effects that start the quest deadline timer for the earliest time limit of the log, the
-/// item expiry timer for the earliest moment a held item runs out and the loot holder timer for
-/// the earliest moment a drop's corpse ends and the challenge timer for the started challenge's
-/// time limit, when no timer runs, the rental timer for the earliest end of a rented mount, and
-/// the mail timer of a player whose mail was listed
-/// (`mail.timer_started`): at entry and when the claim is made again.
+/// item expiry timer for the earliest moment a held item runs out, the rental timer for the
+/// earliest end of a rented mount, the loot holder timer for the earliest moment a drop's corpse
+/// ends, the challenge timer for the started challenge's time limit and the PvP flag's timer for
+/// the moment it goes off, when no timer runs, and the mail, market, visit and auction timers
+/// each as its feature says (`mail.timer_started`): at entry and when the claim is made again.
 fn stay_timers_started(
   character character: character.State,
   now now: Now,
@@ -411,6 +417,11 @@ fn stay_timers_started(
     timer_started(
       of: character_out.OfLoot,
       next: loot_holder.next_deadline(holder: character.loot_holder),
+      now_ms: now.monotonic_ms,
+    ),
+    timer_started(
+      of: character_out.OfPvpFlag,
+      next: pvp_flag.next_deadline(flag: character.pvp_flag),
       now_ms: now.monotonic_ms,
     ),
     timer_started(

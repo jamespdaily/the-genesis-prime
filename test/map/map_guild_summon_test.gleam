@@ -77,8 +77,9 @@ pub fn guild_mobile_bank_opens_the_bank_and_leaves_after_ten_minutes_test() -> N
       held: [],
       event_talk: False,
     ))
-  assert interaction.guild_banker_held(
+  assert interaction.unit_window_held(
     window: Some(interaction.GuildBanker(unit_id: creature.unit_id)),
+    kind: interaction.guild_bank_kind,
     player:,
     facts: unit_facts.Facts(
       ..facts_support.none(),

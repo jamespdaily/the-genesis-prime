@@ -3,6 +3,7 @@
 //// project's marked guess. GameFormula 744 is the cap, 2,500,000, and GameFormula 1020 the
 //// day's pool, 200,000, with the factor 1.0.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_result
 import genesis_prime/platform/guilds/guild_change.{
   BankFacts, Facts, InsertTab, Membership,
@@ -70,11 +71,13 @@ fn step() -> qcheck.Generator(Step) {
 fn bought(influence: Int, cost: Int) -> Int {
   let facts =
     Facts(
+      kind: Some(guild_kind.guild),
+      memberships: 1,
       actor: Some(Membership(
         guild: GuildId(1),
         character: store.character_id(1),
         rank_index: 0,
-        permissions: guild_change.guild_bits,
+        permissions: guild_kind.guild.rights,
       )),
       member_count: 1,
       other: None,

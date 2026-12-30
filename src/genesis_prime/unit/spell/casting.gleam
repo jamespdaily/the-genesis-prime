@@ -190,6 +190,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/portal
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/sight/player_address
+import genesis_prime/unit/sight/player_state
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/passed_in_value
@@ -1384,7 +1385,7 @@ pub fn caster_of(
       tables:,
       race_id: entered.identity.race_id,
     ),
-    pvp_flagged: int.bitwise_and(entered.unit.pvp_flags, 1) == 1,
+    pvp_flagged: player_state.flagged(pvp_flags: entered.unit.pvp_flags),
     group_id: entered.unit.group_id,
     duel_opponent: entered.duel_opponent,
     dead: player_life.state(life:) == player_life.Dead,
@@ -1788,8 +1789,7 @@ pub fn standing_changed(
 
 /// The buff of each rented mount whose time is not over, started for the time left at a join:
 /// the mount is summoned only while a spell of its group stands
-/// (genesis_prime/shared/spell/mount_rental). The time runs while the player is away, the
-/// server's choice.
+/// (genesis_prime/shared/spell/mount_rental).
 pub fn rentals_lent(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -3557,6 +3557,7 @@ pub fn creature_news_frames(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.PvpFlags(..)
     | unit_news.BonesChanged(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)

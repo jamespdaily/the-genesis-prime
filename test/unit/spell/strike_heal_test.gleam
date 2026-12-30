@@ -29,6 +29,7 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/state.{GoAsked} as cast_state
 import genesis_prime/unit/sight/player_address.{
@@ -259,6 +260,46 @@ pub fn a_go_selects_a_player_primary_target_only_when_it_is_in_sight_and_the_pha
         as row.reason
       assert selection.units == []
         as "a player is not among the creatures a strike is told to, and no creature is added for a heal"
+    },
+  )
+}
+
+/// Outside a duel an attack puts nothing on a player who is no ally: a heal row aimed at the
+/// primary target is told to a friend and to a member of the caster's group, and to no other
+/// player of the other faction.
+pub fn a_heal_is_told_to_no_primary_target_who_is_no_ally_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let enemy =
+    player_state.PlayerState(
+      ..player_state_support.a_player(),
+      disposition: faction_level.Hostile,
+      pvp_flagged: True,
+    )
+  list.each(
+    [
+      #("an enemy", enemy, 0, []),
+      #(
+        "a group member of the other faction",
+        player_state.PlayerState(..enemy, group_id: 5),
+        5,
+        [ally(unit_id: 9)],
+      ),
+      #("a friend", player_state_support.a_player(), 0, [ally(unit_id: 9)]),
+    ],
+    fn(row) {
+      let #(why, state, group_id, players) = row
+      let selection =
+        strike.select(
+          asked: go(primary_target: 9, spell4_id: mind_over_body),
+          attacker: strike.Attacker(
+            ..healer(sight: [ally(unit_id: 9)]),
+            group_id:,
+          ),
+          picture: dict.from_list([#(9, shown.ShownPlayer(state:))]),
+          areas: areas(),
+          now_ms: 1000,
+        )
+      assert selection.players == players as why
     },
   )
 }
