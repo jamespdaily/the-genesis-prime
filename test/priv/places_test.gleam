@@ -108,7 +108,7 @@ fn content_rows(shared: Shared, database: String) -> String {
     shared:,
     database:,
     query: "select t.table_name || ' ' || md5(query_to_xml(format("
-      <> "'select (to_jsonb(x) - %L::text[])::text as line from content.%I x order by 1', "
+      <> "'select (to_jsonb(one_row) - %L::text[])::text as line from content.%I one_row order by 1', "
       <> "array(select c.column_name::text from information_schema.columns c where c.table_schema = 'content' and c.table_name = t.table_name and (c.is_identity = 'YES' or c.column_default like 'nextval(%')), "
       <> "t.table_name), false, false, '')::text) "
       <> "from information_schema.tables t where t.table_schema = 'content' and t.table_type = 'BASE TABLE' order by 1",
@@ -275,9 +275,10 @@ fn walked(place: Place, record: DungeonEvent) -> Nil {
     as { "the event of " <> int.to_string(place.world_id) <> " ends, won" }
 }
 
-/// The run after the inputs.
+/// The run after the inputs, with what each of them told.
 fn taken(run: Run, inputs: List(events.Input)) -> Run {
-  let #(state, told) = news_of.run_at_once(run.state, inputs)
+  use run, input <- list.fold(inputs, run)
+  let #(state, told) = news_of.run_at_once(run.state, [input])
   Run(..run, state:, told: list.append(run.told, told))
 }
 

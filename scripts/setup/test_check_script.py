@@ -441,6 +441,7 @@ class PlantedCheckCase(unittest.TestCase):
         shutil.copyfile(REPOSITORY / ".tool-versions", repository / ".tool-versions")
         executable(repository / "setup-check", SETUP_CHECK_STUB)
         (repository / "priv" / "migrations").mkdir(parents=True)
+        (repository / "priv" / "places").mkdir()
         for folder in ("src", "dev", "test/code_rule"):
             (repository / folder).mkdir(parents=True)
         # The real script, which the migrations part runs; the planted psql answers its questions.
