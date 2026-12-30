@@ -22,7 +22,7 @@ import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Command, type Delivery, Addressed, Change, ChangeRequest, Done,
+  type Command, type Delivery, Addressed, Change, ChangeRequest, Counted, Done,
   FromCharacter, MemberGone, Roster, RosterRequest, Standing, Unsettled,
 }
 import genesis_prime/platform/step/step.{ConnectionId, WatchId}
@@ -59,8 +59,7 @@ fn given(
   delivery: Delivery,
 ) -> #(Feature, List(Effect)) {
   let delivery = case delivery {
-    Standing(guild:, online_count:, ..) ->
-      Standing(guild:, online_count:, enter_number: state.enter_number)
+    Standing(guilds:, ..) -> Standing(guilds:, enter_number: state.enter_number)
     _ -> delivery
   }
   guild.delivered(
@@ -82,8 +81,7 @@ fn standing_of_7(rank rank: Int, members members: Int) -> GuildStanding {
 fn in_guild_7(rank rank: Int, members members: Int) -> Feature {
   let standing =
     Standing(
-      guild: Some(standing_of_7(rank:, members:)),
-      online_count: 1,
+      guilds: [Counted(guild: standing_of_7(rank:, members:), online_count: 1)],
       enter_number: 1,
     )
   given(entered(inviter()), inviter(), standing).0
@@ -95,7 +93,7 @@ fn leader() -> Feature {
 
 /// A character that was told it is in no guild.
 fn in_none(player: Player) -> Feature {
-  let none = Standing(guild: None, online_count: 0, enter_number: 1)
+  let none = Standing(guilds: [], enter_number: 1)
   given(entered(player), player, none).0
 }
 
@@ -272,8 +270,9 @@ pub fn guild_character_second_change_is_refused_while_one_is_pending_test() -> N
     )
   let standing =
     Standing(
-      guild: Some(standing_of_7(rank: 0, members: 2)),
-      online_count: 1,
+      guilds: [
+        Counted(guild: standing_of_7(rank: 0, members: 2), online_count: 1),
+      ],
       enter_number: 2,
     )
   let #(settled, _) = given(again, inviter(), standing)
@@ -370,7 +369,7 @@ pub fn guild_character_changes_wait_their_turn_test() -> Nil {
 
   // A change that waits keeps the guild's name of the moment it was asked.
   let waiting = modify.0(add.0(leader(), 1).0, 2).0
-  let none = Standing(guild: None, online_count: 0, enter_number: 1)
+  let none = Standing(guilds: [], enter_number: 1)
   let #(gone, _) = given(waiting, inviter(), none)
   assert commands(finished(gone, None).1) == [change_of(modify.1, sent_ms: 2)]
 
@@ -391,8 +390,9 @@ pub fn guild_character_changes_wait_their_turn_test() -> Nil {
   list.each([once, twice], fn(again) {
     let standing =
       Standing(
-        guild: Some(standing_of_7(rank: 0, members: 2)),
-        online_count: 1,
+        guilds: [
+          Counted(guild: standing_of_7(rank: 0, members: 2), online_count: 1),
+        ],
         enter_number: 1,
       )
     let #(settled, _) = given(again, inviter(), standing)

@@ -398,13 +398,17 @@ pub fn a_repair_whose_answer_is_lost_is_not_undone_by_the_ends_save_test() -> Ni
           exchange.SentByGuilds(guilds_rule.Addressed(
             to: store.character_id(42),
             delivery: guilds_rule.Standing(
-              guild: Some(guilds.standing(
-                42,
-                guild: our_guild,
-                rank: 0,
-                members: 1,
-              )),
-              online_count: 1,
+              guilds: [
+                guilds_rule.Counted(
+                  guild: guilds.standing(
+                    42,
+                    guild: our_guild,
+                    rank: 0,
+                    members: 1,
+                  ),
+                  online_count: 1,
+                ),
+              ],
               enter_number: 1,
             ),
           )),

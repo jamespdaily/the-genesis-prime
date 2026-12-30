@@ -46,6 +46,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/character_select.{Ask, Send, TellGuilds, Warn}
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/platform/store/store.{
@@ -820,10 +821,36 @@ pub fn a_guild_leaders_delete_is_refused_as_the_guild_masters_test() -> Nil {
   use <- owned_test.run(5000)
   let #(asking, _) = delete(5)
   let assert Ok(#(_, effects)) =
-    character_select.deleted(asking, GuildLeaderRefused)
+    character_select.deleted(asking, GuildLeaderRefused(led: 1))
   assert character_support.delete_result_in(sent(effects))
     == DeleteCharacterResult(result: delete_result.GuildMaster, data: 1)
     as "the client is told it leads one guild"
+}
+
+pub fn a_deleted_member_is_told_gone_in_each_guild_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(asking, _) = delete(5)
+  let guild_ids = [store.GuildId(7), store.GuildId(100), store.GuildId(101)]
+  let assert Ok(#(_, effects)) =
+    character_select.deleted(
+      asking,
+      store.CharacterDeletedFromGuilds(guild_ids:),
+    )
+  assert list.filter_map(effects, fn(effect) {
+      case effect {
+        TellGuilds(guilds_rule.CharacterGone(guild:, character:)) ->
+          Ok(#(guild, store.character_id_number(character)))
+        _ -> Error(Nil)
+      }
+    })
+    == list.map(guild_ids, fn(guild) { #(guild, 5) })
+
+  // The value of 0x00e6 result 2 is the count of the guilds it leads (opcode.0xe6.value).
+  let #(asking, _) = delete(5)
+  let assert Ok(#(_, effects)) =
+    character_select.deleted(asking, GuildLeaderRefused(led: 2))
+  assert character_support.delete_result_in(sent(effects))
+    == DeleteCharacterResult(result: delete_result.GuildMaster, data: 2)
 }
 
 pub fn a_delete_answer_with_no_delete_asked_is_none_character_select_takes_test() -> Nil {

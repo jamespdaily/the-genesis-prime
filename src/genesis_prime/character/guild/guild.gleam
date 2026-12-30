@@ -116,11 +116,11 @@ import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Member, Absent, BankItemsChanged, BankLog,
   BankLogRead, BankMailed, BankTab, BankUseChanged, Change, ChangeRequest, Done,
-  Earned, Enter, FromCharacter, FundsChanged, InfluenceChanged, InfoChanged,
-  LogRequest, MemberChanged, MemberGone, MessageChanged, News, NewsAdded,
-  NewsRead, Notice, PerkActive, PerkEnded, PerkUnlocked, RanksChanged, Roster,
-  RosterPart, RosterRequest, Standing, TabBought, TabNamesChanged, TabRead,
-  TaxPaid, Unsettled,
+  Earned, Enter, FromCharacter, FundsChanged, GuildAdded, GuildGone,
+  InfluenceChanged, InfoChanged, LogRequest, MemberChanged, MemberGone,
+  MessageChanged, News, NewsAdded, NewsRead, Notice, PerkActive, PerkEnded,
+  PerkUnlocked, RanksChanged, Roster, RosterPart, RosterRequest, Standing,
+  TabBought, TabNamesChanged, TabRead, TaxPaid, Unsettled,
 }
 import genesis_prime/platform/last_online
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -194,14 +194,14 @@ pub type ServiceWatch {
 pub type State {
   State(
     service: ServiceWatch,
-    /// The guild of the last standing, `None` for none.
-    guild: Option(GuildStanding),
+    /// The guilds the client holds, in the order the character joined them.
+    guilds: List(GuildStanding),
     /// The last standing still holds: none has come, or the service lost its own, when False.
     settled: Bool,
     /// 0x497 was sent since the world entry.
     listed: Bool,
-    /// A roster request is out, ended by its `Done`.
-    roster_out: Bool,
+    /// The guilds whose roster is asked for, each until its `Done`.
+    rosters_out: List(GuildId),
     /// The bank's logs asked for, until a `Done` of a log request.
     logs_out: List(Int),
     news: NewsList,
@@ -279,10 +279,10 @@ pub fn new() -> State {
 pub fn starting(next_invite next_invite: Int) -> State {
   State(
     service: Unwatched,
-    guild: None,
+    guilds: [],
     settled: False,
     listed: False,
-    roster_out: False,
+    rosters_out: [],
     logs_out: [],
     news: NewsNotAsked,
     loaded: dict.new(),
@@ -330,7 +330,10 @@ fn entering(state: State, player: Player, arrived: Bool) -> #(State, Effect) {
   let enter_number = state.enter_number + 1
   #(
     State(..state, level: player.level, path: player.path, enter_number:),
-    tell(player, Enter(level: player.level, arrived:, enter_number:)),
+    tell(
+      player,
+      Enter(level: player.level, path: player.path, arrived:, enter_number:),
+    ),
   )
 }
 
@@ -352,7 +355,7 @@ fn tell_as(
 /// The guild of the view when its loot is taxed, which a looted sum is asked of the store
 /// with.
 pub fn taxing_guild(state state: State) -> Option(GuildId) {
-  case state.guild {
+  case the_guild(state) {
     Some(guild) ->
       case guild_change.taxes(flags: guild.flags) {
         True -> Some(guild.guild_id)
@@ -403,7 +406,7 @@ pub fn left(
     Down -> [Shell(CancelsRetry)]
     Unwatched -> []
   }
-  let channel = case state.guild {
+  let channel = case the_guild(state) {
     Some(guild) -> [Shell(LeaveChannel(guild.guild_id))]
     None -> []
   }
@@ -462,11 +465,11 @@ pub fn operated(
   case request.operation {
     guild_operation.RequestRoster -> {
       use <- built
-      case state.roster_out {
+      case state.rosters_out != [] {
         True -> #(state, [
           Log(LogInfo, "a roster request while one is out is dropped"),
         ])
-        False -> #(State(..state, roster_out: True), [
+        False -> #(State(..state, rosters_out: [guild]), [
           tell(player, Roster(guild:, sent_ms: now_ms)),
         ])
       }
@@ -750,9 +753,9 @@ pub fn earned(
   group group: List(CharacterId),
 ) -> #(State, List(Effect)) {
   let with_another = list.any(group, fn(other) { other != player.character_id })
-  case state.service, state.guild {
-    Up(..), Some(_) if experience > 0 && with_another -> #(state, [
-      tell(player, Earned(experience:, group:)),
+  case state.service, the_guild(state) {
+    Up(..), Some(guild) if experience > 0 && with_another -> #(state, [
+      tell(player, Earned(experience:, group:, guild: guild.guild_id)),
     ])
     Up(..), _ | Down, _ | Unwatched, _ -> #(state, [])
   }
@@ -809,7 +812,7 @@ pub fn tab_opened(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let tab = store.tab_of_location(location)
-  case state.guild {
+  case the_guild(state) {
     None -> #(state, [])
     Some(guild) -> {
       let refused = fn(code) {
@@ -952,7 +955,7 @@ fn unsettled_by_hidden_tab(
   state: State,
   player: Player,
 ) -> #(State, List(Effect)) {
-  let hidden = case state.guild {
+  let hidden = case the_guild(state) {
     Some(guild) ->
       list.any(dict.keys(state.loaded), fn(tab) { !sees(guild, tab) })
     None -> False
@@ -973,7 +976,7 @@ fn shown_guild(
   state: State,
   guild_id: Int,
 ) -> Result(GuildStanding, GuildResult) {
-  case state.guild {
+  case the_guild(state) {
     None -> Error(guild_result.NotInAGuild)
     Some(guild) ->
       case number(guild.guild_id) == guild_id {
@@ -983,9 +986,14 @@ fn shown_guild(
   }
 }
 
+/// The view's guild of the guild type, which a bank, a tax, the nameplate and the chat are of.
+pub fn the_guild(state: State) -> Option(GuildStanding) {
+  list.first(state.guilds) |> option.from_result
+}
+
 /// How many bank tabs the character's guild has, 0 in none.
 pub fn tab_count(state state: State) -> Int {
-  case state.guild {
+  case the_guild(state) {
     Some(guild) -> list.length(guild.bank_tabs)
     None -> 0
   }
@@ -1040,7 +1048,7 @@ fn asked_change(
   now_ms: Int,
 ) -> #(State, List(Effect)) {
   let guild_name =
-    option.map(state.guild, fn(guild) { guild.name }) |> option.unwrap("")
+    option.map(the_guild(state), fn(guild) { guild.name }) |> option.unwrap("")
   let asked = AskedChange(change:, guild_name:, sent_ms: now_ms)
   let refused = fn() {
     refusal(
@@ -1192,7 +1200,7 @@ fn inviting(
               guild_name: invitation.guild_name,
               inviter_name: invitation.inviter_name,
               flags: 0,
-              guild_type: guild_kind.guild,
+              guild_type: guild_kind.guild.guild_type,
               field_5: 0,
             ),
             invite_message.encode,
@@ -1294,18 +1302,22 @@ fn taken(
           }
         // One that answers an earlier Enter was read before what the last one tells of, a
         // founding say.
-        Standing(guild:, online_count:, enter_number:) ->
+        Standing(guilds:, enter_number:) ->
           case enter_number == state.enter_number {
-            True ->
+            True -> {
+              let first = list.first(guilds) |> option.from_result
               standing(
                 state:,
                 tables: player.tables,
-                guild:,
-                online_count:,
+                guild: option.map(first, fn(one) { one.guild }),
+                online_count: option.map(first, fn(one) { one.online_count })
+                  |> option.unwrap(0),
                 now_unix_ms:,
               )
+            }
             False -> #(state, [])
           }
+        GuildAdded(..) | GuildGone(..) -> #(state, [])
         Unsettled -> empty_list(State(..state, settled: False))
         MemberChanged(guild:, member:, member_count:, online_count:) -> {
           let state =
@@ -1464,7 +1476,7 @@ fn taken(
         // The answer of the character's own ask reaches it as that ask's answer.
         guilds_rule.BankAnswered(..) -> #(state, [])
         guilds_rule.BannerChanged(guild:, banner:) -> {
-          let old = state.guild
+          let old = the_guild(state)
           let state =
             kept(state, guild, fn(shown) { GuildStanding(..shown, banner:) })
           let #(state, told) =
@@ -1473,7 +1485,7 @@ fn taken(
             ])
           // The unit draws the new holomark whether the client's window holds or not: the
           // next standing would find the view holding this banner already.
-          #(state, list.append(told, shows(old:, new: state.guild)))
+          #(state, list.append(told, shows(old:, new: the_guild(state))))
         }
         guilds_rule.FlagsChanged(guild:, flags:) -> {
           let state =
@@ -1538,7 +1550,7 @@ fn taken(
             None -> []
           }
           let #(state, told) = case ends {
-            RosterRequest -> #(State(..state, roster_out: False), [])
+            RosterRequest -> #(State(..state, rosters_out: []), [])
             ChangeRequest -> next_change(state, player)
             LogRequest -> #(State(..state, logs_out: []), [])
           }
@@ -1602,9 +1614,9 @@ fn kept(
   guild: GuildId,
   change: fn(GuildStanding) -> GuildStanding,
 ) -> State {
-  case state.guild {
+  case the_guild(state) {
     Some(shown) if shown.guild_id == guild ->
-      State(..state, guild: Some(change(shown)))
+      State(..state, guilds: [change(shown)])
     Some(_) | None -> state
   }
 }
@@ -1684,7 +1696,7 @@ fn standing(
   online_count online_count: Int,
   now_unix_ms now_unix_ms: Int,
 ) -> #(State, List(Effect)) {
-  let old = state.guild
+  let old = the_guild(state)
   let before = option.map(old, fn(guild) { guild.guild_id })
   let after = option.map(guild, fn(guild) { guild.guild_id })
   let channel = case before, after {
@@ -1771,7 +1783,14 @@ fn standing(
       }
   }
   #(
-    State(..state, guild:, loaded:, news:, settled: True, listed: True),
+    State(
+      ..state,
+      guilds: option.values([guild]),
+      loaded:,
+      news:,
+      settled: True,
+      listed: True,
+    ),
     // The unit writes the nameplate for the player too, after the frame that gives the guild.
     list.flatten([channel, dropped, frames, shows]),
   )
@@ -1841,12 +1860,12 @@ fn nameplate_of(guild: Option(GuildStanding)) -> Option(Nameplate) {
 /// The id and name of the guild the character's unit shows, for a unit made after the standing
 /// came.
 pub fn nameplate(state state: State) -> Option(Nameplate) {
-  nameplate_of(state.guild)
+  nameplate_of(the_guild(state))
 }
 
 /// The banner of the character's guild, which its holomark is drawn from.
 pub fn banner(state state: State) -> Option(GuildStandard) {
-  banner_of(state.guild)
+  banner_of(the_guild(state))
 }
 
 fn banner_of(guild: Option(GuildStanding)) -> Option(GuildStandard) {
@@ -1908,7 +1927,7 @@ pub fn hears(
 
 /// The guild `channel_id` as the view holds it, if it does.
 fn held(state: State, channel_id: Int) -> Result(GuildStanding, Nil) {
-  case state.settled, state.guild {
+  case state.settled, the_guild(state) {
     True, Some(guild) ->
       case number(guild.guild_id) == channel_id {
         True -> Ok(guild)
@@ -1946,7 +1965,7 @@ pub fn watch_ended(
             State(
               ..state,
               settled: False,
-              roster_out: False,
+              rosters_out: [],
               logs_out: [],
               changes: NoChange,
             )
@@ -1958,7 +1977,7 @@ pub fn watch_ended(
               State(
                 ..state,
                 service: Down,
-                roster_out: False,
+                rosters_out: [],
                 logs_out: [],
                 changes: NoChange,
               ),
@@ -1999,7 +2018,7 @@ pub fn told(
       let invitee =
         guild_invite.Invitee(
           name: player.name,
-          in_guild: option.is_some(state.guild),
+          in_guild: option.is_some(the_guild(state)),
           settled: state.settled,
           ignores: list.contains(
             ignores,
@@ -2170,7 +2189,7 @@ fn data(
     guild_id: number(guild.guild_id),
     name: guild.name,
     flags: guild.flags,
-    guild_type: guild_kind.guild,
+    guild_type: guild_kind.guild.guild_type,
     rank_1: slot(0),
     rank_2: slot(1),
     rank_3: slot(2),
@@ -2317,7 +2336,7 @@ pub fn bonus(
 ) -> guild_perk_bonus.Bonus {
   guild_perk_bonus.of(
     tables:,
-    perks: list.filter_map(perks_of(state.guild), fn(perk) {
+    perks: list.filter_map(perks_of(the_guild(state)), fn(perk) {
       running_until(perk, now_unix_ms)
       |> result.replace(perk.perk_id)
     }),

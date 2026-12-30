@@ -16,7 +16,6 @@ import genesis_prime/platform/store/store.{GuildId}
 import genesis_prime/shared/guild/guild_tell.{type Tell}
 import genesis_prime/unit/exchange
 import gleam/list
-import gleam/option.{None}
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
 import tools/owned_test
@@ -60,11 +59,7 @@ pub fn guild_invite_timer_reaches_the_character_that_holds_it_test() -> Nil {
         Woken(
           exchange.SentByGuilds(guilds_rule.Addressed(
             to: player.character_id,
-            delivery: guilds_rule.Standing(
-              guild: None,
-              online_count: 0,
-              enter_number: 1,
-            ),
+            delivery: guilds_rule.Standing(guilds: [], enter_number: 1),
           )),
         ),
       ),

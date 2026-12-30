@@ -34,7 +34,7 @@ import genesis_prime/unit/exchange
 import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{None}
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
 import platform/store/account_store_support.{type Store}
@@ -260,7 +260,7 @@ fn running(
       message: FromCharacter(
         connection: ConnectionId(row.0),
         character: row.1,
-        command: Enter(level: 12, arrived: True, enter_number: 1),
+        command: Enter(level: 12, path: 1, arrived: True, enter_number: 1),
       ),
     )
   })
@@ -329,7 +329,7 @@ pub fn guild_service_settles_after_a_reply_lost_following_the_commit_test() -> N
       }
     })
   }
-  let none = Standing(guild: None, online_count: 0, enter_number: 1)
+  let none = Standing(guilds: [], enter_number: 1)
   assert of_connection(1)
     == [
       Unsettled,
@@ -376,7 +376,7 @@ pub fn guild_service_finishes_a_change_whose_asker_died_test() -> Nil {
       rank_index: 0,
     )
   assert next(running.deliveries, to: 2).delivery
-    == Standing(guild: None, online_count: 0, enter_number: 1)
+    == Standing(guilds: [], enter_number: 1)
   assert guilds_held(running.store) == 0
 }
 
@@ -451,7 +451,7 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
   let #(two, effects) = delivered(two, second, standing)
   assert channels(effects) == [JoinChannel(GuildId(guild_id))]
   assert frame_ids(effects) == [guild_list.message_id]
-  let assert Some(shown) = two.guild
+  let assert [shown] = two.guilds
   assert shown.member.rank_index == 9
   let #(one, heard) =
     list.fold(of_connection(1), #(one, []), fn(so_far, addressed) {
@@ -489,7 +489,7 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
   assert channels(effects) == [] as "the channel is kept"
   assert frame_ids(effects)
     == [guild_removed.message_id, guild_joined.message_id]
-  let assert Some(shown) = one.guild
+  let assert [shown] = one.guilds
   assert shown.member_count == 2 && shown.member.rank_index == 0
   let #(two, effects) = delivered(two, second, to_two)
   assert frame_ids(effects)

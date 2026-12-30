@@ -315,18 +315,17 @@ pub fn deleted(
           delete_result.DeleteFailed,
           0,
         )
-        store.CharacterDeletedFromGuild(guild_id:) -> #(
-          [
+        store.CharacterDeletedFromGuilds(guild_ids:) -> #(
+          list.map(list.take(guild_ids, 1), fn(guild) {
             TellGuilds(guilds_rule.CharacterGone(
-              guild: guild_id,
+              guild:,
               character: store.character_id(character_id),
-            )),
-          ],
+            ))
+          }),
           delete_result.DeleteOk,
           0,
         )
-        // A character leads at most its one guild.
-        store.GuildLeaderRefused -> #([], delete_result.GuildMaster, 1)
+        store.GuildLeaderRefused(led: _) -> #([], delete_result.GuildMaster, 1)
       }
       Ok(#(Resting, list.append(extra, [delete_result(result:, data: led)])))
     }

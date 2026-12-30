@@ -854,7 +854,7 @@ fn need_of(
     CompletesChallenges -> Ok(#(count, Occurs(ChallengeCompleted)))
     JoinsGuild -> {
       use <- bool.guard(
-        when: row.object_id != guild_kind.guild,
+        when: row.object_id != guild_kind.guild.guild_type,
         return: Error(Nil),
       )
       Ok(#(count, Occurs(GuildJoined)))

@@ -156,7 +156,7 @@ import genesis_prime/platform/store/store.{
   AchievementsNotHeld, AchievementsRefused, AchievementsSaved, ActionSetRefused,
   ActionSlotRow, ActiveQuest, AddFriendship, AmpRow, Bind, BindNotHeld,
   BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath, Character,
-  CharacterCreated, CharacterDeleted, CharacterDeletedFromGuild, CharacterFound,
+  CharacterCreated, CharacterDeleted, CharacterDeletedFromGuilds, CharacterFound,
   CharacterLoaded, CharacterNotFound, CharacterRenamed, ChargesFilled,
   CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
   DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount,
@@ -8473,7 +8473,7 @@ fn delete_character(
         ))
         case guild.rows {
           [sql.FindGuildOfCharacterRow(rank_index: 0, ..)] ->
-            Ok(unit_of_work.one(GuildLeaderRefused))
+            Ok(unit_of_work.one(GuildLeaderRefused(led: 1)))
           rows -> {
             use _ <- result.try(delete_auctions(connection, character_id))
             use _ <- result.try(sql.lock_character_mail(
@@ -8495,7 +8495,9 @@ fn delete_character(
               [_], [sql.FindGuildOfCharacterRow(guild_id:, ..)] ->
                 Ok(
                   unit_of_work.one(
-                    CharacterDeletedFromGuild(guild_id: store.GuildId(guild_id)),
+                    CharacterDeletedFromGuilds(guild_ids: [
+                      store.GuildId(guild_id),
+                    ]),
                   ),
                 )
               _, _ ->

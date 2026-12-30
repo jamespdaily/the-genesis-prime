@@ -78,9 +78,9 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/groups/groups_rule.{Identity}
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Command, type Delivery, Absent, Addressed, BannerChanged, Done, Earned,
-  Enter, FromCharacter, FundsChanged, InfluenceChanged, InfoChanged, Member,
-  MemberChanged, MessageChanged, Notice, RanksChanged, Roster, Standing,
+  type Command, type Delivery, Absent, Addressed, BannerChanged, Counted, Done,
+  Earned, Enter, FromCharacter, FundsChanged, InfluenceChanged, InfoChanged,
+  Member, MemberChanged, MessageChanged, Notice, RanksChanged, Roster, Standing,
   TabBought, Unsettled,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -190,8 +190,12 @@ fn delivered(state: Feature, delivery: Delivery) -> #(Feature, List(Effect)) {
 /// The standing of character 1 as the leader of the guild 7 of two members.
 fn of_guild_7() -> Delivery {
   Standing(
-    guild: Some(guilds.standing(1, guild: 7, rank: 0, members: 2)),
-    online_count: 1,
+    guilds: [
+      Counted(
+        guild: guilds.standing(1, guild: 7, rank: 0, members: 2),
+        online_count: 1,
+      ),
+    ],
     enter_number: 1,
   )
 }
@@ -259,7 +263,7 @@ pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
     as "the watch, then the tell through it"
   assert watch == guild.service_watch && through == watch
   assert guilds.told(effects)
-    == [Enter(level: 12, arrived: True, enter_number: 1)]
+    == [Enter(level: 12, path: 1, arrived: True, enter_number: 1)]
   assert guilds.frames(effects) == [] as "nothing is sent before the standing"
 
   // In a guild.
@@ -289,7 +293,7 @@ pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
   assert shell(effects) == [StartsRetry(after_ms: retry_ms)]
   let #(_, effects) = guild.retry_due(state: down, player: player())
   assert guilds.told(effects)
-    == [Enter(level: 12, arrived: False, enter_number: 3)]
+    == [Enter(level: 12, path: 1, arrived: False, enter_number: 3)]
 
   // A map change.
   let #(moved, effects) = map_changed(member)
@@ -345,13 +349,15 @@ fn a_banner() -> GuildStandard {
 /// The standing of `of_guild_7` with `a_banner`.
 fn of_guild_7_with_a_banner() -> Delivery {
   Standing(
-    guild: Some(
-      store.GuildStanding(
-        ..guilds.standing(1, guild: 7, rank: 0, members: 2),
-        banner: a_banner(),
+    guilds: [
+      Counted(
+        guild: store.GuildStanding(
+          ..guilds.standing(1, guild: 7, rank: 0, members: 2),
+          banner: a_banner(),
+        ),
+        online_count: 1,
       ),
-    ),
-    online_count: 1,
+    ],
     enter_number: 1,
   )
 }
@@ -496,7 +502,7 @@ pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {
   let #(again, effects) = ended(asked, step.Crashed)
   let assert [Watch(..), TellGuilds(..)] = shell(effects)
   assert guilds.told(effects)
-    == [Enter(level: 12, arrived: False, enter_number: 2)]
+    == [Enter(level: 12, path: 1, arrived: False, enter_number: 2)]
     as "a watch opened again is no arrival"
   assert guilds.results(guilds.frames(roster_asked(again).1))
     == [guild_result.UnableToProcess]
@@ -571,11 +577,11 @@ pub fn guild_character_level_up_enters_again_test() -> Nil {
   }
   let #(state, effects) = changed(a_member(), 13, 1)
   assert guilds.told(effects)
-    == [Enter(level: 13, arrived: False, enter_number: 2)]
+    == [Enter(level: 13, path: 1, arrived: False, enter_number: 2)]
   assert changed(state, 13, 1).1 == []
   let #(state, effects) = changed(state, 13, 2)
   assert guilds.told(effects)
-    == [Enter(level: 13, arrived: False, enter_number: 3)]
+    == [Enter(level: 13, path: 1, arrived: False, enter_number: 3)]
     as "the roster shows the path too"
   assert changed(state, 13, 2).1 == []
   assert changed(guild.new(), 13, 2).1 == []
@@ -593,12 +599,10 @@ pub fn guild_character_drops_a_standing_asked_before_the_founding_test() -> Nil 
       now_unix_ms:,
     )
   assert guilds.told(effects)
-    == [Enter(level: 12, arrived: False, enter_number: 2)]
-  let none = fn(enter_number) {
-    Standing(guild: None, online_count: 0, enter_number:)
-  }
+    == [Enter(level: 12, path: 1, arrived: False, enter_number: 2)]
+  let none = fn(enter_number) { Standing(guilds: [], enter_number:) }
   let #(after, effects) = delivered(state, none(1))
-  assert effects == [] && after.guild == state.guild
+  assert effects == [] && after.guilds == state.guilds
     as "a standing read before the founding does not take the guild away"
   assert ids(delivered(after, none(2)).1) == [guild_removed.message_id]
     as "the standing of the last Enter is taken"
@@ -1260,8 +1264,12 @@ pub fn guild_character_day_use_outlives_an_older_standing_test() -> Nil {
     answered(state, rules, banked(guilds_rule.Moved(purse + 60)))
   let older =
     Standing(
-      guild: Some(guilds.standing(1, guild: 7, rank: 0, members: 3)),
-      online_count: 1,
+      guilds: [
+        Counted(
+          guild: guilds.standing(1, guild: 7, rank: 0, members: 3),
+          online_count: 1,
+        ),
+      ],
       enter_number: state.guild.enter_number,
     )
   let state =
@@ -1274,7 +1282,7 @@ pub fn guild_character_day_use_outlives_an_older_standing_test() -> Nil {
       state,
       fn(state, delivery) { sent_by_guilds(state, rules, delivery).0 },
     )
-  let assert Some(shown) = state.guild.guild as "a member still"
+  let assert [shown] = state.guild.guilds as "a member still"
   assert #(shown.member_count, shown.bank_money, shown.bank_use)
     == #(3, 940, used)
 }
@@ -1331,7 +1339,7 @@ pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
   assert !sends(outs) && written(outs) == [] && after == leaving
 
   // The answer to a held invite needs no unit, and the client has closed its window.
-  let none = Standing(guild: None, online_count: 0, enter_number: 1)
+  let none = Standing(guilds: [], enter_number: 1)
   let invitation =
     guild_tell.Invitation(
       from: ConnectionId(9),
@@ -1408,7 +1416,7 @@ pub fn guild_character_create_answers_what_the_store_refused_test() -> Nil {
       let #(after, outs) =
         answered(state, rules, Answered(store.ForGuilds(answer)))
       assert guilds.results(written(outs)) == [result] as why
-      assert after.currencies == state.currencies && after.guild.guild == None
+      assert after.currencies == state.currencies && after.guild.guilds == []
         as why
     },
   )
@@ -1471,7 +1479,8 @@ pub fn guild_character_rule_tells_a_level_up_and_a_path_change_test() -> Nil {
       now: world_entry_support.now(),
       message: character_message.Credited(credited: gain),
     )
-  assert told_by(outs) == [Enter(level: 4, arrived: False, enter_number: 2)]
+  assert told_by(outs)
+    == [Enter(level: 4, path: 1, arrived: False, enter_number: 2)]
   let #(state, asking) =
     path_change_support.requested(
       state:,
@@ -1490,7 +1499,8 @@ pub fn guild_character_rule_tells_a_level_up_and_a_path_change_test() -> Nil {
       rules:,
       answer: store.ItemsSaved,
     )
-  assert told_by(saved) == [Enter(level: 4, arrived: False, enter_number: 3)]
+  assert told_by(saved)
+    == [Enter(level: 4, path: 1, arrived: False, enter_number: 3)]
 }
 
 pub fn guild_viewer_writes_the_guild_of_a_unit_it_shows_test() -> Nil {
@@ -1557,8 +1567,7 @@ pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
     given(
       entered(),
       Standing(
-        guild: Some(ranked_guild(rank: 1)),
-        online_count: 1,
+        guilds: [Counted(guild: ranked_guild(rank: 1), online_count: 1)],
         enter_number: 1,
       ),
     ).0
@@ -1648,15 +1657,17 @@ pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
     given(
       written,
       Standing(
-        guild: Some(
-          store.GuildStanding(
-            ..ranked_guild(rank: 9),
-            ranks:,
-            message_of_the_day: "Raid at 8",
-            info_message: "Be kind.",
+        guilds: [
+          Counted(
+            guild: store.GuildStanding(
+              ..ranked_guild(rank: 9),
+              ranks:,
+              message_of_the_day: "Raid at 8",
+              info_message: "Be kind.",
+            ),
+            online_count: 1,
           ),
-        ),
-        online_count: 1,
+        ],
         enter_number: 1,
       ),
     )
@@ -1717,10 +1728,11 @@ pub fn character_kill_at_the_highest_level_still_tells_its_experience_test() -> 
     })
   assert kills
     == [
-      Earned(experience: 3750, group: [
-        store.character_id(own),
-        store.character_id(own + 1),
-      ]),
+      Earned(
+        experience: 3750,
+        group: [store.character_id(own), store.character_id(own + 1)],
+        guild: GuildId(7),
+      ),
     ]
 }
 
@@ -1796,7 +1808,10 @@ fn holding(
     )
   given(
     entered(),
-    Standing(guild: Some(standing), online_count: 1, enter_number: 1),
+    Standing(
+      guilds: [Counted(guild: standing, online_count: 1)],
+      enter_number: 1,
+    ),
   )
 }
 
@@ -1860,15 +1875,17 @@ pub fn guild_character_a_standing_with_other_funds_alone_sends_the_funds_test() 
   use <- owned_test.run(10_000)
   let standing = fn(influence, bonus_used, money) {
     Standing(
-      guild: Some(
-        store.GuildStanding(
-          ..guilds.standing(1, guild: 7, rank: 0, members: 2),
-          influence:,
-          bonus_used:,
-          bank_money: money,
+      guilds: [
+        Counted(
+          guild: store.GuildStanding(
+            ..guilds.standing(1, guild: 7, rank: 0, members: 2),
+            influence:,
+            bonus_used:,
+            bank_money: money,
+          ),
+          online_count: 1,
         ),
-      ),
-      online_count: 1,
+      ],
       enter_number: 1,
     )
   }
@@ -1895,14 +1912,16 @@ pub fn guild_character_a_standing_with_another_day_use_sends_the_use_test() -> N
   let used = store.BankUse(..store.no_bank_use, money_taken: 60)
   let standing = fn(influence, bank_use) {
     Standing(
-      guild: Some(
-        store.GuildStanding(
-          ..guilds.standing(1, guild: 7, rank: 0, members: 2),
-          influence:,
-          bank_use:,
+      guilds: [
+        Counted(
+          guild: store.GuildStanding(
+            ..guilds.standing(1, guild: 7, rank: 0, members: 2),
+            influence:,
+            bank_use:,
+          ),
+          online_count: 1,
         ),
-      ),
-      online_count: 1,
+      ],
       enter_number: 1,
     )
   }
@@ -2023,8 +2042,7 @@ fn standing_of_tabs(state: State, rights: Int) -> Delivery {
 /// The standing `guild` as the service answers the character's last Enter.
 fn standing_now(state: State, guild: store.GuildStanding) -> Delivery {
   Standing(
-    guild: Some(guild),
-    online_count: 1,
+    guilds: [Counted(guild: guild, online_count: 1)],
     enter_number: state.guild.enter_number,
   )
 }

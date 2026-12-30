@@ -432,7 +432,7 @@ pub fn main() -> Nil {
       let earned =
         guilds_with_influence(
           pool: started.data,
-          leaders: list.filter_map(groups, list.first),
+          leaders: list.filter_map(groups, fn(kills) { list.first(kills.1) }),
         )
       fn() {
         judged_requests(
@@ -523,13 +523,19 @@ fn write_banks(
   #(movers, stacks)
 }
 
-/// Each guild's leader and its first mover, neither of which leaves.
-fn leaders_with_a_mover(members: Dict(Int, Member)) -> List(List(Int)) {
+/// Each guild, with its leader and its first mover, neither of which leaves.
+fn leaders_with_a_mover(
+  members: Dict(Int, Member),
+) -> List(#(store.GuildId, List(Int))) {
   list.map(indices(guilds), fn(guild) {
     let leader = guild * members_per_guild
-    list.map([leader, leader + 1], fn(player) {
-      load_wait_lock.expect(dict.get(members, player), "a member").character_id
-    })
+    let member = fn(player) {
+      load_wait_lock.expect(dict.get(members, player), "a member")
+    }
+    #(
+      store.GuildId(member(leader).guild_id),
+      list.map([leader, leader + 1], fn(player) { member(player).character_id }),
+    )
   })
 }
 
@@ -537,7 +543,7 @@ fn leaders_with_a_mover(members: Dict(Int, Member)) -> List(List(Int)) {
 /// first of each of the `groups`, on the connection the service holds it under.
 fn start_kills(
   settings settings: Settings,
-  groups groups: List(List(Int)),
+  groups groups: List(#(store.GuildId, List(Int))),
   seconds seconds: Int,
 ) -> Nil {
   let service =
@@ -549,7 +555,8 @@ fn start_kills(
   let _pid =
     process.spawn_unlinked(fn() {
       list.each(indices(seconds), fn(_) {
-        list.each(groups, fn(group) {
+        list.each(groups, fn(kills) {
+          let #(guild, group) = kills
           let character =
             load_wait_lock.expect(list.first(group), "a group has members")
           let connection =
@@ -557,7 +564,7 @@ fn start_kills(
               dict.get(held, character),
               "the service holds the leader",
             )
-          tell_kill(settings:, connection:, character:, group:)
+          tell_kill(settings:, connection:, character:, group:, guild:)
         })
         process.sleep(1000)
       })
@@ -571,13 +578,14 @@ pub fn tell_kill(
   connection connection: Int,
   character character: Int,
   group group: List(Int),
+  guild guild: store.GuildId,
 ) -> Nil {
   let group = list.map(group, store.character_id)
   tell(
     settings:,
     connection:,
     character:,
-    command: guilds_rule.Earned(experience: kill_experience, group:),
+    command: guilds_rule.Earned(experience: kill_experience, group:, guild:),
   )
 }
 

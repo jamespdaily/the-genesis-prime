@@ -165,11 +165,11 @@ pub type Message {
 
 /// What a character's connection tells. `sent_ms` is the sender's monotonic clock.
 pub type Command {
-  /// The character is in the world at `level`: at its entry, at a level or path change, at a
-  /// founding and after a new watch. `arrived` is True only for a character that comes into
-  /// the world. `enter_number` counts the Enters the connection has sent, this one included;
-  /// the standing that answers it carries it.
-  Enter(level: Int, arrived: Bool, enter_number: Int)
+  /// The character is in the world at `level` on the path `path`: at its entry, at a level or
+  /// path change, at a founding and after a new watch. `arrived` is True only for a character
+  /// that comes into the world. `enter_number` counts the Enters the connection has sent, this
+  /// one included; the standing that answers it carries it.
+  Enter(level: Int, path: Int, arrived: Bool, enter_number: Int)
   /// 0x4A8: the character moves credits between its purse and the bank of the guild. It is
   /// asked, not told, and the service answers each one exactly once with `BankAnswered`.
   /// `held` is what the connection's purse holds and `cap` the most it takes; `answer_by_ms` is
@@ -216,8 +216,8 @@ pub type Command {
   /// 0x4B1, operation 11: the members of the character's guild.
   Roster(guild: GuildId, sent_ms: Int)
   /// The character was paid a kill in full, of `experience` before the stop at the highest
-  /// level, in a group of the characters `group`.
-  Earned(experience: Int, group: List(CharacterId))
+  /// level, in a group of the characters `group`, while its guild is `guild`.
+  Earned(experience: Int, group: List(CharacterId), guild: GuildId)
   /// A change of a guild: an invite accepted, or an operation of 0x4B1. `guild_name` is the
   /// name the result shows; `account_id` and `session_epoch` are the login the store holds the
   /// write to.
@@ -263,11 +263,20 @@ pub type Member {
   Member(row: GuildMemberRow, last_online_days: Float)
 }
 
+/// One guild of a character, with its members in the world.
+pub type Counted {
+  Counted(guild: GuildStanding, online_count: Int)
+}
+
 /// What one of a connection's characters is sent.
 pub type Delivery {
-  /// The character's guild as it is, or `None` for a character in none.
-  Standing(guild: Option(GuildStanding), online_count: Int, enter_number: Int)
-  /// The service cannot say what the character's guild is now.
+  /// Every guild of the character as it is, in the order it joined them.
+  Standing(guilds: List(Counted), enter_number: Int)
+  /// The character is in this guild now, beside those it was in.
+  GuildAdded(guild: GuildStanding, online_count: Int)
+  /// The character is in this guild no more.
+  GuildGone(guild: GuildId)
+  /// The service cannot say what the character's guilds are now.
   Unsettled
   /// The answer to a `BankMoney` or a `BankItem`, to the asker alone.
   BankAnswered(answer: BankAnswer)
@@ -733,7 +742,7 @@ fn told(
     FromCharacter(
       connection:,
       character:,
-      command: Enter(level:, arrived:, enter_number:),
+      command: Enter(level:, path: _, arrived:, enter_number:),
     ) ->
       done(enter(
         state:,
@@ -821,7 +830,7 @@ fn told(
             BankMoney(..) | BankItem(..) | BankRepair(..) ->
               panic as "a bank move is asked, never told"
             TaxPaid(..) -> panic as "a tax is taken from any connection"
-            Earned(experience:, group:) ->
+            Earned(experience:, group:, guild: _) ->
               done(earned(state, character, presence, experience:, group:))
           }
         _ -> done(dropped(state))
@@ -1282,10 +1291,7 @@ fn settle_answered(
 ) -> Done {
   case outcome {
     step.Answer(store.ForGuilds(store.GuildsSettled(epoch:, standings:))) -> {
-      let read =
-        list.filter_map(standings, fn(one) {
-          option.to_result(one.standing, Nil)
-        })
+      let read = list.flat_map(standings, fn(one) { one.guilds })
       let state = ends_read(State(..state, epoch: Some(epoch)), read, now)
       settled(state:, standings:)
     }
@@ -1775,9 +1781,22 @@ fn standing_sent(
       send(
         state,
         character,
-        Standing(guild:, online_count:, enter_number: presence.enter_number),
+        Standing(
+          guilds: counted_one(guild, online_count),
+          enter_number: presence.enter_number,
+        ),
       )
     Error(Nil) -> []
+  }
+}
+
+fn counted_one(
+  guild: Option(GuildStanding),
+  online_count: Int,
+) -> List(Counted) {
+  case guild {
+    Some(guild) -> [Counted(guild:, online_count:)]
+    None -> []
   }
 }
 
@@ -2065,14 +2084,15 @@ fn settled(
   let present =
     list.filter_map(standings, fn(standing) {
       use presence <- result.map(dict.get(before.online, standing.character_id))
-      #(standing, presence)
+      let first = list.first(standing.guilds) |> option.from_result
+      #(standing.character_id, first, presence)
     })
   let state =
     list.fold(
       present,
       State(..before, owed: [], retrying: None),
       fn(state, one) {
-        let #(store.CharacterStanding(character_id:, standing:), presence) = one
+        let #(character_id, standing, presence) = one
         let #(member, member_counts) = case standing {
           Some(standing) -> #(
             Some(#(standing.guild_id, standing.member)),
@@ -2106,22 +2126,26 @@ fn settled(
     })
   let standing_effects =
     list.flat_map(present, fn(one) {
-      let #(store.CharacterStanding(character_id:, standing:), presence) = one
+      let #(character_id, standing, presence) = one
       let enter_number = presence.enter_number
       let delivery = case standing {
         Some(standing) ->
           Standing(
-            guild: Some(at_level(state, standing)),
-            online_count: list.length(members_of(online, standing.guild_id)),
+            guilds: [
+              Counted(
+                guild: at_level(state, standing),
+                online_count: list.length(members_of(online, standing.guild_id)),
+              ),
+            ],
             enter_number:,
           )
-        None -> Standing(guild: None, online_count: 0, enter_number:)
+        None -> Standing(guilds: [], enter_number:)
       }
       send(state, character_id, delivery)
     })
   let record_effects =
     list.flat_map(present, fn(one) {
-      let #(store.CharacterStanding(standing:, ..), presence) = one
+      let #(_, standing, presence) = one
       case standing {
         Some(standing) -> {
           let guild = standing.guild_id

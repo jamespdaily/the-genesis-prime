@@ -41,7 +41,7 @@ import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/data/world/event_medal
 import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Delivery, PerkActive, PerkEnded, Standing,
+  type Delivery, Counted, PerkActive, PerkEnded, Standing,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step
@@ -119,8 +119,7 @@ fn entered() -> Feature {
 fn member_of(perks: List(GuildPerkHeld)) -> Delivery {
   let standing = guilds.standing(1, guild: 7, rank: 0, members: 2)
   Standing(
-    guild: Some(GuildStanding(..standing, perks:)),
-    online_count: 1,
+    guilds: [Counted(guild: GuildStanding(..standing, perks:), online_count: 1)],
     enter_number: 1,
   )
 }

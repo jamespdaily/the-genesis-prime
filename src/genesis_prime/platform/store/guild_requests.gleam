@@ -4,6 +4,7 @@
 //// written by `guild_bank_requests`.
 
 import genesis_prime/data/kind/currency_kind
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/data/table/id.{ClassId}
@@ -64,6 +65,7 @@ pub fn run(
       store.GuildMembersCounted(member_count: member_count(rows))
     }
     store.FoundGuild(
+      kind: _,
       account_id: AccountId(account_id),
       character_id:,
       session_epoch:,
@@ -198,11 +200,11 @@ fn settle_guilds(
     epoch:,
     standings: list.map(characters, fn(character_id) {
       let number = store.character_id_number(character_id)
-      let standing =
+      let guilds =
         list.find(read.rows, fn(row) { row.character_id == number })
-        |> result.map(standing(_, read))
-        |> option.from_result
-      store.CharacterStanding(character_id:, standing:)
+        |> result.map(fn(row) { [standing(row, read)] })
+        |> result.unwrap([])
+      store.CharacterStanding(character_id:, guilds:)
     }),
   )
 }
@@ -237,6 +239,7 @@ fn standing(
     |> list.map(rank_of)
   store.GuildStanding(
     guild_id: store.GuildId(row.guild_id),
+    kind: guild_kind.guild,
     name: row.guild_name,
     message_of_the_day: row.message_of_the_day,
     info_message: row.info_message,
@@ -651,6 +654,8 @@ fn facts(
     }
   })
   guild_change.Facts(
+    kind: option.None,
+    memberships: 0,
     actor: own,
     member_count: member_count(counted.rows),
     other:,

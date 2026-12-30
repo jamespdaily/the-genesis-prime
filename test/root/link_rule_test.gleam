@@ -849,7 +849,9 @@ pub fn guild_delete_member_tells_the_service_test() -> Nil {
     ).0
   let stage = InCharacterSelect(holder: holder(), select: deleting)
   let answer =
-    store.Deleted(answer: store.CharacterDeletedFromGuild(guild_id: GuildId(3)))
+    store.Deleted(
+      answer: store.CharacterDeletedFromGuilds(guild_ids: [GuildId(3)]),
+    )
   let #(_, outs) =
     game_link.step(
       at(stage),

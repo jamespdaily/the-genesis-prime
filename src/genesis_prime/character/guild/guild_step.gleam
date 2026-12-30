@@ -187,7 +187,9 @@ pub fn guild_registered(
         tables: rules.tables,
       ),
       level: state.loaded.level,
-      member: option.is_some(state.guild.guild),
+      guild_types: list.map(state.guild.guilds, fn(guild) {
+        guild.kind.guild_type
+      }),
       credits: currency.credits(currencies: state.currencies),
     )
   case founding.checked(tables: rules.tables, request: register, founder:) {
@@ -196,6 +198,7 @@ pub fn guild_registered(
       character_step.asks_store(
         state:,
         request: store.Guilds(store.FoundGuild(
+          kind: founding.kind,
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
@@ -285,6 +288,7 @@ pub fn guild_founded(
       let guild =
         store.GuildStanding(
           guild_id:,
+          kind: founding.kind,
           name: founding.name,
           message_of_the_day: "",
           info_message: "",

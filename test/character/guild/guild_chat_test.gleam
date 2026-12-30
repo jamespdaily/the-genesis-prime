@@ -232,7 +232,7 @@ pub fn guild_chat_line_is_dropped_when_not_held_or_unsettled_test() -> Nil {
   }
   let held = #(state, rules)
   let rows = [
-    #("no guild", view(fn(view) { guild.State(..view, guild: None) }), 7),
+    #("no guild", view(fn(view) { guild.State(..view, guilds: []) }), 7),
     #("another guild's channel", held, 8),
     #("the channel id of no guild", held, 0),
     #("unsettled", view(fn(view) { guild.State(..view, settled: False) }), 7),
@@ -272,8 +272,10 @@ fn given(
     character_message.GuildDelivered(addressed: guilds_rule.Addressed(
       to: { member.0 }.character_id,
       delivery: guilds_rule.Standing(
-        guild:,
-        online_count: 1,
+        guilds: list.map(option.values([guild]), guilds_rule.Counted(
+          guild: _,
+          online_count: 1,
+        )),
         enter_number: { member.0 }.guild.enter_number,
       ),
     )),
@@ -301,8 +303,8 @@ pub fn a_character_is_in_its_guilds_group_before_its_client_reads_of_the_guild_t
   // A line goes to the connections in the group at that moment: a client that reads of its guild
   // while its connection is not in the group misses a line said then, for good.
   let #(member, rules) = a_member(permissions: everything)
-  let standing = member.guild.guild
-  let in_none = State(..member, guild: guild.State(..member.guild, guild: None))
+  let standing = list.first(member.guild.guilds) |> option.from_result
+  let in_none = State(..member, guild: guild.State(..member.guild, guilds: []))
   let #(joined, outs) = given(#(in_none, rules), standing)
   assert order_of(outs) == ["joins the group", "writes", "copies the nameplate"]
   assert list.length(

@@ -6,6 +6,7 @@
 //// no client sends, then for the right the asker's rank lacks, then for what it names. A lower
 //// rank number is a higher rank.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/data/text_rule
@@ -131,12 +132,16 @@ pub type Membership {
 /// What the store read for a change.
 pub type Facts {
   Facts(
-    /// The asker's membership, in whatever guild.
+    /// The named guild's kind, `None` for a guild that is gone.
+    kind: Option(guild_kind.Kind),
+    /// The asker's membership in the named guild.
     actor: Option(Membership),
+    /// The guilds of the named guild's kind the asker is in.
+    memberships: Int,
     /// The members of the guild the change names, 0 for a guild that is gone.
     member_count: Int,
-    /// The other character the change turns on: a join's inviter, in whatever guild, or the
-    /// member of the named guild that the change names.
+    /// The other character the change turns on, when it is a member of the named guild: a
+    /// join's inviter, or the member the change names.
     other: Option(Membership),
     /// The named guild's ranks.
     ranks: List(store.GuildRank),

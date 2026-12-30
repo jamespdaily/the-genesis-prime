@@ -40,6 +40,7 @@ const member_permissions = 0x800
 /// The guild a checked request founds: its name, its ranks and what it costs in credits.
 pub type Founding {
   Founding(
+    kind: guild_kind.Kind,
     name: String,
     ranks: List(store.GuildRank),
     cost: Int,
@@ -53,8 +54,8 @@ pub type Founder {
     /// The request's unit is the registrar whose window is held, within reach.
     registrar: Bool,
     level: Int,
-    /// The character is in a guild.
-    member: Bool,
+    /// The guild type of each guild the character is in.
+    guild_types: List(Int),
     credits: Int,
   )
 }
@@ -95,7 +96,7 @@ pub fn checked(
 ) -> Result(Founding, GuildResult) {
   let cost = formula(tables, cost_formula)
   use <- bool.guard(
-    when: request.guild_type != guild_kind.guild,
+    when: request.guild_type != guild_kind.guild.guild_type,
     return: Error(guild_result.UnableToProcess),
   )
   use <- bool.guard(
@@ -107,7 +108,7 @@ pub fn checked(
     return: Error(guild_result.NotHighEnoughLevel),
   )
   use <- bool.guard(
-    when: founder.member,
+    when: founder.guild_types != [],
     return: Error(guild_result.AtMaxGuildCount),
   )
   use <- bool.guard(
@@ -142,7 +143,13 @@ pub fn checked(
     when: request.alternate_cost != 0,
     return: Error(guild_result.UnableToProcess),
   )
-  Ok(Founding(name: request.name, ranks:, cost:, banner:))
+  Ok(Founding(
+    kind: guild_kind.guild,
+    name: request.name,
+    ranks:,
+    cost:,
+    banner:,
+  ))
 }
 
 /// 3 to 25 letters of the client's text rules and digits, with single spaces between words.

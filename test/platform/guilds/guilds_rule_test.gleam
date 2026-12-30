@@ -7,16 +7,17 @@
 import genesis_prime/data/message/guild_result
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Delivery, Absent, Change, ChangeRequest, CharacterGone, Done, Earned,
-  InfluenceChanged, InfoChanged, Member, MemberChanged, MemberGone,
-  MessageChanged, Notice, RanksChanged, Roster, RosterPart, RosterRequest,
-  Standing, Unsettled,
+  type Delivery, Absent, Change, ChangeRequest, CharacterGone, Counted, Done,
+  Earned, GuildAdded, GuildGone, InfluenceChanged, InfoChanged, Member,
+  MemberChanged, MemberGone, MessageChanged, Notice, RanksChanged, Roster,
+  RosterPart, RosterRequest, Standing, Unsettled,
 }
 import genesis_prime/platform/step/step.{type EndKind, OwnEvent}
 import genesis_prime/platform/store/store.{GuildId}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order
 import support/guilds_rule_support as support
 import tools/owned_test
 
@@ -94,8 +95,9 @@ pub fn guild_rule_enter_marks_the_member_online_test() -> Nil {
       ask: support.ask_id(first),
       outcome: support.settled([of_the_guild(1, rank: 0)]),
     )
-  let assert [#(1, 1, Standing(guild: Some(standing), online_count: 1, ..))] =
-    support.sent(done)
+  let assert [
+    #(1, 1, Standing(guilds: [Counted(guild: standing, online_count: 1)], ..)),
+  ] = support.sent(done)
     as "the standing, with the one member online"
   assert standing.guild_id == GuildId(guild)
 
@@ -117,7 +119,12 @@ pub fn guild_rule_enter_marks_the_member_online_test() -> Nil {
       event: support.from(
         on: 9,
         number: 1,
-        command: guilds_rule.Enter(level: 12, arrived: False, enter_number: 2),
+        command: guilds_rule.Enter(
+          level: 12,
+          path: 1,
+          arrived: False,
+          enter_number: 2,
+        ),
       ),
     )
   assert support.unwatched(moved) == [watch]
@@ -229,6 +236,7 @@ fn entered_unsettled(
               number:,
               command: guilds_rule.Enter(
                 level: 12,
+                path: 1,
                 arrived: True,
                 enter_number: 1,
               ),
@@ -308,8 +316,7 @@ pub fn guild_rule_settle_sends_each_owed_character_its_standing_test() -> Nil {
       // A standing for a character that has not entered is sent to nobody.
       outcome: support.settled([support.in_none(1), of_the_guild(5, rank: 9)]),
     )
-  assert support.sent(done)
-    == [#(1, 1, Standing(guild: None, online_count: 0, enter_number: 1))]
+  assert support.sent(done) == [#(1, 1, Standing(guilds: [], enter_number: 1))]
 
   // One that waited to join and is a member now.
   let again = support.enter(state: done.state, ms: 2, number: 1)
@@ -321,7 +328,7 @@ pub fn guild_rule_settle_sends_each_owed_character_its_standing_test() -> Nil {
       ask: support.ask_id(again),
       outcome: support.settled([of_the_guild(1, rank: 9)]),
     )
-  let assert [Standing(guild: Some(first), ..)] =
+  let assert [Standing(guilds: [Counted(guild: first, ..)], ..)] =
     support.sent_to(joined, number: 1)
   assert first.member.rank_index == 9
 
@@ -334,8 +341,10 @@ pub fn guild_rule_settle_sends_each_owed_character_its_standing_test() -> Nil {
       ask: support.ask_id(third),
       outcome: support.settled([of_the_guild(1, rank: 1)]),
     )
-  let assert [Standing(guild: Some(second), ..), MemberChanged(..)] =
-    support.sent_to(ranked, number: 1)
+  let assert [
+    Standing(guilds: [Counted(guild: second, ..)], ..),
+    MemberChanged(..),
+  ] = support.sent_to(ranked, number: 1)
     as "a member known before also takes its own record"
   assert second.member.rank_index == 1
 
@@ -349,7 +358,7 @@ pub fn guild_rule_settle_sends_each_owed_character_its_standing_test() -> Nil {
       outcome: support.settled([support.in_none(1)]),
     )
   assert support.sent_to(removed, number: 1)
-    == [Standing(guild: None, online_count: 0, enter_number: 1)]
+    == [Standing(guilds: [], enter_number: 1)]
 }
 
 pub fn guild_rule_failed_settle_keeps_them_owed_and_refuses_changes_test() -> Nil {
@@ -598,7 +607,7 @@ fn entry(
   support.from(
     on: number,
     number:,
-    command: guilds_rule.Enter(level:, arrived:, enter_number:),
+    command: guilds_rule.Enter(level:, path: 1, arrived:, enter_number:),
   )
 }
 
@@ -641,9 +650,9 @@ pub fn guild_rule_a_restart_tells_no_member_that_another_came_online_test() -> N
       standings: list.map([1, 2, 3], member),
     )
   let assert [
-    #(1, 1, Standing(online_count: 3, ..)),
-    #(2, 2, Standing(online_count: 3, ..)),
-    #(3, 3, Standing(online_count: 3, ..)),
+    #(1, 1, Standing(guilds: [Counted(online_count: 3, ..)], ..)),
+    #(2, 2, Standing(guilds: [Counted(online_count: 3, ..)], ..)),
+    #(3, 3, Standing(guilds: [Counted(online_count: 3, ..)], ..)),
   ] = support.sent(done)
     as "each its standing and nothing else"
   Nil
@@ -668,7 +677,8 @@ pub fn guild_rule_arrivals_are_told_once_to_each_member_known_before_test() -> N
       as "the record and the notice of each, once"
   })
   list.each([3, 4], fn(number) {
-    let assert [Standing(online_count: 4, ..)] = support.sent_to(done, number:)
+    let assert [Standing(guilds: [Counted(online_count: 4, ..)], ..)] =
+      support.sent_to(done, number:)
       as "one first answered by the settle takes its standing alone"
   })
 }
@@ -691,7 +701,7 @@ pub fn guild_rule_an_arrival_is_kept_until_a_settle_answers_test() -> Nil {
     support.from(
       on: connection,
       number: 3,
-      command: guilds_rule.Enter(level: 12, arrived:, enter_number:),
+      command: guilds_rule.Enter(level: 12, path: 1, arrived:, enter_number:),
     )
   }
   list.each(
@@ -828,8 +838,8 @@ fn said(result: guild_result.GuildResult, name: String, rank: Int) -> Delivery {
   Notice(guild: GuildId(guild), result:, name:, rank_index: rank)
 }
 
-/// The standing that leaves a character in no guild.
-const in_no_guild = Standing(guild: None, online_count: 0, enter_number: 1)
+/// What the service sends one that is in the guild of these tests no more.
+const gone_from_guild = GuildGone(guild: GuildId(guild))
 
 /// The four changes of these tests: who asks each and what, the store's answer to it, the
 /// characters it may have touched and the name its end shows.
@@ -892,7 +902,7 @@ fn committed(change: String) -> List(List(Delivery)) {
     )
   let disbanded = [
     said(guild_result.GuildDisbanded, "Guild7", 0),
-    in_no_guild,
+    gone_from_guild,
   ]
   case change {
     "join" -> {
@@ -901,10 +911,9 @@ fn committed(change: String) -> List(List(Delivery)) {
         joined,
         joined,
         [
-          Standing(
-            guild: Some(support.standing(3, guild:, rank: 9, members: 3)),
+          GuildAdded(
+            guild: support.standing(3, guild:, rank: 9, members: 3),
             online_count: 3,
-            enter_number: 1,
           ),
           change_done("Guild7", Some(guild_result.YouJoined)),
         ],
@@ -916,12 +925,12 @@ fn committed(change: String) -> List(List(Delivery)) {
         said(guild_result.KickedMember, "Member2", 9),
         change_done("Member2", None),
       ],
-      [said(guild_result.KickedYou, "Guild7", 0), in_no_guild],
+      [said(guild_result.KickedYou, "Guild7", 0), gone_from_guild],
       [],
     ]
     "leave" -> [
       [second_gone, said(guild_result.MemberQuit, "Member2", 9)],
-      [in_no_guild, change_done("Guild7", Some(guild_result.YouQuit))],
+      [gone_from_guild, change_done("Guild7", Some(guild_result.YouQuit))],
       [],
     ]
     "disband" -> [
@@ -1005,7 +1014,12 @@ pub fn guild_rule_refusal_goes_only_to_the_actor_test() -> Nil {
       event: support.from(
         on: 3,
         number: 3,
-        command: guilds_rule.Enter(level: 12, arrived: True, enter_number: 1),
+        command: guilds_rule.Enter(
+          level: 12,
+          path: 1,
+          arrived: True,
+          enter_number: 1,
+        ),
       ),
     )
   let failed = {
@@ -1173,7 +1187,12 @@ pub fn guild_rule_failed_settle_after_doubt_leaves_only_the_retry_test() -> Nil 
       event: support.from(
         on: 3,
         number: 3,
-        command: guilds_rule.Enter(level: 13, arrived: False, enter_number: 2),
+        command: guilds_rule.Enter(
+          level: 13,
+          path: 1,
+          arrived: False,
+          enter_number: 2,
+        ),
       ),
     )
   let assert [#(due, 0)] = support.timers(levelled)
@@ -1217,6 +1236,7 @@ pub fn guild_rule_settle_after_doubt_sends_each_member_one_standing_test() -> Ni
             number:,
             command: guilds_rule.Enter(
               level: 12,
+              path: 1,
               arrived: True,
               enter_number: 1,
             ),
@@ -1680,7 +1700,7 @@ pub fn guild_rule_bank_ask_with_an_unknown_answer_unsettles_the_members_test() -
           outcome: support.settled([held(1, 0), held(2, 9)]),
         )
       assert replies(settled) == [] && ends(settled) == [] as name
-      let assert [Standing(guild: Some(standing), ..)] =
+      let assert [Standing(guilds: [Counted(guild: standing, ..)], ..)] =
         support.sent_to(settled, number: 2)
         |> list.filter(fn(delivery) {
           case delivery {
@@ -1712,7 +1732,12 @@ fn earns(
     event: support.from(
       on: number,
       number:,
-      command: Earned(experience:, group:),
+      // The kill tests put members 1 and 2 in the guild 7, 3 and 4 in 8, and 5 and 6 in 9.
+      command: Earned(
+        experience:,
+        group:,
+        guild: GuildId(guild + { number - 1 } / 2),
+      ),
     ),
   )
 }
@@ -1781,7 +1806,12 @@ pub fn guild_rule_a_kill_counts_only_with_a_guildmate_in_the_group_test() -> Nil
       event: support.from(
         on: 1,
         number: 1,
-        command: guilds_rule.Enter(level: 12, arrived: True, enter_number: 1),
+        command: guilds_rule.Enter(
+          level: 12,
+          path: 1,
+          arrived: True,
+          enter_number: 1,
+        ),
       ),
     ).state
   list.each(
@@ -2161,4 +2191,338 @@ pub fn guild_rule_tab_content_and_changes_come_in_order_test() -> Nil {
     as "a change before the read is told before the content, a later one after"
   assert support.sent_to(first, number: 1) == [changed(before)]
     as "the asker is told the news too"
+}
+
+// ---- a guild and a circle ----
+
+const circle = 100
+
+/// The character `number` in the guild of these tests and in the circle, of two members each.
+fn in_both(number: Int, rank rank: Int) -> store.CharacterStanding {
+  support.in_guilds(number, standings: [
+    support.standing(number, guild:, rank:, members: 2),
+    support.circle(number, guild: circle, rank:, members: 2),
+  ])
+}
+
+/// Members 1 and 2 of both, in the world, and the watch on the second.
+fn two_in_both() -> #(guilds_rule.State, step.WatchId) {
+  let #(state, _, _) =
+    support.present(
+      state: support.new(),
+      ms: 0,
+      number: 1,
+      standing: in_both(1, rank: 0),
+    )
+  let #(state, _, second) =
+    support.present(state:, ms: 1, number: 2, standing: in_both(2, rank: 9))
+  #(state, second)
+}
+
+/// The guild each delivery of a change or of a member's presence names.
+fn about(deliveries: List(Delivery)) -> List(Int) {
+  list.map(deliveries, fn(delivery) {
+    let GuildId(of) = case delivery {
+      MemberChanged(guild:, ..)
+      | MemberGone(guild:, ..)
+      | Notice(guild:, ..)
+      | Done(guild:, ..)
+      | GuildGone(guild:) -> guild
+      _ -> GuildId(0)
+    }
+    of
+  })
+  |> list.unique
+  |> list.sort(int.compare)
+}
+
+pub fn guild_rule_a_member_of_two_hears_each_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, second) = two_in_both()
+  let ids = GuildId(circle)
+  let in_circle = fn(actor, change, done) {
+    asks(state:, number: actor, change:, sent_ms: 10, ms: 10)
+    |> store_answers(answer: store.GuildChanged(done))
+  }
+  // What the other hears of the member 2 going offline after a change of the circle.
+  let offline_after = fn(changed: support.Stepped) {
+    support.ended(
+      state: changed.state,
+      ms: 20,
+      watch: second,
+      end: step.Crashed,
+    )
+    |> support.sent_to(number: 1)
+    |> about
+  }
+
+  let promoted =
+    in_circle(
+      1,
+      store.Promote(guild: ids, name: "Member2"),
+      store.MembersChanged(named: support.member(2, rank: 1), others: []),
+    )
+  assert about(support.sent_to(promoted, number: 2)) == [circle]
+    && about(support.sent_to(promoted, number: 1)) == [circle]
+    as "a rank change of the circle alone"
+  assert offline_after(promoted) == [guild, circle]
+    as "offline is told in each guild shared"
+
+  let left =
+    in_circle(
+      2,
+      store.Leave(guild: ids),
+      store.MemberLeft(support.member(2, rank: 9), member_count: 1),
+    )
+  assert list.contains(support.sent_to(left, number: 2), GuildGone(ids))
+  assert about(support.sent_to(left, number: 1)) == [circle]
+  assert offline_after(left) == [guild] as "the guild stays after a leave"
+
+  let kicked =
+    in_circle(
+      1,
+      store.Kick(guild: ids, name: "Member2"),
+      store.MemberKicked(support.member(2, rank: 9), member_count: 1),
+    )
+  assert list.contains(support.sent_to(kicked, number: 2), GuildGone(ids))
+  assert about(support.sent_to(kicked, number: 2)) == [circle]
+  assert offline_after(kicked) == [guild] as "the guild stays after a kick"
+
+  let disbanded =
+    in_circle(1, store.Disband(guild: ids), store.Disbanded(mailed: False))
+  list.each([1, 2], fn(number) {
+    assert list.contains(support.sent_to(disbanded, number:), GuildGone(ids))
+    assert about(support.sent_to(disbanded, number:)) == [circle]
+  })
+  assert offline_after(disbanded) == [guild]
+    as "the guild stays after a disband"
+
+  // A circle just founded: the character tells that it is in the world, and asks the roster
+  // before the settle; and one asks for a circle it is not in.
+  let #(state, _, _) =
+    support.present(
+      state: support.new(),
+      ms: 0,
+      number: 1,
+      standing: of_the_guild(1, rank: 0),
+    )
+  let roster = fn(state, ms) {
+    support.at(
+      state:,
+      ms:,
+      event: support.from(
+        on: 1,
+        number: 1,
+        command: Roster(guild: ids, sent_ms: ms),
+      ),
+    )
+  }
+  let entered = support.at(state:, ms: 10, event: entry(1, 12, False, 2))
+  let owed = roster(entered.state, 11)
+  let refused = fn(result) {
+    Done(
+      ends: RosterRequest,
+      guild: ids,
+      name: "",
+      result: Some(result),
+      rank_index: 0,
+    )
+  }
+  assert support.sent_to(owed, number: 1)
+    == [refused(guild_result.UnableToProcess)]
+    as "the service cannot say before the settle"
+  let assert [#(timer, 0)] = support.timers(entered)
+  let asked = support.fired(state: owed.state, ms: 12, timer:)
+  let settled =
+    support.answered(
+      state: asked.state,
+      ms: 13,
+      ask: support.ask_id(asked),
+      outcome: support.settled([of_the_guild(1, rank: 0)]),
+    )
+  assert support.sent_to(roster(settled.state, 14), number: 1)
+    == [refused(guild_result.NotInThatGuild)]
+    as "not in that circle"
+}
+
+/// The character `number` in the circle and then in the guild, as the store lists them.
+fn circle_first(number: Int) -> store.CharacterStanding {
+  support.in_guilds(number, standings: [
+    support.circle(number, guild: circle, rank: 9, members: 3),
+    support.standing(number, guild:, rank: 9, members: 2),
+  ])
+}
+
+/// The character `number` in the circle alone.
+fn circle_only(number: Int) -> store.CharacterStanding {
+  support.in_guilds(number, standings: [
+    support.circle(number, guild: circle, rank: 9, members: 3),
+  ])
+}
+
+/// The level and path of each member's record among the deliveries, with its guild.
+fn records(deliveries: List(Delivery)) -> List(#(Int, Int, Int, Int)) {
+  list.filter_map(deliveries, fn(delivery) {
+    case delivery {
+      MemberChanged(guild: GuildId(of), member:, ..) ->
+        Ok(#(
+          of,
+          store.character_id_number(member.row.character_id),
+          member.row.level,
+          member.row.path,
+        ))
+      _ -> Error(Nil)
+    }
+  })
+  |> list.sort(fn(a, b) {
+    int.compare(a.0, b.0) |> order.break_tie(int.compare(a.1, b.1))
+  })
+}
+
+pub fn guild_rule_a_settle_sends_every_guild_with_its_own_count_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // After a restart: the service holds nobody, and none arrives. Characters 1 and 2 are in
+  // the circle and the guild, 3 in the circle alone.
+  let standings = [circle_first(1), circle_first(2), circle_only(3)]
+  let restarted =
+    settled_after(
+      state: support.new(),
+      entries: list.map([1, 2, 3], entry(_, 12, False, 2)),
+      standings:,
+    )
+  let assert [
+    Standing(
+      guilds: [
+        Counted(guild: first, online_count: 3),
+        Counted(guild: second, online_count: 2),
+      ],
+      ..,
+    ),
+  ] = support.sent_to(restarted, number: 1)
+    as "each guild with its own count, in the order of the store's rows"
+  assert first.guild_id == GuildId(circle) && second.guild_id == GuildId(guild)
+  assert list.length(support.sent(restarted)) == 3 as "no record to anyone"
+
+  // A change of the circle whose answer was lost.
+  let doubted =
+    asks(
+      state: restarted.state,
+      number: 1,
+      change: store.AddRank(guild: GuildId(circle), rank_index: 2, name: "New"),
+      sent_ms: 20,
+      ms: 20,
+    )
+  let doubted =
+    support.answered(
+      state: doubted.state,
+      ms: 21,
+      ask: support.ask_id(doubted),
+      outcome: step.NoAnswerInTime,
+    )
+  assert support.settling(doubted) == [1, 2, 3]
+  let healed =
+    support.answered(
+      state: doubted.state,
+      ms: 22,
+      ask: support.ask_id(doubted),
+      outcome: support.settled(standings),
+    )
+  list.each([1, 2, 3], fn(number) {
+    assert records(support.sent_to(healed, number:)) == [] as "no record"
+    assert list.count(support.sent_to(healed, number:), fn(delivery) {
+        case delivery {
+          Standing(..) -> True
+          _ -> False
+        }
+      })
+      == 1
+      as "one standing each"
+  })
+
+  // The member 1 tells an Enter of its own, with the store's row as it was.
+  let again = fn(level, path, enter_number) {
+    let told =
+      support.at(
+        state: healed.state,
+        ms: 30,
+        event: support.from(
+          on: 1,
+          number: 1,
+          command: guilds_rule.Enter(
+            level:,
+            path:,
+            arrived: False,
+            enter_number:,
+          ),
+        ),
+      )
+    let assert [#(timer, 0)] = support.timers(told)
+    let asked = support.fired(state: told.state, ms: 31, timer:)
+    support.answered(
+      state: asked.state,
+      ms: 32,
+      ask: support.ask_id(asked),
+      outcome: support.settled([circle_first(1)]),
+    )
+  }
+  let nothing_new = again(12, 1, 3)
+  assert records(
+      list.flat_map([1, 2, 3], support.sent_to(nothing_new, number: _)),
+    )
+    == []
+    as "as after a founding"
+  list.each([#(13, 1, "a new level"), #(12, 2, "a new path")], fn(row) {
+    let #(level, path, why) = row
+    let changed = again(level, path, 4)
+    assert records(support.sent_to(changed, number: 2))
+      == [#(guild, 1, level, path), #(circle, 1, level, path)]
+      as why
+    assert records(support.sent_to(changed, number: 3))
+      == [#(circle, 1, level, path)]
+      as why
+  })
+
+  let later =
+    settled_after(
+      state: healed.state,
+      entries: [entry(4, 12, False, 2)],
+      standings: [circle_only(4)],
+    )
+  list.each([1, 2, 3], fn(number) {
+    assert records(support.sent_to(later, number:)) == [#(circle, 4, 12, 1)]
+      as "one the service did not hold"
+  })
+}
+
+pub fn guild_rule_a_kill_pays_the_guild_and_no_circle_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Members 1 and 2 share the circle alone; 1 and 3 share the guild.
+  let in_circle_and = fn(number, of) {
+    support.in_guilds(number, standings: [
+      support.circle(number, guild: circle, rank: 9, members: 2),
+      support.standing(number, guild: of, rank: 9, members: 2),
+    ])
+  }
+  let state =
+    list.fold(
+      [
+        #(1, in_circle_and(1, guild)),
+        #(2, in_circle_and(2, 8)),
+        #(3, of_the_guild(3, rank: 9)),
+      ],
+      support.new(),
+      fn(state, member) {
+        let #(number, standing) = member
+        let #(state, _, _) =
+          support.present(state:, ms: number, number:, standing:)
+        state
+      },
+    )
+  let shared = earns(state:, ms: 10, number: 1, experience: 3750, group: [1, 2])
+  assert support.timers(shared) == [] && shared.ask == None
+    as "a circle earns nothing"
+  let mates = earns(state:, ms: 10, number: 1, experience: 3750, group: [1, 3])
+  let assert [#(timer, 10_000)] = support.timers(mates)
+  let fired = support.fired(state: mates.state, ms: 10_010, timer:)
+  assert batched(fired) == [#(guild, 3750)] as "the guild does"
 }

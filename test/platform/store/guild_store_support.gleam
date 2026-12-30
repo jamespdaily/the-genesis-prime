@@ -4,6 +4,7 @@
 //// The ranks 0, 1 and 9 are the server's guess; `permission.bits` gives the leader's mask and
 //// GameFormula row 764 the cost.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/store/store.{
@@ -119,6 +120,7 @@ pub fn found(
   held held: Int,
 ) -> store.Request {
   store.Guilds(store.FoundGuild(
+    kind: guild_kind.guild,
     account_id: founder.account,
     character_id: founder.character,
     session_epoch: founder.epoch,
@@ -158,7 +160,7 @@ pub fn founded_with(
   guild_id
 }
 
-/// The character `number` joins the guild at rank 9.
+/// The character `number` joins the guild at rank 9, as a member of its type.
 pub fn joins(
   store store: Store,
   number number: Int,
@@ -167,15 +169,33 @@ pub fn joins(
   let GuildId(guild) = guild
   let assert Ok(_) =
     pog.query(
-      "insert into guild_member (character_id, guild_type, guild_id, rank_index) values ("
+      "insert into guild_member (character_id, guild_type, guild_id, rank_index) select "
       <> int.to_string(number)
-      <> ", 1, "
-      <> int.to_string(guild)
-      <> ", 9)",
+      <> ", guild_type, guild_id, 9 from guild where guild_id = "
+      <> int.to_string(guild),
     )
     |> pog.execute(store.pool)
     as "the member joins"
   Nil
+}
+
+/// The circle the founder founds: no cost, no standard (`0x140584490`).
+pub fn founded_circle(
+  store store: Store,
+  founder founder: Founder,
+  name name: String,
+) -> GuildId {
+  let assert store.Guilds(store.FoundGuild(..) as founding) =
+    found(founder:, name:, held: credits)
+  let assert ForGuilds(store.GuildFounded(guild_id:)) =
+    account_store_support.ask(
+      store:,
+      request: store.Guilds(
+        store.FoundGuild(..founding, kind: guild_kind.circle, cost: 0),
+      ),
+    )
+    as "the circle is founded"
+  guild_id
 }
 
 /// A store with an account's two characters, each able to pay.
