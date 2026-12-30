@@ -69,6 +69,10 @@ pub type Row {
   Row(creature_id: Int, world_location2_id: Int, objective_id: Option(Int))
 }
 
+/// The places each objective is listed at (`quest_row.listed_objectives`).
+type Listed =
+  Dict(Int, List(#(quest_row.Quest, Int, quest_row.Objective)))
+
 /// A quest that lists the objective an exit's yes counts, and the objective's slot in it.
 type Step {
   Step(quest_id: Int, index: Int)
@@ -122,7 +126,7 @@ pub fn select(
 fn exit_of_row(
   row row: Row,
   tables tables: table_store.Tables,
-  listed listed: Dict(Int, List(#(quest_row.Objective, Step))),
+  listed listed: Listed,
 ) -> Result(Exit, List(String)) {
   let creature_broken = case asks_yes_or_no(tables:, id: row.creature_id) {
     True -> []
@@ -185,12 +189,12 @@ fn interaction_type(
   interaction.interaction_type
 }
 
-/// For each objective a row names, the objective as each quest that lists it holds it, with
-/// that quest's slot.
+/// Where the quests that list an objective a row names list their objectives
+/// (`quest_row.listed_objectives`).
 fn steps_by_objective(
   rows rows: List(Row),
   tables tables: table_store.Tables,
-) -> Dict(Int, List(#(quest_row.Objective, Step))) {
+) -> Listed {
   let named =
     list.filter_map(rows, fn(row) { option.to_result(row.objective_id, Nil) })
   quest2.all(tables)
@@ -198,16 +202,7 @@ fn steps_by_objective(
     list.any(quest_row.objective_ids(quest:), list.contains(named, _))
   })
   |> list.filter_map(fn(quest) { quest_row.quest_of(tables:, id: quest.id) })
-  |> list.fold(dict.new(), fn(listed, quest) {
-    list.index_fold(quest.objectives, listed, fn(listed, objective, index) {
-      dict.upsert(listed, objective.objective_id, fn(places) {
-        [
-          #(objective, Step(quest_id: quest.id, index:)),
-          ..option.unwrap(places, [])
-        ]
-      })
-    })
-  })
+  |> quest_row.listed_objectives
 }
 
 /// The steps of the row's objective, or the rule it breaks: a quest lists it, and its
@@ -216,7 +211,7 @@ fn steps_of(
   row row: Row,
   objective_id objective_id: Int,
   tables tables: table_store.Tables,
-  listed listed: Dict(Int, List(#(quest_row.Objective, Step))),
+  listed listed: Listed,
 ) -> Result(List(Step), List(String)) {
   case dict.get(listed, objective_id) {
     Error(Nil) ->
@@ -226,11 +221,16 @@ fn steps_of(
     Ok(places) ->
       case
         list.all(places, fn(place) {
-          target_group.listed_creatures(tables:, group: { place.0 }.reward_pane)
+          target_group.listed_creatures(tables:, group: { place.2 }.reward_pane)
           |> list.contains(row.creature_id)
         })
       {
-        True -> Ok(list.map(places, fn(place) { place.1 }))
+        True ->
+          Ok(
+            list.map(places, fn(place) {
+              Step(quest_id: { place.0 }.id, index: place.1)
+            }),
+          )
         False ->
           Error([
             "QuestObjective "
