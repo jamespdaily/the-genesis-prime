@@ -39,13 +39,13 @@ pub fn timer(
   |> list.map(MovesDeadline(timer: OfRentals, move: _))
 }
 
-/// The timer started again for the rentals of `collected` after it fired, cancelled first: a
-/// rental gained while the firing was held may have started it.
+/// The timer for the rentals of `collected`, started again by a firing
+/// (`holding_step.restarted`).
 fn restarted(collected collected: List(Collected), now now: Now) -> List(Out) {
-  [
-    MovesDeadline(timer: OfRentals, move: deadline_timer.CancelDeadlineTimer),
-    ..timer(before: [], after: collected, now:)
-  ]
+  holding_step.restarted(
+    timer: OfRentals,
+    started: timer(before: [], after: collected, now:),
+  )
 }
 
 /// The timer fired: the store is asked to delete the rentals that are over.
