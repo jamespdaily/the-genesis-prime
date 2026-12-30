@@ -43,7 +43,7 @@ pub fn of(
 /// What the entered character holds of its own: the items it holds, the abilities of its
 /// bag with its mounts (all the ability book of the client's type 214 holds: the alternates
 /// the loadout lists after the bag are not in it) and the world difficulty the server tells
-/// it.
+/// it. The achievement entries are the unit's copy of the character's.
 pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
   prerequisite.Checker(
     items: entered.copies.items,
@@ -58,7 +58,7 @@ pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
     healthy_gaming_state: prerequisite.healthy_gaming_state,
     tradeskill_tiers: entered.copies.tradeskill_tiers,
     bar: Some(entered.copies.bars.bar),
-    achievements: None,
+    achievements: Some(entered.copies.achievements),
     generic_unlocks: Some(entered.copies.generic_unlocks),
     looks: Some(entered.copies.looks),
     amps: Some(entered.copies.bars.held_amps),

@@ -124,6 +124,12 @@ pub fn step(
       state: after,
       rules:,
     )
+  let #(after, achieved) =
+    achievement_step.entries_copied(
+      before: state.achievements,
+      state: after,
+      rules:,
+    )
   let after = friendship_step.ignored_changed(before: state, state: after)
   // Ahead of the step's outs, as the who row is: the map judges the next challenge by them.
   let termed = friendship_step.duel_terms_changed(before: state, state: after)
@@ -182,6 +188,7 @@ pub fn step(
     list.flatten([
       termed,
       copied,
+      achieved,
       told,
       reopened,
       befriended,

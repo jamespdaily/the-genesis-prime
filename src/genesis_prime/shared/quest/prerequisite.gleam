@@ -45,6 +45,8 @@
 //// - Type 94: the checklist objective counts the creature (`Prerequisite.prerequisiteTypeId.94`).
 //// - Type 108: the second unit stands in the arc (`Prerequisite.prerequisiteTypeId.108`).
 //// - Type 179: the unit's difficulty against the objectId (`0x14049eeb0`).
+//// - Type 170: the client's active interaction (`Prerequisite.prerequisiteTypeId.170`), which only a
+////   press of a unit holds (`with_open_interactions`).
 //// - Type 6: the quest's state (`Prerequisite.prerequisiteTypeId.6`, `quest_view.state`).
 //// - Type 19: the tier the checker holds in a tradeskill (`Prerequisite.prerequisiteTypeId.19`, `0x14049f0f0`).
 //// - Quest objectives: done, open, progress (`Prerequisite.prerequisiteTypeId.68`, `.43`, `.22`).
@@ -451,6 +453,9 @@ type Condition {
   /// the value (`Prerequisite.prerequisiteTypeId.7`, `0x14049f770`, case 7 of `0x1404a2100`).
   /// An entry is complete when its 64-bit completion time is not 0.
   AchievementCompleted(comparison: Comparison, achievement_id: Int, value: Int)
+  /// Type 170: the client's active interaction is the ClientSideInteraction `interaction_id`,
+  /// or any interaction when it is 0 (`0x14049c880`).
+  InteractionActive(comparison: Comparison, interaction_id: Int)
   /// Type 201: whether bit `bit` of the client's own entry of the Achievement is set, the bit
   /// 0 to 31 in its first word and 32 to 63 in its second
   /// (`Prerequisite.prerequisiteTypeId.201`, `0x14049f810`, `0x140642a00`).
@@ -758,7 +763,19 @@ pub type Subject {
     /// The goals of the public events the checking player is told of, which types 118 and 119
     /// read: none for a check of the character or of a creature's own gate.
     goals: goals.Goals,
+    /// The ClientSideInteraction ids of the casts of the checking player that wait for the
+    /// client's answer, which type 170 reads (`0x14049c880`): `None` for every check but a
+    /// press of a unit, so type 170 is not read for it.
+    open_interactions: Option(List(Int)),
   )
+}
+
+/// The subject with the interactions the player's casts hold open, which type 170 reads.
+pub fn with_open_interactions(
+  subject subject: Subject,
+  open_interactions open_interactions: List(Int),
+) -> Subject {
+  Subject(..subject, open_interactions: Some(open_interactions))
 }
 
 /// The subject of a player in the caster's sight with the health and the maximum health the
@@ -879,6 +896,7 @@ pub fn of_struck(
     checker: Some(checker),
     first_unit: unit,
     goals:,
+    open_interactions: None,
   )
 }
 
@@ -927,6 +945,7 @@ pub fn of_target(
     checker: Some(checker),
     first_unit: NonPlayer(creature2_id: creature_id),
     goals:,
+    open_interactions: None,
   )
 }
 
@@ -1033,6 +1052,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     checker: None,
     first_unit: NonPlayer(creature2_id: facts.creature_id),
     goals: goals.none(),
+    open_interactions: None,
   )
 }
 
@@ -1065,6 +1085,7 @@ pub fn bare_subject() -> Subject {
     checker: None,
     first_unit: UnknownUnit,
     goals: goals.none(),
+    open_interactions: None,
   )
 }
 
@@ -1156,6 +1177,7 @@ pub fn of_wearer(
     checker: Some(checker),
     first_unit: TheChecker,
     goals: goals.none(),
+    open_interactions: None,
   )
 }
 
@@ -1590,6 +1612,7 @@ pub fn live_cast_of(
     | HeldTradeskillTier(..)
     | DyeUnlocked(..)
     | LookUnlocked(..)
+    | InteractionActive(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
     | Unread(..)
@@ -1960,6 +1983,11 @@ fn condition_of(
         achievement_id: object_id,
         bit: value,
       )
+    170 ->
+      InteractionActive(
+        comparison: comparison_of(comparison),
+        interaction_id: value,
+      )
     269 ->
       HealthyGamingState(relation: relation_of(code: comparison), object_id:)
     117 -> PublicEventActive(comparison: comparison_of(comparison))
@@ -2089,6 +2117,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | HeldTradeskillTier(..)
     | DyeUnlocked(..)
     | LookUnlocked(..)
+    | InteractionActive(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
     | NoCase -> True
@@ -2199,6 +2228,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | HeldTradeskillTier(..)
       | DyeUnlocked(ramp_prerequisite: None, ..)
       | LookUnlocked(..)
+      | InteractionActive(..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
       | NoCase
@@ -2284,6 +2314,7 @@ pub fn objective_links(
       | HeldTradeskillTier(..)
       | DyeUnlocked(..)
       | LookUnlocked(..)
+      | InteractionActive(..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
       | NeverHeld(..)
@@ -2309,6 +2340,7 @@ pub fn press_unread_types(
       Nested(row: Some(nested), ..) -> press_unread_types(prerequisite: nested)
       Unread(prerequisite_type:) -> [prerequisite_type]
       AchievementCompleted(..) -> [7]
+      InteractionActive(..) -> [170]
       AchievementBitSet(..) -> [201]
       EntitlementCount(..) -> [273]
       Roll(..) -> [37]
@@ -2404,18 +2436,18 @@ pub fn struck_unread_types(
 /// caster's, 102 the effects listed on it.
 pub const casts_held_types = [15, 59, 102, 129]
 
-/// The PrerequisiteTypes of the conditions the client decides and the server does
-/// not decode, in the prerequisite and the rows it nests, each once.
+/// The PrerequisiteTypes of the conditions the client decides and a check of the character
+/// does not, in the prerequisite and the rows it nests, each once: those the server does not
+/// decode, and type 170, which only a press of a unit reads.
 pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
   unread_by(prerequisite:, on_the_character: True, reading_height: True)
 }
 
 /// The PrerequisiteTypes a check on the unit side cannot decide, each once: those of
-/// `unread_types`, the achievement types 7 and 201 and the entitlement type 273, which only a
-/// checker holding the client's entries and the account's counts reads (`Checker.achievements`,
-/// `Checker.entitlements`) and the unit's holds neither (`prerequisite_player.checker_of`). A
-/// gate on the unit side that names one answers `NotRead`, so the spell plan treats it as one
-/// the server has not decoded.
+/// `unread_types`, the achievement types 7 and 201 and the entitlement type 273. The spell plan
+/// treats a gate on the unit side that names one as one the server has not decoded. A check the
+/// unit makes reads 7 and 201 from its copy of the entries (`prerequisite_player.checker_of`)
+/// and holds no account counts for 273.
 pub fn unit_unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
   unread_by(prerequisite:, on_the_character: False, reading_height: True)
 }
@@ -2439,6 +2471,7 @@ fn unread_by(
       Unread(prerequisite_type:) -> [prerequisite_type]
       Nested(row: Some(nested), ..) ->
         unread_by(prerequisite: nested, on_the_character:, reading_height:)
+      InteractionActive(..) -> [170]
       AchievementCompleted(..) if !on_the_character -> [7]
       AchievementBitSet(..) if !on_the_character -> [201]
       EntitlementCount(..) if !on_the_character -> [273]
@@ -2576,8 +2609,6 @@ pub fn prerequisite_type_reading(
     128 -> open("Which faction the unit's word 0x118 object names")
     149 -> open("What the check returns for a missing unit")
     155 -> open("slot 0xd0's meaning is not read")
-    // The whole gap is the question: the check is read from the decompile, not confirmed.
-    170 -> open("")
     188 -> open("What the global list and the permission word hold")
     191 -> open("Whether the unit's word 0x1600 holds the id FindCast finds")
     196 -> open("Whether a player's unit holds word 0xd0 as a creature's does")
@@ -2728,6 +2759,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | HeldTradeskillTier(..)
     | DyeUnlocked(..)
     | LookUnlocked(..)
+    | InteractionActive(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
     | NeverHeld(..)
@@ -2976,6 +3008,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | HeldTradeskillTier(..)
     | DyeUnlocked(..)
     | LookUnlocked(..)
+    | InteractionActive(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
     | NoCase
@@ -3613,7 +3646,7 @@ fn condition_decided(
     })
     // Both achievement types read the achievement entries of the client's own manager whatever
     // the first unit is (`0x14049f770`, `0x14049f810`): an Achievement id not in them measures 0,
-    // and a checker that holds no entries (a unit's side) leaves them not read.
+    // and a checker that holds no entries leaves them not read.
     AchievementCompleted(comparison:, achievement_id:, value:) -> #(
       rolls,
       with_achievements(subject:, prerequisite_type: 7, decide: fn(entries) {
@@ -3632,6 +3665,18 @@ fn condition_decided(
           Error(Nil) -> False
         })
       }),
+    )
+    // The client asks its one active interaction, whatever the units are.
+    InteractionActive(comparison:, interaction_id:) -> #(
+      rolls,
+      case subject.open_interactions {
+        None -> NotRead(prerequisite_type: 170)
+        Some(open) ->
+          asked(comparison:, holds: case interaction_id {
+            0 -> !list.is_empty(open)
+            _ -> list.contains(open, interaction_id)
+          })
+      },
     )
     NoCase -> #(rolls, Fails)
     Unread(prerequisite_type:) -> #(rolls, NotRead(prerequisite_type:))
@@ -4163,7 +4208,19 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Prerequisites",
-      missing: "the achievement entries a unit holds (types 7 and 201) for a check the unit makes: the unit holds no copy of the character's entries, so these types read as not read there, which leaves the visibility of a creature (128 Creature2 rows reach one), a creature's activate, animation state and animation priority gates (118 Creature2 rows), and a cast's and an effect's gates undecided, and the spell plan refuses an effect row behind one; the checks of the character itself read the entries it was sent",
+      missing: "types 7 and 201 where the spell plan checks a gate: it treats them as unread on the unit side, so it refuses an effect row and a Proxy's press gate behind one, while a cast's own gates and a creature's activate, animation state, animation priority and visibility gates read the unit's copy of the entries",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the visibility of a creature behind types 7 or 201 at an entry: the check the entry makes holds no achievement entries, so the creature is shown until the unit's first step",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "type 170 (the client's active interaction) outside the gate of a pressed unit: the choice between a creature's activate spells, a cast's and an effect's gates, the visibility of a creature and the character's checks read it as not read",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "a question the client drops without an answer: the server has no timer for it, so every press, shortcut and item of the player is refused as already casting, and a gate that asks for the question to be closed (12979, on Creature2 27196) stays closed, until the player cancels the cast, dies or leaves the map",
     ),
     gap.Entry(
       area: "Prerequisites",
@@ -4338,5 +4395,6 @@ pub fn entering_subject(
     checker: None,
     first_unit: TheChecker,
     goals: goals.none(),
+    open_interactions: None,
   )
 }

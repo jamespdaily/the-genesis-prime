@@ -1,11 +1,11 @@
-//// The unit's side of prerequisite types 7 (`Achievement`) and 201 (`Achievement object`): the
-//// unit holds no achievement entries, so a gate the unit rules ask on them stays not read, and the
-//// character's rule that reads the entries does not change it. Expected values come from these
-//// places.
+//// The unit's side of prerequisite types 7 (`Achievement`) and 201 (`Achievement object`): a
+//// gate is not read by a checker that holds no achievement entries, a unit's own checker reads
+//// them from its copy of the character's, and the spell plan treats both types as not read on
+//// the unit side. Expected values come from these places.
 //// - `0x14049f770` and `0x14049f810`: both types read the entries the client's own manager holds,
 ////   which are the ones the server sent in 0x00AE and 0x00AF (`opcode.0xae`); the manager is the
 ////   character's, and the unit's rules (a cast's CasterCast and TargetCast, a creature's
-////   visibility) are asked by the unit, which holds none.
+////   visibility) are asked by the unit, which holds a copy of them.
 //// - The server's choice (the cast module's doc): a condition of a type the server does not read
 ////   refuses a press with the check's result (151 for CasterCast, 281 for TargetCast) and one
 ////   warning for the spell; the visibility of a creature behind a condition it does not read stays
@@ -73,7 +73,7 @@ fn pressed_twice(spell spell: Spell) -> #(List(Int), Int, List(Int), Int) {
   )
 }
 
-pub fn unit_side_types_7_and_201_stay_not_read_test() -> Nil {
+pub fn a_gate_on_types_7_and_201_is_not_read_without_entries_test() -> Nil {
   use <- owned_test.run(60_000)
   // Prerequisite 4585 stands for one row of type 7 on Achievement 1126 and one of type 201 on its
   // bit 0, each a gate the unit asks.
@@ -89,7 +89,7 @@ pub fn unit_side_types_7_and_201_stay_not_read_test() -> Nil {
         target_cast: None,
       ))
     assert caster_gate == #([151], 1, [151], 0)
-      as "a CasterCast gate on the type refuses 151 with one warning at the first press and none at the second: the unit holds no entries"
+      as "a CasterCast gate on the type refuses 151 with one warning at the first press and none at the second: the caster holds no entries"
     let target_gate =
       pressed_twice(spell: support.gated(
         caster_cast: NoCasterCast,
@@ -115,10 +115,10 @@ pub fn unit_side_types_7_and_201_stay_not_read_test() -> Nil {
   })
 }
 
-pub fn creature_visibility_on_type_7_is_unchanged_test() -> Nil {
+pub fn creature_visibility_on_type_7_stays_shown_without_entries_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Creature2 26263 shows only while Prerequisite 8943 does not fail. The unit's subject holds no
-  // entries, so the check is not read, which does not hide the creature.
+  // Creature2 26263 shows only while Prerequisite 8943 does not fail. A subject that holds no
+  // entries leaves the check not read, which does not hide the creature.
   let tables = fixture_tables.shared()
   let assert Ok(gate) =
     prerequisite.load(
@@ -129,7 +129,7 @@ pub fn creature_visibility_on_type_7_is_unchanged_test() -> Nil {
   let unit = prerequisites.holding(held: [], second_unit: None)
   assert prerequisite.check_for_visibility(prerequisite: gate, subject: unit)
     == prerequisite.NotRead(prerequisite_type: 7)
-    as "a unit subject reads the type as not read"
+    as "a subject without entries reads the type as not read"
   assert visibility.hidden([gate], unit) == set.new()
     as "so the creature stays shown"
   // The character's rule decides the same row from the entries it holds.
@@ -186,14 +186,15 @@ fn plan_and_unit_check(
   #(planned, prerequisite.check(prerequisite: gate, subject:))
 }
 
-pub fn the_plan_refuses_the_spells_whose_gate_the_unit_side_cannot_read_test() -> Nil {
+pub fn the_plan_refuses_the_spells_behind_a_type_7_apply_gate_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  // Each effect is a RavelSignal (type 81) behind an apply gate of type 7 on an achievement
-  // the character does not hold: Spell4 33659 on a target apply gate (Prerequisite 22486),
-  // 50157 and 54649 on a caster apply gate (22512). The unit's checker holds no entries, so
-  // the cast's own check of the gate is not read, and a go that cannot tell whether the gate
-  // passes plans nothing of the spell.
+  // Each effect is a RavelSignal (type 81) behind an apply gate of type 7 that passes while an
+  // achievement is not complete (comparison 1, value 0): Spell4 33659 on a target apply gate
+  // (Prerequisite 22486, Achievement 3500), 50157 and 54649 on a caster apply gate (22512,
+  // Achievement 3505). The unit's checker reads the gate from its copy, where the character
+  // holds no such entry, so the check passes. The plan treats type 7 as not read on the unit
+  // side, so it plans nothing of the spell.
   let answers =
     list.map(
       [#(33_659, 22_486), #(50_157, 22_512), #(54_649, 22_512)],
@@ -207,7 +208,7 @@ pub fn the_plan_refuses_the_spells_whose_gate_the_unit_side_cannot_read_test() -
     == [
       #(
         33_659,
-        prerequisite.NotRead(prerequisite_type: 7),
+        prerequisite.Passes,
         Error(spell_plan.ApplyPrerequisiteNotRead(
           spell4_id: 33_659,
           effect_id: 125_947,
@@ -216,7 +217,7 @@ pub fn the_plan_refuses_the_spells_whose_gate_the_unit_side_cannot_read_test() -
       ),
       #(
         50_157,
-        prerequisite.NotRead(prerequisite_type: 7),
+        prerequisite.Passes,
         Error(spell_plan.ApplyPrerequisiteNotRead(
           spell4_id: 50_157,
           effect_id: 126_267,
@@ -225,7 +226,7 @@ pub fn the_plan_refuses_the_spells_whose_gate_the_unit_side_cannot_read_test() -
       ),
       #(
         54_649,
-        prerequisite.NotRead(prerequisite_type: 7),
+        prerequisite.Passes,
         Error(spell_plan.ApplyPrerequisiteNotRead(
           spell4_id: 54_649,
           effect_id: 129_619,
@@ -233,7 +234,7 @@ pub fn the_plan_refuses_the_spells_whose_gate_the_unit_side_cannot_read_test() -
         )),
       ),
     ]
-    as "the unit side's check of each gate is not read, and the plan refuses the spell for the gate"
+    as "the unit's check reads each gate from its copy, and the plan still refuses the spell for the gate"
 }
 
 pub fn the_activate_rows_behind_a_type_7_gate_stay_planned_test() -> Nil {
@@ -255,19 +256,21 @@ pub fn the_activate_rows_behind_a_type_7_gate_stay_planned_test() -> Nil {
 pub fn the_unit_side_gap_is_listed_by_the_measure_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
-  // The coverage measure counts types 7 and 201 as read, so the unit side's gap is stated as an
-  // entry of its own, naming the columns that stay not read.
-  assert list.any(gaps.registry(), fn(entry) {
-    list.all(
-      [
-        "types 7 and 201",
-        "the unit holds no copy",
-        "visibility of a creature",
-        "animation state",
-        "a cast's and an effect's gates",
-      ],
-      string.contains(entry.missing, _),
-    )
-  })
-    as "the measure lists the unit side's gap on types 7 and 201 with the columns it leaves undecided"
+  // The coverage measure counts types 7 and 201 as read, so what the unit side still leaves
+  // undone is stated in entries of its own.
+  let listed = fn(words: List(String)) {
+    list.any(gaps.registry(), fn(entry) {
+      list.all(words, string.contains(entry.missing, _))
+    })
+  }
+  assert listed([
+    "types 7 and 201 where the spell plan checks a gate",
+    "refuses an effect row and a Proxy's press gate",
+  ])
+    as "the measure lists what the spell plan refuses behind types 7 and 201"
+  assert listed([
+    "the visibility of a creature behind types 7 or 201 at an entry",
+    "shown until the unit's first step",
+  ])
+    as "the measure lists the creature shown before the unit's first step"
 }
