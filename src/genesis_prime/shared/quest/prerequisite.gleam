@@ -758,7 +758,19 @@ pub type Subject {
     /// The goals of the public events the checking player is told of, which types 118 and 119
     /// read: none for a check of the character or of a creature's own gate.
     goals: goals.Goals,
+    /// The ClientSideInteraction ids of the casts of the checking player that wait for the
+    /// client's answer, which type 170 reads (`0x14049c880`): `None` for every check but a
+    /// press of a unit, so type 170 is not read for it.
+    open_interactions: Option(List(Int)),
   )
+}
+
+/// The subject with the interactions the player's casts hold open, which type 170 reads.
+pub fn with_open_interactions(
+  subject subject: Subject,
+  open_interactions open_interactions: List(Int),
+) -> Subject {
+  Subject(..subject, open_interactions: Some(open_interactions))
 }
 
 /// The subject of a player in the caster's sight with the health and the maximum health the
@@ -879,6 +891,7 @@ pub fn of_struck(
     checker: Some(checker),
     first_unit: unit,
     goals:,
+    open_interactions: None,
   )
 }
 
@@ -927,6 +940,7 @@ pub fn of_target(
     checker: Some(checker),
     first_unit: NonPlayer(creature2_id: creature_id),
     goals:,
+    open_interactions: None,
   )
 }
 
@@ -1033,6 +1047,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     checker: None,
     first_unit: NonPlayer(creature2_id: facts.creature_id),
     goals: goals.none(),
+    open_interactions: None,
   )
 }
 
@@ -1065,6 +1080,7 @@ pub fn bare_subject() -> Subject {
     checker: None,
     first_unit: UnknownUnit,
     goals: goals.none(),
+    open_interactions: None,
   )
 }
 
@@ -1156,6 +1172,7 @@ pub fn of_wearer(
     checker: Some(checker),
     first_unit: TheChecker,
     goals: goals.none(),
+    open_interactions: None,
   )
 }
 
@@ -4338,5 +4355,6 @@ pub fn entering_subject(
     checker: None,
     first_unit: TheChecker,
     goals: goals.none(),
+    open_interactions: None,
   )
 }

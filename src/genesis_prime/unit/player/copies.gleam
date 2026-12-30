@@ -31,6 +31,7 @@
 ////   (its `before` is empty), from what the unit held before; the caller writes the frames
 ////   after the copy's own (`item_charge.trued`). An item that ran out meets no second 0x148.
 
+import genesis_prime/data/message/achievement_entry.{type AchievementEntry}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/item/item_charge
@@ -38,9 +39,10 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/worn_gear.{type Gear}
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/copy.{
-  type Bars, type Change, type Quests, type Revisions, BarsChanged, BodyChanged,
-  GearChanged, GroupChanged, GuildChanged, ItemsChanged, LevelChanged,
-  PathChanged, QuestsChanged, Revisions, TitleChanged, TradeskillsChanged,
+  type Bars, type Change, type Quests, type Revisions, AchievementsChanged,
+  BarsChanged, BodyChanged, GearChanged, GroupChanged, GuildChanged,
+  ItemsChanged, LevelChanged, PathChanged, QuestsChanged, Revisions,
+  TitleChanged, TradeskillsChanged,
 }
 import gleam/dict.{type Dict}
 import gleam/int
@@ -72,6 +74,9 @@ pub type Copies {
     /// The tier of each active tradeskill by tradeskill id, as the character's last tradeskills
     /// copy said, or as it was loaded.
     tradeskill_tiers: Dict(Int, Int),
+    /// The achievement entries the client holds, by Achievement id, as the unit started with
+    /// them and the character's achievement copies changed them since.
+    achievements: Dict(Int, AchievementEntry),
     revisions: Revisions,
     unconfirmed: List(Unconfirmed),
     answered: Int,
@@ -123,6 +128,7 @@ pub fn entering(
   gear gear: Gear,
   path path: Int,
   tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
+  achievements achievements: Dict(Int, AchievementEntry),
   answered answered: Int,
   revisions revisions: Revisions,
 ) -> Copies {
@@ -138,6 +144,7 @@ pub fn entering(
     gear:,
     path:,
     tradeskill_tiers:,
+    achievements:,
     revisions:,
     unconfirmed: [],
     answered:,
@@ -238,7 +245,8 @@ pub fn take(
           applied(copies: Copies(..copies, quests:, revisions:), change:)
         PathChanged(path:) ->
           applied(copies: Copies(..copies, path:, revisions:), change:)
-        TitleChanged(..)
+        AchievementsChanged(..)
+        | TitleChanged(..)
         | BodyChanged(..)
         | GuildChanged(..)
         | GroupChanged(..) ->

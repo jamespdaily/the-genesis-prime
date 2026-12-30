@@ -2863,6 +2863,7 @@ pub fn a_message_the_character_holds_is_not_told_twice_test() -> Nil {
       body: 0,
       guild: 0,
       tradeskills: 0,
+      achievements: 0,
       group: 0,
     )
   let #(held, revision) =

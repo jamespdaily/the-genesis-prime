@@ -795,6 +795,7 @@ fn unit_start_of(
     gear: worn,
     path: character.path,
     tradeskill_tiers:,
+    achievements: dict.new(),
     group_id:,
     revisions:,
     move_seq: origin.move_seq,
@@ -3783,6 +3784,7 @@ fn attachment(
         guild: 0,
         tradeskills: 0,
         group: 0,
+        achievements: 0,
       )),
     )
   }
