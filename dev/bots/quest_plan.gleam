@@ -428,6 +428,11 @@ fn active_row(
   )
 }
 
+/// The log of a character already in its zone: no departure is waited for.
+pub fn in_the_zone(log log: Log) -> Log {
+  log
+}
+
 /// The log of a bot at this level.
 pub fn with_level(log log: Log, level level: Int) -> Log {
   Log(..log, level:)

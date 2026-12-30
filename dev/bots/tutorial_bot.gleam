@@ -188,6 +188,80 @@ pub type Stop {
   TurretFlowNotOnARealClock(creature_id: Int)
   /// The quest needs a creature whose difficulty row is made for this many players.
   GroupCreature(creature_id: Int, players: Int)
+  /// A route's ride by the rapid transport node did not happen, with what the bot's own
+  /// checks of the ride read.
+  RideRefused(node_id: Int, why: String)
+}
+
+/// Why a route's hunt at a level, or in a leg, ends.
+pub type HuntEnd {
+  /// No unit of the prey stood at any place the bot went to, a respawn's wait apart.
+  NoPreyStands
+  /// The bot's unit died too often hunting at this level.
+  DiedTooOften
+  /// The fight could not go on.
+  CouldNotFight(words: String)
+}
+
+/// Where a route stands between two actions. `leg` counts the zones it has moved on to.
+pub type Standing {
+  Standing(
+    level: Int,
+    credits: Int,
+    has_quest: Bool,
+    quests_ended: Int,
+    kills_in_leg: Int,
+    kills_at_level: Int,
+    hunt_over: Option(HuntEnd),
+    leg: Int,
+    world: Int,
+    at: #(Float, Float, Float),
+  )
+}
+
+/// The zone a route moves on to, and what is loaded for it.
+pub type Onward {
+  Onward(
+    zone: Int,
+    sources: quest_plan.Sources,
+    spawns: Option(Set(Int)),
+    places: Dict(Int, List(#(Float, Float, Float))),
+  )
+}
+
+/// What a route has the bot do next.
+pub type Turn {
+  /// The plan's next action.
+  PlayQuest
+  /// One kill of a creature of these.
+  HuntOne(creatures: List(Int))
+  /// A rapid transport to the node, and on in its zone.
+  RideTo(node_id: Int, onward: Onward)
+  /// One move to the place, and on in its zone.
+  WalkTo(place: #(Float, Float, Float), onward: Onward)
+  /// The dev command that sets the credits to `total`.
+  AskCredits(total: Int)
+  EndRoute
+}
+
+/// The caller of a route: `turn` decides each step, and `left` is told the quests never
+/// offered and those set aside when the bot moves on from a zone.
+pub type Route {
+  Route(
+    turn: fn(Standing) -> Turn,
+    left: fn(
+      Result(quest_plan.Refusals, quest_plan.Reason),
+      List(quest_plan.Aside),
+    ) -> Nil,
+  )
+}
+
+/// How a route's character begins.
+pub type Begin {
+  /// Made new, at the entry of its start zone: the quest the entry is to grant.
+  FromCreation(route_start: Int)
+  /// Made ready for one leg, past any landing, at this level.
+  Prepared(level: Int)
 }
 
 /// The stop a creature of this strength is to a player alone, or none.
@@ -294,6 +368,8 @@ pub fn describe(stop stop: Stop) -> String {
       <> " is made for "
       <> int.to_string(players)
       <> " players and the bot plays alone"
+    RideRefused(node_id:, why:) ->
+      "the ride to taxi node " <> int.to_string(node_id) <> ": " <> why
   }
 }
 
@@ -331,7 +407,8 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     | NoChoiceOffered(..)
     | ChoiceRefused(..)
     | ChargeNotBroken(..)
-    | TurretFlowNotOnARealClock(..) -> None
+    | TurretFlowNotOnARealClock(..)
+    | RideRefused(..) -> None
     GroupCreature(..) -> Some(aside_kind.GroupCreature)
   }
 }
@@ -774,6 +851,20 @@ pub fn play_slay(
     route_start:,
   ))
   use bot <- step(bot, "the slay", slay(_, creatures:, kills:))
+  Ok(played(bot))
+}
+
+/// Plays a character as far as its route says.
+pub fn play_route(
+  game game: Game,
+  have have: BitArray,
+  entry entry: List(Frame),
+  env env: Env,
+  start_zone start_zone: Int,
+  begin _begin: Begin,
+  route _route: Route,
+) -> Result(Played, Stuck) {
+  let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
   Ok(played(bot))
 }
 

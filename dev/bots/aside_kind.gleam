@@ -44,6 +44,8 @@ pub type Kind {
   StuckAfterTheLanding
   /// A creature the quest needs is made for a group, and the bot plays alone.
   GroupCreature
+  /// The bot's unit died too often on the quest.
+  RepeatedDeath
 }
 
 /// Every kind, once.
@@ -63,6 +65,7 @@ pub fn all() -> List(Kind) {
     NoUnitStands,
     StuckAfterTheLanding,
     GroupCreature,
+    RepeatedDeath,
   ]
 }
 
@@ -83,6 +86,7 @@ pub fn name(kind kind: Kind) -> String {
     NoUnitStands -> "no_unit_stands"
     StuckAfterTheLanding -> "stuck_after_the_landing"
     GroupCreature -> "group_creature"
+    RepeatedDeath -> "repeated_death"
   }
 }
 
