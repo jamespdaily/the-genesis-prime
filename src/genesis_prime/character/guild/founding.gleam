@@ -52,8 +52,8 @@ pub type Founder {
     /// The request's unit is the registrar whose window is held, within reach.
     registrar: Bool,
     level: Int,
-    /// The guild type of each guild the character is in.
-    guild_types: List(Int),
+    /// The kind of each guild and circle the character is in.
+    kinds: List(guild_kind.Kind),
     credits: Int,
   )
 }
@@ -104,7 +104,7 @@ pub fn checked(
   )
   use <- place_of_founding(tables, kind, request, founder)
   use <- bool.guard(
-    when: list.count(founder.guild_types, fn(held) { held == kind.guild_type })
+    when: list.count(founder.kinds, fn(held) { held == kind })
       >= kind.memberships,
     return: Error(kind.full_at_founding),
   )

@@ -53,6 +53,7 @@ import genesis_prime/shared/unit/copy.{Nameplate}
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
@@ -190,20 +191,9 @@ pub fn circle_world_entry_lists_each_once_test() -> Nil {
   let unsettled = given(state, own(), Unsettled).0
   let #(_, effects) = given(unsettled, own(), standing_of(all))
   let told = changes(effects)
-  assert list.filter(told, fn(one) {
-      case one {
-        Error(_) -> True
-        Ok(_) -> False
-      }
-    })
-    == [Error(7)]
+  assert list.filter(told, result.is_error) == [Error(7)]
     as "the client drops the guild alone"
-  assert list.filter(told, fn(one) {
-      case one {
-        Ok(_) -> True
-        Error(_) -> False
-      }
-    })
+  assert list.filter(told, result.is_ok)
     == [Ok(#(100, 0)), Ok(#(7, 1)), Ok(#(101, 0))]
   assert list.filter(told, fn(one) { one == Error(7) || one == Ok(#(7, 1)) })
     == [Error(7), Ok(#(7, 1))]

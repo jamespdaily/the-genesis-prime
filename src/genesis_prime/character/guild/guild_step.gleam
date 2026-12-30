@@ -187,9 +187,7 @@ pub fn guild_registered(
         tables: rules.tables,
       ),
       level: state.loaded.level,
-      guild_types: list.map(state.guild.guilds, fn(guild) {
-        guild.kind.guild_type
-      }),
+      kinds: list.map(state.guild.guilds, fn(guild) { guild.kind }),
       credits: currency.credits(currencies: state.currencies),
     )
   case founding.checked(tables: rules.tables, request: register, founder:) {

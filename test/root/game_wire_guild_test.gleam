@@ -425,16 +425,16 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
     )
   let circle = told(frames: founded, result: guild_result.YouCreated).guild_id
   driven_time.advance(time, ms: 1)
-  let in_circle = fn(game, operation, name) {
+  let in_circle = fn(operation, name) {
     guild_bot.operate(
-      game:,
+      game: ab,
       realm_id: created.realm_id,
       guild_id: circle,
       operation:,
       name:,
     )
   }
-  in_circle(ab, guild_operation.Invite, "zed qu")
+  in_circle(guild_operation.Invite, "zed qu")
   let #(_, ab_have) =
     until_result(
       time:,
@@ -463,7 +463,7 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
       result: guild_result.InviteAccepted,
     )
   operate(guild_operation.RequestRoster, "")
-  in_circle(ab, guild_operation.RequestRoster, "")
+  in_circle(guild_operation.RequestRoster, "")
   let #(rosters, ab_have) =
     rosters_of(time:, game: ab, have: ab_have, guild_ids: [
       created.guild_id,
@@ -503,7 +503,13 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
     until(time:, game: ab, have: ab_have, message_id: guild_list.message_id)
   assert listed(frames: again) == [#("Iron Oak", 1), #("Dawn Ring", 2)]
 
-  in_circle(zed, guild_operation.Leave, "")
+  guild_bot.operate(
+    game: zed,
+    realm_id: created.realm_id,
+    guild_id: circle,
+    operation: guild_operation.Leave,
+    name: "",
+  )
   let #(_, _) =
     until_result(time:, game: zed, have: zed_have, result: guild_result.YouQuit)
   game_client.close(game: zed)
