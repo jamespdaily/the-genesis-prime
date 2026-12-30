@@ -1,7 +1,8 @@
 //// Runs one row of the bot: one worker plays it and one collector, the calling process,
 //// decides its ending and writes `DIR/rows/<key>.tsv` whole or not at all. The decisions are
 //// `bots/row_rule`'s; this shell starts the worker, takes what reaches it as that rule's
-//// events, carries out its effects in order and decides nothing.
+//// events, carries out its effects in order and decides nothing. The worker and the
+//// collector's wait are `bots/bot_worker`'s.
 ////
 //// ```
 ////                       Subject(Event), one per row
@@ -15,15 +16,11 @@
 //// - `run` first deletes an older `rows/<key>.tsv`, so a row that ends in no file leaves none
 ////   for a reader to take as this run's.
 //// - The worker runs `work` and sends what the bot hears (`Told`), then one report: the
-////   play's end, a run that is stuck, or a typed socket failure (`socket_failure.caught`).
-////   Any other exception, a bug in the bot, is raised again as it came, so the worker
-////   exits abnormally, sends no report and keeps its reason.
-//// - The deadline is the collector's own receive bound, the time left of the limit and never
-////   below 0; there is no timer process. At or past the deadline the bound is 0, so a message
-////   already in the mailbox is taken before the timeout.
-//// - A passed deadline: `StopWorker` (`process.kill`, which the worker cannot trap), wait for
-////   its `ProcessDown`, then write the stop `row time limit <N> ms` with the numbers of the
-////   frames heard before the decision. A report that comes after the decision is dropped.
+////   play's end, a run that is stuck, or a typed socket failure. A bug in the bot ends the
+////   worker with no report and its reason kept (`bot_worker.guarded`).
+//// - A passed deadline: `StopWorker`, wait for the worker's `ProcessDown`, then write the stop
+////   `row time limit <N> ms` with the numbers of the frames heard before the decision. A
+////   report that comes after the decision is dropped.
 //// - A dead worker with no report: no file, the reason in `NotWritten`; the tool that runs
 ////   the rows ends non-zero after its last one.
 //// - Every ending is written after the worker's `ProcessDown`, so one worker of the row lives
@@ -35,21 +32,18 @@
 //// their own.
 
 import bots/bot_measure.{type Measured}
+import bots/bot_worker
 import bots/quest_plan
 import bots/row_rule.{type Event, type State, type Verdict}
-import bots/socket_failure
 import bots/tutorial_bot
-import exception.{type Exception}
 import filepath
 import genesis_prime/platform/health/look_file
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
-import gleam/dynamic.{type Dynamic}
-import gleam/erlang/atom.{type Atom}
-import gleam/erlang/process.{type Pid, type Selector, type Subject}
+import gleam/erlang/process.{type Selector, type Subject}
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{None, Some}
 import gleam/result
 import simplifile
 
@@ -73,10 +67,11 @@ pub type Hooks {
 /// and `selector_receive_forever`.
 pub fn real() -> Hooks {
   Hooks(now_ms: runtime.monotonic_ms, receive: fn(selector, wait) {
-    case wait {
-      Within(ms:) -> process.selector_receive(from: selector, within: ms)
-      Forever -> Ok(process.selector_receive_forever(from: selector))
+    let wait = case wait {
+      Within(ms:) -> Some(ms)
+      Forever -> None
     }
+    bot_worker.received(selector, wait)
   })
 }
 
@@ -124,7 +119,8 @@ pub fn run(
     Ok(Nil) -> {
       let started = hooks.now_ms()
       let events = process.new_subject()
-      let #(worker, monitor) = spawn_monitored(fn() { play(events:, work:) })
+      let #(worker, monitor) =
+        bot_worker.spawn_monitored(fn() { play(events:, work:) })
       let selector =
         process.new_selector()
         |> process.select(events)
@@ -133,62 +129,54 @@ pub fn run(
             reason: runtime.describe_exit(runtime.down_reason(down)),
           )
         })
-      let collector =
-        Collector(worker:, selector:, hooks:, deadline: started + limit_ms)
       let verdict =
-        collect(
-          collector:,
+        bot_worker.collect(
+          collector: bot_worker.Collector(
+            worker:,
+            deadline: started + limit_ms,
+            now_ms: hooks.now_ms,
+            receive: received(selector:, hooks:),
+          ),
           state: row_rule.start(limit_ms:),
-          worker_stopped: False,
+          step: stepped,
         )
       publish(row:, stood_in:, dir:, verdict:)
     }
   }
 }
 
-/// The caller's side of one row: the worker, the selector over its messages and its end, the
-/// hooks, and the time on the hooks' clock at which the row's limit ends.
-type Collector {
-  Collector(worker: Pid, selector: Selector(Event), hooks: Hooks, deadline: Int)
+/// The row's receive as the collector asks for it.
+fn received(
+  selector selector: Selector(Event),
+  hooks hooks: Hooks,
+) -> fn(option.Option(Int)) -> Result(Event, Nil) {
+  fn(wait) {
+    let wait = case wait {
+      Some(ms) -> Within(ms:)
+      None -> Forever
+    }
+    hooks.receive(selector, wait)
+  }
 }
 
-/// Takes the next event, hands it to the rule and carries out the effects it returns, until
-/// one of them is the verdict. Before the worker is stopped the receive is bounded by the
-/// time left of the limit, never below 0; once it is stopped the receive waits for its end,
-/// which the kill brings.
-fn collect(
-  collector collector: Collector,
-  state state: State,
-  worker_stopped worker_stopped: Bool,
-) -> Verdict {
-  let wait = case worker_stopped {
-    True -> Forever
-    False ->
-      Within(ms: int.max(0, collector.deadline - collector.hooks.now_ms()))
-  }
-  let event = case collector.hooks.receive(collector.selector, wait) {
+/// One event through the rule, its effects as the collector carries them out. The rule gives
+/// its verdict as the last effect of its last step.
+fn stepped(
+  state: State,
+  received: Result(Event, Nil),
+) -> bot_worker.Step(State, Verdict) {
+  let event = case received {
     Ok(event) -> event
     Error(Nil) -> row_rule.TimeUp
   }
   let #(state, effects) = row_rule.step(state, event)
-  carry(effects:, collector:, state:, worker_stopped:)
-}
-
-/// Carries out the effects in order. The rule gives its verdict as the last effect of its last
-/// step, so the effects after it, of which there are none, would have no worker to act on.
-fn carry(
-  effects effects: List(row_rule.Effect),
-  collector collector: Collector,
-  state state: State,
-  worker_stopped worker_stopped: Bool,
-) -> Verdict {
-  case effects {
-    [] -> collect(collector:, state:, worker_stopped:)
-    [row_rule.StopWorker, ..rest] -> {
-      process.kill(collector.worker)
-      carry(effects: rest, collector:, state:, worker_stopped: True)
-    }
-    [row_rule.Publish(verdict), ..] -> verdict
+  use step, effect <- list.fold(
+    effects,
+    bot_worker.Step(state:, stop_worker: False, verdict: None),
+  )
+  case effect {
+    row_rule.StopWorker -> bot_worker.Step(..step, stop_worker: True)
+    row_rule.Publish(verdict) -> bot_worker.Step(..step, verdict: Some(verdict))
   }
 }
 
@@ -232,70 +220,29 @@ fn frames_heard(verdict verdict: Verdict) -> Int {
 }
 
 /// The worker: runs `work`, which tells `events` what the bot hears, and sends the one report.
-/// A typed socket failure is the report `Failed`; any other exception is raised again as it
-/// came, so the worker ends with the bug's own reason and sends no report.
+/// A typed socket failure is the report `Failed`.
 fn play(events events: Subject(Event), work work: Work) -> Nil {
   let tell = fn(frames, aside) {
     process.send(events, row_rule.Told(row_rule.Heard(frames:, aside:)))
   }
-  case exception.rescue(fn() { work(tell) }) {
+  let report = case bot_worker.guarded(fn() { work(tell) }) {
     Ok(Ok(played)) ->
-      process.send(
-        events,
-        row_rule.Reported(row_rule.Played(
-          stopped: option.map(played.stopped, fn(stop) {
-            tutorial_bot.describe(stop:)
-          }),
-          aside: played.aside,
-          frames_read: list.length(played.frames),
-        )),
+      row_rule.Played(
+        stopped: option.map(played.stopped, fn(stop) {
+          tutorial_bot.describe(stop:)
+        }),
+        aside: played.aside,
+        frames_read: list.length(played.frames),
       )
     Ok(Error(stuck)) ->
-      process.send(
-        events,
-        row_rule.Reported(row_rule.Stuck(
-          words: "stuck at " <> tutorial_bot.describe_stuck(stuck:),
-          frames_read: list.length(stuck.frames),
-        )),
+      row_rule.Stuck(
+        words: "stuck at " <> tutorial_bot.describe_stuck(stuck:),
+        frames_read: list.length(stuck.frames),
       )
-    Error(raised) ->
-      case socket_failure.caught(raised) {
-        Ok(failure) ->
-          process.send(events, row_rule.Reported(row_rule.Failed(failure:)))
-        Error(Nil) -> raise_again(raised)
-      }
+    Error(failure) -> row_rule.Failed(failure:)
   }
+  process.send(events, row_rule.Reported(report))
 }
-
-/// Raises the exception as it was caught: the `exception` package can catch but not throw
-/// again, and the reason of a bug in the bot must reach the caller's monitor.
-fn raise_again(raised: Exception) -> Nil {
-  case raised {
-    exception.Errored(term) -> raise_error(term)
-    exception.Thrown(term) -> raise_throw(term)
-    exception.Exited(term) -> raise_exit(term)
-  }
-}
-
-@external(erlang, "erlang", "error")
-fn raise_error(term: Dynamic) -> a
-
-@external(erlang, "erlang", "throw")
-fn raise_throw(term: Dynamic) -> a
-
-@external(erlang, "erlang", "exit")
-fn raise_exit(term: Dynamic) -> a
-
-/// Starts `run` in a process of its own that no process is linked to and monitors it in the
-/// same call, so a worker that ends at once still gives the monitor its reason and not
-/// `noproc`.
-fn spawn_monitored(run: fn() -> Nil) -> #(Pid, process.Monitor) {
-  spawn_opt(run, [atom.create("monitor")])
-}
-
-/// `proc_lib:spawn_opt/2`, which with the `monitor` option returns the pid and the monitor.
-@external(erlang, "proc_lib", "spawn_opt")
-fn spawn_opt(run: fn() -> Nil, options: List(Atom)) -> #(Pid, process.Monitor)
 
 /// The path of a row's file under `dir`.
 fn row_path(dir dir: String, key key: String) -> String {
