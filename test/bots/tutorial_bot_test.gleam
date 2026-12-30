@@ -7404,6 +7404,12 @@ fn ready_entry(more: List(Frame)) -> List(Frame) {
   |> list.append(more)
 }
 
+/// A run that reads nothing from the socket after a move of the clock: the pongs a slay
+/// waits for stay for the fight to read.
+fn raw_socket() -> Watching {
+  Watching(..unwatched(), socket_in_settled: False)
+}
+
 /// A run of a route over a scripted peer for a character made ready at level 3 in WorldZone
 /// 648, whose turns `turn` takes: what the run left, and where the bot stood at each turn.
 fn route_run(
@@ -7411,6 +7417,7 @@ fn route_run(
   entry entry: List(Frame),
   sources sources: quest_plan.Sources,
   turn turn: fn(tutorial_bot.Standing) -> tutorial_bot.Turn,
+  watching watching: Watching,
   answer answer: fn(List(Frame)) -> List(Frame),
 ) -> #(PeerRun, List(tutorial_bot.Standing)) {
   let stood = process.new_subject()
@@ -7427,7 +7434,7 @@ fn route_run(
       spawns: None,
       peer:,
       sources:,
-      watching: unwatched(),
+      watching:,
       answer:,
       playing: fn(env) {
         tutorial_bot.play_route(
@@ -7494,6 +7501,16 @@ fn pongs(peer peer: tutorial_bot_support.Peer, presses presses: Int) -> Nil {
   )
 }
 
+/// The client cast ids of the presses of an ability (0x9a) among the messages.
+fn killer_cast_ids(sent: List(Frame)) -> List(Int) {
+  list.filter_map(sent, fn(frame) {
+    case cast_ability.decode(frame.body) {
+      Ok(press) if frame.message_id == 0x009A -> Ok(press.client_cast_id)
+      _ -> Error(Nil)
+    }
+  })
+}
+
 fn pressed_killer(sent: List(Frame)) -> Bool {
   list.any(sent, fn(frame) { frame.message_id == 0x009A })
 }
@@ -7535,6 +7552,7 @@ pub fn at_a_finished_plan_a_route_goes_on_with_the_callers_next_sources_test() -
           _, _, _ -> tutorial_bot.EndRoute
         }
       },
+      watching: unwatched(),
       answer: fn(sent) {
         case accepts(sent:) {
           True -> [quest_plan_support.told(quest: 3480, state: 1)]
@@ -7585,8 +7603,9 @@ pub fn a_third_death_on_a_route_sets_the_quest_aside_and_goes_on_test() -> Nil {
           creature_id: 11_070,
         ),
       )),
-      sources: wilds_sources([11_061, 11_070]),
+      sources: wilds_sources([11_061, 11_063, 11_070]),
       turn: quests_only,
+      watching: unwatched(),
       answer: fn(sent) { answer(peer, sent) },
     )
   let assert Played(played) = run.ended as "the route ends in a played run"
@@ -7618,6 +7637,7 @@ pub fn hunt_deaths_are_counted_for_each_level_test() -> Nil {
       )),
       sources: wilds_sources([]),
       turn: hunting(11_070),
+      watching: raw_socket(),
       answer: fn(sent) {
         let chose =
           list.any(sent, fn(frame) {
@@ -7639,8 +7659,13 @@ pub fn hunt_deaths_are_counted_for_each_level_test() -> Nil {
                   ],
                   beast(0x2402, 4600.65),
                 ])
+              // The press of a dead unit is refused, which ends the bot's presses.
               _ ->
-                list.append(the_killing_blow(own:), dying(own:, cooldown_ms: 0))
+                list.flatten([
+                  the_killing_blow(own:),
+                  dying(own:, cooldown_ms: 0),
+                  list.map(killer_cast_ids(sent), refused_as_dead),
+                ])
             }
           }
           False, False -> []
@@ -7657,6 +7682,7 @@ pub fn hunt_deaths_are_counted_for_each_level_test() -> Nil {
       #(3, None),
       #(4, None),
       #(4, None),
+      #(4, None),
       #(4, Some(tutorial_bot.DiedTooOften)),
     ]
 }
@@ -7671,6 +7697,7 @@ pub fn a_hunt_waits_one_respawn_before_it_finds_no_prey_test() -> Nil {
       entry: ready_entry([]),
       sources: wilds_sources([]),
       turn: hunting(11_070),
+      watching: raw_socket(),
       answer: fn(_) { [] },
     )
   let assert Played(played) = run.ended as "the route ends in a played run"
@@ -7704,6 +7731,7 @@ pub fn a_hunt_vacuums_the_money_after_each_kill_test() -> Nil {
           False -> tutorial_bot.EndRoute
         }
       },
+      watching: raw_socket(),
       answer: fn(sent) {
         case pressed_killer(sent) {
           True -> {
@@ -7743,7 +7771,8 @@ pub fn after_old_frames_are_dropped_the_bot_knows_its_unit_loadout_health_and_ne
   let own = exile_unit()
   let presses = process.new_subject()
   let turns = process.new_subject()
-  let rested = process.new_subject()
+  let waited = process.new_subject()
+  let healed = process.new_subject()
   let beast = fn(unit_id) {
     tutorial_bot_support.standing_beside_the_player(
       unit_id:,
@@ -7776,6 +7805,12 @@ pub fn after_old_frames_are_dropped_the_bot_knows_its_unit_loadout_health_and_ne
           False -> tutorial_bot.EndRoute
         }
       },
+      watching: Watching(..raw_socket(), passing: fn(ms) {
+        case ms {
+          1000 -> process.send(waited, Nil)
+          _ -> Nil
+        }
+      }),
       answer: fn(sent) {
         case pressed_killer(sent), count(of: presses) {
           True, 0 -> {
@@ -7804,16 +7839,13 @@ pub fn after_old_frames_are_dropped_the_bot_knows_its_unit_loadout_health_and_ne
             ])
           }
           False, 1 ->
-            case count(of: rested) {
-              0 -> {
-                process.send(rested, Nil)
-                []
-              }
-              1 -> {
-                process.send(rested, Nil)
+            case count(of: waited), count(of: healed) {
+              0, _ -> []
+              _, 0 -> {
+                process.send(healed, Nil)
                 [health(most)]
               }
-              _ -> []
+              _, _ -> []
             }
           False, _ -> []
         }
@@ -7841,8 +7873,9 @@ pub fn a_set_aside_quest_is_abandoned_test() -> Nil {
         unit_id: 0x2300,
         creature_id: 11_061,
       )),
-      sources: wilds_sources([11_061, 11_070]),
+      sources: wilds_sources([11_061, 11_063, 11_070]),
       turn: quests_only,
+      watching: unwatched(),
       answer: fn(sent) {
         case accepts(sent:) {
           True -> [quest_plan_support.told(quest: 3480, state: 1)]
@@ -7872,6 +7905,7 @@ pub fn the_reward_items_of_a_turn_in_are_deleted_test() -> Nil {
       ]),
       sources: wilds_sources([]),
       turn: quests_only,
+      watching: unwatched(),
       answer: fn(sent) {
         case
           list.any(sent, fn(frame) {
@@ -7994,6 +8028,7 @@ pub fn after_an_objective_talk_the_same_person_still_takes_the_turn_in_test() ->
       ]),
       sources: wilds_sources([32_296]),
       turn: quests_only,
+      watching: unwatched(),
       answer: fn(sent) {
         let sent_ids = list.map(sent, fn(frame) { frame.message_id })
         case
@@ -8063,6 +8098,7 @@ pub fn a_refused_ride_stops_the_route_without_waiting_test() -> Nil {
       entry: ready_entry([rich()]),
       sources: wilds_sources([]),
       turn: riding,
+      watching: raw_socket(),
       answer: fn(sent) {
         case rides(sent) {
           [client_cast_id, ..] -> [
@@ -8110,6 +8146,7 @@ pub fn an_interrupted_ride_cast_is_tried_once_more_test() -> Nil {
       entry:,
       sources: wilds_sources([]),
       turn: riding,
+      watching: raw_socket(),
       answer: fn(sent) {
         case rides(sent) {
           [client_cast_id, ..] -> {
