@@ -358,11 +358,59 @@ pub fn a_rented_mount_ends_at_its_time_test() -> Nil {
       ),
     ]
 
-  // A load at its end, after it ran out while the player was away, gives no mount.
+  // A stay that ended with no save and went over the end: the load deletes the row.
+  saved_at(stored:, unix_ms: entry + 2 * rental_ms)
   let #(_, _, collected) = load_at(stored:, now_unix_ms: entry + 2 * rental_ms)
   assert collected == []
   assert rows_stored(stored:) == 0
   account_store_support.stop(stored.store)
+}
+
+/// A rental's time stops while the player is away. The last save is 1 minute after the rental
+/// began, so 1 minute is used however long the player stays away and however often it loads.
+pub fn a_rentals_time_stops_while_the_player_is_away_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let minute = 60_000
+  let day = 86_400_000
+  let stored = two_of(licence_item)
+  let entry = world_entry_support.saved_at_entry()
+  let #(epoch, items, _) = load_at(stored:, now_unix_ms: entry)
+  let assert [first, ..] = items as "the character holds a licence"
+  let #(state, rules, unit) = playing(stored:, epoch:, items:)
+  let message = spend(state:, unit:, item: first, spell4_id: licence_spell)
+  let _ = carried(stored:, state:, rules:, after_ms: 0, message:)
+  let end_at = fn(now_unix_ms) {
+    let #(_, _, collected) = load_at(stored:, now_unix_ms:)
+    let assert [CollectedSpell(ends_at_unix_ms: Some(ends_at_unix_ms), ..)] =
+      collected
+      as "the rental still runs"
+    ends_at_unix_ms - now_unix_ms
+  }
+
+  let left = rental_ms - minute
+  saved_at(stored:, unix_ms: entry + minute)
+  assert end_at(entry + day) == left as "a day away uses none of it"
+  assert end_at(entry + day + minute) == left
+    as "a load after one with no save counts from that load, not from the save"
+  saved_at(stored:, unix_ms: entry + day + 2 * minute)
+  assert end_at(entry + 3 * day) == left - minute
+    as "the minute played before the save is used"
+  assert end_at(entry + 2 * day) == left - minute + day
+    as "a clock set back moves no end"
+  account_store_support.stop(stored.store)
+}
+
+/// The character was last saved at this Unix millisecond.
+fn saved_at(stored stored: Stored, unix_ms unix_ms: Int) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "update character set last_saved_at = 'epoch'::timestamptz + ($2::bigint::text || ' milliseconds')::interval where character_id = $1",
+    )
+    |> pog.parameter(pog.int(store.character_id_number(stored.character_id)))
+    |> pog.parameter(pog.int(unix_ms))
+    |> pog.execute(stored.store.pool)
+    as "the character's last save is set"
+  Nil
 }
 
 /// Nothing is asked of the store for a player who is paused or camps: the claim made again

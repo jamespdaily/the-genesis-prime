@@ -1,6 +1,7 @@
 //// The rented mounts' time (genesis_prime/shared/spell/mount_rental): one deadline timer for
-//// the earliest running rental, moved as rentals are gained and end. The time runs while the
-//// player is away, the server's choice; the load deletes what ended then.
+//// the earliest running rental, moved as rentals are gained and end. The time stops while the
+//// player is away, the server's choice: the load moves each end on by that time
+//// (`move_character_rentals.sql`).
 ////
 //// ```
 ////   RentalTimer ─▶ a rental over  ─▶ Ask(EndRentals) ─ ItemsSaved ─▶ 0x17b takes it from the

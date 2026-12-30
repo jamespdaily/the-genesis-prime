@@ -7390,9 +7390,10 @@ fn of_the_loaded(
 /// such character, and `Error(Nil)` when the database is away. Between the raise and the read
 /// of the items it deletes the items that ran out at `now_unix_ms` or earlier
 /// (delete_expired_character_items.sql), and between the raise and the read of the collected
-/// spells the rented mounts whose time ended then (end_character_rentals.sql). The items are
-/// the character's and the account's realm
-/// bank's (`with_realm_bank`).
+/// spells it moves each rented mount's end on by the time the player was away
+/// (move_character_rentals.sql) and deletes those whose time is over
+/// (end_character_rentals.sql). The items are the character's and the account's realm bank's
+/// (`with_realm_bank`).
 fn load_character(
   pool pool: Pool,
   account_id account_id: AccountId,
@@ -7462,6 +7463,12 @@ fn load_character(
       )
       use _ <- result.try(
         list.try_map(loaded.rows, fn(row) {
+          use _ <- result.try(sql.move_character_rentals(
+            connection,
+            character_id,
+            row.saved_at_unix_ms,
+            now_unix_ms,
+          ))
           sql.end_character_rentals(
             connection,
             character_id,

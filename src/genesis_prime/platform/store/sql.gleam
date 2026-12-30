@@ -13070,6 +13070,48 @@ returning held.item_guid;
   |> pog.execute(db)
 }
 
+/// Moves the end of each rented mount of the character `$1` on by the time the player was away:
+/// from the last save, the Unix millisecond `$2`, or from the last load that moved it when no
+/// save came after that one, to the load's, `$3`. A mount rented after the last save gets the
+/// time since that save as well, which only a stay that ended without a save leaves.
+///
+/// The statement runs on the transaction of a load, after load_character.sql took the
+/// character's row and before end_character_rentals.sql.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn move_character_rentals(
+  db: pog.Connection,
+  character_id: Int,
+  arg_2: Int,
+  arg_3: Int,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- Moves the end of each rented mount of the character `$1` on by the time the player was away:
+-- from the last save, the Unix millisecond `$2`, or from the last load that moved it when no
+-- save came after that one, to the load's, `$3`. A mount rented after the last save gets the
+-- time since that save as well, which only a stay that ended without a save leaves.
+--
+-- The statement runs on the transaction of a load, after load_character.sql took the
+-- character's row and before end_character_rentals.sql.
+update character_collected_spell
+set
+  ends_at_unix_ms = ends_at_unix_ms
+    + greatest(0, $3::bigint - greatest($2::bigint, coalesce(end_moved_at_unix_ms, 0))),
+  end_moved_at_unix_ms = $3::bigint
+where character_id = $1
+  and ends_at_unix_ms is not null;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `move_craft_marker` query
 /// defined in `./src/genesis_prime/platform/store/sql/move_craft_marker.sql`.
 ///
