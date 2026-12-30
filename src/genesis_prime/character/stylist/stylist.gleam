@@ -36,7 +36,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None}
 import gleam/result
 
 /// The GameFormula row of the price of moved bones (dataint0).
@@ -51,16 +51,23 @@ const face_labels = [1, 21, 22]
 /// The most floats a bone may lie from the opening one and still count as where it was (`0x1404fd530`).
 const unmoved_floats = 84
 
-/// The new look the store is asked to keep: the labels and values, the bone values and what
-/// pays.
+/// The new look the store is asked to keep: the other race or sex, if one is taken, the labels
+/// and values, the bone values and what pays.
 pub type Change {
-  Change(look: List(LookEntry), bones: List(Int), paid: Option(Payment))
+  Change(
+    new_body: Option(store.NewBody),
+    look: List(LookEntry),
+    bones: List(Int),
+    paid: Option(Payment),
+  )
 }
 
 /// Why a request changes nothing.
 pub type Refusal {
   NoWindow
   AnotherRaceOrSex
+  NotCreatable
+  NewBodyNeedsTokens
   WrongLabels
   NotPickable(fault: appearance.LookFault)
   WrongBones(fault: appearance.BoneFault)
@@ -196,7 +203,7 @@ pub fn judged(
     True -> request.bone_values
     False -> opening_bones
   }
-  Change(look:, bones:, paid:)
+  Change(new_body: None, look:, bones:, paid:)
 }
 
 /// The price of the values bought and of moved bones.

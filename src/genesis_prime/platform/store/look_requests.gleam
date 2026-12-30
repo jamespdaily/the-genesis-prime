@@ -21,6 +21,7 @@ pub fn run(
     account_id: AccountId(account_id),
     character_id:,
     session_epoch:,
+    new_body: _,
     look:,
     bones:,
     paid:,

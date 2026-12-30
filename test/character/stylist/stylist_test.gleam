@@ -14,6 +14,12 @@
 ////   (stylist.unmoved_bones).
 //// - The prices of the rows: label 1 is 250,000, label 7 100,000, label 14 150,000, labels 21
 ////   and 22 250,000.
+//// - Another race or sex (0x1404fd530): no credit price, and in tokens the
+////   CharacterCustomizationSelection cost of the race label at the new race, 300 (label 27,
+////   the Exiles', lists races 1, 3, 4 and 16; label 26, the Dominion's, 1, 5, 12 and 13).
+//// - The pairs creation offers (CharacterCreation, faction 167): an Aurin takes classes 3, 5
+////   and 7, and class 2 with entitlement 62; a Mordesh classes 1, 2, 4, 5 and 7; Draken (race 5)
+////   is the Dominion's.
 
 import genesis_prime/character/account_currency
 import genesis_prime/character/item/currency
@@ -23,10 +29,12 @@ import genesis_prime/character/stylist/stylist
 import genesis_prime/data/message/new_look_request.{
   type NewLookRequest, NewLookRequest,
 }
-import genesis_prime/data/table/id.{CharacterCustomizationLabelId}
+import genesis_prime/data/table/id.{
+  CharacterCustomizationLabelId, ClassId, RaceId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{
-  type Character, CurrencyChange, HeldAccountCurrency, HeldCurrency,
+  type Character, Character, CurrencyChange, HeldAccountCurrency, HeldCurrency,
   PaidInCredits, PaidInTokens,
 }
 import genesis_prime/shared/item/appearance
@@ -143,6 +151,7 @@ fn costing(
   bones: List(Int),
 ) -> Result(stylist.Change, stylist.Refusal) {
   Ok(stylist.Change(
+    new_body: None,
     look: character_tables.look(pairs),
     bones:,
     paid: credits_paid(price),
@@ -238,6 +247,7 @@ pub fn a_new_look_has_the_clients_price_test() -> Nil {
 
   assert bought(man, one, bones, token: 1)
     == Ok(stylist.Change(
+      new_body: None,
       look: character_tables.look(one),
       bones:,
       paid: Some(
@@ -388,10 +398,9 @@ pub fn a_look_is_refused_unless_the_window_could_send_it_test() -> Nil {
 
   assert judged(man, good, held: False, credits: 1_000_000, tokens: 100)
     == Error(stylist.NoWindow)
+  // Race 13 is the Dominion's.
   assert answer(NewLookRequest(..good, race_id: 13))
-    == Error(stylist.AnotherRaceOrSex)
-  assert answer(NewLookRequest(..good, sex: 1))
-    == Error(stylist.AnotherRaceOrSex)
+    == Error(stylist.NotCreatable)
   assert pairs(with(new, 7, 13))
     == Error(
       stylist.NotPickable(appearance.ValueNotHeld(
@@ -450,4 +459,126 @@ pub fn a_look_is_refused_unless_the_window_could_send_it_test() -> Nil {
       tokens: 0,
     )
     == Error(stylist.NoWindow)
+}
+
+/// A player of `race` and `sex` of class `class_id`, an Exile, who wears `pairs`.
+fn exile(
+  race: Int,
+  sex: Int,
+  class_id: Int,
+  pairs: List(#(Int, Int)),
+) -> Character {
+  Character(
+    ..stylist_support.player(
+      race:,
+      sex:,
+      faction: 167,
+      pairs:,
+      bones: stylist_support.saved_bones(),
+    ),
+    class_id: ClassId(class_id),
+  )
+}
+
+/// The window's request for a body of `race` and `sex`, paid in tokens.
+fn new_body_request(
+  race: Int,
+  sex: Int,
+  pairs: List(#(Int, Int)),
+  bones: List(Int),
+) -> NewLookRequest {
+  NewLookRequest(
+    race_id: race,
+    sex:,
+    customisation_labels: list.map(pairs, fn(pair) { pair.0 }),
+    customisation_values: list.map(pairs, fn(pair) { pair.1 }),
+    bone_values: bones,
+    service_token: 1,
+  )
+}
+
+pub fn a_new_body_costs_300_tokens_and_no_credits_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bones = stylist_support.new_bones()
+  let aurin = exile(4, 0, 5, stylist_support.aurin)
+  let mordesh = exile(16, 0, 5, stylist_support.mordesh)
+  list.each(
+    [
+      #("another race", aurin, 16, 0),
+      #("the other sex", mordesh, 16, 1),
+      #("both", aurin, 16, 1),
+    ],
+    fn(row) {
+      let #(name, player, race, sex) = row
+      let sent = new_body_request(race, sex, stylist_support.mordesh, bones)
+      let answer = fn(sent, tokens) {
+        judged(player, sent, held: True, credits: 1_000_000, tokens:)
+      }
+      assert answer(sent, 400)
+        == Ok(stylist.Change(
+          new_body: Some(store.NewBody(race_id: RaceId(race), sex:)),
+          look: character_tables.look(stylist_support.mordesh),
+          bones:,
+          paid: Some(
+            PaidInTokens(CurrencyChange(
+              currency_type_id: path_window.service_token_type,
+              held: 400,
+              after: 100,
+            )),
+          ),
+        ))
+        as name
+      assert answer(NewLookRequest(..sent, service_token: 0), 400)
+        == Error(stylist.NewBodyNeedsTokens)
+        as { name <> ", asked in credits" }
+      assert answer(sent, 299) == Error(stylist.Unpaid(payment.ShortOfTokens))
+        as { name <> ", a token short" }
+    },
+  )
+}
+
+pub fn a_new_body_must_be_one_creation_offers_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bones = stylist_support.new_bones()
+  let aurin = fn(class_id) { exile(4, 0, class_id, stylist_support.aurin) }
+  let mordesh = stylist_support.mordesh
+  let answer = fn(player, sent) {
+    judged(player, sent, held: True, credits: 1_000_000, tokens: 300)
+  }
+  list.each(
+    [
+      #("a class the race does not take", aurin(3), 16, 0),
+      #("a race of the other faction", aurin(5), 5, 0),
+      #(
+        "a pair that needs an entitlement",
+        exile(16, 0, 2, stylist_support.mordesh),
+        4,
+        0,
+      ),
+      #("a sex the race does not have", aurin(5), 16, 2),
+    ],
+    fn(row) {
+      let #(name, player, race, sex) = row
+      assert answer(player, new_body_request(race, sex, mordesh, bones))
+        == Error(stylist.NotCreatable)
+        as name
+    },
+  )
+  // Every choice is checked for the new body, changed from the old or not.
+  let to_mordesh = fn(pairs, bones) {
+    answer(aurin(5), new_body_request(16, 0, pairs, bones))
+  }
+  assert to_mordesh(stylist_support.aurin, bones) == Error(stylist.WrongLabels)
+    as "the old race's labels"
+  assert to_mordesh(with(mordesh, 17, 30), bones)
+    == Error(
+      stylist.NotPickable(appearance.ValueNotHeld(
+        label: CharacterCustomizationLabelId(17),
+        value: 30,
+      )),
+    )
+  assert to_mordesh(mordesh, list.drop(bones, 1))
+    == Error(stylist.WrongBones(appearance.WrongBoneCount(46, 45)))
+  assert to_mordesh(mordesh, first_bone(bones, 0x7FC00000))
+    == Error(stylist.WrongBones(appearance.BoneNotFinite))
 }

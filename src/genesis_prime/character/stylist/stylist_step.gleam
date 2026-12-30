@@ -62,6 +62,7 @@ pub fn asked(
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
+          new_body: change.new_body,
           look: change.look,
           bones: change.bones,
           paid: change.paid,
