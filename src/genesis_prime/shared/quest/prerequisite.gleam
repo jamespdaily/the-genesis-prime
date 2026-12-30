@@ -4216,11 +4216,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "type 170 (the client's active interaction) outside a press of a unit: a cast's and an effect's gates, the visibility of a creature and the character's checks read it as not read",
+      missing: "type 170 (the client's active interaction) outside the gate of a pressed unit: the choice between a creature's activate spells, a cast's and an effect's gates, the visibility of a creature and the character's checks read it as not read",
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a question the client drops without an answer: type 170 counts it as open until its cast ends, so a gate that asks for the question to be closed (12979, on Creature2 27196) stays closed until then",
+      missing: "a question the client drops without an answer: the server has no timer for it, so every press, shortcut and item of the player is refused as already casting, and a gate that asks for the question to be closed (12979, on Creature2 27196) stays closed, until the player cancels the cast, dies or leaves the map",
     ),
     gap.Entry(
       area: "Prerequisites",

@@ -98,8 +98,9 @@ pub fn entries_copied(
   rules rules: Rules,
 ) -> #(State, List(Out)) {
   use <- bool.guard(when: state.achievements == before, return: #(state, []))
+  let held = set.from_list(before)
   let changed =
-    list.filter(state.achievements, fn(entry) { !list.contains(before, entry) })
+    list.filter(state.achievements, fn(entry) { !set.contains(held, entry) })
   case achievement_book.list(tables: rules.tables, held: changed).entries {
     [] -> #(state, [])
     entries -> {
