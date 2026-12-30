@@ -6123,6 +6123,23 @@ pub fn level_up_started(
   own_cast_started(cast:, caster:, spell:, now:, reserved: [])
 }
 
+/// The buff of a rented mount: a cast of the player's own, as the server's other starts, whose
+/// node lasts `left_ms` in place of the row's durationTime. It holds up no press: the player
+/// pressed nothing, so the global cooldown is as it was (the server's choice).
+pub fn lent_started(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  left_ms left_ms: Int,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  let spell = spell_plan.lasting_for(spell:, duration_ms: left_ms)
+  let global_ends = cast.global_cooldown_ends_ms
+  let #(cast, effects) =
+    own_cast_started(cast:, caster:, spell:, now:, reserved: [])
+  #(State(..cast, global_cooldown_ends_ms: global_ends), effects)
+}
+
 /// The press of a message that names no client cast id: the combat sprint's, which the client's
 /// key frame 0x17E 1 in combat asks for, and a vanity pet's, which its 0x82f asks for
 /// (`pet_asked`). The press check of any press (`press.verdict`: dead, a running cast, the
@@ -7170,6 +7187,7 @@ fn go(
           listed: aimed.units,
         )
         |> cast_frame.drains_listed_plain(drains: spell.drains)
+        |> cast_frame.rental_lives_told(spell:)
       let missed = cast_frame.missed_message(cast_id:, struck:)
       let going =
         list.flatten([

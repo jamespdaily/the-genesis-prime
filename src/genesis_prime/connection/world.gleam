@@ -131,6 +131,7 @@ import genesis_prime/shared/player/after_save.{
 }
 import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type Request, FromFriends, FromMap, FromPresence, FromTrades,
@@ -319,6 +320,8 @@ pub fn daily_login_due(
 ///   again for the next deadline.
 /// - The mail timer: the inbox is asked of the store again (genesis_prime/character/mail/mail),
 ///   and the answer sets the timer for the next moment.
+/// - The rentals: the rented mounts whose time is over are deleted
+///   (genesis_prime/character/ability/rental_step), and the answer moves the timer on.
 ///
 /// A firing before the earliest deadline, or after what it was for left, only starts the timer
 /// again.
@@ -368,7 +371,8 @@ pub fn deadline_due(
 /// The effects that start the quest deadline timer for the earliest time limit of the log, the
 /// item expiry timer for the earliest moment a held item runs out and the loot holder timer for
 /// the earliest moment a drop's corpse ends and the challenge timer for the started challenge's
-/// time limit, when no timer runs, and the mail timer of a player whose mail was listed
+/// time limit, when no timer runs, the rental timer for the earliest end of a rented mount, and
+/// the mail timer of a player whose mail was listed
 /// (`mail.timer_started`): at entry and when the claim is made again.
 fn stay_timers_started(
   character character: character.State,
@@ -384,6 +388,14 @@ fn stay_timers_started(
       connection_effects.MovesDeadlineTimer(character_out.OfQuests, _),
     ),
     item_expiry_started(character:, now:),
+    list.map(
+      deadline_timer.moved(
+        before: option.None,
+        after: ability_book.next_rental_end(collected: character.collected),
+        now_ms: step.unix_milliseconds(now:),
+      ),
+      connection_effects.MovesDeadlineTimer(character_out.OfRentals, _),
+    ),
     list.map(
       mail.timer_started(state: character.mail),
       connection_effects.MovesDeadlineTimer(character_out.OfMail, _),
@@ -438,7 +450,7 @@ fn item_expiry_started(
 }
 
 /// The link paused the character because Sessions went away: the player's save, quest
-/// reset, quest deadline, item expiry, loot holder and mail timers, among the stay's
+/// reset, quest deadline, item expiry, rental, loot holder and mail timers, among the stay's
 /// (`connection_state.stay_timers_cancelled`), are cancelled until `Resume`. Only a
 /// player in the world is paused: a character in an ask, which the shell takes no watch
 /// end in, is a bug; one that holds no player has nothing to pause.

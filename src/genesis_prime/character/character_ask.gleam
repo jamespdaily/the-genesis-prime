@@ -29,6 +29,10 @@
 ////                                                its recipes together, so the next entry reads both;
 ////                                                no copy and no 0x085F is sent; a repair: its items
 ////                                                are left out of the save)
+////                                     ─▶ RentalsUnanswered  instead, for EndingRentals (the
+////                                                delete of rented mounts that are over, answered
+////                                                with ReadEndingRentals): a warning, the timer
+////                                                asks again
 ////                                     ─▶ ExpiryUnanswered   instead, for the delete of an item
 ////                                                that ran out: a warning, the item stays and its
 ////                                                timer asks again, as the player asked for nothing
@@ -499,6 +503,9 @@ pub type Kind {
   /// `seq`: the frames and the character's mask and snapshot wait for the store's answer, and so
   /// does the intent, so a second request is judged against what this answer leaves.
   Unlocking(unlock: path_window.Unlock, seq: Int)
+  /// The delete of the rented mounts `spell4_ids`, whose time is over, that the store is asked to
+  /// make when their timer fires: they stay until it answers.
+  EndingRentals(spell4_ids: List(Int))
   /// The claim of the waiting daily login days the store is asked to save: `placed` are the
   /// stacks of the plain days the bags take. The frames, the bags and the account's row wait for
   /// the store's answer.
@@ -988,6 +995,10 @@ pub type AbilityReading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to the delete of rented mounts whose time is over.
+  ReadEndingRentals(spell4_ids: List(Int), answer: store.ItemsAnswer)
+  /// That delete got no answer: the player plays on and the timer asks again.
+  RentalsUnanswered(text: String)
 }
 
 /// What the store answers an ask of the quests with.
@@ -1432,6 +1443,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Tradeskilling(..)
     | ChangingTalents(..)
     | Unlocking(..)
+    | EndingRentals(..)
     | ClaimingDailyLogin(..)
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
@@ -1551,6 +1563,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Tradeskilling(..)
     | ChangingTalents(..)
     | Unlocking(..)
+    | EndingRentals(..)
     | ClaimingDailyLogin(..)
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
@@ -1710,7 +1723,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             outcome: save_retry.Unavailable,
           )
         store.ForItems(answer:), ExpectsItems(read:)
-        | store.ForItems(answer:), ExpectsExpiry(read:)
+        | store.ForItems(answer:), ExpectsExpiry(read:, ..)
         -> ReadStore(reading: read(answer))
         store.ForMove(answer:), ExpectsMove(read:) ->
           ReadStore(reading: read(answer))
@@ -1830,7 +1843,10 @@ type Expects {
   ExpectsItems(read: fn(store.ItemsAnswer) -> Reading)
   /// The items' answer to the delete of an item that ran out, which is no action of the
   /// player's (`inventory.removes_expired`).
-  ExpectsExpiry(read: fn(store.ItemsAnswer) -> Reading)
+  ExpectsExpiry(
+    read: fn(store.ItemsAnswer) -> Reading,
+    unanswered: fn(String) -> Reading,
+  )
   /// The items' answer to a swap, or none: the trades service is told of either.
   ExpectsSwap(read: fn(Result(store.ItemsAnswer, Nil)) -> Reading)
   ExpectsMove(read: fn(store.MoveAnswer) -> Reading)
@@ -1897,7 +1913,10 @@ fn expects(kind kind: Kind) -> Expects {
         ForItem(ReadMovingItem(moving:, facts:, seq:, answer:))
       }
       case inventory.removes_expired(moving.change) {
-        True -> ExpectsExpiry(read:)
+        True ->
+          ExpectsExpiry(read:, unanswered: fn(text) {
+            ForItem(ExpiryUnanswered(text:))
+          })
         False -> ExpectsItems(read:)
       }
     }
@@ -1966,6 +1985,11 @@ fn expects(kind kind: Kind) -> Expects {
       })
     Unlocking(unlock:, seq:) ->
       ExpectsItems(fn(answer) { ForPath(ReadUnlocking(unlock:, seq:, answer:)) })
+    EndingRentals(spell4_ids:) ->
+      ExpectsExpiry(
+        read: fn(answer) { ForAbility(ReadEndingRentals(spell4_ids:, answer:)) },
+        unanswered: fn(text) { ForAbility(RentalsUnanswered(text:)) },
+      )
     ClaimingDailyLogin(placed:) ->
       ExpectsItems(fn(answer) {
         ForReward(ReadClaimingDailyLogin(placed:, answer:))
@@ -2303,6 +2327,7 @@ fn what(kind kind: Kind) -> String {
     FoundingGuild(founding:, ..) ->
       "the founding of the guild " <> founding.name
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
+    EndingRentals(..) -> "the end of a rented mount"
     ClaimingDailyLogin(..) -> "the claim of the daily login days"
     ClaimingRewardTrack(..) -> "the claim of a reward track milestone"
     TakingAccountItem(..) -> "the take of an account inventory entry"
@@ -2420,6 +2445,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Tradeskilling(..)
     | ChangingTalents(..)
     | Unlocking(..)
+    | EndingRentals(..)
     | ClaimingDailyLogin(..)
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
@@ -2500,10 +2526,8 @@ fn without_answer(
     ExpectsSwap(read:) -> ReadStore(reading: read(Error(Nil)))
     // A read of a home changes nothing, and the visit says what a missing answer leaves.
     ExpectsHome(read:) -> ReadStore(reading: read(None))
-    ExpectsExpiry(..) ->
-      ReadStore(
-        reading: ForItem(ExpiryUnanswered(text: what(kind:) <> ": " <> why)),
-      )
+    ExpectsExpiry(unanswered:, ..) ->
+      ReadStore(reading: unanswered(what(kind:) <> ": " <> why))
     // A settlement and a read of prices change nothing the player waits for, so they can be
     // asked again. A post and a cancel may have committed.
     ExpectsMarket(asking:, intent:, ..) -> {
@@ -2603,6 +2627,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
     ChangingTalents(..) -> asked_for(kind:, asked: "a talent change")
     Unlocking(..) -> asked_for(kind:, asked: "a path unlock")
+    EndingRentals(..) -> asked_for(kind:, asked: "a rented mount's end")
     ClaimingDailyLogin(..) -> asked_for(kind:, asked: "a daily login claim")
     ClaimingRewardTrack(..) -> asked_for(kind:, asked: "a reward track claim")
     TakingAccountItem(..) ->

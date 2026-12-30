@@ -238,6 +238,24 @@ pub fn recall_item_repeated() -> Frame {
   Frame(message_id: spell_update.message_id, body:)
 }
 
+/// 0x17b that takes the collected spell of base `base` out of the book in every set, as a
+/// rented mount's end does: activated 0 makes the ability inactive and the action set index 4
+/// names every set (`opcode.0x17b`). Tier 0 is what lets the client use the licence again, as
+/// its press check asks for a held tier (`0x1403b1f40`).
+pub fn rental_over(base base: Spell4BaseId) -> Frame {
+  let body =
+    bit_stream.must(
+      SpellUpdate(
+        spell4_base_id: base.value,
+        tier: 0,
+        action_set_index: 4,
+        activated: 0,
+      ),
+      spell_update.encode,
+    )
+  Frame(message_id: spell_update.message_id, body:)
+}
+
 /// 0x01A0 with one entry for each ability and each of the action sets, the tier from
 /// `tier_of` (the set, then the ability).
 pub fn tiers(

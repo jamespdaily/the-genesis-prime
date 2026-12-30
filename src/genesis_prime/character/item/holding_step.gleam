@@ -363,14 +363,14 @@ pub fn with_reward_track(
   ]
 }
 
-/// The item timer set a save period later, after a delete of an item that ran out that left the
-/// item held: it is asked again, and cannot spin. The timer is cancelled first, as in
+/// `timer` set a save period later, after a delete of what ran out that left it held (an item, a
+/// rented mount): it is asked again, and cannot spin. The timer is cancelled first, as in
 /// `items_restarted`.
-pub fn items_asked_later() -> List(Out) {
+pub fn asked_later(timer timer: character_out.Deadline) -> List(Out) {
   [
-    MovesDeadline(timer: OfItems, move: deadline_timer.CancelDeadlineTimer),
+    MovesDeadline(timer:, move: deadline_timer.CancelDeadlineTimer),
     MovesDeadline(
-      timer: OfItems,
+      timer:,
       move: deadline_timer.StartDeadlineTimer(
         after_ms: place_save.save_period_ms,
       ),

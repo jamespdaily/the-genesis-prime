@@ -1772,6 +1772,55 @@ pub fn standing_changed(
   cast_effects(entered:, unit_settings:, now:, effects:)
 }
 
+/// The buff of each rented mount whose time is not over, started for the time left at a join:
+/// the mount is summoned only while a spell of its group stands
+/// (genesis_prime/shared/spell/mount_rental). The time runs while the player is away, the
+/// server's choice.
+pub fn rentals_lent(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  let tables = unit_settings.tables
+  let now_unix_ms = step.unix_milliseconds(now:)
+  ability_book.rentals(collected: entered.copies.collected)
+  |> list.fold(#(entered, []), fn(so_far, rental) {
+    let #(entered, outs) = so_far
+    let #(mount, ends_at_unix_ms) = rental
+    let left_ms = ends_at_unix_ms - now_unix_ms
+    use <- bool.guard(when: left_ms <= 0, return: so_far)
+    case spell_plan.rental_buff(tables:, mount:) {
+      Ok(spell) -> {
+        let #(entered, lent) =
+          cast_carried(
+            entered:,
+            unit_settings:,
+            now:,
+            taken: cast.lent_started(
+              cast: entered.cast,
+              caster: caster_of(tables:, entered:),
+              spell:,
+              left_ms:,
+              now:,
+            ),
+          )
+        #(entered, list.append(outs, lent))
+      }
+      Error(Nil) -> #(
+        entered,
+        list.append(outs, [
+          out.Log(
+            level: LogWarning,
+            text: "the rented mount with Spell4 "
+              <> int.to_string(mount)
+              <> " has no planned buff, so it cannot be summoned",
+          ),
+        ]),
+      )
+    }
+  })
+}
+
 /// What `standing_changed` decides, kept in the unit, with the effects still to be carried out.
 fn standing_decided(
   entered entered: unit_state.State,

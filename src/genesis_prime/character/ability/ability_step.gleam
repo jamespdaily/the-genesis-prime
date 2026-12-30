@@ -21,6 +21,7 @@
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/amp_reset
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/ability/rental_step
 import genesis_prime/character/barrier
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
@@ -49,11 +50,17 @@ import gleam/option.{Some}
 pub fn answered(
   state state: State,
   rules rules: Rules,
-  now _now: Now,
+  now now: Now,
   reading reading: character_ask.AbilityReading,
 ) -> #(State, List(Out)) {
-  let character_ask.ReadResettingAmps(saved:, frames:, seq:, answer:) = reading
-  amp_reset_answered(state:, rules:, saved:, frames:, seq:, answer:)
+  case reading {
+    character_ask.ReadResettingAmps(saved:, frames:, seq:, answer:) ->
+      amp_reset_answered(state:, rules:, saved:, frames:, seq:, answer:)
+    character_ask.ReadEndingRentals(spell4_ids:, answer:) ->
+      rental_step.ended(state:, now:, spell4_ids:, answer:)
+    character_ask.RentalsUnanswered(text:) ->
+      rental_step.unended(state:, why: text)
+  }
 }
 
 /// The client's 0x0151, judged by `amp_reset.take` against the level, the credits, the life and

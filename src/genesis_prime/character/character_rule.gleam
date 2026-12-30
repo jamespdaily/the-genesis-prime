@@ -24,6 +24,7 @@
 ////   takes the unit's `Applied` before the next input.
 
 import genesis_prime/character/ability/ability_step
+import genesis_prime/character/ability/rental_step
 import genesis_prime/character/achievement_step
 import genesis_prime/character/barrier
 import genesis_prime/character/character.{type State, State}
@@ -1326,7 +1327,8 @@ fn timer_fired(
       loot_step.holder_timer_fired(state:, rules:, now:)
     character_message.QuestDeadlineTimer ->
       quest_step.deadline_timer_fired(state:, rules:, now:)
-    character_message.RentalTimer -> #(state, [])
+    character_message.RentalTimer ->
+      rental_step.timer_fired(state:, rules:, now:)
   }
 }
 

@@ -197,6 +197,7 @@ import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/mount_rental
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/control as cast_control
@@ -1025,7 +1026,9 @@ pub fn standing_children_ending(
 
 /// The cast without what a death leaves (`cast.died`), and what was taken out: each standing
 /// spell's cast, in cast id order, then each cast of a standing spell's tree that no time ends,
-/// each with its timers, stealth sources, procs, changes on other units and field.
+/// then each licence and buff of a rented mount (genesis_prime/shared/spell/mount_rental),
+/// which a death does not end (the server's choice: the rental's time is paid for), each with
+/// its timers, stealth sources, procs, changes on other units and field.
 pub fn standing_set_aside(cast cast: State) -> #(State, List(Aside)) {
   let standing =
     dict.to_list(cast.standing)
@@ -1043,7 +1046,7 @@ pub fn standing_set_aside(cast cast: State) -> #(State, List(Aside)) {
       })
       |> list.map(fn(entry) { #(entry.0, root, None) })
     })
-  list.append(standing, children)
+  list.flatten([standing, children, licences_held(cast:)])
   |> list.fold(#(cast, []), fn(so_far, entry) {
     let #(cast, asides) = so_far
     let #(id, root, key) = entry
@@ -1052,6 +1055,24 @@ pub fn standing_set_aside(cast cast: State) -> #(State, List(Aside)) {
       #(cast, None) -> #(cast, asides)
     }
   })
+}
+
+/// The casts of the licences and buffs of rented mounts, live or lingering, in cast id order.
+fn licences_held(
+  cast cast: State,
+) -> List(#(Int, Spell4Id, Option(StandingKey))) {
+  let live =
+    dict.to_list(cast.casts)
+    |> list.map(fn(entry) { #(entry.0, { entry.1 }.spell) })
+  let lingering =
+    dict.to_list(cast.lingering)
+    |> list.map(fn(entry) { #(entry.0, { entry.1 }.spell) })
+  list.append(live, lingering)
+  |> list.filter(fn(entry) {
+    list.contains({ entry.1 }.groups, mount_rental.licence_group)
+  })
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  |> list.map(fn(entry) { #(entry.0, { entry.1 }.spell4_id, None) })
 }
 
 /// The cast without the cast `id` of the standing spell `root`'s tree, its timers, stealth

@@ -226,7 +226,12 @@ pub fn a_mount_takes_the_place_the_rule_tells_the_client_test() -> Nil {
   let assert Ok(told) = ability_book.collected_of(tables:, stored: held)
     as "the held mount has a row"
   let assert Ok([gained]) =
-    ability_book.collected_added(tables:, held: told, spell4_ids: [mount])
+    ability_book.collected_added(
+      tables:,
+      held: told,
+      spell4_ids: [mount],
+      ends_at_unix_ms: None,
+    )
     as "the rule adds the mount"
   assert after
     == list.append(held, [

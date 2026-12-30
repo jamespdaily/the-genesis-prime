@@ -28,6 +28,19 @@ pub type CollectedFor {
   UntilUnixMs(ends_at_unix_ms: Int)
 }
 
+/// `gives` with a rental's time turned into the Unix millisecond it ends, for a use at
+/// `now_unix_ms`.
+pub fn from_the_use(
+  gives gives: ItemGives,
+  now_unix_ms now_unix_ms: Int,
+) -> ItemGives {
+  case gives.collected_for {
+    ForMs(length_ms:) ->
+      ItemGives(..gives, collected_for: UntilUnixMs(now_unix_ms + length_ms))
+    ForGood | UntilUnixMs(..) -> gives
+  }
+}
+
 /// The end the store keeps with what `gives` collects, or none for what is owned for good. The
 /// character names a rental's end before it asks the store.
 pub fn ends_at_unix_ms(gives gives: ItemGives) -> Option(Int) {

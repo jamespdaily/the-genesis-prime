@@ -302,10 +302,6 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item use",
-      missing: "a rented mount: an item whose mount unlock row has a duration is refused at its use and not used up, so no mount is given for a time",
-    ),
-    gap.Entry(
-      area: "Item use",
       missing: "the mount items whose spell has an effect of type 92 or 123, or a condition of prerequisite type 270, which no rule reads: they are refused at their use and not used up, so their mounts cannot be got",
     ),
     gap.Entry(

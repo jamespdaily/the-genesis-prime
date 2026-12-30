@@ -262,17 +262,49 @@ pub fn holds_every(
 
 /// The collected spells a use of an item adds to these: each Spell4 id at the next free place,
 /// as the store places it (collect_character_spells.sql). The error is an id that has no row.
+/// The rented mounts among the collected spells, each with the Unix millisecond its time ends.
+pub fn rentals(collected collected: List(Collected)) -> List(#(Int, Int)) {
+  list.filter_map(collected, fn(held) {
+    case held.ends_at_unix_ms {
+      Some(ends_at_unix_ms) -> Ok(#(held.spell4_id, ends_at_unix_ms))
+      None -> Error(Nil)
+    }
+  })
+}
+
+/// The earliest end of a rental among the collected spells, or none when none is rented.
+pub fn next_rental_end(collected collected: List(Collected)) -> Option(Int) {
+  list.map(rentals(collected:), fn(rental) { rental.1 })
+  |> list.sort(int.compare)
+  |> list.first
+  |> option.from_result
+}
+
+/// The rented mounts whose time ended at `now_unix_ms` or earlier.
+pub fn ended_rentals(
+  collected collected: List(Collected),
+  now_unix_ms now_unix_ms: Int,
+) -> List(Int) {
+  list.filter_map(rentals(collected:), fn(rental) {
+    case rental.1 <= now_unix_ms {
+      True -> Ok(rental.0)
+      False -> Error(Nil)
+    }
+  })
+}
+
 pub fn collected_added(
   tables tables: table_store.Tables,
   held held: List(Collected),
   spell4_ids spell4_ids: List(Int),
+  ends_at_unix_ms ends_at_unix_ms: Option(Int),
 ) -> Result(List(Collected), Int) {
   let next =
     list.fold(held, 0, fn(next, mount) { int.max(next, mount.position + 1) })
   collected_of(
     tables:,
     stored: list.index_map(spell4_ids, fn(spell4_id, offset) {
-      CollectedSpell(spell4_id:, position: next + offset, ends_at_unix_ms: None)
+      CollectedSpell(spell4_id:, position: next + offset, ends_at_unix_ms:)
     }),
   )
 }

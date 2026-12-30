@@ -172,7 +172,7 @@ fn rented(
     after_ms:,
     message: character_message.Spend(
       from: unit,
-      ref: 1,
+      ref: state.spend_answered + 1,
       item_guid: item.item_guid,
       facts: facts_support.none(),
       gives:,
