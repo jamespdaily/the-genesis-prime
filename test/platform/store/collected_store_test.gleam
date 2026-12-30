@@ -378,7 +378,8 @@ pub fn a_rentals_time_stops_while_the_player_is_away_test() -> Nil {
   let assert [first, ..] = items as "the character holds a licence"
   let #(state, rules, unit) = playing(stored:, epoch:, items:)
   let message = spend(state:, unit:, item: first, spell4_id: licence_spell)
-  let _ = carried(stored:, state:, rules:, after_ms: 0, message:)
+  let #(_, told) = carried(stored:, state:, rules:, after_ms: 0, message:)
+  assert rental_timers(told) == [StartDeadlineTimer(after_ms: rental_ms)]
   let end_at = fn(now_unix_ms) {
     let #(_, _, collected) = load_at(stored:, now_unix_ms:)
     let assert [CollectedSpell(ends_at_unix_ms: Some(ends_at_unix_ms), ..)] =
