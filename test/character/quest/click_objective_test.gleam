@@ -432,18 +432,24 @@ pub fn a_path_locked_object_with_an_open_gate_can_have_a_click_row_test() -> Nil
       == Ok(set.from_list([objective_id]))
       as { "the load takes " <> int.to_string(objective_id) }
   })
+  let creature = fn(cells) { #("Creature2", 27_196, cells) }
   let rows = [
-    #("with no gate", [#("prerequisiteIdAnimState", Integer(0))]),
-    #("whose gate names a quest", [
-      #("prerequisiteIdAnimState", Integer(11_752)),
-    ]),
+    #("with no gate", creature([#("prerequisiteIdAnimState", Integer(0))])),
+    #(
+      "whose gate names a quest",
+      creature([#("prerequisiteIdAnimState", Integer(11_752))]),
+    ),
+    // Type 6 is a quest's state.
+    #(
+      "whose gate reads a quest's state",
+      #("Prerequisite", 12_979, [
+        #("prerequisiteTypeId0", Integer(6)),
+        #("objectId0", Integer(3963)),
+      ]),
+    ),
   ]
-  use #(why, cells) <- list.each(rows)
-  use tables <- fixture_tables.changed(
-    table: "Creature2",
-    id: 27_196,
-    with: cells,
-  )
+  use #(why, edit) <- list.each(rows)
+  use tables <- fixture_tables.changes(edits: [edit])
   let assert Error([refusal]) = click_objective.select(ids: [5201], tables:)
     as { "a path-locked creature " <> why <> " is no click" }
   assert string.contains(refusal.rule, no_click_pane) as refusal.rule

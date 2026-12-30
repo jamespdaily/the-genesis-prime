@@ -21,7 +21,9 @@
 //// - **An exit serves every player**: a counted use of it is never released (`is_exit`,
 ////   `objective.advance`).
 //// - **No recovery at login**: a player saved between the yes and the move is in the
-////   start zone, and uses the object again.
+////   start zone, and uses the object again. So is a player whose server crashes after the
+////   landing and before the next save (`place_save.save_period_ms`): the place and the quests
+////   are saved together, so both are of before the yes.
 ////
 //// Failure table:
 ////
@@ -304,7 +306,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Zone exits",
-      missing: "where the exits of Crimson Isle and Levian Bay land: the client's rows name no place for the yes, so each lands where the client's teleport to the next zone from the sky map does, a guess of the server",
+      missing: "where the four exits land: the client's rows name no place for the yes. Those of Northern Wilds and Everstar Grove land at the circle of their quest's receiver, those of Crimson Isle and Levian Bay where the client's teleport to the next zone from the sky map does, guesses of the server",
+    ),
+    gap.Entry(
+      area: "Zone exits",
+      missing: "that an exit waits for the steps before its own: the client opens it for the achievement alone, so the wait is the server's choice, and a player who says yes with a step undone is told nothing",
     ),
     gap.Entry(
       area: "Zone exits",

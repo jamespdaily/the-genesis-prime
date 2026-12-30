@@ -172,8 +172,8 @@ pub fn path_locked(row row: creature2.Creature2) -> Bool {
 
 /// Whether the client offers a click on a path-locked creature once a gate of its own opens:
 /// an open link lifts the path lock (`Creature2.objective_link`). The gate is its
-/// `prerequisiteIdAnimState`, and it names no quest, neither in `questAnimStateId` nor in a
-/// type 43 condition, so what opens it is the player's alone and not a quest's state.
+/// `prerequisiteIdAnimState`, with conditions on achievements and open questions alone, and
+/// `questAnimStateId` names no quest, so no quest's state holds it closed.
 pub fn offers_click_through_own_gate(
   activations activations: Activations,
   row row: creature2.Creature2,
@@ -182,7 +182,8 @@ pub fn offers_click_through_own_gate(
   && path_locked(row)
   && row.quest_anim_state_id == 0
   && case dict.get(activations.prerequisites, row.prerequisite_id_anim_state) {
-    Ok(gate) -> prerequisite.objective_links(prerequisite: gate) == []
+    Ok(gate) ->
+      prerequisite.reads_achievements_and_questions_alone(prerequisite: gate)
     Error(Nil) -> False
   }
 }

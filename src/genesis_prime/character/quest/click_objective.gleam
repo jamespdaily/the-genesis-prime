@@ -23,10 +23,10 @@
 ////   item names it
 ////   (`objective_action.named`): an objective a cast advances stays open until the cast
 ////   counts, not when a creature is clicked.
-//// - **A path-locked creature** also serves when a gate of its own names no quest, since an
-////   open gate lifts the lock (`activate.offers_click_through_own_gate`,
-////   `Creature2.objective_link`).
-////
+//// - **A path-locked creature** also serves when a gate of its own reads achievements and open
+////   questions alone, since an open gate lifts the lock
+////   (`activate.offers_click_through_own_gate`, `Creature2.objective_link`).
+////   `objective_spawn.place` stands none, so each needs a stored row.
 //// - **A pane creature's start** is not checked by the load, which has no spawn table;
 ////   `objective_spawn.place` stands one at the marker where no stored row serves it. A row
 ////   for a marker in a world with no stored spawn loads, and keeps the quest from
@@ -126,7 +126,7 @@ fn players_of(
 /// offers one (`activate.offers_click`) and links no quest (`objective_link.has_link`: the
 /// client offers a closed link no use, and a link is closed to a player without its quest, or
 /// once its objective is done, which would leave the row's objective with nothing to click),
-/// or it is path-locked with a gate that names no quest, which the client offers once the gate
+/// or it is path-locked with a gate no quest holds closed, which the client offers once the gate
 /// opens (`activate.offers_click_through_own_gate`); the creature is not Hostile to the faction (the client offers a hostile unit no use,
 /// `activate.Withheld`), and the server builds every activate spell its columns name.
 fn clickable(

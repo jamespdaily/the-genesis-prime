@@ -2238,6 +2238,25 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
   |> int.sum
 }
 
+/// Whether the row's conditions are all of an achievement of the player or of a question open
+/// before it, and there is one: nothing of a quest opens or closes such a gate.
+pub fn reads_achievements_and_questions_alone(
+  prerequisite prerequisite: Prerequisite,
+) -> Bool {
+  prerequisite.conditions != []
+  && list.all(prerequisite.conditions, fn(condition) {
+    result.is_ok(achievement_or_question(condition:))
+  })
+}
+
+fn achievement_or_question(condition condition: Condition) -> Result(Nil, Nil) {
+  case condition {
+    AchievementCompleted(..) | AchievementBitSet(..) | InteractionActive(..) ->
+      Ok(Nil)
+    _ -> Error(Nil)
+  }
+}
+
 /// The objectives the prerequisite names as open, as (Quest2 id, objective index): its
 /// type 43 conditions of comparison 1, and those of the rows its type 11 conditions of
 /// comparison 1 nest (`Prerequisite.prerequisiteTypeId.43`, `.11`). A quest the tables
