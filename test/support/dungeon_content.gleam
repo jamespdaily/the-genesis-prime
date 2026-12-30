@@ -202,9 +202,25 @@ const kel_voreth =
         Counted(PublicEventObjectiveId(453)),
         AfterGoal(PublicEventObjectiveId(444)),
       ),
+      Bonus(
+        Counted(PublicEventObjectiveId(450)),
+        AfterGoal(PublicEventObjectiveId(444)),
+      ),
+      Bonus(
+        Used(PublicEventObjectiveId(451)),
+        AfterGoal(PublicEventObjectiveId(446)),
+      ),
+      Bonus(
+        Used(PublicEventObjectiveId(456)),
+        AfterGoal(PublicEventObjectiveId(444)),
+      ),
+      Bonus(
+        Used(PublicEventObjectiveId(461)),
+        AfterGoal(PublicEventObjectiveId(446)),
+      ),
     ],
     timer: Some(TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000)),
-    medals: Some(Medals(bronze: 2000, silver: 4000, gold: 4500)),
+    medals: Some(Medals(bronze: 3500, silver: 5625, gold: 6000)),
     held: [],
     doors: [
       Door(Creature2Id(32_778), opened_by: [PublicEventObjectiveId(445)]),
@@ -232,9 +248,13 @@ const stormtalons_lair =
     ],
     bonus: [
       Bonus(Counted(PublicEventObjectiveId(556)), WithEvent),
+      Bonus(Used(PublicEventObjectiveId(464)), WithEvent),
+      Bonus(Used(PublicEventObjectiveId(554)), WithEvent),
+      Bonus(Used(PublicEventObjectiveId(555)), WithEvent),
+      Bonus(Counted(PublicEventObjectiveId(557)), WithEvent),
     ],
     timer: Some(TimerBonus(PublicEventObjectiveId(3201), within_ms: 2_400_000)),
-    medals: Some(Medals(bronze: 2000, silver: 4000, gold: 4500)),
+    medals: Some(Medals(bronze: 3125, silver: 5250, gold: 5625)),
     held: [],
     doors: [
       Door(Creature2Id(35_180), opened_by: [PublicEventObjectiveId(312)]),
@@ -311,9 +331,33 @@ const swordmaiden =
         ),
         WithEvent,
       ),
+      Bonus(Used(PublicEventObjectiveId(496)), WithEvent),
+      Bonus(Used(PublicEventObjectiveId(499)), WithEvent),
+      Bonus(
+        Named(
+          PublicEventObjectiveId(504),
+          creatures: [Weighed(Creature2Id(29_254), 1)],
+        ),
+        WithEvent,
+      ),
+      Bonus(Counted(PublicEventObjectiveId(505)), WithEvent),
+      Bonus(
+        Named(
+          PublicEventObjectiveId(629),
+          creatures: [Weighed(Creature2Id(28_774), 1)],
+        ),
+        WithEvent,
+      ),
+      Bonus(
+        Named(
+          PublicEventObjectiveId(639),
+          creatures: [Weighed(Creature2Id(29_198), 1)],
+        ),
+        WithEvent,
+      ),
     ],
     timer: Some(TimerBonus(PublicEventObjectiveId(3204), within_ms: 3_600_000)),
-    medals: Some(Medals(bronze: 5000, silver: 6900, gold: 7200)),
+    medals: Some(Medals(bronze: 6800, silver: 8700, gold: 9000)),
     held: [],
     doors: [
       // A guess that this is the temple's door: its name, "Sanctum Door", and the map's one
@@ -356,9 +400,16 @@ const skullcano =
       Bonus(Counted(PublicEventObjectiveId(321)), WithEvent),
       Bonus(Counted(PublicEventObjectiveId(440)), WithEvent),
       Bonus(Counted(PublicEventObjectiveId(334)), WithEvent),
+      Bonus(Used(PublicEventObjectiveId(333)), WithEvent),
+      Bonus(Used(PublicEventObjectiveId(335)), WithEvent),
+      Bonus(
+        Counted(PublicEventObjectiveId(338)),
+        AfterGoal(PublicEventObjectiveId(322)),
+      ),
+      Bonus(Used(PublicEventObjectiveId(365)), WithEvent),
     ],
     timer: Some(TimerBonus(PublicEventObjectiveId(3203), within_ms: 2_700_000)),
-    medals: Some(Medals(bronze: 2800, silver: 5000, gold: 5300)),
+    medals: Some(Medals(bronze: 4000, silver: 6200, gold: 6500)),
     held: [],
     doors: [
       Door(Creature2Id(32_942), opened_by: [PublicEventObjectiveId(322)]),

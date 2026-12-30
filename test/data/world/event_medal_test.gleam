@@ -65,8 +65,7 @@ pub fn a_medal_follows_the_reward_type_test() -> Nil {
     as { "row " <> int.to_string(number) }
 }
 
-/// A dungeon's medal is its points against the event's three limits, Kel Voreth's here
-/// (2000, 4000 and 4500, the server's choice).
+/// A dungeon's medal is its points against the event's three limits, here 2000, 4000 and 4500.
 pub fn a_dungeons_medal_follows_its_points_test() -> Nil {
   use <- owned_test.run(5000)
   list.each(

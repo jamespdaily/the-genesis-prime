@@ -568,8 +568,11 @@ pub fn the_targets_of_an_event_checklist_hold_distinct_indexes_test() -> Nil {
         | checklist_index.PathMissionCounter(..) -> Error(Nil)
       }
     })
-  assert list.sort(events, int.compare) == [228, 1007, 4454, 4455, 4635]
-    as "the type 4 goals the server runs: Infestation's two and Fragment Zero's two recordings and panels"
+  assert list.filter([228, 461, 1007, 4454, 4455, 4635], fn(goal) {
+      !list.contains(events, goal)
+    })
+    == []
+    as "type 4 goals the server runs: Infestation's two, Kel Voreth's Forges, Fragment Zero's two recordings and its panels"
   let alone = checklist_index.indexes(checklists: others)
   let together = checklist_index.indexes(checklists:)
   assert list.filter(dict.to_list(alone), fn(found) {

@@ -20,12 +20,12 @@ pub fn the_measure_counts_the_event_rows_no_goal_runs_test() -> Nil {
       })
     record
   }
-  // Infestation runs seven goals and a timer; Kel Voreth four goals and a timer.
+  // Infestation runs seven goals and a timer; Kel Voreth nine goals and a timer.
   assert dungeon_unrun.counts(
       events: [of(95), of(161)],
       tables: fixture_tables.shared(),
     )
-    == [Count(event_id: 95, rows: 12, unrun: 4), Count(161, 24, 17)]
+    == [Count(event_id: 95, rows: 12, unrun: 4), Count(161, 24, 13)]
     as "a row no goal or timer runs is counted, and a row of count -1 is not"
   // Stormtalon's Lair, the Sanctuary and Skullcano, by the rows of their events.
   assert dungeon_unrun.counts(
@@ -33,5 +33,5 @@ pub fn the_measure_counts_the_event_rows_no_goal_runs_test() -> Nil {
       tables: fixture_tables.shared(),
     )
     |> list.map(fn(count) { #(count.event_id, count.unrun) })
-    == [#(145, 21), #(166, 32), #(148, 25)]
+    == [#(145, 17), #(166, 26), #(148, 21)]
 }
