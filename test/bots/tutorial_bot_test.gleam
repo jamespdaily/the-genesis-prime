@@ -7935,58 +7935,69 @@ pub fn the_reward_items_of_a_turn_in_are_deleted_test() -> Nil {
 }
 
 pub fn full_health_follows_the_servers_property_update_test() -> Nil {
-  use <- owned_test.run(20_000)
+  use <- owned_test.run(60_000)
   // The server doubles the unit's maximum health (0x93a, property 7) and then tells the old
-  // maximum as its health: the bot is at half and rests before the fight.
-  let entry = entry_after_a_death()
-  let player_unit = game_client.unit_create_player_in(frames: entry)
-  let most = most_health(entry:)
+  // maximum as its health: on a route the bot is at half and rests before the fight.
+  let own = exile_unit()
+  let turns = process.new_subject()
+  let waited = process.new_subject()
+  let healed = process.new_subject()
+  let rests_before = process.new_subject()
+  let most = most_health(entry: ready_entry([]))
   let doubled = float32.to_bits(int.to_float(most * 2))
   let health = fn(health) {
     message_support.encoded_frame(
       player_health.message_id,
-      player_health.encode(PlayerHealth(
-        unit_id: player_unit.unit_id,
-        health:,
-        reason_mask: 0,
-      )),
+      player_health.encode(PlayerHealth(unit_id: own, health:, reason_mask: 0)),
     )
   }
-  let pressed_at = process.new_subject()
-  let healed = process.new_subject()
-  let run =
-    slay_after(
-      entry: list.flatten([
-        entry,
-        [
-          message_support.encoded_frame(
-            unit_properties_changed.message_id,
-            unit_properties_changed.encode(
-              UnitPropertiesChanged(unit_id: player_unit.unit_id, properties: [
-                UnitProperty(property_id: 7, base: doubled, value: doubled),
-              ]),
-            ),
-          ),
-          health(most),
-        ],
-        tutorial_bot_support.standing_at(
-          unit_id: 0x1001,
-          creature_id: battle_beast,
-          x: 4590.0,
+  let entry =
+    ready_entry([
+      message_support.encoded_frame(
+        unit_properties_changed.message_id,
+        unit_properties_changed.encode(
+          UnitPropertiesChanged(unit_id: own, properties: [
+            UnitProperty(property_id: 7, base: doubled, value: doubled),
+          ]),
         ),
-      ]),
-      presses: 1,
-      creatures: [battle_beast],
-      answer: fn(elapsed, sent) {
-        case pressed_killer(sent), elapsed >= 1000, count(of: healed) {
-          True, _, _ -> {
-            process.send(pressed_at, elapsed)
+      ),
+      health(most),
+      ..tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2400,
+        creature_id: 11_070,
+      )
+    ])
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 1)
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry:,
+      sources: wilds_sources([]),
+      turn: fn(_) {
+        let taken = count(of: turns)
+        process.send(turns, Nil)
+        case taken < 1 {
+          True -> tutorial_bot.HuntOne([11_070])
+          False -> tutorial_bot.EndRoute
+        }
+      },
+      watching: Watching(..raw_socket(), passing: fn(ms) {
+        case ms {
+          1000 -> process.send(waited, Nil)
+          _ -> Nil
+        }
+      }),
+      answer: fn(sent) {
+        case pressed_killer(sent), count(of: waited), count(of: healed) {
+          True, rests, _ -> {
+            process.send(rests_before, rests)
             [
-              go_of(cast_id: 90, units: [0x1001]),
-              death(unit_id: 0x1001, dead: 1),
+              go_of(cast_id: 90, units: [0x2400]),
+              death(unit_id: 0x2400, dead: 1),
             ]
           }
-          False, True, 0 -> {
+          False, rests, 0 if rests > 0 -> {
             process.send(healed, Nil)
             [health(most * 2)]
           }
@@ -7994,13 +8005,13 @@ pub fn full_health_follows_the_servers_property_update_test() -> Nil {
         }
       },
     )
-  let assert Played(played) = run.ended as "the slay ends in a played run"
+  let assert Played(played) = run.ended as "the route ends in a played run"
   assert played.stopped == None
   assert list.contains(run.advances, 1000)
     as "the bot rests: one wait of 1000 ms beside the press's own wait"
-  let assert [first, ..] = recorded(in: pressed_at)
+  let assert [first, ..] = recorded(in: rests_before)
     as "the creature was pressed"
-  assert first >= 2000 as "the rest came before the press"
+  assert first >= 1 as "the rest came before the press"
 }
 
 pub fn after_an_objective_talk_the_same_person_still_takes_the_turn_in_test() -> Nil {

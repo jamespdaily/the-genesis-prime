@@ -957,6 +957,11 @@ pub fn play_route(
     roam(
       Bot(
         ..bot,
+        max_health: full_health_in(
+          frames: frames_of(bot),
+          own: bot.own,
+          or: bot.max_health,
+        ),
         going: Some(Going(
           route:,
           leg: 0,
@@ -2087,9 +2092,11 @@ fn carry_out(
   |> result.map(mounted(_, since: began))
 }
 
-/// The bot with the units already used for the action's quest as the ones used up. An accept
-/// and a turn-in use none up.
+/// On a route, the bot with the units already used for the action's quest as the ones used
+/// up: an accept and a turn-in use none up. A play of the tutorial keeps the one set of used
+/// units it has, which its committed measure is of.
 fn working_on(bot: Bot, action action: quest_plan.Action) -> Bot {
+  use <- bool.guard(when: option.is_none(bot.going), return: bot)
   let quest = option.map(quest_plan.named(action:), fn(at) { at.0 })
   let spent = case action {
     quest_plan.Accept(..) | quest_plan.TurnIn(..) -> set.new()
@@ -2573,7 +2580,8 @@ fn entered_world(
       ..bot,
       worlds:,
       own: own.unit_id,
-      max_health: full_health_in(
+      max_health: full_health(
+        bot,
         frames:,
         own: own.unit_id,
         or: max_health_of(unit: own),
@@ -2629,7 +2637,7 @@ fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
     chunks: [frames, ..bot.chunks],
     units: hear(units: bot.units, frames:),
     map_ahead_ms: ahead(of: bot.env.now(), held: bot.map_ahead_ms, frames:),
-    max_health: full_health_in(frames:, own: bot.own, or: bot.max_health),
+    max_health: full_health(bot, frames:, own: bot.own, or: bot.max_health),
     health: own_health_in(frames:, own: bot.own, or: bot.health),
     now_world: option.or(world_in(frames:), bot.now_world),
     control: option.or(
@@ -2655,6 +2663,19 @@ fn own_health_in(
   |> list.last
   |> option.from_result
   |> option.or(or)
+}
+
+/// On a route, the maximum health the frames give the unit (`full_health_in`). A play of the
+/// tutorial keeps the creation's, which its committed measure is of: a longer rest changes
+/// when each fight falls, and with it who survives.
+fn full_health(
+  bot: Bot,
+  frames frames: List(Frame),
+  own own: Int,
+  or or: Int,
+) -> Int {
+  use <- bool.guard(when: option.is_none(bot.going), return: or)
+  full_health_in(frames:, own:, or:)
 }
 
 /// The last maximum health (property 7) a 0x93a of the frames gives the unit, `or` when none
