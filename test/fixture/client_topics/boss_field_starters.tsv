@@ -1,0 +1,94 @@
+[roots]
+table	id	name	used_by
+Spell4	42424	Ondu Plague Splatter burst	boss_ability_test, and every content load over a migrated database
+Spell4	39825	Stormtalon Lightning Storm starter	boss_ability_test, and every content load over a migrated database
+Spell4	36613	Octog Ink Bomb	boss_ability_test, and every content load over a migrated database
+Spell4	36614	Octog Noxious Ink	boss_ability_test, and every content load over a migrated database
+Creature2	54016	Octog Ink field unit	boss_ability_test, and every content load over a migrated database
+[Creature2]
+ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRaceId	creature2DifficultyId	creature2ArcheTypeId	creature2TierId	creature2ModelInfoId	creature2DisplayGroupId	creature2OutfitGroupId	prerequisiteIdVisibility	modelScale	spell4IdActivate00	spell4IdActivate01	spell4IdActivate02	spell4IdActivate03	prerequisiteIdActivateSpell00	prerequisiteIdActivateSpell01	prerequisiteIdActivateSpell02	prerequisiteIdActivateSpell03	activateSpellCastTime	activateSpellMinRange	activateSpellMaxRange	localizedTextIdActivateSpellText	spell4VisualGroupIdActivateSpell	trainerClassIdMask	tradeSkillIdTrainer	tradeSkillIdStation	questIdGiven00	questIdGiven01	questIdGiven02	questIdGiven03	questIdGiven04	questIdGiven05	questIdGiven06	questIdGiven07	questIdGiven08	questIdGiven09	questIdGiven10	questIdGiven11	questIdGiven12	questIdGiven13	questIdGiven14	questIdGiven15	questIdGiven16	questIdGiven17	questIdGiven18	questIdGiven19	questIdGiven20	questIdGiven21	questIdGiven22	questIdGiven23	questIdGiven24	questIdReceive00	questIdReceive01	questIdReceive02	questIdReceive03	questIdReceive04	questIdReceive05	questIdReceive06	questIdReceive07	questIdReceive08	questIdReceive09	questIdReceive10	questIdReceive11	questIdReceive12	questIdReceive13	questIdReceive14	questIdReceive15	questIdReceive16	questIdReceive17	questIdReceive18	questIdReceive19	questIdReceive20	questIdReceive21	questIdReceive22	questIdReceive23	questIdReceive24	questAnimStateId	prerequisiteIdAnimState	questAnimObjectiveIndex	flags	uiFlags	activationFlags	aimYawConstraint	aimPitchUpConstraint	aimPitchDownConstraint	item2IdMTXKey00	item2IdMTXKey01	creature2FamilyId	creature2TractId	bindPointId	resourceConversionGroupId	taxiNodeId	pathScientistExperimentationId	datacubeId	datacubeVolumeId	factionId	minLevel	maxLevel	rescanCooldownTypeEnum	rescanCooldown	creature2AffiliationId	itemIdDisplayItemRight	soundEventIdAggro	soundEventIdAware	soundImpactDescriptionIdOrigin	soundImpactDescriptionIdTarget	soundSwitchIdModel	soundCombatLoopId	randomTextLineIdGoodbye00	randomTextLineIdGoodbye01	randomTextLineIdGoodbye02	randomTextLineIdGoodbye03	randomTextLineIdGoodbye04	randomTextLineIdGoodbye05	randomTextLineIdGoodbye06	randomTextLineIdGoodbye07	randomTextLineIdGoodbye08	randomTextLineIdGoodbye09	randomTextLineIdHello00	randomTextLineIdHello01	randomTextLineIdHello02	randomTextLineIdHello03	randomTextLineIdHello04	randomTextLineIdHello05	randomTextLineIdHello06	randomTextLineIdHello07	randomTextLineIdHello08	randomTextLineIdHello09	randomTextLineIdIntro	localizedTextIdDefaultGreeting	randomTextLineIdReturn00	randomTextLineIdReturn01	randomTextLineIdReturn02	randomTextLineIdReturn03	randomTextLineIdReturn04	randomTextLineIdReturn05	randomTextLineIdReturn06	randomTextLineIdReturn07	randomTextLineIdReturn08	randomTextLineIdReturn09	localizedTextIdReturnGreeting	randomTextLineIdCompleted	localizedTextIdCompletedGreeting	unitVoiceTypeId	gossipSetId	unitVisualTypeId	spell4VisualGroupIdAttached	genericStringGroupsIdInteractContext	creature2ActionSetId	creature2ActionTextId	pathMissionIdSoldier	instancePortalId	modelSequenceIdAnimationPriority00	modelSequenceIdAnimationPriority01	modelSequenceIdAnimationPriority02	modelSequenceIdAnimationPriority03	modelSequenceIdAnimationPriority04	prerequisiteIdPriority00	prerequisiteIdPriority01	prerequisiteIdPriority02	prerequisiteIdPriority03	prerequisiteIdPriority04	donutDrawDistance	archiveArticleIdInteractUnlock	tradeskillHarvestingInfoId	ccStateImmunitiesFlags	creature2ResistId	unitVehicleId	creature2DisplayInfoIdPortraitOverride
+54016	10	No Collision - Invisible Unit for Field Spell Visuals (0 hit radius)	511112	2	37	0	29	1	2956	26126	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16883891	26799	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	682	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+[Prerequisite]
+ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisiteComparisonId0	prerequisiteComparisonId1	prerequisiteComparisonId2	objectId0	objectId1	objectId2	value0	value1	value2	localizedTextIdFailure
+18228	0	191	0	0	1	0	0	0	0	0	41872	0	0	0
+[Spell4]
+ID	description	spell4BaseIdBaseSpell	tierIndex	ravelInstanceId	castTime	spellDuration	spellCoolDown	targetMinRange	targetMaxRange	targetVerticalRange	casterInnateRequirement0	casterInnateRequirement1	casterInnateRequirementValue0	casterInnateRequirementValue1	casterInnateRequirementEval0	casterInnateRequirementEval1	targetBeginInnateRequirement	targetBeginInnateRequirementValue	targetBeginInnateRequirementEval	innateCostType0	innateCostType1	innateCost0	innateCost1	innateCostEMMId0	innateCostEMMId1	channelInitialDelay	channelMaxTime	channelPulseTime	localizedTextIdActionBarTooltip	stackPriority	spell4VisualGroupId	spell4IdCastEvent00	spell4IdCastEvent01	spell4IdCastEvent02	spell4IdCastEvent03	spell4ReagentId00	spell4ReagentId01	spell4ReagentId02	spell4RunnerId00	spell4RunnerId01	runnerTargetTypeEnum00	runnerTargetTypeEnum01	prerequisiteIdRunner00	prerequisiteIdRunner01	abilityChargeCount	abilityRechargeTime	abilityRechargeCount	thresholdTime	abilityPointCost	trainingCost	spellChannelFlags	ignoreFollowTimeMs	spell4IdMechanicAlternateSpell	spell4IdPetSwitch	spell4TagId00	spell4TagId01	spell4TagId02	spell4TagId03	spell4TagId04	localizedTextIdCasterIconSpellText	localizedTextIdPrimaryTargetIconSpellText	localizedTextIdSecondaryTargetIconSpellText	localizedTextIdLASTier	localizedTextIdTooltipCastInfo	localizedTextIdTooltipCostInfo	tooltipCastTime	spell4AoeTargetConstraintsId	spell4ConditionsIdCaster	spell4ConditionsIdTarget	spell4CCConditionsIdCaster	spell4CCConditionsIdTarget	spellCoolDownIdGlobal	spellCoolDownId00	spellCoolDownId01	spellCoolDownId02	spell4GroupListId	missileSpeed	minMissileSpeed	spell4ClientMissileId00	spell4ClientMissileId01	spell4ClientMissileId02	spell4ClientMissileId03	spell4ClientMissileId04	spell4ClientMissileId05	globalCooldownEnum	propertyFlags	uiFlags	spell4StackGroupId	prerequisiteIdCasterCast	prerequisiteIdTargetCast	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	castEventConditionEnum00	castEventConditionEnum01	castEventConditionEnum02	castEventConditionEnum03	castEventTargetFlags00	castEventTargetFlags01	castEventTargetFlags02	castEventTargetFlags03	spellCastStealthChange	prerequisiteIdAoeTarget	prerequisiteIdAoePreferredTarget
+36613	[SK] e323 - Bosun Octog - Ink Bomb - Base N - Tier 1	22107	1	0	0	0	0	0x00000000	0x42c80000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	296044	100	6732	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	296041	296042	520762	0	0	0	0	0	1	15	1	0	0	0	0	0	1050	40	0	4743	0	0	0	0	0	3	0	0	276	0	0	18228	0	0	0	0	0	0	0	0	0	0	0	0
+36614	[SK] e323 - Bosun Octog - Ink Bomb N - Tier 1	22108	1	0	0	0	0	0x00000000	0x42c80000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	500	10000	500	0	100	6674	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	114	1	15	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	8388608	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+39613	[STL] e314 - (N/V) Stormtalon - Static Charge - Tier 1	23931	1	0	0	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	324633	100	7543	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	324635	324636	324637	0	0	0	0	0	1	15	1	0	0	0	0	0	856	0	0	0	0	0	0	0	0	1	1024	0	670	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+39825	[STL] e314 - (N/V) Stormtalon - Lightning Storm - Base - Tier 1	24058	1	0	2250	0	0	0x00000000	0x42c80000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2500	500	0	100	7619	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	219	1	15	1	0	0	0	0	0	650	0	0	0	0	0	0	0	0	3	0	4	999	0	0	0	0	0	0	0	0	0	0	0	0	0	1050	0
+42424	[TS] e480 - Ondu - Clover AE - Proxy Circle - Tier 1	26615	1	0	1500	0	0	0x00000000	0x42c80000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	8384	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	220	1	15	1	0	0	0	0	0	0	100	0	0	0	0	0	0	0	3	14680064	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+63321	[TS] e480 - (N/V) Ondu - Field Proxy - Plague Splatter - Tier 2	27494	2	0	1500	0	0	0x00000000	0x42c80000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	500	60000	500	0	200	8385	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	203	1	15	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0
+[Spell4Base]
+ID	localizedTextIdName	spell4HitResultId	spell4TargetMechanicId	spell4TargetAngleId	spell4PrerequisiteId	spell4ValidTargetId	targetGroupIdCastGroup	creature2IdPositionalAoe	parameterAEAngle	parameterAEMaxAngle	parameterAEDistance	parameterAEMaxDistance	targetGroupIdAoeGroup	spell4BaseIdPrerequisiteSpell	worldZoneIdZoneRequired	spell4SpellTypesIdSpellType	icon	castMethod	school	spellClass	weaponSlot	castBarType	mechanicAggressionMagnitude	mechanicDominationMagnitude	modelSequencePriorityCaster	modelSequencePriorityTarget	classIdPlayer	clientSideInteractionId	targetingFlags	telegraphFlagsEnum	localizedTextIdLASTierPoint	lasTierPointTooltipData00	lasTierPointTooltipData01	lasTierPointTooltipData02	lasTierPointTooltipData03	lasTierPointTooltipData04	lasTierPointTooltipData05	lasTierPointTooltipData06	lasTierPointTooltipData07	lasTierPointTooltipData08	lasTierPointTooltipData09
+22107	295881	3	3	1	1	5	14441	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	1	Icon_SkillEngineer_Zap	0	0	39	0	1	0x00000000	0x00000000	4	2	0	0	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+22108	295886	3	10	1	1	5	0	54016	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	1		3	0	40	0	0	0x00000000	0x00000000	4	2	0	0	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+23931	324634	1	1	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	1	Icon_SkillEnergy_UI_srcr_elctrcshck	0	0	37	0	1	0x00000000	0x00000000	4	4	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+24058	328936	12	6	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	1		8	2	40	0	0	0x00000000	0x00000000	4	2	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+26615	379093	1	10	1	1	12	0	16623	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	1		8	0	40	0	0	0x00000000	0x00000000	4	1	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+[Spell4Effects]
+ID	spellId	targetFlags	effectType	damageType	delayTime	tickTime	durationTime	flags	dataBits00	dataBits01	dataBits02	dataBits03	dataBits04	dataBits05	dataBits06	dataBits07	dataBits08	dataBits09	innateCostPerTickType0	innateCostPerTickType1	innateCostPerTick0	innateCostPerTick1	emmComparison	emmValue	threatMultiplier	spell4EffectGroupListId	prerequisiteIdCasterApply	prerequisiteIdTargetApply	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	prerequisiteIdTargetSuspend	parameterType00	parameterType01	parameterType02	parameterType03	parameterValue00	parameterValue01	parameterValue02	parameterValue03	phaseFlags	orderIndex
+76740	36613	2	26	0	0	500	10000	1	0	36614	0	1065353216	-1	60	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+76741	36614	4	8	2	0	0	0	0	1065353216	0	0	0	1061158912	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	14409	1050	0	0	0	3	12	0	0	0x3eb33333	0x3ecccccd	0x00000000	0x00000000	-1	0
+78516	36614	4	17	0	0	0	150	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+87103	39613	1	17	0	0	0	0	2	138	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
+87646	39825	4	26	0	0	0	0	0	39826	0	0	1065353216	-1	60	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+87813	39613	1	81	0	0	0	0	0	4	12633	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	1
+89876	39825	1	80	0	0	0	0	0	2	39613	1	5	5	0	3	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	128	1
+89877	39825	2	81	0	0	0	0	0	4	12642	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	2
+89878	39825	1	35	0	0	0	3500	0	4	12642	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	128	3
+94314	36613	2	81	0	0	0	0	0	4	13366	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+96357	42424	4	8	3	0	0	0	0	1065353216	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	14409	0	0	0	4	12	0	0	0x40000000	0x40000000	0x00000000	0x00000000	2	0
+99050	42424	2	26	0	0	0	0	0	43316	0	0	1065353216	-1	60	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	14409	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	2	2
+106183	39825	1	81	0	0	0	0	0	1	15612	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-65535	4
+119109	36613	2	17	0	0	0	10000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+158939	63321	12	8	3	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	14409	0	0	0	4	12	0	0	0x3e99999a	0x3e99999a	0x00000000	0x00000000	-1	0
+159026	36613	2	4	0	0	0	10000	0	15	0	0	1	0	0	0	19	0	0	0	0	0	0	0	0	0x3f800000	0	0	14893	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	3
+159263	42424	4	81	0	0	0	0	0	4	20781	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	14893	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	2	4
+174244	36613	2	81	0	0	0	0	0	1	13366	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	4
+181262	39825	1	71	0	0	0	6000	0	20727	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-65535	5
+181917	36614	4	8	2	0	0	0	0	1065353216	0	0	0	1061158912	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	14893	1050	0	0	0	3	12	0	0	0x3ee66666	0x3ee66666	0x00000000	0x00000000	-1	2
+187700	42424	4	8	3	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	14893	0	0	0	4	12	0	0	0x40400000	0x40400000	0x00000000	0x00000000	2	1
+187703	63321	4	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	14893	0	0	0	4	12	0	0	0x3f333333	0x3f333333	0x00000000	0x00000000	2	1
+213185	42424	2	26	0	0	0	0	0	63321	0	0	1065353216	-1	60	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	14893	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	2	3
+[Spell4GroupList]
+ID	spellGroupId00	spellGroupId01	spellGroupId02	spellGroupId03	spellGroupId04	spellGroupId05	spellGroupId06	spellGroupId07	spellGroupId08	spellGroupId09	spellGroupId10	spellGroupId11	spellGroupId12	spellGroupId13	spellGroupId14	spellGroupId15	spellGroupId16	spellGroupId17	spellGroupId18	spellGroupId19	spellGroupId20	spellGroupId21	spellGroupId22	spellGroupId23	spellGroupId24	spellGroupId25	spellGroupId26	spellGroupId27	spellGroupId28	spellGroupId29	spellGroupId30	spellGroupId31
+856	26	47	48	6	9	322	319	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+1050	26	47	48	6	9	366	319	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+[Spell4Telegraph]
+ID	spell4Id	telegraphDamageId
+2227	36614	1226
+2436	36613	1349
+6384	42424	3449
+6385	42424	3450
+6386	42424	3451
+6387	42424	3452
+6388	42424	3453
+21408	63321	3658
+21409	63321	3659
+21410	63321	3660
+21411	63321	3661
+21412	63321	3662
+[SpellPhase]
+ID	phaseDelay	phaseFlags	orderIndex	spell4IdOwner
+4190	0	0	0	39825
+4191	750	0	1	39825
+4192	750	0	2	39825
+4193	750	20	3	39825
+4194	750	0	4	39825
+4195	750	0	5	39825
+4196	750	0	6	39825
+4197	750	0	7	39825
+4198	750	0	8	39825
+5470	0	16	0	42424
+5471	1500	0	1	42424
+22739	333	0	2	42424
+[TelegraphDamage]
+ID	telegraphSubtypeEnum	damageShapeEnum	param00	param01	param02	param03	param04	param05	telegraphTimeStartMs	telegraphTimeEndMs	telegraphTimeRampInMs	telegraphTimeRampOutMs	xPositionOffset	yPositionOffset	zPositionOffset	rotationDegrees	telegraphDamageFlags	targetTypeFlags	phaseFlags	prerequisiteIdCaster	spellThresholdRestrictionFlags	displayFlags	opacityModifier	displayGroup
+1226	0	0	0x40200000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	16384	0	-1	0	-1	14	2	0
+1349	0	0	0x40200000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	16416	2	-1	0	-1	14	-1	0
+3449	0	0	0x40a00000	0x41200000	0x42700000	0x00000000	0x00000000	0x00000000	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1052672	2	-1	0	-1	14	-1	0
+3450	0	0	0x40a00000	0x41200000	0x42700000	0x00000000	0x00000000	0x00000000	0	0	0	0	0x00000000	0x00000000	0x41100000	0x00000000	1052672	2	-1	0	-1	14	-1	0
+3451	0	0	0x40a00000	0x41200000	0x42700000	0x00000000	0x00000000	0x00000000	0	0	0	0	0x00000000	0x00000000	0xc1100000	0x00000000	1052672	2	-1	0	-1	14	-1	0
+3452	0	0	0x40a00000	0x41200000	0x42700000	0x00000000	0x00000000	0x00000000	0	0	0	0	0xc1100000	0x00000000	0x00000000	0x00000000	1052672	2	-1	0	-1	14	-1	0
+3453	0	0	0x40a00000	0x41200000	0x42700000	0x00000000	0x00000000	0x00000000	0	0	0	0	0x41100000	0x00000000	0x00000000	0x00000000	1052672	2	-1	0	-1	14	-1	0
