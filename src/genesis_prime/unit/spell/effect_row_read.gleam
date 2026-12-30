@@ -263,9 +263,9 @@ fn unlock_why(effect effect: Spell4Effects) -> String {
   }
 }
 
-/// Why an UnlockMount or UnlockVanityPet row is not played where it is met: it rents its mount,
-/// the server does not plan the mount's ride or the pet, or the spell is not an item's own and
-/// nothing but the item's press gives one.
+/// Why an UnlockMount or UnlockVanityPet row is not played where it is met: it rents a vanity
+/// pet, the server does not plan the mount's ride or the pet, or the spell is not an item's own
+/// and nothing but the item's press gives one.
 fn collected_why(
   tables tables: store.Tables,
   effect effect: Spell4Effects,
@@ -284,14 +284,19 @@ fn collected_why(
       effect_type: effect.effect_type,
       spell4_id: effect.data_bits00,
     )
-  case effect.duration_time, planned {
-    0, True ->
+  let kept =
+    effect_kind.keeps_collected(
+      effect_type: effect.effect_type,
+      duration_time: effect.duration_time,
+    )
+  case kept, planned {
+    True, True ->
       "gives the "
       <> gives
       <> " spell "
       <> named
       <> ", which only the press of an item that casts its spell gives"
-    0, False ->
+    True, False ->
       "gives the "
       <> gives
       <> " spell "
@@ -299,11 +304,11 @@ fn collected_why(
       <> ", whose "
       <> made
       <> " the server does not plan"
-    rented_ms, _ ->
+    False, _ ->
       "rents the "
       <> gives
       <> " for "
-      <> int.to_string(rented_ms)
+      <> int.to_string(effect.duration_time)
       <> " ms, and the server gives no rented one"
   }
 }

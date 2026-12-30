@@ -22,10 +22,13 @@
 
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/ability/rental_step
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_out.{type Out, Breaks, Ends, Log}
+import genesis_prime/character/character_out.{
+  type Out, Breaks, Ends, Log, OfItems,
+}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{Told}
 import genesis_prime/character/generic_unlock
@@ -123,7 +126,7 @@ pub fn answered(
       )
     character_ask.ExpiryUnanswered(text:) -> #(state, [
       Log(level: LogWarning, text:),
-      ..holding_step.items_asked_later()
+      ..holding_step.asked_later(timer: OfItems)
     ])
   }
 }
@@ -475,12 +478,14 @@ fn refunds_closed(state state: State, now now: Now) -> #(State, List(Out)) {
 pub fn spend_taken(
   state state: State,
   rules rules: Rules,
-  now _now: Now,
+  now now: Now,
   ref ref: Int,
   item_guid item_guid: Int,
   facts facts: unit_facts.Facts,
   gives gives: ItemGives,
 ) -> #(State, List(Out)) {
+  let gives =
+    item_gives.from_the_use(gives:, now_unix_ms: step.unix_milliseconds(now:))
   let held = item_lookup.held_with_guid(items: state.items, guid: item_guid)
   case ref > state.spend_answered, held {
     False, _ -> #(state, [
@@ -507,7 +512,7 @@ pub fn spend_taken(
 /// or the character holds every spell the item gives (mounts, vanity pets, riding licences). The
 /// unit refuses such an item at its press; one pressed before the unit heard of the spell arrives
 /// here, and stays. No item gives a mount the character holds beside one it lacks, or one mount
-/// twice: each of the 314 item spells that give a mount gives one (`mount_unlock_rows_test`). No
+/// twice: each of the 317 item spells that give a mount gives one (`mount_unlock_rows_test`). No
 /// test reads the pet items' rows for that; one character uses them all in the item sweep.
 fn spend_asked(
   state state: State,
@@ -644,12 +649,7 @@ pub fn spend_answered(
       let #(taught, logs, frames) =
         recipes_taught(state:, rules:, teaches: gives.recipes, because: what)
       let #(given, broken, gained) =
-        collected_gained(
-          state: taught,
-          rules:,
-          spell4_ids: gives.collected,
-          because: what,
-        )
+        collected_gained(state: taught, rules:, now:, gives:, because: what)
       let #(spent, outs) =
         answered(
           character_step.achievements_owed_by(state: given, rules:, subjects: [
@@ -785,18 +785,20 @@ pub fn recipes_taught(
 /// The collected spells a saved item use gave: the character holds them from here on, and the
 /// client is told them (`ability_book_frame.collected`), then the chat line of each mount and
 /// vanity pet, so that the Mount key and the collection window find it in the book. A riding
-/// licence has no chat line.
+/// licence has no chat line. A rented mount starts or moves the rental timer.
 fn collected_gained(
   state state: State,
   rules rules: Rules,
-  spell4_ids spell4_ids: List(Int),
+  now now: Now,
+  gives gives: ItemGives,
   because because: String,
 ) -> #(State, List(Out), List(Frame)) {
   case
     ability_book.collected_added(
       tables: rules.tables,
       held: state.collected,
-      spell4_ids:,
+      spell4_ids: gives.collected,
+      ends_at_unix_ms: item_gives.ends_at_unix_ms(gives:),
     )
   {
     Error(spell4_id) -> #(
@@ -813,7 +815,11 @@ fn collected_gained(
     )
     Ok(gained) -> #(
       State(..state, collected: list.append(state.collected, gained)),
-      [],
+      rental_step.timer(
+        before: state.collected,
+        after: list.append(state.collected, gained),
+        now:,
+      ),
       list.append(
         ability_book_frame.collected(
           character_number: store.character_id_number(state.loaded.character_id),
@@ -863,7 +869,9 @@ pub fn move_answered(
         | store.RewardTrackClaimed(..)
         | store.RewardTrackAlreadyClaimed(..)
         | store.DailyLoginAlreadyClaimed(..)
-        | store.CurrencySet(..) -> fn(_) { holding_step.items_asked_later() }
+        | store.CurrencySet(..) -> fn(_) {
+          holding_step.asked_later(timer: OfItems)
+        }
       }
     inventory.Moved(..)
     | inventory.Merged(..)

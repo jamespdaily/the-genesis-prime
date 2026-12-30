@@ -33,6 +33,7 @@ import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 import gleam/float
 import gleam/list
+import gleam/option.{None}
 import gleam/result
 import root/unit_take_support
 import shared/player/departures_support
@@ -176,6 +177,7 @@ pub fn collecting(
       tables: fixture_tables.shared(),
       held: unit.copies.collected,
       spell4_ids:,
+      ends_at_unix_ms: None,
     )
     as "each spell has a Spell4 row"
   unit_state.State(..unit, copies: copies.Copies(..unit.copies, collected:))

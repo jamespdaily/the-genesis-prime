@@ -179,15 +179,16 @@ import unit/movement/projector_support
 import unit/spell/strike_support
 
 /// Every timer that runs while the player stays in the world, in the order the connection
-/// cancels them when a stay pauses or ends: save, quest reset, quest deadline, item expiry, loot
-/// holder, challenge, daily login, who list, mail, commodity exchange, friend status, auction
-/// house, visit, account friends' status and PvP flag. The save retry's timer (19) is none of them: the
+/// cancels them when a stay pauses or ends: save, quest reset, quest deadline, item expiry,
+/// rental, loot holder, challenge, daily login, who list, mail, commodity exchange, friend
+/// status, auction house, visit, account friends' status and PvP flag. The save retry's timer (19) is none of them: the
 /// character's rule cancels a periodic wait and keeps an end's.
 pub const stay_timers = [
   2,
   10,
   11,
   13,
+  34,
   17,
   21,
   18,

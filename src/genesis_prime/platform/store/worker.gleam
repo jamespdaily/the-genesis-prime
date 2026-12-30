@@ -772,6 +772,37 @@ fn schematics(
   )
 }
 
+/// Runs `EndRentals`: one transaction, the character's row lock and then
+/// end_character_rentals.sql, which names the account, the character and the epoch.
+fn end_rentals(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  ended_by_unix_ms ended_by_unix_ms: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.end_character_rentals(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      ended_by_unix_ms,
+    )
+  })
+  |> one_row_answer(
+    answer: fn(row) {
+      case row {
+        sql.EndCharacterRentalsRow(held: 0) -> ItemsNotSaved
+        sql.EndCharacterRentalsRow(..) -> ItemsSaved
+      }
+    },
+    refused: SaveRefused,
+  )
+}
+
 /// Runs the player's flight path node save: one transaction, the character's row lock
 /// (lock_character_for_save.sql) and then save_character_taxi_node.sql, which names the account,
 /// the character and the epoch. A node stored is `TaxiNodeSaved`, one already stored
@@ -4331,6 +4362,19 @@ fn info(
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
     store.SwapTrade(swap:) -> swap_trade(pool:, swap:)
+    store.EndRentals(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      ended_by_unix_ms:,
+    ) ->
+      end_rentals(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        ended_by_unix_ms:,
+      )
     store.ChangeItemRunes(
       account_id:,
       character_id:,
@@ -6756,7 +6800,8 @@ fn use_stored(
       )
       use _ <- result.try(
         stored_unless_empty(gives.collected, fn(spells) {
-          sql.collect_character_spells(connection, character_id, spells)
+          let ends = option.unwrap(item_gives.ends_at_unix_ms(gives:), -1)
+          sql.collect_character_spells(connection, character_id, spells, ends)
         }),
       )
       stored_unless_empty(gives.account_unlocks, fn(entries) {
@@ -7345,8 +7390,11 @@ fn of_the_loaded(
 /// character without the items it had. `NotTheAccounts` when the account has no
 /// such character, and `Error(Nil)` when the database is away. Between the raise and the read
 /// of the items it deletes the items that ran out at `now_unix_ms` or earlier
-/// (delete_expired_character_items.sql). The items are the character's and the account's realm
-/// bank's (`with_realm_bank`).
+/// (delete_expired_character_items.sql), and between the raise and the read of the collected
+/// spells it moves each rented mount's end on by the time the player was away
+/// (move_character_rentals.sql) and deletes those whose time is over
+/// (end_character_rentals.sql). The items are the character's and the account's realm bank's
+/// (`with_realm_bank`).
 fn load_character(
   pool pool: Pool,
   account_id account_id: AccountId,
@@ -7412,6 +7460,23 @@ fn load_character(
       use schematic_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_schematics(connection, character_id)
+        }),
+      )
+      use _ <- result.try(
+        list.try_map(loaded.rows, fn(row) {
+          use _ <- result.try(sql.move_character_rentals(
+            connection,
+            character_id,
+            row.saved_at_unix_ms,
+            now_unix_ms,
+          ))
+          sql.end_character_rentals(
+            connection,
+            character_id,
+            account_id,
+            row.session_epoch,
+            now_unix_ms,
+          )
         }),
       )
       use collected_rows <- result.try(
@@ -7655,7 +7720,11 @@ fn load_character(
           pvp_flags: 0,
         ),
         collected: list.map(collected_rows, fn(row) {
-          store.CollectedSpell(spell4_id: row.spell4_id, position: row.position)
+          store.CollectedSpell(
+            spell4_id: row.spell4_id,
+            position: row.position,
+            ends_at_unix_ms: row.ends_at_unix_ms,
+          )
         }),
         return_place: returned_place(row:),
         copy: row.copy_instance,

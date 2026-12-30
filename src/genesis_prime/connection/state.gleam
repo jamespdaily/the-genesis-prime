@@ -461,6 +461,10 @@ pub const account_round_timer = TimerId(32)
 /// after `account_round_timer`.
 pub const pvp_flag_timer = TimerId(33)
 
+/// The timer that fires when the earliest running rental's time is over, while the player is in
+/// the world (genesis_prime/shared/spell/ability_book `next_rental_end`).
+pub const rental_timer = TimerId(34)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -559,6 +563,7 @@ const stay_timers = [
   quest_reset_timer,
   quest_deadline_timer,
   item_expiry_timer,
+  rental_timer,
   loot_holder_timer,
   challenge_timer,
   daily_login_timer,
@@ -577,6 +582,7 @@ pub fn timer_of(deadline deadline: character_out.Deadline) -> TimerId {
   case deadline {
     character_out.OfQuests -> quest_deadline_timer
     character_out.OfItems -> item_expiry_timer
+    character_out.OfRentals -> rental_timer
     character_out.OfLoot -> loot_holder_timer
     character_out.OfChallenge -> challenge_timer
     character_out.OfMail -> mail_timer
@@ -595,6 +601,7 @@ pub fn deadline_of(
   case timer {
     _ if timer == quest_deadline_timer -> Ok(character_out.OfQuests)
     _ if timer == item_expiry_timer -> Ok(character_out.OfItems)
+    _ if timer == rental_timer -> Ok(character_out.OfRentals)
     _ if timer == loot_holder_timer -> Ok(character_out.OfLoot)
     _ if timer == challenge_timer -> Ok(character_out.OfChallenge)
     _ if timer == mail_timer -> Ok(character_out.OfMail)
