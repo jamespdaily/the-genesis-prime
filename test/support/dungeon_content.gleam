@@ -19,6 +19,7 @@ import genesis_prime/data/world/dungeon_rows.{type Selected, Selected}
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place
 import genesis_prime/root/content/dungeon as content_dungeon
+import genesis_prime/shared/player/zone_exit
 import gleam/option.{None, Some}
 import support/database_support
 import support/owned_key
@@ -36,9 +37,10 @@ pub fn records() -> Selected {
 }
 
 /// Puts the records' dungeons and events under the key, once, as the content load puts the
-/// rows'.
+/// rows', with no zone exit.
 pub fn put(key key: store.Key) -> Nil {
   content_dungeon.put(key:, selected: records())
+  zone_exit.put(key:, exits: zone_exit.none())
 }
 
 /// `tables` naming a key that holds the built dungeons and their events, as a load's tables name

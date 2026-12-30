@@ -163,6 +163,14 @@ pub fn path_locked(row row: creature2.Creature2) -> Bool {
   int.bitwise_and(row.ui_flags, path_lock_flag) != 0
 }
 
+/// Whether the client offers a click on a path-locked creature once its own gate opens.
+pub fn offers_click_through_own_gate(
+  activations _activations: Activations,
+  row _row: creature2.Creature2,
+) -> Bool {
+  False
+}
+
 /// Which spell a creature casts for a player.
 pub type Pick {
   /// The Spell4 id of the spell, never 0.

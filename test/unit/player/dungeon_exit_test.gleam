@@ -5,6 +5,7 @@
 import character/world_entry_support
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon
+import genesis_prime/shared/player/zone_exit
 import genesis_prime/unit/unit_settings.{UnitSettings}
 import gleam/list
 import gleam/option.{None, Some}
@@ -40,6 +41,7 @@ pub fn an_exit_two_dungeons_share_leaves_the_players_own_test() -> Nil {
       dungeon_of(382, 12_676, 17_697),
     ]),
   )
+  zone_exit.put(key:, exits: zone_exit.none())
   let settings = world_entry_support.unit_settings()
   let settings =
     UnitSettings(

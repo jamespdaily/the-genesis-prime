@@ -33,6 +33,7 @@ import gleam/set
 import support/client_tables
 import support/content_support
 import support/quest_support
+import support/zone_exit_support
 import tools/owned_test
 import unitest
 
@@ -335,4 +336,47 @@ fn names_a_quest(
     Ok(row) -> list.any(creature_quest.quest_ids(row), fn(id) { id != 0 })
     Error(Nil) -> False
   }
+}
+
+pub fn a_counted_yes_leaves_the_exit_standing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The exits of Northern Wilds (Creature2 27196, quest 3963's objective 5201), Crimson Isle
+  // (39962, quest 5594's 8366) and Levian Bay (46980, quest 5866's 8999, type 12) serve every
+  // player who passes: an object a use releases is gone for the whole map.
+  use fixture <- quest_support.with_objectives(edits: [])
+  let tables = zone_exit_support.migrated(tables: fixture)
+  let scripts = click_scripts()
+  // #(the exit, the quest, the objectives done before, the exit's objective index)
+  [
+    #(27_196, 3963, [], 0),
+    #(39_962, 5594, [0, 1], 2),
+    #(46_980, 5866, [0], 1),
+  ]
+  |> list.each(fn(row) {
+    let #(creature, quest_id, done, index) = row
+    let name = int.to_string(creature)
+    let advanced =
+      used(
+        tables:,
+        log: quest_support.logged(tables:, quest_id:, done:),
+        creature:,
+        scripts:,
+      )
+    assert list.contains(
+      advanced.effects,
+      SendProgress(quest_id:, objective_index: index, progress: 1),
+    )
+      as { name <> ": the yes counts the exit's objective" }
+    assert release_of(advanced) == []
+      as { name <> " stays for the next player" }
+  })
+  let other =
+    used(
+      tables:,
+      log: quest_support.logged(tables:, quest_id: 3741, done: []),
+      creature: collectible,
+      scripts:,
+    )
+  assert release_of(other) == [collectible]
+    as "a used object that is no exit is still released"
 }

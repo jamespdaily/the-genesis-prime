@@ -526,14 +526,21 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   }
   // A click row leaves the stand-in only when its rule can fire: for each player faction its
   // quest allows, a creature of its reward pane starts in the world of each of its markers and
-  // the client offers that player a click on it (`activate.offers_click`; a Hostile unit is
+  // the client offers that player a click on it (`activate.offers_click`, or for a
+  // path-locked creature `activate.offers_click_through_own_gate`; a Hostile unit is
   // offered no use, `activate.Withheld`).
   let clicked_by = fn(player: Int, started: List(#(Int, Int)), pane: List(Int)) {
     list.any(started, fn(one) {
       let assert Ok(row) = creature2.get(tables, Creature2Id(one.0))
         as "a started creature is in the client's table"
       list.contains(pane, one.0)
-      && activate.offers_click(row:)
+      && {
+        activate.offers_click(row:)
+        || activate.offers_click_through_own_gate(
+          activations: activate.activations(tables:),
+          row:,
+        )
+      }
       && !faction_level.hostile(levels:, from: player, to: one.1)
     })
   }

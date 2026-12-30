@@ -8,15 +8,17 @@
 ////   (flag 0x20 clear) type 5 objective that no creature links (`objective_link.is_linked`),
 ////   with a marker row, whose pane lists a creature the client offers a click on
 ////   (`0x140479560`, kind Spell 50: an activate spell, activationFlags bit 0x800 clear, no
-////   datacube; `0x14046c6a0`: a creature with uiFlags bit 0x80 is locked to the path kinds)
+////   datacube; `0x14046c6a0`: a creature with uiFlags bit 0x80 is locked to the path kinds
+////   unless a gate of its own that names no quest opens it, `Creature2.objective_link`)
 ////   whose activate spells the server builds, and that no spell effect or item names
 ////   (`Spell4Effects.effectType.42`, `0x140398cc0`).
 //// - The fixture's rows (`table_rows -- QuestObjective 16170 6159 5201 9998 15737 4849
 ////   9659 1962`, `TargetGroup`, `Creature2`): 16170 (quest 6591, type 5, flags 3, pane 6299
 ////   that lists Creature2 51440 with activate spell 1817, marker WorldLocation2 40836 in World
 ////   22) is a click; 6159 (quest 4508) has the pane 4654 of Creature2 16595, which has no
-////   activate spell; 5201 (quest 3963) and 9998 (quest 6269) have panes of Creature2 27196
-////   and 27996, whose uiFlags 175 has bit 0x80; 15737 (quest 8767) has the pane 7657 of
+////   activate spell; 9998 (quest 6269) has the pane of Creature2 27996, whose uiFlags 175 has
+////   bit 0x80 and which has no gate; 5201 (quest 3963) and 8366 (quest 5594) have panes of
+////   Creature2 27196 and 39962, locked the same way, with a gate that names no quest; 15737 (quest 8767) has the pane 7657 of
 ////   Creature2 45780, whose activate spells 44757 and 42154 hold a type 65 effect no rule
 ////   reads; 4849 (quest 3769) is named by Spell4Effects 89873; 1962 (quest 1859) has no
 ////   marker; 9659 (quest 6296, type 12) is linked by Creature2 27768.
@@ -57,7 +59,7 @@ const the_face_of_justice = 16_170
 const pane_of_16170 = 6299
 
 /// The objectives the migration lists.
-const click_ids = [7652, 7653, 7654, 16_170]
+const click_ids = [5201, 7652, 7653, 7654, 8366, 16_170]
 
 /// What a row of the table does to the load.
 type Outcome {
@@ -166,12 +168,6 @@ fn cases() -> List(Case) {
       why: "objective 6159 (quest 4508, index 3): Creature2 16595 has no activate spell",
       edits: [],
       objective: 6159,
-      outcome: Refused(no_click_pane),
-    ),
-    Case(
-      why: "objective 5201 (quest 3963, index 0): Creature2 27196 has uiFlags bit 0x80",
-      edits: [],
-      objective: 5201,
       outcome: Refused(no_click_pane),
     ),
     Case(
@@ -352,9 +348,11 @@ pub fn every_row_of_the_click_table_is_a_click_script_with_a_built_activate_spel
   // the World of its marker (`table_rows -- QuestObjective <id>`, `TargetGroup`, `Creature2`,
   // `WorldLocation2`).
   let expected = [
+    #(5201, 27_196, 32_386, 426),
     #(7652, 21_688, 40_565, 51),
     #(7653, 27_100, 40_565, 51),
     #(7654, 27_101, 40_565, 51),
+    #(8366, 39_962, 41_721, 870),
     #(16_170, 51_440, 1817, 22),
   ]
   list.each(expected, fn(row) {
@@ -389,6 +387,7 @@ pub fn every_row_of_the_click_table_is_a_click_script_with_a_built_activate_spel
     assert creature.spell4_id_activate00 == spell4_id
       as { name <> "'s creature's activate spell" }
     assert activate.offers_click(row: creature)
+      || activate.offers_click_through_own_gate(activations:, row: creature)
       as { name <> "'s creature is one the client offers a click on" }
     assert is_planned(activations:, spell4_id: spell4_id)
       as { name <> "'s spell is built" }
@@ -396,6 +395,7 @@ pub fn every_row_of_the_click_table_is_a_click_script_with_a_built_activate_spel
         place_objective.markers(tables:, objective: objective_row),
         fn(marker) { marker.world_id },
       )
+      |> list.unique
       == [world_id]
       as { name <> "'s marker is in a world with stored spawns" }
   })
@@ -416,4 +416,35 @@ fn is_planned(
     Ok(activate.NoSpell4Row) | Ok(activate.CannotBePlanned(..)) | Error(Nil) ->
       False
   }
+}
+
+pub fn a_path_locked_object_with_an_open_gate_can_have_a_click_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 27196 and 39962 have uiFlags bit 0x80, the path lock, and a
+  // `prerequisiteIdAnimState` of their own (12979, types 7 and 170; 10053, type 7) with no
+  // type 43 condition, so no quest is named: the client offers them once the gate passes
+  // (`Creature2.objective_link`). Prerequisite 11752 names quest 6844 in a type 43 condition.
+  list.each([5201, 8366], fn(objective_id) {
+    assert click_objective.select(
+        ids: [objective_id],
+        tables: fixture_tables.shared(),
+      )
+      == Ok(set.from_list([objective_id]))
+      as { "the load takes " <> int.to_string(objective_id) }
+  })
+  let rows = [
+    #("with no gate", [#("prerequisiteIdAnimState", Integer(0))]),
+    #("whose gate names a quest", [
+      #("prerequisiteIdAnimState", Integer(11_752)),
+    ]),
+  ]
+  use #(why, cells) <- list.each(rows)
+  use tables <- fixture_tables.changed(
+    table: "Creature2",
+    id: 27_196,
+    with: cells,
+  )
+  let assert Error([refusal]) = click_objective.select(ids: [5201], tables:)
+    as { "a path-locked creature " <> why <> " is no click" }
+  assert string.contains(refusal.rule, no_click_pane) as refusal.rule
 }
