@@ -75,7 +75,6 @@ type Entered {
     start_zone: Int,
     spawns: Set(Int),
     places: Dict(Int, List(#(Float, Float, Float))),
-    world_id: Int,
   )
 }
 
@@ -145,13 +144,10 @@ pub fn play(
   }
   process.send(
     route.now,
-    Now(
-      world_id: entered.world_id,
-      first: entered.first,
-      leg: entered.first,
-      reason: None,
-    ),
+    Now(world_id: 0, first: entered.first, leg: entered.first, reason: None),
   )
+  // The world the character entered in: the tutorial's for one played from its creation.
+  arrived(route.now, entered.entry)
   tell(report.Heard(frames: entered.entry, aside: []))
   let played =
     tutorial_bot.play_route(
@@ -332,7 +328,6 @@ fn created(
     start_zone: setup.start_zone,
     spawns: setup.spawns,
     places: setup.places,
-    world_id: route.family.world_id,
   )
 }
 
@@ -391,7 +386,6 @@ fn prepared(route route: Route, leg leg: Leg, level level: Int) -> Entered {
     start_zone: leg.zone,
     spawns: spawned(world, leg.world),
     places: places(world, leg.world),
-    world_id: leg.world,
   )
 }
 
