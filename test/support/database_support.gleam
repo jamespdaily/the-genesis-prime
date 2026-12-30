@@ -276,11 +276,15 @@ pub const places_folder = "priv/places"
 
 /// The names of the place files, in name order.
 pub fn place_names() -> List(String) {
-  let assert Ok(names) = simplifile.read_directory(places_folder)
-    as "the folder of place files"
+  list.map(sql_files(places_folder), string.drop_end(_, 4))
+}
+
+/// The names of the `.sql` files directly in the folder, in name order.
+fn sql_files(folder: String) -> List(String) {
+  let assert Ok(names) = simplifile.read_directory(folder)
+    as { "the folder " <> folder }
   names
   |> list.filter(string.ends_with(_, ".sql"))
-  |> list.map(string.drop_end(_, 4))
   |> list.sort(string.compare)
 }
 
@@ -296,11 +300,7 @@ pub fn new_database_with_places(on shared: Shared) -> String {
 /// `migrate_over` for a test that applies some of them, and the rest later.
 pub fn migration_files() -> List(#(String, String)) {
   let folder = "priv/migrations"
-  let assert Ok(names) = simplifile.read_directory(folder)
-    as "the migration folder"
-  names
-  |> list.filter(string.ends_with(_, ".sql"))
-  |> list.sort(string.compare)
+  sql_files(folder)
   |> list.map(fn(name) {
     let assert Ok(text) = simplifile.read(folder <> "/" <> name)
       as "a migration file"
