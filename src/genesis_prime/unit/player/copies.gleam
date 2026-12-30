@@ -245,8 +245,22 @@ pub fn take(
           applied(copies: Copies(..copies, quests:, revisions:), change:)
         PathChanged(path:) ->
           applied(copies: Copies(..copies, path:, revisions:), change:)
-        AchievementsChanged(..)
-        | TitleChanged(..)
+        AchievementsChanged(entries:) ->
+          applied(
+            copies: Copies(
+              ..copies,
+              achievements: list.fold(
+                entries,
+                copies.achievements,
+                fn(held, entry) {
+                  dict.insert(held, entry.achievement_id, entry)
+                },
+              ),
+              revisions:,
+            ),
+            change:,
+          )
+        TitleChanged(..)
         | BodyChanged(..)
         | GuildChanged(..)
         | GroupChanged(..) ->

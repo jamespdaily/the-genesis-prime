@@ -35,6 +35,10 @@
 ////   check a prerequisite, the recipes to refuse a recipe item that teaches nothing new, and the gear
 ////   for the weapon, the properties, the look and the standing spells. A level that changes
 ////   what the worn items give is a `GearKind` copy after the `LevelKind` copy.
+//// - **`AchievementsKind` carries the achievement entries the client holds** that a step changed:
+////   the unit reads them (`state.copies.achievements`) for a prerequisite of type 7 or 201, on a
+////   creature's gates and visibility and on a cast's gates. A new unit starts with them all
+////   (`UnitStart.achievements`).
 //// - **An items copy names the last `Spend` the character answered** (`answered`, the `ref` the
 ////   unit numbered it by, applied or refused): the unit applies the spends it holds above that
 ////   `ref` on top of the copy's items, so a copy that crosses a press never gives the charge

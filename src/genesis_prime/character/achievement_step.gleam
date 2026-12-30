@@ -40,7 +40,9 @@ import genesis_prime/character/tradeskill/tradeskill_step
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/achievement_book
+import genesis_prime/shared/unit/copy.{AchievementsChanged}
 import genesis_prime/shared/unit/unit_facts
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/set.{type Set}
@@ -85,6 +87,30 @@ pub fn judged_again(
     character.StandsAsked(..) ->
       achievement_stands.subjects(state:, tables: rules.tables)
     character.StandsOwed(..) | character.StandsJudged -> []
+  }
+}
+
+/// The unit's copy of the achievement entries a step changed, each whole and as the client
+/// holds it (`achievement_book.list`): after a save the store answered, a turn-in's among them.
+pub fn entries_copied(
+  before before: List(store.HeldAchievement),
+  state state: State,
+  rules rules: Rules,
+) -> #(State, List(Out)) {
+  use <- bool.guard(when: state.achievements == before, return: #(state, []))
+  let changed =
+    list.filter(state.achievements, fn(entry) { !list.contains(before, entry) })
+  case achievement_book.list(tables: rules.tables, held: changed).entries {
+    [] -> #(state, [])
+    entries -> {
+      let #(state, out, _) =
+        character_step.copy_sent(
+          state:,
+          change: AchievementsChanged(entries:),
+          before: [],
+        )
+      #(state, [out])
+    }
   }
 }
 

@@ -30,6 +30,8 @@
 ////      to the map; the unit's record holds id
 //// Copy(revision, TradeskillsChanged(tiers), before)
 ////   ─▶ `before` only: `copies` holds the tiers
+//// Copy(revision, AchievementsChanged(entries), before)
+////   ─▶ `before` only: `copies` holds the entries, which a prerequisite of type 7 or 201 reads
 //// ```
 ////
 //// - **The standing spells follow the unit's frames**: a copy that changes them says so
@@ -126,7 +128,8 @@ pub fn applied(
         // what it reads (the spell gate) is read from `copies`, and the sight recheck that
         // follows every input (`take.settled`, `visibility_check.checked`) reads the path the
         // same way, so a creature a path gates is shown or hidden by the input that applied
-        // the copy. The tradeskill tiers are read by the next press.
+        // the copy, and one an achievement gates in the same way. The tradeskill tiers are read by
+        // the next press.
         QuestsChanged(..)
         | PathChanged(..)
         | TradeskillsChanged(..)
