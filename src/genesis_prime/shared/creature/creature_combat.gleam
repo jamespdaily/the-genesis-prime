@@ -11,6 +11,7 @@ import genesis_prime/shared/creature/field_unit.{type FieldUnit}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/telegraph_entries.{type Draw}
+import gleam/dict.{type Dict}
 import gleam/float
 import gleam/list
 import gleam/option.{type Option}
@@ -76,6 +77,10 @@ pub type Attack {
     holds_ms: Int,
     /// The ids of the spell's rows aimed at the area (`spell_plan.area_effects`).
     area_effects: Set(Int),
+    /// The gates of the attack's damage rows that the struck player checks as the strike lands
+    /// (`creature_attack.movement_gates`), by the row's Spell4Effects id: none for an attack no
+    /// movement avoids.
+    gates: Dict(Int, Prerequisite),
   )
 }
 

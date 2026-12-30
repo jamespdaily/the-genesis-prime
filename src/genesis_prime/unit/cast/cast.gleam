@@ -8135,6 +8135,10 @@ fn unit_refusals(
 /// The walk after one row: an entry for the row on each unit its aim names that `stands`,
 /// passes the struck gates and passes the row's target apply prerequisite, a debug line for
 /// each the server cannot tell, and the rolls left (`cast_gate.reaching`).
+///
+/// No row reaches the caster's duel opponent, so that nothing of a duel outlasts it: a debug
+/// line says so for each row that names it. A row that takes the caster's own changes off
+/// (`RemoveEffect`) still does, since those are from before the duel.
 fn reach_units(
   walk walk: Walk,
   planned planned: spell_effect.PlannedEffect(spell_plan.Kind),
@@ -8149,7 +8153,8 @@ fn reach_units(
   gates_passed gates_passed: Dict(Int, List(Int)),
   target_verdict target_verdict: TargetVerdict,
 ) -> Walk {
-  let standing =
+  let leaves_nothing = result.is_ok(spell_plan.as_remove(planned.kind))
+  let #(on_the_opponent, named) =
     cast_gate.rows_with_units(
       rows: [row],
       aim: fn(_) { aim },
@@ -8157,7 +8162,20 @@ fn reach_units(
       primary_target: live.primary_target,
       struck:,
     )
-    |> list.filter(stands)
+    |> list.partition(fn(entry) {
+      caster.duel_opponent == Some(entry.1) && !leaves_nothing
+    })
+  let left_out =
+    list.map(on_the_opponent, fn(entry) {
+      Log(
+        level: LogDebug,
+        text: what
+          <> " on unit "
+          <> int.to_string(entry.1)
+          <> " is not applied: the player is the caster's duel opponent, on which nothing lasts",
+      )
+    })
+  let standing = list.filter(named, stands)
   let answered = fn(entry: #(row, Int)) {
     cast_gate.heal_answered(kind: planned.kind, struck:, unit_id: entry.1)
   }
@@ -8187,7 +8205,7 @@ fn reach_units(
         Reached(effect: planned, unit_id: entry.1, product: Plain)
       }),
     ),
-    logs: list.append(walk.logs, logs),
+    logs: list.flatten([walk.logs, left_out, logs]),
     rolls:,
   )
 }

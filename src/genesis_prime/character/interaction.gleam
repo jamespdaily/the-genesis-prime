@@ -148,18 +148,25 @@
 ////   marks a unit so when its Creature2 activationFlags hold bit 0x40000
 ////   (`Creature2.activationFlags.market`). A post and a bid are taken only while the window is
 ////   held (`auctioneer_held`); a cancel, a search and the player's own auctions need no window.
-//// - **A flight path creature's click** (kinds 45 to 48) opens no window. The client sends the one
+//// - **A stylist's click** (kind 69) is as the broker's: the client opens its own window and
+////   marks a unit so when its Creature2 activationFlags hold bit 0x1000
+////   (`Creature2.activationFlags.stylist`). A new look is taken only while the window is held
+////   (`stylist_held`).
+//// - **A flight path creature's click** (kinds 45 to 48) is answered with no window of the
+////   server's: the client opens its taxi map or the shuttle's prompt inside the click
+////   (`0x140c48150.taxi_and_chair`), and the window is held on the unit. The client sends the one
 ////   kind it marks the creature with for this player (`taxi_unlock.chosen`), so a request of
 ////   another kind, of a creature with no node or of a node the client keeps out of its taxi graph
-////   is refused. Kind 47, a node the player does not hold that is not open, unlocks it
-////   (`UnlockTaxiNode`); the other kinds do nothing.
+////   is refused. Kind 47, a node the player does not hold that is not open, also unlocks it
+////   (`UnlockTaxiNode`). A purchase is taken only while the window is held and its unit passes
+////   the click's own checks (`flight_path_held`).
 //// - **One check serves the kinds that open a window on a creature** (`click_check`): the
 ////   shown unit, creature or static object, its life, its disposition, the reach and the
 ////   kind's own row check. The vendor's order is the client's CheckInteractionTarget. The
 ////   client sends no click of the quest, trainer and station kinds that fails a check, so the
 ////   order of theirs is the server's own choice; each kind keeps its own refusals.
 //// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31, 40, 41, 43 to 48, 66 to
-////   68, 70, 75 and 76 waits for a step of its own.
+////   70, 75 and 76 waits for a step of its own.
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
 
@@ -259,6 +266,10 @@ pub type OpenWindow {
   Auctioneer(unit_id: Int)
   /// The converter's window is open on this creature, opened by a click of `kind`.
   Converter(unit_id: Int, kind: Int)
+  /// The stylist's window is open on this unit.
+  Stylist(unit_id: Int)
+  /// The taxi map or the shuttle's prompt is open on this flight path creature.
+  FlightPath(unit_id: Int)
 }
 
 /// What a message does to the window the player has open.
@@ -437,6 +448,12 @@ pub const guild_bank_kind = 72
 /// The Creature2 activationFlags bit of a guild banker (`0x140479560`).
 const guild_bank_flag = 0x8000
 
+/// The kind of a request to open a stylist's window (`Creature2.activationFlags.stylist`).
+pub const stylist_kind = 69
+
+/// The Creature2 activationFlags bit of a stylist (`Creature2.activationFlags.stylist`).
+const stylist_flag = 0x1000
+
 /// The kind of a request to open the commodity exchange's window (`0x1403a71f0`).
 pub const commodity_kind = 75
 
@@ -601,7 +618,12 @@ pub fn take(
               taxi_nodes:,
             )
           {
-            Ok(effects) -> Taken(effects:, window: Closes, logged:)
+            Ok(effects) ->
+              Taken(
+                effects:,
+                window: Opens(opened: FlightPath(unit_id: request.unit_id)),
+                logged:,
+              )
             Error(declined) -> declined_with(declined:, logged:)
           }
         kind, _ if kind == mailbox_kind ->
@@ -698,6 +720,8 @@ fn flagged_window(
         "an auctioneer",
         Auctioneer(unit_id:),
       )
+    _ if kind == stylist_kind ->
+      window(StylistClick, Flag(stylist_flag), "a stylist", Stylist(unit_id:))
     _ if kind == engraving_kind ->
       window(
         StationClick,
@@ -821,6 +845,16 @@ pub fn auctioneer_held(
   unit_window_held(window:, kind: auction_kind, player:, facts:, tables:)
 }
 
+/// Whether the stylist's window is held and its unit still passes the click's check.
+pub fn stylist_held(
+  window window: Option(OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
+  unit_window_held(window:, kind: stylist_kind, player:, facts:, tables:)
+}
+
 /// Whether a guild bank's window is held and its unit still passes the click's check.
 pub fn guild_banker_held(
   window window: Option(OpenWindow),
@@ -845,7 +879,8 @@ fn unit_window_held(
     Some(Broker(unit_id:))
     | Some(Auctioneer(unit_id:))
     | Some(GuildBanker(unit_id:))
-    | Some(Registrar(unit_id:)) ->
+    | Some(Registrar(unit_id:))
+    | Some(Stylist(unit_id:)) ->
       flagged_held(window:, kind:, unit_id:, player:, facts:, tables:)
     None
     | Some(Vendor(..))
@@ -854,7 +889,8 @@ fn unit_window_held(
     | Some(EngravingStation(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
-    | Some(Converter(..)) -> False
+    | Some(Converter(..))
+    | Some(FlightPath(..)) -> False
   }
 }
 
@@ -1029,6 +1065,7 @@ pub type Click {
   BankClick
   RegistrarClick
   MarketClick
+  StylistClick
   /// A creature whose window converts resources.
   ConverterClick
 }
@@ -1075,6 +1112,7 @@ pub fn click_check(
     | unit_facts.Object(talkable:), BankClick
     | unit_facts.Object(talkable:), RegistrarClick
     | unit_facts.Object(talkable:), MarketClick
+    | unit_facts.Object(talkable:), StylistClick
     | unit_facts.Object(talkable:), ConverterClick
     -> Ok(talkable)
     unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer(..), _ ->
@@ -1124,6 +1162,7 @@ pub fn click_check(
     | BankClick
     | RegistrarClick
     | MarketClick
+    | StylistClick
     | ConverterClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())
@@ -1327,6 +1366,8 @@ pub fn bank_held(
     | Some(Broker(..))
     | Some(Auctioneer(..))
     | Some(Converter(..))
+    | Some(Stylist(..))
+    | Some(FlightPath(..))
     | None -> None
   }
   use #(unit_id, kind, bank) <- option.then(held)
@@ -1340,6 +1381,68 @@ pub fn bank_held(
 pub type StationLost {
   NoStationWindow(wanted: OpenWindow, unit_id: Int)
   StationChanged(unit_id: Int, refused: ClickRefused(Nil))
+}
+
+/// Why a flight path creature's window no longer stands at a purchase.
+pub type FlightPathLost {
+  NoFlightPathWindow
+  FlightPathChanged(unit_id: Int, refused: ClickRefused(Nil))
+}
+
+/// The unit of the flight path window the player holds, with the taxi node of its row, while the
+/// unit is still shown, alive, not Hostile to the player and within reach. The click's kind is
+/// not compared again: a creature clicked as new (47) is a known one (48) once its node is
+/// saved (`taxi_unlock.chosen`).
+pub fn flight_path_held(
+  window window: Option(OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(#(Int, Int), FlightPathLost) {
+  case window {
+    Some(FlightPath(unit_id:)) ->
+      click_check(
+        click: TaxiClick,
+        unit_id:,
+        player:,
+        facts:,
+        tables:,
+        reach: CheckReach,
+        own: fn(talkable) {
+          let row =
+            spawn.row_of_spawned(tables:, creature_id: talkable.creature_id)
+          Ok(creature2.taxi_node_id(row).value)
+        },
+      )
+      |> result.map(fn(found) { #(unit_id, found.1) })
+      |> result.map_error(FlightPathChanged(unit_id:, refused: _))
+    _ -> Error(NoFlightPathWindow)
+  }
+}
+
+/// The log's words for a lost flight path window.
+pub fn flight_path_lost_text(lost: FlightPathLost) -> String {
+  case lost {
+    NoFlightPathWindow -> "the player holds no flight path creature's window"
+    FlightPathChanged(unit_id:, refused:) ->
+      "the flight path creature "
+      <> int.to_string(unit_id)
+      <> " "
+      <> click_refused_text(refused:)
+  }
+}
+
+/// What a unit fails of the shared click check, where the kind's own check never refuses, in
+/// the log's words.
+fn click_refused_text(refused refused: ClickRefused(Nil)) -> String {
+  case refused {
+    ClickNotShown -> "is not in the picture"
+    ClickNotACreature -> "is no creature or static object"
+    ClickDead -> "is dead"
+    ClickHostile -> "is hostile"
+    ClickTooFar -> "is out of reach"
+    ClickOwn(Nil) -> "fails its own check"
+  }
 }
 
 /// The log's words for a lost station window.
@@ -1357,14 +1460,7 @@ pub fn station_lost_text(lost: StationLost) -> String {
       "the station "
       <> int.to_string(unit_id)
       <> " "
-      <> case refused {
-        ClickNotShown -> "is not in the picture"
-        ClickNotACreature -> "is no creature or station object"
-        ClickDead -> "is dead"
-        ClickHostile -> "is hostile"
-        ClickTooFar -> "is out of reach"
-        ClickOwn(Nil) -> "fails its own check"
-      }
+      <> click_refused_text(refused:)
   }
 }
 

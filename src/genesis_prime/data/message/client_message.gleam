@@ -147,6 +147,7 @@ import genesis_prime/data/message/dialog_responses_shown.{
 import genesis_prime/data/message/duel_accept.{type DuelAccept}
 import genesis_prime/data/message/duel_decline.{type DuelDecline}
 import genesis_prime/data/message/duel_forfeit.{type DuelForfeit}
+import genesis_prime/data/message/duel_ignore_requests.{type DuelIgnoreRequests}
 import genesis_prime/data/message/duel_request.{type DuelRequest}
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
@@ -306,6 +307,7 @@ import genesis_prime/data/message/neighbour_level_request.{
   type NeighbourLevelRequest,
 }
 import genesis_prime/data/message/network_report.{type NetworkReport}
+import genesis_prime/data/message/new_look_request.{type NewLookRequest}
 import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
 import genesis_prime/data/message/own_commodity_orders_request.{
   type OwnCommodityOrdersRequest,
@@ -453,6 +455,7 @@ pub type ClientMessage {
   WorldMessage(message: WorldMessage)
   LeaveRideRequest(message: LeaveRideRequest)
   VanityPetRequest(message: VanityPetRequest)
+  NewLookRequest(message: NewLookRequest)
   CostumeSaveRequest(message: CostumeSaveRequest)
   CostumeWearRequest(message: CostumeWearRequest)
   CostumeLookUnlockRequest(message: CostumeLookUnlockRequest)
@@ -691,6 +694,7 @@ pub type ClientMessage {
   DuelDecline(message: DuelDecline)
   DuelAccept(message: DuelAccept)
   DuelForfeit(message: DuelForfeit)
+  DuelIgnoreRequests(message: DuelIgnoreRequests)
   GuildStandardChange(message: GuildStandardChange)
   HolomarkVisibility(message: HolomarkVisibility)
 }
@@ -730,6 +734,7 @@ pub fn decode(
       decoded(body, message_id, leave_ride_request.decode, LeaveRideRequest)
     0x082F ->
       decoded(body, message_id, vanity_pet_request.decode, VanityPetRequest)
+    0x0144 -> decoded(body, message_id, new_look_request.decode, NewLookRequest)
     0x0255 ->
       decoded(body, message_id, costume_save_request.decode, CostumeSaveRequest)
     0x0256 ->
@@ -1576,6 +1581,8 @@ pub fn decode(
     0x00E9 -> decoded(body, message_id, duel_decline.decode, DuelDecline)
     0x00E8 -> decoded(body, message_id, duel_accept.decode, DuelAccept)
     0x00EA -> decoded(body, message_id, duel_forfeit.decode, DuelForfeit)
+    0x0170 ->
+      decoded(body, message_id, duel_ignore_requests.decode, DuelIgnoreRequests)
     0x04A6 ->
       decoded(
         body,
@@ -1603,6 +1610,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     WorldMessage(message:) -> world_message.encode(message)
     LeaveRideRequest(message:) -> leave_ride_request.encode(message)
     VanityPetRequest(message:) -> vanity_pet_request.encode(message)
+    NewLookRequest(message:) -> new_look_request.encode(message)
     CostumeSaveRequest(message:) -> costume_save_request.encode(message)
     CostumeWearRequest(message:) -> costume_wear_request.encode(message)
     CostumeLookUnlockRequest(message:) ->
@@ -1879,6 +1887,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     DuelDecline(message:) -> duel_decline.encode(message)
     DuelAccept(message:) -> duel_accept.encode(message)
     DuelForfeit(message:) -> duel_forfeit.encode(message)
+    DuelIgnoreRequests(message:) -> duel_ignore_requests.encode(message)
     GuildStandardChange(message:) -> guild_standard_change.encode(message)
     HolomarkVisibility(message:) -> holomark_visibility.encode(message)
   }
@@ -1898,6 +1907,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     WorldMessage(..) -> world_message.message_id
     LeaveRideRequest(..) -> leave_ride_request.message_id
     VanityPetRequest(..) -> vanity_pet_request.message_id
+    NewLookRequest(..) -> new_look_request.message_id
     CostumeSaveRequest(..) -> costume_save_request.message_id
     CostumeWearRequest(..) -> costume_wear_request.message_id
     CostumeLookUnlockRequest(..) -> costume_look_unlock_request.message_id
@@ -2136,6 +2146,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     DuelDecline(..) -> duel_decline.message_id
     DuelAccept(..) -> duel_accept.message_id
     DuelForfeit(..) -> duel_forfeit.message_id
+    DuelIgnoreRequests(..) -> duel_ignore_requests.message_id
     GuildStandardChange(..) -> guild_standard_change.message_id
     HolomarkVisibility(..) -> holomark_visibility.message_id
   }
@@ -2156,6 +2167,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | RealmSelectStart(..)
     | LeaveRideRequest(..)
     | VanityPetRequest(..)
+    | NewLookRequest(..)
     | CostumeSaveRequest(..)
     | CostumeWearRequest(..)
     | CostumeLookUnlockRequest(..)
@@ -2393,6 +2405,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | DuelDecline(..)
     | DuelAccept(..)
     | DuelForfeit(..)
+    | DuelIgnoreRequests(..)
     | GuildStandardChange(..)
     | HolomarkVisibility(..) -> None
   }
@@ -2412,6 +2425,7 @@ pub fn name(message: ClientMessage) -> String {
     WorldMessage(..) -> "world_message"
     LeaveRideRequest(..) -> "leave_ride_request"
     VanityPetRequest(..) -> "vanity_pet_request"
+    NewLookRequest(..) -> "new_look_request"
     CostumeSaveRequest(..) -> "costume_save_request"
     CostumeWearRequest(..) -> "costume_wear_request"
     CostumeLookUnlockRequest(..) -> "costume_look_unlock_request"
@@ -2650,6 +2664,7 @@ pub fn name(message: ClientMessage) -> String {
     DuelDecline(..) -> "duel_decline"
     DuelAccept(..) -> "duel_accept"
     DuelForfeit(..) -> "duel_forfeit"
+    DuelIgnoreRequests(..) -> "duel_ignore_requests"
     GuildStandardChange(..) -> "guild_standard_change"
     HolomarkVisibility(..) -> "holomark_visibility"
   }

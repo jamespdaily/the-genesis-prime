@@ -20,6 +20,7 @@ import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/wearer
 import genesis_prime/character/message as character_message
+import genesis_prime/character/payment
 import genesis_prime/character/quest/quest
 import genesis_prime/character/trade/trade
 import genesis_prime/character/vendor/vendor_trade
@@ -635,6 +636,21 @@ pub fn asks_store(
   #(State(..state, asking: Some(kind)), [Ask(request:, kind:)])
 }
 
+/// The character once the store has kept the price of a change of its look, and the frame that
+/// tells the client the total left.
+pub fn paid_for(
+  state state: State,
+  paid paid: Option(store.Payment),
+) -> #(State, List(Frame)) {
+  let #(currencies, account_currencies, frames) =
+    payment.paid_for(
+      currencies: state.currencies,
+      account_currencies: state.account_currencies,
+      paid:,
+    )
+  #(State(..state, currencies:, account_currencies:), frames)
+}
+
 /// A request the client never sends, or the server does not answer: the intent settles at once
 /// with nothing sent, and the step logs `text`.
 pub fn intent_dropped(
@@ -673,6 +689,11 @@ pub fn stay_held(state state: State) -> Bool {
     | None -> False
   }
   state.paused || pulls_to_leave || save_held(state:)
+}
+
+/// Whether the player is on its way out: between two maps, paused, or held by a camp or an end.
+pub fn on_its_way_out(state state: State) -> Bool {
+  between_maps(state) || stay_held(state:)
 }
 
 /// A trigger of the character's own that reads the unit's facts fired: the unit is asked for

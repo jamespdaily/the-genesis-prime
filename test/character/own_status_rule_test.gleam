@@ -43,6 +43,7 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/friend_invite_support as invites_support
 import support/friendship_support
+import support/message_support
 import support/own_status_support as support
 import tools/owned_test
 
@@ -685,4 +686,54 @@ pub fn a_blocked_player_refuses_a_friend_request_test() -> Nil {
   let #(holding, _) =
     support.answered(state: holding, rules:, answer: store.OwnStatusSaved)
   assert list.length(holding.invites.held) == 1
+}
+
+/// Bit 1 of the flags word (value 2) is the friend block (`opcode.0xfe`) and bit 3 (value 8) the
+/// wish to ignore duel requests (`opcode.0x170`): the word sent for one switch keeps the other's.
+pub fn the_friend_block_and_the_duel_wish_share_one_word_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // (blocked, ignoring duel requests, the word)
+  [
+    #(False, False, 0),
+    #(True, False, 2),
+    #(False, True, 8),
+    #(True, True, 10),
+  ]
+  |> list.each(fn(row) {
+    let #(blocked, ignores, word) = row
+    let sent = [
+      own_status.Send(frame: Frame(
+        message_id: 0x00FE,
+        body: message_support.packed([#(32, word)]),
+      )),
+    ]
+    let held =
+      own_status.loaded(
+        stored: store.OwnStatus(
+          ..store.no_own_status,
+          friend_requests_blocked: blocked,
+        ),
+      )
+    let #(_, effects) =
+      own_status.asked(
+        state: held,
+        asked: own_status.SetsIgnoreDuels(ignores:),
+        account_id: 7,
+      )
+    assert effects == sent as "the duel switch keeps the block's bit"
+    let #(wishing, _) =
+      own_status.asked(
+        state: own_status.loaded(stored: store.no_own_status),
+        asked: own_status.SetsIgnoreDuels(ignores:),
+        account_id: 7,
+      )
+    let #(_, effects) =
+      own_status.saved(
+        state: wishing,
+        write: own_status.WritesBlock(blocked:),
+        answer: store.OwnStatusSaved,
+        account_id: 7,
+      )
+    assert effects == sent as "a saved block keeps the duel wish's bit"
+  })
 }

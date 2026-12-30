@@ -443,119 +443,91 @@ pub fn a_guild_row_a_complete_entry_and_a_gate_that_does_not_hold_change_nothing
   let on = fn(listed: Listed, prerequisite_id: Int) {
     Listed(..listed, prerequisite_id:, prerequisite_id_server: prerequisite_id)
   }
-  let rows = [
+  // The kind of row, the id its rows count from, how a row is made, and the subjects of the
+  // one event that completes it.
+  let kinds = [
     #(
       "a type 2 row",
+      20_000,
       2,
       fn(id) {
         achievement_support.group_listing(id:, group: group_of_beast, value: 2)
       },
-      fn(tables) { killed(tables:, creature: beast) },
+      fn(tables) { list.repeat(killed(tables:, creature: beast), 2) },
     ),
     #(
       "a type 54 row",
+      20_010,
       54,
       fn(id) { achievement_support.level_listing(id:, level: 20) },
-      fn(_) { LevelReached(level: 30) },
+      fn(_) { [LevelReached(level: 30)] },
     ),
     #(
       "a type 42 row",
+      20_020,
       42,
       fn(id) { achievement_support.standing_listing(id:, faction:, level: 10) },
-      fn(_) { ReputationLevel(faction2_id: faction, level: 10) },
+      fn(_) { [ReputationLevel(faction2_id: faction, level: 10)] },
     ),
   ]
-  list.each(rows, fn(kind) {
-    let #(what, type_id, make, subject) = kind
-    let row = make(20_001)
-    let control = make(20_099)
-    let unread =
+  // Every row stands in one build of the tables, so each asker is offered all of its kind at
+  // once and completes the rows that are its own and no other.
+  use tables <- achievement_support.with_listed_and_added(
+    added: [
+      AddedPrerequisite(prerequisite_id: 900_193, type_id: 5),
+      ..the_groups()
+    ],
+    listed: list.flat_map(kinds, fn(kind) {
+      let #(_, base, _, make, _) = kind
+      [
+        Listed(..make(base + 1), flags: 4),
+        make(base + 2),
+        on(make(base + 3), achievement_support.dominion_only),
+        on(make(base + 4), achievement_support.exile_only),
+        // Prerequisite 6232 asks a level below 1.
+        on(make(base + 5), 6232),
+        // The gate cannot read prerequisite 900193.
+        on(make(base + 6), 900_193),
+        // The control asks nothing.
+        make(base + 7),
+      ]
+    }),
+  )
+  use #(what, base, type_id, _, subjects) <- list.each(kinds)
+  use #(who, asker, own) <- list.each([
+    #("an Exile of level 10", achievement_support.exile(level: 10), 4),
+    #("a Dominion character", achievement_support.dominion(level: 10), 3),
+    #("an Exile of level 50", achievement_support.exile(level: 50), 4),
+  ])
+  let earned =
+    achievement_support.earn_by(
+      tables:,
+      held: [
+        achievement_support.held(id: base + 2, word_a: 3, completed: 1000),
+      ],
+      subjects: subjects(tables),
+      asker:,
+    )
+  assert list.map(earned.changes, fn(change) { change.achievement_id })
+    == [base + own, base + 7]
+    as {
+      what
+      <> ", "
+      <> who
+      <> ": its faction's row and the control complete; the guild row (flags 4), the entry held complete, the other faction's row, the level below 1 and the unread gate change nothing"
+    }
+  assert earned.unread
+    == [
       achievement_earn.Unread(
-        achievement_id: 20_001,
+        achievement_id: base + 6,
         achievement_type_id: type_id,
         prerequisite_id: 900_193,
         failure: quest.PrerequisiteUnread(gap: quest.PrerequisiteType(
           prerequisite_type: 5,
         )),
-      )
-    let done = achievement_support.held(id: 20_001, word_a: 3, completed: 1000)
-    list.each(
-      [
-        #("a guild row (flags 4)", Listed(..row, flags: 4), [], 10, 167, []),
-        #("an entry held complete", row, [done], 10, 167, []),
-        #(
-          "the Dominion's row, asked by an Exile",
-          on(row, achievement_support.dominion_only),
-          [],
-          10,
-          167,
-          [],
-        ),
-        #(
-          "the Exile's row, asked by a Dominion character",
-          on(row, achievement_support.exile_only),
-          [],
-          10,
-          166,
-          [],
-        ),
-        #(
-          "a row on prerequisite 6232, a level below 1",
-          on(row, 6232),
-          [],
-          50,
-          167,
-          [],
-        ),
-        #(
-          "a prerequisite the gate cannot read: no change, reported as unread",
-          on(row, 900_193),
-          [],
-          10,
-          167,
-          [unread],
-        ),
-      ],
-      fn(case_) {
-        let #(when, listed, held, level, faction_id, expected_unread) = case_
-        use tables <- achievement_support.with_listed_and_added(
-          added: [
-            AddedPrerequisite(prerequisite_id: 900_193, type_id: 5),
-            ..the_groups()
-          ],
-          listed: [listed, control],
-        )
-        let asker = case faction_id {
-          166 -> achievement_support.dominion(level:)
-          _ -> achievement_support.exile(level:)
-        }
-        let earned =
-          achievement_support.earn_by(
-            tables:,
-            held:,
-            subjects: case type_id {
-              2 -> [subject(tables), subject(tables)]
-              _ -> [subject(tables)]
-            },
-            asker:,
-          )
-        assert list.all(earned.changes, fn(change) {
-          change.achievement_id == 20_099
-        })
-          as { what <> ", " <> when <> ": the row changes nothing" }
-        assert list.map(earned.changes, fn(change) { change.achievement_id })
-          == [20_099]
-          as {
-            what
-            <> ", "
-            <> when
-            <> ": the control row of the same event that asks nothing completes"
-          }
-        assert earned.unread == expected_unread
-          as { what <> ", " <> when <> ": only an unreadable gate is reported" }
-      },
-    )
-  })
+      ),
+    ]
+    as { what <> ", " <> who <> ": only the unreadable gate is reported" }
 }
 
 pub fn a_creature_used_owes_no_type_2_row_while_a_kill_of_it_does_test() -> Nil {

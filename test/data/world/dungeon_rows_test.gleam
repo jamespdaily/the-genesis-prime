@@ -116,6 +116,11 @@ fn goal_row(
     walk_mark: None,
     opens_with_id: None,
     opens_after_id: None,
+    spell_ids: [],
+    opens_near_radius: None,
+    opens_near_location_id: None,
+    opens_near_x: None,
+    opens_near_z: None,
   )
 }
 
@@ -738,6 +743,106 @@ pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
     as "a door is named by its whole key, since one creature is many doors"
 }
 
+/// WorldLocation2 48716 is in Fragment Zero's World 3180, and 17697 is not. Spell4 39596 is
+/// "Lightning Strike".
+pub fn a_challenge_row_the_rules_deny_is_refused_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let tables = fixture_tables.shared()
+  // Goal 4584 watches a spell after 4416, which opens at a place.
+  let challenge =
+    base()
+    |> goal(4584, fn(row) {
+      GoalRow(..row, kind: dungeon_rows.NoHitBySpells, spell_ids: [39_596])
+    })
+    |> goal(4416, fn(row) {
+      GoalRow(
+        ..row,
+        opens_near_radius: Some(10.0),
+        opens_near_location_id: Some(48_716),
+      )
+    })
+  let assert Ok(_) = dungeon_rows.select(rows: challenge, tables:)
+    as "the rows the cases start from load"
+  let placed = fn(change) { goal(challenge, 4416, change) }
+  let ground = fn(x, z) {
+    placed(fn(row) {
+      GoalRow(
+        ..row,
+        opens_near_location_id: None,
+        opens_near_x: x,
+        opens_near_z: z,
+      )
+    })
+  }
+  let assert Ok(_) =
+    dungeon_rows.select(rows: ground(Some(1.0), Some(2.0)), tables:)
+    as "a ground place is the other form"
+  let form = "a place is one WorldLocation2 or one x and z, with its radius"
+  [
+    #("neither form", ground(None, None), form),
+    #("half a ground place", ground(Some(1.0), None), form),
+    #(
+      "both forms",
+      placed(fn(row) {
+        GoalRow(..row, opens_near_x: Some(1.0), opens_near_z: Some(2.0))
+      }),
+      form,
+    ),
+    #(
+      "a place with no radius",
+      placed(fn(row) { GoalRow(..row, opens_near_radius: None) }),
+      form,
+    ),
+    #(
+      "a radius of 0",
+      placed(fn(row) { GoalRow(..row, opens_near_radius: Some(0.0)) }),
+      "a place's radius is above 0",
+    ),
+    #(
+      "a place with no WorldLocation2 row",
+      placed(fn(row) { GoalRow(..row, opens_near_location_id: Some(999_999)) }),
+      "WorldLocation2 999999 has no row",
+    ),
+    #(
+      "a place in another world",
+      placed(fn(row) { GoalRow(..row, opens_near_location_id: Some(17_697)) }),
+      "WorldLocation2 17697 is not in World 3180",
+    ),
+    #(
+      "a second opening beside the place",
+      placed(fn(row) { GoalRow(..row, opens_with_id: Some(4397)) }),
+      "it has a second opening beside its place",
+    ),
+    #(
+      "a place on a step's goal",
+      goal(challenge, 4397, fn(row) {
+        GoalRow(
+          ..row,
+          opens_near_radius: Some(10.0),
+          opens_near_location_id: Some(48_716),
+        )
+      }),
+      "it has a second opening beside its place",
+    ),
+    #(
+      "a spell with no Spell4 row",
+      goal(challenge, 4584, fn(row) {
+        GoalRow(..row, spell_ids: [39_596, 999_999])
+      }),
+      "Spell4 999999 has no row",
+    ),
+  ]
+  |> list.each(fn(case_) {
+    let #(reason, rows, rule) = case_
+    let assert Error(refusals) = dungeon_rows.select(rows:, tables:) as reason
+    assert list.map(refusals, fn(refused: refusal.Refusal) {
+        #(refused.table, refused.rule)
+      })
+      == [#("dungeon_goal", rule)]
+      as reason
+  })
+}
+
 pub fn a_walk_along_a_spline_the_client_lacks_is_refused_with_the_other_rows_test() -> Nil {
   use <- owned_test.run(20_000)
   let tables = character_tables.content_tables()
@@ -1134,6 +1239,99 @@ pub fn the_dungeon_tables_refuse_a_row_that_breaks_their_shape_test() -> Nil {
         "1, 2, 'counted', 1, 'server_choice'",
       ),
       "dungeon_goal_only_an_arrival_has_an_area",
+    ),
+    #(
+      "an unhit goal with no spell",
+      goal_insert("position, kind, opens_after_id", "2, 'unhit', 3"),
+      "dungeon_goal_only_an_unhit_goal_has_spells",
+    ),
+    #(
+      "spells on a counted goal",
+      goal_insert(
+        "position, kind, spell_ids, spell_source",
+        "2, 'counted', '{5}', 'server_choice'",
+      ),
+      "dungeon_goal_only_an_unhit_goal_has_spells",
+    ),
+    #(
+      "an unhit goal with no opening",
+      goal_insert(
+        "position, kind, spell_ids, spell_source",
+        "2, 'unhit', '{5}', 'server_choice'",
+      ),
+      "dungeon_goal_an_unhit_goal_has_one_opener",
+    ),
+    #(
+      "an unhit goal with two openings",
+      goal_insert(
+        "position, kind, spell_ids, spell_source, opens_with_id, opens_after_id",
+        "2, 'unhit', '{5}', 'server_choice', 3, 3",
+      ),
+      "dungeon_goal_an_unhit_goal_has_one_opener",
+    ),
+    #(
+      "a spell id of 0",
+      goal_insert(
+        "position, kind, opens_after_id, spell_ids, spell_source",
+        "2, 'unhit', 3, '{0}', 'server_choice'",
+      ),
+      "dungeon_goal_spells_are_positive",
+    ),
+    #(
+      "spells with no source",
+      goal_insert(
+        "position, kind, opens_after_id, spell_ids",
+        "2, 'unhit', 3, '{5}'",
+      ),
+      "dungeon_goal_spells_have_their_source",
+    ),
+    #(
+      "a place with a radius alone",
+      goal_insert(
+        "position, kind, opens_near_radius, opens_near_source",
+        "2, 'counted', 1, 'server_choice'",
+      ),
+      "dungeon_goal_a_place_is_whole",
+    ),
+    #(
+      "a place with both forms",
+      goal_insert(
+        "position, kind, opens_near_radius, opens_near_location_id, opens_near_x, opens_near_z, opens_near_source",
+        "2, 'counted', 1, 5, 1, 1, 'server_choice'",
+      ),
+      "dungeon_goal_a_place_is_whole",
+    ),
+    #(
+      "a place with an x and no z",
+      goal_insert(
+        "position, kind, opens_near_radius, opens_near_x, opens_near_source",
+        "2, 'counted', 1, 1, 'server_choice'",
+      ),
+      "dungeon_goal_a_place_is_whole",
+    ),
+    #(
+      "a place of radius 0",
+      goal_insert(
+        "position, kind, opens_near_radius, opens_near_location_id, opens_near_source",
+        "2, 'counted', 0, 5, 'server_choice'",
+      ),
+      "dungeon_goal_a_place_has_a_size",
+    ),
+    #(
+      "a place with no source",
+      goal_insert(
+        "position, kind, opens_near_radius, opens_near_location_id",
+        "2, 'counted', 1, 5",
+      ),
+      "dungeon_goal_places_have_their_source",
+    ),
+    #(
+      "a place beside an opener",
+      goal_insert(
+        "position, kind, opens_after_id, opens_near_radius, opens_near_location_id, opens_near_source",
+        "2, 'counted', 3, 1, 5, 'server_choice'",
+      ),
+      "dungeon_goal_only_a_bonus_waits_for_one_goal",
     ),
   ]
   |> list.each(fn(row) {

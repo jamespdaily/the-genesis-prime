@@ -1,0 +1,10 @@
+test/fixture/world_data_stylist/spawn.tsv holds the header and two rows of spawn.tsv of the
+wildstar-knowledge world-data (https://github.com/jamespdaily/wildstar-knowledge, path
+world-data/spawn.tsv), under that repository's licence, the GNU Affero General Public License,
+version 3 (the same as this project's). The rows are copied as they are: row 19607, the Exiles'
+stylist (Creature2 51913) in World 51, area 122, and row 25841, a Transmat Terminal
+(Creature2 26294) in World 51, area 227.
+
+test/fixture/world_data_stylist/spawn_spline.tsv holds the header of spawn_spline.tsv of the same
+wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and no row: neither walks a
+route. The importer reads it beside spawn.tsv, so the folder is a whole importer input.

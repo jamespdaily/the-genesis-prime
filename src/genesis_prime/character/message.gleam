@@ -39,9 +39,6 @@ import genesis_prime/data/message/character_info_request.{
 }
 import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
-import genesis_prime/data/message/flight_purchase_request.{
-  type FlightPurchaseRequest,
-}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
@@ -368,9 +365,6 @@ pub type Message {
   /// (every field 0) of a seated player with the unit's seat set to 0 (0x08CF), and takes the
   /// sit emote the client plays after its own sit as no more than that.
   Emoted(request: EmoteRequest)
-  /// The client's flight purchase or shuttle request (0x00FF), read: the character checks the
-  /// chain of TaxiRoute rows as the client builds it and charges the fare.
-  FlightPurchased(request: FlightPurchaseRequest)
   /// The client's request to add (0x03B4) or remove (0x03C1, 0x03C2) an entry about another
   /// character, read: the character checks it, looks the character up in the store when the
   /// request names one and writes the change. `own_realm` is the realm this server serves, which

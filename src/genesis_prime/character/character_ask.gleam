@@ -318,6 +318,7 @@ import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/neighbours.{type Neighbour}
+import genesis_prime/character/stylist/stylist
 import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
@@ -390,11 +391,18 @@ pub type TitleSource {
   ByAchievement(then: List(Int))
 }
 
-/// What a paid fare is for: the flight or shuttle over the routes `route_ids`, or the rapid
-/// transport that ends at the place `place`, which the player is moved to with the `health` its
-/// unit had at the go.
+/// What a paid fare is for: the flight or shuttle over the routes `route_ids`, asked by the
+/// client's intent `seq` from the window on the unit `unit_id`, or the rapid transport. Each
+/// ends at `place`, which the player is moved to with the `health` its unit had at the request
+/// or the go.
 pub type FareFor {
-  Flight(route_ids: List(Int))
+  Flight(
+    route_ids: List(Int),
+    seq: Int,
+    unit_id: Int,
+    place: Place,
+    health: Int,
+  )
   RapidTransport(place: Place, health: Int)
 }
 
@@ -602,6 +610,8 @@ pub type Kind {
   /// A change of the player's costumes or unlocked looks, which the store is asked to keep, for
   /// the client's intent `seq`.
   Costuming(change: costume.Change, facts: unit_facts.Facts, seq: Int)
+  /// The new look `change` the store is asked to keep, for the client's intent `seq`.
+  Styling(change: stylist.Change, seq: Int)
   /// The founding of a guild, for the client's intent `seq`: what it founds and the credits
   /// the character held when it asked.
   FoundingGuild(founding: founding.Founding, held: Int, seq: Int)
@@ -813,6 +823,8 @@ pub type Reading {
     seq: Int,
     answer: store.CostumesAnswer,
   )
+  /// The answer of a new look, with what was asked.
+  ForStylist(change: stylist.Change, seq: Int, answer: store.StylistAnswer)
   /// What an ask of the guild's is answered with, by the store or the guilds service.
   ForGuild(reading: GuildReading)
   /// What the store answers a character info lookup with.
@@ -1465,6 +1477,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | RevokingTitle(..)
     | SavingShownTitle(..)
     | Costuming(..)
+    | Styling(..)
     | FoundingGuild(..)
     | Binding(..)
     | Informing(..)
@@ -1585,6 +1598,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | RevokingTitle(..)
     | SavingShownTitle(..)
     | Costuming(..)
+    | Styling(..)
     | FoundingGuild(..)
     | Binding(..)
     | Informing(..)
@@ -1751,6 +1765,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForCostumes(answer:), ExpectsCostumes(read:) ->
           ReadStore(reading: read(answer))
+        store.ForStylist(answer:), ExpectsStylist(read:) ->
+          ReadStore(reading: read(answer))
         store.ForTitles(answer:), ExpectsTitles(read:) ->
           ReadStore(reading: read(answer))
         store.ForFriendships(answer:), ExpectsFriendships(read:) ->
@@ -1807,6 +1823,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForPathMissions(..), _
         | store.ForTitles(..), _
         | store.ForCostumes(..), _
+        | store.ForStylist(..), _
         | store.ForLogin(..), _
         | store.ForSelect(..), _
         | store.ForWorld(..), _
@@ -1863,6 +1880,7 @@ type Expects {
   ExpectsPathMissions(read: fn(store.PathMissionsAnswer) -> Reading)
   ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
   ExpectsCostumes(read: fn(store.CostumesAnswer) -> Reading)
+  ExpectsStylist(read: fn(store.StylistAnswer) -> Reading)
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   ExpectsMail(read: fn(store.MailAnswer) -> Reading)
   ExpectsMarket(
@@ -2188,6 +2206,8 @@ fn expects(kind kind: Kind) -> Expects {
       })
     Costuming(change:, facts:, seq:) ->
       ExpectsCostumes(fn(answer) { ForCostume(change:, facts:, seq:, answer:) })
+    Styling(change:, seq:) ->
+      ExpectsStylist(fn(answer) { ForStylist(change:, seq:, answer:) })
     FoundingGuild(founding:, held:, seq:) ->
       ExpectsGuilds(fn(answer) {
         ForGuild(ReadFoundingGuild(founding:, held:, seq:, answer:))
@@ -2324,6 +2344,7 @@ fn what(kind kind: Kind) -> String {
     SavingShownTitle(title_id:) ->
       "the save of the shown title " <> int.to_string(title_id)
     Costuming(..) -> "a change of the costumes"
+    Styling(..) -> "a change of the look"
     FoundingGuild(founding:, ..) ->
       "the founding of the guild " <> founding.name
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
@@ -2466,6 +2487,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | RevokingTitle(..)
     | SavingShownTitle(..)
     | Costuming(..)
+    | Styling(..)
     | FoundingGuild(..)
     | Binding(..)
     | Summoning(..)
@@ -2552,6 +2574,7 @@ fn without_answer(
       }
     }
     ExpectsCostumes(..)
+    | ExpectsStylist(..)
     | ExpectsItems(..)
     | ExpectsGridCraft(..)
     | ExpectsMove(..)
@@ -2651,6 +2674,7 @@ fn not_asked(kind kind: Kind) -> Next {
     RevokingTitle(..) -> asked_for(kind:, asked: "a title revoke")
     SavingShownTitle(..) -> asked_for(kind:, asked: "a shown title save")
     Costuming(..) -> asked_for(kind:, asked: "a costume change")
+    Styling(..) -> asked_for(kind:, asked: "a new look")
     FoundingGuild(..) -> asked_for(kind:, asked: "the founding of a guild")
     Binding(..) -> asked_for(kind:, asked: "a bind")
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")

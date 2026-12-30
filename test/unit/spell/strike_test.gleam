@@ -44,11 +44,13 @@ import genesis_prime/shared/spell/spell_area.{DamageEffect}
 import genesis_prime/shared/spell/spell_plan.{AimsAtArea}
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/state.{type GoAsked, GoAsked} as cast_state
 import genesis_prime/unit/sight/player_address
+import genesis_prime/unit/sight/player_state
 import genesis_prime/unit/sight/shown.{ShownPlayer}
 import genesis_prime/unit/spell/strike.{
   type Attacker, type Effect, type Selection, type State, Aimed, Attacker,
@@ -110,7 +112,11 @@ fn begun(
     selection:,
     attacker: strike_support.attacker(),
     formulas: rating_support.formulas(),
-    entropy: entropy(rolls: list.map(selection.units, fn(_) { #(0, 0, 0) })),
+    entropy: entropy(rolls: list.repeat(
+      #(0, 0, 0),
+      list.length(selection.units)
+        + list.length(strike.foe_unit_ids(selection:)),
+    )),
     gate: strike_support.passes_all(),
     now: at(ms: now_ms),
   )
@@ -313,6 +319,7 @@ pub fn a_strike_carries_the_casters_blows_by_the_clients_formula_with_its_gear_a
         leaves_out_primary: False,
         heals: [],
         stacks: [],
+        foe: None,
       ),
       attacker: Attacker(..strike_support.attacker(), stats: novice),
       formulas: rating_support.formulas(),
@@ -918,6 +925,7 @@ pub fn health_news_of_a_unit_of_an_open_round_is_held_until_the_rounds_go_test()
         strike.BotWent(..)
         | strike.TellStrike(..)
         | strike.TellPlayerStrike(..)
+        | strike.TellFoeStrike(..)
         | strike.StartTimer(..)
         | strike.Log(..) -> "other"
       }
@@ -977,6 +985,7 @@ fn effect_label(effect: Effect) -> String {
     strike.StartTimer(..) -> "start"
     strike.TellStrike(..) -> "tell"
     strike.TellPlayerStrike(..) -> "player tell"
+    strike.TellFoeStrike(..) -> "foe tell"
     strike.Log(..) -> "log"
   }
 }
@@ -1019,6 +1028,7 @@ pub fn the_news_held_for_a_unit_is_dropped_when_the_unit_is_forgotten_test() -> 
         strike.Released(unit_id:, ..) -> Ok(unit_id)
         strike.TellStrike(..)
         | strike.TellPlayerStrike(..)
+        | strike.TellFoeStrike(..)
         | strike.StartTimer(..)
         | strike.CancelTimer(..)
         | strike.Went(..)
@@ -2421,6 +2431,7 @@ fn offence_of_player(
         leaves_out_primary: False,
         heals: [],
         stacks: [],
+        foe: None,
       ),
       attacker: Attacker(
         ..strike_support.attacker(),
@@ -2725,6 +2736,7 @@ pub fn a_blow_of_a_strike_with_a_worn_rating_lands_on_the_raised_chances_test() 
       ),
       defence: hit.Defence(..hit.unprotected, deflect_chance: 0.1),
       rolls:,
+      least_health: 0,
     )
   }
   let crit_roll = Rolls(crit: 0.1, deflect: 0.5, glance: 0.5)
@@ -2789,6 +2801,7 @@ pub fn a_crit_at_severity_one_and_three_quarters_deals_the_clients_damage_test()
           ),
           defence: hit.unprotected,
           rolls: crit_roll,
+          least_health: 0,
         )
       assert struck.damage.combat_result == combat_result.Critical
       struck.damage.raw_damage
@@ -2822,6 +2835,7 @@ pub fn a_planted_100_percent_crit_modifier_makes_every_blow_crit_test() -> Nil {
       offence: offence_of_caster_with(properties:),
       defence: hit.unprotected,
       rolls: roll,
+      least_health: 0,
     )
   }
   let assert hit.Landed(descriptions: [plain], ..) =
@@ -4118,4 +4132,220 @@ pub fn settle_folds_the_places_in_one_walk_test() -> Nil {
   assert strike.round_closed(round: tick_round)
     == round_closed_in_four_walks(round: tick_round)
     as "a tick's round tells what the four walks told"
+}
+
+/// The duel opponent's unit, and a stranger and a friend who stand in Kick's cone beside it.
+const opponent = 40
+
+const stranger = 41
+
+const friend = 42
+
+/// A player `z` metres along the caster's axis.
+fn player_in_the_cone(
+  z z: Float,
+  disposition disposition: faction_level.Disposition,
+  dueling dueling: Bool,
+) -> shown.Shown {
+  ShownPlayer(
+    state: player_state.PlayerState(
+      ..player_state_support.a_player(),
+      disposition:,
+      dueling:,
+      place: Some(place_support.at(
+        world_id: 3460,
+        world_zone_id: 5967,
+        x: 0.0,
+        y: 0.0,
+        z:,
+      )),
+    ),
+  )
+}
+
+/// The units of `areas`' go that a creature is told a blow, and those the duel opponent is,
+/// by a caster in a duel with `opponent`, who stands `at_z` metres ahead.
+fn struck_in_a_duel(
+  areas areas: spell_area.Areas,
+  at_z at_z: Float,
+) -> #(List(Int), List(Int)) {
+  let players = [
+    #(
+      opponent,
+      player_in_the_cone(
+        z: at_z,
+        disposition: faction_level.Friendly,
+        dueling: True,
+      ),
+    ),
+    #(
+      stranger,
+      player_in_the_cone(
+        z: -4.0,
+        disposition: faction_level.Hostile,
+        dueling: False,
+      ),
+    ),
+    #(
+      friend,
+      player_in_the_cone(
+        z: -4.5,
+        disposition: faction_level.Friendly,
+        dueling: False,
+      ),
+    ),
+  ]
+  let picture =
+    list.fold(players, picture(), fn(picture, player) {
+      dict.insert(picture, player.0, player.1)
+    })
+  let attacker =
+    strike.Attacker(
+      ..strike_support.attacker(),
+      duel_opponent: Some(opponent),
+      players_in_sight: dict.from_list(
+        list.map(players, fn(player) {
+          #(
+            player.0,
+            player_address.PlayerAddress(
+              address: map_support.address(number: player.0),
+              unit_id: player.0,
+            ),
+          )
+        }),
+      ),
+    )
+  let selection =
+    strike.select(
+      asked: asked(cast_id: 5, phase: 0),
+      attacker:,
+      picture:,
+      areas:,
+      now_ms: 0,
+    )
+  let #(_, effects) =
+    strike.begin(
+      strike: strike.new(),
+      selection:,
+      attacker:,
+      formulas: rating_support.formulas(),
+      entropy: strike_support.seed_for(selection:),
+      gate: strike_support.passes_all(),
+      now: at(ms: 0),
+    )
+  #(
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        strike.TellStrike(unit_id:, ..) -> Ok(unit_id)
+        _ -> Error(Nil)
+      }
+    }),
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        strike.TellFoeStrike(address:, ..) -> Ok(address.unit_id)
+        _ -> Error(Nil)
+      }
+    }),
+  )
+}
+
+/// The client checks nothing of a cast with no target unit (`0x1403b2240`), so the server
+/// decides who an area hits: the duel opponent by the mask's player side, apart from the
+/// creature side. Valid-target bit 1 refuses a player and bit 4 names only players
+/// (`Spell4ValidTargets.targetBitmask`).
+pub fn an_area_finds_the_opponent_by_its_player_bit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(
+    [
+      #(1, [21, 22, 23, 25], [], "a mask for creatures only"),
+      #(4, [], [opponent], "a mask for players only"),
+      #(0, [21, 22, 23, 25], [opponent], "a mask for both"),
+    ],
+    fn(row) {
+      let #(valid_targets, creatures, foes, why) = row
+      assert struck_in_a_duel(
+          areas: kick_areas_with_valid_targets(valid_targets:),
+          at_z: -4.0,
+        )
+        == #(creatures, foes)
+        as why
+    },
+  )
+}
+
+/// Creatures and the opponent are ranked in one order under the area's own limit, a server
+/// choice.
+pub fn the_areas_limit_counts_creatures_and_the_opponent_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let areas = kick_areas_ordered(order: area.Nearest, target_count: 2)
+  assert struck_in_a_duel(areas:, at_z: -4.0) == #([21], [opponent])
+    as "the creature at 3 m and the opponent at 4 m fill the two places"
+  assert struck_in_a_duel(areas:, at_z: -7.0) == #([21, 22], [])
+    as "two creatures are nearer than the opponent at 7 m"
+}
+
+/// A player's unit tells its health news and its answer over two routes, so either comes
+/// first at the striker. The client shows the number of a blow at the go (0x7f4), so the
+/// opponent's health waits for it as a creature's does; an answer that refuses the blow, for
+/// a duel that ended, closes the round as well.
+pub fn the_opponents_health_news_waits_for_the_go_test() -> Nil {
+  use <- owned_test.run(5000)
+  let selection =
+    strike.Selection(
+      ..strike_support.selection(
+        asked: asked(cast_id: 5, phase: 0),
+        units: [10],
+        damaging: True,
+      ),
+      foe: Some(player_address.PlayerAddress(
+        address: map_support.address(number: opponent),
+        unit_id: opponent,
+      )),
+    )
+  let key = fn(unit_id) {
+    Key(cast_id: 5, occasion: strike_tell.AtGo(phase: 0), unit_id:)
+  }
+  list.each(
+    [
+      #(landed(), [10, opponent], "the blow landed"),
+      #(
+        strike_tell.Refused(why: strike_tell.NotDueling),
+        [10],
+        "the duel had ended",
+      ),
+    ],
+    fn(row) {
+      let #(outcome, listed, why) = row
+      let #(state, _) = begun(state: strike.new(), selection:, now_ms: 1000)
+      assert strike.holds(strike: state, unit_id: opponent) as why
+      let health = unit_news.Health(health: 1, dead: False)
+      let state = strike.hold(strike: state, unit_id: opponent, news: health)
+      let #(state, waiting) =
+        answer(state:, key: key(10), outcome: landed(), now_ms: 1100)
+      assert waiting == [] as why
+      let #(state, closing) =
+        strike.foe_answered(
+          strike: state,
+          answer: strike_tell.Answered(key: key(opponent), outcome:),
+          now: at(ms: 1200),
+        )
+      let assert [
+        strike.CancelTimer(..),
+        strike.Went(struck:, ..),
+        strike.Released(unit_id:, news:),
+      ] = closing
+        as why
+      assert list.map(struck, struck_unit) == listed as why
+      assert #(unit_id, news) == #(opponent, health) as why
+      assert !strike.holds(strike: state, unit_id: opponent) as why
+    },
+  )
+}
+
+fn struck_unit(struck: cast_state.Struck) -> Int {
+  case struck {
+    cast_state.Hit(unit_id:, ..)
+    | cast_state.Immune(unit_id:, ..)
+    | cast_state.Deflected(unit_id:) -> unit_id
+  }
 }

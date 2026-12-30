@@ -40,6 +40,20 @@
 ////                                Tell(map, TellLanding(P, stay_P, H, stay_H, HealAnswer(PlayerAnswered(key, outcome))))
 //// ```
 ////
+//// A duel (genesis_prime/unit/player/duel) puts both players in combat from its start to its
+//// end, and each takes the other's blows down to 1 health:
+////
+//// ```
+//// the start, 0x895 (`duel_started`) ─▶ in the duel; with no fighter:          ─▶ 0x89a(P, 1) to P and its viewers
+//// FoeStrike(Strike(key, H, PlayerStriker(..), offence)) from the opponent H
+////                             ─▶ no duel with H, or yielded: AnswerFoe(H, Refused(NotDueling))
+////                                dead: AnswerFoe(H, Refused(Dead))
+////                                else the hit rule, as for a creature's strike, leaving at least 1 health
+////                                                                             ─▶ the same news, AnswerFoe(H, outcome)
+////                                a blow's damage that brought P to 1:         ─▶ Yield: the map ends the duel
+//// the end, 0x894 (`duel_ended`) ─▶ out of the duel; with no fighter:          ─▶ 0x89a(P, 0), CombatLeft
+//// ```
+////
 //// Health and shield regenerate on two timers this rule asks for as effects, as the
 //// class resource's (genesis_prime/shared/spell/class_resource) do. The client predicts
 //// neither (`regen.client`), so each change is a message:
@@ -271,6 +285,7 @@ import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/id.{type Spell4Id, UnitProperty2Id}
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/heal_parts
@@ -297,7 +312,7 @@ import gleam/set.{type Set}
 
 /// A player's health and shield, each with its full value, the creatures that
 /// hold it on their threat lists, by unit id, with each one's life, those that have
-/// struck it in that fight, and whether it is alive.
+/// struck it in that fight, whether it is alive, and where it stands in a duel.
 pub opaque type Life {
   Life(
     health: Int,
@@ -307,6 +322,7 @@ pub opaque type Life {
     fighters: Dict(Int, Int),
     strikers: Set(Int),
     state: State,
+    duel: DuelMark,
     regeneration: Regeneration,
     health_clock: Clock,
     shield_clock: Clock,
@@ -324,6 +340,15 @@ pub opaque type Life {
     /// How many delayed heals have waited, which numbers the next one's timer.
     heals_delayed: Int,
   )
+}
+
+/// Where the player stands in a duel, from its start to its end: with the unit `opponent`,
+/// whose blows alone it takes. A player that `Yielded` was brought to 1 health by its
+/// opponent and takes no further blow of it.
+type DuelMark {
+  NoDuel
+  Duelling(opponent: Int)
+  Yielded
 }
 
 /// The numbers health and shield regenerate by (`regeneration` builds them).
@@ -378,7 +403,12 @@ pub type Effect {
   ToViewers(news: News)
   /// The answer to a creature's strike, told to the creature `unit_id` of life `life`
   /// through the player's map.
-  Answer(unit_id: Int, life: Int, answered: strike_tell.Answered)
+  Answer(
+    unit_id: Int,
+    life: Int,
+    spell4_id: Spell4Id,
+    answered: strike_tell.Answered,
+  )
   /// Tell the creature `unit_id` of life `life` the player's place now, with its
   /// move sequence number: the start of the stream.
   StreamTo(unit_id: Int, life: Int)
@@ -413,6 +443,12 @@ pub type Effect {
   /// player's casts at its death; a Wake Here puts it after the coming back's news; the
   /// Holocrypt and Exit Instance send none, since their `Leave` follows at once.
   TellMap(alive: Bool)
+  /// The answer to the duel opponent's blow, told to its unit `to` through the player's
+  /// map.
+  AnswerFoe(to: UnitAddress, answered: strike_tell.Answered)
+  /// The opponent's blow brought the player to 1 health: the map is told the player lost
+  /// the duel. It comes after the answer.
+  Yield
   /// Start a regeneration timer: its firing comes back to `timer_fired`.
   StartTimer(timer: TimerId, after_ms: Int)
   /// Cancel a regeneration timer.
@@ -686,6 +722,7 @@ pub fn new(
     fighters: dict.new(),
     strikers: set.new(),
     state: Alive,
+    duel: NoDuel,
     regeneration:,
     health_clock: Idle,
     shield_clock: Idle,
@@ -766,10 +803,14 @@ pub fn defence(
   )
 }
 
-/// A creature's strike on the player standing at `place`, on `rolls` from the
-/// player's seed: the hit rule on its health and shield, the news of both, and the
-/// answer; a refusal for a dead player. A strike that leaves the player at 0 kills
-/// it: the death's messages follow the health's, and its ghost stands at `place`.
+/// A strike on the player standing at `place`: the hit rule on its health and shield, the
+/// news of both, and the answer; a refusal for a dead player. A creature's strike is taken on
+/// `rolls` from the player's seed and is answered to the creature; one that leaves the player
+/// at 0 kills it: the death's messages follow the health's, and its ghost stands at `place`.
+/// A player's strike is taken on the rolls it brought and refused from any player but the
+/// opponent of a duel under way; it never leaves less than 1 health, and is answered to the
+/// striker's unit. The first of them that reaches the health and leaves 1 wins the duel:
+/// `Yield` follows its answer.
 ///
 /// `states` are the strike's states as the player would take them
 /// (genesis_prime/unit/life/player_control `proposed`). They land, and the answer lists them,
@@ -777,8 +818,10 @@ pub fn defence(
 /// them off (`states_met`): `StatesLanded` comes after the blows' news and before the
 /// answer. A refusal and a killing blow carry none and take no armor, and so does a
 /// deflect, by a guess that matches the creature side (`creature` `controls_after`). A
-/// strike with `states` and no blows runs no hit rule: no rolls are used, and nothing but
-/// the armor's news or `StatesLanded`, and the answer, comes out.
+/// strike with no blows runs no hit rule: no rolls are used, and nothing but the armor's news or
+/// `StatesLanded`, and the answer, comes out. One with neither blows nor `states` is a strike the
+/// player's movement avoided (genesis_prime/unit/life/life `struck`): it strikes nobody, and its
+/// answer lands nothing.
 pub fn struck(
   life life: Life,
   defence defence: Defence,
@@ -787,45 +830,91 @@ pub fn struck(
   rolls rolls: Rolls,
   place place: Place,
 ) -> #(Life, List(Effect)) {
-  let assert step.Creature(unit_id: creature_unit_id, life: creature_life, ..) =
-    strike.from
-    as "a strike on a player is a creature's, told from the creature's own address"
-  // A creature of the fight has struck the player, by a blow, landed or deflected, or by
-  // states alone. A dead player has no fighter.
-  let life = case dict.has_key(life.fighters, creature_unit_id) {
-    True -> Life(..life, strikers: set.insert(life.strikers, creature_unit_id))
-    False -> life
+  case strike_tell.player_sender(tell: strike), strike.striker {
+    Ok(address), strike_tell.PlayerStriker(unit_id:, rolls: strikers, ..) -> {
+      let answering = fn(outcome) {
+        AnswerFoe(to: address, answered: Answered(key: strike.key, outcome:))
+      }
+      let not_dueling = #(life, [
+        answering(strike_tell.Refused(why: strike_tell.NotDueling)),
+      ])
+      case life.state, life.duel {
+        Alive, Duelling(opponent:) if opponent != unit_id -> not_dueling
+        Alive, NoDuel | Alive, Yielded -> not_dueling
+        Alive, Duelling(..) | Dead, _ ->
+          struck_by(
+            life:,
+            defence:,
+            strike:,
+            states:,
+            rolls: strikers,
+            place:,
+            least_health: 1,
+            answering:,
+          )
+      }
+    }
+    Ok(_), strike_tell.CreatureStriker(..) | Error(Nil), _ -> {
+      let assert #(
+        step.Creature(unit_id:, life: creature_life, ..),
+        strike_tell.CreatureStriker(spell4_id:, ..),
+      ) = #(strike.from, strike.striker)
+        as "a strike on a player is a creature's, told from its own address with its attack's spell, or a player's"
+      // A creature of the fight has struck the player, by a blow, landed or deflected, or
+      // by states alone. A dead player has no fighter.
+      let strikes = strike.offence.blows != [] || states != []
+      let life = case strikes && dict.has_key(life.fighters, unit_id) {
+        True -> Life(..life, strikers: set.insert(life.strikers, unit_id))
+        False -> life
+      }
+      let answering = fn(outcome) {
+        Answer(
+          unit_id:,
+          life: creature_life,
+          spell4_id:,
+          answered: Answered(key: strike.key, outcome:),
+        )
+      }
+      struck_by(
+        life:,
+        defence:,
+        strike:,
+        states:,
+        rolls:,
+        place:,
+        least_health: 0,
+        answering:,
+      )
+    }
   }
+}
+
+/// The strike as `struck` takes it, on `rolls`, leaving no less than `least_health`, each
+/// outcome answered by `answering`.
+fn struck_by(
+  life life: Life,
+  defence defence: Defence,
+  strike strike: Tell,
+  states states: List(strike_tell.ControlLanded),
+  rolls rolls: Rolls,
+  place place: Place,
+  least_health least_health: Int,
+  answering answering: fn(strike_tell.Outcome) -> Effect,
+) -> #(Life, List(Effect)) {
   case life.state {
-    Dead -> #(life, [
-      Answer(
-        unit_id: creature_unit_id,
-        life: creature_life,
-        answered: Answered(
-          key: strike.key,
-          outcome: strike_tell.Refused(why: strike_tell.Dead),
-        ),
-      ),
-    ])
-    Alive if strike.offence.blows == [] && states != [] -> {
+    Dead -> #(life, [answering(strike_tell.Refused(why: strike_tell.Dead))])
+    Alive if strike.offence.blows == [] -> {
       let #(life, states, state_news) = states_met(life:, strike:, states:)
       #(
         life,
         list.append(state_news, [
-          Answer(
-            unit_id: creature_unit_id,
-            life: creature_life,
-            answered: Answered(
-              key: strike.key,
-              outcome: strike_tell.Landed(
-                descriptions: [],
-                controls: states,
-                armor_removed: 0,
-                gates_passed: [],
-                stack: None,
-              ),
-            ),
-          ),
+          answering(strike_tell.Landed(
+            descriptions: [],
+            controls: states,
+            armor_removed: 0,
+            gates_passed: [],
+            stack: None,
+          )),
         ]),
       )
     }
@@ -837,18 +926,12 @@ pub fn struck(
           offence: strike.offence,
           defence:,
           rolls:,
+          least_health:,
         )
       {
         hit.Deflected -> #(life, [
           BlowTaken(striker: strike.striker, took: Deflected),
-          Answer(
-            unit_id: creature_unit_id,
-            life: creature_life,
-            answered: Answered(
-              key: strike.key,
-              outcome: strike_tell.Deflected(gates_passed: []),
-            ),
-          ),
+          answering(strike_tell.Deflected(gates_passed: [])),
         ])
         hit.Landed(descriptions:, health: left, shield:, absorbs:, ..) -> {
           let #(life, absorption_news) = absorbs_changed(life:, absorbs:)
@@ -864,6 +947,18 @@ pub fn struck(
               blow_landed(life: Life(..life, health: left, shield:), lowered:)
           }
           let #(life, states, state_news) = states_met(life:, strike:, states:)
+          // Only a blow with a least health leaves it at that: it reaching the health wins
+          // the duel.
+          let won =
+            left == least_health
+            && left > 0
+            && list.any(descriptions, fn(description) {
+              description.damage.health_damage_with_overkill > 0
+            })
+          let #(life, yield) = case won {
+            True -> #(Life(..life, duel: Yielded), [Yield])
+            False -> #(life, [])
+          }
           #(
             life,
             list.flatten([
@@ -882,21 +977,15 @@ pub fn struck(
               ],
               state_news,
               [
-                Answer(
-                  unit_id: creature_unit_id,
-                  life: creature_life,
-                  answered: Answered(
-                    key: strike.key,
-                    outcome: strike_tell.Landed(
-                      descriptions:,
-                      controls: states,
-                      armor_removed: 0,
-                      gates_passed: [],
-                      stack: None,
-                    ),
-                  ),
-                ),
+                answering(strike_tell.Landed(
+                  descriptions:,
+                  controls: states,
+                  armor_removed: 0,
+                  gates_passed: [],
+                  stack: None,
+                )),
               ],
+              yield,
               after,
             ]),
           )
@@ -931,7 +1020,7 @@ fn states_met(
       StatesLanded(cast_id: strike.key.cast_id, states:),
     ])
     interrupt_armor.Blocks(left:, lines:) -> {
-      // Only a creature strikes a player (`struck`), so only its states have a line.
+      // Only a creature's strike carries states, so only its states have a line.
       let logged = case strike.striker {
         strike_tell.CreatureStriker(unit_id:, spell4_id:) ->
           list.map2(states, lines, fn(told, line) {
@@ -985,6 +1074,7 @@ fn died(life life: Life, place place: Place) -> #(Life, List(Effect)) {
       ..life,
       fighters: dict.new(),
       strikers: set.new(),
+      duel: NoDuel,
       state: Dead,
       absorbs: [],
     ),
@@ -993,9 +1083,8 @@ fn died(life life: Life, place place: Place) -> #(Life, List(Effect)) {
       [
         ToClient(OwnDeathState(dead: True)),
         ToViewers(unit_news.Died),
-        ToClient(OwnCombatState(in_combat: False)),
-        ToViewers(unit_news.CombatState(in_combat: False)),
       ],
+      combat_told(in_combat: False),
       combat_left,
       [
         TellMap(alive: False),
@@ -1157,6 +1246,48 @@ fn absorbs_changed(
   })
 }
 
+/// The player's duel with the unit `opponent` started: it counts as in combat until the
+/// duel's end, so its health does not come back. A dead player is in no duel.
+pub fn duel_started(
+  life life: Life,
+  opponent opponent: Int,
+) -> #(Life, List(Effect)) {
+  use <- bool.guard(when: life.state == Dead, return: #(life, []))
+  combat_marked(life:, change: fn(life) {
+    Life(..life, duel: Duelling(opponent:))
+  })
+}
+
+/// The player's duel ended.
+pub fn duel_ended(life life: Life) -> #(Life, List(Effect)) {
+  combat_marked(life:, change: fn(life) { Life(..life, duel: NoDuel) })
+}
+
+/// The player with the creatures that fight it or its duel changed by `change`: the combat
+/// flag goes on or off when `in_combat` does, with the combat left when it goes off, then the
+/// health tick runs or not as the player's state asks.
+fn combat_marked(
+  life life: Life,
+  change change: fn(Life) -> Life,
+) -> #(Life, List(Effect)) {
+  let changed = change(life)
+  let flag = case in_combat(life:), in_combat(life: changed) {
+    False, True -> combat_told(in_combat: True)
+    True, False -> list.append(combat_told(in_combat: False), [CombatLeft])
+    True, True | False, False -> []
+  }
+  let #(changed, timers) = health_clock_settled(life: changed)
+  #(changed, list.append(flag, timers))
+}
+
+/// The 0x89a of the player's combat flag, to its client and its viewers.
+fn combat_told(in_combat in_combat: Bool) -> List(Effect) {
+  [
+    ToClient(OwnCombatState(in_combat:)),
+    ToViewers(unit_news.CombatState(in_combat:)),
+  ]
+}
+
 /// Whether the player is alive.
 pub fn state(life life: Life) -> State {
   life.state
@@ -1177,24 +1308,11 @@ pub fn threatened(
       || life.state == Dead,
     return: #(life, []),
   )
-  let flag = case dict.is_empty(life.fighters) {
-    True -> [
-      ToClient(OwnCombatState(in_combat: True)),
-      ToViewers(unit_news.CombatState(in_combat: True)),
-    ]
-    False -> []
-  }
-  let #(life, timers) =
-    health_clock_settled(
-      life: Life(
-        ..life,
-        fighters: dict.insert(life.fighters, unit_id, creature_life),
-      ),
-    )
-  #(
-    life,
-    list.flatten([flag, [StreamTo(unit_id:, life: creature_life)], timers]),
-  )
+  let #(life, marked) =
+    combat_marked(life:, change: fn(life) {
+      Life(..life, fighters: dict.insert(life.fighters, unit_id, creature_life))
+    })
+  #(life, list.append(marked, [StreamTo(unit_id:, life: creature_life)]))
 }
 
 /// The creature `unit_id` released the player, or the map reported it gone: it
@@ -1207,19 +1325,13 @@ pub fn released(
     when: !dict.has_key(life.fighters, unit_id),
     return: #(life, []),
   )
-  let fighters = dict.delete(life.fighters, unit_id)
-  let flag = case dict.is_empty(fighters) {
-    True -> [
-      ToClient(OwnCombatState(in_combat: False)),
-      ToViewers(unit_news.CombatState(in_combat: False)),
-      CombatLeft,
-    ]
-    False -> []
-  }
-  let strikers = set.delete(life.strikers, unit_id)
-  let #(life, timers) =
-    health_clock_settled(life: Life(..life, fighters:, strikers:))
-  #(life, list.append(flag, timers))
+  combat_marked(life:, change: fn(life) {
+    Life(
+      ..life,
+      fighters: dict.delete(life.fighters, unit_id),
+      strikers: set.delete(life.strikers, unit_id),
+    )
+  })
 }
 
 /// A timer of the rule fired. A health tick adds its share, capped at the maximum, and a
@@ -1272,9 +1384,7 @@ pub fn left(life life: Life) -> List(TimerId) {
 /// Whether health should be regenerating: the player is alive, out of combat and
 /// below its maximum.
 fn regenerates_health(life life: Life) -> Bool {
-  life.state == Alive
-  && dict.is_empty(life.fighters)
-  && life.health < life.max_health
+  life.state == Alive && !in_combat(life:) && life.health < life.max_health
 }
 
 /// The health clock made to match `regenerates_health`: started when it should
@@ -1636,9 +1746,10 @@ pub fn vitals(life life: Life) -> damage.Vitals {
   )
 }
 
-/// Whether the player is in combat: a creature holds it on its threat list.
+/// Whether the player is in combat: a creature holds it on its threat list, or it is in a
+/// duel.
 pub fn in_combat(life life: Life) -> Bool {
-  !dict.is_empty(life.fighters)
+  !dict.is_empty(life.fighters) || life.duel != NoDuel
 }
 
 /// The three things the rules of the character read of the player's life, which they

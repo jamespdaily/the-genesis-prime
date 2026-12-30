@@ -16,7 +16,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
-import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/spell_plan.{type Sources}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -49,15 +49,15 @@ fn refused_for_a_type_42_row(
 }
 
 /// What the plan makes of the row, as a name: `applied`, the name of the reason it is left out,
-/// or the plan's own refusal.
-fn outcome_of(tables tables: Tables, effect effect: Spell4Effects) -> String {
+/// or the plan's own refusal. The caller builds `sources` once for all its rows: it groups the
+/// whole tables.
+fn outcome_of(
+  tables tables: Tables,
+  sources sources: Sources,
+  effect effect: Spell4Effects,
+) -> String {
   case
-    spell_plan.read_row(
-      tables:,
-      sources: spell_plan.sources_of(tables:),
-      place: spell_tables.pressed,
-      effect:,
-    )
+    spell_plan.read_row(tables:, sources:, place: spell_tables.pressed, effect:)
   {
     Ok(spell_plan.Applied(..)) -> "applied"
     Ok(spell_plan.LeftOut(why: spell_plan.AimedAtOtherUnits)) ->
@@ -81,9 +81,10 @@ pub fn every_type_42_row_is_applied_dropped_or_left_out_by_a_named_reason_test()
   let rows = type_42_rows(tables:)
   assert list.length(rows) == 251
     as "Spell4Effects holds 251 rows of effectType 42 (table_rows -- Spell4Effects effectType=42)"
+  let sources = spell_plan.sources_of(tables:)
   let counts =
     list.fold(rows, dict.new(), fn(counts, effect) {
-      dict.upsert(counts, outcome_of(tables:, effect:), fn(found) {
+      dict.upsert(counts, outcome_of(tables:, sources:, effect:), fn(found) {
         case found {
           Some(count) -> count + 1
           None -> 1
@@ -248,7 +249,7 @@ pub fn no_ability_a_player_holds_names_an_objective_left_open_test() -> Nil {
   let reached =
     list.filter(rows, fn(row) {
       set.contains(routed, row.spell_id)
-      && outcome_of(tables:, effect: row) == "applied"
+      && outcome_of(tables:, sources:, effect: row) == "applied"
       && case activate.planned_of(activations:, spell4_id: row.spell_id) {
         Ok(activate.Planned(..)) -> True
         Ok(activate.CannotBePlanned(..))

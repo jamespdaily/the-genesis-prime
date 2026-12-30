@@ -38,9 +38,9 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/worn_gear.{type Gear}
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/copy.{
-  type Bars, type Change, type Quests, type Revisions, BarsChanged, GearChanged,
-  GroupChanged, GuildChanged, ItemsChanged, LevelChanged, PathChanged,
-  QuestsChanged, Revisions, TitleChanged, TradeskillsChanged,
+  type Bars, type Change, type Quests, type Revisions, BarsChanged, BodyChanged,
+  GearChanged, GroupChanged, GuildChanged, ItemsChanged, LevelChanged,
+  PathChanged, QuestsChanged, Revisions, TitleChanged, TradeskillsChanged,
 }
 import gleam/dict.{type Dict}
 import gleam/int
@@ -238,7 +238,10 @@ pub fn take(
           applied(copies: Copies(..copies, quests:, revisions:), change:)
         PathChanged(path:) ->
           applied(copies: Copies(..copies, path:, revisions:), change:)
-        TitleChanged(..) | GuildChanged(..) | GroupChanged(..) ->
+        TitleChanged(..)
+        | BodyChanged(..)
+        | GuildChanged(..)
+        | GroupChanged(..) ->
           applied(copies: Copies(..copies, revisions:), change:)
         TradeskillsChanged(tiers:) ->
           applied(

@@ -18,6 +18,7 @@
 //// |---|---|---|---|
 //// | `Declined`, by the player asked | declined | nothing | nothing |
 //// | `Forfeited` | nothing | nothing | forfeit (2) |
+//// | `Yielded`, by a player a blow of its opponent left at 1 health | nothing | nothing | defeated (0) |
 //// | `Died`, `Left` | cancelled | cancelled | forfeit by leaving (3) |
 //// | the player asked `Moved` into a Sanctuary | declined | cancelled | forfeit by leaving |
 //// | the challenger `Moved` into a Sanctuary | cancelled | cancelled | forfeit by leaving |
@@ -25,7 +26,11 @@
 ////
 //// - **One at a time:** a player is in at most one duel, so it ends once.
 //// - **The reasons** of a refusal are the client's (`enum.DuelFailure`); the first that holds
-////   is told, in the order `judged` asks them. A countdown counts as a duel there.
+////   is told, in the order `judged` asks them. A countdown counts as a duel there. A target
+////   that ignores the asker (11) or ignores duel requests (15) comes after the range,
+////   bezgelor's order; a group of both factions (18), after the faction, a server choice.
+//// - **The terms** of a player (`message.DuelTerms`) are the ones its character last told the
+////   map. Only an ask reads them, so a change leaves an open request as it is.
 //// - **Only the player asked** holds a challenge it can answer (`0x140701150`,
 ////   `0x140701180`). The client's yes and no have no body, so the unit names the challenger
 ////   it last sent its client: an answer that the unit took before the next question changes
@@ -53,9 +58,10 @@ import genesis_prime/data/message/duel_end_reason.{
   ForfeitByLeaving, LeftArea, Other,
 }
 import genesis_prime/data/message/duel_failure.{
-  type DuelFailure, AlreadyDueling, Dead, InCombat, InvalidTarget,
-  NotAllowedHere, NotAllowedWhereTargetIs, OtherFaction, RequestPending,
-  TargetAlreadyDueling, TargetDead, TargetInCombat, TargetRequestPending, TooFar,
+  type DuelFailure, AlreadyDueling, CrossFactionGroup, Dead, IgnoredByTarget,
+  InCombat, InvalidTarget, NotAllowedHere, NotAllowedWhereTargetIs, OtherFaction,
+  RequestPending, TargetAlreadyDueling, TargetDead, TargetInCombat,
+  TargetRequestPending, TargetTakesNoRequests, TooFar,
 }
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
@@ -63,8 +69,8 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
-  type DuelNews, DuelChallenged, DuelCountsDown, DuelEnded, DuelFailed,
-  DuelLeftArea, DuelStarted, DuelWarningCancelled,
+  type DuelNews, type DuelTerms, DuelChallenged, DuelCountsDown, DuelEnded,
+  DuelFailed, DuelLeftArea, DuelStarted, DuelTerms, DuelWarningCancelled,
 }
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
@@ -109,6 +115,9 @@ pub type Duellist {
     loaded: Bool,
     /// The zone it is in is a Sanctuary, which allows no duel.
     sanctuary: Bool,
+    character_id: Int,
+    /// What it takes of duel requests, as its character last told the map.
+    terms: DuelTerms,
   )
 }
 
@@ -137,6 +146,8 @@ pub type Input {
   Moved(player: Duellist)
   Died(player: UnitAddress)
   Left(player: UnitAddress)
+  /// The player of `player` was brought to its least health by its opponent's blow.
+  Yielded(player: UnitAddress)
   /// The time of the earliest deadline has come.
   Due
 }
@@ -185,6 +196,11 @@ type Side {
   Side(address: UnitAddress, unit_id: Int, faction_id: Int, place: Place)
 }
 
+/// The terms of a player whose character told the map none: it refuses nobody.
+pub fn open_terms() -> DuelTerms {
+  DuelTerms(ignores_all: False, ignored: dict.new(), cross_faction_group: False)
+}
+
 /// No duel.
 pub fn new() -> Duels {
   Duels(of: dict.new())
@@ -193,6 +209,24 @@ pub fn new() -> Duels {
 /// Whether the player is in a duel or a challenge: only such a player's moves and end matter.
 pub fn holds(duels duels: Duels, player player: UnitAddress) -> Bool {
   dict.has_key(duels.of, player)
+}
+
+/// Whether the two are in one duel that has started, so a blow of one may reach the other.
+pub fn fighting(
+  duels duels: Duels,
+  first first: UnitAddress,
+  second second: UnitAddress,
+) -> Bool {
+  case dict.get(duels.of, first) {
+    Ok(Duel(stage: Active(..), ..) as duel) ->
+      first != second
+      && {
+        duel.challenger.address == second || duel.opponent.address == second
+      }
+    Ok(Duel(stage: Waiting(..), ..))
+    | Ok(Duel(stage: Countdown(..), ..))
+    | Error(Nil) -> False
+  }
 }
 
 /// The time the earliest challenge runs out, countdown ends or player beyond a circle loses,
@@ -304,6 +338,14 @@ pub fn step(
       case dict.get(duels.of, player) {
         Ok(duel) -> broken_off(duels:, duel:, by: player)
         Error(Nil) -> #(duels, [])
+      }
+    Yielded(player:) ->
+      case dict.get(duels.of, player) {
+        Ok(Duel(stage: Active(..), ..) as duel) ->
+          ended(duels:, duel:, loser: side(duel:, of: player), reason: Defeated)
+        Ok(Duel(stage: Waiting(..), ..))
+        | Ok(Duel(stage: Countdown(..), ..))
+        | Error(Nil) -> #(duels, [])
       }
     Due ->
       unit_address.sorted_entries(duels.of)
@@ -577,6 +619,11 @@ fn judged(
     when: challenger.faction_id != opponent.faction_id,
     return: Error(OtherFaction),
   )
+  use <- bool.guard(
+    when: challenger.terms.cross_faction_group
+      || opponent.terms.cross_faction_group,
+    return: Error(CrossFactionGroup),
+  )
   use <- bool.guard(when: in_combat, return: Error(InCombat))
   use <- bool.guard(when: target_in_combat, return: Error(TargetInCombat))
   use <- bool.guard(
@@ -586,6 +633,14 @@ fn judged(
     )
       >. range *. range,
     return: Error(TooFar),
+  )
+  use <- bool.guard(
+    when: dict.has_key(opponent.terms.ignored, challenger.character_id),
+    return: Error(IgnoredByTarget),
+  )
+  use <- bool.guard(
+    when: opponent.terms.ignores_all,
+    return: Error(TargetTakesNoRequests),
   )
   Ok(opponent)
 }
@@ -678,7 +733,19 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Duels",
-      missing: "Duellists hurt each other with aimed attacks: the server does not send the two the PvP flag of each other (0x8BD), so their clients refuse an attack with 322.",
+      missing: "Only damage that lands once at an ability's go reaches the duel opponent: damage over time, the blows of a field or of an area that strikes again, damage behind a condition on the struck unit, debuffs, stuns and other controls of a duellist's ability never land on the other.",
+    ),
+    gap.Entry(
+      area: "Duels",
+      missing: "A duellist's drains, and its procs but the ones that wait for a deflected attack, and the blows of a bot, a summon or a pet of it, never reach the opponent, and a class's automatic attack strikes nobody.",
+    ),
+    gap.Entry(
+      area: "Duels",
+      missing: "A player outside the duel can heal a duellist.",
+    ),
+    gap.Entry(
+      area: "Duels",
+      missing: "A duel's blows are worked out as a player's on a creature: GameFormula 1238 and 1239, the PvP damage ratings, are not read, and the players keep their own stats while their clients show those of item level 90.",
     ),
     gap.Entry(
       area: "Duels",
@@ -699,10 +766,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Duels",
       missing: "The client's no (0xE9) names no challenge, so a no sent before the client read that its challenge had ended declines the next challenge, if one reached the unit in between.",
-    ),
-    gap.Entry(
-      area: "Duels",
-      missing: "A player cannot ignore duel requests (0x170), so the reasons 11 and 15 are never sent, and reason 18, a cross-faction group, is not sent.",
     ),
     gap.Entry(
       area: "Duels",

@@ -123,6 +123,9 @@
 ////   - A `LookChanged` for a unit the viewer does not show, or no longer shows, is dropped
 ////     and writes nothing; a viewer that shows the owner again gets a new `Appeared`
 ////     with the overlay.
+////   - A look bought at a stylist can change the unit's bones: the owner's connection writes
+////     0x931 to its own client and tells each viewer `BonesChanged`, which the viewer writes
+////     for a unit it shows; a viewer that shows the owner later reads them from its 0x262.
 ////   - The owner dying ends its disguise in the death's step (the 0x933 restore); a camp
 ////     or the Holocrypt sends the viewers `Removed` and no 0x933.
 //// - **A rider** is told by its moves and its 0x262, not by the map: each says the ride its
@@ -671,8 +674,7 @@ pub fn map_sent(
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),
     ])
-    map_message.Duel(news:) ->
-      duel.told(entered:, now_ms: now.monotonic_ms, news:)
+    map_message.Duel(news:) -> duel.told(entered:, unit_settings:, now:, news:)
     // The client does nothing for a unit it does not hold (opcode.0x755).
     map_message.ChairInUse(chair_unit_id:, in_use:) ->
       shown_frame(
@@ -801,6 +803,7 @@ pub fn player_appeared(
     ),
     pvp_flagged: int.bitwise_and(unit.pvp_flags, 1) == 1,
     group_id: unit.group_id,
+    dueling: entered.duel_opponent == Some(unit.unit_id),
     faction_id: unit.tail.faction_id,
   )
 }
@@ -863,6 +866,7 @@ pub fn viewer_takes(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.BonesChanged(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
@@ -951,8 +955,14 @@ pub fn viewer_takes(
             )),
           ),
         )
+      // The 0x262 carries the player's true PvP flags, so the duel opponent is flagged
+      // again for this client (`duel.flagged`).
       let created = [
         out.Write(unit_frame.unit_created_frame(unit:)),
+        ..case entered.duel_opponent == Some(unit_id) {
+          True -> [duel.flagged(unit_id:)]
+          False -> []
+        }
       ]
       let #(entered, written) = ridden_and_moved(entered)
       #(entered, list.append(created, written))
@@ -1381,6 +1391,12 @@ pub fn viewer_takes(
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(entered, [
         out.Write(connection_frames.unit_title_frame(unit_id:, title_id:)),
+      ])
+    }
+    unit_news.BonesChanged(bones:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(entered, [
+        out.Write(connection_frames.unit_bones_frame(unit_id:, bones:)),
       ])
     }
     unit_news.GroupChanged(group_id:) -> {
@@ -1955,6 +1971,7 @@ fn creature_news(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.BonesChanged(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
@@ -2054,6 +2071,7 @@ fn life_news(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.BonesChanged(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)

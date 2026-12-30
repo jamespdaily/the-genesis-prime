@@ -16464,6 +16464,109 @@ from written;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `save_look` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_look.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveLookRow {
+  SaveLookRow(character_id: Int)
+}
+
+/// Stores the labels `$4`, their values `$5` and the bone values `$6` as the look of the character
+/// `$1` of the account `$2`, and pays for it, all or none, in one statement. `$7` says what pays:
+/// 0 nothing, 1 the character's currency type `$8`, 2 the account's account currency type `$8`;
+/// the payment lowers the amount from `$9` to `$10`.
+///
+/// It changes only while the character is still held by the login that asks (`session_epoch` $3)
+/// and, when something pays, only while the amount held is exactly `$9`; otherwise it changes
+/// nothing and returns no row. The statement runs after lock_character_for_save.sql in one
+/// transaction, and the account's tokens are debited on their own amount, as save_costume.sql's.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_look(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: List(Int),
+  arg_5: List(Int),
+  arg_6: List(Int),
+  arg_7: Int,
+  held_currency_type_id: Int,
+  arg_9: Int,
+  arg_10: Int,
+) -> Result(pog.Returned(SaveLookRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    decode.success(SaveLookRow(character_id:))
+  }
+
+  "-- Stores the labels `$4`, their values `$5` and the bone values `$6` as the look of the character
+-- `$1` of the account `$2`, and pays for it, all or none, in one statement. `$7` says what pays:
+-- 0 nothing, 1 the character's currency type `$8`, 2 the account's account currency type `$8`;
+-- the payment lowers the amount from `$9` to `$10`.
+--
+-- It changes only while the character is still held by the login that asks (`session_epoch` $3)
+-- and, when something pays, only while the amount held is exactly `$9`; otherwise it changes
+-- nothing and returns no row. The statement runs after lock_character_for_save.sql in one
+-- transaction, and the account's tokens are debited on their own amount, as save_costume.sql's.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+spent as (
+  update character_currency as held
+  set amount = $10::bigint
+  from allowed
+  where $7::int = 1
+    and held.character_id = allowed.character_id
+    and held.currency_type_id = $8
+    and held.amount = $9::bigint
+  returning held.amount
+),
+tokens as (
+  update account_currency as held
+  set amount = $10::bigint
+  from allowed
+  where $7::int = 2
+    and held.account_id = $2
+    and held.account_currency_type_id = $8
+    and held.amount = $9::bigint
+  returning held.amount
+)
+update character
+set look_labels = $4::bigint[], look_values = $5::bigint[], bones = $6::bigint[]
+from allowed
+where character.character_id = allowed.character_id
+  and (
+    $7::int = 0
+    or exists (select 1 from spent)
+    or exists (select 1 from tokens)
+  )
+returning character.character_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.int(held_currency_type_id))
+  |> pog.parameter(pog.int(arg_9))
+  |> pog.parameter(pog.int(arg_10))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `save_place` query
 /// defined in `./src/genesis_prime/platform/store/sql/save_place.sql`.
 ///

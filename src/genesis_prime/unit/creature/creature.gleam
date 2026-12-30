@@ -320,7 +320,6 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/forced_move
-import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
 import genesis_prime/shared/combat/kill_share.{type Hit}
 import genesis_prime/shared/combat/strike_tell.{
@@ -2209,7 +2208,9 @@ fn with_stack(
 }
 
 /// The strike with the blows and states of its failed gates dropped, and the effect ids
-/// of those passed. A corpse reads no gate: the hit rule answers it `Refused(Dead)`.
+/// of those passed, checked against the creature's own subject (`prerequisite.of_creature`: its
+/// level, factions, combat state, vitals, difficulty and Creature2 row, and the caster as the
+/// second unit). A corpse reads no gate: the hit rule answers it `Refused(Dead)`.
 fn gated(
   state state: State,
   tell tell: StrikeTell,
@@ -2217,45 +2218,16 @@ fn gated(
 ) -> #(StrikeTell, List(Int)) {
   case tell.gates, creature_life.is_dead(life: state.life) {
     [], _ | _, True -> #(tell, [])
-    [_, ..], False -> gates_checked(state:, tell:, now_ms:)
+    [_, ..], False ->
+      strike_tell.gated(
+        tell:,
+        subject: prerequisite.of_creature(facts: creature_facts(
+          state:,
+          tell:,
+          now_ms:,
+        )),
+      )
   }
-}
-
-/// The strike's gates checked against the creature's own subject
-/// (`prerequisite.of_creature`: its level, factions, combat state, vitals, difficulty and
-/// Creature2 row, and the caster as the second unit), in the strike's order: the strike
-/// without the blows (`hit.Blow.spell4_effects_id`) and states (`ControlTell.effect_id`) of
-/// the rows that did not pass, which the hit rule then sees, and the effect ids that passed.
-/// A gate that reads something the subject does not hold (`prerequisite.NotRead`) does not
-/// pass.
-fn gates_checked(
-  state state: State,
-  tell tell: StrikeTell,
-  now_ms now_ms: Int,
-) -> #(StrikeTell, List(Int)) {
-  let subject =
-    prerequisite.of_creature(facts: creature_facts(state:, tell:, now_ms:))
-  let #(passing, failing) =
-    list.partition(tell.gates, fn(gate) {
-      case prerequisite.check(prerequisite: gate.prerequisite, subject:) {
-        prerequisite.Passes -> True
-        prerequisite.Fails | prerequisite.NotRead(..) -> False
-      }
-    })
-  let passed = list.map(passing, fn(gate) { gate.effect_id })
-  let failed = list.map(failing, fn(gate) { gate.effect_id })
-  let offence =
-    hit.Offence(
-      ..tell.offence,
-      blows: list.filter(tell.offence.blows, fn(blow) {
-        !list.contains(failed, blow.spell4_effects_id)
-      }),
-    )
-  let controls =
-    list.filter(tell.controls, fn(control) {
-      !list.contains(failed, control.effect_id)
-    })
-  #(strike_tell.Strike(..tell, offence:, controls:), passed)
 }
 
 /// What the creature holds that its gates read, for `prerequisite.of_creature`: its level and
@@ -3006,7 +2978,7 @@ fn told_by_a_player(
     map_message.Strike(tell:) -> Strike(tell:)
     map_message.TargetMoved(place:, seq:, hit_radius:) ->
       TargetMoved(by:, place:, seq:, hit_radius:)
-    map_message.StrikeAnswered(answered:) -> StrikeAnswered(answered:)
+    map_message.StrikeAnswered(answered:, ..) -> StrikeAnswered(answered:)
     map_message.ModifierStarts(source:, modifier:) ->
       ModifierStarts(by:, source:, modifier:)
     map_message.ModifierEnds(source:) -> ModifierEnds(source:)

@@ -29,8 +29,8 @@
 ////   it is read in both, on damage rows and on state rows, also beside other conditions and in a
 ////   nested row (`Spell4Effects.178565`, `.158937`): one Veteran condition of a gate that needs
 ////   all of its own fails it. What the world does not decide of a target prerequisite on a
-////   damage row is not read, bar a boss's facing gate (`facing_gate`): the row strikes every
-////   target.
+////   damage row is not read, bar a boss's facing gate (`facing_gate`) and a gate on the target's
+////   own movement (`movement_gates`): the row strikes every target.
 //// - **A boss's kit** (`BossKit`) casts its spell without the rows the server has no meaning
 ////   for (`left_out`): RavelSignal, FacilityModification (71) and SpellForceRemove rows,
 ////   a state row with a durationTime of 0 and a forced move on a struck player. Its Fluff rows
@@ -871,6 +871,30 @@ pub fn facing_gate(
     })
   })
   |> result.map(fn(found) { found.1 })
+}
+
+/// The gates of these damage rows that a struck player checks against its own movement state as
+/// the strike lands: each row's target apply prerequisite that asks for that state and nothing
+/// else of the player (`prerequisite.asks_movement_alone`), as Seismic Tremor's row 75900 asks
+/// that the player is not in a jump (Prerequisite 12848). By the row's Spell4Effects id.
+pub fn movement_gates(
+  tables tables: table_store.Tables,
+  effects effects: List(Spell4Effects),
+) -> Dict(Int, game_prerequisite.Prerequisite) {
+  list.filter_map(effects, fn(effect) {
+    use #(_, gate) <- result.try(
+      gate_where(
+        tables:,
+        prerequisite_id: effect.prerequisite_id_target_apply,
+        asks: fn(_) { True },
+      ),
+    )
+    case game_prerequisite.asks_movement_alone(prerequisite: gate) {
+      True -> Ok(#(effect.id, gate))
+      False -> Error(Nil)
+    }
+  })
+  |> dict.from_list
 }
 
 /// The prerequisite's row and the gate loaded from it, when the row is one `asks` takes.

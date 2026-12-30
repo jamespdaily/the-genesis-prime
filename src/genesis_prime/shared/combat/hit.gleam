@@ -18,7 +18,7 @@
 ////                                                                 x damage taken multiplier + damage taken offset, never below 0
 ////                                                                 the absorbs whose mask holds its type take from it, oldest first
 ////                                                                 the shield takes up to its share of the rest, limited by the rest and by what it holds
-////                                                      health' = max(0, health - damage); killed at 0
+////                                                      health' = max(the least health, health - damage); killed at 0
 //// ```
 ////
 //// - **A blow that waits for its target** is one whose formula names a target kind
@@ -371,13 +371,17 @@ pub fn heal_roll_taken(
 /// The hit rule: what `offence` does to a unit with `target` vitals, `absorbs` and
 /// `defence`, on `rolls`. A health of 0 is a dead unit, which no strike reaches
 /// (genesis_prime/unit/creature/creature_life and genesis_prime/unit/life/player_life refuse
-/// it first). A unit that holds no pool passes `[]`.
+/// it first). A unit that holds no pool passes `[]`. No blow leaves the target less than
+/// `least_health`: 0 for a strike that may kill, 1 for a duel opponent's (the duel ends
+/// there, and no one dies of it). A blow stopped there is told as the whole blow, with no
+/// killed bit and no overkill.
 pub fn apply(
   target target: damage.Vitals,
   absorbs absorbs: List(Absorb),
   offence offence: Offence,
   defence defence: Defence,
   rolls rolls: Rolls,
+  least_health least_health: Int,
 ) -> Outcome {
   let deflect_chance =
     float.max(0.0, defence.deflect_chance -. offence.strikethrough)
@@ -435,8 +439,13 @@ pub fn apply(
               |> int.min(rest)
               |> int.min(shield_left)
             let to_health = rest - shielded
-            let overkill = int.max(0, to_health - left)
-            let kills = left > 0 && to_health >= left
+            let floor = int.min(least_health, left)
+            let after = int.max(floor, left - to_health)
+            let overkill = case floor {
+              0 -> int.max(0, to_health - left)
+              _ -> 0
+            }
+            let kills = left > 0 && after == 0
             let description =
               Description(
                 spell4_effects_id: blow.spell4_effects_id,
@@ -455,7 +464,7 @@ pub fn apply(
               )
             #(
               [description, ..done],
-              int.max(0, left - to_health),
+              after,
               shield_left - shielded,
               absorbs_left,
               killed || kills,

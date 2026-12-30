@@ -896,16 +896,18 @@ pub fn a_dungeons_points_and_medal_reach_the_client_test() -> Nil {
         _ -> Error(Nil)
       }
     })
-  // Grond's 500, Gurka's 500, Drokk's 500, then Trogun's 500 with the time bonus's 2500:
-  // Gold, tier 3, of reward type 5, Script (`0x140687d40`).
+  // Grond's 500, Gurka's 500, Drokk's 500 with the 400 of goal 976, which his death wins for a
+  // player his Homing Barrage never hit (`PublicEventObjective.medalPointValue`), then
+  // Trogun's 500 with the time bonus's 2500: Bronze, tier 1, of reward type 5, Script
+  // (`0x140687d40`).
   assert told
     == [
       Points(points_body(500)),
       GurkaDone,
       Points(points_body(1000)),
-      Points(points_body(1500)),
-      Points(points_body(4500)),
-      EndOfEvent(5, 3),
+      Points(points_body(1900)),
+      Points(points_body(4900)),
+      EndOfEvent(5, 1),
     ]
   game_client.close(game:)
   login_support.stop(started)

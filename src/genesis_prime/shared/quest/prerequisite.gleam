@@ -1113,6 +1113,17 @@ pub fn of_world() -> Subject {
   )
 }
 
+/// A player struck by a creature, for a gate its own movement decides (`asks_movement_alone`):
+/// the word of state flags its client last sent and the world difficulty, and nothing else.
+pub fn of_movement(state_flags state_flags: Int) -> Subject {
+  Subject(
+    ..of_world(),
+    seen: PlaceOnly,
+    state_flags: Some(state_flags),
+    first_unit: TheChecker,
+  )
+}
+
 /// A subject that is a player about to wear an item: its factions and the player's
 /// facts, under no cast, out of combat, with no vital and no roll. The equip
 /// check's prerequisites (genesis_prime/character/item/equip_requirement) are checked
@@ -2599,7 +2610,12 @@ pub fn unread_on_a_struck_unit(
         prerequisite_type,
       ]
       NestedRow(row:) -> unread_on_a_struck_unit(prerequisite: row)
-      UnitDeath | UnitHeldState | WhoItIs | World | ReadElsewhere -> []
+      UnitDeath
+      | UnitHeldState
+      | MovementFlags
+      | WhoItIs
+      | World
+      | ReadElsewhere -> []
     }
   })
   |> list.unique
@@ -2626,10 +2642,12 @@ type Reading {
   /// Whether the unit is dead (12): the caster's picture of a player or a creature holds the
   /// flag, and a creature holds its own.
   UnitDeath
-  /// The crowd-control states the unit holds (types 56 and 77) or its movement state flags
-  /// (types 86 and 87): a creature holds both for itself, and the caster's picture of a player
-  /// holds the first.
+  /// The crowd-control states the unit holds (types 56 and 77): a creature holds them for
+  /// itself, and the caster's picture of a player holds them.
   UnitHeldState
+  /// The unit's movement state flags (types 86 and 87), which a creature and a player each hold
+  /// for themselves.
+  MovementFlags
   /// The casts held on the unit (15, 59 and 129) and the effects listed on it (102).
   CastsHeld(prerequisite_type: Int)
   /// Whether the unit is a player (39) or which Creature2 row it is (38): known from its place
@@ -2657,8 +2675,8 @@ fn reading_of(condition condition: Condition) -> Reading {
     UnitLevel(..) -> OwnState(prerequisite_type: 1)
     TrueLevel(..) -> OwnState(prerequisite_type: 177)
     DeathState(..) -> UnitDeath
-    CcStateSet(..) | AnyCcState(..) | JumpFlag(..) | MovingFlag(..) ->
-      UnitHeldState
+    CcStateSet(..) | AnyCcState(..) -> UnitHeldState
+    JumpFlag(..) | MovingFlag(..) -> MovementFlags
     UnitClass(..) -> OwnState(prerequisite_type: 3)
     TargetOfLiveCast(..) -> CastsHeld(prerequisite_type: 15)
     StackCount(..) -> CastsHeld(prerequisite_type: 59)
@@ -2734,9 +2752,37 @@ pub fn checked_by_creature(prerequisite prerequisite: Prerequisite) -> Bool {
   && list.any(readings, fn(reading) { reading != WhoItIs })
 }
 
+/// Whether the prerequisite asks for the movement state flags of the unit it is tested on (types
+/// 86 and 87) and for nothing else but the difficulty of the world, in its own conditions and in
+/// those of the rows it nests: a gate the unit's own movement decides.
+pub fn asks_movement_alone(prerequisite prerequisite: Prerequisite) -> Bool {
+  let readings = readings_through(prerequisite:)
+  list.contains(readings, MovementFlags)
+  && list.all(readings, fn(reading) {
+    reading == MovementFlags || reading == World
+  })
+}
+
+/// What each condition reads, those of the rows it nests in place of the row.
+fn readings_through(prerequisite prerequisite: Prerequisite) -> List(Reading) {
+  list.flat_map(prerequisite.conditions, fn(condition) {
+    case reading_of(condition:) {
+      NestedRow(row:) -> readings_through(prerequisite: row)
+      OwnState(..) as reading
+      | UnitDeath as reading
+      | UnitHeldState as reading
+      | MovementFlags as reading
+      | CastsHeld(..) as reading
+      | WhoItIs as reading
+      | World as reading
+      | ReadElsewhere as reading -> [reading]
+    }
+  })
+}
+
 fn held_by_the_unit(reading reading: Reading) -> Bool {
   case reading {
-    OwnState(..) | UnitDeath | UnitHeldState | WhoItIs -> True
+    OwnState(..) | UnitDeath | UnitHeldState | MovementFlags | WhoItIs -> True
     NestedRow(row:) -> checked_by_creature(prerequisite: row)
     CastsHeld(prerequisite_type:) ->
       list.contains(ledger_types, prerequisite_type)
@@ -2843,7 +2889,7 @@ fn condition_check(
           NotRead(prerequisite_type:),
         )
         // These readings hold no type, and the one caller reads none.
-        UnitDeath | UnitHeldState | WhoItIs | ReadElsewhere -> #(
+        UnitDeath | UnitHeldState | MovementFlags | WhoItIs | ReadElsewhere -> #(
           rolls,
           NotRead(prerequisite_type: 0),
         )

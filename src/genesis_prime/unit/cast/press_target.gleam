@@ -14,6 +14,10 @@
 ////   bit 1 skips it; a Friendly target, or one in the caster's group, is refused 99 unless
 ////   the spell has mechanics flag 3; any other target is refused 99 when it is Hostile and the
 ////   spell lacks mechanics flag 4, or Neutral and the spell has mechanics flag 0.
+//// - **The viewer's duel opponent** (`player_state.PlayerState.dueling`) is Hostile to both
+////   faction tests, whatever its group and faction, and the second asks neither player for a
+////   PvP flag, which the server gives both clients for the duel (`0x1403b4560.in_duel`,
+////   `opcode.0x8bd`).
 //// - **The target block** runs only when the caster's own checks pass or queue the press
 ////   (`CheckCast` `0x1403ae8c0`, then `CheckCastTarget` `0x1403b0880`, then
 ////   `CheckCastUnitTargetRange` `0x1403b2240`): 286 for valid-target bit 4 outside the
@@ -33,7 +37,7 @@
 ////   requirement, a required zone, an unread target condition bit or a target angle that a
 ////   movement flag of the caster can waive is refused as not built; line of sight and
 ////   terrain (166); invulnerable and immune states (96, 92), a taxi
-////   ride (120) and a duel; a node on a housing plot (181, GameFormula 869); and an
+////   ride (120); a node on a housing plot (181, GameFormula 869); and an
 ////   unnamed game word at `0x7258` that can waive 323 for a PvP-flagged friendly target (read
 ////   as clear).
 
@@ -89,7 +93,7 @@ pub fn faction_precheck(
       case player_state.is_friendly(group_id: caster.group_id, state: target) {
         True -> !has(flags:, bit: target_mechanic.mechanics_friendly_passes)
         False ->
-          case target.disposition {
+          case player_state.disposition_toward(state: target) {
             Hostile ->
               !has(flags:, bit: target_mechanic.mechanics_hostile_passes)
             Neutral -> target_mechanic.is_beneficial(flags:)
@@ -251,8 +255,9 @@ fn cast_group_refusal(aim aim: spell_plan.TargetAim) -> Option(Verdict) {
   }
 }
 
-/// The faction test of a cast between players (`CheckCastPlayerTargetFaction` `0x1403b4560`,
-/// without a duel, a stated gap of `press.gaps`): a Friendly target is refused 323 when it is flagged and the caster is not,
+/// The faction test of a cast between players (`CheckCastPlayerTargetFaction` `0x1403b4560`).
+/// The duel opponent is refused 99 for a beneficial spell without mechanics flag 4, else it
+/// passes. A Friendly target is refused 323 when it is flagged and the caster is not,
 /// else passes with valid-target bit 1 or mechanics flag 3, else 99. A member of the caster's
 /// group is Friendly whatever its faction, unless the caster is flagged: then the client reads
 /// the faction alone (`GetUnitDispositionTo` `0x14045a950`). Any other target in the caster's
@@ -274,6 +279,19 @@ fn second_faction_refusal(
     True -> 0
     False -> caster.group_id
   }
+  // The duel opponent has passed the faction test as Hostile; the client asks for no PvP
+  // flag of the two and refuses it nothing as a member of a group.
+  let attacked = fn() {
+    case
+      !skips
+      && target_mechanic.is_beneficial(flags:)
+      && !has(flags:, bit: target_mechanic.mechanics_hostile_passes)
+    {
+      True -> refused_as(result: cast_result.TargetFaction)
+      False -> None
+    }
+  }
+  use <- bool.lazy_guard(when: target.dueling, return: attacked)
   case player_state.is_friendly(group_id: friendly_group, state: target) {
     True ->
       case target.pvp_flagged && !caster.pvp_flagged {
@@ -298,15 +316,7 @@ fn second_faction_refusal(
             False, _ -> refused_as(result: cast_result.TargetMustBePvpFlagged)
             True, False ->
               refused_as(result: cast_result.CasterMustBePvpFlagged)
-            True, True ->
-              case
-                !skips
-                && target_mechanic.is_beneficial(flags:)
-                && !has(flags:, bit: target_mechanic.mechanics_hostile_passes)
-              {
-                True -> refused_as(result: cast_result.TargetFaction)
-                False -> None
-              }
+            True, True -> attacked()
           }
       }
   }
