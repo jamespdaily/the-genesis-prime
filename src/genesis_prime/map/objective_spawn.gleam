@@ -84,6 +84,7 @@
 
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/gap
+import genesis_prime/data/kind/creation_type
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/kind/target_group_kind
 import genesis_prime/data/message/float32
@@ -2580,7 +2581,10 @@ fn stored_objects(
 ) -> Set(#(Int, Int)) {
   let others =
     job.creatures
-    |> list.filter(fn(creature) { creature.creation_type_enum != 0 })
+    |> list.filter(fn(creature) {
+      creation_type.kind_of(creature.creation_type_enum)
+      != creation_type.NonPlayer
+    })
     |> list.map(fn(creature) { creature.id })
     |> set.from_list
   set.filter(stored, fn(pair) { set.contains(others, pair.1) })

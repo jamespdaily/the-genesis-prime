@@ -142,9 +142,7 @@ fn exit_of_row(
     ])
   let steps = case row.objective_id {
     None -> Ok([])
-    Some(objective_id) ->
-      steps_of(row:, objective_id:, tables:, listed:)
-      |> result.map_error(fn(rule) { [rule] })
+    Some(objective_id) -> steps_of(row:, objective_id:, tables:, listed:)
   }
   case creature_broken, landing, steps {
     [], Ok(place), Ok(steps) -> Ok(Exit(place:, steps:))
@@ -219,10 +217,12 @@ fn steps_of(
   objective_id objective_id: Int,
   tables tables: table_store.Tables,
   listed listed: Dict(Int, List(#(quest_row.Objective, Step))),
-) -> Result(List(Step), String) {
+) -> Result(List(Step), List(String)) {
   case dict.get(listed, objective_id) {
     Error(Nil) ->
-      Error("no Quest2 row lists the objective " <> int.to_string(objective_id))
+      Error([
+        "no Quest2 row lists the objective " <> int.to_string(objective_id),
+      ])
     Ok(places) ->
       case
         list.all(places, fn(place) {
@@ -232,12 +232,12 @@ fn steps_of(
       {
         True -> Ok(list.map(places, fn(place) { place.1 }))
         False ->
-          Error(
+          Error([
             "QuestObjective "
             <> int.to_string(objective_id)
             <> "'s reward pane does not list Creature2 "
             <> int.to_string(row.creature_id),
-          )
+          ])
       }
   }
 }

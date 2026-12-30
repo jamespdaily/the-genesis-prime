@@ -23,6 +23,7 @@ import genesis_prime/shared/player/zone_exit.{NotAnExit, Row, StepsUndone}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/string
 import support/fixture_tables
 import support/quest_support
@@ -97,7 +98,7 @@ pub fn an_exit_waits_for_the_steps_before_its_own_test() -> Nil {
     case landing(tables:, quests:, creature: crimson_isle), taken {
       Ok(_), True -> Nil
       Error(StepsUndone(quest_id: 5594)), False -> Nil
-      found, _ -> panic as { why <> ": " <> string.inspect(found) }
+      _, _ -> panic as why
     }
   })
 }
@@ -159,8 +160,5 @@ pub fn a_wrong_exit_row_is_refused_by_the_load_test() -> Nil {
 }
 
 fn is_taken(selected: Result(zone_exit.Exits, List(refusal.Refusal))) -> Bool {
-  case selected {
-    Ok(_) -> True
-    Error(_) -> False
-  }
+  result.is_ok(selected)
 }
