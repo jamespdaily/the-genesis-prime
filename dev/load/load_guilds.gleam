@@ -874,7 +874,12 @@ pub fn write_guild(
   members members: List(Int),
 ) -> Nil {
   let ranks =
-    founding.ranks(leader: "Leader", council: "Council", member: "Member")
+    founding.ranks(
+      kind: guild_kind.guild,
+      leader: "Leader",
+      council: "Council",
+      member: "Member",
+    )
     |> list.map(fn(rank) {
       case rank.rank_index == guild_change.joining_rank {
         True -> store.GuildRank(..rank, bank: guild_change.full_bank)

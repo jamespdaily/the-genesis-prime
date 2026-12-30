@@ -24,6 +24,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/client_request
 import genesis_prime/data/message/experience_gained
@@ -590,10 +591,12 @@ pub fn guild_character_level_up_enters_again_test() -> Nil {
 
 pub fn guild_character_drops_a_standing_asked_before_the_founding_test() -> Nil {
   use <- owned_test.run(10_000)
-  // Enter 1 is out when the founding is answered, which sends Enter 2.
+  // The client holds its empty list, and Enter 1 is out when the founding is answered, which
+  // sends Enter 2.
+  let #(listed, _) = delivered(entered(), Standing(guilds: [], enter_number: 1))
   let #(state, effects) =
     guild.founded(
-      state: entered(),
+      state: listed,
       player: player(),
       guild: guilds.standing(1, guild: 7, rank: 0, members: 1),
       now_unix_ms:,
@@ -1347,6 +1350,7 @@ pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
       inviter: guilds.character(5),
       inviter_name: "Zed Qu",
       guild: GuildId(7),
+      kind: guild_kind.guild,
       guild_name: "Guild7",
     )
   let #(invited, _) =

@@ -1,11 +1,14 @@
-//// Whether the client's 0x0481 founds a guild, and what the new guild starts with.
+//// Whether the client's 0x0481 founds a guild or a circle, and what the new one starts with.
 ////
-//// The checks, in order, each with the result the client is answered: the type is a guild's,
-//// the registrar's window is held within reach, the level (GameFormula 1044), no guild yet,
-//// the cost (GameFormula 764), the guild's name (text rule 2), the rank names (text rule 4 and
-//// no two alike), the standard (`genesis_prime/character/guild/guild_banner`) and no service
-//// token payment. That a character in a guild is answered AtMaxGuildCount is a guess the server
-//// makes. The founder's standard is the new guild's, at no further cost.
+//// The checks, in order, each with the result the client is answered: the type is a guild's or
+//// a circle's; for a guild the registrar's window is held within reach and the level
+//// (GameFormula 1044) is reached, while a circle's request names no unit and no standard
+//// (`0x140584490.circle`); fewer of the kind held than a character may be in; for a guild the
+//// cost (GameFormula 764); the name (text rule 2), the rank names (text rule 4 and no two
+//// alike), a guild's standard (`genesis_prime/character/guild/guild_banner`) and no service
+//// token payment. A circle has no level and no cost (`GuildLib.circle_cost_and_level`). That a
+//// character in a guild is answered AtMaxGuildCount is a guess the server makes. The
+//// founder's standard is the new guild's, at no further cost.
 
 import genesis_prime/character/guild/guild_banner
 import genesis_prime/data/ascii
@@ -31,13 +34,8 @@ const level_formula = 1044
 /// The GameFormula row whose dataint0 is the credits a guild costs.
 const cost_formula = 764
 
-/// The council's and the member's permissions, a guess the server makes: the council's with the
-/// rights to name a bank tab and to read the bank's logs (`permission.bits` 13 and 29).
-const council_permissions = 0x20003bc0
-
-const member_permissions = 0x800
-
-/// The guild a checked request founds: its name, its ranks and what it costs in credits.
+/// The guild or circle a checked request founds: its name, its ranks and what it costs in
+/// credits.
 pub type Founding {
   Founding(
     kind: guild_kind.Kind,
@@ -60,29 +58,35 @@ pub type Founder {
   )
 }
 
-/// The three ranks a guild starts with, under these names.
+/// The three ranks one of the kind starts with, under these names. A kind with no bank gives
+/// no rank a bank right.
 pub fn ranks(
+  kind kind: guild_kind.Kind,
   leader leader: String,
   council council: String,
   member member: String,
 ) -> List(store.GuildRank) {
+  let officers = case kind.holds_things {
+    True -> guild_change.full_bank
+    False -> guild_change.no_bank
+  }
   [
     store.GuildRank(
       rank_index: guild_change.leader_rank,
       name: leader,
-      permissions: guild_kind.guild.rights,
-      bank: guild_change.full_bank,
+      permissions: kind.rights,
+      bank: officers,
     ),
     store.GuildRank(
       rank_index: guild_change.second_rank,
       name: council,
-      permissions: council_permissions,
-      bank: guild_change.full_bank,
+      permissions: kind.second_rank_rights,
+      bank: officers,
     ),
     store.GuildRank(
       rank_index: guild_change.joining_rank,
       name: member,
-      permissions: member_permissions,
+      permissions: kind.lowest_rank_rights,
       bank: guild_change.no_bank,
     ),
   ]
@@ -94,23 +98,20 @@ pub fn checked(
   request request: GuildRegister,
   founder founder: Founder,
 ) -> Result(Founding, GuildResult) {
-  let cost = formula(tables, cost_formula)
-  use <- bool.guard(
-    when: request.guild_type != guild_kind.guild.guild_type,
-    return: Error(guild_result.UnableToProcess),
+  use kind <- result.try(
+    guild_kind.of(request.guild_type)
+    |> result.replace_error(guild_result.UnableToProcess),
   )
+  use <- place_of_founding(tables, kind, request, founder)
   use <- bool.guard(
-    when: !founder.registrar,
-    return: Error(guild_result.VendorOutOfRange),
+    when: list.count(founder.guild_types, fn(held) { held == kind.guild_type })
+      >= kind.memberships,
+    return: Error(kind.full_at_founding),
   )
-  use <- bool.guard(
-    when: founder.level < formula(tables, level_formula),
-    return: Error(guild_result.NotHighEnoughLevel),
-  )
-  use <- bool.guard(
-    when: founder.guild_types != [],
-    return: Error(guild_result.AtMaxGuildCount),
-  )
+  let cost = case kind.holds_things {
+    True -> formula(tables, cost_formula)
+    False -> 0
+  }
   use <- bool.guard(
     when: founder.credits < cost,
     return: Error(guild_result.NotEnoughCredits),
@@ -121,6 +122,7 @@ pub fn checked(
   )
   let ranks =
     ranks(
+      kind:,
       leader: request.master_rank_name,
       council: request.council_rank_name,
       member: request.member_rank_name,
@@ -135,21 +137,44 @@ pub fn checked(
       != list.length(names),
     return: Error(guild_result.DuplicateRankName),
   )
-  use banner <- result.try(guild_banner.checked(
-    tables:,
-    standard: request.standard,
-  ))
+  use banner <- result.try(case kind.holds_things {
+    True -> guild_banner.checked(tables:, standard: request.standard)
+    False -> Ok(store.no_banner)
+  })
   use <- bool.guard(
     when: request.alternate_cost != 0,
     return: Error(guild_result.UnableToProcess),
   )
-  Ok(Founding(
-    kind: guild_kind.guild,
-    name: request.name,
-    ranks:,
-    cost:,
-    banner:,
-  ))
+  Ok(Founding(kind:, name: request.name, ranks:, cost:, banner:))
+}
+
+/// A guild is founded at a registrar and from a level. A circle is founded anywhere, and its
+/// request carries no unit and a standard of zeros, which is all the client sends.
+fn place_of_founding(
+  tables: table_store.Tables,
+  kind: guild_kind.Kind,
+  request: GuildRegister,
+  founder: Founder,
+  then: fn() -> Result(Founding, GuildResult),
+) -> Result(Founding, GuildResult) {
+  case kind.holds_things {
+    True -> {
+      use <- bool.guard(
+        when: !founder.registrar,
+        return: Error(guild_result.VendorOutOfRange),
+      )
+      use <- bool.guard(
+        when: founder.level < formula(tables, level_formula),
+        return: Error(guild_result.NotHighEnoughLevel),
+      )
+      then()
+    }
+    False ->
+      case request.unit_id == 0 && request.standard == store.no_banner {
+        True -> then()
+        False -> Error(guild_result.UnableToProcess)
+      }
+  }
 }
 
 /// 3 to 25 letters of the client's text rules and digits, with single spaces between words.

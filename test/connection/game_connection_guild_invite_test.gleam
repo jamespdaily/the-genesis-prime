@@ -4,6 +4,7 @@
 //// character that holds it.
 
 import bots/bot_frames
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/platform/guilds/guilds_rule
@@ -29,6 +30,7 @@ fn invite(invitee: String) -> Tell {
       inviter: store.character_id(1),
       inviter_name: "Zed Qu",
       guild: GuildId(7),
+      kind: guild_kind.guild,
       guild_name: "Guild7",
     )
   guild_tell.Invite(invitation:, invitee:)

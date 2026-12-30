@@ -533,6 +533,20 @@ pub fn guild_character_invite_refusals_test() -> Nil {
   // What the invited connection refuses, which frees the inviter's one request.
   let holder = holding()
   let member = in_guild_7(rank: 9, members: 3)
+  let other_guild =
+    given(
+      entered(invitee()),
+      invitee(),
+      Standing(
+        guilds: [
+          Counted(
+            guild: guilds.standing(2, guild: 8, rank: 9, members: 3),
+            online_count: 1,
+          ),
+        ],
+        enter_number: 1,
+      ),
+    ).0
   let free = in_none(invitee())
   list.each(
     [
@@ -543,9 +557,10 @@ pub fn guild_character_invite_refusals_test() -> Nil {
         [],
         guild_result.UnknownCharacter,
       ),
+      #("in this guild", member, invitee(), [], guild_result.AlreadyAMember),
       #(
-        "in a guild",
-        member,
+        "in another guild",
+        other_guild,
         invitee(),
         [],
         guild_result.CharacterCannotJoinMoreGuilds,
@@ -647,8 +662,11 @@ pub fn guild_character_invite_expiry_closes_the_window_test() -> Nil {
   let #(_, effects_back) = back(leader(), effects)
   assert results(effects_back)
     == [#(guild_result.PendingInviteExpired, "Abe Cd")]
-  // An accept after it does nothing.
-  assert answers(after, True) == #(after, [])
+  // An accept after it is told there is none, since a circle's window stays open
+  // (`lua.CirclesMain.invite_window`).
+  let #(still, late) = answers(after, True)
+  assert still == after && commands(late) == []
+  assert results(late) == [#(guild_result.NoPendingInvites, "")]
 
   // The old timer after an answer does nothing.
   list.each([True, False], fn(accepted) {
