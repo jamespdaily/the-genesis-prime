@@ -13,6 +13,7 @@ import genesis_prime/character/character
 import genesis_prime/character/character_out.{ToUnit}
 import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
+import genesis_prime/character/friendship/friendship_step
 import genesis_prime/character/friendship/own_status
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
@@ -91,6 +92,20 @@ pub fn the_duel_wish_goes_on_through_a_map_change_test() -> Nil {
     )),
   )
     as "the new map is told the terms"
+  let nobody_ignored = character.State(..attached, ignored: dict.new())
+  let assert [
+    ToUnit(unit_message.TellMap(told: map_message.DuelTermsSet(terms:, ..), ..)),
+  ] =
+    friendship_step.duel_terms_changed(before: attached, state: nobody_ignored)
+    as "the map is told a changed ignore list"
+  assert terms.ignored == dict.new() && terms.ignores_all
+    as "with the terms it leaves"
+  assert friendship_step.duel_terms_changed(
+      before: nobody_ignored,
+      state: nobody_ignored,
+    )
+    == []
+    as "a step that changed none tells nothing"
 }
 
 pub fn friendship_entry_realm_matches_chat_test() -> Nil {

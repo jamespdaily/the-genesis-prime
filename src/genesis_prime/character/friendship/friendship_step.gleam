@@ -101,11 +101,10 @@ fn duel_terms(state state: State) -> map_message.DuelTerms {
 /// nobody until told: none when it refuses nobody.
 pub fn duel_terms_entered(state state: State) -> List(Out) {
   let terms = duel_terms(state:)
-  case
-    terms.ignores_all
-    || !dict.is_empty(terms.ignored)
-    || terms.cross_faction_group
-  {
+  // Every field is named, so a term added to the record cannot be left out here.
+  let map_message.DuelTerms(ignores_all:, ignored:, cross_faction_group:) =
+    terms
+  case ignores_all || !dict.is_empty(ignored) || cross_faction_group {
     True -> [duel_terms_told(state:, terms:)]
     False -> []
   }
@@ -116,6 +115,12 @@ pub fn duel_terms_changed(
   before before: State,
   state state: State,
 ) -> List(Out) {
+  use <- bool.guard(
+    when: state.status == before.status
+      && state.ignored == before.ignored
+      && state.group == before.group,
+    return: [],
+  )
   let terms = duel_terms(state:)
   use <- bool.guard(when: terms == duel_terms(state: before), return: [])
   [duel_terms_told(state:, terms:)]
