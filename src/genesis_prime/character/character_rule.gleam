@@ -1099,7 +1099,7 @@ fn forwarded(
     intent_character.AfterUnit(client_request.Costume(asked:)) ->
       costume_step.asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.PvpFlag(asked:)) ->
-      pvp_flag_step.asked(state:, rules:, now:, seq:, asked:)
+      pvp_flag_step.asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.Stylist(asked:)) ->
       stylist_step.asked(state:, rules:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.RuneSlots(asked:)) ->

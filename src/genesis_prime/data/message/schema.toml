@@ -10149,6 +10149,7 @@ name = "pvp_flag_set"
 direction = "client_to_server"
 feature = "pvp_flag"
 process = "character_after_unit"
+reads = ["life"]
 evidence = "opcode.0x173"
 summary = "the client turns its PvP flag on (1) or off (0); while the time until the flag goes off runs it sends 1, which keeps the flag"
 fields = [

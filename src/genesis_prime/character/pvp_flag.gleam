@@ -14,8 +14,10 @@
 ////   guess.
 //// - **The time shown** is the client's countdown of 0x13e, ended by 0x13d. It does not clear
 ////   the flag, so the server sends 0x8bd at the end (`opcode.0x13e`, `opcode.0x13d`).
-//// - **A wish that changes nothing** does come: in a duel the client shows its own player as
-////   flagged, so its button asks off while the flag is off (`0x1403b4560.in_duel`).
+//// - **In combat** the client sends no wish (`opcode.0x173`), and the character drops one that
+////   comes. A duel's two are in combat from its start, so their button sends nothing.
+//// - **A wish that changes nothing** can still come: the client counts the time down on its
+////   own, so a 0 sent as the time ends can arrive after the flag went off here.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
@@ -47,7 +49,8 @@ pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
       "the flag is lost at a logout, and nothing forces it: no zone and no quest turns it on",
-      "flagged players cannot attack each other outside a duel: the press at a flagged player of the other faction is taken and strikes nothing",
+      "flagged players cannot attack each other outside a duel: the press at a flagged player of the other faction is taken and puts nothing on that player, no blow and no row",
+      "no condition reads the flag: prerequisite type 217 (is PvP flagged, `Prerequisite.prerequisiteTypeId.217`) is not evaluated, so what stands behind one is not decided by it",
       "the client shows a flagged player's items at item level 90 outside a match, and the server gives no scaled stats",
     ],
     fn(missing) { gap.Entry(area: "PvP flag", missing:) },

@@ -711,7 +711,7 @@ pub const after_unit = [
   Route(0x0471, "character/guild/guild", [PictureFact, PlaceFact]),
   Route(0x0473, "character/guild/guild", [PictureFact, PlaceFact]),
   Route(0x0170, "character/friendship/friend_status", []),
-  Route(0x0173, "character/pvp_flag", []),
+  Route(0x0173, "character/pvp_flag", [LifeFact]),
   Route(0x04A6, "character/guild/guild", []),
   Route(0x010C, "character/friendship/friend_status", []),
 ]

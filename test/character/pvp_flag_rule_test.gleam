@@ -1,7 +1,7 @@
 //// How the player's wish for the PvP flag (0x173) and the time until it goes off are decided
 //// (`character/pvp_flag`, `pvp_flag_step`). Expected values come from these places.
 //// - `opcode.0x173`: the client sends 0 only while flagged with no time running, else 1; a 1
-////   while the time runs keeps the flag.
+////   while the time runs keeps the flag, and nothing is sent in combat.
 //// - `opcode.0x13e`, `opcode.0x13d`: the client counts the time down and does not clear the
 ////   flag itself, so the server sends 0x8bd at the end; 0x13d ends the time shown.
 //// - The length of the time is the server's marked guess, 300,000 ms
@@ -210,7 +210,7 @@ pub fn a_wish_that_changes_nothing_sends_nothing_test() -> Nil {
   use <- owned_test.run(5000)
   list.each(
     [
-      Wish("off and asked off, as a duellist's button does", Off, False),
+      Wish("off and asked off, a wish that crossed with the timer", Off, False),
       Wish("on and asked on", On, True),
       Wish("going off and asked off", GoingOff(until_ms: 9000), False),
     ],

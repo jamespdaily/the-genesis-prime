@@ -22,17 +22,24 @@ import genesis_prime/data/message/pvp_flag_asked.{type PvpFlagAsked}
 import genesis_prime/platform/step/step.{type Now, LogDebug}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/copy.{PvpFlagChanged}
+import genesis_prime/shared/unit/unit_facts
+import gleam/bool
 import gleam/list
 import gleam/option.{None, Some}
 
-/// The player asked for its PvP flag on or off (0x173).
+/// The player asked for its PvP flag on or off (0x173). A wish in combat is dropped: the
+/// client sends none then (`opcode.0x173`, its own unit's word 0x2ac of `opcode.0x89a`).
 pub fn asked(
   state state: State,
   rules rules: Rules,
   now now: Now,
   seq seq: Int,
+  facts facts: unit_facts.Facts,
   asked asked: PvpFlagAsked,
 ) -> #(State, List(Out)) {
+  use <- bool.lazy_guard(when: facts.life.in_combat, return: fn() {
+    dropped(state:, seq:, text: "a wish for the PvP flag in combat")
+  })
   let pvp_flag_asked.PvpFlagSet(message:) = asked
   case
     pvp_flag.wished(
@@ -43,16 +50,10 @@ pub fn asked(
     )
   {
     None ->
-      character_step.answered_intent(
+      dropped(
         state:,
         seq:,
-        logged: [
-          Log(
-            level: LogDebug,
-            text: "a wish for the PvP flag that changes nothing",
-          ),
-        ],
-        frames: [],
+        text: "a wish for the PvP flag that changes nothing",
       )
     Some(decided) -> {
       let #(state, outs, copied) = carried(state:, decided:)
@@ -66,6 +67,20 @@ pub fn asked(
       )
     }
   }
+}
+
+/// The intent is settled with a debug line and nothing else.
+fn dropped(
+  state state: State,
+  seq seq: Int,
+  text text: String,
+) -> #(State, List(Out)) {
+  character_step.answered_intent(
+    state:,
+    seq:,
+    logged: [Log(level: LogDebug, text:)],
+    frames: [],
+  )
 }
 
 /// The flag's timer fired.
