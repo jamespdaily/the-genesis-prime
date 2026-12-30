@@ -149,6 +149,7 @@ import genesis_prime/unit/cast/state.{
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/cast/tool_press
 import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/sight/player_state
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/item_use
 import genesis_prime/unit/spell/proc
@@ -8118,9 +8119,11 @@ fn unit_refusals(
 /// passes the struck gates and passes the row's target apply prerequisite, a debug line for
 /// each the server cannot tell, and the rolls left (`cast_gate.reaching`).
 ///
-/// No row reaches the caster's duel opponent, so that nothing of a duel outlasts it: a debug
-/// line says so for each row that names it. A row that takes the caster's own changes off
-/// (`RemoveEffect`) still does, since those are from before the duel.
+/// No row reaches a player the cast may put none on (`player_state.takes_no_row`): the
+/// caster's duel opponent, so that nothing of a duel outlasts it, and any player who is no
+/// ally, whom an attack may not strike. A debug line says so for each row that names one. A row
+/// that takes the caster's own changes off (`RemoveEffect`) still does, since those are from
+/// before.
 fn reach_units(
   walk walk: Walk,
   planned planned: spell_effect.PlannedEffect(spell_plan.Kind),
@@ -8136,7 +8139,7 @@ fn reach_units(
   target_verdict target_verdict: TargetVerdict,
 ) -> Walk {
   let leaves_nothing = result.is_ok(spell_plan.as_remove(planned.kind))
-  let #(on_the_opponent, named) =
+  let #(withheld, named) =
     cast_gate.rows_with_units(
       rows: [row],
       aim: fn(_) { aim },
@@ -8145,16 +8148,22 @@ fn reach_units(
       struck:,
     )
     |> list.partition(fn(entry) {
-      caster.duel_opponent == Some(entry.1) && !leaves_nothing
+      !leaves_nothing
+      && player_state.takes_no_row(
+        unit_id: entry.1,
+        player: dict.get(caster.other_players, entry.1),
+        group_id: caster.group_id,
+        duel_opponent: caster.duel_opponent,
+      )
     })
   let left_out =
-    list.map(on_the_opponent, fn(entry) {
+    list.map(withheld, fn(entry) {
       Log(
         level: LogDebug,
         text: what
           <> " on unit "
           <> int.to_string(entry.1)
-          <> " is not applied: the player is the caster's duel opponent, on which nothing lasts",
+          <> " is not applied: the player is the caster's duel opponent, on which nothing lasts, or no ally, on which an attack puts nothing",
       )
     })
   let standing = list.filter(named, stands)

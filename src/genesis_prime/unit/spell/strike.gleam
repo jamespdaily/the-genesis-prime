@@ -562,6 +562,7 @@ pub fn select(
       let players =
         players_of_the_phase(
           attacker:,
+          picture:,
           asked:,
           heals: phase.heals,
           acts_on_each_unit: phase.acts_on_each_unit,
@@ -739,9 +740,12 @@ fn stacks_of(
 /// names first: the primary target when it is a player in sight and a row aims at it, and the
 /// allies the area selected (`allies`, in selection order) when a row aims at the area or the
 /// phase acts on each ally of the area (`acts_on_each_unit`), each once. A player the
-/// caster has no address for is left out; none when the phase has neither.
+/// caster has no address for is left out; none when the phase has neither. A primary target
+/// the cast may put no row on (`player_state.takes_no_row`) is told no heal; the area's allies
+/// are Friendly already (`shown.ally_candidates`).
 fn players_of_the_phase(
   attacker attacker: Attacker,
+  picture picture: Picture,
   asked asked: GoAsked,
   heals heals: List(spell_area.GoHeal),
   acts_on_each_unit acts_on_each_unit: Bool,
@@ -752,8 +756,12 @@ fn players_of_the_phase(
       spell_plan.reaches_primary_target(aim: heal.aim)
     }),
     dict.get(attacker.players_in_sight, asked.primary_target),
-    // A child cast on the duel opponent names it: no heal is told to it.
-    attacker.duel_opponent == Some(asked.primary_target)
+    player_state.takes_no_row(
+      unit_id: asked.primary_target,
+      player: shown.player_of(picture:, unit_id: asked.primary_target),
+      group_id: attacker.group_id,
+      duel_opponent: attacker.duel_opponent,
+    )
   {
     True, Ok(address), False -> [address]
     True, Ok(_), True | True, Error(Nil), _ | False, _, _ -> []

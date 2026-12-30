@@ -37,7 +37,7 @@ import genesis_prime/unit/sight/held_state.{type HeldState}
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, Some}
 import gleam/result
 
 /// A player in sight, as its viewer's client holds it.
@@ -112,6 +112,22 @@ pub fn disposition_toward(state state: PlayerState) -> Disposition {
     True -> faction_level.Hostile
     False -> state.disposition
   }
+}
+
+/// Whether a cast may put no row on the unit `unit_id`, for a caster in the group `group_id`
+/// (0 for none): its duel opponent, on which only the blows land, and every player who is not
+/// its ally (`is_friendly`), whom an attack may not strike outside a duel. `player` is what the
+/// caster's picture holds of the unit, `Error(Nil)` for a unit that is no player in its sight.
+/// A server rule: the client takes a press at a flagged player and leaves its rows to the
+/// server.
+pub fn takes_no_row(
+  unit_id unit_id: Int,
+  player player: Result(PlayerState, Nil),
+  group_id group_id: Int,
+  duel_opponent duel_opponent: Option(Int),
+) -> Bool {
+  duel_opponent == Some(unit_id)
+  || result.map(player, is_friendly(group_id:, state: _)) == Ok(False)
 }
 
 /// Whether a spell with these valid targets takes the player by its group, for a caster in the

@@ -555,6 +555,20 @@ pub fn pose_of(
   }
 }
 
+/// What the picture holds of the unit `unit_id` when it shows a player.
+pub fn player_of(
+  picture picture: Picture,
+  unit_id unit_id: Int,
+) -> Result(PlayerState, Nil) {
+  case dict.get(picture, unit_id) {
+    Ok(ShownPlayer(state:)) -> Ok(state)
+    Ok(ShownCreature(..))
+    | Ok(ShownObject(..))
+    | Ok(ShownPet(..))
+    | Error(Nil) -> Error(Nil)
+  }
+}
+
 /// Where a strike centres an area on another unit: a creature at its pose (`pose_of`), a
 /// player at the place its last position command gave with no facing (yaw 0.0), and no
 /// centre for an object, a player with no place yet or a unit the picture does not show. A
