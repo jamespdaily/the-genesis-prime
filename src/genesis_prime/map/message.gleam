@@ -47,6 +47,7 @@ import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/start.{type UnitLaunch, type UnitStart}
+import gleam/dict.{type Dict}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
@@ -355,6 +356,21 @@ pub type CharacterTold {
   /// holds those ids until one is placed again, and passes the change to every other player as
   /// `map_answer.PlotChanged`.
   PlotChanged(unit: UnitAddress, change: PlotChange)
+  /// What the player of the unit `unit` takes of duel requests, from now on: the map judges
+  /// a challenge to it by them (genesis_prime/map/duel). A tell, with no answer.
+  DuelTermsSet(unit: UnitAddress, terms: DuelTerms)
+}
+
+/// What decides whether a player is asked to a duel, beside what the map sees of it.
+pub type DuelTerms {
+  DuelTerms(
+    /// The player turned duel requests off (0x170).
+    ignores_all: Bool,
+    /// The characters it ignores.
+    ignored: Dict(Int, Nil),
+    /// Its group holds characters of both factions.
+    cross_faction_group: Bool,
+  )
 }
 
 /// One decor's active prop as the character asks the map to stand it.

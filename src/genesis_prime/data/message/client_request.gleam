@@ -517,6 +517,7 @@ pub fn own_facts_alone(request: AfterUnit) -> Bool {
     FriendWindow(friend_window_asked.NeighbourInviteAnswer(..)) -> False
     FriendWindow(friend_window_asked.NeighbourEvictRequest(..)) -> False
     FriendWindow(friend_window_asked.NeighbourLevelRequest(..)) -> False
+    FriendWindow(friend_window_asked.DuelIgnoreRequests(..)) -> False
     FriendWindow(friend_window_asked.HolomarkVisibility(..)) -> False
     HousingPlug(housing_plug_asked.HousingVendorListRequest(..)) -> False
     HousingPlug(housing_plug_asked.HousingDoorUse(..)) -> False
@@ -696,6 +697,7 @@ pub const after_unit = [
   Route(0x0477, "character/guild/guild", [PictureFact, PlaceFact]),
   Route(0x0471, "character/guild/guild", [PictureFact, PlaceFact]),
   Route(0x0473, "character/guild/guild", [PictureFact, PlaceFact]),
+  Route(0x0170, "character/friendship/friend_status", []),
   Route(0x04A6, "character/guild/guild", []),
   Route(0x010C, "character/friendship/friend_status", []),
 ]
@@ -817,6 +819,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       AfterUnit(
         FriendWindow(friend_window_asked.NeighbourLevelRequest(message:)),
       )
+    client_message.DuelIgnoreRequests(message:) ->
+      AfterUnit(FriendWindow(friend_window_asked.DuelIgnoreRequests(message:)))
     client_message.HolomarkVisibility(message:) ->
       AfterUnit(FriendWindow(friend_window_asked.HolomarkVisibility(message:)))
     client_message.HousingVendorListRequest(message:) ->
