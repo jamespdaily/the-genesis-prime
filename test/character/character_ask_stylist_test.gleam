@@ -10,7 +10,7 @@ import genesis_prime/character/character_ask.{
 import genesis_prime/character/stylist/stylist
 import genesis_prime/platform/store/store
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/string
 import tools/owned_test
 
@@ -18,6 +18,7 @@ pub fn a_stylist_ask_without_an_answer_ends_the_connection_test() -> Nil {
   use <- owned_test.run(10_000)
   let change =
     stylist.Change(
+      new_body: None,
       look: [],
       bones: [],
       paid: Some(

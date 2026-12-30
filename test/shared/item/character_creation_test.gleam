@@ -191,14 +191,16 @@ pub fn a_path_above_3_or_the_wrong_bone_count_is_refused_test() -> Nil {
 
 /// The client's rows edited into a look that holds all 27 labels. Kept edit:
 /// no client look holds 25 labels, since a faction's labels number 22 at most
-/// (the 17 labels of faction 0 and the 5 of faction 167), so every label is made
-/// faction 0 and each is held, at the value 1, by an added row of race 1, sex 1.
+/// (the 17 labels of faction 0 and the 5 of faction 167), so every label of a look is
+/// made faction 0 and each is held, at the value 1, by an added row of race 1, sex 1.
+/// Labels 26 and 27 keep their factions: they are the race labels, under which the load
+/// reads each race's price, and no look holds them.
 fn rows_with_a_look_of_every_label() -> fixture_tables.Rows {
   let labels = number_support.counting(from: 1, count: 27)
   let assert Ok(rows) =
     fixture_tables.change_all(
       rows: fixture_tables.rows(),
-      edits: list.map(labels, fn(label) {
+      edits: list.map(list.take(labels, 25), fn(label) {
         #("CharacterCustomizationLabel", label, [#("faction2Id", Integer(0))])
       }),
     )

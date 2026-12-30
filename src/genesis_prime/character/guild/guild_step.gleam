@@ -96,8 +96,9 @@ pub fn standard_asked(
       guild.standard_asked(
         state: state.guild,
         player: guild_player(state:, rules:),
-        registrar: interaction.any_registrar_held(
+        registrar: interaction.unit_window_held(
           window: state.window,
+          kind: interaction.registrar_kind,
           player: character_step.standing_of(state:, place: facts.place),
           facts:,
           tables: rules.tables,
@@ -404,8 +405,9 @@ fn at_the_guild_banker(
 ) -> #(State, List(Out)) {
   let refused = fn(result) { guild_refused(state:, seq:, guild_id:, result:) }
   let at_the_banker = fn() {
-    interaction.guild_banker_held(
+    interaction.unit_window_held(
       window: state.window,
+      kind: interaction.guild_bank_kind,
       player: character_step.standing_of(state:, place: facts.place),
       facts:,
       tables: rules.tables,

@@ -18,6 +18,23 @@ pub const aurin = [
   #(25, 1),
 ]
 
+/// The lowest value of every label the fixture's Mordesh rows use, man or woman (race 16,
+/// Exile).
+pub const mordesh = [
+  #(1, 1),
+  #(2, 1),
+  #(3, 1),
+  #(4, 1),
+  #(7, 1),
+  #(17, 1),
+  #(25, 1),
+]
+
+/// New bone values: 46 of them, as many as an Aurin or a Mordesh has, each 0.75.
+pub fn new_bones() -> List(Int) {
+  list.repeat(0x3F400000, 46)
+}
+
 /// The bone values he is saved with: 46 of them, each 0.5.
 pub fn saved_bones() -> List(Int) {
   list.repeat(0x3F000000, 46)
