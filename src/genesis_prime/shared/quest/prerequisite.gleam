@@ -1068,6 +1068,12 @@ pub fn bare_subject() -> Subject {
   )
 }
 
+/// A subject of which only this is known: the quest is achieved.
+pub fn of_achieved_quest(quest_id quest_id: Int) -> Subject {
+  let _ = quest_id
+  bare_subject()
+}
+
 /// The difficulty the client compares for a creature of Creature2Difficulty id
 /// `difficulty`: 25 for 0, which no row has (`0x14045ba40`). Row lookups take the id as
 /// it is.

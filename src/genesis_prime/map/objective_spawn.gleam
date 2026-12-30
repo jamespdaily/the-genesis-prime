@@ -122,6 +122,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set.{type Set}
+import gleam/string
 import gleam_community/maths
 
 /// The rows placed, in the order of the objectives that need them, and the pairs
@@ -478,6 +479,8 @@ fn step_group_of(why why: Why) -> StepGroup {
       panic as "a talk, use or choice pair is never left out as a turret"
     GoalCreatureStored(..) ->
       panic as "a talk, use or choice pair is never left out for a dungeon's goal"
+    EveryReceiverHides(..) ->
+      panic as "a talk, use or choice pair is never left out for a quest's receivers"
   }
 }
 
@@ -561,6 +564,9 @@ pub type Why {
   GroupNotCreatureList(group_id: Int)
   /// A checklist objective's TargetGroup is the client's test group.
   TestGroup(group_id: Int)
+  /// Every creature that receives a quest is hidden once the quest is achieved, so the player
+  /// sees none to hand it in to. The pair's `objective_id` is the Quest2 id.
+  EveryReceiverHides(creature_ids: List(Int))
 }
 
 /// A marker of an objective: its row and the place its centre is.
@@ -2794,6 +2800,12 @@ fn describe(noun noun: String, skipped skipped: Skipped) -> String {
       <> "'s TargetGroup "
       <> int.to_string(group_id)
       <> " is the client's group of test and placeholder creatures"
+    EveryReceiverHides(creature_ids:) ->
+      "Quest2 "
+      <> int.to_string(skipped.objective_id)
+      <> ": every creature that receives it ("
+      <> string.join(list.map(creature_ids, int.to_string), ", ")
+      <> ") is hidden once it is achieved"
   }
 }
 

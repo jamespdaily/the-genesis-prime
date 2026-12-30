@@ -47,7 +47,7 @@ import genesis_prime/data/content/refusal
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, QuestObjectiveId, TargetGroupId, WorldLocation2Id,
+  Creature2Id, PrerequisiteId, QuestObjectiveId, TargetGroupId, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
@@ -69,8 +69,10 @@ import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -1257,6 +1259,8 @@ pub fn placement_ids_are_at_or_above_the_first_placed_id_whatever_the_stored_ids
 /// before the ranks below; those numbers are the server's output for the fixture.
 /// Marker 43969 of the kill objectives 18654, 18656, 18830 and 18842 comes before marker 51739 and
 /// gives two triples of one rank each, Creature2 28735 and 28736: every rank below moved up by 2.
+/// Objective 4848 of Quest2 3765, a kill of Creature2 13081 at marker 27152, is one more triple of
+/// one rank before them: every rank below moved up by 1.
 fn ranked(ranks ranks: List(Int)) -> List(Int) {
   list.map(ranks, fn(rank) { first_placed_id + rank })
 }
@@ -1271,26 +1275,26 @@ pub fn a_placed_id_is_the_first_placed_id_plus_the_rank_of_its_kind_marker_creat
       factions: creature_faction.none(),
     )
   // Objective 21286 counts 5 of Creature2 73464 at marker 51739: the triple (kill, 51739,
-  // 73464) starts at rank 619 and holds five.
+  // 73464) starts at rank 620 and holds five.
   assert numbers_of(of_creatures(placed:, creatures: [73_464]))
-    == ranked(ranks: [619, 620, 621, 622, 623])
+    == ranked(ranks: [620, 621, 622, 623, 624])
     as "the five rows of the boss take the five ranks of its triple, nth 0 to 4"
   // Objective 21290 counts 3 of TargetGroup 14356 (73492, 73567) at marker 51740: the two
-  // triples hold three each, from 624 and 627, and the cycle stands 73492, 73567, 73492.
+  // triples hold three each, from 625 and 628, and the cycle stands 73492, 73567, 73492.
   assert numbers_of(of_creatures(placed:, creatures: [73_492, 73_567]))
-    == ranked(ranks: [624, 627, 625])
+    == ranked(ranks: [625, 628, 626])
     as "a creature of the group stood twice takes nth 0 and 1 of its own triple"
   assert numbers_of(of_creatures(placed:, creatures: [boss]))
-    == ranked(ranks: [630])
+    == ranked(ranks: [631])
     as "objectives 21296 and 21310 name the boss at marker 51744 and place it once"
   assert numbers_of(of_creatures(placed:, creatures: [turret]))
-    == ranked(ranks: [637, 638])
+    == ranked(ranks: [638, 639])
     as "one turret at each of markers 52902 and 52903, a triple of their own each"
   let mines = click_of(placed:, creatures: [mine, mine_medium, mine_hard])
   assert list.map(mines, fn(row: Row) { row.creature_id })
     == [mine, mine_medium, mine_hard, mine, mine_medium, mine_hard]
     as "the click rows are the mines at the Exile markers 51662 to 51664, then the Dominion markers 52899 to 52901"
-  assert numbers_of(mines) == ranked(ranks: [660, 661, 662, 663, 664, 665])
+  assert numbers_of(mines) == ranked(ranks: [661, 662, 663, 664, 665, 666])
     as "the click triples come after every kill triple"
 }
 
@@ -1317,14 +1321,14 @@ pub fn adding_or_deleting_stored_rows_leaves_each_surviving_placed_id_unchanged_
   // the boss 73464 (objective 21286) and of the group 14356's 73492 and 73567 (objective 21290),
   // the ranks of `a_placed_id_is_the_first_placed_id_plus_the_rank_...`.
   let whole = [
-    #(73_464, 619),
     #(73_464, 620),
     #(73_464, 621),
     #(73_464, 622),
     #(73_464, 623),
-    #(73_492, 624),
+    #(73_464, 624),
     #(73_492, 625),
-    #(73_567, 627),
+    #(73_492, 626),
+    #(73_567, 628),
   ]
   let one_row = #(1, filler, world)
   let cases = [
@@ -1346,20 +1350,20 @@ pub fn adding_or_deleting_stored_rows_leaves_each_surviving_placed_id_unchanged_
     Kept(
       why: "a stored row of the boss: its five placed rows go, the group's stay",
       stored: [one_row, #(5, 73_464, world)],
-      placed: [#(73_492, 624), #(73_492, 625), #(73_567, 627)],
+      placed: [#(73_492, 625), #(73_492, 626), #(73_567, 628)],
     ),
     Kept(
       why: "a stored row of 73567: the group stands 73492 three times, its first two ids unchanged and the third the next of its triple, and 73567's id goes",
       stored: [one_row, #(5, 73_567, world)],
       placed: [
-        #(73_464, 619),
         #(73_464, 620),
         #(73_464, 621),
         #(73_464, 622),
         #(73_464, 623),
-        #(73_492, 624),
+        #(73_464, 624),
         #(73_492, 625),
         #(73_492, 626),
+        #(73_492, 627),
       ],
     ),
   ]
@@ -1455,7 +1459,7 @@ pub fn two_objectives_of_one_quest_that_name_one_creature_at_one_marker_stand_it
   // Quest 6591 holds objective 16170 (type 5, a click) and 10256 (type 2, a kill of
   // Creature2 51440), both on marker 40836 in World 22 (`table_rows -- QuestObjective
   // 10256 16170`), count 1 each; the Jabbithole page of quest 6591 lists one NPC, Pyrius
-  // Octavian. The kill row keeps the rank 576 of the kill triple (kill, 40836, 51440) and the
+  // Octavian. The kill row keeps the rank 577 of the kill triple (kill, 40836, 51440) and the
   // click triple's block stays unused.
   let tables = character_tables.content_tables()
   let placed =
@@ -1467,7 +1471,7 @@ pub fn two_objectives_of_one_quest_that_name_one_creature_at_one_marker_stand_it
       clicks: set.from_list([16_170]),
     )
   assert numbers_of(of_creatures(placed:, creatures: [51_440]))
-    == ranked(ranks: [576])
+    == ranked(ranks: [577])
     as "the kill row takes the rank of the kill triple"
   assert click_of(placed:, creatures: [51_440]) == []
     as "the click objective of the same quest is served by the kill row, so no click row stands"
@@ -2260,6 +2264,7 @@ fn reason_of(why: objective_spawn.Why) -> String {
     objective_spawn.CountOverIndexes(..) -> "CountOverIndexes"
     objective_spawn.GroupNotCreatureList(..) -> "GroupNotCreatureList"
     objective_spawn.TestGroup(..) -> "TestGroup"
+    objective_spawn.EveryReceiverHides(..) -> "EveryReceiverHides"
   }
 }
 
@@ -5053,4 +5058,351 @@ pub fn placement_and_the_guess_read_the_same_named_creatures_test() -> Nil {
     fn(creature) { set.contains(named, creature) },
   )
     as "every creature the placement places is one the guess reads: both call named_creatures' reading of the objectives"
+}
+
+// A receiver is one a player can see at the turn-in, and a checklist has as many units as it
+// asks for. Evidence, read from the client's rows (`table_rows -- <table> <id>`): a
+// Prerequisite row of QuestState conditions (type 6, comparison 1 equals) names the quest and
+// the states it shows in (0 not taken, 1 accepted, 2 achieved, 3 completed).
+
+/// The row at a WorldLocation2 row's centre.
+fn at_circle(
+  tables tables: store.Tables,
+  row row: Row,
+  circle_id circle_id: Int,
+) -> Row {
+  let circle = the_marker_of(tables:, marker_id: circle_id)
+  spawn.Row(
+    ..row,
+    x: circle.position0,
+    y: circle.position1,
+    z: circle.position2,
+    world_id: circle.world_id,
+  )
+}
+
+/// The stored row of Creature2 16664, the receiver of Quest2 3765 that the world database
+/// stands at the quest's receiver circle, WorldLocation2 12381 (world 51).
+fn kormak(tables tables: store.Tables) -> Row {
+  at_circle(
+    tables:,
+    row: stored(tables:, id: 1, creature_id: 16_664, world_id: 51),
+    circle_id: 12_381,
+  )
+}
+
+/// The stored unit of QuestObjective 6170, Creature2 16655, at the place `circle_id`.
+fn outpost_unit(
+  tables tables: store.Tables,
+  id id: Int,
+  circle_id circle_id: Int,
+) -> Row {
+  at_circle(
+    tables:,
+    row: stored(tables:, id:, creature_id: 16_655, world_id: 51),
+    circle_id:,
+  )
+}
+
+fn placed_with(
+  tables tables: store.Tables,
+  stored stored: List(Row),
+) -> Placed {
+  placed_by_the_load(tables:, stored:, factions: creature_faction.none())
+}
+
+/// The checklist units placed of these creatures.
+fn units_of(
+  placed placed: Placed,
+  creatures creatures: List(Int),
+) -> List(Row) {
+  list.filter(placed.checklist_rows, fn(row: Row) {
+    list.contains(creatures, row.creature_id)
+  })
+}
+
+/// Whether the rows stand at the centres of the circles, one at each, in the circles' order.
+fn at_the_centres(
+  tables tables: store.Tables,
+  rows rows: List(Row),
+  circle_ids circle_ids: List(Int),
+) -> Bool {
+  list.length(rows) == list.length(circle_ids)
+  && list.all(list.zip(rows, circle_ids), fn(pair) {
+    let #(row, circle_id) = pair
+    let circle = the_marker_of(tables:, marker_id: circle_id)
+    row.world_id == circle.world_id
+    && stands_at(
+      row:,
+      x: circle.position0,
+      y: circle.position1,
+      z: circle.position2,
+    )
+  })
+}
+
+/// The outcome of the quest's receiver with these stored rows.
+fn receiver_group(
+  tables tables: store.Tables,
+  stored stored: List(Row),
+  quest_id quest_id: Int,
+) -> objective_spawn.ReceiverGroup {
+  let assert Ok(outcome) =
+    objective_spawn.receiver_outcomes(tables:, stored:)
+    |> list.find(fn(outcome) { outcome.quest_id == quest_id })
+    as "a creature receives the quest"
+  outcome.group
+}
+
+pub fn a_receiver_stands_when_the_stored_one_hides_once_the_quest_is_achieved_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Creature2 16664 shows only while Quest2 3765 is not taken or accepted (Prerequisite 6904:
+  // states 0 or 1) and 21263 only once it is achieved or completed (6910: states 2 or 3).
+  // Both receive 3765, whose receiver circle is 12381, where 16664 is stored.
+  let stored = [kormak(tables:)]
+  let placed = placed_with(tables:, stored:)
+  let assert [row] = stood_in(placed:, creature: 21_263, world_id: 51)
+    as "21263 stands once in the world of the receiver circle"
+  assert at_the_centres(tables:, rows: [row], circle_ids: [12_381])
+    as "at the circle 3765 names for its receiver"
+  assert stood(placed:, creature: 16_664) == []
+    as "the stored receiver is not stood a second time"
+  assert receiver_group(tables:, stored:, quest_id: 3765)
+    == objective_spawn.ReceiverPlaced
+    as "the coverage says the receiver of 3765 is placed"
+}
+
+pub fn a_stored_receiver_that_shows_at_the_turn_in_still_stands_no_other_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Prerequisite 7267: Creature2 20120 shows while Quest2 5165 is in state 0, 3 or 2, so it is
+  // there at the turn-in. Its other receiver, 22222, is not stood.
+  let stored = [
+    at_circle(
+      tables:,
+      row: stored(tables:, id: 1, creature_id: 20_120, world_id: 51),
+      circle_id: 14_899,
+    ),
+  ]
+  let placed = placed_with(tables:, stored:)
+  assert stood(placed:, creature: 22_222) == []
+    as "no other receiver of 5165 is stood"
+  assert receiver_group(tables:, stored:, quest_id: 5165)
+    == objective_spawn.ReceiverServed
+    as "the stored receiver serves 5165"
+}
+
+pub fn a_stored_receiver_whose_check_names_another_quest_still_serves_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Quest2 3769 is received by 16664 and 21263 too, but 16664's Prerequisite 6904 reads the
+  // state of 3765, which the turn-in of 3769 says nothing about: it hides nothing.
+  assert receiver_group(tables:, stored: [kormak(tables:)], quest_id: 3769)
+    == objective_spawn.ReceiverServed
+}
+
+pub fn a_quest_whose_every_receiver_hides_is_a_named_skip_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Creature2 26489 is the one receiver of Quest2 5941 and shows only while the quest is not
+  // taken (Prerequisite 9104: state 0). It is stored in world 22 at the receiver circle 19789.
+  let row =
+    spawn.Row(
+      ..at_circle(
+        tables:,
+        row: stored(tables:, id: 1, creature_id: 26_489, world_id: 22),
+        circle_id: 19_789,
+      ),
+      entity_type: 10,
+    )
+  let placed = placed_with(tables:, stored: [row])
+  assert list.contains(
+    placed.stand_skipped,
+    objective_spawn.Skipped(
+      objective_id: 5941,
+      why: objective_spawn.EveryReceiverHides(creature_ids: [26_489]),
+    ),
+  )
+    as "the quest is reported with its reason"
+  assert stood(placed:, creature: 26_489) == []
+    as "and its stored receiver is not stood again"
+}
+
+pub fn a_checklist_with_fewer_stored_units_than_its_count_stands_the_rest_at_its_direction_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // QuestObjective 6170 (type 14) asks for 4 units of TargetGroup 1582, Creature2 16655. One
+  // is stored, at WorldLocation2 12371. QuestDirection 791 names the places 12371 to 12374
+  // (its entries 1574 to 1577) and 40243 (entry 1442), a circle of 200 m that holds the
+  // stored unit.
+  let placed =
+    placed_with(tables:, stored: [
+      outpost_unit(tables:, id: 1, circle_id: 12_371),
+    ])
+  assert at_the_centres(
+    tables:,
+    rows: units_of(placed:, creatures: [16_655]),
+    circle_ids: [12_372, 12_373, 12_374],
+  )
+    as "the three missing units stand at the places with none"
+}
+
+pub fn a_direction_place_that_holds_a_stored_unit_gets_no_second_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed =
+    placed_with(tables:, stored: [
+      outpost_unit(tables:, id: 1, circle_id: 12_373),
+    ])
+  assert at_the_centres(
+    tables:,
+    rows: units_of(placed:, creatures: [16_655]),
+    circle_ids: [12_371, 12_372, 12_374],
+  )
+    as "12373 holds the stored unit and 40243 reaches it"
+}
+
+pub fn a_short_checklist_with_no_direction_stands_the_rest_on_its_markers_ring_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // QuestObjective 9195 (type 14) asks for 7 units of TargetGroup 4005, the seven creatures
+  // below, at marker 20338 (world 22, radius 1) and has no QuestDirection. One, 26919, is
+  // stored. Where the six others stand is the server's marked guess: the marker's ring.
+  let others = [26_910, 26_911, 26_912, 26_917, 26_932, 26_953]
+  let held = stored(tables:, id: 1, creature_id: 26_919, world_id: 22)
+  let placed = placed_with(tables:, stored: [held])
+  let rows = units_of(placed:, creatures: [26_919, ..others])
+  assert list.sort(list.map(rows, fn(row) { row.creature_id }), int.compare)
+    == others
+    as "each creature of the group with no stored unit stands once"
+  let marker = the_marker_of(tables:, marker_id: 20_338)
+  assert list.all(rows, fn(row) { inside(row:, circle: marker) })
+    as "in the marker's circle"
+  assert list.length(list.unique(list.map(rows, fn(row) { #(row.x, row.z) })))
+    == 6
+    as "each at its own place of the ring"
+}
+
+pub fn a_checklist_with_enough_stored_units_stands_none_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let stored =
+    list.index_map([12_371, 12_372, 12_373, 12_374], fn(circle_id, index) {
+      outpost_unit(tables:, id: index + 1, circle_id:)
+    })
+  assert units_of(placed: placed_with(tables:, stored:), creatures: [16_655])
+    == []
+}
+
+pub fn the_new_stands_take_ids_after_every_other_and_move_none_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Before: every receiver and unit asked for is stored, so nothing new is stood. After: the
+  // hidden receiver 16664 alone, and one unit of the four.
+  let receiver =
+    at_circle(
+      tables:,
+      row: stored(tables:, id: 2, creature_id: 21_263, world_id: 51),
+      circle_id: 12_381,
+    )
+  let units =
+    list.index_map([12_371, 12_372, 12_373, 12_374], fn(circle_id, index) {
+      outpost_unit(tables:, id: index + 3, circle_id:)
+    })
+  let full = placed_with(tables:, stored: [kormak(tables:), receiver, ..units])
+  let short =
+    placed_with(tables:, stored: [
+      kormak(tables:),
+      outpost_unit(tables:, id: 3, circle_id: 12_371),
+    ])
+  let before = objective_spawn.rows_of(full)
+  let after = objective_spawn.rows_of(short)
+  assert list.all(before, fn(row) { list.contains(after, row) })
+    as "no other stand moves or changes its id"
+  let new =
+    list.filter(after, fn(row) {
+      row.creature_id == 21_263 || row.creature_id == 16_655
+    })
+  assert list.length(new) == 4 as "one receiver and three units are new"
+  let highest = list.fold(numbers_of(before), 0, int.max)
+  assert list.all(numbers_of(new), fn(number) {
+    number > highest && number <= int4_largest
+  })
+    as "each new id is above every other"
+  assert list.length(list.unique(numbers_of(after))) == list.length(after)
+    as "each id is once"
+}
+
+/// Whether the creature is shown to a player of whom only this is known: the quest is
+/// achieved.
+fn shows_once_achieved(
+  tables tables: store.Tables,
+  creature creature: creature2.Creature2,
+  quest_id quest_id: Int,
+) -> Bool {
+  use <- bool.guard(
+    when: creature.prerequisite_id_visibility == 0,
+    return: True,
+  )
+  let assert Ok(found) =
+    prerequisite.load(
+      id: PrerequisiteId(creature.prerequisite_id_visibility),
+      lookups: prerequisite.lookups_of(tables:),
+    )
+    as "a receiver's visibility prerequisite loads"
+  prerequisite.check_for_visibility(
+    prerequisite: found,
+    subject: prerequisite.of_achieved_quest(quest_id:),
+  )
+  != prerequisite.Fails
+}
+
+pub fn no_receiver_of_the_real_tables_is_stood_beside_a_stored_one_that_shows_at_the_turn_in_test() -> Nil {
+  // deadline: the world database is imported and the client's tables read once
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.tag("real_tables")
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+  ])
+  let stored = stored_by_the_world_database()
+  let tables = client_tables.with_content_tables()
+  let held =
+    list.map(stored, fn(row: Row) { #(row.world_id, row.creature_id) })
+    |> set.from_list
+  let receivers =
+    creature_quest.creatures_by_quest(
+      creatures: creature2.all(tables),
+      listed: creature_quest.distinct_received_quest_ids,
+      held: fn(creature) { creature },
+    )
+  let shown_and_stored =
+    list.filter_map(quest2.all(tables), fn(quest) {
+      use circle <- result.try(world_location2.get(
+        tables:,
+        id: WorldLocation2Id(quest.world_location2_id_receiver),
+      ))
+      use candidates <- result.try(dict.get(receivers, quest.id))
+      case
+        list.any(candidates, fn(creature) {
+          set.contains(held, #(circle.world_id, creature.id))
+          && shows_once_achieved(tables:, creature:, quest_id: quest.id)
+        })
+      {
+        True -> Ok(quest.id)
+        False -> Error(Nil)
+      }
+    })
+    |> set.from_list
+  assert set.size(shown_and_stored) > 0 as "some quests have such a receiver"
+  let not_served =
+    objective_spawn.receiver_outcomes(tables:, stored:)
+    |> list.filter(fn(outcome) {
+      set.contains(shown_and_stored, outcome.quest_id)
+      && outcome.group != objective_spawn.ReceiverServed
+    })
+    |> list.map(fn(outcome) { outcome.quest_id })
+  assert not_served == []
 }
