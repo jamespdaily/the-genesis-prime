@@ -3046,6 +3046,7 @@ fn own_status_of(row row: sql.LoadOwnStatusRow) -> store.OwnStatus {
     ),
     friend_requests_blocked: row.friend_requests_blocked,
     holomark: store.holomark_of(row.holomark),
+    nameplate_guild: None,
   )
 }
 
@@ -3102,6 +3103,7 @@ fn own_status_saved(
         refused: store.OwnStatusRefused,
       )
     }
+    store.SaveNameplateGuild(..) -> Ok(store.OwnStatusNotHeld)
     store.SaveHolomarkChoice(
       account_id:,
       character_id:,

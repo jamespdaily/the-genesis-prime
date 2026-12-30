@@ -42,6 +42,7 @@ import genesis_prime/data/message/guild_log_line
 import genesis_prime/data/message/guild_member.{type GuildMember}
 import genesis_prime/data/message/guild_member_change
 import genesis_prime/data/message/guild_message_of_the_day
+import genesis_prime/data/message/guild_nameplate_change
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
 import genesis_prime/data/message/guild_own_bank_state
 import genesis_prime/data/message/guild_perk_activated
@@ -56,6 +57,7 @@ import genesis_prime/data/message/guild_standard.{
 import genesis_prime/data/message/guild_standard_change.{GuildStandardChange}
 import genesis_prime/data/message/guild_standard_changed
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
+import genesis_prime/data/message/guild_unit_name
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_removed
 import genesis_prime/data/message/item_visual.{type ItemVisual}
@@ -397,6 +399,170 @@ fn rosters_of(
   #(names, have)
 }
 
+/// "Ab Cd" founds the circle `name`, invites "Zed Qu" and is accepted: the circle's id and the
+/// bytes kept of each.
+fn share_a_circle(
+  time time: Time,
+  ab ab: Game,
+  ab_have ab_have: BitArray,
+  zed zed: Game,
+  zed_have zed_have: BitArray,
+  realm_id realm_id: Int,
+  name name: String,
+) -> #(Int, BitArray, BitArray) {
+  guild_bot.found_circle(game: ab, name:)
+  let #(founded, ab_have) =
+    until_result(
+      time:,
+      game: ab,
+      have: ab_have,
+      result: guild_result.YouCreated,
+    )
+  let circle = told(frames: founded, result: guild_result.YouCreated).guild_id
+  driven_time.advance(time, ms: 1)
+  guild_bot.operate(
+    game: ab,
+    realm_id:,
+    guild_id: circle,
+    operation: guild_operation.Invite,
+    name: "zed qu",
+  )
+  let #(_, ab_have) =
+    until_result(
+      time:,
+      game: ab,
+      have: ab_have,
+      result: guild_result.InviteSent,
+    )
+  let #(shown, zed_have) =
+    until(time:, game: zed, have: zed_have, message_id: guild_invite.message_id)
+  let assert [invite] =
+    bot_frames.decoded(shown, guild_invite.message_id, guild_invite.decode)
+  assert #(invite.guild_name, invite.guild_type) == #(name, 2)
+  guild_bot.accept(game: zed)
+  let #(_, zed_have) =
+    until_result(
+      time:,
+      game: zed,
+      have: zed_have,
+      result: guild_result.YouJoined,
+    )
+  let #(_, ab_have) =
+    until_result(
+      time:,
+      game: ab,
+      have: ab_have,
+      result: guild_result.InviteAccepted,
+    )
+  #(circle, ab_have, zed_have)
+}
+
+// Whole server: two bots of different factions talk in two circles they share and one picks a circle for its nameplate over real sockets, which holds the circle's channel, the pick's save, the connections, the unit, the map and both clients together as no layer below does
+pub fn two_factions_talk_in_two_circles_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let TwoInAGuild(started:, ab:, ab_have:, zed:, zed_have:, created:, ..) =
+    two_prepared(time:, prepare: fn(pool, _, zed_id) {
+      character_support.move_to(
+        pool:,
+        character_id: zed_id,
+        world_id: 51,
+        world_zone_id: 2546,
+        position: beside,
+      )
+    })
+  let realm_id = created.realm_id
+  let #(dawn, ab_have, zed_have) =
+    share_a_circle(
+      time:,
+      ab:,
+      ab_have:,
+      zed:,
+      zed_have:,
+      realm_id:,
+      name: "Dawn Ring",
+    )
+  let #(dusk, ab_have, zed_have) =
+    share_a_circle(
+      time:,
+      ab:,
+      ab_have:,
+      zed:,
+      zed_have:,
+      realm_id:,
+      name: "Dusk Ring",
+    )
+
+  let heard = fn(frames) {
+    let line =
+      only(frames:, message_id: chat_line.message_id, decode: chat_line.decode)
+    #(line.channel_type, line.channel_id, line.sender_name, line.cross_faction)
+  }
+  says(ab, 17, dawn, "To the dawn")
+  let #(_, ab_have) =
+    until(
+      time:,
+      game: ab,
+      have: ab_have,
+      message_id: chat_line_accepted.message_id,
+    )
+  let #(news, zed_have) =
+    until(time:, game: zed, have: zed_have, message_id: chat_line.message_id)
+  assert heard(news) == #(17, dawn, "Ab Cd", 1)
+  says(zed, 17, dusk, "To the dusk")
+  let #(_, zed_have) =
+    until(
+      time:,
+      game: zed,
+      have: zed_have,
+      message_id: chat_line_accepted.message_id,
+    )
+  let #(news, ab_have) =
+    until(time:, game: ab, have: ab_have, message_id: chat_line.message_id)
+  assert heard(news) == #(17, dusk, "Zed Qu", 1)
+
+  // "Zed Qu" picks the second circle: each client reads its name over that unit.
+  guild_bot.operate(
+    game: zed,
+    realm_id:,
+    guild_id: dusk,
+    operation: guild_operation.SetNameplate,
+    name: "",
+  )
+  let dusks = fn(frames) {
+    bot_frames.decoded(
+      frames,
+      guild_unit_name.message_id,
+      guild_unit_name.decode,
+    )
+    |> list.filter(fn(named) { named.guild_name == "Dusk Ring" })
+  }
+  let named = fn(game, have) {
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the unit's circle",
+      found: fn(frames) { dusks(frames) != [] },
+    )
+  }
+  let #(own, _) = named(zed, zed_have)
+  assert only(
+      frames: own,
+      message_id: guild_nameplate_change.message_id,
+      decode: guild_nameplate_change.decode,
+    ).guild_id
+    == dusk
+  let #(seen, _) = named(ab, ab_have)
+  let assert [mine, ..] = dusks(own)
+  let assert [theirs, ..] = dusks(seen)
+  assert #(theirs.unit_id, theirs.guild_type) == #(mine.unit_id, 2)
+    as "the other client reads the picked name over the same unit"
+  game_client.close(game: zed)
+  game_client.close(game: ab)
+  login_support.stop(started)
+}
+
 // Whole server: two bots found a guild at the content load's registrar, invite, accept, kick and relog over real sockets, and share a circle beside it, which holds the client's frames, the routing, the connections, the guilds service and the store together as no layer below does
 pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -415,16 +581,16 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
   ) = two_in_a_guild(time:)
 
   // The Exile founder and the Dominion member share a circle too.
-  guild_bot.found_circle(game: ab, name: "Dawn Ring")
-  let #(founded, ab_have) =
-    until_result(
+  let #(circle, ab_have, zed_have) =
+    share_a_circle(
       time:,
-      game: ab,
-      have: ab_have,
-      result: guild_result.YouCreated,
+      ab:,
+      ab_have:,
+      zed:,
+      zed_have:,
+      realm_id: created.realm_id,
+      name: "Dawn Ring",
     )
-  let circle = told(frames: founded, result: guild_result.YouCreated).guild_id
-  driven_time.advance(time, ms: 1)
   let in_circle = fn(operation, name) {
     guild_bot.operate(
       game: ab,
@@ -434,34 +600,6 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
       name:,
     )
   }
-  in_circle(guild_operation.Invite, "zed qu")
-  let #(_, ab_have) =
-    until_result(
-      time:,
-      game: ab,
-      have: ab_have,
-      result: guild_result.InviteSent,
-    )
-  let #(shown, zed_have) =
-    until(time:, game: zed, have: zed_have, message_id: guild_invite.message_id)
-  let assert [invite] =
-    bot_frames.decoded(shown, guild_invite.message_id, guild_invite.decode)
-  assert #(invite.guild_name, invite.guild_type) == #("Dawn Ring", 2)
-  guild_bot.accept(game: zed)
-  let #(_, zed_have) =
-    until_result(
-      time:,
-      game: zed,
-      have: zed_have,
-      result: guild_result.YouJoined,
-    )
-  let #(_, ab_have) =
-    until_result(
-      time:,
-      game: ab,
-      have: ab_have,
-      result: guild_result.InviteAccepted,
-    )
   operate(guild_operation.RequestRoster, "")
   in_circle(guild_operation.RequestRoster, "")
   let #(rosters, ab_have) =

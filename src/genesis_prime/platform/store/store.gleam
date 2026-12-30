@@ -1830,6 +1830,8 @@ pub type OwnStatus {
     social: AccountSocial,
     friend_requests_blocked: Bool,
     holomark: HolomarkChoice,
+    /// The guild or circle the character picked for its nameplate.
+    nameplate_guild: Option(GuildId),
   )
 }
 
@@ -1903,6 +1905,7 @@ pub const no_own_status =
     ),
     friend_requests_blocked: False,
     holomark: no_holomark_choice,
+    nameplate_guild: None,
   )
 
 /// What the player's own status asks the store to save. Each takes the character's row lock and
@@ -1929,6 +1932,13 @@ pub type OwnStatusRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     choice: HolomarkChoice,
+  )
+  /// The guild or circle the character picked for its nameplate.
+  SaveNameplateGuild(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    guild: GuildId,
   )
 }
 

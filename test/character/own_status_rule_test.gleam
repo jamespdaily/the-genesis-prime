@@ -16,13 +16,15 @@
 //// - The states kept and the values saved are the game rule the step states: away is held for
 ////   the play only, busy and invisible are kept over a login (a marked guess).
 
+import bots/bot_frames
 import character/world_entry_support
-import genesis_prime/character/character
+import genesis_prime/character/character.{State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{Invited}
 import genesis_prime/character/character_rule
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/own_status
+import genesis_prime/character/guild/guild
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/account_presence
 import genesis_prime/data/message/bit_stream
@@ -30,10 +32,14 @@ import genesis_prime/data/message/friendship_presence.{
   Available, Away, Busy, Invisible,
 }
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
+import genesis_prime/data/message/guild_nameplate_change
+import genesis_prime/data/message/guild_operation
+import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_result
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/store/store
+import genesis_prime/platform/store/store.{GuildId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/friendship/friend_tell
 import gleam/list
@@ -43,6 +49,7 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/friend_invite_support as invites_support
 import support/friendship_support
+import support/guilds_rule_support as guilds
 import support/message_support
 import support/own_status_support as support
 import tools/owned_test
@@ -476,6 +483,7 @@ pub fn the_status_survives_a_map_change_and_ends_at_a_camp_test() -> Nil {
       ),
       friend_requests_blocked: False,
       holomark: store.no_holomark_choice,
+      nameplate_guild: None,
     )
   let played =
     world_entry_support.entry_with_status(
@@ -564,6 +572,7 @@ pub fn a_play_starts_with_the_stored_status_test() -> Nil {
           social:,
           friend_requests_blocked: blocked,
           holomark: store.no_holomark_choice,
+          nameplate_guild: None,
         ),
       )
     #(
@@ -736,4 +745,80 @@ pub fn the_friend_block_and_the_duel_wish_share_one_word_test() -> Nil {
       )
     assert effects == sent as "a saved block keeps the duel wish's bit"
   })
+}
+
+/// `opcode.0x4b1` operation 16 is the pick of the nameplate (`lua.Character.guild_tag`); 53 is
+/// GuildResult NotInThatGuild (`lua.GuildLib.GuildResult`).
+pub fn a_pick_of_a_guild_the_player_is_not_in_is_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, _) = driver.a_chatter()
+  let view =
+    guild.State(
+      ..guilds.view(standing: guilds.standing(42, guild: 7, rank: 9, members: 2)),
+      listed: True,
+    )
+  let view =
+    guild.State(
+      ..view,
+      guilds: list.append(view.guilds, [
+        guilds.circle(42, guild: 100, rank: 9, members: 2),
+      ]),
+    )
+  let picks = fn(view, realm_id, guild_id) {
+    driver.steps(state: State(..state, guild: view), rules:, messages: [
+      character_message.GuildAsked(
+        request: GuildOperationRequest(
+          realm_id:,
+          guild_id:,
+          rank: 0,
+          data: 0,
+          name: "",
+          operation: guild_operation.SetNameplate,
+        ),
+        own_realm: 1,
+      ),
+    ])
+  }
+  list.each(
+    [
+      #("a guild not held", view, 1, 999),
+      #("another realm", view, 2, 100),
+      #("in none", guild.State(..view, guilds: []), 1, 100),
+    ],
+    fn(row) {
+      let #(name, view, realm_id, guild_id) = row
+      let #(_, outs) = picks(view, realm_id, guild_id)
+      assert guilds.results(driver.link_frames(outs:))
+        == [guild_result.NotInThatGuild]
+        as name
+      assert support.saves(outs) == [] as name
+    },
+  )
+
+  // A pick of a circle held is saved, and shown once the store has kept it.
+  let #(asked, outs) = picks(view, 1, 100)
+  assert support.saves(outs)
+    == [
+      store.SaveNameplateGuild(
+        account_id: rules.account_id,
+        character_id: asked.character_id,
+        session_epoch: asked.saves.session_epoch,
+        guild: GuildId(100),
+      ),
+    ]
+  assert driver.link_frames(outs:) == [] as "nothing is shown before the save"
+  let shown = fn(outs) {
+    bot_frames.decoded(
+      driver.link_frames(outs:),
+      guild_nameplate_change.message_id,
+      guild_nameplate_change.decode,
+    )
+    |> list.map(fn(message) { message.guild_id })
+  }
+  let #(_, outs) =
+    support.answered(state: asked, rules:, answer: store.OwnStatusSaved)
+  assert shown(outs) == [100]
+  let #(_, outs) =
+    support.answered(state: asked, rules:, answer: store.OwnStatusNotHeld)
+  assert shown(outs) == [] as "a save that fails leaves the nameplate"
 }

@@ -298,9 +298,11 @@ fn renamed(
   written written: List(Out),
 ) -> Copied {
   let #(guild_name, guild_type, guild_ids) = case nameplate {
-    Some(nameplate) -> #(nameplate.name, guild_kind.guild.guild_type, [
-      nameplate.guild_id,
-    ])
+    Some(nameplate) -> #(
+      nameplate.name,
+      guild_kind.guild.guild_type,
+      list.take(nameplate.guild_ids, 1),
+    )
     None -> #("", 0, [])
   }
   use <- bool.guard(

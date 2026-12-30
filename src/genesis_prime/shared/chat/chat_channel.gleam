@@ -22,6 +22,8 @@ pub type ChannelType {
   Guild
   /// Row 16: said to the guild's members whose rank reads officer chat.
   GuildOfficer
+  /// Row 17: said to the members of one of the speaker's circles.
+  Society
   /// Row 8: as Say, on its own channel.
   Emote
   /// Row 9: said to the players of the same map run under the same top zone.
@@ -58,6 +60,7 @@ pub fn from_id(id id: Int) -> ChannelType {
     11 -> Trade
     15 -> Guild
     16 -> GuildOfficer
+    17 -> Society
     18 -> Custom
     33 -> Nexus
     19 -> Support
@@ -80,6 +83,7 @@ pub fn id(channel_type channel_type: ChannelType) -> Int {
     Trade -> 11
     Guild -> 15
     GuildOfficer -> 16
+    Society -> 17
     Nexus -> 33
     Custom -> 18
     Support -> 19

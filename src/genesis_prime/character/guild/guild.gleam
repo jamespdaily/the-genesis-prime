@@ -225,6 +225,8 @@ pub type State {
     invites: guild_invite.Invites,
     /// The changes asked of the service.
     changes: Changes,
+    /// The guild or circle the player picked for its nameplate.
+    pick: Option(GuildId),
   )
 }
 
@@ -298,7 +300,16 @@ pub fn starting(next_invite next_invite: Int) -> State {
     enter_number: 0,
     invites: guild_invite.starting(next_number: next_invite),
     changes: NoChange,
+    pick: None,
   )
+}
+
+/// The player picked `guild` for its nameplate.
+pub fn picked(
+  state state: State,
+  guild guild: GuildId,
+) -> #(State, List(Effect)) {
+  #(State(..state, pick: Some(guild)), [])
 }
 
 /// The number the connection's next guild invite takes.
@@ -1999,7 +2010,11 @@ fn use_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
 
 fn nameplate_of(guild: Option(GuildStanding)) -> Option(Nameplate) {
   option.map(guild, fn(guild) {
-    Nameplate(guild_id: number(guild.guild_id), name: guild.name)
+    Nameplate(
+      name: guild.name,
+      guild_type: guild.kind.guild_type,
+      guild_ids: [number(guild.guild_id)],
+    )
   })
 }
 

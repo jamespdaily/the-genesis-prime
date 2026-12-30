@@ -9,6 +9,12 @@
 ////   `GuildResult.circle_full`.
 //// - That 39 answers what a circle does not have, and 33 an invite that ran out while the
 ////   inviter holds one itself, are the server's choices.
+//// - `opcode.0x4ac`, `opcode.0x4d4`, `lua.GuildInfo.nameplate_line`: the message that moves the
+////   nameplate flag, the unit's list of guild ids and the chat line a newly set flag writes.
+//// - `lua.Character.guild_tag`: the holomark's switches show only while the nameplate shows the
+////   guild. That no holomark is drawn otherwise is a guess.
+//// - That the nameplate shows the guild before a circle is the server's choice; that it shows
+////   another group when the picked one is left is bezgelor's.
 
 import bots/bot_frames
 import character/world_entry_support
@@ -18,7 +24,7 @@ import genesis_prime/character/character_out.{type Out, Guilded}
 import genesis_prime/character/character_rule
 import genesis_prime/character/guild/guild.{
   type Effect, type Player, type State as Feature, JoinChannel, Send, Shell,
-  TellGuilds,
+  Shows, TellGuilds,
 }
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
@@ -26,6 +32,7 @@ import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_invite as invite_message
 import genesis_prime/data/message/guild_joined
 import genesis_prime/data/message/guild_list
+import genesis_prime/data/message/guild_nameplate_change
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
 import genesis_prime/data/message/guild_register.{
@@ -43,10 +50,11 @@ import genesis_prime/platform/guilds/guilds_rule.{
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type GuildStanding, GuildId}
 import genesis_prime/shared/guild/guild_tell.{type Tell}
-import genesis_prime/shared/unit/copy.{Nameplate}
+import genesis_prime/shared/unit/copy.{GuildChanged, Nameplate}
+import genesis_prime/unit/message as unit_message
 import gleam/dict
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import support/character_rule_driver_support as driver
 import support/character_tables
@@ -452,7 +460,7 @@ pub fn circle_never_stands_for_the_guild_test() -> Nil {
   assert guilds.results(guilds.frames(news(100)))
     == [guild_result.UnableToProcess]
   // The unit and the who list read the guild from here.
-  assert guild.nameplate(both) == Some(Nameplate(7, "Guild7"))
+  assert guild.nameplate(both) == Some(Nameplate("Guild7", 1, [100, 7]))
   assert guild.banner(both) == Some(banner)
   let group = [own().character_id, guilds.character(2)]
   let #(_, effects) =
@@ -541,4 +549,194 @@ pub fn circle_invite_counts_the_invitees_circles_test() -> Nil {
   let holding = told(free, own(), invite_to(other, 102, "Zed Qu")).0
   let #(_, effects) = told(holding, own(), expired)
   assert guilds.results(guilds.frames(effects)) == [guild_result.InviteDeclined]
+}
+
+/// The view of a member of these guilds that had picked `pick` before its first standing, and
+/// what that standing made of it.
+fn picking(
+  all: List(GuildStanding),
+  pick: Option(Int),
+) -> #(Feature, List(Effect)) {
+  let entered =
+    guild.State(..guilds.entered(own(), realm), pick: option.map(pick, GuildId))
+  given(entered, own(), guilds.standing_of(all))
+}
+
+pub fn nameplate_shows_the_pick_then_the_guild_then_the_first_circle_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let beside = [ring(1, 100), oak(1), ring(1, 101)]
+  let rings = [ring(1, 100), ring(1, 101)]
+  // #(case, guilds in the order joined, the pick, the one shown, the index of 0x497)
+  list.each(
+    [
+      #(
+        "the guild, with no pick",
+        beside,
+        None,
+        Some(Nameplate("Guild7", 1, [100, 7, 101])),
+        1,
+      ),
+      #(
+        "a circle picked beside the guild",
+        beside,
+        Some(101),
+        Some(Nameplate("Circle101", 2, [100, 7, 101])),
+        2,
+      ),
+      #(
+        "a circle picked that stands first",
+        [ring(1, 100), oak(1)],
+        Some(100),
+        Some(Nameplate("Circle100", 2, [100, 7])),
+        0,
+      ),
+      #(
+        "circles alone: the first",
+        rings,
+        None,
+        Some(Nameplate("Circle100", 2, [100, 101])),
+        0,
+      ),
+      #(
+        "circles alone, one picked",
+        rings,
+        Some(101),
+        Some(Nameplate("Circle101", 2, [100, 101])),
+        1,
+      ),
+      #(
+        "a pick left: the guild",
+        [ring(1, 100), oak(1)],
+        Some(999),
+        Some(Nameplate("Guild7", 1, [100, 7])),
+        1,
+      ),
+      #(
+        "a pick left, no guild: the first circle",
+        rings,
+        Some(999),
+        Some(Nameplate("Circle100", 2, [100, 101])),
+        0,
+      ),
+      #("in none: the count", [], None, None, 0),
+      #("in none, with a pick: the count", [], Some(100), None, 0),
+    ],
+    fn(row) {
+      let #(name, all, pick, shown, index) = row
+      let #(state, effects) = picking(all, pick)
+      assert guild.nameplate(state) == shown as name
+      let assert [sent] = lists(effects) as name
+      assert sent.nameplate_guild_index == index as name
+    },
+  )
+}
+
+/// Each 0x493, 0x495 and 0x4ac of the effects, in order, as its message, its guild and the
+/// nameplate flag of a 0x493.
+fn moves(effects: List(Effect)) -> List(#(Int, Int, Int)) {
+  list.filter_map(guilds.frames(effects), fn(frame) {
+    let shown =
+      bot_frames.decoded(
+        [frame],
+        guild_nameplate_change.message_id,
+        guild_nameplate_change.decode,
+      )
+    case shown, changes([Send(frame)]) {
+      [one], _ -> Ok(#(guild_nameplate_change.message_id, one.guild_id, 0))
+      _, [Ok(#(id, flag))] -> Ok(#(guild_joined.message_id, id, flag))
+      _, [Error(id)] -> Ok(#(guild_removed.message_id, id, 0))
+      _, _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_change_of_the_shown_guild_sends_one_0x4ac_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let both = [oak(1), ring(1, 100)]
+  let view = fn(all) { picking(all, None).0 }
+  let joined = guild_joined.message_id
+  let removed = guild_removed.message_id
+  let moved = guild_nameplate_change.message_id
+
+  // A pick.
+  let #(picked, effects) = guild.picked(view(both), GuildId(100))
+  assert moves(effects) == [#(moved, 100, 0)]
+  assert list.contains(effects, Shows)
+  let #(_, effects) = guild.picked(view(both), GuildId(7))
+  assert moves(effects) == [] && !list.contains(effects, Shows)
+    as "the one shown already"
+
+  // A leave of the shown one: told alone, or seen in a standing.
+  let gone = GuildGone(GuildId(100))
+  assert moves(given(picked, own(), gone).1)
+    == [#(removed, 100, 0), #(moved, 7, 0)]
+  assert moves(given(picked, own(), guilds.standing_of([oak(1)])).1)
+    == [#(removed, 100, 0), #(moved, 7, 0)]
+  assert moves(given(view(both), own(), gone).1) == [#(removed, 100, 0)]
+    as "one that was not shown leaves"
+
+  // A guild joined with circles only takes the nameplate.
+  let added = fn(guild) { GuildAdded(Counted(guild:, online_count: 1)) }
+  assert moves(given(view([ring(1, 100)]), own(), added(oak(1))).1)
+    == [#(joined, 7, 1), #(moved, 7, 0)]
+
+  // A 0x493 sent again for the one shown keeps its flag.
+  let changed = store.GuildStanding(..oak(1), message_of_the_day: "Hi")
+  assert moves(given(view([oak(1)]), own(), guilds.standing_of([changed])).1)
+    == [#(joined, 7, 1)]
+  // After an unsettled view the guild is sent again, with no flag while a circle is shown.
+  let unsettled = given(picked, own(), Unsettled).0
+  assert moves(given(unsettled, own(), guilds.standing_of(both)).1)
+    == [#(removed, 7, 0), #(joined, 7, 0), #(joined, 100, 1)]
+
+  // A circle joined beside a guild: a clear flag, and the unit is told the new id.
+  let #(beside, effects) = given(view([oak(1)]), own(), added(ring(1, 100)))
+  assert moves(effects) == [#(joined, 100, 0)]
+  assert list.contains(effects, Shows)
+  assert guild.nameplate(beside) == Some(Nameplate("Guild7", 1, [7, 100]))
+}
+
+/// The holomarks the outs copy to the unit.
+fn copied_holomarks(outs: List(Out)) -> List(Option(copy.Holomark)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_out.ToUnit(unit_message.Copy(
+        change: GuildChanged(holomark:, ..),
+        ..,
+      )) -> Ok(holomark)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn holomark_is_drawn_only_with_the_guild_on_the_nameplate_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _, _) = driver.a_chatter()
+  let banner =
+    GuildStandard(
+      ..store.no_banner,
+      background_icon: GuildStandardPart(
+        part_id: 4,
+        color_1: 0,
+        color_2: 0,
+        color_3: 0,
+      ),
+    )
+  let oak = store.GuildStanding(..oak(1), banner:)
+  let drawn = Some(copy.Holomark(banner:, choice: store.no_holomark_choice))
+  list.each(
+    [
+      #("the guild", [oak, ring(1, 100)], None, drawn),
+      #("a circle picked", [oak, ring(1, 100)], Some(100), None),
+      #("the guild picked", [ring(1, 100), oak], Some(7), drawn),
+      #("circles alone", [ring(1, 100)], None, None),
+    ],
+    fn(row) {
+      let #(name, all, pick, holomark) = row
+      let view = picking(all, pick).0
+      let #(_, outs) =
+        character_rule.attached(state: State(..state, guild: view))
+      assert copied_holomarks(outs) == [holomark] as name
+    },
+  )
 }

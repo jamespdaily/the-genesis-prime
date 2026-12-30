@@ -260,7 +260,7 @@ pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
     && ids(effects) == [guild_list.message_id]
   assert shell(effects) == [JoinChannel(GuildId(7))]
   assert list.contains(effects, Shows)
-  assert guild.nameplate(member) == Some(Nameplate(7, "Guild7"))
+  assert guild.nameplate(member) == Some(Nameplate("Guild7", 1, [7]))
   assert guilds.frames(given(member, of_guild_7()).1) == []
     as "the list goes once"
 
@@ -937,7 +937,8 @@ pub fn guild_character_create_sends_data_result_currency_and_enters_test() -> Ni
       ..,
     ),
   ] = shell
-  assert guild.nameplate(state.guild) == Some(Nameplate(7, "The Dawn Guard"))
+  assert guild.nameplate(state.guild)
+    == Some(Nameplate("The Dawn Guard", 1, [7]))
 }
 
 pub fn guild_character_create_with_no_certain_answer_ends_the_connection_test() -> Nil {
@@ -1375,7 +1376,7 @@ pub fn guild_character_new_unit_is_told_the_nameplate_test() -> Nil {
   let #(state, _) = founding.a_founder(level: founding_level, credits: 0)
   let #(_, outs) =
     character_rule.attached(state: State(..state, guild: a_member()))
-  assert copied_nameplates(outs) == [Some(Nameplate(7, "Guild7"))]
+  assert copied_nameplates(outs) == [Some(Nameplate("Guild7", 1, [7]))]
     as "a map change makes a new unit, which shows no guild until it is told"
 }
 

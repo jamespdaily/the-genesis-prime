@@ -1109,7 +1109,7 @@ fn checked(
           }
         chat_channel.Guild | chat_channel.GuildOfficer -> Ok(InGuild)
         chat_channel.Custom -> Ok(InCustom)
-        chat_channel.Other(..) -> refused(NoPermissions)
+        chat_channel.Society | chat_channel.Other(..) -> refused(NoPermissions)
       }
     }
   }
