@@ -87,6 +87,7 @@ grade = "sure"
 statement = "Message 0x173 (371), client to world server: turn the PvP flag on (1) or off (0). Body: 1 bit. The client sends 0 only when it is flagged and no time is running until the flag goes off; while that time runs it sends 1, which keeps the flag. It sends nothing while its own unit is in combat (unit word 0x2ac, opcode.0x89a), while the server forces the flag (bit 1 of the unit's PvP flags) or while an active PvP quest is in the log."
 proof = "Lua sender 0x140701090 by llvm-objdump: 0x1407010a6 the flags word 0x15a8 and 2; 0x1407010c3 the count of active PvP quests 0x1405fd420 (Quest2 word 5 is 3 and the state is not 2); 0x1407010db IsUnitPvpFlagged; 0x1407010e7 the time left 0x1403b5ea0; 0x140701105 mov edx, 0x173. 0x1407010b1 cmp [rcx+0x2ac] against 0 and no send when it differs. The slash command's sender 0x1403b5ef0 has the same tests (0x1403b5f0a). 0x2ac is the in-combat flag, which only SetUnitInCombat 0x14045c500 writes (opcode.0x89a). Writer registered in 0x14006c290 line 362: 1 bit."
 grade = "fairly sure"
+gap = "Read from the code, not seen live. Press the button in a fight and check that no 0x173 arrives."
 
 ["opcode.0x13e"]
 statement = "Message 0x13e (318), world server to client: the time until the player's PvP flag goes off, in milliseconds (32 bits). The client counts it down and does not clear the flag itself: the server sends 0x8bd at the end."
