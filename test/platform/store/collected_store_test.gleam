@@ -25,8 +25,8 @@ import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/store.{
-  type HeldItem, CharacterLoaded, CollectedSpell, ForItems, ForWorld, ItemsSaved,
-  LoadCharacter, SaveRefused, World,
+  type HeldItem, CharacterLoaded, CollectedSpell, ForItems, ItemsSaved,
+  SaveRefused,
 }
 import genesis_prime/shared/deadline_timer.{StartDeadlineTimer}
 import genesis_prime/shared/player/after_save
@@ -60,10 +60,6 @@ const rented_base = 53_434
 
 const rental_ms = 7_200_000
 
-fn two_items() -> Stored {
-  two_of(mount_item)
-}
-
 /// A character with two of the item in its bags.
 fn two_of(item2: Int) -> Stored {
   account_store_support.stored_holding(
@@ -85,14 +81,12 @@ fn load_at(
   stored stored: Stored,
   now_unix_ms now_unix_ms: Int,
 ) -> #(store.SessionEpoch, List(HeldItem), List(store.CollectedSpell)) {
-  let assert ForWorld(CharacterLoaded(session_epoch:, items:, collected:, ..)) =
-    account_store_support.ask(
+  let assert CharacterLoaded(session_epoch:, items:, collected:, ..) =
+    account_store_support.load_character_at(
       store: stored.store,
-      request: World(LoadCharacter(
-        stored.account,
-        stored.character_id,
-        now_unix_ms,
-      )),
+      account: stored.account,
+      character_id: stored.character_id,
+      now_unix_ms:,
     )
     as "the account's character loads"
   #(
@@ -213,7 +207,7 @@ fn rows_stored(stored stored: Stored) -> Int {
 
 pub fn a_mount_item_teaches_its_mount_and_is_used_up_test() -> Nil {
   use <- owned_test.run(60_000)
-  let stored = two_items()
+  let stored = two_of(mount_item)
   let #(epoch, items, collected) = load(stored:)
   assert collected == []
   assert gives(unlock_spell)
@@ -243,7 +237,7 @@ pub fn a_mount_item_teaches_its_mount_and_is_used_up_test() -> Nil {
 
 pub fn a_lost_answer_shows_the_mount_at_the_next_login_test() -> Nil {
   use <- owned_test.run(60_000)
-  let stored = two_items()
+  let stored = two_of(mount_item)
   let #(epoch, items, _) = load(stored:)
   let assert [first, second] = items as "the character holds two items"
   let request =
@@ -269,7 +263,7 @@ pub fn a_mount_takes_the_place_the_rule_tells_the_client_test() -> Nil {
   use <- owned_test.run(60_000)
   // The rule works the place out for the client's bag index, and the insert works it out for
   // the row: both take the one after the highest, over a gap too.
-  let stored = two_items()
+  let stored = two_of(mount_item)
   let assert Ok(_) =
     pog.query(
       "insert into character_collected_spell (character_id, spell4_id, position) values ($1, 66663, 3)",

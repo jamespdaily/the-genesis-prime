@@ -1061,18 +1061,11 @@ pub fn standing_set_aside(cast cast: State) -> #(State, List(Aside)) {
 fn licences_held(
   cast cast: State,
 ) -> List(#(Int, Spell4Id, Option(StandingKey))) {
-  let live =
-    dict.to_list(cast.casts)
-    |> list.map(fn(entry) { #(entry.0, { entry.1 }.spell) })
-  let lingering =
-    dict.to_list(cast.lingering)
-    |> list.map(fn(entry) { #(entry.0, { entry.1 }.spell) })
-  list.append(live, lingering)
+  cast_state.holders(cast:)
   |> list.filter(fn(entry) {
-    list.contains({ entry.1 }.groups, mount_rental.licence_group)
+    list.contains({ entry.1 }.spell.groups, mount_rental.licence_group)
   })
-  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
-  |> list.map(fn(entry) { #(entry.0, { entry.1 }.spell4_id, None) })
+  |> list.map(fn(entry) { #(entry.0, { entry.1 }.spell.spell4_id, None) })
 }
 
 /// The cast without the cast `id` of the standing spell `root`'s tree, its timers, stealth

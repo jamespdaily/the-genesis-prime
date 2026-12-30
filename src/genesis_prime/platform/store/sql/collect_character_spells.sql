@@ -4,8 +4,7 @@
 -- caller runs it only then, so the item's change and the spells are saved together or not at
 -- all. A spell the character holds already raises
 -- (character_collected_spell_pkey), which rolls the whole transaction back, the spend with it.
--- `$3` holds the Unix millisecond a rented mount's time ends, and is empty for spells owned for
--- good.
+-- `$3` is the Unix millisecond a rented mount's time ends, or -1 for spells owned for good.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so two writes for one
 -- character cannot take one position.
@@ -19,5 +18,5 @@ select
     from character_collected_spell
     where character_id = $1
   ) + given.place::int,
-  ($3::bigint[])[1]
+  nullif($3::bigint, -1)
 from unnest($2::int[]) with ordinality as given(spell4_id, place);

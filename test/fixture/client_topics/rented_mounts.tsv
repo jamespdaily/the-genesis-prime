@@ -1,6 +1,5 @@
 [roots]
 table	id	name	used_by
-Item2	49854	Provisionary Velocirex licence	rented_mount_test
 Item2	49979	Provisionary Equivar licence	collected_store_test
 Item2	74276	Arcterra mount licence	rented_mount_test
 Spell4	77501	Buff only of the Velocirex licence	rented_mount_test

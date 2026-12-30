@@ -1858,8 +1858,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
 /// that group: an answer of any other group is none the kind asked for.
 type Expects {
   ExpectsItems(read: fn(store.ItemsAnswer) -> Reading)
-  /// The items' answer to the delete of an item that ran out, which is no action of the
-  /// player's (`inventory.removes_expired`).
+  /// The items' answer to the delete of what ran out, an item (`inventory.removes_expired`) or
+  /// a rented mount, which is no action of the player's, and what no answer reads as.
   ExpectsExpiry(
     read: fn(store.ItemsAnswer) -> Reading,
     unanswered: fn(String) -> Reading,

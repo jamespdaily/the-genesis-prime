@@ -3288,8 +3288,7 @@ returning auction_id;
 /// caller runs it only then, so the item's change and the spells are saved together or not at
 /// all. A spell the character holds already raises
 /// (character_collected_spell_pkey), which rolls the whole transaction back, the spend with it.
-/// `$3` holds the Unix millisecond a rented mount's time ends, and is empty for spells owned for
-/// good.
+/// `$3` is the Unix millisecond a rented mount's time ends, or -1 for spells owned for good.
 ///
 /// The statement runs after lock_character_for_save.sql in one transaction, so two writes for one
 /// character cannot take one position.
@@ -3301,7 +3300,7 @@ pub fn collect_character_spells(
   db: pog.Connection,
   character_id: Int,
   arg_2: List(Int),
-  arg_3: List(Int),
+  arg_3: Int,
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
@@ -3311,8 +3310,7 @@ pub fn collect_character_spells(
 -- caller runs it only then, so the item's change and the spells are saved together or not at
 -- all. A spell the character holds already raises
 -- (character_collected_spell_pkey), which rolls the whole transaction back, the spend with it.
--- `$3` holds the Unix millisecond a rented mount's time ends, and is empty for spells owned for
--- good.
+-- `$3` is the Unix millisecond a rented mount's time ends, or -1 for spells owned for good.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so two writes for one
 -- character cannot take one position.
@@ -3326,13 +3324,13 @@ select
     from character_collected_spell
     where character_id = $1
   ) + given.place::int,
-  ($3::bigint[])[1]
+  nullif($3::bigint, -1)
 from unnest($2::int[]) with ordinality as given(spell4_id, place);
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
+  |> pog.parameter(pog.int(arg_3))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

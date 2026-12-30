@@ -32,6 +32,10 @@ import support/ride_support
 import tools/owned_test
 import unit/cast/cast_support as support
 
+const velocirex = 77_358
+
+const velocirex_buff = 77_501
+
 const equivar = 77_504
 
 const equivar_buff = 77_505
@@ -140,6 +144,13 @@ pub fn a_renter_can_summon_after_a_map_change_test() -> Nil {
   let #(unit, outs) = entering_with(mount: equivar, left_ms: 0)
   assert !list.contains(told(outs:).0, equivar_buff)
   assert summoned(unit:, world_id: here(unit)) == #([], [151])
+}
+
+/// The one licence no other test here uses, 77357, gives 77358, whose buff is 77501.
+pub fn the_velocirex_renter_has_the_buff_too_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(_, outs) = entering_with(mount: velocirex, left_ms: hour_ms)
+  assert list.contains(told(outs:).0, velocirex_buff)
 }
 
 /// The Arcterra mount's condition asks for the world 3335 beside the licence's buff, which is the

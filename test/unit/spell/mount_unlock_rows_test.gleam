@@ -45,8 +45,8 @@ fn given(tables tables: table_store.Tables, row row: Spell4Effects) -> Given {
   let mount = spell4.get(tables:, id: Spell4Id(row.data_bits00))
   let item_spell =
     shortcut_spell.item_spell_of(shortcuts:, spell4_id: row.spell_id)
-  case mount, item_spell {
-    Ok(_), item_spell -> {
+  case mount {
+    Ok(_) -> {
       let planned = spell_plan.plans_mount(tables:, spell4_id: row.data_bits00)
       case item_spell, planned {
         shortcut_spell.NotBuilt(..), _ -> SpellNotPlayed
@@ -59,7 +59,7 @@ fn given(tables tables: table_store.Tables, row row: Spell4Effects) -> Given {
         _, _ -> NotPlanned
       }
     }
-    Error(Nil), _ -> MountWithoutASpell
+    Error(Nil) -> MountWithoutASpell
   }
 }
 
@@ -82,6 +82,11 @@ pub fn every_unlock_mount_row_but_the_named_gives_a_planned_mount_test() -> Nil 
     })
     |> list.sort(by: int.compare)
   }
+  assert list.filter(rows, fn(row) { row.duration_time > 0 })
+    |> list.map(fn(row) { row.spell_id })
+    |> list.sort(by: int.compare)
+    == [77_357, 77_503, 80_223]
+    as "the rows that rent their mount"
   assert spells(NotPlanned) == []
   assert spells(MountWithoutASpell) == [65_448]
   assert spells(SpellNotPlayed)

@@ -6799,7 +6799,7 @@ fn use_stored(
       )
       use _ <- result.try(
         stored_unless_empty(gives.collected, fn(spells) {
-          let ends = option.values([item_gives.ends_at_unix_ms(gives:)])
+          let ends = option.unwrap(item_gives.ends_at_unix_ms(gives:), -1)
           sql.collect_character_spells(connection, character_id, spells, ends)
         }),
       )

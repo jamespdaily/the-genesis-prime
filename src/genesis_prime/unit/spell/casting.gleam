@@ -1797,15 +1797,13 @@ pub fn rentals_lent(
 ) -> #(unit_state.State, List(Out)) {
   let tables = unit_settings.tables
   let now_unix_ms = step.unix_milliseconds(now:)
-  ability_book.rentals(collected: entered.copies.collected)
-  |> list.fold(#(entered, []), fn(so_far, rental) {
-    let #(entered, outs) = so_far
-    let #(mount, ends_at_unix_ms) = rental
-    let left_ms = ends_at_unix_ms - now_unix_ms
-    use <- bool.guard(when: left_ms <= 0, return: so_far)
-    case spell_plan.rental_buff(tables:, mount:) {
-      Ok(spell) -> {
-        let #(entered, lent) =
+  let #(entered, outs) =
+    ability_book.rentals(collected: entered.copies.collected)
+    |> list.filter(fn(rental) { rental.1 > now_unix_ms })
+    |> list.map_fold(from: entered, with: fn(entered, rental) {
+      let #(mount, ends_at_unix_ms) = rental
+      case spell_plan.rental_buff(tables:, mount:) {
+        Ok(spell) ->
           cast_carried(
             entered:,
             unit_settings:,
@@ -1814,25 +1812,21 @@ pub fn rentals_lent(
               cast: entered.cast,
               caster: caster_of(tables:, entered:),
               spell:,
-              left_ms:,
+              left_ms: ends_at_unix_ms - now_unix_ms,
               now:,
             ),
           )
-        #(entered, list.append(outs, lent))
-      }
-      Error(Nil) -> #(
-        entered,
-        list.append(outs, [
+        Error(Nil) -> #(entered, [
           out.Log(
             level: LogWarning,
             text: "the rented mount with Spell4 "
               <> int.to_string(mount)
               <> " has no planned buff, so it cannot be summoned",
           ),
-        ]),
-      )
-    }
-  })
+        ])
+      }
+    })
+  #(entered, list.flatten(outs))
 }
 
 /// What `standing_changed` decides, kept in the unit, with the effects still to be carried out.

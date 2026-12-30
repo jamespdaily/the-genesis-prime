@@ -260,8 +260,6 @@ pub fn holds_every(
   })
 }
 
-/// The collected spells a use of an item adds to these: each Spell4 id at the next free place,
-/// as the store places it (collect_character_spells.sql). The error is an id that has no row.
 /// The rented mounts among the collected spells, each with the Unix millisecond its time ends.
 pub fn rentals(collected collected: List(Collected)) -> List(#(Int, Int)) {
   list.filter_map(collected, fn(held) {
@@ -275,8 +273,7 @@ pub fn rentals(collected collected: List(Collected)) -> List(#(Int, Int)) {
 /// The earliest end of a rental among the collected spells, or none when none is rented.
 pub fn next_rental_end(collected collected: List(Collected)) -> Option(Int) {
   list.map(rentals(collected:), fn(rental) { rental.1 })
-  |> list.sort(int.compare)
-  |> list.first
+  |> list.reduce(int.min)
   |> option.from_result
 }
 
@@ -285,14 +282,13 @@ pub fn ended_rentals(
   collected collected: List(Collected),
   now_unix_ms now_unix_ms: Int,
 ) -> List(Int) {
-  list.filter_map(rentals(collected:), fn(rental) {
-    case rental.1 <= now_unix_ms {
-      True -> Ok(rental.0)
-      False -> Error(Nil)
-    }
-  })
+  rentals(collected:)
+  |> list.filter(fn(rental) { rental.1 <= now_unix_ms })
+  |> list.map(fn(rental) { rental.0 })
 }
 
+/// The collected spells a use of an item adds to these: each Spell4 id at the next free place,
+/// as the store places it (collect_character_spells.sql). The error is an id that has no row.
 pub fn collected_added(
   tables tables: table_store.Tables,
   held held: List(Collected),
