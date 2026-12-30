@@ -14,16 +14,13 @@ import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_out.{
-  type Out, Ask, Guilded, ToLink, ToUnit,
-}
+import genesis_prime/character/character_out.{type Out, Guilded}
 import genesis_prime/character/character_rule
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/guild/guild.{
-  type Effect, type Player, type State as Feature, Inviting, JoinChannel, Player,
-  Send, Shell, TellGuilds,
+  type Effect, type Player, type State as Feature, JoinChannel, Send, Shell,
+  TellGuilds,
 }
-import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
@@ -40,7 +37,6 @@ import genesis_prime/data/message/guild_removed
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
-import genesis_prime/link/message as link_message
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
   type Delivery, Counted, Done, Earned, Enter, FromCharacter, GuildAdded,
@@ -50,7 +46,6 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type GuildStanding, GuildId}
 import genesis_prime/shared/guild/guild_tell.{type Tell}
 import genesis_prime/shared/unit/copy.{Nameplate}
-import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -58,6 +53,8 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/guilds_rule_support as guilds
+import support/mail_support
+import support/path_unlock_support
 import support/trainer_support as trainers
 import tools/owned_test
 
@@ -65,12 +62,8 @@ const realm = 3
 
 const now_unix_ms = 1_700_000_000_000
 
-fn player(number number: Int, name name: String) -> Player {
-  Player(..guilds.player(number), name:, level: 12, path: 1)
-}
-
 fn own() -> Player {
-  player(1, "Zed Qu")
+  guilds.named_player(1, "Zed Qu")
 }
 
 /// The circle `guild`, of which the character `number` is the leader.
@@ -103,10 +96,6 @@ fn oak(number: Int) -> GuildStanding {
   )
 }
 
-fn entered(player: Player) -> Feature {
-  guild.entered(state: guild.new(), player:, realm_id: realm).0
-}
-
 fn given(
   state: Feature,
   player: Player,
@@ -124,7 +113,7 @@ fn standing_of(guilds: List(GuildStanding)) -> Delivery {
 
 /// The character in these guilds, as it was told after its world entry.
 fn member_of(player: Player, guilds: List(GuildStanding)) -> Feature {
-  given(entered(player), player, standing_of(guilds)).0
+  given(guilds.entered(player, realm), player, standing_of(guilds)).0
 }
 
 /// The ids of the guilds of the view, in its order.
@@ -174,7 +163,8 @@ fn channels(effects: List(Effect)) -> List(store.GuildId) {
 pub fn circle_world_entry_lists_each_once_test() -> Nil {
   use <- owned_test.run(10_000)
   let all = [ring(1, 100), oak(1), ring(1, 101)]
-  let #(state, effects) = given(entered(own()), own(), standing_of(all))
+  let #(state, effects) =
+    given(guilds.entered(own(), realm), own(), standing_of(all))
   let assert [sent] = lists(effects) as "one 0x497"
   assert list.map(sent.guilds, fn(one) { #(one.guild_id, one.guild_type) })
     == [#(100, 2), #(7, 1), #(101, 2)]
@@ -183,7 +173,11 @@ pub fn circle_world_entry_lists_each_once_test() -> Nil {
   assert channels(effects) == [GuildId(7)]
 
   let #(_, effects) =
-    given(entered(own()), own(), standing_of([ring(1, 100), ring(1, 101)]))
+    given(
+      guilds.entered(own(), realm),
+      own(),
+      standing_of([ring(1, 100), ring(1, 101)]),
+    )
   let assert [sent] = lists(effects)
   assert sent.nameplate_guild_index == 2 as "circles alone: the count"
   assert channels(effects) == []
@@ -253,33 +247,14 @@ fn registered(
   )
 }
 
-fn written(outs: List(Out)) -> List(Frame) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Frames(frames:)) -> frames
-      ToLink(link_message.Settled(frames:, ..)) -> frames
-      ToUnit(unit_message.Copy(before:, ..)) -> before
-      _ -> []
-    }
-  })
-}
-
-fn asked(outs: List(Out)) -> List(store.Request) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Ask(request:, ..) -> Ok(request)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// The character of `state` with the view `view` founds the circle 102, and what it is then
 /// told.
 fn founds(view: Feature) -> #(State, List(Out), List(Frame)) {
   let #(state, rules) = a_founder()
   let #(state, outs) =
     registered(State(..state, guild: view), rules, a_request())
-  let assert [store.Guilds(store.FoundGuild(..))] = asked(outs)
+  let assert [store.Guilds(store.FoundGuild(..))] =
+    path_unlock_support.asked(outs)
     as "one ask of the store"
   let #(state, outs) =
     character_rule.step(
@@ -291,18 +266,23 @@ fn founds(view: Feature) -> #(State, List(Out), List(Frame)) {
       ),
     )
   let #(state, applied) = driver.applied_each(state:, rules:, outs:)
-  #(state, outs, list.append(written(outs), written(applied)))
+  #(
+    state,
+    outs,
+    list.append(mail_support.written(outs), mail_support.written(applied)),
+  )
 }
 
 pub fn circle_is_founded_without_a_registrar_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) = a_founder()
   let none = guilds.of_none
-  let state = State(..state, guild: given(entered(own()), own(), none).0)
+  let state =
+    State(..state, guild: given(guilds.entered(own(), realm), own(), none).0)
   let #(_, outs) = registered(state, rules, a_request())
   let assert [
     store.Guilds(store.FoundGuild(kind:, ranks:, cost: 0, banner:, ..)),
-  ] = asked(outs)
+  ] = path_unlock_support.asked(outs)
     as "level 1, with no credits"
   assert kind == guild_kind.circle && banner == store.no_banner
   assert list.map(ranks, fn(rank) {
@@ -340,8 +320,8 @@ pub fn circle_is_founded_without_a_registrar_test() -> Nil {
     fn(row) {
       let #(register, state, result) = row
       let #(_, outs) = registered(state, rules, register)
-      assert asked(outs) == []
-      assert guilds.results(written(outs)) == [result]
+      assert path_unlock_support.asked(outs) == []
+      assert guilds.results(mail_support.written(outs)) == [result]
     },
   )
 
@@ -375,7 +355,7 @@ pub fn circle_is_founded_without_a_registrar_test() -> Nil {
   )
 
   // Before 0x497 went, it brings the circle: no 0x493 goes before it.
-  let #(founded, _, frames) = founds(entered(own()))
+  let #(founded, _, frames) = founds(guilds.entered(own(), realm))
   assert changes(list.map(frames, Send)) == []
   assert !founded.guild.settled && !founded.guild.listed
 }
@@ -464,7 +444,7 @@ pub fn circle_never_stands_for_the_guild_test() -> Nil {
   assert guild.bonus(state: both, tables:, now_unix_ms:)
     == guild.bonus(state: alone, tables:, now_unix_ms:)
   assert guild.bonus(state: both, tables:, now_unix_ms:)
-    != guild.bonus(state: entered(own()), tables:, now_unix_ms:)
+    != guild.bonus(state: guilds.entered(own(), realm), tables:, now_unix_ms:)
   let bank = fn(state, guild_id) {
     guild.bank_asked(state:, realm_id: realm, guild_id:)
   }
@@ -504,17 +484,6 @@ pub fn circle_never_stands_for_the_guild_test() -> Nil {
   assert bank(circles, 7) == Error(guild_result.NotInAGuild)
 }
 
-/// The tells the effects send another connection.
-fn tells(effects: List(Effect)) -> List(Tell) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      Shell(Inviting(guild_invite.TellWatched(tell:, ..)))
-      | Shell(Inviting(guild_invite.Tell(tell:, ..))) -> Ok(tell)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// The invite of the character `inviter`, the leader of the circle `circle`, to the character
 /// `name`, as it reaches that one.
 fn invite_to(inviter: Player, circle: Int, name: String) -> Tell {
@@ -522,7 +491,7 @@ fn invite_to(inviter: Player, circle: Int, name: String) -> Tell {
   let state = member_of(inviter, [ring(number, circle)])
   let #(_, effects) =
     operated(state, inviter, guild_operation.Invite, circle, name)
-  let assert [tell] = tells(effects) as "the invite is told"
+  let assert [tell] = guilds.tells(effects) as "the invite is told"
   tell
 }
 
@@ -545,13 +514,13 @@ fn shown(effects: List(Effect)) -> List(Int) {
 
 pub fn circle_invite_counts_the_invitees_circles_test() -> Nil {
   use <- owned_test.run(10_000)
-  let invitee = player(2, "Abe Cd")
+  let invitee = guilds.named_player(2, "Abe Cd")
   let invite = invite_to(own(), 100, "Abe Cd")
 
   // In a guild: held and shown as a circle's.
   let #(_, effects) = told(member_of(invitee, [oak(2)]), invitee, invite)
   assert shown(effects) == [2]
-  let assert [guild_tell.Held(..)] = tells(effects)
+  let assert [guild_tell.Held(..)] = guilds.tells(effects)
 
   // In five circles: the inviter is told 7.
   let five = list.map([101, 102, 103, 104, 105], ring(2, _))
@@ -559,7 +528,7 @@ pub fn circle_invite_counts_the_invitees_circles_test() -> Nil {
   assert shown(effects) == []
   let assert [
     guild_tell.Refused(result: guild_result.CharacterCannotJoinMoreGuilds, ..),
-  ] = tells(effects)
+  ] = guilds.tells(effects)
 
   // An accept with nothing held: 14.
   let #(_, effects) =
@@ -583,7 +552,7 @@ pub fn circle_invite_counts_the_invitees_circles_test() -> Nil {
   let #(_, effects) = told(free, own(), expired)
   assert guilds.results(guilds.frames(effects))
     == [guild_result.PendingInviteExpired]
-  let other = player(3, "Cy Dee")
+  let other = guilds.named_player(3, "Cy Dee")
   let holding = told(free, own(), invite_to(other, 102, "Zed Qu")).0
   let #(_, effects) = told(holding, own(), expired)
   assert guilds.results(guilds.frames(effects)) == [guild_result.InviteDeclined]

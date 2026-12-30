@@ -7,6 +7,7 @@
 
 import bots/bot_frames
 import genesis_prime/character/guild/guild
+import genesis_prime/character/guild/guild_invite
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice
@@ -27,6 +28,7 @@ import genesis_prime/platform/store/store.{
   type GuildStanding, CharacterStanding, GuildId, GuildMemberRow, GuildPerkHeld,
   GuildRank, GuildStanding,
 }
+import genesis_prime/shared/guild/guild_tell.{type Tell}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -267,6 +269,22 @@ pub fn view_with_perks(
       banner: store.no_banner,
     ),
   )
+}
+
+/// `player(number)` of the name `name`, at level 12 on the path 1.
+pub fn named_player(number number: Int, name name: String) -> guild.Player {
+  guild.Player(..player(number), name:, level: 12, path: 1)
+}
+
+/// The tells about a guild invite that the effects send other connections.
+pub fn tells(effects: List(guild.Effect)) -> List(Tell) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      guild.Shell(guild.Inviting(guild_invite.TellWatched(tell:, ..)))
+      | guild.Shell(guild.Inviting(guild_invite.Tell(tell:, ..))) -> Ok(tell)
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// The feature of the character `player` that entered the world of the realm `realm_id`.
