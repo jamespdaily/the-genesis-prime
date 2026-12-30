@@ -8,8 +8,9 @@
 //// ```
 ////
 //// - **A spline's nodes** are its Spline2Node rows in ordinal order, the ordinal read as the unsigned
-////   32 bits the client sorts by; rows with an equal ordinal keep the table's row order, and ids and
-////   gaps do not matter (`Spline2Node.ordinal`, `LoadWorldSplines` `0x140633380`).
+////   32 bits the client sorts by; rows with an equal ordinal keep the order of their records in the
+////   table's file (`node_rows`), and ids and gaps do not matter (`Spline2Node.ordinal`,
+////   `LoadWorldSplines` `0x140633380`).
 //// - **Nodes whose spline has no Spline2 row** are left out, as the client's load leaves them out.
 //// - **The mode walked** is the row's data mode by the route's join (`walked_mode`): an open one-way route walks back
 ////   and forth, a closed one walks round, modes 9 to 15 are refused, every other mode is its own.
@@ -160,17 +161,42 @@ pub fn spawn_ids(book book: RouteBook) -> List(Int) {
   dict.keys(book.routes)
 }
 
-/// The Spline2Node rows of the splines `of` picks. A stub: the rows come in id order.
+/// The Spline2Node rows of the splines `of` picks, in the order of their records in the table's file,
+/// which is not their id order. The client reads the records in that order and sorts each spline's by
+/// ordinal with a stable sort (`0x140633380`), so this is the order nodes of one ordinal are walked in.
 pub fn node_rows(
   tables tables: store.Tables,
   of spline: fn(Int) -> Bool,
 ) -> List(Spline2Node) {
+  let entry = spline2_node.entry()
   spline2_node.all(tables)
-  |> list.filter(fn(row) { spline(row.spline_id) })
+  |> list.filter_map(fn(row) {
+    case spline(row.spline_id) {
+      True -> {
+        let assert Ok(place) = store.place(entry:, tables:, id: row.id)
+          as "a row of the table has a place in its file"
+        Ok(#(place, row))
+      }
+      False -> Error(Nil)
+    }
+  })
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  |> list.map(fn(held) { held.1 })
 }
 
-/// The nodes of a spline in ordinal order (unsigned, ties in row order), as
-/// `creature_route` takes them.
+/// The node rows of each spline, by its id, each spline's in the order the rows come in.
+pub fn nodes_by_spline(
+  rows rows: List(Spline2Node),
+) -> Dict(Int, List(Spline2Node)) {
+  list.fold(list.reverse(rows), dict.new(), fn(held, row) {
+    dict.upsert(held, row.spline_id, fn(of_spline) {
+      [row, ..option.unwrap(of_spline, [])]
+    })
+  })
+}
+
+/// The nodes of a spline in ordinal order (unsigned, ties in the order the rows come in, which is
+/// the file's when they come from `node_rows`), as `creature_route` takes them.
 pub fn ordered_nodes(
   rows rows: List(Spline2Node),
 ) -> List(creature_route.Node) {
@@ -212,18 +238,11 @@ pub fn build(
   let named =
     set.from_list(list.map(routes, fn(spawn_route) { spawn_route.spline_id }))
   let nodes_of =
-    list.fold(list.reverse(nodes), dict.new(), fn(held, row) {
-      case
-        dict.has_key(by_spline, row.spline_id)
-        && set.contains(named, row.spline_id)
-      {
-        False -> held
-        True ->
-          dict.upsert(held, row.spline_id, fn(rows) {
-            [row, ..option.unwrap(rows, [])]
-          })
-      }
+    list.filter(nodes, fn(row) {
+      dict.has_key(by_spline, row.spline_id)
+      && set.contains(named, row.spline_id)
     })
+    |> nodes_by_spline
   let #(book, refused) =
     list.fold(routes, #(dict.new(), []), fn(so_far, spawn_route) {
       let #(book, refused) = so_far

@@ -55,7 +55,7 @@ import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
 import genesis_prime/data/message/movement_time
 import genesis_prime/data/message/relayed_movement.{
   type RelayedMovement, FacePoint, FaceUnit, Mode, MoveAsked, MoveDefault, Path,
-  Platform, Position, Rotation, Spin, RotationDefault, SplineWalk, StateDefault,
+  Platform, Position, Rotation, RotationDefault, Spin, SplineWalk, StateDefault,
   StateFlags, Time, TimedPath, Velocity, VelocityDefault,
 }
 import genesis_prime/data/table/loader/store as table_store
@@ -290,16 +290,8 @@ pub fn routes_from(
     |> list.map(fn(row) { #(row.id, row) })
     |> dict.from_list
   let kept_nodes =
-    list.fold(nodes, dict.new(), fn(held, row) {
-      case list.contains(named, row.spline_id) {
-        True ->
-          dict.upsert(held, row.spline_id, fn(rows) {
-            [row, ..option.unwrap(rows, [])]
-          })
-        False -> held
-      }
-    })
-    |> dict.map_values(fn(_, rows) { list.reverse(rows) })
+    list.filter(nodes, fn(row) { list.contains(named, row.spline_id) })
+    |> creature_route_book.nodes_by_spline
   Routes(splines: kept_splines, nodes: kept_nodes)
 }
 
@@ -318,7 +310,10 @@ pub fn routes_read(
   )
   routes_from(
     splines: spline2.all(tables),
-    nodes: spline2_node.all(tables),
+    nodes: creature_route_book.node_rows(tables:, of: list.contains(
+      named_splines,
+      _,
+    )),
     named: named_splines,
   )
 }

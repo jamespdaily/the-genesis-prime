@@ -5,7 +5,6 @@
 import envoy
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spline2
-import genesis_prime/data/table/spline2_node
 import genesis_prime/shared/creature/creature_route.{type Vector}
 import genesis_prime/shared/creature/creature_route_book.{
   type SpawnRoute, SpawnRoute,
@@ -95,7 +94,7 @@ pub fn route_book_of(
       routes:,
       places: dict.map_values(spawns, fn(_, spawn) { spawn.1 }),
       splines: spline2.all(tables),
-      nodes: spline2_node.all(tables),
+      nodes: creature_route_book.node_rows(tables:, of: fn(_) { True }),
     )
     as "every route of the world database is a route"
   book
