@@ -56,6 +56,7 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/cast_refusal
 import genesis_prime/shared/spell/rapid_transport
+import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import gleam/bool
 import gleam/dict
@@ -573,6 +574,8 @@ pub fn flight_purchased(
   state state: State,
   rules rules: Rules,
   now _now: Now,
+  seq _seq: Int,
+  facts _facts: unit_facts.Facts,
   request request: FlightPurchaseRequest,
 ) -> #(State, List(Out)) {
   let faction = character_step.faction_of(state:)

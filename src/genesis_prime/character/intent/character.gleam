@@ -34,9 +34,6 @@ import genesis_prime/data/message/character_info_request.{
 }
 import genesis_prime/data/message/client_request
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
-import genesis_prime/data/message/flight_purchase_request.{
-  type FlightPurchaseRequest,
-}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
@@ -166,9 +163,6 @@ pub type Intent {
   /// 0x071B, the random roll the slash commands random and roll ask for (the bounds are the
   /// message's, and the identity and result it carries are not taken).
   Roll(request: RandomRollRequest)
-  /// 0x00FF, the purchase of a taxi flight or a shuttle ride: the ids of the TaxiRoute rows of the
-  /// chain the client found.
-  FlightPurchase(request: FlightPurchaseRequest)
   /// 0x014E, the request to sit in the chair a click named: the rule reads the unit's picture,
   /// its life and what the client controls.
   ChairSit(request: ChairSitRequest)

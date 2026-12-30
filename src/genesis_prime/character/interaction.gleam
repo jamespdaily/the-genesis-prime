@@ -259,6 +259,8 @@ pub type OpenWindow {
   Auctioneer(unit_id: Int)
   /// The converter's window is open on this creature, opened by a click of `kind`.
   Converter(unit_id: Int, kind: Int)
+  /// The taxi map or the shuttle's prompt is open on this flight path creature.
+  FlightPath(unit_id: Int)
 }
 
 /// What a message does to the window the player has open.
@@ -854,7 +856,8 @@ fn unit_window_held(
     | Some(EngravingStation(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
-    | Some(Converter(..)) -> False
+    | Some(Converter(..))
+    | Some(FlightPath(..)) -> False
   }
 }
 
@@ -1327,6 +1330,7 @@ pub fn bank_held(
     | Some(Broker(..))
     | Some(Auctioneer(..))
     | Some(Converter(..))
+    | Some(FlightPath(..))
     | None -> None
   }
   use #(unit_id, kind, bank) <- option.then(held)

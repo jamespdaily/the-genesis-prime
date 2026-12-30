@@ -697,7 +697,6 @@ pub const unit_fact_features = [
   #("character/reward/contract_track", [0x07CE]),
   #("character/roll/roll", [0x071B]),
   #("character/seat", [0x014E, 0x037E]),
-  #("character/flight_purchase", [0x00FF]),
   #("character/generic_unlock", [0x0400]),
   #("character/loot_bag", [0x015E]),
   #("character/challenge/challenge", [0x00C5]),

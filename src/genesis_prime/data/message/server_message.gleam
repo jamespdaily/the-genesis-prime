@@ -310,6 +310,7 @@ import genesis_prime/data/message/instance_settings_hide.{
 import genesis_prime/data/message/instance_settings_show.{
   type InstanceSettingsShow,
 }
+import genesis_prime/data/message/interaction_ended.{type InteractionEnded}
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
 import genesis_prime/data/message/item_auction_bid_posted.{
@@ -701,6 +702,7 @@ pub type ServerMessage {
   TradeInvited(message: TradeInvited)
   TradeResult(message: TradeResult)
   InputKeySet(message: InputKeySet)
+  InteractionEnded(message: InteractionEnded)
   UnitDialogOpen(message: UnitDialogOpen)
   VendorItems(message: VendorItems)
   BuybackList(message: BuybackList)
@@ -1351,6 +1353,8 @@ pub fn decode(
     0x0193 -> decoded(body, message_id, trade_invited.decode, TradeInvited)
     0x0196 -> decoded(body, message_id, trade_result.decode, TradeResult)
     0x056F -> decoded(body, message_id, input_key_set.decode, InputKeySet)
+    0x0237 ->
+      decoded(body, message_id, interaction_ended.decode, InteractionEnded)
     0x0357 -> decoded(body, message_id, unit_dialog_open.decode, UnitDialogOpen)
     0x090B -> decoded(body, message_id, vendor_items.decode, VendorItems)
     0x00BC -> decoded(body, message_id, buyback_list.decode, BuybackList)
@@ -2158,6 +2162,7 @@ pub fn name(message: ServerMessage) -> String {
     TradeInvited(..) -> "trade_invited"
     TradeResult(..) -> "trade_result"
     InputKeySet(..) -> "input_key_set"
+    InteractionEnded(..) -> "interaction_ended"
     UnitDialogOpen(..) -> "unit_dialog_open"
     VendorItems(..) -> "vendor_items"
     BuybackList(..) -> "buyback_list"

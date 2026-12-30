@@ -1,7 +1,6 @@
 genesis_prime/character/intent/character.Intent.ChallengeChoice genesis_prime/character/message.Message.ChallengeChosen
 genesis_prime/character/intent/character.Intent.Chat genesis_prime/character/message.Message.Chatted
 genesis_prime/character/intent/character.Intent.Emote genesis_prime/character/message.Message.Emoted
-genesis_prime/character/intent/character.Intent.FlightPurchase genesis_prime/character/message.Message.FlightPurchased
 genesis_prime/character/intent/character.Intent.GenericUnlock genesis_prime/character/message.Message.GenericUnlockRequested
 genesis_prime/character/intent/character.Intent.ItemSalvage genesis_prime/character/message.Message.ItemSalvageRequested
 genesis_prime/character/intent/character.Intent.Keys genesis_prime/character/message.Message.KeysAsked

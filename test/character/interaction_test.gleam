@@ -60,13 +60,14 @@ import genesis_prime/unit/exchange.{type Answer, type Message}
 import genesis_prime/unit/sight/shown
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
 import shared/creature/spawn_support
 import support/character_intent_support
 import support/character_tables
+import support/conversion_support
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
@@ -958,4 +959,72 @@ pub fn interaction_vendor_purchase_recheck_keeps_its_reach_test() -> Nil {
   let assert Ok(_) = shared(40.0, interaction.SkipReach)
     as "the shared check skips the reach when asked"
   Nil
+}
+
+/// What the rule says of a click of `kind` on the creature `creature_id`, standing within
+/// reach, by a player of this faction and level who holds no node.
+fn flight_path_click(
+  creature_id creature_id: Int,
+  kind kind: Int,
+  faction faction: player_faction.PlayerFaction,
+  level level: Int,
+) -> interaction.Taken {
+  interaction.take(
+    asked: interaction.RequestAsked(InteractionRequest(
+      unit_id: conversion_support.unit,
+      kind:,
+    )),
+    player: interaction_player.Player(
+      race_id: id.RaceId(1),
+      faction:,
+      place: connection_support.entry_place(),
+      level:,
+    ),
+    facts: conversion_support.facts(creature_id:, gap: 1.0),
+    tables: character_tables.shared(),
+    vendors: vendor_support.stocking(creature_ids: [74_812]),
+    offers: fn(_) { interaction.Offered },
+    talk_targets: fn(_, _) { False },
+    tradeskills: [],
+    taxi_nodes: [],
+    logged: set.new(),
+  )
+}
+
+pub fn a_click_on_a_flight_path_creature_holds_its_window_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // `0x140479560.taxi_kinds`: 45 for a shuttle node (Creature2 23531, TaxiNode 9), 46 for a
+  // settler node (14156, node 12), 47 for a node not open (Flight Master Markus 3107, the
+  // Exile node 5 that opens at level 3) and 48 for one that is open.
+  let rows = [
+    #("a shuttle's click, 45", 23_531, 45, Dominion, 1, []),
+    #("a settler node's, 46", 14_156, 46, Exile, 1, []),
+    #("a node not open, 47", 3107, 47, Exile, 1, [interaction.UnlockTaxiNode(5)]),
+    #("an open node, 48", 3107, 48, Exile, 3, []),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, creature_id, kind, faction, level, effects) = row
+    let taken = flight_path_click(creature_id:, kind:, faction:, level:)
+    let opened = interaction.FlightPath(unit_id: conversion_support.unit)
+    assert taken.window == interaction.Opens(opened:)
+      as { why <> ": the client opens its window, which the server holds" }
+    assert taken.effects == effects
+      as { why <> ": only the click of a node not open saves it" }
+    // The client holds one interaction: this click replaces the window of the one before.
+    assert interaction.after(
+        window: taken.window,
+        held: Some(interaction.Banker(unit_id: 77)),
+      )
+      == Some(opened)
+      as { why <> ": it replaces another window" }
+  })
+  // Another click replaces the flight path's window: the client's own end, or a talk.
+  let held = Some(interaction.FlightPath(unit_id: conversion_support.unit))
+  let ends =
+    window_after(
+      message_id: interaction_request.message_id,
+      body: request_body(unit_id: 0, kind: 0x65),
+    )
+  assert interaction.after(window: ends, held:) == None
+    as "the client's own end closes the flight path's window"
 }

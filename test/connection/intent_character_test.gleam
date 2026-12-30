@@ -77,6 +77,7 @@ import genesis_prime/data/message/daily_login_rewards_request.{
 }
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
 import genesis_prime/data/message/emote_request.{EmoteRequest}
+import genesis_prime/data/message/flight_purchase_asked
 import genesis_prime/data/message/flight_purchase_request.{FlightPurchaseRequest}
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
@@ -407,7 +408,11 @@ fn rows() -> List(Row) {
     Row(
       0x00FF,
       bit_stream.must(flight, flight_purchase_request.encode),
-      character.FlightPurchase(request: flight),
+      character.AfterUnit(
+        client_request.FlightPurchase(
+          flight_purchase_asked.FlightPurchaseRequest(flight),
+        ),
+      ),
       Refused,
       "0x00FF, the flight purchase of routes 3 and 4 as the client's writer packs them",
     ),
