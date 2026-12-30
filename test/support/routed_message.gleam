@@ -85,6 +85,10 @@ fn bits_of(
         #(count_bits, 1),
         #(bits, pattern(index, bits)),
       ]
+      message_schema.ArrayOfFloat32(count_bits:) -> [
+        #(count_bits, 1),
+        #(32, pattern(index, 32)),
+      ]
       // The count, 1, stands in the field the array names.
       message_schema.ArrayOfRecordCountedByField(record:, ..) ->
         record_bits(schema, record)

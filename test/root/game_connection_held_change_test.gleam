@@ -2061,31 +2061,84 @@ fn told_to(
   #(caster, strike_tell.PlayerEvent(unit_id: support.own_unit_id, events:))
 }
 
+/// Whether each blow the player answers its duel opponent for landed, in order, as the map is told to relay it.
+fn landed_for_the_foe(taken taken: ConnectionStep(Request)) -> List(Bool) {
+  list.filter_map(rule_support.effects_of(taken), fn(effect) {
+    case effect {
+      OwnEffect(step.Tell(
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.TellLanding(
+          landing: map_message.FoeAnswer(answered:),
+          ..,
+        ))),
+        ..,
+      )) ->
+        Ok(case answered.outcome {
+          strike_tell.Landed(..) -> True
+          strike_tell.Immune(..)
+          | strike_tell.Deflected(..)
+          | strike_tell.Refused(..) -> False
+        })
+      _ -> Error(Nil)
+    }
+  })
+}
+
 pub fn a_creatures_blow_on_a_player_tells_each_caster_among_its_viewers_the_events_it_waits_for_and_a_lethal_blow_tells_none_test() -> Nil {
   use <- owned_test.run(10_000)
+  // The blow of player 9 in its duel with the player, from its own unit, as the map relays it.
   let a_players_blow = fn(state) {
-    support.feed(
-      state:,
-      event: support.a_strike_of(
-        striker: strike_tell.PlayerStriker(
-          unit_id: 9,
-          group_id: 0,
-          place: place_support.at(
-            world_id: 3460,
-            world_zone_id: 5967,
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-          ),
-          seq: 1,
-          hit_radius: place_support.player_hit_radius,
-          dead: False,
-          rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+    let #(state, _) =
+      support.feed(
+        state:,
+        event: support.sent_by_the_map(
+          map_message.Duel(news: map_message.DuelStarted(
+            challenger_unit_id: 9,
+            opponent_unit_id: support.own_unit_id,
+          )),
         ),
-        offence: spawn_support.beast_attack().offence,
-        unit_id: support.own_unit_id,
-      ),
-    ).1
+      )
+    let taken =
+      support.feed(
+        state:,
+        event: support.for_unit(
+          address: support.own_address(),
+          sent: exchange.SentByPlayer(
+            tell: exchange.FoeStrike(tell: strike_tell.Strike(
+              key: strike_tell.Key(
+                cast_id: 2_147_500_000,
+                occasion: strike_tell.AtGo(phase: 0),
+                unit_id: support.own_unit_id,
+              ),
+              from: step.Unit(map_support.address(number: 2)),
+              striker: strike_tell.PlayerStriker(
+                unit_id: 9,
+                group_id: 0,
+                place: place_support.at(
+                  world_id: 3460,
+                  world_zone_id: 5967,
+                  x: 0.0,
+                  y: 0.0,
+                  z: 0.0,
+                ),
+                seq: 1,
+                hit_radius: place_support.player_hit_radius,
+                dead: False,
+                rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+              ),
+              offence: spawn_support.dealing(
+                offence: spawn_support.beast_attack().offence,
+                damage: 12,
+              ),
+              controls: [],
+              gates: [],
+              stack: None,
+            )),
+          ),
+        ),
+      ).1
+    assert landed_for_the_foe(taken:) == [True]
+      as "the opponent's blow lands, so the row is not passed by a refusal"
+    taken
   }
   let the_tables_lack_the_spell = fn(state) {
     support.feed(
@@ -2140,7 +2193,7 @@ pub fn a_creatures_blow_on_a_player_tells_each_caster_among_its_viewers_the_even
       0,
     ),
     #(
-      "a blow of a player is not a creature's blow: nothing is told",
+      "a blow of a duel opponent that lowered health is not a creature's blow: nothing is told",
       casters_three_and_two,
       a_players_blow,
       [],

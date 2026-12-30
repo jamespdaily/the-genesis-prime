@@ -2546,6 +2546,10 @@ fn attack_of(
         tables: catalog.tables,
         spell4_id: spell4_id.value,
       ),
+      gates: creature_attack.movement_gates(
+        tables: catalog.tables,
+        effects: list.map(effects, fn(applied) { applied.0 }),
+      ),
     )
   Ok(Built(
     attack:,

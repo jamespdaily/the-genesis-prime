@@ -236,6 +236,7 @@ import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
+import genesis_prime/data/message/stylist_asked.{type StylistAsked}
 import genesis_prime/data/message/suggestion.{type Suggestion}
 import genesis_prime/data/message/supply_satchel_move_in.{
   type SupplySatchelMoveIn,
@@ -452,6 +453,7 @@ pub type ClientRequest {
 
 /// A message the character takes after its unit, as its feature's.
 pub type AfterUnit {
+  Stylist(asked: StylistAsked)
   Costume(asked: CostumeAsked)
   Auction(asked: AuctionAsked)
   Market(asked: MarketAsked)
@@ -475,6 +477,7 @@ pub type AfterUnit {
 /// with no unit of its picture: its entry says `own_facts_alone`.
 pub fn own_facts_alone(request: AfterUnit) -> Bool {
   case request {
+    Stylist(stylist_asked.NewLookRequest(..)) -> False
     Costume(costume_asked.CostumeSaveRequest(..)) -> False
     Costume(costume_asked.CostumeWearRequest(..)) -> False
     Costume(costume_asked.CostumeLookUnlockRequest(..)) -> False
@@ -589,6 +592,7 @@ pub type Route {
 /// The messages the character takes after its unit, which arrive inside 0x038C
 /// with the player in the world, in the schema's order.
 pub const after_unit = [
+  Route(0x0144, "character/stylist/stylist", [PictureFact, PlaceFact]),
   Route(0x0255, "character/costume/costume", [PlaceFact]),
   Route(0x0256, "character/costume/costume", [LifeFact]),
   Route(
@@ -711,6 +715,8 @@ pub const after_unit = [
 /// The message as the server takes it.
 pub fn of(message: ClientMessage) -> ClientRequest {
   case message {
+    client_message.NewLookRequest(message:) ->
+      AfterUnit(Stylist(stylist_asked.NewLookRequest(message:)))
     client_message.CostumeSaveRequest(message:) ->
       AfterUnit(Costume(costume_asked.CostumeSaveRequest(message:)))
     client_message.CostumeWearRequest(message:) ->

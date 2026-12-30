@@ -46,7 +46,7 @@ import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
   type DungeonEvent, AfterGoals, AfterUse, Arrived, AtEnd, AtPause, Counted,
-  Named, Pause, PropDoor, Spline, Straight, Used, UsedOf, Walked,
+  Named, Pause, PropDoor, Spline, Straight, Unhit, Used, UsedOf, Walked,
 }
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/start_place
@@ -55,6 +55,7 @@ import genesis_prime/map/public_event as event_rule
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/step/step.{OwnEvent, Started}
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/public_event/news.{Joined}
 import gleam/dict
@@ -66,6 +67,7 @@ import gleam/order
 import gleam/set
 import gleam/string
 import map/map_support
+import shared/creature/spawn_support
 import simplifile
 import support/character_tables
 import support/client_tables
@@ -109,7 +111,7 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
     })
     list.each(dungeon_event.goals(record), fn(goal) {
       case goal {
-        Counted(..) | Used(..) | Arrived(..) | Walked(..) -> Nil
+        Counted(..) | Used(..) | Arrived(..) | Walked(..) | Unhit(..) -> Nil
         Named(creatures:, ..) ->
           are_creatures(tables, list.map(creatures, fn(one) { one.creature }))
         UsedOf(creatures:, ..) -> are_creatures(tables, creatures)
@@ -136,8 +138,12 @@ pub fn every_mark_is_on_a_walk_of_its_record_and_an_ambusher_lies_in_one_ambush_
     list.filter_map(dungeon_event.goals(record), fn(goal) {
       case goal {
         Walked(creature:, mark:, ..) -> Ok(#(creature, mark))
-        Counted(..) | Named(..) | UsedOf(..) | Used(..) | Arrived(..) ->
-          Error(Nil)
+        Counted(..)
+        | Named(..)
+        | UsedOf(..)
+        | Used(..)
+        | Arrived(..)
+        | Unhit(..) -> Error(Nil)
       }
     })
     |> list.append(
@@ -743,7 +749,7 @@ fn counted_by(
     })
     Counted(..) -> #(False, listed)
     Used(..) -> #(True, listed)
-    UsedOf(..) | Arrived(..) | Walked(..) ->
+    UsedOf(..) | Arrived(..) | Walked(..) | Unhit(..) ->
       panic as { "goal " <> int.to_string(row.id) <> " is of deaths or uses" }
   }
 }
@@ -774,9 +780,9 @@ fn units(
 }
 
 /// The limits are the server's choice, worked out from the goals that run: Bronze is the
-/// steps' goals and every optional goal, Silver adds the time bonus and Gold the challenges.
-/// While no challenge runs, Gold is every point and Silver is Gold less the cheapest optional
-/// goal that pays. A goal pays its row's `medalPointValue` (`0x140690e80`).
+/// steps' goals and every optional goal that is no challenge, Silver adds the time bonus and
+/// Gold the challenges, the rows of category 3. A goal pays its row's `medalPointValue`
+/// (`0x140690e80`).
 pub fn the_medal_limits_follow_the_goals_that_run_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
@@ -785,16 +791,20 @@ pub fn the_medal_limits_follow_the_goals_that_run_test() -> Nil {
       database:,
       tables: character_tables.shared(),
     )
-  let points = fn(objective) {
+  let row = fn(objective) {
     let assert Ok(row) = public_event_objective.get(tables:, id: objective)
-    row.medal_point_value
+    row
+  }
+  let points = fn(goals: List(dungeon_event.Goal)) {
+    list.map(goals, fn(goal) { row(goal.objective).medal_point_value })
+    |> int.sum
   }
   list.each(
     [
-      #(161, dungeon_event.Medals(bronze: 3500, silver: 5625, gold: 6000)),
-      #(145, dungeon_event.Medals(bronze: 3125, silver: 5250, gold: 5625)),
-      #(166, dungeon_event.Medals(bronze: 6800, silver: 8700, gold: 9000)),
-      #(148, dungeon_event.Medals(bronze: 4000, silver: 6200, gold: 6500)),
+      #(161, dungeon_event.Medals(bronze: 3500, silver: 6000, gold: 6800)),
+      #(145, dungeon_event.Medals(bronze: 3125, silver: 5625, gold: 6425)),
+      #(166, dungeon_event.Medals(bronze: 6800, silver: 9000, gold: 9600)),
+      #(148, dungeon_event.Medals(bronze: 4000, silver: 6500, gold: 7100)),
     ],
     fn(wanted) {
       let #(event_id, medals) = wanted
@@ -802,22 +812,83 @@ pub fn the_medal_limits_follow_the_goals_that_run_test() -> Nil {
       let assert Ok(record) =
         dungeon_event.of_event(tables:, event_id: PublicEventId(event_id))
         as why
-      let steps =
-        list.flatten(record.steps)
-        |> list.map(fn(goal) { points(goal.objective) })
-        |> int.sum
-      let optional =
-        list.map(record.bonus, fn(beside) { points(beside.goal.objective) })
-        |> list.filter(fn(paid) { paid > 0 })
+      let #(challenges, optional) =
+        list.map(record.bonus, fn(beside) { beside.goal })
+        |> list.partition(fn(goal) {
+          row(goal.objective).public_event_objective_category_enum == 3
+        })
       let assert Some(timer) = record.timer as why
-      let assert Ok(cheapest) = list.reduce(optional, int.min) as why
-      let bronze = steps + int.sum(optional)
-      let gold = bronze + points(timer.objective)
-      let given = dungeon_event.Medals(bronze:, silver: gold - cheapest, gold:)
+      let bronze = points(list.flatten(record.steps)) + points(optional)
+      let silver = bronze + row(timer.objective).medal_point_value
+      let given =
+        dungeon_event.Medals(
+          bronze:,
+          silver:,
+          gold: silver + points(challenges),
+        )
       assert #(why, given) == #(why, medals)
       assert #(why, record.medals) == #(why, Some(medals))
     },
   )
+}
+
+/// The spell the attack casts and those of every follow-up it starts.
+fn casts_of(attack: creature_combat.Attack) -> List(Int) {
+  [
+    attack.spell4_id.value,
+    ..list.flat_map(creature_combat.gos_of(cast: attack.cast), fn(go) {
+      list.flat_map(go.starts, fn(child) { casts_of(child.attack) })
+    })
+  ]
+}
+
+/// The kits are the stored rows of `content.boss_ability`. Thunderfoot's holds no 36437
+/// itself: 36283 and 36341 start it.
+pub fn each_watched_spell_is_cast_by_its_boss_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let tables =
+    content_support.with_stored_dungeons(
+      database:,
+      tables: character_tables.shared(),
+    )
+  let watched =
+    list.flat_map([161, 145, 166, 148], fn(event_id) {
+      let assert Ok(record) =
+        dungeon_event.of_event(tables:, event_id: PublicEventId(event_id))
+      list.filter_map(record.bonus, fn(beside) {
+        case beside.goal {
+          dungeon_event.Unhit(objective:, spells:, ..) ->
+            Ok(#(objective.value, list.map(spells, fn(spell) { spell.value })))
+          _ -> Error(Nil)
+        }
+      })
+    })
+  assert watched
+    == [
+      #(976, [39_342]),
+      #(2382, [39_596]),
+      #(2385, [43_316]),
+      #(942, [36_437]),
+    ]
+  let kits = content_support.boss_ability_rows(database:)
+  // Drokk, Stormtalon, Ondu and Thunderfoot.
+  [#(976, 32_536), #(2382, 17_163), #(2385, 28_721), #(942, 24_475)]
+  |> list.each(fn(boss) {
+    let #(goal, creature_id) = boss
+    let spawn =
+      spawn_support.boss_started(
+        tables: character_tables.content_tables(),
+        rows: list.filter(kits, fn(row) { row.creature_id == creature_id }),
+      )
+    let cast =
+      list.flat_map(spawn.combat.specials, fn(special) {
+        casts_of(special.attack)
+      })
+    let assert Ok(spells) = list.key_find(watched, goal)
+    assert list.all(spells, list.contains(cast, _))
+      as { "goal " <> int.to_string(goal) <> ": its boss casts its spell" }
+  })
 }
 
 /// The stored units of each creature of the optional goals' new units: how many there are in
@@ -1106,7 +1177,7 @@ fn infestation_has_what_its_goals_need(
           as "an arrival goal has a place"
         assert anchor.world_id == 1232 as int.to_string(row.id)
       }
-      Counted(..) | Named(..) | UsedOf(..) | Walked(..) -> Nil
+      Counted(..) | Named(..) | UsedOf(..) | Walked(..) | Unhit(..) -> Nil
     }
   })
   let assert [panel] =

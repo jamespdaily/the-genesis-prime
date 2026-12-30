@@ -89,6 +89,7 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/frame as cast_frame
@@ -171,9 +172,12 @@ pub fn life_taken(
 }
 
 /// A strike of a creature or of the duel opponent as the player's life takes it
-/// (genesis_prime/unit/life/player_life), carried out in order. The strike's states are taken by `proposed` before the life
-/// answers, land with `StatesLanded` (see `carried`) and are listed in the answer only while
-/// the player is alive after the blows with no Interrupt Armor to keep them off.
+/// (genesis_prime/unit/life/player_life), carried out in order. The gates of a creature's
+/// strike are judged first, by the movement state the player's client last sent: a row whose
+/// gate fails strikes nothing; the opponent's strike carries none. The strike's states are
+/// taken by `proposed` before the life answers, land with `StatesLanded` (see `carried`) and
+/// are listed in the answer only while the player is alive after the blows with no Interrupt
+/// Armor to keep them off.
 pub fn struck(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -183,6 +187,13 @@ pub fn struck(
   let #(random, entropy) = random.bytes(entered.random, hit.roll_bytes)
   let assert Ok(rolls) = hit.rolls_of(bytes: entropy)
     as "the seed gives 12 bytes for a strike's rolls"
+  let #(tell, _) =
+    strike_tell.gated(
+      tell:,
+      subject: prerequisite.of_movement(state_flags: movement.state_flags(
+        state: entered.movement,
+      )),
+    )
   let #(life, effects) =
     player_life.struck(
       life: entered.life,

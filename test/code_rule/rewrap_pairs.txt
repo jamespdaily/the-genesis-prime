@@ -43,8 +43,6 @@ genesis_prime/connection/tell_route.RequestKind.WhoIndexTellKind genesis_prime/u
 genesis_prime/connection/tell_route.RequestKind.WhoReadKind genesis_prime/unit/exchange.GameAsk.ReadWho
 genesis_prime/map/message.Delivered.News genesis_prime/unit/exchange.StaySent.SentByPeer
 genesis_prime/map/message.Delivered.Said genesis_prime/unit/exchange.StaySent.SentByLine
-genesis_prime/map/message.Inbound.StrikeAnswered genesis_prime/map/message.Payload.Struck
-genesis_prime/map/message.Inbound.StrikeAnswered genesis_prime/unit/exchange.StaySent.SentByTarget
 genesis_prime/map/message.Landing.AllyEvent genesis_prime/unit/exchange.PlayerTell.Event
 genesis_prime/map/message.Landing.CastWent genesis_prime/unit/exchange.PlayerTell.Change
 genesis_prime/map/message.Landing.ChangeEnd genesis_prime/unit/exchange.PlayerTell.Change

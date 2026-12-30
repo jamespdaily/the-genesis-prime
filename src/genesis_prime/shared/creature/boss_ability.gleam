@@ -274,7 +274,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
-      missing: "Thunderfoot casts no second Thunder Pound (Spell4 40909), grows no mushrooms or spores and does not jump over his tremor, and Seismic Tremor (Spell4 36437) strikes a jumping player too",
+      missing: "Thunderfoot casts no second Thunder Pound (Spell4 40909), grows no mushrooms or spores and does not jump over his tremor",
     ),
     gap.Entry(
       area: "Boss fights",

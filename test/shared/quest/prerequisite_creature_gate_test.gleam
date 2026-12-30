@@ -55,6 +55,38 @@ pub fn a_gate_of_types_15_59_129_alone_is_checked_by_the_creature_test() -> Nil 
     as "a gate on the effects held (type 102) is not: the ledger lists no effect"
 }
 
+/// Types 86 and 87 read the unit's movement state flags (`Prerequisite.prerequisiteTypeId.86`,
+/// `.87`). Prerequisite 12848 is "not in a jump", and 26484 nests it and 14409, the world
+/// difficulty: the gate of Seismic Tremor's damage row (Spell4Effects 75900). 26536 is "not
+/// under a cast", and type 108 a facing arc.
+pub fn a_gate_of_the_movement_flags_alone_is_told_from_any_other_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [
+      #("not in a jump", support.fixture_row(12_848), True),
+      #("not in a jump, in a Normal world", support.fixture_row(26_484), True),
+      #("moving", of_row(conditions: [#(87, 1, 0, 0)]), True),
+      #("the world difficulty", support.fixture_row(14_409), False),
+      #("not under a cast", support.fixture_row(26_536), False),
+      #(
+        "a jump and a facing arc",
+        of_row(conditions: [#(86, 2, 0, 0), #(108, 1, 53, 0)]),
+        False,
+      ),
+      #(
+        "a jump and the unit's fight state",
+        of_row(conditions: [#(86, 2, 0, 0), #(28, 1, 0, 0)]),
+        False,
+      ),
+    ],
+    fn(row) {
+      let #(reason, prerequisite, alone) = row
+      assert #(reason, prerequisite.asks_movement_alone(prerequisite:))
+        == #(reason, alone)
+    },
+  )
+}
+
 pub fn a_gate_mixed_with_type_143_or_108_or_47_is_left_to_the_caster_test() -> Nil {
   use <- owned_test.run(5000)
   assert prerequisite.checked_by_creature(

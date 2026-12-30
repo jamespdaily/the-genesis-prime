@@ -825,10 +825,13 @@ pub fn a_creatures_strike_writes_the_shield_and_the_health_and_is_answered_to_th
   let assert [
     #(
       7,
-      map_message.StrikeAnswered(answered: strike_tell.Answered(
-        key: answered,
-        outcome: strike_tell.Landed(descriptions: [_], ..),
-      )),
+      map_message.StrikeAnswered(
+        answered: strike_tell.Answered(
+          key: answered,
+          outcome: strike_tell.Landed(descriptions: [_], ..),
+        ),
+        ..,
+      ),
     ),
   ] = game_connection_support.told_creatures(struck)
     as "the strike landed: the seed's deflect roll is 0.05 or more, so the health below is the mitigated blow's"

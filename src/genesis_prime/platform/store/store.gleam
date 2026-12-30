@@ -872,7 +872,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the account's items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's path missions', the player's owned titles', the player's costumes', the player's bind point's, the player's ignore and rival entries', the player's neighbour links', the account friends', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's path missions', the player's owned titles', the player's costumes', a new look bought at a stylist's, the player's bind point's, the player's ignore and rival entries', the player's neighbour links', the account friends', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -889,6 +889,7 @@ pub type Request {
   PathMissions(request: PathMissionsRequest)
   Titles(request: TitlesRequest)
   Costumes(request: CostumeRequest)
+  Stylist(request: StylistRequest)
   Bind(request: BindRequest)
   Friendships(request: FriendshipsRequest)
   Neighbours(request: NeighbourRequest)
@@ -2972,11 +2973,22 @@ pub type HeldCostume {
   HeldCostume(index: Int, shown_slots: Int, pieces: List(Int), dyes: List(Int))
 }
 
-/// What a save of a costume pays for its dyes: a change of the character's credits, or of the
-/// account's total of an account currency (the Service Token), each fenced by the amount held.
-pub type CostumePayment {
+/// What a save of a costume pays for its dyes, or a new look bought at a stylist: a change of the
+/// character's credits, or of the account's total of an account currency (the Service Token),
+/// each fenced by the amount held.
+pub type Payment {
   PaidInCredits(change: CurrencyChange)
   PaidInTokens(change: CurrencyChange)
+}
+
+/// What pays, as save_costume.sql and save_look.sql read it: 0 nothing, 1 the character's
+/// currency, 2 the account's, with the change of the amount.
+pub fn payment_columns(paid paid: Option(Payment)) -> #(Int, CurrencyChange) {
+  case paid {
+    None -> #(0, CurrencyChange(0, 0, 0))
+    Some(PaidInCredits(change:)) -> #(1, change)
+    Some(PaidInTokens(change:)) -> #(2, change)
+  }
 }
 
 /// What the store keeps of a character's costumes: the Item2 ids of the looks its account has
@@ -3017,7 +3029,7 @@ pub type CostumeRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     costume: HeldCostume,
-    paid: Option(CostumePayment),
+    paid: Option(Payment),
   )
   /// Stores the index of the costume the character wears, `None` for none.
   WearCostume(
@@ -3038,6 +3050,33 @@ pub type CostumesAnswer {
   /// The database refused the change for the check constraint or unique key of this name, so
   /// nothing was stored.
   CostumeRefused(constraint: String)
+}
+
+/// What a look bought at a stylist asks the store. It is written by one statement in a
+/// transaction that holds the character's row lock, and is answered by `ForStylist`.
+pub type StylistRequest {
+  /// Stores `look` and `bones` as the character's and takes `paid`: only while the character's
+  /// `session_epoch` is still `session_epoch` and it holds exactly the amount `paid` names.
+  SaveNewLook(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    look: List(LookEntry),
+    bones: List(Int),
+    paid: Option(Payment),
+  )
+}
+
+/// What the store answers a `StylistRequest`.
+pub type StylistAnswer {
+  /// The look and the bones are stored and the price is paid.
+  NewLookSaved
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, or what pays is not held as the request says.
+  NewLookNotSaved
+  /// The database refused the change for the check constraint or unique key of this name, so
+  /// nothing was stored.
+  NewLookRefused(constraint: String)
 }
 
 /// What the player's bind point asks the store.
@@ -3855,6 +3894,7 @@ pub type Answer {
   ForPathMissions(answer: PathMissionsAnswer)
   ForTitles(answer: TitlesAnswer)
   ForCostumes(answer: CostumesAnswer)
+  ForStylist(answer: StylistAnswer)
   ForBind(answer: BindAnswer)
   ForFriendships(answer: FriendshipsAnswer)
   ForNeighbours(answer: NeighbourAnswer)

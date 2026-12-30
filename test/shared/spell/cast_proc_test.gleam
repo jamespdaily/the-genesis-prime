@@ -83,6 +83,7 @@ import shared/spell/crowd_control_support
 import support/client_tables
 import support/place_support
 import support/spell_tables
+import support/state_flags_support
 import support/whole_data
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -4268,22 +4269,6 @@ pub fn proc_taunt_landed_fires_test() -> Nil {
 
 // ---- 11: starts to move ----
 
-/// The movement state of a character that has just entered, then given these state flags.
-fn moving_with(
-  state state: movement.State,
-  flags flags: Int,
-) -> movement.State {
-  let assert Ok(next) =
-    movement.moved(
-      state:,
-      moves: movement.Moves(client_clock: 0x1234, commands: [
-        movement.StateFlags(flags:),
-      ]),
-    )
-    as "the flags are within the client's 18 bits"
-  next
-}
-
 /// How many times the kind 11 proc fires when the connection reports the change from one
 /// movement state to the next.
 fn move_fires(from from: movement.State, to to: movement.State) -> Int {
@@ -4320,10 +4305,10 @@ pub fn proc_moving_fires_test() -> Nil {
   // when a move is asked and the velocity is not near zero, so 0x2 is moving; 0x100 is on
   // the ground.
   let entered = movement.entered(place: place_support.live_character_place())
-  let still = moving_with(state: entered, flags: 0x1)
-  let moving = moving_with(state: still, flags: 0x2)
-  let moving_on_ground = moving_with(state: moving, flags: 0x102)
-  let stopped = moving_with(state: moving_on_ground, flags: 0x1)
+  let still = state_flags_support.sent(state: entered, flags: 0x1)
+  let moving = state_flags_support.sent(state: still, flags: 0x2)
+  let moving_on_ground = state_flags_support.sent(state: moving, flags: 0x102)
+  let stopped = state_flags_support.sent(state: moving_on_ground, flags: 0x1)
   assert move_fires(from: entered, to: still) == 0
     as "standing to still is not a start"
   assert move_fires(from: still, to: moving) == 1
