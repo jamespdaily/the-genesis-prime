@@ -8361,6 +8361,54 @@ pub fn a_refused_ride_stops_the_route_without_waiting_test() -> Nil {
   assert !list.contains(run.advances, 5000) as "no cast is waited for"
 }
 
+pub fn a_ride_is_asked_once_the_last_press_no_longer_holds_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The transport is a cast, which the global cooldown of the last press refuses (0x7fc,
+  // result 14). A route rides straight after a kill, so the peer refuses with 14 until the
+  // clock has moved the killer's wait, and with 330 from then on.
+  let assert Ok(plan) =
+    fight_plan.plan(
+      bag: tutorial_bot_support.medic_bag,
+      rows: tutorial_bot_support.fight_rows(),
+    )
+    as "the Medic's bag plans"
+  let #(clock, move) = held(0)
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry([rich()]),
+      sources: wilds_sources([]),
+      turn: riding,
+      watching: Watching(..raw_socket(), passing: fn(ms) {
+        move(fn(at) { at + ms })
+      }),
+      answer: fn(sent) {
+        case rides(sent) {
+          [client_cast_id, ..] -> [
+            message_support.encoded_frame(
+              0x07FC,
+              spell_cast_refused.encode(SpellCastRefused(
+                client_cast_id:,
+                spell4_id: 82_922,
+                result: cast_result.from_value(
+                  case clock() >= plan.killer.wait_ms {
+                    True -> 330
+                    False -> 14
+                  },
+                ),
+              )),
+            ),
+          ]
+          [] -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "a refusal is a stop"
+  let assert Some(tutorial_bot.RideRefused(node_id: 38, why:)) = played.stopped
+    as string.inspect(played.stopped)
+  assert string.contains(why, "330") as why
+}
+
 pub fn an_interrupted_ride_cast_is_tried_once_more_test() -> Nil {
   use <- owned_test.run(60_000)
   // The first cast is interrupted (0x7f9). The second goes off (0x7f4) and the server moves
