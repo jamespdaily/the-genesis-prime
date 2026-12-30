@@ -1,12 +1,42 @@
 //// What a route run prints, gathered from the frames the bot heard and the notes the route
 //// made.
+////
+//// ```
+//// worker ── Heard(frames) · Stood(stand-in) · LegEnded ──▶ collected ─▶ Gathered ─▶ render
+////        ── its ending, or a crash, or the wall limit ───▶            ─▶ Ending
+//// ```
+////
+//// - The level with no stand-in is the level held when the first stand-in was used; a run
+////   that began with a typed level has none.
+//// - Experience is each 0x1ac at the level held when it arrived, by its source kind.
+//// - What a quest is worth is what the server pays a player of the quest's own level.
+//// - The collector keeps what it was told, so a worker that crashes or runs past the limit
+////   still gives its report.
 
+import bots/aside_kind
+import bots/bot_worker
+import bots/game_client
 import bots/quest_plan
 import bots/route_bot
 import bots/tutorial_bot
+import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/data/message/experience_gained
+import genesis_prime/data/message/quest_state
+import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
 import genesis_prime/platform/socket/frame.{type Frame}
-import gleam/option.{type Option, None}
+import genesis_prime/platform/step/runtime
+import gleam/dict.{type Dict}
+import gleam/erlang/process.{type Subject}
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/order
+import gleam/result
+import gleam/set.{type Set}
+import gleam/string
 
 pub type Tag {
   Bot
@@ -46,8 +76,39 @@ pub type Note {
   )
 }
 
-pub type Gathered {
-  Gathered(notes: List(Note))
+/// Which level is the one with no stand-in.
+type Unaided {
+  /// No stand-in yet: the level reached.
+  SoFar
+  /// The level held when the first stand-in was used.
+  UpTo(level: Int)
+  /// The run began with a typed level, so there is none.
+  FromTypedLevel
+}
+
+type Leg {
+  Leg(
+    zone: Int,
+    moved_on: Bool,
+    refusals: Result(quest_plan.Refusals, quest_plan.Reason),
+  )
+}
+
+/// What has been told so far. The lists are newest first.
+pub opaque type Gathered {
+  Gathered(
+    own: Set(Int),
+    level: Int,
+    reached: Int,
+    unaided: Unaided,
+    experience: Dict(#(Int, Int), Int),
+    done: Set(Int),
+    marked: Set(Int),
+    aside: List(quest_plan.Aside),
+    stand_ins: List(StandIn),
+    legs: List(Leg),
+    peak_bytes: Int,
+  )
 }
 
 /// Experience of one source kind (0x1ac) gained at one level.
@@ -65,68 +126,634 @@ pub type NeverOffered {
   NeverOffered(reason: String, quests: List(Int), experience: Int)
 }
 
+/// The source kind (0x1ac) of experience from a kill.
+const kill_kind = 2
+
+/// The quest state (0x35c) of a completed quest.
+const completed = 3
+
 pub fn new() -> Gathered {
-  Gathered(notes: [])
+  Gathered(
+    own: set.new(),
+    level: 1,
+    reached: 1,
+    unaided: SoFar,
+    experience: dict.new(),
+    done: set.new(),
+    marked: set.new(),
+    aside: [],
+    stand_ins: [],
+    legs: [],
+    peak_bytes: 0,
+  )
 }
 
-pub fn noted(gathered gathered: Gathered, note _note: Note) -> Gathered {
-  gathered
+pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
+  case note {
+    Heard(frames:, aside:) ->
+      list.fold(frames, with_aside(gathered, aside), heard_frame)
+    Stood(stand_in:) -> stood(gathered, stand_in)
+    LegEnded(zone:, moved_on:, refusals:, aside:) -> {
+      let gathered = with_aside(gathered, aside)
+      Gathered(..gathered, legs: [
+        Leg(zone:, moved_on:, refusals:),
+        ..gathered.legs
+      ])
+    }
+  }
+}
+
+/// The quests set aside so far: a later word of a quest takes the place of an earlier one, and
+/// a list that no longer holds it takes nothing away.
+fn with_aside(gathered: Gathered, aside: List(quest_plan.Aside)) -> Gathered {
+  let told = set.from_list(list.map(aside, fn(set) { set.quest_id }))
+  let kept =
+    list.filter(gathered.aside, fn(set) { !set.contains(told, set.quest_id) })
+  Gathered(..gathered, aside: list.append(kept, aside))
+}
+
+fn heard_frame(gathered: Gathered, frame: Frame) -> Gathered {
+  case frame.message_id {
+    0x0262 ->
+      case game_client.created_unit(frame.body) {
+        Ok(game_client.PlayerCreated(unit:)) ->
+          Gathered(..gathered, own: set.insert(gathered.own, unit.unit_id))
+        _ -> gathered
+      }
+    id if id == experience_gained.message_id -> {
+      let assert Ok(gained) = experience_gained.decode(frame.body)
+        as "0x1ac decodes"
+      let from = #(gathered.level, gained.source_kind)
+      Gathered(
+        ..gathered,
+        experience: dict.upsert(gathered.experience, from, fn(sum) {
+          option.unwrap(sum, 0) + gained.experience
+        }),
+      )
+    }
+    id if id == quest_state.message_id -> {
+      let assert Ok(told) = quest_state.decode(frame.body) as "0x35c decodes"
+      case
+        told.state == completed && !set.contains(gathered.marked, told.quest_id)
+      {
+        True ->
+          Gathered(..gathered, done: set.insert(gathered.done, told.quest_id))
+        False -> gathered
+      }
+    }
+    _ ->
+      case
+        game_client.levels_in(frames: [frame], units: set.to_list(gathered.own))
+      {
+        [level] ->
+          Gathered(
+            ..gathered,
+            level:,
+            reached: int.max(gathered.reached, level),
+          )
+        _ -> gathered
+      }
+  }
+}
+
+fn stood(gathered: Gathered, stand_in: StandIn) -> Gathered {
+  let gathered = case stand_in, gathered.unaided {
+    TypedLevel(level:), _ ->
+      Gathered(..gathered, level:, reached: level, unaided: FromTypedLevel)
+    _, SoFar -> Gathered(..gathered, unaided: UpTo(gathered.reached))
+    _, _ -> gathered
+  }
+  let marked = case stand_in {
+    MarkedDone(quests:) -> set.union(gathered.marked, set.from_list(quests))
+    _ -> gathered.marked
+  }
+  Gathered(..gathered, marked:, stand_ins: [stand_in, ..gathered.stand_ins])
 }
 
 /// The level held when the first stand-in was used (the level reached when none was), none
 /// for a run that began with a typed level.
-pub fn headline(gathered _gathered: Gathered) -> Option(Int) {
-  None
+pub fn headline(gathered gathered: Gathered) -> Option(Int) {
+  case gathered.unaided {
+    SoFar -> Some(gathered.reached)
+    UpTo(level:) -> Some(level)
+    FromTypedLevel -> None
+  }
 }
 
-pub fn reached(gathered _gathered: Gathered) -> Int {
-  0
+pub fn reached(gathered gathered: Gathered) -> Int {
+  gathered.reached
 }
 
-pub fn experience(gathered _gathered: Gathered) -> List(Earned) {
-  []
+/// By level, then by source kind.
+pub fn experience(gathered gathered: Gathered) -> List(Earned) {
+  gathered.experience
+  |> dict.to_list
+  |> list.map(fn(entry) {
+    let #(#(level, kind), experience) = entry
+    Earned(level:, kind:, experience:)
+  })
+  |> list.sort(fn(a, b) {
+    int.compare(a.level, b.level)
+    |> order.break_tie(int.compare(a.kind, b.kind))
+  })
 }
 
 /// The share of the level's experience that came from kills, in whole percent.
-pub fn kill_share(gathered _gathered: Gathered, level _level: Int) -> Int {
-  0
+pub fn kill_share(gathered gathered: Gathered, level level: Int) -> Int {
+  let of_level =
+    list.filter(experience(gathered), fn(earned) { earned.level == level })
+  let sum = fn(of: List(Earned)) {
+    list.fold(of, 0, fn(sum, earned) { sum + earned.experience })
+  }
+  let kills = list.filter(of_level, fn(earned) { earned.kind == kill_kind })
+  int.divide(sum(kills) * 100, sum(of_level)) |> result.unwrap(0)
+}
+
+/// The quest's override when it has one, else what its own level and difficulty give; 0 for a
+/// quest with a row of that missing.
+fn worth(tables: table_store.Tables, quest_id: Int) -> Int {
+  let paid = {
+    use row <- result.try(
+      quest2.get(tables:, id: Quest2Id(quest_id))
+      |> result.replace_error(Nil),
+    )
+    use by_level <- result.map(quest_turn_in.experience_of(
+      con_level: row.con_level,
+      difficulty_id: quest2.quest2_difficulty_id(row),
+      level: row.con_level,
+      tables:,
+    ))
+    case row.reward_xp_override {
+      0 -> by_level
+      override -> override
+    }
+  }
+  result.unwrap(paid, 0)
+}
+
+fn total(tables: table_store.Tables, quests: List(Int)) -> Int {
+  list.fold(quests, 0, fn(sum, quest) { sum + worth(tables, quest) })
+}
+
+/// The quests that name each quest as a prerequisite.
+fn followers(tables: table_store.Tables) -> Dict(Int, List(Int)) {
+  use followers, row <- list.fold(quest2.all(tables), dict.new())
+  use followers, before <- list.fold(
+    list.unique([row.preq_quest0, row.preq_quest01, row.preq_quest02]),
+    followers,
+  )
+  case before {
+    0 -> followers
+    _ ->
+      dict.upsert(followers, before, fn(after) {
+        [row.id, ..option.unwrap(after, [])]
+      })
+  }
+}
+
+/// Every quest behind the quest, however far.
+fn behind(followers: Dict(Int, List(Int)), quest_id: Int) -> Set(Int) {
+  behind_of(followers, [quest_id], set.new()) |> set.delete(quest_id)
+}
+
+fn behind_of(
+  followers: Dict(Int, List(Int)),
+  quests: List(Int),
+  found: Set(Int),
+) -> Set(Int) {
+  case quests {
+    [] -> found
+    [quest, ..rest] -> {
+      let new =
+        dict.get(followers, quest)
+        |> result.unwrap([])
+        |> list.filter(fn(after) { !set.contains(found, after) })
+      behind_of(
+        followers,
+        list.append(new, rest),
+        list.fold(new, found, set.insert),
+      )
+    }
+  }
 }
 
 pub fn set_aside(
-  tables _tables: table_store.Tables,
-  aside _aside: List(quest_plan.Aside),
+  tables tables: table_store.Tables,
+  aside aside: List(quest_plan.Aside),
 ) -> List(SetAside) {
-  []
+  let followers = followers(tables)
+  list.map(aside, fn(set) {
+    SetAside(
+      quest_id: set.quest_id,
+      tag: kind_tag(set.kind),
+      words: set.reason,
+      own: worth(tables, set.quest_id),
+      behind: total(tables, set.to_list(behind(followers, set.quest_id))),
+    )
+  })
 }
 
+/// The client's codes of `CanAcceptQuest` the report names.
+const level_code = 3
+
+const prerequisite_quest_code = 8
+
+const prerequisite_row_code = 12
+
+/// The leg's refused quests by reason, in the order the reasons first come; with `moved_on`,
+/// the offered quests not set aside are the ones left behind.
 pub fn never_offered(
-  tables _tables: table_store.Tables,
-  refusals _refusals: quest_plan.Refusals,
-  aside _aside: List(quest_plan.Aside),
-  moved_on _moved_on: Bool,
+  tables tables: table_store.Tables,
+  refusals refusals: quest_plan.Refusals,
+  aside aside: List(quest_plan.Aside),
+  moved_on moved_on: Bool,
 ) -> List(NeverOffered) {
-  []
+  let followers = followers(tables)
+  let held_back =
+    list.map(aside, fn(set) { #(set.quest_id, behind(followers, set.quest_id)) })
+  let refused =
+    list.filter_map(refusals.refused, fn(refusal) {
+      case refusal {
+        quest_plan.Declined(quest_id:, code:) if code == level_code ->
+          Ok(#("level too low", quest_id))
+        quest_plan.Declined(quest_id:, code:)
+          if code == prerequisite_quest_code
+        -> {
+          let blocker =
+            list.find(held_back, fn(held) { set.contains(held.1, quest_id) })
+          case blocker {
+            Ok(#(blocker, _)) ->
+              Ok(#(
+                "behind set-aside quest " <> int.to_string(blocker),
+                quest_id,
+              ))
+            Error(Nil) -> Ok(#("prerequisite quest missing", quest_id))
+          }
+        }
+        quest_plan.Declined(quest_id:, code:) if code == prerequisite_row_code ->
+          Ok(#("Prerequisite row", quest_id))
+        quest_plan.Declined(quest_id:, code:) ->
+          Ok(#("refused with client code " <> int.to_string(code), quest_id))
+        quest_plan.GiverNotSpawned(quest_id:, ..) ->
+          Ok(#("giver not spawned", quest_id))
+        quest_plan.NotRead(quest_id:, ..) ->
+          Ok(#("the server's check cannot decide it", quest_id))
+        quest_plan.OutsideFamily(..) | quest_plan.ChecksUnreadable(..) ->
+          Error(Nil)
+      }
+    })
+  let left = case moved_on {
+    False -> []
+    True -> {
+      let set_aside = set.from_list(list.map(aside, fn(set) { set.quest_id }))
+      list.filter(refusals.offered, fn(quest) {
+        !set.contains(set_aside, quest)
+      })
+      |> list.map(fn(quest) { #("not needed", quest) })
+    }
+  }
+  let all = list.append(refused, left)
+  list.map(list.unique(list.map(all, fn(one) { one.0 })), fn(reason) {
+    let quests = list.key_filter(all, reason)
+    NeverOffered(reason:, quests:, experience: total(tables, quests))
+  })
+}
+
+fn kind_tag(kind: aside_kind.Kind) -> Tag {
+  case kind {
+    aside_kind.NoGiver
+    | aside_kind.NoSpawnRow
+    | aside_kind.NoTerminal
+    | aside_kind.NoReceiver
+    | aside_kind.UnknownQuest -> Server
+    aside_kind.UnhandledObjective
+    | aside_kind.NoToolUnit
+    | aside_kind.GroupCreature
+    | aside_kind.RepeatedDeath -> Bot
+    aside_kind.NoUnitStands
+    | aside_kind.StuckAfterTheLanding
+    | aside_kind.HeldObjective
+    | aside_kind.NoCollectSource
+    | aside_kind.NoChecklistWay
+    | aside_kind.NoVirtualWay -> NotSettled
+  }
 }
 
 /// Whose fault a stop is, none for a stop that is the route's end.
-pub fn tag(ending _ending: Ending) -> Option(Tag) {
-  None
+pub fn tag(ending ending: Ending) -> Option(Tag) {
+  case ending {
+    RuleStopped(reason:) ->
+      case reason {
+        route_bot.Reached | route_bot.LegDone(..) -> None
+        route_bot.QuestBound(..)
+        | route_bot.MinuteBound(..)
+        | route_bot.FareShort(..) -> Some(Bot)
+        route_bot.LevelShort(..) -> Some(NotSettled)
+      }
+    BotStopped(stop:) -> Some(stop_tag(stop))
+    Stuck(..) -> Some(NotSettled)
+    Overdue(..) | BotCrashed(..) -> Some(Bot)
+    ServerFailed(..) -> Some(Server)
+  }
+}
+
+fn stop_tag(stop: tutorial_bot.Stop) -> Tag {
+  case stop {
+    tutorial_bot.NoFightingAbility(..)
+    | tutorial_bot.PressRefused(..)
+    | tutorial_bot.PressRefusedDead(..)
+    | tutorial_bot.NoChoiceOffered(..)
+    | tutorial_bot.ChoiceRefused(..)
+    | tutorial_bot.RepeatedDeath(..)
+    | tutorial_bot.GroupCreature(..)
+    | tutorial_bot.TurretFlowNotOnARealClock(..) -> Bot
+    tutorial_bot.MissingSpawn(..) | tutorial_bot.QuestGranted(..) -> Server
+    tutorial_bot.NoUnitStands(..)
+    | tutorial_bot.StuckAfterTheLanding(..)
+    | tutorial_bot.RideRefused(..)
+    | tutorial_bot.ChargeNotBroken(..) -> NotSettled
+    tutorial_bot.Unplayable(reason:) ->
+      quest_plan.set_aside_kind(reason:)
+      |> option.map(kind_tag)
+      |> option.unwrap(NotSettled)
+  }
+}
+
+type Event {
+  Told(note: Note)
+  Ended(ending: Ending)
+  Gone(reason: String)
+}
+
+type Collecting {
+  Collecting(gathered: Gathered, ending: Option(Ending))
 }
 
 /// Runs `work` in a worker of its own, which tells what it does, and gives what was told and
 /// how the run ended: the work's own ending, or that of a crash or of the wall limit.
 pub fn collected(
   limit_ms limit_ms: Int,
-  work _work: fn(fn(Note) -> Nil) -> Ending,
+  work work: fn(fn(Note) -> Nil) -> Ending,
 ) -> #(Gathered, Ending) {
-  #(new(), Overdue(limit_ms:))
+  let events = process.new_subject()
+  let started = runtime.monotonic_ms()
+  let #(worker, monitor) =
+    bot_worker.spawn_monitored(fn() { played(events, work) })
+  let selector =
+    process.new_selector()
+    |> process.select(events)
+    |> process.select_specific_monitor(monitor, fn(down) {
+      Gone(reason: runtime.describe_exit(runtime.down_reason(down)))
+    })
+  bot_worker.collect(
+    collector: bot_worker.Collector(
+      worker:,
+      deadline: started + limit_ms,
+      now_ms: runtime.monotonic_ms,
+      receive: bot_worker.received(selector, _),
+    ),
+    state: Collecting(gathered: new(), ending: None),
+    step: fn(state, event) { collecting(state, event, limit_ms) },
+  )
 }
+
+fn played(events: Subject(Event), work: fn(fn(Note) -> Nil) -> Ending) -> Nil {
+  let tell = fn(note) { process.send(events, Told(note:)) }
+  let ending = case bot_worker.guarded(fn() { work(tell) }) {
+    Ok(ending) -> ending
+    Error(failure) -> ServerFailed(words: string.inspect(failure))
+  }
+  process.send(events, Ended(ending:))
+}
+
+/// One event of the worker. The first ending stands: the worker's own, or the limit's.
+fn collecting(
+  state: Collecting,
+  event: Result(Event, Nil),
+  limit_ms: Int,
+) -> bot_worker.Step(Collecting, #(Gathered, Ending)) {
+  let on = fn(state) {
+    bot_worker.Step(state:, stop_worker: False, verdict: None)
+  }
+  let ended = fn(ending) { option.or(state.ending, Some(ending)) }
+  case event {
+    Ok(Told(note:)) -> {
+      let gathered = noted(state.gathered, note)
+      let peak_bytes = int.max(gathered.peak_bytes, total_memory())
+      on(Collecting(..state, gathered: Gathered(..gathered, peak_bytes:)))
+    }
+    Ok(Ended(ending:)) -> on(Collecting(..state, ending: ended(ending)))
+    Ok(Gone(reason:)) -> {
+      let ending = option.unwrap(state.ending, BotCrashed(words: reason))
+      bot_worker.Step(
+        state:,
+        stop_worker: False,
+        verdict: Some(#(state.gathered, ending)),
+      )
+    }
+    Error(Nil) ->
+      bot_worker.Step(
+        state: Collecting(..state, ending: ended(Overdue(limit_ms:))),
+        stop_worker: True,
+        verdict: None,
+      )
+  }
+}
+
+@external(erlang, "terrain_walk_ffi", "total_bytes")
+fn total_memory() -> Int
 
 /// The report in words.
 pub fn render(
-  tables _tables: table_store.Tables,
-  gathered _gathered: Gathered,
-  ending _ending: Ending,
+  tables tables: table_store.Tables,
+  gathered gathered: Gathered,
+  ending ending: Ending,
 ) -> String {
-  ""
+  let unaided = case headline(gathered) {
+    Some(level) -> int.to_string(level)
+    None -> "none (the run began with a typed level)"
+  }
+  let tagged = case tag(ending) {
+    Some(tag) -> " [" <> tag_words(tag) <> "]"
+    None -> ""
+  }
+  [
+    [
+      "Level with no stand-in: " <> unaided,
+      "Level with stand-ins: " <> int.to_string(gathered.reached),
+      "Stopped: " <> ending_words(ending) <> tagged,
+      "Quests done: " <> int.to_string(set.size(gathered.done)),
+      "Peak memory: "
+        <> int.to_string(gathered.peak_bytes / 1_048_576)
+        <> " MiB",
+    ],
+    section("Stand-ins", stand_in_lines(gathered)),
+    section("Experience by level and source", experience_lines(gathered)),
+    section("Quests set aside", aside_lines(tables, gathered)),
+    list.flat_map(list.reverse(gathered.legs), leg_lines(tables, gathered, _)),
+  ]
+  |> list.flatten
+  |> string.join("\n")
+}
+
+fn section(title: String, lines: List(String)) -> List(String) {
+  let lines = case lines {
+    [] -> ["none"]
+    _ -> lines
+  }
+  ["", title <> ":", ..list.map(lines, fn(line) { "  " <> line })]
+}
+
+/// The stand-ins in the order used, the walks summed into one line each.
+fn stand_in_lines(gathered: Gathered) -> List(String) {
+  list.map(list.reverse(gathered.stand_ins), fn(stand_in) {
+    case stand_in {
+      Walked(from_zone:, to_zone:, metres:) ->
+        "moved in one frame from zone "
+        <> int.to_string(from_zone)
+        <> " to zone "
+        <> int.to_string(to_zone)
+        <> ", "
+        <> int.to_string(float.round(metres))
+        <> " m"
+      Granted(credits:) -> "credits granted: " <> int.to_string(credits)
+      TypedLevel(level:) -> "level typed: " <> int.to_string(level)
+      MarkedDone(quests:) -> "quests marked done: " <> numbers(quests)
+      Geared(items:) -> "gear worn: " <> int.to_string(items) <> " items"
+      Placed(zone:) -> "placed in zone " <> int.to_string(zone)
+    }
+  })
+}
+
+fn experience_lines(gathered: Gathered) -> List(String) {
+  let earned = experience(gathered)
+  list.map(list.unique(list.map(earned, fn(e) { e.level })), fn(level) {
+    let sources =
+      list.filter(earned, fn(e) { e.level == level })
+      |> list.map(fn(e) {
+        source_words(e.kind) <> " " <> int.to_string(e.experience)
+      })
+    "level "
+    <> int.to_string(level)
+    <> ": "
+    <> string.join(sources, ", ")
+    <> " (kills "
+    <> int.to_string(kill_share(gathered, level:))
+    <> "%)"
+  })
+}
+
+fn source_words(kind: Int) -> String {
+  case kind {
+    2 -> "kills"
+    3 -> "quests"
+    17 -> "events"
+    _ -> "source kind " <> int.to_string(kind)
+  }
+}
+
+fn aside_lines(tables: table_store.Tables, gathered: Gathered) -> List(String) {
+  list.map(set_aside(tables:, aside: gathered.aside), fn(set) {
+    "quest "
+    <> int.to_string(set.quest_id)
+    <> " ["
+    <> tag_words(set.tag)
+    <> "] own "
+    <> int.to_string(set.own)
+    <> " XP, behind it "
+    <> int.to_string(set.behind)
+    <> " XP: "
+    <> set.words
+  })
+}
+
+fn leg_lines(
+  tables: table_store.Tables,
+  gathered: Gathered,
+  leg: Leg,
+) -> List(String) {
+  let title = "Quests never offered in zone " <> int.to_string(leg.zone)
+  let lines = case leg.refusals {
+    Error(reason) -> [
+      "the plan could not say: " <> quest_plan.describe(reason:),
+    ]
+    Ok(refusals) ->
+      never_offered(
+        tables:,
+        refusals:,
+        aside: gathered.aside,
+        moved_on: leg.moved_on,
+      )
+      |> list.map(fn(group) {
+        group.reason
+        <> ": "
+        <> int.to_string(list.length(group.quests))
+        <> " quests, "
+        <> int.to_string(group.experience)
+        <> " XP ("
+        <> numbers(group.quests)
+        <> ")"
+      })
+  }
+  section(title, lines)
+}
+
+fn numbers(numbers: List(Int)) -> String {
+  string.join(list.map(numbers, int.to_string), ", ")
+}
+
+fn tag_words(tag: Tag) -> String {
+  case tag {
+    Bot -> "bot"
+    Server -> "server"
+    NotSettled -> "not settled"
+  }
+}
+
+fn ending_words(ending: Ending) -> String {
+  case ending {
+    RuleStopped(reason:) -> reason_words(reason)
+    BotStopped(stop:) -> tutorial_bot.describe(stop:)
+    Stuck(words:) -> "stuck at " <> words
+    Overdue(limit_ms:) ->
+      "the bot was still running after " <> int.to_string(limit_ms) <> " ms"
+    ServerFailed(words:) -> "the connection to the server failed: " <> words
+    BotCrashed(words:) -> "the bot crashed: " <> words
+  }
+}
+
+fn reason_words(reason: route_bot.Reason) -> String {
+  case reason {
+    route_bot.Reached -> "the top level was reached"
+    route_bot.QuestBound(quests:) ->
+      "the bound of " <> int.to_string(quests) <> " quests"
+    route_bot.MinuteBound(minutes:) ->
+      "the bound of " <> int.to_string(minutes) <> " minutes"
+    route_bot.LegDone(next_level:) ->
+      "the leg's end: the next leg begins at level "
+      <> int.to_string(next_level)
+    route_bot.FareShort(fare:, credits:, kills:) ->
+      "the fare of "
+      <> int.to_string(fare)
+      <> " credits, with "
+      <> int.to_string(credits)
+      <> " held after "
+      <> int.to_string(kills)
+      <> " kills"
+    route_bot.LevelShort(why:) ->
+      "short of the level to go on, and the hunt ended: " <> hunt_words(why)
+  }
+}
+
+fn hunt_words(why: route_bot.NoHunt) -> String {
+  case why {
+    route_bot.NoPrey -> "no creature of the level has a spawn here"
+    route_bot.KillBound(kills:) ->
+      "the bound of " <> int.to_string(kills) <> " kills"
+    route_bot.HuntOver(end: tutorial_bot.NoPreyStands) -> "no prey stands"
+    route_bot.HuntOver(end: tutorial_bot.DiedTooOften) ->
+      "the bot died too often"
+    route_bot.HuntOver(end: tutorial_bot.CouldNotFight(words:)) ->
+      "the bot could not fight: " <> words
+  }
 }
