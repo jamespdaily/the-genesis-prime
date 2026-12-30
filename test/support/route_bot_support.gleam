@@ -1,10 +1,55 @@
-//// Plays one route of a new or a made-ready character on a whole server.
+//// Plays one route of a new or a made-ready character on a whole server: it makes the
+//// character, loads what each leg needs and answers each turn of `tutorial_bot.play_route` by
+//// `route_bot`'s rule, telling what the report is gathered from.
+////
+//// ```
+//// Play ─▶ a new character, or one made ready at a leg
+////      ─▶ play_route ─ turn(Standing) ─▶ Facts ─▶ route_bot.next ─▶ Turn
+////                    ─ heard(frames) ──────────────────────────────▶ tell(Heard)
+//// ```
+////
+//// The callbacks all run in the process that plays, so what one leaves for another (the
+//// world the bot is in, its leg and why the rule stopped) is the one message of a subject of
+//// that process.
 
-import bots/route_bot
+import bots/bot_frames
+import bots/bot_measure
+import bots/game_client
+import bots/quest_plan
+import bots/route_bot.{type Leg}
 import bots/route_bot/report
+import bots/row_data
 import bots/tutorial_bot
-import gleam/option.{type Option}
-import support/quest_walk_support
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/enter_world
+import genesis_prime/data/table/character_creation as creation_table
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
+  CharacterCreationId, Quest2Id, TaxiNodeId, WorldLocation2Id,
+}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/taxi_node
+import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/start_place
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/store/store.{AccountId}
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/player/top_zone
+import gleam/dict.{type Dict}
+import gleam/erlang/process.{type Subject}
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/set.{type Set}
+import support/character_support
+import support/game_wire_support
+import support/login_support
+import support/quest_walk_support.{type World}
 
 /// What to play: the character's CharacterCreation row and name, the leg and level it is made
 /// ready at (none for one played from its creation), the leg after each leg, and the bounds.
@@ -18,13 +63,488 @@ pub type Play {
   )
 }
 
+/// A character in the world, ready for `play_route`.
+type Entered {
+  Entered(
+    game: game_client.Game,
+    have: BitArray,
+    entry: List(Frame),
+    first: Leg,
+    begin: tutorial_bot.Begin,
+    start_zone: Int,
+    spawns: Set(Int),
+    places: Dict(Int, List(#(Float, Float, Float))),
+    world_id: Int,
+  )
+}
+
+/// What one callback of the route leaves for the next: the world the bot is in, the run's first
+/// leg and the one it is on, and why the rule stopped.
+type Now {
+  Now(world_id: Int, first: Leg, leg: Leg, reason: Option(route_bot.Reason))
+}
+
+/// Everything a turn reads that does not change.
+type Route {
+  Route(
+    world: World,
+    play: Play,
+    creation: creation_table.CharacterCreation,
+    sources: quest_plan.Sources,
+    family: quest_plan.Family,
+    tell: fn(report.Note) -> Nil,
+    stood: fn(tutorial_bot.Standing) -> Nil,
+    started_ms: Int,
+    now: Subject(Now),
+  )
+}
+
 /// Plays the route on the world. `tell` is told what the report is gathered from, and `stood`
 /// where the bot stands at each turn.
 pub fn play(
-  world _world: quest_walk_support.World,
-  play _play: Play,
-  tell _tell: fn(report.Note) -> Nil,
-  stood _stood: fn(tutorial_bot.Standing) -> Nil,
+  world world: World,
+  play play: Play,
+  tell tell: fn(report.Note) -> Nil,
+  stood stood: fn(tutorial_bot.Standing) -> Nil,
 ) -> report.Ending {
-  report.BotCrashed(words: "no route is played yet")
+  let started_ms = runtime.monotonic_ms()
+  let settings = world.started.settings
+  let assert Ok(creation) =
+    creation_table.get(
+      tables: world.tables,
+      id: CharacterCreationId(play.creation_id),
+    )
+    as "the CharacterCreation row is in the tables"
+  let row =
+    bot_measure.Row(
+      key: play.name,
+      creation_id: play.creation_id,
+      class_id: creation.class_id,
+      faction_id: creation.faction_id,
+    )
+  let assert Ok(setup) = row_data.setup(tables: world.tables, settings:, row:)
+    as "the tables hold the creation's start"
+  let assert Some(family) = setup.sources.zone_family
+    as "a creation's setup has the landing's family"
+  let route =
+    Route(
+      world:,
+      play:,
+      creation:,
+      sources: setup.sources,
+      family:,
+      tell:,
+      stood:,
+      started_ms:,
+      now: process.new_subject(),
+    )
+  let entered = case play.prepared {
+    None -> created(route:, row:, setup:)
+    Some(#(leg, level)) -> prepared(route:, leg:, level:)
+  }
+  process.send(
+    route.now,
+    Now(
+      world_id: entered.world_id,
+      first: entered.first,
+      leg: entered.first,
+      reason: None,
+    ),
+  )
+  tell(report.Heard(frames: entered.entry, aside: []))
+  let played =
+    tutorial_bot.play_route(
+      game: entered.game,
+      have: entered.have,
+      entry: entered.entry,
+      env: quest_walk_support.env(
+        world:,
+        rows: row_data.rows(tables: world.tables, settings:),
+        sources: case play.prepared {
+          None -> setup.sources
+          Some(#(leg, _)) -> leg_sources(route, leg)
+        },
+        spawns: entered.spawns,
+        places: entered.places,
+        settled: fn(unit_id) {
+          character_support.creature_settled(
+            settings:,
+            world_id: held(route.now).world_id,
+            unit_id:,
+          )
+        },
+        heard: fn(frames, aside) {
+          arrived(route.now, frames)
+          tell(report.Heard(frames:, aside:))
+        },
+      ),
+      start_zone: entered.start_zone,
+      begin: entered.begin,
+      route: tutorial_bot.Route(
+        turn: fn(standing) { turn(route, standing) },
+        left: fn(refusals, aside) {
+          tell(report.LegEnded(
+            zone: held(route.now).leg.zone,
+            moved_on: True,
+            refusals:,
+            aside:,
+          ))
+        },
+      ),
+    )
+  game_client.close(game: entered.game)
+  ended(route, played)
+}
+
+/// How the run ended, with the last leg's quests told.
+fn ended(
+  route: Route,
+  played: Result(tutorial_bot.Played, tutorial_bot.Stuck),
+) -> report.Ending {
+  case played {
+    Error(stuck) -> report.Stuck(words: tutorial_bot.describe_stuck(stuck:))
+    Ok(played) -> {
+      let now = held(route.now)
+      route.tell(report.LegEnded(
+        zone: now.leg.zone,
+        moved_on: False,
+        refusals: played.refusals,
+        aside: played.aside,
+      ))
+      case played.stopped, now.reason {
+        Some(stop), _ -> report.BotStopped(stop:)
+        None, Some(reason) -> report.RuleStopped(reason:)
+        None, None -> report.Stuck(words: "the route ended with no reason")
+      }
+    }
+  }
+}
+
+fn held(now: Subject(Now)) -> Now {
+  let assert Ok(value) = process.receive(now, 0)
+    as "the route holds what its last callback left"
+  process.send(now, value)
+  value
+}
+
+fn hold(now: Subject(Now), change: fn(Now) -> Now) -> Nil {
+  let value = change(held(now))
+  let assert Ok(_) = process.receive(now, 0) as "the value just held"
+  process.send(now, value)
+}
+
+/// Keeps the world of the newest 0xAD the bot read.
+fn arrived(now: Subject(Now), frames: List(Frame)) -> Nil {
+  let entered =
+    bot_frames.decoded(frames, enter_world.message_id, enter_world.decode)
+  case list.last(entered) {
+    Ok(entered) ->
+      hold(now, fn(value) { Now(..value, world_id: entered.world_id) })
+    Error(Nil) -> Nil
+  }
+}
+
+/// The leg's zones and world in place of the landing's, the player's facts kept. The start leg
+/// of the creation's landing is that landing itself, so its family is the creation's.
+fn leg_sources(route: Route, leg: Leg) -> quest_plan.Sources {
+  let family = case leg.level == 1 && leg.world == route.family.world_id {
+    True -> route.family
+    False ->
+      quest_plan.Family(
+        ..route.family,
+        zones: top_zone.zones_under(
+          tables: route.world.tables,
+          world_zone_id: leg.zone,
+        ),
+        spawned: spawned(route.world, leg.world),
+        world_id: leg.world,
+        zone: leg.zone,
+      )
+  }
+  quest_plan.Sources(..route.sources, zone_family: Some(family))
+}
+
+fn spawned(world: World, world_id: Int) -> Set(Int) {
+  dict.get(world.spawned, world_id) |> result.unwrap(set.new())
+}
+
+fn places(
+  world: World,
+  world_id: Int,
+) -> Dict(Int, List(#(Float, Float, Float))) {
+  row_data.places_in(settings: world.started.settings, world_id:)
+}
+
+/// A new character of the creation row on a new account, played into its start: the entry's
+/// frames up to its 0x01BC and its 0x035C.
+fn created(
+  route route: Route,
+  row row: bot_measure.Row,
+  setup setup: row_data.Setup,
+) -> Entered {
+  let started = route.world.started
+  let account = AccountId(login_support.insert_jim(started))
+  let game =
+    game_wire_support.in_select(
+      started:,
+      port: login_support.ports(started).game_port,
+      account:,
+    )
+  game_client.send_create(
+    game:,
+    body: character_support.create_request_of_row(
+      route.play.name,
+      creation_id: row.creation_id,
+      labels: row_data.labels(row:),
+      values: [1, 1],
+    ),
+  )
+  let made = game_wire_support.created_result(game)
+  assert made.result == create_result.CreateOk
+    as "opcode.0xdc: a valid request is created"
+  game_wire_support.send_play(game:, character_id: made.character_id)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      game_client.entry_ended(frames)
+      && list.any(frames, fn(frame) { frame.message_id == 0x035C })
+    })
+  let side = route_bot.side_of(faction_id: row.faction_id)
+  let assert Ok(first) =
+    list.find(route_bot.start_legs(side:), fn(leg) {
+      leg.world == route.family.world_id
+    })
+    as "the creation lands in a start zone's world"
+  Entered(
+    game:,
+    have:,
+    entry:,
+    first:,
+    begin: tutorial_bot.FromCreation(
+      route_start: bot_measure.route_of(row.faction_id).first_quest,
+    ),
+    start_zone: setup.start_zone,
+    spawns: setup.spawns,
+    places: setup.places,
+    world_id: route.family.world_id,
+  )
+}
+
+/// A character of the creation row's class, race and faction, made ready at the leg's place
+/// and level, with the prerequisites the leg's quests ask marked done by the development
+/// command. Each of these is told as a stand-in.
+fn prepared(route route: Route, leg leg: Leg, level level: Int) -> Entered {
+  let world = route.world
+  let creation = route.creation
+  let zones =
+    top_zone.zones_under(tables: world.tables, world_zone_id: leg.zone)
+  let #(game, character_id, worn) =
+    quest_walk_support.made_ready(
+      world:,
+      character: quest_walk_support.Character(
+        number: 1,
+        name: route.play.name,
+        class_id: creation.class_id,
+        path: 1,
+        level:,
+        faction_id: creation.faction_id,
+        race_id: creation.race_id,
+        world_id: leg.world,
+        world_zone_id: leg.zone,
+        position: leg_place(world, leg, zones),
+      ),
+    )
+  game_wire_support.send_play(game:, character_id:)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
+  let done =
+    route_bot.marked_done(
+      tables: world.tables,
+      zones:,
+      side: route_bot.side_of(faction_id: creation.faction_id),
+    )
+  list.index_map(done, fn(quest_id, at) {
+    game_client.say(
+      game:,
+      text: quest_done_command(quest_id),
+      chat_message_id: at + 1,
+    )
+  })
+  let #(told, have) =
+    game_wire_support.read_settled(time: world.time, game:, have:)
+  route.tell(report.Stood(report.TypedLevel(level:)))
+  route.tell(report.Stood(report.Placed(zone: leg.zone)))
+  route.tell(report.Stood(report.Geared(items: list.length(worn))))
+  route.tell(report.Stood(report.MarkedDone(quests: done)))
+  Entered(
+    game:,
+    have:,
+    entry: list.append(entry, told),
+    first: leg,
+    begin: tutorial_bot.Prepared(level:),
+    start_zone: leg.zone,
+    spawns: spawned(world, leg.world),
+    places: places(world, leg.world),
+    world_id: leg.world,
+  )
+}
+
+/// Where a leg is begun: its taxi node, else the first spawn of a creature that gives a quest
+/// of its zones.
+fn leg_place(
+  world: World,
+  leg: Leg,
+  zones: List(Int),
+) -> #(Float, Float, Float) {
+  case leg.node {
+    Some(node_id) -> node_place(world.tables, node_id)
+    None -> giver_place(world, leg.world, set.from_list(zones))
+  }
+}
+
+fn node_place(
+  tables: table_store.Tables,
+  node_id: Int,
+) -> #(Float, Float, Float) {
+  let assert Ok(node) = taxi_node.get(tables:, id: TaxiNodeId(node_id))
+    as "the leg's TaxiNode is in the tables"
+  let assert Ok(location) =
+    world_location2.get(tables:, id: WorldLocation2Id(node.world_location2_id))
+    as "the node's WorldLocation2 is in the tables"
+  let assert Ok(place) = start_place.of_row(row: location)
+    as "the node's location is a place"
+  #(start_place.x(place), start_place.y(place), start_place.z(place))
+}
+
+fn giver_place(
+  world: World,
+  world_id: Int,
+  zones: Set(Int),
+) -> #(Float, Float, Float) {
+  let places = places(world, world_id)
+  let gives_here = fn(row) {
+    list.any(creature_quest.given_quest_ids(row), fn(quest_id) {
+      case quest2.get(tables: world.tables, id: Quest2Id(quest_id)) {
+        Ok(quest) -> set.contains(zones, quest.world_zone_id)
+        Error(_) -> False
+      }
+    })
+  }
+  let assert Ok(place) =
+    list.find_map(creature2.all(world.tables), fn(row) {
+      case dict.get(places, { creature2.id(row) }.value), gives_here(row) {
+        Ok([first, ..]), True -> Ok(first)
+        _, _ -> Error(Nil)
+      }
+    })
+    as "a giver of a quest of the leg's zones stands in its world"
+  place
+}
+
+/// The leg `moves` moves on from this one.
+fn gone_on(route: Route, leg: Leg, moves: Int) -> Leg {
+  case moves {
+    0 -> leg
+    _ -> {
+      let assert Some(next) = route.play.onward(leg)
+        as "the bot moved on only where a leg followed"
+      gone_on(route, next, moves - 1)
+    }
+  }
+}
+
+/// The rule's facts at this turn, and its order as the bot carries it out.
+fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
+  route.stood(standing)
+  let world = route.world
+  let leg = gone_on(route, held(route.now).first, standing.leg)
+  hold(route.now, fn(now) { Now(..now, leg:) })
+  let onward = route.play.onward(leg)
+  let prey =
+    route_bot.prey(
+      spawns: content_spawn.world(
+        key: world.started.settings.world.spawns,
+        world_id: leg.world,
+      ),
+      tables: world.tables,
+      faction_id: route.creation.faction_id,
+      level: standing.level,
+    )
+  let order =
+    route_bot.next(
+      facts: route_bot.Facts(
+        level: standing.level,
+        credits: standing.credits,
+        has_quest: standing.has_quest,
+        has_prey: prey != [],
+        kills_in_leg: standing.kills_in_leg,
+        kills_at_level: standing.kills_at_level,
+        hunt_over: standing.hunt_over,
+        quests_ended: standing.quests_ended,
+        elapsed_ms: runtime.monotonic_ms() - route.started_ms,
+        leg:,
+        onward:,
+      ),
+      limits: route.play.limits,
+    )
+  case order {
+    route_bot.Quest -> tutorial_bot.PlayQuest
+    route_bot.Hunt -> tutorial_bot.HuntOne(creatures: prey)
+    route_bot.Travel(to: _, grant:) if grant > 0 -> {
+      route.tell(report.Stood(report.Granted(credits: grant)))
+      tutorial_bot.AskCredits(total: standing.credits + grant)
+    }
+    route_bot.Travel(to:, grant: _) -> travel(route, standing, from: leg, to:)
+    route_bot.Stop(reason:) -> {
+      hold(route.now, fn(now) { Now(..now, reason: Some(reason)) })
+      tutorial_bot.EndRoute
+    }
+  }
+}
+
+/// A ride where the client asks a fare, else one move to the node's place, which is a
+/// stand-in.
+fn travel(
+  route: Route,
+  standing: tutorial_bot.Standing,
+  from from: Leg,
+  to to: Leg,
+) -> tutorial_bot.Turn {
+  let world = route.world
+  let assert Some(node_id) = to.node as "a leg of the route has a taxi node"
+  let onward =
+    tutorial_bot.Onward(
+      zone: to.zone,
+      sources: leg_sources(route, to),
+      spawns: Some(spawned(world, to.world)),
+      places: places(world, to.world),
+    )
+  case to.fare > 0 {
+    True -> tutorial_bot.RideTo(node_id:, onward:)
+    False -> {
+      let place = node_place(world.tables, node_id)
+      let assert Ok(metres) =
+        float.square_root(
+          square(place.0 -. standing.at.0)
+          +. square(place.1 -. standing.at.1)
+          +. square(place.2 -. standing.at.2),
+        )
+        as "a sum of squares has a root"
+      route.tell(
+        report.Stood(report.Walked(
+          from_zone: from.zone,
+          to_zone: to.zone,
+          metres:,
+        )),
+      )
+      tutorial_bot.WalkTo(place:, onward:)
+    }
+  }
+}
+
+fn square(number: Float) -> Float {
+  number *. number
+}
+
+fn quest_done_command(quest_id: Int) -> String {
+  "!quest " <> int.to_string(quest_id) <> " done"
 }
