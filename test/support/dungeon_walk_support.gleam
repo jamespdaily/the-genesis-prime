@@ -1,6 +1,6 @@
 //// What the walk tests of a dungeon's or an expedition's event share: the run over a list of
-//// stored units or over the stored rows of a world, the inputs of the one player and how a
-//// goal stands in what that player was last told of it.
+//// stored units, the inputs of the one player and how a goal stands in what that player was
+//// last told of it.
 
 import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus,
@@ -21,8 +21,6 @@ import gleam/list
 import gleam/option
 import gleam/result
 import gleam/set
-import support/content_support
-import support/database_support
 import support/fixture_tables
 import support/owned_key
 import support/public_event_support as news_of
@@ -54,26 +52,6 @@ pub fn over_units(
   )
   let tables = table_store.with_content(tables: fixture_tables.shared(), key:)
   run_of(tables, world_id, stored)
-}
-
-/// The world's events over the stored spawns and dungeon rows of a migrated database, with
-/// those units.
-pub fn over_stored_rows(
-  world_id world_id: Int,
-) -> #(State, List(target_group.Unit)) {
-  let database = database_support.new_database(on: database_support.shared())
-  let tables =
-    content_support.with_stored_dungeons(
-      database:,
-      tables: fixture_tables.shared(),
-    )
-  let stored =
-    content_support.units_of_world(
-      rows: content_support.stored_spawns(database:),
-      tables:,
-      world_id:,
-    )
-  #(run_of(tables, world_id, stored), stored)
 }
 
 fn run_of(

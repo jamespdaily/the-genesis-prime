@@ -215,7 +215,9 @@ pub fn new_database_with_locale(
         <> "'",
     )
   let assert Ok(_) =
-    migrate(with: shared.settings, database: name, arguments: [])
+    migrate(with: shared.settings, database: name, arguments: [
+      without_places,
+    ])
     as "the migrations did not apply to the database"
   name
 }
@@ -265,15 +267,40 @@ pub fn migrate(
   )
 }
 
+/// The argument with which the script applies the migrations alone. The template holds no
+/// place, so that a test of a rule reads no content it did not ask for.
+pub const without_places = "--without-places"
+
+/// The folder of the place files, one for each place (scripts/data/apply_migrations.sh).
+pub const places_folder = "priv/places"
+
+/// The names of the place files, in name order.
+pub fn place_names() -> List(String) {
+  list.map(sql_files(places_folder), string.drop_end(_, 4))
+}
+
+/// The names of the `.sql` files directly in the folder, in name order.
+fn sql_files(folder: String) -> List(String) {
+  let assert Ok(names) = simplifile.read_directory(folder)
+    as { "the folder " <> folder }
+  names
+  |> list.filter(string.ends_with(_, ".sql"))
+  |> list.sort(string.compare)
+}
+
+/// A database of its own for one test that holds every place too, as a server finds its own.
+pub fn new_database_with_places(on shared: Shared) -> String {
+  let database = new_database(on: shared)
+  let assert Ok(_) = migrate(with: shared.settings, database:, arguments: [])
+    as "the place files did not apply to the database"
+  database
+}
+
 /// The files of `priv/migrations`, each its name and its text, in name order: the `extra` of
 /// `migrate_over` for a test that applies some of them, and the rest later.
 pub fn migration_files() -> List(#(String, String)) {
   let folder = "priv/migrations"
-  let assert Ok(names) = simplifile.read_directory(folder)
-    as "the migration folder"
-  names
-  |> list.filter(string.ends_with(_, ".sql"))
-  |> list.sort(string.compare)
+  sql_files(folder)
   |> list.map(fn(name) {
     let assert Ok(text) = simplifile.read(folder <> "/" <> name)
       as "a migration file"
@@ -319,26 +346,45 @@ pub fn migration_files_through(
 
 /// Runs a copy of the script on `database` beside a folder of migration files: the real first
 /// one, which makes `schema_migration`, and `extra`, each a path under the folder and the
-/// file's text. The script reads `priv/migrations` from the folder two levels above it, so the
-/// copy is the script, the file it sources and the folder in a folder of their own, removed
-/// afterwards. Gives what the script printed, or what it printed when it failed. A database
-/// that holds rows before a later file is applied is made by two calls with the earlier files
-/// and then the later ones.
+/// file's text. It applies no place (`apply_in_copy`). Gives what the script printed, or what
+/// it printed when it failed. A database that holds rows before a later file is applied is
+/// made by two calls with the earlier files and then the later ones.
 pub fn migrate_over(
   shared shared: Shared,
   database database: String,
   extra extra: List(#(String, String)),
 ) -> Result(String, CommandFailed) {
-  let folder = "build/apply_migrations_" <> database
-  let assert Ok(Nil) =
-    simplifile.create_directory_all(folder <> "/scripts/data")
-    as "the copy's scripts/data folder"
-  let assert Ok(Nil) =
-    simplifile.create_directory_all(folder <> "/scripts/setup")
-    as "the copy's scripts/setup folder"
-  let assert Ok(Nil) =
-    simplifile.create_directory_all(folder <> "/priv/migrations")
-    as "the copy's migration folder"
+  apply_in_copy(
+    shared:,
+    database:,
+    migrations: extra,
+    places: option.None,
+    arguments: [without_places],
+  )
+}
+
+/// Runs a copy of the script on `database`, with `arguments` before the database's name,
+/// beside the real first migration file, `migrations` and, where `places` is given, a folder
+/// of place files that holds them: each a path under its folder and the file's text. The
+/// script reads its two folders from the folder two levels above it, so the copy is the
+/// script, the file it sources and the folders in a folder of their own, one for each call,
+/// removed afterwards.
+pub fn apply_in_copy(
+  shared shared: Shared,
+  database database: String,
+  migrations migrations: List(#(String, String)),
+  places places: Option(List(#(String, String))),
+  arguments arguments: List(String),
+) -> Result(String, CommandFailed) {
+  let folder =
+    "build/apply_migrations_"
+    <> database
+    <> "_"
+    <> int.to_string(runtime.unique_id())
+  list.each(["/scripts/data", "/scripts/setup", "/priv/migrations"], fn(made) {
+    let assert Ok(Nil) = simplifile.create_directory_all(folder <> made)
+      as "a folder of the copy"
+  })
   list.each(
     [
       "scripts/data/apply_migrations.sh",
@@ -350,20 +396,37 @@ pub fn migrate_over(
         as "a file copied"
     },
   )
-  list.each(extra, fn(file) {
-    let path = folder <> "/priv/migrations/" <> file.0
-    let assert Ok(Nil) = simplifile.create_directory_all(parent_of(path))
-      as "the file's folder"
-    let assert Ok(Nil) = simplifile.write(path, file.1) as "a file written"
-  })
+  write_files(folder <> "/priv/migrations", migrations)
+  case places {
+    option.None -> Nil
+    option.Some(files) -> {
+      let assert Ok(Nil) =
+        simplifile.create_directory_all(folder <> "/" <> places_folder)
+        as "the copy's folder of place files"
+      write_files(folder <> "/" <> places_folder, files)
+    }
+  }
   let result =
     run_command(
       "bash",
-      [folder <> "/scripts/data/apply_migrations.sh", database],
+      [
+        folder <> "/scripts/data/apply_migrations.sh",
+        ..list.append(arguments, [database])
+      ],
       psql_environment(shared.settings),
     )
   let assert Ok(Nil) = simplifile.delete(folder) as "the copy removed"
   result
+}
+
+/// Writes each file, a path under `folder` and the file's text.
+fn write_files(folder: String, files: List(#(String, String))) -> Nil {
+  list.each(files, fn(file) {
+    let path = folder <> "/" <> file.0
+    let assert Ok(Nil) = simplifile.create_directory_all(parent_of(path))
+      as "the file's folder"
+    let assert Ok(Nil) = simplifile.write(path, file.1) as "a file written"
+  })
 }
 
 /// The folder a path is in.
@@ -607,7 +670,9 @@ done",
     execute(on: shared, sql: "create database \"" <> shared.template <> "\"")
     as "the template database was not created"
   let assert Ok(_) =
-    migrate(with: settings, database: shared.template, arguments: [])
+    migrate(with: settings, database: shared.template, arguments: [
+      without_places,
+    ])
     as "the migrations did not apply to the template"
   process.send(sweeper_ready, shared)
   shared
