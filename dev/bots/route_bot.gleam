@@ -115,7 +115,7 @@ pub type Reason {
 /// Why no hunt is left.
 pub type NoHunt {
   NoPrey
-  KillBound(kills: Int)
+  KillBound(bound: Int, kills: Int)
   HuntOver(end: HuntEnd)
 }
 
@@ -257,7 +257,7 @@ fn no_hunt(facts facts: Facts) -> Option(NoHunt) {
   case facts.hunt_over {
     Some(end) -> Some(HuntOver(end:))
     None if !facts.has_prey -> Some(NoPrey)
-    None if made >= bound -> Some(KillBound(kills: made))
+    None if made >= bound -> Some(KillBound(bound: made, kills: made))
     None -> None
   }
 }
@@ -283,8 +283,10 @@ pub fn marked_done(
     quest2.all(tables)
     |> list.filter(fn(row) {
       inside(row)
-      && { row.quest_player_faction_enum == enum
-      || row.quest_player_faction_enum == 2 }
+      && {
+        row.quest_player_faction_enum == enum
+        || row.quest_player_faction_enum == 2
+      }
     })
   prerequisites(
     rows: offered,

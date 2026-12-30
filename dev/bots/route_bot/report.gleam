@@ -746,8 +746,8 @@ fn reason_words(reason: route_bot.Reason) -> String {
 fn hunt_words(why: route_bot.NoHunt) -> String {
   case why {
     route_bot.NoPrey -> "no creature of the level has a spawn here"
-    route_bot.KillBound(kills:) ->
-      "the bound of " <> int.to_string(kills) <> " kills"
+    route_bot.KillBound(bound:, ..) ->
+      "the bound of " <> int.to_string(bound) <> " kills"
     route_bot.HuntOver(end: tutorial_bot.NoPreyStands) -> "no prey stands"
     route_bot.HuntOver(end: tutorial_bot.DiedTooOften) ->
       "the bot died too often"

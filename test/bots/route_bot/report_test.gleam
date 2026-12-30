@@ -8,8 +8,8 @@ import bots/fight_plan
 import bots/quest_plan.{Aside, Declined, GiverNotSpawned, Refusals}
 import bots/route_bot
 import bots/route_bot/report.{
-  Bot, Heard, NeverOffered, NotSettled, Server, SetAside, Stood, TypedLevel,
-  Walked,
+  Bot, Heard, MarkedDone, NeverOffered, NotSettled, Server, SetAside, Stood,
+  TypedLevel, Walked,
 }
 import bots/tutorial_bot
 import genesis_prime/character/quest/quest_turn_in
@@ -246,6 +246,20 @@ pub fn each_stop_is_tagged_bot_server_or_not_settled_test() -> Nil {
     let #(ending, wanted) = row
     assert report.tag(ending:) == wanted as string.inspect(ending)
   })
+}
+
+pub fn a_kill_bound_stop_names_the_bound_and_the_kills_and_no_quest_marked_is_none_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let text =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: gathered([Stood(MarkedDone([])), heard(entry())]),
+      ending: report.RuleStopped(
+        route_bot.LevelShort(route_bot.KillBound(bound: 200, kills: 205)),
+      ),
+    )
+  assert string.contains(text, "the bound of 200 kills, with 205 made") as text
+  assert string.contains(text, "quests marked done: none") as text
 }
 
 pub fn a_prepared_leg_marks_done_only_the_prerequisites_outside_its_zones_test() -> Nil {

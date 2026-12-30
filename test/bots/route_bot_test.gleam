@@ -136,9 +136,9 @@ pub fn each_route_state_gives_the_output_of_its_first_matching_row_test() -> Nil
     ),
     #(
       "a start zone's kill bound spent",
-      Facts(..start, has_quest: False, kills_in_leg: 200),
+      Facts(..start, has_quest: False, kills_in_leg: 205),
       limits(),
-      Stop(LevelShort(KillBound(200))),
+      Stop(LevelShort(KillBound(bound: 200, kills: 205))),
     ),
     #(
       "a start zone's kill bound not yet spent",
@@ -148,9 +148,9 @@ pub fn each_route_state_gives_the_output_of_its_first_matching_row_test() -> Nil
     ),
     #(
       "a level's kill bound spent",
-      Facts(..facts(), has_quest: False, kills_at_level: 100),
+      Facts(..facts(), has_quest: False, kills_at_level: 103),
       limits(),
-      Stop(LevelShort(KillBound(100))),
+      Stop(LevelShort(KillBound(bound: 100, kills: 103))),
     ),
     #(
       "a level's kill bound not yet spent",

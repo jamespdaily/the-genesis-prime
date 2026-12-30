@@ -660,8 +660,12 @@ fn the_press_of(client_cast_id client_cast_id: Int) -> List(Frame) {
 /// The four frames of a broken charge (charge 50, guard 60): the charge's 0x7fe, the 0x7ff of
 /// 85472, the guard's target removal and 0x87F.
 fn the_break() -> List(Frame) {
+  break_of(charge: 50, guard: 60)
+}
+
+fn break_of(charge charge: Int, guard guard: Int) -> List(Frame) {
   [
-    cast_frame.finished_frame(cast_id: 50),
+    cast_frame.finished_frame(cast_id: charge),
     cast_frame.started_frame(start: started(
       cast_id: 80,
       spell4_id: 85_472,
@@ -669,7 +673,7 @@ fn the_break() -> List(Frame) {
       caster: turret,
     )),
     cast_frame.targets_removed_frame(
-      removed: SpellTargetsRemoved(cast_id: 60, unit_ids: [turret]),
+      removed: SpellTargetsRemoved(cast_id: guard, unit_ids: [turret]),
     ),
     cast_frame.control_applied_frame(
       unit_id: turret,
@@ -2356,6 +2360,229 @@ pub fn the_opening_of_a_turret_fight_is_the_loaded_records_test() -> Nil {
         as "the clock runs the record's opening, not a constant"
     },
   )
+}
+
+/// What the peer of `recharge_run` has done: the bot's clock, the clock at each
+/// interrupting press (the latest first) and which of the turret's later casts are written.
+type Recharging {
+  Recharging(clock: Int, pressed: List(Int), returned: Bool, recharged: Bool)
+}
+
+/// A value this process holds between the calls of a run's functions: its read and its change.
+fn held(initial: a) -> #(fn() -> a, fn(fn(a) -> a) -> Nil) {
+  let cell = process.new_subject()
+  process.send(cell, initial)
+  let taken = fn() {
+    let assert Ok(value) =
+      already_there.look(
+        from: cell,
+        because: "this process sent the value itself",
+      )
+    value
+  }
+  let read = fn() {
+    let value = taken()
+    process.send(cell, value)
+    value
+  }
+  #(read, fn(change) { process.send(cell, change(taken())) })
+}
+
+/// The frames that answer an interrupting press of the turret's `charge` under its `guard`,
+/// as the server's casts `cast_id` and the child after it.
+fn interrupted(
+  client_cast_id client_cast_id: Int,
+  cast_id cast_id: Int,
+  charge charge: Int,
+  guard guard: Int,
+) -> List(Frame) {
+  let own =
+    started(
+      cast_id:,
+      spell4_id: interrupter_spell4,
+      root: interrupter_spell4,
+      caster: player,
+    )
+  [
+    cast_frame.confirmed_frame(client_cast_id:, start: own),
+    cast_frame.started_frame(start: own),
+    cast_frame.started_frame(start: started(
+      cast_id: cast_id + 1,
+      spell4_id: 140_382,
+      root: interrupter_spell4,
+      caster: player,
+    )),
+    cast_frame.immunity_logged_frame(
+      caster_unit_id: player,
+      unit_id: turret,
+      spell4_id: Spell4Id(interrupter_spell4),
+    ),
+    ..break_of(charge:, guard:)
+  ]
+}
+
+/// The route's run from a creation against a turret that stays standing, on a clock that is
+/// the sum of the run's moves. The first interrupting press breaks the charge (cast 50). The
+/// killer's strike leaves the turret up, which then casts its guard anew (61) and charges
+/// (51) long before the interrupter has recharged, and charges again (53) 2000 ms after it
+/// has. Gives the clock at each interrupting press, in order, and the charges the peer broke.
+fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  tutorial_bot_support.write_frames(peer:, frames: [
+    unit_target_frame(unit_id: turret, target_unit_id: 1),
+  ])
+  let cast = fn(cast_id, spell4_id) {
+    cast_frame.started_frame(start: started(
+      cast_id:,
+      spell4_id:,
+      root: spell4_id,
+      caster: turret,
+    ))
+  }
+  let entry =
+    list.flatten([
+      tutorial_bot_support.entry_with(
+        quest_id: 10_518,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      list.map([#(0, 5), #(1, 1), #(2, 1), #(3, 1)], fn(credit) {
+        quest_plan_support.credited(
+          quest: 10_518,
+          slot: credit.0,
+          progress: credit.1,
+        )
+      }),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: turret,
+        creature_id: 73_494,
+      ),
+      [cast(60, 85_474), cast(50, 85_469)],
+    ])
+  let #(state, change) =
+    held(Recharging(clock: 0, pressed: [], returned: False, recharged: False))
+  let answer = fn(sent: List(Frame)) {
+    let presses =
+      list.filter_map(sent, fn(frame) {
+        case frame.message_id == 0x009A {
+          True -> cast_ability.decode(frame.body) |> result.replace_error(Nil)
+          False -> Error(Nil)
+        }
+      })
+    case presses {
+      [] -> Nil
+      _ ->
+        tutorial_bot_support.write_frames(peer:, frames: [
+          Frame(message_id: 0x0001, body: <<1>>),
+          Frame(message_id: 0x0001, body: <<3>>),
+        ])
+    }
+    let answered =
+      list.flat_map(presses, fn(press) {
+        let now = state()
+        case press.bag_index == plan.interrupter.bag_index, now.pressed {
+          True, earlier -> {
+            change(fn(run) {
+              Recharging(..run, pressed: [now.clock, ..run.pressed])
+            })
+            case earlier {
+              [] ->
+                interrupted(
+                  client_cast_id: press.client_cast_id,
+                  cast_id: 70,
+                  charge: 50,
+                  guard: 60,
+                )
+              _ ->
+                interrupted(
+                  client_cast_id: press.client_cast_id,
+                  cast_id: 72,
+                  charge: 53,
+                  guard: 61,
+                )
+            }
+          }
+          False, _ -> {
+            let strike = [go_of(cast_id: 90, units: [turret])]
+            case now.returned {
+              True -> strike
+              False -> {
+                change(fn(run) { Recharging(..run, returned: True) })
+                list.append(strike, [cast(61, 85_474), cast(51, 85_469)])
+              }
+            }
+          }
+        }
+      })
+    let now = state()
+    case now.pressed, now.recharged {
+      [first], False ->
+        case now.clock >= first + plan.interrupter.wait_ms + 2000 {
+          True -> {
+            change(fn(run) { Recharging(..run, recharged: True) })
+            list.append(answered, [
+              cast_frame.finished_frame(cast_id: 51),
+              cast(53, 85_469),
+            ])
+          }
+          False -> answered
+        }
+      _, _ -> answered
+    }
+  }
+  let tables = fixture_tables.shared()
+  let route = tutorial_bot.Route(turn: quests_only, left: fn(_, _) { Nil })
+  let run =
+    run_playing_over_peer(
+      spawns: None,
+      peer:,
+      sources: quest_plan.Sources(
+        ..quest_plan_support.sources_over(tables:),
+        kinds: quest_plan_support.kinds_over(tables:, interval_ms: 3000),
+      ),
+      watching: Watching(
+        ..unwatched(),
+        socket_in_settled: False,
+        passing: fn(ms) {
+          change(fn(run) { Recharging(..run, clock: run.clock + ms) })
+        },
+      ),
+      answer:,
+      playing: fn(env) {
+        tutorial_bot.play_route(
+          game: peer.game,
+          have: <<>>,
+          entry:,
+          env: tutorial_bot.Env(..env, now: fn() { state().clock }),
+          start_zone: tutorial_bot_support.start_zone(),
+          begin: tutorial_bot.FromCreation(route_start: 10_518),
+          route:,
+        )
+      },
+    )
+  #(list.reverse(state().pressed), run)
+}
+
+pub fn a_routes_interrupting_press_waits_out_the_recharge_and_takes_a_new_charge_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(plan) =
+    fight_plan.plan(
+      bag: tutorial_bot_support.medic_bag,
+      rows: tutorial_bot_support.fight_rows(),
+    )
+    as "the Medic's bag plans"
+  // Spell4 85472's opening lasts 15000 ms, so the turret's next charge comes while the
+  // interrupter still recharges.
+  assert plan.interrupter.wait_ms > 20_000
+    as "the interrupter's row holds a recharge longer than the opening"
+  let #(pressed, run) = recharge_run(plan:)
+  let assert [first, second] = pressed
+    as { "two interrupting presses: " <> string.inspect(run.ended) }
+  assert second - first >= plan.interrupter.wait_ms
+    as { "the recharge is waited out: " <> int.to_string(second - first) }
+  // The new charge (53) is the one broken: the charge (51) that opened meanwhile is let go.
+  let assert Stuck(stuck) = run.ended as "the turret is never killed"
+  assert string.contains(stuck.reason, "cast no guard anew")
+    as { "the second opening was pressed out: " <> stuck.reason }
 }
 
 /// The 0x908 that targets the unit `target_unit_id` from the unit, at threat 1: a creature's
