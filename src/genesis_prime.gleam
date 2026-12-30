@@ -442,6 +442,11 @@ fn folder_named(variable variable: String, holds holds: String) -> String {
   }
 }
 
+/// The place files of `priv/places`, as the database records them.
+pub fn load_places() -> List(migration.Migration) {
+  []
+}
+
 /// Reads the migration files of the application's priv/migrations once, each
 /// as its name without `.sql` and the SHA-256 of its bytes, in name order,
 /// which the readiness ask compares with what the database recorded. A folder

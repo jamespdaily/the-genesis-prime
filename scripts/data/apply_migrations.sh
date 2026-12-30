@@ -52,6 +52,10 @@ if [ "${1:-}" = --adopt ]; then
   adopting=yes
   shift
 fi
+case "${1:-}" in
+  --without-places) shift ;;
+  --place) shift 2 ;;
+esac
 if [ $# -ne 1 ]; then
   echo "usage: scripts/data/apply_migrations.sh [--adopt] DATABASE" >&2
   exit 2

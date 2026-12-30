@@ -11,15 +11,26 @@
 //// - The four migrations that ran before the record existed are
 ////   `0001_account_and_character` to `0004_character_needs_rename`; their
 ////   files are unchanged by the record.
+//// - The place files of `priv/places` (the script's header): a changed place is
+////   replaced and an unchanged one skipped, every place goes in again after a
+////   migration, a place with no file loses its rows, and all places go in in one
+////   transaction, one run at a time. Their tests plant place files of their own,
+////   which give creature ids no client row has a faction.
 
 import genesis_prime
 import genesis_prime/platform/digest
 import genesis_prime/platform/migration.{type Migration, Migration, Recorded}
+import gleam/erlang/process
+import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
+import pog
 import simplifile
+import support/content_support
 import support/database_support.{type Shared}
+import tools/open_wait
 import tools/owned_test
 import unitest
 
@@ -91,7 +102,9 @@ pub fn applying_again_applies_nothing_and_records_nothing_twice_test() -> Nil {
   let database = database_support.new_database(on: shared)
   let before = recorded(shared, database)
   let assert Ok(printed) =
-    database_support.migrate(with: shared.settings, database:, arguments: [])
+    database_support.migrate(with: shared.settings, database:, arguments: [
+      database_support.without_places,
+    ])
     as "applying to a migrated database succeeds"
   assert !string.contains(printed, "applying") as "no file was applied again"
   assert recorded(shared, database) == before
@@ -324,7 +337,9 @@ pub fn the_move_is_recorded_in_the_transaction_that_runs_it_test() -> Nil {
       called: "named_schemas",
     )
   let assert Ok(printed) =
-    database_support.migrate(with: shared.settings, database:, arguments: [])
+    database_support.migrate(with: shared.settings, database:, arguments: [
+      database_support.without_places,
+    ])
     as "the move applies"
   assert string.contains(printed, "_named_schemas")
     as "the script applied the move"
@@ -342,7 +357,9 @@ pub fn the_move_is_recorded_in_the_transaction_that_runs_it_test() -> Nil {
     == Ok(Nil)
     as "the record is whole: every file, with its hash"
   let assert Ok(again) =
-    database_support.migrate(with: shared.settings, database:, arguments: [])
+    database_support.migrate(with: shared.settings, database:, arguments: [
+      database_support.without_places,
+    ])
     as "applying again succeeds"
   assert !string.contains(again, "applying") as "a second run applies nothing"
 }
@@ -408,7 +425,9 @@ pub fn adopting_marks_the_first_four_migrations_applied_once_and_the_rest_apply_
   )
     as "a second adopt is refused: it is done once"
   let assert Ok(printed) =
-    database_support.migrate(with: shared.settings, database:, arguments: [])
+    database_support.migrate(with: shared.settings, database:, arguments: [
+      database_support.without_places,
+    ])
     as "the newer files apply to the adopted database"
   assert string.contains(printed, "applying 0005_")
     as "the migration newer than the four applies"
@@ -441,6 +460,319 @@ pub fn a_database_that_did_not_run_the_first_four_is_not_adopted_test() -> Nil {
     ]),
   )
     as "nothing was recorded"
+}
+
+/// A place file that gives each of these creatures the faction 218.
+fn place_file(creatures: List(Int)) -> String {
+  "insert into content.creature_faction (creature_id, faction_id, source) values\n"
+  <> {
+    list.map(creatures, fn(creature) {
+      "  (" <> int.to_string(creature) <> ", 218, 'server_choice')"
+    })
+    |> string.join(",\n")
+  }
+  <> ";\n"
+}
+
+/// The script run on the database beside these place files, each a name and its text, after
+/// the `migrations`.
+fn run_with_places(
+  shared: Shared,
+  database: String,
+  migrations: List(#(String, String)),
+  places: List(#(String, String)),
+) -> Result(String, database_support.CommandFailed) {
+  database_support.apply_in_copy(
+    shared:,
+    database:,
+    migrations:,
+    places: Some(list.map(places, fn(place) { #(place.0 <> ".sql", place.1) })),
+    arguments: [],
+  )
+}
+
+/// The rows the planted places make, each `place:creature:faction`, in creature order.
+fn planted(shared: Shared, database: String) -> List(String) {
+  database_support.printed(
+    shared:,
+    database:,
+    query: "select place || ':' || creature_id || ':' || faction_id from content.creature_faction where creature_id < 100 order by creature_id",
+  )
+  |> string.split("\n")
+  |> list.filter(fn(line) { line != "" })
+}
+
+/// The records of the places, each its name and its hash.
+fn places_recorded(shared: Shared, database: String) -> List(Migration) {
+  list.filter(recorded(shared, database), fn(row) {
+    string.starts_with(row.name, "place/")
+  })
+}
+
+pub fn a_changed_place_is_replaced_and_an_unchanged_one_is_skipped_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let stands =
+    place_file([3])
+    <> "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values\n  ('server_choice', 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 218, 218, 0, 0);\n"
+  let spawn_of_b = fn() {
+    database_support.printed(
+      shared:,
+      database:,
+      query: "select id from content.spawn where place = 'b'",
+    )
+  }
+  let assert Ok(first) =
+    run_with_places(shared, database, [], [
+      #("a", place_file([1, 2])),
+      #("b", stands),
+    ])
+    as "both places apply"
+  assert string.contains(first, "applying place/a")
+    && string.contains(first, "applying place/b")
+    as first
+  let stand = spawn_of_b()
+  let changed = [#("a", place_file([1, 4])), #("b", stands)]
+  let assert Ok(second) = run_with_places(shared, database, [], changed)
+    as "the changed place applies"
+  assert string.contains(second, "applying place/a") as second
+  assert !string.contains(second, "place/b") as second
+  assert planted(shared, database) == ["a:1:218", "b:3:218", "a:4:218"]
+    as "the changed place's rows are the file's, the others stay"
+  assert stand != "" && spawn_of_b() == stand
+    as "a place that was skipped keeps its rows, not copies of them"
+  let assert Ok(third) = run_with_places(shared, database, [], changed)
+    as "nothing to do"
+  assert !string.contains(third, "place/") as third
+}
+
+pub fn every_place_goes_in_again_after_a_migration_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let shared = database_support.shared()
+  let places = [#("a", place_file([1])), #("b", place_file([3]))]
+  let change = [
+    #(
+      "0999_change.sql",
+      "update content.creature_faction set faction_id = 219 where creature_id in (1, 3);\n",
+    ),
+  ]
+  let applied = ["a:1:218", "b:3:218"]
+  let database = database_support.new_database(on: shared)
+  let assert Ok(_) = run_with_places(shared, database, [], places)
+    as "the places apply"
+  let assert Ok(printed) = run_with_places(shared, database, change, places)
+    as "the migration applies, then the places"
+  assert string.contains(printed, "applying 0999_change")
+    && string.contains(printed, "applying place/a")
+    && string.contains(printed, "applying place/b")
+    as printed
+  assert planted(shared, database) == applied
+    as "each place is its file again, over what the migration did to its rows"
+  // A run that stopped after its migration and before the places.
+  let database = database_support.new_database(on: shared)
+  let assert Ok(_) = run_with_places(shared, database, [], places)
+    as "the places apply"
+  let assert Ok(_) =
+    database_support.apply_in_copy(
+      shared:,
+      database:,
+      migrations: change,
+      places: None,
+      arguments: [database_support.without_places],
+    )
+    as "the migration applies alone"
+  assert planted(shared, database) == ["a:1:219", "b:3:219"]
+  let assert Ok(printed) = run_with_places(shared, database, change, places)
+    as "the next run"
+  assert string.contains(printed, "applying place/a")
+    && string.contains(printed, "applying place/b")
+    as printed
+  assert planted(shared, database) == applied
+}
+
+pub fn a_renamed_place_and_a_row_moved_between_places_apply_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let assert Ok(_) =
+    run_with_places(shared, database, [], [
+      #("a", place_file([1, 2])),
+      #("b", place_file([3])),
+    ])
+    as "the places apply"
+  // `a` is now `c`, and its second row is `b`'s, which comes before `c` by name.
+  let assert Ok(_) =
+    run_with_places(shared, database, [], [
+      #("b", place_file([3, 2])),
+      #("c", place_file([1])),
+    ])
+    as "no row is in the way of its new place"
+  assert planted(shared, database) == ["c:1:218", "b:2:218", "b:3:218"]
+  assert list.map(places_recorded(shared, database), fn(row) { row.name })
+    == ["place/b", "place/c"]
+}
+
+pub fn a_place_with_no_file_loses_its_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let assert Ok(_) =
+    run_with_places(shared, database, [], [
+      #("a", place_file([1])),
+      #("b", place_file([3])),
+    ])
+    as "the places apply"
+  let assert Ok(printed) =
+    run_with_places(shared, database, [], [#("b", place_file([3]))])
+    as "the run without the file"
+  assert string.contains(printed, "removing place/a") as printed
+  assert planted(shared, database) == ["b:3:218"]
+  assert list.map(places_recorded(shared, database), fn(row) { row.name })
+    == ["place/b"]
+}
+
+pub fn a_bad_line_is_named_and_leaves_every_place_as_it_was_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let assert Ok(_) =
+    run_with_places(shared, database, [], [
+      #("a", place_file([1])),
+      #("b", place_file([3])),
+    ])
+    as "the places apply"
+  let before = places_recorded(shared, database)
+  let output =
+    failed_output(
+      run_with_places(shared, database, [], [
+        #("a", place_file([1, 4])),
+        #(
+          "b",
+          "insert into content.creature_faction (creature_id, faction_id, source) values\n  (5, 218, 'nobody');\n",
+        ),
+      ]),
+    )
+  assert string.contains(output, "priv/places/b.sql:2:")
+    as { "the file and the line are named: " <> output }
+  assert planted(shared, database) == ["a:1:218", "b:3:218"]
+    as "the good file before it changed nothing either"
+  assert places_recorded(shared, database) == before
+}
+
+pub fn two_runs_at_once_apply_a_place_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let held =
+    content_support.hold(
+      db: content_support.connect(database:),
+      under: fn(connection) {
+        let assert Ok(_) =
+          pog.query("lock table schema_migration in exclusive mode")
+          |> pog.execute(connection)
+          as "the record was locked"
+        Nil
+      },
+    )
+  let ended = process.new_subject()
+  list.each([1, 2], fn(_) {
+    process.spawn(fn() {
+      process.send(
+        ended,
+        run_with_places(shared, database, [], [#("a", place_file([1]))]),
+      )
+    })
+  })
+  open_wait.named(what: "both runs to wait for the record", wait: fn() {
+    until_both_wait(shared, database, ended)
+  })
+  content_support.let_go(held:)
+  let printed =
+    list.map([1, 2], fn(_) {
+      let assert Ok(printed) =
+        open_wait.received(from: ended, what: "a run to end")
+        as "each run succeeds"
+      printed
+    })
+  assert list.count(printed, string.contains(_, "applying place/a")) == 1
+    as string.join(printed, "\n")
+  assert planted(shared, database) == ["a:1:218"]
+}
+
+/// Returns once two connections of the database wait for a lock, and fails if a run ends
+/// first: it then held no lock against the other.
+fn until_both_wait(
+  shared: Shared,
+  database: String,
+  ended: process.Subject(Result(String, database_support.CommandFailed)),
+) -> Nil {
+  let waiting =
+    database_support.printed(
+      shared:,
+      database:,
+      query: "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> pg_backend_pid()",
+    )
+  case waiting {
+    "2" -> Nil
+    _ -> {
+      let assert Error(Nil) = process.receive(ended, within: 20)
+        as "no run ends while the record is held"
+      until_both_wait(shared, database, ended)
+    }
+  }
+}
+
+pub fn a_missing_places_folder_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let run = fn(arguments) {
+    database_support.apply_in_copy(
+      shared:,
+      database:,
+      migrations: [],
+      places: None,
+      arguments:,
+    )
+  }
+  let output = failed_output(run([]))
+  assert string.contains(output, "priv/places")
+    && string.contains(output, database_support.without_places)
+    as output
+  let assert Ok(_) = run([database_support.without_places])
+    as "a run that asks for no place needs no folder"
+  Nil
+}
+
+pub fn a_place_file_that_ends_the_transaction_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  list.each(
+    ["begin;", "commit;", "  rollback ;", "start transaction;"],
+    fn(line) {
+      let output =
+        failed_output(
+          run_with_places(shared, database, [], [
+            #("a", place_file([1])),
+            #("b", place_file([3]) <> line <> "\n"),
+          ]),
+        )
+      assert string.contains(output, "b.sql holds")
+        && string.contains(output, "one transaction")
+        as { line <> ": " <> output }
+      assert planted(shared, database) == [] as { line <> ": nothing went in" }
+    },
+  )
 }
 
 /// The columns migrations 0040 and 0045 add to character_item carry a comment that says
