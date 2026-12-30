@@ -8,22 +8,28 @@
 ////   (`game_number.pvp_flag_off_ms`, a marked guess).
 
 import character/world_entry_support
+import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/client_request
+import genesis_prime/data/message/pvp_flag_asked
+import genesis_prime/data/message/pvp_flag_set.{PvpFlagSet}
 import genesis_prime/data/message/pvp_flag_timer
 import genesis_prime/data/message/unit_pvp_flags
 import genesis_prime/map/message.{Left} as _
 import genesis_prime/platform/socket/exchange.{FromGame} as _
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
-  type ConnectionStep, CancelTimer, OwnEffect, OwnEvent, StartTimer, Woken,
+  type ConnectionStep, CancelTimer, Crashed, OwnEffect, OwnEvent, StartTimer,
+  TimerFired, TimerId, WatchEnded, WatchId, Woken,
 }
 import genesis_prime/unit/exchange.{type Request, FromMap, SentToCharacter} as _
 import gleam/list
 import gleam/option.{None, Some}
 import shared/item/item_expiry_support
 import support/connection_rule_support as rule_support
+import support/facts_support
 import support/game_connection_support as support
 import support/message_support
 import support/place_support
@@ -166,4 +172,39 @@ pub fn a_flag_time_that_ended_on_the_way_ends_at_the_entry_test() -> Nil {
       after_ms: 400_000,
     )
   assert flags_told(taken: fired) == [0] as "0x8bd with 0 at the entry"
+}
+
+/// A wish can be on its way through the unit as the login service goes away. The pause
+/// cancels the stay's timers and the resume starts each from its deadline, so no timer of the
+/// stay starts in between: a start of one that runs ends the connection
+/// (`platform/socket/shell`).
+pub fn a_wish_taken_while_paused_starts_no_timer_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _) = wished(state: support.in_world(), on: 1, after_ms: 0)
+  let #(state, _) = support.feed(state:, event: WatchEnded(WatchId(1), Crashed))
+  let #(state, off) =
+    support.feed(
+      state:,
+      event: OwnEvent(
+        Woken(SentToCharacter(
+          stamp: world_entry_support.now(),
+          from: support.own_address(),
+          message: character_message.Forwarded(
+            seq: 9,
+            intent: intent_character.AfterUnit(
+              client_request.PvpFlag(
+                asked: pvp_flag_asked.PvpFlagSet(message: PvpFlagSet(on: 0)),
+              ),
+            ),
+            facts: facts_support.none(),
+          ),
+        )),
+      ),
+    )
+  assert timer_moves(taken: off) == [] as "and starts no timer while paused"
+  let #(state, claiming) =
+    support.feed(state:, event: OwnEvent(TimerFired(TimerId(1))))
+  let #(_, resumed) = support.claimed(state:, taken: claiming)
+  assert list.map(timer_moves(taken: resumed), fn(move) { move.0 }) == ["start"]
+    as "the resume starts it, once, so the wish was taken"
 }

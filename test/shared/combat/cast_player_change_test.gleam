@@ -42,6 +42,7 @@ import genesis_prime/shared/spell/spell_plan.{
 }
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_properties.{type Source}
 import genesis_prime/unit/cast/cast
@@ -5545,39 +5546,41 @@ pub fn a_fire_for_an_ally_whose_cast_is_neither_live_nor_lingering_takes_its_spe
     as "which says the cast is neither live nor lingering"
 }
 
-/// An attack with a modifier, an absorb and a lasting row, gone with `struck`: the go's
-/// effects.
+/// A lasting row of 10 s with this id and aim.
+fn lasting_of(id id: Int, aim aim: spell_plan.Aim) -> spell_plan.Kind {
+  spell_plan.LastingEffect(lasting: spell_plan.Lasting(
+    effect_id: Spell4EffectsId(id),
+    phase_flags: -1,
+    aim:,
+    row: lasting.LastingRow(delay_ms: 0, lasts: lasts.For(duration_ms: 10_000)),
+    condition: Always,
+    tag: spend.always,
+  ))
+}
+
+/// Flags 24: the faction test passes a friendly and a hostile target.
+const any_side =
+  target_mechanic.Targeting(
+    kind: target_mechanic.Targeted,
+    mechanics_flags: 24,
+    valid_targets: 0,
+  )
+
+/// An attack with a modifier, an absorb, a lasting row and the rows `more`, gone with
+/// `struck`: the go's effects.
 fn attacked(
   at at_go: Caster,
   struck struck: List(cast_state.Struck),
+  more more: List(spell_plan.Kind),
 ) -> List(Effect) {
   let spell =
     support.with_effects(
-      spell: Spell(
-        ..support.armor_spell(rows: []),
-        targeting: target_mechanic.Targeting(
-          kind: target_mechanic.Targeted,
-          // Flags 24: the faction test passes a friendly and a hostile target.
-          mechanics_flags: 24,
-          valid_targets: 0,
-        ),
-      ),
-      kinds: list.append(
+      spell: Spell(..support.armor_spell(rows: []), targeting: any_side),
+      kinds: list.flatten([
         list.map(support.armor_rows(), spell_plan.ModifierEffect),
-        [
-          spell_plan.LastingEffect(lasting: spell_plan.Lasting(
-            effect_id: Spell4EffectsId(lasting_id),
-            phase_flags: -1,
-            aim: spell_plan.AimsAtPrimaryTarget,
-            row: lasting.LastingRow(
-              delay_ms: 0,
-              lasts: lasts.For(duration_ms: 10_000),
-            ),
-            condition: Always,
-            tag: spend.always,
-          )),
-        ],
-      ),
+        [lasting_of(id: lasting_id, aim: spell_plan.AimsAtPrimaryTarget)],
+        more,
+      ]),
     )
   let #(state, pressed) =
     ally_press.pressed_at_in(
@@ -5621,7 +5624,11 @@ pub fn no_lasting_row_reaches_an_opponent_test() -> Nil {
   }
   let friend = ally_press.esper_seeing(players: [ally])
   let went =
-    attacked(at: friend, struck: struck(cast_state.HitOtherPlayer(heals: [])))
+    attacked(
+      at: friend,
+      struck: struck(cast_state.HitOtherPlayer(heals: [])),
+      more: [],
+    )
   assert list.length(told(effects: went)) == 2 as "a friend gets the changes"
   assert list.contains(support.listed_on_unit(went, unit_id: ally), lasting_id)
 
@@ -5633,7 +5640,8 @@ pub fn no_lasting_row_reaches_an_opponent_test() -> Nil {
         PlayerState(..player, dueling: True)
       }),
     )
-  let went = attacked(at: duelling, struck: struck(cast_state.HitPlayer))
+  let went =
+    attacked(at: duelling, struck: struck(cast_state.HitPlayer), more: [])
   assert told(effects: went) == [] as "the opponent is told no change"
   assert support.listed_on_unit(went, unit_id: ally) == [62_159]
     as "the go lists the blow and no lasting row"
@@ -5650,4 +5658,160 @@ pub fn no_lasting_row_reaches_an_opponent_test() -> Nil {
     string.contains(logs, _),
   )
     as "a debug line names each row left out"
+}
+
+const area_lasting_id = 2
+
+const heal_id = 3
+
+/// The caster and the players it sees, both sides flagged and each player of the other
+/// faction, with no duel: a press at one is taken (`CheckCastPlayerTargetFaction`
+/// `0x1403b4560`).
+fn against_a_flagged_enemy(friend friend: Caster) -> Caster {
+  cast_state.Caster(
+    ..friend,
+    pvp_flagged: True,
+    other_players: dict.map_values(friend.other_players, fn(_, player) {
+      PlayerState(
+        ..player,
+        disposition: faction_level.Hostile,
+        pvp_flagged: True,
+      )
+    }),
+  )
+}
+
+/// Outside a started duel an attack puts nothing on a player who is no ally of the caster: no
+/// change, absorb, lasting or heal row aimed at it, and no row aimed at the area that hit it.
+/// A friend takes each, and so does a member of the caster's group of the other faction.
+pub fn no_row_reaches_an_enemy_outside_a_duel_test() -> Nil {
+  use <- owned_test.run(5000)
+  let more = [
+    lasting_of(id: area_lasting_id, aim: spell_plan.AimsAtArea),
+    spell_plan.HealEffect(heal: support.heal_row(
+      id: heal_id,
+      vital: effect_kind.Health,
+      aim: spell_plan.AimsAtPrimaryTarget,
+      delay_ms: 0,
+      condition: Always,
+      formula: support.mind_over_body_formula(),
+    )),
+  ]
+  // The area's round holds the player, as one that selected it would.
+  let by_the_area = [
+    support.hit_with(
+      unit_id: ally,
+      unit: cast_state.HitOtherPlayer(heals: []),
+      descriptions: [],
+      controls: [],
+      ticking: [],
+    ),
+  ]
+  let friend = ally_press.esper_seeing(players: [ally])
+  let enemy = against_a_flagged_enemy(friend:)
+  let grouped =
+    cast_state.Caster(
+      ..enemy,
+      pvp_flagged: False,
+      group_id: 5,
+      other_players: dict.map_values(enemy.other_players, fn(_, player) {
+        PlayerState(..player, pvp_flagged: False, group_id: 5)
+      }),
+    )
+  let rows_of = fn(caster, struck) {
+    let went = attacked(at: caster, struck:, more:)
+    #(
+      list.length(told(effects: went)),
+      list.filter([lasting_id, area_lasting_id], list.contains(
+        support.listed_on_unit(went, unit_id: ally),
+        _,
+      )),
+      support.logs(effects: went),
+    )
+  }
+  let #(changes, listed, _) = rows_of(friend, by_the_area)
+  assert changes == 2 && listed == [lasting_id, area_lasting_id]
+    as "a friend takes the changes and both lasting rows"
+  let #(changes, listed, _) = rows_of(grouped, by_the_area)
+  assert changes == 2 && listed == [lasting_id, area_lasting_id]
+    as "as a group member of the other faction does"
+  list.each([[], by_the_area], fn(struck) {
+    let went = attacked(at: enemy, struck:, more:)
+    assert told(effects: went) == [] as "the enemy is told no change"
+    assert support.listed_on_unit(went, unit_id: ally) == []
+      as "the go lists no row on the enemy"
+  })
+  let #(_, _, logs) = rows_of(enemy, by_the_area)
+  let text = list.map(logs, fn(line) { line.1 }) |> string.join("\n")
+  assert list.all(
+    [
+      int.to_string(absorb_id),
+      int.to_string(modifier_id),
+      "the lasting effect " <> int.to_string(lasting_id) <> " ",
+      "the lasting effect " <> int.to_string(area_lasting_id) <> " ",
+      "the Heal or HealShields effect " <> int.to_string(heal_id) <> " ",
+    ],
+    string.contains(text, _),
+  )
+    as "a debug line names each row left out"
+}
+
+/// A child a Proxy starts on the player the press named puts nothing on an enemy either: its
+/// rows are a cast's rows like the parent's.
+pub fn a_proxy_child_puts_nothing_on_an_enemy_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let child =
+    support.with_effects(
+      spell: Spell(
+        ..support.child(spell4_id: 90_003, base: 4),
+        targeting: any_side,
+      ),
+      kinds: [lasting_of(id: lasting_id, aim: spell_plan.AimsAtPrimaryTarget)],
+    )
+  let parent =
+    Spell(
+      ..parent_of(proxy: proxy_of(
+        child:,
+        target: spell_plan.OnPrimaryTarget,
+        delay_ms: 0,
+        condition: Always,
+      )),
+      targeting: any_side,
+    )
+  let listed = fn(caster) {
+    let #(state, pressed, went) =
+      pressed_at_and_gone_in(
+        plans: plans_of(spell: parent),
+        bag: bag_of_base_3,
+        target: ally,
+        state: cast_state.new(),
+        at_press: caster,
+        at_go: caster,
+        rolls: [],
+        at: 1000,
+      )
+    let #(_, steps) =
+      support.run_timers_each(
+        caster:,
+        state:,
+        effects: list.append(pressed, went),
+        from_ms: 1000,
+        struck_of: fn(_) { [] },
+      )
+    let effects =
+      list.flatten([
+        pressed,
+        went,
+        list.flat_map(steps, fn(step) { step.1 }),
+      ])
+    #(
+      starts_of(effects:, spell4_id: 90_003, at: 1000),
+      support.listed_on_unit(effects, unit_id: ally),
+    )
+  }
+  let friend = ally_press.esper_seeing(players: [ally])
+  assert listed(friend) == #([#(1000, ally)], [lasting_id])
+    as "the child's row lands on a friend"
+  assert listed(against_a_flagged_enemy(friend:)) == #([#(1000, ally)], [])
+    as "the child starts, and its row does not land on an enemy"
 }

@@ -27,6 +27,7 @@ import genesis_prime/shared/deadline_timer.{
   CancelDeadlineTimer, StartDeadlineTimer,
 }
 import genesis_prime/shared/unit/copy
+import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
 import gleam/list
@@ -36,10 +37,19 @@ import support/facts_support
 import support/friendship_support
 import support/message_support
 import support/path_change_support
+import support/path_unlock_support
 import tools/owned_test
 
 /// The message by which the unit hands the client's 0x173 to its character.
 fn wish(on on: Int) -> character_message.Message {
+  wish_with(on:, facts: facts_support.none())
+}
+
+/// The same with the facts the unit read.
+fn wish_with(
+  on on: Int,
+  facts facts: unit_facts.Facts,
+) -> character_message.Message {
   character_message.Forwarded(
     seq: 1,
     intent: intent_character.AfterUnit(
@@ -47,7 +57,7 @@ fn wish(on on: Int) -> character_message.Message {
         asked: pvp_flag_asked.PvpFlagSet(message: PvpFlagSet(on:)),
       ),
     ),
-    facts: facts_support.none(),
+    facts:,
   )
 }
 
@@ -161,6 +171,35 @@ pub fn asking_again_keeps_the_flag_test() -> Nil {
   let #(_, outs) =
     stepped(state: kept, rules:, message: wish(on: 0), after_ms: 200_000)
   assert timer_moves(outs:) == [StartDeadlineTimer(after_ms: 300_000)]
+}
+
+/// The client's senders (`0x140701090`, `0x1403b5ef0`) send nothing while its own unit is in
+/// combat (word 0x2ac, `opcode.0x89a`), so a wish in combat changes nothing.
+pub fn a_wish_in_combat_is_dropped_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, rules) = friendship_support.a_player()
+  let #(on, _) = stepped(state:, rules:, message: wish(on: 1), after_ms: 0)
+  let #(after, outs) =
+    stepped(
+      state: on,
+      rules:,
+      message: wish_with(
+        on: 0,
+        facts: path_unlock_support.facts(in_combat: True),
+      ),
+      after_ms: 1000,
+    )
+  assert after.pvp_flag == On && after.loaded.pvp_flags == 1
+  assert dorian_support.frames_of(outs:) == []
+    && copies(outs:) == []
+    && timer_moves(outs:) == []
+  assert list.any(outs, fn(out) {
+    case out {
+      character_out.Log(level: step.LogDebug, ..) -> True
+      _ -> False
+    }
+  })
+    as "a debug line"
 }
 
 type Wish {

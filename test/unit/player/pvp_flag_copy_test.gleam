@@ -7,6 +7,8 @@
 //// - `0x1403b4560.in_duel`: in a duel both clients hold both players as flagged, so a change
 ////   of the true flag is held back from the two until the duel ends.
 
+import genesis_prime/data/message/duel_end_reason
+import genesis_prime/map/message as map_message
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_news.{PvpFlags}
 import genesis_prime/unit/sight/frames as connection_frames
@@ -17,6 +19,7 @@ import gleam/option.{Some}
 import root/unit_take_support
 import support/game_connection_support as support
 import support/path_change_support as path_support
+import support/unit_driver
 import tools/owned_test
 
 fn told_flags(
@@ -74,4 +77,35 @@ pub fn a_duel_holds_a_flag_change_back_test() -> Nil {
     unit_tell.broadcast(entered: flagged, news: PvpFlags(pvp_flags: 1)),
   )
     as "the others are told at once"
+  // The opponent's client, which holds unit 9 as flagged while they duel: unit 9's change is
+  // held back until the duel ends, and then written.
+  let viewer =
+    unit_driver.with_unit(
+      state: support.viewer_showing_unit_9(),
+      change: fn(unit) { unit_state.State(..unit, duel_opponent: Some(9)) },
+    )
+  let #(viewer, held) =
+    support.feed(
+      viewer,
+      support.news_sent_by_a_peer(unit_id: 9, news: PvpFlags(0)),
+    )
+  assert support.heard(held, support.keyed()) == []
+    as "nothing is written while the duel runs"
+  let assert Some(held_unit) = unit_driver.unit_of(viewer)
+  let #(_, ended) =
+    support.feed(
+      viewer,
+      support.sent_by_the_map(
+        map_message.Duel(news: map_message.DuelEnded(
+          winner_unit_id: held_unit.unit_id,
+          loser_unit_id: 9,
+          reason: duel_end_reason.Forfeit,
+        )),
+      ),
+    )
+  assert list.contains(
+    support.heard(ended, support.keyed()),
+    connection_frames.unit_pvp_flags_frame(unit_id: 9, pvp_flags: 0),
+  )
+    as "0x8bd with 0 for unit 9 once the duel is over"
 }
