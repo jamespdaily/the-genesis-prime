@@ -2,16 +2,24 @@
 //// (`genesis_prime/data/world/dungeon_event`), checked against those rows and the stored
 //// spawns. Expected values come from these places.
 //// - The PublicEventObjective rows of event 161 (Kel Voreth), 24 of them: 445, 444, 446 and
-////   449 are the steps, 3202 the timer bonus, 453 stands beside them, 1695 has a count of -1
-////   and 17 are not run.
+////   449 are the steps, 3202 the timer bonus, 450, 451, 453, 456 and 461 stand beside them,
+////   1695 has a count of -1 and 13 are not run.
 ////   PublicEvent 401 is another event.
 //// - Those of event 145 (Stormtalon's Lair): 312, 313 and 314 are the steps, 3201 the
-////   timer bonus, 556 stands beside them, 1692 has a count of -1 and 21 are not run.
+////   timer bonus, 464, 554, 555, 556 and 557 stand beside them, 1692 has a count of -1 and
+////   17 are not run.
 //// - Those of event 166 (the Sanctuary of the Swordmaiden): 479, then 480, 483 and 486,
-////   then 492 are the steps, 3204 the timer bonus, 493, 494, 495, 500, 501, 502, 503,
-////   630, 641 and 1366 stand beside them, 1700 has a count of -1 and 32 are not run.
+////   then 492 are the steps, 3204 the timer bonus, 493, 494, 495, 496, 499, 500, 501, 502,
+////   503, 504, 505, 629, 630, 639, 641 and 1366 stand beside them, 1700 has a count of -1
+////   and 26 are not run.
 //// - Those of event 148 (Skullcano): 322, 323 and 324 are the steps, 3203 the timer bonus,
-////   321, 334 and 440 stand beside them, 1989 has a count of -1 and 25 are not run.
+////   321, 333, 334, 335, 338, 365 and 440 stand beside them, 1989 has a count of -1 and 21
+////   are not run.
+//// - The stored places of the units of the optional goals: the client's WorldLocation2 rows
+////   50953 to 50960 (the treasures and missile panels of Skullcano), 23256 and 23254 (the
+////   Demon and the Ravager of the Sanctuary, at the rows their goals 504 and 639 name),
+////   another server's places for its Guardian and two of its totems, and retail sightings
+////   for the others.
 //// - Those of event 95 (Infestation): 1005, 228, 1007, 1438, 230, then 229 and 1500 are the
 ////   steps, 4703 the timer bonus, 231, 1006, 4699 and 4698 are not run. Its rows give no
 ////   medal points. TargetGroups 2324 (Creature2 22493), 4516 (36844) and 2323 (22489) name
@@ -38,7 +46,7 @@ import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
   type DungeonEvent, AfterGoals, AfterUse, Arrived, AtEnd, AtPause, Counted,
-  Named, Pause, PropDoor, Spline, Straight, Used, UsedOf, Walked,
+  Named, Pause, PropDoor, Spline, Straight, Unhit, Used, UsedOf, Walked,
 }
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/start_place
@@ -47,9 +55,11 @@ import genesis_prime/map/public_event as event_rule
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/step/step.{OwnEvent, Started}
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/public_event/news.{Joined}
 import gleam/dict
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -57,6 +67,7 @@ import gleam/order
 import gleam/set
 import gleam/string
 import map/map_support
+import shared/creature/spawn_support
 import simplifile
 import support/character_tables
 import support/client_tables
@@ -100,7 +111,7 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
     })
     list.each(dungeon_event.goals(record), fn(goal) {
       case goal {
-        Counted(..) | Used(..) | Arrived(..) | Walked(..) -> Nil
+        Counted(..) | Used(..) | Arrived(..) | Walked(..) | Unhit(..) -> Nil
         Named(creatures:, ..) ->
           are_creatures(tables, list.map(creatures, fn(one) { one.creature }))
         UsedOf(creatures:, ..) -> are_creatures(tables, creatures)
@@ -127,8 +138,12 @@ pub fn every_mark_is_on_a_walk_of_its_record_and_an_ambusher_lies_in_one_ambush_
     list.filter_map(dungeon_event.goals(record), fn(goal) {
       case goal {
         Walked(creature:, mark:, ..) -> Ok(#(creature, mark))
-        Counted(..) | Named(..) | UsedOf(..) | Used(..) | Arrived(..) ->
-          Error(Nil)
+        Counted(..)
+        | Named(..)
+        | UsedOf(..)
+        | Used(..)
+        | Arrived(..)
+        | Unhit(..) -> Error(Nil)
       }
     })
     |> list.append(
@@ -579,10 +594,11 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
   fragment_zero_has_what_its_goals_need(key)
 }
 
-/// The 15 optional goals of the four open dungeons that stored creatures finish, each with
-/// its row's count and the stored creatures that count for it: those the record names, or
-/// those its row's TargetGroup holds (the rows of migration 0126 and its like). A dungeon's
-/// dead do not come back, so a goal with too few stored stays closed.
+/// The optional goals of the four open dungeons that stored units finish, each with its row's
+/// count and the stored units that count for it, as the load starts them: for a goal of deaths
+/// the creatures both player factions can attack, for a goal of uses every unit. A dungeon's
+/// dead do not come back, so a goal with too few stays closed. Each unit of a goal of type 4
+/// has its own checklist index, the bit its use sets.
 pub fn each_ready_goal_has_the_creatures_it_needs_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -593,11 +609,26 @@ pub fn each_ready_goal_has_the_creatures_it_needs_test() -> Nil {
       database:,
       tables: character_tables.shared(),
     )
-  // The goal, its event, the World, the row's count and the stored creatures.
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "the content loads"
+  let worlds =
+    list.map([382, 1263, 1271, 1336], fn(world_id) {
+      #(world_id, content_spawn.world(key:, world_id:))
+    })
+    |> dict.from_list
+  // The goal, its event, the World, the row's count and the stored units that count.
   list.each(
     [
       #(453, 161, 1336, 1, 1),
+      #(450, 161, 1336, 18, 27),
+      #(451, 161, 1336, 10, 21),
+      #(456, 161, 1336, 6, 12),
+      #(461, 161, 1336, 6, 6),
       #(556, 145, 382, 1, 1),
+      #(464, 145, 382, 5, 5),
+      #(554, 145, 382, 15, 31),
+      #(555, 145, 382, 1, 1),
+      #(557, 145, 382, 19, 36),
       #(493, 166, 1271, 1, 1),
       #(494, 166, 1271, 1, 1),
       #(500, 166, 1271, 1, 1),
@@ -608,50 +639,150 @@ pub fn each_ready_goal_has_the_creatures_it_needs_test() -> Nil {
       #(503, 166, 1271, 4, 13),
       #(630, 166, 1271, 5, 10),
       #(641, 166, 1271, 4, 10),
+      #(496, 166, 1271, 3, 3),
+      #(499, 166, 1271, 8, 8),
+      #(504, 166, 1271, 1, 1),
+      #(505, 166, 1271, 10, 15),
+      #(629, 166, 1271, 1, 1),
+      #(639, 166, 1271, 1, 1),
       #(321, 148, 1263, 1, 1),
       #(440, 148, 1263, 1, 1),
       #(334, 148, 1263, 35, 53),
+      #(333, 148, 1263, 5, 5),
+      #(335, 148, 1263, 8, 12),
+      #(338, 148, 1263, 10, 21),
+      #(365, 148, 1263, 3, 3),
     ],
     fn(wanted) {
       let #(objective, event_id, world_id, needed, stored) = wanted
       let why = "goal " <> int.to_string(objective)
-      let assert Ok(record) =
-        dungeon_event.of_event(tables:, event_id: PublicEventId(event_id))
-        as why
-      let assert Ok(goal) =
-        list.find(record.bonus, fn(beside) {
-          beside.goal.objective.value == objective
-        })
-        as { why <> " stands beside the steps" }
-      let assert Ok(row) =
-        public_event_objective.get(tables:, id: goal.goal.objective)
-        as why
-      let counts = case goal.goal {
-        Named(creatures:, ..) -> fn(unit: target_group.Unit) {
-          list.any(creatures, fn(one) { one.creature == unit.creature_id })
+      let #(goal, row) = bonus_goal(tables:, event_id:, objective:)
+      let assert Ok(world) = dict.get(worlds, world_id) as why
+      let counted = counted_by(tables:, goal:, row:)
+      let found = units(rows:, tables:, world_id:, world:, counted:)
+      assert #(why, row.count, list.length(found)) == #(why, needed, stored)
+      case
+        row.public_event_objective_type_enum == dungeon_event.activate_checklist
+      {
+        True -> {
+          let creatures = list.map(found, fn(unit) { unit.creature_id })
+          let indexes = checklist_indexes(world:, creatures:)
+          assert #(why, list.length(list.unique(indexes))) == #(why, stored)
+          assert list.all(indexes, fn(index) { index < 32 }) as why
         }
-        Counted(..) -> {
-          let group =
-            target_group.load(
-              group: row.object_id,
-              rows: target_group.rows_of(tables:),
-            )
-          fn(unit) { target_group.holds(group, unit) }
-        }
-        UsedOf(..) | Used(..) | Arrived(..) | Walked(..) ->
-          panic as { why <> " is finished by deaths" }
+        False -> Nil
       }
-      let units = content_support.units_of_world(rows:, tables:, world_id:)
-      assert #(why, row.count, list.count(units, counts))
-        == #(why, needed, stored)
     },
   )
+  // The goals that have units to spare, and the spare's reason: a group that misses one of
+  // them can still reach the count. Goal 505 never needs Selene (Creature2 28735), and the
+  // challenge goal 843 of the Lair needs 27 Pell without the two bosses (17160, 24474).
+  let without = fn(objective, event_id, world_id, left_out) {
+    let #(goal, row) = bonus_goal(tables:, event_id:, objective:)
+    let assert Ok(world) = dict.get(worlds, world_id)
+    let counts = counted_by(tables:, goal:, row:).1
+    let counted = #(False, fn(unit: target_group.Unit) {
+      counts(unit) && !list.contains(left_out, unit.creature_id.value)
+    })
+    list.length(units(rows:, tables:, world_id:, world:, counted:))
+  }
+  assert without(450, 161, 1336, []) > 18
+  assert without(505, 166, 1271, [28_735]) == 14
+  assert without(557, 145, 382, [17_160, 24_474]) == 34
+}
+
+/// The checklist index of each started unit of the creatures.
+fn checklist_indexes(
+  world world: spawn.WorldSpawns,
+  creatures creatures: List(Creature2Id),
+) -> List(Int) {
+  list.append(
+    list.map(dict.values(world.by_id), fn(one) {
+      #(one.creature_id, one.checklist_index)
+    }),
+    list.map(dict.values(world.objects), fn(one) {
+      #(one.creature_id, one.checklist_index)
+    }),
+  )
+  |> list.filter_map(fn(one) {
+    case list.contains(creatures, one.0) {
+      True -> Ok(one.1)
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// The goal beside the steps of the event, with its row.
+fn bonus_goal(
+  tables tables: store.Tables,
+  event_id event_id: Int,
+  objective objective: Int,
+) -> #(dungeon_event.Goal, public_event_objective.PublicEventObjective) {
+  let why = "goal " <> int.to_string(objective)
+  let assert Ok(record) =
+    dungeon_event.of_event(tables:, event_id: PublicEventId(event_id))
+    as why
+  let assert Ok(goal) =
+    list.find(record.bonus, fn(beside) {
+      beside.goal.objective.value == objective
+    })
+    as { why <> " stands beside the steps" }
+  let assert Ok(row) =
+    public_event_objective.get(tables:, id: goal.goal.objective)
+    as why
+  #(goal.goal, row)
+}
+
+/// Whether the goal is one of uses, and which units count for it: the creatures its record
+/// names, or those its row's TargetGroup holds.
+fn counted_by(
+  tables tables: store.Tables,
+  goal goal: dungeon_event.Goal,
+  row row: public_event_objective.PublicEventObjective,
+) -> #(Bool, fn(target_group.Unit) -> Bool) {
+  let group =
+    target_group.load(group: row.object_id, rows: target_group.rows_of(tables:))
+  let listed = fn(unit) { target_group.holds(group, unit) }
+  case goal {
+    Named(creatures:, ..) -> #(False, fn(unit: target_group.Unit) {
+      list.any(creatures, fn(one) { one.creature == unit.creature_id })
+    })
+    Counted(..) -> #(False, listed)
+    Used(..) -> #(True, listed)
+    UsedOf(..) | Arrived(..) | Walked(..) | Unhit(..) ->
+      panic as { "goal " <> int.to_string(row.id) <> " is of deaths or uses" }
+  }
+}
+
+/// The started units of the world that count: for a goal of uses every creature and object
+/// of the load, each with a checklist index of its own, else the creatures both player
+/// factions can attack.
+fn units(
+  rows rows: List(spawn.Row),
+  tables tables: store.Tables,
+  world_id world_id: Int,
+  world world: spawn.WorldSpawns,
+  counted counted: #(Bool, fn(target_group.Unit) -> Bool),
+) -> List(target_group.Unit) {
+  let #(used, counts) = counted
+  let started =
+    list.filter(rows, fn(row) {
+      case dict.get(world.by_id, row.id), used {
+        Ok(one), False ->
+          one.combat.attackable.exile && one.combat.attackable.dominion
+        Ok(_), True -> True
+        Error(Nil), True -> dict.has_key(world.objects, row.id)
+        Error(Nil), False -> False
+      }
+    })
+  content_support.units_of_world(rows: started, tables:, world_id:)
+  |> list.filter(counts)
 }
 
 /// The limits are the server's choice, worked out from the goals that run: Bronze is the
-/// steps' goals and every optional goal, Silver adds the time bonus and Gold the challenges.
-/// While no challenge runs, Gold is every point and Silver is Gold less the cheapest optional
-/// goal that pays. A goal pays its row's `medalPointValue` (`0x140690e80`).
+/// steps' goals and every optional goal that is no challenge, Silver adds the time bonus and
+/// Gold the challenges, the rows of category 3. A goal pays its row's `medalPointValue`
+/// (`0x140690e80`).
 pub fn the_medal_limits_follow_the_goals_that_run_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
@@ -660,16 +791,20 @@ pub fn the_medal_limits_follow_the_goals_that_run_test() -> Nil {
       database:,
       tables: character_tables.shared(),
     )
-  let points = fn(objective) {
+  let row = fn(objective) {
     let assert Ok(row) = public_event_objective.get(tables:, id: objective)
-    row.medal_point_value
+    row
+  }
+  let points = fn(goals: List(dungeon_event.Goal)) {
+    list.map(goals, fn(goal) { row(goal.objective).medal_point_value })
+    |> int.sum
   }
   list.each(
     [
-      #(161, dungeon_event.Medals(bronze: 2000, silver: 4000, gold: 4500)),
-      #(145, dungeon_event.Medals(bronze: 2000, silver: 4000, gold: 4500)),
-      #(166, dungeon_event.Medals(bronze: 5000, silver: 6900, gold: 7200)),
-      #(148, dungeon_event.Medals(bronze: 2800, silver: 5000, gold: 5300)),
+      #(161, dungeon_event.Medals(bronze: 3500, silver: 6000, gold: 6800)),
+      #(145, dungeon_event.Medals(bronze: 3125, silver: 5625, gold: 6425)),
+      #(166, dungeon_event.Medals(bronze: 6800, silver: 9000, gold: 9600)),
+      #(148, dungeon_event.Medals(bronze: 4000, silver: 6500, gold: 7100)),
     ],
     fn(wanted) {
       let #(event_id, medals) = wanted
@@ -677,22 +812,181 @@ pub fn the_medal_limits_follow_the_goals_that_run_test() -> Nil {
       let assert Ok(record) =
         dungeon_event.of_event(tables:, event_id: PublicEventId(event_id))
         as why
-      let steps =
-        list.flatten(record.steps)
-        |> list.map(fn(goal) { points(goal.objective) })
-        |> int.sum
-      let optional =
-        list.map(record.bonus, fn(beside) { points(beside.goal.objective) })
-        |> list.filter(fn(paid) { paid > 0 })
+      let #(challenges, optional) =
+        list.map(record.bonus, fn(beside) { beside.goal })
+        |> list.partition(fn(goal) {
+          row(goal.objective).public_event_objective_category_enum == 3
+        })
       let assert Some(timer) = record.timer as why
-      let assert Ok(cheapest) = list.reduce(optional, int.min) as why
-      let bronze = steps + int.sum(optional)
-      let gold = bronze + points(timer.objective)
-      let given = dungeon_event.Medals(bronze:, silver: gold - cheapest, gold:)
+      let bronze = points(list.flatten(record.steps)) + points(optional)
+      let silver = bronze + row(timer.objective).medal_point_value
+      let given =
+        dungeon_event.Medals(
+          bronze:,
+          silver:,
+          gold: silver + points(challenges),
+        )
       assert #(why, given) == #(why, medals)
       assert #(why, record.medals) == #(why, Some(medals))
     },
   )
+}
+
+/// The spell the attack casts and those of every follow-up it starts.
+fn casts_of(attack: creature_combat.Attack) -> List(Int) {
+  [
+    attack.spell4_id.value,
+    ..list.flat_map(creature_combat.gos_of(cast: attack.cast), fn(go) {
+      list.flat_map(go.starts, fn(child) { casts_of(child.attack) })
+    })
+  ]
+}
+
+/// The kits are the stored rows of `content.boss_ability`. Thunderfoot's holds no 36437
+/// itself: 36283 and 36341 start it.
+pub fn each_watched_spell_is_cast_by_its_boss_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let tables =
+    content_support.with_stored_dungeons(
+      database:,
+      tables: character_tables.shared(),
+    )
+  let watched =
+    list.flat_map([161, 145, 166, 148], fn(event_id) {
+      let assert Ok(record) =
+        dungeon_event.of_event(tables:, event_id: PublicEventId(event_id))
+      list.filter_map(record.bonus, fn(beside) {
+        case beside.goal {
+          dungeon_event.Unhit(objective:, spells:, ..) ->
+            Ok(#(objective.value, list.map(spells, fn(spell) { spell.value })))
+          _ -> Error(Nil)
+        }
+      })
+    })
+  assert watched
+    == [
+      #(976, [39_342]),
+      #(2382, [39_596]),
+      #(2385, [43_316]),
+      #(942, [36_437]),
+    ]
+  let kits = content_support.boss_ability_rows(database:)
+  // Drokk, Stormtalon, Ondu and Thunderfoot.
+  [#(976, 32_536), #(2382, 17_163), #(2385, 28_721), #(942, 24_475)]
+  |> list.each(fn(boss) {
+    let #(goal, creature_id) = boss
+    let spawn =
+      spawn_support.boss_started(
+        tables: character_tables.content_tables(),
+        rows: list.filter(kits, fn(row) { row.creature_id == creature_id }),
+      )
+    let cast =
+      list.flat_map(spawn.combat.specials, fn(special) {
+        casts_of(special.attack)
+      })
+    let assert Ok(spells) = list.key_find(watched, goal)
+    assert list.all(spells, list.contains(cast, _))
+      as { "goal " <> int.to_string(goal) <> ": its boss casts its spell" }
+  })
+}
+
+/// The stored units of each creature of the optional goals' new units: how many there are in
+/// the dungeon, one place of them and what that place is taken from. The eight treasures and
+/// missile panels of Skullcano stand at the client's WorldLocation2 rows that its
+/// QuestDirection rows 2436 and 2437 name, and both player factions can destroy the 21 lava
+/// nodes.
+pub fn each_new_unit_stands_where_its_source_says_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let rows = content_support.stored_spawns(database:)
+  // The World, the creature, its stored units, one place's x and z and that row's source.
+  list.each(
+    [
+      #(1336, 32_621, 27, "463", "820", "retail_record"),
+      #(1336, 33_334, 21, "48", "745", "retail_record"),
+      #(1336, 33_155, 12, "540", "789", "retail_record"),
+      #(1336, 33_302, 6, "213", "709", "retail_record"),
+      #(382, 17_191, 5, "-230", "130", "retail_record"),
+      #(382, 24_307, 31, "-130", "183", "retail_record"),
+      #(382, 24_314, 1, "-95", "158", "retail_record"),
+      #(382, 34_697, 8, "161", "316", "retail_record"),
+      #(382, 36_758, 8, "158", "183", "retail_record"),
+      #(382, 36_796, 11, "176", "230", "retail_record"),
+      #(382, 36_862, 7, "36", "130", "retail_record"),
+      #(1271, 43_171, 3, "4315", "-2533", "retail_record"),
+      #(1271, 43_173, 8, "4853.98", "-3264.65", "bezgelor_guess"),
+      #(1271, 29_254, 1, "4877.32", "-3318.37", "client"),
+      #(1271, 29_303, 6, "4037", "-3706", "retail_record"),
+      #(1271, 29_222, 2, "4197", "-3443", "retail_record"),
+      #(1271, 29_266, 2, "4208", "-3452", "retail_record"),
+      #(1271, 28_774, 1, "4278.82", "-2668.5", "bezgelor_guess"),
+      #(1271, 29_198, 1, "3614.76", "-3067.82", "client"),
+      #(1263, 24_675, 5, "-1105.26", "-425.68", "client"),
+      #(1263, 24_679, 12, "310.65", "-403.65", "retail_record"),
+      #(1263, 24_680, 21, "-334", "-472", "retail_record"),
+      #(1263, 25_230, 3, "-1244.41", "-459.49", "client"),
+    ],
+    fn(wanted) {
+      let #(world_id, creature_id, stored, x, z, source) = wanted
+      let why = "Creature2 " <> int.to_string(creature_id)
+      let where =
+        " from content.spawn where world_id = "
+        <> int.to_string(world_id)
+        <> " and creature_id = "
+        <> int.to_string(creature_id)
+      assert #(
+          why,
+          content_support.count(database:, sql: "select count(*)" <> where),
+        )
+        == #(why, stored)
+      let at =
+        where <> " and x = '" <> x <> "'::real and z = '" <> z <> "'::real"
+      assert #(why, content_support.psql(database:, sql: "select source" <> at))
+        == #(why, source)
+    },
+  )
+  let tables = character_tables.shared()
+  // The World, the creature and the client's WorldLocation2 row it stands at.
+  list.each(
+    [
+      #(1271, 29_254, 23_256),
+      #(1271, 29_198, 23_254),
+      #(1263, 24_675, 50_956),
+      #(1263, 24_675, 50_957),
+      #(1263, 24_675, 50_958),
+      #(1263, 24_675, 50_959),
+      #(1263, 24_675, 50_960),
+      #(1263, 25_230, 50_953),
+      #(1263, 25_230, 50_954),
+      #(1263, 25_230, 50_955),
+    ],
+    fn(wanted) {
+      let #(world_id, creature_id, location) = wanted
+      let why = "WorldLocation2 " <> int.to_string(location)
+      let assert Ok(row) =
+        world_location2.get(tables:, id: WorldLocation2Id(location))
+        as why
+      let there =
+        list.filter(rows, fn(spawn) {
+          spawn.world_id == world_id
+          && spawn.creature_id == creature_id
+          && float.loosely_equals(spawn.x, row.position0, tolerating: 0.01)
+          && float.loosely_equals(spawn.z, row.position2, tolerating: 0.01)
+        })
+      assert #(why, list.length(there)) == #(why, 1)
+    },
+  )
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "the content loads"
+  let nodes =
+    dict.values(content_spawn.world(key:, world_id: 1263).by_id)
+    |> list.filter(fn(one) { one.creature_id == Creature2Id(24_680) })
+  assert list.length(nodes) == 21
+  list.each(nodes, fn(node) {
+    assert node.combat.attackable.exile && node.combat.attackable.dominion
+    assert !node.combat.fights as "a lava node never strikes"
+  })
 }
 
 /// Fragment Zero (World 3180): the load starts the creature of every goal and the Skeech,
@@ -809,10 +1103,7 @@ pub fn fragment_zero_stores_enough_units_for_its_bonus_goals_test() -> Nil {
       assert list.count(started, list.contains(creatures, _)) >= count as why
     },
   )
-  let indexes =
-    dict.values(world.objects)
-    |> list.filter(fn(one) { one.creature_id == Creature2Id(68_856) })
-    |> list.map(fn(one) { one.checklist_index })
+  let indexes = checklist_indexes(world:, creatures: [Creature2Id(68_856)])
   assert list.length(indexes) == 3
   assert list.length(list.unique(indexes)) == 3
     as "each panel has a checklist index of its own"
@@ -886,7 +1177,7 @@ fn infestation_has_what_its_goals_need(
           as "an arrival goal has a place"
         assert anchor.world_id == 1232 as int.to_string(row.id)
       }
-      Counted(..) | Named(..) | UsedOf(..) | Walked(..) -> Nil
+      Counted(..) | Named(..) | UsedOf(..) | Walked(..) | Unhit(..) -> Nil
     }
   })
   let assert [panel] =

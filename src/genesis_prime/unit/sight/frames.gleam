@@ -56,6 +56,7 @@ import genesis_prime/data/message/unit_item_visuals_changed.{
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_properties_changed.{UnitPropertiesChanged}
 import genesis_prime/data/message/unit_property.{type UnitProperty}
+import genesis_prime/data/message/unit_pvp_flags.{UnitPvpFlags}
 import genesis_prime/data/message/unit_stat_absorption.{UnitStatAbsorption}
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
@@ -451,6 +452,16 @@ pub fn unit_group_frame(unit_id unit_id: Int, group_id group_id: Int) -> Frame {
       unit_group_changed.encode,
     )
   Frame(message_id: unit_group_changed.message_id, body:)
+}
+
+/// 0x8BD: the unit's PvP flags, bit 0 flagged (`opcode.0x8bd`).
+pub fn unit_pvp_flags_frame(
+  unit_id unit_id: Int,
+  pvp_flags pvp_flags: Int,
+) -> Frame {
+  let body =
+    bit_stream.must(UnitPvpFlags(unit_id:, pvp_flags:), unit_pvp_flags.encode)
+  Frame(message_id: unit_pvp_flags.message_id, body:)
 }
 
 /// 0x247 of type 24 for the unit: it entered stealth, or is leaving it

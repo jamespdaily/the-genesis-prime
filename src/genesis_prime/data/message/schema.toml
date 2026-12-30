@@ -87,6 +87,10 @@ module = "character/guild/guild"
 name = "stylist"
 module = "character/stylist/stylist"
 
+[[feature]]
+name = "flight_purchase"
+module = "character/flight_purchase"
+
 [[message]]
 id = 0x0003
 name = "server_hello"
@@ -5179,6 +5183,16 @@ fields = [
 ]
 
 [[message]]
+id = 0x0237
+name = "interaction_ended"
+direction = "server_to_client"
+evidence = "opcode.0x237"
+summary = "the server ends the player's interaction with a unit: the client closes the window it holds on that unit and sends nothing back"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007ab50", named_by = "opcode.0x237" },
+]
+
+[[message]]
 id = 0x0356
 name = "dialog_responses_shown"
 direction = "client_to_server"
@@ -8560,6 +8574,9 @@ fields = [
 id = 0x00FF
 name = "flight_purchase_request"
 direction = "client_to_server"
+feature = "flight_purchase"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
 evidence = "opcode.0xff"
 summary = "the client buys a taxi flight or takes a shuttle: the ids of the TaxiRoute rows of the route chain from the vendor's node to the destination in flying order, in the order the client's own cheapest-path search found them; it carries no price and no node id, so the server checks the chain and charges its own price"
 fields = [
@@ -10111,6 +10128,18 @@ summary = "the client gives up the duel in progress; its body is empty"
 fields = []
 
 [[message]]
+id = 0x0170
+name = "duel_ignore_requests"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x170"
+summary = "the client's 'ignore duel requests' switch: 1 to be asked to no duel"
+fields = [
+  { name = "ignore", kind = "unsigned", bits = 1, evidence = "opcode.0x170", named_by = "opcode.0x170" },
+]
+
+[[message]]
 id = 0x00EB
 name = "duel_failed"
 direction = "server_to_client"
@@ -10182,6 +10211,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x08BD
+name = "unit_pvp_flags"
+direction = "server_to_client"
+evidence = "opcode.0x8bd"
+summary = "a unit's PvP flags, bit 0 flagged and bit 1 forced by the server: a unit the client does not know is ignored"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140098160", named_by = "opcode.0x8bd" },
+  { name = "pvp_flags", kind = "unsigned", bits = 3, evidence = "0x140098160", named_by = "0x1403b48b0" },
+]
+
+[[message]]
 id = 0x04A6
 name = "guild_standard_change"
 direction = "client_to_server"
@@ -10221,4 +10261,3 @@ fields = [
   { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140092370", named_by = "opcode.0x4d0" },
   { name = "standard", kind = "record", record = "guild_standard", evidence = "0x140092370", named_by = "opcode.0x4d0" },
 ]
-

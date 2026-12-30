@@ -1060,6 +1060,7 @@ fn caster_of_the_go(unit_id unit_id: Int) -> strike.Attacker {
     players_in_sight: dict.new(),
     in_group: fn(_, _) { False },
     group_id: 0,
+    duel_opponent: None,
   )
 }
 

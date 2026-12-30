@@ -21,7 +21,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
-  type WorldLocation2Id, WorldLocation2Id,
+  type Spell4Id, type WorldLocation2Id, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
@@ -74,6 +74,13 @@ pub type Goal {
   )
   /// It is done when the walk of `creature` has reached `mark`.
   Walked(objective: PublicEventObjectiveId, creature: Creature2Id, mark: Mark)
+  /// A challenge: a blow of one of `spells` on a player in the run loses it, and it is won
+  /// when the goal `boss`, which it opens with or after, has succeeded with none.
+  Unhit(
+    objective: PublicEventObjectiveId,
+    spells: List(Spell4Id),
+    boss: PublicEventObjectiveId,
+  )
 }
 
 /// Where an arrival goal counts a player. A record names a zone by its WorldZone id; the
@@ -154,6 +161,16 @@ pub type BonusOpening {
   WithGoal(PublicEventObjectiveId)
   /// When this goal has succeeded.
   AfterGoal(PublicEventObjectiveId)
+  /// When a player stands within `radius` of the spot, on the ground.
+  AtPlace(spot: Spot, radius: Float)
+}
+
+/// The middle of the circle that opens a goal.
+pub type Spot {
+  /// The place of a WorldLocation2 row.
+  AtLocation(place: WorldLocation2Id)
+  /// A place no row holds.
+  AtGround(x: Float, z: Float)
 }
 
 /// An objective that succeeds when the event ends in less than `within_ms`.
@@ -324,7 +341,7 @@ pub fn goal_creatures(
   #(event.world_id, case goal {
     Named(creatures:, ..) -> list.map(creatures, fn(one) { one.creature.value })
     Counted(..) -> target_group.listed_creatures(tables:, group: row.object_id)
-    UsedOf(..) | Used(..) | Arrived(..) | Walked(..) -> []
+    UsedOf(..) | Used(..) | Arrived(..) | Walked(..) | Unhit(..) -> []
   })
 }
 
@@ -343,7 +360,7 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
             })
             |> result.unwrap([])
           UsedOf(creatures:, ..) -> list.map(creatures, fn(id) { id.value })
-          Counted(..) | Named(..) | Arrived(..) | Walked(..) -> []
+          Counted(..) | Named(..) | Arrived(..) | Walked(..) | Unhit(..) -> []
         }
       })
     list.append(used, list.map(walk_creatures(record), fn(id) { id.value }))
@@ -356,8 +373,18 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
 pub fn gaps() -> List(gap.Entry) {
   [
     "the limits of the medals of the dungeons' events are the server's choice, worked out from the goals that run",
-    "that goal 556 of Stormtalon's Lair opens with its event is this project's guess",
-    "no challenge goal of a dungeon's event runs, so its Gold medal is reached without one",
+    "that goals 554, 555 and 556 of Stormtalon's Lair open with their event, and Skullcano's 338 once Thunderfoot is dead, are this project's guesses",
+    "goals 461, 464, 496, 499, 504, 629, 639, 333 and 365 of the open dungeons have no unit to spare, so a group that misses one of those units cannot get Gold in that run",
+    "Stormtalon's Lair's goal of the Storm Totems (562) is not run: it needs eight, and two of the eight that retail players saw stand where only the Launch Pads lead",
+    "that a player can reach each of Kel Voreth's six Forges, which their goal needs all of, and ten of its 12 Data Storages is checked by this project's own walk over the client's triangles only, and two Data Storages, at (463, 859) and (490, 940), are not shown to be reachable",
+    "that all the units of an optional goal stand at once is a guess, as is where two of the Sanctuary's Totems of Flame and its Guardian stand",
+    "the prisoners freed from a cage of Stormtalon's Lair and the Lopp freed from a sack in Skullcano do not run away, and a burnt War Supply looks the same afterwards",
+    "the Totems of Flame of the Sanctuary burn nobody, so goal 1503 is not run",
+    "19 challenge goals of the four open dungeons are not run, since a part of a fight they need is not built (blasters, cages, fire spheres, tornadoes, Channelers, Gusts, totem fire, relics, the ritual, Effigies, Laveka, the heat, the overload, three boss attacks that no stored kit holds and counted stacks), nor are the 4 \"Guide the rookie\" goals, whose rule is not known",
+    "that a wipe leaves a challenge's time running, and that a failed challenge stays failed until the dungeon is made new, are this project's guesses",
+    "the circles that open the challenge goals 846 and 1504, when goals 841, 942, 2382 and 2385 open, and that a hit is a strike that landed with a blow, are guesses",
+    "the circle that opens a challenge goal ignores height",
+    "no challenge goal's time or count rises or falls with the group's size",
     "no dungeon's \"Kill Enemies\" goal is run, since which creatures count for it is not known",
     "a player above or below a dungeon's level range earns none of its medal achievements, since the other way to them is a prerequisite (type 193) that always fails",
     "no guild achievement is earned for a dungeon's medal by a group of one guild",
@@ -385,7 +412,6 @@ pub fn gaps() -> List(gap.Entry) {
     "where a player starts in the Sanctuary of the Swordmaiden is this project's guess",
     "five optional goals of the Sanctuary (501, 502, 503, 630 and 641) count each creature killed, though their type counts groups of them, so they are probably easier than retail's",
     "that the exit portals of Stormtalon's Lair and the Sanctuary stand at the client's places WorldLocation2 51099 and 51100 is this project's guess: a retail record puts the Sanctuary's exit 48 units away",
-    "Elder Moldwood Ravager, Flame-Crazed Demon and Lifeweaver Guardian are not placed in the Sanctuary of the Swordmaiden",
     "which creature the Sanctuary's vine doors, boss walls and temple door are, and that the vine doors and boss walls stand open from the start and in the boss fights, are this project's guesses",
     "the ride of Skullcano's lift (Creature2 25365) is not shown, and there is no way down from the upper part",
     "where the console of Skullcano's lift stands is this project's guess, as is that it moves its user only after Octog's death",

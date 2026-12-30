@@ -55,6 +55,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import shared/creature/spawn_support
+import support/boss_fight_support
 import support/character_tables
 import support/fixture_tables
 import support/message_support
@@ -304,6 +305,7 @@ pub fn a_creatures_hit_takes_the_shield_first_up_to_its_share_and_the_rest_from_
     Answer(
       unit_id:,
       life: answered_life,
+      spell4_id: _,
       answered: Answered(
         outcome: Landed(
           descriptions: [description],
@@ -387,6 +389,7 @@ pub fn health_is_floored_at_0_the_answer_is_landed_and_killed_and_a_later_strike
       Answer(
         unit_id: 7,
         life: 3,
+        spell4_id: spawn_support.beast_attack().spell4_id,
         answered: Answered(
           key: Key(
             cast_id: 2,
@@ -572,6 +575,8 @@ fn a_dead_warrior() -> #(player_life.Life, List(player_life.Effect)) {
         | GoToHolocrypt
         | GoOutside
         | player_life.TellMap(..)
+        | player_life.AnswerFoe(..)
+        | player_life.Yield
         | StartTimer(..)
         | CancelTimer(..) -> True
       }
@@ -654,6 +659,7 @@ pub fn a_strike_on_a_dead_player_is_refused_dead_test() -> Nil {
       Answer(
         unit_id: 7,
         life: 3,
+        spell4_id: spawn_support.beast_attack().spell4_id,
         answered: Answered(
           key: Key(
             cast_id: 9999,
@@ -961,6 +967,7 @@ pub fn a_player_that_entered_dead_refuses_a_strike_takes_no_threat_and_comes_bac
       Answer(
         unit_id: 7,
         life: 3,
+        spell4_id: spawn_support.beast_attack().spell4_id,
         answered: Answered(
           key: Key(
             cast_id: 1,
@@ -1239,6 +1246,8 @@ fn writes_armor(effect: player_life.Effect) -> Bool {
     | GoToHolocrypt
     | GoOutside
     | player_life.TellMap(..)
+    | player_life.AnswerFoe(..)
+    | player_life.Yield
     | StartTimer(..)
     | CancelTimer(..) -> False
   }
@@ -1368,6 +1377,8 @@ fn mark_of(effect: player_life.Effect) -> Mark {
     | player_life.GoToHolocrypt
     | player_life.GoOutside
     | player_life.TellMap(..)
+    | player_life.AnswerFoe(..)
+    | player_life.Yield
     | player_life.StartTimer(..)
     | player_life.CancelTimer(..) -> MarkOther
   }
@@ -1677,4 +1688,46 @@ pub fn a_dead_player_tells_no_blow_taken_test() -> Nil {
     as "a dead player answers Refused(Dead) and takes no blow"
   assert list.length(effects) == 1
     as "only the Refused(Dead) answer, which the strike's refusal test pins"
+}
+
+/// Thunderfoot's 36283 ("Spell4Effects" row of type 26) starts 36437, "Seismic Tremor", and
+/// its strikes carry the child's own spell: the answer names it, which is what a run's
+/// "Jump... Jump Around" watches.
+pub fn a_follow_up_casts_strike_names_its_own_spell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let fight =
+    boss_fight_support.fought([
+      boss_fight_support.kit_special(24_475, 36_283, 0),
+    ])
+    |> boss_fight_support.run(until_ms: 30_000)
+  let strikes = list.map(boss_fight_support.tells(fight), fn(told) { told.1 })
+  // Spell4Effects 75900 is 36437's own damage row, so the strike with that blow is the
+  // child's; 36283 also strikes, with its own 75203.
+  let assert Ok(strike) =
+    list.find(strikes, fn(tell) {
+      list.any(tell.offence.blows, fn(blow) { blow.spell4_effects_id == 75_900 })
+    })
+    as "the child's damage row strikes the player"
+  let #(_, effects) =
+    player_life.struck(
+      life: player_life.new(
+        health: 736,
+        shield: 0,
+        regeneration: player_life_support.regeneration,
+      ),
+      defence: defence_of(1),
+      strike:,
+      states: [],
+      rolls: player_life_support.rolls,
+      place: test_place(),
+    )
+  let assert Ok(named) =
+    list.find_map(effects, fn(effect) {
+      case effect {
+        player_life.Answer(spell4_id:, ..) -> Ok(spell4_id)
+        _ -> Error(Nil)
+      }
+    })
+    as "the strike is answered"
+  assert named == Spell4Id(36_437)
 }

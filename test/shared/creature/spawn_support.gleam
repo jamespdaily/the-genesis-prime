@@ -865,6 +865,7 @@ pub fn beast_attack() -> Attack {
     leaves_out: [],
     holds_ms: 0,
     area_effects: set.new(),
+    gates: dict.new(),
   )
 }
 
@@ -1405,6 +1406,7 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
       leaves_out: [],
       holds_ms: 0,
       area_effects: set.from_list([131_967]),
+      gates: dict.new(),
     ),
     cooldown_ms: 10_000,
     first_ms: 0,
@@ -1535,6 +1537,7 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
       leaves_out: [],
       holds_ms: 0,
       area_effects: set.from_list([132_757]),
+      gates: dict.new(),
     ),
     cooldown_ms: 10_000,
     first_ms: 0,

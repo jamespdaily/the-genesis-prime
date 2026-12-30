@@ -838,12 +838,6 @@ fn character_intent(
         now:,
         message: character_message.RotationAsked(content_type:),
       )
-    intent_character.FlightPurchase(request:) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.FlightPurchased(request:),
-      )
     intent_character.Emote(request:) ->
       connection_character.taken(
         session:,

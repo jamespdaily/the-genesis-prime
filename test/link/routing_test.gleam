@@ -608,13 +608,15 @@ pub fn the_flight_purchase_request_is_taken_by_the_character_inside_the_world_on
   use <- owned_test.run(5000)
   // The client sends 0x00FF through SendWorldMessage, inside the 0x038C carrier (0x1403f4900).
   assert routing.route(AtWorld, InsideWorldMessage, 0x00FF)
-    == Ok(routing.FlightPurchase)
-    as "0x00FF is the flight purchase row in the world"
+    == Ok(routing.AfterUnit("character/flight_purchase"))
+    as "0x00FF is the flight purchase's in the world"
   let assert Ok(routed) =
     routing.placed(arrival: InsideWorldMessage, message_id: 0x00FF)
     as "0x00FF has a row inside the carrier"
-  assert routed.owner == Character as "the character answers it"
-  assert routed.reads == [] as "the answer reads no unit fact"
+  assert routed.owner == CharacterAfterUnit
+    as "the character answers it after the unit"
+  assert routed.reads == [PictureFact, LifeFact, PlaceFact]
+    as "the answer reads the taxi, the player's life and its place"
   assert routing.route(BeforeHelloReply, InsideWorldMessage, 0x00FF)
     == Error(Nil)
     as "0x00FF is not taken before the hello reply"
@@ -806,9 +808,12 @@ const owners = [
     ControlFact,
   ]),
   #(InsideWorldMessage, 0x037E, Character, []),
-  // The flight purchase request reads no unit fact: the character's nodes, credits and the
-  // tables answer it.
-  #(InsideWorldMessage, 0x00FF, Character, []),
+  // The flight purchase request reads the picture for its taxi, the life and the place.
+  #(InsideWorldMessage, 0x00FF, CharacterAfterUnit, [
+    PictureFact,
+    LifeFact,
+    PlaceFact,
+  ]),
   // The unlock request of the item at a place reads no unit fact: the character's bags and
   // the account's unlocks answer it.
   #(InsideWorldMessage, 0x0400, Character, []),

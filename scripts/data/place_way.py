@@ -41,7 +41,6 @@ import extract_tables  # noqa: E402
 import stored_floors  # noqa: E402
 from decompiled import Refused  # noqa: E402
 
-UNDER = 2.0  # how far over a start's height its floor may lie, the grading's own reach
 MARGIN = 100.0  # how far past the farthest stand the walk goes for a way round, a marked guess
 
 
@@ -92,36 +91,7 @@ class Flood(cave_floors.Walk):
     adds is walked."""
 
     def __init__(self, cave: Walls, arrival, step: float, far: float):
-        self.cave, self.step, self.far = cave, step, far
-        self.x, _, self.z = arrival
-        self.reached: dict[tuple[int, int], set[float]] = defaultdict(set)
-        self.grow([self.seed(arrival)])
-
-    def seed(self, arrival) -> tuple[int, int, float]:
-        """The floor under a place a player is put, reached; raises Refused for none."""
-        x, height, z = arrival
-        i, j = round((x - self.x) / self.step), round((z - self.z) / self.step)
-        under = [floor for floor, _ in self.cave.floors(*self._point(i, j, 0.0)[::2]) if floor <= height + UNDER]
-        if not under:
-            raise Refused("no floor under the start %.2f %.2f %.2f" % arrival)
-        self.reached[i, j].add(max(under))
-        return i, j, max(under)
-
-
-    def gets_to(self, x: float, y: float, z: float, within: float) -> bool:
-        """Whether the walk gets to the place, or for a place with a `within`, to a floor that near it."""
-        if self.reaches(x, y, z):
-            return True
-        if not within:
-            return False
-        low_i, high_i = (math.floor((x + side - self.x) / self.step) for side in (-within, within))
-        low_j, high_j = (math.floor((z + side - self.z) / self.step) for side in (-within, within))
-        return any(
-            math.hypot(self.x + i * self.step - x, self.z + j * self.step - z) <= within and abs(floor - y) <= within
-            for i in range(low_i, high_i + 2)
-            for j in range(low_j, high_j + 2)
-            for floor in self.reached.get((i, j), ())
-        )
+        super().__init__(cave, arrival, step, far, cave_floors.UNDER)
 
     def opened(self, boxes: list) -> "Flood":
         """This walk grown again from the floors beside the boxes (low x, high x, low z, high z), with the props the

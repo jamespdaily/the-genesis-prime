@@ -1,6 +1,8 @@
 //// The player's own status in the friends window: the state (available, away, busy or
 //// invisible), the automatic replies, the display name, the public note and the two boxes that
-//// refuse requests. The client's six requests are checked, answered and saved. A pure rule: the
+//// refuse requests; and the two other switches of the character's flags word, the guild
+//// holomark's and the one that ignores duel requests. The client's requests are checked,
+//// answered and, but for the duel switch, saved. A pure rule: the
 //// character's rule carries the effects out, asks the store for a save and hands the answer
 //// back to `saved`. The chat marks the player's lines with the state and answers a whisper with
 //// `reply`, and the friend invite rule reads the block.
@@ -10,6 +12,7 @@
 //// 0x03B7 ─▶       ─▶ the texts held; a save only while busy
 //// 0x039B, 0x03AC, 0x00B8, 0x039E, 0x010C ─▶ a refusal, the answer of an unchanged value, or a save
 //// store's answer ─▶ saved ─▶ 0x039C, 0x03AD, 0x00FE, or what puts the old value back
+//// 0x0170 ─▶ asked ─▶ held for the play, answered with 0x00FE
 //// play ─▶ play_frames ─▶ 0x03A6, and 0x00FE when the flags word is not 0
 //// ```
 ////
@@ -22,10 +25,13 @@
 ////   were typed, before the first change of state of each play (`0x1405df560`).
 //// - The bounds are the client's text rules 7, 18 and 20 (`0x1403e0b60.account_rules`), with its
 ////   results for a refused name (33), reply (37) and note (33) (`0x1405df280`, `0x1405df1b0`).
-//// - The flags word holds the block (bit 1) and the guild holomark's four bits
+//// - The flags word holds the block (bit 1), the wish to ignore duel requests (bit 3,
+////   `opcode.0x170`) and the guild holomark's four bits
 ////   (`genesis_prime/shared/guild/holomark`): the other bits are switches the server does not
-////   handle, sent as 0 (a marked reading). The client applies none of them itself, so a saved
-////   choice is answered with the word.
+////   handle, sent as 0 (a marked reading). The client applies none of them itself, so a change
+////   is answered with the word.
+//// - The duel wish is not saved (a server choice): the client sends its setting again at each
+////   load of its interface.
 //// - The display name is unique without regard to case (a marked guess).
 
 import genesis_prime/character/friendship/friendship
@@ -89,6 +95,9 @@ const name_most = 32
 /// Bit 1 of the character's flags: friend requests are blocked (`opcode.0xfe`).
 const requests_blocked_bit = 2
 
+/// Bit 3 of the character's flags: duel requests are ignored (`opcode.0x170`).
+const duels_ignored_bit = 8
+
 /// Bit 1 of the account's privacy flags: requests of strangers are ignored (`opcode.0x3a5`).
 const strangers_ignored_bit = 2
 
@@ -133,6 +142,8 @@ pub type State {
     presence: FriendshipPresence,
     away_reply: Option(String),
     busy_reply: Option(String),
+    /// The player turned duel requests off (0x170). It is not saved.
+    ignores_duels: Bool,
   )
 }
 
@@ -152,6 +163,8 @@ pub type Asked {
   SetsLock(message: FriendshipSetLock)
   /// 0x010C.
   SetsHolomark(message: HolomarkVisibility)
+  /// 0x0170.
+  SetsIgnoreDuels(ignores: Bool)
 }
 
 /// A save the rule asks, named by the value it changes.
@@ -178,6 +191,7 @@ pub fn loaded(stored stored: OwnStatus) -> State {
     presence: stored.social.presence,
     away_reply: None,
     busy_reply: stored.social.busy_reply,
+    ignores_duels: False,
   )
 }
 
@@ -200,6 +214,10 @@ pub fn asked(
       strangers_asked(state:, ignores: message.ignore_strangers == 1)
     SetsLock(message:) -> lock_asked(state:, blocked: message.blocked == 1)
     SetsHolomark(message:) -> holomark_asked(state:, choice: choice_of(message))
+    SetsIgnoreDuels(ignores:) -> {
+      let state = State(..state, ignores_duels: ignores)
+      #(state, [flags_sent(state:)])
+    }
   }
 }
 
@@ -364,7 +382,7 @@ fn flags_asked(
   write write: Write,
 ) -> #(State, List(Effect)) {
   case held {
-    True -> #(state, [flags_sent(stored: state.stored)])
+    True -> #(state, [flags_sent(state:)])
     False -> #(state, [Save(write:)])
   }
 }
@@ -442,9 +460,7 @@ fn not_saved(
   why why: String,
 ) -> #(State, List(Effect)) {
   let back = case write {
-    WritesBlock(..) | WritesHolomark(..) -> [
-      flags_sent(stored: state.stored),
-    ]
+    WritesBlock(..) | WritesHolomark(..) -> [flags_sent(state:)]
     WritesStrangers(..) -> [
       Send(frame: privacy_flags(state.stored.social.ignores_strangers)),
     ]
@@ -508,9 +524,9 @@ pub fn play_frames(state state: State) -> List(Frame) {
         friendship_status.encode,
       ),
     )
-  case flags_word(state.stored) {
+  case flags_word(state) {
     0 -> [status]
-    _ -> [status, flags(state.stored)]
+    _ -> [status, flags(state)]
   }
 }
 
@@ -560,32 +576,34 @@ fn note_sent(note note: String, account_id account_id: Int) -> Effect {
   ))
 }
 
-/// The character's flags word (`opcode.0xfe`): the block and the holomark's four bits.
-fn flags_word(stored: OwnStatus) -> Int {
-  let block = case stored.friend_requests_blocked {
-    True -> requests_blocked_bit
-    False -> 0
-  }
-  block + holomark.flags(stored.holomark)
+/// The character's flags word (`opcode.0xfe`): the block, the duel wish and the holomark's
+/// four bits.
+fn flags_word(state: State) -> Int {
+  bit(state.stored.friend_requests_blocked)
+  * requests_blocked_bit
+  + bit(state.ignores_duels)
+  * duels_ignored_bit
+  + holomark.flags(state.stored.holomark)
 }
 
-fn flags(stored: OwnStatus) -> Frame {
+fn flags(state: State) -> Frame {
   Frame(
     message_id: character_flags.message_id,
     body: bit_stream.must(
-      CharacterFlags(flags: flags_word(stored)),
+      CharacterFlags(flags: flags_word(state)),
       character_flags.encode,
     ),
   )
 }
 
-fn flags_sent(stored stored: OwnStatus) -> Effect {
-  Send(frame: flags(stored))
+fn flags_sent(state state: State) -> Effect {
+  Send(frame: flags(state))
 }
 
 /// The stored value with a changed flags word, and the word the client is told.
 fn flags_stored(state: State, stored: OwnStatus) -> #(State, List(Effect)) {
-  #(State(..state, stored:), [flags_sent(stored:)])
+  let state = State(..state, stored:)
+  #(state, [flags_sent(state:)])
 }
 
 fn privacy_flags(ignores_strangers: Bool) -> Frame {

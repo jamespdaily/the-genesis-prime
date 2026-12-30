@@ -84,6 +84,7 @@ import genesis_prime/character/who_list
 import genesis_prime/character/who_step
 import genesis_prime/data/message/client_request
 import genesis_prime/data/message/conversion_asked
+import genesis_prime/data/message/flight_purchase_asked
 import genesis_prime/data/message/guild_bank_asked
 import genesis_prime/data/message/guild_standard_asked
 import genesis_prime/data/message/repair_asked
@@ -124,6 +125,8 @@ pub fn step(
       rules:,
     )
   let after = friendship_step.ignored_changed(before: state, state: after)
+  // Ahead of the step's outs, as the who row is: the map judges the next challenge by them.
+  let termed = friendship_step.duel_terms_changed(before: state, state: after)
   // A step tells whatever it changed of the row the who list shows, ahead of its outs, since
   // an ask or a join ends them.
   let #(after, told) =
@@ -177,6 +180,7 @@ pub fn step(
   #(
     after,
     list.flatten([
+      termed,
       copied,
       told,
       reopened,
@@ -273,7 +277,6 @@ fn sent_by(
     | character_message.RotationAsked(..)
     | character_message.RollRequested(..)
     | character_message.Emoted(..)
-    | character_message.FlightPurchased(..)
     | character_message.Friended(..)
     | character_message.MailEntered(..)
     | character_message.ReportAsked(..)
@@ -596,8 +599,6 @@ fn taken(
       roll_step.roll_requested(state:, rules:, now:, request:, own_realm:)
     character_message.Emoted(request:) ->
       seat_step.emoted(state:, rules:, now:, request:)
-    character_message.FlightPurchased(request:) ->
-      travel_step.flight_purchased(state:, rules:, now:, request:)
     character_message.Friended(asked:, own_realm:) ->
       friendship_step.friendship_requested(
         state:,
@@ -684,6 +685,8 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
       effect: visit.JoinsVisitors,
     )
   let released = list.append(joined, released)
+  let released =
+    list.append(released, friendship_step.duel_terms_entered(state:))
   // A new unit shows no guild until it is told.
   let #(state, shown) = character_step.guild_reshown(state:)
   #(state, list.append(released, shown))
@@ -1022,8 +1025,6 @@ fn forwarded(
       panic as "the salvage request is the character's own and is not forwarded by the unit"
     intent_character.RewardRotationAsked(..) ->
       panic as "the rotation request is the character's own and is not forwarded by the unit"
-    intent_character.FlightPurchase(..) ->
-      panic as "the flight purchase request is the character's own and is not forwarded by the unit"
     intent_character.Roll(..) ->
       panic as "the random roll request is the character's own and is not forwarded by the unit"
     intent_character.Emote(..) ->
@@ -1057,6 +1058,10 @@ fn forwarded(
         facts:,
         entry_id: request.entry_id,
       )
+    intent_character.AfterUnit(client_request.FlightPurchase(asked: flight_purchase_asked.FlightPurchaseRequest(
+      message: request,
+    ))) ->
+      travel_step.flight_purchased(state:, rules:, now:, seq:, facts:, request:)
     intent_character.AfterUnit(client_request.Trade(asked:)) ->
       trade_step.trade_asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.Market(asked:)) ->

@@ -41,6 +41,7 @@ import genesis_prime/shared/spell/spell_plan.{
   type Plans, type Spell, Always, Spell,
 }
 import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_properties.{type Source}
 import genesis_prime/unit/cast/cast
@@ -5542,4 +5543,111 @@ pub fn a_fire_for_an_ally_whose_cast_is_neither_live_nor_lingering_takes_its_spe
   let assert [#(_, text)] = fired.logs
   assert string.contains(text, "neither live nor lingering")
     as "which says the cast is neither live nor lingering"
+}
+
+/// An attack with a modifier, an absorb and a lasting row, gone with `struck`: the go's
+/// effects.
+fn attacked(
+  at at_go: Caster,
+  struck struck: List(cast_state.Struck),
+) -> List(Effect) {
+  let spell =
+    support.with_effects(
+      spell: Spell(
+        ..support.armor_spell(rows: []),
+        targeting: target_mechanic.Targeting(
+          kind: target_mechanic.Targeted,
+          // Flags 24: the faction test passes a friendly and a hostile target.
+          mechanics_flags: 24,
+          valid_targets: 0,
+        ),
+      ),
+      kinds: list.append(
+        list.map(support.armor_rows(), spell_plan.ModifierEffect),
+        [
+          spell_plan.LastingEffect(lasting: spell_plan.Lasting(
+            effect_id: Spell4EffectsId(lasting_id),
+            phase_flags: -1,
+            aim: spell_plan.AimsAtPrimaryTarget,
+            row: lasting.LastingRow(
+              delay_ms: 0,
+              lasts: lasts.For(duration_ms: 10_000),
+            ),
+            condition: Always,
+            tag: spend.always,
+          )),
+        ],
+      ),
+    )
+  let #(state, pressed) =
+    ally_press.pressed_at_in(
+      plans: plans_of(spell:),
+      bag: bag_of_base_3,
+      target: ally,
+      state: cast_state.new(),
+      caster: at_go,
+      at: 1000,
+    )
+  let #(_, went) =
+    support.answered_each(
+      caster: at_go,
+      state:,
+      effects: pressed,
+      at: 1000,
+      struck_of: fn(_) { struck },
+      rolls: [],
+      poses: dict.new(),
+    )
+  went
+}
+
+const lasting_id = 1
+
+/// Nothing of a duel outlasts it, so a cast leaves no change, absorb or lasting row on the
+/// opponent, a server rule of this step; its blow lands, and a friend still gets the rows.
+pub fn no_lasting_row_reaches_an_opponent_test() -> Nil {
+  use <- owned_test.run(5000)
+  let blow = [support.landed_blow(effect_id: 62_159)]
+  let struck = fn(unit) {
+    [
+      support.hit_with(
+        unit_id: ally,
+        unit:,
+        descriptions: blow,
+        controls: [],
+        ticking: [],
+      ),
+    ]
+  }
+  let friend = ally_press.esper_seeing(players: [ally])
+  let went =
+    attacked(at: friend, struck: struck(cast_state.HitOtherPlayer(heals: [])))
+  assert list.length(told(effects: went)) == 2 as "a friend gets the changes"
+  assert list.contains(support.listed_on_unit(went, unit_id: ally), lasting_id)
+
+  let duelling =
+    cast_state.Caster(
+      ..friend,
+      duel_opponent: Some(ally),
+      other_players: dict.map_values(friend.other_players, fn(_, player) {
+        PlayerState(..player, dueling: True)
+      }),
+    )
+  let went = attacked(at: duelling, struck: struck(cast_state.HitPlayer))
+  assert told(effects: went) == [] as "the opponent is told no change"
+  assert support.listed_on_unit(went, unit_id: ally) == [62_159]
+    as "the go lists the blow and no lasting row"
+  let logs =
+    list.map(support.logs(effects: went), fn(line) { line.1 })
+    |> string.join("\n")
+  assert list.all(
+    [
+      int.to_string(absorb_id),
+      int.to_string(modifier_id),
+      "the lasting effect 1 ",
+      "duel opponent",
+    ],
+    string.contains(logs, _),
+  )
+    as "a debug line names each row left out"
 }

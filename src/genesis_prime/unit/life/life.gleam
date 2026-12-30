@@ -89,6 +89,7 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/frame as cast_frame
@@ -130,39 +131,54 @@ pub fn foe_taken(
         now:,
         taken: player_control.unlisted(state: entered.controls, instance_ids:),
       )
-    strike_tell.Threatened(unit_id:, life: creature_life) -> {
-      let #(life, effects) =
-        player_life.threatened(
+    strike_tell.Threatened(unit_id:, life: creature_life) ->
+      life_taken(
+        entered:,
+        unit_settings:,
+        now:,
+        taken: player_life.threatened(
           life: entered.life,
           unit_id:,
           creature_life:,
           gone: entered.gone,
-        )
-      life_carried(
-        entered: unit_state.State(..entered, life:),
+        ),
+      )
+    strike_tell.Released(unit_id:) ->
+      life_taken(
+        entered:,
         unit_settings:,
         now:,
-        effects:,
+        taken: player_life.released(life: entered.life, unit_id:),
       )
-    }
-    strike_tell.Released(unit_id:) -> {
-      let #(life, effects) = player_life.released(life: entered.life, unit_id:)
-      life_carried(
-        entered: unit_state.State(..entered, life:),
-        unit_settings:,
-        now:,
-        effects:,
-      )
-    }
     strike_tell.Attacks(tell:) -> struck(entered:, unit_settings:, now:, tell:)
   }
 }
 
-/// A creature's strike as the player's life takes it (genesis_prime/unit/life/player_life),
-/// carried out in order. The strike's states are taken by `proposed` before the life
-/// answers, land with `StatesLanded` (see `carried`) and are listed in the answer only while
-/// the player is alive after the blows with no Interrupt Armor to keep them off.
-fn struck(
+/// The unit with the life its rule made of it, and what the rule decided carried out
+/// (`life_carried`).
+pub fn life_taken(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  taken taken: #(player_life.Life, List(player_life.Effect)),
+) -> #(unit_state.State, List(Out)) {
+  let #(life, effects) = taken
+  life_carried(
+    entered: unit_state.State(..entered, life:),
+    unit_settings:,
+    now:,
+    effects:,
+  )
+}
+
+/// A strike of a creature or of the duel opponent as the player's life takes it
+/// (genesis_prime/unit/life/player_life), carried out in order. The gates of a creature's
+/// strike are judged first, by the movement state the player's client last sent: a row whose
+/// gate fails strikes nothing; the opponent's strike carries none. The strike's states are
+/// taken by `proposed` before the life answers, land with `StatesLanded` (see `carried`) and
+/// are listed in the answer only while the player is alive after the blows with no Interrupt
+/// Armor to keep them off.
+pub fn struck(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
@@ -171,6 +187,13 @@ fn struck(
   let #(random, entropy) = random.bytes(entered.random, hit.roll_bytes)
   let assert Ok(rolls) = hit.rolls_of(bytes: entropy)
     as "the seed gives 12 bytes for a strike's rolls"
+  let #(tell, _) =
+    strike_tell.gated(
+      tell:,
+      subject: prerequisite.of_movement(state_flags: movement.state_flags(
+        state: entered.movement,
+      )),
+    )
   let #(life, effects) =
     player_life.struck(
       life: entered.life,
@@ -404,6 +427,8 @@ pub fn carried(
         | player_life.ToViewers(..)
         | player_life.Answer(..)
         | player_life.StreamTo(..)
+        | player_life.AnswerFoe(..)
+        | player_life.Yield
         | player_life.StartTimer(..)
         | player_life.CancelTimer(..) -> #(
           entered,
@@ -462,11 +487,11 @@ fn died_told(
   }
 }
 
-/// A blow of a creature on the player, as the cast rule's `blow_taken` carries it: the
+/// A blow of a creature or of the duel opponent on the player, as the cast rule's `blow_taken` carries it: the
 /// creature's unit and attack spell with what the blow did (`player_life.Took`). The spell's
 /// groups and school come from the tables; a spell they cannot be read for is logged and its
-/// procs skipped, while the blow still breaks stealth as it lowers something. A blow of a player
-/// is not one the proc kinds of blows taken read, and tells the cast nothing. After the player's
+/// procs skipped, while the blow still breaks stealth as it lowers something. A blow of the
+/// duel opponent raises no procs and breaks stealth in the same way. After the player's
 /// own procs the blow's events go to the casters that hold a Proc row on the player
 /// (`landing.events_told`).
 fn blow_carried(
@@ -477,7 +502,18 @@ fn blow_carried(
   took took: player_life.Took,
 ) -> #(unit_state.State, List(Out)) {
   case striker {
-    strike_tell.PlayerStriker(..) -> #(entered, [])
+    // The duel opponent's blow raises no events for the struck player's procs.
+    strike_tell.PlayerStriker(..) ->
+      blow_without_procs(
+        entered:,
+        unit_settings:,
+        now:,
+        caster: connection_casting.caster_of(
+          tables: unit_settings.tables,
+          entered:,
+        ),
+        took:,
+      )
     strike_tell.CreatureStriker(unit_id:, spell4_id:) -> {
       let caster =
         connection_casting.caster_of(tables: unit_settings.tables, entered:)
@@ -538,6 +574,31 @@ fn blow_of(
   }
 }
 
+/// A blow that raises no events for the struck player's procs: one that lowered something
+/// still breaks stealth.
+fn blow_without_procs(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  caster caster: cast_state.Caster,
+  took took: player_life.Took,
+) -> #(unit_state.State, List(Out)) {
+  connection_casting.cast_carried(
+    entered:,
+    unit_settings:,
+    now:,
+    taken: cast.blow_taken_without_spell(
+      cast: entered.cast,
+      caster:,
+      now:,
+      lowered: case took {
+        player_life.Landed(lowered:, ..) -> lowered
+        player_life.Deflected -> False
+      },
+    ),
+  )
+}
+
 /// A blow whose spell the tables cannot give the groups and school of: its procs are
 /// skipped and logged, and a blow that lowered something still breaks stealth.
 fn blow_without_facts(
@@ -549,20 +610,7 @@ fn blow_without_facts(
   error error: spell_plan.PlanError,
 ) -> #(unit_state.State, List(Out)) {
   let #(entered, more) =
-    connection_casting.cast_carried(
-      entered:,
-      unit_settings:,
-      now:,
-      taken: cast.blow_taken_without_spell(
-        cast: entered.cast,
-        caster:,
-        now:,
-        lowered: case took {
-          player_life.Landed(lowered:, ..) -> lowered
-          player_life.Deflected -> False
-        },
-      ),
-    )
+    blow_without_procs(entered:, unit_settings:, now:, caster:, took:)
   #(entered, [
     out.Log(
       level: LogWarning,

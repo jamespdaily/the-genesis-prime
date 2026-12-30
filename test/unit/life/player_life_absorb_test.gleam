@@ -99,7 +99,9 @@ fn written(effects effects: List(Effect)) -> List(Effect) {
       | player_life.EndCasts
       | player_life.GoToHolocrypt
       | player_life.GoOutside
-      | player_life.TellMap(..) -> False
+      | player_life.TellMap(..)
+      | player_life.AnswerFoe(..)
+      | player_life.Yield -> False
     }
   })
 }
@@ -211,7 +213,9 @@ pub fn a_blow_taken_wholly_by_the_absorb_counts_as_damage_taken_but_does_not_res
         | player_life.EndCasts
         | player_life.GoToHolocrypt
         | player_life.GoOutside
-        | player_life.TellMap(..) -> False
+        | player_life.TellMap(..)
+        | player_life.AnswerFoe(..)
+        | player_life.Yield -> False
       }
     })
     == False
@@ -234,7 +238,9 @@ pub fn a_blow_taken_wholly_by_the_absorb_counts_as_damage_taken_but_does_not_res
       | player_life.EndCasts
       | player_life.GoToHolocrypt
       | player_life.GoOutside
-      | player_life.TellMap(..) -> False
+      | player_life.TellMap(..)
+      | player_life.AnswerFoe(..)
+      | player_life.Yield -> False
     }
   })
     as "with no pool the same blow lowers the shield and restarts the reboot"

@@ -53,6 +53,7 @@ FAR = 230.0  # how far from the arrival place the walk goes
 CHEST = 1.5  # the height over two floors at which the way between them is tried
 PROP_TOP = 3.0  # how far over a room's surface a model's top is still a floor
 BIN = 4.0  # the side of the squares the triangles are sorted into
+UNDER = 2.0  # how far over a start's height its floor may lie, the grading's own reach
 
 Point = tuple[float, float, float]
 ARRIVALS = (
@@ -170,17 +171,13 @@ class Cave:
 class Walk:
     """Where a walk from the arrival place gets: the floors it reaches at each point of its grid."""
 
-    def __init__(self, cave: Cave, arrival: Point, step: float = STEP, far: float = FAR):
-        """Raises Refused for an arrival place with no floor under it."""
+    def __init__(self, cave: Cave, arrival: Point, step: float = STEP, far: float = FAR, under: float = 0.0):
+        """Walks from the floor under the arrival place, one up to `under` over it among them; raises Refused for
+        none."""
         self.cave, self.step, self.far = cave, step, far
-        self.x, height, self.z = arrival
-        under = [floor for floor, _ in cave.floors(self.x, self.z) if floor <= height]
-        if not under:
-            raise Refused("no floor under the arrival place %.2f %.2f %.2f" % arrival)
-        first = max(under)
+        self.x, _, self.z = arrival
         self.reached: dict[tuple[int, int], set[float]] = defaultdict(set)
-        self.reached[0, 0].add(first)
-        self.grow([(0, 0, first)])
+        self.grow([self.seed(arrival, under)])
 
     def grow(self, todo: list[tuple[int, int, float]]):
         """Walks on from the reached floors of `todo` until there is no more."""
@@ -192,6 +189,31 @@ class Walk:
                     if other not in self.reached.get(place, ()) and self._passes(here, self._point(*place, other)):
                         self.reached[place].add(other)
                         todo.append((*place, other))
+
+    def seed(self, arrival: Point, under: float = UNDER) -> tuple[int, int, float]:
+        """The floor under a place a player is put, reached; raises Refused for none."""
+        x, height, z = arrival
+        i, j = round((x - self.x) / self.step), round((z - self.z) / self.step)
+        floors = [floor for floor, _ in self.cave.floors(*self._point(i, j, 0.0)[::2]) if floor <= height + under]
+        if not floors:
+            raise Refused("no floor under the start %.2f %.2f %.2f" % arrival)
+        self.reached[i, j].add(max(floors))
+        return i, j, max(floors)
+
+    def gets_to(self, x: float, y: float, z: float, within: float) -> bool:
+        """Whether the walk gets to the place, or for a place with a `within`, to a floor that near it."""
+        if self.reaches(x, y, z):
+            return True
+        if not within:
+            return False
+        low_i, high_i = (math.floor((x + side - self.x) / self.step) for side in (-within, within))
+        low_j, high_j = (math.floor((z + side - self.z) / self.step) for side in (-within, within))
+        return any(
+            math.hypot(self.x + i * self.step - x, self.z + j * self.step - z) <= within and abs(floor - y) <= within
+            for i in range(low_i, high_i + 2)
+            for j in range(low_j, high_j + 2)
+            for floor in self.reached.get((i, j), ())
+        )
 
     def _point(self, i: int, j: int, floor: float) -> Point:
         return self.x + i * self.step, floor, self.z + j * self.step

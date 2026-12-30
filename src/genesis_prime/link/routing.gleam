@@ -89,7 +89,6 @@ import genesis_prime/data/message/duel_forfeit
 import genesis_prime/data/message/duel_request
 import genesis_prime/data/message/emote_request
 import genesis_prime/data/message/fell_below_floor
-import genesis_prime/data/message/flight_purchase_request
 import genesis_prime/data/message/frame_time_report
 import genesis_prime/data/message/friendship_add_by_identity
 import genesis_prime/data/message/friendship_add_request
@@ -364,9 +363,6 @@ pub type Feature {
   /// The client's emote message, 0x037E, of which the stand-up is the one the server answers
   /// (genesis_prime/character/seat).
   Emote
-  /// The client's flight purchase or shuttle request, 0x00FF
-  /// (genesis_prime/character/flight_purchase).
-  FlightPurchase
   /// The client's seven group requests, 0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446 and
   /// 0x0453 (genesis_prime/character/group/group).
   Group
@@ -1180,14 +1176,6 @@ const table = [
     emote_request.message_id,
     InsideWorldMessage,
     Emote,
-    Character,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    flight_purchase_request.message_id,
-    InsideWorldMessage,
-    FlightPurchase,
     Character,
     [],
     [AtWorld],

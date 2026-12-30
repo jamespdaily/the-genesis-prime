@@ -1,6 +1,19 @@
-//// The client's flight purchase and shuttle request (0x00FF): the routes it names are checked as
-//// the client builds them, and the fare is the sum of the client's price of each.
+//// The client's flight purchase and shuttle request (0x00FF): the window it comes from and the
+//// routes it names are checked as the client builds them, and the fare is the sum of the
+//// client's price of each.
 ////
+//// ```
+//// window on a taxi, player alive and out of combat ─▶ routes from that taxi's node, as the
+////   client builds them ─▶ a fare the player holds ─▶ Ride: the fare and the last node's place
+//// ```
+////
+//// - The request names no creature; the client sends it only from the window its click on a
+////   flight path creature opened (`0x1404acfa0`, `0x1404ad250`). The creature is checked again
+////   at the purchase (`interaction.flight_path_held`), with the reach of 9.0 of the other
+////   windows.
+//// - The taxi map lets a player in combat choose nothing (`TaxiMap.combat`). The shuttle's
+////   prompt has no such check, so refusing a shuttle in combat is the server's choice, and its
+////   player sees no text.
 //// - The body is a count and then that many TaxiRoute ids in flying order (`opcode.0xff`,
 ////   `0x140089490`). PurchaseFlightPath sends the routes of a path it found, so it never sends
 ////   none (`0x1404acfa0`); TakeShuttle sends the one transfer route (`0x1404ad250`).
@@ -18,6 +31,7 @@
 ////   through (`0x1404ad660`, `0x1404adb70`), and a transfer route's destination is not checked at
 ////   all, as the shuttle's code checks only the origin (`0x1404ad250`).
 
+import genesis_prime/character/interaction
 import genesis_prime/character/taxi_unlock
 import genesis_prime/data/gap
 import genesis_prime/data/table/game_formula
@@ -26,11 +40,17 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/taxi_node.{type TaxiNode}
 import genesis_prime/data/table/taxi_route.{type TaxiRoute}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
 import genesis_prime/shared/player/taxi_access
+import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
+import genesis_prime/shared/unit/unit_facts.{type Facts}
+import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{type Option}
 import gleam/result
 import gleam/string
 
@@ -38,12 +58,18 @@ import gleam/string
 /// by, twice, for a fare (`0x1404ae170`).
 const fare_formula = 952
 
-/// What an accepted request leaves undone, as the log and the coverage measure state it.
-pub const ride_gap =
-  "the ride of an accepted flight or shuttle request: the fare is charged and the player is not carried to the destination"
-
 /// A request the client would not send, or one the player cannot pay for.
 pub type Refusal {
+  /// The player is dead.
+  PlayerDead
+  /// The player is in a fight.
+  InCombat
+  /// The player holds no window the request could come from, or its creature fails the check.
+  TaxiLost(lost: interaction.FlightPathLost)
+  /// The first route does not start at the node of the window's creature.
+  OtherTaxi(route_id: Int, taxi_node_id: Int)
+  /// The node the last route ends at has no place to arrive at.
+  NodeWithoutPlace(node_id: Int)
   /// The request names no route.
   NoRoutes
   /// TaxiRoute holds no row of the id.
@@ -64,9 +90,10 @@ pub type Refusal {
   CannotPay(fare: Int, credits: Int)
 }
 
-/// A request the client builds, with the fare of its routes.
+/// A request the client builds, with the fare of its routes, the unit of the window it came
+/// from and the place of the node its last route ends at.
 pub type Ride {
-  Ride(route_ids: List(Int), fare: Int)
+  Ride(route_ids: List(Int), fare: Int, unit_id: Int, place: Place)
 }
 
 /// An end of a route: the node's row and the world of its place.
@@ -91,29 +118,39 @@ pub fn requirements() -> List(table_store.Requirement) {
 
 /// What the flight purchase leaves undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
-  [
-    gap.Entry(area: "Flight purchase", missing: ride_gap),
-    gap.Entry(
-      area: "Flight purchase",
-      missing: "that the player stands at a flight path creature: the client sends no creature with the request, so the server does not check the player's place",
-    ),
-    gap.Entry(
-      area: "Flight purchase",
-      missing: "that a chain of routes is the cheapest the client's search finds: a chain the client would accept is charged at its own sum",
-    ),
-  ]
+  list.map(
+    [
+      "the ride of a flight inside a world: the player arrives at once, with no taxi made and no route flown",
+      "the refusal of a route that no path in the client's files covers: its flight arrives like any other",
+      "the creature of a shuttle: none is placed in the world, so a shuttle is reached only with a summoned one",
+      "a place in the Skyplot for a player with no home who takes route 52, whose first node no creature holds",
+      "the client's block of the taxi map in a tutorial zone: the server does not check the zone",
+      "that a chain of routes is the cheapest the client's search finds: a chain the client would accept is charged at its own sum",
+      "a fare paid just before a crash of the server: it is lost, and nobody is moved",
+      "whether a settlement must be built before a flight from a settler node: the node is taken like any other",
+    ],
+    fn(missing) { gap.Entry(area: "Flight purchase", missing:) },
+  )
 }
 
-/// The ride of the routes for a player of this faction and level who holds these nodes and
-/// these credits, or why the client would not send the request or the player cannot pay.
+/// The ride of the routes for the player who holds `window`, as its unit's `facts` and `player`
+/// show it, and who holds these nodes and these credits, or why the client would not send the
+/// request or the player cannot pay.
 pub fn decide(
   tables tables: table_store.Tables,
   route_ids route_ids: List(Int),
-  faction faction: PlayerFaction,
-  level level: Int,
+  window window: Option(interaction.OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
   held held: List(Int),
   credits credits: Int,
 ) -> Result(Ride, Refusal) {
+  use <- bool.guard(when: facts.life.dead, return: Error(PlayerDead))
+  use <- bool.guard(when: facts.life.in_combat, return: Error(InCombat))
+  use #(unit_id, taxi_node_id) <- result.try(
+    interaction.flight_path_held(window:, player:, facts:, tables:)
+    |> result.map_error(TaxiLost),
+  )
   case route_ids {
     [] -> Error(NoRoutes)
     [first_id, ..later_ids] -> {
@@ -122,12 +159,25 @@ pub fn decide(
         list.try_map(later_ids, fn(route_id) { leg_of(tables:, route_id:) }),
       )
       let legs = [first, ..later]
+      use <- bool.guard(
+        when: first.from.node.id != taxi_node_id,
+        return: Error(OtherTaxi(route_id: first_id, taxi_node_id:)),
+      )
       use _ <- result.try(shaped(first:, legs:))
+      let interaction_player.Player(faction:, level:, ..) = player
       use _ <- result.try(allowed(first:, legs:, faction:, level:, held:))
+      let destination = list.fold(later, first, fn(_, leg) { leg }).to.node
+      use place <- result.try(
+        start_place.place_of_row(
+          tables:,
+          location_id: destination.world_location2_id,
+        )
+        |> result.replace_error(NodeWithoutPlace(node_id: destination.id)),
+      )
       let fare = fare_of(tables:, legs:)
       case credits < fare {
         True -> Error(CannotPay(fare:, credits:))
-        False -> Ok(Ride(route_ids:, fare:))
+        False -> Ok(Ride(route_ids:, fare:, unit_id:, place:))
       }
     }
   }
@@ -278,9 +328,43 @@ fn fare_of(tables tables: table_store.Tables, legs legs: List(Leg)) -> Int {
   })
 }
 
+/// The level a refusal is logged at: a warning for a request the client would not send, and
+/// information for one it sends from a player who cannot pay or, from the shuttle's prompt, who
+/// fights.
+pub fn log_level(refusal refusal: Refusal) -> LogLevel {
+  case refusal {
+    InCombat | CannotPay(..) -> LogInfo
+    PlayerDead
+    | TaxiLost(..)
+    | OtherTaxi(..)
+    | NodeWithoutPlace(..)
+    | NoRoutes
+    | UnknownRoute(..)
+    | NodeOutOfGraph(..)
+    | ChainBreak(..)
+    | NodeRepeated(..)
+    | TransferInChain(..)
+    | NodeClosed(..)
+    | NodeOfOtherFaction(..) -> LogWarning
+  }
+}
+
 /// The refusal in one line for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
+    PlayerDead -> "the flight purchase is of a player who is dead"
+    InCombat -> "the flight purchase is of a player who is in combat"
+    TaxiLost(lost:) ->
+      "the flight purchase was refused: "
+      <> interaction.flight_path_lost_text(lost)
+    OtherTaxi(route_id:, taxi_node_id:) ->
+      "route "
+      <> int.to_string(route_id)
+      <> " does not start at node "
+      <> int.to_string(taxi_node_id)
+      <> ", the node of the flight path creature"
+    NodeWithoutPlace(node_id:) ->
+      "node " <> int.to_string(node_id) <> " has no place to arrive at"
     NoRoutes ->
       "the flight purchase names no route, which the client never sends"
     UnknownRoute(route_id:) ->

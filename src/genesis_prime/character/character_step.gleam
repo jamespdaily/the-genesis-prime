@@ -691,6 +691,11 @@ pub fn stay_held(state state: State) -> Bool {
   state.paused || pulls_to_leave || save_held(state:)
 }
 
+/// Whether the player is on its way out: between two maps, paused, or held by a camp or an end.
+pub fn on_its_way_out(state state: State) -> Bool {
+  between_maps(state) || stay_held(state:)
+}
+
 /// A trigger of the character's own that reads the unit's facts fired: the unit is asked for
 /// them, and the trigger is taken as the input it was when the answer comes. A
 /// trigger that fires again while its probe is out sends none.

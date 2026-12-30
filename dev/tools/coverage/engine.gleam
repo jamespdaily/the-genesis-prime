@@ -809,7 +809,7 @@ fn messages() -> EngineDeclaration {
       ),
       Missing(
         type_number: 0x00FF,
-        reason: "the fare is charged and the player is not carried to the destination; the player's place at a flight path creature is not checked, and a chain of routes is charged at its own sum without a check that it is the cheapest the client's search finds",
+        reason: "a flight inside a world arrives at once, with no taxi made and no route flown; the map's block in a tutorial zone is not checked, and a chain of routes is charged at its own sum without a check that it is the cheapest the client's search finds",
         fact_key: "opcode.0xff",
       ),
       Missing(

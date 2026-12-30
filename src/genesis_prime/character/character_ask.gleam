@@ -387,11 +387,18 @@ pub type TitleSource {
   ByAchievement(then: List(Int))
 }
 
-/// What a paid fare is for: the flight or shuttle over the routes `route_ids`, or the rapid
-/// transport that ends at the place `place`, which the player is moved to with the `health` its
-/// unit had at the go.
+/// What a paid fare is for: the flight or shuttle over the routes `route_ids`, asked by the
+/// client's intent `seq` from the window on the unit `unit_id`, or the rapid transport. Each
+/// ends at `place`, which the player is moved to with the `health` its unit had at the request
+/// or the go.
 pub type FareFor {
-  Flight(route_ids: List(Int))
+  Flight(
+    route_ids: List(Int),
+    seq: Int,
+    unit_id: Int,
+    place: Place,
+    health: Int,
+  )
   RapidTransport(place: Place, health: Int)
 }
 

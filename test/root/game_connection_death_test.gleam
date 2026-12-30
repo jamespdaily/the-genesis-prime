@@ -1378,10 +1378,13 @@ pub fn a_player_that_entered_dead_fights_no_one_a_strike_is_refused_dead_and_a_t
   let assert [
     #(
       7,
-      map_message.StrikeAnswered(answered: strike_tell.Answered(
-        outcome: strike_tell.Refused(why: strike_tell.Dead),
+      map_message.StrikeAnswered(
+        answered: strike_tell.Answered(
+          outcome: strike_tell.Refused(why: strike_tell.Dead),
+          ..,
+        ),
         ..,
-      )),
+      ),
     ),
   ] = game_connection_support.told_creatures(taken)
     as "the strike is refused Dead"
