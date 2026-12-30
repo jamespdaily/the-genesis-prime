@@ -87,6 +87,10 @@ module = "character/guild/guild"
 name = "flight_purchase"
 module = "character/flight_purchase"
 
+[[feature]]
+name = "pvp_flag"
+module = "character/pvp_flag"
+
 [[message]]
 id = 0x0003
 name = "server_hello"
@@ -10105,6 +10109,36 @@ summary = "the client's 'ignore duel requests' switch: 1 to be asked to no duel"
 fields = [
   { name = "ignore", kind = "unsigned", bits = 1, evidence = "opcode.0x170", named_by = "opcode.0x170" },
 ]
+
+[[message]]
+id = 0x0173
+name = "pvp_flag_set"
+direction = "client_to_server"
+feature = "pvp_flag"
+process = "character_after_unit"
+evidence = "opcode.0x173"
+summary = "the client turns its PvP flag on (1) or off (0); while the time until the flag goes off runs it sends 1, which keeps the flag"
+fields = [
+  { name = "on", kind = "unsigned", bits = 1, evidence = "opcode.0x173", named_by = "opcode.0x173" },
+]
+
+[[message]]
+id = 0x013E
+name = "pvp_flag_timer"
+direction = "server_to_client"
+evidence = "opcode.0x13e"
+summary = "the time until the player's PvP flag goes off, which the client counts down; it does not clear the flag itself"
+fields = [
+  { name = "time_left_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x13e", named_by = "opcode.0x13e" },
+]
+
+[[message]]
+id = 0x013D
+name = "pvp_flag_timer_ended"
+direction = "server_to_client"
+evidence = "opcode.0x13d"
+summary = "the PvP flag no longer goes off: the client ends the time shown; its body is empty"
+fields = []
 
 [[message]]
 id = 0x00EB

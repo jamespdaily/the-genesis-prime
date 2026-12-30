@@ -329,6 +329,7 @@ import genesis_prime/data/message/pre_game_activity.{type PreGameActivity}
 import genesis_prime/data/message/premium_lockbox_key_request.{
   type PremiumLockboxKeyRequest,
 }
+import genesis_prime/data/message/pvp_flag_set.{type PvpFlagSet}
 import genesis_prime/data/message/quest_abandon.{type QuestAbandon}
 import genesis_prime/data/message/quest_accept.{type QuestAccept}
 import genesis_prime/data/message/quest_ignore.{type QuestIgnore}
@@ -693,6 +694,7 @@ pub type ClientMessage {
   DuelAccept(message: DuelAccept)
   DuelForfeit(message: DuelForfeit)
   DuelIgnoreRequests(message: DuelIgnoreRequests)
+  PvpFlagSet(message: PvpFlagSet)
   GuildStandardChange(message: GuildStandardChange)
   HolomarkVisibility(message: HolomarkVisibility)
 }
@@ -1580,6 +1582,7 @@ pub fn decode(
     0x00EA -> decoded(body, message_id, duel_forfeit.decode, DuelForfeit)
     0x0170 ->
       decoded(body, message_id, duel_ignore_requests.decode, DuelIgnoreRequests)
+    0x0173 -> decoded(body, message_id, pvp_flag_set.decode, PvpFlagSet)
     0x04A6 ->
       decoded(
         body,
@@ -1884,6 +1887,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     DuelAccept(message:) -> duel_accept.encode(message)
     DuelForfeit(message:) -> duel_forfeit.encode(message)
     DuelIgnoreRequests(message:) -> duel_ignore_requests.encode(message)
+    PvpFlagSet(message:) -> pvp_flag_set.encode(message)
     GuildStandardChange(message:) -> guild_standard_change.encode(message)
     HolomarkVisibility(message:) -> holomark_visibility.encode(message)
   }
@@ -2142,6 +2146,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     DuelAccept(..) -> duel_accept.message_id
     DuelForfeit(..) -> duel_forfeit.message_id
     DuelIgnoreRequests(..) -> duel_ignore_requests.message_id
+    PvpFlagSet(..) -> pvp_flag_set.message_id
     GuildStandardChange(..) -> guild_standard_change.message_id
     HolomarkVisibility(..) -> holomark_visibility.message_id
   }
@@ -2400,6 +2405,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | DuelAccept(..)
     | DuelForfeit(..)
     | DuelIgnoreRequests(..)
+    | PvpFlagSet(..)
     | GuildStandardChange(..)
     | HolomarkVisibility(..) -> None
   }
@@ -2658,6 +2664,7 @@ pub fn name(message: ClientMessage) -> String {
     DuelAccept(..) -> "duel_accept"
     DuelForfeit(..) -> "duel_forfeit"
     DuelIgnoreRequests(..) -> "duel_ignore_requests"
+    PvpFlagSet(..) -> "pvp_flag_set"
     GuildStandardChange(..) -> "guild_standard_change"
     HolomarkVisibility(..) -> "holomark_visibility"
   }

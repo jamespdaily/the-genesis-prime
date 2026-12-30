@@ -121,6 +121,7 @@ fn stored(id id: Int, name name: String, level level: Int) -> Character {
     naming: NameStands,
     shown_title_id: 0,
     input_key_set: 3,
+    pvp_flags: 0,
   )
 }
 
@@ -385,6 +386,7 @@ pub fn an_entry_carries_the_body_visuals_of_its_look_and_its_bones_test() -> Nil
       naming: NameStands,
       shown_title_id: 0,
       input_key_set: 3,
+      pvp_flags: 0,
     )
   let #(asking, _) = character_select.started(AccountId(7))
   let assert Ok(#(_, effects)) = listed(asking, [character])

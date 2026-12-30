@@ -456,6 +456,11 @@ pub const neighbour_invite_timer = TimerId(31)
 /// one after `neighbour_invite_timer`.
 pub const account_round_timer = TimerId(32)
 
+/// The timer that fires when the time until the player's PvP flag goes off runs out, while the
+/// player is in the world (genesis_prime/character/pvp_flag). Its number is the next free one
+/// after `account_round_timer`.
+pub const pvp_flag_timer = TimerId(33)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -578,6 +583,7 @@ pub fn timer_of(deadline deadline: character_out.Deadline) -> TimerId {
     character_out.OfAuction -> auction_timer
     character_out.OfVisit -> visit_timer
     character_out.OfNeighbourInvite -> neighbour_invite_timer
+    character_out.OfPvpFlag -> pvp_flag_timer
   }
 }
 

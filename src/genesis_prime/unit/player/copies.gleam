@@ -40,7 +40,7 @@ import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/copy.{
   type Bars, type Change, type Quests, type Revisions, BarsChanged, GearChanged,
   GroupChanged, GuildChanged, ItemsChanged, LevelChanged, PathChanged,
-  QuestsChanged, Revisions, TitleChanged, TradeskillsChanged,
+  PvpFlagChanged, QuestsChanged, Revisions, TitleChanged, TradeskillsChanged,
 }
 import gleam/dict.{type Dict}
 import gleam/int
@@ -238,7 +238,10 @@ pub fn take(
           applied(copies: Copies(..copies, quests:, revisions:), change:)
         PathChanged(path:) ->
           applied(copies: Copies(..copies, path:, revisions:), change:)
-        TitleChanged(..) | GuildChanged(..) | GroupChanged(..) ->
+        TitleChanged(..)
+        | GuildChanged(..)
+        | GroupChanged(..)
+        | PvpFlagChanged(..) ->
           applied(copies: Copies(..copies, revisions:), change:)
         TradeskillsChanged(tiers:) ->
           applied(

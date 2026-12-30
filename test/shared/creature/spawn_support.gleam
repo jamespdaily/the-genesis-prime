@@ -107,6 +107,7 @@ pub const numbers: GameNumbers =
     kill_money_factor: 1.25,
     kill_money_spread: 0.25,
     refund_window_ms: 7_200_000,
+    pvp_flag_off_ms: 300_000,
     craft_hot_distance: 1.0,
     craft_warm_distance: 2.5,
     gear_death_loss_percent: 5,

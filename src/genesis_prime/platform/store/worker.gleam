@@ -7647,6 +7647,7 @@ fn load_character(
           naming: naming(row.needs_rename),
           shown_title_id: row.shown_title_id,
           input_key_set: row.input_key_set,
+          pvp_flags: 0,
         ),
         collected: list.map(collected_rows, fn(row) {
           store.CollectedSpell(spell4_id: row.spell4_id, position: row.position)
@@ -8279,6 +8280,7 @@ fn character(row: sql.ListCharactersRow) -> Character {
     naming: naming(row.needs_rename),
     shown_title_id: row.shown_title_id,
     input_key_set: row.input_key_set,
+    pvp_flags: 0,
   )
 }
 

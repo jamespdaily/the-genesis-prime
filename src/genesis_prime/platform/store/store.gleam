@@ -157,6 +157,8 @@ pub type Character {
     naming: Naming,
     shown_title_id: Int,
     input_key_set: Int,
+    /// The character's PvP flags (`opcode.0x8bd`), 0 as the store reads it.
+    pvp_flags: Int,
   )
 }
 

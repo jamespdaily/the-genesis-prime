@@ -1055,6 +1055,7 @@ fn sign_of(news: unit_news.News) -> Result(load_round.Sign, Nil) {
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.PvpFlags(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
@@ -1262,6 +1263,7 @@ fn character(id: Int) -> store.Character {
     naming: NameStands,
     shown_title_id: 0,
     input_key_set: 3,
+    pvp_flags: 0,
   )
 }
 

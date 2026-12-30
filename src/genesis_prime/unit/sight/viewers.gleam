@@ -863,6 +863,7 @@ pub fn viewer_takes(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.PvpFlags(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
@@ -1389,6 +1390,7 @@ pub fn viewer_takes(
         out.Write(connection_frames.unit_title_frame(unit_id:, title_id:)),
       ])
     }
+    unit_news.PvpFlags(..) -> #(entered, [])
     unit_news.GroupChanged(group_id:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       let entered =
@@ -1961,6 +1963,7 @@ fn creature_news(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.PvpFlags(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
@@ -2060,6 +2063,7 @@ fn life_news(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.PvpFlags(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)

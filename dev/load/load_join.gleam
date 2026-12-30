@@ -77,6 +77,7 @@ pub fn start(
       guild: 0,
       tradeskills: 0,
       group: 0,
+      pvp_flag: 0,
     ),
     move_seq: 0,
     report_seq: 0,

@@ -510,6 +510,8 @@ pub type Timer {
   QuestDeadlineTimer
   /// The earliest moment a drop's corpse in the loot holder runs out.
   LootHolderTimer
+  /// The time until the PvP flag goes off ran out.
+  PvpFlagTimer
   /// The next moment a mail of the player is due or one to or from them runs out.
   MailTimer
   /// The next moment one of the player's commodity orders runs out.

@@ -247,6 +247,8 @@ pub type News {
   /// player's connection sends it, for its own unit; a viewer that first sees the unit gets the
   /// title in its 0x262 instead (`opcode.0x262.player_fields`).
   TitleChanged(title_id: Int)
+  /// The unit's PvP flags changed: 0x8bd (`opcode.0x8bd`).
+  PvpFlags(pvp_flags: Int)
   /// The guild the player's nameplate shows changed: the name and the ids, both empty for
   /// none.
   GuildChanged(guild_name: String, guild_type: Int, guild_ids: List(Int))

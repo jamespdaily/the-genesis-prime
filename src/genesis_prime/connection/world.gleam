@@ -346,6 +346,8 @@ pub fn deadline_due(
       character_message.Fired(trigger: character_message.VisitDue)
     character_out.OfNeighbourInvite ->
       character_message.Timer(timer: character_message.NeighbourInviteTimer)
+    character_out.OfPvpFlag ->
+      character_message.Timer(timer: character_message.PvpFlagTimer)
   }
   case deadline {
     // The invite outlasts a map change, so its wait may end with the player between two maps.
@@ -358,7 +360,8 @@ pub fn deadline_due(
     | character_out.OfMail
     | character_out.OfMarket
     | character_out.OfAuction
-    | character_out.OfVisit -> fired_in_the_world(session:, now:, message:)
+    | character_out.OfVisit
+    | character_out.OfPvpFlag -> fired_in_the_world(session:, now:, message:)
   }
 }
 

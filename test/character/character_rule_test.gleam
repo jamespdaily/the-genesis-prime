@@ -168,6 +168,7 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       guild: 0,
       tradeskills: 0,
       group: 0,
+      pvp_flag: 0,
     )
   }
   let path_at = fn(path) { Revisions(..held_at(0, 0, 0, 0, 0), path:) }
@@ -340,6 +341,7 @@ pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test
         guild: 0,
         tradeskills: 0,
         group: 0,
+        pvp_flag: 0,
       )),
       unconfirmed: [spend],
     )
@@ -437,6 +439,7 @@ fn fresh() -> Barrier {
     guild: 0,
     tradeskills: 0,
     group: 0,
+    pvp_flag: 0,
   ))
 }
 
@@ -534,6 +537,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           guild: 0,
           tradeskills: 0,
           group: 0,
+          pvp_flag: 0,
         )),
       ],
       [
@@ -555,6 +559,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           guild: 0,
           tradeskills: 0,
           group: 0,
+          pvp_flag: 0,
         )),
         Apply(BarsKind, 1),
       ],
@@ -595,6 +600,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           guild: 0,
           tradeskills: 0,
           group: 0,
+          pvp_flag: 0,
         )),
       ],
       [nothing, settled(1, [frame(0x1)])],
@@ -639,6 +645,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           guild: 0,
           tradeskills: 0,
           group: 0,
+          pvp_flag: 0,
         )),
       ],
       [
@@ -671,6 +678,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       guild: 0,
       tradeskills: 0,
       group: 0,
+      pvp_flag: 0,
     )
     as "the other kinds' revisions do not move"
   assert sent.level_wait == None
@@ -693,6 +701,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       guild: 0,
       tradeskills: 0,
       group: 0,
+      pvp_flag: 0,
     )
     as "the other kinds' revisions do not move"
   assert sent.level_wait == None

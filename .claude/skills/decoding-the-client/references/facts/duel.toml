@@ -82,3 +82,19 @@ gap = "Read from the code, not seen live. In a live duel, press an attack at the
 statement = "Message 0x170 (368), client to world server: the player's wish to ignore duel requests, 1 bit, 1 to ignore them. The client sends it only when the wish differs from bit 3 (value 8) of the flags word the server last sent (opcode.0xfe), and stores nothing itself, so the server answers with 0xfe."
 proof = "Lua sender 0x140701290 (saved C 8eb22adb6de47956): it reads the word at game 0x6328, sets or clears 8 in a copy by its argument and calls SendWorldMessage with 0x170 and that one value only when the copy differs from the word. Registered in 0x14006c290 line 366 with a record of 4 bytes and the writer 0x14007e610, which writes one bit."
 grade = "sure"
+
+["opcode.0x173"]
+statement = "Message 0x173 (371), client to world server: turn the PvP flag on (1) or off (0). Body: 1 bit. The client sends 0 only when it is flagged and no time is running until the flag goes off; while that time runs it sends 1, which keeps the flag. It sends nothing while the server forces the flag (bit 1 of the unit's PvP flags) or while an active PvP quest is in the log."
+proof = "Lua sender 0x140701090 by llvm-objdump: 0x1407010a6 the flags word 0x15a8 and 2; 0x1407010c3 the count of active PvP quests 0x1405fd420 (Quest2 word 5 is 3 and the state is not 2); 0x1407010db IsUnitPvpFlagged; 0x1407010e7 the time left 0x1403b5ea0; 0x140701105 mov edx, 0x173. The slash command's sender 0x1403b5ef0 has the same tests. Writer registered in 0x14006c290 line 362: 1 bit."
+grade = "fairly sure"
+gap = "A fourth test, the own unit's word 0x2ac being non-zero, was not identified. Find its writer."
+
+["opcode.0x13e"]
+statement = "Message 0x13e (318), world server to client: the time until the player's PvP flag goes off, in milliseconds (32 bits). The client counts it down and does not clear the flag itself: the server sends 0x8bd at the end."
+proof = "Dispatched at 0x1403efc72 in 0x1403ec6a0: game 0x6de8 = now + the value. 0x1403b5ea0 (saved C 8eb22adb6de47956) returns the time left while the unit is flagged and clears only 0x6de8. Registered in 0x14006c290 line 502 with a 32-bit reader."
+grade = "sure"
+
+["opcode.0x13d"]
+statement = "Message 0x13d (317), world server to client: the PvP flag no longer goes off; the time shown ends. It has no body."
+proof = "Dispatched at 0x1403efcae in 0x1403ec6a0: game 0x6de8 = 0. Registered in 0x14006c290 line 503 with ReadEmptyBody."
+grade = "sure"
