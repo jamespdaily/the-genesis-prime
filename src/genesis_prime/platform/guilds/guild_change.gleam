@@ -556,13 +556,14 @@ fn perk_activated(
   }
 }
 
-/// What the guild's news list is told of a write of the character `actor`, in the order told.
-/// `facts` are those the write was decided on.
+/// What the guild's news list is told of a write of the character `actor`, in the order told:
+/// nothing for a kind with no news. `facts` are those the write was decided on.
 pub fn news(
   facts facts: Facts,
   write write: Write,
   actor actor: CharacterId,
 ) -> List(store.GuildNewsEvent) {
+  use <- bool.guard(!holds_things(facts.kind), [])
   let ranked = fn(member, new_rank) {
     case facts.other {
       Some(other) -> [
@@ -712,9 +713,14 @@ fn with_value(
   }
 }
 
-/// Whether the named guild's kind has what `change` is of. A guild that is gone has no kind,
-/// and is refused as one the asker is not in. That 39 answers what a circle does not have is
-/// the server's choice.
+/// Whether the named guild's kind has a bank, news and the rest a guild has. A guild that is
+/// gone has no kind, and is refused as one the asker is not in.
+fn holds_things(kind: Option(guild_kind.Kind)) -> Bool {
+  option.map(kind, fn(kind) { kind.holds_things }) |> option.unwrap(True)
+}
+
+/// Whether the named guild's kind has what `change` is of. That 39 answers what a circle does
+/// not have is the server's choice.
 fn kind_has(kind: Option(guild_kind.Kind), change: GuildChange) -> Bool {
   case change {
     store.MoveMoney(..)
@@ -728,8 +734,7 @@ fn kind_has(kind: Option(guild_kind.Kind), change: GuildChange) -> Bool {
     | store.ActivatePerk(..)
     | store.SetBanner(..)
     | store.SetMessageOfTheDay(..)
-    | store.SetInfo(..) ->
-      option.map(kind, fn(kind) { kind.holds_things }) |> option.unwrap(True)
+    | store.SetInfo(..) -> holds_things(kind)
     store.Join(..)
     | store.Leave(..)
     | store.Kick(..)

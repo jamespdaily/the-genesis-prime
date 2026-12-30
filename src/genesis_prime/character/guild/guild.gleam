@@ -1868,13 +1868,16 @@ fn joined_frame(
 }
 
 /// A guild or circle added at the end of the view. Before the first 0x497 it has no frame of
-/// its own, since that one brings it.
+/// its own, since that one brings it. One the view holds is left: a standing read after a
+/// founding can come before the founding's own answer.
 fn added(
   state: State,
   tables: table_store.Tables,
   counted: guilds_rule.Counted,
   now_unix_ms: Int,
 ) -> #(State, List(Effect)) {
+  let held = membership(state.guilds, counted.guild.guild_id)
+  use <- bool.guard(result.is_ok(held), #(state, []))
   let frames = case state.listed {
     True -> [joined_frame(state.realm_id, tables, counted, now_unix_ms)]
     False -> []
@@ -2298,6 +2301,7 @@ pub fn gaps() -> List(gap.Entry) {
       "A line in a circle's chat is refused as a channel the player does not hold, though the client makes the channel.",
       "A character's nameplate shows the name of its guild only: a circle cannot be picked for it.",
       "The achievement of joining a circle (row 4884) is not earned.",
+      "An accept pressed on the window of a circle's invitation that ran out takes whichever invitation the player holds, a guild's too: the client's answer (0x0490) names none.",
       "The vote right of a circle's ranks gives nothing: votes are not built.",
       "That a request a circle has no use for is answered UnableToProcess is the server's choice.",
       "A player who holds an invitation is told that its own invitation which ran out was declined.",
@@ -2370,10 +2374,10 @@ fn data(
     member_count: guild.member_count,
     online_count:,
     influence: guild.influence,
-    bonus_influence_remaining: guild_bank.bonus_left(
-      tables:,
-      used: guild.bonus_used,
-    ),
+    bonus_influence_remaining: case guild.kind.holds_things {
+      True -> guild_bank.bonus_left(tables:, used: guild.bonus_used)
+      False -> 0
+    },
     money: guild.bank_money,
     war_coins: 0,
     bank_tab_count: tab_count,

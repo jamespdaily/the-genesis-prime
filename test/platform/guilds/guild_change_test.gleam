@@ -200,6 +200,12 @@ pub fn guild_decide_counts_only_the_kind_it_joins_test() -> Nil {
       Error(guild_result.AtMaxCircleCount),
     ),
     #(
+      "a circle that is full at the accept",
+      Facts(..joining(circle, None, 4), member_count: 500),
+      join,
+      Error(guild_result.CannotInviteGuildFull),
+    ),
+    #(
       "a second guild",
       joining(guild, None, 1),
       join,

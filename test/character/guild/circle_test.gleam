@@ -161,6 +161,9 @@ pub fn circle_world_entry_lists_each_once_test() -> Nil {
   assert list.map(sent.guilds, fn(one) { #(one.guild_id, one.guild_type) })
     == [#(100, 2), #(7, 1), #(101, 2)]
   assert sent.nameplate_guild_index == 1 as "the guild's place"
+  assert list.map(sent.guilds, fn(one) { one.bonus_influence_remaining > 0 })
+    == [False, True, False]
+    as "a circle has no influence"
   assert list.length(sent.members) == 3 && list.length(sent.bank_states) == 3
   assert channels(effects) == [GuildId(7)]
 
@@ -323,6 +326,12 @@ pub fn circle_is_founded_without_a_registrar_test() -> Nil {
       assert after.guilds == unsettled.guilds && guilds.frames(effects) == []
     },
   )
+
+  // A standing read after the founding can come before the founding's own answer.
+  let #(founded, _, frames) = founds(member_of(own(), [oak(1), ring(1, 102)]))
+  assert ids(founded.guild) == [7, 102] as "the circle is in the view once"
+  assert changes(list.map(frames, Send)) == []
+    as "the standing's 0x493 brought it"
 
   // Before 0x497 went, it brings the circle: no 0x493 goes before it.
   let #(founded, _, frames) = founds(guilds.entered(own(), realm))

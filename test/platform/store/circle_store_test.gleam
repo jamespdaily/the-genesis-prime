@@ -108,7 +108,7 @@ pub fn circle_store_delete_counts_what_it_leads_and_leaves_the_rest_test() -> Ni
   // The first leads the guild and both circles; it gives the second circle away.
   guild_store_support.joins(store:, number: second.number, guild: other)
   let #(epoch, _) = guild_store_support.settle(store:, characters: [])
-  let assert ForGuilds(store.GuildNoted(..)) =
+  let assert ForGuilds(store.GuildChanged(..)) =
     account_store_support.ask(
       store:,
       request: guild_store_support.change_of(
@@ -117,7 +117,7 @@ pub fn circle_store_delete_counts_what_it_leads_and_leaves_the_rest_test() -> Ni
         change: store.MakeLeader(guild: other, name: "Abe Cd", data: 1),
       ),
     )
-    as "the lead of a circle passes"
+    as "the lead of a circle passes, and no news line is written"
 
   assert guild_store_support.delete(store:, founder: first)
     == store.ForSelect(store.Deleted(store.GuildLeaderRefused(led: 2)))

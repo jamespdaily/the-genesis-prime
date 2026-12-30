@@ -734,11 +734,13 @@ pub fn guild_character_create_refusals_test() -> Nil {
     guild_result.AtMaxGuildCount,
     "in a guild already",
   )
-  refused(
-    GuildRegister(..guilds.a_request(), guild_type: 2),
-    guild_result.UnableToProcess,
-    "not a guild",
-  )
+  list.each([3, 4, 5, 6, 7], fn(guild_type) {
+    refused(
+      GuildRegister(..guilds.a_request(), guild_type:),
+      guild_result.UnableToProcess,
+      "neither a guild nor a circle",
+    )
+  })
   list.each(
     ["", "Ab", "Two  Spaces", " Lead", "Tail ", "Under_score"],
     fn(name) {
