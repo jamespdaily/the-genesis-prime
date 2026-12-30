@@ -30,6 +30,7 @@ import pog
 import simplifile
 import support/content_support
 import support/database_support.{type Shared}
+import support/event_wait
 import tools/open_wait
 import tools/owned_test
 import unitest
@@ -690,8 +691,13 @@ pub fn two_runs_at_once_apply_a_place_once_test() -> Nil {
       )
     })
   })
-  open_wait.named(what: "both runs to wait for the record", wait: fn() {
-    until_both_wait(shared, database, ended)
+  event_wait.until("both runs to wait for the record", fn() {
+    database_support.printed(
+      shared:,
+      database:,
+      query: "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> pg_backend_pid()",
+    )
+    == "2"
   })
   content_support.let_go(held:)
   let printed =
@@ -704,29 +710,6 @@ pub fn two_runs_at_once_apply_a_place_once_test() -> Nil {
   assert list.count(printed, string.contains(_, "applying place/a")) == 1
     as string.join(printed, "\n")
   assert planted(shared, database) == ["a:1:218"]
-}
-
-/// Returns once two connections of the database wait for a lock, and fails if a run ends
-/// first: it then held no lock against the other.
-fn until_both_wait(
-  shared: Shared,
-  database: String,
-  ended: process.Subject(Result(String, database_support.CommandFailed)),
-) -> Nil {
-  let waiting =
-    database_support.printed(
-      shared:,
-      database:,
-      query: "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> pg_backend_pid()",
-    )
-  case waiting {
-    "2" -> Nil
-    _ -> {
-      let assert Error(Nil) = process.receive(ended, within: 20)
-        as "no run ends while the record is held"
-      until_both_wait(shared, database, ended)
-    }
-  }
 }
 
 pub fn a_missing_places_folder_is_refused_test() -> Nil {

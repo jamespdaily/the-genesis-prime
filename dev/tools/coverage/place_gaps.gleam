@@ -22,16 +22,13 @@ pub fn sentences(text: String) -> List(String) {
 
 /// The gaps of every place file, in the files' name order, and then of them all.
 pub fn gaps() -> List(Entry) {
-  let assert Ok(names) = simplifile.read_directory(folder)
-    as "the folder of place files"
   let written =
-    names
+    read(simplifile.read_directory(folder), folder)
     |> list.filter(string.ends_with(_, ".sql"))
     |> list.sort(string.compare)
     |> list.flat_map(fn(name) {
-      let assert Ok(text) = simplifile.read(folder <> "/" <> name)
-        as "a place file"
-      sentences(text)
+      let path = folder <> "/" <> name
+      sentences(read(simplifile.read(path), path))
     })
   list.map(
     list.append(written, [
@@ -39,4 +36,13 @@ pub fn gaps() -> List(Entry) {
     ]),
     Entry(area: "Dungeons", missing: _),
   )
+}
+
+/// What was read at `path`; the measure stops when it cannot be, so it never prints too few.
+fn read(found: Result(a, simplifile.FileError), path: String) -> a {
+  case found {
+    Ok(value) -> value
+    Error(why) ->
+      panic as { path <> " not read: " <> simplifile.describe_error(why) }
+  }
 }
