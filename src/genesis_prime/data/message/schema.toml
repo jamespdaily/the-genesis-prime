@@ -5156,7 +5156,7 @@ direction = "server_to_client"
 evidence = "opcode.0x237"
 summary = "the server ends the player's interaction with a unit: the client closes the window it holds on that unit and sends nothing back"
 fields = [
-  { name = "unit_id", kind = "unsigned", bits = 16, evidence = "0x14007ab50", named_by = "opcode.0x237" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007ab50", named_by = "opcode.0x237" },
 ]
 
 [[message]]

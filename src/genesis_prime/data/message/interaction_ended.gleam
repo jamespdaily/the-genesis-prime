@@ -24,14 +24,14 @@ pub type InteractionEnded {
 /// written.
 pub fn encode(message: InteractionEnded) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("unit_id", message.unit_id, 16)
+  |> bit_stream.write_unsigned("unit_id", message.unit_id, 32)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(InteractionEnded, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(unit_id, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(unit_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(InteractionEnded(unit_id:))
 }
