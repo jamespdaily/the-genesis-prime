@@ -46,6 +46,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type GuildStanding, GuildId}
 import genesis_prime/shared/guild/guild_tell.{type Tell}
 import genesis_prime/shared/unit/copy.{Nameplate}
+import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -461,12 +462,18 @@ pub fn circle_never_stands_for_the_guild_test() -> Nil {
     )
   assert guilds.told(effects)
     == [guilds_rule.BankTab(guild: GuildId(7), tab: 0, sent_ms: 0)]
+  // A loaded tab is judged by the guild's rank alone, so no standing is asked again.
+  let read = guilds_rule.TabRead(guild: GuildId(7), tab: 0, read: Ok([]))
+  let #(loaded, effects) = given(both, own(), read)
+  assert dict.has_key(loaded.loaded, 0) && loaded.settled
+  assert guilds.told(effects) == []
   let news = fn(guild_id) {
     operated(both, own(), guild_operation.RequestEventLog, guild_id, "").1
   }
   assert guilds.told(news(7)) == [News(guild: GuildId(7), sent_ms: 0)]
   assert guilds.results(guilds.frames(news(100)))
     == [guild_result.UnableToProcess]
+  // The unit and the who list read the guild from here.
   assert guild.nameplate(both) == Some(Nameplate(7, "Guild7"))
   assert guild.banner(both) == Some(banner)
   let group = [own().character_id, guilds.character(2)]
