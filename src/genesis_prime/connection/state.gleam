@@ -457,7 +457,7 @@ pub const neighbour_invite_timer = TimerId(31)
 pub const account_round_timer = TimerId(32)
 
 /// The timer that fires when the earliest running rental's time is over, while the player is in
-/// the world (genesis_prime/shared/spell/ability_book `next_ending`).
+/// the world (genesis_prime/shared/spell/ability_book `next_rental_end`).
 pub const rental_timer = TimerId(33)
 
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every

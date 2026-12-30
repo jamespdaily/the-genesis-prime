@@ -1525,7 +1525,7 @@
 49684	76621	no target	removed	-	-
 49703	76735	refused 285	kept	-	-
 49818	77268	refused 285	kept	-	-
-49854	77357	refused 285	kept	-	-
+49854	77357	effect	removed	-	-
 49969	67476	refused 285	kept	-	-
 49970	67476	refused 285	kept	-	-
 49971	67476	refused 285	kept	-	-
@@ -1535,7 +1535,7 @@
 49975	67476	refused 285	kept	-	-
 49976	67478	refused 285	kept	-	-
 49977	67478	refused 285	kept	-	-
-49979	77503	refused 285	kept	-	-
+49979	77503	effect	removed	-	-
 49980	77505	effect	removed	-	-
 49982	67476	refused 285	kept	-	-
 49983	67476	refused 285	kept	-	-
@@ -1963,7 +1963,7 @@
 74268	77574	effect	removed	-	-
 74269	77575	effect	removed	-	-
 74274	80117	refused 285	kept	-	-
-74276	80223	refused 285	kept	-	-
+74276	80223	effect	removed	-	-
 74278	67476	refused 285	kept	-	-
 74300	80087	effect	removed	-	-
 74301	80091	effect	removed	-	-
