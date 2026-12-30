@@ -39,10 +39,10 @@ import genesis_prime/character/loot_holder.{type Corpse, type Holder}
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
-import genesis_prime/character/pvp_flag
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_reward
+import genesis_prime/character/pvp_flag
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in

@@ -87,11 +87,11 @@ import genesis_prime/character/character_out
 import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
-import genesis_prime/character/pvp_flag
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
+import genesis_prime/character/pvp_flag
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/residence/visit
 import genesis_prime/character/who_list

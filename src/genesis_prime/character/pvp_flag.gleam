@@ -142,10 +142,7 @@ pub fn join_frames(flag flag: Flag, now_ms now_ms: Int) -> List(Frame) {
 pub fn timer_frame(time_left_ms time_left_ms: Int) -> Frame {
   Frame(
     message_id: pvp_flag_timer.message_id,
-    body: bit_stream.must(
-      PvpFlagTimer(time_left_ms:),
-      pvp_flag_timer.encode,
-    ),
+    body: bit_stream.must(PvpFlagTimer(time_left_ms:), pvp_flag_timer.encode),
   )
 }
 

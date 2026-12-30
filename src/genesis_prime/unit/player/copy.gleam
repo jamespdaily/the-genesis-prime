@@ -140,8 +140,7 @@ pub fn applied(
             written:,
           ))
         GroupChanged(group_id:) -> Ok(grouped(held:, group_id:, written:))
-        PvpFlagChanged(pvp_flags:) ->
-          Ok(flagged(held:, pvp_flags:, written:))
+        PvpFlagChanged(pvp_flags:) -> Ok(flagged(held:, pvp_flags:, written:))
         // The unit writes nothing for the items: `copies` holds them, and what it reads (the
         // item a press names, the checks of a prerequisite) is read from there.
         ItemsChanged(..) ->
