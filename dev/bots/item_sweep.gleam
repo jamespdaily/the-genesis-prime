@@ -231,7 +231,7 @@ fn used(
       seen: heard.seen,
       frames: heard.frames,
     )
-  #(waited(bot:, expected:, answer: reply), reply, gave)
+  #(waited(bot:, expected:), reply, gave)
 }
 
 fn watch(
@@ -315,17 +315,11 @@ fn classified(
   )
 }
 
-/// The bot after the wait the use asks for: the spell's cast, channel and cooldown and a margin,
-/// unless the server refused the use, which holds the player for no time.
-fn waited(
-  bot bot: Bot,
-  expected expected: Expected,
-  answer answer: Answer,
-) -> Bot {
-  case answer {
-    answer.Used(cast: spell_answer.Refused(..), ..) -> bot
-    _ -> ticked(bot:, ms: expected.recovery_ms + wait_margin_ms)
-  }
+/// The bot after the wait a use asks for: the spell's cast, channel and cooldown and a margin. A
+/// refusal is waited out as a use is, so an item whose answer changes moves no later item to
+/// another moment, where another creature may stand in reach.
+fn waited(bot bot: Bot, expected expected: Expected) -> Bot {
+  ticked(bot:, ms: expected.recovery_ms + wait_margin_ms)
 }
 
 /// The bot after it deleted each item it holds and read what the server wrote.
