@@ -23,6 +23,9 @@
 ////   item names it
 ////   (`objective_action.named`): an objective a cast advances stays open until the cast
 ////   counts, not when a creature is clicked.
+//// - **A path-locked creature** also serves when a gate of its own names no quest, since an
+////   open gate lifts the lock (`activate.offers_click_through_own_gate`,
+////   `Creature2.objective_link`).
 ////
 //// - **A pane creature's start** is not checked by the load, which has no spawn table;
 ////   `objective_spawn.place` stands one at the marker where no stored row serves it. A row
@@ -86,7 +89,7 @@ pub fn select(
               player: player.0,
               creature_id: _,
             ),
-            missing: "no creature the client offers a click on that has no quest link, is not Hostile to the "
+            missing: "no creature the client offers a click on that has no quest link or only a gate of its own, is not Hostile to the "
               <> player.1
               <> " faction and whose activate spell the server builds",
           )
@@ -123,7 +126,8 @@ fn players_of(
 /// offers one (`activate.offers_click`) and links no quest (`objective_link.has_link`: the
 /// client offers a closed link no use, and a link is closed to a player without its quest, or
 /// once its objective is done, which would leave the row's objective with nothing to click),
-/// the creature is not Hostile to the faction (the client offers a hostile unit no use,
+/// or it is path-locked with a gate that names no quest, which the client offers once the gate
+/// opens (`activate.offers_click_through_own_gate`); the creature is not Hostile to the faction (the client offers a hostile unit no use,
 /// `activate.Withheld`), and the server builds every activate spell its columns name.
 fn clickable(
   tables tables: table_store.Tables,
@@ -133,8 +137,13 @@ fn clickable(
 ) -> Bool {
   case creature2.get(tables, Creature2Id(creature_id)) {
     Ok(row) ->
-      activate.offers_click(row:)
-      && !objective_link.has_link(row:)
+      {
+        { activate.offers_click(row:) && !objective_link.has_link(row:) }
+        || activate.offers_click_through_own_gate(
+          activations: activate.activations(tables:),
+          row:,
+        )
+      }
       && !faction_level.hostile(levels:, from: player, to: row.faction_id)
       && click_built(tables:, row:)
     Error(Nil) -> False

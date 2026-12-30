@@ -5,7 +5,7 @@ Creature2	32269	the exit of Everstar Grove	zone_exit_test
 Creature2	39962	the exit of Crimson Isle	zone_exit_test
 Creature2	46980	the exit of Levian Bay	zone_exit_test
 Creature2	24482	an activate spell that asks no yes or no, objective 8365's creature	zone_exit_test
-Creature2	31792	the Warbot whose kill opens the Crimson Isle gate	exit_steps_test
+Creature2	31792	the Warbot whose kill opens the Crimson Isle gate	objective_click_script_test
 Quest2	3963	Northern Wilds departure, objective 5201	zone_exit_test
 Quest2	5594	Crimson Isle departure, objectives 8249, 8365, 8366	zone_exit_test
 Quest2	5866	Levian Bay departure, objectives 8998, 8999	zone_exit_test
@@ -14,6 +14,70 @@ WorldLocation2	12354	the landing from Northern Wilds	zone_exit_test
 WorldLocation2	23560	the landing from Everstar Grove	zone_exit_test
 WorldLocation2	20092	the landing from Crimson Isle	zone_exit_test
 WorldLocation2	24957	the landing from Levian Bay	zone_exit_test
+WorldLocation2	45401	a marker of objective 5201	click_objective_test
+WorldLocation2	45402	a marker of objective 5201	click_objective_test
+WorldLocation2	18014	the marker of objective 8366	click_objective_test
+WorldLocation2	17824	the marker of objective 8249	click_objective_test
+[tables]
+table
+ClientSideInteraction
+[ClientSideInteraction]
+ID	interactionType	threshold	duration	incrementValue	windowSize	decay	flags	tapTime0	tapTime1	visualEffectId0	visualEffectId1	visualEffectId2	visualEffectId3	visualEffectIdTarget00	visualEffectIdTarget01	visualEffectIdTarget02	visualEffectIdTarget03	visualEffectIdTarget04	visualEffectIdCaster00	visualEffectIdCaster01	visualEffectIdCaster02	visualEffectIdCaster03	visualEffectIdCaster04	localizedTextIdContext
+58	1	1200	15000	300	0	1200	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+79	2	0	2500	0	600	0	0	1000	0	198	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+175	4	0	60000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	33737	0	21591	0	0	96113
+176	1	900	10000	100	0	100	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	172478
+196	1	8000	8000	500	0	300	0	0	0	0	0	0	0	0	0	0	0	0	2052	0	0	0	0	0
+197	4	0	30000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	192776
+201	4	0	30000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	194138
+211	4	0	30000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	200488
+238	4	0	60000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	227787
+266	4	0	60000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	236496
+268	5	3	2000	2	0	0	0	0	0	1365	0	0	0	12978	0	0	0	0	0	0	21591	13149	0	242042
+296	1	2000	5000	400	0	500	0	0	0	0	0	0	0	0	0	0	0	0	21837	0	0	0	0	0
+318	4	0	60000	0	0	0	1	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	254998
+330	2	0	3000	0	500	0	0	1000	2500	0	0	0	0	15808	15808	0	0	0	0	0	0	0	0	261493
+356	4	0	60000	0	0	0	1	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	267450
+357	4	0	60000	0	0	0	1	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	267451
+359	6	2657	10000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	325023
+414	4	0	60000	0	0	0	1	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	301689
+456	5	2	4000	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	313101
+486	1	800	15000	100	0	150	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	328969
+488	1	500	15000	100	0	150	0	0	0	0	0	0	0	20460	0	0	0	0	146	0	0	0	0	330513
+489	4	0	30000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	335292
+503	4	0	60000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	347103
+544	4	0	60000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	365614
+547	6	74806	25000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	369595
+548	6	4580247	25000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	369596
+549	6	972158079	25000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	369597
+567	4	0	60000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	374369
+621	2	0	2000	0	200	0	0	800	1400	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+766	1	1250	10000	150	0	600	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	411852
+767	1	1250	10000	150	0	600	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	412221
+796	4	0	5000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	415311
+817	4	0	10000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	421770
+837	1	1000	10000	250	0	350	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	425145
+848	4	0	30000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	430447
+849	1	2000	5000	400	0	500	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	431195
+875	3	4	10000	0	400	2000	0	500	1500	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+897	4	0	60000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	449636
+898	4	0	30000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	449637
+920	4	0	60000	0	0	0	1	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	455393
+921	4	0	60000	0	0	0	1	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	455599
+922	4	0	60000	0	0	0	1	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	455600
+923	4	0	60000	0	0	0	1	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	455601
+924	4	0	60000	0	0	0	1	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	455607
+938	4	0	60000	0	0	0	1	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	463957
+940	0	1000	5000	0	0	4000	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	465608
+991	1	1500	15000	400	0	600	0	0	0	0	0	0	0	13881	0	0	0	0	0	0	0	0	0	0
+998	5	2	10000	2	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	0	0	0	495163
+1046	2	0	2000	0	300	0	0	650	1300	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	537869
+1084	5	3	10000	2	0	0	0	0	0	36149	0	0	0	0	0	0	0	0	0	0	0	0	0	572314
+1245	4	0	60000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	640936
+1246	4	0	60000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	641034
+1253	4	0	60000	0	0	0	0	0	0	28463	0	0	0	0	0	0	0	0	0	0	21591	0	0	677193
+1310	4	0	30000	0	0	0	0	0	0	1362	0	0	0	0	0	0	0	0	0	0	21591	0	0	689557
+1321	4	0	30000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	706627
 [Creature2]
 ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRaceId	creature2DifficultyId	creature2ArcheTypeId	creature2TierId	creature2ModelInfoId	creature2DisplayGroupId	creature2OutfitGroupId	prerequisiteIdVisibility	modelScale	spell4IdActivate00	spell4IdActivate01	spell4IdActivate02	spell4IdActivate03	prerequisiteIdActivateSpell00	prerequisiteIdActivateSpell01	prerequisiteIdActivateSpell02	prerequisiteIdActivateSpell03	activateSpellCastTime	activateSpellMinRange	activateSpellMaxRange	localizedTextIdActivateSpellText	spell4VisualGroupIdActivateSpell	trainerClassIdMask	tradeSkillIdTrainer	tradeSkillIdStation	questIdGiven00	questIdGiven01	questIdGiven02	questIdGiven03	questIdGiven04	questIdGiven05	questIdGiven06	questIdGiven07	questIdGiven08	questIdGiven09	questIdGiven10	questIdGiven11	questIdGiven12	questIdGiven13	questIdGiven14	questIdGiven15	questIdGiven16	questIdGiven17	questIdGiven18	questIdGiven19	questIdGiven20	questIdGiven21	questIdGiven22	questIdGiven23	questIdGiven24	questIdReceive00	questIdReceive01	questIdReceive02	questIdReceive03	questIdReceive04	questIdReceive05	questIdReceive06	questIdReceive07	questIdReceive08	questIdReceive09	questIdReceive10	questIdReceive11	questIdReceive12	questIdReceive13	questIdReceive14	questIdReceive15	questIdReceive16	questIdReceive17	questIdReceive18	questIdReceive19	questIdReceive20	questIdReceive21	questIdReceive22	questIdReceive23	questIdReceive24	questAnimStateId	prerequisiteIdAnimState	questAnimObjectiveIndex	flags	uiFlags	activationFlags	aimYawConstraint	aimPitchUpConstraint	aimPitchDownConstraint	item2IdMTXKey00	item2IdMTXKey01	creature2FamilyId	creature2TractId	bindPointId	resourceConversionGroupId	taxiNodeId	pathScientistExperimentationId	datacubeId	datacubeVolumeId	factionId	minLevel	maxLevel	rescanCooldownTypeEnum	rescanCooldown	creature2AffiliationId	itemIdDisplayItemRight	soundEventIdAggro	soundEventIdAware	soundImpactDescriptionIdOrigin	soundImpactDescriptionIdTarget	soundSwitchIdModel	soundCombatLoopId	randomTextLineIdGoodbye00	randomTextLineIdGoodbye01	randomTextLineIdGoodbye02	randomTextLineIdGoodbye03	randomTextLineIdGoodbye04	randomTextLineIdGoodbye05	randomTextLineIdGoodbye06	randomTextLineIdGoodbye07	randomTextLineIdGoodbye08	randomTextLineIdGoodbye09	randomTextLineIdHello00	randomTextLineIdHello01	randomTextLineIdHello02	randomTextLineIdHello03	randomTextLineIdHello04	randomTextLineIdHello05	randomTextLineIdHello06	randomTextLineIdHello07	randomTextLineIdHello08	randomTextLineIdHello09	randomTextLineIdIntro	localizedTextIdDefaultGreeting	randomTextLineIdReturn00	randomTextLineIdReturn01	randomTextLineIdReturn02	randomTextLineIdReturn03	randomTextLineIdReturn04	randomTextLineIdReturn05	randomTextLineIdReturn06	randomTextLineIdReturn07	randomTextLineIdReturn08	randomTextLineIdReturn09	localizedTextIdReturnGreeting	randomTextLineIdCompleted	localizedTextIdCompletedGreeting	unitVoiceTypeId	gossipSetId	unitVisualTypeId	spell4VisualGroupIdAttached	genericStringGroupsIdInteractContext	creature2ActionSetId	creature2ActionTextId	pathMissionIdSoldier	instancePortalId	modelSequenceIdAnimationPriority00	modelSequenceIdAnimationPriority01	modelSequenceIdAnimationPriority02	modelSequenceIdAnimationPriority03	modelSequenceIdAnimationPriority04	prerequisiteIdPriority00	prerequisiteIdPriority01	prerequisiteIdPriority02	prerequisiteIdPriority03	prerequisiteIdPriority04	donutDrawDistance	archiveArticleIdInteractUnlock	tradeskillHarvestingInfoId	ccStateImmunitiesFlags	creature2ResistId	unitVehicleId	creature2DisplayInfoIdPortraitOverride
 24482	10	Q5594 - Control Panel - Quest Objective	205760	2	0	0	29	1	2435	25689	0	0	0x3f800000	1817	0	0	0	0	0	0	0	2000	0x00000000	0x41200000	205846	13702	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	5594	0	1	17	143	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	6	6	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	27	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
@@ -69,6 +133,8 @@ ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
 10508	0	1	32269	0	0	0	0	0	0
 [WorldLocation2]
 ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
+18014	0x4048753e	0x00000000	0xc5fab2c8	0xc4664a95	0xc49f5fed	0x00000000	0x00000000	0x00000000	0x3f800000	870	1225	-1
 20092	0x3f800000	0x00000000	0xc5af9632	0xc474de53	0xc455dcae	0x00000000	0x00000000	0x00000000	0x3f7fffff	22	484	-1
 23560	0x3f800000	0x00000000	0x44808b51	0xc462adc6	0xc53ecace	0xbc600317	0xbf2229ea	0x3ad58fc2	0x3f460e8b	51	1569	-1
 24957	0x3f800000	0x00000000	0xc51adefb	0xc44578ad	0xc56b5a6f	0x00000000	0x3f6f39bf	0x00000000	0xbeb64972	22	1901	-1
+45402	0x40400001	0x00000000	0x458d96b8	0xc42d91c0	0xc5a26108	0x00000000	0x33a00000	0x00000000	0x3f800000	426	602	-1

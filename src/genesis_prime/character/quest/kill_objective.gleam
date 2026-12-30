@@ -100,5 +100,9 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Kill objectives",
       missing: "that a creature of a kill objective's pane starts in its marker's world and that a player can fight it: the load has no spawn table to check it, so a row for a creature that never starts loads and keeps the quest from completing",
     ),
+    gap.Entry(
+      area: "Kill objectives",
+      missing: "the sabotage that objective 8249's text asks beside its kill (quest 5594): the row counts the kill of one Creature2 31792 alone",
+    ),
   ]
 }

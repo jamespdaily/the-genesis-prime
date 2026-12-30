@@ -150,11 +150,17 @@ const path_lock_flag = 0x80
 /// for a player, and the client words 0x6c and 0x148 that make the pick 0, are not read
 /// (`pick`).
 pub fn offers_click(row row: creature2.Creature2) -> Bool {
+  offers_its_spell(row:) && !path_locked(row)
+}
+
+/// Whether the client offers the creature's own activate spell once no path lock holds it: a
+/// column names a spell, activationFlags bit 0x800 is clear and the datacube and the datacube
+/// volume are 0.
+fn offers_its_spell(row row: creature2.Creature2) -> Bool {
   list.any(creature_of(row:).columns, fn(column) { column.spell4_id != 0 })
   && int.bitwise_and(row.activation_flags, no_spell_offer_flag) == 0
   && row.datacube_id == 0
   && row.datacube_volume_id == 0
-  && !path_locked(row)
 }
 
 /// Whether the creature's clicks are locked to the path kinds unless its quest link is open:
@@ -163,12 +169,21 @@ pub fn path_locked(row row: creature2.Creature2) -> Bool {
   int.bitwise_and(row.ui_flags, path_lock_flag) != 0
 }
 
-/// Whether the client offers a click on a path-locked creature once its own gate opens.
+/// Whether the client offers a click on a path-locked creature once a gate of its own opens:
+/// an open link lifts the path lock (`Creature2.objective_link`). The gate is its
+/// `prerequisiteIdAnimState`, and it names no quest, neither in `questAnimStateId` nor in a
+/// type 43 condition, so what opens it is the player's alone and not a quest's state.
 pub fn offers_click_through_own_gate(
-  activations _activations: Activations,
-  row _row: creature2.Creature2,
+  activations activations: Activations,
+  row row: creature2.Creature2,
 ) -> Bool {
-  False
+  offers_its_spell(row:)
+  && path_locked(row)
+  && row.quest_anim_state_id == 0
+  && case dict.get(activations.prerequisites, row.prerequisite_id_anim_state) {
+    Ok(gate) -> prerequisite.objective_links(prerequisite: gate) == []
+    Error(Nil) -> False
+  }
 }
 
 /// Which spell a creature casts for a player.
