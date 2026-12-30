@@ -237,6 +237,10 @@ import genesis_prime/data/message/guild_operation_request.{
 }
 import genesis_prime/data/message/guild_perk_activate.{type GuildPerkActivate}
 import genesis_prime/data/message/guild_register.{type GuildRegister}
+import genesis_prime/data/message/guild_standard_change.{
+  type GuildStandardChange,
+}
+import genesis_prime/data/message/holomark_visibility.{type HolomarkVisibility}
 import genesis_prime/data/message/housing_decor_crate_all.{
   type HousingDecorCrateAll,
 }
@@ -687,6 +691,8 @@ pub type ClientMessage {
   DuelDecline(message: DuelDecline)
   DuelAccept(message: DuelAccept)
   DuelForfeit(message: DuelForfeit)
+  GuildStandardChange(message: GuildStandardChange)
+  HolomarkVisibility(message: HolomarkVisibility)
 }
 
 /// Why a body is not a message the client sends.
@@ -1570,6 +1576,15 @@ pub fn decode(
     0x00E9 -> decoded(body, message_id, duel_decline.decode, DuelDecline)
     0x00E8 -> decoded(body, message_id, duel_accept.decode, DuelAccept)
     0x00EA -> decoded(body, message_id, duel_forfeit.decode, DuelForfeit)
+    0x04A6 ->
+      decoded(
+        body,
+        message_id,
+        guild_standard_change.decode,
+        GuildStandardChange,
+      )
+    0x010C ->
+      decoded(body, message_id, holomark_visibility.decode, HolomarkVisibility)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1864,6 +1879,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     DuelDecline(message:) -> duel_decline.encode(message)
     DuelAccept(message:) -> duel_accept.encode(message)
     DuelForfeit(message:) -> duel_forfeit.encode(message)
+    GuildStandardChange(message:) -> guild_standard_change.encode(message)
+    HolomarkVisibility(message:) -> holomark_visibility.encode(message)
   }
 }
 
@@ -2119,6 +2136,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     DuelDecline(..) -> duel_decline.message_id
     DuelAccept(..) -> duel_accept.message_id
     DuelForfeit(..) -> duel_forfeit.message_id
+    GuildStandardChange(..) -> guild_standard_change.message_id
+    HolomarkVisibility(..) -> holomark_visibility.message_id
   }
 }
 
@@ -2373,7 +2392,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | DuelRequest(..)
     | DuelDecline(..)
     | DuelAccept(..)
-    | DuelForfeit(..) -> None
+    | DuelForfeit(..)
+    | GuildStandardChange(..)
+    | HolomarkVisibility(..) -> None
   }
 }
 
@@ -2629,6 +2650,8 @@ pub fn name(message: ClientMessage) -> String {
     DuelDecline(..) -> "duel_decline"
     DuelAccept(..) -> "duel_accept"
     DuelForfeit(..) -> "duel_forfeit"
+    GuildStandardChange(..) -> "guild_standard_change"
+    HolomarkVisibility(..) -> "holomark_visibility"
   }
 }
 

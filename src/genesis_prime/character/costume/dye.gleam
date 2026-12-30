@@ -46,9 +46,6 @@ const slot_formula = 1326
 /// The GameFormula row of the service tokens a dye save costs.
 const tokens_formula = 1176
 
-/// The bit a packed dye with any channel holds.
-const any_dye = 0x8000_0000
-
 /// One of the seven pieces of a save, as the dyes read it.
 pub type Piece {
   Piece(
@@ -244,16 +241,9 @@ fn channel_price(
 }
 
 fn packed(channels: List(Channel)) -> Int {
-  let indexes =
-    list.index_fold(channels, 0, fn(packed, channel, place) {
-      packed
-      + int.bitwise_shift_left(
-        channel.ramp_index,
-        place * worn_visual.dye_channel_bits,
-      )
-    })
-  case indexes {
-    0 -> 0
-    _ -> any_dye + indexes
+  let indexes = list.map(channels, fn(channel) { channel.ramp_index })
+  case list.all(indexes, fn(index) { index == 0 }) {
+    True -> 0
+    False -> worn_visual.packed_dye(indexes)
   }
 }

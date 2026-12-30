@@ -5,23 +5,29 @@
 --   - The treasures (Creature2 24675) and missile panels (25230) of Skullcano stand at the
 --     client's WorldLocation2 rows 50956 to 50960 and 50953 to 50955, which its
 --     QuestDirection rows 2436 and 2437 name (`client`).
---   - The three named creatures of the Sanctuary, and two of its eight Totems of Flame, stand
---     at another server's places, which it calls guesses (`bezgelor_guess`). Players saw no
---     place for those two totems; they are the two of that server's eight farthest from the
---     six sightings.
+--   - The Sanctuary's Demon (29254) and Ravager (29198) stand at the WorldLocation2 rows that
+--     the rows of their goals 504 and 639 name, 23256 and 23254, each of radius 1 (`client`).
+--   - Its Guardian (28774) stands at the row its goal 629 names, 22136, but that is the middle
+--     of an area of radius 160 which other goals share, and players saw the Guardian 4 to 187
+--     away from it: that it stands there is another server's guess (`bezgelor_guess`), as are
+--     two of the eight Totems of Flame. Players saw no place for those two totems; they are the
+--     two of that server's eight farthest from the six sightings.
 --   - Every other unit stands where players saw it, its page and the day of the sighting on
 --     its row (`retail_record`).
 --
--- A sighting says x and z only, so each height is a floor of the client's files that a fill
--- of its triangles reaches, at the level of the units around it where one does. Six places
--- with no floor at the sighting stand within 0.5 of it. Not proven reachable: the fill of Kel
--- Voreth also spreads outside the dungeon, so a floor far from the height of the units around
--- it proves no way there. Only six or seven of the 14 Data Storages stand at that height, and
--- their goal needs 6; the others stand on ledges. Two Forges stand 2.5 and 3.5 from walked
--- ground, within a click, and their goal needs all six.
+-- A sighting says x and z only, so each height is a floor of the client's files that a walk
+-- over its triangles gets within a click of, at the level of the units around it where one
+-- does. Six places with no floor at the sighting stand within 0.5 of it. A unit at a client row
+-- stands on the floor nearest the row's own height. The walk starts at Kel Voreth's stored
+-- creatures, since its way in is shut to it, and also spreads outside the dungeon, so a floor
+-- far from the height of the units around it proves no way there. Two of the 12 Data Storages,
+-- at (463, 859) and (490, 940), are such, and their goal needs 6.
 --
--- Left out: a Tainted Stem at (218, 221), 2.8 from walked ground; War Supplies at (156, 666)
--- and (219, 776); four sightings of a Foe Sack near (0, 0), off the played area.
+-- Left out: the two Data Storages seen at (721, 667) and (721, 668) in Gurka's room, where no
+-- walk of the room gets within a click of a floor and the next one is 26 above it; a Tainted Stem at (218, 221), 2.8 from walked
+-- ground, where 31 others stand and 15 are needed; War Supplies at (156, 666) and (219, 776);
+-- four sightings of a Foe Sack near (0, 0), off the played area. Of two sightings 1 apart, which
+-- may be one object, both stand.
 --
 -- How many stand is a guess. Where players saw more objects than a goal needs, all that are
 -- not left out stand, as do the 21 lava nodes they saw. 26 Slaves and 20 Pell stand beside
@@ -91,7 +97,7 @@ values
   ('client', 10, 24675, 1263, 1692, -1022.7, -689.01, -384.81, 0, 0, 0, 22830, 0, 219, 219, 0, 0, null, null, false),
   ('client', 10, 24675, 1263, 1692, -974.11, -690.85, -384.49, 0, 0, 0, 22830, 0, 219, 219, 0, 0, null, null, false),
   ('client', 10, 24675, 1263, 1692, -896.22, -693.53, -453.05, 0, 0, 0, 22830, 0, 219, 219, 0, 0, null, null, false),
-  ('client', 10, 24675, 1263, 1692, -868.46, -693.33, -478.76, 0, 0, 0, 22830, 0, 219, 219, 0, 0, null, null, false),
+  ('client', 10, 24675, 1263, 1692, -868.46, -690.45, -478.76, 0, 0, 0, 22830, 0, 219, 219, 0, 0, null, null, false),
   ('retail_record', 10, 24679, 1263, 1220, 197.5, -934.81, -366, 0, 0, 0, 22572, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/grim-grim-foe-sack-20', '20160409205354', true),
   ('retail_record', 10, 24679, 1263, 1220, 223, -935.03, -364, 0, 0, 0, 22572, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/grim-grim-foe-sack-20', '20160409205354', true),
   ('retail_record', 10, 24679, 1263, 1220, 268, -945.4, -399, 0, 0, 0, 22572, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/grim-grim-foe-sack-20', '20160409205354', true),
@@ -139,7 +145,7 @@ values
   ('retail_record', 0, 43173, 1271, 4804, 4932, -780.34, -3163, 0, 0, 0, 28762, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/torine-totem-of-flame-85', '20160410232957', true),
   ('retail_record', 0, 43173, 1271, 1556, 4938, -763.09, -3338, 0, 0, 0, 28762, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/torine-totem-of-flame-85', '20160410232957', true),
   ('retail_record', 0, 43173, 1271, 4804, 4980, -780.77, -3469, 0, 0, 0, 28762, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/torine-totem-of-flame-85', '20160410232957', true),
-  ('bezgelor_guess', 0, 29254, 1271, 1556, 4877.32, -797.96, -3318.37, 0, 0, 0, 24811, 0, 978, 978, 0, 0, null, null, false),
+  ('client', 0, 29254, 1271, 1556, 4877.32, -797.96, -3318.37, 0, 0, 0, 24811, 0, 978, 978, 0, 0, null, null, false),
   ('retail_record', 0, 29222, 1271, 2260, 4197, -786.41, -3443, 0, 0, 0, 25705, 9522, 978, 978, 0, 0, 'http://www.jabbithole.com/npcs/corrupted-elder-priestess-85', '20160409070129', true),
   ('retail_record', 0, 29222, 1271, 2260, 4230, -787.46, -3462, 0, 0, 0, 25705, 9522, 978, 978, 0, 0, 'http://www.jabbithole.com/npcs/corrupted-elder-priestess-85', '20160409070129', true),
   ('retail_record', 0, 29266, 1271, 2260, 4208, -788.15, -3452, 0, 0, 0, 25705, 9524, 978, 978, 0, 0, 'http://www.jabbithole.com/npcs/corrupted-veteran-swordmaiden-85', '20160409033919', true),
@@ -149,7 +155,7 @@ values
   ('retail_record', 0, 29303, 1271, 1348, 4448, -807.96, -3738, 0, 0, 0, 25705, 9523, 978, 978, 0, 0, 'http://www.jabbithole.com/npcs/corrupted-deathbringer-85', '20160409071207', true),
   ('retail_record', 0, 29303, 1271, 1348, 4539, -808.59, -3667, 0, 0, 0, 25705, 9523, 978, 978, 0, 0, 'http://www.jabbithole.com/npcs/corrupted-deathbringer-85', '20160409071207', true),
   ('bezgelor_guess', 0, 28774, 1271, 1554, 4278.82, -794.32, -2668.5, 0, 0, 0, 25603, 0, 978, 978, 0, 0, null, null, false),
-  ('bezgelor_guess', 0, 29198, 1271, 1555, 3614.76, -807.47, -3067.82, 0, 0, 0, 29555, 0, 978, 978, 0, 0, null, null, false),
+  ('client', 0, 29198, 1271, 1555, 3614.76, -807.47, -3067.82, 0, 0, 0, 29555, 0, 978, 978, 0, 0, null, null, false),
   ('retail_record', 0, 32621, 1336, 1661, 121, -787.21, 768, 0, 0, 0, 25913, 9044, 691, 691, 0, 0, 'http://www.jabbithole.com:80/npcs/kel-voreth-slave-21', '20171201094201', true),
   ('retail_record', 0, 32621, 1336, 1661, 125, -787.21, 754, 0, 0, 0, 25913, 9044, 691, 691, 0, 0, 'http://www.jabbithole.com:80/npcs/kel-voreth-slave-21', '20171201094201', true),
   ('retail_record', 0, 32621, 1336, 1661, 125, -787.21, 765, 0, 0, 0, 25913, 9044, 691, 691, 0, 0, 'http://www.jabbithole.com:80/npcs/kel-voreth-slave-21', '20171201094201', true),
@@ -209,8 +215,6 @@ values
   ('retail_record', 32, 33155, 1336, 4789, 693, -872.68, 889, 0, 0, 0, 21492, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/eldan-schematic-data-storage-21', '20170914145931', true),
   ('retail_record', 32, 33155, 1336, 1660, 713, -859.58, 777, 0, 0, 0, 21492, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/eldan-schematic-data-storage-21', '20170914145931', true),
   ('retail_record', 32, 33155, 1336, 1660, 713, -859.58, 782, 0, 0, 0, 21492, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/eldan-schematic-data-storage-21', '20170914145931', true),
-  ('retail_record', 32, 33155, 1336, 1660, 721, -836.3, 667, 0, 0, 0, 21492, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/eldan-schematic-data-storage-21', '20170914145931', true),
-  ('retail_record', 32, 33155, 1336, 1660, 721, -836.94, 668, 0, 0, 0, 21492, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/eldan-schematic-data-storage-21', '20170914145931', true),
   ('retail_record', 10, 33302, 1336, 4790, 77, -755.92, 842, 0, 0, 0, 27226, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/kel-voreth-forge-21', '20170914143221', true),
   ('retail_record', 10, 33302, 1336, 4790, 119, -786.25, 810, 0, 0, 0, 27226, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/kel-voreth-forge-21', '20170914143221', true),
   ('retail_record', 10, 33302, 1336, 4790, 128, -755.92, 895, 0, 0, 0, 27226, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/kel-voreth-forge-21', '20170914143221', true),

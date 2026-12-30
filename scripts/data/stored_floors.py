@@ -14,8 +14,8 @@ file.
 In a dungeon the walk also starts at the places its pads carry a player to, and then at each stored creature of no
 kind of GOAL_UNITS that it has not reached, since Kel Voreth's way in is shut to it; the doors stored for the world
 are open. A unit's floor is, of those dungeon_scan.py gives at its place, the one nearest its stored height: the
-walk's reading would leave out a floor under the unit's own prop. It is reached when the walk gets within CLICK of
-it, so that a player can use or strike it. FAR there is PAST beyond the farthest stored unit of the world.
+walk's reading would leave out a floor under the unit's own prop. It is reached when the walk gets as near as the
+unit's use reaches (Creature2.activateSpellMaxRange), or within BLOW of a creature that is fought. FAR there is PAST beyond the farthest stored unit of the world.
 
 The floors and the walk are cave_floors.py's (its module doc), with these differences. The ground is a floor: the
 world lies both on it and under it. The walk goes through the airlocks, whose doors open in the run: the props of
@@ -51,12 +51,11 @@ GOAL_UNITS = {
     1271: (28774, 29198, 29222, 29254, 29266, 29303, 43171, 43173),
     1336: (32621, 33155, 33302, 33334),
 }
-CLICK = 4.0  # how near a walk must get to a unit for a player to use it, a marked guess
+BLOW = 4.0  # how near a walk must get to a creature for a player to strike it, a marked guess
 PAST = 150.0  # how far past a dungeon's farthest unit its walk goes for a way round, a marked guess
 IRIS_DOORWAY = "prp_door_iriseldanmicro_"  # the airlocks' door and its frame (`World.3180.iris_doors`)
 STEP = 1.0
 FAR = 750.0  # Fragment Zero's farthest creature lies some 740 from its arrival place
-# Entity type 4 is a door, whose place is its prop's.
 SPAWNS = (
     "select world_id, id, x, y, z, creature_id, entity_type, active_prop_id from content.spawn where world_id in (%s)"
     " order by 1, 2"
@@ -70,12 +69,13 @@ STARTS = (
 
 
 class Stored(NamedTuple):
-    """One stored creature: its spawn's id and its place."""
+    """One stored creature: its spawn's id, its place and how near a player must get to use or strike it."""
 
     spawn: int
     x: float
     y: float
     z: float
+    within: float = BLOW
 
 
 class Dungeon(NamedTuple):
@@ -148,7 +148,7 @@ def listed(
         if dungeon:
             floors = scene.floors(unit.x, unit.z)
             height, model = min(floors, key=lambda floor: abs(floor[0] - unit.y), default=(None, None))
-            found = None if height is None else (height, model, walk.gets_to(unit.x, height, unit.z, CLICK))
+            found = None if height is None else (height, model, walk.gets_to(unit.x, height, unit.z, unit.within))
         else:
             found = cave_floors.floor_of(cave, walk, unit.x, unit.y, unit.z, over_rooms=False)
         rows.append(
@@ -159,19 +159,32 @@ def listed(
     return "".join(rows)
 
 
+def uses(env) -> dict[int, float]:
+    """How near a player must get to use each creature of GOAL_UNITS that is used, by its Creature2 row."""
+    table = terrain_extract.table_bytes(env, "Creature2")
+    columns = {"ID": 3, "activateSpellMaxRange": 4}
+    wanted = {creature for creatures in GOAL_UNITS.values() for creature in creatures}
+    return {
+        row["ID"]: row["activateSpellMaxRange"]
+        for row in terrain_extract.table_rows(table, "Creature2.tbl", columns)
+        if row["ID"] in wanted and row["activateSpellMaxRange"] > 0
+    }  # type: ignore[return-value]
+
+
 def made(database: str) -> str:
     worlds = ", ".join(map(str, sorted([FRAGMENT_ZERO, *GOAL_UNITS])))
     spawns = terrain_extract.query_rows(database, SPAWNS % worlds, "the walked worlds' units")
     starts = terrain_extract.query_rows(database, STARTS % {"worlds": worlds}, "the walked worlds' starts")
     places = cave_floors.arrival_places(os.environ, {int(row) for _, _, row in starts})
     client, assets = dungeon_scan.client_of(os.environ)
+    within = uses(os.environ)
     parts = [HEADER]
     for world in sorted([FRAGMENT_ZERO, *GOAL_UNITS]):
         arrival, *landings = [places[int(row)] for of, _, row in starts if int(of) == world]
         rows = [row for row in spawns if int(row[0]) == world]
         # Entity type 4 is a door, whose place is its prop's.
         stored = [
-            (int(creature), int(kind), Stored(int(spawn), float(x), float(y), float(z)))
+            (int(creature), int(kind), Stored(int(spawn), float(x), float(y), float(z), within.get(int(creature), BLOW)))
             for _, spawn, x, y, z, creature, kind, _ in rows
             if int(kind) != 4
         ]

@@ -16,9 +16,10 @@
 ////   321, 333, 334, 335, 338, 365 and 440 stand beside them, 1989 has a count of -1 and 21
 ////   are not run.
 //// - The stored places of the units of the optional goals: the client's WorldLocation2 rows
-////   50953 to 50960 (the treasures and missile panels of Skullcano), another server's
-////   places for the three named creatures of the Sanctuary and two of its totems, and
-////   retail sightings for the others.
+////   50953 to 50960 (the treasures and missile panels of Skullcano), 23256 and 23254 (the
+////   Demon and the Ravager of the Sanctuary, at the rows their goals 504 and 639 name),
+////   another server's places for its Guardian and two of its totems, and retail sightings
+////   for the others.
 //// - Those of event 95 (Infestation): 1005, 228, 1007, 1438, 230, then 229 and 1500 are the
 ////   steps, 4703 the timer bonus, 231, 1006, 4699 and 4698 are not run. Its rows give no
 ////   medal points. TargetGroups 2324 (Creature2 22493), 4516 (36844) and 2323 (22489) name
@@ -621,7 +622,7 @@ pub fn each_ready_goal_has_the_creatures_it_needs_test() -> Nil {
       #(453, 161, 1336, 1, 1),
       #(450, 161, 1336, 18, 27),
       #(451, 161, 1336, 10, 21),
-      #(456, 161, 1336, 6, 14),
+      #(456, 161, 1336, 6, 12),
       #(461, 161, 1336, 6, 6),
       #(556, 145, 382, 1, 1),
       #(464, 145, 382, 5, 5),
@@ -904,7 +905,7 @@ pub fn each_new_unit_stands_where_its_source_says_test() -> Nil {
     [
       #(1336, 32_621, 27, "463", "820", "retail_record"),
       #(1336, 33_334, 21, "48", "745", "retail_record"),
-      #(1336, 33_155, 14, "540", "789", "retail_record"),
+      #(1336, 33_155, 12, "540", "789", "retail_record"),
       #(1336, 33_302, 6, "213", "709", "retail_record"),
       #(382, 17_191, 5, "-230", "130", "retail_record"),
       #(382, 24_307, 31, "-130", "183", "retail_record"),
@@ -915,12 +916,12 @@ pub fn each_new_unit_stands_where_its_source_says_test() -> Nil {
       #(382, 36_862, 7, "36", "130", "retail_record"),
       #(1271, 43_171, 3, "4315", "-2533", "retail_record"),
       #(1271, 43_173, 8, "4853.98", "-3264.65", "bezgelor_guess"),
-      #(1271, 29_254, 1, "4877.32", "-3318.37", "bezgelor_guess"),
+      #(1271, 29_254, 1, "4877.32", "-3318.37", "client"),
       #(1271, 29_303, 6, "4037", "-3706", "retail_record"),
       #(1271, 29_222, 2, "4197", "-3443", "retail_record"),
       #(1271, 29_266, 2, "4208", "-3452", "retail_record"),
       #(1271, 28_774, 1, "4278.82", "-2668.5", "bezgelor_guess"),
-      #(1271, 29_198, 1, "3614.76", "-3067.82", "bezgelor_guess"),
+      #(1271, 29_198, 1, "3614.76", "-3067.82", "client"),
       #(1263, 24_675, 5, "-1105.26", "-425.68", "client"),
       #(1263, 24_679, 12, "310.65", "-403.65", "retail_record"),
       #(1263, 24_680, 21, "-334", "-472", "retail_record"),
@@ -946,27 +947,29 @@ pub fn each_new_unit_stands_where_its_source_says_test() -> Nil {
     },
   )
   let tables = character_tables.shared()
-  // The creature and the client's WorldLocation2 row it stands at.
+  // The World, the creature and the client's WorldLocation2 row it stands at.
   list.each(
     [
-      #(24_675, 50_956),
-      #(24_675, 50_957),
-      #(24_675, 50_958),
-      #(24_675, 50_959),
-      #(24_675, 50_960),
-      #(25_230, 50_953),
-      #(25_230, 50_954),
-      #(25_230, 50_955),
+      #(1271, 29_254, 23_256),
+      #(1271, 29_198, 23_254),
+      #(1263, 24_675, 50_956),
+      #(1263, 24_675, 50_957),
+      #(1263, 24_675, 50_958),
+      #(1263, 24_675, 50_959),
+      #(1263, 24_675, 50_960),
+      #(1263, 25_230, 50_953),
+      #(1263, 25_230, 50_954),
+      #(1263, 25_230, 50_955),
     ],
     fn(wanted) {
-      let #(creature_id, location) = wanted
+      let #(world_id, creature_id, location) = wanted
       let why = "WorldLocation2 " <> int.to_string(location)
       let assert Ok(row) =
         world_location2.get(tables:, id: WorldLocation2Id(location))
         as why
       let there =
         list.filter(rows, fn(spawn) {
-          spawn.world_id == 1263
+          spawn.world_id == world_id
           && spawn.creature_id == creature_id
           && float.loosely_equals(spawn.x, row.position0, tolerating: 0.01)
           && float.loosely_equals(spawn.z, row.position2, tolerating: 0.01)

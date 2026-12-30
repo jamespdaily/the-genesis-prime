@@ -50,8 +50,8 @@ fn rows_of_a_migrated_database() -> List(spawn.Row) {
 pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
-  assert list.length(rows) == 1218
-    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, migrations 0138 and 0139 the 34 rows of Infestation, migrations 0147 and 0148 the 423 rows and the 6 doors of Fragment Zero, migration 0152 the 99 crates, eggs, recordings and panels of its bonus goals, migration 0155 the Captain Hugo of the way back and the six Skeech that lie in wait for him, migration 0169 the 187 units of the optional goals of the four open dungeons, and nothing else"
+  assert list.length(rows) == 1216
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, migrations 0138 and 0139 the 34 rows of Infestation, migrations 0147 and 0148 the 423 rows and the 6 doors of Fragment Zero, migration 0152 the 99 crates, eggs, recordings and panels of its bonus goals, migration 0155 the Captain Hugo of the way back and the six Skeech that lie in wait for him, migration 0169 the 185 units of the optional goals of the four open dungeons, and nothing else"
   let #(cave_pads, rows) =
     list.partition(rows, fn(row) { row.creature_id == 37_865 })
   assert list.length(cave_pads) == 44
@@ -59,7 +59,7 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
     as "two simple collidable pads for each of the 22 caves"
   let #(kel_voreth, others) =
     list.partition(rows, fn(row) { row.world_id == 1336 })
-  assert list.length(kel_voreth) == 175 as "175 of them are in world 1336"
+  assert list.length(kel_voreth) == 173 as "173 of them are in world 1336"
   let #(lair, others) = list.partition(others, fn(row) { row.world_id == 382 })
   let #(sanctuary, others) =
     list.partition(others, fn(row) { row.world_id == 1271 })
@@ -130,7 +130,7 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
       ids(1322, 1343),
       ids(29, 124),
       ids(126, 137),
-      ids(1344, 1410),
+      ids(1344, 1408),
       ids(497, 1031),
       ids(1, 27),
     ])

@@ -15,6 +15,10 @@
 //// statements.
 
 import genesis_prime/data/message/guild_result
+import genesis_prime/data/message/guild_standard.{
+  type GuildStandard, GuildStandard,
+}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/text_rule
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/store/store.{ForGuilds, GuildId}
@@ -1418,6 +1422,129 @@ pub fn guild_store_rejoin_keeps_the_days_use_test() -> Nil {
     guild_store_support.settle(store:, characters: [member.character]).1
   assert standing.bank_use
     == store.BankUse(..store.no_bank_use, money_taken: 100)
+  account_store_support.stop(store)
+}
+
+// ---- the guild's banner ----
+
+/// A banner of the parts `background`, `foreground` and `scan` (GuildStandardPart types 3, 4
+/// and 5), each with the colours 2, 3 and 4.
+fn banner_of_parts(
+  background background: Int,
+  foreground foreground: Int,
+  scan scan: Int,
+) -> GuildStandard {
+  let part = fn(part_id) {
+    GuildStandardPart(part_id:, color_1: 2, color_2: 3, color_3: 4)
+  }
+  GuildStandard(
+    background_icon: part(background),
+    foreground_icon: part(foreground),
+    scan_lines: part(scan),
+  )
+}
+
+/// The writer's epoch, and the banner and influence of the founder's standing.
+fn banner_held(
+  store store: Store,
+  founder founder: Founder,
+) -> #(Int, GuildStandard, Int) {
+  let assert #(epoch, [store.CharacterStanding(standing: Some(standing), ..)]) =
+    guild_store_support.settle(store:, characters: [founder.character])
+  #(epoch, standing.banner, standing.influence)
+}
+
+pub fn guild_store_founding_keeps_the_designed_banner_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let store = account_store_support.start_store_in(database:, pool_size: 2)
+  let #(leader, _) = guild_store_support.two_founders(store:)
+  let banner = banner_of_parts(background: 4, foreground: 5, scan: 6)
+  guild_store_support.founded_with(
+    store:,
+    founder: leader,
+    name: "Iron Oak",
+    banner:,
+  )
+  let #(_, held, _) = banner_held(store:, founder: leader)
+  assert held == banner as "the standing has the banner the founder designed"
+  account_store_support.stop(store)
+
+  let store = account_store_support.start_store_in(database:, pool_size: 2)
+  let #(_, held, _) = banner_held(store:, founder: leader)
+  assert held == banner as "after a restart"
+  account_store_support.stop(store)
+}
+
+pub fn guild_store_banner_change_pays_and_writes_together_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let store = account_store_support.start_store_in(database:, pool_size: 4)
+  let #(leader, member) = guild_store_support.two_founders(store:)
+  let first = banner_of_parts(background: 4, foreground: 5, scan: 6)
+  let guild =
+    guild_store_support.founded_with(
+      store:,
+      founder: leader,
+      name: "Iron Oak",
+      banner: first,
+    )
+  guild_store_support.joins(store:, number: member.number, guild:)
+  chat_store_support.run(store:, sql: "update guild set influence = 250")
+  chat_store_support.run(
+    store:,
+    sql: "update guild_rank set permissions = permissions | 1024 where rank_index = 9",
+  )
+  let #(epoch, _, _) = banner_held(store:, founder: leader)
+  let change = fn(founder, banner) {
+    guild_store_support.change_of(
+      founder:,
+      epoch:,
+      change: store.SetBanner(guild:, banner:, cost: 100),
+    )
+  }
+
+  // Two members change it at once: both pay, and the later one stands.
+  let second = banner_of_parts(background: 4, foreground: 100, scan: 6)
+  let third = banner_of_parts(background: 4, foreground: 5, scan: 167)
+  let answers =
+    guild_store_support.both(
+      store:,
+      first: change(leader, second),
+      second: change(member, third),
+    )
+  let written = fn(banner, influence) {
+    ForGuilds(
+      store.GuildChanged(store.BannerWritten(banner:, influence:, bonus_used: 0)),
+    )
+  }
+  assert list.contains(answers, written(second, 150))
+    || list.contains(answers, written(second, 50))
+    as "one change is written"
+  assert list.contains(answers, written(third, 150))
+    || list.contains(answers, written(third, 50))
+    as "and the other"
+  let #(_, held, influence) = banner_held(store:, founder: leader)
+  assert influence == 50 as "both paid"
+  assert held == second || held == third as "one of the two stands"
+
+  // Too little influence at the commit: 82, and the banner stays.
+  let #(epoch, _, _) = banner_held(store:, founder: leader)
+  assert account_store_support.ask(
+      store:,
+      request: guild_store_support.change_of(
+        founder: leader,
+        epoch:,
+        change: store.SetBanner(guild:, banner: first, cost: 100),
+      ),
+    )
+    == ForGuilds(store.GuildChangeRefused(guild_result.InsufficientInfluence))
+    as "50 is too little"
+  account_store_support.stop(store)
+
+  let store = account_store_support.start_store_in(database:, pool_size: 2)
+  let #(_, after, influence) = banner_held(store:, founder: leader)
+  assert #(after, influence) == #(held, 50) as "after a restart"
   account_store_support.stop(store)
 }
 

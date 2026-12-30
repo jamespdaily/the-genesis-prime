@@ -275,6 +275,7 @@ pub fn the_index_is_told_again_when_whom_the_player_hides_from_changes_test() ->
           presence: friendship_presence.Invisible,
         ),
         friend_requests_blocked: False,
+        holomark: store.no_holomark_choice,
       ),
     )
   let #(_, outs) =

@@ -198,14 +198,14 @@ pub fn the_dungeon_rows_name_their_source_and_hold_a_height_test() -> Nil {
         "",
         "",
       ),
-      // Nine bosses, three kinds of door and the exit; the three teleport pads are the
-      // server's choice; three named creatures and two totems of the optional goals are
-      // guesses.
+      // Nine bosses, three kinds of door, the exit and the Demon and the Ravager of the
+      // optional goals; the three teleport pads are the server's choice; the Guardian and two
+      // totems of those goals are guesses.
       #(
         swordmaiden,
-        "28600,28721,28727,28733,28735,28985,28992,28995,29894,39856,41148,41219,44332",
+        "28600,28721,28727,28733,28735,28985,28992,28995,29198,29254,29894,39856,41148,41219,44332",
         "42801,42803,42804",
-        "28774,29198,29254,43173",
+        "28774,43173",
       ),
       // Five bosses, three doors, the exit, and the treasures and missile panels of the
       // optional goals; the lift's console is the server's choice.

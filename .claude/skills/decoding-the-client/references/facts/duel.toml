@@ -55,3 +55,13 @@ grade = "sure"
 statement = "Message 0x895 (2197), world server to client: the duel starts. Body: the challenger's unit id and the opponent's (32 bits each). A client whose own unit is one of the two is now in a duel (Prerequisite type 204, the disposition toward the opponent, the forfeit); any other client ignores it."
 proof = "Dispatched in 0x1403ec6a0 by llvm-objdump: 0x1403ed395 and 0x1403ed399 compare both ids with the own unit and leave for any other; 0x1403ed3a9 mov dword ptr [rsi + 0x6ee4], 3. Registered in 0x14006c290 line 738."
 grade = "sure"
+
+["opcode.0x114"]
+statement = "Message 0x114 (276), world server to client: the player left the duel's area. It has no body. The client warns with a countdown of GameFormula 953's dataint0 (10000 ms)."
+proof = "Dispatched at 0x1403ed2e0 in 0x1403ec6a0, which calls 0x14042cfb0 (saved C): FindGameFormulaRow(0x3b9) and RaiseUiEvent DuelLeftArea with its dataint0 / 1000. Registered in 0x14006c290 line 449 with ReadEmptyBody."
+grade = "sure"
+
+["opcode.0xc1"]
+statement = "Message 0xc1 (193), world server to client: the player is back in the duel's area, and the warning goes. It has no body."
+proof = "Dispatched at 0x1403ed2f3 in 0x1403ec6a0, which raises DuelCancelWarning with no argument. Registered in 0x14006c290 line 450 with ReadEmptyBody."
+grade = "sure"
