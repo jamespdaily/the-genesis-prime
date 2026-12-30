@@ -590,7 +590,7 @@ pub fn flight_purchased(
     )
   }
   use <- bool.lazy_guard(
-    when: character_step.between_maps(state) || character_step.stay_held(state:),
+    when: character_step.on_its_way_out(state:),
     return: fn() {
       refused(
         LogInfo,

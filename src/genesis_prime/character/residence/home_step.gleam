@@ -259,7 +259,7 @@ pub fn visit_due(
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   use <- bool.guard(
-    when: character_step.between_maps(state) || character_step.stay_held(state:),
+    when: character_step.on_its_way_out(state:),
     return: #(state, []),
   )
   let #(visiting, due) = visit.due(visit: state.visiting)
