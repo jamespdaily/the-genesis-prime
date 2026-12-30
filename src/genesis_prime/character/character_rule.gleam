@@ -815,7 +815,7 @@ fn read_store(
         answer:,
       )
     character_ask.ForStylist(change:, seq:, answer:) ->
-      stylist_step.answered(state:, rules:, seq:, change:, answer:)
+      stylist_step.answered(state:, rules:, now:, seq:, change:, answer:)
     character_ask.ForGuild(reading:) ->
       guild_step.answered(state:, rules:, now:, reading:)
     character_ask.OwedAgain(text:) -> owed_step.owed_again(state:, text:)

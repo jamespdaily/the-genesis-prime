@@ -194,15 +194,15 @@ pub fn a_saved_look_is_paid_and_copied_once_test() -> Nil {
   assert driver.all_frames(outs:) == []
 }
 
-/// The client's buy of a Mordesh man's body, paid in tokens.
-fn buy_a_new_body(seq: Int) -> character_message.Message {
+/// The client's buy of a Mordesh's body of this sex, paid in tokens.
+fn buy_a_new_body(seq: Int, sex: Int) -> character_message.Message {
   character_message.Forwarded(
     seq:,
     intent: intent_character.AfterUnit(
       client_request.Stylist(
         asked: stylist_asked.NewLookRequest(NewLookRequest(
           race_id: 16,
-          sex: 0,
+          sex:,
           customisation_labels: list.map(stylist_support.mordesh, fn(pair) {
             pair.0
           }),
@@ -230,12 +230,12 @@ pub fn a_saved_new_body_ends_the_play_as_a_camp_does_test() -> Nil {
       account_currencies: account_currency.from_held(held: [
         store.HeldAccountCurrency(
           account_currency_type_id: path_window.service_token_type,
-          amount: 300,
+          amount: 600,
         ),
       ]),
     )
   let #(asking, _) =
-    driver.steps(state: before, rules:, messages: [buy_a_new_body(1)])
+    driver.steps(state: before, rules:, messages: [buy_a_new_body(1, 0)])
   let said = fn(answer) {
     driver.answered(
       state: asking,
@@ -255,7 +255,7 @@ pub fn a_saved_new_body_ends_the_play_as_a_camp_does_test() -> Nil {
     driver.all_frames(outs:),
     account_currency.total_frame(
       account_currency_type_id: path_window.service_token_type,
-      total: 0,
+      total: 300,
     ),
   )
   assert list.contains(outs, ToUnit(unit_message.Leave(from: camping.address)))
@@ -266,6 +266,13 @@ pub fn a_saved_new_body_ends_the_play_as_a_camp_does_test() -> Nil {
     }
   })
     as "the unit that leaves is copied no body"
+
+  // The other sex, sent behind the first while the camp runs, would cost 300 more.
+  let #(second, outs) =
+    driver.steps(state: camping, rules:, messages: [buy_a_new_body(2, 1)])
+  assert second.asking == None && second.pulling == camping.pulling
+    as "a player on its way out buys nothing"
+  assert list.map(driver.logs(outs:), fn(line) { line.0 }) == [LogWarning]
 
   // The camp's own way out: the place saved, the map left, then character select.
   let assert Some(character.Pulling(request:, then: after_save.Camped)) =

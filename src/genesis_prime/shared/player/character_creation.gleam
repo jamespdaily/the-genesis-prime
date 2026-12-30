@@ -22,7 +22,7 @@ import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_result.{type CreateResult}
 import genesis_prime/data/table/character_creation.{type CharacterCreation}
 import genesis_prime/data/table/id.{
-  type ClassId, type Item2Id, CharacterCreationId,
+  type ClassId, type Item2Id, type RaceId, CharacterCreationId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
@@ -111,16 +111,7 @@ pub fn check_row(
 ) -> Result(NewCharacter, Refusal) {
   let creation_id = row.id
   let labels = list.length(request.customisation_labels)
-  use <- bool.guard(!row.enabled, Error(RowDisabled(creation_id:)))
-  use <- bool.guard(row.costume_only, Error(CostumeOnlyRow(creation_id:)))
-  use <- bool.guard(
-    row.entitlement_id_required != 0,
-    Error(NeedsEntitlement(creation_id:)),
-  )
-  use <- bool.guard(
-    row.account_currency_amount_cost != 0,
-    Error(CostsCurrency(creation_id:)),
-  )
+  use Nil <- result.try(open_to_all(row))
   use <- bool.guard(
     request.path > highest_path,
     Error(PathAbove3(creation_id:, path: request.path)),
@@ -192,6 +183,45 @@ pub fn check_row(
           ))
       }
   }
+}
+
+/// The rows that make a character for any account: enabled, not the create screen's model
+/// alone, with no entitlement and no cost.
+pub fn open_rows(tables tables: table_store.Tables) -> List(CharacterCreation) {
+  character_creation.all(tables)
+  |> list.filter(fn(row) { result.is_ok(open_to_all(row)) })
+}
+
+/// Whether creation offers the faction this race, sex and class to any account.
+pub fn offers(
+  tables tables: table_store.Tables,
+  faction_id faction_id: Int,
+  race_id race_id: RaceId,
+  sex sex: Int,
+  class_id class_id: ClassId,
+) -> Bool {
+  list.any(open_rows(tables:), fn(row) {
+    row.faction_id == faction_id
+    && character_creation.race_id(row) == race_id
+    && row.sex == sex
+    && character_creation.class_id(row) == class_id
+  })
+}
+
+/// Why no account can make a character of the row, if none can.
+fn open_to_all(row: CharacterCreation) -> Result(Nil, Refusal) {
+  let creation_id = row.id
+  use <- bool.guard(!row.enabled, Error(RowDisabled(creation_id:)))
+  use <- bool.guard(row.costume_only, Error(CostumeOnlyRow(creation_id:)))
+  use <- bool.guard(
+    row.entitlement_id_required != 0,
+    Error(NeedsEntitlement(creation_id:)),
+  )
+  use <- bool.guard(
+    row.account_currency_amount_cost != 0,
+    Error(CostsCurrency(creation_id:)),
+  )
+  Ok(Nil)
 }
 
 /// The items a new character of the class and faction holds: its Novice set's
