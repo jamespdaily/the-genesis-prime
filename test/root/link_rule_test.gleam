@@ -2866,6 +2866,7 @@ pub fn a_message_the_character_holds_is_not_told_twice_test() -> Nil {
       guild: 0,
       tradeskills: 0,
       group: 0,
+      pvp_flag: 0,
     )
   let #(held, revision) =
     barrier.sent(barrier: barrier.new(revisions:), kind: copy.BarsKind)

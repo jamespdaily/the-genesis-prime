@@ -74,6 +74,10 @@
 ////   a vendor sells back at the price paid until that long after the purchase. The client holds
 ////   no length (it counts the window each 0x111 sends, `0x140569d30.refund`), so 2 hours is a
 ////   server choice (genesis_prime/shared/item/item_refund).
+//// - **The time a PvP flag turned off stays on** is a whole number of milliseconds above 0,
+////   held by the table (`game_number_pvp_flag_off_ms_is_a_whole_positive_ms`, migration 0175):
+////   the client counts down what 0x13e sends and holds no length, so 5 minutes is a marked
+////   guess (genesis_prime/character/pvp_flag).
 //// - **The unit of each name** is the table's: `game_number_name_has_its_unit`, a
 ////   foreign key to `game_number_name`, refuses a row whose unit is not its name's
 ////   and a name nobody listed (migration 0014).
@@ -149,6 +153,8 @@ pub type GameNumbers {
     /// How long a stack bought from a vendor can be sold back at the price paid, in whole
     /// milliseconds (migration 0083).
     refund_window_ms: Int,
+    /// How long a PvP flag turned off stays on, in whole milliseconds (migration 0175).
+    pvp_flag_off_ms: Int,
     /// How near the edge of a hidden recipe's circle a craft's marker is told hot, in the
     /// grid's units.
     craft_hot_distance: Float,
@@ -195,6 +201,7 @@ fn expected() -> List(String) {
       "kill_money_factor",
       "kill_money_spread",
       "refund_window_ms",
+      "pvp_flag_off_ms",
       "craft_hot_distance",
       "craft_warm_distance",
       "gear_death_loss_percent",
@@ -265,6 +272,7 @@ fn ranges_checked(
       kill_money_factor: value("kill_money_factor"),
       kill_money_spread: value("kill_money_spread"),
       refund_window_ms: float.round(value("refund_window_ms")),
+      pvp_flag_off_ms: float.round(value("pvp_flag_off_ms")),
       craft_hot_distance: value("craft_hot_distance"),
       craft_warm_distance: value("craft_warm_distance"),
       gear_death_loss_percent: float.round(value("gear_death_loss_percent")),

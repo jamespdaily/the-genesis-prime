@@ -73,8 +73,9 @@ fn market_player(
     broker: case facts {
       None -> False
       Some(facts) ->
-        interaction.broker_held(
+        interaction.unit_window_held(
           window: state.window,
+          kind: interaction.commodity_kind,
           player: character_step.standing_of(state:, place: facts.place),
           facts:,
           tables: rules.tables,
@@ -327,8 +328,9 @@ fn auction_player(
     auctioneer: case facts {
       None -> False
       Some(facts) ->
-        interaction.auctioneer_held(
+        interaction.unit_window_held(
           window: state.window,
+          kind: interaction.auction_kind,
           player: character_step.standing_of(state:, place: facts.place),
           facts:,
           tables: rules.tables,

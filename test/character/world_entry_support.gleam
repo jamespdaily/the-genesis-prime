@@ -2385,6 +2385,7 @@ pub fn character(
     naming: NameStands,
     shown_title_id: 0,
     input_key_set: 3,
+    pvp_flags: 0,
   )
 }
 

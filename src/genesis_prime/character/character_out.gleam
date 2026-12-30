@@ -51,6 +51,8 @@ pub type Deadline {
   OfVisit
   /// The wait of the held invite to be neighbours (`neighbour_invite.timeout_ms`).
   OfNeighbourInvite
+  /// The time until the PvP flag goes off.
+  OfPvpFlag
 }
 
 /// What one step decided, in order, for the host to carry out.

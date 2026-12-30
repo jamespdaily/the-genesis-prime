@@ -247,6 +247,8 @@ pub type News {
   /// player's connection sends it, for its own unit; a viewer that first sees the unit gets the
   /// title in its 0x262 instead (`opcode.0x262.player_fields`).
   TitleChanged(title_id: Int)
+  /// The unit's PvP flags changed: 0x8bd (`opcode.0x8bd`).
+  PvpFlags(pvp_flags: Int)
   /// The bone values of the player changed to `bones`: 0x931 for a viewer that shows the unit.
   /// One that first sees it later gets them in its 0x262.
   BonesChanged(bones: List(Int))

@@ -158,6 +158,8 @@ pub type Character {
     naming: Naming,
     shown_title_id: Int,
     input_key_set: Int,
+    /// The character's PvP flags (`opcode.0x8bd`), 0 as the store reads it.
+    pvp_flags: Int,
   )
 }
 
@@ -3057,15 +3059,22 @@ pub type CostumesAnswer {
   CostumeRefused(constraint: String)
 }
 
+/// The other race or sex a character takes at a stylist.
+pub type NewBody {
+  NewBody(race_id: RaceId, sex: Int)
+}
+
 /// What a look bought at a stylist asks the store. It is written by one statement in a
 /// transaction that holds the character's row lock, and is answered by `ForStylist`.
 pub type StylistRequest {
-  /// Stores `look` and `bones` as the character's and takes `paid`: only while the character's
-  /// `session_epoch` is still `session_epoch` and it holds exactly the amount `paid` names.
+  /// Stores `look` and `bones` as the character's, with the race and sex of `new_body` when
+  /// there is one, and takes `paid`: only while the character's `session_epoch` is still
+  /// `session_epoch` and it holds exactly the amount `paid` names.
   SaveNewLook(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
+    new_body: Option(NewBody),
     look: List(LookEntry),
     bones: List(Int),
     paid: Option(Payment),
