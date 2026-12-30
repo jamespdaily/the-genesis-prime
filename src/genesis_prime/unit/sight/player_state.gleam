@@ -23,8 +23,8 @@
 ////   `0x14045a950`, with no threat entry between players); the opponent of a started duel is
 ////   Hostile and no ally, whatever its group (`disposition_toward`, `is_friendly`).
 //// - **The PvP flag** is bit 0 of the 0x262's flags (`IsUnitPvpFlagged`, `0x1403b48b0`) and the
-////   group id the 0x262's, then each `GroupChanged` news. A change of the PvP flag while the
-////   player is in sight reaches no viewer.
+////   group id the 0x262's, then each `GroupChanged` news. The PvP flag is the 0x262's, then each
+////   `PvpFlags` news.
 
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/unit_property.{type UnitProperty}
@@ -79,6 +79,11 @@ pub fn base_health_of(
     }),
   )
   float32.of_column(number: property.value) |> result.map(float.round)
+}
+
+/// Whether a unit with these PvP flags is flagged: bit 0 (`IsUnitPvpFlagged`, `0x1403b48b0`).
+pub fn flagged(pvp_flags pvp_flags: Int) -> Bool {
+  int.bitwise_and(pvp_flags, 1) == 1
 }
 
 /// Whether the player is in the group `group_id`, 0 for no group: both ids are non-zero and

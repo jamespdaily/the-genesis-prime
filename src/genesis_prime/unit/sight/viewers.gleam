@@ -798,7 +798,7 @@ pub fn player_appeared(
       from: entered.unit.tail.faction_id,
       to: unit.tail.faction_id,
     ),
-    pvp_flagged: int.bitwise_and(unit.pvp_flags, 1) == 1,
+    pvp_flagged: player_state.flagged(pvp_flags: unit.pvp_flags),
     group_id: unit.group_id,
     dueling: entered.duel_opponent == Some(unit.unit_id),
     faction_id: unit.tail.faction_id,
@@ -1390,7 +1390,25 @@ pub fn viewer_takes(
         out.Write(connection_frames.unit_title_frame(unit_id:, title_id:)),
       ])
     }
-    unit_news.PvpFlags(..) -> #(entered, [])
+    unit_news.PvpFlags(pvp_flags:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      let entered =
+        unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id:,
+          change: fn(picture) {
+            shown.with_player_pvp_flags(picture:, unit_id:, pvp_flags:)
+          },
+        )
+      // This client holds its duel opponent as flagged until the duel ends.
+      use <- bool.guard(
+        when: entered.duel_opponent == Some(unit_id),
+        return: #(entered, []),
+      )
+      #(entered, [
+        out.Write(connection_frames.unit_pvp_flags_frame(unit_id:, pvp_flags:)),
+      ])
+    }
     unit_news.GroupChanged(group_id:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       let entered =

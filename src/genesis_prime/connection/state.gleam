@@ -569,6 +569,7 @@ const stay_timers = [
   auction_timer,
   visit_timer,
   account_round_timer,
+  pvp_flag_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -601,6 +602,7 @@ pub fn deadline_of(
     _ if timer == auction_timer -> Ok(character_out.OfAuction)
     _ if timer == visit_timer -> Ok(character_out.OfVisit)
     _ if timer == neighbour_invite_timer -> Ok(character_out.OfNeighbourInvite)
+    _ if timer == pvp_flag_timer -> Ok(character_out.OfPvpFlag)
     _ -> Error(Nil)
   }
 }

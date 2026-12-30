@@ -815,6 +815,17 @@ pub fn with_player_group(
   })
 }
 
+/// The picture with the shown player's PvP flags changed.
+pub fn with_player_pvp_flags(
+  picture picture: Picture,
+  unit_id unit_id: Int,
+  pvp_flags pvp_flags: Int,
+) -> Picture {
+  with_player_state(picture:, unit_id:, change: fn(state) {
+    PlayerState(..state, pvp_flagged: player_state.flagged(pvp_flags:))
+  })
+}
+
 /// The picture with the viewer's duel with the player `unit_id` started or ended.
 pub fn with_player_dueling(
   picture picture: Picture,

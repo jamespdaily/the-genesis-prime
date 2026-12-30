@@ -25,6 +25,9 @@
 //// Copy(revision, GroupChanged(id), before)
 ////   ─▶ `before`, 0x936 for the player, the news `GroupChanged` to each viewer, `GroupChanged`
 ////      to the map; the unit's record holds id
+//// Copy(revision, PvpFlagChanged(flags), before)
+////   ─▶ `before`, 0x8bd for the player unless it is in a duel, the news `PvpFlags` to each
+////      viewer; the unit's record holds the flags
 //// Copy(revision, TradeskillsChanged(tiers), before)
 ////   ─▶ `before` only: `copies` holds the tiers
 //// ```
@@ -137,8 +140,8 @@ pub fn applied(
             written:,
           ))
         GroupChanged(group_id:) -> Ok(grouped(held:, group_id:, written:))
-        PvpFlagChanged(..) ->
-          Ok(Copied(state: held, outs: written, standing: False))
+        PvpFlagChanged(pvp_flags:) ->
+          Ok(flagged(held:, pvp_flags:, written:))
         // The unit writes nothing for the items: `copies` holds them, and what it reads (the
         // item a press names, the checks of a prerequisite) is read from there.
         ItemsChanged(..) ->
@@ -182,6 +185,38 @@ fn titled(
     news: unit_news.TitleChanged(title_id:),
     also: [],
   )
+}
+
+/// A copy of the PvP flags applied: as `titled`, with 0x8bd. In a duel the player's own client
+/// holds the duel's flag, so it is told the record's flags at the duel's end
+/// (genesis_prime/unit/player/duel).
+fn flagged(
+  held held: unit_state.State,
+  pvp_flags pvp_flags: Int,
+  written written: List(Out),
+) -> Copied {
+  let state =
+    unit_state.State(..held, unit: UnitCreatePlayer(..held.unit, pvp_flags:))
+  let news = unit_news.PvpFlags(pvp_flags:)
+  case held.duel_opponent {
+    Some(_) ->
+      Copied(
+        state:,
+        outs: list.append(written, [unit_tell.broadcast(entered: state, news:)]),
+        standing: False,
+      )
+    None ->
+      seen_by_others(
+        state:,
+        written:,
+        frame: connection_frames.unit_pvp_flags_frame(
+          unit_id: held.unit_id,
+          pvp_flags:,
+        ),
+        news:,
+        also: [],
+      )
+  }
 }
 
 /// A copy of the guild applied: the name and the ids as `renamed` tells them, then the

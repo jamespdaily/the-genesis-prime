@@ -87,6 +87,7 @@ import genesis_prime/character/character_out
 import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
+import genesis_prime/character/pvp_flag
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
@@ -317,6 +318,8 @@ pub fn daily_login_due(
 /// - The loot holder: the drops whose corpse's time has run out are taken out of the holder, the
 ///   client is told of each (genesis_prime/character/loot_holder `due`), and the timer starts
 ///   again for the next deadline.
+/// - The PvP flag's timer: a flag whose time has run out goes
+///   (genesis_prime/character/pvp_flag `due`), and the unit is told the flags.
 /// - The mail timer: the inbox is asked of the store again (genesis_prime/character/mail/mail),
 ///   and the answer sets the timer for the next moment.
 ///
@@ -409,6 +412,14 @@ fn stay_timers_started(
         now_ms: now.monotonic_ms,
       ),
       connection_effects.MovesDeadlineTimer(character_out.OfLoot, _),
+    ),
+    list.map(
+      deadline_timer.moved(
+        before: option.None,
+        after: pvp_flag.next_deadline(flag: character.pvp_flag),
+        now_ms: now.monotonic_ms,
+      ),
+      connection_effects.MovesDeadlineTimer(character_out.OfPvpFlag, _),
     ),
     list.map(
       deadline_timer.moved(

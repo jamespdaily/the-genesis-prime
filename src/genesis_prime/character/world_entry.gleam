@@ -2278,6 +2278,10 @@ pub fn joined(
               taxi_nodes_sent(entry:, node_ids: taxi_nodes),
               costumes_sent(entry:, wardrobe:),
               character_state_sent(entry:),
+              list.map(
+                pvp_flag.join_frames(flag: pvp_flag, now_ms: now.monotonic_ms),
+                Send,
+              ),
               achievements_sent(entry:, achievements:, tables:),
               titles_sent(
                 entry:,

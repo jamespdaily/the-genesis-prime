@@ -190,6 +190,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/portal
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/sight/player_address
+import genesis_prime/unit/sight/player_state
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/passed_in_value
@@ -1384,7 +1385,7 @@ pub fn caster_of(
       tables:,
       race_id: entered.identity.race_id,
     ),
-    pvp_flagged: int.bitwise_and(entered.unit.pvp_flags, 1) == 1,
+    pvp_flagged: player_state.flagged(pvp_flags: entered.unit.pvp_flags),
     group_id: entered.unit.group_id,
     duel_opponent: entered.duel_opponent,
     dead: player_life.state(life:) == player_life.Dead,

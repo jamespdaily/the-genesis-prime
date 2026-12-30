@@ -45,7 +45,7 @@
 ////   (opcode.0x262.player_fields). The client draws armor and a weapon only from item
 ////   visuals, on the player's own client and every other's, which are sent the same
 ////   0x262 (`opcode.0x262.worn_visuals`).
-//// - **PvP flags** 0: the 3 bits are the unit's PvP flags, not the path
+//// - **PvP flags** are the character's: the 3 bits are the unit's PvP flags, not the path
 ////   (0x1403b48b0).
 //// - Every other field 0 or empty, each by its record
 ////   (opcode.0x262.player_fields, opcode.0x262.unit_fields).
@@ -193,7 +193,7 @@ pub fn create(
     guild_type: 0,
     guild_ids: [],
     bone_values: character.bones,
-    pvp_flags: 0,
+    pvp_flags: character.pvp_flags,
     premium_tier: reward_property.signature_tier,
     title_id: character.shown_title_id,
     tail: unit_fields.tail(
