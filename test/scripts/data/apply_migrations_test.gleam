@@ -585,13 +585,39 @@ pub fn every_place_goes_in_again_after_a_migration_test() -> Nil {
       arguments: [database_support.without_places],
     )
     as "the migration applies alone"
-  assert planted(shared, database) == ["a:1:219", "b:3:219"]
+  assert planted(shared, database) == [] as "a migration leaves the places out"
   let assert Ok(printed) = run_with_places(shared, database, change, places)
     as "the next run"
   assert string.contains(printed, "applying place/a")
     && string.contains(printed, "applying place/b")
     as printed
   assert planted(shared, database) == applied
+}
+
+pub fn a_row_moves_from_a_place_to_a_migration_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let assert Ok(_) =
+    run_with_places(shared, database, [], [#("a", place_file([1, 2]))])
+    as "the place applies"
+  let assert Error(_) =
+    run_with_places(
+      shared,
+      database,
+      [#("0999_moved.sql", place_file([2]) <> "select 1 / 0;\n")],
+      [#("a", place_file([1]))],
+    )
+    as "a migration that fails"
+  assert planted(shared, database) == ["a:1:218", "a:2:218"]
+    as "leaves the place as it was"
+  let assert Ok(_) =
+    run_with_places(shared, database, [#("0999_moved.sql", place_file([2]))], [
+      #("a", place_file([1])),
+    ])
+    as "the migration holds the row the place gave up"
+  assert planted(shared, database) == ["a:1:218", ":2:218"]
 }
 
 pub fn a_renamed_place_and_a_row_moved_between_places_apply_test() -> Nil {

@@ -13,6 +13,11 @@ alter table content.boss_ability add column place text not null default coalesce
 alter table content.creature_faction add column place text not null default coalesce(current_setting('content.place', true), '');
 alter table content.dungeon add column place text not null default coalesce(current_setting('content.place', true), '');
 
+comment on column content.spawn.place is 'The place file a row comes from (priv/places, by its name), empty for a row of a migration. A creature that stands in two places has its rows in a migration: a place file replaces every row that names it.';
+comment on column content.boss_ability.place is 'The place file a row comes from (priv/places, by its name), empty for a row of a migration. A creature that stands in two places has its rows in a migration: a place file replaces every row that names it.';
+comment on column content.creature_faction.place is 'The place file a row comes from (priv/places, by its name), empty for a row of a migration. A creature that stands in two places has its rows in a migration: a place file replaces every row that names it.';
+comment on column content.dungeon.place is 'The place file a row comes from (priv/places, by its name), empty for a row of a migration. A creature that stands in two places has its rows in a migration: a place file replaces every row that names it.';
+
 -- A dungeon's rows go with it.
 alter table dungeon_door
   drop constraint dungeon_door_event_is_stored,

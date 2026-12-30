@@ -29,10 +29,11 @@
 # deletes the rows of every place it replaces or removes before it inserts any, so a row may
 # move from one file to another: the rows are those of the four tables with a `place`
 # column, which an insert leaves to its default, the setting content.place that the script
-# sets for each file; the other rows of a place go with its dungeon row. A migration may
-# change a table that holds rows of places, so each one marks every place's record stale in
-# its own transaction, and the places go in again, also when the run that ran it stopped
-# before them.
+# sets for each file; the other rows of a place go with its dungeon row. A migration runs on
+# a database without the places, whichever it is applied to, so a row may move from a place
+# file to a migration: each one's transaction first takes the rows of every place out and
+# marks their records stale, and the places go in again after it, also when the run that ran
+# it stopped before them. A migration that fails leaves them as they were.
 #
 # --without-places applies the migrations alone. --place NAME applies that place's file and
 # no other place, and removes none. A run that applies places and finds no priv/places is
@@ -205,13 +206,27 @@ if [ "$has_record" = t ]; then
   recorded=$(sql -c "select name from schema_migration") || exit 1
 fi
 
+# delete_places WHICH: the statements that delete the rows of the places WHICH names, a
+# condition on the column place; the rows of the other dungeon tables go with these.
+delete_places() {
+  local table
+  for table in dungeon boss_ability creature_faction spawn; do
+    echo "delete from content.$table where $1;"
+  done
+}
+
+# Empty where no place is recorded: before 0176_place_files no table has the column.
+places_out=
+case $'\n'"$recorded" in
+  *$'\n'place/*) places_out="$(delete_places "place <> ''") update schema_migration set sha256 = repeat('0', 64) where name like 'place/%';" ;;
+esac
+
 for name in ${names[@]+"${names[@]}"}; do
   case $'\n'"$recorded"$'\n' in
     *$'\n'"$name"$'\n'*) continue ;;
   esac
   echo "applying $name"
-  sql --single-transaction -f "$folder/$name.sql" -c "$(insert_of "$name")" \
-    -c "update schema_migration set sha256 = repeat('0', 64) where name like 'place/%'" || exit 1
+  sql --single-transaction ${places_out:+-c "$places_out"} -f "$folder/$name.sql" -c "$(insert_of "$name")" || exit 1
   # The record exists from the first file on; it is looked for again only until then.
   [ "$has_record" = t ] || find_record
 done
@@ -221,13 +236,14 @@ done
 # places_statements: the psql script that replaces the changed places and removes the gone
 # ones. It is one transaction's work, and reads the record only once it holds its lock.
 places_statements() {
-  local name rows= mine= gone_too= separator=
+  local name hash rows= mine= gone_too= separator=
   if [ -n "$only" ]; then
     mine=" and f.name = 'place/$only'"
     gone_too=" and false"
   fi
   for name in ${place_names[@]+"${place_names[@]}"}; do
-    rows="$rows$separator('place/$name', '$(sha256 "$places/$name.sql")')"
+    hash=$(sha256 "$places/$name.sql") || return 1
+    rows="$rows$separator('place/$name', '$hash')"
     separator=', '
   done
   echo "lock table schema_migration in exclusive mode;"
@@ -238,9 +254,7 @@ places_statements() {
   echo "select 'removing ' || name from place_gone order by name;"
   echo "select 'applying ' || name from place_due order by name;"
   # Before any insert, so a row one file gives to another is out of its way.
-  for name in dungeon boss_ability creature_faction spawn; do
-    echo "delete from content.$name where 'place/' || place in (select name from place_due union all select name from place_gone);"
-  done
+  delete_places "'place/' || place in (select name from place_due union all select name from place_gone)"
   echo "delete from schema_migration where name in (select name from place_gone);"
   for name in ${place_names[@]+"${place_names[@]}"}; do
     echo "select exists (select from place_due where name = 'place/$name') as due \\gset"
@@ -252,4 +266,6 @@ places_statements() {
   done
 }
 
-places_statements | sql --single-transaction -f - || exit 1
+# Whole before psql reads any of it: psql commits what it was given when its input ends early.
+statements=$(places_statements) || exit 1
+sql --single-transaction -f - <<<"$statements" || exit 1

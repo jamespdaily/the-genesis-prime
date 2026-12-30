@@ -10,8 +10,11 @@
 ////   PublicEventObjective row's: the walk reads both and states no creature, count or place
 ////   of its own.
 ////
+//// - A door is unit type 4 (`opcode.0x262.type_data`), which stays shut with no rule.
+////
 //// The walk goes over the steps alone, so it takes no bonus goal. It does not follow a goal
-//// a walking creature does or a watched spell loses, and fails on one in a step. It shows
+//// a walking creature does or a watched spell loses, and fails on one in a step: the first
+//// place with such a step also changes this walk. It shows
 //// that every goal can be done with what stands then, not that the place is in the order
 //// the client has: two teams swapped, two goals in the wrong order or a boss that stands from
 //// an earlier goal all pass it.
@@ -27,8 +30,8 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event as event_table
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/dungeon_event.{
-  type DungeonEvent, type Goal, Arrived, Counted, Named, Unhit, Used, UsedOf,
-  Walked,
+  type DungeonEvent, type Goal, AfterGoals, AfterUse, Arrived, Counted, Named,
+  PropDoor, Unhit, Used, UsedOf, Walked,
 }
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -39,12 +42,13 @@ import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/public_event/news.{type News}
 import genesis_prime/shared/unit/faction_level
 import gleam/erlang/process
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/set.{type Set}
 import gleam/string
 import simplifile
@@ -203,6 +207,74 @@ pub fn every_place_goes_from_its_first_goal_to_its_end_test() -> Nil {
         ),
         record,
       )
+    })
+  })
+}
+
+pub fn every_door_of_a_place_has_a_rule_that_can_open_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let tables =
+    content_support.with_stored_dungeons(
+      database:,
+      tables: client_tables.with_content_tables(),
+    )
+  let worlds =
+    content_support.ids(
+      database:,
+      sql: "select world_id from content.dungeon where place <> '' order by 1",
+    )
+  assert worlds != [] as "there is a place"
+  let spawns = content_support.stored_spawns(database:)
+  list.each(worlds, fn(world_id) {
+    let stands = list.filter(spawns, fn(row) { row.world_id == world_id })
+    let stored = list.filter(stands, fn(row) { row.entity_type == 4 })
+    let records =
+      list.filter(dungeon_event.all(tables:), fn(record) {
+        let assert Ok(event) = event_table.get(tables:, id: record.event_id)
+          as "the client's row of the event"
+        event.world_id == world_id
+      })
+    let rules = list.flat_map(records, fn(record) { record.doors })
+    let rules_door = fn(rule: dungeon_event.Door, row: Row) {
+      rule.creature.value == row.creature_id
+      && case dungeon_event.prop_of(rule) {
+        None -> True
+        Some(prop) -> prop == row.world_object_id
+      }
+    }
+    list.each(stored, fn(row) {
+      assert list.any(rules, rules_door(_, row))
+        as {
+          "World "
+          <> int.to_string(world_id)
+          <> ": no rule for the door of prop "
+          <> int.to_string(row.world_object_id)
+        }
+    })
+    list.each(rules, fn(rule) {
+      let why = #(world_id, rule.creature.value, dungeon_event.prop_of(rule))
+      assert #(why, list.any(stored, rules_door(rule, _))) == #(why, True)
+    })
+    list.each(records, fn(record) {
+      let steps =
+        list.map(record.steps, fn(step) {
+          list.map(step, fn(goal) { goal.objective })
+        })
+      list.each(record.doors, fn(rule) {
+        let why = #(world_id, rule.creature.value, dungeon_event.prop_of(rule))
+        let opens = case rule {
+          dungeon_event.Door(opened_by: goals, ..)
+          | PropDoor(opens: AfterGoals(goals), ..) ->
+            goals == [] || list.contains(steps, goals)
+          PropDoor(opens: AfterUse(used), ..) ->
+            list.any(stands, fn(row) { row.creature_id == used.value })
+        }
+        assert #(why, opens) == #(why, True)
+      })
     })
   })
 }
