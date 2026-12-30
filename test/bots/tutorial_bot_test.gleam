@@ -5681,6 +5681,21 @@ pub fn a_press_whose_confirmation_comes_in_a_later_read_goes_on_and_one_that_nev
 /// the player's vector stands, which is outside its sight.
 const place_x = 3000.0
 
+/// The x of each position the message moves to, none for a message that is no 0x637.
+fn moved_xs(frame: Frame) -> List(Float) {
+  case player_movement.decode(frame.body) {
+    Ok(report) if frame.message_id == 0x0637 ->
+      list.filter_map(report.commands, fn(command) {
+        case command {
+          movement_command.Position(UnitPositionCommand(x: bits, ..)) ->
+            float32.bits(bits) |> result.try(float32.value)
+          _ -> Error(Nil)
+        }
+      })
+    _ -> []
+  }
+}
+
 /// Whether the messages include a move (0x637) to a position at `x`.
 fn moved_to_x(sent sent: List(Frame), x x: Float) -> Bool {
   list.any(sent, fn(frame) {
@@ -7933,6 +7948,75 @@ pub fn a_hunt_waits_one_respawn_before_it_finds_no_prey_test() -> Nil {
     as "one respawn's wait"
   assert list.map(stood, fn(standing) { standing.hunt_over })
     == [None, Some(tutorial_bot.NoPreyStands)]
+}
+
+pub fn a_route_stands_where_a_moving_unit_is_still_in_reach_when_the_press_lands_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A unit beside the player moves away at 5 m/s. The Medic's strike lands 1230 ms after its
+  // press, when the unit is 6.15 m farther than at the press and past the reach from the
+  // place first stood at.
+  let assert Ok(plan) =
+    fight_plan.plan(
+      bag: tutorial_bot_support.medic_bag,
+      rows: tutorial_bot_support.fight_rows(),
+    )
+    as "the Medic's bag plans"
+  let from = 4600.65
+  let speed = 5.0
+  let landed_at = from -. speed *. int.to_float(plan.killer.lands_ms) /. 1000.0
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 1)
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry: ready_entry(
+        list.append(
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2400,
+            creature_id: 11_070,
+          ),
+          [
+            // In a fight, so its run is not one home.
+            combat(unit_id: 0x2400, in_combat: 1),
+            tutorial_bot_support.ran(
+              unit_id: 0x2400,
+              time: 0,
+              from:,
+              to: 4550.0,
+              speed:,
+            ),
+          ],
+        ),
+      ),
+      sources: wilds_sources([]),
+      turn: fn(standing) {
+        case standing.kills_in_leg < 1 {
+          True -> tutorial_bot.HuntOne([11_070])
+          False -> tutorial_bot.EndRoute
+        }
+      },
+      watching: raw_socket(),
+      answer: fn(sent) {
+        case pressed_killer(sent) {
+          True -> [
+            go_of(cast_id: 90, units: [0x2400]),
+            death(unit_id: 0x2400, dead: 1),
+          ]
+          False -> []
+        }
+      },
+    )
+  let assert Ok(stood_at) =
+    run.sent
+    |> list.take_while(fn(frame) { frame.message_id != 0x009A })
+    |> list.flat_map(moved_xs)
+    |> list.last
+    as "the bot moved before its press"
+  assert float.absolute_value(
+      stood_at -. { landed_at +. plan.killer.stand_metres },
+    )
+    <. 0.1
+    as { "stood for the place at the landing: " <> float.to_string(stood_at) }
 }
 
 pub fn a_hunt_vacuums_the_money_after_each_kill_test() -> Nil {
