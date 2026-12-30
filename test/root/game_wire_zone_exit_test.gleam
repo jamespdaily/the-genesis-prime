@@ -222,7 +222,7 @@ pub fn a_player_says_yes_at_the_exit_and_enters_the_next_zone_test() -> Nil {
         content: character_tables.content_tables(),
         terrain: terrain_support.flat_reader(),
         add: stand_the_exit,
-        adjusted: fn(settings) { settings },
+        adjusted: game_wire_support.with_script_rows(settings: _),
       ),
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)

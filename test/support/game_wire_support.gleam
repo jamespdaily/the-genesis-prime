@@ -1320,18 +1320,34 @@ pub fn game_adjusted(
                 key:,
                 table: held_objective.table,
               ),
-              script_rows: objective.ScriptRows(
-                kills: objective_set.read(key:, table: kill_objective.table),
-                clicks: objective_set.read(key:, table: click_objective.table),
-                tools: objective_set.read(key:, table: tool_objective.table),
-                virtual_panes: content_spawn.virtual_pane_objectives(key:),
-              ),
+              script_rows: script_rows(key:),
             )
           False -> connection_state.Settings(..held, tables:)
         }
       }),
     )
   }
+}
+
+/// The settings with the kill, click and tool objectives the load put under their spawn key,
+/// as the server reads them: with none, a use or a kill counts no scripted objective (type 5).
+pub fn with_script_rows(settings settings: server.Settings) -> server.Settings {
+  let rows = script_rows(key: settings.world.spawns)
+  server.Settings(
+    ..settings,
+    game: server.Served(..settings.game, settings: fn() {
+      connection_state.Settings(..settings.game.settings(), script_rows: rows)
+    }),
+  )
+}
+
+fn script_rows(key key: table_store.Key) -> objective.ScriptRows {
+  objective.ScriptRows(
+    kills: objective_set.read(key:, table: kill_objective.table),
+    clicks: objective_set.read(key:, table: click_objective.table),
+    tools: objective_set.read(key:, table: tool_objective.table),
+    virtual_panes: content_spawn.virtual_pane_objectives(key:),
+  )
 }
 
 /// The same Medic of the level given, holding the experience its last save kept (`None`
