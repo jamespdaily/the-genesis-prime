@@ -8,14 +8,8 @@ import gleam/int
 import gleam/list
 import platform/store/account_store_support.{type Store}
 import platform/store/guild_store_support.{type Founder}
-import pog
+import support/chat_store_support
 import tools/owned_test
-
-fn run(store store: Store, statement statement: String) -> Nil {
-  let assert Ok(_) = pog.query(statement) |> pog.execute(store.pool)
-    as statement
-  Nil
-}
 
 /// The character's time of joining the guild, in seconds after a moment.
 fn joined_at(
@@ -25,9 +19,9 @@ fn joined_at(
   second second: Int,
 ) -> Nil {
   let GuildId(guild) = guild
-  run(
+  chat_store_support.run(
     store:,
-    statement: "update guild_member set joined_at = to_timestamp("
+    sql: "update guild_member set joined_at = to_timestamp("
       <> int.to_string(second)
       <> ") where character_id = "
       <> int.to_string(founder.number)
@@ -41,16 +35,6 @@ fn listed(store store: Store, founder founder: Founder) -> List(GuildId) {
   let assert #(_, [store.CharacterStanding(guilds:, ..)]) =
     guild_store_support.settle(store:, characters: [founder.character])
   list.map(guilds, fn(guild) { guild.guild_id })
-}
-
-fn deletion(store store: Store, founder founder: Founder) -> store.Answer {
-  account_store_support.ask(
-    store:,
-    request: store.Select(store.DeleteCharacter(
-      founder.account,
-      founder.character,
-    )),
-  )
 }
 
 pub fn circle_store_two_joins_with_four_circles_admit_one_test() -> Nil {
@@ -92,12 +76,7 @@ pub fn circle_store_two_joins_with_four_circles_admit_one_test() -> Nil {
     })
     == 1
     as "one of two joins with four circles"
-  assert guild_store_support.count(
-      store:,
-      query: "select count(*) from guild_member where character_id = "
-        <> int.to_string(joiner.number),
-    )
-    == 5
+  assert guild_store_support.members_of(store:, founder: joiner) == 5
 
   // In the order of joining, and of the ids for one time.
   let joined = listed(store:, founder: joiner)
@@ -140,12 +119,12 @@ pub fn circle_store_delete_counts_what_it_leads_and_leaves_the_rest_test() -> Ni
     )
     as "the lead of a circle passes"
 
-  assert deletion(store:, founder: first)
+  assert guild_store_support.delete(store:, founder: first)
     == store.ForSelect(store.Deleted(store.GuildLeaderRefused(led: 2)))
     as "it leads two"
   let assert store.ForSelect(store.Deleted(store.CharacterDeletedFromGuilds(
     guild_ids:,
-  ))) = deletion(store:, founder: member)
+  ))) = guild_store_support.delete(store:, founder: member)
     as "one that leads none goes"
   assert list.sort(guild_ids, fn(a, b) {
       let GuildId(a) = a

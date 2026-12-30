@@ -2,6 +2,8 @@
 //// and the one table of what differs between those the server has.
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import gleam/int
+import gleam/list
 
 /// One guild type and what differs by it.
 pub type Kind {
@@ -58,11 +60,20 @@ pub const circle =
     holds_things: False,
   )
 
+/// Every kind the server has.
+const all = [guild, circle]
+
 /// The kind of the guild type, for a type the server has.
 pub fn of(guild_type guild_type: Int) -> Result(Kind, Nil) {
-  case guild_type {
-    1 -> Ok(guild)
-    2 -> Ok(circle)
-    _ -> Error(Nil)
-  }
+  list.find(all, fn(kind) { kind.guild_type == guild_type })
+}
+
+/// Whether a character in guilds of these kinds is in as many of `kind` as it may be.
+pub fn full(kind kind: Kind, held held: List(Kind)) -> Bool {
+  list.count(held, fn(one) { one == kind }) >= kind.memberships
+}
+
+/// The most guilds of every kind a character is in together.
+pub fn most_memberships() -> Int {
+  int.sum(list.map(all, fn(kind) { kind.memberships }))
 }

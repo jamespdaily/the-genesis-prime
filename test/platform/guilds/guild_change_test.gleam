@@ -734,25 +734,19 @@ pub fn guild_decide_membership_holds_under_any_order_test() -> Nil {
             Found(actor:, kind:) ->
               case memberships(rows, actor, kind) < kind.memberships {
                 False -> world
-                True ->
-                  case kind == guild_kind.circle {
-                    True -> #(
-                      [
-                        Row(guild: next_circle, character: actor, rank: 0),
-                        ..rows
-                      ],
-                      next_guild,
-                      next_circle + 1,
-                    )
-                    False -> #(
-                      [
-                        Row(guild: next_guild, character: actor, rank: 0),
-                        ..rows
-                      ],
-                      next_guild + 1,
-                      next_circle,
-                    )
+                True -> {
+                  let #(guild, next_guild, next_circle) = case
+                    kind == guild_kind.circle
+                  {
+                    True -> #(next_circle, next_guild, next_circle + 1)
+                    False -> #(next_guild, next_guild + 1, next_circle)
                   }
+                  #(
+                    [Row(guild:, character: actor, rank: 0), ..rows],
+                    next_guild,
+                    next_circle,
+                  )
+                }
               }
             Changes(actor:, change:) -> {
               let after = World(ranks: ranks_with([]), rows:)

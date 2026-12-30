@@ -914,10 +914,10 @@ fn committed(change: String) -> List(List(Delivery)) {
         joined,
         joined,
         [
-          GuildAdded(
+          GuildAdded(Counted(
             guild: support.standing(3, guild:, rank: 9, members: 3),
             online_count: 3,
-          ),
+          )),
           change_done("Guild7", Some(guild_result.YouJoined)),
         ],
       ]
@@ -2430,11 +2430,10 @@ pub fn guild_rule_a_settle_sends_every_guild_with_its_own_count_test() -> Nil {
 
   // The member 1 tells an Enter of its own, with the store's row as it was.
   let again = fn(level, path, enter_number) {
-    let told =
-      support.at(
-        state: healed.state,
-        ms: 30,
-        event: support.from(
+    settled_after(
+      state: healed.state,
+      entries: [
+        support.from(
           on: 1,
           number: 1,
           command: guilds_rule.Enter(
@@ -2444,14 +2443,8 @@ pub fn guild_rule_a_settle_sends_every_guild_with_its_own_count_test() -> Nil {
             enter_number:,
           ),
         ),
-      )
-    let assert [#(timer, 0)] = support.timers(told)
-    let asked = support.fired(state: told.state, ms: 31, timer:)
-    support.answered(
-      state: asked.state,
-      ms: 32,
-      ask: support.ask_id(asked),
-      outcome: support.settled([circle_first(1)]),
+      ],
+      standings: [circle_first(1)],
     )
   }
   let nothing_new = again(12, 1, 3)

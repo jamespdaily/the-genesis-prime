@@ -273,7 +273,7 @@ pub type Delivery {
   /// Every guild of the character as it is, in the order it joined them.
   Standing(guilds: List(Counted), enter_number: Int)
   /// The character is in this guild now, beside those it was in.
-  GuildAdded(guild: GuildStanding, online_count: Int)
+  GuildAdded(guild: Counted)
   /// The character is in this guild no more.
   GuildGone(guild: GuildId)
   /// The service cannot say what the character's guilds are now.
@@ -954,7 +954,7 @@ fn epoch_renewed(
 /// world for the whole batch.
 fn influence_told(state: State, guilds: List(store.GuildInfluence)) -> Done {
   use <- bool.guard(guilds == [], #(state, []))
-  let online = online_by_guild(state)
+  let online = online_of(state, list.map(guilds, fn(one) { one.guild_id }))
   let told =
     list.flat_map(guilds, fn(one) {
       to_each(state, members_of(online, one.guild_id), [
@@ -1839,7 +1839,7 @@ fn joined(
       send(
         state,
         actor,
-        GuildAdded(guild: at_level(state, standing), online_count:),
+        GuildAdded(Counted(guild: at_level(state, standing), online_count:)),
       ),
       send(
         state,
@@ -2136,19 +2136,18 @@ fn settled(
       },
     )
   // One walk of everyone in the world for the whole settle.
-  let online = online_by_guild(state)
+  let online =
+    online_of(
+      state,
+      list.flat_map(present, fn(one) {
+        list.map(one.1, fn(guild) { guild.guild_id })
+      }),
+    )
   let online_counts =
     dict.map_values(online, fn(_, members) { list.length(members) })
   let online_count = fn(guild) {
     dict.get(online_counts, guild) |> result.unwrap(0)
   }
-  // Records and notices go to the members the service knew as members before this settle. One
-  // first answered here needs none: its standing carries the counts, and the 0x497 or 0x493 it
-  // causes marks the client's roster as not received.
-  let told =
-    dict.map_values(online, fn(guild, members) {
-      list.filter(members, known_member(before, _, guild))
-    })
   let standing_effects =
     list.flat_map(present, fn(one) {
       let #(character_id, guilds, presence) = one
@@ -2165,10 +2164,18 @@ fn settled(
         Standing(guilds: counted, enter_number: presence.enter_number),
       )
     })
+  let marked = list.filter(present, fn(one) { { one.2 }.marked })
+  use <- bool.guard(marked == [], #(state, standing_effects))
+  // Records and notices go to the members the service knew as members before this settle. One
+  // first answered here needs none: its standing carries the counts, and the 0x497 or 0x493 it
+  // causes marks the client's roster as not received.
+  let told =
+    dict.map_values(online, fn(guild, members) {
+      list.filter(members, known_member(before, _, guild))
+    })
   let record_effects =
-    list.flat_map(present, fn(one) {
+    list.flat_map(marked, fn(one) {
       let #(_, guilds, presence) = one
-      use <- bool.guard(!presence.marked, [])
       list.flat_map(guilds, fn(standing) {
         let guild = standing.guild_id
         let changed =
@@ -2178,8 +2185,7 @@ fn settled(
             in_world(state, standing.member),
             online_count: online_count(guild),
           )
-        let arrived =
-          presence.arrived && !dict.has_key(presence.members, guild)
+        let arrived = presence.arrived && !dict.has_key(presence.members, guild)
         let notice = case arrived {
           True -> [notice(guild, guild_result.MemberOnline, standing.member)]
           False -> []
@@ -2334,6 +2340,7 @@ fn offline(
   case held {
     Ok(Presence(level:, path:, members:, ..)) -> {
       let now_ms = step.unix_milliseconds(now:)
+      let online = online_of(state, dict.keys(members))
       let told =
         list.flat_map(dict.to_list(members), fn(member) {
           let #(guild, row) = member
@@ -2345,7 +2352,7 @@ fn offline(
                 now_ms:,
               ),
             )
-          let others = online_members(state, guild)
+          let others = members_of(online, guild)
           to_each(state, others, [
             member_changed(
               state,
@@ -2406,13 +2413,19 @@ fn removed(
   #(state, to_each(state, members, [gone]))
 }
 
-/// The characters in the world that the service knows as members, by their guild.
-fn online_by_guild(state: State) -> Dict(GuildId, List(CharacterId)) {
-  dict.fold(state.online, dict.new(), fn(guilds, character, presence) {
-    dict.fold(presence.members, guilds, fn(guilds, guild, _) {
-      dict.upsert(guilds, guild, fn(members) {
-        [character, ..option.unwrap(members, [])]
-      })
+/// The characters in the world that the service knows as members of each of these guilds, in
+/// one walk of everyone in the world.
+fn online_of(
+  state: State,
+  guilds: List(GuildId),
+) -> Dict(GuildId, List(CharacterId)) {
+  let none = list.map(guilds, fn(guild) { #(guild, []) }) |> dict.from_list
+  dict.fold(state.online, none, fn(online, character, presence) {
+    dict.fold(presence.members, online, fn(online, guild, _) {
+      case dict.get(online, guild) {
+        Ok(members) -> dict.insert(online, guild, [character, ..members])
+        Error(Nil) -> online
+      }
     })
   })
 }

@@ -8480,8 +8480,8 @@ fn delete_character(
           list.count(guild.rows, fn(row) {
             row.rank_index == guild_change.leader_rank
           })
-        case led, guild.rows {
-          0, rows -> {
+        case led {
+          0 -> {
             use _ <- result.try(delete_auctions(connection, character_id))
             use _ <- result.try(sql.lock_character_mail(
               connection,
@@ -8496,7 +8496,7 @@ fn delete_character(
               character_id,
               account_id,
             ))
-            case deleted.rows, rows {
+            case deleted.rows, guild.rows {
               [], _ -> Ok(unit_of_work.one(NoSuchCharacter))
               [_], [] -> Ok(unit_of_work.one(CharacterDeleted))
               [_], rows ->
@@ -8512,7 +8512,7 @@ fn delete_character(
               _, _ -> panic as "a character id is unique"
             }
           }
-          led, _ -> Ok(unit_of_work.one(GuildLeaderRefused(led:)))
+          _ -> Ok(unit_of_work.one(GuildLeaderRefused(led:)))
         }
       })
     }),

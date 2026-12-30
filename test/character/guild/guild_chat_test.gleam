@@ -303,7 +303,7 @@ pub fn a_character_is_in_its_guilds_group_before_its_client_reads_of_the_guild_t
   // A line goes to the connections in the group at that moment: a client that reads of its guild
   // while its connection is not in the group misses a line said then, for good.
   let #(member, rules) = a_member(permissions: everything)
-  let standing = list.first(member.guild.guilds) |> option.from_result
+  let standing = guild.the_guild(member.guild)
   let in_none = State(..member, guild: guild.State(..member.guild, guilds: []))
   let #(joined, outs) = given(#(in_none, rules), standing)
   assert order_of(outs) == ["joins the group", "writes", "copies the nameplate"]

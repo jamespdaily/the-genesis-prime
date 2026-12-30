@@ -323,6 +323,14 @@ pub fn entered(
 /// What a character in no guild is told.
 pub const of_none = Standing(guilds: [], enter_number: 1)
 
+/// What a character is told of these guilds, alone in the world of each, for its first Enter.
+pub fn standing_of(guilds: List(GuildStanding)) -> Delivery {
+  Standing(
+    guilds: list.map(guilds, guilds_rule.Counted(guild: _, online_count: 1)),
+    enter_number: 1,
+  )
+}
+
 /// What the feature of `player` makes of the delivery, as it is.
 pub fn delivered(
   state state: guild.State,

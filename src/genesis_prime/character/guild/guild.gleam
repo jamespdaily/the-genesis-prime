@@ -473,10 +473,9 @@ pub fn operated(
       use <- built
       // The client has the guild's window and a circle's open at once, each with its roster
       // (`lua.CirclesMain.rosters`). A character holds at most as many as the bound.
-      let held = guild_kind.guild.memberships + guild_kind.circle.memberships
       case
         list.contains(state.rosters_out, guild)
-        || list.length(state.rosters_out) >= held
+        || list.length(state.rosters_out) >= guild_kind.most_memberships()
       {
         True -> #(state, [
           Log(LogInfo, "a roster request while one is out is dropped"),
@@ -1000,11 +999,12 @@ fn shown_guild(
   state: State,
   guild_id: Int,
 ) -> Result(GuildStanding, GuildResult) {
-  case membership(state.guilds, GuildId(guild_id)), the_guild(state) {
-    Ok(one), _ if one.kind.holds_things -> Ok(one)
-    Ok(_), _ -> Error(guild_result.UnableToProcess)
-    Error(Nil), Some(_) -> Error(guild_result.NotInThatGuild)
-    Error(Nil), None -> Error(guild_result.NotInAGuild)
+  let named = GuildId(guild_id)
+  case the_guild(state), membership(state.guilds, named) {
+    Some(guild), _ if guild.guild_id == named -> Ok(guild)
+    _, Ok(_) -> Error(guild_result.UnableToProcess)
+    Some(_), Error(Nil) -> Error(guild_result.NotInThatGuild)
+    None, Error(Nil) -> Error(guild_result.NotInAGuild)
   }
 }
 
@@ -1352,13 +1352,8 @@ fn taken(
             False -> #(state, [])
           }
         // On a view that does not hold, the standing that makes it hold brings the change.
-        GuildAdded(guild:, online_count:) if state.settled ->
-          added(
-            state,
-            player.tables,
-            Counted(guild:, online_count:),
-            now_unix_ms,
-          )
+        GuildAdded(counted) if state.settled ->
+          added(state, player.tables, counted, now_unix_ms)
         GuildGone(guild) if state.settled -> gone(state, guild)
         GuildAdded(..) | GuildGone(..) -> #(state, [])
         Unsettled -> empty_list(State(..state, settled: False))
@@ -1705,8 +1700,8 @@ pub fn founded(
   #(state, list.flatten([taken, [told], entered]))
 }
 
-/// The client's founding (with no guild, `guild_id` 0) or its money move with the guild
-/// `guild_id` is refused with `result`.
+/// The client's founding or its answer to an invitation it does not hold (with no guild,
+/// `guild_id` 0), or its money move with the guild `guild_id`, is refused with `result`.
 pub fn refused(
   state state: State,
   guild_id guild_id: Int,
@@ -1766,10 +1761,7 @@ fn standing(
       |> list.map(removed(state.realm_id, _))
     False -> []
   }
-  let same_guild =
-    option.map(old, fn(one) { one.guild_id })
-    == option.map(new, fn(one) { one.guild_id })
-  let loaded = case dropped, same_guild {
+  let loaded = case dropped, same_guild(old:, new:) {
     [], True -> state.loaded
     _, _ -> dict.new()
   }
@@ -1912,7 +1904,7 @@ fn regrouped(
 ) -> #(State, List(Effect)) {
   let old = the_guild(state)
   let new = guild_among(guilds)
-  let #(loaded, news) = case old == new {
+  let #(loaded, news) = case same_guild(old:, new:) {
     True -> #(state.loaded, state.news)
     False -> #(dict.new(), NewsNotAsked)
   }
@@ -1927,15 +1919,24 @@ fn channel_moved(
   old old: Option(GuildStanding),
   new new: Option(GuildStanding),
 ) -> List(Effect) {
-  let before = option.map(old, fn(guild) { guild.guild_id })
-  let after = option.map(new, fn(guild) { guild.guild_id })
-  case before == after {
+  case same_guild(old:, new:) {
     True -> []
     False ->
-      [option.map(before, LeaveChannel), option.map(after, JoinChannel)]
+      [
+        option.map(old, fn(guild) { LeaveChannel(guild.guild_id) }),
+        option.map(new, fn(guild) { JoinChannel(guild.guild_id) }),
+      ]
       |> option.values
       |> list.map(Shell)
   }
+}
+
+fn same_guild(
+  old old: Option(GuildStanding),
+  new new: Option(GuildStanding),
+) -> Bool {
+  option.map(old, fn(guild) { guild.guild_id })
+  == option.map(new, fn(guild) { guild.guild_id })
 }
 
 /// 0x4D0: the guild's standard.
@@ -2028,7 +2029,8 @@ fn shows(
 }
 
 /// Whether the character may say a line on this channel of the guild `channel_id`: it holds
-/// that guild, which is no circle, and its rank has the channel's right. A view that does not hold has no channel.
+/// that guild, which is no circle, and its rank has the channel's right. A view that does not
+/// hold has no channel.
 pub fn may_say(
   state state: State,
   channel_type channel_type: ChannelType,
@@ -2077,9 +2079,10 @@ fn held(state: State, guild_id: Int) -> Result(GuildStanding, Nil) {
 
 /// As `held`, for what only a guild has.
 fn held_guild(state: State, guild_id: Int) -> Result(GuildStanding, Nil) {
-  case held(state, guild_id) {
-    Ok(guild) if guild.kind.holds_things -> Ok(guild)
-    Ok(_) | Error(Nil) -> Error(Nil)
+  let named = GuildId(guild_id)
+  case state.settled, the_guild(state) {
+    True, Some(guild) if guild.guild_id == named -> Ok(guild)
+    _, _ -> Error(Nil)
   }
 }
 
@@ -2161,13 +2164,14 @@ pub fn told(
 ) -> #(State, List(Effect)) {
   case tell {
     guild_tell.Invite(invitation:, invitee: name) -> {
-      let kind = invitation.kind
       let invitee =
         guild_invite.Invitee(
           name: player.name,
           member: result.is_ok(membership(state.guilds, invitation.guild)),
-          full: list.count(state.guilds, fn(one) { one.kind == kind })
-            >= kind.memberships,
+          full: guild_kind.full(
+            kind: invitation.kind,
+            held: list.map(state.guilds, fn(one) { one.kind }),
+          ),
           settled: state.settled,
           ignores: list.contains(
             ignores,
@@ -2215,14 +2219,8 @@ pub fn invite_answered(
     // (`lua.CirclesMain.invite_window`), so an accept may find none held.
     guild_invite.NothingHeld if accepted -> {
       let none =
-        notice(
-          state.realm_id,
-          guild_id: 0,
-          rank_index: 0,
-          name: "",
-          result: guild_result.NoPendingInvites,
-        )
-      #(state, list.append(effects, [none]))
+        refused(state:, guild_id: 0, result: guild_result.NoPendingInvites)
+      #(state, list.append(effects, none))
     }
     guild_invite.NothingHeld | guild_invite.Declined -> #(state, effects)
     guild_invite.Accepted(held:) -> {

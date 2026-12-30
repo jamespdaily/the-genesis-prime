@@ -55,14 +55,6 @@ fn joined(
   }
 }
 
-fn members_of(store store: Store, founder founder: Founder) -> Int {
-  guild_store_support.count(
-    store:,
-    query: "select count(*) from guild_member where character_id = "
-      <> int.to_string(founder.number),
-  )
-}
-
 pub fn guild_store_two_joins_at_499_admit_one_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 3)
@@ -156,7 +148,7 @@ pub fn guild_store_two_guilds_for_one_player_keep_one_test() -> Nil {
     as "two joins of one player"
   assert list.count(joins, fn(answer) { answer == in_one_already }) == 1
     as "two joins of one player"
-  assert members_of(store:, founder: joiner) == 1
+  assert guild_store_support.members_of(store:, founder: joiner) == 1
 
   let answers =
     guild_store_support.both(
@@ -184,7 +176,7 @@ pub fn guild_store_two_guilds_for_one_player_keep_one_test() -> Nil {
     False -> ForGuilds(store.FounderInGuild)
   }
   assert list.contains(answers, refusal) as "a join and a founding"
-  assert members_of(store:, founder:) == 1
+  assert guild_store_support.members_of(store:, founder:) == 1
   assert guild_store_support.held_credits(store:, number: founder.number)
     == guild_store_support.credits - paid
     as "a founding that lost the race debits nothing"
@@ -217,7 +209,7 @@ pub fn guild_store_leave_and_kick_answer_the_removed_member_test() -> Nil {
     )
     as "the name is matched whatever its case"
   assert member.character_id == second.character && member.name == "Abe Cd"
-  assert members_of(store:, founder: second) == 0
+  assert guild_store_support.members_of(store:, founder: second) == 0
   let assert ForGuilds(store.GuildNoted(
     store.MemberLeft(member:, member_count: 1),
     _,
@@ -232,7 +224,7 @@ pub fn guild_store_leave_and_kick_answer_the_removed_member_test() -> Nil {
     )
     as "a member leaves"
   assert member.character_id == third.character && member.rank_index == 9
-  assert members_of(store:, founder: third) == 0
+  assert guild_store_support.members_of(store:, founder: third) == 0
 
   let _later_login =
     account_store_support.login(
@@ -675,14 +667,14 @@ pub fn guild_store_delete_refuses_the_leader_and_removes_a_member_test() -> Nil 
   let guild_id =
     guild_store_support.founded(store:, founder: first, name: "Iron Oak")
   guild_store_support.joins(store:, number: second.number, guild: guild_id)
-  assert delete(store:, founder: first)
+  assert guild_store_support.delete(store:, founder: first)
     == store.ForSelect(store.Deleted(store.GuildLeaderRefused(led: 1)))
   assert guild_store_support.count(
       store:,
       query: "select count(*) from character",
     )
     == 2
-  assert delete(store:, founder: second)
+  assert guild_store_support.delete(store:, founder: second)
     == store.ForSelect(
       store.Deleted(store.CharacterDeletedFromGuilds(guild_ids: [guild_id])),
     )
@@ -827,14 +819,6 @@ fn name_of(store store: Store, founder founder: Founder) -> String {
   name
 }
 
-fn deletion(founder: Founder) -> store.Request {
-  store.Select(store.DeleteCharacter(founder.account, founder.character))
-}
-
-fn delete(store store: Store, founder founder: Founder) -> store.Answer {
-  account_store_support.ask(store:, request: deletion(founder))
-}
-
 /// A guild of a leader and two members of rank 9, answered as the leader and one of them.
 fn a_guild_of_three(store store: Store) -> #(Founder, Founder) {
   let #(leader, second) = guild_store_support.two_founders(store:)
@@ -890,7 +874,7 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
   let assert [store.CharacterStanding(guilds: [standing], ..)] =
     guild_store_support.settle(store:, characters: [leader.character]).1
   let assert store.ForSelect(store.Deleted(store.CharacterDeletedFromGuilds(..))) =
-    delete(store:, founder: second)
+    guild_store_support.delete(store:, founder: second)
     as "the member is deleted"
   let #(epoch, _) =
     guild_store_support.settle(store:, characters: [leader.character])
@@ -910,7 +894,7 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
   let request = pass(store, leader, second)
   let assert ForGuilds(store.GuildNoted(..)) =
     account_store_support.ask(store:, request:)
-  assert delete(store:, founder: second)
+  assert guild_store_support.delete(store:, founder: second)
     == store.ForSelect(store.Deleted(store.GuildLeaderRefused(led: 1)))
   assert rank_of(store:, founder: second) == 0 && leaders(store:) == 1
   account_store_support.stop(store)
@@ -920,7 +904,11 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
   let #(leader, second) = a_guild_of_three(store:)
   let request = pass(store, leader, second)
   let answers =
-    guild_store_support.both(store:, first: request, second: deletion(second))
+    guild_store_support.both(
+      store:,
+      first: request,
+      second: guild_store_support.deletion(second),
+    )
   assert list.contains(answers, not_ours)
     || list.contains(
       answers,
@@ -1388,7 +1376,7 @@ pub fn guild_store_log_keeps_the_newest_200_lines_test() -> Nil {
   assert newest.entry_id > next.entry_id && newest.at_ms > 1_700_000_000_000
 
   let assert store.ForSelect(store.Deleted(store.CharacterDeletedFromGuilds(..))) =
-    delete(store:, founder: member)
+    guild_store_support.delete(store:, founder: member)
     as "the member is deleted"
   let entries = log_of(store:, guild:)
   assert list.length(entries) == 199

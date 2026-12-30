@@ -1263,11 +1263,10 @@ fn failed(result: Result(a, pog.QueryError)) -> Result(a, Unfounded) {
   result.map_error(result, FoundingFailed)
 }
 
-/// Founds a guild or a circle in one transaction: the founder's row lock, then that it is in
-/// fewer of the kind than it may be, the debit of a guild's price (set_currency.sql, which
-/// changes nothing for another login or another total), the guild, its ranks and the founder
-/// as its member of rank 0. A circle has no price, so its founding touches no purse and takes
-/// the lock under the founder's login.
+/// Founds a guild or a circle in one transaction: the founder's row lock under its login, then
+/// that it is in fewer of the kind than it may be, the debit of the price if there is one
+/// (set_currency.sql, which changes nothing for another total), the guild, its ranks and the
+/// founder as its member of rank 0.
 fn found_guild(
   pool pool: Pool,
   kind kind: guild_kind.Kind,
@@ -1284,24 +1283,14 @@ fn found_guild(
   let character_id = store.character_id_number(character_id)
   let session_epoch = store.session_epoch_number(session_epoch)
   let founding = fn(connection) {
-    use _ <- result.try(case kind.holds_things {
-      True ->
-        failed(sql.lock_character_for_save(connection, character_id, account_id))
-        |> result.replace(Nil)
-      False -> {
-        let login = Login(actor: character_id, account_id:, session_epoch:)
-        use current <- result.try(failed(held(connection, login)))
-        case current {
-          True -> Ok(Nil)
-          False -> Error(FounderMoved)
-        }
-      }
-    })
+    let login = Login(actor: character_id, account_id:, session_epoch:)
+    use current <- result.try(failed(held(connection, login)))
+    use <- bool.guard(!current, Error(FounderMoved))
     use counted <- result.try(
       failed(memberships(connection, character_id, kind)),
     )
     use <- bool.guard(counted >= kind.memberships, Error(FounderIsAMember))
-    use _ <- result.try(case kind.holds_things {
+    use _ <- result.try(case cost > 0 {
       True -> {
         use paid <- result.try(
           failed(sql.set_currency(

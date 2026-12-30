@@ -70,11 +70,7 @@ fn standing_of_7(rank rank: Int, members members: Int) -> GuildStanding {
 }
 
 fn in_guild_7(rank rank: Int, members members: Int) -> Feature {
-  let standing =
-    Standing(
-      guilds: [Counted(guild: standing_of_7(rank:, members:), online_count: 1)],
-      enter_number: 1,
-    )
+  let standing = guilds.standing_of([standing_of_7(rank:, members:)])
   given(guilds.entered(inviter(), realm), inviter(), standing).0
 }
 
@@ -368,13 +364,7 @@ pub fn guild_character_changes_wait_their_turn_test() -> Nil {
   let once = ended(waiting)
   let twice = guild.retry_due(state: ended(once), player: inviter()).0
   list.each([once, twice], fn(again) {
-    let standing =
-      Standing(
-        guilds: [
-          Counted(guild: standing_of_7(rank: 0, members: 2), online_count: 1),
-        ],
-        enter_number: 1,
-      )
+    let standing = guilds.standing_of([standing_of_7(rank: 0, members: 2)])
     let #(settled, _) = given(again, inviter(), standing)
     let #(asked, effects) = rename.0(settled, 6)
     assert commands(effects) == [change_of(rename.1, sent_ms: 6)]
@@ -517,15 +507,7 @@ pub fn guild_character_invite_refusals_test() -> Nil {
     given(
       guilds.entered(invitee(), realm),
       invitee(),
-      Standing(
-        guilds: [
-          Counted(
-            guild: guilds.standing(2, guild: 8, rank: 9, members: 3),
-            online_count: 1,
-          ),
-        ],
-        enter_number: 1,
-      ),
+      guilds.standing_of([guilds.standing(2, guild: 8, rank: 9, members: 3)]),
     ).0
   let free = in_none(invitee())
   list.each(

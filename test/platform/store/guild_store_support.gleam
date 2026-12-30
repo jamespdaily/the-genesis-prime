@@ -236,6 +236,24 @@ pub fn two_founders(store store: Store) -> #(Founder, Founder) {
   )
 }
 
+/// How many guilds and circles the character is a member of.
+pub fn members_of(store store: Store, founder founder: Founder) -> Int {
+  count(
+    store:,
+    query: "select count(*) from guild_member where character_id = "
+      <> int.to_string(founder.number),
+  )
+}
+
+/// The deletion of the character at character select.
+pub fn deletion(founder: Founder) -> store.Request {
+  store.Select(store.DeleteCharacter(founder.account, founder.character))
+}
+
+pub fn delete(store store: Store, founder founder: Founder) -> store.Answer {
+  account_store_support.ask(store:, request: deletion(founder))
+}
+
 /// Raises the guilds service's writer epoch, and gives it with the standings of `characters`.
 pub fn settle(
   store store: Store,

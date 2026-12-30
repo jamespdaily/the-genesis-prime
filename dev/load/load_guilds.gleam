@@ -884,10 +884,15 @@ fn write_guilds(
   write_circles(
     pool:,
     name: "Ring " <> int.to_string(first),
-    characters: list.map(indices(guilds * members_per_guild), fn(player) {
-      ready(entered, player).character_id
-    }),
+    characters: character_ids(entered),
   )
+}
+
+/// The character ids of the players entered, in the players' order.
+fn character_ids(entered: Dict(Int, Entry)) -> List(Int) {
+  list.map(indices(dict.size(entered)), fn(player) {
+    ready(entered, player).character_id
+  })
 }
 
 /// Writes circles of `members_per_guild` that put each of these characters in five.
@@ -918,10 +923,7 @@ fn time_the_settle(
   pool pool: pog.Connection,
   entered entered: Dict(Int, Entry),
 ) -> Nil {
-  let ids =
-    list.map(indices(dict.size(entered)), fn(player) {
-      ready(entered, player).character_id
-    })
+  let ids = character_ids(entered)
   let begin_ms = runtime.monotonic_ms()
   let read =
     load_wait_lock.expect(
@@ -1047,9 +1049,7 @@ fn standings(
         }
         False -> members
       }
-      let taken = case
-        count == guild_kind.guild.memberships + guild_kind.circle.memberships
-      {
+      let taken = case count == guild_kind.most_memberships() {
         True -> [at_ms - killed_ms, ..taken]
         False -> taken
       }

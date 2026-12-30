@@ -102,10 +102,9 @@ pub fn checked(
     guild_kind.of(request.guild_type)
     |> result.replace_error(guild_result.UnableToProcess),
   )
-  use <- place_of_founding(tables, kind, request, founder)
+  use _ <- result.try(place_of_founding(tables, kind, request, founder))
   use <- bool.guard(
-    when: list.count(founder.kinds, fn(held) { held == kind })
-      >= kind.memberships,
+    when: guild_kind.full(kind:, held: founder.kinds),
     return: Error(kind.full_at_founding),
   )
   let cost = case kind.holds_things {
@@ -155,8 +154,7 @@ fn place_of_founding(
   kind: guild_kind.Kind,
   request: GuildRegister,
   founder: Founder,
-  then: fn() -> Result(Founding, GuildResult),
-) -> Result(Founding, GuildResult) {
+) -> Result(Nil, GuildResult) {
   case kind.holds_things {
     True -> {
       use <- bool.guard(
@@ -167,11 +165,11 @@ fn place_of_founding(
         when: founder.level < formula(tables, level_formula),
         return: Error(guild_result.NotHighEnoughLevel),
       )
-      then()
+      Ok(Nil)
     }
     False ->
       case request.unit_id == 0 && request.standard == store.no_banner {
-        True -> then()
+        True -> Ok(Nil)
         False -> Error(guild_result.UnableToProcess)
       }
   }

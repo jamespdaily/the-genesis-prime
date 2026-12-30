@@ -16,12 +16,10 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered}
 import genesis_prime/character/character_out.{type Out, Guilded}
 import genesis_prime/character/character_rule
-import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/guild/guild.{
   type Effect, type Player, type State as Feature, JoinChannel, Send, Shell,
   TellGuilds,
 }
-import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/data/kind/guild_kind
@@ -40,7 +38,7 @@ import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
   type Delivery, Counted, Done, Earned, Enter, FromCharacter, GuildAdded,
-  GuildGone, News, Roster, RosterRequest, Standing, Unsettled,
+  GuildGone, News, Roster, RosterRequest, Unsettled,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type GuildStanding, GuildId}
@@ -52,7 +50,7 @@ import gleam/option.{None, Some}
 import gleam/result
 import support/character_rule_driver_support as driver
 import support/character_tables
-import support/facts_support
+import support/guild_founding_support as founding
 import support/guilds_rule_support as guilds
 import support/mail_support
 import support/path_unlock_support
@@ -105,16 +103,9 @@ fn given(
   guilds.given(state:, player:, delivery:, now_unix_ms:)
 }
 
-fn standing_of(guilds: List(GuildStanding)) -> Delivery {
-  Standing(
-    guilds: list.map(guilds, fn(one) { Counted(guild: one, online_count: 1) }),
-    enter_number: 1,
-  )
-}
-
 /// The character in these guilds, as it was told after its world entry.
 fn member_of(player: Player, guilds: List(GuildStanding)) -> Feature {
-  given(guilds.entered(player, realm), player, standing_of(guilds)).0
+  given(guilds.entered(player, realm), player, guilds.standing_of(guilds)).0
 }
 
 /// The ids of the guilds of the view, in its order.
@@ -165,7 +156,7 @@ pub fn circle_world_entry_lists_each_once_test() -> Nil {
   use <- owned_test.run(10_000)
   let all = [ring(1, 100), oak(1), ring(1, 101)]
   let #(state, effects) =
-    given(guilds.entered(own(), realm), own(), standing_of(all))
+    given(guilds.entered(own(), realm), own(), guilds.standing_of(all))
   let assert [sent] = lists(effects) as "one 0x497"
   assert list.map(sent.guilds, fn(one) { #(one.guild_id, one.guild_type) })
     == [#(100, 2), #(7, 1), #(101, 2)]
@@ -177,14 +168,14 @@ pub fn circle_world_entry_lists_each_once_test() -> Nil {
     given(
       guilds.entered(own(), realm),
       own(),
-      standing_of([ring(1, 100), ring(1, 101)]),
+      guilds.standing_of([ring(1, 100), ring(1, 101)]),
     )
   let assert [sent] = lists(effects)
   assert sent.nameplate_guild_index == 2 as "circles alone: the count"
   assert channels(effects) == []
 
   let unsettled = given(state, own(), Unsettled).0
-  let #(_, effects) = given(unsettled, own(), standing_of(all))
+  let #(_, effects) = given(unsettled, own(), guilds.standing_of(all))
   let told = changes(effects)
   assert list.filter(told, result.is_error) == [Error(7)]
     as "the client drops the guild alone"
@@ -195,21 +186,13 @@ pub fn circle_world_entry_lists_each_once_test() -> Nil {
     as "0x495 goes before 0x493"
 
   let #(added, effects) =
-    given(state, own(), GuildAdded(guild: ring(1, 102), online_count: 1))
+    given(
+      state,
+      own(),
+      GuildAdded(Counted(guild: ring(1, 102), online_count: 1)),
+    )
   assert changes(effects) == [Ok(#(102, 0))]
   assert ids(added) == [100, 7, 101, 102] as "the one added stands last"
-}
-
-/// The character's own rule state at level 1 with no credits, and the 0x481 of a circle.
-fn a_founder() -> #(State, Rules) {
-  let #(player, rules) =
-    driver.a_player_of_faction(
-      tables: character_tables.shared(),
-      faction: 167,
-      level: 1,
-      quests: [],
-    )
-  #(player.character, rules)
 }
 
 /// A guild's request with the type of a circle, and no unit (`0x140584490.circle`).
@@ -222,30 +205,17 @@ fn a_circle_request() -> GuildRegister {
   )
 }
 
-fn registered(
-  state: State,
-  rules: Rules,
-  register: GuildRegister,
-) -> #(State, List(Out)) {
-  let picture = trainers.picture(creature_id: 31_736, gap: 1.0, alive: True)
-  character_rule.step(
-    state:,
-    rules:,
-    now: world_entry_support.now(),
-    message: character_message.Forwarded(
-      seq: 1,
-      intent: intent_character.GuildRegister(register:),
-      facts: facts_support.at(picture:, now_ms: 0),
-    ),
-  )
-}
-
 /// The character of `state` with the view `view` founds the circle 102, and what it is then
 /// told.
 fn founds(view: Feature) -> #(State, List(Out), List(Frame)) {
-  let #(state, rules) = a_founder()
+  let #(state, rules) = founding.a_founder(level: 1, credits: 0)
   let #(state, outs) =
-    registered(State(..state, guild: view), rules, a_circle_request())
+    founding.registered(
+      state: State(..state, guild: view),
+      rules:,
+      register: a_circle_request(),
+      gap: 1.0,
+    )
   let assert [store.Guilds(store.FoundGuild(..))] =
     path_unlock_support.asked(outs)
     as "one ask of the store"
@@ -268,11 +238,12 @@ fn founds(view: Feature) -> #(State, List(Out), List(Frame)) {
 
 pub fn circle_is_founded_without_a_registrar_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(state, rules) = a_founder()
+  let #(state, rules) = founding.a_founder(level: 1, credits: 0)
   let none = guilds.of_none
   let state =
     State(..state, guild: given(guilds.entered(own(), realm), own(), none).0)
-  let #(_, outs) = registered(state, rules, a_circle_request())
+  let #(_, outs) =
+    founding.registered(state:, rules:, register: a_circle_request(), gap: 1.0)
   let assert [
     store.Guilds(store.FoundGuild(kind:, ranks:, cost: 0, banner:, ..)),
   ] = path_unlock_support.asked(outs)
@@ -315,7 +286,7 @@ pub fn circle_is_founded_without_a_registrar_test() -> Nil {
     ],
     fn(row) {
       let #(register, state, result) = row
-      let #(_, outs) = registered(state, rules, register)
+      let #(_, outs) = founding.registered(state:, rules:, register:, gap: 1.0)
       assert path_unlock_support.asked(outs) == []
       assert guilds.results(mail_support.written(outs)) == [result]
     },
@@ -343,7 +314,10 @@ pub fn circle_is_founded_without_a_registrar_test() -> Nil {
   assert changes(list.map(frames, Send)) == [Ok(#(102, 0))]
   assert ids(founded.guild) == [7, 102] && !founded.guild.settled
   list.each(
-    [GuildAdded(guild: ring(1, 103), online_count: 1), GuildGone(GuildId(7))],
+    [
+      GuildAdded(Counted(guild: ring(1, 103), online_count: 1)),
+      GuildGone(GuildId(7)),
+    ],
     fn(delivery) {
       let #(after, effects) = given(unsettled, own(), delivery)
       assert after.guilds == unsettled.guilds && guilds.frames(effects) == []
