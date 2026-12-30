@@ -2456,3 +2456,85 @@ pub fn a_queued_press_is_judged_by_its_target_when_it_is_released_test() -> Nil 
     },
   )
 }
+
+/// The client passes an attack at a duel opponent once both are flagged for it
+/// (`0x1403b4560.in_duel`) and holds the opponent Hostile (`0x14045a950`), so a duel makes
+/// the opponent a foe whatever its faction and group. Target mechanic flags 16 are an attack
+/// (a hostile target passes), 9 a heal (beneficial, a friendly target passes).
+pub fn an_attack_at_a_player_passes_only_in_a_duel_test() -> Nil {
+  use <- owned_test.run(5000)
+  let attack = 16
+  let heal = 9
+  let friend = an_ally()
+  let stranger = PlayerState(..an_ally(), disposition: faction_level.Hostile)
+  let member = PlayerState(..an_ally(), group_id: 7)
+  list.each(
+    [
+      #(
+        "the opponent is attacked",
+        attack,
+        PlayerState(..friend, dueling: True),
+        None,
+      ),
+      #(
+        "the opponent is not healed",
+        heal,
+        PlayerState(..friend, dueling: True),
+        Some(99),
+      ),
+      #(
+        "a stranger is not attacked: nobody is flagged",
+        attack,
+        stranger,
+        Some(322),
+      ),
+      #("a stranger is not healed", heal, stranger, Some(99)),
+      #("a group member is not attacked", attack, member, Some(99)),
+      #("a group member is healed", heal, member, None),
+      #(
+        "a group member who is the opponent is attacked",
+        attack,
+        PlayerState(..member, dueling: True),
+        None,
+      ),
+      #(
+        "a group member who is the opponent is not healed",
+        heal,
+        PlayerState(..member, dueling: True),
+        Some(99),
+      ),
+    ],
+    fn(row) {
+      let #(why, flags, target, refused) = row
+      let plans =
+        dict.insert(
+          plans(),
+          mind_over_body_base,
+          mind_over_body_with(flags:, valid_targets: 0),
+        )
+      let caster =
+        cast_state.Caster(
+          ..esper_seeing_states(players: [#(ally, target)]),
+          group_id: 7,
+        )
+      let #(_, effects) =
+        pressed(
+          plans:,
+          state: cast_state.new(),
+          caster:,
+          bag_index: 0,
+          target: ally,
+          at: 1000,
+        )
+      case refused {
+        None -> {
+          assert refused_as(effects:) == [] as why
+          assert confirmed_at(effects:) == [ally] as why
+        }
+        Some(result) -> {
+          assert refused_as(effects:) == [#(9, result)] as why
+        }
+      }
+    },
+  )
+}

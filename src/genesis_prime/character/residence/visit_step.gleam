@@ -50,10 +50,7 @@ pub fn visit_changed(
 ) -> #(State, List(Out)) {
   let #(visiting, start) = visit.changed(visit: state.visiting, change:)
   let state = State(..state, visiting:)
-  case
-    start,
-    character_step.between_maps(state) || character_step.stay_held(state:)
-  {
+  case start, character_step.on_its_way_out(state:) {
     Some(after_ms), False -> #(state, [
       MovesDeadline(
         timer: OfVisit,

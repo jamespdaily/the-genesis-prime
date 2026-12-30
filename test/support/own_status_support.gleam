@@ -73,6 +73,7 @@ pub fn holding(
       presence: now,
       away_reply: Some("Away"),
       busy_reply: Some("Later"),
+      ignores_duels: False,
     ),
   )
 }

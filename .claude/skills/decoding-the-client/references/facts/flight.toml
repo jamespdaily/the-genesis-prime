@@ -1,0 +1,11 @@
+["opcode.0x237"]
+statement = "Message 0x237 (567), world server to client: end the interaction with a unit. Body: the unit id (32 bits). When it is the unit the client's current interaction is with, the client sets its interaction to none, which closes the window of the one before, the taxi map among them, and sends no 0x7ea. Any other id does nothing. The taxi map does not close by itself after a purchase; the shuttle's prompt closes itself right after 0xff, so this message closes nothing there; it still ends the interaction, which the client otherwise keeps on the shuttle, so a second click on that shuttle opens nothing."
+proof = "Registered in 0x14006c290 (saved C) line 556 with a record of 4 bytes and the reader 0x14007ab50, which llvm-objdump shows as a jump to the bit reader 0x14006c090 with r8d 0x20. Jump table 0x1403f1344 entry 0x237 - 97 is 0x1403ed77d, by llvm-objdump: mov eax, [rsi+0x6640] (the current interaction's unit, record 0x1403a71f0), cmp [rdi], eax, jne to the end, else r9d 0, edx 0, r8d 0x65 and a call to 0x1403a71f0 (SetInteraction, so no unit, kind 0x65, no send). SetInteraction closes the window before (record 0x140c48150.taxi_and_chair: 0x2d ShuttlePromptClose, 0x2e to 0x30 TaxiWindowClose). UI/TaxiMap/TaxiMap.lua line 64 closes the map on TaxiWindowClose; line 627 sends PurchaseFlightPath and closes nothing; lines 567 to 570 send TakeShuttle and close the prompt."
+grade = "fairly sure"
+gap = "Not run live. Send it with the taxi map open in a live try."
+
+["TaxiMap.combat"]
+statement = "The taxi window lets a player in combat choose nothing: it covers the map with a text, so the client buys no flight from the map in combat. It covers the map in a tutorial zone too. The shuttle's prompt has no such check."
+proof = "UI/TaxiMap/TaxiMap.lua lines 344 to 362: HandleDisabledBlocker shows DisabledBlocker with the text RapidTransport_Combat when the player is in combat and RapidTransport_Disabled when IsTutorialZone holds. Lines 219 to 228: OnInvokeShuttlePrompt tests neither. PurchaseFlightPath 0x1404acfa0 and TakeShuttle 0x1404ad250 test no combat."
+grade = "fairly sure"
+gap = "Open the window and the prompt in a fight in a live client."

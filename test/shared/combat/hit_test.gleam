@@ -91,6 +91,7 @@ pub fn health_stays_in_range_and_killed_is_set_exactly_at_zero_test() -> Nil {
           ),
           defence: hit.unprotected,
           rolls: no_luck,
+          least_health: 0,
         )
       assert left == int.max(0, health - damage) as "health stays in [0, max]"
       assert killed == { damage >= health }
@@ -115,6 +116,7 @@ pub fn a_crit_lands_only_when_its_roll_is_below_the_crit_chance_test() -> Nil {
         ),
         defence: hit.unprotected,
         rolls: Rolls(..no_luck, crit: roll),
+        least_health: 0,
       )
     description.damage
   }
@@ -153,6 +155,7 @@ pub fn a_heal_is_critical_only_when_its_roll_is_below_the_healers_crit_chance_te
         ),
         defence: Defence(..hit.unprotected, crit_deflect_chance: deflect),
         rolls: Rolls(..no_luck, crit: 0.05),
+        least_health: 0,
       )
     description.damage.combat_result
   }
@@ -201,6 +204,7 @@ pub fn a_deflect_lands_when_its_roll_is_below_the_targets_chance_test() -> Nil {
       ),
       defence: beast,
       rolls: Rolls(..no_luck, deflect: roll),
+      least_health: 0,
     )
   }
   assert by(0.015) == Deflected as "the Beast deflects 1.6%"
@@ -224,6 +228,7 @@ pub fn strikethrough_takes_off_the_deflect_chance_and_crit_deflect_the_crit_chan
       offence: piercing,
       defence: beast,
       rolls: Rolls(..no_luck, deflect: 0.0),
+      least_health: 0,
     )
     != Deflected
     as "0.016 deflect less 0.016 strikethrough is 0"
@@ -238,6 +243,7 @@ pub fn strikethrough_takes_off_the_deflect_chance_and_crit_deflect_the_crit_chan
       ),
       defence: Defence(..hit.unprotected, crit_deflect_chance: 0.1),
       rolls: Rolls(..no_luck, crit: 0.0),
+      least_health: 0,
     )
   assert description.damage.combat_result == combat_result.Hit
     as "0.1 crit chance less 0.1 critical deflect is 0"
@@ -260,6 +266,7 @@ pub fn a_glance_takes_the_glance_amount_off_the_damage_test() -> Nil {
         glance_amount: 0.25,
       ),
       rolls: no_luck,
+      least_health: 0,
     )
   assert description.damage.glance == 5 && health == 37
     as "a quarter of 20 is taken off: 15 reaches the health"
@@ -280,6 +287,7 @@ pub fn mitigation_takes_its_damage_types_share_off_the_damage_test() -> Nil {
         ),
         defence: armoured,
         rolls: no_luck,
+        least_health: 0,
       )
     #(
       description.damage.health_damage_with_overkill,
@@ -303,6 +311,7 @@ pub fn the_beasts_numbers_pass_a_blow_through_unchanged_test() -> Nil {
       ),
       defence: beast,
       rolls: no_luck,
+      least_health: 0,
     )
   assert list.length(descriptions) == 1 && health == 34
     as "Creature2.73464.mitigation: a hit on it is its base value"
@@ -369,6 +378,7 @@ pub fn a_blow_is_taken_by_the_absorb_then_the_shields_share_of_the_rest_then_hea
       offence: strike_of(damages: [90]),
       defence: shielded,
       rolls: no_luck,
+      least_health: 0,
     )
   assert description.damage.absorbed == 0 + 50
     as "the description's absorbed is the mitigated part (0) and the soaked part (50)"
@@ -384,6 +394,7 @@ pub fn a_blow_is_taken_by_the_absorb_then_the_shields_share_of_the_rest_then_hea
       offence: strike_of(damages: [100]),
       defence: Defence(..shielded, magic_mitigation: 0.1),
       rolls: no_luck,
+      least_health: 0,
     )
   assert mitigated.damage.absorbed == 10 + 50
     as "mitigated 10 and soaked 50 are both in the absorbed field"
@@ -414,6 +425,7 @@ pub fn a_shield_never_takes_more_than_the_blow_test() -> Nil {
           offence: strike_of(damages: [19]),
           defence: barrier,
           rolls: no_luck,
+          least_health: 0,
         )
         as name
       assert description.damage.shield_absorbed == by_shield as name
@@ -437,6 +449,7 @@ pub fn a_blow_of_a_type_outside_the_mask_passes_the_absorb_test() -> Nil {
         ),
         defence: hit.unprotected,
         rolls: no_luck,
+        least_health: 0,
       )
     #(
       description.damage.absorbed,
@@ -471,6 +484,7 @@ pub fn the_oldest_absorb_soaks_first_and_the_next_takes_the_rest_test() -> Nil {
         offence: strike_of(damages: [damage]),
         defence: hit.unprotected,
         rolls: no_luck,
+        least_health: 0,
       )
     #(description.damage.absorbed, health, absorbs)
   }
@@ -497,6 +511,7 @@ pub fn the_oldest_absorb_soaks_first_and_the_next_takes_the_rest_test() -> Nil {
       offence: strike_of(damages: [20]),
       defence: hit.unprotected,
       rolls: no_luck,
+      least_health: 0,
     )
   assert absorbs
     == [
@@ -524,6 +539,7 @@ pub fn an_absorb_used_up_by_one_blow_leaves_the_next_blow_of_the_strike_to_the_s
       offence: strike_of(damages: [30, 40]),
       defence: shielded,
       rolls: no_luck,
+      least_health: 0,
     )
   assert #(
       first.damage.absorbed,
@@ -548,6 +564,7 @@ pub fn a_deflected_strike_leaves_the_absorbs_test() -> Nil {
       offence: strike_of(damages: [90]),
       defence: Defence(..shielded, deflect_chance: 1.0),
       rolls: Rolls(..no_luck, deflect: 0.5),
+      least_health: 0,
     )
     == Deflected
     as "a deflect misses every blow of the strike, so no pool is touched: Deflected carries none"
@@ -649,6 +666,7 @@ fn new_apply(
       offence:,
       defence:,
       rolls:,
+      least_health: 0,
     )
   {
     Deflected -> #([], health, shield, False)
@@ -848,6 +866,7 @@ fn after_blow(
       offence: typed_strike(damage_type:, damage:),
       defence:,
       rolls: no_luck,
+      least_health: 0,
     )
   #(left, kept, description.damage.absorbed)
 }
@@ -971,6 +990,7 @@ fn after_blows(
       offence: Offence(..strike_of(damages: []), blows:),
       defence: beast,
       rolls: no_luck,
+      least_health: 0,
     )
   #(health, killed)
 }
@@ -1053,4 +1073,37 @@ pub fn a_target_with_no_shield_reads_0_for_the_shield_kinds_test() -> Nil {
     ])
     == #(93, False)
     as "7 off the 100"
+}
+
+/// A duel ends at 1 health, this server's marked guess (the client's text and tables hold no
+/// rule). The client plays a kill speech for a description with the killed bit
+/// (`0x1405d79f0`), so a blow stopped at the floor says killed 0 and overkill 0.
+pub fn a_strike_that_may_leave_one_health_never_kills_test() -> Nil {
+  use <- owned_test.run(5000)
+  let by = fn(least_health) {
+    let assert Landed(descriptions:, health:, killed:, ..) =
+      hit.apply(
+        target: vitals(health: 50, shield: 0),
+        absorbs: [],
+        offence: strike_of(damages: [80, 30]),
+        defence: hit.unprotected,
+        rolls: no_luck,
+        least_health:,
+      )
+    #(
+      health,
+      killed,
+      list.map(descriptions, fn(description) {
+        #(
+          description.damage.health_damage_with_overkill,
+          description.damage.overkill,
+          description.damage.killed,
+        )
+      }),
+    )
+  }
+  assert by(1) == #(1, False, [#(80, 0, 0), #(30, 0, 0)])
+    as "80 on 50 leaves 1 and the second blow finds 1: the number shown is the whole blow"
+  assert by(0) == #(0, True, [#(80, 30, 1), #(30, 30, 0)])
+    as "with no floor the first blow kills"
 }

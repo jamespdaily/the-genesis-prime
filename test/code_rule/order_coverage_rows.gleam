@@ -558,6 +558,14 @@ fn landing_rows() -> List(Row) {
         "shared/unit/map_player_relation_test.each_player_to_player_effect_is_delivered_by_its_kinds_checks_test",
       ),
     ),
+    Row(
+      module: map_message,
+      type_name: "Landing",
+      variants: ["FoeStrike", "FoeAnswer"],
+      cover: Owner(
+        "map/map_duel_test.a_blow_passes_only_between_two_duellists_and_an_answer_always_test",
+      ),
+    ),
   ]
 }
 
@@ -727,6 +735,14 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "CharacterTold",
+      variants: ["DuelTermsSet"],
+      cover: Owner(
+        "root/game_wire_duel_test.a_player_sets_ignore_and_is_not_asked_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
       variants: ["Released"],
       cover: Owner(
         "map/map_release_test.a_released_creature_is_gone_for_every_viewer_and_starts_again_after_the_release_time_test",
@@ -832,6 +848,14 @@ fn map_message_rows() -> List(Row) {
       variants: ["DuelAccepted", "DuelForfeited"],
       cover: Owner(
         "root/game_wire_duel_test.two_players_agree_to_a_duel_and_one_gives_up_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
+      variants: ["DuelYielded"],
+      cover: Owner(
+        "root/game_wire_duel_test.a_player_wins_a_duel_by_attacks_test",
       ),
     ),
     Row(

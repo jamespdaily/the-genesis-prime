@@ -223,7 +223,6 @@ fn to_character(
     | character_message.RotationAsked(..)
     | character_message.RollRequested(..)
     | character_message.Emoted(..)
-    | character_message.FlightPurchased(..)
     | character_message.Friended(..)
     | character_message.MailEntered(..)
     | character_message.GroupEntered(..)

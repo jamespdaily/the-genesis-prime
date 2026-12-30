@@ -27,6 +27,7 @@ pub fn a_player() -> PlayerState {
     disposition: faction_level.Friendly,
     pvp_flagged: False,
     group_id: 0,
+    dueling: False,
     faction_id: 167,
   )
 }

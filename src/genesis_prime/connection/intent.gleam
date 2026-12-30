@@ -368,8 +368,6 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.ChairSit(request:))
     client_request.EmoteRequest(message: request) ->
       ByCharacter(character.Emote(request:))
-    client_request.FlightPurchaseRequest(message: request) ->
-      ByCharacter(character.FlightPurchase(request:))
     client_request.FriendshipAddRequest(message:) ->
       ByCharacter(character.Friendship(asked: friendship.AddByName(message:)))
     client_request.FriendshipRemoveByIdentity(message:) ->

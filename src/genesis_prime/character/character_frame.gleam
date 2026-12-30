@@ -12,6 +12,7 @@ import genesis_prime/data/message/buyback_list.{BuybackList}
 import genesis_prime/data/message/experience_gained.{ExperienceGained}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/generic_error.{GenericError}
+import genesis_prime/data/message/interaction_ended.{InteractionEnded}
 import genesis_prime/data/message/leave_world.{LeaveWorld}
 import genesis_prime/data/message/owned_title_entry.{type OwnedTitleEntry}
 import genesis_prime/data/message/owned_title_update.{
@@ -37,6 +38,14 @@ pub fn dialog_open_frame(unit_id unit_id: Int) -> Frame {
       unit_dialog_open.encode,
     )
   Frame(message_id: unit_dialog_open.message_id, body:)
+}
+
+/// 0x0237, which ends the client's interaction with the unit: the client closes the window it
+/// holds on it and sends nothing back (`opcode.0x237`).
+pub fn interaction_ended_frame(unit_id unit_id: Int) -> Frame {
+  let body =
+    bit_stream.must(InteractionEnded(unit_id:), interaction_ended.encode)
+  Frame(message_id: interaction_ended.message_id, body:)
 }
 
 /// 0x90b that opens a vendor's window with its stock (`opcode.0x90b`): one item for each

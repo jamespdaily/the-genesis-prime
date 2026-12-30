@@ -3055,6 +3055,8 @@ fn answer_of(
     strike_tell.Refused(why: strike_tell.Dead) -> #([], True, True)
     strike_tell.Refused(why: strike_tell.Despawned) -> #([], True, True)
     strike_tell.Refused(why: strike_tell.Returning) -> #([], True, False)
+    strike_tell.Refused(why: strike_tell.NotDueling) ->
+      panic as "a creature is in no duel: only a duel opponent is told so"
   }
 }
 

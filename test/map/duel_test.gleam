@@ -4,6 +4,8 @@
 ////   follows bezgelor's order; a target whose client still loads is invalid (12) as a
 ////   server choice, since such a client has no unit of its own (`opcode.0x896`).
 //// - Only the player asked holds a challenge it can decline (`0x140701180`).
+//// - A target that ignores the asker (11) or takes no requests (15) is asked after the range,
+////   bezgelor's order; a group of both factions refuses (18) after the faction, a server choice.
 //// - A challenge lasts 30 s and reaches 40 m with height left out: bezgelor's values, taken
 ////   as marked guesses.
 //// - The end reasons are the client's (`opcode.0x894`): 4 declined, 5 cancelled, and any
@@ -17,20 +19,23 @@
 ////   height left out, is bezgelor's value and a marked guess, and so is the reason 1.
 
 import genesis_prime/data/message/duel_end_reason.{
-  type DuelEndReason, Cancelled, Declined, Forfeit, ForfeitByLeaving, LeftArea,
+  type DuelEndReason, Cancelled, Declined, Defeated, Forfeit, ForfeitByLeaving,
+  LeftArea,
 }
 import genesis_prime/data/message/duel_failure.{
-  AlreadyDueling, Dead, InCombat, InvalidTarget, NotAllowedHere,
-  NotAllowedWhereTargetIs, OtherFaction, RequestPending, TargetAlreadyDueling,
-  TargetDead, TargetInCombat, TargetRequestPending, TooFar,
+  AlreadyDueling, CrossFactionGroup, Dead, IgnoredByTarget, InCombat,
+  InvalidTarget, NotAllowedHere, NotAllowedWhereTargetIs, OtherFaction,
+  RequestPending, TargetAlreadyDueling, TargetDead, TargetInCombat,
+  TargetRequestPending, TargetTakesNoRequests, TooFar,
 }
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/map/duel.{
   type Duellist, type Duels, type Effect, type Input, Accepted, Announce, Asked,
   Declined as DeclineAsked, Died, Due, Duellist, Forfeited, Left, Moved,
-  NoChallenge, NoDuel, StandFlag, TakeFlag, Tell,
+  NoChallenge, NoDuel, StandFlag, TakeFlag, Tell, Yielded,
 }
 import genesis_prime/map/message as map_message
+import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import map/map_support
@@ -49,6 +54,8 @@ fn at(number: Int, x x: Float, y y: Float, z z: Float) -> Duellist {
     alive: True,
     loaded: True,
     sanctuary: False,
+    character_id: number * 100,
+    terms: duel.open_terms(),
   )
 }
 
@@ -183,6 +190,72 @@ pub fn a_challenge_is_refused_with_the_clients_reason_test() -> Nil {
 fn input_challenger(input: Input) -> Duellist {
   let assert Asked(challenger:, ..) = input
   challenger
+}
+
+pub fn a_request_to_a_player_who_ignores_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  let me = player(1)
+  let them = player(2)
+  let ignores = fn(target: Duellist, character_id) {
+    Duellist(
+      ..target,
+      terms: map_message.DuelTerms(
+        ..target.terms,
+        ignored: dict.from_list([#(character_id, Nil)]),
+      ),
+    )
+  }
+  let closed = fn(target: Duellist) {
+    Duellist(
+      ..target,
+      terms: map_message.DuelTerms(..target.terms, ignores_all: True),
+    )
+  }
+  let mixed = fn(player: Duellist) {
+    Duellist(
+      ..player,
+      terms: map_message.DuelTerms(..player.terms, cross_faction_group: True),
+    )
+  }
+  let ignoring = ignores(them, me.character_id)
+  let far = at(2, x: 41.0, y: 0.0, z: 0.0)
+  list.each(
+    [
+      #(me, ignoring, IgnoredByTarget, "the target ignores the asker"),
+      #(me, closed(them), TargetTakesNoRequests, "the target takes none"),
+      #(mixed(me), them, CrossFactionGroup, "the asker's group has both"),
+      #(me, mixed(them), CrossFactionGroup, "the target's group has both"),
+      #(me, closed(ignoring), IgnoredByTarget, "11 before 15"),
+      #(me, mixed(ignoring), CrossFactionGroup, "the group before 11"),
+      #(
+        me,
+        Duellist(..mixed(them), faction_id: 167),
+        OtherFaction,
+        "the faction before the group",
+      ),
+      #(
+        me,
+        ignores(far, me.character_id),
+        TooFar,
+        "the range before the ignore",
+      ),
+    ],
+    fn(row) {
+      let #(challenger, target, reason, why) = row
+      let #(next, effects) =
+        duel.step(
+          duels: duel.new(),
+          input: ask(challenger, Some(target)),
+          now_ms: 100,
+        )
+      assert effects == refused(challenger, reason) as why
+      assert next == duel.new() as why
+    },
+  )
+  // Ignoring another character refuses nobody else.
+  let other = ignores(them, 999)
+  assert duel.step(duels: duel.new(), input: ask(me, Some(other)), now_ms: 100).1
+    == [challenge(me, other)]
 }
 
 pub fn the_range_leaves_height_out_test() -> Nil {
@@ -546,6 +619,23 @@ pub fn a_duel_ends_once_with_its_reason_test() -> Nil {
       )
     })
   })
+
+  // A blow that brings a duellist to 1 health defeats it, and a second yield, as when both
+  // reach 1 health at once, gives no second result.
+  ends_once(
+    started(),
+    Yielded(player: one),
+    flag_taken(lost(1, Defeated)),
+    "1 yields",
+  )
+  let #(over, _) =
+    duel.step(duels: started(), input: Yielded(player: one), now_ms: 9000)
+  let #(same, effects) =
+    duel.step(duels: over, input: Yielded(player: two), now_ms: 9001)
+  assert effects == [] && same == over as "the other's yield finds no duel"
+  let #(next, effects) =
+    duel.step(duels: counting(), input: Yielded(player: one), now_ms: 9000)
+  assert effects == [] && next == counting() as "no blow lands in a countdown"
 
   // A give-up before the start changes nothing: the client never sends it.
   list.each([challenged(), counting(), duel.new()], fn(duels) {

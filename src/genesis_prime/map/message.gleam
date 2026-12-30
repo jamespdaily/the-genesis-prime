@@ -49,6 +49,7 @@ import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/start.{type UnitLaunch, type UnitStart}
+import gleam/dict.{type Dict}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
@@ -138,6 +139,14 @@ pub type Landing {
   CastWent(change: PlayerChange)
   /// The events of a blow on the told player that the caster's Proc rows on it wait for.
   AllyEvent(event: PlayerEvent)
+  /// A blow of the sender's cast on the told player, its duel opponent.
+  /// Not a re-wrap: `Inbound.Strike` carries the same tell to a creature, which any player
+  /// may strike, while the map passes this one only between the two of a started duel.
+  FoeStrike(tell: StrikeTell)
+  /// The told player's answer to a blow, for the striker's round.
+  /// Not a re-wrap: a creature's answer (`Inbound.StrikeAnswered`) is filed in a
+  /// creature's place of the round, while this one is a player's, filed in a player's.
+  FoeAnswer(answered: Answered)
 }
 
 /// What a connection or a creature tells a map: each a tell, which the map answers no one.
@@ -294,6 +303,11 @@ pub type Told {
   /// Not a re-wrap: the unit builds it from its client's request, and the character's
   /// `UnitLost` is the host's word that a unit stopped, so neither is built from the other.
   DuelForfeited(from: UnitAddress)
+  /// The unit `from` was brought to 1 health by its duel opponent's blow: it lost the
+  /// duel.
+  /// Not a re-wrap: the unit builds it from its player's life, and the character's
+  /// `UnitLost` is the host's word that a unit stopped, so neither is built from the other.
+  DuelYielded(from: UnitAddress)
   /// A tell of a player's character, which its unit passes on as the character built it
   /// (genesis_prime/unit/message `TellMap`): the map handles it by its kind (`character_told`).
   FromCharacter(told: CharacterTold)
@@ -357,6 +371,21 @@ pub type CharacterTold {
   /// holds those ids until one is placed again, and passes the change to every other player as
   /// `map_answer.PlotChanged`.
   PlotChanged(unit: UnitAddress, change: PlotChange)
+  /// What the player of the unit `unit` takes of duel requests, from now on: the map judges
+  /// a challenge to it by them (genesis_prime/map/duel). A tell, with no answer.
+  DuelTermsSet(unit: UnitAddress, terms: DuelTerms)
+}
+
+/// What decides whether a player is asked to a duel, beside what the map sees of it.
+pub type DuelTerms {
+  DuelTerms(
+    /// The player turned duel requests off (0x170).
+    ignores_all: Bool,
+    /// The characters it ignores.
+    ignored: Dict(Int, Nil),
+    /// Its group holds characters of both factions.
+    cross_faction_group: Bool,
+  )
 }
 
 /// One decor's active prop as the character asks the map to stand it.
