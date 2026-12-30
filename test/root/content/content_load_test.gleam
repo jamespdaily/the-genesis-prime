@@ -63,6 +63,7 @@ import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route_book.{SpawnRoute}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/flight/flight_book
 import genesis_prime/shared/player/zone_welcome
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource
@@ -1635,6 +1636,22 @@ pub fn a_table_of_exactly_one_page_and_an_empty_table_both_load_test() -> Nil {
   plant_spawns(database:, keys: [#(1, 1), #(1, 2), #(2, 3), #(2, 4), #(2, 5)])
   assert list.map(paged_keys(database:, page_size: 4), list.length) == [4, 1]
     as "a table of one page and a row gives two pages"
+}
+
+pub fn the_content_load_stores_the_flight_book_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "a migrated database loads"
+  let book =
+    flight_book.stored(tables: table_store.with_content(
+      tables: character_tables.shared(),
+      key:,
+    ))
+  // Route 7, node 5 to node 6 in World 51: its path is spline 1435 (`TaxiRoute.spline`).
+  let assert Ok(path) = flight_book.path(book:, route_id: 7)
+    as "the load's book holds the path of route 7"
+  assert path.spline_id == 1435 as "the spline nearest the two pads"
 }
 
 pub fn a_content_load_over_unstored_tables_holds_checks_smaller_by_the_route_tables_test() -> Nil {

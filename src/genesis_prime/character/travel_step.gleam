@@ -54,6 +54,7 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/step/step.{type Now, LogError, LogInfo, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/flight/flight_book
 import genesis_prime/shared/spell/cast_refusal
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/unit/unit_facts
@@ -608,6 +609,7 @@ pub fn flight_purchased(
       facts:,
       held: state.taxi_nodes,
       credits:,
+      book: flight_book.FlightBook(paths: dict.new(), left_out: []),
     )
   {
     Error(refusal) ->

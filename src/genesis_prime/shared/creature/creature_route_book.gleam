@@ -160,6 +160,15 @@ pub fn spawn_ids(book book: RouteBook) -> List(Int) {
   dict.keys(book.routes)
 }
 
+/// The Spline2Node rows of the splines `of` picks. A stub: the rows come in id order.
+pub fn node_rows(
+  tables tables: store.Tables,
+  of spline: fn(Int) -> Bool,
+) -> List(Spline2Node) {
+  spline2_node.all(tables)
+  |> list.filter(fn(row) { spline(row.spline_id) })
+}
+
 /// The nodes of a spline in ordinal order (unsigned, ties in row order), as
 /// `creature_route` takes them.
 pub fn ordered_nodes(

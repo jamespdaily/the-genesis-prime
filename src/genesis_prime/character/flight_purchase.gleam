@@ -42,6 +42,7 @@ import genesis_prime/data/table/taxi_node.{type TaxiNode}
 import genesis_prime/data/table/taxi_route.{type TaxiRoute}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
+import genesis_prime/shared/flight/flight_book
 import genesis_prime/shared/player/taxi_access
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
@@ -68,6 +69,8 @@ pub type Refusal {
   TaxiLost(lost: interaction.FlightPathLost)
   /// The first route does not start at the node of the window's creature.
   OtherTaxi(route_id: Int, taxi_node_id: Int)
+  /// The route, one inside a world, has no path to fly.
+  NoPath(route_id: Int)
   /// The node the last route ends at has no place to arrive at.
   NodeWithoutPlace(node_id: Int)
   /// The request names no route.
@@ -144,6 +147,7 @@ pub fn decide(
   facts facts: Facts,
   held held: List(Int),
   credits credits: Int,
+  book _book: flight_book.FlightBook,
 ) -> Result(Ride, Refusal) {
   use <- bool.guard(when: facts.life.dead, return: Error(PlayerDead))
   use <- bool.guard(when: facts.life.in_combat, return: Error(InCombat))
@@ -337,6 +341,7 @@ pub fn log_level(refusal refusal: Refusal) -> LogLevel {
     PlayerDead
     | TaxiLost(..)
     | OtherTaxi(..)
+    | NoPath(..)
     | NodeWithoutPlace(..)
     | NoRoutes
     | UnknownRoute(..)
@@ -363,6 +368,8 @@ pub fn describe(refusal refusal: Refusal) -> String {
       <> " does not start at node "
       <> int.to_string(taxi_node_id)
       <> ", the node of the flight path creature"
+    NoPath(route_id:) ->
+      "route " <> int.to_string(route_id) <> " has no path to fly"
     NodeWithoutPlace(node_id:) ->
       "node " <> int.to_string(node_id) <> " has no place to arrive at"
     NoRoutes ->

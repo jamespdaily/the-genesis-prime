@@ -53,6 +53,11 @@ const sweep_module = "support/whole_data"
 pub fn named_data_checks() -> List(NamedCheck) {
   [
     NamedCheck(
+      path: "test/shared/flight/flight_book_data_test.gleam",
+      test_name: "every_route_of_the_client_has_its_path_or_is_named_test",
+      reason: "pairs every TaxiRoute row with the client's splines, and names the rows with no path (checks the tables)",
+    ),
+    NamedCheck(
       path: "test/bots/spell_sweep/plan_test.gleam",
       test_name: "every_swept_ability_is_planned_or_listed_unplanned_with_its_sentence_test",
       reason: "reads the plan of every ability of the six classes and the list of what the plans leave out (checks the plans)",
