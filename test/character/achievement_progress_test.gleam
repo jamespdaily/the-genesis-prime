@@ -625,8 +625,12 @@ fn standing_told(
   character_message.GuildDelivered(guilds_rule.Addressed(
     to: state.character_id,
     delivery: guilds_rule.Standing(
-      guild: Some(guilds_rule_support.standing(1, guild: 7, rank: 0, members: 2)),
-      online_count: 1,
+      guilds: [
+        guilds_rule.Counted(
+          guild: guilds_rule_support.standing(1, guild: 7, rank: 0, members: 2),
+          online_count: 1,
+        ),
+      ],
       enter_number:,
     ),
   ))

@@ -18,7 +18,9 @@
 //// - The result of each refusal is the server's guess among the client's results, and so are
 ////   the cap of 500 members and the rank 9 of a new member.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/data/table/guild_permission
 import genesis_prime/platform/guilds/guild_change.{
   type Facts, type Membership, type Write, BankFacts, Delete, DeleteRank, Facts,
   Insert, InsertRank, InsertTab, Membership, MoveMember, PassLead, Remove,
@@ -37,8 +39,10 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import qcheck
+import support/client_tables
 import support/guilds_rule_support as guilds
 import tools/owned_test
+import unitest
 
 const ours = GuildId(1)
 
@@ -55,6 +59,25 @@ const no_funds =
     items: [],
     perks: [],
   )
+
+/// The facts of a join of the guild `ours` by a character in `memberships` of its kind, with
+/// the leader as its inviter.
+fn joining(
+  kind: guild_kind.Kind,
+  actor: Option(Membership),
+  memberships: Int,
+) -> Facts {
+  Facts(
+    kind: Some(kind),
+    actor:,
+    memberships:,
+    member_count: 1,
+    other: Some(of(ours, 1, 0)),
+    ranks: [],
+    held_ranks: [],
+    bank: no_funds,
+  )
+}
 
 /// The leader's mask, the council's and a member's, by rank.
 fn mask(rank rank: Int) -> Int {
@@ -78,14 +101,7 @@ pub fn guild_decide_join_rechecks_inviter_and_room_test() -> Nil {
   use <- owned_test.run(5000)
   let join = Join(guild: ours, inviter: store.character_id(1))
   let facts = fn(actor, member_count, other) {
-    Facts(
-      actor:,
-      member_count:,
-      other:,
-      ranks: [],
-      held_ranks: [],
-      bank: no_funds,
-    )
+    Facts(..joining(guild_kind.guild, actor, 0), member_count:, other:)
   }
   let leader = Some(of(ours, 1, 0))
   let joins = Ok(Insert(guild: ours, rank_index: 9))
@@ -125,15 +141,175 @@ pub fn guild_decide_join_rechecks_inviter_and_room_test() -> Nil {
     ),
     #(
       "already in another guild",
-      facts(Some(of(theirs, 7, 9)), 1, leader),
+      Facts(..facts(None, 1, leader), memberships: 1),
       join,
       Error(guild_result.CharacterCannotJoinMoreGuilds),
     ),
     #(
       "already in this one",
-      facts(Some(of(ours, 7, 9)), 2, leader),
+      Facts(..facts(Some(of(ours, 7, 9)), 2, leader), memberships: 1),
+      join,
+      Error(guild_result.AlreadyAMember),
+    ),
+  ])
+}
+
+/// Each mask is the rows of the client's GuildPermission table that carry the bit of the
+/// kind's guild type (`GuildPermission.circle`), bit n of a mask being row n.
+pub fn guild_kind_rights_are_the_rows_of_its_type_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let rows = guild_permission.all(client_tables.every_table())
+  list.each([guild_kind.guild, guild_kind.circle], fn(kind) {
+    let type_bit = int.bitwise_shift_left(1, kind.guild_type)
+    let mask =
+      list.filter(rows, fn(row) {
+        int.bitwise_and(row.guild_type_enum_flags, type_bit) != 0
+      })
+      |> list.fold(0, fn(mask, row) {
+        int.bitwise_or(mask, int.bitwise_shift_left(1, row.id))
+      })
+    assert kind.rights == mask as int.to_string(kind.guild_type)
+    list.each([kind.second_rank_rights, kind.lowest_rank_rights], fn(starts) {
+      assert int.bitwise_and(starts, mask) == starts
+        as "a rank starts with rights of the kind alone"
+    })
+  })
+}
+
+pub fn guild_decide_counts_only_the_kind_it_joins_test() -> Nil {
+  use <- owned_test.run(5000)
+  let join = Join(guild: ours, inviter: store.character_id(1))
+  let joins = Ok(Insert(guild: ours, rank_index: 9))
+  let guild = guild_kind.guild
+  let circle = guild_kind.circle
+  guilds.check_decisions([
+    // The store counts the memberships of the named guild's kind alone.
+    #("five circles, and a guild joins", joining(guild, None, 0), join, joins),
+    #(
+      "a guild, and a fifth circle joins",
+      joining(circle, None, 4),
+      join,
+      joins,
+    ),
+    #(
+      "a sixth circle",
+      joining(circle, None, 5),
+      join,
+      Error(guild_result.AtMaxCircleCount),
+    ),
+    #(
+      "a circle that is full at the accept",
+      Facts(..joining(circle, None, 4), member_count: 500),
+      join,
+      Error(guild_result.CannotInviteGuildFull),
+    ),
+    #(
+      "a second guild",
+      joining(guild, None, 1),
       join,
       Error(guild_result.CharacterCannotJoinMoreGuilds),
+    ),
+    #(
+      "already in it",
+      joining(circle, Some(of(ours, 7, 9)), 3),
+      join,
+      Error(guild_result.AlreadyAMember),
+    ),
+  ])
+}
+
+/// A circle has none of the guild's own rights (`GuildPermission.circle`); 39 for what it
+/// cannot have is the server's choice.
+pub fn guild_decide_circle_refuses_guild_only_changes_test() -> Nil {
+  use <- owned_test.run(5000)
+  let leader =
+    Membership(..of(ours, 1, 0), permissions: guild_kind.circle.rights)
+  let facts =
+    Facts(
+      kind: Some(guild_kind.circle),
+      actor: Some(leader),
+      memberships: 1,
+      member_count: 2,
+      other: None,
+      ranks: ranks_with([]),
+      held_ranks: [],
+      bank: BankFacts(..no_funds, money: 100, influence: 1_000_000, tabs: [0]),
+    )
+  let no = Error(guild_result.UnableToProcess)
+  let refused = [
+    #("money put in", MoveMoney(guild: ours, amount: -10, held: 100, cap: 100)),
+    #("money taken", MoveMoney(guild: ours, amount: 10, held: 0, cap: 100)),
+    #(
+      "a rank's bank limit",
+      SetRankBank(guild: ours, rank_index: 1, value: store.MoneyLimit(5)),
+    ),
+    #("the tax", store.SetFlags(guild: ours, flags: 1)),
+    #("a bank tab", BuyTab(guild: ours, tab: 1, cost: 0)),
+    #("a tab's name", NameTab(guild: ours, tab: 0, name: "Ore")),
+    #(
+      "an item move",
+      store.MoveItem(
+        guild: ours,
+        move: store.WithinBank(
+          item_guid: 1,
+          from: store.BankPlace(tab: 0, slot: 0),
+          to: store.BankPlace(tab: 0, slot: 1),
+          count: 0,
+          onto_guid: None,
+        ),
+        limits: store.BankItemLimits(stack: 1, daily: []),
+      ),
+    ),
+    #("a repair", store.PayRepair(guild: ours, worn: [], cost: 1)),
+    #(
+      "a perk bought",
+      store.BuyPerk(
+        guild: ours,
+        perk: 1,
+        cost: 0,
+        requires: [],
+        needs_achievement: False,
+      ),
+    ),
+    #(
+      "a perk activated",
+      store.ActivatePerk(guild: ours, perk: 1, cost: 0, lasts_ms: None),
+    ),
+    #("a banner", SetBanner(guild: ours, banner: store.no_banner, cost: 0)),
+    #("the message of the day", SetMessageOfTheDay(guild: ours, text: "Hi")),
+    #("the info text", SetInfo(guild: ours, text: "Hi")),
+    // Council chat, `permission.bits` 12.
+    #(
+      "a rank given council chat",
+      ModifyRank(guild: ours, rank_index: 1, word: 0x1000),
+    ),
+  ]
+  guilds.check_decisions(
+    list.map(refused, fn(row) { #(row.0, facts, row.1, no) }),
+  )
+  guilds.check_decisions([
+    #(
+      "a rank given member chat",
+      facts,
+      ModifyRank(guild: ours, rank_index: 1, word: 0x800),
+      Ok(SetRank(
+        ours,
+        GuildRank(
+          rank_index: 1,
+          name: "Council",
+          permissions: 0x800,
+          bank: guild_change.no_bank,
+        ),
+      )),
+    ),
+    // A guild that is gone has no kind, and its results stay as they are.
+    #(
+      "a guild that is gone",
+      Facts(..facts, kind: None, actor: None, ranks: []),
+      SetMessageOfTheDay(guild: ours, text: "Hi"),
+      Error(guild_result.NotInThatGuild),
     ),
   ])
 }
@@ -143,6 +319,8 @@ pub fn guild_decide_kick_needs_the_right_and_a_lower_target_test() -> Nil {
   let kick = Kick(guild: ours, name: "Abe Cd")
   let by = fn(actor, target) {
     Facts(
+      kind: Some(guild_kind.guild),
+      memberships: 1,
       actor: Some(actor),
       member_count: 3,
       other: target,
@@ -199,6 +377,8 @@ pub fn guild_decide_leader_cannot_leave_and_only_leader_disbands_test() -> Nil {
   use <- owned_test.run(5000)
   let by = fn(rank) {
     Facts(
+      kind: Some(guild_kind.guild),
+      memberships: 1,
       actor: Some(of(ours, 1, rank)),
       member_count: 2,
       other: None,
@@ -244,6 +424,8 @@ pub fn guild_decide_refuses_another_guild_or_realm_test() -> Nil {
         #(
           "a leader of another guild: " <> what,
           Facts(
+            kind: Some(guild_kind.guild),
+            memberships: 1,
             actor: Some(of(ours, 1, 0)),
             member_count: 2,
             other: None,
@@ -257,6 +439,8 @@ pub fn guild_decide_refuses_another_guild_or_realm_test() -> Nil {
         #(
           "a character in no guild: " <> what,
           Facts(
+            kind: Some(guild_kind.guild),
+            memberships: 0,
             actor: None,
             member_count: 2,
             other: None,
@@ -265,7 +449,7 @@ pub fn guild_decide_refuses_another_guild_or_realm_test() -> Nil {
             bank: no_funds,
           ),
           change,
-          Error(guild_result.NotInAGuild),
+          Error(guild_result.NotInThatGuild),
         ),
       ]
     }),
@@ -282,10 +466,28 @@ fn named(number: Int) -> String {
   int.to_string(number)
 }
 
-fn membership(rows: List(Row), number: Int) -> Option(Membership) {
-  list.find(rows, fn(row) { row.character == number })
+/// The ids from this one on are circles, those below it guilds.
+const first_circle = 100
+
+fn kind_of(guild: Int) -> guild_kind.Kind {
+  case guild >= first_circle {
+    True -> guild_kind.circle
+    False -> guild_kind.guild
+  }
+}
+
+/// The character's row in the guild, as the store reads it for a change of that guild.
+fn membership(rows: List(Row), number: Int, guild: Int) -> Option(Membership) {
+  list.find(rows, fn(row) { row.character == number && row.guild == guild })
   |> result.map(fn(row) { of(GuildId(row.guild), number, row.rank) })
   |> option.from_result
+}
+
+/// How many of the kind the character is in.
+fn memberships(rows: List(Row), number: Int, kind: guild_kind.Kind) -> Int {
+  list.count(rows, fn(row) {
+    row.character == number && kind_of(row.guild) == kind
+  })
 }
 
 /// One guild's ranks and every guild's members, as the store holds them.
@@ -303,10 +505,10 @@ fn changed(
   let GuildId(guild) = change.guild
   let rows = world.rows
   let found = fn(matches: fn(Row) -> Bool) {
-    list.find(rows, matches)
+    list.find(rows, fn(row) { row.guild == guild && matches(row) })
     |> result.map(fn(row) { row.character })
     |> option.from_result
-    |> option.then(membership(rows, _))
+    |> option.then(membership(rows, _, guild))
   }
   let other = case change {
     Join(inviter:, ..) ->
@@ -314,14 +516,15 @@ fn changed(
     Kick(name:, ..)
     | Promote(name:, ..)
     | Demote(name:, ..)
-    | MakeLeader(name:, ..) ->
-      found(fn(row) { row.guild == guild && named(row.character) == name })
+    | MakeLeader(name:, ..) -> found(fn(row) { named(row.character) == name })
     _ -> None
   }
   let members = list.filter(rows, fn(row) { row.guild == guild })
   let facts =
     Facts(
-      actor: membership(rows, actor)
+      kind: Some(kind_of(guild)),
+      memberships: memberships(rows, actor, kind_of(guild)),
+      actor: membership(rows, actor, guild)
         |> option.map(fn(found) {
           let permissions =
             list.find(world.ranks, fn(rank) {
@@ -462,7 +665,7 @@ pub fn guild_decide_races_read_the_truth_in_both_orders_test() -> Nil {
 
 /// One step of the property: a founding, or a change of the store.
 type Step {
-  Found(actor: Int)
+  Found(actor: Int, kind: guild_kind.Kind)
   Changes(actor: Int, change: GuildChange)
 }
 
@@ -472,15 +675,20 @@ fn step() -> qcheck.Generator(Step) {
     qcheck.from_generators(qcheck.bounded_int(from: 1, to: 3), [
       qcheck.bounded_int(from: 497, to: 503),
     ])
-  let guild = qcheck.bounded_int(from: 1, to: 3) |> qcheck.map(GuildId)
+  let guild =
+    qcheck.from_generators(qcheck.bounded_int(from: 1, to: 3), [
+      qcheck.bounded_int(from: first_circle + 1, to: first_circle + 7),
+    ])
+    |> qcheck.map(GuildId)
   qcheck.map4(
-    qcheck.bounded_int(from: 0, to: 4),
+    qcheck.bounded_int(from: 0, to: 5),
     character,
     character,
     guild,
     fn(kind, actor, other, guild) {
       case kind {
-        0 -> Found(actor:)
+        0 -> Found(actor:, kind: guild_kind.guild)
+        5 -> Found(actor:, kind: guild_kind.circle)
         1 -> Changes(actor, Join(guild:, inviter: store.character_id(other)))
         2 -> Changes(actor, Leave(guild:))
         3 -> Changes(actor, Kick(guild:, name: named(other)))
@@ -490,12 +698,20 @@ fn step() -> qcheck.Generator(Step) {
   )
 }
 
-/// Whether no character has two guilds, each guild has one leader and none is above the cap.
+/// Whether no character has two guilds or six circles, or two places in one, and each guild
+/// and circle has one leader and is not above the cap.
 fn holds(rows: List(Row)) -> Bool {
-  let characters = list.map(rows, fn(row) { row.character })
-  list.length(list.unique(characters)) == list.length(characters)
-  && list.all(list.unique(list.map(rows, fn(row) { row.guild })), fn(guild) {
-    let members = list.filter(rows, fn(row) { row.guild == guild })
+  let places = list.map(rows, fn(row) { #(row.character, row.guild) })
+  list.length(list.unique(places)) == list.length(places)
+  && list.all(
+    dict.values(list.group(rows, fn(row) { row.character })),
+    fn(held) {
+      let circles =
+        list.count(held, fn(row) { kind_of(row.guild) == guild_kind.circle })
+      circles <= 5 && list.length(held) - circles <= 1
+    },
+  )
+  && list.all(dict.values(list.group(rows, fn(row) { row.guild })), fn(members) {
     list.count(members, fn(row) { row.rank == 0 }) == 1
     && list.length(members) <= 500
   })
@@ -507,26 +723,48 @@ pub fn guild_decide_membership_holds_under_any_order_test() -> Nil {
     qcheck.default_config() |> qcheck.with_test_count(200),
     qcheck.list_from(step()),
     fn(steps) {
+      // Four circles of the characters 1 and 2, so that a fifth and a sixth are reached.
+      let circles =
+        list.flat_map([101, 102, 103, 104], fn(guild) {
+          [
+            Row(guild:, character: 1, rank: 0),
+            Row(guild:, character: 2, rank: 9),
+          ]
+        })
+      let start = #(list.append(guild_of(498), circles), 2, 105)
       let _last_world =
-        list.fold(steps, #(guild_of(498), 2), fn(world, step) {
-          let #(rows, next_guild) = world
-          let #(rows, next_guild) = case step {
-            // The founding of the store, which refuses a founder that has a guild.
-            Found(actor:) ->
-              case membership(rows, actor) {
-                Some(_) -> #(rows, next_guild)
-                None -> #(
-                  [Row(guild: next_guild, character: actor, rank: 0), ..rows],
-                  next_guild + 1,
-                )
+        list.fold(steps, start, fn(world, step) {
+          let #(rows, next_guild, next_circle) = world
+          let world = case step {
+            // The founding of the store, which counts the founder's of the kind.
+            Found(actor:, kind:) ->
+              case memberships(rows, actor, kind) < kind.memberships {
+                False -> world
+                True -> {
+                  let #(guild, next_guild, next_circle) = case
+                    kind == guild_kind.circle
+                  {
+                    True -> #(next_circle, next_guild, next_circle + 1)
+                    False -> #(next_guild, next_guild + 1, next_circle)
+                  }
+                  #(
+                    [Row(guild:, character: actor, rank: 0), ..rows],
+                    next_guild,
+                    next_circle,
+                  )
+                }
               }
             Changes(actor:, change:) -> {
-              let world = World(ranks: ranks_with([]), rows:)
-              #({ changed(world:, actor:, change:).0 }.rows, next_guild)
+              let after = World(ranks: ranks_with([]), rows:)
+              #(
+                { changed(world: after, actor:, change:).0 }.rows,
+                next_guild,
+                next_circle,
+              )
             }
           }
-          assert holds(rows) as string.inspect(step)
-          #(rows, next_guild)
+          assert holds(world.0) as string.inspect(step)
+          world
         })
       Nil
     },
@@ -582,6 +820,11 @@ fn ranked(
   held held: List(Int),
 ) -> Facts {
   Facts(
+    kind: Some(guild_kind.guild),
+    memberships: case actor {
+      Some(_) -> 1
+      None -> 0
+    },
     actor:,
     member_count: 3,
     other:,
@@ -644,7 +887,7 @@ pub fn guild_decide_add_rank_takes_an_empty_slot_test() -> Nil {
       "a character in no guild",
       by(None),
       add(2, "Elder"),
-      Error(guild_result.NotInAGuild),
+      Error(guild_result.NotInThatGuild),
     ),
   ])
 }
@@ -976,7 +1219,7 @@ pub fn guild_decide_texts_need_the_right_and_the_length_test() -> Nil {
       "note of a character in no guild",
       by(None),
       note("Tank"),
-      Error(guild_result.NotInAGuild),
+      Error(guild_result.NotInThatGuild),
     ),
   ])
 }
@@ -1085,6 +1328,8 @@ fn banking(
   used used: Option(#(Int, Int)),
 ) -> Facts {
   Facts(
+    kind: Some(guild_kind.guild),
+    memberships: 1,
     actor: Some(of(ours, 1, rank)),
     member_count: 3,
     other: None,
@@ -1203,6 +1448,8 @@ fn moved_money(purses: Purses, step: Banked) -> Purses {
       }
       let facts =
         Facts(
+          kind: Some(guild_kind.guild),
+          memberships: 1,
           actor: Some(of(ours, member, rank)),
           member_count: 3,
           other: None,
@@ -1368,7 +1615,7 @@ pub fn guild_bank_decide_refuses_what_the_guild_or_the_purse_does_not_hold_test(
       "not a member",
       Facts(..facts, actor: None),
       move(1, held: 0),
-      Error(guild_result.NotInAGuild),
+      Error(guild_result.NotInThatGuild),
     ),
     #(
       "a member of another guild",
@@ -1485,6 +1732,8 @@ fn with_tabs(
   tabs tabs: List(Int),
 ) -> Facts {
   Facts(
+    kind: Some(guild_kind.guild),
+    memberships: 1,
     actor: holding(rank: 1, permissions:),
     member_count: 2,
     other: None,
@@ -1536,7 +1785,7 @@ pub fn guild_decide_buys_tabs_in_order_with_the_right_and_the_influence_test() -
         "no member",
         Facts(..by(spend_influence, cost, bought), actor: None),
         buy,
-        Error(guild_result.NotInAGuild),
+        Error(guild_result.NotInThatGuild),
       ),
     ])
     case tab {
@@ -1620,7 +1869,7 @@ pub fn guild_decide_banner_needs_the_right_and_100_influence_test() -> Nil {
       "no member",
       Facts(..by(emblem_and_standard, 100), actor: None),
       change,
-      Error(guild_result.NotInAGuild),
+      Error(guild_result.NotInThatGuild),
     ),
     #(
       "another guild's banner",
@@ -1696,7 +1945,7 @@ pub fn guild_bank_decide_repair_keeps_to_the_ranks_daily_limit_test() -> Nil {
       "no longer a member",
       Facts(..by(100, 1000, today, 0), actor: None),
       repair(1),
-      Error(guild_result.NotInAGuild),
+      Error(guild_result.NotInThatGuild),
     ),
     #(
       "a member of another guild now",
@@ -1713,6 +1962,8 @@ pub fn guild_decide_flags_need_the_right_to_change_ranks_test() -> Nil {
   use <- owned_test.run(5000)
   let by = fn(membership) {
     Facts(
+      kind: Some(guild_kind.guild),
+      memberships: 1,
       actor: membership,
       member_count: 3,
       other: None,
@@ -1738,7 +1989,7 @@ pub fn guild_decide_flags_need_the_right_to_change_ranks_test() -> Nil {
     #("the next bit", leader, sets(2), unknown),
     #("the tax and another", leader, sets(3), unknown),
     #("every bit", leader, sets(0xFFFFFFFF), unknown),
-    #("no guild", by(None), sets(1), Error(guild_result.NotInAGuild)),
+    #("no guild", by(None), sets(1), Error(guild_result.NotInThatGuild)),
     #(
       "another guild",
       by(Some(of(theirs, 1, 0))),

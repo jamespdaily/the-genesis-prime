@@ -27,7 +27,6 @@ import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import platform/store/account_store_support.{type Store}
@@ -40,23 +39,6 @@ import support/event_wait
 import support/guilds_rule_support
 import tools/open_wait
 import tools/owned_test
-
-/// Another character of the account, logged in and able to pay.
-fn another(
-  store store: Store,
-  account account: store.AccountId,
-  name name: String,
-) -> Founder {
-  let number =
-    character_support.insert(
-      pool: store.pool,
-      account:,
-      name:,
-      class_id: 4,
-      path: 2,
-    )
-  guild_store_support.founder(store:, account:, number:)
-}
 
 /// Whether the answer says the character `founder` joined, with `member_count` members.
 fn joined(
@@ -71,14 +53,6 @@ fn joined(
       && standing.member_count == member_count
     _ -> False
   }
-}
-
-fn members_of(store store: Store, founder founder: Founder) -> Int {
-  guild_store_support.count(
-    store:,
-    query: "select count(*) from guild_member where character_id = "
-      <> int.to_string(founder.number),
-  )
 }
 
 pub fn guild_store_two_joins_at_499_admit_one_test() -> Nil {
@@ -103,7 +77,8 @@ pub fn guild_store_two_joins_at_499_admit_one_test() -> Nil {
       )
     guild_store_support.joins(store:, number:, guild:)
   })
-  let third = another(store:, account: first.account, name: "Ash Elm")
+  let third =
+    guild_store_support.another(store:, account: first.account, name: "Ash Elm")
   let #(epoch, _) = guild_store_support.settle(store:, characters: [])
   let join = fn(founder) {
     guild_store_support.change_of(
@@ -141,8 +116,14 @@ pub fn guild_store_two_guilds_for_one_player_keep_one_test() -> Nil {
     guild_store_support.founded(store:, founder: first, name: "Iron Oak")
   let elm =
     guild_store_support.founded(store:, founder: second, name: "Ash Elm")
-  let joiner = another(store:, account: first.account, name: "Bo Fen")
-  let founder = another(store:, account: first.account, name: "Cy Gorse")
+  let joiner =
+    guild_store_support.another(store:, account: first.account, name: "Bo Fen")
+  let founder =
+    guild_store_support.another(
+      store:,
+      account: first.account,
+      name: "Cy Gorse",
+    )
   let #(epoch, _) = guild_store_support.settle(store:, characters: [])
   let join = fn(who, guild, inviter: Founder) {
     guild_store_support.change_of(
@@ -167,7 +148,7 @@ pub fn guild_store_two_guilds_for_one_player_keep_one_test() -> Nil {
     as "two joins of one player"
   assert list.count(joins, fn(answer) { answer == in_one_already }) == 1
     as "two joins of one player"
-  assert members_of(store:, founder: joiner) == 1
+  assert guild_store_support.members_of(store:, founder: joiner) == 1
 
   let answers =
     guild_store_support.both(
@@ -195,7 +176,7 @@ pub fn guild_store_two_guilds_for_one_player_keep_one_test() -> Nil {
     False -> ForGuilds(store.FounderInGuild)
   }
   assert list.contains(answers, refusal) as "a join and a founding"
-  assert members_of(store:, founder:) == 1
+  assert guild_store_support.members_of(store:, founder:) == 1
   assert guild_store_support.held_credits(store:, number: founder.number)
     == guild_store_support.credits - paid
     as "a founding that lost the race debits nothing"
@@ -208,7 +189,8 @@ pub fn guild_store_leave_and_kick_answer_the_removed_member_test() -> Nil {
   let #(first, second) = guild_store_support.two_founders(store:)
   let guild =
     guild_store_support.founded(store:, founder: first, name: "Iron Oak")
-  let third = another(store:, account: first.account, name: "Ash Elm")
+  let third =
+    guild_store_support.another(store:, account: first.account, name: "Ash Elm")
   guild_store_support.joins(store:, number: second.number, guild:)
   guild_store_support.joins(store:, number: third.number, guild:)
   let #(epoch, _) = guild_store_support.settle(store:, characters: [])
@@ -227,7 +209,7 @@ pub fn guild_store_leave_and_kick_answer_the_removed_member_test() -> Nil {
     )
     as "the name is matched whatever its case"
   assert member.character_id == second.character && member.name == "Abe Cd"
-  assert members_of(store:, founder: second) == 0
+  assert guild_store_support.members_of(store:, founder: second) == 0
   let assert ForGuilds(store.GuildNoted(
     store.MemberLeft(member:, member_count: 1),
     _,
@@ -242,7 +224,7 @@ pub fn guild_store_leave_and_kick_answer_the_removed_member_test() -> Nil {
     )
     as "a member leaves"
   assert member.character_id == third.character && member.rank_index == 9
-  assert members_of(store:, founder: third) == 0
+  assert guild_store_support.members_of(store:, founder: third) == 0
 
   let _later_login =
     account_store_support.login(
@@ -289,7 +271,7 @@ pub fn guild_store_disband_removes_ranks_and_members_test() -> Nil {
       as table
   })
   assert account_store_support.ask(store:, request: disband)
-    == ForGuilds(store.GuildChangeRefused(guild_result.NotInAGuild))
+    == ForGuilds(store.GuildChangeRefused(guild_result.NotInThatGuild))
     as "a guild that is gone has no leader"
   account_store_support.stop(store)
 }
@@ -336,7 +318,7 @@ pub fn guild_store_create_debits_and_founds_together_test() -> Nil {
     == guild_store_support.credits - guild_store_support.cost
   let #(_, standings) =
     guild_store_support.settle(store:, characters: [current.character])
-  let assert [store.CharacterStanding(standing: Some(standing), ..)] = standings
+  let assert [store.CharacterStanding(guilds: [standing], ..)] = standings
   assert standing.guild_id == guild_id
     && standing.name == "Iron Oak"
     && standing.message_of_the_day == ""
@@ -482,7 +464,7 @@ pub fn guild_store_settle_fences_a_write_with_the_old_epoch_test() -> Nil {
       selector: process.new_selector() |> process.select(answers),
       what: "the settle's answer",
     )
-  let assert [store.CharacterStanding(standing: Some(standing), ..)] = standings
+  let assert [store.CharacterStanding(guilds: [standing], ..)] = standings
   assert standing.message_of_the_day == "written"
     as "the settle reads what the write it waited for committed"
   account_store_support.stop(store)
@@ -685,16 +667,16 @@ pub fn guild_store_delete_refuses_the_leader_and_removes_a_member_test() -> Nil 
   let guild_id =
     guild_store_support.founded(store:, founder: first, name: "Iron Oak")
   guild_store_support.joins(store:, number: second.number, guild: guild_id)
-  assert delete(store:, founder: first)
-    == store.ForSelect(store.Deleted(store.GuildLeaderRefused))
+  assert guild_store_support.delete(store:, founder: first)
+    == store.ForSelect(store.Deleted(store.GuildLeaderRefused(led: 1)))
   assert guild_store_support.count(
       store:,
       query: "select count(*) from character",
     )
     == 2
-  assert delete(store:, founder: second)
+  assert guild_store_support.delete(store:, founder: second)
     == store.ForSelect(
-      store.Deleted(store.CharacterDeletedFromGuild(guild_id:)),
+      store.Deleted(store.CharacterDeletedFromGuilds(guild_ids: [guild_id])),
     )
   assert account_store_support.ask(
       store:,
@@ -760,7 +742,7 @@ pub fn guild_store_delete_reads_the_rank_under_the_guilds_lock_test() -> Nil {
         second.character,
       )),
     )
-    == store.ForSelect(store.Deleted(store.GuildLeaderRefused))
+    == store.ForSelect(store.Deleted(store.GuildLeaderRefused(led: 1)))
     as "the member that leads by the time the lock is taken is not deleted"
   account_store_support.stop(store)
 }
@@ -781,8 +763,8 @@ pub fn guild_store_survives_a_store_restart_test() -> Nil {
       second.character,
     ])
   let assert [
-    store.CharacterStanding(standing: Some(standing), ..),
-    store.CharacterStanding(standing: None, ..),
+    store.CharacterStanding(guilds: [standing], ..),
+    store.CharacterStanding(guilds: [], ..),
   ] = standings
     as "a standing for each character asked, in order"
   assert standing.guild_id == guild_id
@@ -837,18 +819,15 @@ fn name_of(store store: Store, founder founder: Founder) -> String {
   name
 }
 
-fn deletion(founder: Founder) -> store.Request {
-  store.Select(store.DeleteCharacter(founder.account, founder.character))
-}
-
-fn delete(store store: Store, founder founder: Founder) -> store.Answer {
-  account_store_support.ask(store:, request: deletion(founder))
-}
-
 /// A guild of a leader and two members of rank 9, answered as the leader and one of them.
 fn a_guild_of_three(store store: Store) -> #(Founder, Founder) {
   let #(leader, second) = guild_store_support.two_founders(store:)
-  let third = another(store:, account: leader.account, name: "Third Member")
+  let third =
+    guild_store_support.another(
+      store:,
+      account: leader.account,
+      name: "Third Member",
+    )
   let guild_id =
     guild_store_support.founded(store:, founder: leader, name: "Iron Oak")
   guild_store_support.joins(store:, number: second.number, guild: guild_id)
@@ -861,8 +840,7 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
   let pass = fn(store, leader: Founder, target) {
     let #(epoch, standings) =
       guild_store_support.settle(store:, characters: [leader.character])
-    let assert [store.CharacterStanding(standing: Some(standing), ..)] =
-      standings
+    let assert [store.CharacterStanding(guilds: [standing], ..)] = standings
       as "the leader is in the guild"
     guild_store_support.change_of(
       founder: leader,
@@ -893,10 +871,10 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 4)
   let #(leader, second) = a_guild_of_three(store:)
   let name = name_of(store:, founder: second)
-  let assert [store.CharacterStanding(standing: Some(standing), ..)] =
+  let assert [store.CharacterStanding(guilds: [standing], ..)] =
     guild_store_support.settle(store:, characters: [leader.character]).1
-  let assert store.ForSelect(store.Deleted(store.CharacterDeletedFromGuild(..))) =
-    delete(store:, founder: second)
+  let assert store.ForSelect(store.Deleted(store.CharacterDeletedFromGuilds(..))) =
+    guild_store_support.delete(store:, founder: second)
     as "the member is deleted"
   let #(epoch, _) =
     guild_store_support.settle(store:, characters: [leader.character])
@@ -916,8 +894,8 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
   let request = pass(store, leader, second)
   let assert ForGuilds(store.GuildNoted(..)) =
     account_store_support.ask(store:, request:)
-  assert delete(store:, founder: second)
-    == store.ForSelect(store.Deleted(store.GuildLeaderRefused))
+  assert guild_store_support.delete(store:, founder: second)
+    == store.ForSelect(store.Deleted(store.GuildLeaderRefused(led: 1)))
   assert rank_of(store:, founder: second) == 0 && leaders(store:) == 1
   account_store_support.stop(store)
 
@@ -926,11 +904,15 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
   let #(leader, second) = a_guild_of_three(store:)
   let request = pass(store, leader, second)
   let answers =
-    guild_store_support.both(store:, first: request, second: deletion(second))
+    guild_store_support.both(
+      store:,
+      first: request,
+      second: guild_store_support.deletion(second),
+    )
   assert list.contains(answers, not_ours)
     || list.contains(
       answers,
-      store.ForSelect(store.Deleted(store.GuildLeaderRefused)),
+      store.ForSelect(store.Deleted(store.GuildLeaderRefused(led: 1))),
     )
     as "one of the two is refused"
   assert leaders(store:) == 1
@@ -1030,8 +1012,8 @@ pub fn guild_store_ranks_and_texts_survive_a_restart_test() -> Nil {
       second.character,
     ])
   let assert [
-    store.CharacterStanding(standing: Some(first), ..),
-    store.CharacterStanding(standing: Some(other), ..),
+    store.CharacterStanding(guilds: [first], ..),
+    store.CharacterStanding(guilds: [other], ..),
   ] = standings
     as "both are members still"
   assert first.message_of_the_day == "Raid\nat 8"
@@ -1247,7 +1229,7 @@ pub fn guild_store_kick_and_withdrawal_hold_in_both_orders_test() -> Nil {
       _ -> False
     }
   }
-  let gone = ForGuilds(store.GuildChangeRefused(guild_result.NotInAGuild))
+  let gone = ForGuilds(store.GuildChangeRefused(guild_result.NotInThatGuild))
 
   // The withdrawal first: both stand.
   let #(store, leader, member, guild, epoch, kick) = setup(2)
@@ -1320,7 +1302,12 @@ pub fn guild_store_disband_mails_the_banks_money_to_the_leader_test() -> Nil {
     == 0
 
   // A guild whose bank holds nothing sends nothing.
-  let third = another(store:, account: leader.account, name: "Third Member")
+  let third =
+    guild_store_support.another(
+      store:,
+      account: leader.account,
+      name: "Third Member",
+    )
   let empty =
     guild_store_support.founded(store:, founder: third, name: "Ash Elm")
   let total = money()
@@ -1388,8 +1375,8 @@ pub fn guild_store_log_keeps_the_newest_200_lines_test() -> Nil {
   assert #(next.character_id, next.amount) == #(leader.character, 200)
   assert newest.entry_id > next.entry_id && newest.at_ms > 1_700_000_000_000
 
-  let assert store.ForSelect(store.Deleted(store.CharacterDeletedFromGuild(..))) =
-    delete(store:, founder: member)
+  let assert store.ForSelect(store.Deleted(store.CharacterDeletedFromGuilds(..))) =
+    guild_store_support.delete(store:, founder: member)
     as "the member is deleted"
   let entries = log_of(store:, guild:)
   assert list.length(entries) == 199
@@ -1418,7 +1405,7 @@ pub fn guild_store_rejoin_keeps_the_days_use_test() -> Nil {
     == ForGuilds(store.GuildChangeRefused(
       guild_result.ExceededMoneyWithdrawLimitToday,
     ))
-  let assert [store.CharacterStanding(standing: Some(standing), ..)] =
+  let assert [store.CharacterStanding(guilds: [standing], ..)] =
     guild_store_support.settle(store:, characters: [member.character]).1
   assert standing.bank_use
     == store.BankUse(..store.no_bank_use, money_taken: 100)
@@ -1449,7 +1436,7 @@ fn banner_held(
   store store: Store,
   founder founder: Founder,
 ) -> #(Int, GuildStandard, Int) {
-  let assert #(epoch, [store.CharacterStanding(standing: Some(standing), ..)]) =
+  let assert #(epoch, [store.CharacterStanding(guilds: [standing], ..)]) =
     guild_store_support.settle(store:, characters: [founder.character])
   #(epoch, standing.banner, standing.influence)
 }
@@ -1667,7 +1654,7 @@ pub fn guild_store_influence_tabs_and_names_survive_a_restart_test() -> Nil {
   account_store_support.stop(store)
 
   let store = account_store_support.start_store_in(database:, pool_size: 2)
-  let assert #(_, [store.CharacterStanding(standing: Some(standing), ..)]) =
+  let assert #(_, [store.CharacterStanding(guilds: [standing], ..)]) =
     guild_store_support.settle(store:, characters: [leader.character])
   assert #(standing.influence, standing.bonus_used, standing.bank_tabs)
     == #(400_000, 200_000, ["Herbs"])
@@ -1698,7 +1685,7 @@ pub fn guild_store_a_new_day_opens_a_full_bonus_pool_test() -> Nil {
     sql: "update guild set bonus_day = bonus_day - 1",
   )
 
-  let assert #(epoch_read, [store.CharacterStanding(standing: Some(seen), ..)]) =
+  let assert #(epoch_read, [store.CharacterStanding(guilds: [seen], ..)]) =
     guild_store_support.settle(store:, characters: [first.character])
   assert #(seen.influence, seen.bonus_used) == #(400_100, 0)
     as "a standing read on a new day has the whole pool"

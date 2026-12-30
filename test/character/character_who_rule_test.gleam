@@ -161,8 +161,12 @@ pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {
       addressed: guilds_rule.Addressed(
         to: held.character_id,
         delivery: guilds_rule.Standing(
-          guild: Some(guilds.standing(1, guild: 7, rank: 9, members: 2)),
-          online_count: 1,
+          guilds: [
+            guilds_rule.Counted(
+              guild: guilds.standing(1, guild: 7, rank: 9, members: 2),
+              online_count: 1,
+            ),
+          ],
           enter_number: entered.enter_number,
         ),
       ),

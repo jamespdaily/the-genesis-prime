@@ -65,6 +65,7 @@ pub type Kind {
   GuildKind
   TradeskillsKind
   GroupKind
+  PvpFlagKind
 }
 
 /// What one copy holds.
@@ -111,6 +112,10 @@ pub type Change {
   GuildChanged(nameplate: Option(Nameplate), holomark: Option(Holomark))
   /// The group the player is in (0 for none) after the groups service says so.
   GroupChanged(group_id: Int)
+  /// The player's PvP flags (`opcode.0x8bd`) after they change: the unit holds them as
+  /// `state.unit.pvp_flags`, writes 0x8bd for its own unit and tells its viewers
+  /// `unit_news.PvpFlags`.
+  PvpFlagChanged(pvp_flags: Int)
   /// The tier the client measures for each active tradeskill of the player, by tradeskill id,
   /// whole: what a prerequisite of type 19 reads and what a gather needs. The unit writes
   /// nothing.
@@ -179,6 +184,7 @@ pub type Revisions {
     guild: Int,
     tradeskills: Int,
     group: Int,
+    pvp_flag: Int,
   )
 }
 
@@ -196,6 +202,7 @@ pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
     GuildKind -> revisions.guild
     TradeskillsKind -> revisions.tradeskills
     GroupKind -> revisions.group
+    PvpFlagKind -> revisions.pvp_flag
   }
 }
 
@@ -217,6 +224,7 @@ pub fn with_revision(
     GuildKind -> Revisions(..revisions, guild: revision)
     TradeskillsKind -> Revisions(..revisions, tradeskills: revision)
     GroupKind -> Revisions(..revisions, group: revision)
+    PvpFlagKind -> Revisions(..revisions, pvp_flag: revision)
   }
 }
 
@@ -234,5 +242,6 @@ pub fn kind_of(change change: Change) -> Kind {
     GuildChanged(..) -> GuildKind
     TradeskillsChanged(..) -> TradeskillsKind
     GroupChanged(..) -> GroupKind
+    PvpFlagChanged(..) -> PvpFlagKind
   }
 }

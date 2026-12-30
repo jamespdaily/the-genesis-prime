@@ -9,12 +9,13 @@
 //// invitee conn ── Declined | Expired ──▶ the inviter's conn, later
 //// ```
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/platform/store/store.{type CharacterId, type GuildId}
 
 /// An invite as its sender makes it: the connection the answers go to, the sender's number of
-/// it, who invites and to which guild.
+/// it, who invites and to which guild or circle.
 pub type Invitation {
   Invitation(
     from: ConnectionId,
@@ -22,6 +23,7 @@ pub type Invitation {
     inviter: CharacterId,
     inviter_name: String,
     guild: GuildId,
+    kind: guild_kind.Kind,
     guild_name: String,
   )
 }

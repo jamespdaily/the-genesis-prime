@@ -208,6 +208,7 @@ import genesis_prime/data/message/pre_game_activity.{type PreGameActivity}
 import genesis_prime/data/message/premium_lockbox_key_request.{
   type PremiumLockboxKeyRequest,
 }
+import genesis_prime/data/message/pvp_flag_asked.{type PvpFlagAsked}
 import genesis_prime/data/message/quest_abandon.{type QuestAbandon}
 import genesis_prime/data/message/quest_accept.{type QuestAccept}
 import genesis_prime/data/message/quest_ignore.{type QuestIgnore}
@@ -470,6 +471,7 @@ pub type AfterUnit {
   ItemStore(asked: ItemStoreAsked)
   RuneSlots(asked: RuneSlotsAsked)
   GuildBank(asked: GuildBankAsked)
+  PvpFlag(asked: PvpFlagAsked)
   GuildStandard(asked: GuildStandardAsked)
 }
 
@@ -566,6 +568,7 @@ pub fn own_facts_alone(request: AfterUnit) -> Bool {
     GuildBank(guild_bank_asked.GuildBankTabOpen(..)) -> False
     GuildBank(guild_bank_asked.GuildBankItemMove(..)) -> False
     GuildBank(guild_bank_asked.GuildBankBagMove(..)) -> False
+    PvpFlag(pvp_flag_asked.PvpFlagSet(..)) -> False
     GuildStandard(guild_standard_asked.GuildStandardChange(..)) -> False
   }
 }
@@ -708,6 +711,7 @@ pub const after_unit = [
   Route(0x0471, "character/guild/guild", [PictureFact, PlaceFact]),
   Route(0x0473, "character/guild/guild", [PictureFact, PlaceFact]),
   Route(0x0170, "character/friendship/friend_status", []),
+  Route(0x0173, "character/pvp_flag", [LifeFact]),
   Route(0x04A6, "character/guild/guild", []),
   Route(0x010C, "character/friendship/friend_status", []),
 ]
@@ -933,6 +937,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       AfterUnit(GuildBank(guild_bank_asked.GuildBankItemMove(message:)))
     client_message.GuildBankBagMove(message:) ->
       AfterUnit(GuildBank(guild_bank_asked.GuildBankBagMove(message:)))
+    client_message.PvpFlagSet(message:) ->
+      AfterUnit(PvpFlag(pvp_flag_asked.PvpFlagSet(message:)))
     client_message.GuildStandardChange(message:) ->
       AfterUnit(
         GuildStandard(guild_standard_asked.GuildStandardChange(message:)),

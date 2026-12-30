@@ -63,6 +63,11 @@ pub fn named_data_checks() -> List(NamedCheck) {
       reason: "walks every place's event over the client's rows of it, so a new place needs no fixture rows (checks the places)",
     ),
     NamedCheck(
+      path: "test/platform/guilds/guild_change_test.gleam",
+      test_name: "guild_kind_rights_are_the_rows_of_its_type_test",
+      reason: "reads the GuildPermission rows (30) against the rights of each guild type the server has; the server loads no such table, so no fixture can hold its rows (under 2 s over the loaded tables)",
+    ),
+    NamedCheck(
       path: "test/bots/spell_sweep/plan_test.gleam",
       test_name: "every_swept_ability_is_planned_or_listed_unplanned_with_its_sentence_test",
       reason: "reads the plan of every ability of the six classes and the list of what the plans leave out (checks the plans)",

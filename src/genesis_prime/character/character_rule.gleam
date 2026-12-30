@@ -61,6 +61,7 @@ import genesis_prime/character/market/market_step
 import genesis_prime/character/message as character_message
 import genesis_prime/character/owed_step
 import genesis_prime/character/path_step
+import genesis_prime/character/pvp_flag_step
 import genesis_prime/character/quest/quest_progress_step
 import genesis_prime/character/quest/quest_step
 import genesis_prime/character/residence/decor_step
@@ -815,7 +816,7 @@ fn read_store(
         answer:,
       )
     character_ask.ForStylist(change:, seq:, answer:) ->
-      stylist_step.answered(state:, rules:, seq:, change:, answer:)
+      stylist_step.answered(state:, rules:, now:, seq:, change:, answer:)
     character_ask.ForGuild(reading:) ->
       guild_step.answered(state:, rules:, now:, reading:)
     character_ask.OwedAgain(text:) -> owed_step.owed_again(state:, text:)
@@ -1097,6 +1098,8 @@ fn forwarded(
       guild_step.standard_asked(state:, rules:, now:, seq:, facts:, message:)
     intent_character.AfterUnit(client_request.Costume(asked:)) ->
       costume_step.asked(state:, rules:, now:, seq:, facts:, asked:)
+    intent_character.AfterUnit(client_request.PvpFlag(asked:)) ->
+      pvp_flag_step.asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.Stylist(asked:)) ->
       stylist_step.asked(state:, rules:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.RuneSlots(asked:)) ->
@@ -1334,6 +1337,7 @@ fn timer_fired(
       guild_step.guild_invite_fired(state:, rules:, now:, invite:)
     character_message.LootHolderTimer ->
       loot_step.holder_timer_fired(state:, rules:, now:)
+    character_message.PvpFlagTimer -> pvp_flag_step.timer_fired(state:, now:)
     character_message.QuestDeadlineTimer ->
       quest_step.deadline_timer_fired(state:, rules:, now:)
   }

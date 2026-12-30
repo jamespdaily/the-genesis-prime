@@ -93,6 +93,7 @@ fn seeded() -> List(Row) {
     Row(name: "leash_range", value: 55.0, unit: "units"),
     Row(name: "loot_items_per_kill", value: 1.0, unit: "count"),
     Row(name: "loot_stack_count", value: 1.0, unit: "count"),
+    Row(name: "pvp_flag_off_ms", value: 300_000.0, unit: "ms"),
     Row(name: "refund_window_ms", value: 7_200_000.0, unit: "ms"),
     Row(name: "starting_credits", value: 1000.0, unit: "units"),
     Row(name: "used_object_release_ms", value: 30_000.0, unit: "ms"),
@@ -140,6 +141,7 @@ pub fn the_seeded_rows_select_into_the_numbers_a_fight_reads_test() -> Nil {
       kill_money_factor: 1.25,
       kill_money_spread: 0.25,
       refund_window_ms: 7_200_000,
+      pvp_flag_off_ms: 300_000,
       craft_hot_distance: 1.0,
       craft_warm_distance: 2.5,
       gear_death_loss_percent: 5,
@@ -283,12 +285,12 @@ pub fn a_migrated_database_holds_the_seeded_numbers_test() -> Nil {
     content_game_number.rows(db: content_support.connect(database:))
     as "the query ran"
   assert rows == seeded()
-    as "migration 0010's four rows, migration 0015's two, migration 0016's refill time, migration 0021's two quest reset times and migration 0022's kill experience fraction and nine multipliers and migration 0024's starting credits and migration 0033's object release time and migration 0057's two loot counts and migration 0083's refund window and migration 0112's two hint distances and migration 0120's death loss, in name order"
+    as "migration 0010's four rows, migration 0015's two, migration 0016's refill time, migration 0021's two quest reset times and migration 0022's kill experience fraction and nine multipliers and migration 0024's starting credits and migration 0033's object release time and migration 0057's two loot counts and migration 0083's refund window and migration 0112's two hint distances and migration 0120's death loss and migration 0175's PvP flag time, in name order"
   assert content_support.count(
       database:,
       sql: "select count(*) from game_number where source = 'server_choice'",
     )
-    == 27
+    == 28
     as "each is a server choice"
 }
 
@@ -628,6 +630,7 @@ pub fn the_numbers_put_under_a_key_are_read_back_test() -> Nil {
       kill_money_factor: 1.25,
       kill_money_spread: 0.25,
       refund_window_ms: 7_200_000,
+      pvp_flag_off_ms: 300_000,
       craft_hot_distance: 1.0,
       craft_warm_distance: 2.5,
       gear_death_loss_percent: 5,

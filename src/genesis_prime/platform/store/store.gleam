@@ -2,6 +2,7 @@
 //// ask in a worker of its own (genesis_prime/platform/store/worker); these types are
 //// the ask's contract, so a rule can hold them.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/friendship_presence.{
   type FriendshipPresence, Available,
 }
@@ -157,6 +158,8 @@ pub type Character {
     naming: Naming,
     shown_title_id: Int,
     input_key_set: Int,
+    /// The character's PvP flags (`opcode.0x8bd`), 0 as the store reads it.
+    pvp_flags: Int,
   )
 }
 
@@ -1229,12 +1232,14 @@ pub type GuildsRequest {
   ReadGuildBankTab(guild_id: GuildId, tab: Int)
   /// The newest lines of the guild's news list. Answered by `ForGuilds` with `GuildNewsRead`.
   ReadGuildNews(guild_id: GuildId)
-  /// Founds a guild with its ranks and its founder as the member of rank 0, and takes `cost` of
-  /// the currency from the founder, all or none, while the login is the character's current
-  /// one, the character holds `held` and is in no guild, and no guild has the name. Answered by
-  /// `ForGuilds` with `GuildFounded`, `FounderInGuild`, `GuildNameHeld`, `RankNamesAlike`,
-  /// `FounderNotHeld` or `GuildRefused`.
+  /// Founds a guild of `kind` with its ranks and its founder as the member of rank 0, all or
+  /// none, while the login is the character's current one, the character is in fewer of the
+  /// kind than it may be, and no guild of the kind has the name. A kind with a price takes
+  /// `cost` of the currency from a founder that holds `held`. Answered by `ForGuilds` with
+  /// `GuildFounded`, `FounderInGuild`, `GuildNameHeld`, `RankNamesAlike`, `FounderNotHeld` or
+  /// `GuildRefused`.
   FoundGuild(
+    kind: guild_kind.Kind,
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
@@ -1640,11 +1645,12 @@ pub type GuildMemberRow {
   )
 }
 
-/// A character's guild as the store holds it: the guild, its ranks and the character's own
-/// member record.
+/// One guild of a character as the store holds it: the guild, its ranks and the character's
+/// own member record.
 pub type GuildStanding {
   GuildStanding(
     guild_id: GuildId,
+    kind: guild_kind.Kind,
     name: String,
     message_of_the_day: String,
     info_message: String,
@@ -1671,9 +1677,10 @@ pub type GuildStanding {
   )
 }
 
-/// What a settle read of one character: its guild, or `None` for a character in none.
+/// What a settle read of one character: its guilds, in the order it joined them, and by
+/// their ids for one time.
 pub type CharacterStanding {
-  CharacterStanding(character_id: CharacterId, standing: Option(GuildStanding))
+  CharacterStanding(character_id: CharacterId, guilds: List(GuildStanding))
 }
 
 /// What the store answers a `GuildsRequest`.
@@ -1695,7 +1702,7 @@ pub type GuildsAnswer {
     banks: List(#(GuildId, Int)),
   )
   GuildFounded(guild_id: GuildId)
-  /// The founder is in a guild already: nothing was changed.
+  /// The founder is in as many of the kind as it may be: nothing was changed.
   FounderInGuild
   /// Another guild has the name: nothing was changed.
   GuildNameHeld
@@ -3052,15 +3059,22 @@ pub type CostumesAnswer {
   CostumeRefused(constraint: String)
 }
 
+/// The other race or sex a character takes at a stylist.
+pub type NewBody {
+  NewBody(race_id: RaceId, sex: Int)
+}
+
 /// What a look bought at a stylist asks the store. It is written by one statement in a
 /// transaction that holds the character's row lock, and is answered by `ForStylist`.
 pub type StylistRequest {
-  /// Stores `look` and `bones` as the character's and takes `paid`: only while the character's
-  /// `session_epoch` is still `session_epoch` and it holds exactly the amount `paid` names.
+  /// Stores `look` and `bones` as the character's, with the race and sex of `new_body` when
+  /// there is one, and takes `paid`: only while the character's `session_epoch` is still
+  /// `session_epoch` and it holds exactly the amount `paid` names.
   SaveNewLook(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
+    new_body: Option(NewBody),
     look: List(LookEntry),
     bones: List(Int),
     paid: Option(Payment),
@@ -4554,10 +4568,10 @@ pub type CreateAnswer {
 pub type DeleteAnswer {
   /// The character was deleted.
   CharacterDeleted
-  /// The character was deleted and with it its membership of `guild_id`.
-  CharacterDeletedFromGuild(guild_id: GuildId)
-  /// The character leads a guild, so nothing was deleted.
-  GuildLeaderRefused
+  /// The character was deleted and with it its membership of each of `guild_ids`.
+  CharacterDeletedFromGuilds(guild_ids: List(GuildId))
+  /// The character leads `led` guilds, so nothing was deleted.
+  GuildLeaderRefused(led: Int)
   /// The account has no such character; nothing was deleted.
   NoSuchCharacter
 }

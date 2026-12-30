@@ -1,0 +1,55 @@
+[roots]
+table	id	name	used_by
+CharacterCustomizationSelection	239	a race choice price	a new body costs 300 tokens and no credits
+CharacterCustomizationSelection	240	a race choice price	a new body costs 300 tokens and no credits
+CharacterCustomizationSelection	241	a race choice price	a new body costs 300 tokens and no credits
+CharacterCustomizationSelection	242	a race choice price	a new body costs 300 tokens and no credits
+CharacterCustomizationSelection	243	a race choice price	a new body costs 300 tokens and no credits
+CharacterCustomizationSelection	244	a race choice price	a new body costs 300 tokens and no credits
+CharacterCustomizationSelection	245	a race choice price	a new body costs 300 tokens and no credits
+CharacterCustomizationSelection	246	a race choice price	a new body costs 300 tokens and no credits
+CharacterCustomization	1531	Mordesh man look row	a new body must be one creation offers
+CharacterCustomization	1527	Mordesh man look row	a new body must be one creation offers
+CharacterCustomization	2516	Mordesh man look row	a new body must be one creation offers
+CharacterCustomization	2150	Mordesh man look row	a new body must be one creation offers
+CharacterCustomization	2524	Mordesh man look row	a new body must be one creation offers
+CharacterCustomization	4143	Mordesh man look row	a new body must be one creation offers
+CharacterCustomization	1541	Mordesh woman look row	a new body must be one creation offers
+CharacterCustomization	1540	Mordesh woman look row	a new body must be one creation offers
+CharacterCustomization	2156	Mordesh woman look row	a new body must be one creation offers
+CharacterCustomization	1543	Mordesh woman look row	a new body must be one creation offers
+CharacterCustomization	3002	Mordesh woman look row	a new body must be one creation offers
+CharacterCustomization	4148	Mordesh woman look row	a new body must be one creation offers
+[CharacterCustomization]
+ID	raceId	gender	itemSlotId	itemDisplayId	flags	characterCustomizationLabelId00	characterCustomizationLabelId01	value00	value01
+1527	16	0	24	2600	2	2	0	1	0
+1531	16	0	26	2604	2	7	1	1	1
+1540	16	1	24	2641	2	2	0	1	0
+1541	16	1	25	2644	2	1	2	1	1
+1543	16	1	26	2643	2	7	1	1	1
+2150	16	0	28	4973	2	3	4	2	1
+2156	16	1	28	4981	2	3	4	1	1
+2516	16	0	28	5370	2	3	0	1	1
+2524	16	0	39	5989	2	17	0	1	1
+3002	16	1	39	6067	2	17	7	1	1
+4143	16	0	70	7277	2	25	0	1	0
+4148	16	1	70	7277	2	25	0	1	0
+[CharacterCustomizationSelection]
+ID	characterCustomizationLabelId	value	cost
+239	27	1	300
+240	26	1	300
+241	27	3	300
+242	27	4	300
+243	26	5	300
+244	26	12	300
+245	26	13	300
+246	27	16	300
+[ItemColorSet]
+ID	dyeColorRampId00	dyeColorRampId01	dyeColorRampId02
+44	193	0	0
+94	249	0	0
+[ItemDisplay]
+ID	description	item2TypeId	objectModel	objectModelL	objectTexture0	objectTexture1	modelTextureIdObject00	modelTextureIdObject01	skinnedModel	skinnedModelL	skinnedTexture0	skinnedTexture1	modelTextureIdSkinned00	modelTextureIdSkinned01	attachedModel	modelAttachmentIdAttached	attachedTexture0	attachedTexture1	modelTextureIdAttached00	modelTextureIdAttached01	componentRegionFlags	componentPriority	skinMaskMap	skinColorMap	skinNormalMap	skinDyeMap	armorMaskMap	armorColorMap	armorNormalMap	armorDyeMap	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	soundImpactDescriptionId	ItemVisualTypeId	soundReplaceDescriptionId	itemColorSetId	dyeChannelFlags	modelPoseId	modelPoseBlend	shaderPreset00	shaderPreset01
+2604	CHR_Mordesh_M_Eye_01	64					0	0					0	0		0			0	0	416	15	Art\\Character\\Mordesh\\Male\\Textures\\CHR_Eyes_Mask.tex	Art\\Character\\Mordesh\\Male\\Textures\\CHR_Eyes_01_Color.tex	Art\\Character\\Mordesh\\Male\\Textures\\CHR_Eyes_01_Normal.tex	Art\\Character\\Mordesh\\Male\\Textures\\CHR_Eyes_01_Dye.tex					0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+4981	CHR_Mordesh_F_Hair_Black_01	66					0	0	Art\\Character\\Mordesh\\Female\\Heads\\Hair_01.M3				0	0		0			0	0	20	20	Art\\Character\\Mordesh\\Female\\Textures\\CHR_Hair_01_Mask.tex	Art\\Character\\Mordesh\\Female\\Textures\\CHR_Hair_01_Color.tex	Art\\Character\\Mordesh\\Female\\Textures\\CHR_Hair_01_Normal.tex	Art\\Character\\Mordesh\\Female\\Textures\\CHR_Hair_01_dye.tex					0	0	0	0	0	0	0	44	0	0	0x00000000	0	0
+6067	CHR_Mordesh_F_Cyber_Orange_01	71					0	0					0	0		0			0	0	2	20	Art\\Character\\Mordesh\\Female\\Textures\\CHR_Cybernetics_Mask.tex	Art\\Character\\Mordesh\\Female\\Textures\\CHR_Cybernetics_01_Color.tex	Art\\Character\\Mordesh\\Female\\Textures\\CHR_Cybernetics_01_Normal.tex	Art\\Character\\Mordesh\\Female\\Textures\\CHR_Cybernetics_01_Dye.tex					52	0	0	0	0	0	0	94	0	0	0x00000000	0	0

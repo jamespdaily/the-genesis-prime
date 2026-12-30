@@ -24,6 +24,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/client_request
 import genesis_prime/data/message/experience_gained
@@ -78,9 +79,9 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/groups/groups_rule.{Identity}
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Command, type Delivery, Absent, Addressed, BannerChanged, Done, Earned,
-  Enter, FromCharacter, FundsChanged, InfluenceChanged, InfoChanged, Member,
-  MemberChanged, MessageChanged, Notice, RanksChanged, Roster, Standing,
+  type Command, type Delivery, Absent, Addressed, BannerChanged, Counted, Done,
+  Earned, Enter, FromCharacter, FundsChanged, InfluenceChanged, InfoChanged,
+  Member, MemberChanged, MessageChanged, Notice, RanksChanged, Roster, Standing,
   TabBought, Unsettled,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -101,10 +102,10 @@ import gleam/option.{type Option, None, Some}
 import gleam/string
 import map/map_support
 import support/character_rule_driver_support as driver
-import support/character_tables
 import support/facts_support
 import support/game_connection_support
 import support/group_feature_support as feature_support
+import support/guild_founding_support as founding
 import support/guilds_rule_support as guilds
 import support/kill_credit_support
 import support/own_status_support
@@ -120,9 +121,6 @@ const retry_ms = 5000
 
 const realm = 3
 
-/// Thayd's guild registrar (Creature2 activationFlags 0x100).
-const registrar = 31_736
-
 /// The kind the client sends for a guild registrar (`0x1403a71f0`).
 const registrar_kind = 70
 
@@ -130,8 +128,6 @@ const registrar_kind = 70
 const founding_level = 12
 
 const founding_cost = 100_000
-
-const exile = 167
 
 /// Now of `world_entry_support`, on the wall clock of the tests of the guilds service.
 const now_unix_ms = 1_700_000_000_000
@@ -189,11 +185,7 @@ fn delivered(state: Feature, delivery: Delivery) -> #(Feature, List(Effect)) {
 
 /// The standing of character 1 as the leader of the guild 7 of two members.
 fn of_guild_7() -> Delivery {
-  Standing(
-    guild: Some(guilds.standing(1, guild: 7, rank: 0, members: 2)),
-    online_count: 1,
-    enter_number: 1,
-  )
+  guilds.standing_of([guilds.standing(1, guild: 7, rank: 0, members: 2)])
 }
 
 /// The feature of a member of the guild 7 that was sent its list.
@@ -259,7 +251,7 @@ pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
     as "the watch, then the tell through it"
   assert watch == guild.service_watch && through == watch
   assert guilds.told(effects)
-    == [Enter(level: 12, arrived: True, enter_number: 1)]
+    == [Enter(level: 12, path: 1, arrived: True, enter_number: 1)]
   assert guilds.frames(effects) == [] as "nothing is sent before the standing"
 
   // In a guild.
@@ -289,7 +281,7 @@ pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
   assert shell(effects) == [StartsRetry(after_ms: retry_ms)]
   let #(_, effects) = guild.retry_due(state: down, player: player())
   assert guilds.told(effects)
-    == [Enter(level: 12, arrived: False, enter_number: 3)]
+    == [Enter(level: 12, path: 1, arrived: False, enter_number: 3)]
 
   // A map change.
   let #(moved, effects) = map_changed(member)
@@ -344,16 +336,12 @@ fn a_banner() -> GuildStandard {
 
 /// The standing of `of_guild_7` with `a_banner`.
 fn of_guild_7_with_a_banner() -> Delivery {
-  Standing(
-    guild: Some(
-      store.GuildStanding(
-        ..guilds.standing(1, guild: 7, rank: 0, members: 2),
-        banner: a_banner(),
-      ),
+  guilds.standing_of([
+    store.GuildStanding(
+      ..guilds.standing(1, guild: 7, rank: 0, members: 2),
+      banner: a_banner(),
     ),
-    online_count: 1,
-    enter_number: 1,
-  )
+  ])
 }
 
 pub fn guild_character_changed_banner_is_told_and_drawn_once_test() -> Nil {
@@ -398,7 +386,8 @@ fn banner_asked(
   rules rules: Rules,
   gap gap: Float,
 ) -> List(Out) {
-  let picture = trainers.picture(creature_id: registrar, gap:, alive: True)
+  let picture =
+    trainers.picture(creature_id: founding.registrar, gap:, alive: True)
   character_rule.step(
     state:,
     rules:,
@@ -496,7 +485,7 @@ pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {
   let #(again, effects) = ended(asked, step.Crashed)
   let assert [Watch(..), TellGuilds(..)] = shell(effects)
   assert guilds.told(effects)
-    == [Enter(level: 12, arrived: False, enter_number: 2)]
+    == [Enter(level: 12, path: 1, arrived: False, enter_number: 2)]
     as "a watch opened again is no arrival"
   assert guilds.results(guilds.frames(roster_asked(again).1))
     == [guild_result.UnableToProcess]
@@ -571,11 +560,11 @@ pub fn guild_character_level_up_enters_again_test() -> Nil {
   }
   let #(state, effects) = changed(a_member(), 13, 1)
   assert guilds.told(effects)
-    == [Enter(level: 13, arrived: False, enter_number: 2)]
+    == [Enter(level: 13, path: 1, arrived: False, enter_number: 2)]
   assert changed(state, 13, 1).1 == []
   let #(state, effects) = changed(state, 13, 2)
   assert guilds.told(effects)
-    == [Enter(level: 13, arrived: False, enter_number: 3)]
+    == [Enter(level: 13, path: 2, arrived: False, enter_number: 3)]
     as "the roster shows the path too"
   assert changed(state, 13, 2).1 == []
   assert changed(guild.new(), 13, 2).1 == []
@@ -584,21 +573,21 @@ pub fn guild_character_level_up_enters_again_test() -> Nil {
 
 pub fn guild_character_drops_a_standing_asked_before_the_founding_test() -> Nil {
   use <- owned_test.run(10_000)
-  // Enter 1 is out when the founding is answered, which sends Enter 2.
+  // The client holds its empty list, and Enter 1 is out when the founding is answered, which
+  // sends Enter 2.
+  let #(listed, _) = delivered(entered(), Standing(guilds: [], enter_number: 1))
   let #(state, effects) =
     guild.founded(
-      state: entered(),
+      state: listed,
       player: player(),
       guild: guilds.standing(1, guild: 7, rank: 0, members: 1),
       now_unix_ms:,
     )
   assert guilds.told(effects)
-    == [Enter(level: 12, arrived: False, enter_number: 2)]
-  let none = fn(enter_number) {
-    Standing(guild: None, online_count: 0, enter_number:)
-  }
+    == [Enter(level: 12, path: 1, arrived: False, enter_number: 2)]
+  let none = fn(enter_number) { Standing(guilds: [], enter_number:) }
   let #(after, effects) = delivered(state, none(1))
-  assert effects == [] && after.guild == state.guild
+  assert effects == [] && after.guilds == state.guilds
     as "a standing read before the founding does not take the guild away"
   assert ids(delivered(after, none(2)).1) == [guild_removed.message_id]
     as "the standing of the last Enter is taken"
@@ -645,32 +634,11 @@ pub fn guild_character_refused_change_names_its_rank_test() -> Nil {
     == #(guild_result.CannotDeleteDefaultRanks, 1)
 }
 
-/// An Exile of `level` holding `credits`, with the unit of its character and the registrar a
-/// yard from it.
-fn a_founder(level level: Int, credits credits: Int) -> #(State, Rules) {
-  let #(player, rules) =
-    driver.a_player_of_faction(
-      tables: character_tables.shared(),
-      faction: exile,
-      level:,
-      quests: [],
-    )
-  let state =
-    State(
-      ..player.character,
-      currencies: currency.with_amount(
-        currencies: player.character.currencies,
-        currency_type_id: currency.credits_type,
-        total: credits,
-      ),
-    )
-  #(state, rules)
-}
-
 /// The character with the registrar's window held: it clicked the registrar beside it, and
 /// the server answers the click with nothing (`0x1403a71f0`).
 fn at_the_registrar(state state: State, rules rules: Rules) -> State {
-  let picture = trainers.picture(creature_id: registrar, gap: 1.0, alive: True)
+  let picture =
+    trainers.picture(creature_id: founding.registrar, gap: 1.0, alive: True)
   let #(state, outs) =
     trainers.clicked(
       state:,
@@ -681,44 +649,6 @@ fn at_the_registrar(state state: State, rules rules: Rules) -> State {
     )
   assert written(outs) == []
   state
-}
-
-fn a_request() -> GuildRegister {
-  let none = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
-  GuildRegister(
-    unit_id: trainers.unit,
-    guild_type: 1,
-    name: "The Dawn Guard",
-    master_rank_name: "Captain",
-    council_rank_name: "Council",
-    member_rank_name: "Recruit",
-    standard: GuildStandard(
-      background_icon: none,
-      foreground_icon: none,
-      scan_lines: none,
-    ),
-    alternate_cost: 0,
-  )
-}
-
-/// The character takes the client's 0x0481 with the registrar `gap` from it.
-fn registered(
-  state state: State,
-  rules rules: Rules,
-  register register: GuildRegister,
-  gap gap: Float,
-) -> #(State, List(Out)) {
-  let picture = trainers.picture(creature_id: registrar, gap:, alive: True)
-  character_rule.step(
-    state:,
-    rules:,
-    now: world_entry_support.now(),
-    message: character_message.Forwarded(
-      seq: 1,
-      intent: intent_character.GuildRegister(register:),
-      facts: facts_support.at(picture:, now_ms: 0),
-    ),
-  )
 }
 
 /// Every frame the outs write, whichever way.
@@ -751,44 +681,47 @@ fn refused_with(
   row: String,
 ) -> Nil {
   let #(state, rules) = founder
-  let #(_, outs) = registered(state:, rules:, register:, gap:)
+  let #(_, outs) = founding.registered(state:, rules:, register:, gap:)
   assert asks(outs) == [] as row
   assert guilds.results(written(outs)) == [result] as row
 }
 
 pub fn guild_character_create_refusals_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(state, rules) = a_founder(level: founding_level, credits: founding_cost)
+  let #(state, rules) =
+    founding.a_founder(level: founding_level, credits: founding_cost)
   let there = #(at_the_registrar(state:, rules:), rules)
   let refused = fn(register, result, row) {
     refused_with(there, register, 1.0, result, row)
   }
   refused_with(
     #(state, rules),
-    a_request(),
+    guilds.a_request(),
     1.0,
     guild_result.VendorOutOfRange,
     "no registrar's window",
   )
   refused_with(
     there,
-    a_request(),
+    guilds.a_request(),
     50.0,
     guild_result.VendorOutOfRange,
     "out of reach",
   )
-  let low = a_founder(level: founding_level - 1, credits: founding_cost)
+  let low =
+    founding.a_founder(level: founding_level - 1, credits: founding_cost)
   refused_with(
     #(at_the_registrar(state: low.0, rules: low.1), low.1),
-    a_request(),
+    guilds.a_request(),
     1.0,
     guild_result.NotHighEnoughLevel,
     "a level below",
   )
-  let poor = a_founder(level: founding_level, credits: founding_cost - 1)
+  let poor =
+    founding.a_founder(level: founding_level, credits: founding_cost - 1)
   refused_with(
     #(at_the_registrar(state: poor.0, rules: poor.1), poor.1),
-    a_request(),
+    guilds.a_request(),
     1.0,
     guild_result.NotEnoughCredits,
     "a credit short",
@@ -796,48 +729,53 @@ pub fn guild_character_create_refusals_test() -> Nil {
   let member = State(..there.0, guild: a_member())
   refused_with(
     #(member, rules),
-    a_request(),
+    guilds.a_request(),
     1.0,
     guild_result.AtMaxGuildCount,
     "in a guild already",
   )
-  refused(
-    GuildRegister(..a_request(), guild_type: 2),
-    guild_result.UnableToProcess,
-    "not a guild",
-  )
+  list.each([3, 4, 5, 6, 7], fn(guild_type) {
+    refused(
+      GuildRegister(..guilds.a_request(), guild_type:),
+      guild_result.UnableToProcess,
+      "neither a guild nor a circle",
+    )
+  })
   list.each(
     ["", "Ab", "Two  Spaces", " Lead", "Tail ", "Under_score"],
     fn(name) {
       refused(
-        GuildRegister(..a_request(), name:),
+        GuildRegister(..guilds.a_request(), name:),
         guild_result.InvalidGuildName,
         "the name '" <> name <> "'",
       )
     },
   )
   refused(
-    GuildRegister(..a_request(), name: string.repeat("a", 26)),
+    GuildRegister(..guilds.a_request(), name: string.repeat("a", 26)),
     guild_result.InvalidGuildName,
     "26 letters",
   )
   refused(
-    GuildRegister(..a_request(), master_rank_name: ""),
+    GuildRegister(..guilds.a_request(), master_rank_name: ""),
     guild_result.InvalidRankName,
     "no leader rank name",
   )
   refused(
-    GuildRegister(..a_request(), council_rank_name: string.repeat("a", 17)),
+    GuildRegister(
+      ..guilds.a_request(),
+      council_rank_name: string.repeat("a", 17),
+    ),
     guild_result.InvalidRankName,
     "17 letters",
   )
   refused(
-    GuildRegister(..a_request(), member_rank_name: "Recruit "),
+    GuildRegister(..guilds.a_request(), member_rank_name: "Recruit "),
     guild_result.InvalidRankName,
     "a space last",
   )
   refused(
-    GuildRegister(..a_request(), member_rank_name: "captain"),
+    GuildRegister(..guilds.a_request(), member_rank_name: "captain"),
     guild_result.DuplicateRankName,
     "two ranks alike",
   )
@@ -845,12 +783,13 @@ pub fn guild_character_create_refusals_test() -> Nil {
 
 pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(state, rules) = a_founder(level: founding_level, credits: founding_cost)
+  let #(state, rules) =
+    founding.a_founder(level: founding_level, credits: founding_cost)
   let there = #(at_the_registrar(state:, rules:), rules)
   let part = fn(part_id) {
     GuildStandardPart(part_id:, color_1: 0, color_2: 0, color_3: 0)
   }
-  let standard = a_request().standard
+  let standard = guilds.a_request().standard
   list.each(
     [
       GuildStandard(..standard, background_icon: part(16_000)),
@@ -860,7 +799,7 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
     fn(standard) {
       refused_with(
         there,
-        GuildRegister(..a_request(), standard:),
+        GuildRegister(..guilds.a_request(), standard:),
         1.0,
         guild_result.InvalidStandard,
         "a part the table does not hold",
@@ -882,7 +821,7 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
     fn(standard) {
       refused_with(
         there,
-        GuildRegister(..a_request(), standard:),
+        GuildRegister(..guilds.a_request(), standard:),
         1.0,
         guild_result.InvalidStandard,
         "a part of another place or an unknown colour",
@@ -891,7 +830,7 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
   )
   refused_with(
     there,
-    GuildRegister(..a_request(), alternate_cost: 1),
+    GuildRegister(..guilds.a_request(), alternate_cost: 1),
     1.0,
     guild_result.UnableToProcess,
     "a service token payment",
@@ -899,10 +838,10 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
   // Part 4 is a background icon: the choice passes and the founding keeps it.
   let chosen = GuildStandard(..standard, background_icon: part(4))
   let #(_, outs) =
-    registered(
+    founding.registered(
       state: there.0,
       rules:,
-      register: GuildRegister(..a_request(), standard: chosen),
+      register: GuildRegister(..guilds.a_request(), standard: chosen),
       gap: 1.0,
     )
   let assert [character_ask.FoundingGuild(founding:, ..)] = asks(outs)
@@ -912,12 +851,12 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
 /// The character that asked the store for the guild of `a_request`, with the ask's outs.
 fn founding() -> #(State, Rules, List(Out)) {
   let #(state, rules) =
-    a_founder(level: founding_level, credits: founding_cost + 5)
+    founding.a_founder(level: founding_level, credits: founding_cost + 5)
   let #(state, outs) =
-    registered(
+    founding.registered(
       state: at_the_registrar(state:, rules:),
       rules:,
-      register: a_request(),
+      register: guilds.a_request(),
       gap: 1.0,
     )
   #(state, rules, outs)
@@ -1064,7 +1003,8 @@ const purse = 100_005
 
 /// A member of the guild 7, holding `purse`.
 fn a_bank_member() -> #(State, Rules) {
-  let #(state, rules) = a_founder(level: founding_level, credits: purse)
+  let #(state, rules) =
+    founding.a_founder(level: founding_level, credits: purse)
   #(State(..state, guild: a_member()), rules)
 }
 
@@ -1158,7 +1098,7 @@ pub fn guild_character_bank_window_opens_only_at_a_banker_in_reach_test() -> Nil
   }
   out_of_range(a_bank_member(), 1.0, "no window")
   out_of_range(
-    at_a_banker(creature_id: registrar, gap: 1.0, alive: True),
+    at_a_banker(creature_id: founding.registrar, gap: 1.0, alive: True),
     1.0,
     "a creature without the flag",
   )
@@ -1260,8 +1200,12 @@ pub fn guild_character_day_use_outlives_an_older_standing_test() -> Nil {
     answered(state, rules, banked(guilds_rule.Moved(purse + 60)))
   let older =
     Standing(
-      guild: Some(guilds.standing(1, guild: 7, rank: 0, members: 3)),
-      online_count: 1,
+      guilds: [
+        Counted(
+          guild: guilds.standing(1, guild: 7, rank: 0, members: 3),
+          online_count: 1,
+        ),
+      ],
       enter_number: state.guild.enter_number,
     )
   let state =
@@ -1274,7 +1218,7 @@ pub fn guild_character_day_use_outlives_an_older_standing_test() -> Nil {
       state,
       fn(state, delivery) { sent_by_guilds(state, rules, delivery).0 },
     )
-  let assert Some(shown) = state.guild.guild as "a member still"
+  let assert [shown] = state.guild.guilds as "a member still"
   assert #(shown.member_count, shown.bank_money, shown.bank_use)
     == #(3, 940, used)
 }
@@ -1331,7 +1275,7 @@ pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
   assert !sends(outs) && written(outs) == [] && after == leaving
 
   // The answer to a held invite needs no unit, and the client has closed its window.
-  let none = Standing(guild: None, online_count: 0, enter_number: 1)
+  let none = Standing(guilds: [], enter_number: 1)
   let invitation =
     guild_tell.Invitation(
       from: ConnectionId(9),
@@ -1339,6 +1283,7 @@ pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
       inviter: guilds.character(5),
       inviter_name: "Zed Qu",
       guild: GuildId(7),
+      kind: guild_kind.guild,
       guild_name: "Guild7",
     )
   let #(invited, _) =
@@ -1408,7 +1353,7 @@ pub fn guild_character_create_answers_what_the_store_refused_test() -> Nil {
       let #(after, outs) =
         answered(state, rules, Answered(store.ForGuilds(answer)))
       assert guilds.results(written(outs)) == [result] as why
-      assert after.currencies == state.currencies && after.guild.guild == None
+      assert after.currencies == state.currencies && after.guild.guilds == []
         as why
     },
   )
@@ -1427,7 +1372,7 @@ fn copied_nameplates(outs: List(Out)) -> List(Option(Nameplate)) {
 
 pub fn guild_character_new_unit_is_told_the_nameplate_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(state, _) = a_founder(level: founding_level, credits: 0)
+  let #(state, _) = founding.a_founder(level: founding_level, credits: 0)
   let #(_, outs) =
     character_rule.attached(state: State(..state, guild: a_member()))
   assert copied_nameplates(outs) == [Some(Nameplate(7, "Guild7"))]
@@ -1471,7 +1416,8 @@ pub fn guild_character_rule_tells_a_level_up_and_a_path_change_test() -> Nil {
       now: world_entry_support.now(),
       message: character_message.Credited(credited: gain),
     )
-  assert told_by(outs) == [Enter(level: 4, arrived: False, enter_number: 2)]
+  assert told_by(outs)
+    == [Enter(level: 4, path: 3, arrived: False, enter_number: 2)]
   let #(state, asking) =
     path_change_support.requested(
       state:,
@@ -1490,7 +1436,8 @@ pub fn guild_character_rule_tells_a_level_up_and_a_path_change_test() -> Nil {
       rules:,
       answer: store.ItemsSaved,
     )
-  assert told_by(saved) == [Enter(level: 4, arrived: False, enter_number: 3)]
+  assert told_by(saved)
+    == [Enter(level: 4, path: 0, arrived: False, enter_number: 3)]
 }
 
 pub fn guild_viewer_writes_the_guild_of_a_unit_it_shows_test() -> Nil {
@@ -1553,15 +1500,7 @@ fn may_say(
 
 pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
   use <- owned_test.run(5000)
-  let council =
-    given(
-      entered(),
-      Standing(
-        guild: Some(ranked_guild(rank: 1)),
-        online_count: 1,
-        enter_number: 1,
-      ),
-    ).0
+  let council = given(entered(), guilds.standing_of([ranked_guild(rank: 1)])).0
   assert may_say(council) == #(Ok(Nil), Ok(Nil))
   let refused = Error(chat_channel_result.NoPermissions)
   let no_officer = Error(chat_channel_result.NotGuildOfficer)
@@ -1647,18 +1586,14 @@ pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
   let #(_, effects) =
     given(
       written,
-      Standing(
-        guild: Some(
-          store.GuildStanding(
-            ..ranked_guild(rank: 9),
-            ranks:,
-            message_of_the_day: "Raid at 8",
-            info_message: "Be kind.",
-          ),
+      guilds.standing_of([
+        store.GuildStanding(
+          ..ranked_guild(rank: 9),
+          ranks:,
+          message_of_the_day: "Raid at 8",
+          info_message: "Be kind.",
         ),
-        online_count: 1,
-        enter_number: 1,
-      ),
+      ]),
     )
   assert ids(effects) == []
 }
@@ -1717,10 +1652,11 @@ pub fn character_kill_at_the_highest_level_still_tells_its_experience_test() -> 
     })
   assert kills
     == [
-      Earned(experience: 3750, group: [
-        store.character_id(own),
-        store.character_id(own + 1),
-      ]),
+      Earned(
+        experience: 3750,
+        group: [store.character_id(own), store.character_id(own + 1)],
+        guild: GuildId(7),
+      ),
     ]
 }
 
@@ -1794,10 +1730,7 @@ fn holding(
       bank_money: money,
       bank_tabs: tabs,
     )
-  given(
-    entered(),
-    Standing(guild: Some(standing), online_count: 1, enter_number: 1),
-  )
+  given(entered(), guilds.standing_of([standing]))
 }
 
 pub fn guild_character_login_shows_influence_tabs_names_and_perks_test() -> Nil {
@@ -1859,18 +1792,14 @@ pub fn guild_character_a_money_move_keeps_the_influence_shown_test() -> Nil {
 pub fn guild_character_a_standing_with_other_funds_alone_sends_the_funds_test() -> Nil {
   use <- owned_test.run(10_000)
   let standing = fn(influence, bonus_used, money) {
-    Standing(
-      guild: Some(
-        store.GuildStanding(
-          ..guilds.standing(1, guild: 7, rank: 0, members: 2),
-          influence:,
-          bonus_used:,
-          bank_money: money,
-        ),
+    guilds.standing_of([
+      store.GuildStanding(
+        ..guilds.standing(1, guild: 7, rank: 0, members: 2),
+        influence:,
+        bonus_used:,
+        bank_money: money,
       ),
-      online_count: 1,
-      enter_number: 1,
-    )
+    ])
   }
   let #(state, _) = given(entered(), standing(600_000, 50_000, 900))
   let rows = [
@@ -1894,17 +1823,13 @@ pub fn guild_character_a_standing_with_another_day_use_sends_the_use_test() -> N
   use <- owned_test.run(10_000)
   let used = store.BankUse(..store.no_bank_use, money_taken: 60)
   let standing = fn(influence, bank_use) {
-    Standing(
-      guild: Some(
-        store.GuildStanding(
-          ..guilds.standing(1, guild: 7, rank: 0, members: 2),
-          influence:,
-          bank_use:,
-        ),
+    guilds.standing_of([
+      store.GuildStanding(
+        ..guilds.standing(1, guild: 7, rank: 0, members: 2),
+        influence:,
+        bank_use:,
       ),
-      online_count: 1,
-      enter_number: 1,
-    )
+    ])
   }
   let #(state, _) = given(entered(), standing(600_000, used))
   let rows = [
@@ -2023,8 +1948,7 @@ fn standing_of_tabs(state: State, rights: Int) -> Delivery {
 /// The standing `guild` as the service answers the character's last Enter.
 fn standing_now(state: State, guild: store.GuildStanding) -> Delivery {
   Standing(
-    guild: Some(guild),
-    online_count: 1,
+    guilds: [Counted(guild: guild, online_count: 1)],
     enter_number: state.guild.enter_number,
   )
 }
@@ -2413,7 +2337,7 @@ fn offering(state: State, rules: Rules, guid: Int) -> State {
       address: Some(map_support.address(number: 2)),
       place: Some(near.place),
       hit_radius: place_support.player_hit_radius,
-      faction_id: exile,
+      faction_id: founding.exile,
     )
   let facts =
     unit_facts.Facts(..near, units: dict.insert(near.units, 102, partner))
