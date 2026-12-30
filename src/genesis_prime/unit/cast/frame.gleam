@@ -62,6 +62,7 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/cast_refusal
 import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/mount_rental
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/spell/target_info
 import genesis_prime/shared/spell/telegraph_entries.{type Opening}
@@ -930,6 +931,37 @@ pub fn drains_listed_plain(
           }
         }),
       )
+    }),
+  )
+}
+
+/// The go of a licence or buff of a rented mount with the life of each of its lasting effects
+/// told (`opcode.0x7f4.effect_time`): the time left of the rental, which the spell's rows hold
+/// (`spell_plan.lasting_for`), where 0 would let the client count the row's own.
+pub fn rental_lives_told(go go: SpellGo, spell spell: Spell) -> SpellGo {
+  use <- bool.guard(
+    when: !list.contains(spell.groups, mount_rental.licence_group),
+    return: go,
+  )
+  let lives =
+    spell_plan.payloads(spell:, as_kind: spell_plan.as_lasting)
+    |> list.filter_map(fn(held) {
+      case held.row.lasts {
+        lasts.For(duration_ms:) -> Ok(#(held.effect_id.value, duration_ms))
+        lasts.UntilRemoved -> Error(Nil)
+      }
+    })
+  SpellGo(
+    ..go,
+    targets: list.map(go.targets, fn(target) {
+      let effects =
+        list.map(target.effects, fn(effect) {
+          case list.key_find(lives, effect.spell4_effects_id) {
+            Ok(lifetime_ms) -> SpellEffectInfo(..effect, lifetime_ms:)
+            Error(Nil) -> effect
+          }
+        })
+      SpellTargetInfo(..target, effects:)
     }),
   )
 }

@@ -45,7 +45,7 @@
 //// - 80: a checklist of items, ticked by consuming one (`item_use_checklist_type`).
 //// - 101: a checklist of taxi nodes, ticked by one the client shows open (`taxi_checklist_type`).
 //// - 104: a checklist of emotes used at creatures (`emote_checklist_type`).
-//// - 106, 107, 108 and 109: a guild joined, a group joined, a friend added and a neighbour
+//// - 106, 107, 108 and 109: a guild or circle joined, a group joined, a friend added and a neighbour
 ////   gained (`JoinsGuild`, `JoinsGroup`, `AddsFriend`, `GainsNeighbour`).
 //// - 113: decor bought (`BuysDecor`).
 //// - 130, 131 and 133: contracts turned in, of a level, of a side or any (`ContractsOfQuality`,
@@ -245,7 +245,8 @@ type Meaning {
   KindTotal
   /// Challenges completed, each time one completes (`Achievement.type72.repeats`).
   CompletesChallenges
-  /// A guild joined: the row of `objectId` 1 (`Achievement.type106.objectId`; 2 is a circle).
+  /// A guild or circle joined: `objectId` is its guild type, 1 a guild and 2 a circle
+  /// (`Achievement.type106.objectId`).
   JoinsGuild
   /// A group joined (`Achievement.plain_counts`).
   JoinsGroup
@@ -355,8 +356,8 @@ pub type Subject {
   EventWon(public_event_id: Int, medal: event_medal.Tier)
   /// A decor bought: type 113.
   DecorBought
-  /// The character came to be in a guild: type 106.
-  GuildJoined
+  /// The character came to be in a guild or circle of this guild type: type 106.
+  GuildJoined(guild_type: Int)
   /// The character came to be in a group: type 107.
   GroupJoined
   /// The character came to hold a friend: type 108.
@@ -725,7 +726,7 @@ fn key_of(subject: Subject) -> Key {
     | ItemCrafted(..)
     | ChallengeCompleted
     | DecorBought
-    | GuildJoined
+    | GuildJoined(..)
     | GroupJoined
     | FriendAdded
     | NeighbourGained
@@ -860,11 +861,8 @@ fn need_of(
     KindTotal -> Ok(#(count, MissionsDoneOfKind(row.object_id)))
     CompletesChallenges -> Ok(#(count, Occurs(ChallengeCompleted)))
     JoinsGuild -> {
-      use <- bool.guard(
-        when: row.object_id != guild_kind.guild,
-        return: Error(Nil),
-      )
-      Ok(#(count, Occurs(GuildJoined)))
+      use kind <- result.map(guild_kind.of(row.object_id))
+      #(count, Occurs(GuildJoined(kind.guild_type)))
     }
     JoinsGroup -> Ok(#(count, Occurs(GroupJoined)))
     AddsFriend -> Ok(#(count, Occurs(FriendAdded)))
@@ -927,7 +925,7 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
     | ChallengeCompleted, _
     | EventWon(..), _
     | DecorBought, _
-    | GuildJoined, _
+    | GuildJoined(..), _
     | GroupJoined, _
     | FriendAdded, _
     | NeighbourGained, _
@@ -966,7 +964,7 @@ fn looked_up_counted(
     | ChallengeCompleted
     | EventWon(..)
     | DecorBought
-    | GuildJoined
+    | GuildJoined(..)
     | GroupJoined
     | FriendAdded
     | NeighbourGained
@@ -1183,7 +1181,7 @@ fn number_of(subject: Subject) -> Result(Int, Nil) {
     | ChallengeCompleted
     | EventWon(..)
     | DecorBought
-    | GuildJoined
+    | GuildJoined(..)
     | GroupJoined
     | FriendAdded
     | NeighbourGained

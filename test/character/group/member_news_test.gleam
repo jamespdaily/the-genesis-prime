@@ -363,6 +363,7 @@ fn new_client(connection: Int) -> Client {
       tradeskills: 0,
       achievements: 0,
       group: 0,
+      pvp_flag: 0,
     )
   Client(
     connection:,

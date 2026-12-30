@@ -71,6 +71,7 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/mount_rental
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/recall_spells.{type Recalls}
 import genesis_prime/shared/spell/spell_plan.{type Limits, type Spell, Limits}
@@ -624,10 +625,12 @@ fn harvest_prerequisite_ids(tables tables: table_store.Tables) -> List(Int) {
 }
 
 /// The ids of the Prerequisite rows the items name (`Item2.prerequisiteId`), which UseItem
-/// evaluates before it starts the item's cast (`0x1403998e0`).
+/// evaluates before it starts the item's cast (`0x1403998e0`), and the one the server evaluates
+/// for the licence of a rented mount (`mount_rental.no_licence_runs`).
 fn item_prerequisite_ids(tables tables: table_store.Tables) -> List(Int) {
   item2.all(tables)
   |> list.map(fn(row) { row.prerequisite_id })
+  |> list.prepend(mount_rental.no_licence_runs)
   |> list.filter(fn(prerequisite_id) { prerequisite_id != 0 })
   |> list.unique
 }

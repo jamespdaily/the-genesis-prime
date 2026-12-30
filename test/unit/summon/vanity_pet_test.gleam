@@ -55,6 +55,7 @@ fn owner() -> cast_state.Caster {
       position: 1,
       base: Spell4BaseId(8740),
       kind: Mount,
+      ends_at_unix_ms: None,
     ),
   ])
 }
@@ -88,7 +89,13 @@ pub fn a_pet_is_summoned_from_the_action_bar_test() -> Nil {
         faction: 167,
         level: 12,
       ),
-      collected: [CollectedSpell(spell4_id: support.vind_pup, position: 2)],
+      collected: [
+        CollectedSpell(
+          spell4_id: support.vind_pup,
+          position: 2,
+          ends_at_unix_ms: None,
+        ),
+      ],
     )
   let collected = played.unit.copies.collected
   let assert [added] =

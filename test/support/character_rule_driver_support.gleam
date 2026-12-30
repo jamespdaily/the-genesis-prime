@@ -634,6 +634,7 @@ pub fn a_chatter() -> #(State, Rules, copy.Revisions) {
       tradeskills: 0,
       achievements: 0,
       group: 0,
+      pvp_flag: 0,
     ),
   )
 }

@@ -91,6 +91,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
+import genesis_prime/character/pvp_flag
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/residence/visit
 import genesis_prime/character/who_list
@@ -131,6 +132,7 @@ import genesis_prime/shared/player/after_save.{
 }
 import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type Request, FromFriends, FromMap, FromPresence, FromTrades,
@@ -317,8 +319,12 @@ pub fn daily_login_due(
 /// - The loot holder: the drops whose corpse's time has run out are taken out of the holder, the
 ///   client is told of each (genesis_prime/character/loot_holder `due`), and the timer starts
 ///   again for the next deadline.
+/// - The PvP flag's timer: a flag whose time has run out goes
+///   (genesis_prime/character/pvp_flag `due`), and the unit is told the flags.
 /// - The mail timer: the inbox is asked of the store again (genesis_prime/character/mail/mail),
 ///   and the answer sets the timer for the next moment.
+/// - The rentals: the rented mounts whose time is over are deleted
+///   (genesis_prime/character/ability/rental_step), and the answer moves the timer on.
 ///
 /// A firing before the earliest deadline, or after what it was for left, only starts the timer
 /// again.
@@ -332,6 +338,8 @@ pub fn deadline_due(
       character_message.Timer(timer: character_message.QuestDeadlineTimer)
     character_out.OfItems ->
       character_message.Fired(trigger: character_message.ItemExpiry)
+    character_out.OfRentals ->
+      character_message.Timer(timer: character_message.RentalTimer)
     character_out.OfLoot ->
       character_message.Timer(timer: character_message.LootHolderTimer)
     character_out.OfChallenge ->
@@ -346,6 +354,8 @@ pub fn deadline_due(
       character_message.Fired(trigger: character_message.VisitDue)
     character_out.OfNeighbourInvite ->
       character_message.Timer(timer: character_message.NeighbourInviteTimer)
+    character_out.OfPvpFlag ->
+      character_message.Timer(timer: character_message.PvpFlagTimer)
   }
   case deadline {
     // The invite outlasts a map change, so its wait may end with the player between two maps.
@@ -353,34 +363,39 @@ pub fn deadline_due(
       connection_character.taken(session:, now:, message:)
     character_out.OfQuests
     | character_out.OfItems
+    | character_out.OfRentals
     | character_out.OfLoot
     | character_out.OfChallenge
     | character_out.OfMail
     | character_out.OfMarket
     | character_out.OfAuction
-    | character_out.OfVisit -> fired_in_the_world(session:, now:, message:)
+    | character_out.OfVisit
+    | character_out.OfPvpFlag -> fired_in_the_world(session:, now:, message:)
   }
 }
 
 /// The effects that start the quest deadline timer for the earliest time limit of the log, the
-/// item expiry timer for the earliest moment a held item runs out and the loot holder timer for
-/// the earliest moment a drop's corpse ends and the challenge timer for the started challenge's
-/// time limit, when no timer runs, and the mail timer of a player whose mail was listed
-/// (`mail.timer_started`): at entry and when the claim is made again.
+/// item expiry timer for the earliest moment a held item runs out, the rental timer for the
+/// earliest end of a rented mount, the loot holder timer for the earliest moment a drop's corpse
+/// ends, the challenge timer for the started challenge's time limit and the PvP flag's timer for
+/// the moment it goes off, when no timer runs, and the mail, market, visit and auction timers
+/// each as its feature says (`mail.timer_started`): at entry and when the claim is made again.
 fn stay_timers_started(
   character character: character.State,
   now now: Now,
 ) -> List(Decided) {
   list.flatten([
-    list.map(
-      deadline_timer.moved(
-        before: option.None,
-        after: quest_log.next_deadline(log: character.quests),
-        now_ms: now.monotonic_ms,
-      ),
-      connection_effects.MovesDeadlineTimer(character_out.OfQuests, _),
+    timer_started(
+      of: character_out.OfQuests,
+      next: quest_log.next_deadline(log: character.quests),
+      now_ms: now.monotonic_ms,
     ),
     item_expiry_started(character:, now:),
+    timer_started(
+      of: character_out.OfRentals,
+      next: ability_book.next_rental_end(collected: character.collected),
+      now_ms: step.unix_milliseconds(now:),
+    ),
     list.map(
       mail.timer_started(state: character.mail),
       connection_effects.MovesDeadlineTimer(character_out.OfMail, _),
@@ -399,23 +414,35 @@ fn stay_timers_started(
       auction.timer_started(state: character.auction, now_ms: now.monotonic_ms),
       connection_effects.MovesDeadlineTimer(character_out.OfAuction, _),
     ),
-    list.map(
-      deadline_timer.moved(
-        before: option.None,
-        after: loot_holder.next_deadline(holder: character.loot_holder),
-        now_ms: now.monotonic_ms,
-      ),
-      connection_effects.MovesDeadlineTimer(character_out.OfLoot, _),
+    timer_started(
+      of: character_out.OfLoot,
+      next: loot_holder.next_deadline(holder: character.loot_holder),
+      now_ms: now.monotonic_ms,
     ),
-    list.map(
-      deadline_timer.moved(
-        before: option.None,
-        after: challenge.next_deadline(book: character.challenges),
-        now_ms: now.monotonic_ms,
-      ),
-      connection_effects.MovesDeadlineTimer(character_out.OfChallenge, _),
+    timer_started(
+      of: character_out.OfPvpFlag,
+      next: pvp_flag.next_deadline(flag: character.pvp_flag),
+      now_ms: now.monotonic_ms,
+    ),
+    timer_started(
+      of: character_out.OfChallenge,
+      next: challenge.next_deadline(book: character.challenges),
+      now_ms: now.monotonic_ms,
     ),
   ])
+}
+
+/// The effects that start the timer of the deadline `of`, which does not run, for the moment
+/// `next` on the clock `now_ms` is read from.
+fn timer_started(
+  of deadline: character_out.Deadline,
+  next next: option.Option(Int),
+  now_ms now_ms: Int,
+) -> List(Decided) {
+  list.map(
+    deadline_timer.moved(before: option.None, after: next, now_ms:),
+    connection_effects.MovesDeadlineTimer(deadline, _),
+  )
 }
 
 /// The effects that start the item expiry timer for the earliest moment a held item runs out,
@@ -435,7 +462,7 @@ fn item_expiry_started(
 }
 
 /// The link paused the character because Sessions went away: the player's save, quest
-/// reset, quest deadline, item expiry, loot holder and mail timers, among the stay's
+/// reset, quest deadline, item expiry, rental, loot holder and mail timers, among the stay's
 /// (`connection_state.stay_timers_cancelled`), are cancelled until `Resume`. Only a
 /// player in the world is paused: a character in an ask, which the shell takes no watch
 /// end in, is a bug; one that holds no player has nothing to pause.

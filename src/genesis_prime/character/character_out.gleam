@@ -37,6 +37,8 @@ pub type Deadline {
   OfQuests
   /// The held items' expiry.
   OfItems
+  /// The end of the earliest running rental.
+  OfRentals
   /// The started challenge's time limit.
   OfChallenge
   /// The loot holder's corpses.
@@ -51,6 +53,8 @@ pub type Deadline {
   OfVisit
   /// The wait of the held invite to be neighbours (`neighbour_invite.timeout_ms`).
   OfNeighbourInvite
+  /// The time until the PvP flag goes off.
+  OfPvpFlag
 }
 
 /// What one step decided, in order, for the host to carry out.

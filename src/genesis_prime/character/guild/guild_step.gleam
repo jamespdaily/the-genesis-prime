@@ -10,6 +10,7 @@ import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{
   type Sorted, AsCarried, AsFrame, AsLine, AsNothing,
 }
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild
@@ -150,6 +151,22 @@ fn guild_parts(
       guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
       // Read by the step that took the delivery, which asks the store.
       guild.Mailed -> #(state, AsNothing)
+      // Kept in the character's own status, as the holomark's choice is.
+      guild.Picks(account_id:, guild:) -> {
+        let write = own_status.WritesNameplate(guild:)
+        let #(state, ask) =
+          character_step.store_ask(
+            state:,
+            request: own_status.request(
+              write:,
+              account_id:,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+            ),
+            kind: character_ask.SavingOwnStatus(write:),
+          )
+        #(state, AsCarried(ask))
+      }
       guild.Calls(creature_id:, lasts_ms:) -> #(
         state,
         AsCarried(character_step.tells_map(
@@ -188,7 +205,7 @@ pub fn guild_registered(
         tables: rules.tables,
       ),
       level: state.loaded.level,
-      member: option.is_some(state.guild.guild),
+      kinds: list.map(state.guild.guilds, fn(guild) { guild.kind }),
       credits: currency.credits(currencies: state.currencies),
     )
   case founding.checked(tables: rules.tables, request: register, founder:) {
@@ -197,6 +214,7 @@ pub fn guild_registered(
       character_step.asks_store(
         state:,
         request: store.Guilds(store.FoundGuild(
+          kind: founding.kind,
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
@@ -272,20 +290,31 @@ pub fn guild_founded(
   let named = "the founding of the guild " <> founding.name
   case answer {
     store.GuildFounded(guild_id:) -> {
-      let total = held - founding.cost
       let now_unix_ms = step.unix_milliseconds(now:)
-      let state =
-        State(
-          ..state,
-          currencies: currency.with_amount(
-            currencies: state.currencies,
-            currency_type_id: currency.credits_type,
-            total:,
-          ),
-        )
+      // A founding with no price moves no credits, so the purse is left as it is and no
+      // message of it goes.
+      let #(state, purse) = case founding.cost > 0 {
+        True -> {
+          let total = held - founding.cost
+          let currencies =
+            currency.with_amount(
+              currencies: state.currencies,
+              currency_type_id: currency.credits_type,
+              total:,
+            )
+          #(State(..state, currencies:), [
+            currency.changed_frame(
+              currency_type_id: currency.credits_type,
+              total:,
+            ),
+          ])
+        }
+        False -> #(state, [])
+      }
       let guild =
         store.GuildStanding(
           guild_id:,
+          kind: founding.kind,
           name: founding.name,
           message_of_the_day: "",
           info_message: "",
@@ -328,18 +357,13 @@ pub fn guild_founded(
         state:,
         seq:,
         before: list.append(logs, carried),
-        frames: list.append(frames, [
-          currency.changed_frame(
-            currency_type_id: currency.credits_type,
-            total:,
-          ),
-        ]),
+        frames: list.append(frames, purse),
         told: character_step.quiet,
         copied: [],
       )
     }
     store.FounderInGuild ->
-      founding_refused(state:, seq:, result: guild_result.AtMaxGuildCount)
+      founding_refused(state:, seq:, result: founding.kind.full_at_founding)
     store.GuildNameHeld ->
       founding_refused(state:, seq:, result: guild_result.GuildNameUnavailable)
     store.RankNamesAlike ->

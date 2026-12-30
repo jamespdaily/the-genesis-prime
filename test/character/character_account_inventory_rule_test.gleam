@@ -60,7 +60,7 @@ import genesis_prime/shared/unit/unit_facts.{type Facts}
 import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/list
-import gleam/option
+import gleam/option.{None}
 import gleam/set
 import shared/quest/prerequisite_support
 import support/character_rule_driver_support as driver
@@ -1143,6 +1143,7 @@ pub fn an_account_item_for_a_known_mount_is_refused_test() -> Nil {
         position: 0,
         base: Spell4BaseId(44_433),
         kind: ability_book.Mount,
+        ends_at_unix_ms: None,
       ),
     ])
   let #(_, outs) =

@@ -2,6 +2,7 @@
 //// ask in a worker of its own (genesis_prime/platform/store/worker); these types are
 //// the ask's contract, so a rule can hold them.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/friendship_presence.{
   type FriendshipPresence, Available,
 }
@@ -157,6 +158,8 @@ pub type Character {
     naming: Naming,
     shown_title_id: Int,
     input_key_set: Int,
+    /// The character's PvP flags (`opcode.0x8bd`), 0 as the store reads it.
+    pvp_flags: Int,
   )
 }
 
@@ -245,7 +248,12 @@ pub const plain_words =
 /// A spell the character has collected, a mount's: its Spell4 id and its place in the
 /// collection, which gives the bag index a press of it names and never changes.
 pub type CollectedSpell {
-  CollectedSpell(spell4_id: Int, position: Int)
+  CollectedSpell(
+    spell4_id: Int,
+    position: Int,
+    /// The Unix millisecond a rented mount's time ends; none for a spell owned for good.
+    ends_at_unix_ms: Option(Int),
+  )
 }
 
 /// An item a character holds in its equipped slots, inventory or bank, as the
@@ -1229,12 +1237,14 @@ pub type GuildsRequest {
   ReadGuildBankTab(guild_id: GuildId, tab: Int)
   /// The newest lines of the guild's news list. Answered by `ForGuilds` with `GuildNewsRead`.
   ReadGuildNews(guild_id: GuildId)
-  /// Founds a guild with its ranks and its founder as the member of rank 0, and takes `cost` of
-  /// the currency from the founder, all or none, while the login is the character's current
-  /// one, the character holds `held` and is in no guild, and no guild has the name. Answered by
-  /// `ForGuilds` with `GuildFounded`, `FounderInGuild`, `GuildNameHeld`, `RankNamesAlike`,
-  /// `FounderNotHeld` or `GuildRefused`.
+  /// Founds a guild of `kind` with its ranks and its founder as the member of rank 0, all or
+  /// none, while the login is the character's current one, the character is in fewer of the
+  /// kind than it may be, and no guild of the kind has the name. A kind with a price takes
+  /// `cost` of the currency from a founder that holds `held`. Answered by `ForGuilds` with
+  /// `GuildFounded`, `FounderInGuild`, `GuildNameHeld`, `RankNamesAlike`, `FounderNotHeld` or
+  /// `GuildRefused`.
   FoundGuild(
+    kind: guild_kind.Kind,
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
@@ -1640,11 +1650,12 @@ pub type GuildMemberRow {
   )
 }
 
-/// A character's guild as the store holds it: the guild, its ranks and the character's own
-/// member record.
+/// One guild of a character as the store holds it: the guild, its ranks and the character's
+/// own member record.
 pub type GuildStanding {
   GuildStanding(
     guild_id: GuildId,
+    kind: guild_kind.Kind,
     name: String,
     message_of_the_day: String,
     info_message: String,
@@ -1671,9 +1682,10 @@ pub type GuildStanding {
   )
 }
 
-/// What a settle read of one character: its guild, or `None` for a character in none.
+/// What a settle read of one character: its guilds, in the order it joined them, and by
+/// their ids for one time.
 pub type CharacterStanding {
-  CharacterStanding(character_id: CharacterId, standing: Option(GuildStanding))
+  CharacterStanding(character_id: CharacterId, guilds: List(GuildStanding))
 }
 
 /// What the store answers a `GuildsRequest`.
@@ -1695,7 +1707,7 @@ pub type GuildsAnswer {
     banks: List(#(GuildId, Int)),
   )
   GuildFounded(guild_id: GuildId)
-  /// The founder is in a guild already: nothing was changed.
+  /// The founder is in as many of the kind as it may be: nothing was changed.
   FounderInGuild
   /// Another guild has the name: nothing was changed.
   GuildNameHeld
@@ -1818,6 +1830,8 @@ pub type OwnStatus {
     social: AccountSocial,
     friend_requests_blocked: Bool,
     holomark: HolomarkChoice,
+    /// The guild or circle the character picked for its nameplate.
+    nameplate_guild: Option(GuildId),
   )
 }
 
@@ -1891,6 +1905,7 @@ pub const no_own_status =
     ),
     friend_requests_blocked: False,
     holomark: no_holomark_choice,
+    nameplate_guild: None,
   )
 
 /// What the player's own status asks the store to save. Each takes the character's row lock and
@@ -1917,6 +1932,13 @@ pub type OwnStatusRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     choice: HolomarkChoice,
+  )
+  /// The guild or circle the character picked for its nameplate.
+  SaveNameplateGuild(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    guild: GuildId,
   )
 }
 
@@ -3380,6 +3402,15 @@ pub type ItemsRequest {
   /// `ItemsSaved` or `ItemsNotSaved`. An asker that gets neither must not ask again: credits may
   /// have come back to the same amounts, and the same swap would pass a second time.
   SwapTrade(swap: TradeSwap)
+  /// Deletes the character's rented mounts whose time ended at `ended_by_unix_ms` or earlier
+  /// (end_character_rentals.sql), only while the login that asks holds the character:
+  /// `ItemsSaved` or `ItemsNotSaved`. Asked again it deletes nothing more.
+  EndRentals(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    ended_by_unix_ms: Int,
+  )
   /// Moves the character's items, all or none, only when each item is at the
   /// place its move leaves, and sets each move's `flags_set` bits in its item's flags byte in
   /// the same statement. The statement is one UPDATE under the character_item table's
@@ -4561,10 +4592,10 @@ pub type CreateAnswer {
 pub type DeleteAnswer {
   /// The character was deleted.
   CharacterDeleted
-  /// The character was deleted and with it its membership of `guild_id`.
-  CharacterDeletedFromGuild(guild_id: GuildId)
-  /// The character leads a guild, so nothing was deleted.
-  GuildLeaderRefused
+  /// The character was deleted and with it its membership of each of `guild_ids`.
+  CharacterDeletedFromGuilds(guild_ids: List(GuildId))
+  /// The character leads `led` guilds, so nothing was deleted.
+  GuildLeaderRefused(led: Int)
   /// The account has no such character; nothing was deleted.
   NoSuchCharacter
 }

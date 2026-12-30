@@ -80,6 +80,7 @@ pub fn start(
       tradeskills: 0,
       achievements: 0,
       group: 0,
+      pvp_flag: 0,
     ),
     move_seq: 0,
     report_seq: 0,

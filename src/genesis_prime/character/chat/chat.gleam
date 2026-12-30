@@ -11,7 +11,7 @@
 //// 0x1c3 (zone, ZonePvP, Trade) ─▶ 0x1c2; Tell ZoneChannel(run, top) ─▶ 0x1c8 to each member in it
 //// 0x1c3 (Nexus) ─▶ 0x1c2; Tell RealmChannel(33) ─▶ 0x1c8 to each member
 //// 0x1c3 (party) ─▶ SaysToParty ─▶ the group feature ─▶ groups service ─▶ 0x1c2 or 0x1d3
-//// 0x1c3 (guild, officer) ─▶ SaysToGuild ─▶ the guild feature ─▶ 0x1c2 or 0x1d3, and
+//// 0x1c3 (guild, officer, circle) ─▶ SaysToGuild ─▶ the guild feature ─▶ 0x1c2 or 0x1d3, and
 ////   Tell GuildChannel(guild) ─▶ 0x1c8 to each other member whose view shows it
 //// entry ─▶ JoinGroup, 0x1da, 4 x 0x1bc; 0xF2/0x63A ─▶ move or leave; camp ─▶ leave
 //// 0x1d4 ─▶ Watch + TellWatched on the folded name ─▶ 0x1c8, Heard ─▶ 0x1c2; else 0x1d9
@@ -39,9 +39,9 @@
 ////   friend (genesis_prime/character/friendship/account_status) goes to it by its name, on the
 ////   account whisper channel; any other name is answered 0x1d9 with bit 1
 ////   (`opcode.0x1d4.account`).
-//// - A guild line's channel id is the guild's, which the client makes the channel under
-////   (`0x14057b840`); whether the player holds it and may speak on it is the guild feature's
-////   (genesis_prime/character/guild/guild).
+//// - A guild's or a circle's line names it by its id, which the client makes the channel under
+////   (`0x14057b840`, `chat.society_channel`); whether the player holds it and may speak on it
+////   is the guild feature's (genesis_prime/character/guild/guild).
 //// - Every 0x1c3 and 0x1d4 gets one answer; a party line's comes from the group feature,
 ////   and one still waiting at a camp gets none. A pending whisper is kept by the
 ////   connection's own number and told through its own watch (`TellWatched`); an
@@ -155,7 +155,7 @@ pub type Effect {
   /// A party line that passed the text checks, for the group feature to answer and send
   /// (genesis_prime/character/group/group `says`). It is the only effect of its line.
   SaysToParty(line: PartyLine)
-  /// A guild or officer line that passed the text checks, for the guild feature to allow or
+  /// A guild, officer or circle line that passed the text checks, for the guild feature to allow or
   /// refuse (genesis_prime/character/guild/guild `may_say`). It is the only effect of its line.
   SaysToGuild(line: ChannelLine)
   /// A line on a custom channel that passed the text checks, for the custom channels feature to
@@ -1053,7 +1053,7 @@ type Reach {
   Realm
   /// To the members of the speaker's group, which the groups service holds.
   Party
-  /// To the members of the speaker's guild, which the guild feature holds.
+  /// To the members of the guild or circle the line names, which the guild feature holds.
   InGuild
   /// To the members of a custom channel, which the custom channels feature holds.
   InCustom
@@ -1107,7 +1107,8 @@ fn checked(
             Ok(chat_channel.Joined(scope: chat_channel.RealmScope)) -> Ok(Realm)
             _ -> refused(NoPermissions)
           }
-        chat_channel.Guild | chat_channel.GuildOfficer -> Ok(InGuild)
+        chat_channel.Guild | chat_channel.GuildOfficer | chat_channel.Society ->
+          Ok(InGuild)
         chat_channel.Custom -> Ok(InCustom)
         chat_channel.Other(..) -> refused(NoPermissions)
       }
@@ -1143,8 +1144,8 @@ fn is_held(
     False, True -> channel_id == 0
     // The client makes these under the guild's id, which the guild feature checks.
     False, False ->
-      channel_type == chat_channel.Guild
-      || channel_type == chat_channel.GuildOfficer
+      chat_channel.outcome(row_id: chat_channel.id(channel_type))
+      == Ok(chat_channel.Guilded)
   }
 }
 

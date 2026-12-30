@@ -7,8 +7,15 @@
 
 import bots/bot_frames
 import genesis_prime/character/guild/guild
+import genesis_prime/character/guild/guild_invite
+import genesis_prime/data/kind/guild_kind
+import genesis_prime/data/message/guild_register.{
+  type GuildRegister, GuildRegister,
+}
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice
+import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/guilds/guild_change.{type Facts, type Write}
 import genesis_prime/platform/guilds/guild_influence
@@ -26,10 +33,12 @@ import genesis_prime/platform/store/store.{
   type GuildStanding, CharacterStanding, GuildId, GuildMemberRow, GuildPerkHeld,
   GuildRank, GuildStanding,
 }
+import genesis_prime/shared/guild/guild_tell.{type Tell}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import support/character_tables
+import support/trainer_support as trainers
 
 /// The wall clock of the tests' first moment, in Unix milliseconds: a moment in 2023.
 pub const start_unix_ms = 1_700_000_000_000
@@ -140,7 +149,7 @@ pub fn enter_on(
   on on: Int,
   number number: Int,
 ) -> Stepped {
-  let command = Enter(level: 12, arrived: True, enter_number: 1)
+  let command = Enter(level: 12, path: 1, arrived: True, enter_number: 1)
   let told = at(state:, ms:, event: from(on:, number:, command:))
   case list.find(timers(told), fn(timer) { timer.1 == 0 }) {
     Ok(#(timer, _)) -> {
@@ -188,6 +197,21 @@ pub fn member(number: Int, rank rank: Int) -> GuildMemberRow {
   )
 }
 
+/// The standing of the character `number` in the circle `guild` of `members` members.
+pub fn circle(
+  number: Int,
+  guild guild: Int,
+  rank rank: Int,
+  members members: Int,
+) -> GuildStanding {
+  let standing = standing(number, guild:, rank:, members:)
+  GuildStanding(
+    ..standing,
+    kind: guild_kind.circle,
+    name: "Circle" <> int.to_string(guild),
+  )
+}
+
 /// The standing of the character `number` in the guild `guild` of `members` members.
 pub fn standing(
   number: Int,
@@ -197,6 +221,7 @@ pub fn standing(
 ) -> GuildStanding {
   GuildStanding(
     guild_id: GuildId(guild),
+    kind: guild_kind.guild,
     name: "Guild" <> int.to_string(guild),
     message_of_the_day: "",
     info_message: "",
@@ -229,7 +254,7 @@ pub fn view(standing standing: GuildStanding) -> guild.State {
     service: guild.Up(again: False),
     settled: True,
     realm_id: 1,
-    guild: Some(standing),
+    guilds: [standing],
   )
 }
 
@@ -252,6 +277,41 @@ pub fn view_with_perks(
   )
 }
 
+/// `player(number)` of the name `name`, at level 12 on the path 1.
+pub fn named_player(number number: Int, name name: String) -> guild.Player {
+  guild.Player(..player(number), name:, level: 12, path: 1)
+}
+
+/// The 0x0481 that founds a guild at the registrar `trainers.unit`.
+pub fn a_request() -> GuildRegister {
+  let none = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
+  GuildRegister(
+    unit_id: trainers.unit,
+    guild_type: 1,
+    name: "The Dawn Guard",
+    master_rank_name: "Captain",
+    council_rank_name: "Council",
+    member_rank_name: "Recruit",
+    standard: GuildStandard(
+      background_icon: none,
+      foreground_icon: none,
+      scan_lines: none,
+    ),
+    alternate_cost: 0,
+  )
+}
+
+/// The tells about a guild invite that the effects send other connections.
+pub fn tells(effects: List(guild.Effect)) -> List(Tell) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      guild.Shell(guild.Inviting(guild_invite.TellWatched(tell:, ..)))
+      | guild.Shell(guild.Inviting(guild_invite.Tell(tell:, ..))) -> Ok(tell)
+      _ -> Error(Nil)
+    }
+  })
+}
+
 /// The feature of the character `player` that entered the world of the realm `realm_id`.
 pub fn entered(
   player player: guild.Player,
@@ -261,7 +321,15 @@ pub fn entered(
 }
 
 /// What a character in no guild is told.
-pub const of_none = Standing(guild: None, online_count: 0, enter_number: 1)
+pub const of_none = Standing(guilds: [], enter_number: 1)
+
+/// What a character is told of these guilds, alone in the world of each, for its first Enter.
+pub fn standing_of(guilds: List(GuildStanding)) -> Delivery {
+  Standing(
+    guilds: list.map(guilds, guilds_rule.Counted(guild: _, online_count: 1)),
+    enter_number: 1,
+  )
+}
 
 /// What the feature of `player` makes of the delivery, as it is.
 pub fn delivered(
@@ -287,8 +355,7 @@ pub fn given(
   now_unix_ms now_unix_ms: Int,
 ) -> #(guild.State, List(guild.Effect)) {
   let delivery = case delivery {
-    Standing(guild:, online_count:, ..) ->
-      Standing(guild:, online_count:, enter_number: state.enter_number)
+    Standing(guilds:, ..) -> Standing(guilds:, enter_number: state.enter_number)
     _ -> delivery
   }
   delivered(state:, player:, delivery:, now_unix_ms:)
@@ -329,11 +396,19 @@ pub fn in_guild(
   number: Int,
   standing standing: GuildStanding,
 ) -> CharacterStanding {
-  CharacterStanding(character_id: character(number), standing: Some(standing))
+  in_guilds(number, standings: [standing])
+}
+
+/// The settle's row of the character `number` in the guilds `standings`, in the order joined.
+pub fn in_guilds(
+  number: Int,
+  standings standings: List(GuildStanding),
+) -> CharacterStanding {
+  CharacterStanding(character_id: character(number), guilds: standings)
 }
 
 pub fn in_none(number: Int) -> CharacterStanding {
-  CharacterStanding(character_id: character(number), standing: None)
+  in_guilds(number, standings: [])
 }
 
 /// The settle's answer with these standings.

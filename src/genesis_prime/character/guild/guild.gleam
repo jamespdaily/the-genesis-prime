@@ -1,15 +1,16 @@
-//// A character's side of its guild: what its connection holds to write the guild frames, and
-//// its watch on the guilds service (genesis_prime/platform/guilds/guilds_rule).
+//// A character's side of its guild and circles: what its connection holds to write the guild
+//// frames, and its watch on the guilds service (genesis_prime/platform/guilds/guilds_rule).
 ////
 //// ```
 //// enter the world       ──▶ watch Guilds, tell Enter
 //// level or path changed ──▶ tell Enter
-//// Standing of the last Enter ──▶ the guild's channel, the view, the nameplate, then
-////                     0x497 (the first since the entry) or 0x493 / 0x495 (a change)
+//// Standing of the last Enter ──▶ the channel of each guild and circle, the view, then 0x497
+////                     (the first since the entry) or 0x493 / 0x495 (a change), 0x4AC when
+////                     another one is shown, and the unit's name and ids
 //// the watch ends Crashed ──▶ view unsettled, watch again, tell Enter
 ////   and that watch ends before any delivery ──▶ retry timer (5 s) ──▶ watch, tell Enter
 //// the watch ends Stopped ──▶ nothing (the server is stopping)
-//// camp ──▶ tell Absent, stop watching, leave the channel, end the invites
+//// camp ──▶ tell Absent, stop watching, leave the channels, end the invites
 //// an operation that changes the guild, an accepted invite ──▶ tell Change; its `Done` ends it
 ////   an operation while one is out ──▶ waits; that `Done` ──▶ tell the first that waits
 //// invite ──▶ `guild_invite`, whose effects are carried out here
@@ -25,7 +26,9 @@
 //// a news line ──▶ 0x487, only to a client that was sent the list
 //// tab opened (0x477) ──▶ tell BankTab; its content ──▶ 0x47A, and the tab is loaded
 //// a tab's items changed ──▶ for the loaded tabs, 0x470, 0x46F and 0x476
-//// guild and officer chat ──▶ `may_say` and `hears` read the view's rank
+//// guild, officer and circle chat ──▶ `may_say` and `hears` read the view's rank
+//// operation 16, the pick of the nameplate ──▶ `Picks`; once the store has kept it, `picked`
+////   ──▶ 0x4AC and the unit's name
 //// ```
 ////
 //// Founding is the connection's own store ask, not the service's:
@@ -51,9 +54,22 @@
 ////   them. An operation that changes the guild, asked while a change is out, waits its turn, at
 ////   most `waiting_changes` of them; a rank's tab rights take the place of those of the same
 ////   rank that wait. Another second change or invite is refused with UnableToProcess, and a
-////   second roster request, or one for a log already asked, is dropped.
+////   second roster request of one guild, or one for a log already asked, is dropped.
 //// - A member has its guild's bonuses (`bonus`) while the view holds the perk as active: no
 ////   spell is cast on it and it holds no buff.
+//// - A circle never stands for the guild (guild type 1): the bank and its tabs, the tax,
+////   influence, the bonus, the banner and the news list are the guild's alone, and a request
+////   for one of them that names a circle is refused with UnableToProcess, the server's choice.
+//// - The nameplate shows the guild or circle the player picked while it is in it, else its
+////   guild (the server's choice), else the circle it joined first. The unit, 0x497, 0x493 and
+////   0x4AC all read this one rule (`opcode.0x4ac`, `lua.Character.guild_tag`). The pick is
+////   kept when the group is left.
+//// - The holomark is drawn only while the nameplate shows the guild: the client hides its
+////   switches otherwise, and that nothing is drawn then is a guess.
+//// - A line's channel type and the group's kind must agree (`guild_kind`,
+////   `chat.society_channel`).
+//// - A guild or circle the character joins, founds or leaves while it is in the world is one
+////   0x493 or 0x495 of its own, and the others are left as they are.
 //// - The client keeps the news list in the guild it was given, so a 0x497, 0x493 or 0x495
 ////   leaves it with none. Until the list is sent again no line goes with 0x487, since one line
 ////   would stop the client asking for the rest (`guild.news_window`).
@@ -89,6 +105,7 @@ import genesis_prime/data/message/guild_member.{type GuildMember, GuildMember}
 import genesis_prime/data/message/guild_member_change.{GuildMemberChange}
 import genesis_prime/data/message/guild_member_removed.{GuildMemberRemoved}
 import genesis_prime/data/message/guild_message_of_the_day.{GuildMessageOfTheDay}
+import genesis_prime/data/message/guild_nameplate_change.{GuildNameplateChange}
 import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
@@ -115,12 +132,12 @@ import genesis_prime/platform/guilds/guild_bank_change
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Member, Absent, BankItemsChanged, BankLog,
-  BankLogRead, BankMailed, BankTab, BankUseChanged, Change, ChangeRequest, Done,
-  Earned, Enter, FromCharacter, FundsChanged, InfluenceChanged, InfoChanged,
-  LogRequest, MemberChanged, MemberGone, MessageChanged, News, NewsAdded,
-  NewsRead, Notice, PerkActive, PerkEnded, PerkUnlocked, RanksChanged, Roster,
-  RosterPart, RosterRequest, Standing, TabBought, TabNamesChanged, TabRead,
-  TaxPaid, Unsettled,
+  BankLogRead, BankMailed, BankTab, BankUseChanged, Change, ChangeRequest,
+  Counted, Done, Earned, Enter, FromCharacter, FundsChanged, GuildAdded,
+  GuildGone, InfluenceChanged, InfoChanged, LogRequest, MemberChanged,
+  MemberGone, MessageChanged, News, NewsAdded, NewsRead, Notice, PerkActive,
+  PerkEnded, PerkUnlocked, RanksChanged, Roster, RosterPart, RosterRequest,
+  Standing, TabBought, TabNamesChanged, TabRead, TaxPaid, Unsettled,
 }
 import genesis_prime/platform/last_online
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -190,18 +207,18 @@ pub type ServiceWatch {
   Down
 }
 
-/// What the client shows of the character's guild, and the watch on the service.
+/// What the client shows of the character's guild and circles, and the watch on the service.
 pub type State {
   State(
     service: ServiceWatch,
-    /// The guild of the last standing, `None` for none.
-    guild: Option(GuildStanding),
+    /// The guilds and circles the client holds, in the order the character joined them.
+    guilds: List(GuildStanding),
     /// The last standing still holds: none has come, or the service lost its own, when False.
     settled: Bool,
     /// 0x497 was sent since the world entry.
     listed: Bool,
-    /// A roster request is out, ended by its `Done`.
-    roster_out: Bool,
+    /// The guilds whose roster is asked for, each until its `Done`.
+    rosters_out: List(GuildId),
     /// The bank's logs asked for, until a `Done` of a log request.
     logs_out: List(Int),
     news: NewsList,
@@ -219,6 +236,10 @@ pub type State {
     invites: guild_invite.Invites,
     /// The changes asked of the service.
     changes: Changes,
+    /// The guild or circle the player picked for its nameplate, as the character's own status
+    /// holds it (genesis_prime/character/friendship/own_status). It may name one the character
+    /// is not in.
+    pick: Option(GuildId),
   )
 }
 
@@ -259,9 +280,13 @@ pub type Effect {
   Log(level: LogLevel, text: String)
   Send(frame: Frame)
   Shell(effect: ShellEffect)
-  /// What the unit shows of the guild changed: its id and name, or the banner its holomark is
-  /// drawn from. The step reads both from the new state (`nameplate`, `banner`).
+  /// What the unit shows of the guilds changed: the name, its type or the ids, or the banner
+  /// its holomark is drawn from. The step reads both from the new state (`nameplate`,
+  /// `banner`).
   Shows
+  /// The player picked this guild or circle of its own for the nameplate, which the store is
+  /// asked to keep in the character's own status.
+  Picks(account_id: AccountId, guild: GuildId)
   /// Mail has been sent to the character, which it now asks the store for.
   Mailed
   /// The character activated a perk that calls a creature, which the map stands where the
@@ -279,10 +304,10 @@ pub fn new() -> State {
 pub fn starting(next_invite next_invite: Int) -> State {
   State(
     service: Unwatched,
-    guild: None,
+    guilds: [],
     settled: False,
     listed: False,
-    roster_out: False,
+    rosters_out: [],
     logs_out: [],
     news: NewsNotAsked,
     loaded: dict.new(),
@@ -292,6 +317,19 @@ pub fn starting(next_invite next_invite: Int) -> State {
     enter_number: 0,
     invites: guild_invite.starting(next_number: next_invite),
     changes: NoChange,
+    pick: None,
+  )
+}
+
+/// The store kept `guild` as the player's pick for its nameplate.
+pub fn picked(
+  state state: State,
+  guild guild: GuildId,
+) -> #(State, List(Effect)) {
+  let new = State(..state, pick: Some(guild))
+  #(
+    new,
+    list.append(nameplate_moved(old: state, new:), shows(old: state, new:)),
   )
 }
 
@@ -330,7 +368,10 @@ fn entering(state: State, player: Player, arrived: Bool) -> #(State, Effect) {
   let enter_number = state.enter_number + 1
   #(
     State(..state, level: player.level, path: player.path, enter_number:),
-    tell(player, Enter(level: player.level, arrived:, enter_number:)),
+    tell(
+      player,
+      Enter(level: player.level, path: player.path, arrived:, enter_number:),
+    ),
   )
 }
 
@@ -352,7 +393,7 @@ fn tell_as(
 /// The guild of the view when its loot is taxed, which a looted sum is asked of the store
 /// with.
 pub fn taxing_guild(state state: State) -> Option(GuildId) {
-  case state.guild {
+  case the_guild(state) {
     Some(guild) ->
       case guild_change.taxes(flags: guild.flags) {
         True -> Some(guild.guild_id)
@@ -403,20 +444,19 @@ pub fn left(
     Down -> [Shell(CancelsRetry)]
     Unwatched -> []
   }
-  let channel = case state.guild {
-    Some(guild) -> [Shell(LeaveChannel(guild.guild_id))]
-    None -> []
-  }
+  let channels = channels_moved(old: state.guilds, new: [])
   let #(state, invited) =
     inviting(state, guild_invite.left(invites: state.invites))
   #(
     starting(next_invite: next_invite(state)),
-    list.flatten([service, channel, invited]),
+    list.flatten([service, channels, invited]),
   )
 }
 
-/// The client's 0x4B1. A vote, the nameplate and recruitment are operations the server has not
-/// built. A bank tab's name and a perk's activation have messages of their own.
+/// The client's 0x4B1. A vote and recruitment are operations the server has not built. A
+/// pick of the nameplate that names a guild or circle the player is not in is told
+/// NotInThatGuild, and one of the pick already held asks nothing. A bank tab's name and a
+/// perk's activation have messages of their own.
 pub fn operated(
   state state: State,
   player player: Player,
@@ -462,11 +502,16 @@ pub fn operated(
   case request.operation {
     guild_operation.RequestRoster -> {
       use <- built
-      case state.roster_out {
+      // The client has the guild's window and a circle's open at once, each with its roster
+      // (`lua.CirclesMain.rosters`). A character holds at most as many as the bound.
+      case
+        list.contains(state.rosters_out, guild)
+        || list.length(state.rosters_out) >= guild_kind.most_memberships()
+      {
         True -> #(state, [
           Log(LogInfo, "a roster request while one is out is dropped"),
         ])
-        False -> #(State(..state, roster_out: True), [
+        False -> #(State(..state, rosters_out: [guild, ..state.rosters_out]), [
           tell(player, Roster(guild:, sent_ms: now_ms)),
         ])
       }
@@ -550,10 +595,17 @@ pub fn operated(
       use <- built
       news_requested(state, player, request, now_ms)
     }
+    guild_operation.SetNameplate -> {
+      use <- built
+      case membership(state.guilds, guild) {
+        Error(Nil) -> refused(guild_result.NotInThatGuild)
+        Ok(_) if state.pick == Some(guild) -> #(state, [])
+        Ok(_) -> #(state, [Picks(account_id: player.account_id, guild:)])
+      }
+    }
     // A tab's name is asked with 0x4B3 alone, a perk's activation with 0x4B2 alone.
     guild_operation.ActivatePerk
     | guild_operation.NominateOrVote
-    | guild_operation.SetNameplate
     | guild_operation.SetRecruitment
     | guild_operation.RenameBankTab
     | guild_operation.Other(..) -> refused(guild_result.UnableToProcess)
@@ -750,9 +802,9 @@ pub fn earned(
   group group: List(CharacterId),
 ) -> #(State, List(Effect)) {
   let with_another = list.any(group, fn(other) { other != player.character_id })
-  case state.service, state.guild {
-    Up(..), Some(_) if experience > 0 && with_another -> #(state, [
-      tell(player, Earned(experience:, group:)),
+  case state.service, the_guild(state) {
+    Up(..), Some(guild) if experience > 0 && with_another -> #(state, [
+      tell(player, Earned(experience:, group:, guild: guild.guild_id)),
     ])
     Up(..), _ | Down, _ | Unwatched, _ -> #(state, [])
   }
@@ -809,7 +861,7 @@ pub fn tab_opened(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let tab = store.tab_of_location(location)
-  case state.guild {
+  case the_guild(state) {
     None -> #(state, [])
     Some(guild) -> {
       let refused = fn(code) {
@@ -881,7 +933,7 @@ fn bank_changed(
   news news: List(BankNews),
   now_unix_ms now_unix_ms: Int,
 ) -> #(State, List(Effect)) {
-  case held(state, number(guild)) {
+  case held_guild(state, number(guild)) {
     Error(Nil) -> #(state, [])
     Ok(_) -> {
       let #(state, frames) =
@@ -952,7 +1004,7 @@ fn unsettled_by_hidden_tab(
   state: State,
   player: Player,
 ) -> #(State, List(Effect)) {
-  let hidden = case state.guild {
+  let hidden = case the_guild(state) {
     Some(guild) ->
       list.any(dict.keys(state.loaded), fn(tab) { !sees(guild, tab) })
     None -> False
@@ -967,25 +1019,74 @@ fn unsettled_by_hidden_tab(
   }
 }
 
-/// The view's guild when it is the one a request names, else the result the request is
-/// refused with.
+/// The view's guild or circle that a request names, else the result the request is refused
+/// with.
+fn shown_membership(
+  state: State,
+  guild_id: Int,
+) -> Result(GuildStanding, GuildResult) {
+  membership(state.guilds, GuildId(guild_id))
+  |> result.replace_error(case state.guilds {
+    [] -> guild_result.NotInAGuild
+    _ -> guild_result.NotInThatGuild
+  })
+}
+
+/// As `shown_membership`, for what only a guild has: its bank and its news list.
 fn shown_guild(
   state: State,
   guild_id: Int,
 ) -> Result(GuildStanding, GuildResult) {
-  case state.guild {
-    None -> Error(guild_result.NotInAGuild)
-    Some(guild) ->
-      case number(guild.guild_id) == guild_id {
-        True -> Ok(guild)
-        False -> Error(guild_result.NotInThatGuild)
-      }
+  let named = GuildId(guild_id)
+  case the_guild(state), membership(state.guilds, named) {
+    Some(guild), _ if guild.guild_id == named -> Ok(guild)
+    _, Ok(_) -> Error(guild_result.UnableToProcess)
+    Some(_), Error(Nil) -> Error(guild_result.NotInThatGuild)
+    None, Error(Nil) -> Error(guild_result.NotInAGuild)
   }
+}
+
+/// The view's guild of the guild type, which a bank, a tax and the who list are of.
+pub fn the_guild(state: State) -> Option(GuildStanding) {
+  guild_among(state.guilds)
+}
+
+/// Whether the view holds a guild or circle of this kind.
+pub fn holds(state state: State, kind kind: guild_kind.Kind) -> Bool {
+  list.any(state.guilds, fn(one) { one.kind == kind })
+}
+
+/// The guild or circle whose name stands over the character: the pick while it is in it, else
+/// its guild, else the circle it joined first.
+fn shown(state: State) -> Option(GuildStanding) {
+  state.pick
+  |> option.then(fn(pick) {
+    membership(state.guilds, pick) |> option.from_result
+  })
+  |> option.lazy_or(fn() { the_guild(state) })
+  |> option.lazy_or(fn() { list.first(state.guilds) |> option.from_result })
+}
+
+fn shown_id(state: State) -> Option(GuildId) {
+  option.map(shown(state), fn(guild) { guild.guild_id })
+}
+
+fn guild_among(guilds: List(GuildStanding)) -> Option(GuildStanding) {
+  list.find(guilds, fn(one) { one.kind == guild_kind.guild })
+  |> option.from_result
+}
+
+/// The guild or circle `guild` among `guilds`.
+fn membership(
+  guilds: List(GuildStanding),
+  guild: GuildId,
+) -> Result(GuildStanding, Nil) {
+  list.find(guilds, fn(one) { one.guild_id == guild })
 }
 
 /// How many bank tabs the character's guild has, 0 in none.
 pub fn tab_count(state state: State) -> Int {
-  case state.guild {
+  case the_guild(state) {
     Some(guild) -> list.length(guild.bank_tabs)
     None -> 0
   }
@@ -1040,7 +1141,9 @@ fn asked_change(
   now_ms: Int,
 ) -> #(State, List(Effect)) {
   let guild_name =
-    option.map(state.guild, fn(guild) { guild.name }) |> option.unwrap("")
+    membership(state.guilds, change.guild)
+    |> result.map(fn(one) { one.name })
+    |> result.unwrap("")
   let asked = AskedChange(change:, guild_name:, sent_ms: now_ms)
   let refused = fn() {
     refusal(
@@ -1140,11 +1243,11 @@ fn invite(
   let refused = fn(name, code) {
     refusal(state, state.realm_id, request.guild_id, name, code)
   }
-  case shown_guild(state, request.guild_id) {
+  case shown_membership(state, request.guild_id) {
     Error(code) -> refused("", code)
     Ok(guild) -> {
       let may = guild_change.may_invite(permissions: own_rights(guild))
-      case may, guild.member_count >= guild_change.member_cap, busy(state) {
+      case may, guild.member_count >= guild.kind.member_cap, busy(state) {
         False, _, _ -> refused("", guild_result.RankLacksSufficientPermissions)
         True, True, _ ->
           refused(request.name, guild_result.CannotInviteGuildFull)
@@ -1158,6 +1261,7 @@ fn invite(
               inviter: player.character_id,
               inviter_name: player.name,
               guild: guild.guild_id,
+              kind: guild.kind,
               guild_name: guild.name,
               name: request.name,
             ),
@@ -1192,7 +1296,7 @@ fn inviting(
               guild_name: invitation.guild_name,
               inviter_name: invitation.inviter_name,
               flags: 0,
-              guild_type: guild_kind.guild,
+              guild_type: invitation.kind.guild_type,
               field_5: 0,
             ),
             invite_message.encode,
@@ -1294,18 +1398,22 @@ fn taken(
           }
         // One that answers an earlier Enter was read before what the last one tells of, a
         // founding say.
-        Standing(guild:, online_count:, enter_number:) ->
+        Standing(guilds:, enter_number:) ->
           case enter_number == state.enter_number {
             True ->
               standing(
                 state:,
                 tables: player.tables,
-                guild:,
-                online_count:,
+                counted: guilds,
                 now_unix_ms:,
               )
             False -> #(state, [])
           }
+        // On a view that does not hold, the standing that makes it hold brings the change.
+        GuildAdded(counted) if state.settled ->
+          added(state, player.tables, counted, now_unix_ms)
+        GuildGone(guild) if state.settled -> gone(state, guild)
+        GuildAdded(..) | GuildGone(..) -> #(state, [])
         Unsettled -> empty_list(State(..state, settled: False))
         MemberChanged(guild:, member:, member_count:, online_count:) -> {
           let state =
@@ -1464,16 +1572,15 @@ fn taken(
         // The answer of the character's own ask reaches it as that ask's answer.
         guilds_rule.BankAnswered(..) -> #(state, [])
         guilds_rule.BannerChanged(guild:, banner:) -> {
-          let old = state.guild
-          let state =
+          let new =
             kept(state, guild, fn(shown) { GuildStanding(..shown, banner:) })
-          let #(state, told) =
-            noticed(state, guild, [
-              standard_changed(state.realm_id, guild, banner),
+          let #(new, told) =
+            noticed(new, guild, [
+              standard_changed(new.realm_id, guild, banner),
             ])
           // The unit draws the new holomark whether the client's window holds or not: the
           // next standing would find the view holding this banner already.
-          #(state, list.append(told, shows(old:, new: state.guild)))
+          #(new, list.append(told, shows(old: state, new:)))
         }
         guilds_rule.FlagsChanged(guild:, flags:) -> {
           let state =
@@ -1504,7 +1611,7 @@ fn taken(
           noticed(state, guild, [own_use(state.realm_id, guild, bank_use)])
         }
         TabRead(guild:, tab:, read:) ->
-          case held(state, number(guild)), read {
+          case held_guild(state, number(guild)), read {
             Ok(shown), Ok(items) ->
               tab_read(state, player, shown, tab, items, now_unix_ms)
             Ok(_), Error(code) ->
@@ -1538,7 +1645,15 @@ fn taken(
             None -> []
           }
           let #(state, told) = case ends {
-            RosterRequest -> #(State(..state, roster_out: False), [])
+            RosterRequest -> #(
+              State(
+                ..state,
+                rosters_out: list.filter(state.rosters_out, fn(out) {
+                  out != guild
+                }),
+              ),
+              [],
+            )
             ChangeRequest -> next_change(state, player)
             LogRequest -> #(State(..state, logs_out: []), [])
           }
@@ -1551,11 +1666,13 @@ fn taken(
 }
 
 /// The name the client's text of a request's end is about: the player that could not join for
-/// the two results that name it (LocalizedText rows 470405 and 470457), else `name`.
+/// the three results that name it (LocalizedText rows 470405, 470457 and 470491), else
+/// `name`.
 fn subject(player: Player, result: GuildResult, name: String) -> String {
   let of_player =
     result == guild_result.CharacterCannotJoinMoreGuilds
     || result == guild_result.CannotInviteGuildFull
+    || result == guild_result.AlreadyAMember
   case of_player {
     True -> player.name
     False -> name
@@ -1595,22 +1712,25 @@ fn funds(
   ))
 }
 
-/// The view with what the service told of its guild, which the character's rights and its
-/// invites are checked against.
+/// The view with what the service told of one of its guilds, which the character's rights
+/// and its invites are checked against.
 fn kept(
   state: State,
   guild: GuildId,
   change: fn(GuildStanding) -> GuildStanding,
 ) -> State {
-  case state.guild {
-    Some(shown) if shown.guild_id == guild ->
-      State(..state, guild: Some(change(shown)))
-    Some(_) | None -> state
-  }
+  let guilds =
+    list.map(state.guilds, fn(one) {
+      case one.guild_id == guild {
+        True -> change(one)
+        False -> one
+      }
+    })
+  State(..state, guilds:)
 }
 
-/// The character founded a guild: the standing it starts with is taken as the service's, and
-/// the result is told.
+/// The character founded a guild or a circle: the standing it starts with is added to the
+/// view, the result is told, and the service is told Enter.
 pub fn founded(
   state state: State,
   player player: Player,
@@ -1618,13 +1738,7 @@ pub fn founded(
   now_unix_ms now_unix_ms: Int,
 ) -> #(State, List(Effect)) {
   let #(state, taken) =
-    standing(
-      state:,
-      tables: player.tables,
-      guild: Some(guild),
-      online_count: 1,
-      now_unix_ms:,
-    )
+    added(state, player.tables, Counted(guild:, online_count: 1), now_unix_ms)
   let told =
     notice(
       state.realm_id,
@@ -1643,8 +1757,8 @@ pub fn founded(
   #(state, list.flatten([taken, [told], entered]))
 }
 
-/// The client's founding (with no guild, `guild_id` 0) or its money move with the guild
-/// `guild_id` is refused with `result`.
+/// The client's founding or its answer to an invitation it does not hold (with no guild,
+/// `guild_id` 0), or its money move with the guild `guild_id`, is refused with `result`.
 pub fn refused(
   state state: State,
   guild_id guild_id: Int,
@@ -1671,110 +1785,278 @@ fn noticed(
 fn empty_list(state: State) -> #(State, List(Effect)) {
   case state.listed {
     True -> #(state, [])
-    False -> #(State(..state, listed: True), [list_frame([])])
+    False -> #(State(..state, listed: True), [list_frame([], None)])
   }
 }
 
-/// Takes a standing: the guild's channel, the view, the nameplate, then what the client is
-/// sent of it.
+/// Takes a standing: the channels, the view, what the client is sent of it, the nameplate's
+/// flag when another one is shown, then what the unit shows.
 fn standing(
   state state: State,
   tables tables: table_store.Tables,
-  guild guild: Option(GuildStanding),
-  online_count online_count: Int,
+  counted counted: List(guilds_rule.Counted),
   now_unix_ms now_unix_ms: Int,
 ) -> #(State, List(Effect)) {
-  let old = state.guild
-  let before = option.map(old, fn(guild) { guild.guild_id })
-  let after = option.map(guild, fn(guild) { guild.guild_id })
-  let channel = case before, after {
-    one, other if one == other -> []
-    one, other ->
-      [option.map(one, LeaveChannel), option.map(other, JoinChannel)]
-      |> option.values
-      |> list.map(Shell)
-  }
-  let shows = shows(old:, new: guild)
+  let guilds = list.map(counted, fn(one) { one.guild })
+  let old = the_guild(state)
+  let new = guild_among(guilds)
   // Changes of the tabs may have been missed while the view did not hold: the client drops
-  // what they hold on 0x495.
-  let dropped = case state.settled, state.listed, old, guild {
-    False, True, Some(old), Some(_) -> [removed(state.realm_id, old)]
-    _, _, _, _ -> []
+  // what the guild's hold on 0x495.
+  let dropped = case !state.settled && state.listed, old {
+    True, Some(old) ->
+      case membership(guilds, old.guild_id) {
+        Ok(_) -> [removed(state.realm_id, old)]
+        Error(Nil) -> []
+      }
+    _, _ -> []
   }
-  let loaded = case dropped, before == after {
+  let gone = case state.listed {
+    True ->
+      not_among(state.guilds, guilds)
+      |> list.map(removed(state.realm_id, _))
+    False -> []
+  }
+  let loaded = case dropped, same_guild(old:, new:) {
     [], True -> state.loaded
     _, _ -> dict.new()
   }
-  let alike =
-    state.listed
-    && state.settled
-    && option.map(guild, shown_alike(old, _)) == Some(True)
   // A guild the client is given anew holds no news list.
-  let news = case alike {
-    True -> state.news
-    False -> NewsNotAsked
+  let news = case option.map(new, alike(state, _)) {
+    Some(True) -> state.news
+    Some(False) | None -> NewsNotAsked
   }
-  let frames = case state.listed, guild {
-    False, _ -> [
-      list_frame(case guild {
-        Some(guild) -> [
-          #(
-            data(tables, guild, online_count, now_unix_ms),
-            own_record(state.realm_id, guild.member),
-            guild_bank.state(guild.bank_use),
-          ),
-        ]
-        None -> []
-      }),
-    ]
-    True, Some(guild) ->
-      // The client takes a 0x493 as a guild joined: it shows the message of the day again, so
-      // a change it has a frame for is sent in that frame.
-      case alike {
-        True ->
-          list.flatten([
-            perks_moved(state.realm_id, old, guild, now_unix_ms),
-            case funds_alike(old, guild) {
-              True -> []
-              False -> [funds(state.realm_id, tables, guild)]
-            },
-            case use_alike(old, guild) {
-              True -> []
-              False -> [
-                own_use(state.realm_id, guild.guild_id, guild.bank_use),
-              ]
-            },
-            case banner_of(old) == Some(guild.banner) {
-              True -> []
-              False -> [
-                standard_changed(state.realm_id, guild.guild_id, guild.banner),
-              ]
-            },
-          ])
-        False -> [
-          sent(
-            guild_joined.message_id,
-            GuildJoined(
-              guild: data(tables, guild, online_count, now_unix_ms),
-              member: own_record(state.realm_id, guild.member),
-              bank_state: guild_bank.state(guild.bank_use),
-              nameplate_flag: 1,
-            ),
-            guild_joined.encode,
-          ),
-        ]
-      }
-    True, None ->
-      case old {
-        Some(old) -> [removed(state.realm_id, old)]
-        None -> []
-      }
+  let held =
+    State(..state, guilds:, loaded:, news:, settled: True, listed: True)
+  let #(frames, moved) = case state.listed {
+    False -> #(
+      [
+        list_frame(
+          list.map(counted, fn(one) {
+            #(
+              data(tables, one.guild, one.online_count, now_unix_ms),
+              own_record(state.realm_id, one.guild.member),
+              guild_bank.state(one.guild.bank_use),
+            )
+          }),
+          shown_id(held),
+        ),
+      ],
+      [],
+    )
+    True -> #(
+      list.flat_map(counted, told_of_standing(
+        state,
+        tables,
+        _,
+        shown_id(held),
+        now_unix_ms,
+      )),
+      nameplate_moved(old: state, new: held),
+    )
   }
   #(
-    State(..state, guild:, loaded:, news:, settled: True, listed: True),
+    held,
     // The unit writes the nameplate for the player too, after the frame that gives the guild.
-    list.flatten([channel, dropped, frames, shows]),
+    list.flatten([
+      channels_moved(old: state.guilds, new: guilds),
+      dropped,
+      gone,
+      frames,
+      moved,
+      shows(old: state, new: held),
+    ]),
   )
+}
+
+/// Whether the client holds `guild` as a standing of it would show it, but for what 0x48D and
+/// 0x4A1 carry.
+fn alike(state: State, guild: GuildStanding) -> Bool {
+  state.listed
+  && state.settled
+  && shown_alike(
+    membership(state.guilds, guild.guild_id) |> option.from_result,
+    guild,
+  )
+}
+
+/// What a client that holds its list is told of one guild or circle of a standing.
+fn told_of_standing(
+  state: State,
+  tables: table_store.Tables,
+  counted: guilds_rule.Counted,
+  shown: Option(GuildId),
+  now_unix_ms: Int,
+) -> List(Effect) {
+  let guild = counted.guild
+  let old = membership(state.guilds, guild.guild_id) |> option.from_result
+  // The client takes a 0x493 as a guild joined: it shows the message of the day again, so a
+  // change it has a frame for is sent in that frame.
+  case alike(state, guild) {
+    True ->
+      list.flatten([
+        perks_moved(state.realm_id, old, guild, now_unix_ms),
+        case funds_alike(old, guild) {
+          True -> []
+          False -> [funds(state.realm_id, tables, guild)]
+        },
+        case use_alike(old, guild) {
+          True -> []
+          False -> [own_use(state.realm_id, guild.guild_id, guild.bank_use)]
+        },
+        case banner_of(old) == Some(guild.banner) {
+          True -> []
+          False -> [
+            standard_changed(state.realm_id, guild.guild_id, guild.banner),
+          ]
+        },
+      ])
+    False -> [
+      joined_frame(state.realm_id, tables, counted, shown, now_unix_ms),
+    ]
+  }
+}
+
+/// 0x493: a guild or circle the client is given whole. Its flag is set only for `shown`, the
+/// one whose name the nameplate shows: the client writes the flag of this guild alone, so a
+/// clear one would take the nameplate from it (`opcode.0x4ac`).
+fn joined_frame(
+  realm_id: Int,
+  tables: table_store.Tables,
+  counted: guilds_rule.Counted,
+  shown: Option(GuildId),
+  now_unix_ms: Int,
+) -> Effect {
+  let guild = counted.guild
+  sent(
+    guild_joined.message_id,
+    GuildJoined(
+      guild: data(tables, guild, counted.online_count, now_unix_ms),
+      member: own_record(realm_id, guild.member),
+      bank_state: guild_bank.state(guild.bank_use),
+      nameplate_flag: case shown == Some(guild.guild_id) {
+        True -> 1
+        False -> 0
+      },
+    ),
+    guild_joined.encode,
+  )
+}
+
+/// A guild or circle added at the end of the view. Before the first 0x497 it has no frame of
+/// its own, since that one brings it. One the view holds is left: a standing read after a
+/// founding can come before the founding's own answer.
+fn added(
+  state: State,
+  tables: table_store.Tables,
+  counted: guilds_rule.Counted,
+  now_unix_ms: Int,
+) -> #(State, List(Effect)) {
+  let held = membership(state.guilds, counted.guild.guild_id)
+  use <- bool.guard(result.is_ok(held), #(state, []))
+  let guilds = list.append(state.guilds, [counted.guild])
+  let frames = case state.listed {
+    True -> [
+      joined_frame(
+        state.realm_id,
+        tables,
+        counted,
+        shown_id(State(..state, guilds:)),
+        now_unix_ms,
+      ),
+    ]
+    False -> []
+  }
+  regrouped(state, guilds, frames)
+}
+
+/// A guild or circle taken out of the view.
+fn gone(state: State, guild: GuildId) -> #(State, List(Effect)) {
+  case membership(state.guilds, guild) {
+    Error(Nil) -> #(state, [])
+    Ok(left) ->
+      regrouped(
+        state,
+        list.filter(state.guilds, fn(one) { one.guild_id != guild }),
+        [removed(state.realm_id, left)],
+      )
+  }
+}
+
+/// The view with `guilds` in place of its own, one added or taken out: the channels, the
+/// loaded tabs and the news list follow, and `frames` go before the nameplate's flag and what
+/// the unit shows.
+fn regrouped(
+  state: State,
+  guilds: List(GuildStanding),
+  frames: List(Effect),
+) -> #(State, List(Effect)) {
+  let #(loaded, news) = case
+    same_guild(old: the_guild(state), new: guild_among(guilds))
+  {
+    True -> #(state.loaded, state.news)
+    False -> #(dict.new(), NewsNotAsked)
+  }
+  let new = State(..state, guilds:, loaded:, news:)
+  let moved = case state.listed {
+    True -> nameplate_moved(old: state, new:)
+    False -> []
+  }
+  #(
+    new,
+    list.flatten([
+      channels_moved(old: state.guilds, new: guilds),
+      frames,
+      moved,
+      shows(old: state, new:),
+    ]),
+  )
+}
+
+/// The guilds and circles of `guilds` that `others` does not hold.
+fn not_among(
+  guilds: List(GuildStanding),
+  others: List(GuildStanding),
+) -> List(GuildStanding) {
+  list.filter(guilds, fn(one) {
+    result.is_error(membership(others, one.guild_id))
+  })
+}
+
+/// The chat channel of each guild and circle that is gone left, then that of each new one
+/// joined.
+fn channels_moved(
+  old old: List(GuildStanding),
+  new new: List(GuildStanding),
+) -> List(Effect) {
+  list.append(
+    list.map(not_among(old, new), fn(guild) { LeaveChannel(guild.guild_id) }),
+    list.map(not_among(new, old), fn(guild) { JoinChannel(guild.guild_id) }),
+  )
+  |> list.map(Shell)
+}
+
+/// 0x4AC, when the nameplate moves from one guild or circle to another: the client sets its
+/// flag there and clears the others (`opcode.0x4ac`). The first one a character comes to hold
+/// needs none, since its 0x493 sets the flag and no other holds one.
+fn nameplate_moved(old old: State, new new: State) -> List(Effect) {
+  case shown_id(old), shown_id(new) {
+    Some(before), Some(after) if before != after -> [
+      sent(
+        guild_nameplate_change.message_id,
+        GuildNameplateChange(realm_id: new.realm_id, guild_id: number(after)),
+        guild_nameplate_change.encode,
+      ),
+    ]
+    Some(_), _ | None, _ -> []
+  }
+}
+
+fn same_guild(
+  old old: Option(GuildStanding),
+  new new: Option(GuildStanding),
+) -> Bool {
+  option.map(old, fn(guild) { guild.guild_id })
+  == option.map(new, fn(guild) { guild.guild_id })
 }
 
 /// 0x4D0: the guild's standard.
@@ -1832,48 +2114,48 @@ fn use_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
   option.map(old, fn(old) { old.bank_use }) == Some(guild.bank_use)
 }
 
-fn nameplate_of(guild: Option(GuildStanding)) -> Option(Nameplate) {
-  option.map(guild, fn(guild) {
-    Nameplate(guild_id: number(guild.guild_id), name: guild.name)
+/// What the character's unit shows of its guilds: the name and type of the one its nameplate
+/// shows and the ids of all, for a unit made after the standing came.
+pub fn nameplate(state state: State) -> Option(Nameplate) {
+  option.map(shown(state), fn(guild) {
+    Nameplate(
+      name: guild.name,
+      guild_type: guild.kind.guild_type,
+      guild_ids: list.map(state.guilds, fn(one) { number(one.guild_id) }),
+    )
   })
 }
 
-/// The id and name of the guild the character's unit shows, for a unit made after the standing
-/// came.
-pub fn nameplate(state state: State) -> Option(Nameplate) {
-  nameplate_of(state.guild)
-}
-
-/// The banner of the character's guild, which its holomark is drawn from.
+/// The banner the character's holomark is drawn from: its guild's, while the nameplate shows
+/// the guild.
 pub fn banner(state state: State) -> Option(GuildStandard) {
-  banner_of(state.guild)
+  case shown(state) {
+    Some(guild) if guild.kind == guild_kind.guild -> Some(guild.banner)
+    Some(_) | None -> None
+  }
 }
 
 fn banner_of(guild: Option(GuildStanding)) -> Option(GuildStandard) {
   option.map(guild, fn(guild) { guild.banner })
 }
 
-/// `Shows` when what the unit shows of the guild differs between two views.
-fn shows(
-  old old: Option(GuildStanding),
-  new new: Option(GuildStanding),
-) -> List(Effect) {
-  case
-    nameplate_of(old) == nameplate_of(new) && banner_of(old) == banner_of(new)
-  {
+/// `Shows` when what the unit shows of the guilds differs between two views.
+fn shows(old old: State, new new: State) -> List(Effect) {
+  case nameplate(old) == nameplate(new) && banner(old) == banner(new) {
     True -> []
     False -> [Shows]
   }
 }
 
-/// Whether the character may say a line on this channel of the guild `channel_id`: it holds
-/// that guild, and its rank has the channel's right. A view that does not hold has no channel.
+/// Whether the character may say a line on this channel of the guild or circle `channel_id`:
+/// it holds that one, the channel is one of its kind and its rank has the channel's right. A
+/// view that does not hold has no channel.
 pub fn may_say(
   state state: State,
   channel_type channel_type: ChannelType,
   channel_id channel_id: Int,
 ) -> Result(Nil, ChatChannelResult) {
-  case state.service, held(state, channel_id) {
+  case state.service, held_channel(state, channel_type, channel_id) {
     Up(..), Ok(guild) -> {
       let rights = own_rights(guild)
       let may = case channel_type == chat_channel.GuildOfficer {
@@ -1891,14 +2173,14 @@ pub fn may_say(
   }
 }
 
-/// Whether the character's client is shown a line told on this channel of the guild
-/// `channel_id`: it holds that guild, and officer chat shows only to the officers.
+/// Whether the character's client is shown a line told on this channel of the guild or circle
+/// `channel_id`: it holds that one, and officer chat shows only to the officers.
 pub fn hears(
   state state: State,
   channel_type channel_type: ChannelType,
   channel_id channel_id: Int,
 ) -> Bool {
-  case held(state, channel_id) {
+  case held_channel(state, channel_type, channel_id) {
     Ok(guild) ->
       channel_type != chat_channel.GuildOfficer
       || guild_change.may_chat_as_officer(permissions: own_rights(guild))
@@ -1906,15 +2188,33 @@ pub fn hears(
   }
 }
 
-/// The guild `channel_id` as the view holds it, if it does.
-fn held(state: State, channel_id: Int) -> Result(GuildStanding, Nil) {
-  case state.settled, state.guild {
-    True, Some(guild) ->
-      case number(guild.guild_id) == channel_id {
-        True -> Ok(guild)
-        False -> Error(Nil)
-      }
+/// The guild or circle of the id `guild_id` as the view holds it, if it does.
+fn held(state: State, guild_id: Int) -> Result(GuildStanding, Nil) {
+  case state.settled {
+    True -> membership(state.guilds, GuildId(guild_id))
+    False -> Error(Nil)
+  }
+}
+
+/// As `held`, for what only a guild has.
+fn held_guild(state: State, guild_id: Int) -> Result(GuildStanding, Nil) {
+  let named = GuildId(guild_id)
+  case state.settled, the_guild(state) {
+    True, Some(guild) if guild.guild_id == named -> Ok(guild)
     _, _ -> Error(Nil)
+  }
+}
+
+/// As `held`, when the channel is one of that group's kind.
+fn held_channel(
+  state: State,
+  channel_type: ChannelType,
+  guild_id: Int,
+) -> Result(GuildStanding, Nil) {
+  use guild <- result.try(held(state, guild_id))
+  case list.contains(guild.kind.chat_channels, chat_channel.id(channel_type)) {
+    True -> Ok(guild)
+    False -> Error(Nil)
   }
 }
 
@@ -1946,7 +2246,7 @@ pub fn watch_ended(
             State(
               ..state,
               settled: False,
-              roster_out: False,
+              rosters_out: [],
               logs_out: [],
               changes: NoChange,
             )
@@ -1958,7 +2258,7 @@ pub fn watch_ended(
               State(
                 ..state,
                 service: Down,
-                roster_out: False,
+                rosters_out: [],
                 logs_out: [],
                 changes: NoChange,
               ),
@@ -1999,7 +2299,11 @@ pub fn told(
       let invitee =
         guild_invite.Invitee(
           name: player.name,
-          in_guild: option.is_some(state.guild),
+          member: result.is_ok(membership(state.guilds, invitation.guild)),
+          full: guild_kind.full(
+            kind: invitation.kind,
+            held: list.map(state.guilds, fn(one) { one.kind }),
+          ),
           settled: state.settled,
           ignores: list.contains(
             ignores,
@@ -2043,6 +2347,13 @@ pub fn invite_answered(
     guild_invite.answered(invites: state.invites, accepted:)
   let #(state, effects) = inviting(state, #(invites, effects))
   case answered {
+    // The window of a circle's invitation stays open when the invitation runs out
+    // (`lua.CirclesMain.invite_window`), so an accept may find none held.
+    guild_invite.NothingHeld if accepted -> {
+      let none =
+        refused(state:, guild_id: 0, result: guild_result.NoPendingInvites)
+      #(state, list.append(effects, none))
+    }
     guild_invite.NothingHeld | guild_invite.Declined -> #(state, effects)
     guild_invite.Accepted(held:) -> {
       let guild = held.invitation.guild
@@ -2090,7 +2401,7 @@ const tab_data_base = 100
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
-      "The guild operations of a vote, the nameplate and recruitment (0x04B1) are answered UnableToProcess.",
+      "The guild operations of a vote and recruitment (0x04B1) are answered UnableToProcess.",
       "A paid guild summon that does not appear (the map refuses the creature, the store's answer is lost, or the member who activated it is gone before the answer) leaves its influence spent and the perk active for its ten minutes.",
       "A member whose character is deleted leaves its guild without a line in the guild's news list.",
       "A guild perk that needs a guild achievement (the money bonus, the repair vendor and the flask perks 16, 21 and 25) cannot be bought: guild achievements are not built.",
@@ -2115,10 +2426,17 @@ pub fn gaps() -> List(gap.Entry) {
       "A banner's colours reach the item visuals and change nothing to see, since no banner display has a dye map.",
       "A guild's standard is not planted as an object in the world and not shown in a house.",
       "The second request that sets a guild's standard (0x04CF, Lua SetStandard) is not taken: no shipped window sends it, and what retail did with it is not known.",
-      "War parties, arena teams, circles and communities (guild types 2 to 7 of 0x0481) are not built.",
+      "War parties, arena teams and communities (guild types 3 to 7 of 0x0481) are not built.",
+      "That the nameplate shows the guild before a circle when nothing was picked is the server's choice.",
+      "That no holomark is drawn while the nameplate shows a circle is a guess.",
+      "A guild and a circle of one name are both marked in the character window, since the client compares names.",
+      "An accept pressed on the window of a circle's invitation that ran out takes whichever invitation the player holds, a guild's too: the client's answer (0x0490) names none.",
+      "The vote right of a circle's ranks gives nothing: votes are not built.",
+      "That a request a circle has no use for is answered UnableToProcess is the server's choice.",
+      "A player who holds an invitation is told that its own invitation which ran out was declined.",
       "Of a guild's flags word only the tax is kept: a change with the recruiting, mercenary or rename flag is refused, and a guild's recruitment listing and classification (0x0480, 0x049F) are not built.",
       "PvP ratings and the queue of a guild (0x04C1, 0x04C3) are sent as zero.",
-      "A guild's name is not changed (0x04AF), and a member does not choose which guild's name is shown (0x04AC).",
+      "A guild's name is not changed (0x04AF).",
     ],
     gap.Entry(area: "Guilds", missing: _),
   )
@@ -2170,7 +2488,7 @@ fn data(
     guild_id: number(guild.guild_id),
     name: guild.name,
     flags: guild.flags,
-    guild_type: guild_kind.guild,
+    guild_type: guild.kind.guild_type,
     rank_1: slot(0),
     rank_2: slot(1),
     rank_3: slot(2),
@@ -2185,10 +2503,10 @@ fn data(
     member_count: guild.member_count,
     online_count:,
     influence: guild.influence,
-    bonus_influence_remaining: guild_bank.bonus_left(
-      tables:,
-      used: guild.bonus_used,
-    ),
+    bonus_influence_remaining: case guild.kind.holds_things {
+      True -> guild_bank.bonus_left(tables:, used: guild.bonus_used)
+      False -> 0
+    },
     money: guild.bank_money,
     war_coins: 0,
     bank_tab_count: tab_count,
@@ -2270,14 +2588,21 @@ fn ranks_frame(
   )
 }
 
-/// 0x497 with each guild of the character, the member's record of it and its bank state.
+/// 0x497 with each guild and circle of the character, the member's record of it and its bank
+/// state. Its index is the place of `shown`, whose name the nameplate shows; the count of the
+/// list shows none (`opcode.0x497.no_nameplate`).
 fn list_frame(
   guilds: List(#(GuildData, GuildMember, GuildBankState)),
+  shown: Option(GuildId),
 ) -> Effect {
+  let ahead =
+    list.take_while(guilds, fn(guild) {
+      Some(GuildId({ guild.0 }.guild_id)) != shown
+    })
   sent(
     guild_list.message_id,
     GuildList(
-      nameplate_guild_index: 0,
+      nameplate_guild_index: list.length(ahead),
       guilds: list.map(guilds, fn(guild) { guild.0 }),
       members: list.map(guilds, fn(guild) { guild.1 }),
       bank_states: list.map(guilds, fn(guild) { guild.2 }),
@@ -2317,7 +2642,7 @@ pub fn bonus(
 ) -> guild_perk_bonus.Bonus {
   guild_perk_bonus.of(
     tables:,
-    perks: list.filter_map(perks_of(state.guild), fn(perk) {
+    perks: list.filter_map(perks_of(the_guild(state)), fn(perk) {
       running_until(perk, now_unix_ms)
       |> result.replace(perk.perk_id)
     }),
