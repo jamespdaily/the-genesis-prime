@@ -104,7 +104,17 @@ pub fn ended(
       unended(state:, why: "a later login holds the character")
     store.SaveRefused(constraint:) ->
       unended(state:, why: "the database refused it: " <> constraint)
-    _ -> unended(state:, why: "the store answered as to another request")
+    store.ItemMade(..)
+    | store.StacksMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
+    | store.CurrencySet(..) ->
+      unended(state:, why: "the store answered as to another request")
   }
 }
 

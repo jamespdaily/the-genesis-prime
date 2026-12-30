@@ -3875,8 +3875,8 @@ pub fn rental_buff(
 pub fn lasting_for(spell spell: Spell, duration_ms duration_ms: Int) -> Spell {
   let effects =
     list.map(spell.effects, fn(planned) {
-      case planned.kind {
-        LastingEffect(lasting: held) -> {
+      case as_lasting(planned.kind) {
+        Ok(held) -> {
           let row =
             lasting.LastingRow(..held.row, lasts: lasts.For(duration_ms:))
           PlannedEffect(
@@ -3884,7 +3884,7 @@ pub fn lasting_for(spell spell: Spell, duration_ms duration_ms: Int) -> Spell {
             kind: LastingEffect(lasting: Lasting(..held, row:)),
           )
         }
-        _ -> planned
+        Error(Nil) -> planned
       }
     })
   Spell(..spell, effects:)
