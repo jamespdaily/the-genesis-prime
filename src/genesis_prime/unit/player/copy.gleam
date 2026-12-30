@@ -20,7 +20,7 @@
 //// Copy(revision, TitleChanged(id), before)
 ////   ─▶ `before`, 0x189 for the player, the news `TitleChanged` to each viewer; the unit's record holds id
 //// Copy(revision, GuildChanged(nameplate, holomark), before)
-////   ─▶ `before`; for a changed name or id, 0x4ae and 0x4d4 for the player and the news `GuildChanged` to
+////   ─▶ `before`; for a changed name, type or ids, 0x4ae and 0x4d4 for the player and the news `GuildChanged` to
 ////      each viewer, and the record holds them; then the holomark's visuals that changed, as the look's
 //// Copy(revision, BodyChanged(visuals, bones), before)
 ////   ─▶ `before`, the look 0x933 and its news for the slots that changed, then 0x931 and
@@ -48,7 +48,6 @@
 ////   new level, and a change of the worn items is a copy of its own, written as the look, the
 ////   properties, the warnings and the standing spells, in that order.
 
-import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/data/table/loader/store as table_store
@@ -291,7 +290,8 @@ fn guilded(
   Copied(..named, state:, outs: list.append(named.outs, drawn))
 }
 
-/// The guild's name and ids, when they changed: as `titled`, with 0x4ae and 0x4d4.
+/// The name and type over the head and the guild ids, when any changed: as `titled`, with
+/// 0x4ae and 0x4d4.
 fn renamed(
   held held: unit_state.State,
   nameplate nameplate: Option(copy.Nameplate),
@@ -300,13 +300,15 @@ fn renamed(
   let #(guild_name, guild_type, guild_ids) = case nameplate {
     Some(nameplate) -> #(
       nameplate.name,
-      guild_kind.guild.guild_type,
-      list.take(nameplate.guild_ids, 1),
+      nameplate.guild_type,
+      nameplate.guild_ids,
     )
     None -> #("", 0, [])
   }
   use <- bool.guard(
-    when: held.unit.guild_name == guild_name && held.unit.guild_ids == guild_ids,
+    when: held.unit.guild_name == guild_name
+      && held.unit.guild_type == guild_type
+      && held.unit.guild_ids == guild_ids,
     return: Copied(state: held, outs: written, standing: False),
   )
   let state =

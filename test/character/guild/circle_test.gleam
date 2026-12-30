@@ -173,7 +173,7 @@ pub fn circle_world_entry_lists_each_once_test() -> Nil {
     == [False, True, False]
     as "a circle has no influence"
   assert list.length(sent.members) == 3 && list.length(sent.bank_states) == 3
-  assert channels(effects) == [GuildId(7)]
+  assert channels(effects) == [GuildId(100), GuildId(7), GuildId(101)]
 
   let #(_, effects) =
     given(
@@ -182,8 +182,8 @@ pub fn circle_world_entry_lists_each_once_test() -> Nil {
       guilds.standing_of([ring(1, 100), ring(1, 101)]),
     )
   let assert [sent] = lists(effects)
-  assert sent.nameplate_guild_index == 2 as "circles alone: the count"
-  assert channels(effects) == []
+  assert sent.nameplate_guild_index == 0 as "circles alone: the first"
+  assert channels(effects) == [GuildId(100), GuildId(101)]
 
   let unsettled = given(state, own(), Unsettled).0
   let #(_, effects) = given(unsettled, own(), guilds.standing_of(all))
@@ -310,14 +310,17 @@ pub fn circle_is_founded_without_a_registrar_test() -> Nil {
     as "no purse message"
   assert currency.credits(currencies: founded.currencies) == 0
   assert ids(founded.guild) == [7, 102]
-  let assert [TellGuilds(message: FromCharacter(command: Enter(..), ..), ..)] =
+  let assert [
+    JoinChannel(GuildId(102)),
+    TellGuilds(message: FromCharacter(command: Enter(..), ..), ..),
+  ] =
     list.filter_map(outs, fn(out) {
       case out {
         Guilded(effect:) -> Ok(effect)
         _ -> Error(Nil)
       }
     })
-    as "no channel, and an Enter"
+    as "the circle's channel, and an Enter"
 
   // On a view that does not hold the circle is added, and the view still does not hold.
   let unsettled = given(member_of(own(), [oak(1)]), own(), Unsettled).0
@@ -459,7 +462,7 @@ pub fn circle_never_stands_for_the_guild_test() -> Nil {
   assert guilds.told(news(7)) == [News(guild: GuildId(7), sent_ms: 0)]
   assert guilds.results(guilds.frames(news(100)))
     == [guild_result.UnableToProcess]
-  // The unit and the who list read the guild from here.
+  // With nothing picked the unit shows the guild.
   assert guild.nameplate(both) == Some(Nameplate("Guild7", 1, [100, 7]))
   assert guild.banner(both) == Some(banner)
   let group = [own().character_id, guilds.character(2)]
@@ -472,7 +475,7 @@ pub fn circle_never_stands_for_the_guild_test() -> Nil {
   let circles = member_of(own(), [ring(1, 100)])
   assert guild.taxing_guild(state: circles) == None
   assert guild.tab_count(state: circles) == 0
-  assert guild.nameplate(circles) == None
+  assert guild.nameplate(circles) == Some(Nameplate("Circle100", 2, [100]))
   assert bank(circles, 100) == Error(guild_result.UnableToProcess)
   assert bank(circles, 7) == Error(guild_result.NotInAGuild)
 }

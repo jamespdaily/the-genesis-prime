@@ -148,7 +148,8 @@ pub type Outcome {
   Joined(scope: Scope)
   /// Said to the members of the speaker's group, through the groups service.
   Grouped
-  /// Said to the members of the speaker's guild whose view shows the channel.
+  /// Said to the members of one of the speaker's guilds or circles whose view shows the
+  /// channel.
   Guilded
   /// Said to the members of a custom channel the speaker holds.
   Membership
@@ -167,8 +168,7 @@ pub fn outcome(row_id row_id: Int) -> Result(Outcome, Nil) {
     33 -> Ok(Joined(scope: RealmScope))
     1 | 2 | 3 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 31 -> Ok(ServerOnly)
     7 -> Ok(Grouped)
-    15 | 16 -> Ok(Guilded)
-    17 -> Ok(Gap(reason: "a circle's chat is not built"))
+    15 | 16 | 17 -> Ok(Guilded)
     47 -> Ok(Gap(reason: "no community exists"))
     29 | 30 -> Ok(Gap(reason: "no war party exists"))
     19 | 32 ->
@@ -196,7 +196,7 @@ pub fn gaps() -> List(gap.Entry) {
       "The scope of ZonePvP, Trade and Nexus is a guess: the client's code settles no one's, so a line on ZonePvP or Trade reaches every player of the speaker's map run under the same top zone, as a Zone line does, and a line on Nexus reaches every player of the realm, which bezgelor's realm-wide Nexus is the lead for.",
     ),
     chat(
-      "Society and Community are held by the client and the server joins no player to one, so a line on either is refused as a channel the player does not hold, until the guild step builds them.",
+      "Community is held by the client and the server joins no player to one, so a line on it is refused as a channel the player does not hold, until the guild step builds it.",
     ),
     chat(
       "WarParty and WarPartyOfficer are held by the client and the server joins no player to one, so a line on either is refused as a channel the player does not hold, until the war party step builds them.",

@@ -1929,7 +1929,10 @@ fn joining_a_play(
                 status:,
                 invites: friend_invite.starting(numbers: invite_numbers),
                 group: group.starting(next_watch: next_group_watch),
-                guild: guild.starting(next_invite: next_guild_invite),
+                guild: guild.State(
+                  ..guild.starting(next_invite: next_guild_invite),
+                  pick: status.stored.nameplate_guild,
+                ),
                 channels: custom_channels.starting(entry: last_channel_entry),
                 who: who_list.new(),
                 reward_tracks: reward_tracks.kept,

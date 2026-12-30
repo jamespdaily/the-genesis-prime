@@ -230,7 +230,7 @@ pub fn an_event_counts_toward_the_rows_that_name_it_test() -> Nil {
       #("a dungeon", won(145), []),
       #("an event no row names", won(262), []),
       #("a bought decor", achievement_earn.DecorBought, [4999]),
-      #("a guild", achievement_earn.GuildJoined, [4883]),
+      #("a guild", achievement_earn.GuildJoined(1), [4883]),
       #("a group", achievement_earn.GroupJoined, [4885]),
       #("a friend", achievement_earn.FriendAdded, [4886]),
       #(

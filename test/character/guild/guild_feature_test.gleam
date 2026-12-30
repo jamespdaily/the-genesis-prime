@@ -156,8 +156,12 @@ fn shell(effects: List(Effect)) -> List(ShellEffect) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Shell(effect:) -> Ok(effect)
-      guild.Log(..) | Send(..) | Shows | guild.Mailed | guild.Calls(..) ->
-        Error(Nil)
+      guild.Log(..)
+      | Send(..)
+      | Shows
+      | guild.Mailed
+      | guild.Picks(..)
+      | guild.Calls(..) -> Error(Nil)
     }
   })
 }
@@ -1310,7 +1314,6 @@ pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil
   list.each(
     [
       guild_operation.NominateOrVote,
-      guild_operation.SetNameplate,
       guild_operation.SetRecruitment,
     ],
     fn(operation) {

@@ -23,8 +23,9 @@ pub fn who_row(state state: State, rules rules: Rules) -> who.WhoPlayer {
     character_id: store.character_id_number(id: state.character_id),
     name: state.loaded.name,
     realm_name: rules.realm_name,
-    guild_name: option.map(guild.nameplate(state.guild), fn(shown) {
-      shown.name
+    // The guild's name, never a circle's: the list's search field is a guild's name.
+    guild_name: option.map(guild.the_guild(state.guild), fn(guild) {
+      guild.name
     }),
     level: state.loaded.level,
     race_id: state.loaded.race_id.value,

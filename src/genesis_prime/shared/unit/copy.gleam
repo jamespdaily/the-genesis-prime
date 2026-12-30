@@ -106,7 +106,8 @@ pub type Change {
   /// The player's body after a new look bought at a stylist, whole: the body visuals of the look
   /// (no worn item's) and the bone values.
   BodyChanged(visuals: List(ItemVisual), bones: List(Int))
-  /// The guild the player's nameplate shows, `None` for none: the unit writes 0x4ae and 0x4d4
+  /// The guild or circle the player's nameplate shows and the ids of all it is in, `None` for
+  /// none: the unit writes 0x4ae and 0x4d4
   /// for its own unit to the player's client, holds both on the record its 0x262 for a later
   /// viewer carries, and tells its viewers `unit_news.GuildChanged`.
   GuildChanged(nameplate: Option(Nameplate), holomark: Option(Holomark))
