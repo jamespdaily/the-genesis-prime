@@ -20,7 +20,7 @@
 //// Copy(revision, TitleChanged(id), before)
 ////   ─▶ `before`, 0x189 for the player, the news `TitleChanged` to each viewer; the unit's record holds id
 //// Copy(revision, GuildChanged(nameplate, holomark), before)
-////   ─▶ `before`; for a changed name, type or ids, 0x4ae and 0x4d4 for the player and the news `GuildChanged` to
+////   ─▶ `before`; for a changed name, type or ids, 0x4ae (a changed name or type) and 0x4d4 for the player and the news `GuildChanged` to
 ////      each viewer, and the record holds them; then the holomark's visuals that changed, as the look's
 //// Copy(revision, BodyChanged(visuals, bones), before)
 ////   ─▶ `before`, the look 0x933 and its news for the slots that changed, then 0x931 and
@@ -291,7 +291,7 @@ fn guilded(
 }
 
 /// The name and type over the head and the guild ids, when any changed: as `titled`, with
-/// 0x4ae and 0x4d4.
+/// 0x4d4, and 0x4ae ahead of it when the name or the type changed.
 fn renamed(
   held held: unit_state.State,
   nameplate nameplate: Option(copy.Nameplate),
@@ -305,10 +305,14 @@ fn renamed(
     )
     None -> #("", 0, [])
   }
+  let named = case
+    held.unit.guild_name == guild_name && held.unit.guild_type == guild_type
+  {
+    True -> None
+    False -> Some(#(guild_name, guild_type))
+  }
   use <- bool.guard(
-    when: held.unit.guild_name == guild_name
-      && held.unit.guild_type == guild_type
-      && held.unit.guild_ids == guild_ids,
+    when: named == None && held.unit.guild_ids == guild_ids,
     return: Copied(state: held, outs: written, standing: False),
   )
   let state =
@@ -319,8 +323,7 @@ fn renamed(
   let frames =
     connection_frames.unit_guild_frames(
       unit_id: held.unit_id,
-      guild_name:,
-      guild_type:,
+      named:,
       guild_ids:,
     )
   Copied(
@@ -331,7 +334,7 @@ fn renamed(
       [
         unit_tell.broadcast(
           entered: state,
-          news: unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:),
+          news: unit_news.GuildChanged(named:, guild_ids:),
         ),
       ],
     ]),

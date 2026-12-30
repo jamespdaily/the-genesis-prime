@@ -1452,8 +1452,7 @@ pub fn guild_viewer_writes_the_guild_of_a_unit_it_shows_test() -> Nil {
       game_connection_support.news_sent_by_a_peer(
         unit_id: 9,
         news: unit_news.GuildChanged(
-          guild_name: "The Dawn Guard",
-          guild_type: 1,
+          named: Some(#("The Dawn Guard", 1)),
           guild_ids: [7],
         ),
       ),

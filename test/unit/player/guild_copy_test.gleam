@@ -82,11 +82,7 @@ pub fn guild_nameplate_shows_to_a_new_viewer_test() -> Nil {
   assert broadcast
     == unit_tell.broadcast(
       entered: guilded,
-      news: unit_news.GuildChanged(
-        guild_name: "Moon",
-        guild_type: 1,
-        guild_ids: [7],
-      ),
+      news: unit_news.GuildChanged(named: Some(#("Moon", 1)), guild_ids: [7]),
     )
   let #(left, _) =
     told(unit: guilded, revision: 2, nameplate: None, holomark: None)
@@ -132,6 +128,24 @@ pub fn guild_nameplate_shows_to_a_new_viewer_test() -> Nil {
       guild_name: "Moon",
       guild_type: 1,
     ))
+  // Another circle joined changes the ids alone: no viewer is sent the name again.
+  let #(joined, outs) =
+    told(
+      unit: typed,
+      revision: 3,
+      nameplate: Some(
+        copy.Nameplate(name: "Moon", guild_type: 1, guild_ids: [7, 100, 101]),
+      ),
+      holomark: None,
+    )
+  assert created(joined) == #("Moon", 1, [7, 100, 101])
+  let assert [unit_out.Write(ids), broadcast, ..] = outs
+  assert ids.message_id == guild_unit_ids.message_id
+  assert broadcast
+    == unit_tell.broadcast(
+      entered: joined,
+      news: unit_news.GuildChanged(named: None, guild_ids: [7, 100, 101]),
+    )
 }
 
 /// The slot and display of each visual of the one 0x933 the unit writes, which its viewers are

@@ -3087,39 +3087,31 @@ fn own_status_saved(
       session_epoch:,
       blocked:,
     ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.save_friend_requests_blocked(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          blocked,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) { own_status_held(held: row.held) },
-        refused: store.OwnStatusRefused,
+      use connection, account, character, epoch <- own_value_saved(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        held: fn(row: sql.SaveFriendRequestsBlockedRow) { row.held },
+      )
+      sql.save_friend_requests_blocked(
+        connection,
+        character,
+        account,
+        epoch,
+        blocked,
       )
     }
     store.SaveNameplateGuild(account_id:, character_id:, session_epoch:, guild:) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
       let store.GuildId(guild) = guild
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.save_nameplate_guild(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          guild,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) { own_status_held(held: row.held) },
-        refused: store.OwnStatusRefused,
+      use connection, account, character, epoch <- own_value_saved(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        held: fn(row: sql.SaveNameplateGuildRow) { row.held },
       )
+      sql.save_nameplate_guild(connection, character, account, epoch, guild)
     }
     store.SaveHolomarkChoice(
       account_id:,
@@ -3127,23 +3119,50 @@ fn own_status_saved(
       session_epoch:,
       choice:,
     ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.save_holomark_choice(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          store.holomark_number(choice),
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) { own_status_held(held: row.held) },
-        refused: store.OwnStatusRefused,
+      use connection, account, character, epoch <- own_value_saved(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        held: fn(row: sql.SaveHolomarkChoiceRow) { row.held },
+      )
+      sql.save_holomark_choice(
+        connection,
+        character,
+        account,
+        epoch,
+        store.holomark_number(choice),
       )
     }
   }
+}
+
+/// The save of one value of the character's own status: `statement` runs under the character's
+/// lock with the numbers of the account, the character and the login, and `held` reads from its
+/// one row whether that login still holds the character.
+fn own_value_saved(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  held held: fn(row) -> Int,
+  statement statement: fn(pog.Connection, Int, Int, Int) ->
+    Result(pog.Returned(row), pog.QueryError),
+) -> Result(store.OwnStatusAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    statement(
+      connection,
+      account_id,
+      character_id,
+      store.session_epoch_number(session_epoch),
+    )
+  })
+  |> one_row_answer(
+    answer: fn(row) { own_status_held(held: held(row)) },
+    refused: store.OwnStatusRefused,
+  )
 }
 
 fn own_status_held(held held: Int) -> store.OwnStatusAnswer {

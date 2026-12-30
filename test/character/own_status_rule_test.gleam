@@ -617,6 +617,20 @@ pub fn a_play_starts_with_the_stored_status_test() -> Nil {
   assert frames
     == [status("A note", "Nick", Invisible, 1), support.flags_frame(2)]
 
+  // The pick of the nameplate is the guild feature's from the start.
+  let picking =
+    world_entry_support.entry_with_status(
+      tables:,
+      character: medic,
+      status: store.OwnStatus(
+        social: support.social(),
+        friend_requests_blocked: False,
+        holomark: store.no_holomark_choice,
+        nameplate_guild: Some(GuildId(100)),
+      ),
+    )
+  assert picking.character.guild.pick == Some(GuildId(100))
+
   // A join from inside the world sends none.
   let #(_, _, effects) =
     world_entry_support.rejoined(
