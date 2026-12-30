@@ -52,6 +52,11 @@ type Asked {
   )
 }
 
+/// Why the arguments are refused.
+type Refused {
+  Refused(words: String)
+}
+
 pub fn main() -> Nil {
   let asked = case
     parsed(
@@ -67,7 +72,7 @@ pub fn main() -> Nil {
     )
   {
     Ok(asked) -> asked
-    Error(words) -> refuse(words)
+    Error(Refused(words:)) -> refuse(words)
   }
   let folder = case envoy.get("GENESIS_WORLD_DATA") {
     Ok(folder) -> folder
@@ -83,19 +88,17 @@ pub fn main() -> Nil {
   }
   let assert Some(creation_id) = asked.creation
     as "the arguments were checked to name a creation"
-  let creation = case
+  let creation =
     creation_table.get(
       tables: client_tables.shared(),
       id: CharacterCreationId(creation_id),
     )
-  {
-    Ok(creation) -> creation
-    Error(_) ->
+    |> result.lazy_unwrap(fn() {
       refuse("no CharacterCreation row " <> int.to_string(creation_id))
-  }
+    })
   let prepared = case prepared(asked, creation.faction_id) {
     Ok(prepared) -> prepared
-    Error(words) -> refuse(words)
+    Error(Refused(words:)) -> refuse(words)
   }
   // The seeds of the server's connections are made from this name.
   let name =
@@ -146,20 +149,23 @@ pub fn main() -> Nil {
   dev_exit.halt(0)
 }
 
-fn parsed(arguments: List(String), asked: Asked) -> Result(Asked, String) {
+fn parsed(arguments: List(String), asked: Asked) -> Result(Asked, Refused) {
   case arguments {
     [] ->
       case asked.creation, asked.leg, asked.level {
-        None, _, _ -> Error("--creation <CharacterCreation id> is needed")
+        None, _, _ ->
+          Error(Refused("--creation <CharacterCreation id> is needed"))
         _, Some(_), None | _, None, Some(_) ->
-          Error("--leg and --level go together")
+          Error(Refused("--leg and --level go together"))
         _, _, _ -> Ok(asked)
       }
     ["--grant-fare", ..rest] -> parsed(rest, Asked(..asked, grant_fare: True))
     [flag, value, ..rest] -> {
       use number <- result.try(
         int.parse(value)
-        |> result.replace_error(flag <> " takes a number, not " <> value),
+        |> result.replace_error(Refused(
+          flag <> " takes a number, not " <> value,
+        )),
       )
       use asked <- result.try(case flag {
         "--creation" -> Ok(Asked(..asked, creation: Some(number)))
@@ -167,11 +173,11 @@ fn parsed(arguments: List(String), asked: Asked) -> Result(Asked, String) {
         "--level" -> Ok(Asked(..asked, level: Some(number)))
         "--quests" -> Ok(Asked(..asked, quests: Some(number)))
         "--minutes" -> Ok(Asked(..asked, minutes: number))
-        _ -> Error("no such argument: " <> flag)
+        _ -> Error(Refused("no such argument: " <> flag))
       })
       parsed(rest, asked)
     }
-    [flag] -> Error("no such argument, or one with no value: " <> flag)
+    [flag] -> Error(Refused("no such argument, or one with no value: " <> flag))
   }
 }
 
@@ -180,7 +186,7 @@ fn parsed(arguments: List(String), asked: Asked) -> Result(Asked, String) {
 fn prepared(
   asked: Asked,
   faction_id: Int,
-) -> Result(Option(#(Leg, Int)), String) {
+) -> Result(Option(#(Leg, Int)), Refused) {
   case asked.leg, asked.level {
     Some(zone), Some(level) -> {
       let side = route_bot.side_of(faction_id:)
@@ -192,9 +198,9 @@ fn prepared(
         ])
       use leg <- result.try(
         list.find(legs, fn(leg) { leg.zone == zone })
-        |> result.replace_error(
+        |> result.replace_error(Refused(
           "zone " <> int.to_string(zone) <> " is no leg of the side",
-        ),
+        )),
       )
       let below =
         route_bot.onward(leg)
@@ -203,13 +209,13 @@ fn prepared(
       case level >= leg.level && level < below {
         True -> Ok(Some(#(leg, level)))
         False ->
-          Error(
+          Error(Refused(
             leg.name
             <> " is played at level "
             <> int.to_string(leg.level)
             <> " to "
             <> int.to_string(below - 1),
-          )
+          ))
       }
     }
     _, _ -> Ok(None)

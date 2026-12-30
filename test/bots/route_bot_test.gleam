@@ -270,7 +270,7 @@ fn faction_of(side: route_bot.Side) -> player_faction.PlayerFaction {
 /// The Ellevar and Celestion legs are entered below the level that would open them, so the
 /// open test is made at the leg's level.
 pub fn each_legs_zone_world_node_and_entry_level_agree_with_the_tables_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   list.each([Exile, Dominion], fn(side) {

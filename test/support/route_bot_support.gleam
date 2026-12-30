@@ -46,6 +46,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
+import support/already_there
 import support/character_support
 import support/game_wire_support
 import support/login_support
@@ -221,7 +222,11 @@ fn ended(
 }
 
 fn held(now: Subject(Now)) -> Now {
-  let assert Ok(value) = process.receive(now, 0)
+  let assert Ok(value) =
+    already_there.look(
+      now,
+      because: "this process left the message here and reads it back",
+    )
     as "the route holds what its last callback left"
   process.send(now, value)
   value
@@ -229,7 +234,9 @@ fn held(now: Subject(Now)) -> Now {
 
 fn hold(now: Subject(Now), change: fn(Now) -> Now) -> Nil {
   let value = change(held(now))
-  let assert Ok(_) = process.receive(now, 0) as "the value just held"
+  let assert Ok(_) =
+    already_there.look(now, because: "`held` just put the message back")
+    as "the value just held"
   process.send(now, value)
 }
 
@@ -423,10 +430,9 @@ fn giver_place(
   let places = places(world, world_id)
   let gives_here = fn(row) {
     list.any(creature_quest.given_quest_ids(row), fn(quest_id) {
-      case quest2.get(tables: world.tables, id: Quest2Id(quest_id)) {
-        Ok(quest) -> set.contains(zones, quest.world_zone_id)
-        Error(_) -> False
-      }
+      quest2.get(tables: world.tables, id: Quest2Id(quest_id))
+      |> result.map(fn(quest) { set.contains(zones, quest.world_zone_id) })
+      |> result.unwrap(False)
     })
   }
   let assert Ok(place) =

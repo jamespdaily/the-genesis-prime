@@ -14,14 +14,15 @@
 ////   still gives its report.
 
 import bots/aside_kind
+import bots/bot_frames
 import bots/bot_worker
 import bots/game_client
 import bots/quest_plan
 import bots/route_bot
 import bots/tutorial_bot
 import genesis_prime/character/quest/quest_turn_in
-import genesis_prime/data/message/experience_gained
-import genesis_prime/data/message/quest_state
+import genesis_prime/data/message/experience_gained.{type ExperienceGained}
+import genesis_prime/data/message/quest_state.{type QuestState}
 import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
@@ -172,47 +173,46 @@ fn with_aside(gathered: Gathered, aside: List(quest_plan.Aside)) -> Gathered {
   Gathered(..gathered, aside: list.append(kept, aside))
 }
 
+/// One frame, in the order read: what it creates, pays, completes or tells of the level.
 fn heard_frame(gathered: Gathered, frame: Frame) -> Gathered {
-  case frame.message_id {
-    0x0262 ->
-      case game_client.created_unit(frame.body) {
-        Ok(game_client.PlayerCreated(unit:)) ->
-          Gathered(..gathered, own: set.insert(gathered.own, unit.unit_id))
-        _ -> gathered
-      }
-    id if id == experience_gained.message_id -> {
-      let assert Ok(gained) = experience_gained.decode(frame.body)
-        as "0x1ac decodes"
-      let from = #(gathered.level, gained.source_kind)
-      Gathered(
-        ..gathered,
-        experience: dict.upsert(gathered.experience, from, fn(sum) {
-          option.unwrap(sum, 0) + gained.experience
-        }),
-      )
-    }
-    id if id == quest_state.message_id -> {
-      let assert Ok(told) = quest_state.decode(frame.body) as "0x35c decodes"
-      case
-        told.state == completed && !set.contains(gathered.marked, told.quest_id)
-      {
-        True ->
-          Gathered(..gathered, done: set.insert(gathered.done, told.quest_id))
-        False -> gathered
-      }
-    }
-    _ ->
-      case
-        game_client.levels_in(frames: [frame], units: set.to_list(gathered.own))
-      {
-        [level] ->
-          Gathered(
-            ..gathered,
-            level:,
-            reached: int.max(gathered.reached, level),
-          )
-        _ -> gathered
-      }
+  let one = [frame]
+  let gathered = case game_client.player_created_in(frames: one) {
+    Ok(player) ->
+      Gathered(..gathered, own: set.insert(gathered.own, player.unit_id))
+    Error(Nil) -> gathered
+  }
+  let gathered =
+    bot_frames.decoded(
+      one,
+      experience_gained.message_id,
+      experience_gained.decode,
+    )
+    |> list.fold(gathered, earned)
+  let gathered =
+    bot_frames.decoded(one, quest_state.message_id, quest_state.decode)
+    |> list.fold(gathered, told_state)
+  game_client.levels_in(frames: one, units: set.to_list(gathered.own))
+  |> list.fold(gathered, fn(gathered, level) {
+    Gathered(..gathered, level:, reached: int.max(gathered.reached, level))
+  })
+}
+
+fn earned(gathered: Gathered, gained: ExperienceGained) -> Gathered {
+  let from = #(gathered.level, gained.source_kind)
+  Gathered(
+    ..gathered,
+    experience: dict.upsert(gathered.experience, from, fn(sum) {
+      option.unwrap(sum, 0) + gained.experience
+    }),
+  )
+}
+
+fn told_state(gathered: Gathered, told: QuestState) -> Gathered {
+  case
+    told.state == completed && !set.contains(gathered.marked, told.quest_id)
+  {
+    True -> Gathered(..gathered, done: set.insert(gathered.done, told.quest_id))
+    False -> gathered
   }
 }
 

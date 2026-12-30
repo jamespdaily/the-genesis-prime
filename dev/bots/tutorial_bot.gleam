@@ -57,14 +57,14 @@ import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/gap
 import genesis_prime/data/kind/spline_kind
-import genesis_prime/data/message/bit_stream
-import genesis_prime/data/message/client_control_granted
-import genesis_prime/data/message/cast_result
-import genesis_prime/data/message/combat_log_immunity
-import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/ability_tiers
 import genesis_prime/data/message/action_set
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/client_control_granted
+import genesis_prime/data/message/combat_log_immunity
 import genesis_prime/data/message/currency_changed
+import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/half_float
 import genesis_prime/data/message/innate_index_set
@@ -79,9 +79,7 @@ import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
 }
 import genesis_prime/data/message/quest_state
-import genesis_prime/data/message/rapid_transport_request.{
-  RapidTransportRequest,
-}
+import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_cast_refused
@@ -956,27 +954,30 @@ pub fn play_route(
 ) -> Result(Played, Stuck) {
   let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
   let started = fn(bot: Bot) {
-    roam(Bot(
-      ..bot,
-      going: Some(Going(
-        route:,
-        leg: 0,
-        kills_in_leg: 0,
-        level_kills: #(0, 0),
-        hunt_over: None,
-        failed_hunts: 0,
-        completed_before: completed(log: bot.log),
-        abandoned: set.new(),
-      )),
-    ))
+    roam(
+      Bot(
+        ..bot,
+        going: Some(Going(
+          route:,
+          leg: 0,
+          kills_in_leg: 0,
+          level_kills: #(0, 0),
+          hunt_over: None,
+          failed_hunts: 0,
+          completed_before: completed(log: bot.log),
+          abandoned: set.new(),
+        )),
+      ),
+    )
   }
   use bot <- step(bot, "enter the simulation", entered)
   case begin {
     FromCreation(route_start:) -> {
-      use bot <- step(bot, "the quest and the ability the entry gave", preflight(
-        _,
-        route_start:,
-      ))
+      use bot <- step(
+        bot,
+        "the quest and the ability the entry gave",
+        preflight(_, route_start:),
+      )
       started(bot)
     }
     Prepared(level:) -> {
@@ -1000,9 +1001,16 @@ fn completed(log log: quest_plan.Log) -> Int {
 
 /// One turn of a route after another, until its end or a stop.
 fn roam(bot: Bot) -> Result(Played, Stuck) {
-  let assert Some(going) = bot.going as "a route's bot holds its route"
   use bot <- step(bot, "the world the server moved the bot to", followed)
   use bot <- step(bot, "the ability of the level", tidied)
+  case bot.going {
+    Some(going) -> turned(bot, going)
+    None -> Ok(played(bot))
+  }
+}
+
+/// The turn the route gives for the plan's next action, carried out.
+fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
   case quest_plan.next(sources: bot.env.sources, log: bot.log) {
     quest_plan.Pass(..) as pass ->
       roam(Bot(..bot, log: quest_plan.sent(log: bot.log, action: pass)))
@@ -1013,15 +1021,9 @@ fn roam(bot: Bot) -> Result(Played, Stuck) {
       }
       case going.route.turn(standing(bot:, going:, has_quest:)) {
         PlayQuest if has_quest ->
-          step(
-            bot,
-            name_of(action:),
-            carry_out_or_set_aside(_, action:),
-            roam,
-          )
+          step(bot, name_of(action:), carry_out_or_set_aside(_, action:), roam)
         PlayQuest | EndRoute -> Ok(played(bot))
-        HuntOne(creatures:) ->
-          step(bot, "the hunt", hunt(_, creatures:), roam)
+        HuntOne(creatures:) -> step(bot, "the hunt", hunt(_, creatures:), roam)
         RideTo(node_id:, onward:) ->
           step(bot, "the ride", ride(_, node_id:, onward:), roam)
         WalkTo(place:, onward:) ->
@@ -1032,7 +1034,7 @@ fn roam(bot: Bot) -> Result(Played, Stuck) {
             text: "!currency 1 " <> int.to_string(total),
             chat_message_id: 1,
           )
-          roam(heard_all(bot, settle))
+          roam(heard_all(bot))
         }
       }
     }
@@ -1067,10 +1069,10 @@ fn standing(
   )
 }
 
-/// The bot after `read`, with what it read folded into its log.
-fn heard_all(bot: Bot, read: fn(Bot) -> Bot) -> Bot {
+/// The bot after it read all the server has written, with that folded into its log.
+fn heard_all(bot: Bot) -> Bot {
   let began = list.length(bot.chunks)
-  heard_since(bot: read(bot), began:)
+  heard_since(bot: settle(bot), began:)
 }
 
 /// The bot between two steps of a route: each quest newly set aside abandoned, the frames read
@@ -1095,7 +1097,13 @@ const kept_when_achieved_flag = 0x8000
 
 /// The bot after it abandoned each quest set aside that it holds and the client would let go.
 fn abandoned(bot: Bot) -> Bot {
-  let assert Some(going) = bot.going as "a route's bot holds its route"
+  case bot.going {
+    Some(going) -> abandoning(bot, going)
+    None -> bot
+  }
+}
+
+fn abandoning(bot: Bot, going: Going) -> Bot {
   let fresh =
     quest_plan.aside(log: bot.log)
     |> list.map(fn(aside) { aside.quest_id })
@@ -1114,7 +1122,7 @@ fn abandoned(bot: Bot) -> Bot {
         )
       })
       let abandoned = list.fold(held, going.abandoned, set.insert)
-      heard_all(Bot(..bot, going: Some(Going(..going, abandoned:))), settle)
+      heard_all(Bot(..bot, going: Some(Going(..going, abandoned:))))
     }
   }
 }
@@ -1172,24 +1180,32 @@ fn moved(
         _ -> moves
       }
     0x0638 -> {
-      case unit_movement.decode(frame.body) {
-        Ok(moved) ->
-          case dict.get(moves, moved.unit_id) {
-            Ok(#(created, newest)) ->
-              dict.insert(moves, moved.unit_id, #(
-                created,
-                list.take([frame, ..newest], moves_kept),
-              ))
-            Error(Nil) -> moves
-          }
-        Error(_) -> moves
+      use moves, moved <- list.fold(
+        bot_frames.decoded(
+          [frame],
+          unit_movement.message_id,
+          unit_movement.decode,
+        ),
+        moves,
+      )
+      case dict.get(moves, moved.unit_id) {
+        Ok(#(created, newest)) ->
+          dict.insert(moves, moved.unit_id, #(
+            created,
+            list.take([frame, ..newest], moves_kept),
+          ))
+        Error(Nil) -> moves
       }
     }
     0x0355 ->
-      case unit_destroyed.decode(frame.body) {
-        Ok(destroyed) -> dict.delete(moves, destroyed.unit_id)
-        Error(_) -> moves
-      }
+      bot_frames.decoded(
+        [frame],
+        unit_destroyed.message_id,
+        unit_destroyed.decode,
+      )
+      |> list.fold(moves, fn(moves, destroyed) {
+        dict.delete(moves, destroyed.unit_id)
+      })
     _ -> moves
   }
 }
@@ -1255,45 +1271,43 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
   }
 }
 
+/// The bot with its route's state changed; a bot with no route has none to change.
+fn going_on(bot: Bot, change: fn(Going) -> Going) -> Bot {
+  Bot(..bot, going: option.map(bot.going, change))
+}
+
 /// The route's counts after a hunt that killed this many at the level.
 fn counted(bot: Bot, level level: Int, kills kills: Int) -> Bot {
-  let assert Some(going) = bot.going as "a route's bot holds its route"
+  use going <- going_on(bot)
   let at_level = case going.level_kills {
     #(at, made) if at == level -> made
     _ -> 0
   }
-  Bot(
-    ..bot,
-    going: Some(
-      Going(
-        ..going,
-        kills_in_leg: going.kills_in_leg + kills,
-        level_kills: #(level, at_level + kills),
-        failed_hunts: 0,
-      ),
-    ),
+  Going(
+    ..going,
+    kills_in_leg: going.kills_in_leg + kills,
+    level_kills: #(level, at_level + kills),
+    failed_hunts: 0,
   )
 }
 
 /// The route with its hunt at this level ended for this reason.
 fn hunt_ended(bot: Bot, end: HuntEnd) -> Bot {
-  let assert Some(going) = bot.going as "a route's bot holds its route"
   let level = quest_plan.level(log: bot.log)
-  Bot(
-    ..bot,
-    going: Some(
-      Going(..going, hunt_over: Some(#(level, end)), failed_hunts: 0),
-    ),
-  )
+  use going <- going_on(bot)
+  Going(..going, hunt_over: Some(#(level, end)), failed_hunts: 0)
 }
 
+/// The route with one more hunt failed; at the limit its hunt at this level is ended.
 fn hunt_failed(bot: Bot, words: String) -> Bot {
-  let assert Some(going) = bot.going as "a route's bot holds its route"
-  let failed = going.failed_hunts + 1
-  let bot = Bot(..bot, going: Some(Going(..going, failed_hunts: failed)))
-  case failed >= failed_hunts_limit {
-    True -> hunt_ended(bot, CouldNotFight(words:))
-    False -> bot
+  let bot =
+    going_on(bot, fn(going) {
+      Going(..going, failed_hunts: going.failed_hunts + 1)
+    })
+  case bot.going {
+    Some(going) if going.failed_hunts >= failed_hunts_limit ->
+      hunt_ended(bot, CouldNotFight(words:))
+    _ -> bot
   }
 }
 
@@ -1323,7 +1337,7 @@ fn walk(
   game_client.report_zone(game: bot.game, old: from, new: onward.zone)
   load_terrain(bot, zone: onward.zone)
   let refusals = left_behind(bot)
-  Ok(arrived(heard_all(Bot(..bot, zone: onward.zone), settle), onward:, refusals:))
+  Ok(arrived(heard_all(Bot(..bot, zone: onward.zone)), onward:, refusals:))
 }
 
 /// The quests never offered in the zone the bot is leaving.
@@ -1338,8 +1352,20 @@ fn arrived(
   onward onward: Onward,
   refusals refusals: Result(quest_plan.Refusals, quest_plan.Reason),
 ) -> Bot {
-  let assert Some(going) = bot.going as "a route's bot holds its route"
-  going.route.left(refusals, quest_plan.aside(log: bot.log))
+  case bot.going {
+    Some(going) -> going.route.left(refusals, quest_plan.aside(log: bot.log))
+    None -> Nil
+  }
+  let bot =
+    going_on(bot, fn(going) {
+      Going(
+        ..going,
+        leg: going.leg + 1,
+        kills_in_leg: 0,
+        hunt_over: None,
+        failed_hunts: 0,
+      )
+    })
   Bot(
     ..bot,
     env: Env(
@@ -1347,15 +1373,6 @@ fn arrived(
       sources: onward.sources,
       spawns: onward.spawns,
       places: onward.places,
-    ),
-    going: Some(
-      Going(
-        ..going,
-        leg: going.leg + 1,
-        kills_in_leg: 0,
-        hunt_over: None,
-        failed_hunts: 0,
-      ),
     ),
   )
 }
@@ -1372,7 +1389,10 @@ type Cast {
 /// The reading of the cast of this client cast id by the frames since its press: the refusal
 /// (0x7fc), the next world's entry, or an interrupt of the server's cast (its 0x7f9, or its
 /// 0x7fe with no 0x7f4).
-fn cast_of(frames frames: List(Frame), client_cast_id client_cast_id: Int) -> Cast {
+fn cast_of(
+  frames frames: List(Frame),
+  client_cast_id client_cast_id: Int,
+) -> Cast {
   let refused =
     bot_frames.decoded(
       frames,
@@ -1401,11 +1421,7 @@ fn cast_of(frames frames: List(Frame), client_cast_id client_cast_id: Int) -> Ca
     game_client.go_targets_in(frames:)
     |> list.map(fn(go) { go.0 })
   let ended_without_going =
-    bot_frames.decoded(
-      frames,
-      spell_finished.message_id,
-      spell_finished.decode,
-    )
+    bot_frames.decoded(frames, spell_finished.message_id, spell_finished.decode)
     |> list.any(fn(finished) {
       list.contains(server_casts, finished.cast_id)
       && !list.contains(went, finished.cast_id)
@@ -1450,26 +1466,33 @@ fn out_of_combat(
       Error(not_ridden(bot:, node_id:, why: "the fight does not end"))
     True -> {
       bot.env.advance(rest_step_ms)
-      out_of_combat(heard_all(bot, settle), node_id:, tries: tries - 1)
+      out_of_combat(heard_all(bot), node_id:, tries: tries - 1)
     }
   }
 }
 
+/// Why the bot does not ride, in words.
+type Unridden {
+  Unridden(why: String)
+}
+
 /// The client's checks of the ride as the bot reads them, with its fare held: the fare, or the
 /// check that fails.
-fn ride_checks(bot bot: Bot, node_id node_id: Int) -> Result(Int, String) {
+fn ride_checks(bot bot: Bot, node_id node_id: Int) -> Result(Int, Unridden) {
   let sources = bot.env.sources
   use family <- result.try(option.to_result(
     sources.zone_family,
-    "no zone family to read the player from",
+    Unridden("no zone family to read the player from"),
   ))
   use asker <- result.try(
     quest_plan.asker_of(sources:, family:, log: bot.log)
-    |> result.replace_error("the player cannot be read from the log"),
+    |> result.replace_error(Unridden("the player cannot be read from the log")),
   )
   use faction <- result.try(
     player_faction.faction_of(faction_id: family.factions.current)
-    |> result.replace_error("the faction is neither Exile nor Dominion"),
+    |> result.replace_error(Unridden(
+      "the faction is neither Exile nor Dominion",
+    )),
   )
   // A bot that read no 0xAD stands in a world no node names.
   let world = option.unwrap(bot.now_world, -1)
@@ -1482,7 +1505,7 @@ fn ride_checks(bot bot: Bot, node_id node_id: Int) -> Result(Int, String) {
       z: bot.at.2,
       facing: start_place.facing_of_quaternion(x: 0.0, y: 0.0, z: 0.0, w: 1.0),
     )
-    |> result.replace_error("the bot's world is not known"),
+    |> result.replace_error(Unridden("the bot's world is not known")),
   )
   case
     rapid_transport.decide(
@@ -1494,35 +1517,35 @@ fn ride_checks(bot bot: Bot, node_id node_id: Int) -> Result(Int, String) {
       in_combat: set.contains(bot.units.fighting, bot.own),
     )
   {
-    Error(rapid_transport.UnknownNode) -> Error("no such node")
-    Error(rapid_transport.TooNear) -> Error("too near the node")
-    Error(rapid_transport.NotOpen) -> Error("the node is not open")
-    Error(rapid_transport.InCombat) -> Error("in combat")
+    Error(rapid_transport.UnknownNode) -> Error(Unridden("no such node"))
+    Error(rapid_transport.TooNear) -> Error(Unridden("too near the node"))
+    Error(rapid_transport.NotOpen) -> Error(Unridden("the node is not open"))
+    Error(rapid_transport.InCombat) -> Error(Unridden("in combat"))
     Ok(ride) ->
       case bot.credits >= ride.fare {
         True -> Ok(ride.fare)
         False ->
-          Error(
+          Error(Unridden(
             "the fare of "
             <> int.to_string(ride.fare)
             <> " is not held: "
             <> int.to_string(bot.credits)
             <> " credits",
-          )
+          ))
       }
   }
 }
 
 /// The transport spell's cast time, by the client's rows.
-fn transport_cast_ms(bot: Bot) -> Result(Int, String) {
+fn transport_cast_ms(bot: Bot) -> Result(Int, Unridden) {
   let tables = bot.env.sources.tables
   use spells <- result.try(
     rapid_transport.spells_of(tables:)
-    |> result.replace_error("no transport spell in the tables"),
+    |> result.replace_error(Unridden("no transport spell in the tables")),
   )
   spell4.get(tables:, id: Spell4Id(spells.plain))
   |> result.map(fn(row) { row.cast_time })
-  |> result.replace_error("no row of the transport spell")
+  |> result.replace_error(Unridden("no row of the transport spell"))
 }
 
 fn cast_ride(
@@ -1533,13 +1556,15 @@ fn cast_ride(
 ) -> Result(Bot, Halt) {
   use _ <- result.try(
     ride_checks(bot:, node_id:)
-    |> result.map_error(fn(why) {
-      not_ridden(bot:, node_id:, why: "not asked for, " <> why)
+    |> result.map_error(fn(unridden) {
+      not_ridden(bot:, node_id:, why: "not asked for, " <> unridden.why)
     }),
   )
   use cast_ms <- result.try(
     transport_cast_ms(bot)
-    |> result.map_error(fn(why) { not_ridden(bot:, node_id:, why:) }),
+    |> result.map_error(fn(unridden) {
+      not_ridden(bot:, node_id:, why: unridden.why)
+    }),
   )
   let refusals = left_behind(bot)
   let client_cast_id = bot.cast_id
@@ -1594,12 +1619,7 @@ fn cast_ride(
           <> "; the bot read the node open, the distance kept, no fight and the fare held",
       ))
     Interrupted if tries > 1 ->
-      cast_ride(
-        heard_since(bot:, began:),
-        node_id:,
-        onward:,
-        tries: tries - 1,
-      )
+      cast_ride(heard_since(bot:, began:), node_id:, onward:, tries: tries - 1)
     Interrupted | Running ->
       Error(not_ridden(
         bot: heard_since(bot:, began:),
@@ -1865,8 +1885,7 @@ fn the_answer(
             <> int.to_string(choice),
         )
       {
-        Ok(read) ->
-          the_answer(bot: read, offer:, choice:, died:, halt:, since:)
+        Ok(read) -> the_answer(bot: read, offer:, choice:, died:, halt:, since:)
         Error(bot) ->
           Error(Stopped(
             bot:,
@@ -2632,10 +2651,7 @@ fn own_health_in(
   own own: Int,
   or or: Option(Int),
 ) -> Option(Int) {
-  game_client.own_health_of(
-    events: game_client.fight_in(frames:),
-    unit: own,
-  )
+  game_client.own_health_of(events: game_client.fight_in(frames:), unit: own)
   |> list.last
   |> option.from_result
   |> option.or(or)
@@ -2643,11 +2659,7 @@ fn own_health_in(
 
 /// The last maximum health (property 7) a 0x93a of the frames gives the unit, `or` when none
 /// does.
-fn full_health_in(
-  frames frames: List(Frame),
-  own own: Int,
-  or or: Int,
-) -> Int {
+fn full_health_in(frames frames: List(Frame), own own: Int, or or: Int) -> Int {
   bot_frames.decoded(
     frames,
     unit_properties_changed.message_id,
@@ -2675,14 +2687,17 @@ fn credits_in(frames frames: List(Frame), or or: Int) -> Int {
         _ -> credits
       }
     0x025E ->
-      case player_character_state.decode(frame.body) {
-        Ok(state) ->
-          case state.currencies {
-            <<first:little-size(64), _:bytes>> -> first
-            _ -> credits
-          }
-        Error(_) -> credits
-      }
+      bot_frames.decoded(
+        [frame],
+        player_character_state.message_id,
+        player_character_state.decode,
+      )
+      |> list.fold(credits, fn(credits, state) {
+        case state.currencies {
+          <<first:little-size(64), _:bytes>> -> first
+          _ -> credits
+        }
+      })
     _ -> credits
   }
 }

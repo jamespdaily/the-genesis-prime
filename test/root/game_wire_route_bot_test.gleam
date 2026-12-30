@@ -20,7 +20,7 @@ import unitest
 /// with a next leg at TaxiNode 195 (World 1061, fare 54670: the rapid transport test's own).
 /// The fare is granted, the bot rides, and it takes its next turn in World 1061.
 pub fn after_a_ride_the_route_bot_plays_on_in_the_new_world_whole_server_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let assert Ok(algoroc) =
     list.find(route_bot.legs(side: route_bot.Exile), fn(leg) { leg.level == 6 })
