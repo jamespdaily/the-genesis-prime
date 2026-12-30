@@ -1455,7 +1455,14 @@ fn ride(
   onward onward: Onward,
 ) -> Result(Bot, Halt) {
   use bot <- result.try(out_of_combat(bot, node_id:, tries: approach_tries))
-  cast_ride(bot, node_id:, onward:, tries: 2)
+  // The transport is a cast, which the global cooldown of the last press holds (0x7fc,
+  // result 14): a route rides straight after a kill, so the press's wait runs first.
+  let press_ms = case bot.plan {
+    Ok(plan) -> plan.killer.wait_ms
+    Error(_) -> 0
+  }
+  bot.env.advance(int.max(press_ms, bot.held_ms))
+  cast_ride(settle(Bot(..bot, held_ms: 0)), node_id:, onward:, tries: 2)
 }
 
 fn not_ridden(bot bot: Bot, node_id node_id: Int, why why: String) -> Halt {
