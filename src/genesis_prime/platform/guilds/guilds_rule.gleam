@@ -44,6 +44,8 @@
 //// tax:     conn ── TaxPaid ──▶ guilds: the guild joins the next batch, whose answer holds the
 ////          money in its bank; FundsChanged ──▶ the members online. The loot's own transaction
 ////          wrote the money, so a lost notice loses no credit: the next change tells the sum.
+//// banner:  the change SetBanner, as a change above: InfluenceChanged and BannerChanged ──▶ the
+////          members online, each of whose units draws the new holomark.
 //// log:     conn ── BankLog ──▶ guilds ── ReadGuildBankLog ──▶ store
 ////          guilds ── BankLogRead, Done ──▶ conn
 //// kill:    conn ── Earned ──▶ guilds: summed by guild; the first after a batch starts 10 s
@@ -105,6 +107,7 @@
 ////   so nobody is told that a member came online.
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/last_online
 import genesis_prime/platform/step/step.{
@@ -319,6 +322,8 @@ pub type Delivery {
   )
   /// 0x48B: the guild's flags word.
   FlagsChanged(guild: GuildId, flags: Int)
+  /// 0x4D0: the guild's standard, and with it each member's holomark.
+  BannerChanged(guild: GuildId, banner: GuildStandard)
   /// 0x4C5: the guild's ten ranks.
   RanksChanged(guild: GuildId, ranks: List(store.GuildRank))
   /// 0x4A5: the guild's message of the day.
@@ -1318,7 +1323,8 @@ fn shown(change: store.GuildChange, guild_name: String) -> String {
     | store.PayRepair(..)
     | store.SetFlags(..)
     | store.BuyPerk(..)
-    | store.ActivatePerk(..) -> guild_name
+    | store.ActivatePerk(..)
+    | store.SetBanner(..) -> guild_name
   }
 }
 
@@ -1394,7 +1400,8 @@ fn change_asked(
     | store.PayRepair(..)
     | store.SetFlags(..)
     | store.BuyPerk(..)
-    | store.ActivatePerk(..) -> own_guild(state, actor, presence, change.guild)
+    | store.ActivatePerk(..)
+    | store.SetBanner(..) -> own_guild(state, actor, presence, change.guild)
   }
   case write_epoch(state, late:, view:) {
     Ok(epoch) ->
@@ -1476,6 +1483,13 @@ fn written_told(
     }
     store.MoneyMoved(..) | store.ItemsMoved(..) | store.RepairPaid(..) ->
       panic as "a bank move is asked, not a change"
+    store.BannerWritten(banner:, influence:, bonus_used:) -> {
+      let guild = change.guild
+      influence_spent(state, guild, influence:, bonus_used:, on: [
+        BannerChanged(guild:, banner:),
+      ])
+      |> ending(actor, change, name, None)
+    }
     store.FlagsWritten(flags:) ->
       text_written(
         state,
@@ -1488,11 +1502,9 @@ fn written_told(
       |> ending(actor, change, name, None)
     store.PerkUnlocked(perk:, influence:, bonus_used:) -> {
       let guild = change.guild
-      let deliveries = [
-        InfluenceChanged(guild:, influence:, bonus_used:),
+      influence_spent(state, guild, influence:, bonus_used:, on: [
         PerkUnlocked(guild:, perk:),
-      ]
-      #(state, to_each(state, online_members(state, guild), deliveries))
+      ])
       |> ending(actor, change, name, None)
     }
     store.PerkActivated(perk:, active_until_ms:, influence:, bonus_used:) -> {
@@ -1913,11 +1925,21 @@ fn tab_bought(
     Ok(Presence(member: None, ..)) | Error(Nil) ->
       panic as "the member that asked a purchase is known in the world"
   }
-  let deliveries = [
-    InfluenceChanged(guild:, influence:, bonus_used:),
+  influence_spent(state, guild, influence:, bonus_used:, on: [
     TabBought(guild:, tab:),
     guild_said(guild, guild_result.BankTabBought, row.name),
-  ]
+  ])
+}
+
+/// The members online are told the influence left, then what it was spent on.
+fn influence_spent(
+  state: State,
+  guild: GuildId,
+  influence influence: Int,
+  bonus_used bonus_used: Int,
+  on on: List(Delivery),
+) -> Done {
+  let deliveries = [InfluenceChanged(guild:, influence:, bonus_used:), ..on]
   #(state, to_each(state, online_members(state, guild), deliveries))
 }
 
@@ -1951,7 +1973,8 @@ fn announced(change: store.GuildChange) -> Option(#(GuildResult, Int)) {
     | store.PayRepair(..)
     | store.SetFlags(..)
     | store.BuyPerk(..)
-    | store.ActivatePerk(..) -> None
+    | store.ActivatePerk(..)
+    | store.SetBanner(..) -> None
   }
 }
 

@@ -875,7 +875,11 @@ pub fn write_guild(
   // One transaction, since no guild commits without its leader.
   let written =
     pog.transaction(pool, fn(connection) {
-      use inserted <- result.try(sql.insert_guild(connection, name))
+      use inserted <- result.try(sql.insert_guild(
+        connection,
+        name,
+        store.banner_numbers(store.no_banner),
+      ))
       let guild_id =
         load_wait_lock.expect(list.first(inserted.rows), "the guild has an id").guild_id
       use _ <- result.try(guild_requests.insert_ranks(

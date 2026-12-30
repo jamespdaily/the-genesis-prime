@@ -6210,7 +6210,7 @@ pub type InsertGuildRow {
   InsertGuildRow(guild_id: Int)
 }
 
-/// A guild of the guild type with the name `$1`.
+/// A guild of the guild type with the name `$1` and the banner `$2`.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -6218,19 +6218,21 @@ pub type InsertGuildRow {
 pub fn insert_guild(
   db: pog.Connection,
   arg_1: String,
+  arg_2: List(Int),
 ) -> Result(pog.Returned(InsertGuildRow), pog.QueryError) {
   let decoder = {
     use guild_id <- decode.field(0, decode.int)
     decode.success(InsertGuildRow(guild_id:))
   }
 
-  "-- A guild of the guild type with the name `$1`.
-insert into \"character\".guild (guild_type, name)
-values (1, $1)
+  "-- A guild of the guild type with the name `$1` and the banner `$2`.
+insert into \"character\".guild (guild_type, name, banner)
+values (1, $1, $2)
 returning guild_id;
 "
   |> pog.query
   |> pog.parameter(pog.text(arg_1))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -10701,6 +10703,7 @@ pub type LoadGuildStandingsRow {
     note: String,
     bank_money: Int,
     flags: Int,
+    banner: List(Int),
     influence: Int,
     bonus_used: Int,
     bank_tabs: List(String),
@@ -10713,7 +10716,7 @@ pub type LoadGuildStandingsRow {
 /// The guild of each of the characters `$1` that is in one, with the character's own member
 /// record and what its row says of it, the guild's member count, the money in its bank, its
 /// influence, what it has had of today's (UTC) bonus pool and the names of its bank tabs in
-/// their order, its flags word, and what the character took from the bank today (UTC).
+/// their order, its flags word, its banner, and what the character took from the bank today (UTC).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -10740,12 +10743,13 @@ pub fn load_guild_standings(
     use note <- decode.field(14, decode.string)
     use bank_money <- decode.field(15, decode.int)
     use flags <- decode.field(16, decode.int)
-    use influence <- decode.field(17, decode.int)
-    use bonus_used <- decode.field(18, decode.int)
-    use bank_tabs <- decode.field(19, decode.list(decode.string))
-    use money_taken <- decode.field(20, decode.int)
-    use repair_spent <- decode.field(21, decode.int)
-    use items_taken <- decode.field(22, decode.list(decode.int))
+    use banner <- decode.field(17, decode.list(decode.int))
+    use influence <- decode.field(18, decode.int)
+    use bonus_used <- decode.field(19, decode.int)
+    use bank_tabs <- decode.field(20, decode.list(decode.string))
+    use money_taken <- decode.field(21, decode.int)
+    use repair_spent <- decode.field(22, decode.int)
+    use items_taken <- decode.field(23, decode.list(decode.int))
     decode.success(LoadGuildStandingsRow(
       character_id:,
       guild_id:,
@@ -10764,6 +10768,7 @@ pub fn load_guild_standings(
       note:,
       bank_money:,
       flags:,
+      banner:,
       influence:,
       bonus_used:,
       bank_tabs:,
@@ -10776,7 +10781,7 @@ pub fn load_guild_standings(
   "-- The guild of each of the characters `$1` that is in one, with the character's own member
 -- record and what its row says of it, the guild's member count, the money in its bank, its
 -- influence, what it has had of today's (UTC) bonus pool and the names of its bank tabs in
--- their order, its flags word, and what the character took from the bank today (UTC).
+-- their order, its flags word, its banner, and what the character took from the bank today (UTC).
 select
   member.character_id,
   guild.guild_id,
@@ -10799,6 +10804,7 @@ select
   member.note,
   guild.bank_money,
   guild.flags,
+  guild.banner,
   guild.influence,
   \"character\".bonus_used_today(guild.bonus_day, guild.bonus_used) as bonus_used,
   array(
@@ -11249,6 +11255,7 @@ order by array_position($1::bigint[], auction.auction_id), auction.auction_id;
 pub type LoadOwnStatusRow {
   LoadOwnStatusRow(
     friend_requests_blocked: Bool,
+    holomark: Int,
     display_name: Option(String),
     public_note: String,
     presence: Int,
@@ -11257,8 +11264,8 @@ pub type LoadOwnStatusRow {
   )
 }
 
-/// The player's own status at a load: the character's block of friend requests and the row of
-/// its account, the defaults where the account has none.
+/// The player's own status at a load: the character's block of friend requests, its choice of the
+/// guild holomark and the row of its account, the defaults where the account has none.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -11269,13 +11276,15 @@ pub fn load_own_status(
 ) -> Result(pog.Returned(LoadOwnStatusRow), pog.QueryError) {
   let decoder = {
     use friend_requests_blocked <- decode.field(0, decode.bool)
-    use display_name <- decode.field(1, decode.optional(decode.string))
-    use public_note <- decode.field(2, decode.string)
-    use presence <- decode.field(3, decode.int)
-    use ignores_strangers <- decode.field(4, decode.bool)
-    use busy_reply <- decode.field(5, decode.optional(decode.string))
+    use holomark <- decode.field(1, decode.int)
+    use display_name <- decode.field(2, decode.optional(decode.string))
+    use public_note <- decode.field(3, decode.string)
+    use presence <- decode.field(4, decode.int)
+    use ignores_strangers <- decode.field(5, decode.bool)
+    use busy_reply <- decode.field(6, decode.optional(decode.string))
     decode.success(LoadOwnStatusRow(
       friend_requests_blocked:,
+      holomark:,
       display_name:,
       public_note:,
       presence:,
@@ -11284,10 +11293,11 @@ pub fn load_own_status(
     ))
   }
 
-  "-- The player's own status at a load: the character's block of friend requests and the row of
--- its account, the defaults where the account has none.
+  "-- The player's own status at a load: the character's block of friend requests, its choice of the
+-- guild holomark and the row of its account, the defaults where the account has none.
 select
   character.friend_requests_blocked,
+  character.holomark,
   account_social.display_name,
   coalesce(account_social.public_note, '') as public_note,
   coalesce(account_social.presence, 0) as presence,
@@ -16252,6 +16262,58 @@ from stored;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `save_holomark_choice` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_holomark_choice.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveHolomarkChoiceRow {
+  SaveHolomarkChoiceRow(held: Int)
+}
+
+/// What the character chose for the guild holomark, set only while the character `$1` is the
+/// account `$2`'s and at the login `$3` (its `session_epoch`). The row it returns says how many
+/// characters the statement changed (`held`, 0 or 1).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_holomark_choice(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  holomark: Int,
+) -> Result(pog.Returned(SaveHolomarkChoiceRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(SaveHolomarkChoiceRow(held:))
+  }
+
+  "-- What the character chose for the guild holomark, set only while the character `$1` is the
+-- account `$2`'s and at the login `$3` (its `session_epoch`). The row it returns says how many
+-- characters the statement changed (`held`, 0 or 1).
+with stored as (
+  update character
+  set holomark = $4
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+  returning 1
+)
+select count(*)::int as held
+from stored;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(holomark))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `save_input_key_set` query
 /// defined in `./src/genesis_prime/platform/store/sql/save_input_key_set.sql`.
 ///
@@ -18192,6 +18254,30 @@ returning amount;
   |> pog.parameter(pog.int(held_currency_type_id))
   |> pog.parameter(pog.int(arg_5))
   |> pog.parameter(pog.int(arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// The banner of the guild `$1` becomes `$2`, twelve numbers.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn set_guild_banner(
+  db: pog.Connection,
+  arg_1: Int,
+  banner: List(Int),
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- The banner of the guild `$1` becomes `$2`, twelve numbers.
+update \"character\".guild
+set banner = $2
+where guild_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, banner))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

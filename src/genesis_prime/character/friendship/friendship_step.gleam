@@ -330,6 +330,8 @@ pub fn friend_window_asked(
       )
     friend_window_asked.FriendshipSetLock(message:) ->
       own_status_asked(state:, rules:, asked: own_status.SetsLock(message:))
+    friend_window_asked.HolomarkVisibility(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsHolomark(message:))
     friend_window_asked.AccountFriendInviteByEmail(message:) ->
       account_friends_asked(
         state:,
@@ -450,7 +452,17 @@ pub fn own_status_saved(
   let AccountId(account_id) = rules.account_id
   let #(status, effects) =
     own_status.saved(state: state.status, write:, answer:, account_id:)
-  own_status_decided(state: State(..state, status:), rules:, effects:)
+  let redrawn = status.stored.holomark != state.status.stored.holomark
+  let #(state, outs) =
+    own_status_decided(state: State(..state, status:), rules:, effects:)
+  // A saved choice of the holomark's marks is drawn by the unit.
+  case redrawn {
+    False -> #(state, outs)
+    True -> {
+      let #(state, shown) = character_step.guild_reshown(state:)
+      #(state, list.append(outs, shown))
+    }
+  }
 }
 
 /// The client asked to add a character to its friend, ignore or rival list by name or identity, to

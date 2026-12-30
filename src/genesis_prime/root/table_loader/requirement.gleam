@@ -8,6 +8,7 @@ import genesis_prime/character/costume/dye
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild_bank
+import genesis_prime/character/guild/guild_banner
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
@@ -109,7 +110,8 @@ import gleam/list
 ///   (genesis_prime/shared/tradeskill/talent_bonus).
 /// - GameFormula rows 1203 and 1204, the most looks an account unlocks and the price of one
 ///   (genesis_prime/character/costume/costume).
-/// - GameFormula row 896, the countdown of a duel (genesis_prime/map/duel).
+/// - GameFormula rows 896 and 953, a duel's countdown and the time to come back to its
+///   circle, and the Creature2 rows of its two flags (genesis_prime/map/duel).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),
@@ -140,6 +142,7 @@ pub fn all() -> List(store.Requirement) {
     challenge.requirements(),
     flight_purchase.requirements(),
     founding.requirements(),
+    guild_banner.requirements(),
     guild_bank.requirements(),
     rapid_transport.requirements(),
     sent_words.requirements(),

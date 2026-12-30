@@ -4,6 +4,7 @@
 //// The ranks 0, 1 and 9 are the server's guess; `permission.bits` gives the leader's mask and
 //// GameFormula row 764 the cost.
 
+import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type GuildId, type SessionEpoch, ForGuilds,
@@ -126,6 +127,7 @@ pub fn found(
     currency_type_id: 1,
     held:,
     cost:,
+    banner: store.no_banner,
   ))
 }
 
@@ -135,10 +137,22 @@ pub fn founded(
   founder founder: Founder,
   name name: String,
 ) -> GuildId {
+  founded_with(store:, founder:, name:, banner: store.no_banner)
+}
+
+/// The guild the founder founds with this banner.
+pub fn founded_with(
+  store store: Store,
+  founder founder: Founder,
+  name name: String,
+  banner banner: GuildStandard,
+) -> GuildId {
+  let assert store.Guilds(store.FoundGuild(..) as founding) =
+    found(founder:, name:, held: credits)
   let assert ForGuilds(store.GuildFounded(guild_id:)) =
     account_store_support.ask(
       store:,
-      request: found(founder:, name:, held: credits),
+      request: store.Guilds(store.FoundGuild(..founding, banner:)),
     )
     as "the guild is founded"
   guild_id

@@ -83,7 +83,7 @@ pub fn a_fluff_row_aimed_at_the_caster_that_lasts_until_removed_is_read_test() -
   let assert Ok(spell) =
     spell_tables.planned_strike(
       rows: spell_tables.rows_with_effect(
-        effect: effect(id: 99_050, type_: 17, target_flags: 1, columns: [
+        effect: effect(id: 999_050, type_: 17, target_flags: 1, columns: [
           #("flags", Integer(2)),
         ]),
       ),
@@ -91,7 +91,7 @@ pub fn a_fluff_row_aimed_at_the_caster_that_lasts_until_removed_is_read_test() -
   assert spell_plan.payloads(spell:, as_kind: spell_plan.as_lasting)
     == [
       spell_plan.Lasting(
-        effect_id: Spell4EffectsId(99_050),
+        effect_id: Spell4EffectsId(999_050),
         phase_flags: -1,
         aim: spell_plan.AimsAtCaster,
         row: LastingRow(delay_ms: 0, lasts: lasts.UntilRemoved),

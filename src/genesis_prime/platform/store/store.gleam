@@ -6,6 +6,10 @@ import genesis_prime/data/message/friendship_presence.{
   type FriendshipPresence, Available,
 }
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/data/message/guild_standard.{
+  type GuildStandard, GuildStandard,
+}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
 import genesis_prime/data/message/residence_privacy_level.{
   type ResidencePrivacyLevel,
@@ -22,6 +26,7 @@ import genesis_prime/platform/market/auction
 import genesis_prime/platform/market/order_book
 import genesis_prime/platform/store/item_gives.{type ItemGives}
 import gleam/bool
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
@@ -1237,6 +1242,7 @@ pub type GuildsRequest {
     currency_type_id: Int,
     held: Int,
     cost: Int,
+    banner: GuildStandard,
   )
   /// One change of a guild that the guilds service asks for the character under its
   /// current login, in one transaction that writes nothing once a settle raised the writer's
@@ -1332,6 +1338,8 @@ pub type GuildChange {
   /// The character activates the guild's perk for `cost` influence, for the `lasts_ms` of its
   /// spell, `None` for a perk with no spell.
   ActivatePerk(guild: GuildId, perk: Int, cost: Int, lasts_ms: Option(Int))
+  /// The character changes the guild's banner for `cost` influence (`opcode.0x4a6`).
+  SetBanner(guild: GuildId, banner: GuildStandard, cost: Int)
 }
 
 /// A perk the guild has, other than a bank tab's: `active_until_ms` is when it ends, in Unix
@@ -1518,6 +1526,40 @@ pub type GuildChangeDone {
     influence: Int,
     bonus_used: Int,
   )
+  /// The guild's banner is now `banner`, and `influence` and `bonus_used` are what it holds.
+  BannerWritten(banner: GuildStandard, influence: Int, bonus_used: Int)
+}
+
+const no_part = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
+
+/// The banner of a guild that has designed none: every part and colour 0.
+pub const no_banner =
+  GuildStandard(
+    background_icon: no_part,
+    foreground_icon: no_part,
+    scan_lines: no_part,
+  )
+
+/// The twelve numbers of a banner as `guild.banner` keeps them (migration 0170): the background
+/// icon, the foreground icon and the scan lines, each a part and its three colours.
+pub fn banner_numbers(banner banner: GuildStandard) -> List(Int) {
+  list.flat_map(
+    [banner.background_icon, banner.foreground_icon, banner.scan_lines],
+    fn(part) { [part.part_id, part.color_1, part.color_2, part.color_3] },
+  )
+}
+
+/// The banner of `banner_numbers`, which the column's check holds to twelve.
+pub fn banner_of(numbers numbers: List(Int)) -> GuildStandard {
+  case numbers {
+    [a, b, c, d, e, f, g, h, i, j, k, l] ->
+      GuildStandard(
+        background_icon: GuildStandardPart(a, b, c, d),
+        foreground_icon: GuildStandardPart(e, f, g, h),
+        scan_lines: GuildStandardPart(i, j, k, l),
+      )
+    _ -> panic as "a guild's banner is twelve numbers"
+  }
 }
 
 /// One rank of a guild: its place (0 the leader's), its name and its permission bits.
@@ -1623,6 +1665,8 @@ pub type GuildStanding {
     flags: Int,
     /// The guild's perks, but for its bank tabs'.
     perks: List(GuildPerkHeld),
+    /// `no_banner` for a guild that has designed none.
+    banner: GuildStandard,
   )
 }
 
@@ -1766,10 +1810,72 @@ pub type AccountSocial {
   )
 }
 
-/// The player's own status as the store holds it: the account's row and the character's block
-/// of friend requests.
+/// The player's own status as the store holds it: the account's row, the character's block of
+/// friend requests and its choice of the guild holomark's marks.
 pub type OwnStatus {
-  OwnStatus(social: AccountSocial, friend_requests_blocked: Bool)
+  OwnStatus(
+    social: AccountSocial,
+    friend_requests_blocked: Bool,
+    holomark: HolomarkChoice,
+  )
+}
+
+/// The parts of the guild holomark the player hides, and whether it shows them at the near
+/// distance (`opcode.0x10c`).
+pub type HolomarkChoice {
+  HolomarkChoice(
+    left_hidden: Bool,
+    right_hidden: Bool,
+    back_hidden: Bool,
+    near: Bool,
+  )
+}
+
+/// The choice of a character that has made none: all three marks, far.
+pub const no_holomark_choice =
+  HolomarkChoice(
+    left_hidden: False,
+    right_hidden: False,
+    back_hidden: False,
+    near: False,
+  )
+
+/// The choice as the character's row holds it, migration 0170's bits.
+pub fn holomark_number(choice choice: HolomarkChoice) -> Int {
+  holomark_bits(choice:, left: 1, right: 2, back: 4, near: 8)
+}
+
+/// The sum of the given bits of what the choice says yes to.
+pub fn holomark_bits(
+  choice choice: HolomarkChoice,
+  left left: Int,
+  right right: Int,
+  back back: Int,
+  near near: Int,
+) -> Int {
+  [
+    #(choice.left_hidden, left),
+    #(choice.right_hidden, right),
+    #(choice.back_hidden, back),
+    #(choice.near, near),
+  ]
+  |> list.fold(0, fn(number, bit) {
+    case bit.0 {
+      True -> number + bit.1
+      False -> number
+    }
+  })
+}
+
+/// The choice the character's row holds as `number`.
+pub fn holomark_of(number number: Int) -> HolomarkChoice {
+  let holds = fn(bit) { int.bitwise_and(number, bit) != 0 }
+  HolomarkChoice(
+    left_hidden: holds(1),
+    right_hidden: holds(2),
+    back_hidden: holds(4),
+    near: holds(8),
+  )
 }
 
 /// The status of an account with no row, on a character that blocks nothing.
@@ -1783,6 +1889,7 @@ pub const no_own_status =
       busy_reply: None,
     ),
     friend_requests_blocked: False,
+    holomark: no_holomark_choice,
   )
 
 /// What the player's own status asks the store to save. Each takes the character's row lock and
@@ -1802,6 +1909,13 @@ pub type OwnStatusRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     blocked: Bool,
+  )
+  /// The character's choice of the guild holomark's marks.
+  SaveHolomarkChoice(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    choice: HolomarkChoice,
   )
 }
 

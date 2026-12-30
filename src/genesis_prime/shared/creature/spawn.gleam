@@ -654,7 +654,8 @@ pub type SpawnError {
   NoOutfitRow(outfit_info_id: Int)
   /// The row's world has no row in the client's World table (world 0 has none).
   InNoWorld(world_id: Int)
-  /// The creature of a decor's prop stands as a unit type that is no static object.
+  /// The creature of a decor's prop or a duel's flag stands as a unit type that is no static
+  /// object.
   NoStaticUnitType(creature_id: Creature2Id, unit_type: Int)
   /// A started spawn or a sent object names a visibility prerequisite the
   /// Prerequisite table has no row for, or one that does not load
@@ -1554,7 +1555,7 @@ fn summon_checked(
   ))
 }
 
-/// The object of a decor's active prop, under the run-only id `id`, or why the creature makes
+/// The object of a decor's active prop or a duel's flag, under the run-only id `id`, or why the creature makes
 /// none: the creature's row at the place (`creature_row`) through the checks of a static
 /// object, of the unit type of its creation type (`creation_type.unit_type`), with its level
 /// and Base Health for every type, since a creature the client creates with no health is dead
@@ -2729,7 +2730,12 @@ fn timeline_of(
             list.partition(states, fn(state) { state.row.delay_ms > 0 })
           let selects =
             delayed != []
-            || list.any(starts, fn(child) { child.on != creature_combat.OnBoss })
+            || list.any(starts, fn(child) {
+              case child.on {
+                creature_combat.OnEachStruck(..) -> True
+                creature_combat.OnBoss | creature_combat.OnTarget -> False
+              }
+            })
           let strike =
             strike_of_go(
               tables: catalog.tables,
@@ -2762,25 +2768,20 @@ fn timeline_of(
   }
 }
 
-/// The children go `go` starts, in their Proxy rows' order.
+/// The children go `go` starts, in their Proxy rows' order, each row's by rising delay.
 fn starts_of(
   children children: List(#(creature_attack.Proxy, Built)),
   go go: Int,
 ) -> List(creature_combat.Child) {
-  list.filter_map(children, fn(child) {
+  list.flat_map(children, fn(child) {
     let #(proxy, built) = child
     use <- bool.guard(
       when: !spell_effect.names_phase(phase_flags: proxy.phase_flags, phase: go),
-      return: Error(Nil),
+      return: [],
     )
-    Ok(creature_combat.Child(
-      after_ms: proxy.after_ms,
-      on: case proxy.on_struck {
-        True -> creature_combat.OnEachStruck(faced: proxy.faced)
-        False -> creature_combat.OnBoss
-      },
-      attack: built.attack,
-    ))
+    list.map(proxy.delays_ms, fn(after_ms) {
+      creature_combat.Child(after_ms:, on: proxy.on, attack: built.attack)
+    })
   })
 }
 

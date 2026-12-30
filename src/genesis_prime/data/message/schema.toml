@@ -79,6 +79,10 @@ module = "character/guild/guild"
 name = "costume"
 module = "character/costume/costume"
 
+[[feature]]
+name = "guild_standard"
+module = "character/guild/guild"
+
 [[message]]
 id = 0x0003
 name = "server_hello"
@@ -10099,12 +10103,28 @@ id = 0x0894
 name = "duel_ended"
 direction = "server_to_client"
 evidence = "opcode.0x894"
-summary = "a duel or a challenge ended; with reason 5 every client that receives it clears its duel; that 2 is a give-up and 3 a leave is a guess after bezgelor, the client reads both as a forfeit"
+summary = "a duel or a challenge ended; with reason 5 every client that receives it clears its duel, and any reason but 0, 4 and 5 is a forfeit to the client, so which end 1, 2 and 3 stand for is a guess"
 fields = [
   { name = "winner_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007bf40", named_by = "opcode.0x894" },
   { name = "loser_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007bf40", named_by = "opcode.0x894" },
-  { name = "reason", kind = "unsigned", bits = 3, evidence = "0x14007bf40", named_by = "opcode.0x894", values_type = "DuelEndReason", values = [ { value = 0, name = "defeated", evidence = "opcode.0x894" }, { value = 2, name = "forfeit", evidence = "opcode.0x894" }, { value = 3, name = "forfeit_by_leaving", evidence = "opcode.0x894" }, { value = 4, name = "declined", evidence = "opcode.0x894" }, { value = 5, name = "cancelled", evidence = "opcode.0x894" } ] },
+  { name = "reason", kind = "unsigned", bits = 3, evidence = "0x14007bf40", named_by = "opcode.0x894", values_type = "DuelEndReason", values = [ { value = 0, name = "defeated", evidence = "opcode.0x894" }, { value = 1, name = "left_area", evidence = "opcode.0x894" }, { value = 2, name = "forfeit", evidence = "opcode.0x894" }, { value = 3, name = "forfeit_by_leaving", evidence = "opcode.0x894" }, { value = 4, name = "declined", evidence = "opcode.0x894" }, { value = 5, name = "cancelled", evidence = "opcode.0x894" } ] },
 ]
+
+[[message]]
+id = 0x0114
+name = "duel_left_area"
+direction = "server_to_client"
+evidence = "opcode.0x114"
+summary = "the player left the duel's area: the client warns it and counts GameFormula 953's time down; its body is empty"
+fields = []
+
+[[message]]
+id = 0x00C1
+name = "duel_warning_cancelled"
+direction = "server_to_client"
+evidence = "opcode.0xc1"
+summary = "the player is back in the duel's area: the client takes its warning away; its body is empty"
+fields = []
 
 [[message]]
 id = 0x0893
@@ -10127,3 +10147,45 @@ fields = [
   { name = "challenger_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x895" },
   { name = "opponent_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x895" },
 ]
+
+[[message]]
+id = 0x04A6
+name = "guild_standard_change"
+direction = "client_to_server"
+feature = "guild_standard"
+process = "character_after_unit"
+evidence = "opcode.0x4a6"
+summary = "the client changes its guild's standard: the guild's identity and the standard the designer window chose"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x4a6", named_by = "opcode.0x4a6" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4a6", named_by = "opcode.0x4a6" },
+  { name = "standard", kind = "record", record = "guild_standard", evidence = "opcode.0x4a6", named_by = "opcode.0x4a6" },
+]
+
+[[message]]
+id = 0x010C
+name = "holomark_visibility"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x10c"
+summary = "the client says which parts of the guild holomark the player shows: the left, the right and the back one hidden, and the near distance"
+fields = [
+  { name = "hide_left", kind = "unsigned", bits = 1, evidence = "0x1403cc480", named_by = "opcode.0x10c" },
+  { name = "hide_right", kind = "unsigned", bits = 1, evidence = "0x1403cc480", named_by = "opcode.0x10c" },
+  { name = "hide_back", kind = "unsigned", bits = 1, evidence = "0x1403cc480", named_by = "opcode.0x10c" },
+  { name = "near", kind = "unsigned", bits = 1, evidence = "0x1403cc480", named_by = "opcode.0x10c" },
+]
+
+[[message]]
+id = 0x04D0
+name = "guild_standard_changed"
+direction = "server_to_client"
+evidence = "opcode.0x4d0"
+summary = "a guild's standard is now this one"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140092370", named_by = "opcode.0x4d0" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140092370", named_by = "opcode.0x4d0" },
+  { name = "standard", kind = "record", record = "guild_standard", evidence = "0x140092370", named_by = "opcode.0x4d0" },
+]
+
