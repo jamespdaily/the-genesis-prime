@@ -638,9 +638,17 @@ fn the_press() -> List(Frame) {
 /// The press with this client cast id, confirmed as the server's cast 70 and started, with a
 /// Proxy child 71 that names its spell as the root.
 fn the_press_of(client_cast_id client_cast_id: Int) -> List(Frame) {
+  press_cast_as(client_cast_id:, cast_id: 70)
+}
+
+/// The same as the server's cast `cast_id`, its child the next one.
+fn press_cast_as(
+  client_cast_id client_cast_id: Int,
+  cast_id cast_id: Int,
+) -> List(Frame) {
   let own =
     started(
-      cast_id: 70,
+      cast_id:,
       spell4_id: interrupter_spell4,
       root: interrupter_spell4,
       caster: player,
@@ -649,7 +657,7 @@ fn the_press_of(client_cast_id client_cast_id: Int) -> List(Frame) {
     cast_frame.confirmed_frame(client_cast_id:, start: own),
     cast_frame.started_frame(start: own),
     cast_frame.started_frame(start: started(
-      cast_id: 71,
+      cast_id: cast_id + 1,
       spell4_id: 140_382,
       root: interrupter_spell4,
       caster: player,
@@ -2396,29 +2404,17 @@ fn interrupted(
   charge charge: Int,
   guard guard: Int,
 ) -> List(Frame) {
-  let own =
-    started(
-      cast_id:,
-      spell4_id: interrupter_spell4,
-      root: interrupter_spell4,
-      caster: player,
-    )
-  [
-    cast_frame.confirmed_frame(client_cast_id:, start: own),
-    cast_frame.started_frame(start: own),
-    cast_frame.started_frame(start: started(
-      cast_id: cast_id + 1,
-      spell4_id: 140_382,
-      root: interrupter_spell4,
-      caster: player,
-    )),
-    cast_frame.immunity_logged_frame(
-      caster_unit_id: player,
-      unit_id: turret,
-      spell4_id: Spell4Id(interrupter_spell4),
-    ),
-    ..break_of(charge:, guard:)
-  ]
+  list.flatten([
+    press_cast_as(client_cast_id:, cast_id:),
+    [
+      cast_frame.immunity_logged_frame(
+        caster_unit_id: player,
+        unit_id: turret,
+        spell4_id: Spell4Id(interrupter_spell4),
+      ),
+    ],
+    break_of(charge:, guard:),
+  ])
 }
 
 /// The route's run from a creation against a turret that stays standing, on a clock that is
