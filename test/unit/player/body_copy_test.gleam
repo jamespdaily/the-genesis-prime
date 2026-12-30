@@ -31,6 +31,7 @@ import support/game_connection_support
 import support/path_change_support as path_support
 import tools/owned_test
 import unit/cast/cast_support
+import unit/life/player_life_support
 
 fn visual(slot: Int, display: Int) -> ItemVisual {
   ItemVisual(slot:, display_id: display, item_color_set_id: 0, dye: 0)
@@ -217,4 +218,27 @@ pub fn new_bones_reach_the_player_each_viewer_and_a_later_one_test() -> Nil {
   // The same bones again: no 0x931.
   let #(_, outs) = told(unit: changed, revision: 3, visuals: body, bones:)
   assert path_support.written(outs) == []
+}
+
+pub fn a_dead_players_body_changes_and_its_ghost_is_not_told_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let unit = bodied()
+  let dead = unit_state.State(..unit, life: player_life_support.dead())
+  let #(changed, outs) =
+    told(
+      unit: dead,
+      revision: 2,
+      visuals: [visual(24, 100), visual(25, 102)],
+      bones:,
+    )
+  assert path_support.written(outs)
+    == [
+      changed_frame(unit, [visual(25, 102)]),
+      connection_frames.unit_bones_frame(unit_id: unit.unit_id, bones:),
+    ]
+    as "the frames name the body's unit and none the ghost's"
+  assert changed.life == dead.life as "the player stays dead"
+  assert changed.unit.bone_values == bones
+    && list.contains(look.visuals(look: changed.look), visual(25, 102))
+    as "a ghost made later is created from these"
 }

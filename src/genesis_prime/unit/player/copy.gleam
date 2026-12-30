@@ -48,7 +48,6 @@
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
-import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -134,7 +133,7 @@ pub fn applied(
         // is told by the news, and a viewer or ghost made later reads the record.
         TitleChanged(title_id:) -> Ok(titled(held:, title_id:, written:))
         BodyChanged(visuals:, bones:) ->
-          Ok(bodied(entered:, held:, visuals:, bones:, written:))
+          Ok(bodied(held:, visuals:, bones:, written:))
         GuildChanged(nameplate:, holomark: worn) ->
           Ok(guilded(
             held:,
@@ -194,20 +193,17 @@ fn titled(
 /// that changed are 0x933 to the player and the news to each viewer (a disguise's and the
 /// guild's marks' slots stay), then, for changed bones, 0x931 and its news.
 fn bodied(
-  entered entered: unit_state.State,
   held held: unit_state.State,
   visuals visuals: List(ItemVisual),
   bones bones: List(Int),
   written written: List(Out),
 ) -> Copied {
   let unit =
-    UnitCreatePlayer(
-      ..held.unit,
-      bone_values: bones,
-      tail: UnitCreateTail(
-        ..held.unit.tail,
-        item_visuals: list.append(visuals, held.copies.gear.visuals),
-      ),
+    player_unit.with_body(
+      record: held.unit,
+      body: visuals,
+      worn: held.copies.gear.visuals,
+      bones:,
     )
   let #(state, drawn) =
     connection_look.rebased(
@@ -215,7 +211,7 @@ fn bodied(
       base: unit.tail.item_visuals,
     )
   let written = list.append(written, drawn)
-  case bones == entered.unit.bone_values {
+  case bones == held.unit.bone_values {
     True -> Copied(state:, outs: written, standing: False)
     False ->
       seen_by_others(

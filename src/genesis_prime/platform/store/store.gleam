@@ -2981,6 +2981,16 @@ pub type Payment {
   PaidInTokens(change: CurrencyChange)
 }
 
+/// What pays, as save_costume.sql and save_look.sql read it: 0 nothing, 1 the character's
+/// currency, 2 the account's, with the change of the amount.
+pub fn payment_columns(paid paid: Option(Payment)) -> #(Int, CurrencyChange) {
+  case paid {
+    None -> #(0, CurrencyChange(0, 0, 0))
+    Some(PaidInCredits(change:)) -> #(1, change)
+    Some(PaidInTokens(change:)) -> #(2, change)
+  }
+}
+
 /// What the store keeps of a character's costumes: the Item2 ids of the looks its account has
 /// unlocked, the costumes the character saved and the index of the one it wears.
 pub type HeldWardrobe {

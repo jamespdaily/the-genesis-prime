@@ -220,14 +220,7 @@ pub fn unlock(
     formula_requirement.required_row(tables:, id: price_formula).dataint0
     * item_level
   use paid <- result.try(
-    payment.payment(
-      price: case price {
-        0 -> payment.Free
-        _ -> payment.Credits(price)
-      },
-      currencies:,
-      account_currencies: account_currency.from_held(held: []),
-    )
+    payment.in_credits(amount: price, currencies:)
     |> result.replace_error(look_refusal(look_result.InsufficientCredits, id)),
   )
   Ok(Unlocked(
@@ -236,7 +229,7 @@ pub fn unlock(
       item_property.soulbound_bit,
       item_refund.no_refund_bit,
     ),
-    paid: option.map(paid, fn(paid) { paid.change }),
+    paid:,
   ))
 }
 

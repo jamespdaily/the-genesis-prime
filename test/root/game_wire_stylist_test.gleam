@@ -13,16 +13,15 @@
 import bots/bot_frames
 import bots/game_client
 import genesis_prime/character/item/currency
-import genesis_prime/data/message/character_list
 import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/message/new_look_request.{NewLookRequest}
 import genesis_prime/data/message/recall_action.{RecallBind}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/unit_bones_changed.{UnitBonesChanged}
 import genesis_prime/data/message/unit_item_visuals_changed
-import genesis_prime/data/table/id.{CharacterCustomizationLabelId, RaceId}
+import genesis_prime/data/table/id.{RaceId}
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store.{AccountId, LookEntry}
+import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/item/appearance
 import gleam/dynamic/decode
 import gleam/list
@@ -59,9 +58,7 @@ fn new_body() -> List(ItemVisual) {
     race_id: RaceId(4),
     sex: 0,
     faction_id: 167,
-    look: list.map2(labels, new_values, fn(label, value) {
-      LookEntry(label: CharacterCustomizationLabelId(label), value:)
-    }),
+    look: store.look(labels:, values: new_values),
   )
 }
 
@@ -246,15 +243,8 @@ pub fn a_player_buys_a_new_look_another_player_sees_test() -> Nil {
       game_account_id: connection_rule_support.jim().game_account_id,
       key: connection_rule_support.guid_of(9),
     )
-  game_client.send(game: again, message_id: 0x07E0, body: <<>>)
-  let assert [listed] =
-    bot_frames.decoded(
-      game_client.read(game: again, count: 5),
-      character_list.message_id,
-      character_list.decode,
-    )
-    as "the list is sent"
-  let assert [character] = listed.characters as "the account has one character"
+  let assert [character] = game_wire_support.listed_entries(again)
+    as "the account has one character"
   assert character.bone_values == new_bones()
   assert character.body_visuals == new_body()
 

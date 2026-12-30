@@ -36,6 +36,7 @@
 ////   CharacterCustomization row the index files, each have their row, so a
 ////   lookup of one never finds none.
 
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_visual.{type ItemVisual, ItemVisual}
 import genesis_prime/data/table/character_customization.{
   type CharacterCustomization,
@@ -331,9 +332,9 @@ pub fn check_bones(
   Ok(Nil)
 }
 
-/// Whether a 32-bit float's bits are a NaN or an infinity (every exponent bit set).
+/// Whether a 32-bit float's bits are a NaN or an infinity.
 fn is_not_finite(bits: Int) -> Bool {
-  int.bitwise_and(bits, 0x7F800000) == 0x7F800000
+  float32.bits(number: bits) |> result.try(float32.value) |> result.is_error
 }
 
 /// The body visuals of a stored character's look: `body_visuals` for its race,

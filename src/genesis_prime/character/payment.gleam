@@ -25,6 +25,20 @@ pub type Short {
   ShortOfTokens
 }
 
+/// The price of a change that costs `credits`, or what `tokens` says when it is paid in Service
+/// Tokens. A change that costs no credits costs no token.
+pub fn price(
+  credits credits: Int,
+  in_tokens in_tokens: Bool,
+  tokens tokens: fn() -> Int,
+) -> Price {
+  case credits, in_tokens {
+    0, _ -> Free
+    _, False -> Credits(credits)
+    _, True -> Tokens(tokens())
+  }
+}
+
 /// The payment of `price` from what is held, none for a free change.
 pub fn payment(
   price price: Price,
@@ -34,13 +48,8 @@ pub fn payment(
   case price {
     Free -> Ok(None)
     Credits(amount:) ->
-      taken(
-        currency_type_id: currency.credits_type,
-        held: currency.credits(currencies:),
-        amount:,
-      )
-      |> result.map(fn(change) { Some(PaidInCredits(change)) })
-      |> result.replace_error(ShortOfCredits)
+      in_credits(amount:, currencies:)
+      |> result.map(option.map(_, PaidInCredits))
     Tokens(amount:) ->
       taken(
         currency_type_id: path_window.service_token_type,
@@ -50,6 +59,21 @@ pub fn payment(
       |> result.map(fn(change) { Some(PaidInTokens(change)) })
       |> result.replace_error(ShortOfTokens)
   }
+}
+
+/// The change of the credits that pays `amount`, none for 0.
+pub fn in_credits(
+  amount amount: Int,
+  currencies currencies: currency.Currencies,
+) -> Result(Option(CurrencyChange), Short) {
+  use <- bool.guard(amount == 0, Ok(None))
+  taken(
+    currency_type_id: currency.credits_type,
+    held: currency.credits(currencies:),
+    amount:,
+  )
+  |> result.map(Some)
+  |> result.replace_error(ShortOfCredits)
 }
 
 /// What the character and its account hold once the store has kept the payment, and the frame

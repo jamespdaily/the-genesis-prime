@@ -6,7 +6,6 @@
 ////                                                                 no row: NewLookNotSaved
 //// ```
 
-import genesis_prime/platform/store/costume_requests
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/platform/store/unit_of_work.{type Pool}
@@ -34,7 +33,7 @@ pub fn run(
     not_held: store.NewLookNotSaved,
     refused: fn(constraint) { store.NewLookRefused(constraint:) },
   )
-  let #(kind, change) = costume_requests.payment_columns(paid)
+  let #(kind, change) = store.payment_columns(paid:)
   sql.save_look(
     connection,
     character_id,

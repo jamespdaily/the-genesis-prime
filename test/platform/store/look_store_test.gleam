@@ -4,13 +4,12 @@
 //// while exactly the amount it names is held.
 
 import genesis_prime/platform/store/store.{
-  AccountId, CurrencyChange, ForStylist, NewLookNotSaved, NewLookSaved,
-  PaidInCredits, PaidInTokens,
+  CurrencyChange, ForStylist, NewLookNotSaved, NewLookSaved, PaidInCredits,
+  PaidInTokens,
 }
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import platform/store/account_store_support.{type Stored}
-import platform/store/craft_store_support
 import support/character_tables
 import tools/owned_test
 
@@ -77,11 +76,10 @@ fn save(
 pub fn a_new_look_and_its_price_are_saved_together_test() -> Nil {
   use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
-  let AccountId(account) = stored.account
-  craft_store_support.seed(
-    pool: stored.store.pool,
-    sql: "insert into account_currency (account_id, account_currency_type_id, amount) values ($1, 9, 25)",
-    params: [account],
+  account_store_support.earn_account_currency(
+    stored:,
+    account_currency_type_id: 9,
+    amount: 25,
   )
   let first = character_tables.look([#(2, 2), #(22, 1)])
   let second = character_tables.look([#(2, 1), #(22, 2), #(25, 100)])

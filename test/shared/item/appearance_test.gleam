@@ -18,7 +18,7 @@ import genesis_prime/data/table/character_customization.{
   type CharacterCustomization, CharacterCustomization,
 }
 import genesis_prime/data/table/character_customization_label.{
-  type CharacterCustomizationLabel, CharacterCustomizationLabel,
+  type CharacterCustomizationLabel,
 }
 import genesis_prime/data/table/customization_parameter
 import genesis_prime/data/table/customization_parameter_map
@@ -43,49 +43,12 @@ fn row(
   display display: Int,
   labels labels: List(#(Int, Int)),
 ) -> CharacterCustomization {
-  row_in(id:, slot: 25, display:, labels:)
-}
-
-fn row_in(
-  id id: Int,
-  slot slot: Int,
-  display display: Int,
-  labels labels: List(#(Int, Int)),
-) -> CharacterCustomization {
-  let #(first, first_value) = case labels {
-    [pair, ..] -> pair
-    [] -> #(0, 0)
-  }
-  let #(second, second_value) = case labels {
-    [_, pair, ..] -> pair
-    _ -> #(0, 0)
-  }
-  CharacterCustomization(
-    id:,
-    race_id: 1,
-    gender: 0,
-    item_slot_id: slot,
-    item_display_id: display,
-    flags: 2,
-    character_customization_label_id00: first,
-    character_customization_label_id01: second,
-    value00: first_value,
-    value01: second_value,
-  )
+  character_tables.look_row(id:, slot: 25, display:, labels:)
 }
 
 /// A label the player may set whatever the faction (faction2Id 0).
 fn label(id: Int) -> CharacterCustomizationLabel {
-  label_of(id:, faction: 0)
-}
-
-fn label_of(id id: Int, faction faction: Int) -> CharacterCustomizationLabel {
-  CharacterCustomizationLabel(
-    id:,
-    localized_text_id: 0,
-    faction2_id: faction,
-    display_index: 0,
-  )
+  character_tables.look_label(id:, faction: 0)
 }
 
 fn visuals(
@@ -180,10 +143,10 @@ pub fn the_label_free_row_fills_a_slot_no_pair_matches_and_a_slot_with_no_row_is
   // has one row, for label 1 at value 2 (52); slot 27 has only a row for label
   // 1 at value 3 (53).
   let rows = [
-    row_in(id: 1, slot: 24, display: 50, labels: []),
-    row_in(id: 2, slot: 24, display: 51, labels: [#(1, 3)]),
-    row_in(id: 3, slot: 26, display: 52, labels: [#(1, 2)]),
-    row_in(id: 4, slot: 27, display: 53, labels: [#(1, 3)]),
+    character_tables.look_row(id: 1, slot: 24, display: 50, labels: []),
+    character_tables.look_row(id: 2, slot: 24, display: 51, labels: [#(1, 3)]),
+    character_tables.look_row(id: 3, slot: 26, display: 52, labels: [#(1, 2)]),
+    character_tables.look_row(id: 4, slot: 27, display: 53, labels: [#(1, 3)]),
   ]
   assert visuals(rows:, labels: [label(1)], faction: 166, look: [#(1, 2)])
     == [
@@ -204,8 +167,8 @@ pub fn a_label_the_look_does_not_name_takes_its_lowest_value_test() -> Nil {
   // ResetLook 0x140030e30 sets every label the race and sex have to its lowest
   // value before it applies the look.
   let rows = [
-    row_in(id: 1, slot: 26, display: 52, labels: [#(1, 2)]),
-    row_in(id: 2, slot: 26, display: 54, labels: [#(1, 3)]),
+    character_tables.look_row(id: 1, slot: 26, display: 52, labels: [#(1, 2)]),
+    character_tables.look_row(id: 2, slot: 26, display: 54, labels: [#(1, 3)]),
   ]
   assert visuals(rows:, labels: [label(1)], faction: 166, look: [])
     == [ItemVisual(slot: 26, display_id: 52, item_color_set_id: 0, dye: 0)]
@@ -217,8 +180,8 @@ pub fn a_look_value_no_row_has_for_the_label_is_ignored_test() -> Nil {
   // SetLookLabel 0x1400310b0 does nothing unless the index holds the label
   // and value for the race and sex.
   let rows = [
-    row_in(id: 1, slot: 26, display: 52, labels: [#(1, 2)]),
-    row_in(id: 2, slot: 26, display: 54, labels: [#(1, 3)]),
+    character_tables.look_row(id: 1, slot: 26, display: 52, labels: [#(1, 2)]),
+    character_tables.look_row(id: 2, slot: 26, display: 54, labels: [#(1, 3)]),
   ]
   assert visuals(rows:, labels: [label(1)], faction: 166, look: [#(1, 9)])
     == [ItemVisual(slot: 26, display_id: 52, item_color_set_id: 0, dye: 0)]
@@ -237,8 +200,8 @@ pub fn a_label_of_the_other_faction_is_ignored_and_its_rows_are_not_candidates_t
   ]
   let labels = [
     label(2),
-    label_of(id: 21, faction: 166),
-    label_of(id: 22, faction: 167),
+    character_tables.look_label(id: 21, faction: 166),
+    character_tables.look_label(id: 22, faction: 167),
   ]
   assert visuals(rows:, labels:, faction: 166, look: [
       #(2, 1),
@@ -329,8 +292,8 @@ pub fn a_look_label_of_another_faction_or_with_no_label_row_has_a_fault_test() -
   ]
   let labels = [
     label(2),
-    label_of(id: 21, faction: 166),
-    label_of(id: 22, faction: 167),
+    character_tables.look_label(id: 21, faction: 166),
+    character_tables.look_label(id: 22, faction: 167),
   ]
   let fault = fn(faction, pairs) {
     look_fault(rows:, labels:, race: 1, sex: 0, faction:, look: pairs)

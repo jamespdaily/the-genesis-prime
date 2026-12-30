@@ -21,9 +21,7 @@ import genesis_prime/data/message/new_look_request.{NewLookRequest}
 import genesis_prime/data/message/stylist_asked
 import genesis_prime/data/table/id.{RaceId}
 import genesis_prime/platform/step/step.{LogError, LogWarning}
-import genesis_prime/platform/store/store.{
-  Character, CurrencyChange, PaidInCredits,
-}
+import genesis_prime/platform/store/store.{CurrencyChange, PaidInCredits}
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/message as unit_message
@@ -32,25 +30,12 @@ import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
+import support/stylist_support
 import support/trainer_support as trainers
 import tools/owned_test
 
-const old_pairs = [
-  #(1, 1),
-  #(2, 1),
-  #(3, 1),
-  #(4, 1),
-  #(7, 1),
-  #(10, 1),
-  #(25, 1),
-]
-
 fn new_pairs() -> List(#(Int, Int)) {
-  list.key_set(old_pairs, 1, 2)
-}
-
-fn old_bones() -> List(Int) {
-  list.repeat(0x3F000000, 46)
+  list.key_set(stylist_support.aurin, 1, 2)
 }
 
 fn new_bones() -> List(Int) {
@@ -60,18 +45,10 @@ fn new_bones() -> List(Int) {
 /// An Aurin man in the world at the stylist's open window, holding 1,000,000 credits.
 fn at_the_stylist() -> #(State, Rules) {
   let tables = character_tables.shared()
-  let held =
-    Character(
-      ..world_entry_support.character(class: 1, faction: 167, level: 3),
-      race_id: RaceId(4),
-      gender: 0,
-      look: character_tables.look(old_pairs),
-      bones: old_bones(),
-    )
   let #(_, played, _) =
     world_entry_support.entry_holding_played(
       tables:,
-      character: held,
+      character: stylist_support.aurin_man(stylist_support.aurin),
       items: [],
     )
   #(
@@ -150,12 +127,12 @@ pub fn a_saved_look_is_paid_and_copied_once_test() -> Nil {
       outcome: character_ask.Answered(answer: store.ForStylist(answer:)),
     )
   }
-  let #(saved, outs) = said(store.NewLookSaved)
+  let #(saved, copied) = said(store.NewLookSaved)
   assert saved.loaded.look == change.look && saved.loaded.bones == change.bones
   let #(currencies, frames) =
     currency.paid(currencies: before.currencies, paid: Some(paid()))
   assert saved.currencies == currencies
-  assert outs
+  assert copied
     == [
       ToUnit(unit_message.Copy(
         from: saved.address,
@@ -191,8 +168,15 @@ pub fn a_saved_look_is_paid_and_copied_once_test() -> Nil {
     },
   )
 
+  // The same request sent while the first waited is taken after the answer, before the unit has
+  // applied the body: nothing changes, so nothing is asked or paid.
+  let #(second, outs) = driver.steps(state: saved, rules:, messages: [buy(2)])
+  assert second.asking == None && second.currencies == saved.currencies
+    as "a request that waited for the first pays nothing"
+  assert list.map(driver.logs(outs:), fn(line) { line.0 }) == [LogWarning]
+
   // The same request again: nothing changes, so nothing is asked or paid.
-  let #(settled, _) = driver.applied_each(state: saved, rules:, outs:)
+  let #(settled, _) = driver.applied_each(state: saved, rules:, outs: copied)
   let #(again, outs) = driver.steps(state: settled, rules:, messages: [buy(2)])
   assert again.asking == None
   assert again.currencies == saved.currencies

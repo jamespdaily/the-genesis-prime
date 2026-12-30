@@ -5,10 +5,7 @@
 //// votes wins and the lowest value wins a tie.
 
 import genesis_prime/data/table/character_customization.{
-  type CharacterCustomization, CharacterCustomization,
-}
-import genesis_prime/data/table/character_customization_label.{
-  CharacterCustomizationLabel,
+  type CharacterCustomization,
 }
 import genesis_prime/data/table/id.{CharacterCustomizationLabelId, RaceId}
 import genesis_prime/platform/store/store.{type LookEntry}
@@ -52,39 +49,13 @@ fn choices(race: Int, sex: Int) -> List(#(Int, List(Int))) {
   |> dict.to_list
 }
 
-/// A face (slot 25) or a second slot's row of race 1, sex 0 with one label.
-fn row(
-  id id: Int,
-  slot slot: Int,
-  display display: Int,
-  value value: Int,
-) -> CharacterCustomization {
-  CharacterCustomization(
-    id:,
-    race_id: 1,
-    gender: 0,
-    item_slot_id: slot,
-    item_display_id: display,
-    flags: 2,
-    character_customization_label_id00: 5,
-    character_customization_label_id01: 0,
-    value00: value,
-    value01: 0,
-  )
-}
-
 fn opening_of(
   rows: List(CharacterCustomization),
   saved: Int,
 ) -> List(LookEntry) {
   appearance.opening_look(
     index: appearance.index_from_rows(rows:, labels: [
-      CharacterCustomizationLabel(
-        id: 5,
-        localized_text_id: 0,
-        faction2_id: 0,
-        display_index: 0,
-      ),
+      character_tables.look_label(id: 5, faction: 0),
     ]),
     race_id: RaceId(1),
     sex: 0,
@@ -116,17 +87,17 @@ pub fn the_opening_look_is_the_one_the_client_rebuilds_test() -> Nil {
 
   // Two values drawn by one display: the lowest wins; a second slot breaks the tie.
   let shared_display = [
-    row(id: 1, slot: 25, display: 40, value: 1),
-    row(id: 2, slot: 25, display: 50, value: 2),
-    row(id: 3, slot: 25, display: 50, value: 3),
+    character_tables.look_row(id: 1, slot: 25, display: 40, labels: [#(5, 1)]),
+    character_tables.look_row(id: 2, slot: 25, display: 50, labels: [#(5, 2)]),
+    character_tables.look_row(id: 3, slot: 25, display: 50, labels: [#(5, 3)]),
   ]
   assert opening_of(shared_display, 3) == character_tables.look([#(5, 2)])
     as "one vote each: the lowest value"
   let second_slot =
     list.append(shared_display, [
-      row(id: 4, slot: 26, display: 60, value: 3),
-      row(id: 5, slot: 26, display: 61, value: 2),
-      row(id: 6, slot: 26, display: 62, value: 1),
+      character_tables.look_row(id: 4, slot: 26, display: 60, labels: [#(5, 3)]),
+      character_tables.look_row(id: 5, slot: 26, display: 61, labels: [#(5, 2)]),
+      character_tables.look_row(id: 6, slot: 26, display: 62, labels: [#(5, 1)]),
     ])
   assert opening_of(second_slot, 3) == character_tables.look([#(5, 3)])
     as "two votes beat one"

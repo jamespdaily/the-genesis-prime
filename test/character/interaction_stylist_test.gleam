@@ -8,6 +8,8 @@
 
 import genesis_prime/character/interaction.{Opens, Stylist}
 import genesis_prime/shared/unit/player_faction.{Exile}
+import genesis_prime/unit/sight/shown
+import gleam/dict
 import gleam/option.{Some}
 import gleam/set
 import support/character_tables
@@ -32,17 +34,19 @@ fn click(creature_id creature_id: Int, gap gap: Float) -> interaction.Window {
   ).window
 }
 
-/// Whether the stylist's window is still held with the stylist `gap` from the player.
-fn held(gap gap: Float) -> Bool {
+/// Whether the stylist's window is still held when the player sees these units.
+fn held_seeing(picture: shown.Picture) -> Bool {
   interaction.stylist_held(
     window: Some(Stylist(unit_id: trainers.unit)),
     player: trainers.player(faction: Exile, level: 10),
-    facts: facts_support.at(
-      picture: trainers.picture(creature_id: stylist, gap:, alive: True),
-      now_ms: 0,
-    ),
+    facts: facts_support.at(picture:, now_ms: 0),
     tables: character_tables.shared(),
   )
+}
+
+/// Whether the stylist's window is still held with the stylist `gap` from the player.
+fn held(gap gap: Float) -> Bool {
+  held_seeing(trainers.picture(creature_id: stylist, gap:, alive: True))
 }
 
 pub fn a_stylist_click_opens_its_window_test() -> Nil {
@@ -58,4 +62,16 @@ pub fn a_stylist_click_opens_its_window_test() -> Nil {
     as "the stylist is farther than the 9.0 a click is answered within"
   assert held(gap: 1.0) as "the window is held beside the stylist"
   assert !held(gap: 10.0) as "the player walked away"
+}
+
+pub fn a_map_change_ends_the_stylists_window_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The character keeps the window it opened; the units of the new map end it.
+  assert !held_seeing(dict.new()) as "the new map shows no unit yet"
+  assert !held_seeing(trainers.picture(
+    creature_id: auctioneer,
+    gap: 1.0,
+    alive: True,
+  ))
+    as "the stylist's unit id is another creature's in the new map"
 }

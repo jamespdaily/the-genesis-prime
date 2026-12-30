@@ -62,8 +62,7 @@ pub type Refusal {
   NotPickable(fault: appearance.LookFault)
   WrongBones(fault: appearance.BoneFault)
   NothingChanged
-  ShortOfCredits
-  ShortOfTokens
+  Unpaid(short: payment.Short)
 }
 
 /// The cost of each label's value that has a price row.
@@ -170,12 +169,7 @@ pub fn judged(
     price(tables:, bought:, bones_moved:, in_tokens: request.service_token != 0)
   use paid <- result.map(
     payment.payment(price:, currencies:, account_currencies:)
-    |> result.map_error(fn(short) {
-      case short {
-        payment.ShortOfCredits -> ShortOfCredits
-        payment.ShortOfTokens -> ShortOfTokens
-      }
-    }),
+    |> result.map_error(Unpaid),
   )
   let bones = case bones_moved {
     True -> request.bone_values
@@ -204,30 +198,20 @@ fn price(
       formula_requirement.required_row(tables:, id: bones_formula).dataint0
     False -> 0
   }
-  case values + bones, in_tokens {
-    0, _ -> payment.Free
-    credits, False -> payment.Credits(credits)
-    _, True ->
-      payment.Tokens(
-        formula_requirement.required_row(tables:, id: tokens_formula).dataint0,
-      )
-  }
+  payment.price(credits: values + bones, in_tokens:, tokens: fn() {
+    formula_requirement.required_row(tables:, id: tokens_formula).dataint0
+  })
 }
 
 /// Whether a bone sent lies more than `unmoved_floats` from the saved one; a bone with no
 /// saved value is compared with 0.
 fn moved(saved saved: List(Int), sent sent: List(Int)) -> Bool {
-  case sent {
-    [] -> False
-    [bits, ..rest] -> {
-      let #(old, older) = case saved {
-        [old, ..older] -> #(old, older)
-        [] -> #(0, [])
-      }
-      int.absolute_value(float_place(bits) - float_place(old)) > unmoved_floats
-      || moved(saved: older, sent: rest)
-    }
-  }
+  list.append(saved, list.repeat(0, list.length(sent)))
+  |> list.zip(sent, _)
+  |> list.any(fn(pair) {
+    int.absolute_value(float_place(pair.0) - float_place(pair.1))
+    > unmoved_floats
+  })
 }
 
 /// Where a float's 32 bits stand among the floats in order: the bits of a positive one, and
