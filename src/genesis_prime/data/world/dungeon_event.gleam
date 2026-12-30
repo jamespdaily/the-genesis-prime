@@ -357,10 +357,10 @@ pub fn gaps() -> List(gap.Entry) {
   [
     "the limits of the medals of the dungeons' events are the server's choice, worked out from the goals that run",
     "that goals 554, 555 and 556 of Stormtalon's Lair open with their event, and Skullcano's 338 once Thunderfoot is dead, are this project's guesses",
-    "goals 461, 464, 555, 496, 499, 504, 629, 639, 333 and 365 of the open dungeons have no unit to spare, so a group that misses one of those units cannot get Gold in that run",
+    "goals 461, 464, 496, 499, 504, 629, 639, 333 and 365 of the open dungeons have no unit to spare, so a group that misses one of those units cannot get Gold in that run",
     "Stormtalon's Lair's goal of the Storm Totems (562) is not run: it needs eight, and two of the eight that retail players saw stand where only the Launch Pads lead",
-    "that a player can reach each of Kel Voreth's Forges and Data Storages is checked by this project's own fill of the client's triangles only, which stops 2.5 and 3.5 from two of the six Forges, and their goal needs all six",
-    "that all the units of an optional goal stand at once is a guess, as is where two of the Sanctuary's Totems of Flame and its Demon, Guardian and Ravager stand",
+    "that a player can reach each of Kel Voreth's six Forges, which their goal needs all of, and ten of its 12 Data Storages is checked by this project's own walk over the client's triangles only, and two Data Storages, at (463, 859) and (490, 940), are not shown to be reachable",
+    "that all the units of an optional goal stand at once is a guess, as is where two of the Sanctuary's Totems of Flame and its Guardian stand",
     "the prisoners freed from a cage of Stormtalon's Lair and the Lopp freed from a sack in Skullcano do not run away, and a burnt War Supply looks the same afterwards",
     "the Totems of Flame of the Sanctuary burn nobody, so goal 1503 is not run",
     "no challenge goal of a dungeon's event runs, so its Gold medal is reached without one",

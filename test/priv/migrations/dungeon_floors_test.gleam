@@ -9,8 +9,9 @@
 ////   (`structure_file.collision_flags`). For a unit of a dungeon's goal the walk starts at the
 ////   dungeon's start and at the places its pads carry a player to, with the stored doors open,
 ////   and then at each stored creature of no goal's kind that it has not reached, as Kel
-////   Voreth's way in is shut to it; a floor within 4 of the unit counts as reached, a marked
-////   guess of the reach of a click.
+////   Voreth's way in is shut to it, so "reached" there does not show a way from its start. A
+////   floor as near as the unit's use reaches (`Creature2.activateSpellMaxRange`) counts as
+////   reached, and one within 4 of a creature that is fought, a marked guess.
 //// - A stored creature within 2 of the ground starts on it (`spawn_ground.started_place`);
 ////   the wings lie 50 to 220 under the ground, so a creature there keeps its stored height.
 //// - An object starts at its stored height (`spawn_ground.grounded`).
@@ -138,8 +139,8 @@ pub fn each_unit_of_a_dungeons_goal_stands_on_a_floor_a_walk_reaches_test() -> N
         Error(Nil) -> False
       }
     })
-  // 187 units of the goals and the 17 of these creatures stored before.
-  assert list.length(rows) == 204
+  // 185 units of the goals and the 17 of these creatures stored before.
+  assert list.length(rows) == 202
   let floors = floors()
   list.each(rows, fn(row) {
     let SpawnId(number) = row.id

@@ -23,8 +23,8 @@ Creature2	36796	Thundercall Stormweaver	dungeon_event_test
 Creature2	36862	Thundercall Storm-Watcher	dungeon_event_test
 Creature2	43171	Life-Weaver Tech Cluster	dungeon_event_test
 Creature2	43173	Torine Totem of Flame	dungeon_event_test
-Prerequisite	12049	the Data Storage is clickable while goal 456 is active	dungeon_clicks_test
-Prerequisite	12376	a Forge is clickable while goal 461 is active and its bit is clear	dungeon_clicks_test
+Prerequisite	12049	the Data Storage is clickable while goal 456 is active	dungeon_goal_click_test
+Prerequisite	12376	a Forge is clickable while goal 461 is active and its bit is clear	dungeon_goal_click_test
 WorldLocation2	50953	a client place of a Skullcano treasure or missile panel	dungeon_event_test
 WorldLocation2	50954	a client place of a Skullcano treasure or missile panel	dungeon_event_test
 WorldLocation2	50955	a client place of a Skullcano treasure or missile panel	dungeon_event_test
