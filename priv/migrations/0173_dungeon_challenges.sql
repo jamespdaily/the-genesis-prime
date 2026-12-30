@@ -8,9 +8,10 @@
 -- is its client row's `failureTimeMs` and is stored nowhere.
 --
 -- 846 opens within 20 of where a community tester of the original game saw it open, as
--- another server records the place (`bezgelor`). 1504 opens within 40 of WorldLocation2
--- 32477, which its own row names; that the goal opens there, and when 841, 942, 2382 and
--- 2385 open, is the server's choice.
+-- another server records the place (`bezgelor`). 1504 opens within 125 of WorldLocation2
+-- 32477, which its own row names: the circle holds the whole of Skash's arena, whose walls
+-- stand up to 123 from the place, so he cannot die before the goal opens. That the goal opens
+-- there, and when 841, 942, 2382 and 2385 open, is the server's choice.
 
 alter table content.dungeon_goal
   add column spell_ids integer[] not null default '{}',
@@ -60,7 +61,7 @@ values
   (2382, 145, 7, 'unhit', '{}', null, 314, null, '{39596}', 'client',
    null, null, null, null, null, 'server_choice'),
   (1504, 166, 17, 'counted', '{}', null, null, null, '{}', null,
-   40, 32477, null, null, 'server_choice', 'server_choice'),
+   125, 32477, null, null, 'server_choice', 'server_choice'),
   (2385, 166, 18, 'unhit', '{}', null, 480, null, '{43316}', 'client',
    null, null, null, null, null, 'server_choice'),
   (841, 148, 8, 'named', '{24489,24895}', 'server_choice', null, 323, '{}', null,

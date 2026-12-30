@@ -379,7 +379,7 @@ const swordmaiden =
       ),
       Bonus(
         Counted(PublicEventObjectiveId(1504)),
-        AtPlace(AtLocation(WorldLocation2Id(32_477)), radius: 40.0),
+        AtPlace(AtLocation(WorldLocation2Id(32_477)), radius: 125.0),
       ),
       Bonus(
         Unhit(
