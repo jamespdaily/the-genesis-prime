@@ -36,6 +36,8 @@ import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/copies
+import genesis_prime/unit/sight/player_address
+import genesis_prime/unit/sight/player_state.{PlayerState}
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import gleam/dict.{type Dict}
@@ -48,6 +50,7 @@ import support/character_tables
 import support/connection_rule_support as support
 import support/game_connection_support as connection_support
 import support/map_spawn_support
+import support/player_state_support
 import support/shown_creature_support
 import support/unit_driver
 import tools/owned_test
@@ -759,6 +762,66 @@ pub fn a_blow_strikes_the_five_nearest_foes_within_three_metres_of_the_bot_test(
         as name
     },
   )
+}
+
+/// Whether the step tells a player a blow of the owner's duel.
+fn tells_the_opponent(taken: ConnectionStep(Request)) -> Bool {
+  list.any(support.effects_of(taken), fn(effect) {
+    case effect {
+      OwnEffect(step.Tell(
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.TellLanding(
+          landing: map_message.FoeStrike(..),
+          ..,
+        ))),
+        ..,
+      )) -> True
+      _ -> False
+    }
+  })
+}
+
+pub fn a_bots_blow_never_strikes_the_owners_duel_opponent_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let opponent = connection_support.viewer_unit_id(1)
+  // The owner is in a duel with a player in sight who stands where the owner does, inside
+  // the Bruiserbot's area of 3 m: its pulse strikes the creature alone.
+  let duelling = fn(unit: unit_state.State) {
+    unit_state.State(
+      ..unit,
+      duel_opponent: Some(opponent),
+      viewers: dict.from_list([
+        #(
+          connection_support.viewer_address(1),
+          player_address.Viewer(
+            unit_id: opponent,
+            generation: connection_support.viewer_sight(1),
+          ),
+        ),
+      ]),
+      shown: dict.insert(
+        unit.shown,
+        opponent,
+        shown.ShownPlayer(
+          state: PlayerState(
+            ..player_state_support.a_player(),
+            dueling: True,
+            place: Some(movement.place(state: unit.movement)),
+          ),
+        ),
+      ),
+    )
+  }
+  let #(_, _, pressed) =
+    summoned_among(
+      class_id: 2,
+      level: 50,
+      base: bruiser.0,
+      prepare: duelling,
+      others: [],
+    )
+  let pulsed = firing(run: pressed, until_ms: 1250)
+  assert list.map(blows(pulsed.steps), fn(blow) { blow.0 }) == [foe_unit]
+  assert !list.any(pulsed.steps, tells_the_opponent)
 }
 
 pub fn a_bot_replaced_during_its_channel_strikes_no_more_test() -> Nil {
