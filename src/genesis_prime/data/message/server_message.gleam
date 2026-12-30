@@ -281,6 +281,9 @@ import genesis_prime/data/message/guild_result_notice_second.{
   type GuildResultNoticeSecond,
 }
 import genesis_prime/data/message/guild_roster.{type GuildRoster}
+import genesis_prime/data/message/guild_standard_changed.{
+  type GuildStandardChanged,
+}
 import genesis_prime/data/message/guild_unit_ids.{type GuildUnitIds}
 import genesis_prime/data/message/guild_unit_name.{type GuildUnitName}
 import genesis_prime/data/message/housing_basics.{type HousingBasics}
@@ -895,6 +898,7 @@ pub type ServerMessage {
   DuelCountdown(message: DuelCountdown)
   DuelStarted(message: DuelStarted)
   UnitPvpFlags(message: UnitPvpFlags)
+  GuildStandardChanged(message: GuildStandardChanged)
 }
 
 /// Why a body is not a message the server sends.
@@ -1991,6 +1995,13 @@ pub fn decode(
     0x0893 -> decoded(body, message_id, duel_countdown.decode, DuelCountdown)
     0x0895 -> decoded(body, message_id, duel_started.decode, DuelStarted)
     0x08BD -> decoded(body, message_id, unit_pvp_flags.decode, UnitPvpFlags)
+    0x04D0 ->
+      decoded(
+        body,
+        message_id,
+        guild_standard_changed.decode,
+        GuildStandardChanged,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -2346,6 +2357,7 @@ pub fn name(message: ServerMessage) -> String {
     DuelCountdown(..) -> "duel_countdown"
     DuelStarted(..) -> "duel_started"
     UnitPvpFlags(..) -> "unit_pvp_flags"
+    GuildStandardChanged(..) -> "guild_standard_changed"
   }
 }
 

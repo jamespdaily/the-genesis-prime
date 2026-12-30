@@ -153,6 +153,7 @@ import genesis_prime/data/message/guild_operation_request.{
 }
 import genesis_prime/data/message/guild_perk_activate.{type GuildPerkActivate}
 import genesis_prime/data/message/guild_register.{type GuildRegister}
+import genesis_prime/data/message/guild_standard_asked.{type GuildStandardAsked}
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
 import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
@@ -467,6 +468,7 @@ pub type AfterUnit {
   ItemStore(asked: ItemStoreAsked)
   RuneSlots(asked: RuneSlotsAsked)
   GuildBank(asked: GuildBankAsked)
+  GuildStandard(asked: GuildStandardAsked)
 }
 
 /// Whether the unit sends this message on with the player's own facts alone,
@@ -515,6 +517,8 @@ pub fn own_facts_alone(request: AfterUnit) -> Bool {
     FriendWindow(friend_window_asked.NeighbourInviteAnswer(..)) -> False
     FriendWindow(friend_window_asked.NeighbourEvictRequest(..)) -> False
     FriendWindow(friend_window_asked.NeighbourLevelRequest(..)) -> False
+    FriendWindow(friend_window_asked.DuelIgnoreRequests(..)) -> False
+    FriendWindow(friend_window_asked.HolomarkVisibility(..)) -> False
     HousingPlug(housing_plug_asked.HousingVendorListRequest(..)) -> False
     HousingPlug(housing_plug_asked.HousingDoorUse(..)) -> False
     HousingPlug(housing_plug_asked.HousingPlugUpdate(..)) -> False
@@ -558,6 +562,7 @@ pub fn own_facts_alone(request: AfterUnit) -> Bool {
     GuildBank(guild_bank_asked.GuildBankTabOpen(..)) -> False
     GuildBank(guild_bank_asked.GuildBankItemMove(..)) -> False
     GuildBank(guild_bank_asked.GuildBankBagMove(..)) -> False
+    GuildStandard(guild_standard_asked.GuildStandardChange(..)) -> False
   }
 }
 
@@ -692,6 +697,9 @@ pub const after_unit = [
   Route(0x0477, "character/guild/guild", [PictureFact, PlaceFact]),
   Route(0x0471, "character/guild/guild", [PictureFact, PlaceFact]),
   Route(0x0473, "character/guild/guild", [PictureFact, PlaceFact]),
+  Route(0x0170, "character/friendship/friend_status", []),
+  Route(0x04A6, "character/guild/guild", []),
+  Route(0x010C, "character/friendship/friend_status", []),
 ]
 
 /// The message as the server takes it.
@@ -811,6 +819,10 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       AfterUnit(
         FriendWindow(friend_window_asked.NeighbourLevelRequest(message:)),
       )
+    client_message.DuelIgnoreRequests(message:) ->
+      AfterUnit(FriendWindow(friend_window_asked.DuelIgnoreRequests(message:)))
+    client_message.HolomarkVisibility(message:) ->
+      AfterUnit(FriendWindow(friend_window_asked.HolomarkVisibility(message:)))
     client_message.HousingVendorListRequest(message:) ->
       AfterUnit(
         HousingPlug(housing_plug_asked.HousingVendorListRequest(message:)),
@@ -905,6 +917,10 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       AfterUnit(GuildBank(guild_bank_asked.GuildBankItemMove(message:)))
     client_message.GuildBankBagMove(message:) ->
       AfterUnit(GuildBank(guild_bank_asked.GuildBankBagMove(message:)))
+    client_message.GuildStandardChange(message:) ->
+      AfterUnit(
+        GuildStandard(guild_standard_asked.GuildStandardChange(message:)),
+      )
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)

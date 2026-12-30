@@ -19,8 +19,9 @@
 ////   ─▶ `before` only (the path's own frames are the character's): `copies` holds the path
 //// Copy(revision, TitleChanged(id), before)
 ////   ─▶ `before`, 0x189 for the player, the news `TitleChanged` to each viewer; the unit's record holds id
-//// Copy(revision, GuildChanged(nameplate), before)
-////   ─▶ `before`, 0x4ae and 0x4d4 for the player, the news `GuildChanged` to each viewer; the record holds them
+//// Copy(revision, GuildChanged(nameplate, holomark), before)
+////   ─▶ `before`; for a changed name or id, 0x4ae and 0x4d4 for the player and the news `GuildChanged` to
+////      each viewer, and the record holds them; then the holomark's visuals that changed, as the look's
 //// Copy(revision, GroupChanged(id), before)
 ////   ─▶ `before`, 0x936 for the player, the news `GroupChanged` to each viewer, `GroupChanged`
 ////      to the map; the unit's record holds id
@@ -43,11 +44,14 @@
 
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/shared/guild/holomark
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
+import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/copy.{
   type Bars, type Change, BarsChanged, GearChanged, GroupChanged, GuildChanged,
@@ -66,6 +70,7 @@ import genesis_prime/unit/sight/properties as connection_properties
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -123,7 +128,14 @@ pub fn applied(
         // The title is the unit's record's own: the player's client is told 0x189, each viewer
         // is told by the news, and a viewer or ghost made later reads the record.
         TitleChanged(title_id:) -> Ok(titled(held:, title_id:, written:))
-        GuildChanged(nameplate:) -> Ok(guilded(held:, nameplate:, written:))
+        GuildChanged(nameplate:, holomark: worn) ->
+          Ok(guilded(
+            held:,
+            nameplate:,
+            worn:,
+            tables: unit_settings.tables,
+            written:,
+          ))
         GroupChanged(group_id:) -> Ok(grouped(held:, group_id:, written:))
         // The unit writes nothing for the items: `copies` holds them, and what it reads (the
         // item a press names, the checks of a prerequisite) is read from there.
@@ -170,8 +182,36 @@ fn titled(
   )
 }
 
-/// A copy of the guild applied: as `titled`, with 0x4ae and 0x4d4 for the name and the ids.
+/// A copy of the guild applied: the name and the ids as `renamed` tells them, then the
+/// holomark's visuals that changed, 0x933 to the player and the news to each viewer.
 fn guilded(
+  held held: unit_state.State,
+  nameplate nameplate: Option(copy.Nameplate),
+  worn worn: Option(copy.Holomark),
+  tables tables: table_store.Tables,
+  written written: List(Out),
+) -> Copied {
+  let named = renamed(held:, nameplate:, written:)
+  let marks = case worn {
+    Some(copy.Holomark(banner:, choice:)) ->
+      holomark.marks(
+        tables:,
+        banner:,
+        choice:,
+        sides: reward_property.holomark_sides(
+          tables:,
+          system: reward_property.hybrid_system,
+          tier: reward_property.signature_tier,
+        ),
+      )
+    None -> []
+  }
+  let #(state, drawn) = connection_look.marked(entered: named.state, marks:)
+  Copied(..named, state:, outs: list.append(named.outs, drawn))
+}
+
+/// The guild's name and ids, when they changed: as `titled`, with 0x4ae and 0x4d4.
+fn renamed(
   held held: unit_state.State,
   nameplate nameplate: Option(copy.Nameplate),
   written written: List(Out),
@@ -180,6 +220,10 @@ fn guilded(
     Some(nameplate) -> #(nameplate.name, guild_kind.guild, [nameplate.guild_id])
     None -> #("", 0, [])
   }
+  use <- bool.guard(
+    when: held.unit.guild_name == guild_name && held.unit.guild_ids == guild_ids,
+    return: Copied(state: held, outs: written, standing: False),
+  )
   let state =
     unit_state.State(
       ..held,

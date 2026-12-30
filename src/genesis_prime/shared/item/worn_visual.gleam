@@ -281,6 +281,17 @@ fn dyed(drawn drawn: List(Drawn), slot slot: Int, dye dye: Int) -> List(Drawn) {
 /// The bits of one channel's rampIndex in a packed dye, channel 0 lowest (`0x14073f5c0`).
 pub const dye_channel_bits = 10
 
+/// The top bit of a packed dye: without it the client reads the colour set's colours instead
+/// (`0x140458db0`).
+const packed_dye_bit = 0x8000_0000
+
+/// The dye value of the channels' rampIndexes, channel 0 first, with the top bit set.
+pub fn packed_dye(ramp_indexes ramp_indexes: List(Int)) -> Int {
+  list.index_fold(ramp_indexes, packed_dye_bit, fn(dye, ramp_index, channel) {
+    dye + int.bitwise_shift_left(ramp_index, channel * dye_channel_bits)
+  })
+}
+
 /// The rampIndex a packed dye holds in a channel, 0 for an undyed one.
 pub fn dye_channel(dye dye: Int, channel channel: Int) -> Int {
   int.bitwise_and(

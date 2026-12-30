@@ -738,6 +738,7 @@ fn told_name(told told: map_message.Told) -> String {
         map_message.StandPlugs(..) -> "TellStandPlugs"
         map_message.PlotChanged(..) -> "TellPlotChanged"
         map_message.CallCreature(..) -> "TellCallCreature"
+        map_message.DuelTermsSet(..) -> "TellDuelTermsSet"
       }
     map_message.Ready(..) -> "TellReady"
     map_message.StealthChanged(..) -> "TellStealthChanged"

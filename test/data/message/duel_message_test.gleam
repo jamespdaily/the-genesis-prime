@@ -9,6 +9,7 @@
 ////   each, by the reader of 0x896 (`0x14007a040`).
 //// - `opcode.0x114` and `opcode.0xc1`: the warning of the duel's area and its end have no body.
 //// - `opcode.0x8bd`: a unit's id in 32 bits and its PvP flags in 3, 1 for flagged.
+//// - `opcode.0x170`: the client's wish to ignore duel requests is 1 bit (`0x14007e610`).
 ////
 //// Gap: no vector is a client's or a recording's bytes. The live sitting of this step shows
 //// the client taking them.
@@ -20,6 +21,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/unit/player/duel
 import genesis_prime/unit/sight/frames
+import gleam/list
 import gleam/result
 import support/message_support
 import tools/owned_test
@@ -101,4 +103,27 @@ pub fn a_units_pvp_flags_message_has_the_clients_bytes_test() -> Nil {
       body: message_support.packed([#(32, 9), #(3, 7)]),
     )
     as "the client's reader takes 3 bits of flags"
+}
+
+pub fn the_ignore_message_has_the_clients_bytes_test() -> Nil {
+  use <- owned_test.run(5000)
+  // (what, the byte read, the byte its one bit makes)
+  list.each(
+    [
+      #("the wish off", <<0x00>>, <<0x00>>),
+      #("the wish on", <<0x01>>, <<0x01>>),
+      #("only the first bit is the field", <<0xFF>>, <<0x01>>),
+      #("so the seven above it are not", <<0xFE>>, <<0x00>>),
+    ],
+    fn(row) {
+      let #(what, read, written) = row
+      let assert Ok(message) =
+        client_message.decode(message_id: 0x0170, body: read)
+        as { what <> ": 0x170 is a message the client sends" }
+      assert client_message.name(message) == "duel_ignore_requests" as what
+      assert client_message.encode(message) == Ok(written) as what
+    },
+  )
+  assert result.is_error(client_message.decode(message_id: 0x0170, body: <<>>))
+    as "the body holds the bit"
 }

@@ -35,6 +35,7 @@ import genesis_prime/data/message/account_set_presence.{type AccountSetPresence}
 import genesis_prime/data/message/account_set_public_note.{
   type AccountSetPublicNote,
 }
+import genesis_prime/data/message/duel_ignore_requests.{type DuelIgnoreRequests}
 import genesis_prime/data/message/friendship_locations_request.{
   type FriendshipLocationsRequest,
 }
@@ -42,6 +43,7 @@ import genesis_prime/data/message/friendship_set_lock.{type FriendshipSetLock}
 import genesis_prime/data/message/friendship_set_note_by_name.{
   type FriendshipSetNoteByName,
 }
+import genesis_prime/data/message/holomark_visibility.{type HolomarkVisibility}
 import genesis_prime/data/message/neighbour_evict_request.{
   type NeighbourEvictRequest,
 }
@@ -111,4 +113,10 @@ pub type FriendWindowAsked {
   /// 0x0518: the client sets the level of a neighbour, named by an identity or
   /// by a name; the typed command sends any number.
   NeighbourLevelRequest(message: NeighbourLevelRequest)
+  /// 0x0170: the client's 'ignore duel requests' switch: 1 to be asked to no
+  /// duel.
+  DuelIgnoreRequests(message: DuelIgnoreRequests)
+  /// 0x010C: the client says which parts of the guild holomark the player
+  /// shows: the left, the right and the back one hidden, and the near distance.
+  HolomarkVisibility(message: HolomarkVisibility)
 }

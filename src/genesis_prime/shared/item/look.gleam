@@ -1,5 +1,5 @@
-//// A player's look: the item visuals its model shows, and the disguises of its own
-//// spells that change them for their time. The connection keeps one `Look` for its
+//// A player's look: the item visuals its model shows, its guild's marks over them, and the
+//// disguises of its own spells that change them for their time. The connection keeps one `Look` for its
 //// player (genesis_prime/unit/state `State`), starts and ends a disguise when
 //// the cast rule says so (genesis_prime/unit/cast/cast `CasterChangeStarts` with a `Look`
 //// change, `CasterChangeEnds`), writes the slots that changed to the player's client and
@@ -22,8 +22,11 @@
 ////   for the effect, and a look changes only by 0x933 or 0x905 (`opcode.0x933`).
 //// - **The base** is the item visuals of the player's own 0x262, the body's and the worn
 ////   set's (`opcode.0x262.worn_visuals`).
+//// - **The guild's marks** are the holomark's visuals (genesis_prime/shared/guild/holomark),
+////   held apart from the base, so a worn item's move, a costume and a disguise's end leave
+////   them.
 //// - **What shows in a slot** is the newest live disguise that names the slot, else the
-////   base's visual for it, else display 0. This is the server's choice: no client code
+////   guild's mark in it, else the base's visual for it, else display 0. This is the server's choice: no client code
 ////   reads a type 112 row, and the rows give no order.
 //// - **A display 0 empties the slot** (`opcode.0x933.empty_display`), so the end of a
 ////   disguise over a slot the base holds nothing in sends the slot with display 0. A
@@ -39,7 +42,7 @@
 ////   new base when the disguise ends.
 //// - **The same source started twice is held once**, as for properties, and ending a
 ////   source that is not held reports nothing.
-//// - **The 0x262's list** is the base with each disguised slot's entry replaced, or
+//// - **The 0x262's list** is the base with each disguised or marked slot's entry replaced, or
 ////   added when the base has none. The 0x262 and a 0x933 reach one model through the
 ////   same `SetUnitItemVisual` (`0x140466d20`), so a viewer created with the overlay and
 ////   a viewer sent the 0x933 draw the same unit. The overlay is one message and needs
@@ -74,15 +77,19 @@ pub type Disguise {
   Disguise(shown: List(WornVisual))
 }
 
-/// A player's look: its base item visuals and the disguises held over them, newest
-/// first. Built by `new`, changed by `start` and `end`.
+/// A player's look: its base item visuals, its guild's marks and the disguises held over
+/// them, newest first. Built by `new`, changed by `start`, `end`, `rebased` and `marked`.
 pub opaque type Look {
-  Look(base: List(ItemVisual), held: List(#(unit_properties.Source, Disguise)))
+  Look(
+    base: List(ItemVisual),
+    marks: List(ItemVisual),
+    held: List(#(unit_properties.Source, Disguise)),
+  )
 }
 
 /// The look of a player whose 0x262 lists `base`, with no disguise.
 pub fn new(base base: List(ItemVisual)) -> Look {
-  Look(base:, held: [])
+  Look(base:, marks: [], held: [])
 }
 
 /// The look with the disguise of `source` started, and the visuals whose shown display
@@ -136,23 +143,37 @@ pub fn rebased(
   )
 }
 
-/// The item visuals a 0x262 of the player lists: the base with each disguised slot's
-/// entry replaced by what shows there, or added.
+/// The look with the guild's marks now `marks`, none for a player that shows no holomark, and
+/// the visuals whose shown visual changed, in slot order.
+pub fn marked(
+  look look: Look,
+  marks marks: List(ItemVisual),
+) -> #(Look, List(ItemVisual)) {
+  changed_by(
+    look:,
+    slots: list.map(list.append(look.marks, marks), fn(visual) { visual.slot }),
+    after: Look(..look, marks:),
+  )
+}
+
+/// The item visuals a 0x262 of the player lists: the base with each disguised or marked
+/// slot's entry replaced by what shows there, or added.
 pub fn visuals(look look: Look) -> List(ItemVisual) {
-  let disguised =
+  let over =
     look.held
     |> list.flat_map(fn(held) { slots_of(disguise: held.1) })
+    |> list.append(list.map(look.marks, fn(visual) { visual.slot }))
     |> list.unique
     |> list.sort(by: int.compare)
   let replaced =
     list.map(look.base, fn(visual) {
-      case list.contains(disguised, visual.slot) {
+      case list.contains(over, visual.slot) {
         True -> shown(look:, slot: visual.slot)
         False -> visual
       }
     })
   let added =
-    list.filter(disguised, fn(slot) {
+    list.filter(over, fn(slot) {
       !list.any(look.base, fn(visual) { visual.slot == slot })
     })
   list.append(replaced, list.map(added, fn(slot) { shown(look:, slot:) }))
@@ -163,8 +184,8 @@ fn slots_of(disguise disguise: Disguise) -> List(Int) {
   list.map(disguise.shown, fn(shown) { shown.slot.value })
 }
 
-/// What `look` shows in `slot`: the newest disguise that names the slot, else the
-/// base's visual for it, else display 0 (`opcode.0x933.empty_display`).
+/// What `look` shows in `slot`: the newest disguise that names the slot, else the guild's
+/// mark in it, else the base's visual for it, else display 0 (`opcode.0x933.empty_display`).
 fn shown(look look: Look, slot slot: Int) -> ItemVisual {
   let disguised =
     list.find_map(look.held, fn(held) {
@@ -173,7 +194,10 @@ fn shown(look look: Look, slot slot: Int) -> ItemVisual {
   case disguised {
     Ok(shown) -> worn_visual.item_visual(worn: shown)
     Error(Nil) ->
-      case list.find(look.base, fn(visual) { visual.slot == slot }) {
+      case
+        list.append(look.marks, look.base)
+        |> list.find(fn(visual) { visual.slot == slot })
+      {
         Ok(visual) -> visual
         Error(Nil) ->
           ItemVisual(slot:, display_id: 0, item_color_set_id: 0, dye: 0)

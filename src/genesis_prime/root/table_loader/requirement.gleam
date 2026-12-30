@@ -8,6 +8,7 @@ import genesis_prime/character/costume/dye
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild_bank
+import genesis_prime/character/guild/guild_banner
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
@@ -141,6 +142,7 @@ pub fn all() -> List(store.Requirement) {
     challenge.requirements(),
     flight_purchase.requirements(),
     founding.requirements(),
+    guild_banner.requirements(),
     guild_bank.requirements(),
     rapid_transport.requirements(),
     sent_words.requirements(),

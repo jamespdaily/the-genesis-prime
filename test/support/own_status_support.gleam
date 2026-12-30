@@ -36,6 +36,7 @@ import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/friendship_presence.{type FriendshipPresence}
 import genesis_prime/data/message/friendship_result
 import genesis_prime/data/message/friendship_set_lock.{FriendshipSetLock}
+import genesis_prime/data/message/holomark_visibility.{HolomarkVisibility}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import gleam/list
@@ -64,10 +65,15 @@ pub fn holding(
     ..state,
     chat: chat.presence_set(chat: state.chat, presence: now),
     status: own_status.State(
-      stored: store.OwnStatus(social: stored, friend_requests_blocked: False),
+      stored: store.OwnStatus(
+        social: stored,
+        friend_requests_blocked: False,
+        holomark: store.no_holomark_choice,
+      ),
       presence: now,
       away_reply: Some("Away"),
       busy_reply: Some("Later"),
+      ignores_duels: False,
     ),
   )
 }
@@ -142,6 +148,18 @@ pub fn strangers(ignores: Int) -> FriendWindowAsked {
 
 pub fn lock(blocked: Int) -> FriendWindowAsked {
   friend_window_asked.FriendshipSetLock(message: FriendshipSetLock(blocked:))
+}
+
+/// The client's 0x10C with these four flags: the left, the right and the back mark hidden, and
+/// the near distance (`0x1403cc480`).
+pub fn holomark(flags flags: #(Int, Int, Int, Int)) -> FriendWindowAsked {
+  let #(hide_left, hide_right, hide_back, near) = flags
+  friend_window_asked.HolomarkVisibility(message: HolomarkVisibility(
+    hide_left:,
+    hide_right:,
+    hide_back:,
+    near:,
+  ))
 }
 
 /// The saves the outs ask, in order.

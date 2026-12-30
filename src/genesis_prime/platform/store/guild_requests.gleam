@@ -5,6 +5,7 @@
 
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/guild_result
+import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/guilds/guild_bank_change
 import genesis_prime/platform/guilds/guild_change
@@ -71,6 +72,7 @@ pub fn run(
       currency_type_id:,
       held:,
       cost:,
+      banner:,
     ) ->
       found_guild(
         pool:,
@@ -82,6 +84,7 @@ pub fn run(
         currency_type_id:,
         held:,
         cost:,
+        banner:,
       )
     store.ReadGuildBankLog(guild_id: store.GuildId(guild_id), log:) -> {
       use rows <- result.map(
@@ -252,6 +255,7 @@ fn standing(
     flags: row.flags,
     perks: list.filter(read.perks, fn(perk) { perk.guild_id == row.guild_id })
       |> list.map(perk_held),
+    banner: store.banner_of(row.banner),
     member: store.GuildMemberRow(
       character_id: store.character_id(row.character_id),
       rank_index: row.rank_index,
@@ -582,7 +586,8 @@ fn facts(
     | store.PayRepair(..)
     | store.SetFlags(..)
     | store.BuyPerk(..)
-    | store.ActivatePerk(..) -> Ok(option.None)
+    | store.ActivatePerk(..)
+    | store.SetBanner(..) -> Ok(option.None)
   })
   use bank <- result.map(case change {
     store.MoveMoney(..) | store.PayRepair(..) ->
@@ -601,7 +606,8 @@ fn facts(
     | store.SetInfo(..)
     | store.SetNote(..)
     | store.SetRankBank(..)
-    | store.SetFlags(..) -> Ok(untabbed(money, influence))
+    | store.SetFlags(..)
+    | store.SetBanner(..) -> Ok(untabbed(money, influence))
     store.BuyPerk(..) | store.ActivatePerk(..) -> {
       use rows <- result.map(sql.load_guild_perks(connection, [guild_id]))
       guild_change.BankFacts(
@@ -995,6 +1001,17 @@ fn written(
       use _ <- result.map(sql.set_guild_flags(connection, guild_id, flags))
       store.FlagsWritten(flags:)
     }
+    guild_change.WriteBanner(guild: store.GuildId(guild_id), banner:, cost:) -> {
+      use <- statements
+      use spent <- result.try(spent_influence(connection, guild_id, cost))
+      use _ <- result.map(sql.set_guild_banner(
+        connection,
+        guild_id,
+        store.banner_numbers(banner),
+      ))
+      let #(influence, bonus_used) = spent
+      store.BannerWritten(banner:, influence:, bonus_used:)
+    }
     guild_change.InsertTab(guild: store.GuildId(guild_id), tab:, cost:) -> {
       use <- statements
       use spent <- result.try(spent_influence(connection, guild_id, cost))
@@ -1192,6 +1209,7 @@ fn found_guild(
   currency_type_id currency_type_id: Int,
   held held: Int,
   cost cost: Int,
+  banner banner: GuildStandard,
 ) -> Result(store.GuildsAnswer, Nil) {
   let character_id = store.character_id_number(character_id)
   let founding = fn(connection) {
@@ -1214,7 +1232,9 @@ fn found_guild(
       )),
     )
     use <- bool.guard(paid.rows == [], Error(FounderMoved))
-    use made <- result.try(failed(sql.insert_guild(connection, name)))
+    use made <- result.try(
+      failed(sql.insert_guild(connection, name, store.banner_numbers(banner))),
+    )
     let guild_id = case made.rows {
       [sql.InsertGuildRow(guild_id:)] -> guild_id
       _ -> panic as "an insert gives the row it made"

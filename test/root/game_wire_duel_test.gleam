@@ -9,6 +9,9 @@
 //// - `opcode.0xf2`: the client's first terrain report, from which it has a unit of its own.
 //// - `opcode.0xe8`, `opcode.0x893`, `opcode.0x895`, `opcode.0xea`: the yes, the countdown of
 ////   GameFormula 896's 5000 ms, the start and the give-up, which 0x894 answers with 2.
+//// - `opcode.0x170`, `opcode.0xfe`: the wish to ignore duel requests, 1 bit, which the client
+////   reads back from bit 3 of its flags word; `enum.DuelFailure`: 0xEB with 15 tells the asker
+////   the target takes no requests.
 //// - `opcode.0x114`: the warning of a player who left the circle, GameFormula 953's 10000 ms,
 ////   after which 0x894 ends the duel with 1.
 //// - `opcode.0x8bd`, `0x1403b4560.in_duel`: each of the two is told value 1 for both before
@@ -33,7 +36,7 @@ import genesis_prime/data/message/duel_started.{DuelStarted}
 import genesis_prime/data/message/player_health
 import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_go
-import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -46,6 +49,7 @@ import support/game_wire_support.{
   two_players_enter, two_players_enter_saved_each, walk_to, world_with_beasts,
 }
 import support/login_support
+import support/message_support
 import tools/owned_test
 
 /// The zone the tests' characters are saved in.
@@ -518,4 +522,63 @@ pub fn an_area_spell_hits_a_creature_and_the_opponent_in_one_go_test() -> Nil {
   game_client.close(game: entered.second)
   game_client.close(game: entered.first)
   login_support.stop(entered.started)
+}
+
+// Whole server: the switch crosses the connection, the character, its unit and the map, which then refuses the other player's challenge
+pub fn a_player_sets_ignore_and_is_not_asked_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let TwoEntered(
+    started:,
+    first:,
+    second:,
+    seen_second:,
+    first_have:,
+    second_have:,
+    ..,
+  ) = two_players_enter(login_support.start(time:), first_class: 4, level: 1)
+  let two = game_client.unit_create_player_in(frames: [seen_second]).unit_id
+  sitting_bot.report_terrain(game: second, world_zone_id: saved_zone)
+  let #(_, second_have) = read_settled(time:, game: second, have: second_have)
+  sitting_bot.report_terrain(game: first, world_zone_id: saved_zone)
+  game_client.set_target(game: first, unit_id: two)
+  let of = fn(frames: List(Frame), message_id) {
+    list.filter(frames, fn(frame) { frame.message_id == message_id })
+  }
+
+  game_client.send_world(
+    game: second,
+    message_id: 0x0170,
+    body: message_support.packed([#(1, 1)]),
+  )
+  let #(frames, second_have) =
+    read_settled(time:, game: second, have: second_have)
+  assert of(frames, 0x00FE)
+    == [Frame(message_id: 0x00FE, body: message_support.packed([#(32, 8)]))]
+    as "the client reads its wish back"
+
+  game_client.send_world(game: first, message_id: 0x00EC, body: <<>>)
+  let #(frames, first_have) = read_settled(time:, game: first, have: first_have)
+  assert of(frames, 0x00EB)
+    == [Frame(message_id: 0x00EB, body: message_support.packed([#(5, 15)]))]
+    as "the asker reads that the target takes no requests"
+  let #(frames, second_have) =
+    read_settled(time:, game: second, have: second_have)
+  assert of(frames, duel_challenged.message_id) == [] as "and it is not asked"
+
+  game_client.send_world(
+    game: second,
+    message_id: 0x0170,
+    body: message_support.packed([#(1, 0)]),
+  )
+  let #(_, second_have) = read_settled(time:, game: second, have: second_have)
+  game_client.send_world(game: first, message_id: 0x00EC, body: <<>>)
+  let #(_, _) = read_settled(time:, game: first, have: first_have)
+  let #(frames, _) = read_settled(time:, game: second, have: second_have)
+  assert list.length(of(frames, duel_challenged.message_id)) == 1
+    as "with the switch off the question is shown"
+
+  game_client.close(game: second)
+  game_client.close(game: first)
+  login_support.stop(started)
 }

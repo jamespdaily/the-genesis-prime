@@ -387,7 +387,7 @@ fn character_statement(row: sql.CharactersOfAccountsNamedRow) -> String {
       "return_world_zone_id", "return_position_x", "return_position_y",
       "return_position_z", "return_rotation_yaw", "return_rotation_pitch",
       "return_rotation_roll", "copy_instance", "friend_requests_blocked",
-      "costume_index", "last_saved_at",
+      "costume_index", "holomark", "last_saved_at",
     ],
     values: [
       int.to_string(row.character_id),
@@ -437,6 +437,7 @@ fn character_statement(row: sql.CharactersOfAccountsNamedRow) -> String {
       nullable(row.copy_instance, int.to_string),
       bool(row.friend_requests_blocked),
       nullable(row.costume_index, int.to_string),
+      int.to_string(row.holomark),
       instant(row.last_saved_at_unix_ms * 1000),
     ],
   )

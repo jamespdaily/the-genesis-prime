@@ -36,6 +36,7 @@
 ////   `ref` on top of the copy's items, so a copy that crosses a press never gives the charge
 ////   back (genesis_prime/unit/player/copies).
 
+import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type HeldItem}
@@ -98,7 +99,7 @@ pub type Change {
   /// The guild the player's nameplate shows, `None` for none: the unit writes 0x4ae and 0x4d4
   /// for its own unit to the player's client, holds both on the record its 0x262 for a later
   /// viewer carries, and tells its viewers `unit_news.GuildChanged`.
-  GuildChanged(nameplate: Option(Nameplate))
+  GuildChanged(nameplate: Option(Nameplate), holomark: Option(Holomark))
   /// The group the player is in (0 for none) after the groups service says so.
   GroupChanged(group_id: Int)
   /// The tier the client measures for each active tradeskill of the player, by tradeskill id,
@@ -117,6 +118,12 @@ pub type Change {
     gear_revision: Int,
     after_stat: List(Frame),
   )
+}
+
+/// What the unit draws the guild's holomark from: the guild's banner and the player's choice
+/// of the marks.
+pub type Holomark {
+  Holomark(banner: GuildStandard, choice: store.HolomarkChoice)
 }
 
 /// The guild a player's nameplate shows.
