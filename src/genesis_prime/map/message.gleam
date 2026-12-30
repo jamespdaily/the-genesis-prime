@@ -15,7 +15,9 @@ import genesis_prime/data/message/duel_end_reason.{type DuelEndReason}
 import genesis_prime/data/message/duel_failure.{type DuelFailure}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
-import genesis_prime/data/table/id.{type Creature2Id, type PrerequisiteId}
+import genesis_prime/data/table/id.{
+  type Creature2Id, type PrerequisiteId, type Spell4Id,
+}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/generation.{type Generation}
@@ -96,7 +98,7 @@ pub type Inbound {
   /// creature that holds it on its threat list.
   TargetMoved(place: Place, seq: Int, hit_radius: Float)
   /// The player's answer to the creature's strike on it.
-  StrikeAnswered(answered: Answered)
+  StrikeAnswered(answered: Answered, spell4_id: Spell4Id)
   /// A property modifier of the player's spell starts on the creature.
   ModifierStarts(
     source: unit_properties.Source,
@@ -137,6 +139,14 @@ pub type Landing {
   CastWent(change: PlayerChange)
   /// The events of a blow on the told player that the caster's Proc rows on it wait for.
   AllyEvent(event: PlayerEvent)
+  /// A blow of the sender's cast on the told player, its duel opponent.
+  /// Not a re-wrap: `Inbound.Strike` carries the same tell to a creature, which any player
+  /// may strike, while the map passes this one only between the two of a started duel.
+  FoeStrike(tell: StrikeTell)
+  /// The told player's answer to a blow, for the striker's round.
+  /// Not a re-wrap: a creature's answer (`Inbound.StrikeAnswered`) is filed in a
+  /// creature's place of the round, while this one is a player's, filed in a player's.
+  FoeAnswer(answered: Answered)
 }
 
 /// What a connection or a creature tells a map: each a tell, which the map answers no one.
@@ -293,6 +303,11 @@ pub type Told {
   /// Not a re-wrap: the unit builds it from its client's request, and the character's
   /// `UnitLost` is the host's word that a unit stopped, so neither is built from the other.
   DuelForfeited(from: UnitAddress)
+  /// The unit `from` was brought to 1 health by its duel opponent's blow: it lost the
+  /// duel.
+  /// Not a re-wrap: the unit builds it from its player's life, and the character's
+  /// `UnitLost` is the host's word that a unit stopped, so neither is built from the other.
+  DuelYielded(from: UnitAddress)
   /// A tell of a player's character, which its unit passes on as the character built it
   /// (genesis_prime/unit/message `TellMap`): the map handles it by its kind (`character_told`).
   FromCharacter(told: CharacterTold)

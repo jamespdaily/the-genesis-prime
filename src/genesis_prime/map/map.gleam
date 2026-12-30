@@ -1517,6 +1517,8 @@ fn told_by(
       )
     map_message.DuelForfeited(from:) ->
       duel_answered(state:, input: duel.Forfeited(from:), now_ms:)
+    map_message.DuelYielded(from:) ->
+      duel_answered(state:, input: duel.Yielded(player: from), now_ms:)
     VisibilityChanged(unit:, hidden:) ->
       visibility_changed(state:, unit:, hidden:, now_ms:)
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
@@ -1531,7 +1533,7 @@ fn told_by(
     map_message.KillShared(life:, credit:, hits:, fights:) ->
       kill_shared(state:, life:, credit:, hits:, fights:, now_ms:)
     TellCreature(from:, unit_id:, life:, payload:) ->
-      told_creature(state:, from:, unit_id:, life:, payload:)
+      told_creature(state:, from:, unit_id:, life:, payload:, now_ms:)
     PlayerSnapshot(by:, viewer:, generation:, burst:) ->
       player_snapshot_taken(state:, by:, viewer:, generation:, burst:)
     PlayerBroadcast(from:, news:) -> player_broadcast(state:, from:, news:)
@@ -2112,7 +2114,8 @@ fn relaying_viewers(
 
 /// One player's landing on another: admitted by the kind's destination and source checks
 /// (`relay.landing_kind_of`) and sent as `Relayed(Landed(landing))` to the told unit; a
-/// tell that fails a check is dropped.
+/// tell that fails a check is dropped. A blow dropped so is refused to its striker, whose
+/// go waits for an answer.
 fn landing_told(
   state state: State,
   from from: UnitAddress,
@@ -2125,15 +2128,64 @@ fn landing_told(
   let source_admits = case source {
     relay.NoSourceCheck -> True
     relay.SenderUnitOfRun -> in_run(state:, address: from)
+    relay.SenderOpponent ->
+      duel.fighting(duels: state.duels, first: from, second: to)
   }
-  case destination_admits && source_admits {
-    True -> #(
+  case destination_admits && source_admits, source {
+    True, _ -> #(
       state,
       Effects([
         delivered_to(to:, delivered: map_message.Landed(landing:)),
       ]),
     )
-    False -> #(state, Effects([]))
+    False, relay.SenderOpponent -> #(
+      state,
+      Effects([
+        log_line(
+          state:,
+          level: LogDebug,
+          about: about_unit(state:, address: from),
+          text: "a blow on a player who is not the striker's duel opponent was dropped",
+        ),
+        ..blow_refused(state:, striker: from, landing:)
+      ]),
+    )
+    False, relay.NoSourceCheck | False, relay.SenderUnitOfRun -> #(
+      state,
+      Effects([]),
+    )
+  }
+}
+
+/// The answer the struck player would give to a blow outside a duel, told to the unit
+/// `striker` while it is in the run: its cast's go lists the other units at once instead of
+/// at its deadline (`strike_tell.deadline_ms`).
+fn blow_refused(
+  state state: State,
+  striker striker: UnitAddress,
+  landing landing: Landing,
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  case landing, in_run(state:, address: striker) {
+    map_message.FoeStrike(tell:), True -> [
+      delivered_to(
+        to: striker,
+        delivered: map_message.Landed(
+          landing: map_message.FoeAnswer(answered: strike_tell.Answered(
+            key: tell.key,
+            outcome: strike_tell.Refused(why: strike_tell.NotDueling),
+          )),
+        ),
+      ),
+    ]
+    map_message.FoeStrike(..), False
+    | map_message.FoeAnswer(..), _
+    | map_message.HealStrike(..), _
+    | map_message.HealAnswer(..), _
+    | map_message.ChangeStart(..), _
+    | map_message.ChangeEnd(..), _
+    | map_message.CastWent(..), _
+    | map_message.AllyEvent(..), _
+    -> []
   }
 }
 
@@ -3397,7 +3449,8 @@ pub fn admitted(
         True -> Ok(payload)
         False -> Error(DestinationRefused)
       }
-    relay.Kind(destination: relay.UnitOfRun, source: relay.SenderUnitOfRun) ->
+    relay.Kind(destination: relay.UnitOfRun, source: relay.SenderUnitOfRun)
+    | relay.Kind(destination: relay.UnitOfRun, source: relay.SenderOpponent) ->
       panic as "a creature's payload has no sender to check"
   }
 }
@@ -3425,14 +3478,17 @@ fn about_unit(state state: State, address address: UnitAddress) -> step.About {
 /// A player's tell to a creature: sent as `ToldCreature(by, payload)` when
 /// `admitted_inbound` finds the creature running and the payload's source check passed,
 /// and dropped otherwise; a strike that names another striker than the relay's is
-/// dropped with an error line.
+/// dropped with an error line. A blow the events watch for is told to them whether or not
+/// the creature still runs (`strike_heard`).
 fn told_creature(
   state state: State,
   from from: UnitAddress,
   unit_id unit_id: Int,
   life life: Int,
   payload payload: Inbound,
+  now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
+  let #(state, heard) = strike_heard(state:, life:, payload:, now_ms:)
   case admitted_inbound(state:, unit_id:, life:, from:, payload:) {
     Ok(delivery) -> #(
       state,
@@ -3446,9 +3502,10 @@ fn told_creature(
           ),
           message: ToldCreature(by: delivery.by, payload: delivery.payload),
         )),
+        ..heard
       ]),
     )
-    Error(NotRunning) | Error(SourceRefused) -> #(state, Effects([]))
+    Error(NotRunning) | Error(SourceRefused) -> #(state, Effects(heard))
     Error(StrikerRefused) -> #(
       state,
       Effects([
@@ -3459,6 +3516,55 @@ fn told_creature(
         ),
       ]),
     )
+  }
+}
+
+/// A player's answer to a creature's strike, told to the map's events where a goal watches
+/// its spell, at least one blow landed and the creature of life `life` is of the copy's run.
+fn strike_heard(
+  state state: State,
+  life life: Int,
+  payload payload: Inbound,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  case payload {
+    map_message.StrikeAnswered(answered:, spell4_id:) ->
+      case
+        blow_go(answered),
+        public_event.watches(state: state.events, spell4_id:)
+        && dungeon_copy.of_this_run(copy: state.copy, life:)
+      {
+        Ok(go), True ->
+          events_step(state:, input: public_event.Hit(spell4_id:, go:), now_ms:)
+        Ok(_), False | Error(Nil), _ -> #(state, [])
+      }
+    map_message.Strike(..)
+    | map_message.TargetMoved(..)
+    | map_message.ModifierStarts(..)
+    | map_message.ModifierEnds(..)
+    | map_message.Thrown(..)
+    | map_message.Despawn(..)
+    | map_message.UnitStates(..)
+    | map_message.CastViewSet(..)
+    | map_message.CastViewEnds(..)
+    | map_message.ControlsEnd(..) -> #(state, [])
+  }
+}
+
+/// The go of an answered strike of which at least one blow landed, `Error(Nil)` for any
+/// other answer. A tick's blow is no creature's cast.
+fn blow_go(answered: strike_tell.Answered) -> Result(Int, Nil) {
+  let took = case answered.outcome {
+    strike_tell.Landed(descriptions: [_, ..], ..) -> True
+    strike_tell.Landed(descriptions: [], ..)
+    | strike_tell.Immune(..)
+    | strike_tell.Deflected(..)
+    | strike_tell.Refused(..) -> False
+  }
+  case answered.key.occasion {
+    strike_tell.AtGo(phase:) if took -> Ok(phase)
+    strike_tell.AtGo(..) | strike_tell.AtTick(..) | strike_tell.AtBot ->
+      Error(Nil)
   }
 }
 
@@ -3500,6 +3606,7 @@ pub fn admitted_inbound(
     relay.inbound_kind_of(inbound: payload)
   use _ <- result.try(case source {
     relay.NoSourceCheck -> Ok(Nil)
+    relay.SenderOpponent -> panic as "no payload to a creature is a duel's"
     relay.SenderUnitOfRun ->
       case in_run(state:, address: from) {
         True -> Ok(Nil)

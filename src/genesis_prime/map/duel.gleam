@@ -18,6 +18,7 @@
 //// |---|---|---|---|
 //// | `Declined`, by the player asked | declined | nothing | nothing |
 //// | `Forfeited` | nothing | nothing | forfeit (2) |
+//// | `Yielded`, by a player a blow of its opponent left at 1 health | nothing | nothing | defeated (0) |
 //// | `Died`, `Left` | cancelled | cancelled | forfeit by leaving (3) |
 //// | the player asked `Moved` into a Sanctuary | declined | cancelled | forfeit by leaving |
 //// | the challenger `Moved` into a Sanctuary | cancelled | cancelled | forfeit by leaving |
@@ -145,6 +146,8 @@ pub type Input {
   Moved(player: Duellist)
   Died(player: UnitAddress)
   Left(player: UnitAddress)
+  /// The player of `player` was brought to its least health by its opponent's blow.
+  Yielded(player: UnitAddress)
   /// The time of the earliest deadline has come.
   Due
 }
@@ -206,6 +209,24 @@ pub fn new() -> Duels {
 /// Whether the player is in a duel or a challenge: only such a player's moves and end matter.
 pub fn holds(duels duels: Duels, player player: UnitAddress) -> Bool {
   dict.has_key(duels.of, player)
+}
+
+/// Whether the two are in one duel that has started, so a blow of one may reach the other.
+pub fn fighting(
+  duels duels: Duels,
+  first first: UnitAddress,
+  second second: UnitAddress,
+) -> Bool {
+  case dict.get(duels.of, first) {
+    Ok(Duel(stage: Active(..), ..) as duel) ->
+      first != second
+      && {
+        duel.challenger.address == second || duel.opponent.address == second
+      }
+    Ok(Duel(stage: Waiting(..), ..))
+    | Ok(Duel(stage: Countdown(..), ..))
+    | Error(Nil) -> False
+  }
 }
 
 /// The time the earliest challenge runs out, countdown ends or player beyond a circle loses,
@@ -317,6 +338,14 @@ pub fn step(
       case dict.get(duels.of, player) {
         Ok(duel) -> broken_off(duels:, duel:, by: player)
         Error(Nil) -> #(duels, [])
+      }
+    Yielded(player:) ->
+      case dict.get(duels.of, player) {
+        Ok(Duel(stage: Active(..), ..) as duel) ->
+          ended(duels:, duel:, loser: side(duel:, of: player), reason: Defeated)
+        Ok(Duel(stage: Waiting(..), ..))
+        | Ok(Duel(stage: Countdown(..), ..))
+        | Error(Nil) -> #(duels, [])
       }
     Due ->
       unit_address.sorted_entries(duels.of)
@@ -704,7 +733,19 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Duels",
-      missing: "Duellists hurt each other with aimed attacks: the server does not send the two the PvP flag of each other (0x8BD), so their clients refuse an attack with 322.",
+      missing: "Only damage that lands once at an ability's go reaches the duel opponent: damage over time, the blows of a field or of an area that strikes again, damage behind a condition on the struck unit, debuffs, stuns and other controls of a duellist's ability never land on the other.",
+    ),
+    gap.Entry(
+      area: "Duels",
+      missing: "A duellist's drains, and its procs but the ones that wait for a deflected attack, and the blows of a bot, a summon or a pet of it, never reach the opponent, and a class's automatic attack strikes nobody.",
+    ),
+    gap.Entry(
+      area: "Duels",
+      missing: "A player outside the duel can heal a duellist.",
+    ),
+    gap.Entry(
+      area: "Duels",
+      missing: "A duel's blows are worked out as a player's on a creature: GameFormula 1238 and 1239, the PvP damage ratings, are not read, and the players keep their own stats while their clients show those of item level 90.",
     ),
     gap.Entry(
       area: "Duels",

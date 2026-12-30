@@ -1138,6 +1138,19 @@ pub fn target_taken(
   round_carried(entered:, unit_settings:, now:, updated:, effects:)
 }
 
+/// The duel opponent's answer to this player's blow: filed as a creature's is, so the round
+/// that closes is the cast rule's `went` (genesis_prime/unit/spell/strike `foe_answered`).
+pub fn foe_taken(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  answered answered: Answered,
+) -> #(unit_state.State, List(Out)) {
+  let #(updated, effects) =
+    strike.foe_answered(strike: entered.strike, answer: answered, now:)
+  round_carried(entered:, unit_settings:, now:, updated:, effects:)
+}
+
 /// A healed player's answer to a heal this player told in this stay (`stay_sent`): filed
 /// as a creature's is, so the round that closes is the cast rule's `went`
 /// (genesis_prime/unit/spell/strike `player_answered`).
@@ -1373,6 +1386,7 @@ pub fn caster_of(
     ),
     pvp_flagged: int.bitwise_and(entered.unit.pvp_flags, 1) == 1,
     group_id: entered.unit.group_id,
+    duel_opponent: entered.duel_opponent,
     dead: player_life.state(life:) == player_life.Dead,
     held: player_control.states(state: entered.controls),
     resources: entered.resources,
@@ -2748,10 +2762,11 @@ fn strike_begins(
       count: strike.entropy_needed(selection:, caster: attacker.unit_id),
     )
   let unit_ids =
-    list.append(
+    list.flatten([
       list.map(selection.units, fn(aimed) { aimed.unit_id }),
       list.map(selection.players, fn(address) { address.unit_id }),
-    )
+      strike.foe_unit_ids(selection:),
+    ])
   let gate =
     cast_tick.strike_gate(
       cast: entered.cast,
@@ -3273,6 +3288,7 @@ fn attacker_of(
       )
     },
     group_id: entered.unit.group_id,
+    duel_opponent: entered.duel_opponent,
   )
 }
 
@@ -3322,6 +3338,13 @@ fn strike_carried_out(
           entered:,
           to: address.address,
           landing: map_message.HealStrike(strike:),
+        ),
+      ])
+      strike.TellFoeStrike(address:, tell:) -> #(entered, [
+        unit_tell.landing(
+          entered:,
+          to: address.address,
+          landing: map_message.FoeStrike(tell:),
         ),
       ])
       strike.StartTimer(timer:, after_ms:) -> #(entered, [
@@ -3491,6 +3514,7 @@ pub fn creature_news_frames(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.BonesChanged(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)

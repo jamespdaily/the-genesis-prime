@@ -20,8 +20,8 @@
 //// - **The hit radius** is the Race row's: a player's 0x262 has display id 0 and a
 ////   disguise changes item visuals, not the display (`hit_radius.of_playing`).
 //// - **The disposition** is the viewer's faction's toward the player's (`GetUnitDispositionTo`
-////   `0x14045a950`, with no threat entry between players); that a
-////   duel makes the opponent Hostile is a stated gap (`press.gaps`).
+////   `0x14045a950`, with no threat entry between players); the opponent of a started duel is
+////   Hostile and no ally, whatever its group (`disposition_toward`, `is_friendly`).
 //// - **The PvP flag** is bit 0 of the 0x262's flags (`IsUnitPvpFlagged`, `0x1403b48b0`) and the
 ////   group id the 0x262's, then each `GroupChanged` news. A change of the PvP flag while the
 ////   player is in sight reaches no viewer.
@@ -55,6 +55,8 @@ pub type PlayerState {
     disposition: Disposition,
     pvp_flagged: Bool,
     group_id: Int,
+    /// The viewer's player is in a duel with this one.
+    dueling: Bool,
     /// The Faction2 id of its character.
     faction_id: Int,
   )
@@ -88,9 +90,23 @@ pub fn shares_group(group_id group_id: Int, state state: PlayerState) -> Bool {
 /// Whether the player is Friendly to a caster in the group `group_id` (0 for none): a member of
 /// that group, whatever its faction, or a player of a Friendly faction. The client asks for the
 /// group after a duel, a threat and the caster's PvP flag, and before the faction's level
-/// (`GetUnitDispositionTo` `0x14045a950`).
+/// (`GetUnitDispositionTo` `0x14045a950`). The viewer's duel opponent is never Friendly,
+/// whatever its group and faction: the client asks for the duel first.
 pub fn is_friendly(group_id group_id: Int, state state: PlayerState) -> Bool {
-  shares_group(group_id:, state:) || state.disposition == faction_level.Friendly
+  !state.dueling
+  && {
+    shares_group(group_id:, state:)
+    || state.disposition == faction_level.Friendly
+  }
+}
+
+/// The player's disposition toward the viewer beyond its group: Hostile for the viewer's duel
+/// opponent (`0x14045a950`), else its faction's.
+pub fn disposition_toward(state state: PlayerState) -> Disposition {
+  case state.dueling {
+    True -> faction_level.Hostile
+    False -> state.disposition
+  }
 }
 
 /// Whether a spell with these valid targets takes the player by its group, for a caster in the

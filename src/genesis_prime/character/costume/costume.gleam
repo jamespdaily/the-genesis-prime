@@ -31,7 +31,7 @@ import genesis_prime/character/account_currency
 import genesis_prime/character/costume/dye
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
-import genesis_prime/character/path_window
+import genesis_prime/character/payment
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/code_enum_costume_save_result as save_result
@@ -52,8 +52,8 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  type CostumePayment, type CurrencyChange, type HeldCostume, type HeldItem,
-  type HeldWardrobe, CurrencyChange, HeldCostume, PaidInCredits, PaidInTokens,
+  type CurrencyChange, type HeldCostume, type HeldItem, type HeldWardrobe,
+  type Payment, HeldCostume,
 }
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_lookup
@@ -104,7 +104,7 @@ pub type Change {
   Unlocked(item: HeldItem, flags_set: Int, paid: Option(CurrencyChange))
   Forgot(item2_id: Int)
   /// The costume, with what its dyes cost.
-  Saved(costume: HeldCostume, paid: Option(CostumePayment))
+  Saved(costume: HeldCostume, paid: Option(Payment))
   Wore(index: Option(Int))
 }
 
@@ -219,27 +219,18 @@ pub fn unlock(
   let price =
     formula_requirement.required_row(tables:, id: price_formula).dataint0
     * item_level
-  use change <- result.try(
-    taken(
-      currency_type_id: currency.credits_type,
-      held: currency.credits(currencies:),
-      amount: price,
-    )
+  use paid <- result.try(
+    payment.in_credits(amount: price, currencies:)
     |> result.replace_error(look_refusal(look_result.InsufficientCredits, id)),
   )
-  Ok(
-    Unlocked(
-      item:,
-      flags_set: int.bitwise_or(
-        item_property.soulbound_bit,
-        item_refund.no_refund_bit,
-      ),
-      paid: case price {
-        0 -> None
-        _ -> Some(change)
-      },
+  Ok(Unlocked(
+    item:,
+    flags_set: int.bitwise_or(
+      item_property.soulbound_bit,
+      item_refund.no_refund_bit,
     ),
-  )
+    paid:,
+  ))
 }
 
 fn look_refusal(
@@ -339,8 +330,13 @@ pub fn save(
     |> result.map_error(refusal),
   )
   use paid <- result.map(
-    payment(price: dyed.price, currencies:, account_currencies:)
-    |> result.map_error(refusal),
+    payment.payment(price: dyed.price, currencies:, account_currencies:)
+    |> result.map_error(fn(short) {
+      refusal(case short {
+        payment.ShortOfCredits -> save_result.InsufficientFunds
+        payment.ShortOfTokens -> save_result.NotEnoughTokens
+      })
+    }),
   )
   Saved(
     costume: HeldCostume(
@@ -393,43 +389,6 @@ fn dyed_pieces(
       saved: held_at_place(previous, place, fn(costume) { costume.dyes }),
     )
   })
-}
-
-/// The payment of the dyes' price from what is held, or the client's result for too little.
-fn payment(
-  price price: dye.Price,
-  currencies currencies: currency.Currencies,
-  account_currencies account_currencies: account_currency.AccountCurrencies,
-) -> Result(Option(CostumePayment), save_result.CodeEnumCostumeSaveResult) {
-  case price {
-    dye.Free -> Ok(None)
-    dye.Credits(amount:) ->
-      taken(
-        currency_type_id: currency.credits_type,
-        held: currency.credits(currencies:),
-        amount:,
-      )
-      |> result.map(fn(change) { Some(PaidInCredits(change)) })
-      |> result.replace_error(save_result.InsufficientFunds)
-    dye.Tokens(amount:) ->
-      taken(
-        currency_type_id: path_window.service_token_type,
-        held: path_window.tokens_held(account_currencies:),
-        amount:,
-      )
-      |> result.map(fn(change) { Some(PaidInTokens(change)) })
-      |> result.replace_error(save_result.NotEnoughTokens)
-  }
-}
-
-/// The change that takes `amount` of a currency from what is held, `Error(Nil)` for less.
-fn taken(
-  currency_type_id currency_type_id: Int,
-  held held: Int,
-  amount amount: Int,
-) -> Result(CurrencyChange, Nil) {
-  use <- bool.guard(held < amount, Error(Nil))
-  Ok(CurrencyChange(currency_type_id:, held:, after: held - amount))
 }
 
 /// Why one piece of a save is not taken.

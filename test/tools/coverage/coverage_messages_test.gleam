@@ -65,10 +65,10 @@ pub fn a_flight_purchase_is_handled_with_the_ride_gap_stated_test() -> Nil {
     list.find(types, fn(line) { line.type_number == 0x00FF })
     as "0x00FF is an id the client sends"
   let assert HandledWithGap(reason:, fact_key:, ..) = status
-    as "0x00FF is handled with a stated gap: the player is not carried"
+    as "0x00FF is handled with a stated gap: no route is flown"
   assert fact_key == "opcode.0xff" as "the gap names the message's fact record"
-  assert string.contains(reason, "not carried")
-    as { "the reason says the ride is not built (" <> reason <> ")" }
+  assert string.contains(reason, "arrives at once")
+    as { "the reason says no route is flown (" <> reason <> ")" }
   assert !string.contains(reason, "#") as "the reason names no issue"
 }
 

@@ -1685,3 +1685,32 @@ pub fn facts_hold_the_talkable_creatures_and_objects_as_of_the_units_now_test() 
   assert facts_support.at(picture:, now_ms: 1000) != facts
     as "the facts are those of the time asked, not of the picture alone"
 }
+
+/// The client asks for a duel before the group (`0x14045a950`), so an opponent is Hostile to
+/// an area heal whatever its group, and an ally again after the duel. A bot and the other
+/// summons strike `foe`s, which are creatures: the opponent is none.
+pub fn an_opponent_of_ones_group_is_no_ally_test() -> Nil {
+  use <- owned_test.run(5000)
+  let grouped =
+    player_at(x: 1.0, disposition: faction_level.Friendly, alive: True)
+    |> changed(by: fn(state) { PlayerState(..state, group_id: 7) })
+  let picture = dict.from_list([#(1, grouped)])
+  let allies = fn(picture) {
+    shown.ally_candidates(picture:, caster_unit_id: 5, group_id: 7)
+    |> list.map(fn(candidate) { candidate.unit_id })
+  }
+  assert allies(picture) == [1] as "before the duel"
+  let duelling = shown.with_player_dueling(picture:, unit_id: 1, dueling: True)
+  assert allies(duelling) == [] as "in the duel"
+  assert shown.foe(
+      picture: duelling,
+      unit_id: 1,
+      faction: Exile,
+      caster_unit_id: 5,
+    )
+    == Error(Nil)
+    as "no summon's blow is aimed at the opponent"
+  let over =
+    shown.with_player_dueling(picture: duelling, unit_id: 1, dueling: False)
+  assert allies(over) == [1] as "after the duel"
+}

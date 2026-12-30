@@ -83,6 +83,14 @@ module = "character/costume/costume"
 name = "guild_standard"
 module = "character/guild/guild"
 
+[[feature]]
+name = "stylist"
+module = "character/stylist/stylist"
+
+[[feature]]
+name = "flight_purchase"
+module = "character/flight_purchase"
+
 [[message]]
 id = 0x0003
 name = "server_hello"
@@ -450,6 +458,24 @@ evidence = "opcode.0x77f"
 summary = "a pet of the player is gone: the client drops it from the player's pets"
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x77f", named_by = "opcode.0x77f" },
+]
+
+[[message]]
+id = 0x0144
+name = "new_look_request"
+direction = "client_to_server"
+feature = "stylist"
+process = "character_after_unit"
+reads = ["picture", "place"]
+evidence = "opcode.0x144"
+summary = "the client buys a new look at a stylist: the race, the sex, the whole look as its labels and their values, the bone values and whether to pay in service tokens"
+fields = [
+  { name = "race_id", kind = "unsigned", bits = 5, evidence = "opcode.0x144", named_by = "opcode.0x144" },
+  { name = "sex", kind = "unsigned", bits = 2, evidence = "opcode.0x144", named_by = "opcode.0x144" },
+  { name = "customisation_labels", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x144", named_by = "opcode.0x144" },
+  { name = "customisation_values", kind = "array", counted_by = "customisation_labels", element = "unsigned", element_bits = 32, evidence = "opcode.0x144", named_by = "opcode.0x144" },
+  { name = "bone_values", kind = "array", count_bits = 32, element = "float32", evidence = "opcode.0x144", named_by = "opcode.0x144" },
+  { name = "service_token", kind = "unsigned", bits = 1, evidence = "opcode.0x144", named_by = "opcode.0x144" },
 ]
 
 [[message]]
@@ -4147,6 +4173,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0931
+name = "unit_bones_changed"
+direction = "server_to_client"
+evidence = "opcode.0x931"
+summary = "a unit's bone values change: the unit and the values, which take the place of the ones the client holds. The client ignores an unknown unit and gives them to the model at the unit's next update"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x931", named_by = "opcode.0x931" },
+  { name = "bone_values", kind = "array", count_bits = 32, element = "float32", evidence = "opcode.0x931", named_by = "opcode.0x931" },
+]
+
+[[message]]
 id = 0x0933
 name = "unit_item_visuals_changed"
 direction = "server_to_client"
@@ -5143,6 +5180,16 @@ summary = "the client sets the player's interaction: the unit and the interactio
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x7ea", named_by = "opcode.0x7ea" },
   { name = "kind", kind = "unsigned", bits = 7, evidence = "opcode.0x7ea", named_by = "opcode.0x7ea" },
+]
+
+[[message]]
+id = 0x0237
+name = "interaction_ended"
+direction = "server_to_client"
+evidence = "opcode.0x237"
+summary = "the server ends the player's interaction with a unit: the client closes the window it holds on that unit and sends nothing back"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007ab50", named_by = "opcode.0x237" },
 ]
 
 [[message]]
@@ -8527,6 +8574,9 @@ fields = [
 id = 0x00FF
 name = "flight_purchase_request"
 direction = "client_to_server"
+feature = "flight_purchase"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
 evidence = "opcode.0xff"
 summary = "the client buys a taxi flight or takes a shuttle: the ids of the TaxiRoute rows of the route chain from the vendor's node to the destination in flying order, in the order the client's own cheapest-path search found them; it carries no price and no node id, so the server checks the chain and charges its own price"
 fields = [
@@ -10161,6 +10211,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x08BD
+name = "unit_pvp_flags"
+direction = "server_to_client"
+evidence = "opcode.0x8bd"
+summary = "a unit's PvP flags, bit 0 flagged and bit 1 forced by the server: a unit the client does not know is ignored"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140098160", named_by = "opcode.0x8bd" },
+  { name = "pvp_flags", kind = "unsigned", bits = 3, evidence = "0x140098160", named_by = "0x1403b48b0" },
+]
+
+[[message]]
 id = 0x04A6
 name = "guild_standard_change"
 direction = "client_to_server"
@@ -10200,4 +10261,3 @@ fields = [
   { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140092370", named_by = "opcode.0x4d0" },
   { name = "standard", kind = "record", record = "guild_standard", evidence = "0x140092370", named_by = "opcode.0x4d0" },
 ]
-

@@ -122,6 +122,11 @@ pub fn rows(
         walk_mark: option.map(row.walk_mark, mark_of),
         opens_with_id: row.opens_with_id,
         opens_after_id: row.opens_after_id,
+        spell_ids: row.spell_ids,
+        opens_near_radius: row.opens_near_radius,
+        opens_near_location_id: row.opens_near_location_id,
+        opens_near_x: row.opens_near_x,
+        opens_near_z: row.opens_near_z,
       )
     }),
     pads: list.map(pads.rows, fn(row) {
@@ -195,6 +200,7 @@ fn kind_of(kind: String) -> dungeon_rows.Kind {
     "used_of" -> dungeon_rows.UsesOfNamed
     "arrived" -> dungeon_rows.Arrival
     "walked" -> dungeon_rows.WalkToMark
+    "unhit" -> dungeon_rows.NoHitBySpells
     other -> panic as { "dungeon_goal_kind_is_known holds, not " <> other }
   }
 }

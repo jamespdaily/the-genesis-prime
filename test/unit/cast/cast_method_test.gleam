@@ -480,6 +480,7 @@ pub fn a_strike_round_that_never_closes_does_not_hold_the_channel_open_test() ->
       leaves_out_primary: False,
       heals: [],
       stacks: [],
+      foe: None,
     )
   let #(round, begun) =
     strike.begin(

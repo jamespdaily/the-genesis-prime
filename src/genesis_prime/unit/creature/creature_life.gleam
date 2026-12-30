@@ -304,6 +304,7 @@ pub fn struck(
           offence: strike.offence,
           defence: body.combat.defence,
           rolls: rolls_of(strike),
+          least_health: 0,
         )
       {
         hit.Deflected ->

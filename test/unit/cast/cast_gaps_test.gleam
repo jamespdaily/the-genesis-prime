@@ -54,12 +54,6 @@ fn limits() -> List(Limit) {
     Limit(
       cast_press.gaps(),
       "Casting",
-      ["duel", "Hostile"],
-      "the opponent in a duel is counted by faction and group, not as Hostile",
-    ),
-    Limit(
-      cast_press.gaps(),
-      "Casting",
       ["press of an ability at another player", "pet or master"],
       "a press at another player whose spell needs the target to be the caster's pet or master is refused 255 or 256",
     ),

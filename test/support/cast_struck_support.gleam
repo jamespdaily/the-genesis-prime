@@ -15,6 +15,7 @@ import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/strike.{Aimed, Selection}
 import gleam/dict
 import gleam/list
+import gleam/option
 import shared/combat/rating_support
 import shared/quest/prerequisite_support
 import unit/cast/cast_support as support
@@ -112,6 +113,7 @@ pub fn selection_of(
     leaves_out_primary: False,
     heals: [],
     stacks: [],
+    foe: option.None,
   )
 }
 

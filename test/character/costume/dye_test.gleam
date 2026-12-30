@@ -17,9 +17,10 @@
 ////   channel) and 39208 (a weapon with channels 0 to 2).
 
 import character/item/equip_requirement_support
-import genesis_prime/character/costume/dye.{Credits, Dyed, Free, Piece, Tokens}
+import genesis_prime/character/costume/dye.{Dyed, Piece}
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/wearer
+import genesis_prime/character/payment.{Credits, Free, Tokens}
 import genesis_prime/data/message/code_enum_costume_save_result as save_result
 import genesis_prime/data/table/loader/store as table_store
 import gleam/list

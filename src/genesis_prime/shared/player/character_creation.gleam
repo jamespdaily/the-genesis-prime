@@ -129,22 +129,22 @@ pub fn check_row(
     labels > most_labels,
     Error(TooManyLabels(creation_id:, count: labels)),
   )
-  let expected =
-    appearance.bone_count(
-      tables:,
-      race_id: character_creation.race_id(row),
-      sex: row.sex,
-    )
-  let got = list.length(request.bone_values)
-  use <- bool.guard(
-    got != expected,
-    Error(WrongBoneCount(creation_id:, expected:, got:)),
-  )
-  use <- bool.guard(
-    list.any(request.bone_values, is_not_finite),
-    Error(BoneNotFinite(creation_id:)),
-  )
   let race_id = character_creation.race_id(row)
+  use Nil <- result.try(
+    appearance.check_bones(
+      tables:,
+      race_id:,
+      sex: row.sex,
+      bones: request.bone_values,
+    )
+    |> result.map_error(fn(fault) {
+      case fault {
+        appearance.WrongBoneCount(expected:, got:) ->
+          WrongBoneCount(creation_id:, expected:, got:)
+        appearance.BoneNotFinite -> BoneNotFinite(creation_id:)
+      }
+    }),
+  )
   let look =
     store.look(
       labels: request.customisation_labels,
@@ -274,15 +274,6 @@ fn check_look(
       }
   }
 }
-
-/// Whether the 32 bits are a NaN or an infinity: an exponent of all ones
-/// (IEEE 754 single precision, which ReadFloat 0x14006c1c0 keeps as it is).
-fn is_not_finite(bits: Int) -> Bool {
-  int.bitwise_and(bits, exponent_mask) == exponent_mask
-}
-
-/// The exponent bits of a 32-bit float.
-const exponent_mask = 0x7F800000
 
 /// The result the client shows for a refusal.
 pub fn result_of(refusal: Refusal) -> CreateResult {
