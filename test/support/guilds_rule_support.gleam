@@ -9,8 +9,13 @@ import bots/bot_frames
 import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_invite
 import genesis_prime/data/kind/guild_kind
+import genesis_prime/data/message/guild_register.{
+  type GuildRegister, GuildRegister,
+}
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice
+import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/guilds/guild_change.{type Facts, type Write}
 import genesis_prime/platform/guilds/guild_influence
@@ -33,6 +38,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import support/character_tables
+import support/trainer_support as trainers
 
 /// The wall clock of the tests' first moment, in Unix milliseconds: a moment in 2023.
 pub const start_unix_ms = 1_700_000_000_000
@@ -274,6 +280,25 @@ pub fn view_with_perks(
 /// `player(number)` of the name `name`, at level 12 on the path 1.
 pub fn named_player(number number: Int, name name: String) -> guild.Player {
   guild.Player(..player(number), name:, level: 12, path: 1)
+}
+
+/// The 0x0481 that founds a guild at the registrar `trainers.unit`.
+pub fn a_request() -> GuildRegister {
+  let none = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
+  GuildRegister(
+    unit_id: trainers.unit,
+    guild_type: 1,
+    name: "The Dawn Guard",
+    master_rank_name: "Captain",
+    council_rank_name: "Council",
+    member_rank_name: "Recruit",
+    standard: GuildStandard(
+      background_icon: none,
+      foreground_icon: none,
+      scan_lines: none,
+    ),
+    alternate_cost: 0,
+  )
 }
 
 /// The tells about a guild invite that the effects send other connections.

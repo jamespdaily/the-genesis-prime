@@ -18,6 +18,7 @@ import gleam/int
 import gleam/list
 import platform/store/account_store_support.{type Store}
 import pog
+import support/character_support
 import support/event_wait
 import tools/open_wait
 
@@ -149,15 +150,61 @@ pub fn founded_with(
   name name: String,
   banner banner: GuildStandard,
 ) -> GuildId {
+  founded_as(store:, founder:, name:, kind: guild_kind.guild, banner:)
+}
+
+/// The circle the founder founds: no cost, no standard (`0x140584490`).
+pub fn founded_circle(
+  store store: Store,
+  founder founder: Founder,
+  name name: String,
+) -> GuildId {
+  founded_as(
+    store:,
+    founder:,
+    name:,
+    kind: guild_kind.circle,
+    banner: store.no_banner,
+  )
+}
+
+fn founded_as(
+  store store: Store,
+  founder founder: Founder,
+  name name: String,
+  kind kind: guild_kind.Kind,
+  banner banner: GuildStandard,
+) -> GuildId {
   let assert store.Guilds(store.FoundGuild(..) as founding) =
     found(founder:, name:, held: credits)
+  let cost = case kind.holds_things {
+    True -> founding.cost
+    False -> 0
+  }
   let assert ForGuilds(store.GuildFounded(guild_id:)) =
     account_store_support.ask(
       store:,
-      request: store.Guilds(store.FoundGuild(..founding, banner:)),
+      request: store.Guilds(store.FoundGuild(..founding, kind:, cost:, banner:)),
     )
-    as "the guild is founded"
+    as "it is founded"
   guild_id
+}
+
+/// Another character of the account, logged in and able to pay.
+pub fn another(
+  store store: Store,
+  account account: store.AccountId,
+  name name: String,
+) -> Founder {
+  let number =
+    character_support.insert(
+      pool: store.pool,
+      account:,
+      name:,
+      class_id: 4,
+      path: 2,
+    )
+  founder(store:, account:, number:)
 }
 
 /// The character `number` joins the guild at rank 9, as a member of its type.
@@ -177,25 +224,6 @@ pub fn joins(
     |> pog.execute(store.pool)
     as "the member joins"
   Nil
-}
-
-/// The circle the founder founds: no cost, no standard (`0x140584490`).
-pub fn founded_circle(
-  store store: Store,
-  founder founder: Founder,
-  name name: String,
-) -> GuildId {
-  let assert store.Guilds(store.FoundGuild(..) as founding) =
-    found(founder:, name:, held: credits)
-  let assert ForGuilds(store.GuildFounded(guild_id:)) =
-    account_store_support.ask(
-      store:,
-      request: store.Guilds(
-        store.FoundGuild(..founding, kind: guild_kind.circle, cost: 0),
-      ),
-    )
-    as "the circle is founded"
-  guild_id
 }
 
 /// A store with an account's two characters, each able to pay.

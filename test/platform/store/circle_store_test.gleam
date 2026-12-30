@@ -9,25 +9,7 @@ import gleam/list
 import platform/store/account_store_support.{type Store}
 import platform/store/guild_store_support.{type Founder}
 import pog
-import support/character_support
 import tools/owned_test
-
-/// Another character of the account, logged in and able to pay.
-fn another(
-  store store: Store,
-  account account: store.AccountId,
-  name name: String,
-) -> Founder {
-  let number =
-    character_support.insert(
-      pool: store.pool,
-      account:,
-      name:,
-      class_id: 4,
-      path: 2,
-    )
-  guild_store_support.founder(store:, account:, number:)
-}
 
 fn run(store store: Store, statement statement: String) -> Nil {
   let assert Ok(_) = pog.query(statement) |> pog.execute(store.pool)
@@ -84,7 +66,8 @@ pub fn circle_store_two_joins_with_four_circles_admit_one_test() -> Nil {
   let four = circle(first, "Four Ring")
   let five = circle(first, "Five Ring")
   let six = circle(second, "Six Ring")
-  let joiner = another(store:, account: first.account, name: "Bo Fen")
+  let joiner =
+    guild_store_support.another(store:, account: first.account, name: "Bo Fen")
   list.each([one, two, three, four], fn(guild) {
     guild_store_support.joins(store:, number: joiner.number, guild:)
   })
@@ -137,7 +120,8 @@ pub fn circle_store_delete_counts_what_it_leads_and_leaves_the_rest_test() -> Ni
     guild_store_support.founded_circle(store:, founder: first, name: "One Ring")
   let other =
     guild_store_support.founded_circle(store:, founder: first, name: "Two Ring")
-  let member = another(store:, account: first.account, name: "Bo Fen")
+  let member =
+    guild_store_support.another(store:, account: first.account, name: "Bo Fen")
   list.each([oak, ring, other], fn(guild) {
     guild_store_support.joins(store:, number: member.number, guild:)
   })
@@ -182,7 +166,8 @@ pub fn circle_store_the_tax_goes_to_the_named_guild_test() -> Nil {
     guild_store_support.founded_circle(store:, founder: first, name: "One Ring")
   let oak =
     guild_store_support.founded(store:, founder: second, name: "Iron Oak")
-  let looter = another(store:, account: first.account, name: "Bo Fen")
+  let looter =
+    guild_store_support.another(store:, account: first.account, name: "Bo Fen")
   guild_store_support.joins(store:, number: looter.number, guild: ring)
   guild_store_support.joins(store:, number: looter.number, guild: oak)
   let #(epoch, _) = guild_store_support.settle(store:, characters: [])

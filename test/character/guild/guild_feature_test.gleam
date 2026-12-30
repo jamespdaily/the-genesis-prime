@@ -690,24 +690,6 @@ fn at_the_registrar(state state: State, rules rules: Rules) -> State {
   state
 }
 
-fn a_request() -> GuildRegister {
-  let none = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
-  GuildRegister(
-    unit_id: trainers.unit,
-    guild_type: 1,
-    name: "The Dawn Guard",
-    master_rank_name: "Captain",
-    council_rank_name: "Council",
-    member_rank_name: "Recruit",
-    standard: GuildStandard(
-      background_icon: none,
-      foreground_icon: none,
-      scan_lines: none,
-    ),
-    alternate_cost: 0,
-  )
-}
-
 /// The character takes the client's 0x0481 with the registrar `gap` from it.
 fn registered(
   state state: State,
@@ -772,14 +754,14 @@ pub fn guild_character_create_refusals_test() -> Nil {
   }
   refused_with(
     #(state, rules),
-    a_request(),
+    guilds.a_request(),
     1.0,
     guild_result.VendorOutOfRange,
     "no registrar's window",
   )
   refused_with(
     there,
-    a_request(),
+    guilds.a_request(),
     50.0,
     guild_result.VendorOutOfRange,
     "out of reach",
@@ -787,7 +769,7 @@ pub fn guild_character_create_refusals_test() -> Nil {
   let low = a_founder(level: founding_level - 1, credits: founding_cost)
   refused_with(
     #(at_the_registrar(state: low.0, rules: low.1), low.1),
-    a_request(),
+    guilds.a_request(),
     1.0,
     guild_result.NotHighEnoughLevel,
     "a level below",
@@ -795,7 +777,7 @@ pub fn guild_character_create_refusals_test() -> Nil {
   let poor = a_founder(level: founding_level, credits: founding_cost - 1)
   refused_with(
     #(at_the_registrar(state: poor.0, rules: poor.1), poor.1),
-    a_request(),
+    guilds.a_request(),
     1.0,
     guild_result.NotEnoughCredits,
     "a credit short",
@@ -803,13 +785,13 @@ pub fn guild_character_create_refusals_test() -> Nil {
   let member = State(..there.0, guild: a_member())
   refused_with(
     #(member, rules),
-    a_request(),
+    guilds.a_request(),
     1.0,
     guild_result.AtMaxGuildCount,
     "in a guild already",
   )
   refused(
-    GuildRegister(..a_request(), guild_type: 2),
+    GuildRegister(..guilds.a_request(), guild_type: 2),
     guild_result.UnableToProcess,
     "not a guild",
   )
@@ -817,34 +799,37 @@ pub fn guild_character_create_refusals_test() -> Nil {
     ["", "Ab", "Two  Spaces", " Lead", "Tail ", "Under_score"],
     fn(name) {
       refused(
-        GuildRegister(..a_request(), name:),
+        GuildRegister(..guilds.a_request(), name:),
         guild_result.InvalidGuildName,
         "the name '" <> name <> "'",
       )
     },
   )
   refused(
-    GuildRegister(..a_request(), name: string.repeat("a", 26)),
+    GuildRegister(..guilds.a_request(), name: string.repeat("a", 26)),
     guild_result.InvalidGuildName,
     "26 letters",
   )
   refused(
-    GuildRegister(..a_request(), master_rank_name: ""),
+    GuildRegister(..guilds.a_request(), master_rank_name: ""),
     guild_result.InvalidRankName,
     "no leader rank name",
   )
   refused(
-    GuildRegister(..a_request(), council_rank_name: string.repeat("a", 17)),
+    GuildRegister(
+      ..guilds.a_request(),
+      council_rank_name: string.repeat("a", 17),
+    ),
     guild_result.InvalidRankName,
     "17 letters",
   )
   refused(
-    GuildRegister(..a_request(), member_rank_name: "Recruit "),
+    GuildRegister(..guilds.a_request(), member_rank_name: "Recruit "),
     guild_result.InvalidRankName,
     "a space last",
   )
   refused(
-    GuildRegister(..a_request(), member_rank_name: "captain"),
+    GuildRegister(..guilds.a_request(), member_rank_name: "captain"),
     guild_result.DuplicateRankName,
     "two ranks alike",
   )
@@ -857,7 +842,7 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
   let part = fn(part_id) {
     GuildStandardPart(part_id:, color_1: 0, color_2: 0, color_3: 0)
   }
-  let standard = a_request().standard
+  let standard = guilds.a_request().standard
   list.each(
     [
       GuildStandard(..standard, background_icon: part(16_000)),
@@ -867,7 +852,7 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
     fn(standard) {
       refused_with(
         there,
-        GuildRegister(..a_request(), standard:),
+        GuildRegister(..guilds.a_request(), standard:),
         1.0,
         guild_result.InvalidStandard,
         "a part the table does not hold",
@@ -889,7 +874,7 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
     fn(standard) {
       refused_with(
         there,
-        GuildRegister(..a_request(), standard:),
+        GuildRegister(..guilds.a_request(), standard:),
         1.0,
         guild_result.InvalidStandard,
         "a part of another place or an unknown colour",
@@ -898,7 +883,7 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
   )
   refused_with(
     there,
-    GuildRegister(..a_request(), alternate_cost: 1),
+    GuildRegister(..guilds.a_request(), alternate_cost: 1),
     1.0,
     guild_result.UnableToProcess,
     "a service token payment",
@@ -909,7 +894,7 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
     registered(
       state: there.0,
       rules:,
-      register: GuildRegister(..a_request(), standard: chosen),
+      register: GuildRegister(..guilds.a_request(), standard: chosen),
       gap: 1.0,
     )
   let assert [character_ask.FoundingGuild(founding:, ..)] = asks(outs)
@@ -924,7 +909,7 @@ fn founding() -> #(State, Rules, List(Out)) {
     registered(
       state: at_the_registrar(state:, rules:),
       rules:,
-      register: a_request(),
+      register: guilds.a_request(),
       gap: 1.0,
     )
   #(state, rules, outs)

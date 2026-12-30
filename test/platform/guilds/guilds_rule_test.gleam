@@ -44,20 +44,23 @@ fn of_the_guild(number: Int, rank rank: Int) -> store.CharacterStanding {
 
 /// Members 1 and 2 of the guild, both in the world, and the watch on each.
 fn two_online() -> #(guilds_rule.State, step.WatchId, step.WatchId) {
+  two_online_as(of_the_guild)
+}
+
+/// Members 1 and 2, each with the standing `standing` gives its number and rank, both in the
+/// world, and the watch on each.
+fn two_online_as(
+  standing: fn(Int, Int) -> store.CharacterStanding,
+) -> #(guilds_rule.State, step.WatchId, step.WatchId) {
   let #(state, _, first) =
     support.present(
       state: support.new(),
       ms: 0,
       number: 1,
-      standing: of_the_guild(1, rank: 0),
+      standing: standing(1, 0),
     )
   let #(state, _, second) =
-    support.present(
-      state:,
-      ms: 1,
-      number: 2,
-      standing: of_the_guild(2, rank: 9),
-    )
+    support.present(state:, ms: 1, number: 2, standing: standing(2, 9))
   #(state, first, second)
 }
 
@@ -2198,25 +2201,11 @@ pub fn guild_rule_tab_content_and_changes_come_in_order_test() -> Nil {
 const circle = 100
 
 /// The character `number` in the guild of these tests and in the circle, of two members each.
-fn in_both(number: Int, rank rank: Int) -> store.CharacterStanding {
+fn in_both(number: Int, rank: Int) -> store.CharacterStanding {
   support.in_guilds(number, standings: [
     support.standing(number, guild:, rank:, members: 2),
     support.circle(number, guild: circle, rank:, members: 2),
   ])
-}
-
-/// Members 1 and 2 of both, in the world, and the watch on the second.
-fn two_in_both() -> #(guilds_rule.State, step.WatchId) {
-  let #(state, _, _) =
-    support.present(
-      state: support.new(),
-      ms: 0,
-      number: 1,
-      standing: in_both(1, rank: 0),
-    )
-  let #(state, _, second) =
-    support.present(state:, ms: 1, number: 2, standing: in_both(2, rank: 9))
-  #(state, second)
 }
 
 /// The guild each delivery of a change or of a member's presence names.
@@ -2238,7 +2227,7 @@ fn about(deliveries: List(Delivery)) -> List(Int) {
 
 pub fn guild_rule_a_member_of_two_hears_each_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, second) = two_in_both()
+  let #(state, _, second) = two_online_as(in_both)
   let ids = GuildId(circle)
   let in_circle = fn(actor, change, done) {
     asks(state:, number: actor, change:, sent_ms: 10, ms: 10)

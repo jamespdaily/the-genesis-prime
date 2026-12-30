@@ -212,21 +212,13 @@ fn a_founder() -> #(State, Rules) {
   #(player.character, rules)
 }
 
-fn a_request() -> GuildRegister {
-  let none = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
+/// A guild's request with the type of a circle, and no unit (`0x140584490.circle`).
+fn a_circle_request() -> GuildRegister {
   GuildRegister(
+    ..guilds.a_request(),
     unit_id: 0,
-    guild_type: 2,
+    guild_type: guild_kind.circle.guild_type,
     name: "The Dawn Ring",
-    master_rank_name: "Captain",
-    council_rank_name: "Council",
-    member_rank_name: "Recruit",
-    standard: GuildStandard(
-      background_icon: none,
-      foreground_icon: none,
-      scan_lines: none,
-    ),
-    alternate_cost: 0,
   )
 }
 
@@ -253,7 +245,7 @@ fn registered(
 fn founds(view: Feature) -> #(State, List(Out), List(Frame)) {
   let #(state, rules) = a_founder()
   let #(state, outs) =
-    registered(State(..state, guild: view), rules, a_request())
+    registered(State(..state, guild: view), rules, a_circle_request())
   let assert [store.Guilds(store.FoundGuild(..))] =
     path_unlock_support.asked(outs)
     as "one ask of the store"
@@ -280,7 +272,7 @@ pub fn circle_is_founded_without_a_registrar_test() -> Nil {
   let none = guilds.of_none
   let state =
     State(..state, guild: given(guilds.entered(own(), realm), own(), none).0)
-  let #(_, outs) = registered(state, rules, a_request())
+  let #(_, outs) = registered(state, rules, a_circle_request())
   let assert [
     store.Guilds(store.FoundGuild(kind:, ranks:, cost: 0, banner:, ..)),
   ] = path_unlock_support.asked(outs)
@@ -300,20 +292,23 @@ pub fn circle_is_founded_without_a_registrar_test() -> Nil {
   list.each(
     [
       #(
-        GuildRegister(..a_request(), unit_id: trainers.unit),
+        GuildRegister(..a_circle_request(), unit_id: trainers.unit),
         state,
         guild_result.UnableToProcess,
       ),
       #(
         GuildRegister(
-          ..a_request(),
-          standard: GuildStandard(..a_request().standard, scan_lines: part),
+          ..a_circle_request(),
+          standard: GuildStandard(
+            ..a_circle_request().standard,
+            scan_lines: part,
+          ),
         ),
         state,
         guild_result.UnableToProcess,
       ),
       #(
-        a_request(),
+        a_circle_request(),
         State(..state, guild: member_of(own(), five)),
         guild_result.AtMaxCircleCount,
       ),

@@ -40,23 +40,6 @@ import support/guilds_rule_support
 import tools/open_wait
 import tools/owned_test
 
-/// Another character of the account, logged in and able to pay.
-fn another(
-  store store: Store,
-  account account: store.AccountId,
-  name name: String,
-) -> Founder {
-  let number =
-    character_support.insert(
-      pool: store.pool,
-      account:,
-      name:,
-      class_id: 4,
-      path: 2,
-    )
-  guild_store_support.founder(store:, account:, number:)
-}
-
 /// Whether the answer says the character `founder` joined, with `member_count` members.
 fn joined(
   answer answer: store.Answer,
@@ -102,7 +85,8 @@ pub fn guild_store_two_joins_at_499_admit_one_test() -> Nil {
       )
     guild_store_support.joins(store:, number:, guild:)
   })
-  let third = another(store:, account: first.account, name: "Ash Elm")
+  let third =
+    guild_store_support.another(store:, account: first.account, name: "Ash Elm")
   let #(epoch, _) = guild_store_support.settle(store:, characters: [])
   let join = fn(founder) {
     guild_store_support.change_of(
@@ -140,8 +124,14 @@ pub fn guild_store_two_guilds_for_one_player_keep_one_test() -> Nil {
     guild_store_support.founded(store:, founder: first, name: "Iron Oak")
   let elm =
     guild_store_support.founded(store:, founder: second, name: "Ash Elm")
-  let joiner = another(store:, account: first.account, name: "Bo Fen")
-  let founder = another(store:, account: first.account, name: "Cy Gorse")
+  let joiner =
+    guild_store_support.another(store:, account: first.account, name: "Bo Fen")
+  let founder =
+    guild_store_support.another(
+      store:,
+      account: first.account,
+      name: "Cy Gorse",
+    )
   let #(epoch, _) = guild_store_support.settle(store:, characters: [])
   let join = fn(who, guild, inviter: Founder) {
     guild_store_support.change_of(
@@ -207,7 +197,8 @@ pub fn guild_store_leave_and_kick_answer_the_removed_member_test() -> Nil {
   let #(first, second) = guild_store_support.two_founders(store:)
   let guild =
     guild_store_support.founded(store:, founder: first, name: "Iron Oak")
-  let third = another(store:, account: first.account, name: "Ash Elm")
+  let third =
+    guild_store_support.another(store:, account: first.account, name: "Ash Elm")
   guild_store_support.joins(store:, number: second.number, guild:)
   guild_store_support.joins(store:, number: third.number, guild:)
   let #(epoch, _) = guild_store_support.settle(store:, characters: [])
@@ -847,7 +838,12 @@ fn delete(store store: Store, founder founder: Founder) -> store.Answer {
 /// A guild of a leader and two members of rank 9, answered as the leader and one of them.
 fn a_guild_of_three(store store: Store) -> #(Founder, Founder) {
   let #(leader, second) = guild_store_support.two_founders(store:)
-  let third = another(store:, account: leader.account, name: "Third Member")
+  let third =
+    guild_store_support.another(
+      store:,
+      account: leader.account,
+      name: "Third Member",
+    )
   let guild_id =
     guild_store_support.founded(store:, founder: leader, name: "Iron Oak")
   guild_store_support.joins(store:, number: second.number, guild: guild_id)
@@ -1318,7 +1314,12 @@ pub fn guild_store_disband_mails_the_banks_money_to_the_leader_test() -> Nil {
     == 0
 
   // A guild whose bank holds nothing sends nothing.
-  let third = another(store:, account: leader.account, name: "Third Member")
+  let third =
+    guild_store_support.another(
+      store:,
+      account: leader.account,
+      name: "Third Member",
+    )
   let empty =
     guild_store_support.founded(store:, founder: third, name: "Ash Elm")
   let total = money()
