@@ -147,7 +147,8 @@ pub fn available(
 pub const first_collected_index = 256
 
 /// A collected spell of the character's bag: its Spell4, its place in the collection, the
-/// Spell4Base the client's book shows it by and what it is.
+/// Spell4Base the client's book shows it by and what it is. The place of a rental that ended is
+/// given again when it was the last, and what the player bound to its bag index names the next.
 pub type Collected {
   Collected(
     spell4_id: Int,

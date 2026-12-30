@@ -25,11 +25,14 @@ import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/store.{
-  type HeldItem, CharacterLoaded, CollectedSpell, ForItems, ItemsSaved,
-  SaveRefused,
+  type HeldItem, CharacterLoaded, CollectedSpell, ForItems, ItemsNotSaved,
+  ItemsSaved, SaveRefused,
 }
-import genesis_prime/shared/deadline_timer.{StartDeadlineTimer}
+import genesis_prime/shared/deadline_timer.{
+  CancelDeadlineTimer, StartDeadlineTimer,
+}
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/player/place_save
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/dynamic/decode
@@ -393,6 +396,58 @@ pub fn a_rentals_end_asks_nothing_for_a_stay_that_is_held_test() -> Nil {
   let #(_, outs) = step(renting, fired)
   assert list.length(path_unlock_support.asked(outs:)) == 1
     as "a player who plays is asked"
+  account_store_support.stop(stored.store)
+}
+
+/// A delete the store does not make, or gives no answer to, leaves the mount held and tells the
+/// client nothing; the timer asks again after a save period.
+pub fn a_rentals_end_that_is_not_stored_is_asked_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stored = two_of(licence_item)
+  let entry = world_entry_support.saved_at_entry()
+  let #(epoch, items, _) = load_at(stored:, now_unix_ms: entry)
+  let assert [first, ..] = items as "the character holds a licence"
+  let #(state, rules, unit) = playing(stored:, epoch:, items:)
+  let message = spend(state:, unit:, item: first, spell4_id: licence_spell)
+  let #(renting, _) = carried(stored:, state:, rules:, after_ms: 0, message:)
+
+  // A later login takes the character, so the store refuses this one's delete.
+  let #(_, _, held) = load_at(stored:, now_unix_ms: entry)
+  assert list.length(held) == 1 as "the rental still runs at that login"
+  let #(asking, refused, _) =
+    written(
+      stored:,
+      state: renting,
+      rules:,
+      after_ms: rental_ms,
+      message: character_message.Timer(timer: character_message.RentalTimer),
+    )
+  assert refused == ForItems(ItemsNotSaved)
+  assert rows_stored(stored:) == 1
+  list.each(
+    [
+      Answered(refused),
+      Answered(ForItems(SaveRefused(constraint: "a_constraint"))),
+      character_ask.NoAnswerInTime,
+    ],
+    fn(outcome) {
+      let #(after, outs) =
+        character_rule.step(
+          state: asking,
+          rules:,
+          now: world_entry_support.after(ms: rental_ms),
+          message: character_message.Answered(outcome),
+        )
+      assert list.map(after.collected, fn(held) { held.spell4_id })
+        == [rented_mount]
+      assert account_friends_support.frames(outs:) == []
+      assert rental_timers(outs)
+        == [
+          CancelDeadlineTimer,
+          StartDeadlineTimer(after_ms: place_save.save_period_ms),
+        ]
+    },
+  )
   account_store_support.stop(stored.store)
 }
 

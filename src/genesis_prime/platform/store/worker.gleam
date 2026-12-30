@@ -7389,7 +7389,9 @@ fn of_the_loaded(
 /// character without the items it had. `NotTheAccounts` when the account has no
 /// such character, and `Error(Nil)` when the database is away. Between the raise and the read
 /// of the items it deletes the items that ran out at `now_unix_ms` or earlier
-/// (delete_expired_character_items.sql). The items are the character's and the account's realm
+/// (delete_expired_character_items.sql), and between the raise and the read of the collected
+/// spells the rented mounts whose time ended then (end_character_rentals.sql). The items are
+/// the character's and the account's realm
 /// bank's (`with_realm_bank`).
 fn load_character(
   pool pool: Pool,

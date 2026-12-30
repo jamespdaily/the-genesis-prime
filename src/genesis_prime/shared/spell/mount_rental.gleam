@@ -6,6 +6,10 @@
 /// The spell group of the licences and their buffs.
 pub const licence_group = 576
 
+/// The condition the item of each licence names (`ItemSpecial.prerequisiteIdGeneric00`): the
+/// player is under no spell of the licences' group, so one licence runs at a time.
+pub const no_licence_runs = 36_102
+
 /// The spell that is the buff of the rented mount `mount` after the use that gave it, or none
 /// for a mount that is not rented. Spell4's description names 77501 the rented Velocirex's
 /// "Buff Only" and 77505 the rented Equivar's; the Arcterra mount has no such spell, and its

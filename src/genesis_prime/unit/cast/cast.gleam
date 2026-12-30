@@ -5287,9 +5287,9 @@ fn round_closed_for(
 /// `0x14045e740`), so the server's 0x7fe is the end its viewers see. Every stealth
 /// source drops, and a stealthed caster's `StealthChanged` comes after the casts'
 /// 0x7fe, followed by the casts of the procs the death fires: the `Died` procs first,
-/// then those for the stealth it ended. The casts it leaves are the standing spells' and,
-/// of their trees, the children that no time ends: each stays live or lingering with its
-/// nodes, its modifiers, its pending timers, its stealth sources, its procs and its field,
+/// then those for the stealth it ended. The casts it leaves are the standing spells',
+/// of their trees the children that no time ends, and the licences and buffs of rented mounts:
+/// each stays live or lingering with its nodes, its modifiers, its pending timers, its stealth sources, its procs and its field,
 /// and nothing is written for it (`cast_proc.standing_set_aside`); the delayed fires of its
 /// procs are the exception, dropped with their timers cancelled, since the holder they wait
 /// for is gone (`cast_proc.proc_fires_dropped`).
@@ -6124,8 +6124,9 @@ pub fn level_up_started(
 }
 
 /// The buff of a rented mount: a cast of the player's own, as the server's other starts, whose
-/// node lasts `left_ms` in place of the row's durationTime. It holds up no press: the player
-/// pressed nothing, so the global cooldown is as it was (the server's choice).
+/// node lasts `left_ms` in place of the row's durationTime. The player pressed nothing, so the
+/// server's global cooldown is as it was (the server's choice). The client starts its own at
+/// the 0x7ff of its player's spell (`0x14046afc0`).
 pub fn lent_started(
   cast cast: State,
   caster caster: Caster,

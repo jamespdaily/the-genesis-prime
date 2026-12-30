@@ -41,6 +41,7 @@ import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate.{type Target, Usable}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
@@ -2406,9 +2407,18 @@ fn mount_item_used(
   item2 item2: Int,
   collected collected: List(ability_book.Collected),
 ) -> Result(cast_state.Used, cast_state.Refusal) {
+  mount_item_used_by(state: cast_state.new(), item2:, collected:)
+}
+
+/// `mount_item_used` with the casts of `state` on the caster.
+fn mount_item_used_by(
+  state state: State,
+  item2 item2: Int,
+  collected collected: List(ability_book.Collected),
+) -> Result(cast_state.Used, cast_state.Refusal) {
   used_with(
     tables: tables(),
-    state: cast_state.new(),
+    state:,
     caster: cast_state.Caster(..throwing(), collected:),
     held: Some(item2),
     charges: 1,
@@ -2519,4 +2529,31 @@ pub fn a_rental_licence_is_used_unless_its_rental_runs_test() -> Nil {
     ])
     as "its rental runs"
   assert support.refusal_results(effects:) == [320]
+}
+
+/// The ItemSpecial rows of the three licences (8741, 8751, 9136) name Prerequisite 36102: under
+/// no spell of group 576, which the licences and their buffs are of. The client tests that at
+/// no use (`ItemSpecial.prerequisiteIdGeneric00`), so the server refuses it. 17 is a guess: the
+/// result of an item's other condition that fails.
+pub fn a_licence_is_refused_while_any_licence_runs_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(buff) = spell_plan.rental_buff(tables: tables(), mount: 77_504)
+    as "the Equivar's buff is planned"
+  let #(renting, _) =
+    cast.lent_started(
+      cast: cast_state.new(),
+      caster: throwing(),
+      spell: buff,
+      left_ms: 3_600_000,
+      now: support.at(ms: 0),
+    )
+  list.each([49_854, 49_979, 74_276], fn(item2) {
+    let licence = int.to_string(item2)
+    let assert Ok(cast_state.Started(..)) = mount_item_used(item2, [])
+      as { licence <> " is used with no licence running" }
+    let assert Ok(cast_state.Frames(effects:, ..)) =
+      mount_item_used_by(state: renting, item2:, collected: [])
+      as { licence <> " is not used under the Equivar's" }
+    assert support.refusal_results(effects:) == [17]
+  })
 }

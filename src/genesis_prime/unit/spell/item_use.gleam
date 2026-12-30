@@ -7,6 +7,7 @@
 ////   second place other than {300, 0xffffffff}, spell not type 6    ─▶ NotSentByClient
 ////   Item2.prerequisiteId (UseItem) fails                           ─▶ 17
 ////                                      is of a type not read       ─▶ UnreadPrerequisite
+////   a mount licence while one runs (the server's check, `check`)   ─▶ 17
 ////   the spell's own press check (CheckItemSpellCast `0x14056a070`: 13, 14, 15, the costs,
 ////     then CheckCastCaster's level test, player level below Item2.requiredLevel ─▶ 26
 ////     (`level_refusal`), then 91, 89, 105, 106, the caster's prerequisite 151 and the
@@ -26,7 +27,7 @@
 ////   none never sends 0x943 (the client answers 0x35b or 0x17), so a use of one is not the
 ////   client's. A proxy item (Item2.flags 0x4000) takes itemSpecialId00 from its source row,
 ////   Item2 74201, which has none (`0x1404445d0.proxy`).
-////   `ItemSpecial.prerequisiteIdGeneric00` gates only the equip check.
+////   In the client `ItemSpecial.prerequisiteIdGeneric00` gates only the equip check.
 //// - **The second place** is always {300, 0xffffffff} unless the spell is an item on item
 ////   (targetType 6).
 //// - **The unit** the checklist test reads is the player for a Caster target mechanic
@@ -66,6 +67,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/mount_rental
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/bool
@@ -105,7 +107,9 @@ const item_on_item = 6
 
 /// The spell the item casts when the checks that come before the spell's own let the player
 /// use it: the item's own prerequisite (UseItem, `0x1403998e0`). The rest of the client's
-/// checks follow the spell's press check (`late_check`).
+/// checks follow the spell's press check (`late_check`). The licence of a rented mount has one
+/// more, which the client does not make at a use, so the server does: no licence runs
+/// (`mount_rental.no_licence_runs`). That it is refused with 17 too is a guess.
 pub fn check(
   tables tables: table_store.Tables,
   item item: Item2Id,
@@ -133,16 +137,20 @@ pub fn check(
     when: second_item != no_second_item && target_type != item_on_item,
     return: Error(NotSentByClient),
   )
-  use Nil <- result.try(case row.prerequisite_id {
-    0 -> Ok(Nil)
-    prerequisite_id ->
-      case prerequisite(prerequisite_id) {
-        prerequisite.Passes -> Ok(Nil)
-        prerequisite.Fails -> Error(declined(SpellPreRequisites))
-        prerequisite.NotRead(prerequisite_type:) ->
-          Error(UnreadPrerequisite(spell4_id:, prerequisite_type:))
-      }
-  })
+  use Nil <- result.try(
+    list.try_each(
+      [row.prerequisite_id, licence_condition(tables:, row:)],
+      fn(prerequisite_id) {
+        use <- bool.guard(when: prerequisite_id == 0, return: Ok(Nil))
+        case prerequisite(prerequisite_id) {
+          prerequisite.Passes -> Ok(Nil)
+          prerequisite.Fails -> Error(declined(SpellPreRequisites))
+          prerequisite.NotRead(prerequisite_type:) ->
+            Error(UnreadPrerequisite(spell4_id:, prerequisite_type:))
+        }
+      },
+    ),
+  )
   Ok(Checked(
     spell4_id:,
     row:,
@@ -151,6 +159,20 @@ pub fn check(
       target_type:,
     )),
   ))
+}
+
+/// The condition of the item's ItemSpecial row when it is the mount licences', else 0: no other
+/// item's is read at a use (`gaps`).
+fn licence_condition(
+  tables tables: table_store.Tables,
+  row row: item2.Item2,
+) -> Int {
+  case item_special.get(tables:, id: ItemSpecialId(row.item_special_id00)) {
+    Ok(special)
+      if special.prerequisite_id_generic00 == mount_rental.no_licence_runs
+    -> special.prerequisite_id_generic00
+    Ok(_) | Error(Nil) -> 0
+  }
 }
 
 /// The result the spell's press check refuses an item's use with when the player's level is
@@ -306,7 +328,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item use",
-      missing: "the condition of a mount item in `ItemSpecial.prerequisiteIdGeneric00`, which is not read at a use: the server's own check of a mount the character holds stands in for it",
+      missing: "the condition of a mount item in `ItemSpecial.prerequisiteIdGeneric00`, which is not read at a use but for the licence of a rented mount: the server's own check of a mount the character holds stands in for it",
     ),
     gap.Entry(
       area: "Item use",
