@@ -476,11 +476,11 @@ fn died_told(
   }
 }
 
-/// A blow of a creature on the player, as the cast rule's `blow_taken` carries it: the
+/// A blow of a creature or of the duel opponent on the player, as the cast rule's `blow_taken` carries it: the
 /// creature's unit and attack spell with what the blow did (`player_life.Took`). The spell's
 /// groups and school come from the tables; a spell they cannot be read for is logged and its
-/// procs skipped, while the blow still breaks stealth as it lowers something. A blow of a player
-/// is not one the proc kinds of blows taken read, and tells the cast nothing. After the player's
+/// procs skipped, while the blow still breaks stealth as it lowers something. A blow of the
+/// duel opponent raises no procs and breaks stealth in the same way. After the player's
 /// own procs the blow's events go to the casters that hold a Proc row on the player
 /// (`landing.events_told`).
 fn blow_carried(

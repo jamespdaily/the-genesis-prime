@@ -167,12 +167,13 @@ pub type PlayerTell {
   Answer(answered: PlayerAnswered)
   /// A blow of the duel opponent's cast on the told player
   /// (genesis_prime/unit/life/life `struck`).
-  /// Not a re-wrap: it is what the told unit takes of `Landing.FoeStrike`, while
-  /// `Inbound.Strike` goes to a creature.
+  /// Not a re-wrap: the delivered route's own form of `Landing.FoeStrike`, which the
+  /// connection takes out of the map's message, as `Strike` is of `Landing.HealStrike`.
   FoeStrike(tell: Tell)
   /// The duel opponent's answer to a blow, which the strike rule takes into its round.
-  /// Not a re-wrap: it is filed in a player's place of the round, while a creature's
-  /// answer of the same fields (`SentByTarget`) is filed in a creature's.
+  /// Not a re-wrap: the delivered route's own form of `Landing.FoeAnswer`, as `Answer` is
+  /// of `Landing.HealAnswer`; a creature's answer of the same fields (`SentByTarget`) is
+  /// filed in a creature's place of the round.
   FoeAnswer(answered: Answered)
   /// The events of a blow on the told player's ally that the told player's own Proc rows on
   /// that ally wait for, which the ally's connection tells the caster

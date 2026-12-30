@@ -56,7 +56,7 @@
 //// | `ChangeEnd` | the end of a change the caster's cast put on the told player | a unit of this run | none |
 //// | `CastWent` | the caster's go has told the told player each of its changes | a unit of this run | none |
 //// | `AllyEvent` | the events of a blow on the told player that the caster's Proc rows on it wait for | a unit of this run | none |
-//// | `FoeStrike` | a player's blows on its duel opponent | a unit of this run | the sender and the told unit are the two of a duel that has started (`duel.fighting`) |
+//// | `FoeStrike` | a player's blows on its duel opponent | a unit of this run | the sender and the told unit are the two of a duel that has started (`duel.fighting`), else the sender is answered `NotDueling` |
 //// | `FoeAnswer` | the struck opponent's answer to them, for the striker's round, after the duel's end too | a unit of this run | none |
 
 import genesis_prime/map/message.{

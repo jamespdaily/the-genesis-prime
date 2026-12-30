@@ -42,6 +42,7 @@ import gleam/option.{None, Some}
 import gleam/order
 import support/character_tables
 import support/driven_time
+import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/game_wire_support.{
   type TwoEntered, TwoEntered, beast_place, new_player, plays, read_settled,
@@ -49,6 +50,7 @@ import support/game_wire_support.{
 }
 import support/login_support
 import support/message_support
+import support/planted_table
 import tools/owned_test
 
 /// The zone the tests' characters are saved in.
@@ -481,12 +483,18 @@ fn by_unit(a: #(Int, Int), b: #(Int, Int)) -> order.Order {
 // Whole server: the creature's and the opponent's answers come back over different routes to one cast, which only the real tree holds to one go
 pub fn an_area_spell_hits_a_creature_and_the_opponent_in_one_go_test() -> Nil {
   use <- owned_test.run(60_000)
+  // The opponent's base deflect chance is CreatureLevel row 101's 0.05 (BaseAvoidChance,
+  // column unitPropertyValue01), taken to 0.0: a deflected unit is left out of the go, and
+  // the one press here would then list the creature alone.
+  use tables <- fixture_tables.changed(table: "CreatureLevel", id: 101, with: [
+    #("unitPropertyValue01", planted_table.Float(0.0)),
+  ])
   let time = driven_time.new()
   let duel =
     duelling(
       started: world_with_beasts(
         places: [beast_place(x: 4.5, z: -24.0)],
-        tables: character_tables.shared(),
+        tables:,
         time:,
       ),
       time:,

@@ -138,8 +138,8 @@ pub type Landing {
   /// The events of a blow on the told player that the caster's Proc rows on it wait for.
   AllyEvent(event: PlayerEvent)
   /// A blow of the sender's cast on the told player, its duel opponent.
-  /// Not a re-wrap: `Inbound.Strike` carries the same tell to a creature with no check of
-  /// its sender, while the map passes this one only between the two of a started duel.
+  /// Not a re-wrap: `Inbound.Strike` carries the same tell to a creature, which any player
+  /// may strike, while the map passes this one only between the two of a started duel.
   FoeStrike(tell: StrikeTell)
   /// The told player's answer to a blow, for the striker's round.
   /// Not a re-wrap: a creature's answer (`Inbound.StrikeAnswered`) is filed in a

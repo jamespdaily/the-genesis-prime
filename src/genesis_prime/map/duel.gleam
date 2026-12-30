@@ -733,11 +733,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Duels",
-      missing: "Only damage that lands once reaches the duel opponent: damage over time, debuffs, stuns and other controls of a duellist's ability never land on the other.",
+      missing: "Only damage that lands once at an ability's go reaches the duel opponent: damage over time, the blows of a field or of an area that strikes again, damage behind a condition on the struck unit, debuffs, stuns and other controls of a duellist's ability never land on the other.",
     ),
     gap.Entry(
       area: "Duels",
-      missing: "A duellist's drains and procs, and the blows of a bot, a summon or a pet of it, never reach the opponent, and a class's automatic attack strikes nobody.",
+      missing: "A duellist's drains, and its procs but the ones that wait for a deflected attack, and the blows of a bot, a summon or a pet of it, never reach the opponent, and a class's automatic attack strikes nobody.",
     ),
     gap.Entry(
       area: "Duels",

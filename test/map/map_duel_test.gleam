@@ -522,6 +522,22 @@ fn relayed_to(taken: Taken) -> List(Int) {
   })
 }
 
+/// Who is told that its blow was refused, when that is all the step relays.
+fn refused_to(taken: Taken) -> List(Int) {
+  let refused =
+    list.filter_map(support.sends(taken), fn(sent) {
+      case sent.1 {
+        map_message.Relayed(delivered: map_message.Landed(landing: map_message.FoeAnswer(answered: strike_tell.Answered(
+          outcome: strike_tell.Refused(why: strike_tell.NotDueling),
+          ..,
+        )))) -> Ok(sent.0)
+        _ -> Error(Nil)
+      }
+    })
+  assert relayed_to(taken) == refused as "nothing else is relayed"
+  refused
+}
+
 /// Only an active duel of the two admits a blow, a server rule; an answer changes no health
 /// and passes as a heal's does, since a duel may end while it is under way.
 pub fn a_blow_passes_only_between_two_duellists_and_an_answer_always_test() -> Nil {
@@ -575,19 +591,20 @@ pub fn a_blow_passes_only_between_two_duellists_and_an_answer_always_test() -> N
       ),
     )
   }
-  assert relayed_to(strike(countdown, 1, 2)) == [] as "in the countdown"
+  // A blow that does not pass is refused to its striker, so its go does not wait.
+  assert refused_to(strike(countdown, 1, 2)) == [1] as "in the countdown"
   assert relayed_to(answer(countdown, 2, 1)) == [1] as "an answer passes"
 
   let #(running, _) =
     spawns.start_settled(state: countdown, at_ms: 13_000, spawn: timer)
   assert relayed_to(strike(running, 1, 2)) == [2] as "1 strikes 2"
   assert relayed_to(strike(running, 2, 1)) == [1] as "2 strikes 1"
-  assert relayed_to(strike(running, 3, 2)) == [] as "a third player strikes"
-  assert relayed_to(strike(running, 1, 3)) == [] as "a third player is struck"
+  assert refused_to(strike(running, 3, 2)) == [3] as "a third player strikes"
+  assert refused_to(strike(running, 1, 3)) == [1] as "a third player is struck"
 
   let #(over, _) =
     tell(running, 14_000, map_message.DuelForfeited(from: unit(running, 1)))
-  assert relayed_to(strike(over, 1, 2)) == [] as "after the duel"
+  assert refused_to(strike(over, 1, 2)) == [1] as "after the duel"
   assert relayed_to(answer(over, 2, 1)) == [1] as "a late answer passes"
 }
 

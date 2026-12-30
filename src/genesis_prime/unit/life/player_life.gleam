@@ -1008,7 +1008,7 @@ fn states_met(
       StatesLanded(cast_id: strike.key.cast_id, states:),
     ])
     interrupt_armor.Blocks(left:, lines:) -> {
-      // Only a creature strikes a player (`struck`), so only its states have a line.
+      // Only a creature's strike carries states, so only its states have a line.
       let logged = case strike.striker {
         strike_tell.CreatureStriker(unit_id:, spell4_id:) ->
           list.map2(states, lines, fn(told, line) {

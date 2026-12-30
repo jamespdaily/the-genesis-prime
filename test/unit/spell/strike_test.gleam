@@ -112,7 +112,11 @@ fn begun(
     selection:,
     attacker: strike_support.attacker(),
     formulas: rating_support.formulas(),
-    entropy: entropy(rolls: list.map(selection.units, fn(_) { #(0, 0, 0) })),
+    entropy: entropy(rolls: list.repeat(
+      #(0, 0, 0),
+      list.length(selection.units)
+        + list.length(strike.foe_unit_ids(selection:)),
+    )),
     gate: strike_support.passes_all(),
     now: at(ms: now_ms),
   )
@@ -4278,4 +4282,70 @@ pub fn the_areas_limit_counts_creatures_and_the_opponent_test() -> Nil {
     as "the creature at 3 m and the opponent at 4 m fill the two places"
   assert struck_in_a_duel(areas:, at_z: -7.0) == #([21, 22], [])
     as "two creatures are nearer than the opponent at 7 m"
+}
+
+/// A player's unit tells its health news and its answer over two routes, so either comes
+/// first at the striker. The client shows the number of a blow at the go (0x7f4), so the
+/// opponent's health waits for it as a creature's does; an answer that refuses the blow, for
+/// a duel that ended, closes the round as well.
+pub fn the_opponents_health_news_waits_for_the_go_test() -> Nil {
+  use <- owned_test.run(5000)
+  let selection =
+    strike.Selection(
+      ..strike_support.selection(
+        asked: asked(cast_id: 5, phase: 0),
+        units: [10],
+        damaging: True,
+      ),
+      foe: Some(player_address.PlayerAddress(
+        address: map_support.address(number: opponent),
+        unit_id: opponent,
+      )),
+    )
+  let key = fn(unit_id) {
+    Key(cast_id: 5, occasion: strike_tell.AtGo(phase: 0), unit_id:)
+  }
+  list.each(
+    [
+      #(landed(), [10, opponent], "the blow landed"),
+      #(
+        strike_tell.Refused(why: strike_tell.NotDueling),
+        [10],
+        "the duel had ended",
+      ),
+    ],
+    fn(row) {
+      let #(outcome, listed, why) = row
+      let #(state, _) = begun(state: strike.new(), selection:, now_ms: 1000)
+      assert strike.holds(strike: state, unit_id: opponent) as why
+      let health = unit_news.Health(health: 1, dead: False)
+      let state = strike.hold(strike: state, unit_id: opponent, news: health)
+      let #(state, waiting) =
+        answer(state:, key: key(10), outcome: landed(), now_ms: 1100)
+      assert waiting == [] as why
+      let #(state, closing) =
+        strike.foe_answered(
+          strike: state,
+          answer: strike_tell.Answered(key: key(opponent), outcome:),
+          now: at(ms: 1200),
+        )
+      let assert [
+        strike.CancelTimer(..),
+        strike.Went(struck:, ..),
+        strike.Released(unit_id:, news:),
+      ] = closing
+        as why
+      assert list.map(struck, struck_unit) == listed as why
+      assert #(unit_id, news) == #(opponent, health) as why
+      assert !strike.holds(strike: state, unit_id: opponent) as why
+    },
+  )
+}
+
+fn struck_unit(struck: cast_state.Struck) -> Int {
+  case struck {
+    cast_state.Hit(unit_id:, ..)
+    | cast_state.Immune(unit_id:, ..)
+    | cast_state.Deflected(unit_id:) -> unit_id
+  }
 }
