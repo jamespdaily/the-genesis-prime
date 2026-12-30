@@ -33,9 +33,10 @@
 #                                                            per commit (alert_failed_build), then does
 #                                                            what the row below on a stopped server or a
 #                                                            changed address says, and exits 1
-#   the new container does not come up                     logs its state and exit code, puts back the
-#                                                            last revision that came up, and does not try
-#                                                            the failed commit again
+#   the new container does not come up                     logs its state and exit code, has the image of
+#                                                            the last revision that came up apply its own
+#                                                            places, puts that revision back, and does not
+#                                                            try the failed commit again
 #   a deploy came up                                       removes dangling images and every
 #                                                            genesis-play image but the running one and
 #                                                            the last good one
@@ -203,7 +204,8 @@ build_image() {
   podman tag genesis-play:unchecked "genesis-play:$commit"
 }
 
-# migrate IMAGE: applies the migrations the image holds to the play database.
+# migrate IMAGE: applies the migrations and the place files the image holds to the play
+# database.
 migrate() {
   podman run --rm --network "$network" \
     -e PGHOST="$postgres_container" -e PGPORT=5432 -e PGUSER=postgres -e PGPASSWORD \
@@ -340,6 +342,10 @@ deploy() {
   skip_commit "$commit"
   if [ -n "$previous" ] && [ "$previous" != "$commit" ] && podman image exists "genesis-play:$previous"; then
     log "$commit did not come up; putting back $previous, and $commit is not tried again"
+    # The database holds the failed commit's places, which the server put back would refuse or
+    # could not load, so its own go in first. It is started either way: after a migration it
+    # refuses the database, and says so.
+    migrate "genesis-play:$previous" || log "$previous did not put its places back"
     if with_launcher_of "$previous" replace_server "genesis-play:$previous" "$previous" "$address"; then
       log "$previous is back up"
       prune_images "$previous" "$previous"

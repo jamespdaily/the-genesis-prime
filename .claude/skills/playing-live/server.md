@@ -18,7 +18,7 @@ export PGHOST=127.0.0.1 PGPORT=5434 PGUSER=postgres PGPASSWORD=$GENESIS_PLAY_PGP
 
 Set them after `. scripts/setup/environment.sh`, never before: env.sh may export `PGHOST`, `PGPORT` and `PGUSER` for the check's Postgres (here `/tmp`, 5433), so a source after the export, or `scripts/workflow/with_env <command>` with them already exported, points the tool at the check's database with no error. Through `with_env`, export them inside: `scripts/workflow/with_env sh -c 'export PGHOST=127.0.0.1 PGPORT=5434 PGUSER=postgres PGPASSWORD=$GENESIS_PLAY_PGPASSWORD PGDATABASE=genesis_play; gleam run -m tools/add_account ...'`.
 
-`./check` and the tests keep their own Postgres (`PGHOST=/tmp PGPORT=5433`) and never touch the play database. The updater applies each new `priv/migrations/*.sql` before it restarts the server; by hand, from the main checkout, with the variables above: `scripts/data/apply_migrations.sh genesis_play` (its header covers `--adopt`). The server refuses a database that lacks a migration, ran an edited one or has no migration record.
+`./check` and the tests keep their own Postgres (`PGHOST=/tmp PGPORT=5433`) and never touch the play database. The updater applies each new `priv/migrations/*.sql` and each changed place file, `priv/places/*.sql`, before it restarts the server; by hand, from the main checkout, with the variables above: `scripts/data/apply_migrations.sh genesis_play` (its header covers `--adopt`). The server refuses a database that lacks a migration or a place, holds one whose file differs from what ran, or has no migration record.
 
 ## A server by hand
 
