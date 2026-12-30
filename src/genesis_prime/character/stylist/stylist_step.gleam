@@ -48,8 +48,9 @@ pub fn asked(
     )
   })
   let window_held =
-    interaction.stylist_held(
+    interaction.unit_window_held(
       window: state.window,
+      kind: interaction.stylist_kind,
       player: character_step.standing_of(state:, place: facts.place),
       facts:,
       tables: rules.tables,
