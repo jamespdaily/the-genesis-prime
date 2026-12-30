@@ -881,21 +881,21 @@ import genesis_prime/data/world/target_group
 import genesis_prime/map/duel
 import genesis_prime/map/dungeon_copy
 import genesis_prime/map/message.{
-  type CharacterTold, type Inbound, type Landing, type Message, type NotJoined,
-  type Notice, type Outgoing, type Payload, type Prop, type SpawnLookState,
-  type StandsFor, type Told, Approached, Broadcast, CallCreature, CasterGone,
-  ChairInUse, ClaimChair, CreatureNotStarted, CreatureRefused, DoorOf,
-  DoorStands, Expired, ForCharacter, FromCharacter, Gone, Join, Joined, Leave,
-  Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout, NoPlayerHere,
-  NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen, OwnedNews,
-  PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot, PlayerUnseen,
-  PlotChanged, PlugsStood, Ready, Relay, Relayed, ReleaseChair, Released,
-  RemoveProp, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed, SpawnLive,
-  SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
-  SpawnWaitingForRestart, StandPlugs, StandProp, StartsUnit, StealthChanged,
-  StoredAt, Summon, Summoned, TalkedInCopy, TellCreature, TellLanding, Tells,
-  ToldCreature, UnitFailedToStart, UnitUnseen, Unseen, UnseenBy,
-  VisibilityChanged, Withdrew, WorldLink,
+  type CharacterTold, type DuelTerms, type Inbound, type Landing, type Message,
+  type NotJoined, type Notice, type Outgoing, type Payload, type Prop,
+  type SpawnLookState, type StandsFor, type Told, Approached, Broadcast,
+  CallCreature, CasterGone, ChairInUse, ClaimChair, CreatureNotStarted,
+  CreatureRefused, DoorOf, DoorStands, DuelTermsSet, Expired, ForCharacter,
+  FromCharacter, Gone, Join, Joined, Leave, Left, LifeChanged, Look, Looked,
+  MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined, NotSummoned, Noticed,
+  ObjectsSeen, ObjectsUnseen, OwnedNews, PlayerBroadcast, PlayerDied, PlayerLook,
+  PlayerSnapshot, PlayerUnseen, PlotChanged, PlugsStood, Ready, Relay, Relayed,
+  ReleaseChair, Released, RemoveProp, Retire, Say, Seen, SeenBy, Snapshot,
+  SpawnFailed, SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning,
+  SpawnRetiring, SpawnWaitingForRestart, StandPlugs, StandProp, StartsUnit,
+  StealthChanged, StoredAt, Summon, Summoned, TalkedInCopy, TellCreature,
+  TellLanding, Tells, ToldCreature, UnitFailedToStart, UnitUnseen, Unseen,
+  UnseenBy, VisibilityChanged, Withdrew, WorldLink,
 } as map_message
 import genesis_prime/map/public_event.{type Removal, Camped, Ended}
 import genesis_prime/map/relay
@@ -1173,6 +1173,8 @@ type Player {
     group_id: Int,
     buildings: List(Int),
     owned: Set(Int),
+    /// What it takes of duel requests, as its character last told (`DuelTermsSet`).
+    duel_terms: DuelTerms,
   )
 }
 
@@ -1515,6 +1517,8 @@ fn told_by(
       )
     map_message.DuelForfeited(from:) ->
       duel_answered(state:, input: duel.Forfeited(from:), now_ms:)
+    map_message.DuelYielded(from:) ->
+      duel_answered(state:, input: duel.Yielded(player: from), now_ms:)
     VisibilityChanged(unit:, hidden:) ->
       visibility_changed(state:, unit:, hidden:, now_ms:)
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
@@ -1564,6 +1568,7 @@ fn character_told(
     Say(from:, said:) -> line_said(state:, from:, said:)
     CallCreature(unit:, creature_id:, lasts_ms:) ->
       creature_called(state:, unit:, creature_id:, lasts_ms:)
+    DuelTermsSet(unit:, terms:) -> duel_terms_set(state:, unit:, terms:)
   }
 }
 
@@ -2109,7 +2114,8 @@ fn relaying_viewers(
 
 /// One player's landing on another: admitted by the kind's destination and source checks
 /// (`relay.landing_kind_of`) and sent as `Relayed(Landed(landing))` to the told unit; a
-/// tell that fails a check is dropped.
+/// tell that fails a check is dropped. A blow dropped so is refused to its striker, whose
+/// go waits for an answer.
 fn landing_told(
   state state: State,
   from from: UnitAddress,
@@ -2122,15 +2128,64 @@ fn landing_told(
   let source_admits = case source {
     relay.NoSourceCheck -> True
     relay.SenderUnitOfRun -> in_run(state:, address: from)
+    relay.SenderOpponent ->
+      duel.fighting(duels: state.duels, first: from, second: to)
   }
-  case destination_admits && source_admits {
-    True -> #(
+  case destination_admits && source_admits, source {
+    True, _ -> #(
       state,
       Effects([
         delivered_to(to:, delivered: map_message.Landed(landing:)),
       ]),
     )
-    False -> #(state, Effects([]))
+    False, relay.SenderOpponent -> #(
+      state,
+      Effects([
+        log_line(
+          state:,
+          level: LogDebug,
+          about: about_unit(state:, address: from),
+          text: "a blow on a player who is not the striker's duel opponent was dropped",
+        ),
+        ..blow_refused(state:, striker: from, landing:)
+      ]),
+    )
+    False, relay.NoSourceCheck | False, relay.SenderUnitOfRun -> #(
+      state,
+      Effects([]),
+    )
+  }
+}
+
+/// The answer the struck player would give to a blow outside a duel, told to the unit
+/// `striker` while it is in the run: its cast's go lists the other units at once instead of
+/// at its deadline (`strike_tell.deadline_ms`).
+fn blow_refused(
+  state state: State,
+  striker striker: UnitAddress,
+  landing landing: Landing,
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  case landing, in_run(state:, address: striker) {
+    map_message.FoeStrike(tell:), True -> [
+      delivered_to(
+        to: striker,
+        delivered: map_message.Landed(
+          landing: map_message.FoeAnswer(answered: strike_tell.Answered(
+            key: tell.key,
+            outcome: strike_tell.Refused(why: strike_tell.NotDueling),
+          )),
+        ),
+      ),
+    ]
+    map_message.FoeStrike(..), False
+    | map_message.FoeAnswer(..), _
+    | map_message.HealStrike(..), _
+    | map_message.HealAnswer(..), _
+    | map_message.ChangeStart(..), _
+    | map_message.ChangeEnd(..), _
+    | map_message.CastWent(..), _
+    | map_message.AllyEvent(..), _
+    -> []
   }
 }
 
@@ -3147,6 +3202,8 @@ fn duellist(state state: State, player player: Player) -> duel.Duellist {
     address: player.address,
     unit_id: player_unit.unit_id(unit: player.unit),
     faction_id: player_unit.faction_id(player.unit),
+    character_id: player_unit.character_number(player.unit),
+    terms: player.duel_terms,
     place:,
     alive: player.life == Alive,
     loaded: player.readiness == Loaded,
@@ -3392,7 +3449,8 @@ pub fn admitted(
         True -> Ok(payload)
         False -> Error(DestinationRefused)
       }
-    relay.Kind(destination: relay.UnitOfRun, source: relay.SenderUnitOfRun) ->
+    relay.Kind(destination: relay.UnitOfRun, source: relay.SenderUnitOfRun)
+    | relay.Kind(destination: relay.UnitOfRun, source: relay.SenderOpponent) ->
       panic as "a creature's payload has no sender to check"
   }
 }
@@ -3495,6 +3553,7 @@ pub fn admitted_inbound(
     relay.inbound_kind_of(inbound: payload)
   use _ <- result.try(case source {
     relay.NoSourceCheck -> Ok(Nil)
+    relay.SenderOpponent -> panic as "no payload to a creature is a duel's"
     relay.SenderUnitOfRun ->
       case in_run(state:, address: from) {
         True -> Ok(Nil)
@@ -5710,6 +5769,22 @@ fn group_changed(
   )
 }
 
+/// What the unit's player takes of duel requests from now on: the map holds it for its
+/// duels and tells nobody.
+fn duel_terms_set(
+  state state: State,
+  unit unit: UnitAddress,
+  terms terms: DuelTerms,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  told_about_player(
+    state:,
+    unit:,
+    about: "duel terms",
+    change: fn(player) { Player(..player, duel_terms: terms) },
+    decided: fn(player) { #(player, []) },
+  )
+}
+
 /// A connection's tell about its player's own state (`StealthChanged`, `LifeChanged`):
 /// from an address that is no unit of the map it is an error line naming `about` and changes
 /// nothing, as for `Moved`; a `change` that leaves the player as it is changes nothing and
@@ -6290,6 +6365,7 @@ fn joined_new(
           group_id: 0,
           buildings: list.map(buildings, fn(building) { building.unit_id }),
           owned: set.new(),
+          duel_terms: duel.open_terms(),
         )
       let launch =
         UnitLaunch(

@@ -106,6 +106,7 @@ fn kill_loop(
             magic_taken: hit.as_dealt,
           ),
           rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+          least_health: 0,
         )
         as "no roll deflects"
       kill_loop(blows:, health: left, casts: casts + 1)

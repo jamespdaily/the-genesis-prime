@@ -28,6 +28,7 @@ import genesis_prime/data/message/public_event_stats.{PublicEventStats}
 import genesis_prime/data/table/id.{
   PublicEventId, PublicEventObjectiveId, WorldLocation2Id,
 }
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/event_medal.{Gold, Reward, Script, Silver, Speed}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/public_event/frame as public_event_frame
@@ -69,6 +70,21 @@ fn update(
     bit_stream.write_unsigned(writer, "location", location, 32)
   })
   |> bit_stream.write_unsigned("sockets", 0, 32)
+}
+
+/// The points of Kel Voreth's three medals as its stored row holds them: three different
+/// numbers, so a frame that swapped two would be seen. They follow the goals that run
+/// (`the_medal_limits_follow_the_goals_that_run_test`).
+fn kel_voreths_limits() -> #(Int, Int, Int) {
+  let medals =
+    dungeon_event.medals(
+      tables: fixture_tables.shared(),
+      event_id: PublicEventId(161),
+    )
+  assert 0 < medals.bronze
+    && medals.bronze < medals.silver
+    && medals.silver < medals.gold
+  #(medals.bronze, medals.silver, medals.gold)
 }
 
 pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
@@ -121,6 +137,7 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
   assert sent == Frame(message_id: public_event_join.message_id, body:)
 
   // Kel Voreth's event carries its medals' points.
+  let limits = kel_voreths_limits()
   let sent =
     public_event_frame.of(
       fixture_tables.shared(),
@@ -143,9 +160,9 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
     |> bit_stream.write_unsigned("objectives", 0, 32)
     |> bit_stream.write_unsigned("locations", 0, 32)
     |> bit_stream.write_unsigned("reward_type", 0, 32)
-    |> bit_stream.write_unsigned("bronze_threshold", 2000, 32)
-    |> bit_stream.write_unsigned("silver_threshold", 4000, 32)
-    |> bit_stream.write_unsigned("gold_threshold", 4500, 32)
+    |> bit_stream.write_unsigned("bronze_threshold", limits.0, 32)
+    |> bit_stream.write_unsigned("silver_threshold", limits.1, 32)
+    |> bit_stream.write_unsigned("gold_threshold", limits.2, 32)
     |> bit_stream.write_unsigned("world_socket_id", 0, 14)
     |> bit_stream.finish
   assert sent == Frame(message_id: public_event_join.message_id, body:)
@@ -163,7 +180,7 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
   let assert Ok(end) = public_event_end.decode(ended.body)
     as "the body is a 0x00D6"
   assert #(end.bronze_threshold, end.silver_threshold, end.gold_threshold)
-    == #(2000, 4000, 4500)
+    == kel_voreths_limits()
 }
 
 pub fn an_objective_update_carries_the_ratio_pool_three_and_no_dynamic_count_test() -> Nil {
@@ -358,7 +375,7 @@ pub fn a_dungeons_end_carries_its_medal_and_its_points_test() -> Nil {
   assert end.participants == []
   assert #(end.reward_tier, end.reward_type) == #(3, 5)
   assert #(end.bronze_threshold, end.silver_threshold, end.gold_threshold)
-    == #(2000, 4000, 4500)
+    == kel_voreths_limits()
   // Infestation's event, which has no medals.
   let expedition = end_of(95, None)
   assert expedition.own_stats == PublicEventStats(mask: 0, values: [])

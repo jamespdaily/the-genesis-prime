@@ -23,10 +23,11 @@ import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/trade/trade_tell
 import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskFriends, AskMap,
-  AskMapRun, AskPresence, AskTrades, Change, Event, ReadWho, SentByChat,
-  SentByFriend, SentByGroupPeer, SentByGuildPeer, SentByTrader, Strike,
-  TellChannels, TellChat, TellFriend, TellGroupPeer, TellGroups, TellGuildPeer,
-  TellGuilds, TellMap, TellMove, TellTrader, TellTrades, TellUnit, TellWhoIndex,
+  AskMapRun, AskPresence, AskTrades, Change, Event, FoeAnswer, FoeStrike,
+  ReadWho, SentByChat, SentByFriend, SentByGroupPeer, SentByGuildPeer,
+  SentByTrader, Strike, TellChannels, TellChat, TellFriend, TellGroupPeer,
+  TellGroups, TellGuildPeer, TellGuilds, TellMap, TellMove, TellTrader,
+  TellTrades, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail.{type Mail}
 import genesis_prime/unit/message.{type HostTold}
@@ -149,5 +150,7 @@ pub fn player_tell_of(landing landing: map_message.Landing) -> PlayerTell {
     | map_message.ChangeEnd(change:)
     | map_message.CastWent(change:) -> Change(change:)
     map_message.AllyEvent(event:) -> Event(event:)
+    map_message.FoeStrike(tell:) -> FoeStrike(tell:)
+    map_message.FoeAnswer(answered:) -> FoeAnswer(answered:)
   }
 }

@@ -29,7 +29,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon_event.{DungeonEvent}
 import genesis_prime/data/world/dungeon_rows.{Selected}
 import genesis_prime/data/world/event_medal.{
-  type Tier, NoMedal, Reward, Script, Silver,
+  type Tier, Bronze, NoMedal, Reward, Script,
 }
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -37,6 +37,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event.{
   type Input, type State, Camped, Dead, Due, Ended, Loaded, Moved, Removed,
+  UsedUnit,
 } as events
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/root/content/dungeon as content_dungeon
@@ -257,7 +258,7 @@ pub fn a_kill_made_before_its_objective_opens_counts_when_it_opens_test() -> Nil
           changed(449, Succeeded, 1, 0),
           changed(3202, Succeeded, 1, 6000),
           points(4000),
-          ended(6000, Succeeded, 4000, Silver),
+          ended(6000, Succeeded, 4000, Bronze),
         ]),
         #([trogun(), drokk(), grond(), osun(), osun(), osun(), osun()], []),
       ]),
@@ -302,7 +303,7 @@ pub fn the_named_creatures_death_completes_a_scripted_objective_test() -> Nil {
     changed(449, Succeeded, 1, 1000),
     changed(3202, Succeeded, 1, 2000),
     points(4000),
-    ended(2000, Succeeded, 4000, Silver),
+    ended(2000, Succeeded, 4000, Bronze),
   ]
   list.each(
     [
@@ -330,7 +331,7 @@ pub fn a_dungeon_event_ends_once_when_its_last_step_succeeds_test() -> Nil {
     changed(449, Succeeded, 1, 1000),
     changed(3202, Succeeded, 1, 2000),
     points(4000),
-    ended(2000, Succeeded, 4000, Silver),
+    ended(2000, Succeeded, 4000, Bronze),
   ]
   assert told(news, 1) == end
   assert told(news, 2) == end
@@ -395,7 +396,7 @@ pub fn the_timer_bonus_is_settled_before_the_end_is_told_test() -> Nil {
         changed(449, Succeeded, 1, limit - 1001),
         changed(3202, Succeeded, 1, limit - 1),
         points(4000),
-        ended(limit - 1, Succeeded, 4000, Silver),
+        ended(limit - 1, Succeeded, 4000, Bronze),
       ]),
       #("at the limit", due, [
         failed,
@@ -752,7 +753,7 @@ pub fn the_last_points_are_told_before_the_end_test() -> Nil {
       changed(3202, Succeeded, 1, 2000),
       // Trogun's 500 and the time bonus's 2500.
       points(4000),
-      ended(2000, Succeeded, 4000, Silver),
+      ended(2000, Succeeded, 4000, Bronze),
     ]
 }
 
@@ -769,4 +770,153 @@ pub fn a_late_player_is_told_the_points_so_far_test() -> Nil {
   let assert [_left, _joined, last] = told(news, 2)
     as "the points follow the join"
   assert last == points(500)
+}
+
+/// A unit of a Kel Voreth goal's creature: a Slave (32621), War Supplies (33334), Data Storage
+/// (33155) or a Forge (33302).
+fn goal_unit(creature_id: Int) -> target_group.Unit {
+  news_of.kel_voreth_unit(creature_id, race: 0)
+}
+
+/// Kel Voreth with as many units stored as the four goals that use or kill them count: 18
+/// Slaves, 10 War Supplies, 6 Data Storages and 6 Forges.
+fn kel_voreth_with_goal_units() -> State {
+  begun(
+    1336,
+    list.flatten([
+      [trogun(), ..all_but_trogun()],
+      list.repeat(goal_unit(32_621), 18),
+      list.repeat(goal_unit(33_334), 10),
+      list.repeat(goal_unit(33_155), 6),
+      list.repeat(goal_unit(33_302), 6),
+    ]),
+  )
+}
+
+/// A finished use of the stored unit of the creature whose checklist index is `index`.
+fn use_of_index(creature_id: Int, index: Int) -> Input {
+  UsedUnit(
+    spawn: SpawnId(1000 * creature_id + index),
+    unit: goal_unit(creature_id),
+    index:,
+  )
+}
+
+/// Goal 461 is of type 4, whose tracker reads a mask of the used units' checklist indexes
+/// (`0x14007b2d0`): each forge sets its bit once.
+pub fn a_goal_of_uses_counts_each_unit_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, _) =
+    news_of.run(kel_voreth_with_goal_units(), [
+      #(2000, Dead(all_but_trogun())),
+    ])
+  let forge = fn(state, at_ms, index) {
+    let #(state, news) =
+      news_of.run(state, [#(at_ms, use_of_index(33_302, index))])
+    #(
+      state,
+      news_of.told_of(news, number: 1, id: 461)
+        |> list.map(fn(one) {
+          #(one.status, one.count, one.counted, one.needed)
+        }),
+    )
+  }
+  let #(state, told) = forge(state, 3000, 0)
+  assert told == [#(Active, 1, 1, 6)]
+  let #(state, told) = forge(state, 3100, 0)
+  assert told == [] as "a forge used twice counts once"
+  let #(state, told) = forge(state, 3200, 1)
+  assert told == [#(Active, 3, 2, 6)]
+  let #(state, told) = forge(state, 3300, 2)
+  assert told == [#(Active, 7, 3, 6)]
+  let #(state, told) = forge(state, 3400, 3)
+  assert told == [#(Active, 15, 4, 6)]
+  let #(state, told) = forge(state, 3500, 4)
+  assert told == [#(Active, 31, 5, 6)]
+  let #(_, told) = forge(state, 3600, 5)
+  assert told == [#(Succeeded, 63, 6, 6)]
+}
+
+/// As a community tester of the original game reports it, 450 and 456 open once Grond is dead
+/// (444) and 451 and 461 once Drokk is (446). A Slave killed before its goal opens counts when
+/// it opens; a supply used before counts nothing and can be used again.
+pub fn the_forges_and_the_data_storage_wait_for_their_boss_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let opened = fn(news) {
+    list.filter(statuses(news), fn(one) {
+      list.contains([450, 451, 456, 461], one.0)
+    })
+  }
+  let #(state, news) =
+    news_of.run(kel_voreth_with_goal_units(), [
+      #(2000, use_of_index(33_334, 3)),
+      #(2100, Dead([goal_unit(32_621)])),
+    ])
+  assert opened(news) == []
+  let #(state, news) =
+    news_of.run(state, [
+      #(3000, Dead([goal_unit(32_621), osun(), osun(), osun(), grond()])),
+    ])
+  assert opened(news) == [#(450, Active), #(456, Active)]
+  assert news_of.told_of(news, number: 1, id: 450)
+    |> list.map(fn(one) { one.count })
+    == [1]
+    as "the Slave killed before Grond counts"
+  let #(state, news) =
+    news_of.run(state, [
+      #(4000, Dead([goal_unit(32_621), ..all_but_trogun()])),
+    ])
+  assert opened(news) == [#(451, Active), #(461, Active)]
+  assert news_of.told_of(news, number: 1, id: 451)
+    |> list.map(fn(one) { one.counted })
+    == [0]
+    as "the supply used before Drokk's death counts nothing"
+  let #(_, news) = news_of.run(state, [#(5000, use_of_index(33_334, 3))])
+  assert news_of.told_of(news, number: 1, id: 451)
+    |> list.map(fn(one) { one.counted })
+    == [1]
+}
+
+/// Goal 338 opens when Thunderfoot's step (322) has succeeded, this project's guess that the
+/// Molten Cavern's door opens then. A lava node broken before counts when it opens.
+pub fn the_lava_cores_goal_opens_after_thunderfoot_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let thunderfoot = boss(24_475)
+  let lava = boss(24_680)
+  let state =
+    begun(
+      1263,
+      [thunderfoot, boss(24_486), boss(24_489)]
+        |> list.append(list.repeat(lava, 21)),
+    )
+  let #(state, news) = news_of.run(state, [#(2000, Dead([lava]))])
+  assert news_of.told_of(news, number: 1, id: 338) == []
+  let #(_, news) = news_of.run(state, [#(3000, Dead([lava, thunderfoot]))])
+  assert news_of.told_of(news, number: 1, id: 338)
+    |> list.map(fn(one) { #(one.status, one.count, one.needed) })
+    == [#(Active, 1, 10)]
+}
+
+/// Goals 504, 629 and 639 count a set of creatures the server matches no unit against, so each
+/// names its creature (another server's).
+pub fn a_named_creature_finishes_its_goal_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The goal and the Creature2 whose death finishes it.
+  use #(goal, creature) <- list.each([
+    #(504, 29_254),
+    #(629, 28_774),
+    #(639, 29_198),
+  ])
+  let state =
+    begun(
+      1271,
+      list.map(
+        [28_600, 28_721, 28_727, 28_733, 28_735, 29_254, 28_774, 29_198],
+        boss,
+      ),
+    )
+  let #(_, news) = news_of.run(state, [#(2000, Dead([boss(creature)]))])
+  assert news_of.told_of(news, number: 1, id: goal)
+    |> list.map(fn(one) { #(one.status, one.count, one.needed) })
+    == [#(Succeeded, 1, 1)]
 }

@@ -701,6 +701,7 @@ pub fn caster() -> Caster {
     state_flags: 0,
     charges_of: fn(_) { None },
     goals: goals.none(),
+    duel_opponent: None,
   )
 }
 

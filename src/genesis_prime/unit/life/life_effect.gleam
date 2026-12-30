@@ -94,6 +94,18 @@ pub fn life_effects(
         out.StartTimer(timer:, after_ms:),
       ]
       player_life.CancelTimer(timer:) -> [out.CancelTimer(timer:)]
+      player_life.AnswerFoe(to:, answered:) -> [
+        unit_tell.landing(
+          entered:,
+          to:,
+          landing: map_message.FoeAnswer(answered:),
+        ),
+      ]
+      player_life.Yield -> [
+        unit_tell.to_the_map(told: map_message.DuelYielded(
+          from: entered.address,
+        )),
+      ]
       player_life.BlowTaken(..)
       | player_life.CombatLeft
       | player_life.EndCasts

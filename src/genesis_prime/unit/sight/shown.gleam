@@ -39,8 +39,8 @@
 ////   at its own last news or the last move of the unit it faces (`with_resolved_ids`,
 ////   `ShownCreature.faced_yaw`).
 //// - **An ally** is another player of the picture who shares the caster's group or whose
-////   disposition toward the caster is Friendly (`GetUnitDispositionTo` 0x14045a950), alive and
-////   placed (`ally_candidates`): the
+////   disposition toward the caster is Friendly (`GetUnitDispositionTo` 0x14045a950), and is not
+////   the caster's duel opponent, alive and placed (`ally_candidates`): the
 ////   units an area that finds the caster's allies selects from. It carries the health it
 ////   misses, its copy's maximum less its health (genesis_prime/unit/sight/player_state).
 //// - **Another player's unit** keeps what a press at it judges (genesis_prime/unit/sight/player_state):
@@ -812,6 +812,17 @@ pub fn with_player_group(
 ) -> Picture {
   with_player_state(picture:, unit_id:, change: fn(state) {
     PlayerState(..state, group_id:)
+  })
+}
+
+/// The picture with the viewer's duel with the player `unit_id` started or ended.
+pub fn with_player_dueling(
+  picture picture: Picture,
+  unit_id unit_id: Int,
+  dueling dueling: Bool,
+) -> Picture {
+  with_player_state(picture:, unit_id:, change: fn(state) {
+    PlayerState(..state, dueling:)
   })
 }
 

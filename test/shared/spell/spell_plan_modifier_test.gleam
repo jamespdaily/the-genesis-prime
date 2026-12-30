@@ -422,7 +422,7 @@ pub fn the_rows_of_a_phase_are_those_whose_phase_flags_name_it_test() -> Nil {
   use <- owned_test.run(60_000)
   // phaseFlags bit n is phase n (`Spell4Effects.phaseFlags`).
   let row =
-    modifier_row(id: 99_050, target_flags: 1, columns: [
+    modifier_row(id: 999_050, target_flags: 1, columns: [
       #("phaseFlags", Integer(2)),
     ])
   let assert Ok(spell) =

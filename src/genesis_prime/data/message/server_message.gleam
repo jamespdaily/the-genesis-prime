@@ -527,6 +527,7 @@ import genesis_prime/data/message/unit_properties_changed.{
   type UnitPropertiesChanged,
 }
 import genesis_prime/data/message/unit_public_events.{type UnitPublicEvents}
+import genesis_prime/data/message/unit_pvp_flags.{type UnitPvpFlags}
 import genesis_prime/data/message/unit_seat_set.{type UnitSeatSet}
 import genesis_prime/data/message/unit_stand_state.{type UnitStandState}
 import genesis_prime/data/message/unit_stat_changed.{type UnitStatChanged}
@@ -898,6 +899,7 @@ pub type ServerMessage {
   DuelWarningCancelled(message: DuelWarningCancelled)
   DuelCountdown(message: DuelCountdown)
   DuelStarted(message: DuelStarted)
+  UnitPvpFlags(message: UnitPvpFlags)
   GuildStandardChanged(message: GuildStandardChanged)
 }
 
@@ -1996,6 +1998,7 @@ pub fn decode(
       )
     0x0893 -> decoded(body, message_id, duel_countdown.decode, DuelCountdown)
     0x0895 -> decoded(body, message_id, duel_started.decode, DuelStarted)
+    0x08BD -> decoded(body, message_id, unit_pvp_flags.decode, UnitPvpFlags)
     0x04D0 ->
       decoded(
         body,
@@ -2358,6 +2361,7 @@ pub fn name(message: ServerMessage) -> String {
     DuelWarningCancelled(..) -> "duel_warning_cancelled"
     DuelCountdown(..) -> "duel_countdown"
     DuelStarted(..) -> "duel_started"
+    UnitPvpFlags(..) -> "unit_pvp_flags"
     GuildStandardChanged(..) -> "guild_standard_changed"
   }
 }

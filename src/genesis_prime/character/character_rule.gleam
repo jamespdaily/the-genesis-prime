@@ -124,6 +124,8 @@ pub fn step(
       rules:,
     )
   let after = friendship_step.ignored_changed(before: state, state: after)
+  // Ahead of the step's outs, as the who row is: the map judges the next challenge by them.
+  let termed = friendship_step.duel_terms_changed(before: state, state: after)
   // A step tells whatever it changed of the row the who list shows, ahead of its outs, since
   // an ask or a join ends them.
   let #(after, told) =
@@ -177,6 +179,7 @@ pub fn step(
   #(
     after,
     list.flatten([
+      termed,
       copied,
       told,
       reopened,
@@ -681,6 +684,8 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
       effect: visit.JoinsVisitors,
     )
   let released = list.append(joined, released)
+  let released =
+    list.append(released, friendship_step.duel_terms_entered(state:))
   // A new unit shows no guild until it is told.
   let #(state, shown) = character_step.guild_reshown(state:)
   #(state, list.append(released, shown))

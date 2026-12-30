@@ -262,10 +262,6 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
-      missing: "Ondu's Plague Splatter (Spell4 43316) strikes 500 ms after its circles appear, with no burst to warn first: his burst (Spell4 42424) is missing, and so is the rest of Stormtalon's storm (Spell4 39825)",
-    ),
-    gap.Entry(
-      area: "Boss fights",
       missing: "Gurka casts no second Arcane Bolt (Spell4 63505)",
     ),
     gap.Entry(
@@ -282,7 +278,27 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
-      missing: "Octog casts no Ink (Spell4 36613 and 36614) and no Monkey Drop Pod (Spell4 41455), Mordechai fires no terraformer laser and places no turret with his Turret Grenade (Spell4 39493)",
+      missing: "Octog casts no Monkey Drop Pod (Spell4 41455), Mordechai fires no terraformer laser and places no turret with his Turret Grenade (Spell4 39493)",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "nothing shows that Octog casts Spell4 52790, at whose pace of 12 s he throws his Ink Bomb (Spell4 36613), so that time and the 14 s before the first bomb are guesses; his Ink Shield (Spell4 41872) and its Squirgs are missing",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Octog throws his Ink Bomb (Spell4 36613) with no cast in progress, which its row asks for (Prerequisite 18228), and the cast ends at its go, so what its icon shows on the target ends too",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "the Ink Bomb (Spell4 36613) draws no circle: it has no area row, and its circle has no end time and would mark a spot with no harm in it",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Octog throws the Ink Bomb at his current target, its first pool does not wait for the missile, and its blind, a Veteran row, is not cast",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Stormtalon's storm (Spell4 39825) asks for no stacks of Static Charge",
     ),
     gap.Entry(
       area: "Boss fights",
@@ -294,7 +310,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
-      missing: "an NpcExecutionDelay row of a boss's cast that does not name its last go holds him for nothing, as in Pulverize (Spell4 36283), Vicious Barrage (Spell4 38465) and Molten Rain (Spell4 41016)",
+      missing: "an NpcExecutionDelay row of a boss's cast that does not name its last go holds him for nothing, as in Pulverize (Spell4 36283), Vicious Barrage (Spell4 38465), Molten Rain (Spell4 41016) and Stormtalon's storm (Spell4 39825)",
     ),
     gap.Entry(
       area: "Boss fights",

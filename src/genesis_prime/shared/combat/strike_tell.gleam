@@ -32,6 +32,11 @@
 ////   SentByPlayer(Answer(PlayerAnswered(key, outcome))) ◀─ the map ◀─ Tell(map, TellLanding(T, C, HealAnswer(..))),
 ////                                                 then T's own news
 ////
+//// striker's connection H, in a started duel                     the duel opponent's connection T
+////   Tell(map, TellLanding(H, T, FoeStrike(Strike(key, Unit(H), PlayerStriker(..), offence))))
+////                                                            ─▶ the hit rule, leaving at least 1 health
+////   SentByPlayer(FoeAnswer(Answered(key, outcome)))     ◀─ the map ◀─ Tell(map, TellLanding(T, H, FoeAnswer(..)))
+////
 //// caster's connection C                                     ally's connection T (holds C's Proc row)
 ////   a creature's blow lands on T, T alive, C among T's viewers
 ////   SentByPlayer(Event(PlayerEvent(T's unit, events))) ◀─ the map ◀─ Tell(map, TellLanding(T, C, AllyEvent(..))),
@@ -340,6 +345,9 @@ pub type Refusal {
   /// The creature was removed from the field by a DespawnUnit effect and takes no strike
   /// until its next life; `Dead` would name a death that did not happen.
   Despawned
+  /// A player takes no blow of the striker: the two are in no duel, or the player has
+  /// yielded it.
+  NotDueling
 }
 
 /// What a creature answers a strike with.

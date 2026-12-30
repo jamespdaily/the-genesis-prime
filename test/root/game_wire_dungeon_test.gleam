@@ -897,7 +897,7 @@ pub fn a_dungeons_points_and_medal_reach_the_client_test() -> Nil {
       }
     })
   // Grond's 500, Gurka's 500, Drokk's 500, then Trogun's 500 with the time bonus's 2500:
-  // Gold, tier 3, of reward type 5, Script (`0x140687d40`).
+  // Bronze, tier 1, of reward type 5, Script (`0x140687d40`).
   assert told
     == [
       Points(points_body(500)),
@@ -905,7 +905,7 @@ pub fn a_dungeons_points_and_medal_reach_the_client_test() -> Nil {
       Points(points_body(1000)),
       Points(points_body(1500)),
       Points(points_body(4500)),
-      EndOfEvent(5, 3),
+      EndOfEvent(5, 1),
     ]
   game_client.close(game:)
   login_support.stop(started)
