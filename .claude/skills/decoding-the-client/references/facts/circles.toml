@@ -50,3 +50,21 @@ statement = "Result 15 PendingInviteExpired closes the client's window of a guil
 proof = "UI/Guild/GuildMain.lua lines 232 to 237: OnGuildResult compares only the result and destroys wndGuildInvite; it does not read guildCurr. UI/GuildAlerts/GuildAlerts.lua lines 37 (14), 38 (15) and 56 (33). A search of UI for GuildResult_InviteDeclined and GuildResult_NoPendingInvites finds only GuildAlerts.lua. Texts read from en-US.bin."
 grade = "fairly sure"
 gap = "Read from the windows' Lua, not run."
+
+["chat.society_channel"]
+statement = "The chat channel of a circle is ChatChannel 17, Society, and its 64-bit channel id is the circle's guild id. The id is the second field, after the 14-bit type, in the client's line 0x1c3, in the line to a reader 0x1c8 and in the refusal 0x1d3. The client makes the channel itself from 0x493 and 0x497, one for each circle, side by side, and names it after the circle. It may send on it while its own rank has bit 11 (member chat). So neither a join message 0x1bc nor a slot number tells two circles apart: only the channel id does."
+proof = "Saved C 0x14057b840.c (8eb22adb6de47956) lines 345 to 347: type 2 calls 0x140403e90(0, 0x11, the guild id, the guild name). 0x140403e90.c (2580df99bb1ce2aa): the channels are kept in order of type and then id, and a new one is made when either differs. SendChatLine 0x140401e40 copies the channel's id (at 0x10) into the 0x1c3. HandleServerChat 0x140402f20.c (13906f95d07bb7f9) finds a line's channel by type and id. CanSendOnChatChannel 0x140401cb0.c case 0x11 looks the guild up by the channel's id with 0x1405845f0 and tests bit 11 of the player's rank. The fields: opcode.0x1c3, opcode.0x1c8, opcode.0x1d3. UI/ChatLog/ChatLog.lua line 2574 shows a Society line with its channel's name and command."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile and the records named; no recording holds a line of channel 17. Two circles and a line in each, in a running client, would show it."
+
+["lua.Character.guild_tag"]
+statement = "The character window lists every guild and circle of the player as a choice for the nameplate, and marks the one whose name is the guild name of the player's unit. A pick sends guild operation 16 (message 0x4b1) with the guild's identity and every other field 0. The list has no choice of 'none'. The holomark's switches show only while the marked one is a guild of type 1. A guild and a circle of the same name are both marked."
+proof = "UI/Character/Character.lua: OnPickGuildTag calls SetAsNameplate (line 1231); lines 1406 to 1435 build the list from GuildLib.GetGuilds, compare the names, and show NameEditGuildHolomarkContainer when bInAGuild and guildSelected:GetType() == GuildType_Guild. Sender 0x14057edd0 (saved C, 8eb22adb6de47956): 0x4b1 with the guild's id, the client's realm and the operation 0x10. The inspect window words the guild name by the unit's guild type (lines 1338 and 1339)."
+grade = "fairly sure"
+gap = "Read from the windows' Lua, not run."
+
+["lua.GuildInfo.nameplate_line"]
+statement = "While the guild's info window exists, each GuildNameplateChange event posts the changed-nameplate line (Guild_ChangedNameplate) in the channel of the guild it names. So a 0x4ac that sets a flag anew writes a chat line."
+proof = "UI/GuildContentInfo/GuildInfo.lua lines 381 to 387: OnGuildNameplateChange tests that wndMain is valid and that the guild has a channel, then posts the text. Line 41 registers it for GuildNameplateChange; a search of UI finds no other listener (UI/Nameplates/Nameplates.lua listens to UnitGuildNameplateChanged, another event)."
+grade = "fairly sure"
+gap = "Read from the windows' Lua, not run."
