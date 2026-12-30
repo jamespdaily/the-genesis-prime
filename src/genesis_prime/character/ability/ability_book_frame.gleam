@@ -225,14 +225,32 @@ pub fn held_ability(
 /// its button (`opcode.0x17b`, `lua.RecallFrame.RefreshDefaultCommand`). Which set and which
 /// activation a retail server sent is not known (a guess: the book's own values).
 pub fn recall_item_repeated() -> Frame {
+  book_update(
+    base: recall_spells.recall_item_base,
+    tier: first_tier,
+    action_set_index: 0,
+    activated: 1,
+  )
+}
+
+/// 0x17b that takes the collected spell of base `base` out of the book in every set, as a
+/// rented mount's end does: activated 0 makes the ability inactive and the action set index 4
+/// names every set (`opcode.0x17b`). Tier 0 is what lets the client use the licence again, as
+/// its press check asks for a held tier (`0x1403b1f40`).
+pub fn rental_over(base base: Spell4BaseId) -> Frame {
+  book_update(base: base.value, tier: 0, action_set_index: 4, activated: 0)
+}
+
+/// 0x17b for the ability of base `base` (`opcode.0x17b`).
+fn book_update(
+  base base: Int,
+  tier tier: Int,
+  action_set_index action_set_index: Int,
+  activated activated: Int,
+) -> Frame {
   let body =
     bit_stream.must(
-      SpellUpdate(
-        spell4_base_id: recall_spells.recall_item_base,
-        tier: first_tier,
-        action_set_index: 0,
-        activated: 1,
-      ),
+      SpellUpdate(spell4_base_id: base, tier:, action_set_index:, activated:),
       spell_update.encode,
     )
   Frame(message_id: spell_update.message_id, body:)

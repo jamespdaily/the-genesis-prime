@@ -25,6 +25,7 @@ import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/quest/prerequisite as game_prerequisite
+import genesis_prime/shared/spell/mount_rental
 import genesis_prime/shared/spell/target_mechanic.{type Kind}
 import gleam/bool
 import gleam/dict
@@ -46,7 +47,8 @@ pub type Expected {
     /// Whom the spell's Spell4TargetMechanics row says it is cast at; `Unread(-1)` for a spell
     /// with no row to read.
     kind: Kind,
-    /// Item2.prerequisiteId: a condition UseItem tests first (0 for none).
+    /// Item2.prerequisiteId: a condition UseItem tests first (0 for none). For the licence of a
+    /// rented mount, the condition of its ItemSpecial row, which the server tests there.
     prerequisite_id: Int,
     /// Item2.quest2IdActivationRequired: the quest the bot must hold (0 for none).
     quest_id: Int,
@@ -113,7 +115,7 @@ pub fn of_tables(tables tables: table_store.Tables) -> List(Expected) {
       )
       case special.spell4_id_on_activate {
         0 -> Error(Nil)
-        spell4_id -> Ok(#(row, spell4_id))
+        spell4_id -> Ok(#(condition_named(row:, special:), spell4_id))
       }
     })
   let effects =
@@ -129,6 +131,19 @@ pub fn of_tables(tables tables: table_store.Tables) -> List(Expected) {
   list.map(given, fn(item) {
     expected_of(tables:, row: item.0, spell4_id: item.1, effects:, gates:)
   })
+}
+
+/// The item's row with the condition of its ItemSpecial row as its own when that is the mount
+/// licences' (`mount_rental.no_licence_runs`), the one such condition the server tests at a use.
+fn condition_named(
+  row row: item2.Item2,
+  special special: item_special.ItemSpecial,
+) -> item2.Item2 {
+  case special.prerequisite_id_generic00 == mount_rental.no_licence_runs {
+    True ->
+      item2.Item2(..row, prerequisite_id: special.prerequisite_id_generic00)
+    False -> row
+  }
 }
 
 /// For each spell id named, the PrerequisiteType of each condition behind its Proxy rows' apply

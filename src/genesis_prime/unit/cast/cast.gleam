@@ -5288,9 +5288,9 @@ fn round_closed_for(
 /// `0x14045e740`), so the server's 0x7fe is the end its viewers see. Every stealth
 /// source drops, and a stealthed caster's `StealthChanged` comes after the casts'
 /// 0x7fe, followed by the casts of the procs the death fires: the `Died` procs first,
-/// then those for the stealth it ended. The casts it leaves are the standing spells' and,
-/// of their trees, the children that no time ends: each stays live or lingering with its
-/// nodes, its modifiers, its pending timers, its stealth sources, its procs and its field,
+/// then those for the stealth it ended. The casts it leaves are the standing spells',
+/// of their trees the children that no time ends, and the licences and buffs of rented mounts:
+/// each stays live or lingering with its nodes, its modifiers, its pending timers, its stealth sources, its procs and its field,
 /// and nothing is written for it (`cast_proc.standing_set_aside`); the delayed fires of its
 /// procs are the exception, dropped with their timers cancelled, since the holder they wait
 /// for is gone (`cast_proc.proc_fires_dropped`).
@@ -6122,6 +6122,24 @@ pub fn level_up_started(
   now now: Now,
 ) -> #(State, List(Effect)) {
   own_cast_started(cast:, caster:, spell:, now:, reserved: [])
+}
+
+/// The buff of a rented mount: a cast of the player's own, as the server's other starts, whose
+/// node lasts `left_ms` in place of the row's durationTime. The player pressed nothing, so the
+/// server's global cooldown is as it was (the server's choice). The client starts its own at
+/// the 0x7ff of its player's spell (`0x14046afc0`).
+pub fn lent_started(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  left_ms left_ms: Int,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  let spell = spell_plan.lasting_for(spell:, duration_ms: left_ms)
+  let global_ends = cast.global_cooldown_ends_ms
+  let #(cast, effects) =
+    own_cast_started(cast:, caster:, spell:, now:, reserved: [])
+  #(State(..cast, global_cooldown_ends_ms: global_ends), effects)
 }
 
 /// The press of a message that names no client cast id: the combat sprint's, which the client's
@@ -7171,6 +7189,7 @@ fn go(
           listed: aimed.units,
         )
         |> cast_frame.drains_listed_plain(drains: spell.drains)
+        |> cast_frame.rental_lives_told(spell:)
       let missed = cast_frame.missed_message(cast_id:, struck:)
       let going =
         list.flatten([

@@ -4039,6 +4039,7 @@ pub fn vind_pup_held() -> ability_book.Collected {
     position: 0,
     base: Spell4BaseId(vind_pup_base),
     kind: ability_book.Pet,
+    ends_at_unix_ms: None,
   )
 }
 

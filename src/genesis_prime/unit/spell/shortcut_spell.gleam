@@ -317,6 +317,7 @@ fn build(
           recipes: named_by(recipe_rows, spell4_id:),
           action_sets: named_by(set_rows, spell4_id:),
           collected: named_by(collected_rows, spell4_id:),
+          collected_for: collected_for(collected_rows, spell4_id:),
         )
       #(spell4_id, gives)
     })
@@ -395,6 +396,22 @@ fn named_by(
   dict.get(rows, spell4_id)
   |> result.unwrap([])
   |> list.map(fn(row) { row.data_bits00 })
+}
+
+/// How long what the press adds to the collection is held: the durationTime of an UnlockMount
+/// row that rents its mount (`Spell4Effects.effectType.125`), else for good.
+fn collected_for(
+  rows: Dict(Int, List(spell4_effects.Spell4Effects)),
+  spell4_id spell4_id: Int,
+) -> item_gives.CollectedFor {
+  dict.get(rows, spell4_id)
+  |> result.unwrap([])
+  |> list.find(fn(row) {
+    effect_kind.kind_of(effect_type: row.effect_type) == effect_kind.UnlockMount
+    && row.duration_time > 0
+  })
+  |> result.map(fn(row) { item_gives.ForMs(row.duration_time) })
+  |> result.unwrap(item_gives.ForGood)
 }
 
 /// The ids of the rows the press of the item spell `spell4_id` carries out, which its

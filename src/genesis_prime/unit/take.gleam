@@ -410,10 +410,12 @@ fn begun(
     Entering(..), Entered -> {
       let #(unit, standing) =
         connection_casting.standing_changed(entered: unit, unit_settings:, now:)
+      let #(unit, rentals) =
+        connection_casting.rentals_lent(entered: unit, unit_settings:, now:)
       let #(unit, sprinting) = arrived(entered: unit, unit_settings:, now:)
       let #(unit, charges) =
         connection_casting.charges_told(entered: unit, unit_settings:, now:)
-      #(unit, list.flatten([burst, standing, sprinting, charges]))
+      #(unit, list.flatten([burst, standing, rentals, sprinting, charges]))
     }
     Entering(..), Entering(..)
     | Entering(..), Ended

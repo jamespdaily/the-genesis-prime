@@ -202,6 +202,7 @@ pub fn a_mount_is_refused_in_an_ability_slot_test() -> Nil {
         position: 0,
         base: Spell4BaseId(8740),
         kind: ability_book.Mount,
+        ends_at_unix_ms: None,
       ),
     ])
   let #(_, outs) =
