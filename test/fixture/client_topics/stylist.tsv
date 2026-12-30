@@ -800,6 +800,14 @@ CharacterCustomization	6096	Aurin man look row	the opening look is the one the c
 CharacterCustomization	6102	Chua look row	the opening look is the one the client rebuilds
 CharacterCustomization	6109	Aurin man look row	the opening look is the one the client rebuilds
 CharacterCustomization	6115	Chua look row	the opening look is the one the client rebuilds
+CharacterCustomization	182	an Aurin woman with face 3: the skin	an unmoved slider costs nothing
+CharacterCustomization	1350	an Aurin woman with face 3	an unmoved slider costs nothing
+CharacterCustomization	1355	an Aurin woman with face 3: eyes 1	an unmoved slider costs nothing
+CharacterCustomization	1458	an Aurin woman with face 3: eyes 2	an unmoved slider costs nothing
+CharacterCustomization	187	a Mechari man with face 9: the skin	an unmoved slider costs nothing
+CharacterCustomization	1525	a Mechari man with face 9	an unmoved slider costs nothing
+CharacterCustomization	1623	a Mechari man with face 9: label 14 at 1	an unmoved slider costs nothing
+CharacterCustomization	1632	a Mechari man with face 9: label 14 at 2	an unmoved slider costs nothing
 [tables]
 table
 CharacterCustomizationSelection
@@ -821,6 +829,8 @@ ID	raceId	gender	itemSlotId	itemDisplayId	flags	characterCustomizationLabelId00	
 178	4	0	28	314	2	3	4	1	1
 179	4	0	26	1634	2	7	1	1	1
 181	13	0	27	2193	2	10	0	1	0
+182	4	1	24	315	2	2	0	1	0
+187	12	0	24	637	2	2	0	1	0
 191	4	0	25	641	2	1	2	1	1
 796	4	0	27	1633	2	10	0	1	0
 797	4	0	25	1635	2	1	2	2	1
@@ -1167,6 +1177,12 @@ ID	raceId	gender	itemSlotId	itemDisplayId	flags	characterCustomizationLabelId00	
 1347	4	0	27	2329	2	10	4	7	9
 1348	4	0	27	2330	2	10	4	8	9
 1349	4	0	27	2331	2	10	4	9	9
+1350	4	1	25	2357	2	1	2	3	1
+1355	4	1	26	2362	2	7	1	1	3
+1458	4	1	26	2492	2	7	1	2	3
+1525	12	0	25	2569	2	1	2	9	1
+1623	12	0	26	2738	2	14	1	1	9
+1632	12	0	26	2746	2	14	1	2	9
 2149	4	0	25	1712	2	1	2	9	8
 2162	13	0	28	4999	2	3	18	1	1
 2163	13	0	28	5000	2	3	18	2	1
@@ -2282,6 +2298,10 @@ ID	description	item2TypeId	objectModel	objectModelL	objectTexture0	objectTexture
 2328	CHR_Aurin_M_Ear_WhiteSpotted_06	65					0	0	Art\\Character\\Aurin\\Male\\Heads\\EARS_Ears_06.M3				0	0		0			0	0	460	0	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_06_Mask.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_WhiteSpotted_06_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_06_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
 2330	CHR_Aurin_M_Ear_WhiteSpotted_08	65					0	0	Art\\Character\\Aurin\\Male\\Heads\\EARS_Ears_08.M3				0	0		0			0	0	460	0	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_08_Mask.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_WhiteSpotted_08_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_08_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
 2331	CHR_Aurin_M_Ear_WhiteSpotted_09	65					0	0	Art\\Character\\Aurin\\Male\\Heads\\EARS_Ears_09.M3				0	0		0			0	0	460	0	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_09_Mask.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_WhiteSpotted_09_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_09_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2357	CHR_Aurin_F_Face_03	63					0	0	Art\\Character\\Aurin\\Female\\Heads\\Face_03.m3				0	0		0			0	0	24	10		Art\\Character\\Aurin\\Female\\Textures\\chr_face_default_03_Color.tex	Art\\Character\\Aurin\\Female\\Textures\\chr_face_03_Normal.tex						32	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2362	CHR_Aurin_F_Eye_Blue_03	64					0	0					0	0		0			0	0	256	20		Art\\Character\\Aurin\\Female\\Textures\\chr_eyes_blue_03_Color.tex	Art\\Character\\Aurin\\Female\\Textures\\chr_eyes_01_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2492	CHR_Aurin_F_Eye_Green_03	64					0	0					0	0		0			0	0	256	20		Art\\Character\\Aurin\\Female\\Textures\\chr_eyes_green_03_Aurin_F_Color.tex	Art\\Character\\Aurin\\Female\\Textures\\chr_eyes_01_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2569	CHR_Mechari_M_Face_Eldan_09	63					0	0	Art\\Character\\Mechari\\Male\\Heads\\Face_09.M3				0	0		0			0	0	796	25	Art\\Character\\Mechari\\Male\\Textures\\CHR_Mechari_M_Face_Mask.tex	Art\\Character\\Mechari\\Male\\Textures\\CHR_Face_Eldan_09_Mechari_M_Color.tex	Art\\Character\\Mechari\\Male\\Textures\\CHR_Face_Eldan_09_Mechari_M_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
 4991	CHR_Chua_M_Hair_Blue_01	66					0	0	Art\\Character\\Chua\\Male\\Heads\\Hair_01.M3				0	0		0			0	0	20	30	Art\\Character\\Chua\\Male\\Textures\\CHR_Chua_M_Hair_01_Mask.tex		Art\\Character\\Chua\\Male\\Textures\\CHR_Chua_M_Hair_01_Normal.tex	Art\\Character\\Chua\\Male\\Textures\\CHR_Chua_M_Hair_01_Dye.tex					0	0	0	0	0	0	0	69	0	0	0x00000000	0	0
 4992	CHR_Chua_M_Hair_Blue_02	66					0	0	Art\\Character\\Chua\\Male\\Heads\\Hair_02.M3				0	0		0			0	0	20	30	Art\\Character\\Chua\\Male\\Textures\\CHR_Chua_M_Hair_02_Mask.tex		Art\\Character\\Chua\\Male\\Textures\\CHR_Chua_M_Hair_02_Normal.tex	Art\\Character\\Chua\\Male\\Textures\\CHR_Chua_M_Hair_02_Dye.tex					0	0	0	0	0	0	0	69	0	0	0x00000000	0	0
 4994	CHR_Chua_M_Hair_Blue_04	66					0	0	Art\\Character\\Chua\\Male\\Heads\\Hair_04.M3				0	0		0			0	0	20	30	Art\\Character\\Chua\\Male\\Textures\\CHR_Chua_M_Hair_04_Mask.tex	Art\\Character\\Chua\\Male\\Textures\\CHR_Chua_M_Hair_04_Color.tex	Art\\Character\\Chua\\Male\\Textures\\CHR_Chua_M_Hair_04_Normal.tex	Art\\Character\\Chua\\Male\\Textures\\CHR_Chua_M_Hair_04_Dye.tex					0	0	0	0	0	0	0	69	0	0	0x00000000	0	0

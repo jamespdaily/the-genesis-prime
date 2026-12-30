@@ -8,7 +8,12 @@
 //// - What the window can send (0x14008b9d0, opcode.0x144): the player's race and sex, every
 ////   label of the client's index in increasing order with one value each, and the bone count of
 ////   the race and sex.
-//// - The prices of the rows: label 1 is 250,000, label 7 100,000, labels 21 and 22 250,000.
+//// - The bones the window opens with (0x1404f69b0, 0x1401e3710): it reads each slider from one
+////   bone alone, the first of CustomizationParameterMap's rows for it, and makes the others from
+////   it. The saved and the sent bits are the client's own functions run on its head models
+////   (stylist.unmoved_bones).
+//// - The prices of the rows: label 1 is 250,000, label 7 100,000, label 14 150,000, labels 21
+////   and 22 250,000.
 
 import genesis_prime/character/account_currency
 import genesis_prime/character/item/currency
@@ -19,6 +24,7 @@ import genesis_prime/data/message/new_look_request.{
   type NewLookRequest, NewLookRequest,
 }
 import genesis_prime/data/table/id.{CharacterCustomizationLabelId}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{
   type Character, CurrencyChange, HeldAccountCurrency, HeldCurrency,
   PaidInCredits, PaidInTokens,
@@ -26,7 +32,10 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/appearance
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import support/character_tables
+import support/fixture_tables
+import support/planted_table.{Integer}
 import support/stylist_support
 import tools/owned_test
 
@@ -76,8 +85,26 @@ fn judged(
   credits credits: Int,
   tokens tokens: Int,
 ) -> Result(stylist.Change, stylist.Refusal) {
+  judged_over(
+    character_tables.shared(),
+    character,
+    request,
+    held: window_held,
+    credits:,
+    tokens:,
+  )
+}
+
+fn judged_over(
+  tables: table_store.Tables,
+  character: Character,
+  request: NewLookRequest,
+  held window_held: Bool,
+  credits credits: Int,
+  tokens tokens: Int,
+) -> Result(stylist.Change, stylist.Refusal) {
   stylist.judged(
-    tables: character_tables.shared(),
+    tables:,
     window_held:,
     character:,
     currencies: currency.from_held(held: [
@@ -225,6 +252,129 @@ pub fn a_new_look_has_the_clients_price_test() -> Nil {
     as "a free choice costs no token"
 }
 
+/// A value with two price rows costs what the later one says, as the client's search finds
+/// (0x140500700): label 23 at 2 has row 1 (1,000) and row 195 (250,000). Row 1 here is moved to a
+/// label of the fixture's Dominion woman, whose own row says 250,000.
+pub fn the_later_of_two_price_rows_is_the_price_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- fixture_tables.changed(
+    table: "CharacterCustomizationSelection",
+    id: 1,
+    with: [
+      #("characterCustomizationLabelId", Integer(21)),
+      #("value", Integer(2)),
+    ],
+  )
+  let bones = stylist_support.saved_bones()
+  let woman =
+    stylist_support.player(
+      race: 1,
+      sex: 1,
+      faction: 166,
+      pairs: [#(2, 1), #(21, 1)],
+      bones:,
+    )
+  let changed = [#(2, 1), #(21, 2)]
+  assert judged_over(
+      tables,
+      woman,
+      request(woman, changed, bones, token: 0),
+      held: True,
+      credits: 1_000_000,
+      tokens: 100,
+    )
+    == costing(250_000, changed, bones)
+}
+
+/// `count` bone values, 0.0 but for the bits at these places.
+fn bones_with(count: Int, bits: List(#(Int, Int))) -> List(Int) {
+  list.repeat(0, count)
+  |> list.index_map(fn(zero, place) {
+    list.key_find(bits, place) |> result.unwrap(zero)
+  })
+}
+
+pub fn an_unmoved_slider_costs_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Slider 15 (Eyebrow Thickness) of an Aurin man sets bones 20, 21, 31 and 32 of the list, and
+  // the window reads bone 31. Face 3 at slider value 0.01: bones 21 and 32 come back 1,024 floats
+  // off.
+  let saved_eyebrow = [
+    #(20, 0x3B031200),
+    #(21, 0x3A831400),
+    #(31, 0x3B031200),
+    #(32, 0x3A831400),
+  ]
+  let sent_eyebrow =
+    saved_eyebrow
+    |> list.key_set(21, 0x3A831000)
+    |> list.key_set(32, 0x3A831000)
+  let aurin_face = with(stylist_support.aurin, 1, 3)
+  let man = fn(bones) {
+    stylist_support.player(
+      race: 4,
+      sex: 0,
+      faction: 167,
+      pairs: aurin_face,
+      bones:,
+    )
+  }
+  let eyes = with(aurin_face, 7, 2)
+  let saved = bones_with(46, saved_eyebrow)
+  assert bought(man(saved), eyes, bones_with(46, sent_eyebrow), token: 0)
+    == costing(100_000, eyes, saved)
+    as "the window shows the price of the eyes alone, and the saved bones stay"
+  let moved = bones_with(46, list.key_set(saved_eyebrow, 31, 0x3B031200 + 85))
+  assert bought(man(saved), eyes, moved, token: 0)
+    == costing(250_000, eyes, moved)
+    as "the bone the window reads moved"
+
+  // Two faces read one slider back as 0 whenever it is above 0, and the client sends -0.0.
+  let woman_face = [#(1, 3), #(2, 1), #(7, 1)]
+  let woman = fn(bones) {
+    stylist_support.player(
+      race: 4,
+      sex: 1,
+      faction: 167,
+      pairs: woman_face,
+      bones:,
+    )
+  }
+  let woman_eyes = with(woman_face, 7, 2)
+  let none = bones_with(46, [])
+  assert bought(
+      woman(bones_with(46, [#(0, 0x3E060A93)])),
+      woman_eyes,
+      bones_with(46, [#(0, 0x80000000)]),
+      token: 0,
+    )
+    == costing(100_000, woman_eyes, none)
+    as "face 3's chin angle opens at 0 for nothing, as the window's model shows it"
+  let below = bones_with(46, [#(0, 0xBE060A93)])
+  assert bought(woman(below), woman_eyes, below, token: 0)
+    == costing(100_000, woman_eyes, below)
+    as "a chin angle below 0 is read back"
+
+  let mechari_face = [#(1, 9), #(2, 1), #(14, 1)]
+  let mechari =
+    stylist_support.player(
+      race: 12,
+      sex: 0,
+      faction: 166,
+      pairs: mechari_face,
+      bones: bones_with(48, [#(12, 0x3AF5C290), #(13, 0x3AF5C290)]),
+    )
+  let mechari_new = with(mechari_face, 14, 2)
+  assert bought(
+      mechari,
+      mechari_new,
+      bones_with(48, [#(12, 0x80000000), #(13, 0x80000000)]),
+      token: 0,
+    )
+    == costing(150_000, mechari_new, bones_with(48, []))
+    as "face 9's eye height opens at 0, both eyes"
+}
+
 pub fn a_look_is_refused_unless_the_window_could_send_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let man = stylist_support.aurin_man(stylist_support.aurin)
@@ -253,6 +403,24 @@ pub fn a_look_is_refused_unless_the_window_could_send_it_test() -> Nil {
   assert pairs(list.append(new, [#(30, 1)])) == Error(stylist.WrongLabels)
   let assert [first, second, ..rest] = new
   assert pairs([second, first, ..rest]) == Error(stylist.WrongLabels)
+  assert pairs([first, first, second, ..rest]) == Error(stylist.WrongLabels)
+  // Label 21 is the Dominion's own, label 22 the Exiles' (CharacterCustomizationLabel).
+  let exile =
+    stylist_support.player(
+      race: 1,
+      sex: 1,
+      faction: 167,
+      pairs: [#(2, 1), #(22, 1)],
+      bones:,
+    )
+  assert judged(
+      exile,
+      request(exile, [#(2, 1), #(21, 2)], bones, token: 0),
+      held: True,
+      credits: 1_000_000,
+      tokens: 100,
+    )
+    == Error(stylist.WrongLabels)
   assert answer(request(man, new, list.drop(bones, 1), token: 0))
     == Error(stylist.WrongBones(appearance.WrongBoneCount(46, 45)))
   assert answer(request(man, new, [0, ..bones], token: 0))

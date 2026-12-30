@@ -4,8 +4,8 @@
 //// while exactly the amount it names is held.
 
 import genesis_prime/platform/store/store.{
-  CurrencyChange, ForStylist, NewLookNotSaved, NewLookSaved, PaidInCredits,
-  PaidInTokens,
+  CurrencyChange, ForStylist, NewLookNotSaved, NewLookRefused, NewLookSaved,
+  PaidInCredits, PaidInTokens,
 }
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -132,5 +132,17 @@ pub fn a_new_look_and_its_price_are_saved_together_test() -> Nil {
   assert now.look == first && now.bones == first_bones as "no price"
   assert now.credits == 600
   assert now.tokens == [store.HeldAccountCurrency(9, 15)]
+
+  // The table holds at most 48 bones: the look and the payment are refused together.
+  assert save(
+      stored,
+      now.epoch,
+      look: second,
+      bones: list.repeat(0, 49),
+      paid: credits(600, 500),
+    )
+    == NewLookRefused(constraint: "character_bones_at_most_48")
+  let after = login(stored)
+  assert Held(..after, epoch: now.epoch) == now as "nothing is stored or paid"
   account_store_support.stop(stored.store)
 }

@@ -61,6 +61,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
+import gleam/set
 
 /// What the body visuals read of the client's tables, read once for a list of
 /// characters: the faction of each label, and the rows the client's index
@@ -372,31 +373,113 @@ fn slot_order(first: ItemSlotId, second: ItemSlotId) -> order.Order {
   int.compare(first.value, second.value)
 }
 
-/// The number of bone values a create request carries for the race and sex:
-/// for each CustomizationParameterMap row of the race and sex, the parts its
-/// CustomizationParameter row sets (scale, rotation and position on each of
-/// three axes, each 0 or 1 in the table). The load requires each of those
-/// rows (`requirements`).
+/// One bone value of the list a race and sex has: the slider (CustomizationParameter id) that
+/// sets it, and whether it is the one of the slider's values the client reads the slider back
+/// from.
+pub type Bone {
+  Bone(slider: Int, read: Bool)
+}
+
+/// The bone values a create request and a new look carry for the race and sex, in order
+/// (`opcode.0x25b.counts`): for each CustomizationParameterMap row of them, the parts its
+/// CustomizationParameter row sets (scale, rotation and position on each of three axes, each 0
+/// or 1 in the table), by dataOrder and then as the table lists them. The first of a slider's
+/// in the table's own order is the one read back (ReadBoneSliders 0x1401e3710). The load
+/// requires each of those rows (`requirements`).
+pub fn bone_list(
+  tables tables: table_store.Tables,
+  race_id race_id: RaceId,
+  sex sex: Int,
+) -> List(Bone) {
+  let #(_, bones) =
+    customization_parameter_map.all(tables)
+    |> list.filter(fn(map) {
+      customization_parameter_map.race_id(map) == race_id
+      && map.gender_enum == sex
+    })
+    |> list.flat_map(fn(map) {
+      let assert Ok(parameter) =
+        customization_parameter.get(
+          tables:,
+          id: customization_parameter_map.customization_parameter_id(map),
+        )
+        as "the load requires the CustomizationParameter row of every CustomizationParameterMap row"
+      list.repeat(map, parts_set(parameter))
+    })
+    |> list.map_fold(set.new(), fn(sliders, map) {
+      let slider = map.customization_parameter_id
+      #(
+        set.insert(sliders, slider),
+        #(map.data_order, Bone(slider:, read: !set.contains(sliders, slider))),
+      )
+    })
+  list.sort(bones, fn(first, second) { int.compare(first.0, second.0) })
+  |> list.map(fn(bone) { bone.1 })
+}
+
+/// The number of bone values of the race and sex.
 pub fn bone_count(
   tables tables: table_store.Tables,
   race_id race_id: RaceId,
   sex sex: Int,
 ) -> Int {
-  customization_parameter_map.all(tables)
-  |> list.filter(fn(map) {
-    customization_parameter_map.race_id(map) == race_id
-    && map.gender_enum == sex
+  list.length(bone_list(tables:, race_id:, sex:))
+}
+
+/// The race, the sex, the face (label 1's value) and the slider whose lower limit on that face's
+/// model is no change at all (`model.m3.bone_limits`), so the client reads each value above 0
+/// back as 0. The limits are in the client's model files, which the server does not load; of its
+/// 121 head models these two have such a slider.
+const sliders_read_as_none = [#(4, 1, 3, 1), #(12, 0, 9, 6)]
+
+/// The face's label for every body but a human's.
+const face_label = 1
+
+/// The bone values the client's stylist window opens with for a character of these saved values,
+/// whose window opens with the look `opening` (`opening_look`). The window makes them from the
+/// sliders it reads off the model (0x1404f69b0), so they are the saved ones but for a slider the
+/// face loses (`sliders_read_as_none`), and all 0 when as many are not saved as the body has
+/// (ImportBoneValues 0x1401e2b30). A value that is not the one its slider is read from may
+/// differ from the client's by the rounding of the model's limits.
+pub fn opening_bones(
+  list bone_list: List(Bone),
+  race_id race_id: RaceId,
+  sex sex: Int,
+  opening opening: List(LookEntry),
+  saved saved: List(Int),
+) -> List(Int) {
+  use <- bool.lazy_guard(list.length(saved) != list.length(bone_list), fn() {
+    list.map(bone_list, fn(_) { 0 })
   })
-  |> list.map(fn(map) {
-    let assert Ok(parameter) =
-      customization_parameter.get(
-        tables:,
-        id: customization_parameter_map.customization_parameter_id(map),
-      )
-      as "the load requires the CustomizationParameter row of every CustomizationParameterMap row"
-    parts_set(parameter)
+  let bones = list.zip(bone_list, saved)
+  let lost =
+    list.filter_map(bones, fn(bone) {
+      let #(Bone(slider:, read:), bits) = bone
+      let on_this_face =
+        list.any(sliders_read_as_none, fn(row) {
+          row.0 == race_id.value
+          && row.1 == sex
+          && row.3 == slider
+          && list.contains(
+            opening,
+            LookEntry(
+              label: CharacterCustomizationLabelId(face_label),
+              value: row.2,
+            ),
+          )
+        })
+      // The top bit of a float is set below 0.
+      case read && on_this_face && bits < 0x80000000 {
+        True -> Ok(slider)
+        False -> Error(Nil)
+      }
+    })
+  list.map(bones, fn(bone) {
+    case list.contains(lost, { bone.0 }.slider) {
+      True -> 0
+      False -> bone.1
+    }
   })
-  |> int.sum
 }
 
 /// The load's checks that the rows the appearance follows exist, so a client
