@@ -10161,6 +10161,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x08BD
+name = "unit_pvp_flags"
+direction = "server_to_client"
+evidence = "opcode.0x8bd"
+summary = "a unit's PvP flags, bit 0 flagged and bit 1 forced by the server: a unit the client does not know is ignored"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140098160", named_by = "opcode.0x8bd" },
+  { name = "pvp_flags", kind = "unsigned", bits = 3, evidence = "0x140098160", named_by = "0x1403b48b0" },
+]
+
+[[message]]
 id = 0x04A6
 name = "guild_standard_change"
 direction = "client_to_server"
@@ -10200,4 +10211,3 @@ fields = [
   { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140092370", named_by = "opcode.0x4d0" },
   { name = "standard", kind = "record", record = "guild_standard", evidence = "0x140092370", named_by = "opcode.0x4d0" },
 ]
-

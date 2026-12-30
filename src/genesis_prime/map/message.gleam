@@ -137,6 +137,14 @@ pub type Landing {
   CastWent(change: PlayerChange)
   /// The events of a blow on the told player that the caster's Proc rows on it wait for.
   AllyEvent(event: PlayerEvent)
+  /// A blow of the sender's cast on the told player, its duel opponent.
+  /// Not a re-wrap: `Inbound.Strike` carries the same tell to a creature, which any player
+  /// may strike, while the map passes this one only between the two of a started duel.
+  FoeStrike(tell: StrikeTell)
+  /// The told player's answer to a blow, for the striker's round.
+  /// Not a re-wrap: a creature's answer (`Inbound.StrikeAnswered`) is filed in a
+  /// creature's place of the round, while this one is a player's, filed in a player's.
+  FoeAnswer(answered: Answered)
 }
 
 /// What a connection or a creature tells a map: each a tell, which the map answers no one.
@@ -293,6 +301,11 @@ pub type Told {
   /// Not a re-wrap: the unit builds it from its client's request, and the character's
   /// `UnitLost` is the host's word that a unit stopped, so neither is built from the other.
   DuelForfeited(from: UnitAddress)
+  /// The unit `from` was brought to 1 health by its duel opponent's blow: it lost the
+  /// duel.
+  /// Not a re-wrap: the unit builds it from its player's life, and the character's
+  /// `UnitLost` is the host's word that a unit stopped, so neither is built from the other.
+  DuelYielded(from: UnitAddress)
   /// A tell of a player's character, which its unit passes on as the character built it
   /// (genesis_prime/unit/message `TellMap`): the map handles it by its kind (`character_told`).
   FromCharacter(told: CharacterTold)

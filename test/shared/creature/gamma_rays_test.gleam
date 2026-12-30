@@ -64,6 +64,7 @@ fn gamma_caster(x x: Float, z z: Float, yaw yaw: Float) -> Attacker {
     players_in_sight: dict.new(),
     in_group: fn(_, _) { False },
     group_id: 0,
+    duel_opponent: None,
   )
 }
 

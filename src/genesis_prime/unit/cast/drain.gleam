@@ -25,7 +25,7 @@ import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/heal as cast_heal
 import genesis_prime/unit/cast/state.{
   type Caster, type Dealt, type Effect, type State, type Struck, Broadcast,
-  CasterChangeStarts, Dealt, Deflected, Hit, Immune,
+  CasterChangeStarts, Dealt, Deflected, Hit, HitPlayer, Immune,
 } as cast_state
 import gleam/bool
 import gleam/float
@@ -42,6 +42,8 @@ pub fn dealt_in(
   use <- bool.guard(when: list.is_empty(drains), return: [])
   list.flat_map(struck, fn(one) {
     case one {
+      // No drain takes from the duel opponent.
+      Hit(unit: HitPlayer, ..) -> []
       Hit(unit_id:, descriptions:, ..) ->
         list.filter_map(descriptions, fn(description) {
           spell_plan.drain_for(

@@ -133,6 +133,8 @@ pub type Caster {
     pvp_flagged: Bool,
     /// The player's group id, the 0x262's, 0 for none.
     group_id: Int,
+    /// The unit id of the player's duel opponent from the start to the end of the duel.
+    duel_opponent: Option(Int),
     /// Whether the player is dead (genesis_prime/unit/life/player_life), which the
     /// client checks a press against (`cast.dead_player`).
     dead: Bool,
@@ -569,7 +571,9 @@ pub type HitUnit {
   /// for that life (`TargetChangeStarts`), and its view is told to that life
   /// (`lasting.StruckCreature`).
   HitCreature(life: Int)
-  /// A player a creature's attack struck (genesis_prime/unit/creature/creature_fight).
+  /// A player a creature's attack struck (genesis_prime/unit/creature/creature_fight), or the
+  /// caster's duel opponent that its go struck (genesis_prime/unit/spell/strike
+  /// `foe_answered`): no ally, so no change of the cast, no proc and no drain reaches it.
   HitPlayer
   /// A player another player's cast healed (genesis_prime/unit/spell/strike `player_answered`):
   /// the heal rows it applied itself, each with the split of its amount (`HealLanded`).
