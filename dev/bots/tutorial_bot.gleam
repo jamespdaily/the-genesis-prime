@@ -119,6 +119,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
+import gleam/pair
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -725,6 +726,8 @@ pub opaque type Bot {
     /// are timed on the map's.
     map_ahead_ms: Int,
     cast_id: Int,
+    /// The time (`Env.now`) of the last press of the interrupter, none before one.
+    interrupted_at: Option(Int),
     own: Int,
     /// The maximum health the player's creation holds (property 7 of its 0x262): what a rest
     /// waits for. A level gained since can only raise it, and a rest then ends at the old one.
@@ -2378,6 +2381,7 @@ fn at_the_entry(
       clock: 100,
       map_ahead_ms: own.tail.server_time_estimate_start - env.now(),
       cast_id: 1,
+      interrupted_at: None,
       own: own.unit_id,
       max_health: max_health_of(unit: own),
       plan: Error("no step has planned the fights"),
@@ -4408,6 +4412,83 @@ fn charges_of(
   )
 }
 
+/// The turret's charges read so far that are none of the `broken` ones.
+fn open_charges(
+  bot: Bot,
+  turret turret: Int,
+  spells spells: TurretSpells,
+  broken broken: List(Int),
+) -> List(#(Int, Int)) {
+  list.filter(
+    charges_of(frames: list.flatten(list.reverse(bot.chunks)), turret:, spells:),
+    fn(charge) { !list.contains(broken, charge.0) },
+  )
+}
+
+/// How far the clock moves at a time while a route waits for its interrupter or for the
+/// charge after it.
+const recharge_step_ms = 500
+
+/// The most such moves a route waits for that charge: thirty seconds, more than the
+/// charge's cast and the turret's interval together.
+const moves_to_a_charge = 60
+
+/// On a route, when the interrupter still recharges from the bot's last press of it (the
+/// press's `wait_ms` after it), moves the clock until it has, and then until the turret
+/// opens a charge: the charges read by then may be about to end, so they join `broken` and
+/// the next one is taken. A play of the tutorial presses at once, as its committed measure
+/// does.
+fn recharged(
+  bot bot: Bot,
+  turret turret: Int,
+  spells spells: TurretSpells,
+  interrupter interrupter: fight_plan.Press,
+  broken broken: List(Int),
+) -> #(Bot, List(Int)) {
+  let left = case bot.going, bot.interrupted_at {
+    Some(_), Some(at) -> at + interrupter.wait_ms - bot.env.now()
+    Some(_), None | None, _ -> 0
+  }
+  use <- bool.guard(when: left <= 0, return: #(bot, broken))
+  let bot = waited(bot, turret:, ms: left)
+  let read = list.map(open_charges(bot, turret:, spells:, broken:), pair.first)
+  let broken = list.append(read, broken)
+  #(
+    until_a_charge(bot, turret:, spells:, broken:, moves: moves_to_a_charge),
+    broken,
+  )
+}
+
+/// Moves the clock by `ms`, a step at a time, reading what each step brought.
+fn waited(bot: Bot, turret turret: Int, ms ms: Int) -> Bot {
+  use <- bool.guard(when: ms <= 0, return: bot)
+  turret_settled(bot:, turret:, when: "while the interrupter recharges")
+  bot.env.advance(int.min(ms, recharge_step_ms))
+  waited(settle(bot), turret:, ms: ms - recharge_step_ms)
+}
+
+/// Moves the clock a step at a time until the turret has opened a charge that is none of
+/// the `broken` ones, or the moves are spent.
+fn until_a_charge(
+  bot: Bot,
+  turret turret: Int,
+  spells spells: TurretSpells,
+  broken broken: List(Int),
+  moves moves: Int,
+) -> Bot {
+  case open_charges(bot, turret:, spells:, broken:) {
+    [] if moves > 0 ->
+      until_a_charge(
+        waited(bot, turret:, ms: recharge_step_ms),
+        turret:,
+        spells:,
+        broken:,
+        moves: moves - 1,
+      )
+    [] | [_, ..] -> bot
+  }
+}
+
 /// Takes the turret's charge that is not one of the `broken` ones of the earlier openings,
 /// moving the clock to the attack tick only when it has not been read, interrupts it with one
 /// press and presses on within the opening until the turret is destroyed; when the opening
@@ -4428,21 +4509,16 @@ fn open_and_press(
       spells:,
     ))
     as "the turret's guard was read"
+  use plan <- result.try(plan_of(bot))
+  let interrupter = plan.interrupter
+  let killer = plan.killer
+  let #(bot, broken) = recharged(bot:, turret:, spells:, interrupter:, broken:)
   // The attack tick, within the kind's interval of the aggro or the guard's return, opens the charge. The
   // opening's end and a tick that falls at the same instant run in no fixed order: when the
   // guard returns first, the tick charges in the same advance, and the charge's 0x7ff was
   // read with the guard's return, so the charge is looked for in all that was read, and the
   // clock moves on only when it is not there.
-  let open_charges = fn(bot: Bot) {
-    list.filter(
-      charges_of(
-        frames: list.flatten(list.reverse(bot.chunks)),
-        turret:,
-        spells:,
-      ),
-      fn(charge) { !list.contains(broken, charge.0) },
-    )
-  }
+  let open_charges = open_charges(_, turret:, spells:, broken:)
   let bot = case open_charges(bot) {
     [_, ..] -> bot
     [] -> {
@@ -4468,9 +4544,6 @@ fn open_and_press(
   // The press interrupts the charge: the interrupter's stun breaks it, and the turret's guard
   // comes off. The read waits for each message of the
   // interrupt, which the turret and the connection write in no fixed order.
-  use plan <- result.try(plan_of(bot))
-  let interrupter = plan.interrupter
-  let killer = plan.killer
   turret_settled(bot:, turret:, when: "before the interrupting press")
   let interrupt_cast = bot.cast_id
   // The press's own frames are counted from here: the read before the advance and the one
@@ -4484,7 +4557,8 @@ fn open_and_press(
   )
   // The id is spent from the press on: a halt after it, which past the landing sets the
   // turret's quest aside and goes on, hands the next press an id no earlier press sent.
-  let bot = Bot(..bot, cast_id: interrupt_cast + 1)
+  let bot =
+    Bot(..bot, cast_id: interrupt_cast + 1, interrupted_at: Some(bot.env.now()))
   // The server's answer to the press is read before the clock moves: a frame still in flight
   // at the advance makes what the read holds depend on timing.
   turret_settled(bot:, turret:, when: "before the read of the press's answer")

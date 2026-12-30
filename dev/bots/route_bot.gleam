@@ -257,7 +257,7 @@ fn no_hunt(facts facts: Facts) -> Option(NoHunt) {
   case facts.hunt_over {
     Some(end) -> Some(HuntOver(end:))
     None if !facts.has_prey -> Some(NoPrey)
-    None if made >= bound -> Some(KillBound(bound: made, kills: made))
+    None if made >= bound -> Some(KillBound(bound:, kills: made))
     None -> None
   }
 }

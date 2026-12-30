@@ -619,6 +619,7 @@ fn stand_in_lines(gathered: Gathered) -> List(String) {
         <> " m"
       Granted(credits:) -> "credits granted: " <> int.to_string(credits)
       TypedLevel(level:) -> "level typed: " <> int.to_string(level)
+      MarkedDone(quests: []) -> "quests marked done: none"
       MarkedDone(quests:) ->
         "quests marked done: " <> creature_set_reach.numbers(quests)
       Geared(items:) -> "gear worn: " <> int.to_string(items) <> " items"
@@ -746,8 +747,12 @@ fn reason_words(reason: route_bot.Reason) -> String {
 fn hunt_words(why: route_bot.NoHunt) -> String {
   case why {
     route_bot.NoPrey -> "no creature of the level has a spawn here"
-    route_bot.KillBound(bound:, ..) ->
-      "the bound of " <> int.to_string(bound) <> " kills"
+    route_bot.KillBound(bound:, kills:) ->
+      "the bound of "
+      <> int.to_string(bound)
+      <> " kills, with "
+      <> int.to_string(kills)
+      <> " made"
     route_bot.HuntOver(end: tutorial_bot.NoPreyStands) -> "no prey stands"
     route_bot.HuntOver(end: tutorial_bot.DiedTooOften) ->
       "the bot died too often"
