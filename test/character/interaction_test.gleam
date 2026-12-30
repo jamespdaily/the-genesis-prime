@@ -67,7 +67,6 @@ import gleam/string
 import shared/creature/spawn_support
 import support/character_intent_support
 import support/character_tables
-import support/conversion_support
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
@@ -969,23 +968,13 @@ fn flight_path_click(
   faction faction: player_faction.PlayerFaction,
   level level: Int,
 ) -> interaction.Taken {
-  interaction.take(
-    asked: interaction.RequestAsked(InteractionRequest(
-      unit_id: conversion_support.unit,
-      kind:,
-    )),
-    player: interaction_player.Player(
-      race_id: id.RaceId(1),
-      faction:,
-      place: connection_support.entry_place(),
-      level:,
-    ),
-    facts: conversion_support.facts(creature_id:, gap: 1.0),
+  trainers.taken_over(
     tables: character_tables.shared(),
-    vendors: vendor_support.stocking(creature_ids: [74_812]),
-    offers: fn(_) { interaction.Offered },
-    talk_targets: fn(_, _) { False },
-    tradeskills: [],
+    player: trainers.player(faction:, level:),
+    picture: trainers.picture(creature_id:, gap: 1.0, alive: True),
+    unit_id: trainers.unit,
+    kind:,
+    held: [],
     taxi_nodes: [],
     logged: set.new(),
   )
@@ -1005,7 +994,7 @@ pub fn a_click_on_a_flight_path_creature_holds_its_window_test() -> Nil {
   list.each(rows, fn(row) {
     let #(why, creature_id, kind, faction, level, effects) = row
     let taken = flight_path_click(creature_id:, kind:, faction:, level:)
-    let opened = interaction.FlightPath(unit_id: conversion_support.unit)
+    let opened = interaction.FlightPath(unit_id: trainers.unit)
     assert taken.window == interaction.Opens(opened:)
       as { why <> ": the client opens its window, which the server holds" }
     assert taken.effects == effects
@@ -1019,7 +1008,7 @@ pub fn a_click_on_a_flight_path_creature_holds_its_window_test() -> Nil {
       as { why <> ": it replaces another window" }
   })
   // Another click replaces the flight path's window: the client's own end, or a talk.
-  let held = Some(interaction.FlightPath(unit_id: conversion_support.unit))
+  let held = Some(interaction.FlightPath(unit_id: trainers.unit))
   let ends =
     window_after(
       message_id: interaction_request.message_id,

@@ -86,7 +86,7 @@ fn plain_click(
   click(tables:, creature_id:, kind:, faction:, level:, held: [], gap: 1.0)
 }
 
-/// Asserts the click unlocks `node_id`: the one effect, and no window.
+/// Asserts the click unlocks `node_id`: the one effect, and the creature's window is held.
 fn assert_unlocks(
   taken taken: interaction.Taken,
   node_id node_id: Int,
@@ -94,7 +94,7 @@ fn assert_unlocks(
 ) -> Nil {
   assert taken.effects == [interaction.UnlockTaxiNode(node_id:)]
     as { why <> ": the click unlocks the node" }
-  assert taken.window == interaction.Closes as { why <> ": nothing is held" }
+  assert_window_held(taken:, why:)
 }
 
 /// Asserts the click is taken and writes and saves nothing.
@@ -104,7 +104,14 @@ fn assert_nothing_to_do(
 ) -> Nil {
   assert taken.effects == []
     as { why <> ": the click is taken and answers nothing" }
-  assert taken.window == interaction.Closes as { why <> ": nothing is held" }
+  assert_window_held(taken:, why:)
+}
+
+/// Asserts the click holds the window a purchase is taken from, on the clicked unit.
+fn assert_window_held(taken taken: interaction.Taken, why why: String) -> Nil {
+  assert taken.window
+    == interaction.Opens(opened: interaction.FlightPath(unit_id: trainers.unit))
+    as { why <> ": the creature's window is held" }
 }
 
 fn assert_declined(
@@ -316,7 +323,7 @@ pub fn taxi_click_of_kind_47_on_a_held_node_is_taken_as_a_debug_no_op_test() -> 
     as "the click is one debug line and no unlock"
   assert string.contains(text, "kind 47") && string.contains(text, "node 1")
     as "the line names the kind and the node"
-  assert taken.window == interaction.Closes as "nothing is held"
+  assert_window_held(taken:, why: "kind 47 on a held node")
   // A node the player does not hold that is open by its flag is not excused: the client marks 48
   // for it from the start, so kind 47 stays a refusal.
   assert_declined(

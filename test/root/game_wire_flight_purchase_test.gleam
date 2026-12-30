@@ -27,9 +27,7 @@ import support/character_support
 import support/character_tables
 import support/driven_time
 import support/game_connection_support as connection_support
-import support/game_wire_support.{
-  await_settled, is_near, players_placed, read_settled, send_play,
-}
+import support/game_wire_support.{await_settled, is_near, players_placed}
 import support/login_support
 import support/message_support
 import support/path_unlock_support.{account_of}
@@ -60,21 +58,6 @@ fn request_body(routes routes: List(Int)) -> BitArray {
     #(32, list.length(routes)),
     ..list.map(routes, fn(route) { #(32, route) })
   ])
-}
-
-/// The frames of the entry and what settled after it, and the bytes read beyond them.
-fn enter(
-  time time: driven_time.Time,
-  game game: game_client.Game,
-  character character: Int,
-) -> #(List(Frame), BitArray) {
-  send_play(game:, character_id: character)
-  let #(entry, have) =
-    game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      game_client.entry_ended(frames)
-    })
-  let #(settled, have) = read_settled(time:, game:, have:)
-  #(list.append(entry, settled), have)
 }
 
 /// The totals the 0x919s among the frames set.
@@ -142,7 +125,8 @@ pub fn a_player_buys_a_flight_at_a_taxi_and_arrives_test() -> Nil {
     world_zone_id: 322,
     position: #(markus_place.0 +. 3.0, markus_place.1, markus_place.2),
   )
-  let #(entry, have) = enter(time:, game:, character:)
+  let #(entry, have) =
+    game_wire_support.plays_until_quiet(time:, game:, character_id: character)
   let assert [taxi, ..] =
     list.filter_map(
       game_client.creatures_created_in(frames: entry),
@@ -222,7 +206,12 @@ pub fn a_player_buys_a_flight_at_a_taxi_and_arrives_test() -> Nil {
       port:,
       account: AccountId(account_of(pool:, character:)),
     )
-  let #(second, _) = enter(time:, game: relog, character:)
+  let #(second, _) =
+    game_wire_support.plays_until_quiet(
+      time:,
+      game: relog,
+      character_id: character,
+    )
   assert credits_in_entry(frames: second) == credits_before - fare
     as "the next login holds the credits after the fare"
   game_client.close(game: relog)
