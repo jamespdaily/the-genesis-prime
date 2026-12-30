@@ -27,6 +27,7 @@
 //// - The 99th percentile of a bank ask's wait is under `latency_limit_ms`, every ask is
 ////   answered with its move and every guild has earned influence.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/registry
@@ -43,6 +44,7 @@ import gleam/int
 import gleam/io
 import gleam/list
 import gleam/otp/static_supervisor as supervisor
+import gleam/result
 import load/load_guilds
 import load/load_judged.{Condition, Judged}
 import load/load_queue
@@ -223,10 +225,12 @@ fn seeded(pool: pog.Connection) -> List(Member) {
   |> list.index_map(fn(members, index) {
     load_guilds.write_guild(
       pool:,
+      kind: guild_kind.guild,
       name: "Kill " <> int.to_string(index),
       members:,
     )
   })
+  load_guilds.write_circles(pool:, name: "Kill ring", characters: made.rows)
   list.index_map(made.rows, fn(character_id, index) {
     Member(number: index + 1, character_id:, session_epoch:, account_id:)
   })
@@ -240,12 +244,11 @@ fn member_of(members: Dict(Int, Member), number: Int) -> Member {
 fn guild_sent(message: exchange.Message) -> Result(store.GuildId, Nil) {
   case message {
     exchange.SentByGuilds(addressed: guilds_rule.Addressed(
-      delivery: guilds_rule.Standing(
-        guilds: [guilds_rule.Counted(guild: standing, ..)],
-        ..,
-      ),
+      delivery: guilds_rule.Standing(guilds:, ..),
       ..,
-    )) -> Ok(standing.guild_id)
+    )) ->
+      list.find(guilds, fn(one) { one.guild.kind == guild_kind.guild })
+      |> result.map(fn(one) { one.guild.guild_id })
     _ -> Error(Nil)
   }
 }
