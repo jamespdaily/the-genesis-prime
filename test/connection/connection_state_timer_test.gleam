@@ -1,10 +1,10 @@
 //// The connection's timers for the character's deadlines (`genesis_prime/connection/state`):
 //// each kind of deadline the character moves has its own timer, and a fired timer gives its
 //// deadline back. The numbers are the connection's own (`state.quest_deadline_timer`, `state.item_expiry_timer`
-//// `state.loot_holder_timer` and `state.challenge_timer`).
+//// `state.loot_holder_timer`, `state.challenge_timer` and `state.rental_timer`).
 
 import genesis_prime/character/character_out.{
-  OfChallenge, OfItems, OfLoot, OfQuests,
+  OfChallenge, OfItems, OfLoot, OfQuests, OfRentals,
 }
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/connection/state as connection_state
@@ -19,6 +19,7 @@ pub fn each_deadline_has_its_own_timer_and_a_fired_timer_gives_its_deadline_back
     #(OfItems, 13),
     #(OfLoot, 17),
     #(OfChallenge, 21),
+    #(OfRentals, 33),
   ]
   list.each(rows, fn(row) {
     let #(deadline, number) = row
@@ -34,7 +35,7 @@ pub fn each_deadline_has_its_own_timer_and_a_fired_timer_gives_its_deadline_back
   })
   let timers =
     list.map(rows, fn(row) { connection_state.timer_of(deadline: row.0) })
-  assert list.unique(timers) == timers as "the four timers are distinct"
+  assert list.unique(timers) == timers as "the timers are distinct"
   // Not a deadline: the save timer, the quest reset timer and a report deadline.
   list.each(
     [

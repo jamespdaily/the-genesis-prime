@@ -514,6 +514,8 @@ pub type Timer {
   QuestResetTimer
   /// The earliest running quest's time limit.
   QuestDeadlineTimer
+  /// The earliest running rental's time is over.
+  RentalTimer
   /// The earliest moment a drop's corpse in the loot holder runs out.
   LootHolderTimer
   /// The next moment a mail of the player is due or one to or from them runs out.

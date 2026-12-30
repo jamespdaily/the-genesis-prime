@@ -11,6 +11,7 @@ import genesis_prime/data/message/ability_tier.{type AbilityTier}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{CollectedSpell}
 import gleam/list
+import gleam/option.{None}
 import gleam/string
 import shared/spell/ability_book_support
 import support/character_tables
@@ -52,8 +53,8 @@ pub fn an_entry_gives_back_each_mount_at_its_own_index_test() -> Nil {
         level: 12,
       ),
       collected: [
-        CollectedSpell(spell4_id: 18_990, position: 0),
-        CollectedSpell(spell4_id: 66_663, position: 2),
+        CollectedSpell(spell4_id: 18_990, position: 0, ends_at_unix_ms: None),
+        CollectedSpell(spell4_id: 66_663, position: 2, ends_at_unix_ms: None),
       ],
     )
   gives_back(
@@ -80,7 +81,9 @@ pub fn a_stored_mount_with_no_spell_row_ends_the_play_by_name_test() -> Nil {
         faction: 167,
         level: 12,
       ),
-      collected: [CollectedSpell(spell4_id: 9_999_999, position: 0)],
+      collected: [
+        CollectedSpell(spell4_id: 9_999_999, position: 0, ends_at_unix_ms: None),
+      ],
     )
   assert string.contains(text, "9999999")
 }

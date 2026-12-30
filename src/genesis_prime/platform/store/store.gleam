@@ -245,7 +245,12 @@ pub const plain_words =
 /// A spell the character has collected, a mount's: its Spell4 id and its place in the
 /// collection, which gives the bag index a press of it names and never changes.
 pub type CollectedSpell {
-  CollectedSpell(spell4_id: Int, position: Int)
+  CollectedSpell(
+    spell4_id: Int,
+    position: Int,
+    /// The Unix millisecond a rented mount's time ends; none for a spell owned for good.
+    ends_at_unix_ms: Option(Int),
+  )
 }
 
 /// An item a character holds in its equipped slots, inventory or bank, as the

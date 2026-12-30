@@ -20,6 +20,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/list
+import gleam/option.{None}
 import platform/store/account_store_support.{type Stored}
 import pog
 import shared/item/item_charge_support
@@ -154,7 +155,8 @@ pub fn a_mount_item_teaches_its_mount_and_is_used_up_test() -> Nil {
     )
   assert list.length(after.items) == 1 as "the item is used up"
   let #(epoch, items, collected) = load(stored:)
-  assert collected == [CollectedSpell(spell4_id: mount, position: 0)]
+  assert collected
+    == [CollectedSpell(spell4_id: mount, position: 0, ends_at_unix_ms: None)]
   let assert [second] = items as "one item is left"
 
   // The store refuses a second write of the mount, so the item stays with it.
@@ -164,7 +166,8 @@ pub fn a_mount_item_teaches_its_mount_and_is_used_up_test() -> Nil {
     as "a mount held already is refused"
   let #(_, items, collected) = load(stored:)
   assert list.map(items, fn(item) { item.item_guid }) == [second.item_guid]
-  assert collected == [CollectedSpell(spell4_id: mount, position: 0)]
+  assert collected
+    == [CollectedSpell(spell4_id: mount, position: 0, ends_at_unix_ms: None)]
   account_store_support.stop(stored.store)
 }
 
@@ -186,7 +189,8 @@ pub fn a_lost_answer_shows_the_mount_at_the_next_login_test() -> Nil {
     account_store_support.ask(store: stored.store, request:)
     as "the write commits"
   let #(_, items, collected) = load(stored:)
-  assert collected == [CollectedSpell(spell4_id: mount, position: 0)]
+  assert collected
+    == [CollectedSpell(spell4_id: mount, position: 0, ends_at_unix_ms: None)]
   assert list.map(items, fn(item) { item.item_guid }) == [second.item_guid]
   account_store_support.stop(stored.store)
 }
@@ -226,7 +230,11 @@ pub fn a_mount_takes_the_place_the_rule_tells_the_client_test() -> Nil {
     as "the rule adds the mount"
   assert after
     == list.append(held, [
-      CollectedSpell(spell4_id: mount, position: gained.position),
+      CollectedSpell(
+        spell4_id: mount,
+        position: gained.position,
+        ends_at_unix_ms: None,
+      ),
     ])
   assert gained.position == 4
   account_store_support.stop(stored.store)

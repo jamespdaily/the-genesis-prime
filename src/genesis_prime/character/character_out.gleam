@@ -37,6 +37,8 @@ pub type Deadline {
   OfQuests
   /// The held items' expiry.
   OfItems
+  /// The end of the earliest running rental.
+  OfRentals
   /// The started challenge's time limit.
   OfChallenge
   /// The loot holder's corpses.

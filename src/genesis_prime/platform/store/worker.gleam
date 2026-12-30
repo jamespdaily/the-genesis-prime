@@ -7649,7 +7649,11 @@ fn load_character(
           input_key_set: row.input_key_set,
         ),
         collected: list.map(collected_rows, fn(row) {
-          store.CollectedSpell(spell4_id: row.spell4_id, position: row.position)
+          store.CollectedSpell(
+            spell4_id: row.spell4_id,
+            position: row.position,
+            ends_at_unix_ms: None,
+          )
         }),
         return_place: returned_place(row:),
         copy: row.copy_instance,

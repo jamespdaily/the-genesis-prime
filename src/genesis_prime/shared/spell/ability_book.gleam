@@ -58,7 +58,7 @@ import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_plan
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 
 /// The ability bag at a level, as Spell4Base ids by bag index. A press names a bag index.
 pub fn bag(loadout loadout: Loadout, level level: Int) -> List(Spell4BaseId) {
@@ -149,7 +149,14 @@ pub const first_collected_index = 256
 /// A collected spell of the character's bag: its Spell4, its place in the collection, the
 /// Spell4Base the client's book shows it by and what it is.
 pub type Collected {
-  Collected(spell4_id: Int, position: Int, base: Spell4BaseId, kind: Kept)
+  Collected(
+    spell4_id: Int,
+    position: Int,
+    base: Spell4BaseId,
+    kind: Kept,
+    /// The Unix millisecond a rented mount's time ends; none for a spell owned for good.
+    ends_at_unix_ms: Option(Int),
+  )
 }
 
 /// What a collected spell is, read from its rows at the load and at the gain and not stored.
@@ -183,6 +190,7 @@ pub fn collected_of(
           position: held.position,
           base: spell4.spell4_base_id_base_spell(row),
           kind: kind_of(tables:, spell4_id: held.spell4_id),
+          ends_at_unix_ms: held.ends_at_unix_ms,
         ))
       Error(Nil) -> Error(held.spell4_id)
     }
@@ -264,7 +272,7 @@ pub fn collected_added(
   collected_of(
     tables:,
     stored: list.index_map(spell4_ids, fn(spell4_id, offset) {
-      CollectedSpell(spell4_id:, position: next + offset)
+      CollectedSpell(spell4_id:, position: next + offset, ends_at_unix_ms: None)
     }),
   )
 }

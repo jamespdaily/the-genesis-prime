@@ -332,6 +332,8 @@ pub fn deadline_due(
       character_message.Timer(timer: character_message.QuestDeadlineTimer)
     character_out.OfItems ->
       character_message.Fired(trigger: character_message.ItemExpiry)
+    character_out.OfRentals ->
+      character_message.Timer(timer: character_message.RentalTimer)
     character_out.OfLoot ->
       character_message.Timer(timer: character_message.LootHolderTimer)
     character_out.OfChallenge ->
@@ -353,6 +355,7 @@ pub fn deadline_due(
       connection_character.taken(session:, now:, message:)
     character_out.OfQuests
     | character_out.OfItems
+    | character_out.OfRentals
     | character_out.OfLoot
     | character_out.OfChallenge
     | character_out.OfMail

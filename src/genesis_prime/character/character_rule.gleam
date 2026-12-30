@@ -1326,6 +1326,7 @@ fn timer_fired(
       loot_step.holder_timer_fired(state:, rules:, now:)
     character_message.QuestDeadlineTimer ->
       quest_step.deadline_timer_fired(state:, rules:, now:)
+    character_message.RentalTimer -> #(state, [])
   }
 }
 
