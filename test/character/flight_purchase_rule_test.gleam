@@ -74,6 +74,7 @@ import gleam/string
 import support/character_rule_driver_support as driver
 import support/conversion_support
 import support/database_support
+import support/dungeon_content
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/owned_key
@@ -124,8 +125,9 @@ const row_taxis = [
 ]
 
 /// `tables` naming a flight book with a path for every route of TaxiRoute but those of `without`.
-/// The paths hold no node: the purchase asks only whether a route has one. A book is put once
-/// for the run.
+/// The paths hold no node: the purchase asks only whether a route has one. Tables name one content
+/// key, so it holds the built dungeons too, which a player's entry reads. A book is put once for
+/// the run.
 fn with_paths(
   tables tables: table_store.Tables,
   without without: List(Int),
@@ -136,6 +138,7 @@ fn with_paths(
         <> string.join(list.map(without, int.to_string), "_"),
       fn() {
         let key = owned_key.new_shared_key()
+        dungeon_content.put(key:)
         let paths =
           taxi_route.all(tables)
           |> list.filter(fn(route) { !list.contains(without, route.id) })
