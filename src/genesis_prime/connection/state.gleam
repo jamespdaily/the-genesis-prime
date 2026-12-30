@@ -636,6 +636,24 @@ pub fn deadline_timer_move(
   }
 }
 
+/// The effects of a move of a deadline timer the character decided: none for a start of one of
+/// the stay's timers while the character is paused. The resume starts each from its deadline,
+/// and a start of a timer that already runs ends the connection (`platform/socket/shell`).
+pub fn deadline_timer_moved(
+  session session: Session,
+  timer timer: TimerId,
+  move move: deadline_timer.DeadlineTimer,
+) -> List(Effect(ConnectionEffect(Request))) {
+  case move {
+    deadline_timer.StartDeadlineTimer(..) ->
+      case session.paused && list.contains(stay_timers, timer) {
+        True -> []
+        False -> [deadline_timer_move(timer:, move:)]
+      }
+    deadline_timer.CancelDeadlineTimer -> [deadline_timer_move(timer:, move:)]
+  }
+}
+
 /// A message in the game wrapper under the cipher the connection holds.
 pub fn to_client(
   session session: Session,
