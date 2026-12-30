@@ -3339,6 +3339,15 @@ pub type ItemsRequest {
   /// `ItemsSaved` or `ItemsNotSaved`. An asker that gets neither must not ask again: credits may
   /// have come back to the same amounts, and the same swap would pass a second time.
   SwapTrade(swap: TradeSwap)
+  /// Deletes the character's rented mounts whose time ended at `ended_by_unix_ms` or earlier
+  /// (end_character_rentals.sql), only while the login that asks holds the character:
+  /// `ItemsSaved` or `ItemsNotSaved`. Asked again it deletes nothing more.
+  EndRentals(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    ended_by_unix_ms: Int,
+  )
   /// Moves the character's items, all or none, only when each item is at the
   /// place its move leaves, and sets each move's `flags_set` bits in its item's flags byte in
   /// the same statement. The statement is one UPDATE under the character_item table's

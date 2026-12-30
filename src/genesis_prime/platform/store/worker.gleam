@@ -767,6 +767,37 @@ fn schematics(
   )
 }
 
+/// Runs `EndRentals`: one transaction, the character's row lock and then
+/// end_character_rentals.sql, which names the account, the character and the epoch.
+fn end_rentals(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  ended_by_unix_ms ended_by_unix_ms: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.end_character_rentals(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      ended_by_unix_ms,
+    )
+  })
+  |> one_row_answer(
+    answer: fn(row) {
+      case row {
+        sql.EndCharacterRentalsRow(held: 0) -> ItemsNotSaved
+        sql.EndCharacterRentalsRow(..) -> ItemsSaved
+      }
+    },
+    refused: SaveRefused,
+  )
+}
+
 /// Runs the player's flight path node save: one transaction, the character's row lock
 /// (lock_character_for_save.sql) and then save_character_taxi_node.sql, which names the account,
 /// the character and the epoch. A node stored is `TaxiNodeSaved`, one already stored
@@ -4326,6 +4357,19 @@ fn info(
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
     store.SwapTrade(swap:) -> swap_trade(pool:, swap:)
+    store.EndRentals(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      ended_by_unix_ms:,
+    ) ->
+      end_rentals(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        ended_by_unix_ms:,
+      )
     store.ChangeItemRunes(
       account_id:,
       character_id:,
@@ -6751,7 +6795,8 @@ fn use_stored(
       )
       use _ <- result.try(
         stored_unless_empty(gives.collected, fn(spells) {
-          sql.collect_character_spells(connection, character_id, spells)
+          let ends = option.values([item_gives.ends_at_unix_ms(gives:)])
+          sql.collect_character_spells(connection, character_id, spells, ends)
         }),
       )
       stored_unless_empty(gives.account_unlocks, fn(entries) {
@@ -7409,6 +7454,17 @@ fn load_character(
           sql.load_character_schematics(connection, character_id)
         }),
       )
+      use _ <- result.try(
+        list.try_map(loaded.rows, fn(row) {
+          sql.end_character_rentals(
+            connection,
+            character_id,
+            account_id,
+            row.session_epoch,
+            now_unix_ms,
+          )
+        }),
+      )
       use collected_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_collected_spells(connection, character_id)
@@ -7652,7 +7708,7 @@ fn load_character(
           store.CollectedSpell(
             spell4_id: row.spell4_id,
             position: row.position,
-            ends_at_unix_ms: None,
+            ends_at_unix_ms: row.ends_at_unix_ms,
           )
         }),
         return_place: returned_place(row:),

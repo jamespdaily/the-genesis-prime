@@ -553,6 +553,8 @@ pub fn own_request(
   case request {
     // Its two sides name their own characters.
     store.SwapTrade(..) -> request
+    store.EndRentals(..) ->
+      store.EndRentals(..request, account_id:, character_id:, session_epoch:)
     MoveItems(..) ->
       MoveItems(..request, account_id:, character_id:, session_epoch:)
     SplitItem(..) ->
