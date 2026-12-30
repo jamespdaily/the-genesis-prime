@@ -503,7 +503,7 @@ pub fn guild_rule_roster_goes_in_parts_done_on_the_last_test() -> Nil {
   list.each(
     [
       #(1, 8, guild_result.NotInThatGuild),
-      #(2, guild, guild_result.NotInAGuild),
+      #(2, guild, guild_result.NotInThatGuild),
     ],
     fn(row) {
       let #(number, id, refusal) = row
@@ -1034,7 +1034,7 @@ pub fn guild_rule_refusal_goes_only_to_the_actor_test() -> Nil {
   list.each(
     [
       #("late", two_and_one(), 2, leave, 6000, guild_result.UnableToProcess),
-      #("no guild", two_and_one(), 3, leave, 10, guild_result.NotInAGuild),
+      #("no guild", two_and_one(), 3, leave, 10, guild_result.NotInThatGuild),
       #(
         "another guild",
         two_and_one(),

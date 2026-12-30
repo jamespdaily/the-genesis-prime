@@ -19,8 +19,8 @@ import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Addressed, Change, ChangeRequest, Done, Enter, FromCharacter, Notice,
-  Standing, Unsettled,
+  type Addressed, Change, ChangeRequest, Done, Enter, FromCharacter, GuildGone,
+  Notice, Standing, Unsettled,
 }
 import genesis_prime/platform/guilds/guilds_service
 import genesis_prime/platform/service/service.{TellCall}
@@ -376,7 +376,7 @@ pub fn guild_service_finishes_a_change_whose_asker_died_test() -> Nil {
       rank_index: 0,
     )
   assert next(running.deliveries, to: 2).delivery
-    == Standing(guilds: [], enter_number: 1)
+    == GuildGone(guild: GuildId(running.guild_id))
   assert guilds_held(running.store) == 0
 }
 

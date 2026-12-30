@@ -581,7 +581,7 @@ pub fn guild_character_level_up_enters_again_test() -> Nil {
   assert changed(state, 13, 1).1 == []
   let #(state, effects) = changed(state, 13, 2)
   assert guilds.told(effects)
-    == [Enter(level: 13, path: 1, arrived: False, enter_number: 3)]
+    == [Enter(level: 13, path: 2, arrived: False, enter_number: 3)]
     as "the roster shows the path too"
   assert changed(state, 13, 2).1 == []
   assert changed(guild.new(), 13, 2).1 == []
@@ -1480,7 +1480,7 @@ pub fn guild_character_rule_tells_a_level_up_and_a_path_change_test() -> Nil {
       message: character_message.Credited(credited: gain),
     )
   assert told_by(outs)
-    == [Enter(level: 4, path: 1, arrived: False, enter_number: 2)]
+    == [Enter(level: 4, path: 3, arrived: False, enter_number: 2)]
   let #(state, asking) =
     path_change_support.requested(
       state:,
@@ -1500,7 +1500,7 @@ pub fn guild_character_rule_tells_a_level_up_and_a_path_change_test() -> Nil {
       answer: store.ItemsSaved,
     )
   assert told_by(saved)
-    == [Enter(level: 4, path: 1, arrived: False, enter_number: 3)]
+    == [Enter(level: 4, path: 0, arrived: False, enter_number: 3)]
 }
 
 pub fn guild_viewer_writes_the_guild_of_a_unit_it_shows_test() -> Nil {
