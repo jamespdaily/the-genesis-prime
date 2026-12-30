@@ -40,7 +40,7 @@ import genesis_prime/data/message/holomark_visibility.{HolomarkVisibility}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import gleam/list
-import gleam/option.{type Option, Some}
+import gleam/option.{type Option, None, Some}
 import support/facts_support
 
 /// The number of the account the rules serve.
@@ -69,6 +69,7 @@ pub fn holding(
         social: stored,
         friend_requests_blocked: False,
         holomark: store.no_holomark_choice,
+        nameplate_guild: None,
       ),
       presence: now,
       away_reply: Some("Away"),

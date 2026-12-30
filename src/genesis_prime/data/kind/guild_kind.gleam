@@ -13,6 +13,9 @@ pub type Kind {
     member_cap: Int,
     /// The most of them a character is in.
     memberships: Int,
+    /// The ChatChannel rows its members talk on under its id: Guild and GuildOfficer for a
+    /// guild (`0x14057b840`), Society for a circle (`chat.society_channel`).
+    chat_channels: List(Int),
     /// The bits (`permission.bits`) a rank of it can have.
     rights: Int,
     /// The bits its second and its lowest rank start with.
@@ -36,6 +39,7 @@ pub const guild =
     guild_type: 1,
     member_cap: 500,
     memberships: 1,
+    chat_channels: [15, 16],
     rights: 0x28003ffc,
     second_rank_rights: 0x20003bc0,
     lowest_rank_rights: 0x800,
@@ -52,6 +56,7 @@ pub const circle =
     guild_type: 2,
     member_cap: 500,
     memberships: 5,
+    chat_channels: [17],
     rights: 0xBEC,
     second_rank_rights: 0xBC0,
     lowest_rank_rights: 0x800,
@@ -61,7 +66,7 @@ pub const circle =
   )
 
 /// Every kind the server has.
-const all = [guild, circle]
+pub const all = [guild, circle]
 
 /// The kind of the guild type, for a type the server has.
 pub fn of(guild_type guild_type: Int) -> Result(Kind, Nil) {

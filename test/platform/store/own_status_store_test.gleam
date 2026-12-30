@@ -13,9 +13,10 @@ import genesis_prime/data/message/friendship_presence.{
 }
 import genesis_prime/platform/store/store.{
   type AccountId, type OwnStatus, type SessionEpoch, AccountSocial,
-  CharacterLoaded, DisplayNameTaken, ForOwnStatus, ForWorld, LoadCharacter,
-  OwnStatus, OwnStatusNotHeld, OwnStatusRefused, OwnStatusSaved, OwnStatusWrite,
-  SaveAccountSocial, SaveFriendRequestsBlocked, SaveHolomarkChoice, World,
+  CharacterLoaded, DisplayNameTaken, ForOwnStatus, ForWorld, GuildId,
+  LoadCharacter, OwnStatus, OwnStatusNotHeld, OwnStatusRefused, OwnStatusSaved,
+  OwnStatusWrite, SaveAccountSocial, SaveFriendRequestsBlocked,
+  SaveHolomarkChoice, SaveNameplateGuild, World,
 }
 import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Store}
@@ -93,6 +94,7 @@ pub fn the_status_is_stored_and_loaded_test() -> Nil {
       social:,
       friend_requests_blocked: False,
       holomark: store.no_holomark_choice,
+      nameplate_guild: None,
     )
 
   // The row is the account's: the other character of it loads the same.
@@ -151,6 +153,7 @@ pub fn the_status_is_stored_and_loaded_test() -> Nil {
       social:,
       friend_requests_blocked: True,
       holomark: store.no_holomark_choice,
+      nameplate_guild: None,
     )
   let #(_, status) = loaded(store:, account:, character_id: theirs)
   assert status.friend_requests_blocked == False
@@ -214,6 +217,41 @@ pub fn character_holomark_choice_survives_a_relog_test() -> Nil {
   assert save(epoch, store.no_holomark_choice) == OwnStatusNotHeld
   let #(_, status) = loaded(store:, account:, character_id: mine)
   assert status.holomark == choice
+
+  account_store_support.stop(store)
+}
+
+pub fn character_nameplate_pick_survives_a_relog_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, mine, theirs) =
+    account_store_support.two_characters(store:, class_id: 1)
+  let #(epoch, status) = loaded(store:, account:, character_id: mine)
+  assert status.nameplate_guild == None
+
+  let save = fn(epoch, guild) {
+    write(
+      store:,
+      request: SaveNameplateGuild(
+        account_id: account,
+        character_id: store.character_id(mine),
+        session_epoch: epoch,
+        guild: GuildId(guild),
+      ),
+    )
+  }
+  assert save(epoch, 7) == OwnStatusSaved
+  let #(_, status) = loaded(store:, account:, character_id: mine)
+  assert status
+    == OwnStatus(..store.no_own_status, nameplate_guild: Some(GuildId(7)))
+    as "the pick is the character's, and nothing else changes"
+  let #(_, status) = loaded(store:, account:, character_id: theirs)
+  assert status.nameplate_guild == None as "the other character has its own"
+
+  // A login that is not the character's newest changes nothing.
+  assert save(epoch, 8) == OwnStatusNotHeld
+  let #(_, status) = loaded(store:, account:, character_id: mine)
+  assert status.nameplate_guild == Some(GuildId(7))
 
   account_store_support.stop(store)
 }

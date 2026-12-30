@@ -10,6 +10,7 @@ import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step.{
   type Sorted, AsCarried, AsFrame, AsLine, AsNothing,
 }
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild
@@ -150,6 +151,22 @@ fn guild_parts(
       guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
       // Read by the step that took the delivery, which asks the store.
       guild.Mailed -> #(state, AsNothing)
+      // Kept in the character's own status, as the holomark's choice is.
+      guild.Picks(account_id:, guild:) -> {
+        let write = own_status.WritesNameplate(guild:)
+        let #(state, ask) =
+          character_step.store_ask(
+            state:,
+            request: own_status.request(
+              write:,
+              account_id:,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+            ),
+            kind: character_ask.SavingOwnStatus(write:),
+          )
+        #(state, AsCarried(ask))
+      }
       guild.Calls(creature_id:, lasts_ms:) -> #(
         state,
         AsCarried(character_step.tells_map(

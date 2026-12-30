@@ -8240,7 +8240,7 @@ id = 0x04AC
 name = "guild_nameplate_change"
 direction = "server_to_client"
 evidence = "opcode.0x4ac"
-summary = "the guild's nameplate flag: when the identity is the player's guild the client sets the flag it keeps and raises GuildNameplateChange"
+summary = "the guild's nameplate flag: when the identity is one of the player's guilds the client sets its flag, clears every other's and raises GuildNameplateChange"
 fields = [
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400852f0", named_by = "opcode.0x4ac" },
   { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x1400852f0", named_by = "opcode.0x4ac" },

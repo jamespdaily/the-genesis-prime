@@ -22,6 +22,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reputation_standing
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/tradeskill/tradeskill_book
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/table/id.{PathMissionId, TaxiNodeId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_mission
@@ -32,7 +33,6 @@ import gleam/bool
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option
 import gleam/result
 import gleam/set
 
@@ -79,7 +79,7 @@ pub fn subjects(
         | achievement_earn.ChallengeCompleted
         | achievement_earn.EventWon(..)
         | achievement_earn.DecorBought
-        | achievement_earn.GuildJoined
+        | achievement_earn.GuildJoined(..)
         | achievement_earn.GroupJoined
         | achievement_earn.FriendAdded
         | achievement_earn.NeighbourGained
@@ -131,12 +131,15 @@ pub fn gained(
     0, id if id != 0 -> [achievement_earn.GroupJoined]
     _, _ -> []
   }
-  let guilded = case
-    before.guild != after.guild
-    && option.is_none(guild.nameplate(state: before.guild))
-    && option.is_some(guild.nameplate(state: after.guild))
-  {
-    True -> [achievement_earn.GuildJoined]
+  // Each kind apart: a first circle and a first guild are each a joining.
+  let guilded = case before.guild != after.guild {
+    True ->
+      guild_kind.all
+      |> list.filter(fn(kind) {
+        !guild.holds(state: before.guild, kind:)
+        && guild.holds(state: after.guild, kind:)
+      })
+      |> list.map(fn(kind) { achievement_earn.GuildJoined(kind.guild_type) })
     False -> []
   }
   let befriended = case

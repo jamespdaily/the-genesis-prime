@@ -2,7 +2,9 @@
 //// invisible), the automatic replies, the display name, the public note and the two boxes that
 //// refuse requests; and the two other switches of the character's flags word, the guild
 //// holomark's and the one that ignores duel requests. The client's requests are checked,
-//// answered and, but for the duel switch, saved. A pure rule: the
+//// answered and, but for the duel switch, saved. The pick of the guild or circle on the
+//// nameplate is saved here too, and the guild feature checks it and shows it
+//// (genesis_prime/character/guild/guild). A pure rule: the
 //// character's rule carries the effects out, asks the store for a save and hands the answer
 //// back to `saved`. The chat marks the player's lines with the state and answers a whisper with
 //// `reply`, and the friend invite rule reads the block.
@@ -65,8 +67,8 @@ import genesis_prime/data/text_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
 import genesis_prime/platform/store/store.{
-  type AccountId, type AccountSocial, type CharacterId, type OwnStatus,
-  type SessionEpoch, AccountSocial, OwnStatus,
+  type AccountId, type AccountSocial, type CharacterId, type GuildId,
+  type OwnStatus, type SessionEpoch, AccountSocial, OwnStatus,
 }
 import genesis_prime/shared/guild/holomark
 import gleam/bool
@@ -175,6 +177,8 @@ pub type Write {
   WritesStrangers(social: AccountSocial)
   WritesBlock(blocked: Bool)
   WritesHolomark(choice: store.HolomarkChoice)
+  /// The guild or circle picked for the nameplate.
+  WritesNameplate(guild: GuildId)
 }
 
 /// What the rule carries out, in order.
@@ -417,7 +421,8 @@ pub fn saved(
         | WritesPublicNote(..)
         | WritesStrangers(..)
         | WritesBlock(..)
-        | WritesHolomark(..) ->
+        | WritesHolomark(..)
+        | WritesNameplate(..) ->
           not_saved(state:, write:, why: "the display name is taken")
       }
     store.OwnStatusNotHeld ->
@@ -451,6 +456,14 @@ fn stored(
       )
     WritesHolomark(choice:) ->
       flags_stored(state, OwnStatus(..state.stored, holomark: choice))
+    // The guild feature tells the client and the unit.
+    WritesNameplate(guild:) -> #(
+      State(
+        ..state,
+        stored: OwnStatus(..state.stored, nameplate_guild: Some(guild)),
+      ),
+      [],
+    )
   }
 }
 
@@ -464,7 +477,10 @@ fn not_saved(
     WritesStrangers(..) -> [
       Send(frame: privacy_flags(state.stored.social.ignores_strangers)),
     ]
-    WritesPresence(..) | WritesDisplayName(..) | WritesPublicNote(..) -> []
+    WritesPresence(..)
+    | WritesDisplayName(..)
+    | WritesPublicNote(..)
+    | WritesNameplate(..) -> []
   }
   #(state, [
     Log(level: LogWarning, text: "the own status was not saved: " <> why),
@@ -503,6 +519,13 @@ pub fn request(
         character_id:,
         session_epoch:,
         choice:,
+      )
+    WritesNameplate(guild:) ->
+      store.SaveNameplateGuild(
+        account_id:,
+        character_id:,
+        session_epoch:,
+        guild:,
       )
   })
 }

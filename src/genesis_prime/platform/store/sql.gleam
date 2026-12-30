@@ -11366,6 +11366,7 @@ pub type LoadOwnStatusRow {
   LoadOwnStatusRow(
     friend_requests_blocked: Bool,
     holomark: Int,
+    nameplate_guild_id: Option(Int),
     display_name: Option(String),
     public_note: String,
     presence: Int,
@@ -11375,7 +11376,8 @@ pub type LoadOwnStatusRow {
 }
 
 /// The player's own status at a load: the character's block of friend requests, its choice of the
-/// guild holomark and the row of its account, the defaults where the account has none.
+/// guild holomark, its pick for the nameplate and the row of its account, the defaults where the
+/// account has none.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -11387,14 +11389,16 @@ pub fn load_own_status(
   let decoder = {
     use friend_requests_blocked <- decode.field(0, decode.bool)
     use holomark <- decode.field(1, decode.int)
-    use display_name <- decode.field(2, decode.optional(decode.string))
-    use public_note <- decode.field(3, decode.string)
-    use presence <- decode.field(4, decode.int)
-    use ignores_strangers <- decode.field(5, decode.bool)
-    use busy_reply <- decode.field(6, decode.optional(decode.string))
+    use nameplate_guild_id <- decode.field(2, decode.optional(decode.int))
+    use display_name <- decode.field(3, decode.optional(decode.string))
+    use public_note <- decode.field(4, decode.string)
+    use presence <- decode.field(5, decode.int)
+    use ignores_strangers <- decode.field(6, decode.bool)
+    use busy_reply <- decode.field(7, decode.optional(decode.string))
     decode.success(LoadOwnStatusRow(
       friend_requests_blocked:,
       holomark:,
+      nameplate_guild_id:,
       display_name:,
       public_note:,
       presence:,
@@ -11404,10 +11408,12 @@ pub fn load_own_status(
   }
 
   "-- The player's own status at a load: the character's block of friend requests, its choice of the
--- guild holomark and the row of its account, the defaults where the account has none.
+-- guild holomark, its pick for the nameplate and the row of its account, the defaults where the
+-- account has none.
 select
   character.friend_requests_blocked,
   character.holomark,
+  character.nameplate_guild_id,
   account_social.display_name,
   coalesce(account_social.public_note, '') as public_note,
   coalesce(account_social.presence, 0) as presence,
@@ -16659,6 +16665,58 @@ returning character.character_id;
   |> pog.parameter(pog.bool(arg_11))
   |> pog.parameter(pog.int(arg_12))
   |> pog.parameter(pog.int(arg_13))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_nameplate_guild` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_nameplate_guild.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveNameplateGuildRow {
+  SaveNameplateGuildRow(held: Int)
+}
+
+/// The guild or circle the character picked for its nameplate, set only while the character `$1`
+/// is the account `$2`'s and at the login `$3` (its `session_epoch`). The row it returns says how
+/// many characters the statement changed (`held`, 0 or 1).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_nameplate_guild(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  nameplate_guild_id: Int,
+) -> Result(pog.Returned(SaveNameplateGuildRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(SaveNameplateGuildRow(held:))
+  }
+
+  "-- The guild or circle the character picked for its nameplate, set only while the character `$1`
+-- is the account `$2`'s and at the login `$3` (its `session_epoch`). The row it returns says how
+-- many characters the statement changed (`held`, 0 or 1).
+with stored as (
+  update character
+  set nameplate_guild_id = $4
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+  returning 1
+)
+select count(*)::int as held
+from stored;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(nameplate_guild_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

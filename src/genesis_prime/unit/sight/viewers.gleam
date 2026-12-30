@@ -1433,17 +1433,12 @@ pub fn viewer_takes(
         out.Write(connection_frames.unit_group_frame(unit_id:, group_id:)),
       ])
     }
-    unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:) -> {
+    unit_news.GuildChanged(named:, guild_ids:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(
         entered,
         list.map(
-          connection_frames.unit_guild_frames(
-            unit_id:,
-            guild_name:,
-            guild_type:,
-            guild_ids:,
-          ),
+          connection_frames.unit_guild_frames(unit_id:, named:, guild_ids:),
           out.Write,
         ),
       )

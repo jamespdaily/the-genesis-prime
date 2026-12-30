@@ -409,29 +409,34 @@ pub fn unit_bones_frame(unit_id unit_id: Int, bones bones: List(Int)) -> Frame {
 }
 
 /// 0x4ae {unit, name, type} and 0x4d4 {unit, ids}: the guild a unit in view shows on its
-/// nameplate and the guilds it is in (`opcode.0x4ae`, `opcode.0x4d4`); both empty for none.
+/// nameplate, `None` when the client holds it already, and the guilds it is in (`opcode.0x4ae`,
+/// `opcode.0x4d4`); an empty name and no ids for none.
 pub fn unit_guild_frames(
   unit_id unit_id: Int,
-  guild_name guild_name: String,
-  guild_type guild_type: Int,
+  named named: Option(#(String, Int)),
   guild_ids guild_ids: List(Int),
 ) -> List(Frame) {
-  [
-    Frame(
-      message_id: guild_unit_name.message_id,
-      body: bit_stream.must(
-        GuildUnitName(unit_id:, guild_name:, guild_type:),
-        guild_unit_name.encode,
-      ),
-    ),
+  let ids =
     Frame(
       message_id: guild_unit_ids.message_id,
       body: bit_stream.must(
         GuildUnitIds(unit_id:, guild_ids:),
         guild_unit_ids.encode,
       ),
-    ),
-  ]
+    )
+  case named {
+    None -> [ids]
+    Some(#(guild_name, guild_type)) -> [
+      Frame(
+        message_id: guild_unit_name.message_id,
+        body: bit_stream.must(
+          GuildUnitName(unit_id:, guild_name:, guild_type:),
+          guild_unit_name.encode,
+        ),
+      ),
+      ids,
+    ]
+  }
 }
 
 /// 0x189 {unit, title}: the title shown on the unit, 0 for none (`opcode.0x189`): the client
