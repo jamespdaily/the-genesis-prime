@@ -147,6 +147,8 @@ pub fn the_kill_of_the_last_boss_opens_the_exit_in_the_same_session_test() -> Ni
     |> list.map(fn(entry) { entry.achievement_id })
   assert list.contains(changed, 1523) as "the kill earns Levian Bay's last boss"
 
+  // The global cooldown of the last Paralytic Surge runs out first.
+  driven_time.advance(time:, ms: 2000)
   press(game:, unit: controls, cast_id: 1000)
   let #(opened, _) =
     await_settled(

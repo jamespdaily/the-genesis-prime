@@ -7,6 +7,7 @@
 ////   complete and question 266 not open (`Prerequisite.prerequisiteTypeId.170`).
 //// - `opcode.0x805.fields`: the client's answer 2 is a No, which fails the cast and ends it.
 
+import character/world_entry_support
 import genesis_prime/data/message/achievement_entry.{
   type AchievementEntry, AchievementEntry,
 }
@@ -26,6 +27,7 @@ import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/take as unit_take
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{UnitSettings}
 import gleam/dict
@@ -80,13 +82,23 @@ pub fn a_creature_is_shown_or_hidden_when_its_achievement_completes_test() -> Ni
       ..unit_take_support.the_unit_settings(),
       visibility: dict.from_list([#(player.map.world_id, [gate])]),
     )
+  // The input, then what the unit does after every input it takes (`unit_take.settled`), where
+  // it rechecks what the player sees.
   let take = fn(state, input) {
-    unit_take_support.take_under(
-      state:,
-      input:,
-      monotonic_ms: 0,
-      unit_settings:,
-    )
+    let #(taken, taken_outs) =
+      unit_take_support.take_under(
+        state:,
+        input:,
+        monotonic_ms: 0,
+        unit_settings:,
+      )
+    let #(settled, settled_outs) =
+      unit_take.settled(
+        state: taken,
+        unit_settings:,
+        now: world_entry_support.now(),
+      )
+    #(settled, list.append(taken_outs, settled_outs))
   }
   let told = fn(outs: List(Out), hidden) {
     list.contains(
