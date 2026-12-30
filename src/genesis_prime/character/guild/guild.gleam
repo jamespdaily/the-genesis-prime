@@ -51,7 +51,7 @@
 ////   them. An operation that changes the guild, asked while a change is out, waits its turn, at
 ////   most `waiting_changes` of them; a rank's tab rights take the place of those of the same
 ////   rank that wait. Another second change or invite is refused with UnableToProcess, and a
-////   second roster request, or one for a log already asked, is dropped.
+////   second roster request of one guild, or one for a log already asked, is dropped.
 //// - A member has its guild's bonuses (`bonus`) while the view holds the perk as active: no
 ////   spell is cast on it and it holds no buff.
 //// - A circle never stands for the guild (guild type 1): the chat channel, the bank and its
