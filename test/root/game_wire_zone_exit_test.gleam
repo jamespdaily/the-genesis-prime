@@ -39,6 +39,7 @@ import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/shared/player/place_save
 import gleam/dynamic/decode
 import gleam/list
 import pog
@@ -302,6 +303,8 @@ pub fn a_player_says_yes_at_the_exit_and_enters_the_next_zone_test() -> Nil {
     ),
   )
     as "the player stands at the landing"
+  // The quest log is saved with the player when the save timer fires.
+  driven_time.advance(time:, ms: place_save.save_period_ms)
   event_wait.until("quest 3963 is Achieved", fn() {
     let assert Ok(found) =
       pog.query(
