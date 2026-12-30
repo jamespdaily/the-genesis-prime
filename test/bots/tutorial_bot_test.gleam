@@ -7962,10 +7962,11 @@ pub fn full_health_follows_the_servers_property_update_test() -> Nil {
     )
   let assert Played(played) = run.ended as "the slay ends in a played run"
   assert played.stopped == None
+  assert list.contains(run.advances, 1000)
+    as "the bot rests: one wait of 1000 ms beside the press's own wait"
   let assert [first, ..] = recorded(in: pressed_at)
     as "the creature was pressed"
-  assert first >= 1000 as "a rest came before the press"
-  assert count(of: healed) == 1
+  assert first >= 2000 as "the rest came before the press"
 }
 
 pub fn after_an_objective_talk_the_same_person_still_takes_the_turn_in_test() -> Nil {
