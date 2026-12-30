@@ -91,7 +91,11 @@
 ////   units get a gated go row and nothing else still tells them a strike, with no blows and
 ////   no states: a go row that needs no gate sends none. No call, process or timer is added:
 ////   the check is the creature's own step of the strike it was told, and the round's one
-////   deadline covers it.
+////   deadline covers it. A creature's strike carries the gates of its damage rows on the struck
+////   player's own movement (`creature_attack.movement_gates`), and the player checks them the
+////   same way against the state flags its client last sent, as the strike lands
+////   (genesis_prime/unit/life/life `struck`). A strike none of whose rows passed answers `Landed`
+////   with nothing in it, and the creature leaves the player out of its go.
 //// - **A strike carries the stack of a node it gives** (`StackTell`) when its cast's lasting
 ////   row on the struck creature belongs to a stack group: a node-giving row with no blow also
 ////   tells a strike, so the creature's ledger (genesis_prime/shared/unit/stack_ledger) decides
@@ -124,6 +128,7 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/unit/unit_casts
+import gleam/list
 import gleam/option.{type Option}
 
 /// How long a round waits for its answers, in milliseconds. A creature's respawn time
@@ -251,6 +256,39 @@ pub type Pushed {
 /// parsed it, so the creature needs no table.
 pub type Gate {
   Gate(effect_id: Int, prerequisite: Prerequisite)
+}
+
+/// The strike without the blows (`hit.Blow.spell4_effects_id`) and states
+/// (`ControlTell.effect_id`) of the rows whose gate `subject`, the struck unit, does not pass,
+/// and the effect ids of the gates it passed, in the strike's order. A gate that reads something
+/// the subject does not hold (`prerequisite.NotRead`) does not pass.
+pub fn gated(
+  tell tell: Tell,
+  subject subject: prerequisite.Subject,
+) -> #(Tell, List(Int)) {
+  let #(passing, failing) =
+    list.partition(tell.gates, fn(gate) {
+      case prerequisite.check(prerequisite: gate.prerequisite, subject:) {
+        prerequisite.Passes -> True
+        prerequisite.Fails | prerequisite.NotRead(..) -> False
+      }
+    })
+  let failed = list.map(failing, fn(gate) { gate.effect_id })
+  let offence =
+    hit.Offence(
+      ..tell.offence,
+      blows: list.filter(tell.offence.blows, fn(blow) {
+        !list.contains(failed, blow.spell4_effects_id)
+      }),
+    )
+  let controls =
+    list.filter(tell.controls, fn(control) {
+      !list.contains(failed, control.effect_id)
+    })
+  #(
+    Strike(..tell, offence:, controls:),
+    list.map(passing, fn(gate) { gate.effect_id }),
+  )
 }
 
 /// A state the unit took: the effect as it was told, and when the creature's hold ends

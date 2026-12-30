@@ -11,3 +11,9 @@ statement = "Four challenge goals are lost to one named attack each, and one spe
 proof = "client_files.py text 524771 314576 524777 303563 (the goals' texts); the localizedTextIdName of Spell4Base 23920, 23676, 27494 and 21985 gives the four names; Spell4Effects rows of 36283, 36341 and 36437. The kits are content.boss_ability; the test each_watched_spell_is_cast_by_its_boss_test holds the four spells to them."
 grade = "fairly sure"
 gap = "That a challenge watches the spell of that name is read from the goal's text. No row joins a goal to a spell, and what the retail server counted as a hit is in neither the client nor a recording."
+
+["Spell4Effects.75900"]
+statement = "Seismic Tremor (Spell4 36437) strikes no unit that is in a jump. Its two damage rows are behind a target apply prerequisite: 75900 behind 26484 and 158941 behind 26485. Each needs two nested rows (type 11): 12848, type 86 with comparison 2 (the jump flag is clear, Prerequisite.prerequisiteTypeId.86), and the world difficulty, 14409 (Normal) for 75900 and 14893 (Veteran) for 158941. Its forced move 75899 is behind 12848 alone."
+proof = "gleam run -m tools/table_rows -- Spell4Effects 75900 158941 (prerequisiteIdTargetApply 26484 and 26485), -- Prerequisite 12848 26484 26485 14409 14893, and Spell4Effects 75899 (prerequisiteIdTargetApply 12848)."
+grade = "fairly sure"
+gap = "The rows are sure. The client applies no effect by itself (Spell4Effects.184741), so that the retail server judged the flag as the strike landed is not seen."

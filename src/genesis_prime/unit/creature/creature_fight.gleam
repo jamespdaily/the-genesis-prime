@@ -2847,7 +2847,7 @@ fn strikes(
             striker: CreatureStriker(unit_id: fighter.unit_id, spell4_id:),
             offence: attack.offence,
             controls: [],
-            gates: [],
+            gates: gates_of(attack:),
             stack: None,
           )),
         )
@@ -2860,6 +2860,12 @@ fn strikes(
       ],
     ]),
   )
+}
+
+/// The gates of the attack's damage rows as its strikes carry them.
+fn gates_of(attack attack: Attack) -> List(strike_tell.Gate) {
+  use #(effect_id, prerequisite) <- list.map(dict.to_list(attack.gates))
+  strike_tell.Gate(effect_id:, prerequisite:)
 }
 
 /// The id of the creature's next cast, none of the ids its guard's casts or its open casts
@@ -2952,7 +2958,8 @@ fn answer_taken(
   answered answered: Answered,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let #(struck, ends_target, target_dead) = answer_of(answered:)
+  let #(struck, ends_target, target_dead) =
+    answer_of(answered:, attack: round_attack(fighter:, round:))
   let was_awaiting = entry.awaiting
   let entry =
     GoRound(
@@ -3005,12 +3012,19 @@ fn with_round(state state: State, round round: Round) -> State {
 
 /// What the target's answer was: what struck for the round's go, whether the entry
 /// ends (a kill or a refusal), and whether the target is dead (a kill or a `Dead`
-/// refusal).
+/// refusal). A strike of a gated attack that landed nothing struck nobody.
 fn answer_of(
   answered answered: Answered,
+  attack attack: Attack,
 ) -> #(List(cast_state.Struck), Bool, Bool) {
   let unit_id = answered.key.unit_id
+  let gated = !dict.is_empty(attack.gates)
   case answered.outcome {
+    strike_tell.Landed(descriptions: [], controls: [], ..) if gated -> #(
+      [],
+      False,
+      False,
+    )
     strike_tell.Landed(descriptions:, controls:, ..) -> {
       let killed =
         list.any(descriptions, fn(description) {
@@ -3910,7 +3924,9 @@ fn strikes_sent(
           ),
           offence: blows(found.0),
           controls: found.2,
-          gates: [],
+          gates: list.filter(gates_of(attack:), fn(gate) {
+            list.contains(strike.spell4_effects_ids, gate.effect_id)
+          }),
           stack: None,
         )),
       )

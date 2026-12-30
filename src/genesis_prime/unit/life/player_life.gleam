@@ -782,8 +782,10 @@ pub fn defence(
 /// them off (`states_met`): `StatesLanded` comes after the blows' news and before the
 /// answer. A refusal and a killing blow carry none and take no armor, and so does a
 /// deflect, by a guess that matches the creature side (`creature` `controls_after`). A
-/// strike with `states` and no blows runs no hit rule: no rolls are used, and nothing but
-/// the armor's news or `StatesLanded`, and the answer, comes out.
+/// strike with no blows runs no hit rule: no rolls are used, and nothing but the armor's news or
+/// `StatesLanded`, and the answer, comes out. One with neither blows nor `states` is a strike the
+/// player's movement avoided (genesis_prime/unit/life/life `struck`): it strikes nobody, and its
+/// answer lands nothing.
 pub fn struck(
   life life: Life,
   defence defence: Defence,
@@ -799,7 +801,8 @@ pub fn struck(
     as "a strike on a player is a creature's, told from the creature's own address with its attack's spell"
   // A creature of the fight has struck the player, by a blow, landed or deflected, or by
   // states alone. A dead player has no fighter.
-  let life = case dict.has_key(life.fighters, creature_unit_id) {
+  let strikes = strike.offence.blows != [] || states != []
+  let life = case strikes && dict.has_key(life.fighters, creature_unit_id) {
     True -> Life(..life, strikers: set.insert(life.strikers, creature_unit_id))
     False -> life
   }
@@ -815,7 +818,7 @@ pub fn struck(
         ),
       ),
     ])
-    Alive if strike.offence.blows == [] && states != [] -> {
+    Alive if strike.offence.blows == [] -> {
       let #(life, states, state_news) = states_met(life:, strike:, states:)
       #(
         life,
