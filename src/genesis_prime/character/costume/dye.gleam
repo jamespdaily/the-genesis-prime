@@ -21,6 +21,7 @@
 ////   rampIndex in 10 bits each, channel 0 lowest.
 
 import genesis_prime/character/item/equip_requirement
+import genesis_prime/character/payment.{type Price}
 import genesis_prime/data/message/code_enum_costume_save_result as save_result
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/dye_color_ramp.{type DyeColorRamp}
@@ -60,13 +61,6 @@ pub type Piece {
   )
 }
 
-/// What a save's dyes cost.
-pub type Price {
-  Free
-  Credits(amount: Int)
-  Tokens(amount: Int)
-}
-
 /// The pieces' packed dyes, in the order given, and what they cost.
 pub type Dyed {
   Dyed(dyes: List(Int), price: Price)
@@ -103,14 +97,10 @@ pub fn judged(
   let credits =
     list.flatten(judged)
     |> list.fold(0, fn(total, channel) { total + channel.credits })
-  let price = case credits, in_tokens {
-    0, _ -> Free
-    _, False -> Credits(credits)
-    _, True ->
-      Tokens(
-        formula_requirement.required_row(tables:, id: tokens_formula).dataint0,
-      )
-  }
+  let price =
+    payment.price(credits:, in_tokens:, tokens: fn() {
+      formula_requirement.required_row(tables:, id: tokens_formula).dataint0
+    })
   Dyed(dyes: list.map(judged, packed), price:)
 }
 

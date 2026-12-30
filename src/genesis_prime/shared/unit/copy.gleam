@@ -18,6 +18,10 @@
 //// - **`TitleKind` carries the title the player shows** (the character window's pick, 0x78E):
 ////   the unit holds it as `state.unit.title_id`, writes 0x189 for its own unit and tells its
 ////   viewers, and a viewer that comes later is created with it in the 0x262.
+//// - **`BodyKind` carries the body a stylist changed**, its visuals and its bone values: the unit
+////   lays the gear it holds over the body, writes what changed of both to its own client and
+////   tells its viewers, and a viewer that comes later is created with it. A unit made later is
+////   built from the character's row, which holds it.
 //// - **`GuildKind` carries the guild the nameplate shows**, which the unit holds, writes and
 ////   relays as it does the title. A new unit starts with none, so the character copies it again.
 //// - **`GroupKind` carries the group the player is in**, which the unit holds in
@@ -37,6 +41,7 @@
 ////   back (genesis_prime/unit/player/copies).
 
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
+import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type HeldItem}
@@ -56,6 +61,7 @@ pub type Kind {
   GearKind
   PathKind
   TitleKind
+  BodyKind
   GuildKind
   TradeskillsKind
   GroupKind
@@ -97,6 +103,9 @@ pub type Change {
   /// holds the title as `state.unit.title_id`, which its 0x262 for a later viewer carries, and
   /// tells its viewers `unit_news.TitleChanged`.
   TitleChanged(title_id: Int)
+  /// The player's body after a new look bought at a stylist, whole: the body visuals of the look
+  /// (no worn item's) and the bone values.
+  BodyChanged(visuals: List(ItemVisual), bones: List(Int))
   /// The guild the player's nameplate shows, `None` for none: the unit writes 0x4ae and 0x4d4
   /// for its own unit to the player's client, holds both on the record its 0x262 for a later
   /// viewer carries, and tells its viewers `unit_news.GuildChanged`.
@@ -171,6 +180,7 @@ pub type Revisions {
     gear: Int,
     path: Int,
     title: Int,
+    body: Int,
     guild: Int,
     tradeskills: Int,
     group: Int,
@@ -188,6 +198,7 @@ pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
     GearKind -> revisions.gear
     PathKind -> revisions.path
     TitleKind -> revisions.title
+    BodyKind -> revisions.body
     GuildKind -> revisions.guild
     TradeskillsKind -> revisions.tradeskills
     GroupKind -> revisions.group
@@ -209,6 +220,7 @@ pub fn with_revision(
     GearKind -> Revisions(..revisions, gear: revision)
     PathKind -> Revisions(..revisions, path: revision)
     TitleKind -> Revisions(..revisions, title: revision)
+    BodyKind -> Revisions(..revisions, body: revision)
     GuildKind -> Revisions(..revisions, guild: revision)
     TradeskillsKind -> Revisions(..revisions, tradeskills: revision)
     GroupKind -> Revisions(..revisions, group: revision)
@@ -226,6 +238,7 @@ pub fn kind_of(change change: Change) -> Kind {
     GearChanged(..) -> GearKind
     PathChanged(..) -> PathKind
     TitleChanged(..) -> TitleKind
+    BodyChanged(..) -> BodyKind
     GuildChanged(..) -> GuildKind
     TradeskillsChanged(..) -> TradeskillsKind
     GroupChanged(..) -> GroupKind

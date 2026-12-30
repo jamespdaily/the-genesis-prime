@@ -240,6 +240,21 @@ pub fn with_integer_stat(
   )
 }
 
+/// The player's 0x262 record with another body: its visuals before `worn`, the worn items'
+/// visuals the record holds, and its bone values.
+pub fn with_body(
+  record record: UnitCreatePlayer,
+  body body: List(ItemVisual),
+  worn worn: List(ItemVisual),
+  bones bones: List(Int),
+) -> UnitCreatePlayer {
+  UnitCreatePlayer(
+    ..record,
+    bone_values: bones,
+    tail: UnitCreateTail(..record.tail, item_visuals: list.append(body, worn)),
+  )
+}
+
 /// The player's 0x262 record with the gear of its worn items: `item_visuals`, the worn
 /// items' visuals, in place of `replacing`, the ones the record lists after its body's
 /// (none for a record that has no gear yet), the `bases` as the gear properties it holds,

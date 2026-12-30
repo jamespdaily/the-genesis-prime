@@ -235,6 +235,7 @@ fn kind(kind: dungeon_rows.Kind) -> String {
     dungeon_rows.UsesOfNamed -> "used_of"
     dungeon_rows.Arrival -> "arrived"
     dungeon_rows.WalkToMark -> "walked"
+    dungeon_rows.NoHitBySpells -> "unhit"
   }
 }
 

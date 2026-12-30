@@ -307,6 +307,7 @@ import genesis_prime/data/message/neighbour_level_request.{
   type NeighbourLevelRequest,
 }
 import genesis_prime/data/message/network_report.{type NetworkReport}
+import genesis_prime/data/message/new_look_request.{type NewLookRequest}
 import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
 import genesis_prime/data/message/own_commodity_orders_request.{
   type OwnCommodityOrdersRequest,
@@ -455,6 +456,7 @@ pub type ClientMessage {
   WorldMessage(message: WorldMessage)
   LeaveRideRequest(message: LeaveRideRequest)
   VanityPetRequest(message: VanityPetRequest)
+  NewLookRequest(message: NewLookRequest)
   CostumeSaveRequest(message: CostumeSaveRequest)
   CostumeWearRequest(message: CostumeWearRequest)
   CostumeLookUnlockRequest(message: CostumeLookUnlockRequest)
@@ -734,6 +736,7 @@ pub fn decode(
       decoded(body, message_id, leave_ride_request.decode, LeaveRideRequest)
     0x082F ->
       decoded(body, message_id, vanity_pet_request.decode, VanityPetRequest)
+    0x0144 -> decoded(body, message_id, new_look_request.decode, NewLookRequest)
     0x0255 ->
       decoded(body, message_id, costume_save_request.decode, CostumeSaveRequest)
     0x0256 ->
@@ -1610,6 +1613,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     WorldMessage(message:) -> world_message.encode(message)
     LeaveRideRequest(message:) -> leave_ride_request.encode(message)
     VanityPetRequest(message:) -> vanity_pet_request.encode(message)
+    NewLookRequest(message:) -> new_look_request.encode(message)
     CostumeSaveRequest(message:) -> costume_save_request.encode(message)
     CostumeWearRequest(message:) -> costume_wear_request.encode(message)
     CostumeLookUnlockRequest(message:) ->
@@ -1907,6 +1911,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     WorldMessage(..) -> world_message.message_id
     LeaveRideRequest(..) -> leave_ride_request.message_id
     VanityPetRequest(..) -> vanity_pet_request.message_id
+    NewLookRequest(..) -> new_look_request.message_id
     CostumeSaveRequest(..) -> costume_save_request.message_id
     CostumeWearRequest(..) -> costume_wear_request.message_id
     CostumeLookUnlockRequest(..) -> costume_look_unlock_request.message_id
@@ -2167,6 +2172,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | RealmSelectStart(..)
     | LeaveRideRequest(..)
     | VanityPetRequest(..)
+    | NewLookRequest(..)
     | CostumeSaveRequest(..)
     | CostumeWearRequest(..)
     | CostumeLookUnlockRequest(..)
@@ -2425,6 +2431,7 @@ pub fn name(message: ClientMessage) -> String {
     WorldMessage(..) -> "world_message"
     LeaveRideRequest(..) -> "leave_ride_request"
     VanityPetRequest(..) -> "vanity_pet_request"
+    NewLookRequest(..) -> "new_look_request"
     CostumeSaveRequest(..) -> "costume_save_request"
     CostumeWearRequest(..) -> "costume_wear_request"
     CostumeLookUnlockRequest(..) -> "costume_look_unlock_request"

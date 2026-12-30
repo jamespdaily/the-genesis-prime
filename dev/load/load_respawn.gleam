@@ -170,6 +170,7 @@ fn of_news(unit_id unit_id: Int, news news: News) -> Told {
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
     | unit_news.PvpFlags(..)
+    | unit_news.BonesChanged(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)

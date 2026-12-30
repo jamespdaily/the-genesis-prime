@@ -24,6 +24,7 @@ import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
+import genesis_prime/character/stylist/stylist
 import genesis_prime/data/client_folder
 import genesis_prime/data/language_file
 import genesis_prime/data/table/loader/store
@@ -161,6 +162,7 @@ import gleam/set.{type Set}
 ///   (genesis_prime/shared/quest/periodic_offers).
 /// - The rotation contents: the ids of the RewardRotationContent rows of contentTypeEnum 2, which the
 ///   rotation lists an entry under, whose absence fails the load (genesis_prime/character/reward/reward_rotation).
+/// - The stylist's prices, the cost of each label's value (genesis_prime/character/stylist/stylist).
 /// - The rested pool: GameFormula row 341's share of a kill's experience and the experience each
 ///   level takes to pass, whose missing rows fail the load (genesis_prime/character/experience).
 /// - The Skyplot property: HousingPropertyInfo 35 with its map and world, which a character's
@@ -245,6 +247,7 @@ pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
     good_contract.derivation(),
     periodic_offers.derivation(),
     reward_rotation.derivation(),
+    stylist.price_derivation(),
     experience.derivation(),
     skyplot_property.derivation(),
     skyplot_plots.derivation(),

@@ -137,6 +137,7 @@ import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/item_rows
 import genesis_prime/platform/store/item_store_requests
+import genesis_prime/platform/store/look_requests
 import genesis_prime/platform/store/market_requests
 import genesis_prime/platform/store/service_writer
 import genesis_prime/platform/store/sql
@@ -679,6 +680,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Costumes(request:) ->
       costume_requests.run(pool:, request:)
       |> result.map(store.ForCostumes)
+    store.Stylist(request:) ->
+      look_requests.run(pool:, request:)
+      |> result.map(store.ForStylist)
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)

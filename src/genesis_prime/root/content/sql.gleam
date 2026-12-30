@@ -793,6 +793,11 @@ pub type LoadDungeonGoalsRow {
     walk_mark: Option(String),
     opens_with_id: Option(Int),
     opens_after_id: Option(Int),
+    spell_ids: List(Int),
+    opens_near_radius: Option(Float),
+    opens_near_location_id: Option(Int),
+    opens_near_x: Option(Float),
+    opens_near_z: Option(Float),
   )
 }
 
@@ -828,6 +833,11 @@ pub fn load_dungeon_goals(
     use walk_mark <- decode.field(16, decode.optional(decode.string))
     use opens_with_id <- decode.field(17, decode.optional(decode.int))
     use opens_after_id <- decode.field(18, decode.optional(decode.int))
+    use spell_ids <- decode.field(19, decode.list(decode.int))
+    use opens_near_radius <- decode.field(20, decode.optional(decode.float))
+    use opens_near_location_id <- decode.field(21, decode.optional(decode.int))
+    use opens_near_x <- decode.field(22, decode.optional(decode.float))
+    use opens_near_z <- decode.field(23, decode.optional(decode.float))
     decode.success(LoadDungeonGoalsRow(
       objective_id:,
       event_id:,
@@ -848,6 +858,11 @@ pub fn load_dungeon_goals(
       walk_mark:,
       opens_with_id:,
       opens_after_id:,
+      spell_ids:,
+      opens_near_radius:,
+      opens_near_location_id:,
+      opens_near_x:,
+      opens_near_z:,
     ))
   }
 
@@ -856,7 +871,8 @@ pub fn load_dungeon_goals(
 select
   objective_id, event_id, step, position, kind, creature_ids, creature_weights, location_id,
   landing_location_id, area_zone_id, area_x, area_z, area_radius, spent, held, walker_id,
-  walk_mark, opens_with_id, opens_after_id
+  walk_mark, opens_with_id, opens_after_id, spell_ids, opens_near_radius,
+  opens_near_location_id, opens_near_x, opens_near_z
 from content.dungeon_goal
 order by event_id, step, position;
 "

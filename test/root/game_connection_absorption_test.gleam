@@ -120,10 +120,13 @@ fn description_of(taken taken: ConnectionStep(Request)) -> #(Int, Int, Int) {
   let assert [
     #(
       _,
-      map_message.StrikeAnswered(answered: strike_tell.Answered(
-        outcome: strike_tell.Landed(descriptions: [description], ..),
+      map_message.StrikeAnswered(
+        answered: strike_tell.Answered(
+          outcome: strike_tell.Landed(descriptions: [description], ..),
+          ..,
+        ),
         ..,
-      )),
+      ),
     ),
   ] = support.told_creatures(taken)
     as "the creature is answered once, with one blow landed"

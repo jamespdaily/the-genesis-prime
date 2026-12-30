@@ -249,6 +249,9 @@ pub type News {
   TitleChanged(title_id: Int)
   /// The unit's PvP flags changed: 0x8bd (`opcode.0x8bd`).
   PvpFlags(pvp_flags: Int)
+  /// The bone values of the player changed to `bones`: 0x931 for a viewer that shows the unit.
+  /// One that first sees it later gets them in its 0x262.
+  BonesChanged(bones: List(Int))
   /// The guild the player's nameplate shows changed: the name and the ids, both empty for
   /// none.
   GuildChanged(guild_name: String, guild_type: Int, guild_ids: List(Int))

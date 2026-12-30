@@ -3516,6 +3516,7 @@ pub fn creature_news_frames(
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
     | unit_news.PvpFlags(..)
+    | unit_news.BonesChanged(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)

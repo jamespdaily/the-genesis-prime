@@ -15,7 +15,9 @@ import genesis_prime/data/message/duel_end_reason.{type DuelEndReason}
 import genesis_prime/data/message/duel_failure.{type DuelFailure}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
-import genesis_prime/data/table/id.{type Creature2Id, type PrerequisiteId}
+import genesis_prime/data/table/id.{
+  type Creature2Id, type PrerequisiteId, type Spell4Id,
+}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/generation.{type Generation}
@@ -96,7 +98,7 @@ pub type Inbound {
   /// creature that holds it on its threat list.
   TargetMoved(place: Place, seq: Int, hit_radius: Float)
   /// The player's answer to the creature's strike on it.
-  StrikeAnswered(answered: Answered)
+  StrikeAnswered(answered: Answered, spell4_id: Spell4Id)
   /// A property modifier of the player's spell starts on the creature.
   ModifierStarts(
     source: unit_properties.Source,

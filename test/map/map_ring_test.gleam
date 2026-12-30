@@ -14,6 +14,7 @@
 ////   `Creature2.73464`, `0x1403ad540`). The tests' characters are of the Dominion
 ////   (faction 166, `character_support`).
 
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
@@ -1046,9 +1047,10 @@ fn answers(
         from: map_support.unit(state:, connection: 1),
         unit_id:,
         life:,
-        payload: map_message.StrikeAnswered(answered: inbound_support.answered(
-          unit_id: 1,
-        )),
+        payload: map_message.StrikeAnswered(
+          answered: inbound_support.answered(unit_id: 1),
+          spell4_id: Spell4Id(39_596),
+        ),
       )
     #(state, list.append(told, map_spawn_support.creature_sends(taken)))
   })

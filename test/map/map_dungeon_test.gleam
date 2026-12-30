@@ -31,8 +31,10 @@
 ////   names the unit the player clicked. Creature2 65769 is the airlocks' iris door, each
 ////   unit claiming one prop of the client's map files.
 
-import genesis_prime/data/message/public_event_objective_status.{Active}
-import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
+import genesis_prime/data/message/public_event_objective_status.{
+  Active, Failed, Succeeded,
+}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
@@ -44,6 +46,7 @@ import genesis_prime/platform/step/step.{
   type QuietServiceStep, Asked, CallerId, ConnectionId, OwnEvent,
   ServiceTimerFired, Started, TimerId, UnitNotStarted, WatchId,
 }
+import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/spawn
@@ -65,6 +68,7 @@ import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support
 import support/creature_news_support
+import support/inbound_support
 import support/map_spawn_support as spawns
 import support/place_support
 import support/public_event_support as news_of
@@ -1961,4 +1965,114 @@ pub fn a_replaced_hugo_is_unseen_by_each_who_saw_him_test() -> Nil {
     })
   assert list.length(unseen) == 1
     as "player 1 is told that the Hugo of the way out has left its sight"
+}
+
+/// Player 1 tells the creature `striker`, by its unit and life, how the strike of
+/// `spell4_id` went on it.
+fn answers(
+  state state: State,
+  at_ms at_ms: Int,
+  striker striker: #(Int, Int),
+  spell4_id spell4_id: Int,
+  outcome outcome: strike_tell.Outcome,
+) -> State {
+  let #(unit_id, life) = striker
+  spawns.tell_creature(
+    state:,
+    at_ms:,
+    from: map_support.unit(state:, connection: 1),
+    unit_id:,
+    life:,
+    payload: map_message.StrikeAnswered(
+      answered: strike_tell.Answered(
+        key: strike_tell.Key(
+          cast_id: 1,
+          occasion: strike_tell.AtGo(phase: 0),
+          unit_id: 1,
+        ),
+        outcome:,
+      ),
+      spell4_id: Spell4Id(spell4_id),
+    ),
+  ).0
+}
+
+/// How goal 976 stands as player 1 is told it while the Blood Pit, Grond and Drokk die:
+/// Kel Voreth's "The Sky Is Falling", lost to any "Homing Barrage" (Spell4 39342).
+fn sky_told(
+  state: State,
+  at_ms: Int,
+) -> List(public_event_objective_status.PublicEventObjectiveStatus) {
+  let #(_, told) =
+    list.fold([1, 2, 6, 3, 4], #(state, []), fn(taken, spawn) {
+      let #(state, step) = spawns.slay(state: taken.0, at_ms:, spawn:)
+      #(state, list.append(taken.1, news_of.noticed_to(step, state, 1)))
+    })
+  list.filter_map(told, fn(item) {
+    case item {
+      ObjectiveChanged(objective:) if objective.id.value == 976 ->
+        Ok(objective.status)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_landed_strike_is_told_to_the_run_and_a_missed_one_is_not_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let state = in_kel_voreth()
+  // Drokk is spawn 4.
+  let drokk = spawns.creature_of(state:, spawn: 4)
+  list.each(
+    [
+      #("a blow of Homing Barrage", 39_342, inbound_support.a_blow(1), Failed),
+      #("a deflected one", 39_342, strike_tell.Deflected([]), Succeeded),
+      #(
+        "one that found the player dead",
+        39_342,
+        strike_tell.Refused(strike_tell.Dead),
+        Succeeded,
+      ),
+      #(
+        "one with no blow",
+        39_342,
+        strike_tell.Landed([], [], 0, [], None),
+        Succeeded,
+      ),
+      #("a blow of his Bash", 39_183, inbound_support.a_blow(1), Succeeded),
+    ],
+    fn(row) {
+      let #(reason, spell4_id, outcome, status) = row
+      let state =
+        answers(state:, at_ms: 6500, striker: drokk, spell4_id:, outcome:)
+      assert sky_told(state, 7000) == [status] as reason
+    },
+  )
+
+  // Told after the copy was made new, it counts in no run.
+  let #(state, _) = spawns.leave(state:, at_ms: 10_000, connection: 1)
+  let #(state, _) =
+    spawns.feed(
+      state:,
+      at_ms: 10_100,
+      event: OwnEvent(Asked(
+        caller: CallerId(99),
+        message: map_message.ResetCopy(unless_made_since_unix_ms: None),
+      )),
+    )
+  let state =
+    list.fold([1, 2, 3, 4, 5, 6], state, fn(state, spawn) {
+      let #(_, life) = spawns.creature_of(state:, spawn:)
+      spawns.creature_ended(state:, at_ms: 10_200, watch: WatchId(life)).0
+    })
+  let #(state, _) = spawns.arrive(state:, at_ms: 11_000, connection: 1, x: 95.0)
+  assert spawns.creature_of(state:, spawn: 4) != drokk as "a new Drokk"
+  let state =
+    answers(
+      state:,
+      at_ms: 11_100,
+      striker: drokk,
+      spell4_id: 39_342,
+      outcome: inbound_support.a_blow(1),
+    )
+  assert sky_told(state, 11_200) == [Succeeded]
 }

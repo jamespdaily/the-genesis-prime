@@ -490,6 +490,7 @@ import genesis_prime/data/message/tradeskill_current_craft.{
   type TradeskillCurrentCraft,
 }
 import genesis_prime/data/message/tradeskill_update.{type TradeskillUpdate}
+import genesis_prime/data/message/unit_bones_changed.{type UnitBonesChanged}
 import genesis_prime/data/message/unit_cc_state_applied.{type UnitCcStateApplied}
 import genesis_prime/data/message/unit_cc_state_ended.{type UnitCcStateEnded}
 import genesis_prime/data/message/unit_combat_state.{type UnitCombatState}
@@ -681,6 +682,7 @@ pub type ServerMessage {
   UnitTag(message: UnitTag)
   UnitCombatState(message: UnitCombatState)
   UnitStealth(message: UnitStealth)
+  UnitBonesChanged(message: UnitBonesChanged)
   UnitItemVisualsChanged(message: UnitItemVisualsChanged)
   ResurrectionWindow(message: ResurrectionWindow)
   CombatLog(message: CombatLog)
@@ -1273,6 +1275,8 @@ pub fn decode(
     0x089A ->
       decoded(body, message_id, unit_combat_state.decode, UnitCombatState)
     0x08F5 -> decoded(body, message_id, unit_stealth.decode, UnitStealth)
+    0x0931 ->
+      decoded(body, message_id, unit_bones_changed.decode, UnitBonesChanged)
     0x0933 ->
       decoded(
         body,
@@ -2148,6 +2152,7 @@ pub fn name(message: ServerMessage) -> String {
     UnitTag(..) -> "unit_tag"
     UnitCombatState(..) -> "unit_combat_state"
     UnitStealth(..) -> "unit_stealth"
+    UnitBonesChanged(..) -> "unit_bones_changed"
     UnitItemVisualsChanged(..) -> "unit_item_visuals_changed"
     ResurrectionWindow(..) -> "resurrection_window"
     CombatLog(..) -> "combat_log"
