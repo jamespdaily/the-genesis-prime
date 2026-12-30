@@ -385,7 +385,6 @@ pub fn gaps() -> List(gap.Entry) {
     "the circles that open the challenge goals 846 and 1504, when goals 841, 942, 2382 and 2385 open, and that a hit is a strike that landed with a blow, are guesses",
     "the circle that opens a challenge goal ignores height",
     "no challenge goal's time or count rises or falls with the group's size",
-    "nothing holds Skullcano's Mordechai until Octog is dead, so a group that kills him first cannot win goal 841",
     "no dungeon's \"Kill Enemies\" goal is run, since which creatures count for it is not known",
     "a player above or below a dungeon's level range earns none of its medal achievements, since the other way to them is a prerequisite (type 193) that always fails",
     "no guild achievement is earned for a dungeon's medal by a group of one guild",

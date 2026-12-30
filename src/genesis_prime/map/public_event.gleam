@@ -1287,7 +1287,7 @@ fn next_change(tracked: Tracked) -> Option(Int) {
           [
             limit_at(live, timer),
             ..list.append(
-              list.map(beside_the_steps(bonus, live), due_at),
+              list.map(live.objectives, bonus_due_at(bonus, _)),
               list.map(dict.values(live.walks), event_walk.next_change),
             )
           ]
@@ -1305,13 +1305,17 @@ fn next_change(tracked: Tracked) -> Option(Int) {
   }
 }
 
-/// The progress of each of a dungeon run's bonus goals.
-fn beside_the_steps(bonus: List(Bonus), live: Live) -> List(Progress) {
-  list.filter(live.objectives, fn(progress) {
+/// When the goal, still open, fails by its time, for one of a dungeon run's bonus goals.
+fn bonus_due_at(bonus: List(Bonus), progress: Progress) -> Option(Int) {
+  use at_ms <- option.then(due_at(progress))
+  case
     list.any(bonus, fn(beside) {
       beside.goal.objective.id == progress.objective.id
     })
-  })
+  {
+    True -> Some(at_ms)
+    False -> None
+  }
 }
 
 /// When a dungeon's timer bonus, still open, fails.
@@ -1397,8 +1401,8 @@ fn change(
             })
           let fails = reached(limit_at(live, timer), at_ms)
           let overdue =
-            list.filter(beside_the_steps(bonus, live), fn(progress) {
-              reached(due_at(progress), at_ms)
+            list.filter(live.objectives, fn(progress) {
+              reached(bonus_due_at(bonus, progress), at_ms)
             })
           advance(state, tracked, Live(..live, walks:), at_ms, fn(progress) {
             case
