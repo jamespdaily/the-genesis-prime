@@ -1,5 +1,5 @@
 //// The character's moves between places: a move, a recall, a leave of the map, flights, fares
-//// and the bind point.
+//// and the bind point. A paid flight or shuttle arrives at once.
 ////
 //// ```
 ////   Bind(from, bind_point_id) ─▶ the id the character holds: nothing; any other: Ask(Binding)
@@ -56,6 +56,7 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/cast_refusal
 import genesis_prime/shared/spell/rapid_transport
+import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import gleam/bool
 import gleam/dict
@@ -566,34 +567,55 @@ pub fn to_plots(
   ordered_to(state:, place:, health:, kind:)
 }
 
-/// The player's flight purchase or shuttle request: a request the client would not send is
-/// logged at the warning level and dropped, a player who cannot pay at the information level, and
-/// an accepted one asks the store to set the credits to what is left after the fare.
+/// The player's flight purchase or shuttle request, with what its unit read. A player who
+/// leaves its map, is paused or camps is refused before the fare (nothing can begin to leave
+/// while the store answers, since the character takes nothing else then), as is a request the
+/// client would not send or a fare the player cannot pay (`flight_purchase.decide`). A refusal
+/// settles the client's intent at once with one line; an accepted request asks the store to set
+/// the credits to what is left, and is settled by the answer (`fare_paid_answered`).
 pub fn flight_purchased(
   state state: State,
   rules rules: Rules,
   now _now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
   request request: FlightPurchaseRequest,
 ) -> #(State, List(Out)) {
-  let faction = character_step.faction_of(state:)
+  let refused = fn(level, text) {
+    character_step.answered_intent(
+      state:,
+      seq:,
+      logged: [Log(level:, text:)],
+      frames: [],
+    )
+  }
+  use <- bool.lazy_guard(
+    when: character_step.on_its_way_out(state:),
+    return: fn() {
+      refused(
+        LogInfo,
+        "a flight purchase was refused: the player leaves its map, is paused or camps",
+      )
+    },
+  )
   let credits = currency.credits(currencies: state.currencies)
   case
     flight_purchase.decide(
       tables: rules.tables,
       route_ids: request.route_ids,
-      faction:,
-      level: state.loaded.level,
+      window: state.window,
+      player: character_step.standing_of(state:, place: facts.place),
+      facts:,
       held: state.taxi_nodes,
       credits:,
     )
   {
-    Error(flight_purchase.CannotPay(..) as refusal) -> #(state, [
-      Log(level: LogInfo, text: flight_purchase.describe(refusal:)),
-    ])
-    Error(refusal) -> #(state, [
-      Log(level: LogWarning, text: flight_purchase.describe(refusal:)),
-    ])
-    Ok(flight_purchase.Ride(route_ids:, fare:)) ->
+    Error(refusal) ->
+      refused(
+        flight_purchase.log_level(refusal:),
+        flight_purchase.describe(refusal:),
+      )
+    Ok(flight_purchase.Ride(route_ids:, fare:, unit_id:, place:)) ->
       character_step.asks_store(
         state:,
         request: store.Items(store.SetCurrency(
@@ -606,7 +628,13 @@ pub fn flight_purchased(
         )),
         kind: character_ask.PayingFare(
           fare:,
-          for: character_ask.Flight(route_ids:),
+          for: character_ask.Flight(
+            route_ids:,
+            seq:,
+            unit_id:,
+            place:,
+            health: facts.life.saved_health,
+          ),
         ),
       )
   }
@@ -688,9 +716,12 @@ pub fn rapid_transport_taken(
   }
 }
 
-/// The store answered the set of the credits for a fare: the total the answer holds, written to
-/// the client, then the gap of a flight's ride logged or the player moved to the rapid
-/// transport's place; or the failure logged once, the credits kept and nobody moved.
+/// The store answered the set of the credits for a fare: the total the answer holds is written
+/// to the client and the player is moved to the fare's place, or the failure is logged once, the
+/// credits kept and nobody moved. A flight's intent is settled on both, with the total and the
+/// 0x0237 that closes the window before the move; the client sends no end of its own for it
+/// (`opcode.0x237`). A player who died while the store answered is moved with the health it had
+/// at the request or the go.
 pub fn fare_paid_answered(
   state state: State,
   fare fare: Int,
@@ -698,7 +729,7 @@ pub fn fare_paid_answered(
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let what = case for {
-    character_ask.Flight(route_ids:) ->
+    character_ask.Flight(route_ids:, ..) ->
       "the payment of the flight fare of "
       <> int.to_string(fare)
       <> " for the routes "
@@ -717,26 +748,31 @@ pub fn fare_paid_answered(
             total: amount,
           ),
         )
-      let #(state, written) =
-        character_step.writing(state:, frames: [
-          currency.changed_frame(
-            currency_type_id: currency.credits_type,
-            total: amount,
-          ),
-        ])
-      case for {
-        character_ask.Flight(..) -> #(
-          state,
-          list.append(written, [
-            Log(level: LogInfo, text: flight_purchase.ride_gap),
-          ]),
+      let total =
+        currency.changed_frame(
+          currency_type_id: currency.credits_type,
+          total: amount,
         )
-        character_ask.RapidTransport(place:, health:) -> {
-          let #(state, moved) =
-            ordered_to(state:, place:, health:, kind: character_message.Ordered)
-          #(state, list.append(written, moved))
-        }
+      let #(#(state, told), place, health) = case for {
+        character_ask.Flight(seq:, unit_id:, place:, health:, ..) -> #(
+          character_step.answered_intent(
+            state: State(..state, window: None),
+            seq:,
+            logged: [],
+            frames: [total, character_frame.interaction_ended_frame(unit_id:)],
+          ),
+          place,
+          health,
+        )
+        character_ask.RapidTransport(place:, health:) -> #(
+          character_step.writing(state:, frames: [total]),
+          place,
+          health,
+        )
       }
+      let #(state, moved) =
+        ordered_to(state:, place:, health:, kind: character_message.Ordered)
+      #(state, list.append(told, moved))
     }
     store.ItemsNotSaved as answer
     | store.SaveRefused(..) as answer
@@ -749,8 +785,20 @@ pub fn fare_paid_answered(
     | store.DailyLoginClaimed(..) as answer
     | store.RewardTrackClaimed(..) as answer
     | store.RewardTrackAlreadyClaimed(..) as answer
-    | store.DailyLoginAlreadyClaimed(..) as answer ->
-      character_step.currency_set_missed(state:, what:, answer:)
+    | store.DailyLoginAlreadyClaimed(..) as answer -> {
+      let #(state, missed) =
+        character_step.currency_set_missed(state:, what:, answer:)
+      case for {
+        character_ask.Flight(seq:, ..) ->
+          character_step.answered_intent(
+            state:,
+            seq:,
+            logged: missed,
+            frames: [],
+          )
+        character_ask.RapidTransport(..) -> #(state, missed)
+      }
+    }
   }
 }
 

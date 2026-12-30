@@ -103,8 +103,8 @@ import genesis_prime/data/message/duel_request.{type DuelRequest}
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
-import genesis_prime/data/message/flight_purchase_request.{
-  type FlightPurchaseRequest,
+import genesis_prime/data/message/flight_purchase_asked.{
+  type FlightPurchaseAsked,
 }
 import genesis_prime/data/message/frame_time_report.{type FrameTimeReport}
 import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
@@ -438,7 +438,6 @@ pub type ClientRequest {
   PlayerReport(message: PlayerReport)
   RandomRollRequest(message: RandomRollRequest)
   PathPlaceRequest(message: PathPlaceRequest)
-  FlightPurchaseRequest(message: FlightPurchaseRequest)
   RapidTransportRequest(message: RapidTransportRequest)
   ChairSitRequest(message: ChairSitRequest)
   EmoteRequest(message: EmoteRequest)
@@ -463,6 +462,7 @@ pub type AfterUnit {
   HousingPlug(asked: HousingPlugAsked)
   HousingDecor(asked: HousingDecorAsked)
   HousingVisit(asked: HousingVisitAsked)
+  FlightPurchase(asked: FlightPurchaseAsked)
   Instance(asked: InstanceAsked)
   Finder(asked: FinderAsked)
   ItemStore(asked: ItemStoreAsked)
@@ -531,6 +531,7 @@ pub fn own_facts_alone(request: AfterUnit) -> Bool {
     HousingVisit(housing_visit_asked.ResidencePrivacyRequest(..)) -> False
     HousingVisit(housing_visit_asked.RandomHomesRequest(..)) -> False
     HousingVisit(housing_visit_asked.TakeMeHomeRequest(..)) -> False
+    FlightPurchase(flight_purchase_asked.FlightPurchaseRequest(..)) -> False
     Instance(instance_asked.GroupInstanceGoto(..)) -> False
     Instance(instance_asked.PendingRemovalLeave(..)) -> False
     Instance(instance_asked.SavedInstancesRequest(..)) -> False
@@ -666,6 +667,11 @@ pub const after_unit = [
   Route(0x00C9, "character/residence/visit", []),
   Route(0x052D, "character/residence/visit", []),
   Route(0x052E, "character/residence/visit", [LifeFact, PlaceFact]),
+  Route(
+    0x00FF,
+    "character/flight_purchase",
+    [PictureFact, LifeFact, PlaceFact],
+  ),
   Route(0x0411, "character/instance", [LifeFact]),
   Route(0x057C, "character/instance", [LifeFact]),
   Route(0x0719, "character/instance", [LifeFact]),
@@ -855,6 +861,10 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       AfterUnit(HousingVisit(housing_visit_asked.RandomHomesRequest(message:)))
     client_message.TakeMeHomeRequest(message:) ->
       AfterUnit(HousingVisit(housing_visit_asked.TakeMeHomeRequest(message:)))
+    client_message.FlightPurchaseRequest(message:) ->
+      AfterUnit(
+        FlightPurchase(flight_purchase_asked.FlightPurchaseRequest(message:)),
+      )
     client_message.GroupInstanceGoto(message:) ->
       AfterUnit(Instance(instance_asked.GroupInstanceGoto(message:)))
     client_message.PendingRemovalLeave(message:) ->
@@ -1116,8 +1126,6 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.PlayerReport(message:) -> PlayerReport(message:)
     client_message.RandomRollRequest(message:) -> RandomRollRequest(message:)
     client_message.PathPlaceRequest(message:) -> PathPlaceRequest(message:)
-    client_message.FlightPurchaseRequest(message:) ->
-      FlightPurchaseRequest(message:)
     client_message.RapidTransportRequest(message:) ->
       RapidTransportRequest(message:)
     client_message.ChairSitRequest(message:) -> ChairSitRequest(message:)

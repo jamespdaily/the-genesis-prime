@@ -476,7 +476,7 @@ pub const rewrap_pairs_path = "test/code_rule/rewrap_pairs.txt"
 
 /// The length of the list of mirrored pairs: a step that cuts a relay lowers it with the row it
 /// removes, and a new feature's tells raise it.
-pub const rewrap_pairs_length = 74
+pub const rewrap_pairs_length = 73
 
 const tell_route_path = "src/genesis_prime/connection/tell_route.gleam"
 
@@ -697,7 +697,6 @@ pub const unit_fact_features = [
   #("character/reward/contract_track", [0x07CE]),
   #("character/roll/roll", [0x071B]),
   #("character/seat", [0x014E, 0x037E]),
-  #("character/flight_purchase", [0x00FF]),
   #("character/generic_unlock", [0x0400]),
   #("character/loot_bag", [0x015E]),
   #("character/challenge/challenge", [0x00C5]),

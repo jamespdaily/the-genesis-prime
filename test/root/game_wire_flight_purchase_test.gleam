@@ -1,30 +1,55 @@
-//// A flight purchase on the real tree and the scripted client (`game_client`): the request 0xff
-//// is decoded by the connection, checked and charged by the character, and the new credits come
-//// back in 0x0919. Expected values come from these places.
-//// - `opcode.0xff`, `0x140089490`: a count, then TaxiRoute ids of 32 bits each.
-//// - `0x1404ae170` (TaxiRoutePrice) with GameFormula 952: the fare is the whole number of
-////   `contentTier * 132.75 * contentTier` of the route's destination node; route 1 goes from node
-////   1 to node 2, whose tier is 1, so it costs 132 (the table's price column says 50).
-//// - `opcode.0x919`: the client's credits are set by a 0x0919 with the new total.
-//// - The server's choices, marked as guesses in the rule: a request that is refused, or that the
-////   player cannot pay, answers nothing and charges nothing.
+//// A flight bought on the whole server with the scripted client (`game_client`): the click on
+//// Flight Master Markus (Creature2 3107 of TaxiNode 5, the world database's spawn 10 in World 51,
+//// `test/fixture/world_data_taxi`), the request 0xff, the fare and the arrival. Expected values
+//// come from these places.
+//// - `opcode.0xff`, `0x140089490`: a count, then TaxiRoute ids of 32 bits each. The client sends
+////   it only from the window its click opened (`0x1404acfa0`).
+//// - `opcode.0x7ea`, `0x140479560.taxi_kinds`: kind 48 is the click on a node that is open; the
+////   Exile node 5 opens at level 3, and node 6 is open to all.
+//// - `0x1404ae170` (TaxiRoutePrice) with GameFormula 952: route 7 goes from node 5 to node 6,
+////   whose tier is 1, so it costs 132 (the table's price column says 531).
+//// - Node 6's place is WorldLocation2 4545, in World 51.
+//// - `opcode.0x919` sets the client's credits, `opcode.0x237` closes the window of the unit it
+////   names, and the entry's 0x25E holds the credits, the first of its 15 amounts.
+//// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/game_client
 import genesis_prime/data/message/currency_changed
-import gleam/dynamic/decode
+import genesis_prime/data/message/interaction_ended.{InteractionEnded}
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/player_character_state
+import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store.{AccountId}
 import gleam/list
 import pog
+import support/character_support
+import support/character_tables
 import support/driven_time
 import support/game_connection_support as connection_support
-import support/game_wire_support
+import support/game_wire_support.{await_settled, is_near, players_placed}
 import support/login_support
 import support/message_support
+import support/path_unlock_support.{account_of}
 import tools/owned_test
+
+/// Markus's place, the world database's spawn 10: World 51, area 322.
+const markus_place = #(4205.971, -1044.341, -4009.601)
+
+/// WorldLocation2 4545, the place of node 6.
+const destination = #(3896.33056640625, -770.0117797851562, -2391.846435546875)
+
+const markus = 3107
+
+const exile = 167
+
+/// The click's kind on a node that is open.
+const open_node_kind = 48
 
 /// The credits the player holds before it buys.
 const credits_before = 1000
 
-/// The fare of route 1, node 1 to node 2 (tier 1).
+/// The fare of route 7, node 5 to node 6 (tier 1).
 const fare = 132
 
 /// The body of a request for these routes as the client writes it.
@@ -35,12 +60,42 @@ fn request_body(routes routes: List(Int)) -> BitArray {
   ])
 }
 
-// Whole server: a flight purchase is a new message decoded by the connection, checked and charged by the character against the held nodes and the credits the real store saves, and the total written back, over a real socket and a real database
-pub fn flight_purchase_whole_server_charge_test() -> Nil {
+/// The totals the 0x919s among the frames set.
+fn totals(frames frames: List(Frame)) -> List(Int) {
+  connection_support.decoded(
+    frames,
+    currency_changed.message_id,
+    currency_changed.decode,
+  )
+  |> list.map(fn(sent) { sent.total })
+}
+
+/// The credits slot of the entry's 0x25E.
+fn credits_in_entry(frames frames: List(Frame)) -> Int {
+  let assert [state] =
+    connection_support.decoded(
+      frames,
+      player_character_state.message_id,
+      player_character_state.decode,
+    )
+    as "the entry sends one 0x25E"
+  let assert <<credits:unsigned-little-size(64), _:bytes>> = state.currencies
+  credits
+}
+
+// Whole server: a flight purchase is the click's window, a forwarded intent with the unit's facts, a fare the real store saves and a move through the map, over a real socket and a real database
+pub fn a_player_buys_a_flight_at_a_taxi_and_arrives_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
-  let started = login_support.start(time:)
+  let started =
+    game_wire_support.world_on(
+      folder: "test/fixture/world_data_taxi",
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
   let pool = pog.named_connection(started.settings.pool.pool_name)
+  let port = login_support.ports(started).game_port
   let #(game, character) =
     game_wire_support.new_player_at_level(
       started:,
@@ -49,17 +104,12 @@ pub fn flight_purchase_whole_server_charge_test() -> Nil {
       class_id: 4,
       level: 10,
     )
-  // The player holds the nodes 1 to 3 (none is open by itself) and 1000 credits.
-  list.each([1, 2, 3], fn(node) {
-    let assert Ok(_) =
-      pog.query(
-        "insert into character_taxi_node (character_id, taxi_node_id) values ($1, $2)",
-      )
-      |> pog.parameter(pog.int(character))
-      |> pog.parameter(pog.int(node))
-      |> pog.execute(pool)
-      as "the player holds the node"
-  })
+  let assert Ok(_) =
+    pog.query("update character set faction_id = $2 where character_id = $1")
+    |> pog.parameter(pog.int(character))
+    |> pog.parameter(pog.int(exile))
+    |> pog.execute(pool)
+    as "the character's faction was set"
   let assert Ok(_) =
     pog.query(
       "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, $2)",
@@ -68,51 +118,102 @@ pub fn flight_purchase_whole_server_charge_test() -> Nil {
     |> pog.parameter(pog.int(credits_before))
     |> pog.execute(pool)
     as "the player holds credits"
-  game_wire_support.send_play(game:, character_id: character)
-  let #(_entry, have) = game_client.read_entry_kept(game:, have: <<>>)
-  // Three requests in order: a route TaxiRoute does not hold, route 3 (node 2 to node 3, tier 5,
-  // 3318 credits, more than the player holds) and route 1 (132 credits).
+  character_support.move_to(
+    pool:,
+    character_id: character,
+    world_id: 51,
+    world_zone_id: 322,
+    position: #(markus_place.0 +. 3.0, markus_place.1, markus_place.2),
+  )
+  let #(entry, have) =
+    game_wire_support.plays_until_quiet(time:, game:, character_id: character)
+  let assert [taxi, ..] =
+    list.filter_map(
+      game_client.creatures_created_in(frames: entry),
+      fn(creature) {
+        case creature.creature_id == markus {
+          True -> Ok(creature.unit_id)
+          False -> Error(Nil)
+        }
+      },
+    )
+    as "opcode.0x262: the entry creates Markus's unit for the player beside him"
+  // A request with no window is refused. The link takes the client's next frame only once that
+  // intent is settled, so the answer to a later request shows it was.
+  let assert Ok(roll) =
+    random_roll_request.encode(RandomRollRequest(
+      realm: 0,
+      character_id: 0,
+      min: 1,
+      max: 100,
+      result: 0,
+    ))
+    as "the 0x071B encodes"
   game_client.send_worlds(game:, messages: [
-    #(0xFF, request_body(routes: [9999])),
-    #(0xFF, request_body(routes: [3])),
-    #(0xFF, request_body(routes: [1])),
+    #(0xFF, request_body(routes: [7])),
+    #(random_roll_request.message_id, roll),
   ])
-  let #(frames, _have) =
-    game_wire_support.await_settled(
+  let #(refused, have) =
+    await_settled(
       time:,
       game:,
       have:,
-      what: "the 0x0919 of the one request the player can pay",
+      what: "the answer to the request sent after the refused purchase",
       found: fn(frames) {
-        connection_support.decoded(
-          frames,
-          currency_changed.message_id,
-          currency_changed.decode,
-        )
-        != []
+        list.any(frames, fn(frame) { frame.message_id == 0x071C })
       },
     )
-  let totals =
-    list.map(
-      connection_support.decoded(
-        frames,
-        currency_changed.message_id,
-        currency_changed.decode,
-      ),
-      fn(sent) { sent.total },
+  assert totals(frames: refused) == []
+    as "a purchase with no window charges nothing"
+  // The click, a route the table does not hold, then the flight.
+  let assert Ok(click) =
+    interaction_request.encode(InteractionRequest(
+      unit_id: taxi,
+      kind: open_node_kind,
+    ))
+    as "the 0x07EA encodes"
+  game_client.send_worlds(game:, messages: [
+    #(interaction_request.message_id, click),
+    #(0xFF, request_body(routes: [9999])),
+    #(0xFF, request_body(routes: [7])),
+  ])
+  let #(arrived, _) =
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the entry at node 6's place",
+      found: fn(frames) { players_placed(frames:) != [] },
     )
-  assert totals == [credits_before - fare]
-    as "opcode.0x919: the fare of route 1 is charged once, and the two requests before it charge nothing"
-  let assert Ok(pog.Returned(rows: [saved], ..)) =
-    pog.query(
-      "select amount from character_currency where character_id = $1 and currency_type_id = 1",
+  assert totals(frames: arrived) == [credits_before - fare]
+    as "opcode.0x919: the fare of route 7 is charged once"
+  assert connection_support.decoded(
+      arrived,
+      interaction_ended.message_id,
+      interaction_ended.decode,
     )
-    |> pog.parameter(pog.int(character))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(pool)
-    as "the credits were read"
-  assert saved == credits_before - fare
-    as "the database holds the credits after the fare"
+    == [InteractionEnded(unit_id: taxi)]
+    as "opcode.0x237: the window on Markus is closed"
+  let assert [placed] = players_placed(frames: arrived)
+    as "the join writes the player's own 0x0262 once"
+  assert is_near(left: placed, right: destination)
+    as "the player is placed at WorldLocation2 4545, node 6's place"
   game_client.close(game:)
+  login_support.await_no_game_connection(started)
+  let relog =
+    game_wire_support.in_select(
+      started:,
+      port:,
+      account: AccountId(account_of(pool:, character:)),
+    )
+  let #(second, _) =
+    game_wire_support.plays_until_quiet(
+      time:,
+      game: relog,
+      character_id: character,
+    )
+  assert credits_in_entry(frames: second) == credits_before - fare
+    as "the next login holds the credits after the fare"
+  game_client.close(game: relog)
   login_support.stop(started)
 }
