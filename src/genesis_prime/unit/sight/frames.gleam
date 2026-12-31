@@ -692,12 +692,12 @@ pub fn path_frame(
   }
 }
 
-/// The 0x638 of each creature the picture shows on a path that moves, written again from where the creature is at
-/// `now_ms` (`creature_path.rest_of`), and of each platform that rides (`platform_frame`), in unit id order: the
-/// frames a player's client takes at its first terrain-ready report, so each walk starts where the server holds the
-/// unit then and not where the held frames of the entry started it. No frame for a creature that stands, has landed
-/// or has arrived, nor for a player or another object.
-pub fn moving_creatures_framed(
+/// The 0x638 of each unit the picture shows that moves on a path, in unit id order: a creature or pet written again
+/// from where it is at `now_ms` (`creature_path.rest_of`), and a platform that rides (`platform_frame`). A player's
+/// client takes them at its first terrain-ready report, so each walk starts where the server holds the unit then and
+/// not where the held frames of the entry started it. No frame for a creature that stands, has landed or has
+/// arrived, nor for a player or another object.
+pub fn moving_paths_framed(
   entered entered: unit_state.State,
   now_ms now_ms: Int,
 ) -> List(Frame) {
@@ -735,8 +735,12 @@ pub fn moving_creatures_framed(
 
 /// 0x638 for a platform that rides its path: kind 0, the map's time now, kind 24, state 0, kind 14, the way its
 /// path faces, taken at once, and kind 5, the path from where the platform is now. Where that is comes from the
-/// map's clock alone (`creature_route_phase.created`), so every player sees one height. Both bits are 0: with the
-/// second set the client would lift a platform below the ground onto it (`unit_moved_frame`).
+/// map's clock alone (`creature_route_phase.created`), so every player is sent one height. A client draws the
+/// platform late by the time the unit's first message waited before the client handled it, since the client fixes the
+/// unit's clock then (`movement_command.kind_0`, FitServerTime `0x14079ab90`). The frame written again at the first
+/// terrain-ready report corrects a platform shown at the entry. One that comes into sight during a later move inside
+/// the same map (a pad) is not corrected. Both bits are 0: with the second set the client would lift a platform below
+/// the ground onto it (`unit_moved_frame`).
 pub fn platform_frame(
   entered entered: unit_state.State,
   unit_id unit_id: Int,

@@ -68,8 +68,16 @@ const foot = #(1568.092, -936.76, -1368.0)
 /// A turn there and back.
 const turn_ms = 20_285
 
-/// The unit settings over a content key that holds the lift's route, and the route.
+/// The last travelled node of the lift's path, on the ledge, where the path stands 3 s from 7.142 s on.
+const ledge = #(1581.309, -884.397, -1374.961)
+
+/// The unit settings over a content key that holds the lift's route, and the route, for a spawn at the foot.
 fn scene() -> #(UnitSettings, Route) {
+  scene_at(spawn: foot)
+}
+
+/// `scene` for a spawn that stands at the place given.
+fn scene_at(spawn spawn: #(Float, Float, Float)) -> #(UnitSettings, Route) {
   let tables = character_tables.content_tables()
   let assert Ok(book) =
     creature_route_book.build(
@@ -83,7 +91,7 @@ fn scene() -> #(UnitSettings, Route) {
           offset: #(0.0, 0.0, 0.0),
         ),
       ],
-      places: dict.from_list([#(lift_spawn, foot)]),
+      places: dict.from_list([#(lift_spawn, spawn)]),
       splines: spline2.all(tables),
       nodes: spline2_node.all(tables),
     )
@@ -313,6 +321,35 @@ pub fn two_players_who_meet_a_lift_40_seconds_apart_see_it_at_one_height_test() 
         as {
           where <> ", for the one who came 40 s later: " <> string.inspect(late)
         }
+    },
+  )
+}
+
+/// The map's clock began below zero, as the runtime's monotonic clock does, and the spawn stands at the path's last
+/// travelled node: the lift is at that node at the clock's origin.
+pub fn a_lift_of_a_later_node_is_drawn_from_a_clock_that_began_below_zero_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(settings, route) = scene_at(spawn: ledge)
+  let origin = -576_460_751_000
+  let #(_, written) =
+    seeing(
+      entered: unit_state.State(..player(), clock_origin_ms: origin),
+      settings:,
+      units: [platform(spawn: lift_spawn, unit: lift_unit)],
+      monotonic_ms: origin + 41_000,
+    )
+  let assert [message] = movements(written) as "the lift's path"
+  assert walk_of(message).0 == 41_000 as "the map's time, from its origin"
+  list.each(
+    [
+      #("at the spawn's node", 1000, -884.397),
+      #("at the foot", 11_000, -936.76),
+    ],
+    fn(row) {
+      let #(where, in_turn_ms, height) = row
+      let lift = drawn(route, message, 3 * turn_ms + in_turn_ms)
+      assert float.loosely_equals(lift.1, with: height, tolerating: 0.05)
+        as { where <> ": " <> string.inspect(lift) }
     },
   )
 }

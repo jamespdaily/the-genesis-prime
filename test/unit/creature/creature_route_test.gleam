@@ -761,7 +761,7 @@ fn check(row row: Row) -> Nil {
   let unit = unit_state.State(..unit, shown: dict.merge(unit.shown, beside))
   assert list.sort(dict.keys(unit.shown), int.compare) == expected_shown
     as { name <> ": the picture shows the units the row means" }
-  let written = frames.moving_creatures_framed(entered: unit, now_ms: ready_ms)
+  let written = frames.moving_paths_framed(entered: unit, now_ms: ready_ms)
   assert list.length(written) == list.length(framed)
     as {
       name <> ": a frame for each creature that moves and for no other unit"

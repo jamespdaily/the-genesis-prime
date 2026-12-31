@@ -1827,6 +1827,10 @@ pub fn node_at(
 /// states it and the world-data test counts it.
 pub const jumping_open_loops = 148
 
+/// How many platforms (entity type 11) of the world database with a path stand still, since the path turns them or
+/// runs one way. The gap states it and the world-data test counts it.
+pub const standing_platforms = 20
+
 /// What the walking of routes leaves undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
@@ -1836,7 +1840,8 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature routes",
-      missing: "the platforms (entity type 11) whose route turns them or runs one way stand still, and nothing is known of what starts the ones that run one way; the spawns of the world database's spawn mode table stand where they are",
+      missing: int.to_string(standing_platforms)
+        <> " platforms (entity type 11) of the world database with a path stand still, since their route turns them or runs one way, and nothing is known of what starts the ones that run one way; the spawns of the world database's spawn mode table stand where they are",
     ),
     gap.Entry(
       area: "Creature routes",
@@ -1844,11 +1849,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature routes",
-      missing: "while a player rides a platform the server holds them where they stepped on: sight, aggro, the range of a press, a fall, a quest's place and the save read that place until the player steps off",
+      missing: "while a player rides a platform the server holds them where they stepped on: sight, aggro, the range of a press, a fall, a quest's place and the save read that place until the player steps off. Six platforms of Grimvault rise to a control panel (Creature2 50300, spawns 45195 to 45200), so a rider who stepped on at the far end of one is judged too far from its panel to press it",
     ),
     gap.Entry(
       area: "Creature routes",
-      missing: "a player who comes into sight of a rider sees them where they stepped on until the rider steps off",
+      missing: "a player who comes into sight of a rider is told where the rider stepped on and of no platform; once the rider moves, the position sent on is in the platform's own frame, so that player's client draws the rider near the world's origin until the rider steps off",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a client draws a lift late by the time the lift's first message waited before the client handled it; the message written again at the first terrain-ready report corrects the lifts seen at the entry, and a lift that comes into sight during a later move inside the same map (a pad) stays late",
     ),
     gap.Entry(
       area: "Creature routes",

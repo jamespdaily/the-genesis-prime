@@ -526,7 +526,8 @@ pub fn no_one_way_spawn_route_jumps_and_the_open_loops_are_counted_test() -> Nil
 }
 
 /// Of the platforms (entity type 11) the world database stores with a path, 76 keep one facing on a path that comes
-/// back, 17 are turned by their path and 3 more run one way: counted over the client's Spline2Node rows.
+/// back, 17 are turned by their path and 3 more run one way: counted over the client's Spline2Node rows. The 20 that
+/// stand still are the count the route's gap states (`creature_route.standing_platforms`).
 pub fn the_stored_platforms_that_ride_are_counted_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -572,4 +573,12 @@ pub fn the_stored_platforms_that_ride_are_counted_test() -> Nil {
     })
     == 3
     as "3 more run one way"
+  let standing = list.length(routes) - list.count(travels, rides)
+  assert standing == creature_route.standing_platforms
+    as {
+      "the world database has "
+      <> int.to_string(standing)
+      <> " platforms with a path that stand still, the gap states "
+      <> int.to_string(creature_route.standing_platforms)
+    }
 }

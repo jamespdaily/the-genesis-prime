@@ -5,7 +5,8 @@
 --
 -- - `bezgelor_guess`: the 16 lifts to the ledges of the generators, 12025 to 12032 in the Exile's hall and 11570,
 --   11573 to 11575 and 11577 to 11580 in the Dominion's (zone 2127). bezgelor marks its own as a guess.
--- - `server_choice`: the 4 lifts of Core Floor 2, 12929, 12930, 16203 and 16204 (zone 2983).
+-- - `server_choice`: the 4 lifts of Core Floor 2, 12929, 12930, 16203 and 16204. Their zone, 2275, is that of the
+--   client's two pad markers of the floor, one on each side of the lifts (WorldLocation2 33446 and 33447).
 --
 -- Display 25552 and faction 219 are those of the world database's stored Eldan Elevators of this world.
 
@@ -27,10 +28,10 @@ with lift (spline_id, source, area_id, x, y, z, yaw) as (
   (12030, 'bezgelor_guess', 2127, 1126.202, -936.760, -1329.553, 1.2687),
   (12031, 'bezgelor_guess', 2127, 1244.450, -936.760, -1470.031, 0.4855),
   (12032, 'bezgelor_guess', 2127, 1427.212, -936.760, -1486.127, -0.3173),
-  (12929, 'server_choice', 2983, 423.159, -1078.613, -5296.087, 0.0),
-  (12930, 'server_choice', 2983, 437.188, -1078.659, -5296.064, 0.0),
-  (16203, 'server_choice', 2983, 423.159, -1078.686, -5399.094, 0.0),
-  (16204, 'server_choice', 2983, 437.188, -1078.693, -5399.071, 0.0)
+  (12929, 'server_choice', 2275, 423.159, -1078.613, -5296.087, 0.0),
+  (12930, 'server_choice', 2275, 437.188, -1078.659, -5296.064, 0.0),
+  (16203, 'server_choice', 2275, 423.159, -1078.686, -5399.094, 0.0),
+  (16204, 'server_choice', 2275, 437.188, -1078.693, -5399.071, 0.0)
 ),
 stood as (
   insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess)

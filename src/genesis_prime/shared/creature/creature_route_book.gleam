@@ -249,9 +249,8 @@ fn in_ordinal_order(rows rows: List(Spline2Node)) -> List(Spline2Node) {
 const one_facing = 0.999961923
 
 /// Whether a platform on the spline of `rows` (in ordinal order), walked in the row's mode (a number), rides. A
-/// path turns when a node faces more than 1 degree from the first; the paths of the world database's platforms turn
-/// either under 0.8 degrees or over 12. A platform stands still on a path of no node and in a number that is no
-/// mode, neither of which makes a route (`creature_route.build`).
+/// path turns when a node faces more than 1 degree from the first. A platform stands still on a path of no node and
+/// in a number that is no mode, neither of which makes a route (`creature_route.build`).
 fn travel_of(rows rows: List(Spline2Node), mode mode: Int) -> PlatformTravel {
   let comes_back =
     creature_route.mode(number: mode)
