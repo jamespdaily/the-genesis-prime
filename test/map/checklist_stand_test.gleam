@@ -29,6 +29,7 @@ import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/target_group
 import genesis_prime/map/objective_spawn.{type Placed}
+import genesis_prime/map/objective_spawn_report
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/place_count
@@ -270,7 +271,7 @@ fn group_of(
 
 /// Whether one gap of the placement holds every one of the words.
 fn a_gap_names(words: List(String)) -> Bool {
-  list.any(objective_spawn.gaps(), fn(entry) {
+  list.any(objective_spawn_report.gaps(), fn(entry) {
     list.all(words, string.contains(entry.missing, _))
   })
 }
@@ -704,7 +705,7 @@ pub fn the_coverage_lists_the_checklist_placement_numbers_test() -> Nil {
     step_class.render_placement(placement: measured),
     "a checklist that counts more units than the 32 checklist indexes of a mask: ",
   )
-  assert list.any(objective_spawn.report(placed:), fn(line) {
+  assert list.any(objective_spawn_report.report(placed:), fn(line) {
     string.starts_with(
       line,
       "checklist objectives: placed "

@@ -173,6 +173,7 @@ import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn
+import genesis_prime/map/objective_spawn_report
 import genesis_prime/platform/migration.{type Migration}
 import genesis_prime/platform/readiness
 import genesis_prime/platform/step/runtime
@@ -799,7 +800,7 @@ fn read(
   case
     list.flatten([
       refusals_before,
-      objective_spawn.labelled(refusals: judged.refusals, placed:),
+      objective_spawn_report.labelled(refusals: judged.refusals, placed:),
       refusals_after,
     ])
   {
@@ -811,7 +812,7 @@ fn read(
           step.no_one,
         )
       })
-      list.each(objective_spawn.report(placed:), fn(line) {
+      list.each(objective_spawn_report.report(placed:), fn(line) {
         runtime.log(step.LogInfo, line, step.no_one)
       })
       list.each(

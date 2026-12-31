@@ -60,6 +60,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn.{type Placed}
+import genesis_prime/map/objective_spawn_report
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/creature/creature_faction
@@ -608,7 +609,7 @@ pub fn a_refused_placed_row_is_labelled_as_a_placement_not_a_spawn_test() -> Nil
     )
   let SpawnId(placed_number) = placed_row.id
   let labelled =
-    objective_spawn.labelled(
+    objective_spawn_report.labelled(
       refusals: selection.refusals,
       placed: objective_spawn.Placed(
         rows: [placed_row],
@@ -2644,7 +2645,7 @@ pub fn a_target_whose_unit_type_the_server_does_not_start_is_skipped_and_reporte
     assert list.contains(placed.click_skipped, not_started(21_287))
       && list.contains(placed.click_skipped, not_started(21_313))
       as "both of the mine's objectives are reported with its unit type"
-    assert list.any(objective_spawn.report(placed:), fn(line) {
+    assert list.any(objective_spawn_report.report(placed:), fn(line) {
       string.contains(line, "click objective 21287")
       && string.contains(line, "Creature2 73463")
       && string.contains(line, "unit type " <> int.to_string(unit_type))
@@ -2757,7 +2758,7 @@ pub fn a_link_to_a_quest_the_client_has_no_row_of_is_reported_test() -> Nil {
     ),
   )
     as "the link to a quest with no row is reported with the creature, quest and index"
-  assert list.any(objective_spawn.report(placed:), fn(line) {
+  assert list.any(objective_spawn_report.report(placed:), fn(line) {
     string.contains(line, "Creature2 73463")
     && string.contains(line, "Quest2 9999999")
     && string.contains(line, "no row")
@@ -2785,7 +2786,7 @@ pub fn a_link_to_an_index_the_quest_has_no_objective_at_is_reported_test() -> Ni
       ),
     )
       as "the link to an index the quest has no objective at is reported"
-    assert list.any(objective_spawn.report(placed:), fn(line) {
+    assert list.any(objective_spawn_report.report(placed:), fn(line) {
       string.contains(line, "Creature2 73463")
       && string.contains(line, "Quest2 10518")
       && string.contains(line, "index " <> int.to_string(index))
@@ -2837,7 +2838,7 @@ pub fn a_link_to_a_quest_whose_objective_row_is_missing_is_reported_test() -> Ni
     ),
   )
     as "the link is reported with the objective row the quest lacks"
-  assert list.any(objective_spawn.report(placed:), fn(line) {
+  assert list.any(objective_spawn_report.report(placed:), fn(line) {
     string.contains(line, "Creature2 73463")
     && string.contains(line, "QuestObjective 9999998")
   })
@@ -2864,7 +2865,7 @@ pub fn a_marker_with_no_worldlocation2_row_is_skipped_and_reported_test() -> Nil
     ),
   )
     as "skipped as having no marker row"
-  assert list.any(objective_spawn.report(placed:), fn(line) {
+  assert list.any(objective_spawn_report.report(placed:), fn(line) {
     string.contains(line, "click objective 21313")
     && string.contains(line, "9999999")
   })
@@ -2906,7 +2907,7 @@ pub fn a_click_marker_in_a_world_with_no_stored_spawn_is_skipped_and_reported_te
         as "each pair is skipped with the marker and its world"
     },
   )
-  assert list.any(objective_spawn.report(placed:), fn(line) {
+  assert list.any(objective_spawn_report.report(placed:), fn(line) {
     string.contains(line, "click objective 21313")
     && string.contains(line, "World 3460")
   })
@@ -2967,7 +2968,7 @@ pub fn a_refused_click_row_is_labelled_as_a_click_placement_test() -> Nil {
     )
   let SpawnId(click_number) = click_row.id
   let labelled =
-    objective_spawn.labelled(
+    objective_spawn_report.labelled(
       refusals: selection.refusals,
       placed: objective_spawn.Placed(
         rows: [kill_row],
@@ -3012,7 +3013,7 @@ pub fn the_report_counts_click_targets_test() -> Nil {
       why: objective_spawn.NoMarkerRow(marker_id: 9_999_999),
     )
   let lines =
-    objective_spawn.report(
+    objective_spawn_report.report(
       placed: objective_spawn.Placed(
         ..placed,
         rows: [],
@@ -4129,7 +4130,7 @@ pub fn an_alternate_receiver_circle_gets_no_stand_and_is_a_stated_gap_test() -> 
     as "12959 stands once at the receiver circle"
   assert stood_in(placed:, creature: 12_959, world_id: 51) == []
     as "and nowhere in the world of the alternate circle"
-  assert list.any(objective_spawn.gaps(), fn(entry) {
+  assert list.any(objective_spawn_report.gaps(), fn(entry) {
     string.contains(entry.missing, "alternate receiver circle")
   })
     as "the gaps name the alternate receiver circle"
@@ -4694,7 +4695,7 @@ pub fn a_collect_marker_in_a_world_with_no_stored_spawn_is_skipped_and_reported_
     )
       as "each marker is skipped with its world"
   })
-  assert list.any(objective_spawn.report(placed: elsewhere), fn(line) {
+  assert list.any(objective_spawn_report.report(placed: elsewhere), fn(line) {
     string.contains(line, "4130") && string.contains(line, "World 790")
   })
     as "the report names the objective and the marker's world"
@@ -4961,7 +4962,7 @@ pub fn a_collect_marker_with_no_worldlocation2_row_is_skipped_and_reported_test(
     ),
   )
     as "skipped as having no marker row"
-  assert list.any(objective_spawn.report(placed:), fn(line) {
+  assert list.any(objective_spawn_report.report(placed:), fn(line) {
     string.contains(line, "4511") && string.contains(line, "9999999")
   })
     as "the report names the objective and the marker"
