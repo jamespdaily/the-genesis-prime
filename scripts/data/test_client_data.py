@@ -1,4 +1,4 @@
-"""Tests of scripts/data/client_data.sh's fetch, over a git that hangs, and of its unpack: a pack with no terrain part is refused before
+"""Tests of scripts/data/client_data.sh's fetch, over a git that hangs, of its key, over a gh that notes each call, and of its unpack: a pack with no terrain part is refused before
 anything is unpacked, naming the publishing command; a pack that holds every part gets past
 that check. The stamp check after the client part needs a planted client build, which the
 setup check's tests plant, so the unpack of the whole pack is not run here."""
@@ -78,6 +78,52 @@ class Fetch(unittest.TestCase):
             self.assertNotEqual(done.returncode, 0)
             self.assertIn("CLIENT_DATA_KEY", done.stderr)
             self.assertEqual(calls, [])
+
+
+# A gh that notes each call and answers the two lists with KEYS and SECRETS.
+GH = """#!/usr/bin/env bash
+echo "$*" >>"$CALLS"
+case "$1 $2" in
+  "api repos/owner/data/keys") printf '%s' "$KEYS" ;;
+  "secret list") printf '%s' "$SECRETS" ;;
+esac
+"""
+
+
+def key_writes(keys: str, secrets: str) -> list[str]:
+    """The writes the `key` command asks of gh, where the data repository holds the deploy keys KEYS (their ids) and
+    the code repository the secrets SECRETS (their names)."""
+    with tempfile.TemporaryDirectory() as work:
+        calls, tools = Path(work) / "calls", Path(work) / "bin"
+        tools.mkdir()
+        calls.touch()
+        (tools / "gh").write_text(GH)
+        (tools / "gh").chmod(0o755)
+        subprocess.run(
+            ["bash", str(SCRIPT), "key", "owner/code", "owner/data"], check=True, capture_output=True, timeout=30,
+            env={**os.environ, "PATH": "%s:%s" % (tools, os.environ["PATH"]), "CALLS": str(calls),
+                 "KEYS": keys, "SECRETS": secrets})
+        kinds = ["repo deploy-key add", "secret set CLIENT_DATA_KEY", "api -X DELETE repos/owner/data/keys/7",
+                 "api -X DELETE repos/owner/data/keys/8"]
+        return [kind for line in calls.read_text().splitlines() for kind in kinds if line.startswith(kind)]
+
+
+class Key(unittest.TestCase):
+    MADE = ["repo deploy-key add", "secret set CLIENT_DATA_KEY"]
+
+    def test_a_key_with_its_secret_is_kept(self):
+        self.assertEqual(key_writes("7\n", "OTHER\nCLIENT_DATA_KEY\n"), [])
+
+    def test_a_missing_key_is_made_with_its_secret(self):
+        self.assertEqual(key_writes("", "CLIENT_DATA_KEY\n"), self.MADE)
+
+    def test_a_key_whose_secret_is_missing_is_replaced(self):
+        self.assertEqual(key_writes("7\n", "CLIENT_DATA_KEY_OLD\n"),
+                         self.MADE + ["api -X DELETE repos/owner/data/keys/7"])
+
+    def test_two_keys_are_replaced_by_one_since_the_secret_names_neither(self):
+        self.assertEqual(key_writes("7\n8\n", "CLIENT_DATA_KEY\n"), self.MADE + [
+            "api -X DELETE repos/owner/data/keys/7", "api -X DELETE repos/owner/data/keys/8"])
 
 
 class UnpackTerrain(unittest.TestCase):
