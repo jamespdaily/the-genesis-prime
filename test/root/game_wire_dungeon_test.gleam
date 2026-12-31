@@ -1470,8 +1470,10 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
   use <- owned_test.run(60_000)
   use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let time = driven_time.new()
+  // A world that `tutorial` is on reads the held objectives, as the server does; without
+  // them the walker's expedition goal counts as a stand-in when it enters.
   let started =
-    game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
+    game_wire_support.world_on(folder:, tables:, time:, tutorial: True)
   let walker =
     boarded(
       started:,
