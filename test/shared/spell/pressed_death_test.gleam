@@ -183,7 +183,7 @@ const destroyed_by_their_press = [
 ]
 
 pub fn the_creatures_a_press_destroys_are_the_listed_ones_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()

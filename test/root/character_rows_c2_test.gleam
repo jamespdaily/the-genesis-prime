@@ -2498,53 +2498,15 @@ pub fn objective_rows_1_test() -> Nil {
   })
 }
 
-/// What the unit tells the map of the removal of unit 40 at the go of its activation, when the
-/// player's picture holds `picture`.
-fn told_of_the_used_units_removal(
-  picture picture: shown.Picture,
-) -> List(unit_out.Out) {
-  let entered = unit_state.State(..unit_take_support.entered(), shown: picture)
-  let #(_, outs) =
-    casting.cast_effects(
-      entered:,
-      unit_settings: unit_take_support.the_unit_settings(),
-      now: world_entry_support.now(),
-      effects: [
-        cast_state.UsedUnitDespawns(
-          unit_id: 40,
-          went_at_ms: 1500,
-          delay_ms: 900,
-          end: activate.Leaves,
-        ),
-      ],
-    )
-  let removal =
-    unit_tell.creature(
-      entered:,
-      unit_id: 40,
-      life: 4,
-      payload: map_message.Despawn(
-        delay_ms: 900,
-        went_at_ms: 1500,
-        end: map_message.Leaves,
-      ),
-    )
-  list.filter(outs, fn(out) { out == removal })
-}
-
-/// What the unit of a player in group 77 tells the map of the death of unit 40 at the go of
-/// its activation, when the player's picture holds `picture`: the tells that name the unit and
-/// group of that player, and every tell of the creature.
-fn told_of_the_used_units_death(
-  picture picture: shown.Picture,
+/// What the unit of `entered` tells the map at the go of its activation of unit 40, whose row
+/// ends it `delay_ms` after 1500 as `end` says: the tells that are the `Despawn` expected,
+/// which ends it as `told` says, and every tell to the map.
+fn told_of_the_used_units_end(
+  entered entered: unit_state.State,
+  delay_ms delay_ms: Int,
+  end end: activate.UsedUnitEnd,
+  told told: map_message.UnitEnd,
 ) -> #(List(unit_out.Out), List(unit_out.Out)) {
-  let base = unit_take_support.entered()
-  let entered =
-    unit_state.State(
-      ..base,
-      shown: picture,
-      unit: UnitCreatePlayer(..base.unit, group_id: 77),
-    )
   let #(_, outs) =
     casting.cast_effects(
       entered:,
@@ -2554,30 +2516,39 @@ fn told_of_the_used_units_death(
         cast_state.UsedUnitDespawns(
           unit_id: 40,
           went_at_ms: 1500,
-          delay_ms: 3000,
-          end: activate.Dies,
+          delay_ms:,
+          end:,
         ),
       ],
     )
-  let death =
+  let expected =
     unit_tell.creature(
       entered:,
       unit_id: 40,
       life: 4,
-      payload: map_message.Despawn(
-        delay_ms: 3000,
-        went_at_ms: 1500,
-        end: map_message.Dies(unit_id: entered.unit_id, group_id: 77),
-      ),
+      payload: map_message.Despawn(delay_ms:, went_at_ms: 1500, end: told),
     )
-  let told =
+  let tells =
     list.filter(outs, fn(out) {
       case out {
         unit_out.TellMap(..) -> True
         _ -> False
       }
     })
-  #(list.filter(told, fn(out) { out == death }), told)
+  #(list.filter(tells, fn(out) { out == expected }), tells)
+}
+
+/// What the unit tells the map of the removal of unit 40 at the go of its activation, when the
+/// player's picture holds `picture`.
+fn told_of_the_used_units_removal(
+  picture picture: shown.Picture,
+) -> List(unit_out.Out) {
+  told_of_the_used_units_end(
+    entered: unit_state.State(..unit_take_support.entered(), shown: picture),
+    delay_ms: 900,
+    end: activate.Leaves,
+    told: map_message.Leaves,
+  ).0
 }
 
 /// A pressed death carries the unit and group of the player that pressed, which the creature
@@ -2594,7 +2565,20 @@ pub fn a_pressed_death_carries_the_pressers_unit_and_group_test() -> Nil {
     ],
     fn(row) {
       let #(name, picture, count) = row
-      let #(deaths, told) = told_of_the_used_units_death(picture:)
+      let base = unit_take_support.entered()
+      let entered =
+        unit_state.State(
+          ..base,
+          shown: picture,
+          unit: UnitCreatePlayer(..base.unit, group_id: 77),
+        )
+      let #(deaths, told) =
+        told_of_the_used_units_end(
+          entered:,
+          delay_ms: 3000,
+          end: activate.Dies,
+          told: map_message.Dies(unit_id: entered.unit_id, group_id: 77),
+        )
       assert list.length(deaths) == count as name
       assert list.length(told) == count as name
     },

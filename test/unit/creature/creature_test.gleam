@@ -2713,10 +2713,10 @@ const corpse_timer = TimerId(1)
 /// The player of connection 5 as the creature takes its press: unit 4, in group 9.
 fn presser_five() -> kill_share.Hit {
   kill_share.Hit(
+    ..striker_of_two(),
     address: map_support.address(number: 5),
     unit_id: 4,
     group_id: 9,
-    away: False,
   )
 }
 
