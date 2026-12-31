@@ -83,6 +83,22 @@ fn pads(database database: String) -> List(Pad) {
   })
 }
 
+pub fn the_stored_teleporter_pads_lead_to_each_other_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(rows) =
+    cave_entrance.teleporter_rows(content_support.connect(database:))
+    as "the load's query runs"
+  let assert Ok(pads) =
+    pad.select_teleporters(rows:, tables: fixture_tables.shared())
+    as "the load takes every row"
+  let pod = quest_plan_support.place_of(33_429)
+  let lab = quest_plan_support.place_of(33_464)
+  assert list.map(pads, fn(teleporter) { #(teleporter.pad, teleporter.landing) })
+    == [#(pod, lab), #(lab, pod)]
+    as "the pod under the Bio-Mech Facility and the arrival place of Phagelab Level 1"
+}
+
 pub fn every_cave_has_a_pad_in_and_a_pad_out_test() -> Nil {
   use <- owned_test.run(30_000)
   let tables = fixture_tables.shared()

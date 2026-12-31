@@ -138,7 +138,7 @@ pub type Settings {
     /// content load (genesis_prime/root/content/projector_landing): the cast's go reads it
     /// (genesis_prime/unit/movement/projector).
     projector_landings: projector.Landings,
-    /// Where each pad of a hidden cave leads, from the content load
+    /// Where each pad of a hidden cave and each teleporter pad leads, from the content load
     /// (genesis_prime/root/content/cave_entrance).
     cave_pads: cave_pads.Pads,
     /// The objectives whose unit counts again when it is used again, from the content
