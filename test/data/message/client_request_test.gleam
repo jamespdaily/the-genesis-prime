@@ -26,10 +26,7 @@ pub fn a_message_that_names_its_feature_is_read_for_its_process_and_no_other_tes
   list.each(
     [message_schema.UnitProcess, message_schema.CharacterProcess],
     fn(process) {
-      assert list.any(bodies, fn(sample) {
-        option.map({ sample.0 }.route, fn(route) { route.process })
-        == Some(process)
-      })
+      assert routed_message.taken_by(process:) != []
         as "messages of the schema name a feature of each process"
     },
   )

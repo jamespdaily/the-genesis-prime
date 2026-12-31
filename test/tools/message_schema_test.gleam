@@ -1241,24 +1241,22 @@ pub fn a_value_the_client_sends_and_the_server_writes_back_has_one_width_both_wa
   })
 }
 
-fn routed_schema(keys: String, direction: String) -> String {
-  schema_with_gaps(keys, "")
-  |> string.replace("client_to_server", direction)
-  <> planted_feature("character/planted")
-}
-
 /// The `[[feature]]` entry of the feature `planted`, with its module at `module`.
 fn planted_feature(module: String) -> String {
   "\n[[feature]]\nname = \"planted\"\nmodule = \"" <> module <> "\"\n"
 }
 
-/// The routes of a schema whose one message has `keys`, with the module of the
-/// feature `planted` at `module`.
+/// The routes of a schema whose one message has `keys` and this direction, with
+/// the module of the feature `planted` at `module`.
 fn routes_at(
   module module: String,
   keys keys: String,
+  direction direction: String,
 ) -> Result(List(Option(message_schema.Route)), message_schema.SchemaError) {
-  message_schema.parse(schema_with_gaps(keys, "") <> planted_feature(module))
+  message_schema.parse(
+    string.replace(schema_with_gaps(keys, ""), "client_to_server", direction)
+    <> planted_feature(module),
+  )
   |> result.map(fn(schema) {
     list.map(schema.messages, fn(message) { message.route })
   })
@@ -1271,7 +1269,7 @@ pub fn a_features_folder_names_its_process_test() -> Nil {
   use <- owned_test.run(5000)
   let joined = "feature = \"planted\"\n"
   let taken_by = fn(module) {
-    routes_at(module:, keys: joined)
+    routes_at(module:, keys: joined, direction: "client_to_server")
     |> result.map(
       list.map(_, fn(route) { option.map(route, fn(route) { route.process }) }),
     )
@@ -1291,12 +1289,17 @@ pub fn a_features_folder_names_its_process_test() -> Nil {
       assert taken_by(module) == expected as module
     },
   )
-  assert routes_at(module: "map/planted", keys: "")
+  assert routes_at(
+      module: "map/planted",
+      keys: "",
+      direction: "client_to_server",
+    )
     == Error(outside("map/planted"))
     as "a feature no message names is refused for its folder too"
   assert routes_at(
       module: "character/planted",
       keys: joined <> "process = \"character_after_unit\"\n",
+      direction: "client_to_server",
     )
     == Error(message_schema.UnknownKey("planted", "process"))
     as "the folder says it, so a second word could only contradict it"
@@ -1338,6 +1341,7 @@ pub fn a_unit_feature_names_no_facts_test() -> Nil {
       assert routes_at(
           module: "unit/planted",
           keys: "feature = \"planted\"\n" <> keys,
+          direction: "client_to_server",
         )
         == expected
         as keys
@@ -1348,10 +1352,7 @@ pub fn a_unit_feature_names_no_facts_test() -> Nil {
 pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Nil {
   use <- owned_test.run(5000)
   let read = fn(keys, direction) {
-    message_schema.parse(routed_schema(keys, direction))
-    |> result.map(fn(schema) {
-      list.map(schema.messages, fn(message) { message.route })
-    })
+    routes_at(module: "character/planted", keys:, direction:)
   }
   let feature = "feature = \"planted\"\n"
   let reads = "reads = [\"picture\", \"life\", \"place\", \"control\"]\n"
