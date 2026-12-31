@@ -1043,6 +1043,28 @@ pub fn started_with_sets(
   started_in_world(world_id: 3460, tables:, rows:, kinds:, sets:)
 }
 
+/// The content load's selection over these rows with the client's tables, these kinds and
+/// creature sets, and no kill objective, vendor, chosen faction, route or ground.
+pub fn selection_of(
+  tables tables: table_store.Tables,
+  rows rows: List(Row),
+  kinds kinds: Kinds,
+  sets sets: creature_set.Sets,
+) -> spawn.Selection {
+  spawn.select_routed(
+    kills: set.new(),
+    rows:,
+    tables:,
+    formulas: rating_support.formulas(),
+    kinds:,
+    vendor_creatures: set.new(),
+    factions: creature_faction.none(),
+    sets:,
+    bound_of: spawn.no_bound,
+    grounds: dict.new(),
+  )
+}
+
 /// The same for rows of the world `world_id`.
 pub fn started_in_world(
   world_id world_id: Int,
@@ -1051,19 +1073,7 @@ pub fn started_in_world(
   kinds kinds: Kinds,
   sets sets: creature_set.Sets,
 ) -> List(Spawn) {
-  let selection =
-    spawn.select_routed(
-      kills: set.new(),
-      rows:,
-      tables:,
-      formulas: rating_support.formulas(),
-      kinds:,
-      vendor_creatures: set.new(),
-      factions: creature_faction.none(),
-      sets:,
-      bound_of: spawn.no_bound,
-      grounds: dict.new(),
-    )
+  let selection = selection_of(tables:, rows:, kinds:, sets:)
   let assert Ok(world) = dict.get(selection.worlds, world_id)
     as "the rows are in the world"
   dict.values(world.by_id)
