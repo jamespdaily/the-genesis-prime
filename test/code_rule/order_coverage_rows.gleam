@@ -625,6 +625,7 @@ fn creature_message_rows() -> List(Row) {
         "Thrown",
         "Walk",
         "Despawn",
+        "PressedDeath",
         "UnitStates",
         "CastViewSet",
         "CastViewEnds",

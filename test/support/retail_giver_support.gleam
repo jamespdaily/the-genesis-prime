@@ -493,7 +493,8 @@ pub const first_position_counts =
     at_its_circle: 414,
     no_zone_name: 362,
     no_page_on_the_map: 513,
-    two_giver_creatures: 40,
+    // Quest2 5586 is not counted: migration 0191 stores a stand of one of its givers.
+    two_giver_creatures: 39,
     two_positions: 13,
     map_not_tied: 2,
     no_ground_read: 0,

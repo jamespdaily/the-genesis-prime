@@ -1376,6 +1376,57 @@ pub fn an_activate_cast_logs_the_ravel_signals_it_drops_once_test() -> Nil {
     as "the same spell's signals are not logged again"
 }
 
+/// The press of the Hellfire Tank (Creature2 24255, Spell4 35719), whose damage row 104399
+/// takes all of its health 3,000 ms after the go: the go tells the map once that the used unit
+/// dies, and a press alone or cancelled tells nothing.
+pub fn the_go_tells_the_used_unit_its_death_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tank =
+    usable_in_state(
+      creature_id: 24_255,
+      creature: support.creature_of(creature_id: 24_255),
+      checklist_index: 0,
+      link: activate.OpenLink,
+      east: 1.0,
+      up: 0.0,
+      alive: True,
+      withheld: None,
+    )
+  let assert Ok(#(state, pressed)) =
+    right_click(
+      state: cast_state.new(),
+      activations: the_activations(),
+      unit_id: its_unit,
+      target: tank,
+      at: 1000,
+    )
+    as "the right-click is taken"
+  let #(_, steps) = support.run_timers(state:, effects: pressed, from_ms: 1000)
+  assert support.used_unit_despawns(effects: pressed) == []
+    as "the press tells nothing"
+  assert support.used_unit_despawns(effects: flattened(steps:))
+    == [
+      cast_state.UsedUnitDespawns(
+        unit_id: its_unit,
+        went_at_ms: go_time(steps:),
+        delay_ms: 3000,
+        end: activate.Dies,
+      ),
+    ]
+    as "the go tells the death once, with the row's delay"
+  let assert Ok(#(_, cancelled)) =
+    support.cancelled(
+      state:,
+      cast_id: support.pressed_id(effects: pressed),
+      reason: cast_result.SpellCancelled,
+      bit: 1,
+      at: 1500,
+    )
+    as "the client cancels the cast before its go"
+  assert support.used_unit_despawns(effects: cancelled) == []
+    as "a cancelled press destroys nothing"
+}
+
 /// The press of the mollusk's activate spell (Spell4 1817) with the despawn row 99097, a copy
 /// of its Activate row 2821 made a DespawnUnit row (type 97) aimed at the target with the cells
 /// named replaced: the state after the press, the press's effects and the timed steps that
@@ -1439,6 +1490,7 @@ pub fn an_activation_with_a_despawn_row_tells_the_map_the_used_unit_leaves_after
         unit_id: its_unit,
         went_at_ms: go_time(steps:),
         delay_ms: 900,
+        end: activate.Leaves,
       ),
     ]
     as "the go tells the map once that the used unit leaves 900 ms after it"
@@ -1465,6 +1517,7 @@ pub fn an_activation_with_a_zero_delay_despawn_row_tells_at_the_go_test() -> Nil
         unit_id: its_unit,
         went_at_ms: go_time(steps:),
         delay_ms: 0,
+        end: activate.Leaves,
       ),
     ]
     as "a row of delayTime 0 removes the unit at the go"
@@ -2386,6 +2439,7 @@ pub fn a_used_unit_that_despawns_first_ends_the_activate_cast_once_test() -> Nil
         unit_id: its_unit,
         went_at_ms: 3000,
         delay_ms: 8000,
+        end: activate.Leaves,
       ),
     ]
     as "the go tells the map the used unit leaves 8,000 ms after it, before row 163679's 10,000 ms"

@@ -240,7 +240,7 @@ pub fn a_pane_creature_with_a_link_or_a_spell_played_in_part_is_no_click_test() 
   use <- owned_test.run(60_000)
   // Creature2 51440, the pane creature of objective 16170 (quest 6591), changed. Linked to
   // quest 5918, the client offers it no use to a player without that quest (0x140479560).
-  // With Spell4 31153, the activate cast leaves out a row on the used unit, so the click
+  // With Spell4 1810, the activate cast leaves out a row on the used unit, so the click
   // would count while that effect is lost.
   let rows = [
     #("linked to another quest", [
@@ -248,7 +248,7 @@ pub fn a_pane_creature_with_a_link_or_a_spell_played_in_part_is_no_click_test() 
       #("questAnimObjectiveIndex", Integer(0)),
     ]),
     #("whose spell has a left-out row", [
-      #("spell4IdActivate00", Integer(31_153)),
+      #("spell4IdActivate00", Integer(1810)),
     ]),
   ]
   use #(why, cells) <- list.each(rows)
