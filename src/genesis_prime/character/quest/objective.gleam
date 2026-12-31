@@ -23,7 +23,8 @@
 ////   guess). A kill releases no unit and takes the index of the dead unit as the picture
 ////   shows it.
 //// - A use that counts a unit new to an objective also releases it (`ReleaseUnit`); a
-////   departures terminal (`departures.is_terminal`) and a creature that gives or receives a
+////   departures terminal (`departures.is_terminal`), the exit of a start zone
+////   (`zone_exit.is_exit`) and a creature that gives or receives a
 ////   quest none of whose objectives counts it (`stays_for_another_quest`) stay.
 //// - A type 15 objective whose reward pane lists creatures (TargetGroup type 1) counts a
 ////   kill only once every one is dead, each recorded once (`group_member`,
@@ -94,6 +95,7 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/departures
+import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/quest/objective_event.{
   type Event, type SpawnedUnit, Cast, CastTarget, Killed, SpawnedUnit, TalkedTo,
   Used,
@@ -331,7 +333,7 @@ pub fn counted_already(
 /// cast a spell. `reused` is the objectives whose unit may count again
 /// (`objective_units.reused`). A use that counts a unit new to any objective of any quest
 /// ends the effects with one `ReleaseUnit`, after every quest's effects, unless the unit is
-/// a departures terminal or a creature that gives or receives a quest that does not count
+/// a departures terminal, the exit of a start zone or a creature that gives or receives a quest that does not count
 /// it (`stays_for_another_quest`).
 pub fn advance(
   log log: QuestLog,
@@ -392,6 +394,7 @@ pub fn advance(
     Used(target:, unit:, ..), True ->
       case
         departures.is_terminal(creature_id: target.creature_id)
+        || zone_exit.is_exit(tables:, creature_id: target.creature_id)
         || stays_for_another_quest(
           tables:,
           event:,

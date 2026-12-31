@@ -3,6 +3,7 @@
 //// start. Types only (`code_rule/import_rule`, row `MessageModule`): the unit's start, the map's
 //// join and the world entry all name them, so they sit below each of the three.
 
+import genesis_prime/data/message/achievement_entry.{type AchievementEntry}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{
@@ -112,6 +113,9 @@ pub type UnitStart {
     /// The tier of each active tradeskill by tradeskill id as the character holds them at the
     /// start: the unit's own copy of them follows each tradeskills copy.
     tradeskill_tiers: Dict(Int, Int),
+    /// The achievement entries the client holds at the start, by Achievement id: the unit's
+    /// own copy of them follows each achievements copy (`AchievementsChanged`).
+    achievements: Dict(Int, AchievementEntry),
     /// The group the character is in at the start (0 for none).
     group_id: Int,
     revisions: Revisions,

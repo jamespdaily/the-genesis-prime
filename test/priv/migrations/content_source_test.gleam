@@ -140,6 +140,10 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "insert into tutorial_quest (quest_id, follows_quest_id, source) values (1, null, 'server_choice')",
     ),
     Row(
+      "zone_exit",
+      "insert into zone_exit (creature_id, world_location2_id, objective_id, source) values (1, 1, 1, 'server_choice')",
+    ),
+    Row(
       "zone_welcome",
       "insert into zone_welcome (world_zone_id, tutorial_id, source) values (1, 1, 'server_choice')",
     ),

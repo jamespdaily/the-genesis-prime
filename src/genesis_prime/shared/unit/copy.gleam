@@ -35,11 +35,16 @@
 ////   check a prerequisite, the recipes to refuse a recipe item that teaches nothing new, and the gear
 ////   for the weapon, the properties, the look and the standing spells. A level that changes
 ////   what the worn items give is a `GearKind` copy after the `LevelKind` copy.
+//// - **`AchievementsKind` carries the achievement entries the client holds** that a step changed:
+////   the unit reads them (`state.copies.achievements`) for a prerequisite of type 7 or 201, on a
+////   creature's gates and visibility and on a cast's gates. A new unit starts with them all
+////   (`UnitStart.achievements`).
 //// - **An items copy names the last `Spend` the character answered** (`answered`, the `ref` the
 ////   unit numbered it by, applied or refused): the unit applies the spends it holds above that
 ////   `ref` on top of the copy's items, so a copy that crosses a press never gives the charge
 ////   back (genesis_prime/unit/player/copies).
 
+import genesis_prime/data/message/achievement_entry.{type AchievementEntry}
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
@@ -65,6 +70,7 @@ pub type Kind {
   GuildKind
   TradeskillsKind
   GroupKind
+  AchievementsKind
   PvpFlagKind
 }
 
@@ -121,6 +127,10 @@ pub type Change {
   /// whole: what a prerequisite of type 19 reads and what a gather needs. The unit writes
   /// nothing.
   TradeskillsChanged(tiers: Dict(Int, Int))
+  /// The achievement entries of the client's manager that changed, each with its whole new
+  /// words: what a prerequisite of type 7 or 201 reads. The unit starts with them all
+  /// (`UnitStart.achievements`), and writes nothing.
+  AchievementsChanged(entries: List(AchievementEntry))
   /// The player reached `level`: the unit sets stat 10 and its properties, writes 0x938, then
   /// `after_stat` (the points 0x169, the abilities 0x111 and 0x1a0, and the frames the kill that
   /// rose the level made for its objectives, which must follow 0x938: part 0 row C), tells its
@@ -186,6 +196,7 @@ pub type Revisions {
     guild: Int,
     tradeskills: Int,
     group: Int,
+    achievements: Int,
     pvp_flag: Int,
   )
 }
@@ -204,6 +215,7 @@ pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
     GuildKind -> revisions.guild
     TradeskillsKind -> revisions.tradeskills
     GroupKind -> revisions.group
+    AchievementsKind -> revisions.achievements
     PvpFlagKind -> revisions.pvp_flag
   }
 }
@@ -226,6 +238,7 @@ pub fn with_revision(
     GuildKind -> Revisions(..revisions, guild: revision)
     TradeskillsKind -> Revisions(..revisions, tradeskills: revision)
     GroupKind -> Revisions(..revisions, group: revision)
+    AchievementsKind -> Revisions(..revisions, achievements: revision)
     PvpFlagKind -> Revisions(..revisions, pvp_flag: revision)
   }
 }
@@ -244,6 +257,7 @@ pub fn kind_of(change change: Change) -> Kind {
     GuildChanged(..) -> GuildKind
     TradeskillsChanged(..) -> TradeskillsKind
     GroupChanged(..) -> GroupKind
+    AchievementsChanged(..) -> AchievementsKind
     PvpFlagChanged(..) -> PvpFlagKind
   }
 }

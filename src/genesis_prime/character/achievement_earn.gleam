@@ -27,6 +27,7 @@
 //// - 7: a checklist of achievements, ticked by one completing (`meta_checklist_type`).
 //// - 8: a checklist of zones, ticked by a report of one or of a zone inside it (`zone_checklist_type`).
 //// - 9: a checklist of items, ticked by gaining one (`item_gain_checklist_type`).
+//// - 12: two rows only, each earned by the kill of a start zone's last boss (`last_bosses`).
 //// - 15 and 82: uses of the creature `objectId` (`UsesObject`).
 //// - 16: a checklist of creatures, ticked by the player's use of one (`use_checklist_type`).
 //// - 35: crafts that made the item `objectId` (`MakesObject`).
@@ -174,6 +175,12 @@ const taxi_checklist_type = 101
 /// objectIdAlt the emote (`AchievementChecklist.type104.objectIdAlt`). The client tests no range
 /// for an aimed emote (`opcode.0x37e.target`), and the server tests none, a marked guess.
 const emote_checklist_type = 104
+
+/// The achievements of type 12 that the kill of a start zone's last boss earns, each with the
+/// Creature2 id of the boss: 1296 with the Dominion Ultrabot and 1730 with the Megatech Warbot.
+/// Their rows name no object, and the pairs are marked guesses of the server after their texts
+/// (localized texts 218834 and 249236).
+const last_bosses = [#(1296, 12_526), #(1730, 31_792)]
 
 /// The publicEventTypeEnum of a dungeon (`0x140687d40`).
 const dungeon_event_type = 1
@@ -987,28 +994,38 @@ fn grouped(pairs: List(#(key, value))) -> Dict(key, List(value)) {
   })
 }
 
-/// The counters one kill completes, in ascending achievement id, each with the creature its row
-/// names: a listed type 1 row whose value is 0 or 1 and whose objectId is a Creature2 row, held as
-/// a slot at bit 0 with no prerequisite of its own.
+/// The counters one kill completes, in ascending achievement id, each with its creature, a
+/// Creature2 row (`one_kill_creature`), held as a slot at bit 0 with no prerequisite of its own.
 fn kill_counters(tables tables: table_store.Tables) -> List(#(Subject, Slot)) {
   achievement.all(tables)
   |> list.sort(fn(a, b) { int.compare(a.id, b.id) })
   |> list.filter_map(fn(row) {
-    let type_id = row.achievement_type_id
     use <- bool.guard(
-      when: type_id != kill_counter_type
-        || row.value < 0
-        || row.value > 1
-        || !achievement_book.is_listed(row:),
+      when: !achievement_book.is_listed(row:),
       return: Error(Nil),
     )
+    use creature_id <- result.try(one_kill_creature(row:))
     use subject <- result.map(named_creature(
       tables:,
-      object_id: row.object_id,
+      object_id: creature_id,
       kind: Creature,
     ))
     #(subject, Slot(achievement_id: row.id, bit: 0, prerequisite_id: 0))
   })
+}
+
+/// The creature whose one kill completes the row: of a type 1 row whose value is 0 or 1, the one
+/// its objectId names; of a row of `last_bosses`, the one that list gives.
+fn one_kill_creature(row row: achievement.Achievement) -> Result(Int, Nil) {
+  use <- result.lazy_or(list.key_find(last_bosses, row.id))
+  case
+    row.achievement_type_id == kill_counter_type
+    && row.value >= 0
+    && row.value <= 1
+  {
+    True -> Ok(row.object_id)
+    False -> Error(Nil)
+  }
 }
 
 /// What a slot of an achievement of this type names, when it names anything: a type 5 or type 16

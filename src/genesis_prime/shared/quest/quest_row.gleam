@@ -21,9 +21,11 @@ import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option
 import gleam/result
 
 /// One objective of a quest as the client keeps it (`0x1405a8a40`, the quest record's
@@ -91,6 +93,20 @@ pub fn quest_of(
     }),
   )
   Quest(id:, objectives:)
+}
+
+/// The places each QuestObjective is listed at among these quests, by its id: for each quest
+/// that lists it, the quest, the objective's index there and the objective.
+pub fn listed_objectives(
+  quests quests: List(Quest),
+) -> Dict(Int, List(#(Quest, Int, Objective))) {
+  list.fold(quests, dict.new(), fn(listed, quest) {
+    list.index_fold(quest.objectives, listed, fn(listed, objective, index) {
+      dict.upsert(listed, objective.objective_id, fn(places) {
+        [#(quest, index, objective), ..option.unwrap(places, [])]
+      })
+    })
+  })
 }
 
 /// The objectives of the quest, in the order of its six slots, left out where a
