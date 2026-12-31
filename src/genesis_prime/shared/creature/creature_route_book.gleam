@@ -224,15 +224,11 @@ pub fn node_rows(
 ) -> List(Spline2Node) {
   let entry = spline2_node.entry()
   spline2_node.all(tables)
+  |> list.filter(fn(row) { spline(row.spline_id) })
+  // Every row of the table has a place: the entry keeps the order.
   |> list.filter_map(fn(row) {
-    case spline(row.spline_id) {
-      True -> {
-        let assert Ok(place) = table_store.place(entry:, tables:, id: row.id)
-          as "a row of the table has a place in its file"
-        Ok(#(place, row))
-      }
-      False -> Error(Nil)
-    }
+    table_store.place(entry:, tables:, id: row.id)
+    |> result.map(fn(place) { #(place, row) })
   })
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
   |> list.map(fn(held) { held.1 })
