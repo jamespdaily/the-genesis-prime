@@ -49,7 +49,6 @@ import support/fixture_tables
 import support/portal_support
 import support/quest_plan_support
 import support/route_world_data
-import tools/import_world_data
 import tools/owned_test
 import unit/movement/pad_support
 import unitest
@@ -69,11 +68,6 @@ type Pad {
   )
 }
 
-fn number(text: String) -> Float {
-  let assert Ok(value) = import_world_data.number(text) as "a number"
-  value
-}
-
 fn pads(database database: String) -> List(Pad) {
   content_support.psql(
     database:,
@@ -91,9 +85,9 @@ fn pads(database database: String) -> List(Pad) {
       entity_type: route_world_data.whole(entity),
       world_id: route_world_data.whole(world),
       zone_id: route_world_data.whole(zone),
-      x: number(x),
-      y: number(y),
-      z: number(z),
+      x: content_support.number(x),
+      y: content_support.number(y),
+      z: content_support.number(z),
     )
   })
 }
@@ -398,8 +392,8 @@ pub fn no_event_creature_stands_at_an_arrival_place_test() -> Nil {
     let close =
       list.filter(units, fn(line) {
         let assert [_, x, z] = string.split(line, "|")
-        let dx = number(x) -. start_place.x(arrival)
-        let dz = number(z) -. start_place.z(arrival)
+        let dx = content_support.number(x) -. start_place.x(arrival)
+        let dz = content_support.number(z) -. start_place.z(arrival)
         dx *. dx +. dz *. dz <=. 144.0
       })
     assert #(event_id, close) == #(event_id, [])

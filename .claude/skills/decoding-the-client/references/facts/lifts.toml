@@ -1,0 +1,45 @@
+["opcode.0x637.platform_frame"]
+statement = "While kind 1 of 0x637 names a platform, the position (kind 2), the velocity (kind 8) and the move (kind 11) are in the platform's own frame, and that frame includes the platform's scale: a distance in it is the world distance divided by the platform's scale (Creature2.modelScale times the unit's other scales). The yaw is sent less the platform's yaw. So the world place is the platform's place + the platform's rotation applied to (scale x the sent position). The client places a rider it draws by the same rule."
+proof = "UpdatePlayerMovement 0x1403a25c0, listing: 0x1403a6003 subss xmm7, [rbx + 0x12c0] (yaw); 0x1403a601d mulps xmm2, [rbx + 0x1200], 0x1403a6024 mulps xmm0, [rbx + 0x11f0], 0x1403a602b mulps xmm1, [rbx + 0x1210] and 0x1403a603f addps xmm2, [rbx + 0x1220] (position by the inverse matrix); 0x1403a604a mulps xmm0, [rbx + 0x11f0] (velocity). UpdateUnitWorldMatrix 0x1405b5070 (saved C, hash c46bd29540ae9b90): lines 810 to 882 build the matrix with the scale and invert it by 0x1401afc20; lines 911 to 987 place a rider at the platform's matrix x its local position."
+grade = "fairly sure"
+gap = "Read, not run. A rider at the edge of a platform of scale 1.5 (Creature2 43196) settles it: the sent position's length is two thirds of the world distance from the platform's centre."
+
+["0x14038cec0"]
+statement = "Tests a ray against a world unit's model and gives the hit the unit's id, only for a unit whose solid flag is set (unit types 11 and 32). A unit without the flag gives a hit no id."
+proof = "Saved C 0x14038cec0.c (hash 8eb22adb6de47956): world unit 0xe4 tested, then hit word 0x5c = world unit 0x18. Slot 0x70 of the world unit class 0x140b65d10. The id: SetUnitCreature 0x140458a40 (saved C, hash 49fd5a78aaad3411, lines 92 and 93) passes the unit's word 8 to world slot 0xb8; 0x1403688a0 hands its second argument to 0x14038b170, which stores it at world unit 0x18 (line 21)."
+grade = "fairly sure"
+gap = "That world slot 0xb8 is 0x1403688a0 is taken from the matching arguments, not from the class's bytes. A read of that slot settles it."
+name = "RayTestWorldUnit"
+
+["0x14038c430"]
+statement = "Says which kind of shape a world unit answers a world query with. For the query mask 0x4041, which the player's ground look and collision use, a unit with the solid flag set answers with its model's collision shape and a unit without it answers with nothing."
+proof = "Emulated with mask 0x4041 on an empty world unit: flag 0xe4 = 0 returns 0, flag 0xe4 = 1 returns 4. Saved C 0x14038c430.c (hash 8eb22adb6de47956): kind 4 is the shape from model slot 0x530."
+grade = "fairly sure"
+gap = "The other masks' answers are not run. An emulator run for each mask bit settles them."
+name = "WorldUnitQueryShape"
+
+["0x140367870"]
+statement = "Tells the world that a unit's bounds changed. The world drops its kept query answers there, and the player's collision drops its kept triangles there. A solid unit calls it whenever it moves, so a moving platform is met where it is now."
+proof = "Saved C (hash 8eb22adb6de47956): 0x14038b6d0 calls it when a world unit with 0xe4 set moves; it calls world callback 0x1448, which LoadWorld 0x1403e70d0 line 177 sets through slot 0x160 = 0x140369d80 to 0x14043ecb0; that calls slot 0x58 of the player physics class 0x140b795f0 = 0x1407bc940."
+grade = "fairly sure"
+gap = "Read, not run. A rider on a moving platform who does not sink or lag settles it."
+name = "MarkWorldBoundsChanged"
+
+["0x1405b4f50"]
+statement = "Takes a unit's platform from its movement commands (kind 1) and lists the unit among that platform's riders. Each frame it runs for every unit before the units are placed, and platforms are placed before their riders, so a rider moves with its platform in the same frame."
+proof = "Saved C 0x1405b4f50.c (hash c46bd29540ae9b90): sets unit 0xf00 and links the unit into the platform's list 0xf08. UpdateGame 0x1403e85d0 (saved C, hash 449db29719070ab6): UpdatePlayerMovement, then 0x1405b4f50 for every unit, then UpdateUnitWorldMatrix 0x1405b5070 by platform depth."
+grade = "fairly sure"
+gap = "Read, not run. A second player seen riding a moving platform without lag settles it."
+name = "UpdateUnitPlatform"
+
+["Creature2.43196"]
+statement = "Eldan Elevator: creation type 11, modelScale 1.5. Its model has a collision shape, a disc 8.08 m wide with its top 0.46 m above its origin, so at scale 1.5 about 12.1 m wide with its top 0.69 m above the unit's place. Sent as unit type 11 with no claimed prop it is ground a player can stand on."
+proof = "`gleam run -m tools/table_rows -- Creature2 43196`; display group 28139, display 25552, prp_playerpaths_explorer_eldanplatform_001.m3, its collision shapes read by scratch shapes.py: 2 shapes of 594 triangles, x and z -4.04 to 4.04, top 0.46. The flag that makes it solid: 0x14038d520."
+grade = "fairly sure"
+gap = "Not seen on a live client. A player who stands on one settles it."
+
+["movement_command.kind_16.with_kind_5"]
+statement = "Kinds 5 and 16 with the same spline, start position, mode, command time, time offset and a speed of -1.0 stay in step, so a unit sent both moves along the path and turns with it. The half float 0xBC00 of kind 16 is exactly -1.0. A positive speed can lose precision as a half float, and then the turn drifts from the move."
+proof = "HalfToSingle 0x1401c9770 emulated on 0xBC00: result 0xBF800000 (-1.0). Kind 16's position and rate: movement_command.kind_16. Kind 5's: movement_command.kind_5.timing. Both take the rate from 0x1407a2ed0 and the facing or place from 0x1407a37c0."
+grade = "fairly sure"
+gap = "Not run together. The tram (spline 7451) sent both settles it: it must turn at its path's bends."

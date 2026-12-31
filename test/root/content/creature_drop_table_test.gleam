@@ -372,8 +372,8 @@ pub fn the_load_query_reads_unretired_lists_in_creature_and_item_order_test() ->
     rows
   }
   // of the migrated database's hand-written lists, only the Xenobreeder's (migration 0072, the
-  // table's list 1) is kept: those of migration 0183 took ids 2 to 8, so the lists below take the
-  // ids 9 to 12
+  // table's list 1) is kept: those of migrations 0183 and 0188 took ids 2 to 9, so the lists below take the
+  // ids 10 to 13
   content_support.without_the_start_drop_lists(database:)
   let xenobreeder = [
     creature_drop.Row(36_884, 1, 126, False, Some(6954), Some(83)),
@@ -405,10 +405,10 @@ insert into creature_drop_list (creature_id, kills, page_url, captured, source) 
   )
   assert read()
     == [
-      creature_drop.Row(100, 11, 10, False, Some(6), Some(4)),
-      creature_drop.Row(100, 11, 10, False, Some(8), Some(2)),
-      creature_drop.Row(150, 12, 10, False, None, None),
-      creature_drop.Row(200, 10, 20, False, Some(9), Some(5)),
+      creature_drop.Row(100, 12, 10, False, Some(6), Some(4)),
+      creature_drop.Row(100, 12, 10, False, Some(8), Some(2)),
+      creature_drop.Row(150, 13, 10, False, None, None),
+      creature_drop.Row(200, 11, 20, False, Some(9), Some(5)),
       ..xenobreeder
     ]
     as "creature then item order, the Xenobreeder's rows last; the retired list's row is not read; a list with no row comes back with no item"
