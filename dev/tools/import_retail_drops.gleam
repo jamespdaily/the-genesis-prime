@@ -35,6 +35,7 @@ import gleam/list
 import gleam/option
 import gleam/result
 import gleam/set
+import pog
 import simplifile
 import tools/dev_database
 import tools/import_retail_record/sql as spawn_sql
@@ -44,7 +45,7 @@ import tools/retail_zone_match
 import tools/table_folder
 
 /// Why the command did not finish.
-type Failure {
+pub type Failure {
   /// `GENESIS_JABBITHOLE_DIR` is not set.
   NoRecord
   /// A file could not be read.
@@ -64,7 +65,24 @@ pub fn main() -> Nil {
 }
 
 fn run() -> Result(String, Failure) {
-  let arguments = argv.load().arguments
+  use folder <- result.try(
+    envoy.get("GENESIS_JABBITHOLE_DIR") |> result.replace_error(NoRecord),
+  )
+  use db <- result.try(dev_database.connect() |> result.map_error(Database))
+  use tables <- result.try(
+    table.read(from: table_folder.path()) |> result.map_error(TablesUnreadable),
+  )
+  import_over(db:, folder:, tables:, arguments: argv.load().arguments)
+}
+
+/// The command over a connection: the import of the record in `folder` into `db`'s database,
+/// with the client's `tables` and the command's `arguments`. Gives the command's report.
+pub fn import_over(
+  db db: pog.Connection,
+  folder folder: String,
+  tables tables: store.Tables,
+  arguments arguments: List(String),
+) -> Result(String, Failure) {
   let list_all = list.contains(arguments, "--list")
   let dry_run = list.contains(arguments, "--dry-run")
   let mode = case dry_run {
@@ -72,9 +90,6 @@ fn run() -> Result(String, Failure) {
     False ->
       Write(accept_smaller: list.contains(arguments, "--accept-smaller-read"))
   }
-  use folder <- result.try(
-    envoy.get("GENESIS_JABBITHOLE_DIR") |> result.replace_error(NoRecord),
-  )
   let file = folder <> "/npcs.jsonl"
   use text <- result.try(
     simplifile.read(file)
@@ -82,11 +97,7 @@ fn run() -> Result(String, Failure) {
       Unreadable(file:, reason: simplifile.describe_error(error))
     }),
   )
-  use db <- result.try(dev_database.connect() |> result.map_error(Database))
   use language <- result.try(read_language())
-  use tables <- result.try(
-    table.read(from: table_folder.path()) |> result.map_error(TablesUnreadable),
-  )
   use spawned <- result.try(
     spawn_sql.spawned_creatures(db)
     |> result.map_error(fn(error) { Database(dev_database.failure_of(error:)) }),
@@ -176,7 +187,8 @@ fn context_of(
   )
 }
 
-fn describe(failure failure: Failure) -> String {
+/// The failure in words.
+pub fn describe(failure failure: Failure) -> String {
   case failure {
     NoRecord ->
       "GENESIS_JABBITHOLE_DIR is not set: it names the folder that holds Jabbithole's npcs.jsonl"
