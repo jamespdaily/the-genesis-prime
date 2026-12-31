@@ -1521,10 +1521,9 @@ fn missing_circle_ids(
     |> list.filter(fn(place) {
       !set.contains(nearest_to_one, place.id)
       && !list.any(units, fn(row) {
-        let dx = row.x -. place.position0
-        let dz = row.z -. place.position2
         row.world_id == place.world_id
-        && dx *. dx +. dz *. dz <=. place.radius *. place.radius
+        && squared_gap(#(row.x, row.z), centre(circle: place))
+        <=. place.radius *. place.radius
       })
     })
     |> list.map(fn(place) { place.id })
@@ -2115,17 +2114,15 @@ fn beside_none(
     let wants =
       list.filter(stand.wants, fn(want) {
         !list.any(standing, fn(other) {
-          let dx =
-            start_place.x(other.marker.place)
-            -. start_place.x(stand.marker.place)
-          let dz =
-            start_place.z(other.marker.place)
-            -. start_place.z(stand.marker.place)
           let reach =
             float.max(other.marker.row.radius, stand.marker.row.radius)
             |> float.min(widest_copy_reach)
           other.marker.row.world_id == stand.marker.row.world_id
-          && dx *. dx +. dz *. dz <=. reach *. reach
+          && start_place.squared_ground_distance(
+            first: other.marker.place,
+            second: stand.marker.place,
+          )
+          <=. reach *. reach
           && list.any(other.wants, fn(held) {
             held.creature.id == want.creature.id
           })
@@ -2248,14 +2245,9 @@ fn without_near_copies(
       let wants =
         list.filter(stand.wants, fn(want) {
           let key = #(stand.marker.row.world_id, want.creature.id)
-          !list.any(
-            result.unwrap(dict.get(centres, key), []),
-            fn(centre: #(Float, Float)) {
-              let dx = centre.0 -. here.0
-              let dz = centre.1 -. here.1
-              dx *. dx +. dz *. dz <=. radius *. radius
-            },
-          )
+          !list.any(result.unwrap(dict.get(centres, key), []), fn(centre) {
+            squared_gap(centre, here) <=. radius *. radius
+          })
         })
       let centres =
         list.fold(wants, centres, fn(centres, want) {
@@ -2813,6 +2805,20 @@ fn served_by(
   |> set.from_list
 }
 
+/// The square of the distance between two points on the ground, as (x, z), height left out, for
+/// a stored row or a circle that is no `Place` (`start_place.squared_ground_distance` for two
+/// places).
+fn squared_gap(one: #(Float, Float), other: #(Float, Float)) -> Float {
+  let dx = one.0 -. other.0
+  let dz = one.1 -. other.1
+  dx *. dx +. dz *. dz
+}
+
+/// A circle's centre on the ground, as `squared_gap` takes it.
+fn centre(circle circle: WorldLocation2) -> #(Float, Float) {
+  #(circle.position0, circle.position2)
+}
+
 /// Of `candidates`, the one whose `circle` is in the row's world and nearest it in (x, z), the
 /// lowest WorldLocation2 id first so that a tie keeps it.
 fn nearest(
@@ -2821,9 +2827,7 @@ fn nearest(
   circle circle: fn(a) -> WorldLocation2,
 ) -> Result(a, Nil) {
   let distance = fn(candidate) {
-    let dx = row.x -. circle(candidate).position0
-    let dz = row.z -. circle(candidate).position2
-    dx *. dx +. dz *. dz
+    squared_gap(#(row.x, row.z), centre(circle: circle(candidate)))
   }
   candidates
   |> list.filter(fn(candidate) { circle(candidate).world_id == row.world_id })
