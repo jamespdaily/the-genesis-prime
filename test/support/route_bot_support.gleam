@@ -260,6 +260,11 @@ fn leg_sources(route: Route, leg: Leg) -> quest_plan.Sources {
           world_zone_id: leg.zone,
         ),
         spawned: spawned(route.world, leg.world),
+        units: row_data.units_in(
+          tables: route.world.tables,
+          settings: route.world.started.settings,
+          world_id: leg.world,
+        ),
         world_id: leg.world,
         zone: leg.zone,
       )

@@ -426,19 +426,19 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoSpawnRow
     | aside_kind.NoTerminal
     | aside_kind.NoReceiver
-    | aside_kind.UnknownQuest -> Server
+    | aside_kind.UnknownQuest
+    | aside_kind.NeedsRide -> Server
     aside_kind.UnhandledObjective
     | aside_kind.NoToolUnit
     | aside_kind.GroupCreature
-    | aside_kind.RepeatedDeath
-    | aside_kind.NeedsRide
-    | aside_kind.WaitsOnQuest -> Bot
+    | aside_kind.RepeatedDeath -> Bot
     aside_kind.NoUnitStands
     | aside_kind.StuckAfterTheLanding
     | aside_kind.HeldObjective
     | aside_kind.NoCollectSource
     | aside_kind.NoChecklistWay
-    | aside_kind.NoVirtualWay -> NotSettled
+    | aside_kind.NoVirtualWay
+    | aside_kind.WaitsOnQuest -> NotSettled
   }
 }
 

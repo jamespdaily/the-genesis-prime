@@ -42,6 +42,10 @@ Prerequisite	7759	the visibility of creature 18029	quest_plan_test
 PathSoldierActivate	217	the soldier row of objective 6181	quest_plan_test
 Creature2	16630	the other creature of quest 4536	quest_plan_test
 Creature2	21146	a giver and receiver of quest 5284	quest_plan_test
+Quest2	5465	a quest the visibility of creature 18029 reads	quest_plan_test
+Quest2	4825	a quest the visibility of creature 18029 reads	quest_plan_test
+Spell4	30849	the spell of the cast goal of quest 5625	quest_plan_test
+Spell4	45764	the spell of the type 35 goal of quest 8825	quest_plan_test
 [Creature2]
 ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRaceId	creature2DifficultyId	creature2ArcheTypeId	creature2TierId	creature2ModelInfoId	creature2DisplayGroupId	creature2OutfitGroupId	prerequisiteIdVisibility	modelScale	spell4IdActivate00	spell4IdActivate01	spell4IdActivate02	spell4IdActivate03	prerequisiteIdActivateSpell00	prerequisiteIdActivateSpell01	prerequisiteIdActivateSpell02	prerequisiteIdActivateSpell03	activateSpellCastTime	activateSpellMinRange	activateSpellMaxRange	localizedTextIdActivateSpellText	spell4VisualGroupIdActivateSpell	trainerClassIdMask	tradeSkillIdTrainer	tradeSkillIdStation	questIdGiven00	questIdGiven01	questIdGiven02	questIdGiven03	questIdGiven04	questIdGiven05	questIdGiven06	questIdGiven07	questIdGiven08	questIdGiven09	questIdGiven10	questIdGiven11	questIdGiven12	questIdGiven13	questIdGiven14	questIdGiven15	questIdGiven16	questIdGiven17	questIdGiven18	questIdGiven19	questIdGiven20	questIdGiven21	questIdGiven22	questIdGiven23	questIdGiven24	questIdReceive00	questIdReceive01	questIdReceive02	questIdReceive03	questIdReceive04	questIdReceive05	questIdReceive06	questIdReceive07	questIdReceive08	questIdReceive09	questIdReceive10	questIdReceive11	questIdReceive12	questIdReceive13	questIdReceive14	questIdReceive15	questIdReceive16	questIdReceive17	questIdReceive18	questIdReceive19	questIdReceive20	questIdReceive21	questIdReceive22	questIdReceive23	questIdReceive24	questAnimStateId	prerequisiteIdAnimState	questAnimObjectiveIndex	flags	uiFlags	activationFlags	aimYawConstraint	aimPitchUpConstraint	aimPitchDownConstraint	item2IdMTXKey00	item2IdMTXKey01	creature2FamilyId	creature2TractId	bindPointId	resourceConversionGroupId	taxiNodeId	pathScientistExperimentationId	datacubeId	datacubeVolumeId	factionId	minLevel	maxLevel	rescanCooldownTypeEnum	rescanCooldown	creature2AffiliationId	itemIdDisplayItemRight	soundEventIdAggro	soundEventIdAware	soundImpactDescriptionIdOrigin	soundImpactDescriptionIdTarget	soundSwitchIdModel	soundCombatLoopId	randomTextLineIdGoodbye00	randomTextLineIdGoodbye01	randomTextLineIdGoodbye02	randomTextLineIdGoodbye03	randomTextLineIdGoodbye04	randomTextLineIdGoodbye05	randomTextLineIdGoodbye06	randomTextLineIdGoodbye07	randomTextLineIdGoodbye08	randomTextLineIdGoodbye09	randomTextLineIdHello00	randomTextLineIdHello01	randomTextLineIdHello02	randomTextLineIdHello03	randomTextLineIdHello04	randomTextLineIdHello05	randomTextLineIdHello06	randomTextLineIdHello07	randomTextLineIdHello08	randomTextLineIdHello09	randomTextLineIdIntro	localizedTextIdDefaultGreeting	randomTextLineIdReturn00	randomTextLineIdReturn01	randomTextLineIdReturn02	randomTextLineIdReturn03	randomTextLineIdReturn04	randomTextLineIdReturn05	randomTextLineIdReturn06	randomTextLineIdReturn07	randomTextLineIdReturn08	randomTextLineIdReturn09	localizedTextIdReturnGreeting	randomTextLineIdCompleted	localizedTextIdCompletedGreeting	unitVoiceTypeId	gossipSetId	unitVisualTypeId	spell4VisualGroupIdAttached	genericStringGroupsIdInteractContext	creature2ActionSetId	creature2ActionTextId	pathMissionIdSoldier	instancePortalId	modelSequenceIdAnimationPriority00	modelSequenceIdAnimationPriority01	modelSequenceIdAnimationPriority02	modelSequenceIdAnimationPriority03	modelSequenceIdAnimationPriority04	prerequisiteIdPriority00	prerequisiteIdPriority01	prerequisiteIdPriority02	prerequisiteIdPriority03	prerequisiteIdPriority04	donutDrawDistance	archiveArticleIdInteractUnlock	tradeskillHarvestingInfoId	ccStateImmunitiesFlags	creature2ResistId	unitVehicleId	creature2DisplayInfoIdPortraitOverride
 16630	0	Yeti Alpha - Algoroc T1 [AG1-CBC]	151557	2	99	5	20	1	1411	24972	0	0	0x3fe00000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16388	0	0	0x00000000	0x00000000	0x00000000	0	0	0	10	0	0	0	0	0	0	743	7	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
@@ -72,6 +76,9 @@ ID	creature2Id	unitPropertyIndex	unitPropertyValue
 19558	33385	124	0x437a0000
 [Item2]
 ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	itemImbuementId	item2FamilyId	item2CategoryId	item2TypeId	itemDisplayId	itemSourceId	classRequired	raceRequired	faction2IdRequired	powerLevel	requiredLevel	requiredItemLevel	prerequisiteId	equippedSlotFlags	maxStackCount	maxCharges	expirationTimeMinutes	quest2IdActivation	quest2IdActivationRequired	questObjectiveActivationRequired	tradeskillAdditiveId	tradeskillCatalystId	housingDecorInfoId	housingWarplotBossTokenId	genericUnlockSetId	flags	bindFlags	buyFromVendorStackCount	currencyTypeId0	currencyTypeId1	currencyAmount0	currencyAmount1	currencyTypeId0SellToVendor	currencyTypeId1SellToVendor	currencyAmount0SellToVendor	currencyAmount1SellToVendor	itemColorSetId	supportPowerPercentage	localizedTextIdName	localizedTextIdTooltip	buttonTemplate	buttonIcon	soundEventIdEquip
+12706	3	8	0	3	0	0	1	1	5	3858	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	168253	0		Icon_ItemArmorFeet_UI_Item_Focal_Boot_001	0
+12732	3	13	0	3	0	0	1	2	8	4120	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	168322	0		Icon_ItemArmorChest_shirt_0003	0
+12739	3	10	0	3	0	0	1	1	1	3859	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	168358	0		Icon_ItemArmorChest_shirt_0004	0
 13449	3	7	0	3	0	0	1	3	16	4161	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	200626	0		Icon_ItemArmorLegs_pants_0002	0
 13453	3	7	0	3	0	0	1	2	8	4140	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	200631	0		Icon_ItemArmorChest_shirt_0001	0
 14049	3	57	0	3	0	0	15	7	299	0	106	0	0	0	23	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	204905	0			0
@@ -82,11 +89,22 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 27948	3	9	0	3	0	0	15	7	301	0	110	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	427980	0			0
 27949	3	10	0	3	0	0	15	7	301	0	112	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	427981	0			0
 28016	3	7	0	3	0	0	1	1	5	3814	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	429822	0		Icon_ItemArmorFeet_UI_Item_Focal_Boot_001	0
+28077	3	8	0	3	0	0	1	3	16	4117	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	430601	0		Icon_ItemArmorLegs_pants_0002	0
+28078	3	9	0	3	0	0	1	3	20	4119	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	430602	0		Icon_ItemArmorHands_UI_Item_Battle_Glove_001	0
 28389	8	49	0	3	0	0	15	7	299	0	107	0	0	0	23	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	434128	0			0
 76426	3	14	0	3	0	0	1	2	8	0	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693153	0			0
 76427	3	11	0	3	0	0	1	2	8	0	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693154	0			0
 76428	3	11	0	3	0	0	1	1	5	0	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693155	0			0
 76429	3	14	0	3	0	0	1	3	16	0	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693156	0			0
+76457	3	13	0	3	0	0	1	3	16	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693184	0			0
+76458	3	8	0	3	0	0	1	2	8	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693185	0			0
+76459	3	10	0	3	0	0	1	2	8	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693186	0			0
+76460	3	10	0	3	0	0	1	1	5	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693187	0			0
+76461	3	14	0	3	0	0	1	3	20	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693188	0			0
+76462	3	10	0	3	0	0	1	2	9	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693189	0			0
+76463	3	9	0	3	0	0	1	2	9	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693190	0			0
+76464	3	14	0	3	0	0	1	2	9	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693191	0			0
+76465	3	9	0	3	0	0	1	1	1	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693192	0			0
 76536	3	11	0	3	0	0	1	1	6	0	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693263	0			0
 76537	3	14	0	3	0	0	1	2	12	0	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693264	0			0
 76538	3	8	0	3	0	0	1	2	12	0	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693265	0			0
@@ -94,6 +112,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 77052	9	40	0	3	0	0	15	7	299	0	105	0	0	0	23	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693779	0			0
 [ItemDisplay]
 ID	description	item2TypeId	objectModel	objectModelL	objectTexture0	objectTexture1	modelTextureIdObject00	modelTextureIdObject01	skinnedModel	skinnedModelL	skinnedTexture0	skinnedTexture1	modelTextureIdSkinned00	modelTextureIdSkinned01	attachedModel	modelAttachmentIdAttached	attachedTexture0	attachedTexture1	modelTextureIdAttached00	modelTextureIdAttached01	componentRegionFlags	componentPriority	skinMaskMap	skinColorMap	skinNormalMap	skinDyeMap	armorMaskMap	armorColorMap	armorNormalMap	armorDyeMap	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	soundImpactDescriptionId	ItemVisualTypeId	soundReplaceDescriptionId	itemColorSetId	dyeChannelFlags	modelPoseId	modelPoseBlend	shaderPreset00	shaderPreset01
+1407	WPN_Rifle2H_MonkizookaBazooka_000_NoHandle	49	Art\\Item\\Weapon\\Rifle_2H\\Monkizooka_Bazooka_000\\WPN_Rifle2H_MonkizookaBazooka_000.m3				0	0					0	0		0			0	0	0	0									166	170	0	0	21	0	0	0	0	0	0x00000000	0	0
 2214	OUTFIT_ExileJudge_withHat	33					0	0	Art\\Item\\Outfit\\ExileJudge\\OUTFIT_ExileJudge.M3				0	0		0			0	0	0	110						Art\\Item\\Outfit\\ExileJudge\\Textures\\exilejudge_M_Color.tga	Art\\Item\\Outfit\\ExileJudge\\Textures\\exilejudge_M_dxtnormal.tga	Art\\Item\\Outfit\\ExileJudge\\Textures\\exilejudge_M_Dye.tga	124	86	0	0	0	0	0	0	7	0	0x00000000	0	0
 [Prerequisite]
 ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisiteComparisonId0	prerequisiteComparisonId1	prerequisiteComparisonId2	objectId0	objectId1	objectId2	value0	value1	value2	localizedTextIdFailure
@@ -105,15 +124,18 @@ ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisit
 13206	0	11	11	0	1	1	0	13203	13204	0	0	0	0	0
 13207	1	11	11	11	1	1	1	13206	13205	13208	0	0	0	0
 13208	0	117	6	6	2	2	2	242	4784	4784	0	2	3	0
+14315	0	15	0	0	2	0	0	0	0	0	30849	0	0	0
 22292	1	6	6	0	1	1	0	8986	8986	0	1	2	0	0
 [Quest2]
 ID	localizedTextIdTitle	localizedTextIdText	flags	conLevel	type	preq_level	preq_flags	preq_quest0	preq_quest01	preq_quest02	preq_race	preq_item	questPlayerFactionEnum	worldZoneId	localizedTextIdCompletionOverride	reward_xpOverride	reward_cashOverride	pushed_itemId0	pushed_itemId01	pushed_itemId02	pushed_itemId03	pushed_itemId04	pushed_itemId05	pushed_itemCount0	pushed_itemCount01	pushed_itemCount02	pushed_itemCount03	pushed_itemCount04	pushed_itemCount05	objective0	objective01	objective02	objective03	objective04	objective05	localizedTextIdGiverTextUnknown	localizedTextIdGiverTextAccepted	localizedTextIdReceiverTextAccepted	localizedTextIdReceiverTextAchieved	localizedTextIdGiverSayAccepted	localizedTextIdReceiverSayCompleted	preq_class	groupId	factionIdPreq0	factionIdPreq01	factionIdPreq02	factionLevelPreq0	factionLevelPreq01	factionLevelPreq02	factionLevelCompPreq0	factionLevelCompPreq01	factionLevelCompPreq02	questIdExclusionPreq0	questIdExclusionPreq1	questIdExclusionPreq2	localizedTextIdAcceptResponse	localizedTextIdCompleteResponse	WorldLocation2IdReceiver	worldLocation2IdAltReceiver00	worldLocation2IdAltReceiver01	worldLocation2IdAltReceiver02	prerequisiteIdAltReceiver00	prerequisiteIdAltReceiver01	prerequisiteIdAltReceiver02	questDirectionIdAltReceiver00	questDirectionIdAltReceiver01	questDirectionIdAltReceiver02	localizedTextIdCompletedSummary	localizedTextIdGiverIncompleteResponse	localizedTextIdReceiverIncompleteResponse	quest2DifficultyId	maxTimeAllowedMS	prerequisiteId	questShareEnum	subMissionPathType	localizedTextIdCompletedObjectiveShort	quest2SubTypeId	localizedTextIdMoreInfoSay00	localizedTextIdMoreInfoSay01	localizedTextIdMoreInfoSay02	localizedTextIdMoreInfoSay03	localizedTextIdMoreInfoSay04	localizedTextIdMoreInfoText00	localizedTextIdMoreInfoText01	localizedTextIdMoreInfoText02	localizedTextIdMoreInfoText03	localizedTextIdMoreInfoText04	virtualItemIdPushed00	virtualItemIdPushed01	virtualItemIdPushed02	virtualItemIdPushed03	virtualItemPushedCount00	virtualItemPushedCount01	virtualItemPushedCount02	virtualItemPushedCount03	virtualItemPushedObjectiveFlagsEnum00	virtualItemPushedObjectiveFlagsEnum01	virtualItemPushedObjectiveFlagsEnum02	virtualItemPushedObjectiveFlagsEnum03	questDirectionIdCompletion	faction2IdRewardReputation00	faction2IdRewardReputation01	rewardReputationOverride00	rewardReputationOverride01	questCategoryId	localizedTextIdGiverSayDecline	periodicQuestGroupId	periodicQuestWeight	questRepeatPeriodEnum	questContentFinderTypeEnum	groupSize
 4784	158458	158461	0	9	0	6	0	5234	0	0	0	0	0	455	158469	0	0	0	0	0	0	0	0	0	0	0	0	0	0	6633	6635	6634	0	0	0	158627	176705	0	158882	176706	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	158466	158467	27217	0	0	0	0	0	0	0	0	0	158462	496367	0	3	0	0	1	-1	183342	0	757638	0	0	0	0	757639	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	260	0	0x00000000	0x00000000	34	496366	0	1	0	0	0
+4825	160169	160924	4	12	0	9	0	4987	4826	0	0	0	0	463	160790	0	0	0	0	0	0	0	0	0	0	0	0	0	0	6777	6776	6769	8097	0	0	160926	201414	160927	160928	187719	488510	0	0	0	0	0	0	0	0	false	false	false	0	0	0	160933	160934	16973	0	0	0	0	0	0	0	0	0	160925	0	160935	4	0	0	0	-1	183568	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	260	0	0x00000000	0x00000000	34	488511	0	1	0	0	0
 4826	160177	160992	2098180	12	6	9	0	0	0	0	0	0	0	463	160997	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	160993	178706	178707	160995	187721	197754	0	0	0	0	0	0	0	0	false	false	false	0	0	0	162631	162632	16973	0	0	0	0	0	0	0	0	0	160996	499200	0	1	0	0	0	-1	183569	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	260	0	0x00000000	0x00000000	34	416734	0	1	0	0	0
 5126	174191	174196	0	23	11	20	0	0	0	0	0	0	0	1345	174192	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7376	7377	7378	0	0	0	174198	0	174372	174373	193691	174374	0	0	0	0	0	0	0	0	false	false	false	0	0	0	174203	174204	15036	0	0	0	0	0	0	0	0	0	174197	0	524543	3	0	0	1	-1	174193	74	410298	410300	0	0	0	410299	410301	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	905	0	0x00000000	0x00000000	40	410302	0	1	0	0	0
 5270	185480	185506	2097152	13	6	10	0	4829	0	0	0	0	0	122	185481	0	34	0	0	0	0	0	0	0	0	0	0	0	0	18860	0	0	0	0	0	185508	185509	498996	185510	498995	498997	0	0	0	0	0	0	0	0	false	false	false	0	0	0	185517	185518	49373	0	0	0	0	0	0	0	0	0	185507	498998	498999	1	0	0	0	-1	185482	71	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	903	0	0x00000000	0x00000000	64	417277	0	1	0	0	0
 5284	186232	190328	33	8	8	6	0	0	0	0	0	0	0	459	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	186239	0	0	0	375219	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	186237	186238	0	0	0	0	0	0	0	0	0	0	190329	0	0	6	0	7127	0	-1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	34	0	0	1	0	0	0
 5312	188677	188712	2098180	14	6	14	0	0	0	0	0	0	0	122	188710	0	45	0	0	0	0	0	0	0	0	0	0	0	0	18862	18863	0	0	0	0	188678	0	0	188726	188723	642584	0	0	0	0	0	0	0	0	false	false	false	9898	9367	0	642581	642583	49373	0	0	0	0	0	0	0	0	0	188722	0	0	1	0	0	0	-1	188711	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	903	0	0x00000000	0x00000000	64	642582	0	1	0	0	0
+5465	197473	197480	4	12	0	9	0	4842	0	0	0	0	0	463	197474	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8047	0	0	0	0	0	197482	315067	197484	197485	197483	315073	0	0	0	0	0	0	0	0	false	false	false	0	0	0	197486	197487	16913	0	0	0	0	0	0	0	0	0	197481	197494	197495	4	0	0	1	-1	197475	6	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	260	0	0x00000000	0x00000000	34	416720	0	1	0	0	0
 5625	204736	206714	8	9	0	6	0	0	0	0	0	0	1	583	206245	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16486	8388	0	0	0	0	206654	0	206721	206739	206713	293009	0	0	0	0	0	0	0	0	false	false	false	0	0	0	206897	206898	18137	0	0	0	0	0	0	0	0	0	214735	0	695150	3	0	0	1	-1	206246	0	483387	0	0	0	0	483388	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	609	0	0x00000000	0x00000000	36	206720	0	1	0	0	0
 5853	222261	222262	0	28	0	25	0	5852	5851	0	0	0	2	203	222269	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8896	8895	8994	0	0	0	222264	0	222265	222266	536945	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	222267	222268	19445	0	0	0	0	0	0	0	0	0	222263	0	536946	5	0	0	1	-1	222270	13	536957	0	0	0	0	536958	0	0	0	0	28	0	0	0	12	0	0	0	-125	-1	-1	-1	0	905	919	0x00000000	0x00000000	40	374693	0	1	0	0	0
 6603	259519	264447	0	6	0	5	1	6602	6811	9454	0	0	1	78	469576	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10269	10267	10268	0	0	0	263888	266512	263890	263891	263889	432326	0	0	0	0	0	0	0	0	false	false	false	0	0	0	266525	266526	23722	0	0	0	0	0	0	0	0	0	264454	472576	472577	3	0	0	1	-1	469577	0	757660	0	0	0	0	757661	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	915	942	0x00000000	0x00000000	37	281120	0	1	0	0	0
@@ -124,6 +146,9 @@ ID	localizedTextIdTitle	localizedTextIdText	flags	conLevel	type	preq_level	preq_
 ID	quest2Id	quest2RewardTypeId	objectId	objectAmount	flags
 1795	4784	1	13453	1	1
 1797	4784	1	28016	1	1
+1845	5465	1	28077	1	1
+1846	5465	1	12732	1	1
+2195	4825	1	28078	1	1
 2790	5126	1	14049	1	1
 2791	5126	1	28389	1	1
 3609	6603	1	15578	1	1
@@ -133,10 +158,21 @@ ID	quest2Id	quest2RewardTypeId	objectId	objectAmount	flags
 3781	6603	1	27948	1	1
 3786	6603	1	27949	1	1
 4834	4784	1	13449	1	1
+4842	5465	1	12706	1	1
+4851	4825	1	12739	1	1
 7226	4784	1	76426	1	1
 7227	4784	1	76427	1	1
 7228	4784	1	76428	1	1
 7229	4784	1	76429	1	1
+7257	5465	1	76457	1	1
+7258	5465	1	76458	1	1
+7259	5465	1	76459	1	1
+7260	5465	1	76460	1	1
+7261	4825	1	76461	1	1
+7262	4825	1	76462	1	1
+7263	4825	1	76463	1	1
+7264	4825	1	76464	1	1
+7265	4825	1	76465	1	1
 7336	7000	1	76536	1	1
 7337	7000	1	76537	1	1
 7338	7000	1	76538	1	1
@@ -147,9 +183,14 @@ ID	type	flags	data	count	localizedTextIdFull	worldLocationsIdIndicator00	worldLo
 6633	22	4	1952	1	158470	13033	0	0	0	0	183343	0	0
 6634	5	7	0	1	158471	13034	0	0	0	0	183345	7565	0
 6635	3	7	17215	1	159650	13033	0	0	0	0	183344	0	0
+6769	12	3	19368	1	160919	14399	0	0	0	0	176755	0	0
+6776	12	3	19379	1	160920	14457	0	0	0	0	176753	0	0
+6777	12	3	19369	1	160921	13236	0	0	0	0	176754	0	0
 7376	32	0	258	12	174260	15044	15047	15046	15048	0	174261	5339	0
 7377	32	0	259	12	174262	15042	0	0	0	0	174263	5340	0
 7378	11	0	0	1	174264	15041	0	0	0	0	174265	0	0
+8047	32	4	310	8	197476	16914	40308	0	0	0	197477	4195	0
+8097	12	3	23593	1	199163	28106	0	0	0	0	199164	0	0
 8388	8	7	12670	8	206243	18138	41140	41141	0	0	206244	8493	0
 8895	18	3	2787	3	223874	19605	0	0	0	0	223875	2787	0
 8896	14	0	2788	5	223876	19605	0	0	0	0	223877	2788	0
@@ -169,16 +210,21 @@ ID	type	flags	data	count	localizedTextIdFull	worldLocationsIdIndicator00	worldLo
 18863	17	160	122	1	642571	15902	36974	0	0	0	642572	12490	0
 [Spell4]
 ID	description	spell4BaseIdBaseSpell	tierIndex	ravelInstanceId	castTime	spellDuration	spellCoolDown	targetMinRange	targetMaxRange	targetVerticalRange	casterInnateRequirement0	casterInnateRequirement1	casterInnateRequirementValue0	casterInnateRequirementValue1	casterInnateRequirementEval0	casterInnateRequirementEval1	targetBeginInnateRequirement	targetBeginInnateRequirementValue	targetBeginInnateRequirementEval	innateCostType0	innateCostType1	innateCost0	innateCost1	innateCostEMMId0	innateCostEMMId1	channelInitialDelay	channelMaxTime	channelPulseTime	localizedTextIdActionBarTooltip	stackPriority	spell4VisualGroupId	spell4IdCastEvent00	spell4IdCastEvent01	spell4IdCastEvent02	spell4IdCastEvent03	spell4ReagentId00	spell4ReagentId01	spell4ReagentId02	spell4RunnerId00	spell4RunnerId01	runnerTargetTypeEnum00	runnerTargetTypeEnum01	prerequisiteIdRunner00	prerequisiteIdRunner01	abilityChargeCount	abilityRechargeTime	abilityRechargeCount	thresholdTime	abilityPointCost	trainingCost	spellChannelFlags	ignoreFollowTimeMs	spell4IdMechanicAlternateSpell	spell4IdPetSwitch	spell4TagId00	spell4TagId01	spell4TagId02	spell4TagId03	spell4TagId04	localizedTextIdCasterIconSpellText	localizedTextIdPrimaryTargetIconSpellText	localizedTextIdSecondaryTargetIconSpellText	localizedTextIdLASTier	localizedTextIdTooltipCastInfo	localizedTextIdTooltipCostInfo	tooltipCastTime	spell4AoeTargetConstraintsId	spell4ConditionsIdCaster	spell4ConditionsIdTarget	spell4CCConditionsIdCaster	spell4CCConditionsIdTarget	spellCoolDownIdGlobal	spellCoolDownId00	spellCoolDownId01	spellCoolDownId02	spell4GroupListId	missileSpeed	minMissileSpeed	spell4ClientMissileId00	spell4ClientMissileId01	spell4ClientMissileId02	spell4ClientMissileId03	spell4ClientMissileId04	spell4ClientMissileId05	globalCooldownEnum	propertyFlags	uiFlags	spell4StackGroupId	prerequisiteIdCasterCast	prerequisiteIdTargetCast	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	castEventConditionEnum00	castEventConditionEnum01	castEventConditionEnum02	castEventConditionEnum03	castEventTargetFlags00	castEventTargetFlags01	castEventTargetFlags02	castEventTargetFlags03	spellCastStealthChange	prerequisiteIdAoeTarget	prerequisiteIdAoePreferredTarget
+30849	Aggression Intensifier Pumera Modifier - Q5625 - Tier 1	17238	1	0	2000	0	2000	0x00000000	0x41c80000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	206251	100	12195	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	206248	206249	206250	0	0	0	0	0	7	4	1	0	100	0	0	0	0	0	0	3597	0	0	0	0	0	0	587	0	0	0	14315	0	0	0	0	0	0	0	0	0	0	0	0	0
 35892	Summon Rowsdower Companion - Auroria T4 - Settler Infrastructure - Tier 1	21512	1	0	0	0	0	0x00000000	0x00000000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	287713	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	287715	287716	0	0	0	0	0	0	1	15	1	0	100	0	0	0	1253	0	0	0	0	0	0	0	0	0	512	0	276	0	0	22735	0	0	0	0	0	0	0	0	0	0	0	0
 35900	Pet Rowsdower - Auroria - Tract 4 - Activate Flavor Rowsdower - Tier 1	21520	1	0	0	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	6374	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	15	1	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	262697	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
 42386	q5666 - opening egg sac - twh - Tier 1	26577	1	0	3000	0	0	0x00000000	0x40000000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	8332	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	15	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	262696	6	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+45764	Q8825 - Spider Grow and Pop - Celestion - T2 - VEW - Tier 1	29792	1	0	4000	0	2000	0x00000000	0x41700000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	431344	100	9447	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	431524	431525	431526	0	0	0	0	0	1	15	1	0	0	0	0	0	0	0	0	6413	0	0	0	0	0	2	67	0	276	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
 [Spell4Base]
 ID	localizedTextIdName	spell4HitResultId	spell4TargetMechanicId	spell4TargetAngleId	spell4PrerequisiteId	spell4ValidTargetId	targetGroupIdCastGroup	creature2IdPositionalAoe	parameterAEAngle	parameterAEMaxAngle	parameterAEDistance	parameterAEMaxDistance	targetGroupIdAoeGroup	spell4BaseIdPrerequisiteSpell	worldZoneIdZoneRequired	spell4SpellTypesIdSpellType	icon	castMethod	school	spellClass	weaponSlot	castBarType	mechanicAggressionMagnitude	mechanicDominationMagnitude	modelSequencePriorityCaster	modelSequencePriorityTarget	classIdPlayer	clientSideInteractionId	targetingFlags	telegraphFlagsEnum	localizedTextIdLASTierPoint	lasTierPointTooltipData00	lasTierPointTooltipData01	lasTierPointTooltipData02	lasTierPointTooltipData03	lasTierPointTooltipData04	lasTierPointTooltipData05	lasTierPointTooltipData06	lasTierPointTooltipData07	lasTierPointTooltipData08	lasTierPointTooltipData09
+17238	206247	8	3	1	1	6	3363	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4	Icon_SkillMind_UI_espr_mndlsh	0	0	0	0	1	0x00000000	0x00000000	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
 21512	287714	1	1	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4	Icon_ItemMisc_UI_Item_Donut	0	0	37	0	1	0x00000000	0x00000000	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
 21520	287774	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4	Icon_ItemMisc_Cog	0	0	0	0	1	0x00000000	0x00000000	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
 26577	378540	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4		0	0	40	0	1	0x00000000	0x00000000	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+29792	431345	8	3	1	1	9	6525	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	1580	4	ClientSprites:Icon_SkillEngineer_Feedback	8	0	39	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
 [Spell4Effects]
 ID	spellId	targetFlags	effectType	damageType	delayTime	tickTime	durationTime	flags	dataBits00	dataBits01	dataBits02	dataBits03	dataBits04	dataBits05	dataBits06	dataBits07	dataBits08	dataBits09	innateCostPerTickType0	innateCostPerTickType1	innateCostPerTick0	innateCostPerTick1	emmComparison	emmValue	threatMultiplier	spell4EffectGroupListId	prerequisiteIdCasterApply	prerequisiteIdTargetApply	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	prerequisiteIdTargetSuspend	parameterType00	parameterType01	parameterType02	parameterType03	parameterValue00	parameterValue01	parameterValue02	parameterValue03	phaseFlags	orderIndex
+56829	30849	2	81	0	0	0	0	0	1	8806	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
 73248	35892	1	98	0	0	0	300000	0	32358	1	1	0	1171	0	0	0	1	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
 73249	35892	1	17	0	0	0	300000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	1
 73270	35900	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
@@ -186,11 +232,24 @@ ID	spellId	targetFlags	effectType	damageType	delayTime	tickTime	durationTime	fla
 96278	42386	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
 96279	42386	2	107	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
 96280	42386	2	97	0	500	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+106741	45764	2	18	0	0	0	2000	0	1073741824	2000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	4	0
+106743	45764	2	81	2	0	0	0	0	1	15736	0	0	0	0	3	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	8	1
+106795	45764	1	112	0	0	0	4000	0	0	1407	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	2
+107376	45764	2	4	0	0	0	2000	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-65532	3
+130910	45764	2	97	0	500	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-65528	4
+[SpellPhase]
+ID	phaseDelay	phaseFlags	orderIndex	spell4IdOwner
+7159	0	0	0	45764
+7160	1	0	1	45764
+7161	999	0	2	45764
+7162	1000	0	3	45764
 [TargetGroup]
 ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
 2787	223873	9	25575	0	0	0	0	0	0
 2788	223895	1	26248	0	0	0	0	0	0
+3363	0	1	24268	0	0	0	0	0	0
 4015	0	1	32882	33411	45892	33385	0	0	0
+4195	311514	1	35240	0	0	0	0	0	0
 5319	0	1	24266	25451	41216	50855	61555	0	0
 5339	0	1	19888	20776	20775	20779	61864	0	0
 5340	0	1	19877	19876	0	0	0	0	0
@@ -209,6 +268,7 @@ ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
 ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
 15036	0x3f800000	0x00000000	0x45a7685f	0xc453d789	0xc4a0bf67	0x00000000	0x00000000	0x00000000	0x3f800000	51	1092	1
 15902	0x3f800000	0x00000000	0x45836fc5	0xc4828aea	0xc57a999e	0x00000000	0x3f2b8430	0x00000000	0x3f3e0c38	51	21	-1
+16913	0x40a00000	0x00000000	0x458abb20	0xc489970f	0xc5745ff5	0x00000000	0x00000000	0x00000000	0x3f800000	51	28	-1
 16973	0x4154a977	0x00000000	0x45971ccc	0xc485e6e5	0xc583e629	0xae21f000	0x00000000	0x34e5054e	0x3f800000	51	786	-1
 18137	0x3f800000	0x00000000	0xc5977823	0xc46b21d1	0xc496482d	0xbb87e630	0x38b4b703	0xbbc0eb3b	0x3f7ffe4d	22	585	-1
 18138	0x42b87d54	0x00000000	0xc595128e	0xc46902b7	0xc4892754	0x00000000	0x00000000	0x00000000	0x3f800000	22	1296	-1

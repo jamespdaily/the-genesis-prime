@@ -1387,7 +1387,13 @@ pub fn a_candidate_respects_level_exclusion_and_item_test() -> Nil {
   let first = completed_after_the_first(quests: [])
   assert offered(log: first, quest: 3487) == Error(quest_plan.Declined(3487, 3))
     as "a level 2 quest is not taken at level 1"
-  assert offered(log: quest_plan.with_level(log: first, level: 2), quest: 3487)
+  // 3487's giver, Creature2 12959, has prerequisiteIdVisibility 3300: quest 3673 is achieved
+  // or completed.
+  let after_3673 = completed_after_the_first(quests: [3673])
+  assert offered(
+      log: quest_plan.with_level(log: after_3673, level: 2),
+      quest: 3487,
+    )
     == Ok(Nil)
     as "it is taken at level 2"
   let held =
@@ -3303,14 +3309,14 @@ pub fn a_set_aside_quest_is_not_among_the_refusals_test() -> Nil {
       "a checklist with no creature to press",
     ))
     |> quest_plan.sent(action: Pass(
-      3487,
+      3741,
       Some(0),
       aside_kind.UnhandledObjective,
-      "quest 3487 slot 0 is an objective of type 10",
+      "quest 3741 slot 0 is an objective of type 10",
     ))
   assert list.length(quest_plan.aside(log:)) == 2 as "both are set aside"
   let refusals = refusals_of(log:)
-  list.each([3673, 3487], fn(quest_id) {
+  list.each([3673, 3741], fn(quest_id) {
     assert list.contains(refusals.offered, quest_id)
       as { int.to_string(quest_id) <> " is offered although it is set aside" }
     assert !list.contains(refused_ids(refusals:), quest_id)
