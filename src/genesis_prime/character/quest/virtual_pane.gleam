@@ -206,9 +206,9 @@ pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
 
 /// Why the slot is stopped from the tables alone, taking every creature to stand and none to
 /// have a creature set: the stop a reader without the stored spawns and set rows (the bot's
-/// plan) can name. A slot the tables alone leave
-/// counted is reported as `NoPaneCreatureStands`, the one stop only the spawns decide, and so
-/// is a slot the rule does not list (a linked one, or one that is not type 32).
+/// plan) can name. A slot the tables alone leave counted is reported as
+/// `NoPaneCreatureStands`, the one stop only the spawns decide, and so is a slot the rule does
+/// not list (a linked one, or one that is not type 32).
 pub fn stop_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
