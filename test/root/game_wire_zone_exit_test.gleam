@@ -345,7 +345,7 @@ pub fn a_player_takes_a_ship_inside_one_world_and_its_quest_counts_whole_server_
     body:,
   )
   // The count is in before the clock moves to the save.
-  let _ = read_settled(time:, game:, have:)
+  let #(_, _) = read_settled(time:, game:, have:)
   await_achieved(time:, pool:, character:, quest_id: 8852)
   game_client.close(game:)
   login_support.stop(started)
