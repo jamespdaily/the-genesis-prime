@@ -174,6 +174,9 @@ pub type Family {
   Family(
     zones: List(Int),
     spawned: Set(Int),
+    /// The Creature2 ids that have a spawn in the world the leg's exit lands in, none for a
+    /// leg with no exit.
+    past_exit: Set(Int),
     /// The units the landing world's spawns are to a TargetGroup, each with its faction and
     /// its creature set.
     units: List(target_group.Unit),
@@ -220,6 +223,20 @@ pub type Refusals {
     refused: List(Refusal),
     offered: List(Int),
   )
+}
+
+/// The log with each quest whose communicator call holds now kept as rung.
+pub fn ring(sources sources: Sources, log log: Log) -> Log {
+  todo as "the calls that hold now"
+}
+
+/// Whether past the landing no creature of these stands in the leg's world.
+pub fn stands_nowhere(
+  sources sources: Sources,
+  log log: Log,
+  creatures creatures: List(Int),
+) -> Bool {
+  todo as "whether no receiver stands"
 }
 
 /// The quests in the four groups: each Quest2 row is in exactly one, so this is the table's size
@@ -300,6 +317,14 @@ fn offered_to(
           <> quest_rule.describe(error:),
         ))
     },
+  )
+  use <- bool.lazy_guard(
+    when: log.departed
+      && quest_row.has_flag(
+      flags: row.flags,
+      flag: quest_rule.needs_mention_flag,
+    ),
+    return: fn() { todo as "whether the quest's communicator call rang" },
   )
   let givers = givers_of(tables: sources.tables, quest_id:)
   let standing = list.filter(givers, set.contains(family.spawned, _))
@@ -2829,6 +2854,7 @@ fn family_of(
   Family(
     zones: [],
     spawned: set.new(),
+    past_exit: set.new(),
     units: [],
     race_id: RaceId(own.race_id),
     class_id:,

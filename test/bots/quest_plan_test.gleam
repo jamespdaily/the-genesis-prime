@@ -3983,3 +3983,198 @@ pub fn a_completed_repeatable_quest_is_not_offered_again_test() -> Nil {
   assert offered == Error(quest_plan.Declined(5284, 2))
     as string.inspect(offered)
 }
+
+/// The Dominion sources past the landing with these creatures spawned.
+fn dominion_calls(spawned spawned: List(Int)) -> quest_plan.Sources {
+  quest_plan_support.dominion_zone_sources_over(
+    tables: fixture_tables.shared(),
+    spawned: set.from_list(spawned),
+  )
+}
+
+/// The sources with the leg's zone this one, the zones the bot's checks read kept.
+fn leg_zone(
+  sources sources: quest_plan.Sources,
+  zone zone: Int,
+) -> quest_plan.Sources {
+  let assert Some(family) = sources.zone_family as "the sources have a family"
+  quest_plan.Sources(
+    ..sources,
+    zone_family: Some(quest_plan.Family(..family, zone:)),
+  )
+}
+
+pub fn a_quest_whose_call_has_not_rung_is_not_offered_test() -> Nil {
+  // deadline: 10 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 5868 (flags 0x404, level 1, no prerequisite quest) is delivered by one
+  // CommunicatorMessages row, 2679, which asks for 5857 and 5867 Completed, and both come
+  // after 5856. Its giver is Creature2 26025; 6780's is 26024 and its receiver 26014.
+  let sources = dominion_calls(spawned: [26_025, 26_199, 26_024, 26_014])
+  let log = dominion_after_the_landing(completed: [])
+  assert quest_plan.offered(sources:, log:, quest_id: 5868)
+    == Error(quest_plan.Declined(5868, 11))
+    as "the client refuses a quest of flag 0x400 it does not hold Mentioned (code 11)"
+  let action = quest_plan.next(sources:, log:)
+  let assert Accept(quest_id: 6780, ..) = action as string.inspect(action)
+  Nil
+}
+
+pub fn a_quest_whose_call_rings_is_mentioned_and_accepted_test() -> Nil {
+  // deadline: 10 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Row 2679 holds once 5857 and 5867 are Completed; its creature, 26025, gives 5868.
+  let sources = dominion_calls(spawned: [26_025, 26_199])
+  let log = dominion_after_the_landing(completed: [5856, 6780, 5857, 5867])
+  assert quest_plan.next(sources:, log:)
+    == Accept(quest_id: 5868, givers: [26_025], mention: True)
+}
+
+pub fn a_call_that_rang_while_a_quest_ran_is_kept_after_it_test() -> Nil {
+  // deadline: 10 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Row 2678 delivers 5867 while 5857 is Accepted or Achieved (state 12), in WorldZone 1304,
+  // under Prerequisite 19054. The client keeps the mention once 5857 is completed.
+  let sources = dominion_calls(spawned: [26_025])
+  let running =
+    dominion_after_the_landing(completed: [5856, 6780])
+    |> quest_plan.hear(frames: [
+      quest_plan_support.told(quest: 5857, state: 1),
+      quest_plan_support.credited(quest: 5857, slot: 1, progress: 1),
+    ])
+  let after = fn(log) {
+    quest_plan.hear(log:, frames: [
+      quest_plan_support.told(quest: 5857, state: 3),
+    ])
+    |> quest_plan.offered(sources:, log: _, quest_id: 5867)
+  }
+  assert after(quest_plan.ring(sources:, log: running)) == Ok(Nil)
+    as "the ring heard while 5857 ran is kept"
+  assert after(running) == Error(quest_plan.Declined(5867, 11))
+    as "a call that never rang delivers nothing once 5857 is completed"
+}
+
+pub fn a_quest_no_call_delivers_is_never_offered_test() -> Nil {
+  // deadline: 10 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 7016 (flags 0x404, level 5, WorldZone 583) is named by no CommunicatorMessages
+  // row. Creature2 24627 gives it and 26908 receives it.
+  let sources =
+    dominion_calls(spawned: [24_627, 26_908])
+    |> quest_plan_support.in_zone(zone: 583)
+  let log =
+    dominion_after_the_landing(completed: [])
+    |> quest_plan.with_level(level: 10)
+  assert quest_plan.offered(sources:, log:, quest_id: 7016)
+    == Error(quest_plan.Declined(7016, 11))
+}
+
+pub fn a_call_the_server_starts_rings_in_a_zone_under_the_legs_test() -> Nil {
+  // deadline: 10 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Row 2596 (flags 1: the server starts it) delivers 5860 in WorldZone 1310, under 1306,
+  // under Levian Bay (1304). The bot reports no sub-zone, so it takes a call of a zone under
+  // its leg's as heard: the bot's own guess. 5860 asks for 5857, and by its Prerequisite
+  // 11845 for 5859 taken; Creature2 26071 gives it.
+  let sources = dominion_calls(spawned: [26_071])
+  let log = dominion_after_the_landing(completed: [5856, 6780, 5857, 5859])
+  assert quest_plan.offered(sources:, log:, quest_id: 5860) == Ok(Nil)
+  // Northern Wilds (35) does not hold WorldZone 1310.
+  assert quest_plan.offered(
+      sources: leg_zone(sources:, zone: 35),
+      log:,
+      quest_id: 5860,
+    )
+    == Error(quest_plan.Declined(5860, 11))
+    as "a leg of another zone hears no call of this one"
+}
+
+pub fn a_quest_handed_in_by_the_communicator_is_taken_with_no_receiver_standing_test() -> Nil {
+  // deadline: 10 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 9426 holds flags 8 (`Quest2.flags.0x8`): the client offers its turn-in through the
+  // communicator (0x140553030). Its one receiver, Creature2 25811, stands nowhere; 58639
+  // gives it.
+  let tables = fixture_tables.shared()
+  let sources =
+    dominion_calls(spawned: [58_639])
+    |> quest_plan_support.in_zone(zone: 583)
+  assert quest_plan.taking(
+      sources:,
+      log: dominion_after_the_landing(completed: []),
+      row: row_of(tables:, quest: 9426),
+    )
+    == Accept(quest_id: 9426, givers: [58_639], mention: False)
+}
+
+pub fn a_quest_handed_in_where_the_exit_lands_is_taken_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // 5866 is received by Creature2 30240 in World 22, where Levian Bay's exit lands; 3963 by
+  // 16622 and 6844 by 30682 in World 51, where the Exile exits land (the world database's
+  // spawns). Creature2 50949, 12959 and 28869 give them.
+  let tables = fixture_tables.shared()
+  use #(quest, giver, receiver) <- list.each([
+    #(5866, 50_949, 30_240),
+    #(3963, 12_959, 16_622),
+    #(6844, 28_869, 30_682),
+  ])
+  let row = row_of(tables:, quest:)
+  let log = dominion_after_the_landing(completed: [])
+  let shut = dominion_calls(spawned: [giver])
+  let assert Some(family) = shut.zone_family as "the sources have a family"
+  let exit =
+    quest_plan.Sources(
+      ..shut,
+      zone_family: Some(
+        quest_plan.Family(..family, past_exit: set.from_list([receiver])),
+      ),
+    )
+  let taken = quest_plan.taking(sources: exit, log:, row:)
+  let assert Accept(quest_id:, ..) = taken as string.inspect(taken)
+  assert quest_id == quest
+  assert quest_plan.taking(sources: shut, log:, row:)
+    == Stop(NoReceiverStands(quest, [receiver]))
+    as "with no exit no one stands to receive it"
+  // Held and done: no turn-in before the move, and one at the receiver after it.
+  let done =
+    quest_plan.hear(log:, frames: [
+      quest_plan_support.told(quest:, state: 2),
+    ])
+  assert quest_plan.next(sources: exit, log: done) == Finished
+    as "the turn-in waits for the exit's move"
+  assert quest_plan.next(
+      sources: dominion_calls(spawned: [receiver]),
+      log: done,
+    )
+    == TurnIn(quest, [receiver])
+}
+
+pub fn a_cast_goal_without_a_pane_presses_a_targeted_spell_at_its_cast_group_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 6334 slot 0 (type 35) names Spell4 30193 and no reward pane. The spell's base
+  // has cast group TargetGroup 2448, which lists Creature2 23417 and 23488.
+  let sources = quest_plan_support.sources()
+  let assert Ok(row) = quest_row.quest_of(tables: sources.tables, id: 6334)
+    as "the fixture holds quest 6334"
+  let assert [objective, ..] = row.objectives as "6334 has a slot 0"
+  let action =
+    quest_plan.slot_action(
+      sources:,
+      quest_id: 6334,
+      slot: 0,
+      objective:,
+      stored: 0,
+    )
+  let assert UseTool(
+    quest_id: 6334,
+    slot: 0,
+    spell4_id: 30_193,
+    creatures: [23_417, 23_488],
+    cast_ms: 2000,
+    ..,
+  ) = action
+    as string.inspect(action)
+  Nil
+}

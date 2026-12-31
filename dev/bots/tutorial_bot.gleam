@@ -3572,7 +3572,14 @@ fn turns_in_by_call(
   quest_id quest_id: Int,
   receivers receivers: List(Int),
 ) -> Bool {
-  bot.now_world != bot.world
+  {
+    bot.now_world != bot.world
+    || quest_plan.stands_nowhere(
+      sources: bot.env.sources,
+      log: bot.log,
+      creatures: receivers,
+    )
+  }
   && result.is_error(nearest(
     units: bot.units,
     from: bot.at,

@@ -9900,3 +9900,187 @@ pub fn a_refused_press_does_not_end_the_route_test() -> Nil {
     })
     == [Pressed(2), Pressed(0)]
 }
+
+/// A route past the landing of a character that holds 9426 Achieved, with these creatures
+/// spawned and these frames beside it: what the run left.
+fn simple_samples_run(
+  beside beside: List(Frame),
+  spawned spawned: List(Int),
+) -> PeerRun {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry: ready_entry([
+        quest_plan_support.told(quest: 9426, state: 2),
+        ..beside
+      ]),
+      sources: wilds_sources(spawned),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) {
+        case
+          list.any(sent, fn(frame) {
+            frame.message_id == quest_turn_in.message_id
+          })
+        {
+          True -> [quest_plan_support.told(quest: 9426, state: 3)]
+          False -> []
+        }
+      },
+    )
+  run
+}
+
+/// The quest and the by-communicator bit of each 0x35D sent.
+fn turn_ins(run run: PeerRun) -> List(#(Int, Int)) {
+  list.map(sent_of(run:, id: quest_turn_in.message_id), fn(frame) {
+    let assert Ok(turned) = quest_turn_in.decode(frame.body) as "0x35D decodes"
+    #(turned.quest_id, turned.by_communicator)
+  })
+}
+
+pub fn a_quest_with_no_receiver_in_the_world_is_handed_in_by_the_communicator_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 9426 holds flags 8 (`Quest2.flags.0x8`) and the one receiver Creature2 25811,
+  // which stands nowhere: the turn-in goes by the communicator (0x35D with its
+  // by-communicator bit, `opcode.0x35d`).
+  let run = simple_samples_run(beside: [], spawned: [])
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert turn_ins(run:) == [#(9426, 1)]
+  assert sent_of(run:, id: 0x07EA) == [] as "no unit is talked to"
+}
+
+pub fn a_quest_whose_receiver_stands_is_handed_in_at_the_receiver_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The same quest with a spawn of its receiver, a unit of which stands beside the player.
+  let run =
+    simple_samples_run(
+      beside: tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2600,
+        creature_id: 25_811,
+      ),
+      spawned: [25_811],
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert turn_ins(run:) == [#(9426, 0)]
+  assert talked_to(sent: run.sent, unit: 0x2600)
+}
+
+pub fn a_tool_that_needs_a_calm_target_is_not_used_on_a_fighting_unit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 5881 slot 2 (QuestObjective 8966, pane TargetGroup 3958: Creature2 26100) is a
+  // press of Spell4 31721, whose target conditions (Spell4Conditions 17, mask 227, value 0)
+  // ask for a target out of combat (108). Two units of the pane stand, the nearer one in a
+  // fight, and a unit of a hostile faction stands where the bot would press the other from.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let calm_x = 4610.65
+  let hostile = [
+    tutorial_bot_support.created_creature_of_faction(
+      unit_id: 0x2003,
+      creature_id: battle_beast,
+      faction_id: quest_plan_support.dominion,
+    ),
+    tutorial_bot_support.moved_to(unit_id: 0x2003, x: calm_x +. 24.0),
+  ]
+  let entry =
+    list.flatten([
+      tutorial_bot_support.entry_with(
+        quest_id: 5881,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      quest_plan_support.holding(quest: 5881, credits: [
+        #(0, quest_plan_support.done_progress(quest: 5881, slot: 0)),
+        #(1, quest_plan_support.done_progress(quest: 5881, slot: 1)),
+      ]),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2001,
+        creature_id: 26_100,
+      ),
+      [combat(unit_id: 0x2001, in_combat: 1)],
+      tutorial_bot_support.standing_at(
+        unit_id: 0x2002,
+        creature_id: 26_100,
+        x: calm_x,
+      ),
+      hostile,
+    ])
+  let run =
+    held_quest_run(
+      peer:,
+      quest: 5881,
+      entry:,
+      watching: Watching(..unwatched(), until: fn(log) {
+        quest_plan.progress_of(log:, quest_id: 5881, slot: 2) >= 1
+      }),
+      answer: fn(sent) {
+        case tool_presses_in(sent:) {
+          [client_cast_id, ..] -> {
+            tutorial_bot_support.write_frames(peer:, frames: [
+              quest_plan_support.credited(quest: 5881, slot: 2, progress: 1),
+            ])
+            [confirmed_press(client_cast_id:, spell4_id: 31_721)]
+          }
+          [] -> []
+        }
+      },
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert list.map(
+      bot_frames.decoded(
+        run.sent,
+        cast_objective_ability.message_id,
+        cast_objective_ability.decode,
+      ),
+      fn(press) { press.target_unit_id },
+    )
+    == [0x2002]
+    as "the calm unit is pressed, the fighting one is not"
+  let assert Ok(danger) = dict.get(heard(hostile).others, 0x2003)
+    as "the hostile unit has a place"
+  let assert Ok(stood) = list.last(positions_before_the_press(run:))
+    as "the bot moved before it pressed"
+  assert squared_metres(stood, danger) >. 100.0
+    as {
+      "the bot presses from outside the hostile unit's aggro range of 10: "
+      <> string.inspect(stood)
+    }
+}
+
+fn squared_metres(
+  left: #(Float, Float, Float),
+  right: #(Float, Float, Float),
+) -> Float {
+  let square = fn(number) { number *. number }
+  square(left.0 -. right.0)
+  +. square(left.1 -. right.1)
+  +. square(left.2 -. right.2)
+}
+
+/// The places the bot moved to before its first tool press, in order.
+fn positions_before_the_press(
+  run run: PeerRun,
+) -> List(#(Float, Float, Float)) {
+  let #(before, _) =
+    list.split_while(run.sent, fn(frame) {
+      frame.message_id != cast_objective_ability.message_id
+    })
+  let metres = fn(bits) {
+    let assert Ok(value) = float32.bits(bits) |> result.try(float32.value)
+      as "a position is a finite float"
+    value
+  }
+  list.flat_map(before, fn(frame) {
+    case player_movement.decode(frame.body) {
+      Ok(report) if frame.message_id == 0x0637 ->
+        list.filter_map(report.commands, fn(command) {
+          case command {
+            movement_command.Position(UnitPositionCommand(x:, y:, z:, ..)) ->
+              Ok(#(metres(x), metres(y), metres(z)))
+            _ -> Error(Nil)
+          }
+        })
+      _ -> []
+    }
+  })
+}
