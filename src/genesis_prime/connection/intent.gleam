@@ -11,8 +11,8 @@
 //// ```
 ////
 //// A message added to the client's set is a compile error in `taken` until its
-//// owner is named, unless its entry in the message schema names a feature, whose
-//// one arm takes it. No other place names a message's owner: each owner's module
+//// owner is named, unless its entry in the message schema names a feature: one arm takes
+//// every message of the unit's features and one those of the character's. No other place names a message's owner: each owner's module
 //// holds its intent types, not a list of the others' messages.
 
 import genesis_prime/character/chat/chat
@@ -124,8 +124,8 @@ fn read(
   }
 }
 
-/// The one list. Every message whose entry in the message schema names its feature comes in
-/// one arm; every other has an arm of its own.
+/// The one list. A message whose entry in the message schema names its feature comes in the
+/// one arm of the process that takes the feature; every other has an arm of its own.
 fn taken(message message: ClientMessage) -> Taken {
   case client_request.of(message) {
     client_request.GameHelloReply(message: reply) ->

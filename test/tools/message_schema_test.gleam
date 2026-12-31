@@ -1416,7 +1416,7 @@ fn schema_of_a_new_feature(entry: String) -> String {
 }
 
 /// A message of a feature the server has no code for reaches the character inside the one
-/// variant for every feature, so who takes it needs no arm of its own.
+/// variant for every feature of the character, so who takes it needs no arm of its own.
 pub fn a_schema_feature_reaches_the_character_with_no_arm_of_its_own_test() -> Nil {
   use <- owned_test.run(5000)
   let requests =
@@ -1430,7 +1430,7 @@ pub fn a_schema_feature_reaches_the_character_with_no_arm_of_its_own_test() -> N
     [
       #(
         "pub type ClientRequest {\n  AfterUnit(request: AfterUnit)\n}",
-        "one variant of the request holds every feature",
+        "one variant of the request holds every feature of the character",
       ),
       #(
         "pub type AfterUnit {\n  Kite(asked: KiteAsked)\n}",

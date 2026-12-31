@@ -16,9 +16,9 @@
 # character, after the unit read its facts. No other folder takes a message.
 #
 # The generator writes its reader and its route. The feature's rule decides it, in the arm the
-# compiler asks for (a new
-# feature of the unit also takes one arm in `unit/take`), and the rule's test holds one sample of
-# the client's bytes written by hand, which checks the layout a second time. No check asks for
+# compiler asks for. A new feature also takes one arm: in `unit/take` for the unit, in
+# `character/character_rule` for the character. The rule's test holds one sample of the client's
+# bytes written by hand, which checks the layout a second time. No check asks for
 # that sample: without it, a wrong field width here passes every test.
 
 [[feature]]

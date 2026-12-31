@@ -301,9 +301,8 @@ fn rows() -> List(Row) {
       expected: unit.Casting(unit.PressedAtPoint(placed)),
       why: "0x009B is the press of an ability at a point on the ground",
     ),
-    // The pet bar's messages: the client writes them and the server only reads them, so
-    // their bodies are written here by the widths of `opcode.0x96`, `opcode.0x73`,
-    // `opcode.0x68a` and `opcode.0x68e`.
+    // The pet bar's press of a slot: the client writes it and the server only reads it, so its
+    // body is written here by the widths of `opcode.0x96`.
     row(
       message_id: 0x0096,
       encoded: Ok(<<3, 0, 0, 0, 0x13, 0:size(128)>>),
