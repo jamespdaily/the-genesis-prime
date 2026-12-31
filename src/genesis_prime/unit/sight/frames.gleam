@@ -69,7 +69,7 @@ import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
 import genesis_prime/data/message/unit_stealth.{UnitStealth}
 import genesis_prime/data/message/unit_title.{UnitTitle}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/start_place.{type Facing, type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/creature/creature_path
@@ -98,9 +98,11 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import gleam/bool
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam_community/maths
 
 /// A yes or no as the 1-bit value a message holds it in: 1 for yes.
@@ -639,14 +641,7 @@ pub fn path_frame(
       }
       let turn = case turned_to {
         None -> []
-        Some(facing) -> [
-          relayed_movement.Rotation(MovementRotation(
-            yaw: float32.to_bits(facing.yaw),
-            pitch: float32.to_bits(facing.pitch),
-            roll: float32.to_bits(facing.roll),
-            blends: 0,
-          )),
-        ]
+        Some(facing) -> [turned_at_once(facing:)]
       }
       Some(creature_moved_frame(
         unit_id:,
@@ -698,9 +693,10 @@ pub fn path_frame(
 }
 
 /// The 0x638 of each creature the picture shows on a path that moves, written again from where the creature is at
-/// `now_ms` (`creature_path.rest_of`), in unit id order: the frames a player's client takes at its first terrain-ready
-/// report, so each walk starts where the server holds the creature then and not where the held frames of the entry
-/// started it. No frame for a creature that stands, has landed or has arrived, nor for a player or an object.
+/// `now_ms` (`creature_path.rest_of`), and of each platform that rides (`platform_frame`), in unit id order: the
+/// frames a player's client takes at its first terrain-ready report, so each walk starts where the server holds the
+/// unit then and not where the held frames of the entry started it. No frame for a creature that stands, has landed
+/// or has arrived, nor for a player or another object.
 pub fn moving_creatures_framed(
   entered entered: unit_state.State,
   now_ms now_ms: Int,
@@ -729,9 +725,44 @@ pub fn moving_creatures_framed(
           replaces_route: False,
         )
         |> option.to_result(Nil)
-      shown.ShownPlayer(..) | shown.ShownObject(..) -> Error(Nil)
+      shown.ShownObject(..) ->
+        dict.get(entered.platforms, unit_id)
+        |> result.map(platform_frame(entered:, unit_id:, platform: _, now_ms:))
+      shown.ShownPlayer(..) -> Error(Nil)
     }
   })
+}
+
+/// 0x638 for a platform that rides its path: kind 0, the map's time now, kind 24, state 0, kind 14, the way its
+/// path faces, taken at once, and kind 5, the path from where the platform is now. Where that is comes from the
+/// map's clock alone (`creature_route_phase.created`), so every player sees one height. Both bits are 0: with the
+/// second set the client would lift a platform below the ground onto it (`unit_moved_frame`).
+pub fn platform_frame(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+  platform platform: creature_route_book.Platform,
+  now_ms now_ms: Int,
+) -> Frame {
+  let creature_route_book.Platform(route:, row:, start_elapsed_ms:, facing:) =
+    platform
+  let #(base_ms, cycles) =
+    creature_route_phase.created(
+      route:,
+      start_elapsed_ms:,
+      clock_origin_ms: entered.clock_origin_ms,
+      now_ms:,
+    )
+  let time =
+    server_clock.server_time(
+      origin_ms: entered.clock_origin_ms,
+      monotonic_ms: now_ms,
+    )
+  unit_moved_frame(unit_id:, server_time_ms: time, commands: [
+    relayed_movement.Time(MovementTime(time:)),
+    relayed_movement.StateFlags(MovementStateFlags(flags: 0)),
+    turned_at_once(facing:),
+    spline_walk(route:, row:, base_ms:, cycles:, now_ms:),
+  ])
 }
 
 /// 0x638 for a creature that walks its route (`creature_path.Routed`): kind 0, the connection's own time `now_ms`
@@ -739,11 +770,7 @@ pub fn moving_creatures_framed(
 /// the walk's start time as the command time instead, a start before the clock's oldest kept sample would place
 /// the unit far from where it was meant, `movement_command.kind_0`), the walk mode 0, the state, move and rotation
 /// defaults, each with its blend bit 1, so the client takes the pace and the facing from the route
-/// (`movement_command.kind_5.pace_and_facing`), and kind 5: the spline, the data's speed as a 32-bit float
-/// (-1.0 is the spline's own timing), start position 0, the offset as the half floats it was rounded to, the mode
-/// the route is walked in (`creature_route_book.walked_mode`, not the row's data mode) and
-/// `creature_route_phase.time_offset`, with blend 0 and the two unread bits 0
-/// (`movement_command.kind_5.fields`).
+/// (`movement_command.kind_5.pace_and_facing`), and kind 5 (`spline_walk`).
 fn route_frame(
   entered entered: unit_state.State,
   unit_id unit_id: Int,
@@ -758,7 +785,6 @@ fn route_frame(
       origin_ms: entered.clock_origin_ms,
       monotonic_ms: now_ms,
     )
-  let #(offset_x, offset_y, offset_z) = creature_route.offset_bits(route:)
   creature_moved_frame(
     unit_id:,
     server_time_ms: time,
@@ -769,26 +795,51 @@ fn route_frame(
       relayed_movement.StateDefault(MovementKind26(blends: 1)),
       relayed_movement.MoveDefault(MovementKind13(blends: 1)),
       relayed_movement.RotationDefault(MovementKind21(blends: 1)),
-      relayed_movement.SplineWalk(MovementKind5(
-        spline_id: row.spline_id,
-        speed: float32.to_bits(row.speed),
-        start_position: 0,
-        offset_x:,
-        offset_y:,
-        offset_z:,
-        mode: creature_route.mode_of(route:).number,
-        time_offset: creature_route_phase.time_offset(
-          route:,
-          base_ms:,
-          cycles:,
-          now_ms:,
-        ),
-        blends: 0,
-        unread_11: 0,
-        unread_12: 0,
-      )),
+      spline_walk(route:, row:, base_ms:, cycles:, now_ms:),
     ],
   )
+}
+
+/// Kind 5 for a unit on a route: the spline, the data's speed as a 32-bit float (-1.0 is the spline's own
+/// timing), start position 0, the offset as the half floats it was rounded to, the mode the route is walked in
+/// (`creature_route_book.walked_mode`, not the row's data mode) and `creature_route_phase.time_offset`, with blend
+/// 0 and the two unread bits 0 (`movement_command.kind_5.fields`).
+fn spline_walk(
+  route route: creature_route.Route,
+  row row: creature_route_book.SpawnRoute,
+  base_ms base_ms: Int,
+  cycles cycles: Int,
+  now_ms now_ms: Int,
+) -> RelayedMovement {
+  let #(offset_x, offset_y, offset_z) = creature_route.offset_bits(route:)
+  relayed_movement.SplineWalk(MovementKind5(
+    spline_id: row.spline_id,
+    speed: float32.to_bits(row.speed),
+    start_position: 0,
+    offset_x:,
+    offset_y:,
+    offset_z:,
+    mode: creature_route.mode_of(route:).number,
+    time_offset: creature_route_phase.time_offset(
+      route:,
+      base_ms:,
+      cycles:,
+      now_ms:,
+    ),
+    blends: 0,
+    unread_11: 0,
+    unread_12: 0,
+  ))
+}
+
+/// Kind 14 with its bit clear: the client takes the yaw, pitch and roll at once.
+fn turned_at_once(facing facing: Facing) -> RelayedMovement {
+  relayed_movement.Rotation(MovementRotation(
+    yaw: float32.to_bits(facing.yaw),
+    pitch: float32.to_bits(facing.pitch),
+    roll: float32.to_bits(facing.roll),
+    blends: 0,
+  ))
 }
 
 /// 0x638 for a creature that stands at `place` from monotonic time `at_ms`, though

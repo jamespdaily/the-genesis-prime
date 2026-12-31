@@ -286,6 +286,20 @@ pub fn unit_id(created created: Created) -> Int {
   }
 }
 
+/// Whether a 0x262 creates a platform (unit type 11), the one unit type whose model carries the player who
+/// stands on it (`opcode.0x637.kind_1`).
+pub fn is_platform(created created: Created) -> Bool {
+  case created {
+    CreatedWithChecklist(message) ->
+      message.unit_type == static_unit_type.Platform
+    CreatedCreature(_)
+    | CreatedDoor(_)
+    | CreatedMailbox(_)
+    | CreatedPortal(_)
+    | CreatedBindPoint(_) -> False
+  }
+}
+
 /// The Creature2 row a 0x262 draws its unit from.
 pub fn creature_id(created created: Created) -> Creature2Id {
   case created {
