@@ -88,7 +88,7 @@ pub fn sources(
       rows: settings.game.settings().script_rows,
     ),
     reused: settings.game.settings().reused_unit_objectives,
-    teleporters: [],
+    teleporters: settings.game.settings().cave_pads.by_place,
   )
 }
 

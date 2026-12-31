@@ -4117,15 +4117,18 @@ fn pressed_for_goal(
 }
 
 /// Walks to the marker of a zone goal and reports the zone it entered (0x63A), from the one it
-/// last reported.
+/// last reported. A marker that is a teleporter's pad moves the player, so the 0x636 of that
+/// move is answered, and one read after the report too: the server drops the bot's moves
+/// until it is.
 fn visit_zone(
   bot bot: Bot,
   place place: Point,
   zone zone: Int,
 ) -> Result(Bot, Halt) {
   use bot <- result.map(visit(bot:, place:))
+  echo_controls(bot:, frames: newest_read(bot:))
   game_client.report_zone(game: bot.game, old: bot.zone, new: zone)
-  settle(Bot(..bot, zone:, visiting_from: Some(bot.zone)))
+  settle_answering_controls(Bot(..bot, zone:, visiting_from: Some(bot.zone)))
 }
 
 /// The bot that moved on from a zone it visited for a goal, its leg's zone reported again:

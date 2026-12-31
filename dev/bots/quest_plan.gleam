@@ -58,11 +58,14 @@
 ////   its reward pane; with no pane, the button with no target at the objective's marker, and
 ////   a stop for a goal with neither.
 //// - **Zone goals.** A type 17 slot whose marker lies in the named zone, or in a zone under
-////   it, is a walk to the marker and a report of the marker's own zone; any other needs a
-////   ride.
+////   it, is a walk to the marker and a report of the marker's own zone. A marker that is a
+////   stored teleporter's pad (`Sources.teleporters`), with its landing in the same world and
+////   in the named zone, is a walk onto it and a report of the landing's zone. Any other slot
+////   needs a ride.
 //// - **Finish goals.** A type 24 slot waits on the quest it names: an open one is played
-////   first, an offered one is taken, a completed one is waited for, and any other stops the
-////   slot.
+////   first, an offered one is taken and a completed one is waited for. For any other, the
+////   quests before it (`preqQuest`) are searched, the nearest first and none twice, and the
+////   first that is open or offered is played in its place; with none, the slot stops.
 //// - **Visibility.** A giver whose `prerequisiteIdVisibility` fails for the bot's log does not
 ////   stand (`visibility.hidden`), and a quest the log holds completed is not offered again.
 //// - **The judgement** of an action reads the folded log only: the slot it was for gained
@@ -1588,7 +1591,7 @@ fn finish_goal(objective: quest_row.Objective) -> Option(Int) {
   }
 }
 
-/// Where the quest a finish goal names stands for the bot.
+/// Where the quest a finish goal names, or one before it, stands for the bot.
 type Named {
   /// Open in the log and not set aside.
   Underway
@@ -1600,7 +1603,79 @@ type Named {
   Unavailable
 }
 
+/// Where the quest a finish goal names stands, or else the first quest before it that is
+/// open or offered (`sought_before`).
 fn named_quest(
+  sources sources: Sources,
+  log log: Log,
+  quest_id quest_id: Int,
+) -> Named {
+  case standing_of(sources:, log:, quest_id:) {
+    Unavailable ->
+      sought_before(
+        sources:,
+        log:,
+        waiting: sought_behind(sources:, log:, quest_id:),
+        seen: set.from_list([quest_id]),
+      )
+    found -> found
+  }
+}
+
+/// The first of the `waiting` quests, and then of the quests before them in turn, that is
+/// open or offered. A completed one has nothing left behind it, and none is looked at twice,
+/// so quests that wait on each other end the search.
+fn sought_before(
+  sources sources: Sources,
+  log log: Log,
+  waiting waiting: List(Int),
+  seen seen: Set(Int),
+) -> Named {
+  case waiting {
+    [] -> Unavailable
+    [quest_id, ..rest] -> {
+      use <- bool.lazy_guard(set.contains(seen, quest_id), fn() {
+        sought_before(sources:, log:, waiting: rest, seen:)
+      })
+      let seen = set.insert(seen, quest_id)
+      case standing_of(sources:, log:, quest_id:) {
+        Over -> sought_before(sources:, log:, waiting: rest, seen:)
+        Unavailable ->
+          sought_before(
+            sources:,
+            log:,
+            waiting: list.append(rest, sought_behind(sources:, log:, quest_id:)),
+            seen:,
+          )
+        Underway as found | Takeable(..) as found -> found
+      }
+    }
+  }
+}
+
+/// The quests to search behind a quest that is not available: none for one the bot set
+/// aside, which it does not take up again.
+fn sought_behind(
+  sources sources: Sources,
+  log log: Log,
+  quest_id quest_id: Int,
+) -> List(Int) {
+  use <- bool.guard(is_set_aside(log:, quest_id:), [])
+  quest2.get(tables: sources.tables, id: Quest2Id(quest_id))
+  |> result.map(quests_before)
+  |> result.unwrap(or: [])
+}
+
+/// The quests the row names as its prerequisites (`preqQuest`).
+fn quests_before(row: quest2.Quest2) -> List(Int) {
+  list.filter(
+    [row.preq_quest0, row.preq_quest01, row.preq_quest02],
+    fn(quest_id) { quest_id != 0 },
+  )
+}
+
+/// Where the quest itself stands for the bot.
+fn standing_of(
   sources sources: Sources,
   log log: Log,
   quest_id quest_id: Int,
@@ -1781,11 +1856,7 @@ fn completed_successors(
     list.filter(log.quests, fn(held) { held.state == Completed })
     |> list.map(fn(held) { held.quest_id })
   list.filter(quest2.all(sources.tables), fn(row) {
-    let prerequisites =
-      list.filter(
-        [row.preq_quest0, row.preq_quest01, row.preq_quest02],
-        fn(quest_id) { quest_id != 0 },
-      )
+    let prerequisites = quests_before(row)
     row.quest_player_faction_enum == faction_enum
     && !list.contains(quest_ids(log:), row.id)
     && prerequisites != []
@@ -2379,10 +2450,11 @@ fn talk_group(
   }
 }
 
-/// The walk to the marker of a zone goal and the report of the marker's own zone, when the
-/// marker is in the world the bot stands in and the named zone is the marker's zone or one of
-/// its parents; else the goal needs a ride. A goal with no marker is a stop of its own. The
-/// bot never reports a zone it has not walked into.
+/// The walk to the marker of a zone goal and the report of the zone the bot then stands in,
+/// when the marker is in the bot's world and the named zone is that zone or one of its
+/// parents: the landing's zone of a teleporter on the marker (`landing_zones`), else the
+/// marker's own. Any other goal needs a ride, and a goal with no marker is a stop of its
+/// own. The bot never reports a zone it has not walked or ridden into.
 fn zone_visit(
   sources sources: Sources,
   quest_id quest_id: Int,
@@ -2394,18 +2466,23 @@ fn zone_visit(
   case first_marker(tables:, objective_id:) {
     Error(Nil) -> Stop(NoZoneMarker(quest_id:, slot:))
     Ok(place) -> {
-      let marked = start_place.world_zone_id(place)
       let in_the_world =
         option.map(sources.zone_family, fn(family) { family.world_id })
         == Some(start_place.world_id(place))
-      let in_the_zone =
-        list.contains(
-          top_zone.chain_or_zone(tables:, world_zone_id: marked),
-          named,
-        )
-      case in_the_world && in_the_zone {
-        True -> VisitZone(quest_id:, slot:, place:, world_zone_id: marked)
-        False ->
+      let reached =
+        list.append(landing_zones(sources:, pad: place), [
+          start_place.world_zone_id(place),
+        ])
+        |> list.find(fn(zone) {
+          list.contains(
+            top_zone.chain_or_zone(tables:, world_zone_id: zone),
+            named,
+          )
+        })
+      case in_the_world, reached {
+        True, Ok(world_zone_id) ->
+          VisitZone(quest_id:, slot:, place:, world_zone_id:)
+        _, _ ->
           Stop(NeedsRide(
             quest_id:,
             slot:,
@@ -2414,6 +2491,20 @@ fn zone_visit(
       }
     }
   }
+}
+
+/// The zones the teleporters on the place land in, in the same world: a landing in another
+/// world is a change of map, which a visit does not make.
+fn landing_zones(sources sources: Sources, pad pad: Place) -> List(Int) {
+  list.filter_map(sources.teleporters, fn(teleporter) {
+    let lands_here =
+      teleporter.pad == pad
+      && start_place.world_id(teleporter.landing) == start_place.world_id(pad)
+    case lands_here {
+      True -> Ok(start_place.world_zone_id(teleporter.landing))
+      False -> Error(Nil)
+    }
+  })
 }
 
 /// Whether the zone lies in the zone tree of the bot's leg: it has the top zone of the
