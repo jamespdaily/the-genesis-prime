@@ -388,6 +388,25 @@ pub fn list_of(creature creature: Int) -> String {
   <> ")"
 }
 
+/// The creatures whose drop lists `priv/migrations/0183_quest_start_drops.sql` writes by hand,
+/// as the items of an SQL list.
+pub const start_drop_creatures =
+  "21534, 24878, 30321, 35991, 39644, 25989, 27358"
+
+/// Removes the drop lists of `start_drop_creatures`, which a migrated database holds, so that
+/// the lists a test reads or counts are its own.
+pub fn without_the_start_drop_lists(database database: String) -> Nil {
+  change(
+    database:,
+    sql: "delete from creature_drop where list_id in (select id from creature_drop_list where creature_id in ("
+      <> start_drop_creatures
+      <> "));
+delete from creature_drop_list where creature_id in ("
+      <> start_drop_creatures
+      <> ");",
+  )
+}
+
 /// The text Postgres refused the statement with, or fails the test when it ran.
 pub fn refused(
   database database: String,

@@ -46,9 +46,9 @@
 ////   (`departures.landing`) is the bot's Veteran landing (`Sources.veteran_landing`): this bot's
 ////   choice, the terminal a character of its faction and race takes in retail. A type 23
 ////   group that lists anything but terminals is a press of its creatures.
-//// - **Groups with no list.** A kill or talk group that names a faction or a creature set
-////   lists no creature: the creatures are those of the landing world's units the group holds
-////   (`Family.units`). A talk by creature set is a stop, since the server counts none.
+//// - **Groups with no list.** A kill or talk group, or the reward pane of a virtual item, that
+////   names a faction or a creature set lists no creature: the creatures are those of the
+////   landing world's units the group holds (`Family.units`).
 //// - **Cast goals.** A slot of type 11, 35 or 36 presses the button of its spell at a unit of
 ////   its reward pane; with no pane, the button with no target at the objective's marker, and
 ////   a stop for a goal with neither.
@@ -66,7 +66,7 @@
 ////   again `awaiting_reads` times, then is exhausted.
 ////
 //// Gaps: a slot kind with no action (`UnhandledObjective`), a quest with no giver, a
-//// departure with no terminal, a talk by creature set or a zone goal that needs a ride is a
+//// departure with no terminal or a zone goal that needs a ride is a
 //// `Stop`; the spawns a creature stands at are the bot's to check. A press with no target that the server refuses
 //// for want of one ends the slot: the bot guesses no target.
 
@@ -639,9 +639,6 @@ pub type Reason {
   /// A kill or talk goal whose TargetGroup lists no creature, and no unit of the landing
   /// world is in it.
   NoGroupMember(quest_id: Int, slot: Int, group: Int)
-  /// A talk goal whose TargetGroup names a creature set, which the server does not count: the
-  /// unit it talks to carries no set (`spawn.shown_unit`).
-  SetNotCounted(quest_id: Int, slot: Int, group: Int)
   /// A cast goal with no reward pane and no marker: the tables name no place to press it.
   NoCastPlace(quest_id: Int, slot: Int)
   /// The server's accept checks could not be made for this quest: a table row is missing.
@@ -1048,8 +1045,6 @@ fn set_aside_at(
       Some(#(quest_id, Some(slot), aside_kind.WaitsOnQuest))
     NoGroupMember(quest_id:, slot:, ..) ->
       Some(#(quest_id, Some(slot), aside_kind.NoSpawnRow))
-    SetNotCounted(quest_id:, slot:, ..) ->
-      Some(#(quest_id, Some(slot), aside_kind.SetNotCounted))
     NoCastPlace(quest_id:, slot:) ->
       Some(#(quest_id, Some(slot), aside_kind.NoCastPlace))
     NoNextQuest | UnreadableCheck(..) -> None
@@ -1099,6 +1094,17 @@ pub fn passing(
   })
 }
 
+/// The words of a virtual-item stop as the plan prints them. The plan knows the creature sets
+/// of the landing world's units alone, so a pane with no listed creature may still be one the
+/// server counts.
+fn virtual_stop_words(stop stop: virtual_pane.Stop) -> String {
+  case stop {
+    virtual_pane.PaneListsNoCreature ->
+      "its reward pane lists no creature (it tests a faction, a race or a creature set none of the bot's world's units carries)"
+    _ -> virtual_pane.label(stop:)
+  }
+}
+
 /// The words of the reason a plan ends in a stop, which a pass records for the quest it sets
 /// aside.
 pub fn describe(reason reason: Reason) -> String {
@@ -1145,7 +1151,7 @@ pub fn describe(reason reason: Reason) -> String {
       <> " slot "
       <> int.to_string(slot)
       <> " is a type 32 objective no creature links, and "
-      <> virtual_pane.label(stop: class)
+      <> virtual_stop_words(stop: class)
     UnknownQuest(quest_id:) ->
       "the tables hold no row of quest "
       <> int.to_string(quest_id)
@@ -1200,14 +1206,6 @@ pub fn describe(reason reason: Reason) -> String {
       <> " names TargetGroup "
       <> int.to_string(group)
       <> ", and no unit of the landing world is in it"
-    SetNotCounted(quest_id:, slot:, group:) ->
-      "quest "
-      <> int.to_string(quest_id)
-      <> " slot "
-      <> int.to_string(slot)
-      <> " talks to TargetGroup "
-      <> int.to_string(group)
-      <> " by creature set, which the server does not count: a unit it talks to carries no set"
     NoCastPlace(quest_id:, slot:) ->
       "quest "
       <> int.to_string(quest_id)
@@ -1768,9 +1766,10 @@ fn virtual_item(
             sources:,
             quest_id:,
             slot:,
-            creatures: target_group.listed_creatures(
+            creatures: group_creatures(
               tables:,
               group: objective.reward_pane,
+              units: landing_units(sources),
             ),
             unhandled: no_way,
           )
@@ -2019,7 +2018,7 @@ fn use_group(
   }
 }
 
-/// The creatures a kill or talk group asks for: those it lists, and for a group that lists
+/// The creatures a kill or talk group or a virtual item's pane asks for: those it lists, and for a group that lists
 /// none (it names a faction or a creature set) those of `units` it holds, in id order.
 fn group_creatures(
   tables tables: table_store.Tables,
@@ -2044,26 +2043,22 @@ fn landing_units(sources: Sources) -> List(target_group.Unit) {
   |> option.unwrap(or: [])
 }
 
-/// The talk to a creature of the group. The unit the server talks to carries no creature set
-/// (`spawn.shown_unit`), so a group of sets that lists no creature is one no talk counts.
+/// The talk to a creature of the group.
 fn talk_group(
   sources sources: Sources,
   quest_id quest_id: Int,
   slot slot: Int,
   group group: Int,
 ) -> Action {
-  let tables = sources.tables
-  let units =
-    list.map(landing_units(sources), fn(unit) {
-      target_group.Unit(..unit, set_id: 0)
-    })
   case
-    group_creatures(tables:, group:, units:),
-    target_group.set_words_of(tables:, group:)
+    group_creatures(
+      tables: sources.tables,
+      group:,
+      units: landing_units(sources),
+    )
   {
-    [], [] -> Stop(NoGroupMember(quest_id:, slot:, group:))
-    [], [_, ..] -> Stop(SetNotCounted(quest_id:, slot:, group:))
-    creatures, _ -> Talk(quest_id:, slot:, creatures:)
+    [] -> Stop(NoGroupMember(quest_id:, slot:, group:))
+    creatures -> Talk(quest_id:, slot:, creatures:)
   }
 }
 

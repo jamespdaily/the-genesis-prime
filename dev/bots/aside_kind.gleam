@@ -52,8 +52,6 @@ pub type Kind {
   NoZoneMarker
   /// A slot waits on a quest the bot neither holds nor is offered.
   WaitsOnQuest
-  /// A talk goal by creature set, which the server does not count.
-  SetNotCounted
   /// A cast goal with no unit to aim at and no marker to press it at.
   NoCastPlace
 }
@@ -79,7 +77,6 @@ pub fn all() -> List(Kind) {
     NeedsRide,
     NoZoneMarker,
     WaitsOnQuest,
-    SetNotCounted,
     NoCastPlace,
   ]
 }
@@ -105,7 +102,6 @@ pub fn name(kind kind: Kind) -> String {
     NeedsRide -> "needs_ride"
     NoZoneMarker -> "no_zone_marker"
     WaitsOnQuest -> "waits_on_quest"
-    SetNotCounted -> "set_not_counted"
     NoCastPlace -> "no_cast_place"
   }
 }

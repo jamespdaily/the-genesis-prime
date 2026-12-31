@@ -53,6 +53,7 @@ import genesis_prime/platform/step/step.{LogDebug, LogWarning}
 import genesis_prime/platform/store/store.{
   type HeldItem, type QuestRow, HeldItem,
 }
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import gleam/int
@@ -602,6 +603,7 @@ fn talked_to_walker_as(
       now_ms: 0,
     ),
     tables: tables,
+    sets: creature_set.none(),
     vendors: vendor_support.stocking(creature_ids: []),
     offers: fn(creature) { quest.offers(tables:, asker: held, creature:) },
     talk_targets: fn(_, _) { False },

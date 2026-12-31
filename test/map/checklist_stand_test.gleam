@@ -30,6 +30,7 @@ import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/target_group
 import genesis_prime/map/objective_spawn.{type Placed}
 import genesis_prime/map/objective_spawn_report
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/place_count
@@ -46,6 +47,7 @@ import gleam/string
 import support/character_tables
 import support/client_tables
 import support/collect_placement_support as collect
+import support/creature_set_support
 import support/fixture_tables
 import support/place_support
 import support/planted_table.{type Cell, Float, Integer}
@@ -123,7 +125,11 @@ pub fn placed_checklist_units_have_distinct_indexes_under_32_test() -> Nil {
   let given =
     checklist_index.assign(
       tables:,
-      candidates: collect.candidates_of(tables:, rows: units),
+      candidates: collect.candidates_of(
+        tables:,
+        rows: units,
+        sets: creature_set.none(),
+      ),
     )
     |> dict.values
   assert list.length(given) == 10
@@ -441,6 +447,10 @@ pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil 
         real.stored,
         objective_spawn.rows_of(placement_of(real)),
       ),
+      sets: creature_set.taken_of(
+        rows: creature_set_support.migrated_rows(),
+        tables: real.tables,
+      ),
     )
   let types = set.from_list([10, 14, 18])
   let checklists =
@@ -461,6 +471,10 @@ pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil 
     |> list.map(fn(found) { found.1 })
     |> list.unique
     |> list.sort(int.compare)
+  // Objectives 8895, 11515 and 11516 talk by creature set: the units of the creature_set
+  // table's creatures are their targets.
+  assert list.filter([8895, 11_515, 11_516], list.contains(short, _)) == []
+    as "a talk goal by creature set has as many units as its count"
   assert short
     == list.sort(
       list.append(
@@ -504,7 +518,8 @@ fn standings_of(
   tables tables: store.Tables,
   rows rows: List(Row),
 ) -> List(unit_standing.Standing) {
-  let candidates = collect.candidates_of(tables:, rows:)
+  let candidates =
+    collect.candidates_of(tables:, rows:, sets: creature_set.none())
   let given = checklist_index.assign(tables:, candidates:)
   list.map2(rows, candidates, fn(row: Row, candidate) {
     unit_standing.Standing(
