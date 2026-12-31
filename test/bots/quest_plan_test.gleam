@@ -11,9 +11,9 @@ import bots/quest_plan.{
   GatedByPrerequisite, Grant, LinkOnly, NeedsRide, NeverOffered, NoCastPlace,
   NoChecklistWay, NoCollectSource, NoCreatureInGroup, NoGiver, NoGroupMember,
   NoNextQuest, NoReceiver, NoReceiverStands, NoTerminal, NoToolUnit,
-  NoVirtualWay, NoZoneMarker, Pass, Press, PressOneOf, Project, ReadAgain,
-  SetNotCounted, Slay, StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseTool,
-  UseToolAlone, UseUnit, Visit, VisitZone, WaitsOnQuest, Way,
+  NoVirtualWay, NoZoneMarker, Pass, Press, PressOneOf, Project, ReadAgain, Slay,
+  StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseTool, UseToolAlone,
+  UseUnit, Visit, VisitZone, WaitsOnQuest, Way,
 }
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/quest/objective
@@ -3723,14 +3723,13 @@ pub fn a_group_goal_with_no_standing_member_is_a_stop_that_names_the_group_test(
   assert string.contains(quest_plan.describe(reason:), "TargetGroup 1584")
 }
 
-pub fn a_talk_goal_by_creature_set_is_a_stop_that_names_the_server_test() -> Nil {
+pub fn a_talk_goal_by_creature_set_names_the_standing_creatures_its_group_holds_test() -> Nil {
   // deadline: 5 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)
   // Quest2 5853 slot 1, QuestObjective 8895 (type 18, TargetGroup 2787: type 9, set value
-  // 25575). The unit the server talks to carries no creature set (`spawn.shown_unit`), so no
-  // talk counts, even with a unit of the set standing.
-  let sources = with_units([#(16_630, 25_575)])
-  let action =
+  // 25575, so it lists no creature). The talk-sets migration gives Creature2 34846 the
+  // value; 16630 has none.
+  let next = fn(sources) {
     quest_plan.next(
       sources:,
       log: quest_plan_support.heard(frames: quest_plan_support.holding_at(
@@ -3739,9 +3738,14 @@ pub fn a_talk_goal_by_creature_set_is_a_stop_that_names_the_server_test() -> Nil
         progress: 0,
       )),
     )
-  let assert Stop(SetNotCounted(5853, 1, 2787) as reason) = action
+  }
+  assert next(with_units([#(16_630, 0), #(34_846, 25_575)]))
+    == Talk(5853, 1, [34_846])
+  // With no unit of the set standing, the stop names the group.
+  let action = next(with_units([#(16_630, 0)]))
+  let assert Stop(NoGroupMember(5853, 1, 2787) as reason) = action
     as string.inspect(action)
-  assert string.contains(quest_plan.describe(reason:), "server")
+  assert string.contains(quest_plan.describe(reason:), "TargetGroup 2787")
 }
 
 pub fn a_zone_goal_whose_marker_lies_in_the_zone_is_a_visit_that_reports_that_zone_test() -> Nil {

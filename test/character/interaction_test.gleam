@@ -48,6 +48,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_combat.{type Hostile, Hostile}
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/item/random_stat_word
@@ -151,6 +152,7 @@ fn window_after(
         now_ms: 0,
       ),
       tables: character_tables.shared(),
+      sets: creature_set.none(),
       vendors: vendor_support.stocking(creature_ids: [74_812]),
       offers: fn(_) { interaction.Offered },
       talk_targets: fn(_, _) { False },
@@ -614,6 +616,7 @@ fn clicked_by_kind(kind kind: Int, setup setup: Setup) -> interaction.Taken {
     player: trainers.player(faction: setup.faction, level: 10),
     facts: facts_support.at(picture: picture_of(setup), now_ms: 0),
     tables: character_tables.shared(),
+    sets: creature_set.none(),
     vendors: vendor_support.stocking(creature_ids: case setup.stocked {
       True -> [setup.creature_id]
       False -> []

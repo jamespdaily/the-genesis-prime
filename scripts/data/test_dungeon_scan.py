@@ -1,5 +1,7 @@
 """The dungeon scan (dungeon_scan.py) over files the test builds, in the client's formats."""
 
+import contextlib
+import io
 import struct
 import sys
 import unittest
@@ -169,6 +171,33 @@ class DungeonScan(unittest.TestCase):
         )
         with self.assertRaisesRegex(extract_tables.Corrupt, "World 4"):
             dungeon_scan.listed_worlds(client_of(files()), assets, ["9", "4"])
+
+    def test_only_full_squares_of_the_world_are_read(self):
+        # A world's folder holds '<name>.<row><column>.area' squares and '_low' files, which are no squares.
+        held = files()
+        held["map/test/test_low.4040.area"] = b"not a square"
+        self.assertEqual(
+            [prop.id for prop in dungeon_scan.world_props(client_of(held), "Map\\Test")],
+            [500, 501, 502, (7 << 32) | 502],
+        )
+
+    def test_a_prop_whose_model_the_client_lacks_has_no_floor(self):
+        held = files()
+        held["map/test/test.4040.area"] = area_file(
+            [(1, "art\\gone.m3", 500, 1.0, (10.0, 0.0, 20.0)), (2, "art\\rock.m3", 501, 1.0, (30.0, 0.0, 20.0))]
+        )
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            scene = dungeon_scan.Scene(client_of(held), "Map\\Test", name_absent=True)
+        self.assertEqual(scene.floors(10.0, 20.0), [])
+        self.assertEqual(scene.floors(30.0, 20.0), [(2.0, "art/rock.m3")])
+        self.assertIn("art/gone.m3", said.getvalue(), "the model the client lacks is named")
+
+    def test_the_placeholder_door_the_client_lacks_is_no_prop_of_the_list(self):
+        held = files()
+        door = dungeon_scan.ABSENT[0].replace("/", "\\")
+        held["map/test/test.4040.area"] = area_file([(1, door, 500, 1.0, (10.0, 0.0, 20.0))])
+        self.assertEqual(dungeon_scan.listed(client_of(held), {9: "Map\\Test"}), dungeon_scan.HEADER)
 
     def test_a_floor_inside_a_solid_body_or_on_an_underside_is_no_floor(self):
         def surface(height, up, model="slab"):

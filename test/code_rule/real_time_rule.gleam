@@ -1111,6 +1111,13 @@ pub fn long_tests() -> List(LongTest) {
       "the same test in a run of its own, which loads the world, so it keeps the world-data part's limit: 29.0 s alone on the development Mac with the shared builds taken off; CI's time is not measured",
     ),
     LongTest(
+      "test/priv/zone_places_test.gleam",
+      "every_place_loads_beside_the_world_database_test",
+      "spawn-counts",
+      34_700,
+      "loads every place beside the world database, as the play server does: 34.7 s alone and 22.9 s in its run, on the development Mac at a load of 24; CI's time is not measured",
+    ),
+    LongTest(
       "test/root/real_start_test.gleam",
       "the_real_server_boots_and_a_bot_plays_the_opening_test",
       "real-process",

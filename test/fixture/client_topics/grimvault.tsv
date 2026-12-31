@@ -1,0 +1,17 @@
+[roots]
+table	id	name	used_by
+WorldLocation2	32714	Grimvault, Hazardous Area	import_zone_test
+WorldLocation2	38606	nearest 47888 outside 4189	import_zone_test
+WorldLocation2	31566	nearest a Broken Cryopod	import_zone_test
+WorldLocation2	27333	nearest a row whose own area differs	import_zone_test
+WorldLocation2	29763	Malgrave	import_zone_test
+WorldLocation2	20534	Farside	import_zone_test
+WorldZone	4189	Hazardous Area	import_zone_test
+[WorldLocation2]
+ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
+27333	0x40000000	0x00000000	0x45377ad0	0xc4608eb6	0x45826feb	0x00000000	0x00000000	0x00000000	0x3f800000	1061	1869	-1
+31566	0x42ed8d27	0x00000000	0x450d1524	0xc467c8eb	0x4422a55c	0x00000000	0x00000000	0x00000000	0x3f800000	1061	2118	-1
+38606	0x3f800000	0x00000000	0x44d05d92	0xc47bf5a3	0x4337eb55	0x00000000	0x00000000	0x00000000	0x3f800000	1061	2696	-1
+[WorldZone]
+ID	localizedTextIdName	parentZoneId	allowAccess	color	soundZoneKitId	worldLocation2IdExit	flags	zonePvpRulesEnum	rewardRotationContentId
+1869	310670	413	true	9530922	0	0	0	0	0

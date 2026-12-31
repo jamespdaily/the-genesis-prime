@@ -2,12 +2,16 @@
 //// creature and source. The rows go through these lines in turn:
 ////
 //// ```
-//// row ─▶ Creature2 ─▶ floor ─▶ namesake ─▶ person ─▶ one of a name ─▶ step ─▶ source
-////         left out     left out   swapped     left out      left out        left out
+//// row ─▶ Creature2 ─▶ floor ─▶ namesake ─▶ stored ─▶ person ─▶ one of a name ─▶ step ─▶ source
+////         left out     left out   swapped    left out   left out      left out        left out
 //// ```
 ////
-//// 1. No Creature2 row, levels 1 to 99, or a unit an ability or a drop makes (the
-////    command names those): left out.
+//// Two units are seen together unless each is hidden from the other's players
+//// (`Creature2.prerequisiteIdVisibility`). They are at one place where they are seen
+//// together within 3, or within 4 where both are of `CreationTypeEnum` 0.
+////
+//// 1. No Creature2 row, levels 1 to 99, or a unit the command names as one that does
+////    not stand: left out.
 //// 2. Under every client floor by more than 2, or with none: left out. A stand
 ////    within 2 of a floor goes on it; a higher one keeps its height (`grade`).
 //// 3. The pick disagrees with the page's friend-or-foe mark and exactly one other
@@ -18,20 +22,25 @@
 ////    names, or a step with no circle in the world, is not one, as the command reads
 ////    no click row. A row that `Creature2.prerequisiteIdVisibility` hides is swapped
 ////    only for one hidden in the same way.
-//// 4. A creature (`CreationTypeEnum` 0) that gives, receives or is talked to stands
+//// 4. A stored stand of the row's name is at one place with it: left out, unless a
+////    step, path mission or person of a quest names the row's creature and not the
+////    stored one. Then both stand.
+//// 5. A creature (`CreationTypeEnum` 0) that a quest gives, receives, talks to or
+////    uses, and none kills or lists in a checklist, and that already stands in the
+////    zone: left out where a unit of its name, seen together with it, is within 150.
+//// 6. A creature (`CreationTypeEnum` 0) that gives, receives or is talked to stands
 ////    once in each area and never twice within 150, nearest its own circle first,
 ////    else in the files' order. A guess. An object keeps each of its places.
-//// 5. Two rows of a name that one player sees (not each hidden from the other by
-////    `Creature2.prerequisiteIdVisibility`) within 3 units, or within 4 where both
-////    are of `CreationTypeEnum` 0: one stands. One that a step, a path mission or a
-////    person's circle of this world names comes before a person of another world's
-////    quest alone, and that before one nothing names. Between equals the second
-////    file's stands (it is worked out for that place) as long as the other still
-////    stands somewhere else; if it does not, both stand.
-//// 6. A step with no stand of its creatures within 50 of its circle, or a checklist
-////    with fewer stands than its count: those creatures' stands are left out where no
-////    other step or person needs them, so the server's circle units stay.
-//// 7. The source: `retail_record` where a page of the name is within 2, else
+//// 7. Two new rows of a name at one place: one stands. One that a step, a path
+////    mission or a person's circle of this world names comes before a person of
+////    another world's quest alone, and that before one nothing names. Between equals
+////    the second file's stands (it is worked out for that place) as long as the
+////    other still stands somewhere else; if it does not, both stand.
+//// 8. A step with no stored stand of its creatures, whose new stands are all over 50
+////    from its circle or fewer than its checklist counts: those creatures' stands
+////    are left out where no other step or person needs them, so the server's circle
+////    units stay. A step with a stored stand takes every new one.
+//// 9. The source: `retail_record` where a page of the name is within 2, else
 ////    `client` at a WorldLocation2 row, else `bezgelor`, or `bezgelor_guess` for a
 ////    row bezgelor marks as a guess.
 ////
@@ -52,6 +61,7 @@ import tools/import_place/facts.{type Creature, type Facts}
 import tools/import_place/grade
 import tools/import_place/place_file.{type Point}
 import tools/import_zone/zone_file.{type Row, Designed}
+import tools/import_zone/zone_quests.{type Asked}
 
 /// What the zone asks of one Creature2 row. `hidden_by` is its
 /// `prerequisiteIdVisibility`, 0 for none.
@@ -109,9 +119,38 @@ pub type Zone {
     people: Dict(Int, List(Point)),
     /// The creatures a path mission names.
     path_named: Set(Int),
-    /// The creatures that are units an ability or a drop makes.
-    made: Set(Int),
+    /// The creatures of the files that do not stand, each with why.
+    unstood: Dict(Int, Reason),
+    /// The stands the database holds before the file.
+    stored: List(Stored),
+    /// Whether an area lies in the zone the file is for.
+    in_zone: fn(Int) -> Bool,
+    /// The creatures a quest gives, receives, talks to or uses, and none kills or
+    /// lists (`used`).
+    used: Set(Int),
   )
+}
+
+/// A stand the database holds before the file: its creature, World, area and place.
+pub type Stored {
+  Stored(creature_id: Int, world_id: Int, area_id: Int, at: Point)
+}
+
+/// The creatures a quest gives, receives, talks to or uses, and none kills or counts
+/// in a checklist, of the objectives that name creatures and the quests' people.
+pub fn used(asked asked: List(Asked), people people: List(Int)) -> Set(Int) {
+  let #(hunted, others) =
+    list.partition(asked, fn(one) {
+      case one.ask {
+        zone_quests.Kill | zone_quests.Checklist(_) -> True
+        zone_quests.Talk | zone_quests.Use -> False
+      }
+    })
+  let creatures = fn(asked: List(Asked)) {
+    list.flat_map(asked, fn(one) { one.creatures }) |> set.from_list
+  }
+  set.union(creatures(others), set.from_list(people))
+  |> set.difference(creatures(hunted))
 }
 
 pub type Reason {
@@ -121,6 +160,9 @@ pub type Reason {
   UnderFloors(nearest: Option(Float))
   PersonStandsElsewhere
   SameName(kept: Int)
+  StandsAlready(there: Int)
+  PersonBeside(there: Int)
+  PlacedInAnotherWorld
   CircleKeeps(objective_id: Int)
 }
 
@@ -184,7 +226,9 @@ type Line {
 pub fn rule(rows rows: List(Row), zone zone: Zone) -> Ruled {
   let #(standing, refused) = list.map(rows, admit(_, zone)) |> split
   let namesakes = namesakes(standing, zone)
-  let people = people_once(namesakes.standing, zone)
+  let stored = stored_there(namesakes.standing, zone)
+  let beside = beside_a_namesake(stored.standing, zone)
+  let people = people_once(beside.standing, zone)
   let names = one_of_a_name(people.standing, zone)
   let circles = keep_circles(names.standing, zone)
   let placed = list.map(circles.standing, place(_, zone))
@@ -192,11 +236,18 @@ pub fn rule(rows rows: List(Row), zone zone: Zone) -> Ruled {
     placed:,
     left_out: list.flatten([
       refused,
+      stored.left_out,
+      beside.left_out,
       people.left_out,
       names.left_out,
       circles.left_out,
     ]),
-    changed: list.flatten([namesakes.changed, names.changed, circles.changed]),
+    changed: list.flatten([
+      namesakes.changed,
+      stored.changed,
+      names.changed,
+      circles.changed,
+    ]),
     levels: levels(circles.standing, zone),
   )
 }
@@ -224,10 +275,10 @@ fn admit(row: Row, zone: Zone) -> Result(Standing, LeftOut) {
   {
     Error(Nil) -> out(NoCreatureRow)
     Ok(known) ->
-      case any_level(known), set.contains(zone.made, known.creature.id) {
+      case any_level(known), dict.get(zone.unstood, known.creature.id) {
         True, _ -> out(AnyLevel)
-        False, True -> out(MadeUnit)
-        False, False -> {
+        False, Ok(reason) -> out(reason)
+        False, Error(Nil) -> {
           let height = case stand.keep_height || stand.prop > 0 {
             True -> Ok(stand.at.y)
             False ->
@@ -241,12 +292,11 @@ fn admit(row: Row, zone: Zone) -> Result(Standing, LeftOut) {
             Error(nearest) -> out(UnderFloors(nearest))
             Ok(y) -> {
               let at = place_file.Point(..stand.at, y:)
-              Ok(Standing(
-                row:,
-                known:,
-                at:,
-                area: grade.area(at:, facts: zone.facts),
-              ))
+              let area =
+                option.lazy_unwrap(row.area_id, fn() {
+                  grade.area(at:, facts: zone.facts)
+                })
+              Ok(Standing(row:, known:, at:, area:))
             }
           }
         }
@@ -339,7 +389,118 @@ fn judge(
   }
 }
 
+/// The stored stands of the zone's world whose creature the files name, by plain
+/// name, each with its place.
+fn stored_by_name(zone: Zone) -> Dict(String, List(#(Known, Point))) {
+  list.filter_map(zone.stored, fn(stored) {
+    use <- bool.guard(stored.world_id != zone.facts.world_id, Error(Nil))
+    dict.get(zone.creatures, stored.creature_id)
+    |> result.map(fn(known) { #(known, stored.at) })
+  })
+  |> list.group(fn(one) { grade.key({ one.0 }.creature.name) })
+}
+
+/// Whether a step or a path mission names the first creature and not the second, or the
+/// first is a person of a quest, whatever the second is.
+fn names_only(zone: Zone, named: Int, other: Int) -> Bool {
+  named != other
+  && {
+    dict.has_key(zone.people, named)
+    || list.any(zone.steps, fn(step) {
+      list.contains(step.creatures, named)
+      && !list.contains(step.creatures, other)
+    })
+    || {
+      set.contains(zone.path_named, named)
+      && !set.contains(zone.path_named, other)
+    }
+  }
+}
+
 /// Line 4.
+fn stored_there(standing: List(Standing), zone: Zone) -> Line {
+  let stored = stored_by_name(zone)
+  let judged =
+    list.map(standing, fn(one) {
+      let there =
+        dict.get(stored, name(one))
+        |> result.unwrap([])
+        |> list.filter(fn(other) {
+          at_one_place(one.known, one.at, other.0, other.1)
+        })
+        |> list.map(fn(other) { { other.0 }.creature.id })
+      let unneeded =
+        list.find(there, fn(other) { !names_only(zone, id(one), other) })
+      case there, unneeded {
+        [], _ -> #(Ok(one), None)
+        _, Ok(other) -> #(Error(LeftOut(one.row, StandsAlready(other))), None)
+        [first, ..], Error(Nil) -> #(Ok(one), Some(BothStand(id(one), first)))
+      }
+    })
+  let #(standing, left_out) = split(list.map(judged, fn(one) { one.0 }))
+  Line(
+    standing:,
+    left_out:,
+    changed: list.filter_map(judged, fn(one) { option.to_result(one.1, Nil) })
+      |> list.unique,
+  )
+}
+
+/// Line 5, over the rows in the files' order, so of two new rows of one person the
+/// first is left out and the second stays.
+fn beside_a_namesake(standing: List(Standing), zone: Zone) -> Line {
+  let stored = stored_by_name(zone)
+  let in_zone =
+    list.filter_map(zone.stored, fn(one) {
+      case one.world_id == zone.facts.world_id && zone.in_zone(one.area_id) {
+        True -> Ok(one.creature_id)
+        False -> Error(Nil)
+      }
+    })
+    |> set.from_list
+  let new = list.group(standing, name)
+  let #(gone, left_out) =
+    list.fold(standing, #(set.new(), []), fn(state, one) {
+      let #(gone, left_out) = state
+      let asked =
+        one.known.non_player
+        && set.contains(zone.used, id(one))
+        && set.contains(in_zone, id(one))
+      use <- bool.guard(!asked, state)
+      let others =
+        dict.get(new, name(one))
+        |> result.unwrap([])
+        |> list.filter(fn(other) {
+          other.row.stand.id != one.row.stand.id
+          && !set.contains(gone, other.row.stand.id)
+        })
+        |> list.map(fn(other) { #(other.known, other.at) })
+      let beside =
+        dict.get(stored, name(one))
+        |> result.unwrap([])
+        |> list.append(others)
+        |> list.find(fn(other) {
+          seen_together(one.known, other.0)
+          && within(one.at, other.1, person_apart)
+        })
+      case beside {
+        Error(Nil) -> state
+        Ok(other) -> #(set.insert(gone, one.row.stand.id), [
+          LeftOut(one.row, PersonBeside({ other.0 }.creature.id)),
+          ..left_out
+        ])
+      }
+    })
+  Line(
+    standing: list.filter(standing, fn(one) {
+      !set.contains(gone, one.row.stand.id)
+    }),
+    left_out: list.reverse(left_out),
+    changed: [],
+  )
+}
+
+/// Line 6.
 fn people_once(standing: List(Standing), zone: Zone) -> Line {
   // An object does not walk, so each of its places is one more of it.
   let once = fn(one: Standing) {
@@ -427,7 +588,7 @@ fn claim(zone: Zone) -> fn(Int) -> Int {
   }
 }
 
-/// Line 5, over the pairs in the files' order.
+/// Line 7, over the pairs in the files' order.
 fn one_of_a_name(standing: List(Standing), zone: Zone) -> Line {
   let claim = claim(zone)
   let by_name = list.group(standing, name)
@@ -497,26 +658,37 @@ fn one_of_a_name(standing: List(Standing), zone: Zone) -> Line {
   )
 }
 
-/// Whether two rows of a name stand at one place where one player sees both.
+/// Whether two rows of a name, of different creatures, stand at one place.
 fn together(one: Standing, other: Standing) -> Bool {
-  let up = one.at.y -. other.at.y
-  let across = grade.ground(one.at, other.at.x, other.at.z)
-  let apart =
-    one.known.hidden_by != 0
-    && other.known.hidden_by != 0
-    && one.known.hidden_by != other.known.hidden_by
-  let limit = case one.known.non_player && other.known.non_player {
+  id(one) != id(other) && at_one_place(one.known, one.at, other.known, other.at)
+}
+
+/// Whether one player sees both.
+fn seen_together(one: Known, other: Known) -> Bool {
+  one.hidden_by == 0 || other.hidden_by == 0 || one.hidden_by == other.hidden_by
+}
+
+/// Whether two points are within `limit` of each other.
+fn within(one: Point, other: Point, limit: Float) -> Bool {
+  let up = one.y -. other.y
+  let across = grade.ground(one, other.x, other.z)
+  across *. across +. up *. up <=. limit *. limit
+}
+
+/// Whether two units of a name are at one place.
+fn at_one_place(one: Known, at: Point, other: Known, there: Point) -> Bool {
+  let limit = case one.non_player && other.non_player {
     True -> same_place_of_people
     False -> same_place
   }
-  id(one) != id(other)
-  && !apart
-  && across *. across +. up *. up <=. limit *. limit
+  seen_together(one, other) && within(at, there, limit)
 }
 
-/// Line 6.
+/// Line 8.
 fn keep_circles(standing: List(Standing), zone: Zone) -> Line {
   let by_creature = list.group(standing, id)
+  let stored =
+    list.map(zone.stored, fn(one) { one.creature_id }) |> set.from_list
   let stands_of = fn(step: Step) {
     list.flat_map(step.creatures, fn(creature) {
       dict.get(by_creature, creature) |> result.unwrap([])
@@ -526,6 +698,7 @@ fn keep_circles(standing: List(Standing), zone: Zone) -> Line {
     list.partition(zone.steps, fn(step) {
       let stands = stands_of(step)
       stands != []
+      && !list.any(step.creatures, set.contains(stored, _))
       && {
         { step.circles != [] && !list.any(stands, near(_, step.circles)) }
         || case step.count {
@@ -575,7 +748,7 @@ fn near(one: Standing, circles: List(Circle)) -> Bool {
   })
 }
 
-/// Line 7: the stand as it is written.
+/// Line 9: the stand as it is written.
 fn place(one: Standing, zone: Zone) -> grade.Placed {
   let stand = one.row.stand
   let seen =
@@ -626,8 +799,8 @@ fn levels(standing: List(Standing), zone: Zone) -> List(#(Int, Int)) {
   |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
 }
 
-/// The report's lines: how many rows, how many of each source and reason, and every
-/// step, person and namesake the rule changed.
+/// The report's lines: how many rows, how many of each source and reason, every
+/// step, person and namesake the rule changed, and a line for each row.
 pub fn report(ruled ruled: Ruled) -> List(String) {
   list.flatten([
     [
@@ -653,7 +826,29 @@ pub fn report(ruled ruled: Ruled) -> List(String) {
       "stands left out of person ",
       list.filter_map(ruled.left_out, person_word),
     ),
+    list.map(ruled.placed, fn(placed) {
+      row_line(
+        placed.stand.id,
+        Some(placed.creature.id),
+        grade.source_name(placed.source),
+      )
+    }),
+    list.map(ruled.left_out, fn(left) {
+      row_line(
+        left.row.stand.id,
+        left.row.stand.creature_id,
+        "left out, " <> reason_word(left.reason),
+      )
+    }),
   ])
+}
+
+fn row_line(row: String, creature: Option(Int), what: String) -> String {
+  let creature = case creature {
+    Some(creature) -> int.to_string(creature)
+    None -> "none"
+  }
+  "row " <> row <> ": creature " <> creature <> ", " <> what
 }
 
 /// A line for each different word, with how often it is there.
@@ -689,6 +884,9 @@ fn reason_word(reason: Reason) -> String {
     UnderFloors(_) -> "under every floor"
     PersonStandsElsewhere -> "a person stands once in an area"
     SameName(_) -> "a row of its name stands there"
+    StandsAlready(_) -> "a stored stand is there"
+    PersonBeside(_) -> "a person who stands already, beside one of the name"
+    PlacedInAnotherWorld -> "its direction places it in another world"
     CircleKeeps(_) -> "the circle's units stay"
   }
 }

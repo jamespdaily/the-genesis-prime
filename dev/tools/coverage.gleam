@@ -1229,14 +1229,17 @@ fn spawn_coverage_text(
   vendor_creatures vendor_creatures: Set(Creature2Id),
 ) -> String {
   let selection =
-    spawn.select(
+    spawn.select_routed(
       rows:,
       tables:,
       kills:,
       formulas:,
       kinds:,
       factions:,
+      sets:,
       vendor_creatures:,
+      bound_of: spawn.no_bound,
+      grounds: dict.new(),
     )
   let started = selection.coverage
   string.join(

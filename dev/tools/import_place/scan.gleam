@@ -28,8 +28,12 @@ pub fn describe(failure failure: Failure) -> String {
   }
 }
 
-fn command(run: String, arguments: List(String)) -> Result(String, Failure) {
-  shellout.command(run:, with: arguments, in: ".", opt: [])
+fn command(
+  run: String,
+  arguments: List(String),
+  opt: List(shellout.CommandOpt),
+) -> Result(String, Failure) {
+  shellout.command(run:, with: arguments, in: ".", opt:)
   |> result.map_error(fn(failed) {
     CommandFailed(
       run <> " " <> string.join(list.take(arguments, 3), " "),
@@ -43,12 +47,20 @@ pub fn script(
   name name: String,
   arguments arguments: List(String),
 ) -> Result(String, Failure) {
-  command(python, ["-I", "scripts/data/" <> name, ..arguments])
+  run_script(name, arguments, [])
+}
+
+fn run_script(
+  name: String,
+  arguments: List(String),
+  opt: List(shellout.CommandOpt),
+) -> Result(String, Failure) {
+  command(python, ["-I", "scripts/data/" <> name, ..arguments], opt)
 }
 
 /// The commit a checkout is at, in nine characters.
 pub fn commit(of folder: String) -> Result(String, Failure) {
-  command("git", ["-C", folder, "rev-parse", "--short=9", "HEAD"])
+  command("git", ["-C", folder, "rev-parse", "--short=9", "HEAD"], [])
   |> result.map(string.trim)
 }
 
@@ -59,12 +71,14 @@ pub fn of_world(
 ) -> Result(Dict(#(Float, Float), List(Float)), Failure) {
   use runs <- result.map(
     list.try_map(list.sized_chunk(places, into: places_in_a_run), fn(asked) {
+      // The scan names on stderr each model the client lacks: left on the
+      // terminal, so the name is seen and the answer stays one line to a place.
       use output <- result.try(
-        script("dungeon_scan.py", [
-          "floors",
-          int.to_string(world_id),
-          ..list.map(asked, argument)
-        ]),
+        run_script(
+          "dungeon_scan.py",
+          ["floors", int.to_string(world_id), ..list.map(asked, argument)],
+          [shellout.LetBeStderr],
+        ),
       )
       floors(output:, asked:) |> result.replace_error(Unanswered(output))
     }),

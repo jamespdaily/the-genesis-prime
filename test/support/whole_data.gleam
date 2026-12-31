@@ -1,6 +1,6 @@
 //// Whether a whole-data sweep runs: a test that reads every row of the world database to count or compare them
-//// (tagged `world_data`) runs where `GENESIS_WHOLE_DATA` is `1` (the nightly job, and the two spawn count
-//// tests of `./check part spawn-counts`) and is skipped where it is unset (a world-data part run without it).
+//// (tagged `world_data`) runs where `GENESIS_WHOLE_DATA` is `1` (the nightly job, and the tests of
+//// `./check part spawn-counts`) and is skipped where it is unset (a world-data part run without it).
 //// Where it is `1` and something the sweep reads is missing, the sweep fails naming it: a green run must have
 //// checked everything.
 
