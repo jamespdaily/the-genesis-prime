@@ -64,8 +64,12 @@ pub fn rows(
     sql.load_dungeon_walk_ambushes(db)
     |> result.map_error(failed("dungeon_walk_ambush")),
   )
-  use windows <- result.map(
+  use windows <- result.try(
     sql.load_dungeon_windows(db) |> result.map_error(failed("dungeon_window")),
+  )
+  use quest_goals <- result.map(
+    sql.load_dungeon_quest_goals(db)
+    |> result.map_error(failed("dungeon_quest_goal")),
   )
   Rows(
     dungeons: list.map(dungeons.rows, fn(row) {
@@ -189,7 +193,14 @@ pub fn rows(
         until_goal_id: row.until_goal_id,
       )
     }),
-    quest_goals: [],
+    quest_goals: list.map(quest_goals.rows, fn(row) {
+      dungeon_rows.QuestGoalRow(
+        quest_id: row.quest2_id,
+        objective_id: row.objective_id,
+        event_id: row.event_id,
+        opens_goal_id: row.opens_goal_id,
+      )
+    }),
   )
 }
 
