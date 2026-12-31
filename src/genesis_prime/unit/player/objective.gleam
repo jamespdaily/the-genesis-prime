@@ -49,9 +49,9 @@ import gleam/result
 /// (`objective_event.Used`). A use can also move the player
 /// (genesis_prime/unit/movement/departures `begin`): a departures terminal whose landing the
 /// player's log still opens (`departures.landing`, asked before the count, which can finish
-/// the quest), the exit of a start zone whose quest's earlier steps are done
-/// (`zone_exit.landing`, asked before the count too), and a dungeon's exit, teleport pad or lift (genesis_prime/data/world/dungeon),
-/// unless the player is already leaving. In a dungeon or an expedition a use that is not by
+/// the quest), the exit of a start zone whose quest's earlier steps are done, or a capital
+/// ship (`zone_exit.landing`, asked before the count too), and a dungeon's exit, teleport pad
+/// or lift (genesis_prime/data/world/dungeon), unless the player is already leaving. In a dungeon or an expedition a use that is not by
 /// an item is told to the map too, for its event's goals.
 pub fn used(
   entered entered: unit_state.State,
