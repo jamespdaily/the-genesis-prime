@@ -69,7 +69,14 @@ pub type Leg {
     level: Int,
     node: Option(Int),
     fare: Int,
+    exit: Option(Exit),
   )
+}
+
+/// The way out of a start zone: the exit object, the achievement that opens it and the leg
+/// its yes lands in.
+pub type Exit {
+  Exit(creature: Int, achievement: Int, lands_in: Leg)
 }
 
 /// What bounds a run: `one_leg` plays a made-ready character through one leg alone, and
@@ -79,7 +86,7 @@ pub type Limits {
 }
 
 /// What the rule reads between two actions. `onward` is the next leg of the route, none at
-/// the last.
+/// the last, and `open_exit` the leg's exit while it is open and not yet tried.
 pub type Facts {
   Facts(
     level: Int,
@@ -93,6 +100,7 @@ pub type Facts {
     elapsed_ms: Int,
     leg: Leg,
     onward: Option(Leg),
+    open_exit: Option(Exit),
   )
 }
 
@@ -100,6 +108,7 @@ pub type Order {
   Quest
   Hunt
   Travel(to: Leg, grant: Int)
+  Leave(by: Exit)
   Stop(reason: Reason)
 }
 
@@ -130,7 +139,16 @@ pub fn side_of(faction_id faction_id: Int) -> Side {
 /// The legs a side's route goes through, in order, after its start zone.
 pub fn legs(side side: Side) -> List(Leg) {
   let leg = fn(zone, name, world, level, node, fare) {
-    Leg(side:, zone:, name:, world:, level:, node: Some(node), fare:)
+    Leg(
+      side:,
+      zone:,
+      name:,
+      world:,
+      level:,
+      node: Some(node),
+      fare:,
+      exit: None,
+    )
   }
   case side {
     Exile -> [
@@ -157,7 +175,7 @@ pub fn legs(side side: Side) -> List(Leg) {
 /// The legs that are played only alone. Murkmire has no taxi node.
 pub fn lone_legs(side side: Side) -> List(Leg) {
   let leg = fn(zone, name, world, level, node, fare) {
-    Leg(side:, zone:, name:, world:, level:, node:, fare:)
+    Leg(side:, zone:, name:, world:, level:, node:, fare:, exit: None)
   }
   let murkmire = leg(207, "Murkmire", 51, 34, None, 0)
   case side {
@@ -177,7 +195,7 @@ pub fn lone_legs(side side: Side) -> List(Leg) {
 /// The start zones' legs, each the tutorial's landing of some races.
 pub fn start_legs(side side: Side) -> List(Leg) {
   let leg = fn(zone, name, world) {
-    Leg(side:, zone:, name:, world:, level: 1, node: None, fare: 0)
+    Leg(side:, zone:, name:, world:, level: 1, node: None, fare: 0, exit: None)
   }
   case side {
     Exile -> [

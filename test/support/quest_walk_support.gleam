@@ -62,18 +62,33 @@ pub type World {
 /// accepting the development chat commands, with the tutorial's content load (the scripts the
 /// quests' objectives are played by).
 pub fn start(folder folder: String) -> World {
+  start_adding(folder:, add: fn(_) { Nil })
+}
+
+/// As `start`, with `add` run on the database after the planted spawn rows are imported and
+/// before the content load reads them.
+pub fn start_adding(
+  folder folder: String,
+  add add: fn(pog.Connection) -> Nil,
+) -> World {
   let time = driven_time.new()
   let tables = client_tables.shared()
   let content = character_tables.content_tables()
   let started =
-    game_wire_support.world_over_content_with(
-      folder:,
-      content:,
-      tables:,
+    login_support.start_with(
       time:,
-      tutorial: True,
-      numbers: function.identity,
-      game: with_dev_commands,
+      change: game_wire_support.with_world_data_added(
+        folder:,
+        content:,
+        terrain: terrain_support.flat_reader(),
+        add:,
+        adjusted: game_wire_support.game_adjusted(
+          tables:,
+          tutorial: True,
+          numbers: function.identity,
+          game: with_dev_commands,
+        ),
+      ),
     )
   World(
     started:,
@@ -454,4 +469,14 @@ pub fn fixture_run() -> #(List(Line), Int) {
       lines_of(folder: fixture_folder, chosen: function.identity)
     })
   })
+}
+
+/// Stands Northern Wilds' exit (Creature2 27196) at the marker of quest 3963's objective 5201
+/// (WorldLocation2 45401), as a stored row, for a world whose planted spawn files do not hold
+/// it.
+pub fn stand_the_northern_wilds_exit(db: pog.Connection) -> Nil {
+  let sql =
+    "insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('server_choice', 10, 27196, 426, 0, 4518.0458984375, -694.8516845703125, -5164.07421875, 0, 0, 0, 26276, 0, 219, 219, 0, 0)"
+  let assert Ok(_) = pog.query(sql) |> pog.execute(db) as sql
+  Nil
 }

@@ -251,6 +251,10 @@ pub type Standing {
     leg: Int,
     world: Int,
     at: #(Float, Float, Float),
+    /// The achievements the server told the bot it completed.
+    achievements: Set(Int),
+    /// Whether this zone's exit was pressed and did not move the bot.
+    exit_tried: Bool,
   )
 }
 
@@ -274,16 +278,21 @@ pub type Turn {
   RideTo(node_id: Int, onward: Onward)
   /// One move to the place, and on in its zone.
   WalkTo(place: #(Float, Float, Float), onward: Onward)
+  /// A yes at the exit of this Creature2, which moves the bot to the next zone.
+  LeaveBy(creature: Int)
   /// The dev command that sets the credits to `total`.
   AskCredits(total: Int)
   EndRoute
 }
 
-/// The caller of a route: `turn` decides each step, and `left` is told the quests never
-/// offered and those set aside when the bot moves on from a zone.
+/// The caller of a route: `turn` decides each step, `left` is told the quests never
+/// offered and those set aside when the bot moves on from a zone, and `moved` is asked, of a
+/// World the server moved the bot to, for the zone to go on in: none for a move that leaves
+/// the bot in its zone's quests.
 pub type Route {
   Route(
     turn: fn(Standing) -> Turn,
+    moved: fn(Int) -> Option(Onward),
     left: fn(
       Result(quest_plan.Refusals, quest_plan.Reason),
       List(quest_plan.Aside),
@@ -1036,6 +1045,7 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
           step(bot, "the ride", ride(_, node_id:, onward:, tries: 2), roam)
         WalkTo(place:, onward:) ->
           step(bot, "the move to the next zone", walk(_, place:, onward:), roam)
+        LeaveBy(creature: _) -> Ok(played(bot))
         AskCredits(total:) -> {
           game_client.say(
             game: bot.game,
@@ -1074,6 +1084,8 @@ fn standing(
     leg: going.leg,
     world: option.unwrap(bot.now_world, 0),
     at: bot.at,
+    achievements: set.new(),
+    exit_tried: False,
   )
 }
 

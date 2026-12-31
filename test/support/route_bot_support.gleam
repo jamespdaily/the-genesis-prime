@@ -178,6 +178,7 @@ pub fn play(
       begin: entered.begin,
       route: tutorial_bot.Route(
         turn: fn(standing) { turn(route, standing) },
+        moved: fn(_) { None },
         left: fn(refusals, aside) {
           tell(report.LegEnded(
             zone: held(route.now).leg.zone,
@@ -482,6 +483,7 @@ fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
         elapsed_ms: runtime.monotonic_ms() - route.started_ms,
         leg:,
         onward:,
+        open_exit: None,
       ),
       limits: route.play.limits,
     )
@@ -493,6 +495,7 @@ fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
       tutorial_bot.AskCredits(total: standing.credits + grant)
     }
     route_bot.Travel(to:, grant: _) -> travel(route, standing, from: leg, to:)
+    route_bot.Leave(by: _) -> tutorial_bot.EndRoute
     route_bot.Stop(reason:) -> {
       hold(route.now, fn(now) { Now(..now, reason: Some(reason)) })
       tutorial_bot.EndRoute

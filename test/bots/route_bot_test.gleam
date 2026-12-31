@@ -2,17 +2,23 @@
 //// no progress always moves on or stops, and each leg against the client's own rows.
 
 import bots/route_bot.{
-  type Facts, type Leg, type Limits, Dominion, Exile, Facts, FareShort, Hunt,
-  HuntOver, KillBound, LegDone, LevelShort, Limits, MinuteBound, NoPrey, Quest,
-  QuestBound, Reached, Stop, Travel,
+  type Facts, type Leg, type Limits, Dominion, Exile, Exit, Facts, FareShort,
+  Hunt, HuntOver, KillBound, Leave, Leg, LegDone, LevelShort, Limits,
+  MinuteBound, NoPrey, Quest, QuestBound, Reached, Stop, Travel,
 }
 import bots/tutorial_bot
-import genesis_prime/data/table/id.{TaxiNodeId, WorldLocation2Id}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
+  Creature2Id, PrerequisiteId, TaxiNodeId, WorldLocation2Id,
+}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/world_location2
 import genesis_prime/shared/player/taxi_access
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/unit/player_faction
 import gleam/int
@@ -23,6 +29,7 @@ import gleam/string
 import qcheck
 import support/client_tables
 import support/place_support
+import support/zone_exit_support
 import tools/owned_test
 import unitest
 
@@ -49,6 +56,7 @@ fn facts() -> Facts {
     elapsed_ms: 0,
     leg:,
     onward: route_bot.onward(leg:),
+    open_exit: None,
   )
 }
 
@@ -230,7 +238,7 @@ fn any_state() -> qcheck.Generator(#(Facts, Limits, Int)) {
 /// steps, where a quest step uses up one of `quests` actions and a hunt step one kill.
 fn ends(state: Facts, bounds: Limits, quests: Int, steps: Int) -> Bool {
   case route_bot.next(facts: state, limits: bounds) {
-    Travel(..) | Stop(..) -> True
+    Travel(..) | Leave(..) | Stop(..) -> True
     _ if steps == 0 -> False
     Quest ->
       ends(Facts(..state, has_quest: quests > 1), bounds, quests - 1, steps - 1)
@@ -356,5 +364,114 @@ pub fn each_legs_zone_world_node_and_entry_level_agree_with_the_tables_test() ->
         }
       }
     })
+  })
+}
+
+/// Northern Wilds' exit: Creature2 27196, opened by achievement 1296 (Prerequisite 12979),
+/// landing in Algoroc.
+pub fn a_start_leg_leaves_by_its_exit_once_it_is_open_and_no_quest_is_left_test() -> Nil {
+  use <- owned_test.run(5000)
+  let algoroc = leg_at(Exile, 6)
+  let exit = Exit(creature: 27_196, achievement: 1296, lands_in: algoroc)
+  let start = start_facts()
+  let shut = Facts(..start, leg: Leg(..start.leg, exit: Some(exit)))
+  let open = Facts(..shut, open_exit: Some(exit))
+  let held = fn(state) { Facts(..state, level: 6, credits: 7810) }
+  let no_quest = fn(state) { Facts(..state, has_quest: False) }
+  let cases = [
+    #("open with a quest left", held(open), limits(), Quest),
+    #("open with no quest", no_quest(held(open)), limits(), Leave(by: exit)),
+    #("open below the next level", no_quest(open), limits(), Leave(by: exit)),
+    #("shut, the fare held, with a quest", held(shut), limits(), Quest),
+    #(
+      "shut, the fare held, no quest",
+      no_quest(held(shut)),
+      limits(),
+      Travel(to: algoroc, grant: 0),
+    ),
+    #("shut, the fare short", no_quest(Facts(..shut, level: 6)), limits(), Hunt),
+    #(
+      "one leg, at the next one's level",
+      no_quest(held(open)),
+      Limits(..limits(), one_leg: True),
+      Stop(LegDone(6)),
+    ),
+    #(
+      "a leg with no exit rides before its quests",
+      Facts(..facts(), level: 14),
+      limits(),
+      Travel(to: leg_at(Exile, 14), grant: 0),
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(name, state, bounds, wanted) = row
+    let got = route_bot.next(facts: state, limits: bounds)
+    assert got == wanted as { name <> ": " <> string.inspect(got) }
+  })
+}
+
+/// The achievement the first condition of a Prerequisite asks (type 7).
+fn asked_achievements(
+  tables: table_store.Tables,
+  creature_id: Int,
+) -> List(Int) {
+  let assert Ok(creature) = creature2.get(tables:, id: Creature2Id(creature_id))
+    as "the exit's Creature2 row is in the tables"
+  list.filter_map(activate.creature_of(row: creature).columns, fn(column) {
+    use row <- result.try(prerequisite_table.get(
+      tables:,
+      id: PrerequisiteId(column.prerequisite_id),
+    ))
+    case row.prerequisite_type_id0 {
+      7 -> Ok(row.object_id0)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Each start leg's exit is the object the stored `content.zone_exit` rows name
+/// (`0177_zone_exits.sql`), its achievement is the one the object's activate spell asks
+/// (Prerequisite), and the row's landing (WorldLocation2) is in the world and zone of the leg
+/// it lands in.
+pub fn each_start_legs_exit_agrees_with_the_stored_exit_and_the_clients_gate_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let stored = zone_exit_support.migrated_rows()
+  let cases = [
+    #(Exile, 35, 27_196, 1296, 13),
+    #(Exile, 1414, 32_269, 1724, 248),
+    #(Dominion, 622, 39_962, 1730, 483),
+    #(Dominion, 1304, 46_980, 1523, 37),
+  ]
+  list.each(cases, fn(row) {
+    let #(side, zone, creature, achievement, lands_zone) = row
+    let name = "the exit of zone " <> int.to_string(zone)
+    let assert Ok(leg) =
+      list.find(route_bot.start_legs(side:), fn(leg) { leg.zone == zone })
+      as name
+    let assert Ok(landing_leg) =
+      list.append(route_bot.legs(side:), route_bot.lone_legs(side:))
+      |> list.find(fn(leg) { leg.zone == lands_zone })
+      as name
+    assert leg.exit
+      == Some(Exit(creature:, achievement:, lands_in: landing_leg))
+      as name
+    assert asked_achievements(tables, creature) == [achievement] as name
+    let assert Ok(exit) =
+      list.find(stored, fn(exit) { exit.creature_id == creature })
+      as name
+    let assert Ok(location) =
+      world_location2.get(
+        tables:,
+        id: WorldLocation2Id(exit.world_location2_id),
+      )
+      as name
+    assert location.world_id == landing_leg.world as name
+    assert list.contains(
+      top_zone.zones_under(tables:, world_zone_id: landing_leg.zone),
+      location.world_zone_id,
+    )
+      as name
   })
 }
