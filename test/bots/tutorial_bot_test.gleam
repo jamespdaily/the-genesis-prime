@@ -33,6 +33,8 @@ import genesis_prime/data/message/achievement_entry.{
 }
 import genesis_prime/data/message/achievement_list.{AchievementList}
 import genesis_prime/data/message/achievement_update.{AchievementUpdate}
+import genesis_prime/data/message/action_set.{ActionSet}
+import genesis_prime/data/message/action_set_save
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
@@ -82,6 +84,7 @@ import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_create_plug
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/unit_float_stat_changed.{UnitFloatStatChanged}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_properties_changed.{UnitPropertiesChanged}
 import genesis_prime/data/message/unit_property.{UnitProperty}
@@ -964,7 +967,10 @@ fn run_playing_over_peer(
           }
           let taken = tutorial_bot_support.take_sent(peer)
           let answered = answer(taken)
-          #(list.append(written, answered), have)
+          #(
+            list.flatten([written, answered, saves_refused(taken, answered)]),
+            have,
+          )
         },
       ),
       silence: case watching.open_for_ms {
@@ -2429,9 +2435,30 @@ fn interrupted(
 /// the sum of the run's moves. The first interrupting press breaks the charge (cast 50). The
 /// killer's strike leaves the turret up, which then casts its guard anew (61) and charges
 /// (51) long before the interrupter has recharged, and charges again (53) 2000 ms after it
-/// has. Gives the clock at each interrupting press, in order, and the charges the peer broke.
-fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
+/// has. With `hunting`, the route first hunts a battle beast beside the player, with a saved
+/// bar. Gives the clock at each interrupting press, in order, the clock at the hunt's press
+/// and the charges the peer broke.
+fn recharge_run(
+  plan plan: fight_plan.Plan,
+  hunting hunting: Bool,
+) -> #(List(Int), List(Int), PeerRun) {
+  let hunted = process.new_subject()
+  let hunt_clocks = process.new_subject()
+  let beast = case hunting {
+    True ->
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2001,
+        creature_id: battle_beast,
+      )
+    False -> []
+  }
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  // The hunt's press is read to the server's pong 1, on the socket before the run and ahead
+  // of the turret's aggro.
+  case hunting {
+    True -> pongs(peer:, presses: 1)
+    False -> Nil
+  }
   tutorial_bot_support.write_frames(peer:, frames: [
     unit_target_frame(unit_id: turret, target_unit_id: 1),
   ])
@@ -2460,6 +2487,7 @@ fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
         unit_id: turret,
         creature_id: 73_494,
       ),
+      beast,
       [cast(60, 85_474), cast(50, 85_469)],
     ])
   let #(state, change) =
@@ -2475,14 +2503,37 @@ fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
     case presses {
       [] -> Nil
       _ ->
-        tutorial_bot_support.write_frames(peer:, frames: [
-          Frame(message_id: 0x0001, body: <<1>>),
-          Frame(message_id: 0x0001, body: <<3>>),
-        ])
+        case hunting && count(of: hunted) == 0 {
+          True -> Nil
+          False ->
+            tutorial_bot_support.write_frames(peer:, frames: [
+              Frame(message_id: 0x0001, body: <<1>>),
+              Frame(message_id: 0x0001, body: <<3>>),
+            ])
+        }
     }
+    let saves =
+      list.filter(sent, fn(frame) { frame.message_id == 0x00B1 })
+      |> list.map(fn(_) { saved_with(result: 1) })
     let answered =
       list.flat_map(presses, fn(press) {
         let now = state()
+        // The hunt's press is the first of the run, and kills the beast.
+        use <- bool.lazy_guard(
+          when: hunting && count(of: hunted) == 0,
+          return: fn() {
+            process.send(hunted, Nil)
+            process.send(hunt_clocks, now.clock)
+            [
+              confirmed_press(
+                client_cast_id: press.client_cast_id,
+                spell4_id: 42_352,
+              ),
+              go_of(cast_id: 90, units: [0x2001]),
+              death(unit_id: 0x2001, dead: 1),
+            ]
+          },
+        )
         case press.bag_index == plan.interrupter.bag_index, now.pressed {
           True, earlier -> {
             change(fn(run) {
@@ -2493,7 +2544,11 @@ fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
                 interrupted(
                   client_cast_id: press.client_cast_id,
                   cast_id: 70,
-                  charge: 50,
+                  // After a hunt the bot waits past charge 50 for the next.
+                  charge: case hunting {
+                    True -> 53
+                    False -> 50
+                  },
                   guard: 60,
                 )
               _ ->
@@ -2517,33 +2572,56 @@ fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
           }
         }
       })
+    let answered = list.append(saves, answered)
     let now = state()
+    let new_charge = fn() {
+      change(fn(run) { Recharging(..run, recharged: True) })
+      list.append(answered, [
+        cast_frame.finished_frame(cast_id: 51),
+        cast(53, 85_469),
+      ])
+    }
     case now.pressed, now.recharged {
+      // The hunt's press is at the run's start, so 27 s on the stun has recharged.
+      [], False if hunting ->
+        case now.clock >= 27_000 {
+          True -> new_charge()
+          False -> answered
+        }
       [first], False ->
         case now.clock >= first + plan.interrupter.wait_ms + 2000 {
-          True -> {
-            change(fn(run) { Recharging(..run, recharged: True) })
-            list.append(answered, [
-              cast_frame.finished_frame(cast_id: 51),
-              cast(53, 85_469),
-            ])
-          }
+          True -> new_charge()
           False -> answered
         }
       _, _ -> answered
     }
   }
   let tables = fixture_tables.shared()
+  let turned = process.new_subject()
   let route =
-    tutorial_bot.Route(turn: quests_only, moved: fn(_) { None }, left: fn(_, _) {
-      Nil
-    })
+    tutorial_bot.Route(
+      turn: fn(standing) {
+        case hunting && count(of: turned) == 0 {
+          True -> {
+            process.send(turned, Nil)
+            tutorial_bot.HuntOne([battle_beast])
+          }
+          False -> quests_only(standing)
+        }
+      },
+      moved: fn(_) { None },
+      left: fn(_, _) { Nil },
+    )
+  let base = case hunting {
+    True -> wilds_sources([battle_beast])
+    False -> quest_plan_support.sources_over(tables:)
+  }
   let run =
     run_playing_over_peer(
       spawns: None,
       peer:,
       sources: quest_plan.Sources(
-        ..quest_plan_support.sources_over(tables:),
+        ..base,
         kinds: quest_plan_support.kinds_over(tables:, interval_ms: 3000),
       ),
       watching: Watching(
@@ -2566,7 +2644,14 @@ fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
         )
       },
     )
-  #(list.reverse(state().pressed), run)
+  #(
+    list.reverse(state().pressed),
+    already_there.drained(
+      from: hunt_clocks,
+      because: "the hunt's press was answered in this process",
+    ),
+    run,
+  )
 }
 
 pub fn a_routes_interrupting_press_waits_out_the_recharge_and_takes_a_new_charge_test() -> Nil {
@@ -2581,7 +2666,7 @@ pub fn a_routes_interrupting_press_waits_out_the_recharge_and_takes_a_new_charge
   // interrupter still recharges.
   assert plan.interrupter.wait_ms > 20_000
     as "the interrupter's row holds a recharge longer than the opening"
-  let #(pressed, run) = recharge_run(plan:)
+  let #(pressed, _, run) = recharge_run(plan:, hunting: False)
   let assert [first, second] = pressed
     as { "two interrupting presses: " <> string.inspect(run.ended) }
   assert second - first >= plan.interrupter.wait_ms
@@ -2590,6 +2675,24 @@ pub fn a_routes_interrupting_press_waits_out_the_recharge_and_takes_a_new_charge
   let assert Stuck(stuck) = run.ended as "the turret is never killed"
   assert string.contains(stuck.reason, "cast no guard anew")
     as { "the second opening was pressed out: " <> stuck.reason }
+}
+
+pub fn a_routes_turret_waits_out_the_recharge_of_a_stun_its_fight_pressed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(plan) =
+    fight_plan.plan(
+      bag: tutorial_bot_support.medic_bag,
+      rows: tutorial_bot_support.fight_rows(),
+    )
+    as "the Medic's bag plans"
+  // The interrupter is Paralytic Surge (Spell4Base 26543), which the bar's turn rule presses
+  // in a fight too; its recharge (`Spell4.spellCoolDown`) is one for both presses.
+  let #(pressed, hunted, run) = recharge_run(plan:, hunting: True)
+  let assert [hunt] = hunted as { "one hunt: " <> string.inspect(run.ended) }
+  let assert [first, ..] = pressed
+    as { "an interrupting press: " <> string.inspect(run.ended) }
+  assert first - hunt >= 25_000
+    as { "the fight's recharge is waited out: " <> int.to_string(first - hunt) }
 }
 
 /// The 0x908 that targets the unit `target_unit_id` from the unit, at threat 1: a creature's
@@ -6182,7 +6285,8 @@ fn walked_kill(bag bag: List(#(Int, Int))) -> PeerRun {
   )
 }
 
-/// Spell4Base 18359 is the Warrior's at level 4 (`SpellLevel`, class 1), which no plan holds.
+/// Spell4Base 18359 is the Warrior's at level 4 (`SpellLevel`, class 1): the rows plan it, and
+/// it is no killer.
 const level_four_base = 18_359
 
 pub fn a_walked_fight_past_level_three_presses_the_level_one_killer_test() -> Nil {
@@ -6214,7 +6318,9 @@ pub fn a_walked_fight_with_no_plan_names_why_the_bag_gave_none_test() -> Nil {
   let assert Played(played) = run.ended
     as "a fight with no plan sets its quest aside and the run goes on"
   let words =
-    fight_plan.describe(error: fight_plan.NoKiller(bag: [#(1, 16_322)]))
+    fight_plan.describe(
+      error: fight_plan.NoKiller(bag: [#(0, level_four_base), #(1, 16_322)]),
+    )
   assert list.any(played.aside, fn(aside) {
     aside.quest_id == 5866 && string.contains(aside.reason, words)
   })
@@ -7700,6 +7806,29 @@ fn route_run_moved(
   watching watching: Watching,
   answer answer: fn(List(Frame)) -> List(Frame),
 ) -> #(PeerRun, List(tutorial_bot.Standing)) {
+  route_run_at(
+    level: 3,
+    peer:,
+    entry:,
+    sources:,
+    turn:,
+    moved:,
+    watching:,
+    answer:,
+  )
+}
+
+/// `route_run_moved` for a character made ready at this level.
+fn route_run_at(
+  level level: Int,
+  peer peer: tutorial_bot_support.Peer,
+  entry entry: List(Frame),
+  sources sources: quest_plan.Sources,
+  turn turn: fn(tutorial_bot.Standing) -> tutorial_bot.Turn,
+  moved moved: fn(Int) -> Option(tutorial_bot.Onward),
+  watching watching: Watching,
+  answer answer: fn(List(Frame)) -> List(Frame),
+) -> #(PeerRun, List(tutorial_bot.Standing)) {
   let stood = process.new_subject()
   let route =
     tutorial_bot.Route(
@@ -7724,7 +7853,7 @@ fn route_run_moved(
           entry:,
           env:,
           start_zone: 648,
-          begin: tutorial_bot.Prepared(level: 3),
+          begin: tutorial_bot.Prepared(level:),
           route:,
         )
       },
@@ -9450,4 +9579,324 @@ pub fn a_death_at_an_exit_is_answered_and_the_third_leaves_it_tried_test() -> Ni
   assert list.length(choices_sent(run:)) == 3 as "each death is answered"
   assert list.map(stood, fn(at) { at.exit_tried })
     == [False, False, False, True]
+}
+
+/// What a client's fight messages say in order: the bar of a Save (0x00B1) or the bag index of
+/// a press of an ability (0x9a).
+type Fought {
+  Saved(bases: List(Int))
+  Pressed(bag_index: Int)
+}
+
+fn fought(sent: List(Frame)) -> List(Fought) {
+  list.filter_map(sent, fn(frame) {
+    case frame.message_id {
+      0x00B1 ->
+        action_set_save.decode(frame.body)
+        |> result.map(fn(save) {
+          Saved(bases: list.filter(save.spell4_base_ids, fn(id) { id != 0 }))
+        })
+        |> result.replace_error(Nil)
+      0x009A ->
+        cast_ability.decode(frame.body)
+        |> result.map(fn(press) { Pressed(bag_index: press.bag_index) })
+        |> result.replace_error(Nil)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The server answers every Save (0x00B1), so a Save among the sent frames that the test's
+/// own answer holds no 0x019D for is answered with result 30: the fight goes on with no bar.
+fn saves_refused(sent: List(Frame), answered: List(Frame)) -> List(Frame) {
+  let answers =
+    list.any(answered, fn(frame) { frame.message_id == action_set.message_id })
+  case answers {
+    True -> []
+    False ->
+      list.filter(sent, fn(frame) { frame.message_id == 0x00B1 })
+      |> list.map(fn(_) { saved_with(result: 30) })
+  }
+}
+
+/// The 0x019D that answers a Save with this result.
+fn saved_with(result result: Int) -> Frame {
+  message_support.encoded_frame(
+    action_set.message_id,
+    action_set.encode(
+      ActionSet(action_set_index: 0, unlocked: 1, result:, shortcuts: []),
+    ),
+  )
+}
+
+/// The 0x935 that sets the player's stat: 1 is Focus, a slot n is stat n + 2.
+fn stat_set(stat_id stat_id: Int, value value: Float) -> Frame {
+  message_support.encoded_frame(
+    unit_float_stat_changed.message_id,
+    unit_float_stat_changed.encode(UnitFloatStatChanged(
+      unit_id: player,
+      stat_id:,
+      value: float32.to_bits(value),
+    )),
+  )
+}
+
+/// The client cast id of the press a 0x9a holds.
+fn cast_id_of(frame: Frame) -> Int {
+  let assert Ok(press) = cast_ability.decode(frame.body) as "0x9a decodes"
+  press.client_cast_id
+}
+
+/// The bag index of the press a 0x9a holds.
+fn bag_index_of(frame: Frame) -> Int {
+  let assert Ok(press) = cast_ability.decode(frame.body) as "0x9a decodes"
+  press.bag_index
+}
+
+/// A route of `hunts` hunts of the battle beast for a Medic made ready at `level`, whose bag
+/// is `bag` and which stands beside `beasts` beasts, units 0x2001 and up. `answer` is given each
+/// Save's number (0, 1, ...) or each press.
+fn hunting_run(
+  level level: Int,
+  bag bag: List(#(Int, Int)),
+  beasts beasts: Int,
+  hunts hunts: Int,
+  presses presses: Int,
+  answer answer: fn(Frame) -> List(Frame),
+) -> #(PeerRun, List(tutorial_bot.Standing)) {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses:)
+  let turned = process.new_subject()
+  let entry =
+    tutorial_bot_support.entry_with(quest_id: 3480, bag:)
+    |> list.filter(fn(frame) { frame.message_id != 0x035C })
+    |> list.append(
+      list.flat_map(
+        list.index_map(list.repeat(Nil, beasts), fn(_, index) { index }),
+        fn(index) {
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2001 + index,
+            creature_id: battle_beast,
+          )
+        },
+      ),
+    )
+  route_run_at(
+    level:,
+    peer:,
+    entry:,
+    sources: wilds_sources([battle_beast]),
+    turn: fn(_) {
+      case count(of: turned) < hunts {
+        True -> {
+          process.send(turned, Nil)
+          tutorial_bot.HuntOne([battle_beast])
+        }
+        False -> tutorial_bot.EndRoute
+      }
+    },
+    moved: fn(_) { None },
+    watching: raw_socket(),
+    answer: fn(sent) { list.flat_map(sent, answer) },
+  )
+}
+
+/// The go on the unit and its death, after the press's confirmation.
+fn killed_by(press press: Frame, unit unit: Int) -> List(Frame) {
+  [
+    confirmed_press(client_cast_id: cast_id_of(press), spell4_id: 58_832),
+    go_of(cast_id: 90, units: [unit]),
+    death(unit_id: unit, dead: 1),
+  ]
+}
+
+pub fn a_route_saves_its_bar_before_it_presses_an_ability_of_a_new_level_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The bag of a level 3 Medic, and at level 4 Fissure (Spell4Base 26038) added at index 3. The
+  // server answers each Save (0x00B1) with its result (0x019D). The first hunt's kill raises
+  // the level to 4; each press kills one beast.
+  let three = [38_201, 16_322, 26_543]
+  let four = [38_201, 16_322, 26_543, 26_038]
+  let rows = [
+    #("every save accepted", [1, 1], 2, [three, four]),
+    #("a save refused in combat keeps the old bar", [1, 30, 1], 3, [
+      three,
+      four,
+      four,
+    ]),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, results, hunts, saves) = row
+    let saved = process.new_subject()
+    let killed = process.new_subject()
+    let answer = fn(frame: Frame) {
+      case frame.message_id {
+        0x00B1 -> {
+          let assert Ok(result) =
+            list.drop(results, count(of: saved))
+            |> list.first
+            as { name <> ": a result for each save" }
+          process.send(saved, Nil)
+          [saved_with(result:)]
+        }
+        0x009A -> {
+          let nth = count(of: killed)
+          process.send(killed, Nil)
+          let grown = case nth {
+            0 -> [
+              quest_plan_support.level_told(unit: player, level: 4),
+              loadout_support.added(item: loadout_support.item(
+                location: 4,
+                index: 3,
+                id: 26_038,
+              )),
+            ]
+            _ -> []
+          }
+          list.append(killed_by(press: frame, unit: 0x2001 + nth), grown)
+        }
+        _ -> []
+      }
+    }
+    let #(run, _) =
+      hunting_run(
+        level: 3,
+        bag: tutorial_bot_support.medic_bag,
+        beasts: hunts,
+        hunts:,
+        presses: hunts,
+        answer:,
+      )
+    let assert Played(played) = run.ended as string.inspect(run.ended)
+    assert played.stopped == None as name
+    let sent = fought(run.sent)
+    assert list.filter_map(sent, fn(step) {
+        case step {
+          Saved(bases:) -> Ok(bases)
+          Pressed(..) -> Error(Nil)
+        }
+      })
+      == saves
+      as { name <> ": " <> string.inspect(sent) }
+    // Each hunt is a save before its press. Fissure (bag index 3) is pressed only by a bar the
+    // server accepted with it.
+    let in_turn = case results, sent {
+      [1, 1], [Saved(..), Pressed(2), Saved(..), Pressed(3)] -> True
+      [1, 30, 1],
+        [Saved(..), Pressed(2), Saved(..), Pressed(old), Saved(..), Pressed(3)]
+      -> old != 3
+      _, _ -> False
+    }
+    assert in_turn as { name <> ": " <> string.inspect(sent) }
+  })
+}
+
+pub fn a_refused_press_does_not_end_the_route_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A level 6 Medic told below half health, with Actuators and Focus: its heal (Mending
+  // Probes, bag index 4) is refused (0x7fc, result 14), and the stun (Paralytic Surge, bag
+  // index 2) is pressed next and kills.
+  let healed = process.new_subject()
+  let answer = fn(frame: Frame) {
+    case frame.message_id {
+      0x00B1 -> [
+        stat_set(stat_id: 3, value: 4.0),
+        stat_set(stat_id: 1, value: 1000.0),
+        message_support.encoded_frame(
+          0x092F,
+          player_health.encode(PlayerHealth(
+            unit_id: player,
+            health: 1,
+            reason_mask: 0,
+          )),
+        ),
+        saved_with(result: 1),
+      ]
+      0x009A ->
+        case bag_index_of(frame) {
+          4 -> {
+            process.send(healed, Nil)
+            [
+              refused_with(
+                client_cast_id: cast_id_of(frame),
+                spell4_id: 1,
+                result: 14,
+              ),
+            ]
+          }
+          _ -> killed_by(press: frame, unit: 0x2001)
+        }
+      _ -> []
+    }
+  }
+  let #(run, _) =
+    hunting_run(
+      level: 6,
+      bag: [
+        #(0, 38_201),
+        #(1, 16_322),
+        #(2, 26_543),
+        #(3, 26_038),
+        #(4, 25_530),
+      ],
+      beasts: 1,
+      hunts: 1,
+      presses: 3,
+      answer:,
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None as "a refused heal ends no route"
+  assert list.filter(fought(run.sent), fn(step) {
+      case step {
+        Pressed(..) -> True
+        Saved(..) -> False
+      }
+    })
+    == [Pressed(4), Pressed(2)]
+    as "the refused heal is not tried again, and the fight goes on"
+
+  // A level 3 Medic with no Actuators: after the stun strikes without killing, the free strike
+  // (Discharge, bag index 0) is refused, which ends the fight and not the route.
+  let answer = fn(frame: Frame) {
+    case frame.message_id {
+      0x00B1 -> [saved_with(result: 1), stat_set(stat_id: 3, value: 0.0)]
+      0x009A ->
+        case bag_index_of(frame) {
+          0 -> [
+            refused_with(
+              client_cast_id: cast_id_of(frame),
+              spell4_id: 1,
+              result: 14,
+            ),
+          ]
+          _ -> [
+            confirmed_press(
+              client_cast_id: cast_id_of(frame),
+              spell4_id: 42_352,
+            ),
+            go_of(cast_id: 90, units: [0x2001]),
+          ]
+        }
+      _ -> []
+    }
+  }
+  let #(run, stood) =
+    hunting_run(
+      level: 3,
+      bag: tutorial_bot_support.medic_bag,
+      beasts: 1,
+      hunts: 1,
+      presses: 3,
+      answer:,
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None as "a refused free strike ends no route"
+  assert list.length(stood) == 2 as "the route takes its next turn"
+  assert list.filter(fought(run.sent), fn(step) {
+      case step {
+        Pressed(..) -> True
+        Saved(..) -> False
+      }
+    })
+    == [Pressed(2), Pressed(0)]
 }

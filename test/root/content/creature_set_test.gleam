@@ -38,6 +38,11 @@ pub fn the_set_rows_load_into_their_term_test() -> Nil {
     as "a creature of QuestObjective 7898 reads back with the set TargetGroup 2351 holds"
   assert creature_set.value_of(sets:, creature2_id: 23_589) == 60_157
     as "a creature of QuestObjective 17983 reads back with the set TargetGroup 9165 holds"
+  assert list.map([34_846, 31_523, 31_524, 31_525, 31_526], fn(creature) {
+      creature_set.value_of(sets:, creature2_id: creature)
+    })
+    == [25_575, 30_923, 30_923, 30_924, 30_924]
+    as "the creatures of the talk goals 8895, 11515 and 11516 read back with the sets TargetGroups 2787, 3665 and 3666 hold"
   list.each([56_489, 56_490, 38_079, 38_082, 38_083], fn(creature) {
     assert creature_set.value_of(sets:, creature2_id: creature) == 50_243
       as "a creature of QuestObjectives 14171 and 14538 reads back with the first set TargetGroup 7090 holds"
@@ -52,8 +57,8 @@ pub fn the_set_rows_load_into_their_term_test() -> Nil {
       database:,
       sql: "select source || ' ' || count(*) from creature_set group by source order by source",
     )
-    == "client 2\nretail_record 17\nserver_choice 8"
-    as "the two creatures of QuestObjective 7898 are the client's text, the eight of 17983 the server's choice, and the other seventeen Jabbithole's names"
+    == "client 3\nretail_record 21\nserver_choice 8"
+    as "the two creatures of QuestObjective 7898 and the chanter of 8895 are the client's text, the eight of 17983 the server's choice, and the other twenty-one Jabbithole's names"
   assert content_support.psql(
       database:,
       sql: "select column_name from information_schema.columns where table_schema = 'content' and table_name = 'creature_set' order by ordinal_position",

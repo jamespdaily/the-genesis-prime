@@ -672,7 +672,9 @@ pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground
   let chosen =
     content_support.psql(
       database:,
-      sql: "select world_id, x, y, z, creature_id from spawn where source = 'server_choice' order by id",
+      // A platform with a path stands on the path, not on the ground: the lifts of Core
+      // Floor 2 stand hundreds of metres under the terrain. The load refuses one off its path.
+      sql: "select world_id, x, y, z, creature_id from spawn where source = 'server_choice' and not (entity_type = 11 and exists (select 1 from spawn_route where spawn_id = spawn.id)) order by id",
     )
     |> string.split("\n")
     |> list.filter(fn(line) { line != "" })

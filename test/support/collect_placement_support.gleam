@@ -11,6 +11,7 @@ import genesis_prime/data/world/checklist_index.{type Candidate}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/objective_spawn.{type Placed}
 import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/dict
 import gleam/float
@@ -177,6 +178,7 @@ pub fn checklist_units(
 pub fn candidates_of(
   tables tables: store.Tables,
   rows rows: List(Row),
+  sets sets: Sets,
 ) -> List(Candidate) {
   list.map(rows, fn(row: Row) {
     let assert Ok(creature) =
@@ -187,6 +189,7 @@ pub fn candidates_of(
       world_id: row.world_id,
       creature:,
       faction_id: row.faction_id,
+      sets:,
     )
   })
 }

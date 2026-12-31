@@ -193,6 +193,8 @@ import genesis_prime/platform/store/store.{type HeldTradeskill}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/creature/creature_set.{type Sets}
+import genesis_prime/shared/creature/killed_unit
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/unit/interaction_player
@@ -519,6 +521,7 @@ pub fn take(
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
+  sets sets: Sets,
   vendors vendors: Vendors,
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
@@ -537,6 +540,7 @@ pub fn take(
               player:,
               facts:,
               tables:,
+              sets:,
               offers:,
               talk_targets:,
             )
@@ -945,7 +949,8 @@ fn dialog_effects(unit_id unit_id: Int, talked talked: Talked) -> List(Effect) {
   list.flatten([[OpenDialog(unit_id:)], counted, told])
 }
 
-/// The unit whose dialog the player may open: the unit is a shown creature or static
+/// The unit whose dialog the player may open, which a talk goal reads with its creature's
+/// set of `sets` (`killed_unit.of`): the unit is a shown creature or static
 /// object that is alive, not Hostile to the player and within reach, and either one an
 /// open objective names (`talk_targets`, whatever its row gives), or one whose row gives
 /// or receives a quest that `offers` says the player's log shows. The client's check
@@ -957,6 +962,7 @@ fn talked_to(
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
+  sets sets: Sets,
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
 ) -> Result(Talked, Declined) {
@@ -973,7 +979,12 @@ fn talked_to(
           talkable
         let row = spawn.row_of_spawned(tables:, creature_id:)
         let unit =
-          spawn.shown_unit(creature: row, faction_id: talkable.faction_id)
+          killed_unit.of(
+            sets:,
+            creature_id:,
+            faction_id: id.Faction2Id(talkable.faction_id),
+            row:,
+          )
         let target = talk_targets(unit, checklist_index)
         use <- bool.guard(
           when: !target

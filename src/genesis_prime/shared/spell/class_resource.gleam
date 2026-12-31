@@ -364,7 +364,7 @@ pub fn select(
 }
 
 /// The vital each of the class's eight slots names, slot 0 first.
-fn vitals_of(row row: class.Class) -> List(Int) {
+pub fn vitals_of(row row: class.Class) -> List(Int) {
   [
     row.vital_enum_resource00,
     row.vital_enum_resource01,

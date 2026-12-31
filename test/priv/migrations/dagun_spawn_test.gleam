@@ -38,14 +38,12 @@ fn points(
   |> string.split("\n")
   |> list.map(fn(line) {
     let assert [x, y, z] = string.split(line, " ") as "three numbers"
-    #(number(x), number(y), number(z))
+    #(
+      content_support.number(x),
+      content_support.number(y),
+      content_support.number(z),
+    )
   })
-}
-
-fn number(text: String) -> Float {
-  let assert Ok(value) = import_world_data.number(text)
-    as { "a number as Postgres writes it: " <> text }
-  value
 }
 
 /// The retail places of rows 29113, 29114 and 29115 of spawn.tsv, which the fixture moved onto their route; the

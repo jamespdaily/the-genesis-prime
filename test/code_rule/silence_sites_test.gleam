@@ -66,8 +66,8 @@ const no_counts = [0, 0, 0, 0, 0, 0]
 
 /// Every function of `tutorial_bot` that reads the socket or decides from a quiet read.
 /// The two calls of `quest_bot.went` are one, in `went`, and `press`, `interacted` and
-/// `played_press` call it; the class B rows are decisions 1 to 7, and the shared waits they
-/// stand on. The shared wait's `settle_answering_controls` is handed to
+/// `played_press` call it; the class B rows are decisions 1 to 7, a route's two (the answer
+/// to a turn's press and to a save of the bar) and the shared waits they stand on. The shared wait's `settle_answering_controls` is handed to
 /// `fight_bot.waited_out` as its `read`, which calls it: `waited_out_since` holds no call
 /// of its own.
 fn tutorial_rows() -> List(Row) {
@@ -108,7 +108,11 @@ fn tutorial_rows() -> List(Row) {
     Row("yes_to_exit", ClassB(["waited_out_since"]), [0, 0, 0, 1, 0, 0]),
     Row("timers_fired", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("rested", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("slay_since", ClassA, [2, 0, 0, 0, 0, 1]),
+    Row("slay_since", ClassA, [2, 0, 0, 0, 0, 0]),
+    Row("killed_by_the_killer", ClassA, [0, 0, 0, 0, 0, 1]),
+    Row("fight_by_turns", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("pressed_in_turn", ClassB(["fight_bot.press_once"]), [1, 0, 0, 0, 0, 1]),
+    Row("with_bar", ClassB(["waited_out_since"]), [1, 0, 0, 0, 0, 0]),
     Row("stand", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("ready_to_strike", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("heard_all", ClassA, [1, 0, 0, 0, 0, 0]),
@@ -121,12 +125,14 @@ fn tutorial_rows() -> List(Row) {
   ]
 }
 
-/// The fight bot's two decisions after a press (8 and 9), the wait over the frames they read
-/// and the waits that `tutorial_bot` shares with them: `waited_out` asks the silence, and
+/// The fight bot's two decisions after a press (8 and 9), the one press a route's turn shares
+/// with them, the wait over the frames they read and the waits that `tutorial_bot` shares
+/// with them: `waited_out` asks the silence, and
 /// `waited` is the one that raises where the wait ran out.
 fn fight_rows() -> List(Row) {
   [
     Row("presses_at_most", ClassB(["waited_for_frames"]), no_counts),
+    Row("press_once", ClassB(["waited_for_frames"]), no_counts),
     Row("waited_for_frames", ClassB(["waited"]), no_counts),
     Row("waited", ClassB(["waited_out"]), no_counts),
     Row("waited_out", ClassB(["silence.next"]), no_counts),

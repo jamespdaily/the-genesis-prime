@@ -3,7 +3,7 @@
   "worlds": [1421],
   "max_level": 50,
   "spawns": [
-    {"world_id": 1421, "creature_id": 27957, "entity_type": 0, "position": [3568.64, -737.9, -5403.85], "rotation": [-1.5707963, 0.0, 0.0], "area_id": 1430, "display_info": 1, "faction1": 170, "faction2": 170, "level": 34, "respawn_time_ms": 0, "quest_id": 0, "role": "giver", "basis": "a place", "provenance": "reference"},
+    {"world_id": 1421, "creature_id": 27957, "entity_type": 0, "position": [3568.64, -737.9, -5403.85], "rotation": [-1.5707963, 0.0, 0.0], "area_id": 1430, "display_info": 1, "faction1": 170, "faction2": 170, "level": 34, "respawn_time_ms": 0, "quest_id": 0, "role": "giver", "basis": "a place", "outfit_info": 0, "provenance": "reference"},
     {"world_id": 22, "creature_id": 24701, "entity_type": 10, "position": [1.0, 2.0, 3.0], "rotation": [0.0, 0.0, 0.0], "area_id": 1277, "display_info": 1, "faction1": 219, "faction2": 219, "level": 1, "respawn_time_ms": 0, "quest_id": 0, "role": "beacon", "basis": "a place", "provenance": "derived"}
   ],
   "unplaced": []

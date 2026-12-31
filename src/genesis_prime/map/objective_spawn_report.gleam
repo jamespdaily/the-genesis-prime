@@ -242,7 +242,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the units of checklist objectives with a circle whose group or creature cannot be placed: the union groups of 8222, 10011 and 10076 and the creature-set (type 9) groups of 8895, 11515 and 11516 list no creature; the groups of 5316 and 10392 have no row; the creatures of 1915 and 3673 have no Creature2 row; TargetGroup 1 of 16257 holds the client's test and placeholder creatures, and whether its real target is TargetGroup 8312 (Creature2 52465) is unknown; and 18310 and 18329 stand on the Skyplot, a plot's world",
+      missing: "the units of checklist objectives with a circle whose group or creature cannot be placed: the union groups of 8222, 10011 and 10076 and the creature-set (type 9) groups of 8895, 11515 and 11516 list no creature, so their units are only the stored spawns of the creature_set table's creatures; the groups of 5316 and 10392 have no row; the creatures of 1915 and 3673 have no Creature2 row; TargetGroup 1 of 16257 holds the client's test and placeholder creatures, and whether its real target is TargetGroup 8312 (Creature2 52465) is unknown; and 18310 and 18329 stand on the Skyplot, a plot's world",
     ),
     gap.Entry(
       area: "Objective creature placement",

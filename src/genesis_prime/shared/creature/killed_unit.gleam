@@ -1,5 +1,6 @@
-//// The unit a creature is to a TargetGroup: what an objective reads of a unit a player
-//// killed, or of one a world stores to be killed.
+//// The unit a creature is to a TargetGroup, with its creature set: what an objective reads
+//// of a unit a player killed or talked to, of one a world stores to be killed, and what the
+//// checklist index is worked out over.
 
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id.{type Creature2Id, type Faction2Id}

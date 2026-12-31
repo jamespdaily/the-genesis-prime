@@ -25,6 +25,7 @@ import support/ability_charges_support
 import support/character_tables
 import support/driven_time
 import support/fixture_tables
+import support/game_connection_support
 import support/game_wire_support.{
   TwoEntered, await_settled, in_select, new_player_at_level, read_settled,
   send_play, started_on, two_players_enter,
@@ -34,11 +35,18 @@ import support/path_unlock_support.{account_of}
 import support/planted_table.{Integer}
 import tools/owned_test
 
-/// The bag index of Triage for a level 9 Medic: three level 1 abilities, the innate one and the
-/// three button items come first, then the abilities its levels grant in order.
-const bag_of_triage = 13
-
 const triage_base = 16_336
+
+/// The bag index of Triage for a level 9 Medic, read from the tables: it depends on which of
+/// the class's abilities the test rows hold.
+fn bag_of_triage() -> Int {
+  game_connection_support.bag_index_of(
+    tables: character_tables.shared(),
+    class_id: 4,
+    level: 9,
+    ability: triage_base,
+  )
+}
 
 /// The message id of the book's tier frame, which the entry writes before the charges.
 const tier_frame = 0x01A0
@@ -70,7 +78,7 @@ pub fn a_charged_ability_is_refused_at_none_and_passes_after_one_recharge_whole_
   game_client.press_ability(
     game: first,
     client_cast_id: 1,
-    bag_index: bag_of_triage,
+    bag_index: bag_of_triage(),
     target: 0,
   )
   let #(one, have) = read_settled(time:, game: first, have: first_have)
@@ -82,7 +90,7 @@ pub fn a_charged_ability_is_refused_at_none_and_passes_after_one_recharge_whole_
   game_client.press_ability(
     game: first,
     client_cast_id: 2,
-    bag_index: bag_of_triage,
+    bag_index: bag_of_triage(),
     target: 0,
   )
   let #(two, have) = read_settled(time:, game: first, have:)
@@ -94,7 +102,7 @@ pub fn a_charged_ability_is_refused_at_none_and_passes_after_one_recharge_whole_
   game_client.press_ability(
     game: first,
     client_cast_id: 3,
-    bag_index: bag_of_triage,
+    bag_index: bag_of_triage(),
     target: 0,
   )
   let #(three, have) = read_settled(time:, game: first, have:)
@@ -109,7 +117,7 @@ pub fn a_charged_ability_is_refused_at_none_and_passes_after_one_recharge_whole_
   game_client.press_ability(
     game: first,
     client_cast_id: 4,
-    bag_index: bag_of_triage,
+    bag_index: bag_of_triage(),
     target: 0,
   )
   let #(four, _) = read_settled(time:, game: first, have:)
@@ -168,7 +176,7 @@ pub fn held_charges_are_not_saved_across_a_relog_whole_server_test() -> Nil {
   game_client.press_ability(
     game:,
     client_cast_id: 1,
-    bag_index: bag_of_triage,
+    bag_index: bag_of_triage(),
     target: 0,
   )
   let #(one, have) = read_settled(time:, game:, have:)
@@ -176,7 +184,7 @@ pub fn held_charges_are_not_saved_across_a_relog_whole_server_test() -> Nil {
   game_client.press_ability(
     game:,
     client_cast_id: 2,
-    bag_index: bag_of_triage,
+    bag_index: bag_of_triage(),
     target: 0,
   )
   let #(two, _) = read_settled(time:, game:, have:)
@@ -198,7 +206,7 @@ pub fn held_charges_are_not_saved_across_a_relog_whole_server_test() -> Nil {
   game_client.press_ability(
     game: again,
     client_cast_id: 1,
-    bag_index: bag_of_triage,
+    bag_index: bag_of_triage(),
     target: 0,
   )
   let #(pressed, _) = read_settled(time:, game: again, have:)
@@ -312,7 +320,7 @@ pub fn a_give_of_a_player_cast_tells_the_new_number_whole_server_test() -> Nil {
   game_client.press_ability(
     game:,
     client_cast_id: 1,
-    bag_index: bag_of_triage,
+    bag_index: bag_of_triage(),
     target: 0,
   )
   let #(pressed, have) = read_settled(time:, game:, have:)
