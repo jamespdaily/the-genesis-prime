@@ -346,6 +346,29 @@ pub fn virtual_pane_objectives(key key: Key) -> Set(Int) {
   store.content(key:, table: virtual_pane_objectives_table, id: 0)
 }
 
+/// The table name of the uncountable hidden objectives in a term.
+const uncountable_hidden_objectives_table = "spawn_uncountable_hidden_objectives"
+
+/// Writes the QuestObjective ids of the hidden objectives no creature can count
+/// (`objective.uncountable_hidden`) under the key, once.
+pub fn put_uncountable_hidden_objectives(
+  key key: Key,
+  objectives objectives: Set(Int),
+) -> Nil {
+  store.put_content(
+    key:,
+    table: uncountable_hidden_objectives_table,
+    id: 0,
+    value: objectives,
+  )
+}
+
+/// The uncountable hidden objectives the load put under the key. The load puts the term
+/// before the tree starts, so a reader that finds none is a bug and crashes.
+pub fn uncountable_hidden_objectives(key key: Key) -> Set(Int) {
+  store.content(key:, table: uncountable_hidden_objectives_table, id: 0)
+}
+
 /// The table name of the loaded spawns in a term.
 const loaded_spawns_table = "loaded_spawns"
 

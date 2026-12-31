@@ -1238,6 +1238,7 @@ fn put_worlds(
   creature_route_book.put(key:, book:)
   content_spawn.put_reused_unit_objectives(key:, objectives: set.new())
   content_spawn.put_virtual_pane_objectives(key:, objectives: set.new())
+  content_spawn.put_uncountable_hidden_objectives(key:, objectives: set.new())
   content_spawn.put_bind_places(key:, places: dict.new())
   content_spawn.put_loaded_spawns(
     key:,

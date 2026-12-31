@@ -1168,6 +1168,8 @@ pub type ScriptRows {
     /// pane counts, where every such slot of their quest has a pane creature that stands
     /// (genesis_prime/character/quest/virtual_pane).
     virtual_panes: Set(Int),
+    /// The hidden objectives no creature can count (`uncountable_hidden`).
+    uncountable_hidden: Set(Int),
   )
 }
 
@@ -1178,7 +1180,17 @@ pub fn no_rows() -> ScriptRows {
     clicks: set.new(),
     tools: set.new(),
     virtual_panes: set.new(),
+    uncountable_hidden: set.new(),
   )
+}
+
+/// The hidden type 5 objectives without a marker that creatures link, none of them in
+/// `standing` (the Creature2 ids that stand in some world).
+pub fn uncountable_hidden(
+  tables _tables: table_store.Tables,
+  standing _standing: Set(Int),
+) -> Set(Int) {
+  set.new()
 }
 
 /// How the rules treat an objective of a quest, decided in one place so no objective falls

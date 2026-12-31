@@ -156,6 +156,7 @@
 import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_units
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/tutorial
@@ -883,6 +884,13 @@ fn read(
           tables:,
           standing: content_spawn.standing(rows),
         )),
+      )
+      content_spawn.put_uncountable_hidden_objectives(
+        key:,
+        objectives: objective.uncountable_hidden(
+          tables:,
+          standing: content_spawn.standing(spawn_rows),
+        ),
       )
       let assert Ok(kinds_of_summons) = kinds_for_spawns
         as "no kinds were taken, which refuses the kind rows, so the load has refusals and does not reach here"
