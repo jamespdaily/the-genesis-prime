@@ -15,7 +15,6 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/class_start
 import genesis_prime/shared/spell/spell_plan.{type Plans}
-import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Caster, type State} as cast_state
 import gleam/dict
 import gleam/int

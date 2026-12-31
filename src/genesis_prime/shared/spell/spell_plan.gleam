@@ -86,6 +86,7 @@ import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/cast_bar_kind
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/class_start
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/equip_spell
@@ -3689,7 +3690,7 @@ fn string_of(chain: List(Int)) -> String {
   string.join(list.map(chain, int.to_string), " -> ")
 }
 
-/// Every class's level-1 abilities and slot-0 innate spells as trees, by
+/// Every class's level-1 abilities, slot-0 innate spells and start passive as trees, by
 /// Spell4BaseId, as the load keeps them.
 pub type Plans =
   Dict(Int, Spell)
@@ -3715,7 +3716,7 @@ const plans_key: table_store.DerivedKey(PlanSet) =
 
 /// The plans as a value the tables' load builds once, under the tables' key
 /// (genesis_prime/data/table/loader/store `derived`): a plan for the Spell4BaseId of
-/// each class's level-1 ability and of each class's innate active and passive spell.
+/// each class's level-1 ability, innate active and passive spell and start passive.
 /// A missing row, a cost not read or a cycle fails the load. `area_checked` is what a
 /// later ability's spells must also pass (`Checker`).
 pub fn derivation(
@@ -4270,7 +4271,8 @@ fn left_out_unexplained(fact fact: String) -> PlanRefusal {
   PlanRefusal(outcome: LeavesOut, basis: Unexplained(fact:))
 }
 
-/// The plans of every level-1 ability and innate, which fail the load on any error, of
+/// The plans of every level-1 ability and innate and of each class's start passive
+/// (genesis_prime/shared/spell/class_start), which fail the load on any error, of
 /// every later class ability (`loadout.later_rows`: no prerequisite, or one an AMP gates), and
 /// of every worn item's equip spell
 /// (`equip_spell.roots`): each of those a row `refusal_of` says leaves out is left out of its plans
@@ -4309,7 +4311,7 @@ fn plan_all(
   )
   use plans <- result.try(
     list.try_fold(
-      list.append(abilities, innates),
+      list.flatten([abilities, innates, class_start.spell4_ids()]),
       dict.new(),
       fn(plans, spell4_id) {
         use spell <- result.map(ability_alone(tables:, sources:, spell4_id:))
