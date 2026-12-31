@@ -132,6 +132,7 @@ const table_schemas = [
   #("store_category", "content"),
   #("store_group", "content"),
   #("store_offer", "content"),
+  #("teleporter_pad", "content"),
   #("tool_objective", "content"),
   #("tutorial_quest", "content"),
   #("vendor", "content"),
