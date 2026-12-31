@@ -614,6 +614,9 @@ pub type Reason {
   /// A kill or talk goal whose TargetGroup lists no creature, and no unit of the landing
   /// world is in it.
   NoGroupMember(quest_id: Int, slot: Int, group: Int)
+  /// A talk goal whose TargetGroup names a creature set, which the server does not count: the
+  /// unit it talks to carries no set (`spawn.shown_unit`).
+  SetNotCounted(quest_id: Int, slot: Int, group: Int)
   /// The server's accept checks could not be made for this quest: a table row is missing.
   UnreadableCheck(why: String)
 }
@@ -1015,6 +1018,8 @@ fn set_aside_at(
       Some(#(quest_id, Some(slot), aside_kind.WaitsOnQuest))
     NoGroupMember(quest_id:, slot:, ..) ->
       Some(#(quest_id, Some(slot), aside_kind.NoSpawnRow))
+    SetNotCounted(quest_id:, slot:, ..) ->
+      Some(#(quest_id, Some(slot), aside_kind.SetNotCounted))
     NoNextQuest | UnreadableCheck(..) -> None
   }
 }
@@ -1153,6 +1158,14 @@ pub fn describe(reason reason: Reason) -> String {
       <> " names TargetGroup "
       <> int.to_string(group)
       <> ", and no unit of the landing world is in it"
+    SetNotCounted(quest_id:, slot:, group:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " talks to TargetGroup "
+      <> int.to_string(group)
+      <> " by creature set, which the server does not count: a unit it talks to carries no set"
     NoNextQuest -> "no quest is open, granted or eligible"
   }
 }

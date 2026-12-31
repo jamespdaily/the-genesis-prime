@@ -427,7 +427,8 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoTerminal
     | aside_kind.NoReceiver
     | aside_kind.UnknownQuest
-    | aside_kind.NeedsRide -> Server
+    | aside_kind.NeedsRide
+    | aside_kind.SetNotCounted -> Server
     aside_kind.UnhandledObjective
     | aside_kind.NoToolUnit
     | aside_kind.GroupCreature

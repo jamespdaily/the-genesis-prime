@@ -50,6 +50,8 @@ pub type Kind {
   NeedsRide
   /// A slot waits on a quest the bot neither holds nor is offered.
   WaitsOnQuest
+  /// A talk goal by creature set, which the server does not count.
+  SetNotCounted
 }
 
 /// Every kind, once.
@@ -72,6 +74,7 @@ pub fn all() -> List(Kind) {
     RepeatedDeath,
     NeedsRide,
     WaitsOnQuest,
+    SetNotCounted,
   ]
 }
 
@@ -95,6 +98,7 @@ pub fn name(kind kind: Kind) -> String {
     RepeatedDeath -> "repeated_death"
     NeedsRide -> "needs_ride"
     WaitsOnQuest -> "waits_on_quest"
+    SetNotCounted -> "set_not_counted"
   }
 }
 
