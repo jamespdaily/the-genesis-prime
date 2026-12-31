@@ -12,6 +12,10 @@
 -- Embertree, and the places of its pages `trapped-aurin-439` and `trapped-aurin-441` match the
 -- stored stands of Creature2 31523 and 31524 (client text "Embertree 1") and of 31525 and
 -- 31526 ("Embertree 2"), so their source is `retail_record`.
+--
+-- Missing: a freed tree's Trapped Aurin stay in sight until quest 6671 is achieved. Prerequisites
+-- 11373 and 11372 hide them at progress 1 and 2 of its hidden objective 11517, which the server
+-- completes only after every other required goal.
 insert into content.creature_set (creature_id, set_id, source) values
   (34846, 25575, 'client'),
   (31523, 30923, 'retail_record'),
@@ -23,8 +27,8 @@ insert into content.creature_set (creature_id, set_id, source) values
 --
 -- x and z are from Jabbithole's pages `calmwater-lightning-chanter-2` (captured 2016-07-15
 -- 10:37:59) and `calmwater-lightningchanter-2` (captured 2017-06-14 19:55:27): (2724, 1177),
--- (2714, 1184) and (2734, 1183), each with the half unit bezgelor stores. The heights and the
--- facings are bezgelor's; it marks the facings as its own guess (`facing_guess` is true), and
+-- (2714, 1184) and (2734, 1183). bezgelor stores each with half a unit added, but for the x of
+-- the third, and its values are kept here. The heights and the facings are bezgelor's; it marks the facings as its own guess (`facing_guess` is true), and
 -- the pages give neither. The faction (325) is the client's Creature2 row, the display (27136)
 -- the one entry of its display group 29330, and the outfit 0.
 insert into content.spawn (

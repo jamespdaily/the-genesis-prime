@@ -319,7 +319,7 @@ fn quest_objectives() -> EngineDeclaration {
 /// table of sets, so the creature_set table is the server's own choice of a value for each
 /// creature it names.
 const kill_set_gap =
-  "a kill counts for an objective whose TargetGroup reaches a group of type 9 only when the creature's creature_set row gives it a set value that group holds, and every set value is a server guess; an objective no creature of the table serves is not finished by a kill, and the creature set section of the measure names each, with the set values it waits on; a virtual-item objective whose reward pane is a group of type 9 counts by the same rows, and any other non-kill objective whose reward pane reaches one is not served, and a unit a use, a standing, a departure or a public event's talk goal is built for carries no set value"
+  "a kill counts for an objective whose TargetGroup reaches a group of type 9 only when the creature's creature_set row gives it a set value that group holds, and every set value is a server guess; an objective no creature of the table serves is not finished by a kill, and the creature set section of the measure names each, with the set values it waits on; a quest's talk objective, its checklist and a virtual-item objective whose group or reward pane is of type 9 count by the same rows, and any other non-kill objective whose reward pane reaches one is not served, and a unit a use, a standing, a departure or a public event's talk goal is built for carries no set value"
 
 /// The quest reward engine: the `quest2RewardTypeId` column of Quest2Reward, the client's
 /// own column name (`game_table.schema`). The client reads the type when it splits a quest's
