@@ -12,7 +12,7 @@ import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
 import genesis_prime/data/message/experience_gained
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id}
+import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/store/store.{PathExperience}
 import genesis_prime/shared/combat/kill_credit.{
@@ -66,12 +66,9 @@ fn credit_of(
   index index: Int,
 ) -> Credit {
   Credit(
-    unit_id: driver.killed_unit_id,
+    ..kill_credit_support.credit(),
     creature_id: Creature2Id(creature),
-    faction_id: Faction2Id(219),
     level: 1,
-    place: place_support.live_character_place(),
-    corpse_for_ms: driver.corpse_for_ms,
     share:,
     checklist_index: index,
   )
