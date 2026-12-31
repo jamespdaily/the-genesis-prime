@@ -42,7 +42,7 @@ import shared/creature/spawn_support
 import support/client_tables
 import support/content_support
 import support/database_support
-import tools/import_zone/zone_quests.{type Asked, Checklist, Kill, Use}
+import tools/import_zone/zone_quests.{type Asked, Checklist, Kill, Talk, Use}
 import tools/owned_test
 import tools/retail_zone_match
 import unitest
@@ -216,7 +216,7 @@ fn unmet(read: Read, zone: Zone) -> List(Int) {
         list.all(sides(read.tables, asked.quest_id), fn(side) {
           list.any(near, attackable(read, side, _))
         })
-      Use -> near != []
+      Talk | Use -> near != []
     }
     case met {
       True -> Error(Nil)
@@ -228,10 +228,19 @@ fn unmet(read: Read, zone: Zone) -> List(Int) {
 }
 
 /// The steps no unit can do, and why.
-const unmet_steps: List(#(Int, String)) = []
+const unmet_steps: List(#(Int, String)) = [
+  #(
+    16_502,
+    "Quest2 9144 uses the Primal Matrix Stabilizer Display (Creature2 53837), which its retail page places in Illium, not in Farside",
+  ),
+  #(
+    16_503,
+    "Quest2 9145 uses the Cryogenically Frozen Squirg Display (Creature2 53877), which its retail page places in Thayd, not in Farside",
+  ),
+]
 
 pub fn every_step_of_a_zone_has_the_units_its_count_needs_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let read = read()
@@ -243,7 +252,7 @@ pub fn every_step_of_a_zone_has_the_units_its_count_needs_test() -> Nil {
 }
 
 pub fn no_giver_or_receiver_of_a_zone_can_be_attacked_by_its_quests_side_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let read = read()
@@ -316,7 +325,7 @@ fn doubles(
 const needed_pairs: List(#(#(Int, Int), String)) = []
 
 pub fn no_player_sees_two_units_of_one_name_at_one_place_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let read = read()
@@ -342,7 +351,7 @@ pub fn no_player_sees_two_units_of_one_name_at_one_place_test() -> Nil {
 }
 
 pub fn every_stand_of_a_zone_has_an_area_of_that_zone_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let read = read()
