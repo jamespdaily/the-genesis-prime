@@ -59,6 +59,7 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/map/marker_ring
 import genesis_prime/map/objective_spawn.{type Placed}
 import genesis_prime/map/objective_spawn_report
 import genesis_prime/platform/address/spawn_source
@@ -905,7 +906,7 @@ pub fn units_of_one_creature_at_one_marker_stand_at_least_a_metre_apart_test() -
   // 21316 counts 2 of; counting 2 k of it deals k to each marker. The ring of k slots on a
   // radius-1 marker is the half-radius 0.5 while that spaces them, wider after.
   let one_radius = fn(radius, units) {
-    objective_spawn.ring_radius(marker_radius: radius, units:)
+    marker_ring.ring_radius(marker_radius: radius, units:)
   }
   assert close(one_radius(1.0, 1), 0.5)
     as "a creature of one unit asks no more than the half-radius ring its neighbours stand on"
@@ -973,7 +974,7 @@ pub fn ring_slots_keep_their_spacing_for_any_radius_and_slot_count_test() -> Nil
       qcheck.bounded_int(from: 2, to: 80),
     ),
   )
-  let ring = objective_spawn.ring_radius(marker_radius: radius, units: slots)
+  let ring = marker_ring.ring_radius(marker_radius: radius, units: slots)
   let chord = fn(reach) {
     2.0 *. reach *. maths.sin(maths.pi() /. int.to_float(slots))
   }
@@ -990,7 +991,7 @@ fn offsets_of(
   radius radius: Float,
   occupants occupants: List(Int),
 ) -> List(#(Int, Float, Float)) {
-  let points = objective_spawn.ring_points(marker_radius: radius, occupants:)
+  let points = marker_ring.ring_points(marker_radius: radius, occupants:)
   list.zip(occupants, points)
   |> list.map(fn(pair) {
     let #(creature, point) = pair
@@ -1055,7 +1056,7 @@ pub fn a_ring_widens_for_the_most_units_of_one_creature_not_for_every_creature_i
   })
   assert nearest_of_one_creature(slots: wide) >=. 1.0 -. 1.0e-9
     as "the four units of one creature stand 1 apart"
-  assert objective_spawn.ring_points(marker_radius: 1.0, occupants: [5])
+  assert marker_ring.ring_points(marker_radius: 1.0, occupants: [5])
     |> list.map(fn(slot) { slot.reach })
     == [0.0]
     as "one unit stands at the centre"
@@ -1089,7 +1090,7 @@ pub fn units_of_one_creature_on_a_ring_are_a_metre_apart_for_any_crowd_test() ->
     |> dict.values
     |> list.map(list.length)
     |> list.fold(0, int.max)
-  let expected = objective_spawn.ring_radius(marker_radius: radius, units: most)
+  let expected = marker_ring.ring_radius(marker_radius: radius, units: most)
   list.each(slots, fn(slot) {
     let #(_, x, z) = slot
     assert close(terrain_support.distance(across: x, down: z), expected)
@@ -2135,7 +2136,7 @@ fn stands_in(
   let reach =
     float.max(
       marker.radius,
-      objective_spawn.ring_radius(marker_radius: marker.radius, units:),
+      marker_ring.ring_radius(marker_radius: marker.radius, units:),
     )
     +. 0.01
   dx *. dx +. dz *. dz <=. reach *. reach

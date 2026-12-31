@@ -18,9 +18,10 @@
 //// - A ring slot's height: `terrain.height_at` there when it can be, else the marker's own.
 //// - Place in the circle is the server's choice: the count dealt to the markers one at a time.
 //// - One at the centre; else a ring at half the marker's radius, facing the centre, widened
-////   so that the units of one creature stand a metre apart, a marked guess (`ring_radius`:
-////   k = the most units of one creature there). Its units are dealt into one lane of
-////   k steps (`ring_points`); other creatures may stand as near as they fall.
+////   so that the units of one creature stand a metre apart, a marked guess
+////   (`marker_ring.ring_radius`: k = the most units of one creature there). Its units are dealt
+////   into one lane of k steps (`marker_ring.ring_points`); other creatures may stand as near as
+////   they fall.
 //// - A shared marker stands one set: each creature as many as the largest count asked of it.
 //// - One quest's kill and click objectives that name one creature at one marker stand it
 ////   once, for the larger count: a click want a kill stand of its quest serves is dropped.
@@ -110,6 +111,7 @@ import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/map/marker_ring
 import genesis_prime/map/quest_receiver
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kinds}
@@ -890,145 +892,6 @@ fn served_by_kill(
   })
 }
 
-/// The least distance between two units of one creature, a server's marked guess: 260 of the
-/// 15,671 stored retail rows (1.7 percent) have a sibling of the same creature within 1 m,
-/// and the 5th percentile of the gap is 1.7 m.
-const least_gap = 1.0
-
-/// The radius of a marker's ring when its most-held creature has `units` units on it: the
-/// larger of half the marker's radius and the radius at which `units` units of that creature,
-/// evenly dealt round the ring, stand at least `least_gap` apart (the chord of 2 pi / units of
-/// that radius). Creatures of other kinds may stand as near as they fall, so only the most
-/// units of one creature widens it.
-pub fn ring_radius(
-  marker_radius marker_radius: Float,
-  units units: Int,
-) -> Float {
-  case units {
-    n if n <= 1 -> marker_radius /. 2.0
-    _ ->
-      float.max(
-        marker_radius /. 2.0,
-        least_gap /. { 2.0 *. maths.sin(maths.pi() /. int.to_float(units)) },
-      )
-  }
-}
-
-/// One ring slot: the angle of its point on the ring and the ring's radius.
-pub type RingSlot {
-  RingSlot(angle: Float, reach: Float)
-}
-
-/// The slots of the ring of the creatures a marker stands, `occupants` their Creature2 ids in
-/// slot order: one slot at the centre for one occupant, else the ring of `ring_radius` for the
-/// most units `k` any creature has, cut into `k` * `w` equal steps, each slot a step of its
-/// own. The steps are `w` lanes of `k`, a lane's steps `w` apart, and a creature's units
-/// are dealt into one lane (`deal_lanes`), so two of its units are at least 1 / `k` of the
-/// circle apart and stand `least_gap` apart on that radius. Units of different creatures
-/// stand on different steps, and with one unit each they are 2 pi / (number of creatures)
-/// apart in the order of the slots.
-pub fn ring_points(
-  marker_radius marker_radius: Float,
-  occupants occupants: List(Int),
-) -> List(RingSlot) {
-  case occupants {
-    [] -> []
-    [_] -> [RingSlot(angle: 0.0, reach: 0.0)]
-    _ -> {
-      let by_size =
-        list.index_map(occupants, fn(creature, slot) { #(creature, slot) })
-        |> list.group(fn(entry) { entry.0 })
-        |> dict.values
-        |> list.map(fn(held) {
-          list.map(held, fn(entry) { entry.1 }) |> list.sort(int.compare)
-        })
-        |> list.sort(fn(one, other) {
-          int.compare(list.length(other), list.length(one))
-          |> order.break_tie(int.compare(
-            result.unwrap(list.first(one), 0),
-            result.unwrap(list.first(other), 0),
-          ))
-        })
-      let most =
-        list.fold(by_size, 0, fn(most, slots) {
-          int.max(most, list.length(slots))
-        })
-      let #(lanes, dealt) =
-        lanes_for(sizes: by_size, most:, total: list.length(occupants))
-      let reach = ring_radius(marker_radius:, units: most)
-      list.flat_map(dealt, fn(entry) {
-        let #(lane, before, slots) = entry
-        list.index_map(slots, fn(slot, nth) {
-          #(slot, lane + { before + nth } * lanes)
-        })
-      })
-      |> list.sort(fn(one, other) { int.compare(one.0, other.0) })
-      |> list.map(fn(entry) {
-        RingSlot(
-          angle: 2.0
-            *. maths.pi()
-            *. int.to_float(entry.1)
-            /. int.to_float(most * lanes),
-          reach:,
-        )
-      })
-    }
-  }
-}
-
-/// The fewest lanes of `most` steps, from as many as the `total` units fill, that hold every
-/// creature of `sizes` (the slots of its units, the most units first) each wholly in one
-/// lane, with each creature's lane, the steps taken before it in that lane and its slots. A
-/// lane for each creature always holds them, so the search ends there.
-fn lanes_for(
-  sizes sizes: List(List(Int)),
-  most most: Int,
-  total total: Int,
-) -> #(Int, List(#(Int, Int, List(Int)))) {
-  search_lanes(sizes:, most:, lanes: { total + most - 1 } / most)
-}
-
-fn search_lanes(
-  sizes sizes: List(List(Int)),
-  most most: Int,
-  lanes lanes: Int,
-) -> #(Int, List(#(Int, Int, List(Int)))) {
-  case deal_lanes(sizes:, lanes:, most:) {
-    Ok(dealt) -> #(lanes, dealt)
-    Error(Nil) -> search_lanes(sizes:, most:, lanes: lanes + 1)
-  }
-}
-
-/// Each creature of `sizes` in the first of `lanes` lanes of `most` steps with room for all
-/// its units: the lane, the steps taken in it before the creature, and its slots; none when a
-/// creature fits no lane.
-fn deal_lanes(
-  sizes sizes: List(List(Int)),
-  lanes lanes: Int,
-  most most: Int,
-) -> Result(List(#(Int, Int, List(Int))), Nil) {
-  list.try_fold(sizes, #(list.repeat(0, lanes), []), fn(state, slots) {
-    let #(taken, dealt) = state
-    let units = list.length(slots)
-    use lane <- result.try(
-      list.index_map(taken, fn(held, lane) { #(lane, held) })
-      |> list.find(fn(lane) { lane.1 + units <= most }),
-    )
-    Ok(
-      #(
-        list.index_map(taken, fn(held, other) {
-          case other == lane.0 {
-            True -> held + units
-            False -> held
-          }
-        }),
-        [#(lane.0, lane.1, slots), ..dealt],
-      ),
-    )
-  })
-  |> result.map(fn(state) { state.1 })
-}
-
 /// The rows of these stands, each want a row of its creature at the slot after those `taken`
 /// holds for its marker, as the unit type its CreationTypeEnum pairs with, with the id of its
 /// block in `blocks`.
@@ -1782,10 +1645,10 @@ type Ring {
 }
 
 /// The farthest the ring of a marker that stands checklist units reaches from its centre,
-/// unless the units need more to keep `least_gap` apart: a marked guess, since the client
-/// reads an objective's circle for display only and the circles run to 1,000 m. Such a marker's
-/// ring is laid out in a circle of at most twice this radius (`ring_radius` puts it at half),
-/// whatever else stands on it.
+/// unless the units need more to keep `marker_ring.least_gap` apart: a marked guess, since the
+/// client reads an objective's circle for display only and the circles run to 1,000 m. Such a
+/// marker's ring is laid out in a circle of at most twice this radius (`marker_ring.ring_radius`
+/// puts it at half), whatever else stands on it.
 const widest_checklist_ring = 50.0
 
 /// The ring of each marker, by the marker's id, from the creatures each stand puts there in the
@@ -1820,7 +1683,7 @@ fn markers_of(stands stands: List(Stand)) -> Set(Int) {
 }
 
 /// The rings of units added to markers: one that `rings` has already is laid out outside what
-/// stands on it, at the radius it has (`outer_points`).
+/// stands on it, at the radius it has (`marker_ring.outer_points`).
 fn outside(
   added added: Dict(Int, Ring),
   rings rings: Dict(Int, Ring),
@@ -1831,28 +1694,6 @@ fn outside(
         Ring(..ring, radius:, standing: list.length(occupants))
       Error(Nil) -> ring
     }
-  })
-}
-
-/// The slots of units added to a marker that stands `standing` others already: evenly on a
-/// ring `least_gap` outside the others' (`ring_radius` of that many), or wider when the added
-/// ones need it, so that none of the others moves. The server's marked guess.
-fn outer_points(
-  marker_radius marker_radius: Float,
-  standing standing: Int,
-  occupants occupants: List(Int),
-) -> List(RingSlot) {
-  let units = list.length(occupants)
-  let reach =
-    float.max(
-      ring_radius(marker_radius:, units: standing) +. least_gap,
-      ring_radius(marker_radius:, units:),
-    )
-  list.index_map(occupants, fn(_, slot) {
-    RingSlot(
-      angle: 2.0 *. maths.pi() *. int.to_float(slot) /. int.to_float(units),
-      reach:,
-    )
   })
 }
 
@@ -3073,7 +2914,7 @@ fn stands_in_world(
 /// far below the ground is lifted onto it (`unit.ground_lift`).
 const ground_lift_reach = 2.0
 
-/// The places of the slots of the marker's ring (`ring_points`), one for each occupant
+/// The places of the slots of the marker's ring (`marker_ring.ring_points`), one for each occupant
 /// in slot order: the marker's own place for one occupant, else a point of its ring, facing
 /// the centre.
 /// Positions and the facing are 32-bit floats, as a row's are. Every slot, the single
@@ -3089,12 +2930,12 @@ fn ring_places(
   let centre = marker.place
   let Ring(occupants:, radius:, standing:) = ring
   let slots = case standing {
-    0 -> ring_points(marker_radius: radius, occupants:)
-    _ -> outer_points(marker_radius: radius, standing:, occupants:)
+    0 -> marker_ring.ring_points(marker_radius: radius, occupants:)
+    _ -> marker_ring.outer_points(marker_radius: radius, standing:, occupants:)
   }
   let alone = standing == 0 && list.length(occupants) == 1
   list.map(slots, fn(slot) {
-    let RingSlot(angle:, reach:) = slot
+    let marker_ring.RingSlot(angle:, reach:) = slot
     case alone {
       True ->
         start_place.moved(

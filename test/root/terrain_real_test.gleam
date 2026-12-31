@@ -16,6 +16,7 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/map/marker_ring
 import genesis_prime/map/objective_spawn
 import genesis_prime/map/objective_spawn_report
 import genesis_prime/root/content/terrain as content_terrain
@@ -826,8 +827,7 @@ fn on_a_ring_of(
 ) -> Bool {
   list.any(terrain_support.span(from: 1, to: 40), fn(units) {
     float.absolute_value(
-      across
-      -. objective_spawn.ring_radius(marker_radius: marker.radius, units:),
+      across -. marker_ring.ring_radius(marker_radius: marker.radius, units:),
     )
     <. 0.001
   })
