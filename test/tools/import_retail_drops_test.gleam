@@ -8,10 +8,11 @@
 ////   row of unit type 0 or 13 refuses the run (`creature_unit_type`).
 //// - A list is the same when its creature, page address, capture stamp, version, kills and
 ////   its set of (item, drops) are the same; lists of another source are never counted or
-////   touched, and the table's unique index on an unretired creature refuses a second list.
+////   touched, and a creature that holds an active one gets no list of the run, which names it
+////   and writes the rest (the table holds one active list for each creature).
 //// - A refused file or a failed write leaves the tables as they were: one transaction.
-//// - The migrated database holds the Xenobreeder's list, of source `server_choice` and no run
-////   (`priv/migrations/0072_coldburrow_xenobreeder.sql`): the importer's queries
+//// - The migrated database holds hand-written lists, of source `server_choice` and no run
+////   (`priv/migrations/0072_coldburrow_xenobreeder.sql`, `0183_quest_start_drops.sql`): the importer's queries
 ////   (`retire_lists.sql`, `active_lists.sql`) own only `retail_record` lists, and the table's
 ////   check `creature_drop_list_only_a_retail_record_has_a_run` keeps a list of another source
 ////   free of a run.
@@ -71,8 +72,7 @@ fn number(database database: String, sql sql: String) -> Int {
 }
 
 /// The lists the importer owns: those of source `retail_record`. A migrated database also holds
-/// the hand-written list of the Coldburrow Xenobreeder (source `server_choice`), which no run
-/// counts or touches.
+/// hand-written lists (source `server_choice`), which no run counts or touches.
 fn lists(database database: String) -> Int {
   number(
     database:,
@@ -92,7 +92,9 @@ fn active(database database: String) -> Int {
 fn hand_written_lists(database database: String) -> Int {
   number(
     database:,
-    sql: "select count(*) from creature_drop_list where creature_id in (36884, 21534, 24878, 30321, 35991, 39644, 25989, 27358) and source = 'server_choice' and import_id is null and retired_by_import is null",
+    sql: "select count(*) from creature_drop_list where creature_id in (36884, "
+      <> content_support.start_drop_creatures
+      <> ") and source = 'server_choice' and import_id is null and retired_by_import is null",
   )
 }
 
@@ -230,7 +232,7 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
         <> " and source = 'server_choice' and retired_by_import is null",
     )
     == 1
-    as "the dog's list of another source is still active (the migrated Xenobreeder list is another creature's)"
+    as "the dog's list of another source is still active (the migrated hand-written lists are other creatures')"
   // --dry-run writes nothing
   let lists_before = lists(database:)
   let runs_before = runs(database:)
@@ -418,11 +420,11 @@ pub fn a_refused_read_or_a_failed_write_leaves_the_previous_import_whole_test() 
     as "the malformed Drops line refuses the file, naming its line"
   assert lists(database:) == lists_before && runs(database:) == runs_before
     as "the refused file wrote no run and no list"
-  // a failure after the retire step: a list of another source holds Bee, so the insert of
-  // Bee's list is refused after the Ant list was retired
+  // a failure after the retire step: a check the test plants refuses Bee's list, so its
+  // insert is refused after the Ant list was retired
   content_support.change(
     database:,
-    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (102, 10, 'u', '20170902095552', 'server_choice')",
+    sql: "alter table content.creature_drop_list add constraint the_test_refuses_bee check (creature_id <> 102)",
   )
   let active_before = active(database:)
   let runs_before = runs(database:)
@@ -430,8 +432,7 @@ pub fn a_refused_read_or_a_failed_write_leaves_the_previous_import_whole_test() 
   let assert Error(retail_drop_import.Database(dev_database.Refused(constraint:))) =
     run(database:, pages: only_bee, mode: Write(accept_smaller: True))
     as "the insert of Bee's list is refused by the table"
-  assert constraint == "creature_drop_list_creature_id_is_unique"
-    as "the unique index on an unretired creature names it"
+  assert constraint == "the_test_refuses_bee" as "the planted check names it"
   assert active(database:) == active_before
     as "the Ant list the run retired before the insert is not retired"
   assert runs(database:) == runs_before as "no run is recorded"

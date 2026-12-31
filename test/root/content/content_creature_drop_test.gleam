@@ -49,9 +49,10 @@ import tools/coverage/loot
 import tools/owned_test
 import unitest
 
-/// Removes the Coldburrow Xenobreeder's spawn and its drop list, which the migrations seed, so a
-/// count over the lists a test plants is the test's own.
-fn without_the_xenobreeder(database database: String) -> Nil {
+/// Removes the drop lists the migrations write by hand, and the Coldburrow Xenobreeder's spawn,
+/// so a count over the lists a test plants is the test's own.
+fn without_the_hand_written_lists(database database: String) -> Nil {
+  content_support.without_the_start_drop_lists(database:)
   content_support.change(
     database:,
     sql: "delete from creature_drop where list_id = "
@@ -124,11 +125,11 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
     == [
       Refusal(
         table: "creature_drop_list",
-        row: RowId(2),
+        row: RowId(9),
         rule: "Creature2 200001 has no row in the client's table",
       ),
     ]
-    as "the refusal names the table, the list (id 2: the migrated Xenobreeder's list took id 1) and the rule"
+    as "the refusal names the table, the list (id 9: the migrated hand-written lists took ids 1 to 8) and the rule"
   // the coverage row
   let measured = database_support.new_database(on: database_support.shared())
   support.plant_spawns(database: measured, spawns: [
@@ -145,7 +146,7 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
     database: measured,
     sql: "delete from spawn where world_id <> 1",
   )
-  without_the_xenobreeder(database: measured)
+  without_the_hand_written_lists(database: measured)
   content_support.change(
     database: measured,
     sql: "insert into retail_drop_import (input_sha256, lists_added, lists_retired, lists_kept) values (repeat('a', 64), 0, 0, 0);
@@ -196,7 +197,7 @@ update creature_drop_list set source = 'retail_record', import_id = 1, rank_gues
 pub fn the_quest_items_on_the_lists_are_counted_by_class_test() -> Nil {
   use <- owned_test.run(60_000)
   let measured = database_support.new_database(on: database_support.shared())
-  without_the_xenobreeder(database: measured)
+  without_the_hand_written_lists(database: measured)
   // Three lists: 28739 holds a vendor item, a gated quest item (16136) and a start item
   // (4861); 10125 holds the gated item again and an item no row names (18062); 11705 holds
   // vendor items only. 12737's list is retired by its import and counts nowhere.
@@ -365,7 +366,7 @@ pub fn the_pickup_look_gap_names_the_item2_rows_the_client_leaves_out_test() -> 
 pub fn the_coverage_run_counts_the_withheld_quest_items_per_faction_test() -> Nil {
   use <- owned_test.run(60_000)
   let measured = database_support.new_database(on: database_support.shared())
-  without_the_xenobreeder(database: measured)
+  without_the_hand_written_lists(database: measured)
   // Four lists. 28739 holds a vendor item, two Exile items (6954, 5607) and a Dominion item
   // (6359); 10125 holds an Exile item (6954 again), one that needs more than the faction
   // (13042) and a start item for either faction (4861); 11705 holds Dominion items only (6359
@@ -443,7 +444,7 @@ pub fn the_quest_item_gap_line_states_the_narrowed_gap_test() -> Nil {
 /// The row measured over a database whose one list holds an item that is no quest item.
 fn plain_row() -> String {
   let plain = database_support.new_database(on: database_support.shared())
-  without_the_xenobreeder(database: plain)
+  without_the_hand_written_lists(database: plain)
   content_support.change(
     database: plain,
     sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 10, 'u', '20170902095552', 'server_choice');
@@ -501,7 +502,7 @@ fn stand_ins_held(
 /// item, loaded over the tables: the deprecated rows are left out and no loaded list holds one.
 fn loaded_drops_hold_no_stand_in(tables tables: store.Tables) -> Nil {
   let database = database_support.new_database(on: database_support.shared())
-  without_the_xenobreeder(database:)
+  without_the_hand_written_lists(database:)
   content_support.change(
     database:,
     sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 20, 'u', '20170902095552', 'server_choice'), (10125, 20, 'u', '20170902095552', 'server_choice');
@@ -564,7 +565,7 @@ pub fn a_drop_list_item_with_item2_flags_0x4000_is_left_out_over_five_fixture_ro
 /// Three lists over the fixture: 28739 holds the deprecated 12078 beside a plain item, 10125 holds
 /// that item alone and 11705 holds two deprecated items (12078 and 29213).
 fn lists_with_deprecated_items(database database: String) -> Nil {
-  without_the_xenobreeder(database:)
+  without_the_hand_written_lists(database:)
   content_support.change(
     database:,
     sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 20, 'u', '20170902095552', 'server_choice'), (10125, 20, 'u', '20170902095552', 'server_choice'), (11705, 20, 'u', '20170902095552', 'server_choice');

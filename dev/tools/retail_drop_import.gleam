@@ -7,6 +7,7 @@
 //// spawn rows ─▶ the creatures with a spawn of a fighting unit type
 //// pages, creatures, spawns ─▶ rule (tools/retail_creature_drops): an outcome per creature
 //// outcomes ─▶ writer, one transaction:
+////                leave out the creatures that hold an active list of another source
 ////                read the active retail_record lists and compare them with the incoming ones
 ////                refuse a read under `read_size.smallest_read_percent` of them
 ////                record the run in retail_drop_import
@@ -19,9 +20,10 @@
 ////   produces is retired: its `retired_by_import` is the run's id, and the content load
 ////   reads only lists no run has retired. A list is the same when its creature, page address,
 ////   capture stamp, version, kills, rank-guess marker and its set of (item, drops) are; a changed list is
-////   retired and written again. Lists of any other source are never counted or touched, and
-////   a list of another source that holds the creature makes the table refuse the write, so
-////   nothing is written.
+////   retired and written again. Lists of any other source are never counted or touched.
+//// - **It writes no list for a creature that holds an active list of another source** (a
+////   hand-written one): the table holds one active list for each creature. The report names
+////   each such creature, and the rest of the run goes on.
 //// - **It refuses a read that is empty or much smaller:** no spawn row of a fighting unit
 ////   type, or fewer lists to write than `read_size.smallest_read_percent` of the active
 ////   `retail_record` lists. `accept_smaller` lets a smaller one through.
@@ -39,7 +41,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 import gleam/string
 import pog
 import tools/dev_database
@@ -64,12 +66,14 @@ pub type Counts {
   Counts(inserted: Int, changed: Int, retired: Int, unchanged: Int)
 }
 
-/// What a run did: the outcome of each creature, how the lists stood, the variant pages
-/// the file held and the run's id (none for a dry run).
+/// What a run did: the outcome of each creature, how the lists stood, the creatures whose
+/// list it did not write because a list of another source holds them, the variant pages the
+/// file held and the run's id (none for a dry run).
 pub type Done {
   Done(
     outcomes: List(Outcome),
     counts: Counts,
+    held: List(Int),
     variants_skipped: Int,
     run: Option(Int),
   )
@@ -91,9 +95,14 @@ pub type Failure {
   Database(failure: dev_database.Failure)
 }
 
-/// The statements the transaction runs, for its deadline: five, each allowed pog's own
+/// The statements the transaction runs, for its deadline: six, each allowed pog's own
 /// query timeout, and the transaction's own begin and commit.
-const statements = 7
+const statements = 8
+
+/// What the transaction did.
+type Written {
+  Written(counts: Counts, held: List(Int), run: Option(Int))
+}
 
 /// A list to write.
 type Incoming {
@@ -126,13 +135,19 @@ pub fn run(
       spawned:,
     )
   let incoming = list.filter_map(outcomes, incoming_of)
-  use #(counts, run) <- result.map(write(
+  use Written(counts:, held:, run:) <- result.map(write(
     db:,
     incoming:,
     input_sha256: digest.sha256(bit_array.from_string(text)),
     mode:,
   ))
-  Done(outcomes:, counts:, variants_skipped: reading.variants_skipped, run:)
+  Done(
+    outcomes:,
+    counts:,
+    held:,
+    variants_skipped: reading.variants_skipped,
+    run:,
+  )
 }
 
 /// The spawn rows of the unit types the server fights with, or `NoSpawns`.
@@ -193,6 +208,17 @@ fn signature(rows: List(jabbithole_drops.Row)) -> String {
   |> string.join(",")
 }
 
+/// The incoming lists to compare and write, and the creatures of the rest: those whose
+/// creature holds a list of another source.
+fn without_held(
+  incoming incoming: List(Incoming),
+  held held: Set(Int),
+) -> #(List(Incoming), List(Int)) {
+  let #(left_out, writable) =
+    list.partition(incoming, fn(item) { set.contains(held, item.creature_id) })
+  #(writable, list.map(left_out, fn(item) { item.creature_id }))
+}
+
 /// Compares the active lists with the incoming ones: the lists to retire, the incoming lists
 /// to write and the counts.
 fn compare(
@@ -243,14 +269,14 @@ fn compare(
   )
 }
 
-/// Compares and writes in one transaction. Gives how the lists stood and the run's id
-/// (none for a dry run).
+/// Compares and writes in one transaction. Gives how the lists stood, the creatures left
+/// out and the run's id (none for a dry run).
 fn write(
   db db: pog.Connection,
   incoming incoming: List(Incoming),
   input_sha256 input_sha256: String,
   mode mode: Mode,
-) -> Result(#(Counts, Option(Int)), Failure) {
+) -> Result(Written, Failure) {
   dev_database.transaction(
     db:,
     deadline_ms: statements * dev_database.default_timeout_ms,
@@ -259,14 +285,23 @@ fn write(
   |> result.map_error(dev_database.error_of(_, wrap: Database))
 }
 
-/// The transaction's work: compares, checks the size of the read and, unless it is a dry
+/// The transaction's work: leaves out the creatures another source holds, compares, checks
+/// the size of the read and, unless it is a dry
 /// run, records the run, retires the lists to retire and writes the lists and their rows.
 fn in_transaction(
   tx tx: pog.Connection,
   incoming incoming: List(Incoming),
   input_sha256 input_sha256: String,
   mode mode: Mode,
-) -> Result(#(Counts, Option(Int)), Failure) {
+) -> Result(Written, Failure) {
+  use others <- result.try(
+    sql.held_by_another_source(tx) |> result.map_error(stopped),
+  )
+  let #(incoming, held) =
+    without_held(
+      incoming:,
+      held: set.from_list(list.map(others.rows, fn(row) { row.creature_id })),
+    )
   use returned <- result.try(sql.active_lists(tx) |> result.map_error(stopped))
   let #(retire_ids, to_write, counts) =
     compare(active: returned.rows, incoming:)
@@ -275,14 +310,14 @@ fn in_transaction(
     Write(accept_smaller: True) | DryRun -> Ok(Nil)
   })
   case mode {
-    DryRun -> Ok(#(counts, None))
+    DryRun -> Ok(Written(counts:, held:, run: None))
     Write(..) -> {
       use run <- result.try(start_run(tx:, input_sha256:, counts:))
       use _retired <- result.try(
         sql.retire_lists(tx, run, retire_ids) |> result.map_error(stopped),
       )
       use _written <- result.map(write_lists(tx:, run:, to_write:))
-      #(counts, Some(run))
+      Written(counts:, held:, run: Some(run))
     }
   }
 }
@@ -389,8 +424,8 @@ pub fn describe(failure failure: Failure) -> String {
   }
 }
 
-/// What a run printed: the outcomes by class, the lists' counts and, with `list_all`, each
-/// creature's line.
+/// What a run printed: the outcomes by class, the creatures another source holds, the lists'
+/// counts and, with `list_all`, each creature's line.
 pub fn report(
   done done: Done,
   names names: Dict(Int, String),
@@ -445,6 +480,16 @@ pub fn report(
           "7b the page's Eliteness differs and no creature of the name fits",
           counts.group_differs,
         ),
+        "held by a list of another source, not written: "
+          <> int.to_string(list.length(done.held)),
+      ],
+      list.map(done.held, fn(creature_id) {
+        "  "
+        <> int.to_string(creature_id)
+        <> " "
+        <> result.unwrap(dict.get(names, creature_id), "")
+      }),
+      [
         case dry_run {
           True -> "dry run, nothing was written; the lists stood so:"
           False -> "the lists stood so before the run:"

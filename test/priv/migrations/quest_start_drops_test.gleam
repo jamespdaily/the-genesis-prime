@@ -241,7 +241,7 @@ const pages = [
 ]
 
 pub fn each_quest_whose_start_item_has_a_hand_written_list_can_be_started_by_a_kill_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
@@ -334,7 +334,8 @@ pub fn a_hand_written_list_holds_the_rows_of_its_retail_page_test() -> Nil {
 }
 
 pub fn the_migration_retires_the_retail_list_of_a_creature_it_writes_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database =
     database_support.database_before_migration(
