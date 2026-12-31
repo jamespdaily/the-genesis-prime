@@ -208,15 +208,18 @@ pub fn an_objective_with_stored_spawns_is_not_placed_again_test() -> Nil {
     marked(objective: 21_294, circles: [circle], count: 5),
   ])
   let tables = character_tables.content_over(tables: changed)
-  let stored_elsewhere = [
-    collect.stored(tables:, id: 1, creature_id: creature, world_id: 426),
-  ]
+  // Stored units count wherever they are: the objective's count of them serves it (with
+  // fewer, the ones it misses are stood: objective_spawn_test).
+  let stored_elsewhere =
+    list.map([1, 2, 3, 4, 5], fn(id) {
+      collect.stored(tables:, id:, creature_id: creature, world_id: 426)
+    })
   assert collect.checklist_units(
       placed: collect.placed_over(tables:, stored: stored_elsewhere),
       creature:,
     )
     == []
-    as "a stored spawn of the group's creature in any world serves the objective"
+    as "the count of stored spawns of the group's creature, in any world, serves the objective"
   assert list.length(collect.checklist_units(
       placed: collect.placed_in(tables:, worlds: [3460]),
       creature:,
@@ -530,9 +533,10 @@ pub fn a_place_counted_objective_counts_its_placed_units_at_its_places_test() ->
     |> list.filter(fn(row) {
       group_of(real:, objective_id: row.id) == objective_spawn.StepPlaced
     })
-  // Quests 6279 and 6512 (QuestObjective 9730 and 10099, count 5, QuestDirection 2489).
-  assert list.map(placed_counted, fn(row) { row.id }) == [9730, 10_099]
-  list.each(placed_counted, fn(row) {
+  // Quests 6279 and 6512 (QuestObjective 9730 and 10099, count 5, QuestDirection 2489), and
+  // 18202, which has 4 of its 6 units stored and misses 2.
+  assert list.map(placed_counted, fn(row) { row.id }) == [9730, 10_099, 18_202]
+  list.each(list.filter(placed_counted, fn(row) { row.id != 18_202 }), fn(row) {
     let places = place_count.places(tables: real.tables, objective: row)
     assert list.map(places, fn(location) { location.id })
       == [52_820, 52_821, 52_822, 52_823, 52_824, 52_825, 52_826]
@@ -591,13 +595,15 @@ pub fn the_checklist_placement_counts_are_pinned_test() -> Nil {
       list.length(placed.checklist_rows),
       by_world,
     )
-    == #([5, 147, 5], 703, [
-      #(22, 40),
-      #(51, 119),
+    // 21 of the units, of 8 objectives, are the ones a checklist short of stored units
+    // misses: 4847, 5361, 6170, 7793, 9195, 15356, 16300 and 18202.
+    == #([6, 154, 5], 724, [
+      #(22, 48),
+      #(51, 126),
       #(426, 6),
       #(790, 15),
       #(990, 3),
-      #(1061, 164),
+      #(1061, 170),
       #(1064, 3),
       #(1068, 87),
       #(1387, 5),

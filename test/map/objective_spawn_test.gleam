@@ -4382,9 +4382,11 @@ pub fn every_quest_of_the_receiver_scope_has_a_stand_or_a_named_skip_test() -> N
   let computed =
     list.filter(placed.stand_rows, fn(row: Row) { row.world_id != world })
   // 256 of them are the receivers' stands (one of them Creature2 47082 in World 1336) and 618
-  // the talk, use and choice stands, each count measured from the real tables.
-  assert list.length(computed) == 256 + 618
-    as "256 receiver stands and 618 talk, use and choice stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
+  // the talk, use and choice stands, each count measured from the real tables. Three more
+  // stand for a quest whose stored receiver hides once it is achieved, which is out of the
+  // scope above: 21263 (Quest2 3765), 19017 (4929) and 20803 (5057).
+  assert list.length(computed) == 256 + 3 + 618
+    as "259 receiver stands and 618 talk, use and choice stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
 }
 
 pub fn no_computed_stand_duplicates_a_creature_a_stored_row_serves_in_its_world_test() -> Nil {
@@ -5298,22 +5300,31 @@ pub fn a_checklist_with_enough_stored_units_stands_none_test() -> Nil {
 pub fn the_new_stands_take_ids_after_every_other_and_move_none_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
-  // Before: every receiver and unit asked for is stored, so nothing new is stood. After: the
-  // hidden receiver 16664 alone, and one unit of the four.
-  let receiver =
+  // Quest2 4929 is received by 18597, which shows only while the quest is not taken or
+  // accepted (Prerequisite 5835), and 19017, only once it is achieved or completed (5842); no
+  // other quest is received by 19017, so the rank space held no rank for it at the circle
+  // 13555. Before: each receiver and unit asked for is stored. After: 18597 alone, and one unit
+  // of the four.
+  let receiver = fn(id, creature_id) {
     at_circle(
       tables:,
-      row: stored(tables:, id: 2, creature_id: 21_263, world_id: 51),
-      circle_id: 12_381,
+      row: stored(tables:, id:, creature_id:, world_id: 51),
+      circle_id: 13_555,
     )
+  }
   let units =
     list.index_map([12_371, 12_372, 12_373, 12_374], fn(circle_id, index) {
       outpost_unit(tables:, id: index + 3, circle_id:)
     })
-  let full = placed_with(tables:, stored: [kormak(tables:), receiver, ..units])
+  let full =
+    placed_with(tables:, stored: [
+      receiver(1, 18_597),
+      receiver(2, 19_017),
+      ..units
+    ])
   let short =
     placed_with(tables:, stored: [
-      kormak(tables:),
+      receiver(1, 18_597),
       outpost_unit(tables:, id: 3, circle_id: 12_371),
     ])
   let before = objective_spawn.rows_of(full)
@@ -5322,7 +5333,7 @@ pub fn the_new_stands_take_ids_after_every_other_and_move_none_test() -> Nil {
     as "no other stand moves or changes its id"
   let new =
     list.filter(after, fn(row) {
-      row.creature_id == 21_263 || row.creature_id == 16_655
+      row.creature_id == 19_017 || row.creature_id == 16_655
     })
   assert list.length(new) == 4 as "one receiver and three units are new"
   let highest = list.fold(numbers_of(before), 0, int.max)

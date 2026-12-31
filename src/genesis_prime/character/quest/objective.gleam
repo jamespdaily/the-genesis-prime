@@ -1830,7 +1830,7 @@ pub fn frames(effects effects: List(Effect)) -> List(Frame) {
 /// unit sets one bit, and a checklist is no objective in `objective_units.reused`, so none of
 /// them reaches its count. The list is measured by objective_spawn_test
 /// the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_the_gap_names_test.
-pub const short_group_objectives: List(Int) = [16_257, 16_300]
+pub const short_group_objectives: List(Int) = [16_257]
 
 /// The gap of those objectives, in the words of the coverage measure's type 10 reason and of
 /// `gaps`.
@@ -1860,8 +1860,6 @@ pub const short_checklist_objectives: List(Int) = [
   3913,
   4734,
   4832,
-  4847,
-  5361,
   5368,
   5370,
   5373,
@@ -1876,7 +1874,6 @@ pub const short_checklist_objectives: List(Int) = [
   5940,
   6083,
   6111,
-  6170,
   6218,
   6298,
   6317,
@@ -1887,11 +1884,9 @@ pub const short_checklist_objectives: List(Int) = [
   7207,
   7341,
   7355,
-  7793,
   7894,
   8222,
   8895,
-  9195,
   9522,
   9964,
   10_011,
@@ -1914,14 +1909,12 @@ pub const short_checklist_objectives: List(Int) = [
   15_195,
   15_207,
   15_241,
-  15_356,
   15_360,
   15_366,
   16_136,
   16_140,
   16_235,
   17_863,
-  18_202,
   18_310,
   18_329,
   18_560,

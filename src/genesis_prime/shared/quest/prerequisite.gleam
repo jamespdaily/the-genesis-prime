@@ -828,6 +828,10 @@ pub type Seen {
   /// No unit: the world difficulty is decided, a nested row by its own conditions, and every
   /// other condition is not read.
   WorldAlone
+  /// Only that the quest `quest_id` is achieved: a condition of that quest's state (type 6) is
+  /// decided, a nested row by its own conditions, and every other condition is not read, one
+  /// of another quest included.
+  AchievedQuestAlone(quest_id: Int)
 }
 
 /// The subject of a unit the caster struck, for a target-side check (a Proxy's target apply
@@ -1068,10 +1072,40 @@ pub fn bare_subject() -> Subject {
   )
 }
 
-/// A subject of which only this is known: the quest is achieved.
+/// A subject of which only this is known: the quest is achieved (`AchievedQuestAlone`), as
+/// for the player who hands it in.
 pub fn of_achieved_quest(quest_id quest_id: Int) -> Subject {
-  let _ = quest_id
-  bare_subject()
+  let achieved =
+    quest_view.Active(
+      state: store.Achieved,
+      placeholder_objective_id: 0,
+      placeholder: None,
+      tracked: False,
+      done_mask: 0,
+      progress: [],
+      quest_ms_left: 0,
+      objective_ms_left: [],
+      deadline_ms: None,
+      objective_deadlines_ms: [],
+      optional_mask: 0,
+      kill_masks: [],
+      used: dict.new(),
+    )
+  Subject(
+    ..bare_subject(),
+    quests: Some(
+      quest_view.of(entries: dict.from_list([#(quest_id, achieved)])),
+    ),
+    seen: AchievedQuestAlone(quest_id:),
+  )
+}
+
+/// The quest whose state a type 6 condition reads; `Error(Nil)` for any other condition.
+fn quest_state_read(condition condition: Condition) -> Result(Int, Nil) {
+  case condition {
+    QuestState(quest: Some(quest), ..) -> Ok(quest.id)
+    _ -> Error(Nil)
+  }
 }
 
 /// The difficulty the client compares for a creature of Creature2Difficulty id
@@ -2899,6 +2933,23 @@ fn condition_check(
           rolls,
           NotRead(prerequisite_type: 0),
         )
+      }
+    AchievedQuestAlone(quest_id:), _ ->
+      case
+        quest_state_read(condition:) == Ok(quest_id),
+        reading_of(condition:)
+      {
+        True, _ | False, NestedRow(..) ->
+          condition_decided(condition:, subject:, rolls:, purpose:)
+        False, OwnState(..)
+        | False, UnitDeath
+        | False, UnitHeldState
+        | False, MovementFlags
+        | False, WhoItIs
+        | False, CastsHeld(..)
+        | False, World
+        | False, ReadElsewhere
+        -> #(rolls, NotRead(prerequisite_type: 0))
       }
     PlaceOnly, None | PlaceAndHealth, None | WholeUnit, _ ->
       condition_decided(condition:, subject:, rolls:, purpose:)
