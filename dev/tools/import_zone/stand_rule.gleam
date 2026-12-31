@@ -6,21 +6,27 @@
 ////         left out     left out   swapped     left out      left out        left out
 //// ```
 ////
-//// 1. No Creature2 row, or levels 1 to 99 (a unit an ability makes): left out.
+//// 1. No Creature2 row, levels 1 to 99, or a unit an ability or a drop makes (the
+////    command names those): left out.
 //// 2. Under every client floor by more than 2, or with none: left out. A stand
 ////    within 2 of a floor goes on it; a higher one keeps its height (`grade`).
 //// 3. The pick disagrees with the page's friend-or-foe mark and exactly one other
-////    row of the name agrees: that row (`Faction2Relationship`). A creature a quest
-////    names keeps its row, since a quest counts or offers that row and no other.
-//// 4. A creature that gives, receives or is talked to stands once in each area,
-////    nearest its own circle, else at the files' first place. A guess. One that a
-////    checklist counts keeps every stand: a cage door that gives a quest is not a
-////    person.
-//// 5. Two rows of a name within 3 units that one player sees (not each hidden from
-////    the other by `Creature2.prerequisiteIdVisibility`): one stands, the one a
-////    quest names. Where quests name both or neither, the second file's stands (it
-////    is worked out for that place) as long as the other still stands somewhere
-////    else; if it does not, both stand.
+////    row of the name agrees: that row (`Faction2Relationship`). A creature that a
+////    quest or a path mission names keeps its row, since it counts or offers that
+////    row and no other. A quest names the creatures of its givers, receivers and of
+////    the steps the rule reads: a creature that only a click step's reward pane
+////    names, or a step with no circle in the world, is not one, as the command reads
+////    no click row. A row that `Creature2.prerequisiteIdVisibility` hides is swapped
+////    only for one hidden in the same way.
+//// 4. A creature (`CreationTypeEnum` 0) that gives, receives or is talked to stands
+////    once in each area and never twice within 150, nearest its own circle first,
+////    else in the files' order. A guess. An object keeps each of its places.
+//// 5. Two rows of a name that one player sees (not each hidden from the other by
+////    `Creature2.prerequisiteIdVisibility`) within 3 units, or within 4 where both
+////    are of `CreationTypeEnum` 0: one stands, the one a quest or a path mission
+////    names. Where both or neither are named, the second file's stands (it is worked
+////    out for that place) as long as the other still stands somewhere else; if it
+////    does not, both stand.
 //// 6. A step with no stand of its creatures within 50 of its circle, or a checklist
 ////    with fewer stands than its count: those creatures' stands are left out where no
 ////    other step or person needs them, so the server's circle units stay.
@@ -28,7 +34,7 @@
 ////    `client` at a WorldLocation2 row, else `bezgelor`, or `bezgelor_guess` for a
 ////    row bezgelor marks as a guess.
 ////
-//// The limits 2, 3 and 50 are this server's guesses.
+//// The limits 2, 3, 4, 50 and 150 are this server's guesses.
 
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -147,6 +153,12 @@ const near_circle = 50.0
 /// How near two rows of a name stand to be one place.
 const same_place = 3.0
 
+/// The same for two creatures that fight and move (`CreationTypeEnum` 0).
+const same_place_of_people = 4.0
+
+/// How far apart two stands of one person are at least: this project's guess.
+const person_apart = 150.0
+
 /// How near a page's place a stand is for the page to be its source.
 const record_within = 2.0
 
@@ -210,9 +222,10 @@ fn admit(row: Row, zone: Zone) -> Result(Standing, LeftOut) {
   {
     Error(Nil) -> out(NoCreatureRow)
     Ok(known) ->
-      case any_level(known) {
-        True -> out(AnyLevel)
-        False -> {
+      case any_level(known), set.contains(zone.made, known.creature.id) {
+        True, _ -> out(AnyLevel)
+        False, True -> out(MadeUnit)
+        False, False -> {
           let height = case stand.keep_height || stand.prop > 0 {
             True -> Ok(stand.at.y)
             False ->
@@ -288,9 +301,10 @@ fn judge(
     marks == [] || split_marks(marks) || agrees(one.known, marks, zone),
     #(one, None),
   )
-  case set.contains(named, id(one)) {
-    True -> #(one, Some(QuestNames(id(one))))
-    False -> {
+  case set.contains(named, id(one)), set.contains(zone.path_named, id(one)) {
+    True, _ -> #(one, Some(QuestNames(id(one))))
+    False, True -> #(one, Some(MissionNames(id(one))))
+    False, False -> {
       let fits =
         dict.get(zone.namesakes, name(one))
         |> result.unwrap([])
@@ -298,6 +312,11 @@ fn judge(
         |> list.filter(fn(known) {
           known.creature.id != id(one)
           && !any_level(known)
+          // A row that a prerequisite hides from some players is swapped only for
+          // one hidden from the same.
+          && {
+            one.known.hidden_by == 0 || known.hidden_by == one.known.hidden_by
+          }
           && agrees(known, marks, zone)
         })
       case fits {
@@ -320,34 +339,17 @@ fn judge(
 
 /// Line 4.
 fn people_once(standing: List(Standing), zone: Zone) -> Line {
-  let counted =
-    list.filter(zone.steps, fn(step) { step.count != None })
-    |> list.flat_map(fn(step) { step.creatures })
-    |> set.from_list
+  // An object does not walk, so each of its places is one more of it.
   let once = fn(one: Standing) {
-    dict.has_key(zone.people, id(one)) && !set.contains(counted, id(one))
+    one.known.non_player && dict.has_key(zone.people, id(one))
   }
   let kept =
     list.filter(standing, once)
-    |> list.group(fn(one) { #(id(one), one.area) })
+    |> list.group(id)
     |> dict.values
-    |> list.filter_map(fn(group) {
-      // `list.group` gives a group last first.
-      let group = list.reverse(group)
-      let circles =
-        list.first(group)
-        |> result.try(fn(one) { dict.get(zone.people, id(one)) })
-        |> result.unwrap([])
-      let away = fn(one: Standing) {
-        list.map(circles, fn(at) { grade.ground(one.at, at.x, at.z) })
-        |> list.sort(float.compare)
-        |> list.first
-        |> result.unwrap(0.0)
-      }
-      list.sort(group, fn(a, b) { float.compare(away(a), away(b)) })
-      |> list.first
-      |> result.map(fn(one) { one.row.stand.id })
-    })
+    // `list.group` gives a group last first.
+    |> list.flat_map(fn(group) { one_in_a_camp(list.reverse(group), zone) })
+    |> list.map(fn(one) { one.row.stand.id })
     |> set.from_list
   let #(standing, others) =
     list.partition(standing, fn(one) {
@@ -362,6 +364,34 @@ fn people_once(standing: List(Standing), zone: Zone) -> Line {
   )
 }
 
+/// The stands of one person that are kept: the nearest its own circle first, else
+/// in the files' order, each in another area than those kept and farther from them
+/// than `person_apart`.
+fn one_in_a_camp(stands: List(Standing), zone: Zone) -> List(Standing) {
+  let circles =
+    list.first(stands)
+    |> result.try(fn(one) { dict.get(zone.people, id(one)) })
+    |> result.unwrap([])
+  let away = fn(one: Standing) {
+    list.map(circles, fn(at) { grade.ground(one.at, at.x, at.z) })
+    |> list.sort(float.compare)
+    |> list.first
+    |> result.unwrap(0.0)
+  }
+  list.sort(stands, fn(a, b) { float.compare(away(a), away(b)) })
+  |> list.fold([], fn(kept, one) {
+    let held =
+      list.any(kept, fn(other: Standing) {
+        other.area == one.area
+        || grade.ground(one.at, other.at.x, other.at.z) <=. person_apart
+      })
+    case held {
+      True -> kept
+      False -> [one, ..kept]
+    }
+  })
+}
+
 /// The creatures a quest names.
 fn named(zone: Zone) -> Set(Int) {
   list.flat_map(zone.steps, fn(step) { step.creatures })
@@ -371,7 +401,7 @@ fn named(zone: Zone) -> Set(Int) {
 
 /// Line 5, over the pairs in the files' order.
 fn one_of_a_name(standing: List(Standing), zone: Zone) -> Line {
-  let named = named(zone)
+  let named = set.union(named(zone), zone.path_named)
   let by_name = list.group(standing, name)
   let pairs =
     list.flat_map(standing, fn(one) {
@@ -448,9 +478,13 @@ fn together(one: Standing, other: Standing) -> Bool {
     one.known.hidden_by != 0
     && other.known.hidden_by != 0
     && one.known.hidden_by != other.known.hidden_by
+  let limit = case one.known.non_player && other.known.non_player {
+    True -> same_place_of_people
+    False -> same_place
+  }
   id(one) != id(other)
   && !apart
-  && across *. across +. up *. up <=. same_place *. same_place
+  && across *. across +. up *. up <=. limit *. limit
 }
 
 /// Line 6.

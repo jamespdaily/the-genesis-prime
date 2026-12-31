@@ -3,12 +3,18 @@
 //// (`import_zone/stand_rule`), and writes the zone's place file, with a report of the
 //// stands taken and left out.
 ////
+//// It takes a zone that is the only zone of its world and whose world holds no stored
+//// stand yet: it writes every row the files give for the world, and it compares none
+//// with a stand stored before.
+////
 ////     gleam run -m tools/import_zone -- <world> (--dry-run | <new file.sql>)
 ////       [--kill <QuestObjective>,<QuestObjective>]
 ////
-//// `--kill` names type 5 objectives that ask only to kill, which get a `kill_objective`
-//// row in the file, under its reason: the client's data cannot say which do. The file's name is the
-//// place's name, and its header is finished by hand.
+//// `--kill` names type 5 objectives that the server is to count as kills, which get a
+//// `kill_objective` row in the file, under its quest and text: the client's data cannot
+//// say which they are. A condition in a text that the server does not check is a
+//// `-- Gap:` line of the file. The file's name is the place's name, and its header is
+//// finished by hand.
 ////
 //// It reads
 //// - `$GENESIS_BEZGELOR_DIR`: a checkout of bezgelor, of which only the two data files
@@ -27,10 +33,14 @@ import genesis_prime/data/language_file
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Quest2Id, QuestObjectiveId, WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/path_mission_target
+import genesis_prime/data/world/target_group
 import genesis_prime/root/table_loader/table
+import genesis_prime/shared/player/path_target
 import genesis_prime/shared/unit/faction_level
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -63,6 +73,20 @@ const data_folder = "/apps/bezgelor_data/priv/data/"
 const sightings_file = "creature_spawns_jabbithole.json"
 
 const designed_file = "designed_spawns.json"
+
+/// Units of Farside's files that an ability or a drop makes, each by what its Creature2
+/// row says of it. None stands. Creature2 27502 ("Farside Environmental Hazard [4s
+/// Telegraph]") does stand: nothing says an ability or a drop makes it.
+const made_units = [
+  // "Beneficial Invis Unit for fields".
+  16_341,
+  // "Invisible Loot Unit".
+  42_806,
+  // "Invisible Unit s71975 - Aquatic Buffer": Spell4 71975 is a cast of that name.
+  69_390,
+  // "Invis Unit - Q6161 Battle Suit Drop".
+  28_423,
+]
 
 /// Why a run stops.
 type Stopped {
@@ -252,7 +276,7 @@ fn kill_rows(
           <> text(quest.localized_text_id_title)
           <> "\", objective text \""
           <> text(objective.localized_text_id_full)
-          <> "\"; asks only to kill the creatures of its reward pane",
+          <> "\"; a kill of a creature of its reward pane counts",
       )
     }
     |> result.replace_error(NotAKill(objective_id))
@@ -333,8 +357,8 @@ fn gather(
     },
     steps: steps(asked, at_world),
     people:,
-    path_named: set.new(),
-    made: set.new(),
+    path_named: path_named(tables, dict.keys(creatures)),
+    made: set.from_list(made_units),
   )
 }
 
@@ -420,6 +444,31 @@ fn creatures(
   #(known, namesakes)
 }
 
+/// The creatures a path mission names: a mission's beacon among `creature_ids`
+/// (`path_target`), the creature or group it counts, and its unlock and contact.
+fn path_named(tables: table_store.Tables, creature_ids: List(Int)) -> Set(Int) {
+  let beacons =
+    list.filter(creature_ids, fn(creature_id) {
+      result.is_ok(path_target.beacon_mission(tables:, creature_id:))
+    })
+  list.flat_map(path_mission.all(tables), fn(mission) {
+    let counted = case path_mission_target.of_mission(tables:, mission:) {
+      Ok(target) -> [
+        target.creature_id,
+        ..target_group.listed_creatures(tables:, group: target.group_id)
+      ]
+      Error(Nil) -> []
+    }
+    [
+      mission.creature2_id_unlock,
+      mission.creature2_id_contact_override,
+      ..counted
+    ]
+  })
+  |> list.append(beacons)
+  |> set.from_list
+}
+
 /// The world's WorldLocation2 rows that name an area.
 fn locations(
   tables: table_store.Tables,
@@ -457,8 +506,7 @@ fn read_said(
   record: String,
   maps: Set(String),
 ) -> Result(Said, jabbithole_page.Refusal) {
-  let plain = fn(name) { string.lowercase(string.trim(name)) }
-  let maps = set.map(maps, plain)
+  let maps = set.map(maps, grade.map_key)
   use pages <- result.map(
     jabbithole_page.read_pages(
       text: record,
@@ -466,7 +514,7 @@ fn read_said(
       wanted: fn(info: Info) {
         // A page names few maps at many places, so each is made plain once.
         list.any(list.unique(info.maps), fn(map) {
-          set.contains(maps, plain(map))
+          set.contains(maps, grade.map_key(map))
         })
       },
     ),

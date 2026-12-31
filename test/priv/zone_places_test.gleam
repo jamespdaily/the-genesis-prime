@@ -74,8 +74,13 @@ type Read {
   )
 }
 
-/// Every zone of a database that holds the places, and what its quests ask.
+/// Every zone of a database that holds the places, and what its quests ask, built once
+/// for the tests here.
 fn read() -> Read {
+  database_support.once("zone_places_test.read", read_places)
+}
+
+fn read_places() -> Read {
   let shared = database_support.shared()
   let database = database_support.new_database_with_places(on: shared)
   let tables = client_tables.with_content_tables()

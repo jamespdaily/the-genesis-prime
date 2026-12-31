@@ -391,19 +391,23 @@ pub fn key(name name: String) -> String {
   retail_zone_match.plain_name(name) |> string.lowercase
 }
 
+/// The form a map's name is matched in.
+pub fn map_key(name name: String) -> String {
+  string.lowercase(string.trim(name))
+}
+
 /// The places of the pages' locations on the maps of one world, by name.
 pub fn sightings_by_name(
   pages pages: List(jabbithole_location.Page),
   maps maps: Set(String),
 ) -> Dict(String, List(Sighting)) {
-  let plain = fn(name) { string.lowercase(string.trim(name)) }
-  let maps = set.map(maps, plain)
+  let maps = set.map(maps, map_key)
   list.fold(pages, dict.new(), fn(found, page) {
     // A page names few maps at many places, so each map's name is made plain once.
     let ours =
       list.map(page.locations, fn(location) { location.map })
       |> list.unique
-      |> list.filter(fn(map) { set.contains(maps, plain(map)) })
+      |> list.filter(fn(map) { set.contains(maps, map_key(map)) })
     let here =
       list.filter_map(page.locations, fn(location) {
         case list.contains(ours, location.map) {
