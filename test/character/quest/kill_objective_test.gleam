@@ -44,6 +44,7 @@ import gleam/set
 import gleam/string
 import support/client_tables
 import support/content_support
+import support/database_support
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_support
@@ -54,9 +55,10 @@ import unitest
 /// unlinked type 5 whose pane lists one creature the server fights.
 const blood_for_blood = 15_996
 
-/// The objectives the migration lists.
+/// The objectives the migrations and the place files list.
 const kill_ids = [
-  8010, 8249, 8281, 8537, 8866, 8867, 9252, 14_676, 14_681, 15_996,
+  8010, 8249, 8281, 8537, 8866, 8867, 9252, 9382, 9474, 9516, 9902, 9969, 10_055,
+  10_075, 10_114, 14_676, 14_681, 15_996,
 ]
 
 /// What a row of the table does to the load.
@@ -185,11 +187,31 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  let rows = content_support.objective_ids(table: kill_objective.table)
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let rows =
+    content_support.objective_ids_in(database:, table: kill_objective.table)
   assert set.to_list(rows) |> list.sort(int.compare) == kill_ids
-    as "the migration lists the kills whose creatures start in their marker's world"
+    as "the migrations and places list the kills whose creatures start in their marker's world"
   let scripts = objective.ScriptRows(..objective.no_rows(), kills: rows)
   let arrivals = content_support.objective_ids(table: arrival_objective.table)
+  let levels = faction_level.build(tables:)
+  let stored = content_support.stored_spawns(database:)
+  // Worlds 22, 51 and 870 hold their stands from the world database's import, which this
+  // database does not have (`world_data_counts_test` holds them).
+  let stands_in = fn(world, pane) {
+    list.contains([22, 51, 870], world)
+    || list.any(stored, fn(stand) {
+      stand.world_id == world
+      && list.contains(pane, stand.creature_id)
+      && list.any(
+        [faction_level.exile_faction, faction_level.dominion_faction],
+        fn(player) {
+          faction_level.attackable_by(levels:, player:, unit: stand.faction_id)
+        },
+      )
+    })
+  }
   let wrong =
     list.filter_map(quest2.all(tables), fn(row) {
       let assert Ok(quest) = quest_row.quest_of(tables:, id: row.id)
@@ -235,9 +257,7 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
             && pane != []
             && fights
             && worlds != []
-            && list.all(worlds, fn(world) {
-              world == 22 || world == 51 || world == 870
-            })
+            && list.all(worlds, stands_in(_, pane))
           {
             True -> Error(Nil)
             False -> Ok(listed.objective_id)
@@ -247,14 +267,17 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
     })
     |> list.flatten
   assert wrong == []
-    as "each row is the kill script, its pane lists a creature of CreationTypeEnum 0, and its markers are in World 22, 51 or 870 (Crimson Isle, objective 8249), worlds with stored spawns"
+    as "each row is the kill script, its pane lists a creature of CreationTypeEnum 0, and its markers are in worlds that hold a stand of the pane a player can attack"
   assert kill_objective.select(ids: kill_ids, tables:) == Ok(rows)
     as "the load takes every row over the client's own tables"
 }
 
 pub fn no_objective_is_in_two_content_tables_and_none_is_held_test() -> Nil {
   use <- owned_test.run(60_000)
-  let kills = content_support.objective_ids(table: kill_objective.table)
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let kills =
+    content_support.objective_ids_in(database:, table: kill_objective.table)
   let arrivals = content_support.objective_ids(table: arrival_objective.table)
   let clicks = content_support.objective_ids(table: click_objective.table)
   let held = content_support.objective_ids(table: held_objective.table)
@@ -296,29 +319,23 @@ pub fn the_kill_rows_left_on_the_stand_in_are_listed_with_their_reasons_test() -
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  let rows = content_support.objective_ids(table: kill_objective.table)
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let rows =
+    content_support.objective_ids_in(database:, table: kill_objective.table)
   let arrivals = content_support.objective_ids(table: arrival_objective.table)
   let scripts = objective.ScriptRows(..objective.no_rows(), kills: rows)
-  // The worlds the server holds stored spawns for are 22, 51, 426, 870, 990, 1061 and 1387.
-  let silo = Stay(9382, 6157, 0, NoSpawnsInWorld(1421))
+  // The worlds the server holds stored spawns for are 22, 51, 426, 870, 990, 1061, 1387
+  // and 1421.
   let stays = [
     Stay(4282, 3295, 0, NothingStarts),
     Stay(7272, 5074, 0, NothingStarts),
     Stay(7491, 5074, 1, NothingStarts),
     Stay(7492, 5074, 2, NothingStarts),
-    silo,
-    Stay(9474, 6161, 1, NoSpawnsInWorld(1421)),
-    Stay(9902, 6170, 1, NoSpawnsInWorld(1421)),
-    Stay(9516, 6180, 1, NoSpawnsInWorld(1421)),
     Stay(9722, 6283, 1, NoSpawnsInWorld(1463)),
-    Stay(9969, 6461, 0, NoSpawnsInWorld(1421)),
-    Stay(10_055, 6493, 1, NoSpawnsInWorld(1421)),
-    Stay(10_075, 6502, 1, NoSpawnsInWorld(1421)),
     Stay(10_080, 6506, 1, NoSpawnsInWorld(1463)),
-    Stay(10_114, 6517, 1, NoSpawnsInWorld(1421)),
     Stay(17_729, 9268, 0, NoSpawnsInWorld(1462)),
     Stay(17_788, 9305, 0, NoSpawnsInWorld(1462)),
-    Stay(17_801, 9313, 0, NoSpawnsInWorld(1421)),
     Stay(19_091, 10_013, 0, NoSpawnsInWorld(3040)),
     Stay(
       4299,
@@ -337,12 +354,13 @@ pub fn the_kill_rows_left_on_the_stand_in_are_listed_with_their_reasons_test() -
       0,
       Condition("Insult them before killing, an emote first"),
     ),
+    Stay(17_801, 9313, 0, Condition("Taunt and kill, a taunt first")),
     Stay(8282, 5536, 0, NoPane),
     Stay(8538, 5723, 0, NoPane),
     Stay(7515, 5101, 1, StaticPane),
   ]
-  assert list.length(stays) == 28
-    as "the sizing found 37 kill rows: 9 in the table and these 28 left on the stand-in"
+  assert set.size(rows) + list.length(stays) == 38
+    as "the sizing found 37 kill rows and Crimson Isle's boss (8249) is one more: each is in the table or left on the stand-in"
   let wrong =
     list.filter_map(stays, fn(stay) {
       let assert Ok(quest) = quest_row.quest_of(tables:, id: stay.quest)
@@ -369,7 +387,7 @@ pub fn the_kill_rows_left_on_the_stand_in_are_listed_with_their_reasons_test() -
         NoSpawnsInWorld(world:) ->
           worlds != []
           && list.all(worlds, fn(marker_world) { marker_world == world })
-          && !list.contains([22, 51], world)
+          && !list.contains([22, 51, 870], world)
         NothingStarts -> friendly_to_both(tables:, pane: listed.reward_pane)
         NoPane -> listed.reward_pane == 0
         StaticPane ->

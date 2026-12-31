@@ -6,6 +6,8 @@ import genesis_prime/data/table/id.{
   Creature2Id, MatchingGameMapId, MatchingGameTypeId,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/map_zone
+import genesis_prime/data/table/map_zone_world_join
 import genesis_prime/data/table/matching_game_map
 import genesis_prime/data/table/matching_game_type
 import genesis_prime/data/table/public_event_objective
@@ -16,13 +18,16 @@ import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/faction_level
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option}
 import gleam/result
 import gleam/set.{type Set}
 import tools/import_place/facts.{type Facts, type Sighting, Facts}
+import tools/import_place/grade
 import tools/import_place/place_file.{type Event, type Place, type Point, Point}
+import tools/jabbithole_location
+import tools/retail_giver_spawn
 import tools/retail_zone_match
 
 /// What the client's tables do not say.
@@ -39,6 +44,37 @@ pub type Reads {
     /// The creatures a person names on the command line.
     named: List(Int),
   )
+}
+
+/// The sightings on the maps of the world, by plain name.
+pub fn sightings(
+  tables: table_store.Tables,
+  world_id: Int,
+  pages: List(jabbithole_location.Page),
+  text: fn(Int) -> String,
+) -> Dict(String, List(Sighting)) {
+  grade.sightings_by_name(pages:, maps: maps(tables, world_id, text))
+}
+
+/// The names of the client's maps of the world.
+pub fn maps(
+  tables: table_store.Tables,
+  world_id: Int,
+  text: fn(Int) -> String,
+) -> Set(String) {
+  let names =
+    list.map(map_zone.all(tables), fn(row) {
+      #(row.id, text(row.localized_text_id_name))
+    })
+    |> dict.from_list
+  let joins =
+    list.map(map_zone_world_join.all(tables), fn(row) {
+      #(row.map_zone_id, row.world_id)
+    })
+  retail_giver_spawn.map_worlds_of(map_names: names, joins:)
+  |> dict.filter(fn(_, worlds) { set.contains(worlds, world_id) })
+  |> dict.keys
+  |> set.from_list
 }
 
 /// The facts of a place and its event.
@@ -75,7 +111,7 @@ pub fn facts(
   let levels = faction_level.build(tables:)
   let sources = spell_plan.sources_of(tables:)
   Facts(
-    creatures: creature_facts(tables, reads, list.unique(creatures)),
+    creatures: creature_facts(tables, reads.text, list.unique(creatures)),
     locations: world_location2.all(tables)
       |> list.filter(fn(row) { set.contains(worlds, row.world_id) })
       |> list.map(fn(row) {
@@ -114,12 +150,12 @@ pub fn facts(
   )
 }
 
-/// The Creature2 rows the client holds of the ids.
-fn creature_facts(
+/// The Creature2 rows the client holds of the ids, each with the name `text` gives.
+pub fn creature_facts(
   tables: table_store.Tables,
-  reads: Reads,
+  text: fn(Int) -> String,
   ids: List(Int),
-) -> dict.Dict(Int, facts.Creature) {
+) -> Dict(Int, facts.Creature) {
   let looks = spawn.looks(tables:)
   list.filter_map(ids, fn(id) {
     use row <- result.map(creature2.get(tables:, id: Creature2Id(id)))
@@ -127,7 +163,7 @@ fn creature_facts(
       id,
       facts.Creature(
         id:,
-        name: retail_zone_match.without_plural_marks(reads.text(
+        name: retail_zone_match.without_plural_marks(text(
           row.localized_text_id_name,
         )),
         display_info_id: spawn.first_display(
@@ -179,7 +215,7 @@ fn objectives(
 fn finder_maps(
   tables: table_store.Tables,
   ids: List(Int),
-) -> dict.Dict(Int, facts.FinderMap) {
+) -> Dict(Int, facts.FinderMap) {
   list.filter_map(ids, fn(id) {
     use map <- result.try(matching_game_map.get(
       tables:,

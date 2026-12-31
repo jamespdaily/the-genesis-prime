@@ -108,6 +108,8 @@ fn builds() -> List(Build) {
       family: "\"world_content_vendor_creatures\"",
       measure: Ahead(tag: "world_data"),
     ),
+    // Its time holds the waits for the shared database and the client tables.
+    Build(family: "\"zone_places_test.read\"", measure: Measured(14_371)),
     Build(family: "key", measure: Open),
     Build(family: "kind <> \":\" <> file.path", measure: Open),
   ]

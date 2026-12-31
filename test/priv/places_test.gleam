@@ -106,14 +106,15 @@ pub fn every_place_file_applies_twice_and_leaves_nothing_behind_test() -> Nil {
   })
 }
 
-/// Each content table with a digest of its rows, the numbers the database gives left out.
+/// Each content table with a digest of its rows, the numbers the database gives left out,
+/// and a spawn's number where `spawn_stat` names it.
 fn content_rows(shared: Shared, database: String) -> String {
   database_support.printed(
     shared:,
     database:,
     query: "select t.table_name || ' ' || md5(query_to_xml(format("
       <> "'select (to_jsonb(one_row) - %L::text[])::text as line from content.%I one_row order by 1', "
-      <> "array(select c.column_name::text from information_schema.columns c where c.table_schema = 'content' and c.table_name = t.table_name and (c.is_identity = 'YES' or c.column_default like 'nextval(%')), "
+      <> "array(select c.column_name::text from information_schema.columns c where c.table_schema = 'content' and c.table_name = t.table_name and (c.is_identity = 'YES' or c.column_default like 'nextval(%' or (c.table_name = 'spawn_stat' and c.column_name = 'spawn_id'))), "
       <> "t.table_name), false, false, '')::text) "
       <> "from information_schema.tables t where t.table_schema = 'content' and t.table_type = 'BASE TABLE' order by 1",
   )
@@ -154,11 +155,11 @@ pub fn every_place_loads_over_the_clients_tables_test() -> Nil {
   })
 }
 
-/// The places whose rows the database holds, by name.
+/// The places whose stands the database holds, by name.
 fn places_of(database: String) -> List(String) {
   content_support.psql(
     database:,
-    sql: "select distinct place from content.dungeon where place <> '' order by 1",
+    sql: "select distinct place from content.spawn where place <> '' order by 1",
   )
   |> string.split("\n")
   |> list.filter(fn(line) { line != "" })
