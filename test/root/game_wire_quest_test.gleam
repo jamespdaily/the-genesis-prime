@@ -16,6 +16,7 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
+import bots/aside_kind
 import bots/bot_frames
 import bots/bot_measure
 import bots/game_client
@@ -562,9 +563,10 @@ fn a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
   // and finishes at least 3 quests after the landing. It does not take quest 5868 before its
   // call rang (CommunicatorMessages 2679, once 5857 and 5867 are completed), so Creature2
   // 26025, which receives quest 5856 and which 5868's first objective hides (prerequisite
-  // 9208), still stands and takes 5856. Its only aside is quest 5867 at slot 0, an objective
-  // of type 22 (a place), for which the bot has no action: so 5868's call never rings, and
-  // 5868 is neither offered nor set aside.
+  // 9208), still stands and takes 5856. It does 5867, whose three objectives (type 22) are
+  // visits of WorldLocation2 20363 to 20365, so 5868's call rings. Its only aside is quest
+  // 5868 at slot 0: the use of Creature2 26135, which 5857 used and the server removed. A
+  // tutorial play keeps no used units, so it does not wait for that unit to respawn.
   // Quest 8967 completes without being taken (Quest2 flags bit 0) and Creature2 51101
   // ("Suspicious Pile of Rocks - Quest Giver Q8967 - Levian Bay - KLW") gives and receives it:
   // the bot turns it in at once, and does not set it aside. A quest the server
@@ -588,21 +590,19 @@ fn a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
             row.key
             <> " does not set aside quest 5856: its receiver, Creature2 26025, stands while 5868 is not taken"
           }
-        assert sets_aside(5868) == []
-          as {
-            row.key
-            <> " does not set aside quest 5868: it is not offered while its call has not rung"
-          }
+        assert sets_aside(5867) == []
+          as { row.key <> " plays the place goals of quest 5867" }
         assert sets_aside(8967) == []
           as { row.key <> " does not set aside quest 8967" }
         let assert [aside] = row.set_aside
           as { row.key <> " sets aside one quest only" }
-        assert aside.quest_id == 5867
+        assert aside.quest_id == 5868
           && aside.slot == Some(0)
-          && string.contains(aside.reason, "type 22")
+          && aside.kind == aside_kind.NoUnitStands
+          && string.contains(aside.reason, "26135")
           as {
             row.key
-            <> " sets aside 5867 at slot 0, an objective of type 22: "
+            <> " sets aside 5868 at slot 0, with no unit of Creature2 26135: "
             <> string.inspect(aside)
           }
       }

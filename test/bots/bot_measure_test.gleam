@@ -1376,8 +1376,9 @@ pub fn every_entry_of_the_committed_baseline_lands_under_exactly_one_kind_test()
   // The baseline's 18 entries: each of the 6 Exile rows sets aside 2 quests and each of the 6
   // Dominion rows 1. The kind of each quest is its symptom, as the issue's table names them:
   // 3781 has no unit standing within sight of its spawn rows (its receivers have no fixture
-  // spawn rows), 3668's creature (Creature2 12484) has no spawn row, and 5867's slot 0 is an
-  // objective of type 22, which the bot has no action for.
+  // spawn rows), 3668's creature (Creature2 12484) has no spawn row, and 5868's slot 0 uses
+  // Creature2 26135, which 5857 used and the server removed: a tutorial play does not wait
+  // for it to respawn.
   // Quest 3487 is not among them: its one giver, Creature2 12959, is hidden until quest 3673
   // is done (its prerequisiteIdVisibility), and 3673 waits for 3886, whose call has not rung,
   // so the plan is never offered 3487.
@@ -1391,7 +1392,7 @@ pub fn every_entry_of_the_committed_baseline_lands_under_exactly_one_kind_test()
   let expected = [
     #(3781, aside_kind.NoUnitStands),
     #(3668, aside_kind.NoSpawnRow),
-    #(5867, aside_kind.UnhandledObjective),
+    #(5868, aside_kind.NoUnitStands),
   ]
   list.each(entries, fn(entry) {
     let #(key, aside) = entry
@@ -1437,8 +1438,8 @@ pub fn every_entry_of_the_committed_baseline_lands_under_exactly_one_kind_test()
       }),
       by: fn(left, right) { int.compare(right, left) },
     )
-    == [6, 6, 6]
-    as "the three kinds block 6 of the 12 rows each"
+    == [12, 6]
+    as "one kind blocks all 12 rows and the other the 6 Exile rows"
 }
 
 pub fn rows_that_ended_in_a_stop_are_counted_apart_with_their_words_and_an_empty_set_prints_no_kinds_test() -> Nil {
@@ -1456,12 +1457,12 @@ pub fn rows_that_ended_in_a_stop_are_counted_apart_with_their_words_and_an_empty
       }
     })
   let cases = [
-    #(baseline, 12, [], 3, "today: none of the twelve ended in a stop"),
+    #(baseline, 12, [], 2, "today: none of the twelve ended in a stop"),
     #(
       one_stopped,
       12,
       [bot_measure.StoppedRow(key: "Warrior Exile", words:)],
-      3,
+      2,
       "one row ended in a stop",
     ),
     #([], 0, [], 0, "an empty set"),
@@ -1490,14 +1491,9 @@ pub fn rows_that_ended_in_a_stop_are_counted_apart_with_their_words_and_an_empty
     as "the Warrior Exile's quests are not counted under a kind"
   assert list.any(lines, string.starts_with(
     _,
-    "no_unit_stands\trows 5 of 12\tquests 1: 3781\t",
+    "no_unit_stands\trows 11 of 12\tquests 2: 3781, 5868\t",
   ))
-    as "the five Exile rows that finished are counted of the twelve"
-  assert list.any(lines, string.starts_with(
-    _,
-    "unhandled_objective\trows 6 of 12\tquests 1: 5867\t",
-  ))
-    as "the six Dominion rows are counted of the twelve"
+    as "the five Exile rows that finished and the six Dominion rows are counted of the twelve"
   assert bot_measure.blocked_table(bot_measure.blocked_by([])) == []
     as "an empty set prints no kinds"
 }
