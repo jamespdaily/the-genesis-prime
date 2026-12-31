@@ -6,7 +6,8 @@
 ////   20794, a Chua, 20795 and 20798). Its type 42 row 89873 names quest 3769 index 0 with an
 ////   amount of 1 and a delayTime of 6000; the item requires that objective open
 ////   (`Item2.quest2IdActivationRequired` 3769, index 0).
-//// - Quest 3769, objective 4849: type 5, count 5, flags 4, so five hits finish it.
+//// - Quest 3769, objective 4849: type 5, count 5, flags 4, so five hits finish it. Creature2
+////   21263 receives it (`questIdReceive01`), so the server does not complete it.
 //// - `opcode.0x7fd`, `opcode.0x7f4` and `opcode.0x7fe`: the cast's confirmation, its go and its
 ////   finish, which come at the press for a cast time of 0; the go lists no effect of the type 42
 ////   row, which the client has no effect for.
@@ -20,10 +21,9 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/map/message.{ObjectsSeen}
-import genesis_prime/platform/socket/exchange.{FromStore} as _
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{OwnEvent}
-import genesis_prime/platform/store/store.{ForItems, HeldItem, TurnedIn}
+import genesis_prime/platform/store/store.{HeldItem}
 import genesis_prime/shared/creature/static_object.{StaticObject}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
@@ -182,20 +182,9 @@ pub fn the_loftite_railgun_counts_each_hit_toward_up_up_and_away_test() -> Nil {
       [progress_frame(progress: 5), state_frame(state: 2)],
     ]
     as "opcode.0x361: 2, 3 and 4 of 5, and the fifth hit is 5 of 5 and then 0x35c state 2: the quest is Achieved"
-  // The fifth hit finished the quest, which no creature receives, so the server turns it in: the
-  // store is asked to save the completion, and the answer ends it.
-  assert support.asked(last) != None
-    as "the connection asks the store to save the server's completion of quest 3769"
-  let #(state, _) =
-    connection_support.answer(
-      state:,
-      taken: last,
-      outcome: step.Answer(
-        FromStore(
-          ForItems(TurnedIn(credits: 0, made: [], account_currencies: [])),
-        ),
-      ),
-    )
+  // The fifth hit finished the quest, which Creature2 21263 receives, so the player hands it in.
+  assert support.asked(last) == None
+    as "the connection asks the store for no completion of quest 3769, which a creature receives"
   // A sixth press: the objective is done, so the client's item check refuses it.
   let #(_, sixth) =
     connection_support.at(

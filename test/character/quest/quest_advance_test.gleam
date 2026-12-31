@@ -16,7 +16,8 @@
 ////   7091 (type 5, count 3, flags 16) which Creature2 19308 links (questAnimStateId 4982,
 ////   questAnimObjectiveIndex 0); quest 9207 objective 17932 (type 12, Creature2 58487, count
 ////   1); quest 6805 objective 11577 (type 11, Spell4 35424, count 1, flags 16); quest 3741
-////   objective 4813 (type 32, count 6); quest 1823 objective 1915 (type 14, count 3).
+////   objective 4813 (type 32, count 6); quest 1823 objective 1915 (type 14, count 3);
+////   quest 1812 objective 1912 (type 5, count 1), a quest no Creature2 row receives.
 //// - A server choice, named in the module doc: a checklist takes no advance, and one count a
 ////   cast.
 
@@ -499,6 +500,7 @@ pub fn a_spell_advance_sends_progress_in_objective_order_then_the_state_and_comp
     #(3785, [800], 0, 1),
     #(3741, [5], 0, 1),
     #(9207, [0], 0, 1),
+    #(1812, [0], 0, 1),
   ]
   let completed =
     list.map(finishing, fn(finish) {
