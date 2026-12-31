@@ -3341,6 +3341,15 @@ class SlowAloneTest(unittest.TestCase):
                 self.assertEqual(failed_line(self, run.output), "check FAILED: gleam-test")
                 self.assertIn("too slow: m01_test a_slow_test took 25000 ms in the run, and the rerun did not run it", run.output)
 
+    def test_a_rerun_of_a_run_by_file_names_its_one_test_and_no_file(self):
+        # The zone tests run by their file, and the runner refuses a file beside --test.
+        slow = [("passed", "priv/zone_places_test", "a_load_test", 25000)]
+        run = limited_part_run("spawn-counts", "by-file", slow, rerun=[("passed", "priv/zone_places_test", "a_load_test", 100)])
+        self.assertEqual(run.done.returncode, 0, run.output)
+        self.assertTrue(reruns(run), run.commands)
+        for command in reruns(run):
+            self.assertNotIn(" test/priv/zone_places_test.gleam", command)
+
     def test_a_rerun_that_dies_names_only_the_tests_of_its_own_vm(self):
         slow = [("passed", "m01_test", "a_slow_test", 25000), ("passed", "m02_test", "another_test", 25000)]
         run = planted_run("dies", "gleam-test", "2/3", report=slow, PLANT_LISTED_TESTS="1", PLANT_GLEAM_TEST_ABORTS="KILL")
