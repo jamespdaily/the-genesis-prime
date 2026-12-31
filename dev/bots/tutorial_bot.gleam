@@ -4285,8 +4285,19 @@ fn find_first(
         Error(halt) -> Error(halt)
       }
     _ ->
-      find(bot, result.unwrap(list.first(groups), creatures), PlacedByObjective)
-      |> result.map(fn(found) { #(found.0, found.1, found.2, groups) })
+      case
+        find(
+          bot,
+          result.unwrap(list.first(groups), creatures),
+          PlacedByObjective,
+        )
+      {
+        Ok(#(bot, unit_id, at)) -> Ok(#(bot, unit_id, at, groups))
+        // The stop names every creature that counts, not the last group's alone.
+        Error(Stopped(bot:, stop: NoUnitStands(..))) ->
+          Error(Stopped(bot:, stop: NoUnitStands(creature_ids: creatures)))
+        Error(halt) -> Error(halt)
+      }
   }
 }
 
