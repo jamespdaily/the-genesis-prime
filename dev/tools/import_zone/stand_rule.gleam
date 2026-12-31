@@ -23,10 +23,11 @@
 ////    else in the files' order. A guess. An object keeps each of its places.
 //// 5. Two rows of a name that one player sees (not each hidden from the other by
 ////    `Creature2.prerequisiteIdVisibility`) within 3 units, or within 4 where both
-////    are of `CreationTypeEnum` 0: one stands, the one a quest or a path mission
-////    names. Where both or neither are named, the second file's stands (it is worked
-////    out for that place) as long as the other still stands somewhere else; if it
-////    does not, both stand.
+////    are of `CreationTypeEnum` 0: one stands. One that a step, a path mission or a
+////    person's circle of this world names comes before a person of another world's
+////    quest alone, and that before one nothing names. Between equals the second
+////    file's stands (it is worked out for that place) as long as the other still
+////    stands somewhere else; if it does not, both stand.
 //// 6. A step with no stand of its creatures within 50 of its circle, or a checklist
 ////    with fewer stands than its count: those creatures' stands are left out where no
 ////    other step or person needs them, so the server's circle units stay.
@@ -42,6 +43,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -399,9 +401,35 @@ fn named(zone: Zone) -> Set(Int) {
   |> set.from_list
 }
 
+/// How strongly a creature is one this world needs: 2 where a step, a path mission or
+/// a person's circle of this world names it, 1 for a person of another world's quest
+/// alone, else 0.
+fn claim(zone: Zone) -> fn(Int) -> Int {
+  let here =
+    list.flat_map(zone.steps, fn(step) { step.creatures })
+    |> list.append(
+      dict.to_list(zone.people)
+      |> list.filter_map(fn(person) {
+        case person.1 {
+          [] -> Error(Nil)
+          _ -> Ok(person.0)
+        }
+      }),
+    )
+    |> set.from_list
+    |> set.union(zone.path_named)
+  fn(creature) {
+    case set.contains(here, creature), dict.has_key(zone.people, creature) {
+      True, _ -> 2
+      False, True -> 1
+      False, False -> 0
+    }
+  }
+}
+
 /// Line 5, over the pairs in the files' order.
 fn one_of_a_name(standing: List(Standing), zone: Zone) -> Line {
-  let named = set.union(named(zone), zone.path_named)
+  let claim = claim(zone)
   let by_name = list.group(standing, name)
   let pairs =
     list.flat_map(standing, fn(one) {
@@ -429,12 +457,11 @@ fn one_of_a_name(standing: List(Standing), zone: Zone) -> Line {
         True -> state
         False -> {
           let #(stays, goes, needed) = case
-            set.contains(named, id(first)),
-            set.contains(named, id(second))
+            int.compare(claim(id(first)), claim(id(second)))
           {
-            True, False -> #(first, second, False)
-            False, True -> #(second, first, False)
-            _, _ ->
+            order.Gt -> #(first, second, False)
+            order.Lt -> #(second, first, False)
+            order.Eq ->
               case second.row.origin == Designed, first.row.origin == Designed {
                 False, True -> #(first, second, True)
                 True, False -> #(second, first, True)
