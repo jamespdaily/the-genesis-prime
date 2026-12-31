@@ -3952,6 +3952,9 @@ fn in_everstar(
       sources: quest_plan.Sources(..exile_in_zone(zone: 1414), tables:),
       world_id: 990,
     )
+    // The kill goals of 6303 and 6305 (QuestObjective 9684 and 13520, type 32), which the
+    // server counts.
+    |> quest_plan_support.counting(panes: [9684, 13_520])
   let log =
     quest_plan_support.heard(frames: list.append(
       list.map(done, quest_plan_support.told(quest: _, state: 3)),
