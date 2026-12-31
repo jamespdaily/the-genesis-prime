@@ -1,11 +1,15 @@
-//// The pads at the hidden caves of the open-world events, by the unit's own rule: a player
-//// who steps onto a pad is placed at the cave's other end. The client offers no use of
-//// Creature2 37865 (no activate spell, no portal), so the server moves the player.
+//// The pads that move a player for stepping on them, by the unit's own rule. A pad at a
+//// hidden cave of an open-world event places the player at the cave's other end: the client
+//// offers no use of Creature2 37865 (no activate spell, no portal), so the server moves
+//// them. A teleporter pad of the client's map, keyed by its WorldLocation2 marker, takes the
+//// player to another marker of the same world.
 ////
 //// ```
 //// content.load: rows ─▶ select(rows, tables) ─▶ Pads | refusals (the load stops)
-//// a move from off a shown pad to on it ─▶ walked ─▶ Some(the other end)
+//// a move from off a shown pad to on it ─▶ walked ─▶ Placed(the other end)
 ////   ─▶ the current cast stopped, then projector_step.placed_at (genesis_prime/unit/take)
+//// a move from off a marker's pad to on it ─▶ walked ─▶ Departs(the other marker)
+////   ─▶ departures.begin, a change of map (genesis_prime/unit/movement/departures)
 //// pad above ─▶ the cave's arrival marker      pad in the cave ─▶ 2 above the pad above
 //// ```
 ////
@@ -17,6 +21,8 @@
 ////   this server's own guess, where bezgelor waits for 2 m more.
 //// - **The arrival above** is 2 m above the pad, as the client's arrival markers lie above
 ////   their exit markers, so the player does not land inside the pad.
+//// - **A teleporter pad moves by a change of map**, since the client must load a landing
+////   far off. The client pairs no pad with a landing: each pair is a marked guess.
 ////
 //// Failure table:
 ////
@@ -24,17 +30,21 @@
 //// |---|---|---|
 //// | A row's event or arrival marker has no row in the client's tables | The load stops, naming the row | `select` |
 //// | A row's pads, event and arrival marker are not of one world | The load stops, naming the row | `select` |
+//// | A teleporter row's marker has no row, or its two are not of one world | The load stops, naming the row | `select_teleporters` |
 //// | The player is dead or already leaving the map | Nobody is moved | `walked` |
 //// | The unit stepped on is no pad | Nobody is moved | `walked` |
 //// | A second move onto a pad arrives before the client took the first | The client's moves are dropped until it has, so no step is seen | `in_world_move` |
 //// | A player lands on the other end's pad | Nothing: only a step from off a pad fires | `walked` |
 
 import genesis_prime/data/content/refusal
+import genesis_prime/data/gap
 import genesis_prime/data/table/id.{PublicEventId, WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/world_location2
-import genesis_prime/data/world/cave_pads.{type Pads, type PlacePad, Pads}
+import genesis_prime/data/world/cave_pads.{
+  type Pads, type PlacePad, Pads, PlacePad,
+}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/unit/life/player_life
@@ -50,6 +60,9 @@ import gleam/result
 
 /// The table's name in the log and in a refusal.
 pub const table = "cave_entrance"
+
+/// The teleporter pads' table's name in the log and in a refusal.
+pub const teleporter_table = "teleporter_pad"
 
 /// How near a pad a player stands on it, on the ground, in metres.
 const reach = 4.0
@@ -92,10 +105,57 @@ pub type Carried {
 
 /// The teleporter pads the rows make, or every row the load refuses.
 pub fn select_teleporters(
-  rows _rows: List(TeleporterRow),
-  tables _tables: table_store.Tables,
+  rows rows: List(TeleporterRow),
+  tables tables: table_store.Tables,
 ) -> Result(List(PlacePad), List(refusal.Refusal)) {
-  Ok([])
+  let #(pads, refusals) =
+    list.map(rows, fn(row) { teleporter_of(row:, tables:) }) |> result.partition
+  case refusals {
+    [_, ..] -> Error(list.reverse(refusals))
+    [] -> Ok(pads)
+  }
+}
+
+/// The caves' pads with the teleporter pads beside them, or every row either selection
+/// refused.
+pub fn with_teleporters(
+  caves caves: Result(Pads, List(refusal.Refusal)),
+  teleporters teleporters: Result(List(PlacePad), List(refusal.Refusal)),
+) -> Result(Pads, List(refusal.Refusal)) {
+  case caves, teleporters {
+    Ok(pads), Ok(by_place) -> Ok(Pads(..pads, by_place:))
+    Error(first), Error(second) -> Error(list.append(first, second))
+    Error(refusals), Ok(_) | Ok(_), Error(refusals) -> Error(refusals)
+  }
+}
+
+/// The row's pad and landing, or the refusal of the rule the row breaks.
+fn teleporter_of(
+  row row: TeleporterRow,
+  tables tables: table_store.Tables,
+) -> Result(PlacePad, refusal.Refusal) {
+  let refused = fn(rule) {
+    refusal.Refusal(
+      table: teleporter_table,
+      row: refusal.RowId(row.from_world_location2_id),
+      rule:,
+    )
+  }
+  let marker = fn(location_id) {
+    start_place.place_of_row(tables:, location_id:)
+    |> result.replace_error(refused(
+      "WorldLocation2 "
+      <> int.to_string(location_id)
+      <> " has no place the server can use",
+    ))
+  }
+  use pad <- result.try(marker(row.from_world_location2_id))
+  use landing <- result.try(marker(row.to_world_location2_id))
+  use <- bool.guard(
+    start_place.world_id(pad) != start_place.world_id(landing),
+    Error(refused("the pad and its landing are not of one world")),
+  )
+  Ok(PlacePad(pad:, landing:))
 }
 
 /// The pads the rows make, or every row the load refuses.
@@ -169,8 +229,8 @@ fn ends_of(
   ])
 }
 
-/// Where the player's move from `from` to `to` puts them: the other end of a shown pad the
-/// move stepped onto.
+/// Where the player's move from `from` to `to` takes them: by the shown cave pad or the
+/// teleporter pad the move stepped onto.
 pub fn walked(
   entered entered: unit_state.State,
   pads pads: Pads,
@@ -183,25 +243,69 @@ pub fn walked(
       || from == to,
     None,
   )
+  cave_end(entered:, pads:, from:, to:)
+  |> result.map(Placed)
+  |> result.lazy_or(fn() {
+    teleporter_landing(pads:, from:, to:) |> result.map(Departs)
+  })
+  |> option.from_result
+}
+
+/// The other end of the shown cave pad the move stepped onto.
+fn cave_end(
+  entered entered: unit_state.State,
+  pads pads: Pads,
+  from from: Place,
+  to to: Place,
+) -> Result(Place, Nil) {
   dict.values(entered.shown)
   |> list.find_map(fn(picture) {
     case picture {
       shown.ShownObject(spawn_id:, place:, ..) ->
         case dict.get(pads.by_spawn, spawn_id) {
           Ok(other_end) ->
-            case on(pad: place, place: from), on(pad: place, place: to) {
-              False, True -> Ok(other_end)
-              True, True | True, False | False, False -> Error(Nil)
+            case stepped_onto(pad: place, from:, to:) {
+              True -> Ok(other_end)
+              False -> Error(Nil)
             }
           Error(Nil) -> Error(Nil)
         }
       _ -> Error(Nil)
     }
   })
-  |> option.from_result
-  |> option.map(Placed)
+}
+
+/// The landing of the teleporter pad the move stepped onto, in the pad's own world.
+fn teleporter_landing(
+  pads pads: Pads,
+  from from: Place,
+  to to: Place,
+) -> Result(Place, Nil) {
+  list.find_map(pads.by_place, fn(teleporter) {
+    let same_world =
+      start_place.world_id(teleporter.pad) == start_place.world_id(to)
+    case same_world && stepped_onto(pad: teleporter.pad, from:, to:) {
+      True -> Ok(teleporter.landing)
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// Whether the move went from off the pad to on it.
+fn stepped_onto(pad pad: Place, from from: Place, to to: Place) -> Bool {
+  !on(pad:, place: from) && on(pad:, place: to)
 }
 
 fn on(pad pad: Place, place place: Place) -> Bool {
   portal.within(centre: pad, place:, radius: reach, half_height:)
+}
+
+/// What the server does not know of the teleporter pads, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Teleporter pads",
+      missing: "The client pairs no teleporter pad of its maps with a landing, so each pair is the server's choice, and only the pod under the Bio-Mech Facility and the arrival place of Phagelab Level 1 (WorldLocation2 33429 and 33464) lead to each other. Every other teleporter pad moves nobody, the floors at WorldLocation2 33438, 33440 and 33442 among them: how a player goes from Level 1 to those is not known.",
+    ),
+  ]
 }
