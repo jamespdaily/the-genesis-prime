@@ -13,8 +13,8 @@ import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId, RowName
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type PublicEventObjectiveId, Creature2Id, Faction2Id, MatchingGameMapId,
-  PublicEventId, PublicEventObjectiveId, Spell4Id, Spline2Id, WorldLocation2Id,
-  WorldZoneId,
+  PublicEventId, PublicEventObjectiveId, Quest2Id, QuestObjectiveId, Spell4Id,
+  Spline2Id, WorldLocation2Id, WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/matching_game_map
@@ -22,13 +22,17 @@ import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective.{
   type PublicEventObjective,
 }
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node.{type Spline2Node}
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/dungeon.{type Dungeon, type Pad, Dungeon}
 import genesis_prime/data/world/dungeon_event.{
-  type DungeonEvent, type Goal, type Mark, DungeonEvent,
+  type DungeonEvent, type Goal, type Mark, type QuestGoal, DungeonEvent,
+  QuestGoal,
 }
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/start_place.{type Place}
@@ -190,6 +194,17 @@ pub type WindowRow {
   )
 }
 
+/// A row of `dungeon_quest_goal`.
+pub type QuestGoalRow {
+  QuestGoalRow(
+    quest_id: Int,
+    objective_id: Int,
+    event_id: Int,
+    /// The goal of the event whose opening counts; `None` for the event's win.
+    opens_goal_id: Option(Int),
+  )
+}
+
 /// Every row of the dungeon tables.
 pub type Rows {
   Rows(
@@ -204,6 +219,7 @@ pub type Rows {
     parts: List(PartRow),
     ambushes: List(AmbushRow),
     windows: List(WindowRow),
+    quest_goals: List(QuestGoalRow),
   )
 }
 
@@ -294,9 +310,15 @@ pub fn select(
         fn(row) { key([row.event_id, row.creature_id]) },
         fn(row) { creature(tables, row.creature_id) },
       ),
+      refused(
+        "dungeon_quest_goal",
+        rows.quest_goals,
+        fn(row) { key([row.quest_id, row.objective_id]) },
+        quest_goal_rule(rows, tables, _),
+      ),
     ])
   case refusals {
-    [] -> Ok(records(rows))
+    [] -> Ok(records(rows, tables))
     _ -> Error(refusals)
   }
 }
@@ -783,8 +805,74 @@ fn ambush_rule(
   |> result.replace(Nil)
 }
 
+/// A player who arrives after the win learns of the goals of the steps alone
+/// (genesis_prime/map/public_event), so a quest goal waits for one of those or for the win.
+fn quest_goal_rule(
+  rows: Rows,
+  tables: table_store.Tables,
+  row: QuestGoalRow,
+) -> Result(Nil, Broken) {
+  use _goal <- result.try(quest_goal_of(tables, row))
+  case row.opens_goal_id {
+    None -> Ok(Nil)
+    Some(goal) ->
+      case
+        list.any(rows.goals, fn(one) {
+          one.objective_id == goal && one.step != None
+        })
+      {
+        True -> Ok(Nil)
+        False ->
+          Error(Broken(
+            "PublicEventObjective "
+            <> int.to_string(goal)
+            <> " is a goal of no step",
+          ))
+      }
+  }
+}
+
+/// The row's goal as its quest lists it, with the count its QuestObjective row needs.
+fn quest_goal_of(
+  tables: table_store.Tables,
+  row: QuestGoalRow,
+) -> Result(QuestGoal, Broken) {
+  let unlisted =
+    Broken(
+      "Quest2 "
+      <> int.to_string(row.quest_id)
+      <> " does not list QuestObjective "
+      <> int.to_string(row.objective_id),
+    )
+  use quest <- result.try(
+    quest2.get(tables:, id: Quest2Id(row.quest_id))
+    |> result.replace_error(unlisted),
+  )
+  use index <- result.try(
+    checklist_index.objective_ids(quest:)
+    |> list.index_map(fn(objective_id, index) { #(objective_id, index) })
+    |> list.key_find(row.objective_id)
+    |> result.replace_error(unlisted),
+  )
+  use objective <- result.map(
+    quest_objective.get(tables:, id: QuestObjectiveId(row.objective_id))
+    |> result.replace_error(Broken(
+      "QuestObjective " <> int.to_string(row.objective_id) <> " has no row",
+    )),
+  )
+  QuestGoal(
+    quest_id: Quest2Id(row.quest_id),
+    objective_index: index,
+    amount: objective.count,
+    moment: case row.opens_goal_id {
+      Some(goal) -> dungeon_event.AtOpening(PublicEventObjectiveId(goal))
+      None -> dungeon_event.AtWin
+    },
+  )
+}
+
 /// The records of rows that no rule refuses.
-fn records(rows: Rows) -> Selected {
+fn records(rows: Rows, tables: table_store.Tables) -> Selected {
   Selected(
     dungeons: list.map(rows.dungeons, dungeon_of(rows, _)),
     pads: list.map(rows.pads, fn(row) {
@@ -795,7 +883,7 @@ fn records(rows: Rows) -> Selected {
         after: option.map(row.after_goal_id, PublicEventObjectiveId),
       )
     }),
-    events: list.map(rows.events, event_of(rows, _)),
+    events: list.map(rows.events, event_of(rows, tables, _)),
   )
 }
 
@@ -862,7 +950,11 @@ fn entrance_of(row: EntranceRow) -> dungeon.Entrance {
   )
 }
 
-fn event_of(rows: Rows, row: EventRow) -> DungeonEvent {
+fn event_of(
+  rows: Rows,
+  tables: table_store.Tables,
+  row: EventRow,
+) -> DungeonEvent {
   let goals =
     rows.goals
     |> list.filter(fn(goal) { goal.event_id == row.event_id })
@@ -930,6 +1022,17 @@ fn event_of(rows: Rows, row: EventRow) -> DungeonEvent {
         _, _, _ -> Error(Nil)
       }
     }),
+    // A row the tables deny was refused before the records are made.
+    quest_goals: rows.quest_goals
+      |> list.filter(fn(goal) { goal.event_id == row.event_id })
+      |> list.filter_map(quest_goal_of(tables, _))
+      |> list.sort(fn(first, second) {
+        int.compare(first.quest_id.value, second.quest_id.value)
+        |> order.break_tie(int.compare(
+          first.objective_index,
+          second.objective_index,
+        ))
+      }),
   )
 }
 

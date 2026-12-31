@@ -155,6 +155,26 @@ pub fn every_place_loads_over_the_clients_tables_test() -> Nil {
   })
 }
 
+pub fn the_gauntlet_and_outpost_m13_hold_their_quest_goals_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  // QuestObjective 19343 (Quest2 10125), 19357 and 19358 (10132); a row with no opening goal
+  // counts at the win, and each event is the one of its place's own dungeon.
+  assert content_support.psql(
+      database:,
+      sql: "select d.place, q.quest2_id, q.objective_id, q.event_id, coalesce(q.opens_goal_id::text, 'win') from content.dungeon_quest_goal q join content.dungeon_event e using (event_id) join content.dungeon d using (world_id) where q.quest2_id in (10125, 10132) order by 1, 2, 3",
+    )
+    == string.join(
+      [
+        "outpost_m13|10125|19343|108|win",
+        "the_gauntlet|10132|19357|446|1837",
+        "the_gauntlet|10132|19358|446|win",
+      ],
+      "\n",
+    )
+}
+
 /// The places whose stands the database holds, by name.
 fn places_of(database: String) -> List(String) {
   content_support.psql(

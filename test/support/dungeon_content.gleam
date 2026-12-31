@@ -3,17 +3,17 @@
 //// (`the_stored_dungeons_are_the_records_the_rule_tests_walk_test`).
 
 import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, Spell4Id,
-  WorldLocation2Id,
+  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, Quest2Id,
+  Spell4Id, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
   AfterGoal, AfterGoals, AfterUse, Alone, Ambush, Arrived, AtEnd, AtGround,
-  AtLocation, AtPause, AtPlace, Bonus, Counted, Door, DungeonEvent, InCircle,
-  InZone, Medals, Named, Pause, PropDoor, Spline, Straight, TimerBonus, Unhit,
-  Used, UsedOf, Wait, Walk, Walked, Weighed, Window, WithEvent, WithGoal,
-  WithTheGroup,
+  AtLocation, AtOpening, AtPause, AtPlace, AtWin, Bonus, Counted, Door,
+  DungeonEvent, InCircle, InZone, Medals, Named, Pause, PropDoor, QuestGoal,
+  Spline, Straight, TimerBonus, Unhit, Used, UsedOf, Wait, Walk, Walked, Weighed,
+  Window, WithEvent, WithGoal, WithTheGroup,
 }
 import genesis_prime/data/world/dungeon_rows.{type Selected, Selected}
 import genesis_prime/data/world/public_event
@@ -246,6 +246,7 @@ const kel_voreth =
     walks: [],
     windows: [],
     waits: [],
+    quest_goals: [],
   )
 
 const stormtalons_lair =
@@ -289,6 +290,7 @@ const stormtalons_lair =
     walks: [],
     windows: [],
     waits: [],
+    quest_goals: [],
   )
 
 const swordmaiden =
@@ -414,6 +416,20 @@ const swordmaiden =
     walks: [],
     windows: [],
     waits: [],
+    quest_goals: [
+      QuestGoal(
+        Quest2Id(9742),
+        objective_index: 0,
+        amount: 1,
+        moment: AtOpening(PublicEventObjectiveId(492)),
+      ),
+      QuestGoal(
+        Quest2Id(9743),
+        objective_index: 0,
+        amount: 1,
+        moment: AtOpening(PublicEventObjectiveId(492)),
+      ),
+    ],
   )
 
 const skullcano =
@@ -474,6 +490,7 @@ const skullcano =
     walks: [],
     windows: [],
     waits: [],
+    quest_goals: [],
   )
 
 const infestation =
@@ -536,6 +553,9 @@ const infestation =
     walks: [],
     windows: [],
     waits: [],
+    quest_goals: [
+      QuestGoal(Quest2Id(10_127), objective_index: 0, amount: 1, moment: AtWin),
+    ],
   )
 
 const fragment_zero =
@@ -793,5 +813,8 @@ const fragment_zero =
         creature: Creature2Id(68_886),
         mark: AtEnd,
       ),
+    ],
+    quest_goals: [
+      QuestGoal(Quest2Id(10_126), objective_index: 0, amount: 1, moment: AtWin),
     ],
   )
