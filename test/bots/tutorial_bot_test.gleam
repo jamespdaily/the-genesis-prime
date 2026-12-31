@@ -2435,9 +2435,30 @@ fn interrupted(
 /// the sum of the run's moves. The first interrupting press breaks the charge (cast 50). The
 /// killer's strike leaves the turret up, which then casts its guard anew (61) and charges
 /// (51) long before the interrupter has recharged, and charges again (53) 2000 ms after it
-/// has. Gives the clock at each interrupting press, in order, and the charges the peer broke.
-fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
+/// has. With `hunting`, the route first hunts a battle beast beside the player, with a saved
+/// bar. Gives the clock at each interrupting press, in order, the clock at the hunt's press
+/// and the charges the peer broke.
+fn recharge_run(
+  plan plan: fight_plan.Plan,
+  hunting hunting: Bool,
+) -> #(List(Int), List(Int), PeerRun) {
+  let hunted = process.new_subject()
+  let hunt_clocks = process.new_subject()
+  let beast = case hunting {
+    True ->
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2001,
+        creature_id: battle_beast,
+      )
+    False -> []
+  }
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  // The hunt's press is read to the server's pong 1, on the socket before the run and ahead
+  // of the turret's aggro.
+  case hunting {
+    True -> pongs(peer:, presses: 1)
+    False -> Nil
+  }
   tutorial_bot_support.write_frames(peer:, frames: [
     unit_target_frame(unit_id: turret, target_unit_id: 1),
   ])
@@ -2466,6 +2487,7 @@ fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
         unit_id: turret,
         creature_id: 73_494,
       ),
+      beast,
       [cast(60, 85_474), cast(50, 85_469)],
     ])
   let #(state, change) =
@@ -2481,14 +2503,37 @@ fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
     case presses {
       [] -> Nil
       _ ->
-        tutorial_bot_support.write_frames(peer:, frames: [
-          Frame(message_id: 0x0001, body: <<1>>),
-          Frame(message_id: 0x0001, body: <<3>>),
-        ])
+        case hunting && count(of: hunted) == 0 {
+          True -> Nil
+          False ->
+            tutorial_bot_support.write_frames(peer:, frames: [
+              Frame(message_id: 0x0001, body: <<1>>),
+              Frame(message_id: 0x0001, body: <<3>>),
+            ])
+        }
     }
+    let saves =
+      list.filter(sent, fn(frame) { frame.message_id == 0x00B1 })
+      |> list.map(fn(_) { saved_with(result: 1) })
     let answered =
       list.flat_map(presses, fn(press) {
         let now = state()
+        // The hunt's press is the first of the run, and kills the beast.
+        use <- bool.lazy_guard(
+          when: hunting && count(of: hunted) == 0,
+          return: fn() {
+            process.send(hunted, Nil)
+            process.send(hunt_clocks, now.clock)
+            [
+              confirmed_press(
+                client_cast_id: press.client_cast_id,
+                spell4_id: 42_352,
+              ),
+              go_of(cast_id: 90, units: [0x2001]),
+              death(unit_id: 0x2001, dead: 1),
+            ]
+          },
+        )
         case press.bag_index == plan.interrupter.bag_index, now.pressed {
           True, earlier -> {
             change(fn(run) {
@@ -2499,7 +2544,11 @@ fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
                 interrupted(
                   client_cast_id: press.client_cast_id,
                   cast_id: 70,
-                  charge: 50,
+                  // After a hunt the bot waits past charge 50 for the next.
+                  charge: case hunting {
+                    True -> 53
+                    False -> 50
+                  },
                   guard: 60,
                 )
               _ ->
@@ -2523,33 +2572,56 @@ fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
           }
         }
       })
+    let answered = list.append(saves, answered)
     let now = state()
+    let new_charge = fn() {
+      change(fn(run) { Recharging(..run, recharged: True) })
+      list.append(answered, [
+        cast_frame.finished_frame(cast_id: 51),
+        cast(53, 85_469),
+      ])
+    }
     case now.pressed, now.recharged {
+      // The hunt's press is at the run's start, so 27 s on the stun has recharged.
+      [], False if hunting ->
+        case now.clock >= 27_000 {
+          True -> new_charge()
+          False -> answered
+        }
       [first], False ->
         case now.clock >= first + plan.interrupter.wait_ms + 2000 {
-          True -> {
-            change(fn(run) { Recharging(..run, recharged: True) })
-            list.append(answered, [
-              cast_frame.finished_frame(cast_id: 51),
-              cast(53, 85_469),
-            ])
-          }
+          True -> new_charge()
           False -> answered
         }
       _, _ -> answered
     }
   }
   let tables = fixture_tables.shared()
+  let turned = process.new_subject()
   let route =
-    tutorial_bot.Route(turn: quests_only, moved: fn(_) { None }, left: fn(_, _) {
-      Nil
-    })
+    tutorial_bot.Route(
+      turn: fn(standing) {
+        case hunting && count(of: turned) == 0 {
+          True -> {
+            process.send(turned, Nil)
+            tutorial_bot.HuntOne([battle_beast])
+          }
+          False -> quests_only(standing)
+        }
+      },
+      moved: fn(_) { None },
+      left: fn(_, _) { Nil },
+    )
+  let base = case hunting {
+    True -> wilds_sources([battle_beast])
+    False -> quest_plan_support.sources_over(tables:)
+  }
   let run =
     run_playing_over_peer(
       spawns: None,
       peer:,
       sources: quest_plan.Sources(
-        ..quest_plan_support.sources_over(tables:),
+        ..base,
         kinds: quest_plan_support.kinds_over(tables:, interval_ms: 3000),
       ),
       watching: Watching(
@@ -2572,7 +2644,14 @@ fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
         )
       },
     )
-  #(list.reverse(state().pressed), run)
+  #(
+    list.reverse(state().pressed),
+    already_there.drained(
+      from: hunt_clocks,
+      because: "the hunt's press was answered in this process",
+    ),
+    run,
+  )
 }
 
 pub fn a_routes_interrupting_press_waits_out_the_recharge_and_takes_a_new_charge_test() -> Nil {
@@ -2587,7 +2666,7 @@ pub fn a_routes_interrupting_press_waits_out_the_recharge_and_takes_a_new_charge
   // interrupter still recharges.
   assert plan.interrupter.wait_ms > 20_000
     as "the interrupter's row holds a recharge longer than the opening"
-  let #(pressed, run) = recharge_run(plan:)
+  let #(pressed, _, run) = recharge_run(plan:, hunting: False)
   let assert [first, second] = pressed
     as { "two interrupting presses: " <> string.inspect(run.ended) }
   assert second - first >= plan.interrupter.wait_ms
@@ -2596,6 +2675,24 @@ pub fn a_routes_interrupting_press_waits_out_the_recharge_and_takes_a_new_charge
   let assert Stuck(stuck) = run.ended as "the turret is never killed"
   assert string.contains(stuck.reason, "cast no guard anew")
     as { "the second opening was pressed out: " <> stuck.reason }
+}
+
+pub fn a_routes_turret_waits_out_the_recharge_of_a_stun_its_fight_pressed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(plan) =
+    fight_plan.plan(
+      bag: tutorial_bot_support.medic_bag,
+      rows: tutorial_bot_support.fight_rows(),
+    )
+    as "the Medic's bag plans"
+  // The interrupter is Paralytic Surge (Spell4Base 26543), which the bar's turn rule presses
+  // in a fight too; its recharge (`Spell4.spellCoolDown`) is one for both presses.
+  let #(pressed, hunted, run) = recharge_run(plan:, hunting: True)
+  let assert [hunt] = hunted as { "one hunt: " <> string.inspect(run.ended) }
+  let assert [first, ..] = pressed
+    as { "an interrupting press: " <> string.inspect(run.ended) }
+  assert first - hunt >= 25_000
+    as { "the fight's recharge is waited out: " <> int.to_string(first - hunt) }
 }
 
 /// The 0x908 that targets the unit `target_unit_id` from the unit, at threat 1: a creature's

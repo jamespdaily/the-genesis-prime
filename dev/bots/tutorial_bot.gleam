@@ -736,8 +736,6 @@ pub opaque type Bot {
     /// are timed on the map's.
     map_ahead_ms: Int,
     cast_id: Int,
-    /// The time (`Env.now`) of the last press of the interrupter, none before one.
-    interrupted_at: Option(Int),
     own: Int,
     /// The maximum health the player's creation holds (property 7 of its 0x262): what a rest
     /// waits for. A level gained since can only raise it, and a rest then ends at the old one.
@@ -795,7 +793,8 @@ pub opaque type Bot {
     pools: Dict(Int, Float),
     /// The bar the server last accepted on a route, none before one.
     bar: Option(Barred),
-    /// When each Spell4Base the bot pressed on a route is ready again, by `Env.now`.
+    /// When each Spell4Base the bot pressed, in a route's fight or to interrupt, is ready
+    /// again, by `Env.now`.
     ready_ms: Dict(Int, Int),
   )
 }
@@ -2516,7 +2515,6 @@ fn at_the_entry(
       clock: 100,
       map_ahead_ms: own.tail.server_time_estimate_start - env.now(),
       cast_id: 1,
-      interrupted_at: None,
       own: own.unit_id,
       max_health: max_health_of(unit: own),
       plan: Error("no step has planned the fights"),
@@ -4539,7 +4537,8 @@ fn with_bar(bot: Bot) -> Result(Bot, Halt) {
   case bot.going, bot.env.sources.zone_family {
     Some(_), Some(family) if saved != Some(level) -> {
       let #(bot, peaceful) = out_of_combat(bot, tries: save_combat_tries)
-      use <- bool.guard(when: !peaceful, return: Ok(bot))
+      // The server refuses a dead player's save (27).
+      use <- bool.guard(when: !peaceful || is_dead(bot:), return: Ok(bot))
       let open =
         limited_action_set.open_slots(
           limited_action_set.unlocks(tables: bot.env.sources.tables),
@@ -5057,10 +5056,10 @@ const recharge_step_ms = 500
 /// charge's cast and the turret's interval together.
 const moves_to_a_charge = 60
 
-/// On a route, when the interrupter still recharges from the bot's last press of it (the
-/// press's `wait_ms` after it), moves the clock until it has, and then until the turret
-/// opens a charge: the charges read by then may be about to end, so they join `broken` and
-/// the next one is taken. A play of the tutorial presses at once, as its committed measure
+/// On a route, when the interrupter still recharges from the bot's last press of it, in a
+/// fight or at a turret (`Bot.ready_ms`), moves the clock until it has, and then until the
+/// turret opens a charge: the charges read by then may be about to end, so they join `broken`
+/// and the next one is taken. A play of the tutorial presses at once, as its committed measure
 /// does.
 fn recharged(
   bot bot: Bot,
@@ -5069,9 +5068,12 @@ fn recharged(
   interrupter interrupter: fight_plan.Press,
   broken broken: List(Int),
 ) -> #(Bot, List(Int)) {
-  let left = case bot.going, bot.interrupted_at {
-    Some(_), Some(at) -> at + interrupter.wait_ms - bot.env.now()
-    Some(_), None | None, _ -> 0
+  let left = case
+    bot.going,
+    dict.get(bot.ready_ms, interrupter.spell4_base_id)
+  {
+    Some(_), Ok(ready_ms) -> ready_ms - bot.env.now()
+    Some(_), Error(Nil) | None, _ -> 0
   }
   use <- bool.guard(when: left <= 0, return: #(bot, broken))
   let bot = waited(bot, turret:, ms: left)
@@ -5182,7 +5184,15 @@ fn open_and_press(
   // The id is spent from the press on: a halt after it, which past the landing sets the
   // turret's quest aside and goes on, hands the next press an id no earlier press sent.
   let bot =
-    Bot(..bot, cast_id: interrupt_cast + 1, interrupted_at: Some(bot.env.now()))
+    Bot(
+      ..bot,
+      cast_id: interrupt_cast + 1,
+      ready_ms: dict.insert(
+        bot.ready_ms,
+        interrupter.spell4_base_id,
+        bot.env.now() + interrupter.wait_ms,
+      ),
+    )
   // The server's answer to the press is read before the clock moves: a frame still in flight
   // at the advance makes what the read holds depend on timing.
   turret_settled(bot:, turret:, when: "before the read of the press's answer")
