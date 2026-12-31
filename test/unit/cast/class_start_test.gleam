@@ -171,11 +171,6 @@ fn critical_hit(
   #(state, list.append(pressed, waited))
 }
 
-/// The Spell4 ids of the casts the effects start.
-fn started(effects: List(cast_state.Effect)) -> List(Int) {
-  list.map(support.started_in(effects:), fn(start) { start.spell4_id })
-}
-
 /// The cast results of the refusals a press of the waiting ability at `ms` is answered with,
 /// and whether the press is confirmed (0x7fd).
 fn press_waiting(
@@ -204,7 +199,7 @@ pub fn a_critical_hit_lights_the_ability_that_waits_for_it_test() -> Nil {
     let caster = player(row, on_bar: True)
     let #(state, effects) =
       critical_hit(standing(row, caster:), caster:, at: 1000)
-    assert list.contains(started(effects), row.effect)
+    assert list.contains(support.started_spell4_ids(effects:), row.effect)
       as {
         row.name
         <> ": the critical hit fires the passive's "
@@ -229,7 +224,7 @@ fn unlit(row: Waiting, before: Before, caster caster: Caster) -> #(State, Int) {
     NoCriticalHit -> #(state, 3000)
     NotOnTheBar -> {
       let #(state, effects) = critical_hit(state, caster:, at: 1000)
-      assert !list.contains(started(effects), row.effect)
+      assert !list.contains(support.started_spell4_ids(effects:), row.effect)
         as { row.name <> ": off the bar, the passive does not fire on the hit" }
       #(state, 3000)
     }
