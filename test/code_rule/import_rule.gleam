@@ -649,14 +649,12 @@ pub const unit_fact_features = [
     0x01AF,
     0x082F,
   ]),
-  #("unit/summon/drive", [0x0073, 0x068A, 0x068E]),
   #("unit/life/resurrection", [0x015A]),
   #("unit/movement/dash", [0x015C, 0x00DE]),
   #("unit/spell/sprint_step", [0x017E]),
   #("unit/player/weapons", [0x0177]),
   #("unit/player/innate_choice", [0x016F]),
   #("unit/sight/held_target", [0x0185]),
-  #("unit/player/duel", [0x00EC, 0x00E9, 0x00E8, 0x00EA]),
   #("character/chat/chat", [0x01C3, 0x01D4]),
   #("unit/spell/level_up", [0x07A5]),
   #("character/quest/quest", [0x035B, 0x0365, 0x035A, 0x0360, 0x0364, 0x035E]),
@@ -712,7 +710,7 @@ pub const unit_fact_features = [
 /// its messages.
 pub fn feature_messages() -> List(#(String, List(Int))) {
   let listed = list.flat_map(unit_fact_features, fn(feature) { feature.1 })
-  client_request.after_unit
+  client_request.routes
   |> list.filter(fn(route) { !list.contains(listed, route.message_id) })
   |> list.fold(unit_fact_features, fn(features, route) {
     let taken = list.key_find(features, route.module) |> result.unwrap([])

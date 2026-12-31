@@ -37,6 +37,7 @@ import gleam/dict
 import gleam/list
 import support/decor_entry_support
 import support/routed_message
+import tools/message_schema
 import tools/owned_test
 
 pub fn a_building_that_goes_is_told_to_the_client_that_saw_it_test() {
@@ -171,7 +172,8 @@ pub fn every_message_after_the_unit_but_the_props_report_carries_the_picture_tes
   let entered = a_unit_that_sees_an_object()
   let own = unit_state.own_facts_of(entered:)
   let bare =
-    list.filter_map(routed_message.bodies(), fn(sample) {
+    routed_message.taken_by(process: message_schema.CharacterProcess)
+    |> list.filter_map(fn(sample) {
       let #(message, body) = sample
       let assert Ok(intent) =
         intent.for_character(message_id: message.id, body:)

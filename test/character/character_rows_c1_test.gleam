@@ -39,7 +39,7 @@ import genesis_prime/data/message/send_whisper
 import genesis_prime/data/message/unit_create_creature
 import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/whisper_failed
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id}
+import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/link/message as link_message
 import genesis_prime/link/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, InsideWorldMessage, OnItsOwn,
@@ -80,7 +80,6 @@ import support/fixture_tables
 import support/game_connection_support
 import support/kill_credit_support
 import support/message_support
-import support/place_support
 import support/planted_table
 import support/quest_support
 import tools/owned_test
@@ -1063,16 +1062,12 @@ fn the_last_other_required_objective_completes_the_hidden_one_then_achieves_the_
       character_message.Event(
         from: entered.unit.address,
         facts: facts_support.none(),
-        event: character_message.Killed(credit: Credit(
-          unit_id: 7,
-          creature_id: Creature2Id(73_464),
-          faction_id: Faction2Id(0),
-          level: 1,
-          place: place_support.live_character_place(),
-          corpse_for_ms: 60_000,
-          share: kill_credit_support.paid_in_full(),
-          checklist_index: 0,
-        )),
+        event: character_message.Killed(
+          credit: Credit(
+            ..kill_credit_support.credit(),
+            creature_id: Creature2Id(73_464),
+          ),
+        ),
       ),
     ])
   assert list.filter(written(outs), fn(frame) {

@@ -21,7 +21,6 @@
 ////   character's own (`through_the_store`).
 
 import character/character_loot_support as loot
-import character/experience_support
 import character/quest/quest_turn_in_support
 import character/world_entry_support
 import connection/game_connection_dev_command_store_support as store_support
@@ -35,7 +34,7 @@ import genesis_prime/connection/state.{
 } as connection_state
 import genesis_prime/data/message/achievement_entry.{AchievementEntry}
 import genesis_prime/data/message/achievement_update.{AchievementUpdate}
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/exchange.{Asking, Continue, Done} as _
 import genesis_prime/platform/step/step.{
@@ -52,7 +51,6 @@ import support/achievement_support.{type Listed}
 import support/connection_rule_support as support
 import support/game_connection_support as connection_support
 import support/kill_credit_support
-import support/place_support
 import tools/owned_test
 
 /// The Virtual Battle Beast, the creature of the achievement and of the drop.
@@ -72,16 +70,9 @@ fn the_kill() -> step.Event(
 ) {
   connection_support.for_unit(
     address: connection_support.own_address(),
-    sent: SentByKill(Credit(
-      unit_id: experience_support.creature_unit_id,
-      creature_id: Creature2Id(beast),
-      faction_id: Faction2Id(0),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )),
+    sent: SentByKill(
+      Credit(..kill_credit_support.credit(), creature_id: Creature2Id(beast)),
+    ),
   )
 }
 

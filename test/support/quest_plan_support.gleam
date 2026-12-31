@@ -130,6 +130,7 @@ pub fn scripts() -> Scripts {
         clicks: content_support.objective_ids(table: click_objective.table),
         tools: content_support.objective_ids(table: tool_objective.table),
         virtual_panes: set.new(),
+        uncountable_hidden: set.new(),
       ),
     )
   })

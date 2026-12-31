@@ -50,7 +50,6 @@ import support/character_tables
 import support/facts_support
 import support/game_connection_support
 import support/kill_credit_support
-import support/place_support
 import support/quest_support
 import unit/cast/cast_support
 
@@ -449,16 +448,15 @@ pub fn a_kill_told_with(
   character_message.Event(
     from:,
     facts:,
-    event: character_message.Killed(credit: Credit(
-      unit_id: killed_unit_id,
-      creature_id: Creature2Id(creature),
-      faction_id: Faction2Id(faction),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms:,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )),
+    event: character_message.Killed(
+      credit: Credit(
+        ..kill_credit_support.credit(),
+        unit_id: killed_unit_id,
+        creature_id: Creature2Id(creature),
+        faction_id: Faction2Id(faction),
+        corpse_for_ms:,
+      ),
+    ),
   )
 }
 

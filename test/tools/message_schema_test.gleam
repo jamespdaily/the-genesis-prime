@@ -6,7 +6,7 @@
 
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import support/committed_schema
@@ -1241,28 +1241,127 @@ pub fn a_value_the_client_sends_and_the_server_writes_back_has_one_width_both_wa
   })
 }
 
-fn routed_schema(keys: String, direction: String) -> String {
-  schema_with_gaps(keys, "")
-  |> string.replace("client_to_server", direction)
-  <> "\n[[feature]]\nname = \"planted\"\nmodule = \"character/planted\"\n"
+/// The `[[feature]]` entry of the feature `planted`, with its module at `module`.
+fn planted_feature(module: String) -> String {
+  "\n[[feature]]\nname = \"planted\"\nmodule = \"" <> module <> "\"\n"
+}
+
+/// The routes of a schema whose one message has `keys` and this direction, with
+/// the module of the feature `planted` at `module`.
+fn routes_at(
+  module module: String,
+  keys keys: String,
+  direction direction: String,
+) -> Result(List(Option(message_schema.Route)), message_schema.SchemaError) {
+  message_schema.parse(
+    string.replace(schema_with_gaps(keys, ""), "client_to_server", direction)
+    <> planted_feature(module),
+  )
+  |> result.map(fn(schema) {
+    list.map(schema.messages, fn(message) { message.route })
+  })
+}
+
+/// The first folder of a feature's module names the process that takes its
+/// messages: `unit/` the unit, `character/` the character after its unit. A
+/// feature in any other folder is refused, and no entry names a process.
+pub fn a_features_folder_names_its_process_test() -> Nil {
+  use <- owned_test.run(5000)
+  let joined = "feature = \"planted\"\n"
+  let taken_by = fn(module) {
+    routes_at(module:, keys: joined, direction: "client_to_server")
+    |> result.map(
+      list.map(_, fn(route) { option.map(route, fn(route) { route.process }) }),
+    )
+  }
+  let outside = fn(module) {
+    message_schema.FeatureOutsideProcessFolders(feature: "planted", module:)
+  }
+  list.each(
+    [
+      #("unit/planted", Ok([Some(message_schema.UnitProcess)])),
+      #("character/planted", Ok([Some(message_schema.CharacterProcess)])),
+      #("map/planted", Error(outside("map/planted"))),
+      #("unitary/planted", Error(outside("unitary/planted"))),
+    ],
+    fn(row) {
+      let #(module, expected) = row
+      assert taken_by(module) == expected as module
+    },
+  )
+  assert routes_at(
+      module: "map/planted",
+      keys: "",
+      direction: "client_to_server",
+    )
+    == Error(outside("map/planted"))
+    as "a feature no message names is refused for its folder too"
+  assert routes_at(
+      module: "character/planted",
+      keys: joined <> "process = \"character_after_unit\"\n",
+      direction: "client_to_server",
+    )
+    == Error(message_schema.UnknownKey("planted", "process"))
+    as "the folder says it, so a second word could only contradict it"
+  list.each(["planted", "map/planted", "unit/", "character/"], fn(word) {
+    assert string.contains(
+      message_schema.describe(outside("map/planted")),
+      word,
+    )
+      as { "the generator's text names " <> word }
+  })
+}
+
+/// The unit reads its own state, so a message of a unit feature names no fact
+/// of the unit and nothing of what the unit hands on.
+pub fn a_unit_feature_names_no_facts_test() -> Nil {
+  use <- owned_test.run(5000)
+  let refused = fn(key) {
+    Error(message_schema.UnitReadsItsOwnState(message: "planted", key:))
+  }
+  list.each(
+    [
+      #("reads = [\"life\"]\n", refused("reads")),
+      #("own_facts_alone = true\n", refused("own_facts_alone")),
+      #(
+        "",
+        Ok([
+          Some(message_schema.Route(
+            feature: "planted",
+            process: message_schema.UnitProcess,
+            module: "unit/planted",
+            reads: [],
+            own_facts_alone: False,
+          )),
+        ]),
+      ),
+    ],
+    fn(row) {
+      let #(keys, expected) = row
+      assert routes_at(
+          module: "unit/planted",
+          keys: "feature = \"planted\"\n" <> keys,
+          direction: "client_to_server",
+        )
+        == expected
+        as keys
+    },
+  )
 }
 
 pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Nil {
   use <- owned_test.run(5000)
   let read = fn(keys, direction) {
-    message_schema.parse(routed_schema(keys, direction))
-    |> result.map(fn(schema) {
-      list.map(schema.messages, fn(message) { message.route })
-    })
+    routes_at(module: "character/planted", keys:, direction:)
   }
   let feature = "feature = \"planted\"\n"
-  let process = "process = \"character_after_unit\"\n"
   let reads = "reads = [\"picture\", \"life\", \"place\", \"control\"]\n"
   let sent = "client_to_server"
-  assert read(feature <> process <> reads, sent)
+  assert read(feature <> reads, sent)
     == Ok([
       Some(message_schema.Route(
         feature: "planted",
+        process: message_schema.CharacterProcess,
         module: "character/planted",
         reads: [
           message_schema.PictureFact,
@@ -1273,53 +1372,51 @@ pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Ni
         own_facts_alone: False,
       )),
     ])
-  assert read(feature <> process <> "own_facts_alone = true\n", sent)
+  assert read(feature <> "own_facts_alone = true\n", sent)
     == Ok([
       Some(message_schema.Route(
         feature: "planted",
+        process: message_schema.CharacterProcess,
         module: "character/planted",
         reads: [],
         own_facts_alone: True,
       )),
     ])
-  assert read(feature <> process <> reads <> "own_facts_alone = true\n", sent)
+  assert read(feature <> reads <> "own_facts_alone = true\n", sent)
     == Error(message_schema.OwnFactsWithPicture("planted"))
     as "a rule that reads the picture is sent it"
-  assert read(feature <> process <> "own_facts_alone = 1\n", sent)
+  assert read(feature <> "own_facts_alone = 1\n", sent)
     == Error(WrongTypeOfKey("planted", "own_facts_alone"))
-  assert read(feature <> process, sent)
+  assert read(feature, sent)
     == Ok([
       Some(message_schema.Route(
         feature: "planted",
+        process: message_schema.CharacterProcess,
         module: "character/planted",
         reads: [],
         own_facts_alone: False,
       )),
     ])
   assert read("", sent) == Ok([None])
-  assert read(feature <> process, "server_to_client")
+  assert read(feature, "server_to_client")
     == Error(message_schema.RouteOfServerMessage("planted"))
-  assert read(process, sent) == Error(MissingKey("planted", "feature"))
   assert read(reads, sent) == Error(MissingKey("planted", "feature"))
-  assert read(feature, sent) == Error(MissingKey("planted", "process"))
-  assert read(feature <> "process = \"character\"\n", sent)
-    == Error(message_schema.UnknownRouteWord("planted", "process", "character"))
-  assert read(feature <> process <> "reads = [\"lfe\"]\n", sent)
+  assert read(feature <> "reads = [\"lfe\"]\n", sent)
     == Error(message_schema.UnknownRouteWord("planted", "reads", "lfe"))
-  assert read(feature <> process <> "reads = \"life\"\n", sent)
+  assert read(feature <> "reads = \"life\"\n", sent)
     == Error(WrongTypeOfKey("planted", "reads"))
-  assert read(feature <> process <> "read = [\"life\"]\n", sent)
+  assert read(feature <> "read = [\"life\"]\n", sent)
     == Error(message_schema.UnknownKey("planted", "read"))
 }
 
 /// A schema with one message of a feature no real schema has, and `entry` after it.
 fn schema_of_a_new_feature(entry: String) -> String {
-  "[[message]]\nid = 0x0001\nname = \"kite_flown\"\ndirection = \"client_to_server\"\nfeature = \"kite\"\nprocess = \"character_after_unit\"\nreads = [\"picture\"]\nevidence = \"opcode.0x1\"\nsummary = \"a planted message\"\nfields = []\n\n[[record]]\nname = \"planted_record\"\nevidence = \"x\"\nsummary = \"a planted record\"\nfields = []\n"
+  "[[message]]\nid = 0x0001\nname = \"kite_flown\"\ndirection = \"client_to_server\"\nfeature = \"kite\"\nreads = [\"picture\"]\nevidence = \"opcode.0x1\"\nsummary = \"a planted message\"\nfields = []\n\n[[record]]\nname = \"planted_record\"\nevidence = \"x\"\nsummary = \"a planted record\"\nfields = []\n"
   <> entry
 }
 
 /// A message of a feature the server has no code for reaches the character inside the one
-/// variant for every feature, so who takes it needs no arm of its own.
+/// variant for every feature of the character, so who takes it needs no arm of its own.
 pub fn a_schema_feature_reaches_the_character_with_no_arm_of_its_own_test() -> Nil {
   use <- owned_test.run(5000)
   let requests =
@@ -1333,7 +1430,7 @@ pub fn a_schema_feature_reaches_the_character_with_no_arm_of_its_own_test() -> N
     [
       #(
         "pub type ClientRequest {\n  AfterUnit(request: AfterUnit)\n}",
-        "one variant of the request holds every feature",
+        "one variant of the request holds every feature of the character",
       ),
       #(
         "pub type AfterUnit {\n  Kite(asked: KiteAsked)\n}",
@@ -1344,7 +1441,7 @@ pub fn a_schema_feature_reaches_the_character_with_no_arm_of_its_own_test() -> N
         "the message is given to its feature inside it",
       ),
       #(
-        "Route(0x0001, \"character/kite\", [PictureFact])",
+        "Route(0x0001, CharacterProcess, \"character/kite\", [PictureFact])",
         "its route names the feature's module and what it reads",
       ),
       #(
@@ -1354,6 +1451,75 @@ pub fn a_schema_feature_reaches_the_character_with_no_arm_of_its_own_test() -> N
     ],
     fn(expected) {
       assert string.contains(requests, expected.0) as expected.1
+    },
+  )
+}
+
+/// A message of a feature of the unit reaches it inside the one variant for
+/// every such feature, and each feature stands in the type of its own process
+/// only.
+pub fn a_schema_feature_reaches_the_unit_with_no_arm_of_its_own_test() -> Nil {
+  use <- owned_test.run(5000)
+  let requests = fn(schema) {
+    generated_file(generated(schema), "client_request")
+  }
+  let kite_at = fn(module) {
+    "\n[[feature]]\nname = \"kite\"\nmodule = \"" <> module <> "\"\n"
+  }
+  let alone =
+    requests(
+      schema_of_a_new_feature(kite_at("unit/kite"))
+      |> string.replace("reads = [\"picture\"]\n", ""),
+    )
+  list.each(
+    [
+      #(
+        "pub type ClientRequest {\n  ForUnit(request: ForUnit)\n}",
+        "one variant of the request holds every feature of the unit",
+      ),
+      #(
+        "pub type ForUnit {\n  Kite(asked: KiteAsked)\n}",
+        "the new feature is a variant of it",
+      ),
+      #(
+        "ForUnit(Kite(kite_asked.KiteFlown(message:)))",
+        "the message is given to its feature inside it",
+      ),
+      #(
+        "Route(0x0001, UnitProcess, \"unit/kite\", [])",
+        "its route names the unit, the feature's module and no fact",
+      ),
+    ],
+    fn(expected) {
+      assert string.contains(alone, expected.0) as expected.1
+    },
+  )
+  list.each(["pub type AfterUnit", "AfterUnit(", "own_facts_alone("], fn(text) {
+    assert !string.contains(alone, text)
+      as { "no feature of the character, so no " <> text }
+  })
+  let both =
+    requests(schema_of_a_new_feature(
+      kite_at("character/kite")
+      <> "\n[[message]]\nid = 0x0002\nname = \"boat_rowed\"\ndirection = \"client_to_server\"\nfeature = \"boat\"\nevidence = \"opcode.0x2\"\nsummary = \"a planted message\"\nfields = []\n\n[[feature]]\nname = \"boat\"\nmodule = \"unit/boat\"\n",
+    ))
+  list.each(
+    [
+      #(
+        "pub type AfterUnit {\n  Kite(asked: KiteAsked)\n}",
+        "the character's type holds its feature alone",
+      ),
+      #(
+        "pub type ForUnit {\n  Boat(asked: BoatAsked)\n}",
+        "the unit's type holds its feature alone",
+      ),
+      #(
+        "pub fn own_facts_alone(request: AfterUnit) -> Bool {\n  case request {\n    Kite(kite_asked.KiteFlown(..)) -> False\n  }\n}",
+        "only the character's messages are sent on with facts",
+      ),
+    ],
+    fn(expected) {
+      assert string.contains(both, expected.0) as expected.1
     },
   )
 }

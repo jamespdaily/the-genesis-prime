@@ -124,7 +124,8 @@
 ////   refused.
 //// - **The cave entrances** are checked against the client's PublicEvent and WorldLocation2
 ////   rows (genesis_prime/unit/movement/pad): a cave whose event or arrival marker the tables
-////   lack, or whose pads and marker are not in the event's world, is refused.
+////   lack, or whose pads and marker are not in the event's world, is refused. A teleporter
+////   pad whose two WorldLocation2 rows are missing or of different worlds is refused too.
 //// - **The vendors** are checked against the client's Creature2 and Item2 rows
 ////   (genesis_prime/character/vendor/vendor): a vendor naming a creature, an item naming an Item2 row
 ////   the tables lack, or an item of a creature with no vendor row is refused.
@@ -156,6 +157,7 @@
 import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_units
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/tutorial
@@ -173,6 +175,7 @@ import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn
+import genesis_prime/map/objective_spawn_report
 import genesis_prime/platform/migration.{type Migration}
 import genesis_prime/platform/readiness
 import genesis_prime/platform/step/runtime
@@ -494,6 +497,10 @@ fn read(
       )
     }),
   )
+  use teleporter_rows <- result.try(
+    content_cave_entrance.teleporter_rows(db)
+    |> result.map_error(query_failed(pad.teleporter_table)),
+  )
   use vendor_rows <- result.try(
     content_vendor.vendor_rows(db)
     |> result.map_error(fn(error) {
@@ -581,7 +588,11 @@ fn read(
   let projector_refusals = result.unwrap_error(projectors, or: [])
   let exits = zone_exit.select(rows: exit_rows, tables:)
   let exit_refusals = result.unwrap_error(exits, or: [])
-  let cave_pads = pad.select(rows: cave_rows, tables:)
+  let cave_pads =
+    pad.with_teleporters(
+      caves: pad.select(rows: cave_rows, tables:),
+      teleporters: pad.select_teleporters(rows: teleporter_rows, tables:),
+    )
   let cave_refusals = result.unwrap_error(cave_pads, or: [])
   let drops = creature_drop.select(rows: drop_rows, tables:)
   let drop_refusals = result.unwrap_error(drops, or: [])
@@ -799,7 +810,7 @@ fn read(
   case
     list.flatten([
       refusals_before,
-      objective_spawn.labelled(refusals: judged.refusals, placed:),
+      objective_spawn_report.labelled(refusals: judged.refusals, placed:),
       refusals_after,
     ])
   {
@@ -811,7 +822,7 @@ fn read(
           step.no_one,
         )
       })
-      list.each(objective_spawn.report(placed:), fn(line) {
+      list.each(objective_spawn_report.report(placed:), fn(line) {
         runtime.log(step.LogInfo, line, step.no_one)
       })
       list.each(
@@ -883,6 +894,14 @@ fn read(
           tables:,
           standing: content_spawn.standing(rows),
         )),
+      )
+      objective_set.put(
+        key:,
+        table: objective.uncountable_hidden_table,
+        objectives: objective.uncountable_hidden(
+          tables:,
+          standing: content_spawn.standing(spawn_rows),
+        ),
       )
       let assert Ok(kinds_of_summons) = kinds_for_spawns
         as "no kinds were taken, which refuses the kind rows, so the load has refusals and does not reach here"

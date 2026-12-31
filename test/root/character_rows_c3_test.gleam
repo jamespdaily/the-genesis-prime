@@ -52,7 +52,7 @@ import genesis_prime/data/message/vendor_items.{VendorItems}
 import genesis_prime/data/message/vendor_price_slot.{VendorPriceSlot}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{VendorSale}
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/message as link_message
@@ -88,7 +88,6 @@ import support/fixture_tables
 import support/item_builder
 import support/kill_credit_support
 import support/message_support
-import support/place_support
 import support/planted_table.{Integer}
 import support/player_state_support
 import support/quest_support
@@ -824,16 +823,12 @@ pub fn the_server_completion_rows_test() -> Nil {
     character_message.Event(
       from: unit,
       facts: facts_support.none(),
-      event: character_message.Killed(credit: Credit(
-        unit_id: 7,
-        creature_id: Creature2Id(beast),
-        faction_id: Faction2Id(0),
-        level: 1,
-        place: place_support.live_character_place(),
-        corpse_for_ms: 60_000,
-        share: kill_credit_support.paid_in_full(),
-        checklist_index: 0,
-      )),
+      event: character_message.Killed(
+        credit: Credit(
+          ..kill_credit_support.credit(),
+          creature_id: Creature2Id(beast),
+        ),
+      ),
     )
   }
   // A saved Achieved quest is completed after the entry, with the frames of a turn-in.

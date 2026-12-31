@@ -411,18 +411,18 @@ pub fn routing_table_test() -> Nil {
       // opcode.0x194 and opcode.0x197: the client sends each from inside 0x038C.
       #(
         [0x0192, 0x018C, 0x0191, 0x018F, 0x018D, 0x0190, 0x0194, 0x0197],
-        routing.AfterUnit("character/trade/trade"),
+        routing.Named("character/trade/trade"),
         "trade",
       ),
       // opcode.0x3ec, opcode.0x93, opcode.0x3e6 and opcode.0x6da.
       #(
         [0x03EC, 0x0093, 0x03E6, 0x06DA],
-        routing.AfterUnit("character/market/commodity"),
+        routing.Named("character/market/commodity"),
         "commodity exchange",
       ),
       #(
         [0x03ED, 0x0269, 0x0094, 0x055E, 0x06DC, 0x07DC],
-        routing.AfterUnit("character/market/auction"),
+        routing.Named("character/market/auction"),
         "auction house",
       ),
       #([0x0830, 0x0833, 0x06C5], routing.Report, "report"),
@@ -440,11 +440,11 @@ pub fn routing_table_test() -> Nil {
       // opcode.0x477, opcode.0x471 and opcode.0x473: the guild bank's tabs and items.
       #(
         [0x0477, 0x0471, 0x0473],
-        routing.AfterUnit("character/guild/guild"),
+        routing.Named("character/guild/guild"),
         "guild bank",
       ),
       // opcode.0xd7: the client sends it from inside 0x038C.
-      #([0x00D7], routing.AfterUnit("character/item/conversion"), "conversion"),
+      #([0x00D7], routing.Named("character/item/conversion"), "conversion"),
       // opcode.0x1ba, opcode.0x1be and opcode.0x1d2: a custom channel's join, leave
       // and list. opcode.0x1bd, opcode.0x1cd, opcode.0x1ce, opcode.0x1cf and
       // opcode.0x1d0: its kick, moderator, silence, new owner and password.
@@ -608,7 +608,7 @@ pub fn the_flight_purchase_request_is_taken_by_the_character_inside_the_world_on
   use <- owned_test.run(5000)
   // The client sends 0x00FF through SendWorldMessage, inside the 0x038C carrier (0x1403f4900).
   assert routing.route(AtWorld, InsideWorldMessage, 0x00FF)
-    == Ok(routing.AfterUnit("character/flight_purchase"))
+    == Ok(routing.Named("character/flight_purchase"))
     as "0x00FF is the flight purchase's in the world"
   let assert Ok(routed) =
     routing.placed(arrival: InsideWorldMessage, message_id: 0x00FF)
@@ -666,11 +666,8 @@ const owners = [
   #(InsideWorldMessage, 0x009B, Unit, []),
   #(InsideWorldMessage, 0x04DB, Unit, []),
   #(InsideWorldMessage, 0x00E3, Unit, []),
-  // The pet bar: the placed press, a command, a pet's own button and a stance.
+  // The pet bar's placed press.
   #(InsideWorldMessage, 0x0096, Unit, []),
-  #(InsideWorldMessage, 0x0073, Unit, []),
-  #(InsideWorldMessage, 0x068A, Unit, []),
-  #(InsideWorldMessage, 0x068E, Unit, []),
   #(InsideWorldMessage, 0x0801, Unit, []),
   #(InsideWorldMessage, 0x0802, Unit, []),
   #(InsideWorldMessage, 0x0805, Unit, []),
@@ -927,11 +924,6 @@ const owners = [
   // The client's request to leave its mount.
   #(InsideWorldMessage, 0x01AF, Unit, []),
   #(InsideWorldMessage, 0x082F, Unit, []),
-  // The challenge to a duel, the yes and the no to one, and the give-up.
-  #(InsideWorldMessage, 0x00EC, Unit, []),
-  #(InsideWorldMessage, 0x00E9, Unit, []),
-  #(InsideWorldMessage, 0x00E8, Unit, []),
-  #(InsideWorldMessage, 0x00EA, Unit, []),
 ]
 
 pub fn routing_rows_name_their_owner_test() -> Nil {

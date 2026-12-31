@@ -1162,6 +1162,9 @@ pub type Target {
     /// The spawn the unit stands at, which a use of it is remembered by
     /// (genesis_prime/character/quest/quest_log `used`).
     spawn_id: SpawnId,
+    /// The Faction2 id the unit's 0x262 gave it, which a faction condition of a cast's
+    /// TargetCast reads.
+    faction_id: Int,
     creature: Creature,
     checklist_index: Int,
     link: Link,
