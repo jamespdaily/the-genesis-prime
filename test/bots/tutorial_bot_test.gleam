@@ -8581,8 +8581,8 @@ fn goal_route(
       entry: ready_entry(
         list.flatten([
           [quest_plan_support.told(quest:, state: 1)],
-          held,
           beside,
+          held,
         ]),
       ),
       sources: quest_plan.Sources(..sources, reused: set.from_list(reused)),

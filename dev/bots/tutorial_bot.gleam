@@ -764,11 +764,11 @@ pub opaque type Bot {
     going: Option(Going),
     /// The level the fight plan was last made at.
     planned_level: Int,
-    /// The units used up for the objectives of each quest: a unit used for one quest's
-    /// objective still counts for another's, and still takes a turn-in.
-    used: Dict(Int, Set(Int)),
-    /// The quest the action being carried out works on, none for a hunt.
-    working: Option(Int),
+    /// The units used up for each slot of each quest: a unit used for one objective still
+    /// counts for another, and still takes a turn-in.
+    used: Dict(#(Int, Option(Int)), Set(Int)),
+    /// The quest and slot the action being carried out works on, none for a hunt.
+    working: Option(#(Int, Option(Int))),
     /// The World of the last 0xAD read, none when none was.
     now_world: Option(Int),
     /// The last 0x636 read.
@@ -2080,8 +2080,15 @@ fn carry_out(
     quest_plan.PressOneOf(ways:, ..) -> press(bot:, ways:)
     quest_plan.UseTool(spell4_id:, creatures:, cast_ms:, limits:, ..) ->
       use_tool(bot:, spell4_id:, creatures:, cast_ms:, limits:)
-    quest_plan.UseToolAlone(..) | quest_plan.VisitZone(..) ->
-      Error(Blocked(bot:, reason: "the bot does not carry this action out"))
+    quest_plan.UseToolAlone(spell4_id:, place:, cast_ms:, ..) ->
+      use_tool_alone(
+        bot:,
+        spell4_id:,
+        place: game_client.point_of(place:),
+        cast_ms:,
+      )
+    quest_plan.VisitZone(place:, world_zone_id:, ..) ->
+      visit_zone(bot:, place: game_client.point_of(place:), zone: world_zone_id)
     quest_plan.Project(creature:, place:, cast_ms:, ..) ->
       project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) -> slay(bot:, creatures:, kills: 1)
@@ -2115,22 +2122,42 @@ fn carry_out(
   |> result.map(mounted(_, since: began))
 }
 
-/// On a route, the bot with the units already used for the action's quest as the ones used
-/// up: an accept and a turn-in use none up. A play of the tutorial keeps the one set of used
+/// On a route, the bot with the units already used for the action's quest and slot as the
+/// ones used up: an accept and a turn-in use none up, and neither does a slot whose unit the
+/// server counts again (`Sources.reused`). A play of the tutorial keeps the one set of used
 /// units it has, which its committed measure is of.
 fn working_on(bot: Bot, action action: quest_plan.Action) -> Bot {
   use <- bool.guard(when: option.is_none(bot.going), return: bot)
-  let quest = option.map(quest_plan.named(action:), fn(at) { at.0 })
+  let working = quest_plan.named(action:)
   let spent = case action {
     quest_plan.Accept(..) | quest_plan.TurnIn(..) -> set.new()
     _ ->
-      quest
-      |> option.then(fn(quest_id) {
-        option.from_result(dict.get(bot.used, quest_id))
+      working
+      |> option.then(fn(at) {
+        use <- bool.guard(when: counts_a_unit_again(bot, at), return: None)
+        option.from_result(dict.get(bot.used, at))
       })
       |> option.unwrap(set.new())
   }
-  Bot(..bot, working: quest, units: Units(..bot.units, spent:))
+  Bot(..bot, working:, units: Units(..bot.units, spent:))
+}
+
+/// Whether the server counts a use of one unit again for the objective of this quest and slot.
+fn counts_a_unit_again(bot: Bot, at: #(Int, Option(Int))) -> Bool {
+  let #(quest_id, slot) = at
+  let objective = {
+    use slot <- result.try(option.to_result(slot, Nil))
+    use quest <- result.try(
+      quest_row.quest_of(tables: bot.env.sources.tables, id: quest_id)
+      |> result.replace_error(Nil),
+    )
+    list.drop(quest.objectives, slot) |> list.first
+  }
+  case objective {
+    Ok(objective) ->
+      set.contains(bot.env.sources.reused, objective.objective_id)
+    Error(Nil) -> False
+  }
 }
 
 /// The bot with the control of a mount answered, when a read since `began` chunks ago gave
@@ -2842,7 +2869,7 @@ fn spend(bot: Bot, unit_id: Int) -> Bot {
   use <- bool.guard(when: is_dead(bot:), return: bot)
   let spent = set.insert(bot.units.spent, unit_id)
   let used = case bot.working {
-    Some(quest_id) -> dict.insert(bot.used, quest_id, spent)
+    Some(at) -> dict.insert(bot.used, at, spent)
     None -> bot.used
   }
   Bot(..bot, used:, units: Units(..bot.units, spent:))
@@ -3226,6 +3253,21 @@ fn approach_one_of(
   #(approach(bot:, at:), unit_id)
 }
 
+/// `approach_one_of`, on a route to where the unit stands now, along the path it runs: a use
+/// or a press of a unit that walks misses at the place it was told. A play of the tutorial
+/// goes to that place, as its committed measure does.
+fn approach_where_it_stands(
+  bot bot: Bot,
+  creatures creatures: List(Int),
+) -> Result(#(Bot, Int), Halt) {
+  use #(bot, unit_id, seen_at) <- result.map(find(bot, creatures, StoredSpawn))
+  let at = case bot.going {
+    Some(_) -> place_now(bot:, unit_id:, seen_at:)
+    None -> seen_at
+  }
+  #(approach(bot:, at:), unit_id)
+}
+
 // Quests
 
 /// The bot after it mentioned the quest (0x360), which the server answers with nothing.
@@ -3494,7 +3536,7 @@ fn delete_added(bot: Bot, frames frames: List(Frame)) -> Bot {
 /// Uses the nearest unit of the creature, which has no activate spell, as the client's own
 /// use of a unit (0xB3).
 fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
-  use #(bot, unit_id) <- result.try(approach_one_of(bot, [creature]))
+  use #(bot, unit_id) <- result.try(approach_where_it_stands(bot, [creature]))
   let #(answer, have) =
     quest_bot.use_unit(
       game: bot.game,
@@ -3502,7 +3544,12 @@ fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
       read: bot.env.reading,
       unit_id:,
     )
-  Ok(took(bot:, frames: answer.frames, have:))
+  let bot = took(bot:, frames: answer.frames, have:)
+  // A play of the tutorial uses a unit again, as its committed measure does.
+  case bot.going {
+    Some(_) -> Ok(spend(bot, unit_id))
+    None -> Ok(bot)
+  }
 }
 
 // Presses
@@ -3649,38 +3696,76 @@ fn use_tool(
   cast_ms cast_ms: Int,
   limits limits: Limits,
 ) -> Result(Bot, Halt) {
+  // The wait is taken before the bot looks for the unit, and what was written meanwhile is
+  // read: a unit walks on, and one gone to before the wait would be out of range after it,
+  // or would reach the bot and fight.
+  use bot <- result.try(cooled(bot:, spell4_id:))
+  use #(bot, unit_id, at) <- result.try(find(bot, creatures, StoredSpawn))
+  let at = place_now(bot:, unit_id:, seen_at: at)
+  let bot = move(bot, to: #(at.0 +. tool_distance(limits:), at.1, at.2))
+  let client_cast_id = bot.cast_id
+  let bot = press_button(bot:, spell4_id:, unit_id:, at:) |> spend(unit_id)
+  played_press(bot:, client_cast_id:, spell4_id:, cast_ms:)
+}
+
+/// Walks to the marker of a cast goal with no unit to aim at and presses the button of its
+/// spell with no target (0x9d, unit 0) from where the bot stands. A press the server refuses
+/// ends the path with its refusal: the bot guesses no target.
+fn use_tool_alone(
+  bot bot: Bot,
+  spell4_id spell4_id: Int,
+  place place: Point,
+  cast_ms cast_ms: Int,
+) -> Result(Bot, Halt) {
+  use bot <- result.try(visit(bot:, place:))
+  use bot <- result.try(cooled(bot:, spell4_id:))
+  let client_cast_id = bot.cast_id
+  let bot = press_button(bot:, spell4_id:, unit_id: 0, at: bot.at)
+  played_press(bot:, client_cast_id:, spell4_id:, cast_ms:)
+}
+
+/// The bot after the wait that keeps an earlier press from holding the press of this spell,
+/// with what was written meanwhile read.
+fn cooled(bot bot: Bot, spell4_id spell4_id: Int) -> Result(Bot, Halt) {
   let tables = bot.env.sources.tables
-  use cooldown_ms <- result.try(
+  use cooldown_ms <- result.map(
     quest_plan.spell_cooldown_ms(tables:, spell4_id:)
     |> result.map_error(fn(error) {
       Blocked(bot:, reason: quest_plan.describe_cooldown(error:))
     }),
   )
-  // The wait is taken before the bot looks for the unit, and what was written meanwhile is
-  // read: a unit walks on, and one gone to before the wait would be out of range after it,
-  // or would reach the bot and fight.
   bot.env.advance(quest_plan.spell_wait_ms(tables:, spell4_id:, cooldown_ms:))
-  use #(bot, unit_id, at) <- result.try(find(
-    settle(Bot(..bot, held_ms: cooldown_ms)),
-    creatures,
-    StoredSpawn,
-  ))
-  let at = place_now(bot:, unit_id:, seen_at: at)
-  let bot = move(bot, to: #(at.0 +. tool_distance(limits:), at.1, at.2))
-  let client_cast_id = bot.cast_id
+  settle(Bot(..bot, held_ms: cooldown_ms))
+}
+
+/// The bot after it pressed the button of the spell at the unit, 0 for none, from `at`.
+fn press_button(
+  bot bot: Bot,
+  spell4_id spell4_id: Int,
+  unit_id unit_id: Int,
+  at at: Point,
+) -> Bot {
   let #(answer, have) =
     quest_bot.press_tool(
       game: bot.game,
       have: bot.have,
       read: bot.env.reading,
-      client_cast_id:,
+      client_cast_id: bot.cast_id,
       spell4_id:,
       unit_id:,
       at:,
     )
-  let bot =
-    Bot(..took(bot:, frames: answer.frames, have:), cast_id: bot.cast_id + 1)
-    |> spend(unit_id)
+  Bot(..took(bot:, frames: answer.frames, have:), cast_id: bot.cast_id + 1)
+}
+
+/// The bot after the server answered the button's press: the go of a confirmed cast, or the
+/// halt of a refused or unanswered one.
+fn played_press(
+  bot bot: Bot,
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  cast_ms cast_ms: Int,
+) -> Result(Bot, Halt) {
   let #(bot, answered) =
     press_answered(
       bot:,
@@ -3700,6 +3785,18 @@ fn use_tool(
           <> " was neither confirmed with a 0x7fd nor refused with a 0x7fc",
       ))
   }
+}
+
+/// Walks to the marker of a zone goal and reports the zone it entered (0x63A), from the one it
+/// last reported.
+fn visit_zone(
+  bot bot: Bot,
+  place place: Point,
+  zone zone: Int,
+) -> Result(Bot, Halt) {
+  use bot <- result.map(visit(bot:, place:))
+  game_client.report_zone(game: bot.game, old: bot.zone, new: zone)
+  settle(Bot(..bot, zone:))
 }
 
 /// The server's answer to the press with this client cast id, from the bot's newest read, which
@@ -3747,7 +3844,7 @@ fn pressed(
   bot: Bot,
   creatures creatures: List(Int),
 ) -> Result(#(Bot, Int, Int), Halt) {
-  use #(bot, unit_id) <- result.try(approach_one_of(bot, creatures))
+  use #(bot, unit_id) <- result.try(approach_where_it_stands(bot, creatures))
   use creature <- result.try(
     dict.get(bot.units.creatures, unit_id)
     |> result.replace_error(Blocked(
