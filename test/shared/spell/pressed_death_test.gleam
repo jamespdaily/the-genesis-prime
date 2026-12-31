@@ -5,6 +5,7 @@
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/activate.{Planned, UsedUnitDespawn}
 import gleam/dict
 import gleam/int
@@ -221,4 +222,17 @@ pub fn the_creatures_a_press_destroys_are_the_listed_ones_test() -> Nil {
       order.break_tie(int.compare(a.0, b.0), int.compare(a.1, b.1))
     })
   assert found == destroyed_by_their_press
+  let by_an_item =
+    item_property.spells_on_activate(tables:)
+    |> list.filter(fn(spell4_id) {
+      case activate.planned_of(activations:, spell4_id:) {
+        Ok(Planned(despawns:, ..)) ->
+          list.any(despawns, fn(read) { read.end == activate.Dies })
+        Ok(activate.NoSpell4Row)
+        | Ok(activate.CannotBePlanned(..))
+        | Error(Nil) -> False
+      }
+    })
+  assert by_an_item == []
+    as "no item's cast destroys the creature it is used on"
 }

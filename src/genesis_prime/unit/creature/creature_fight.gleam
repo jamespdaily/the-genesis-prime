@@ -915,11 +915,11 @@ pub type Input {
   StrikeAnswered(answered: Answered)
   /// One of the fight's timers fired.
   TimerFired(timer: Timer)
-  /// creature_life: a player's strike is about to kill the creature. Its striker joins the
-  /// hits whatever it is to the creature (no viewer of it, dead, or a creature that does not
+  /// creature_life: a player's strike or press is about to kill the creature. That player joins
+  /// the hits whatever it is to the creature (no viewer of it, dead, or a creature that does not
   /// fight), so a kill by a player has an owner. Told before `Killed`.
   LastBlow(hit: kill_share.Hit)
-  /// creature_life: a strike killed the creature.
+  /// creature_life: a strike or a press killed the creature.
   Killed
   /// creature_life: a DespawnUnit effect removed the creature from the field. The fight ends
   /// as it does at a death (`Killed`): a path stops, a charge ends, each threat entry is erased

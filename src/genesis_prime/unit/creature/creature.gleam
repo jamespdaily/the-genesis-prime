@@ -394,7 +394,7 @@ const corpse_timer = TimerId(1)
 /// start at 7), no control's (they start at 11) and no guard's (they start at 12).
 const refill_timer = TimerId(2)
 
-/// The timer of a pending despawn: 3, which no fight timer is. A fight timer is 7 times its
+/// The timer of a pending end, a removal or a death by a press: 3, which no fight timer is. A fight timer is 7 times its
 /// generation plus a slot of 0 to 3 or 6, and generations start at 1 (`creature_fight`), so
 /// 3 is the id a generation 0 would give the cast end, which is never issued; no control's
 /// (they start at 11) and no guard's (they start at 12) is 3 either.

@@ -2814,6 +2814,30 @@ pub fn a_used_tank_dies_after_its_delay_test() -> Nil {
   every_presser_before_the_death_is_in_its_hits()
   a_removal_and_a_pressed_death_meet_by_their_due_times()
   a_killing_blow_or_a_retire_ends_a_pending_pressed_death()
+  no_guard_and_no_held_state_stops_a_pressed_death()
+}
+
+fn no_guard_and_no_held_state_stops_a_pressed_death() -> Nil {
+  use #(what, state) <- list.each([
+    #("a guard", guarded_by_two()),
+    #("a state that blocks hostile effects", invulnerable_by_two()),
+  ])
+  let #(_, fell) =
+    told_raw(
+      state:,
+      at_ms: 7000,
+      message: pressed_death(
+        presser: striker_of_two(),
+        delay_ms: 0,
+        went_at_ms: 7000,
+      ),
+    )
+  assert list.contains(
+      creature_news_support.said_to_the_map(fell),
+      "0x88c to all",
+    )
+    && hitters_shared(fell) == [[striker_of_two()]]
+    as { what <> " does not stop the death" }
 }
 
 fn every_presser_before_the_death_is_in_its_hits() -> Nil {

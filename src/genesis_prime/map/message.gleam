@@ -97,8 +97,8 @@ pub type UnitEnd {
 }
 
 /// What a player's connection tells one running creature through the map. No payload
-/// names its sender but `Strike`, whose `from` the map checks against the relay's: the map
-/// names the sender to the creature (`ToldCreature`).
+/// names its sender's address but `Strike`, whose `from` the map checks against the relay's:
+/// the map names the sender to the creature (`ToldCreature`).
 pub type Inbound {
   /// The strike of a cast's go, which the creature's owner process decides
   /// (genesis_prime/shared/combat/strike_tell).
