@@ -259,8 +259,7 @@ pub fn the_spawn_page_reads_no_whole_stat_table_on_old_statistics_test() -> Nil 
     <> count
     <> "); "
   }
-  let _ =
-    database_support.printed(
+  assert database_support.printed(
       shared:,
       database:,
       query: "alter table spawn set (autovacuum_enabled = false); alter table spawn_stat set (autovacuum_enabled = false); "
@@ -269,6 +268,8 @@ pub fn the_spawn_page_reads_no_whole_stat_table_on_old_statistics_test() -> Nil 
         <> spawns("2", "5000")
         <> "insert into spawn_stat select id, stat, 1 from spawn cross join unnest(array[0, 10, 15]) as stat where creature_id = 2;",
     )
+    == ""
+    as "the tables were filled, which psql's quiet mode prints nothing for"
   let plan =
     database_support.printed(
       shared:,
