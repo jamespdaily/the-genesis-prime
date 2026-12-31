@@ -33,6 +33,7 @@ import tools/import_zone/stand_rule.{
 import tools/import_zone/zone_file.{type Row, Captured, Designed, Row}
 import tools/import_zone/zone_quests.{Asked, Kill}
 import tools/owned_test
+import unitest
 
 // ---------------------------------------------------------------------------
 // Reading the two files
@@ -1005,6 +1006,8 @@ pub fn a_zone_is_compared_with_the_world_databases_stands_alone_test() -> Nil {
 
 pub fn the_tool_does_not_compare_a_zone_with_its_own_place_test() -> Nil {
   use <- owned_test.run(60_000)
+  // The place file goes in by the migration script.
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_support.new_database(on: shared)
   insert_stand(database, 39_370, 2118, "world_database", "", False)
