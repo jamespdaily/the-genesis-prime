@@ -376,7 +376,8 @@ pub fn no_giver_or_receiver_of_a_zone_can_be_attacked_by_its_quests_side_test() 
 
 /// Two creature rows of a name that stand too near each other and that one player sees:
 /// within 4 units where both fight (`CreationTypeEnum` 0), else within 3. A creature
-/// stored twice at one point is a pair with itself.
+/// stored twice at one point is a pair with itself; farther apart it is none, as a count of
+/// one creature may stand close together.
 fn doubles(
   read: Read,
   zone: Zone,

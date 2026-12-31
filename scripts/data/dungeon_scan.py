@@ -63,6 +63,9 @@ SHAPES_AT = 0x490
 SHAPE_NAMES_AT = 0x4A0  # which shape each animation takes
 IDLE = 1118  # the ModelSequence a prop starts in, AP_State0_Idle: a door's shut pose
 PASSABLE = 0x40  # the bit of a prop row's flags word that lets a player through
+# A model a prop names and the client's index lacks (a placeholder door of Skullcano): it has no
+# shape, so its props are left out, of no list and barring nothing, a marked guess.
+ABSENT = ("art/prop/placeholder/gry_marauder_door_000.m3",)
 MODEL_DATA_AT = 0x630
 SHAPE_ROW = 64
 STRUCTURE_MAGIC = b"FEDS"
@@ -364,7 +367,7 @@ def _with_layouts(client: Client, props: list[Prop]) -> list[Prop]:
     for prop, layout in placing:
         for inner in layout_props(layout, layouts[layout], prop):
             found[inner.id] = inner
-    return list(found.values())
+    return [prop for prop in found.values() if prop.model not in ABSENT]
 
 
 def world_props(client: Client, asset: str) -> list[Prop]:

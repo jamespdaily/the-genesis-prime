@@ -377,7 +377,7 @@
 #   quest-walk: 460 s, measured 453 s in run 51174049966, a bot walks every quest the client's tables let a player start on the fixture world (174 s of that run, and 105 s on a laptop), then five quests against spawned creatures (195 s of it, and 90 s on a laptop)
 #   real-tables: 150 s, measured 146 s in run 49950808631, the tests that read the client's whole tables, several minutes of test time
 #   squirrel: 100 s, measured 92 s in run 49950808631, the generated queries checked against a database the migrations made
-#   spawn-counts: 510 s, measured 505 s in run 51334860046, the two counts of the stored creatures, whole-data tests run only for a change that can move them (the part's own wall time was 110 s of it, the data setup 230 s)
+#   spawn-counts: 510 s, measured 505 s in run 51334860046, the two counts of the stored creatures and the zone tests of the place files, whole-data tests run only for a change that can move them (the part's own wall time was 110 s of it, the data setup 230 s)
 #   client-suite: 340 s, measured 337 s in run 49950808631, the client scripts' tests and the client rows test, which reads the client's tables
 #
 # The database is on the Postgres named by PGHOST, PGPORT and PGUSER (defaults
@@ -853,6 +853,14 @@ ci_only_triggers=(
   "src/genesis_prime/data/world/terrain.gleam|spawn-counts"
   "src/genesis_prime/root/content/spawn.gleam|spawn-counts"
   "src/genesis_prime/root/content/terrain.gleam|spawn-counts"
+  "src/genesis_prime/character/quest/click_objective.gleam|spawn-counts"
+  "src/genesis_prime/character/quest/kill_objective.gleam|spawn-counts"
+  "src/genesis_prime/character/quest/virtual_pane.gleam|spawn-counts"
+  "src/genesis_prime/map/marker_ring.gleam|spawn-counts"
+  "src/genesis_prime/map/quest_receiver.gleam|spawn-counts"
+  "src/genesis_prime/shared/creature/creature_faction.gleam|spawn-counts"
+  "src/genesis_prime/shared/player/top_zone.gleam|spawn-counts"
+  "src/genesis_prime/shared/unit/faction_level.gleam|spawn-counts"
   "dev/tools/import_world_data.gleam|spawn-counts"
   "test/data/table/world_data_counts_test.gleam|spawn-counts"
   "test/root/creature_ground_path_real_test.gleam|spawn-counts"

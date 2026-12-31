@@ -193,6 +193,12 @@ class DungeonScan(unittest.TestCase):
         self.assertEqual(scene.floors(30.0, 20.0), [(2.0, "art/rock.m3")])
         self.assertIn("art/gone.m3", said.getvalue(), "the model the client lacks is named")
 
+    def test_the_placeholder_door_the_client_lacks_is_no_prop_of_the_list(self):
+        held = files()
+        door = dungeon_scan.ABSENT[0].replace("/", "\\")
+        held["map/test/test.4040.area"] = area_file([(1, door, 500, 1.0, (10.0, 0.0, 20.0))])
+        self.assertEqual(dungeon_scan.listed(client_of(held), {9: "Map\\Test"}), dungeon_scan.HEADER)
+
     def test_a_floor_inside_a_solid_body_or_on_an_underside_is_no_floor(self):
         def surface(height, up, model="slab"):
             return dungeon_scan.Surface(height, up, True, model)

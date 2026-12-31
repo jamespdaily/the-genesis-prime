@@ -20,7 +20,8 @@
 -- imported before, until that import runs again.
 --
 -- Gap: Grimvault's quest 8356 cannot be finished, as its consoles, its Entity and its receiver are in World 1982, which has no way in
--- Gap: Grimvault's quests 8354, 9014, 9016 and 8042 / 7898 have no way in to their units
+-- Gap: Grimvault's quests 8354 and 8042 / 7898 have no way in to their units
+-- Gap: no unit stands at the map mark of goals 18374 / 18373 (quests 9317 / 9322), 18226 (quest 9541) and 17906 (quest 9400): their creatures 55019 and 58989 stand 1,114 and 149 units from it
 -- Gap: the refrigerators of Grimvault's quests 8848 and 8025 do not stand, and each quest has a hidden item goal that names no creature
 -- Gap: the step of Grimvault's quest 8993 names the client's test group, so it cannot be done (objective 16257)
 -- Gap: the use step of Grimvault's quest 9138, at a museum display in Illium, cannot be done, as no unit stands for the display
