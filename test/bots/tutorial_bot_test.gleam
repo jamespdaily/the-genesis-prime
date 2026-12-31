@@ -967,7 +967,10 @@ fn run_playing_over_peer(
           }
           let taken = tutorial_bot_support.take_sent(peer)
           let answered = answer(taken)
-          #(list.append(written, answered), have)
+          #(
+            list.flatten([written, answered, saves_refused(taken, answered)]),
+            have,
+          )
         },
       ),
       silence: case watching.open_for_ms {
@@ -6185,7 +6188,8 @@ fn walked_kill(bag bag: List(#(Int, Int))) -> PeerRun {
   )
 }
 
-/// Spell4Base 18359 is the Warrior's at level 4 (`SpellLevel`, class 1), which no plan holds.
+/// Spell4Base 18359 is the Warrior's at level 4 (`SpellLevel`, class 1): the rows plan it, and
+/// it is no killer.
 const level_four_base = 18_359
 
 pub fn a_walked_fight_past_level_three_presses_the_level_one_killer_test() -> Nil {
@@ -6217,7 +6221,9 @@ pub fn a_walked_fight_with_no_plan_names_why_the_bag_gave_none_test() -> Nil {
   let assert Played(played) = run.ended
     as "a fight with no plan sets its quest aside and the run goes on"
   let words =
-    fight_plan.describe(error: fight_plan.NoKiller(bag: [#(1, 16_322)]))
+    fight_plan.describe(
+      error: fight_plan.NoKiller(bag: [#(0, level_four_base), #(1, 16_322)]),
+    )
   assert list.any(played.aside, fn(aside) {
     aside.quest_id == 5866 && string.contains(aside.reason, words)
   })
@@ -9501,6 +9507,19 @@ fn fought(sent: List(Frame)) -> List(Fought) {
       _ -> Error(Nil)
     }
   })
+}
+
+/// The server answers every Save (0x00B1), so a Save among the sent frames that the test's
+/// own answer holds no 0x019D for is answered with result 30: the fight goes on with no bar.
+fn saves_refused(sent: List(Frame), answered: List(Frame)) -> List(Frame) {
+  let answers =
+    list.any(answered, fn(frame) { frame.message_id == action_set.message_id })
+  case answers {
+    True -> []
+    False ->
+      list.filter(sent, fn(frame) { frame.message_id == 0x00B1 })
+      |> list.map(fn(_) { saved_with(result: 30) })
+  }
 }
 
 /// The 0x019D that answers a Save with this result.

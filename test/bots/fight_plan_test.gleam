@@ -520,7 +520,8 @@ pub fn each_fight_state_presses_the_first_matching_ability_test() -> Nil {
       health: 100,
       most: 100,
       pools: full,
-      now_ms: 0,
+      // The BEAM's monotonic clock, which the bot reads, starts below 0.
+      now_ms: -5000,
       ready_ms: dict.new(),
       metres: 8.0,
     )

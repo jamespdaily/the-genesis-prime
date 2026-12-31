@@ -6,6 +6,9 @@
 ////
 //// ```
 //// loadout (bag index ─▶ Spell4Base) + plans + areas + aggro range ─▶ plan ─▶ Plan(killer, interrupter)
+//// bag + the class's loadout + open slots ─▶ bar ─▶ the abilities a route saves
+//// bar + health, resources, ready times, distance ─▶ turn ─▶ the ability to press, or a wait
+//// a slay's creatures + their rows ─▶ weakest_first ─▶ the groups looked for in order
 //// ```
 ////
 //// - **The killer** is the first bag slot, in slot order, whose spell costs nothing, has no
@@ -279,8 +282,8 @@ pub fn killer(
   killer_of(ordered:, held:, rows:)
 }
 
-/// The bag entries whose base the plans hold. A bot whose bag may hold more than the level-1
-/// abilities the plans cover plans its fight from these, and a refusal then names these alone.
+/// The bag entries whose base the plans hold. A bot whose bag may hold an ability the plans
+/// do not plans its fight from these, and a refusal then names these alone.
 pub fn planned(
   bag bag: List(#(Int, Int)),
   rows rows: Rows,
@@ -808,8 +811,10 @@ pub fn turn(bar bar: List(Slotted), seen seen: Seen) -> Option(Slotted) {
     list.filter(bar, fn(held) {
       held.method != spell_plan.ChargeRelease
       && held.method != spell_plan.PressHold
-      && result.unwrap(dict.get(seen.ready_ms, held.spell4_base_id), 0)
-      <= seen.now_ms
+      && case dict.get(seen.ready_ms, held.spell4_base_id) {
+        Ok(ready_ms) -> ready_ms <= seen.now_ms
+        Error(Nil) -> True
+      }
       && list.all(held.costs, paid(_, seen.pools))
       && case held.reach_metres {
         Some(#(nearest, farthest)) ->
