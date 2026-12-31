@@ -186,16 +186,22 @@ fn step_on_of(
   let of_kind = fn(effect: spell4_effects.Spell4Effects, kind) {
     effect_kind.kind_of(effect_type: effect.effect_type) == kind
   }
-  let throws = fn(effect) {
-    of_kind(effect, effect_kind.ForcedMove)
-    && case forced_move.of_row(row: effect) {
-      Ok(move) -> move.mover == forced_move.Launch
-      Error(_) -> False
-    }
-  }
   let changes = list.filter(rows, of_kind(_, effect_kind.PropertyModifier))
+  use moves <- result.try(
+    list.filter(rows, of_kind(_, effect_kind.ForcedMove))
+    |> list.try_map(fn(effect) {
+      forced_move.of_row(row: effect)
+      |> result.map(fn(move) { #(effect.id, move.mover) })
+      |> result.map_error(fn(error) {
+        refused(forced_move.describe_error(error:))
+      })
+    }),
+  )
+  let throws =
+    list.filter(moves, fn(move) { move.1 == forced_move.Launch })
+    |> list.map(fn(move) { move.0 })
   use <- bool.guard(
-    !list.any(rows, throws),
+    list.is_empty(throws),
     Error(refused(
       "Spell4 "
       <> spell
@@ -204,9 +210,8 @@ fn step_on_of(
   )
   use read <- result.try(
     list.try_map(changes, fn(effect) {
-      change_of(tables:, spell4_id: row.spell4_id, effect:)
-    })
-    |> result.map_error(refused),
+      change_of(tables:, spell4_id: row.spell4_id, effect:, refused:)
+    }),
   )
   let lasts_ms =
     list.fold(changes, 0, fn(longest, effect) {
@@ -226,7 +231,8 @@ fn step_on_of(
       height: row.height,
       radius: row.radius,
       effects: list.filter(rows, fn(effect) {
-        throws(effect) || of_kind(effect, effect_kind.PropertyModifier)
+        list.contains(throws, effect.id)
+        || of_kind(effect, effect_kind.PropertyModifier)
       })
         |> list.map(id_of),
       changes: read,
@@ -235,18 +241,21 @@ fn step_on_of(
   ))
 }
 
-/// What a UnitPropertyModifier row of a throw's spell changes on the thrown player, or why
-/// the server cannot apply it: a row the plans refuse, one with a factor, or one that
-/// changes anything but a property's numbers.
+/// What a UnitPropertyModifier row of a throw's spell changes on the thrown player, or the
+/// refusal `refused` makes of why the server cannot apply it: a row the plans refuse, one
+/// with a factor, or one that changes anything but a property's numbers.
 fn change_of(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
-) -> Result(ThrowChange, String) {
+  refused refused: fn(String) -> refusal.Refusal,
+) -> Result(ThrowChange, refusal.Refusal) {
   let not_applied =
-    "Spell4Effects "
-    <> int.to_string(effect.id)
-    <> " holds a change a throw cannot apply"
+    refused(
+      "Spell4Effects "
+      <> int.to_string(effect.id)
+      <> " holds a change a throw cannot apply",
+    )
   use read <- result.try(
     spell_plan.modifier_of(
       tables:,
@@ -254,7 +263,7 @@ fn change_of(
       effect:,
       condition: spell_plan.Always,
     )
-    |> result.map_error(spell_plan.describe),
+    |> result.map_error(fn(error) { refused(spell_plan.describe(error:)) }),
   )
   use <- bool.guard(read.factor != None, Error(not_applied))
   case read.change {
@@ -453,10 +462,11 @@ pub fn walked(
 
 /// The move to `place` for a player who is in the world of `to`.
 fn carried(place place: Place, to to: Place) -> Carry {
-  case start_place.world_id(place) == start_place.world_id(to) {
-    True -> WithinTheMap(place:)
-    False -> ToAnotherMap(place:)
-  }
+  use <- bool.guard(
+    start_place.world_id(place) != start_place.world_id(to),
+    ToAnotherMap(place:),
+  )
+  WithinTheMap(place:)
 }
 
 /// What the move stepped onto among the units the player is shown: the other end of a
@@ -467,6 +477,10 @@ fn shown_step(
   from from: Place,
   to to: Place,
 ) -> Result(Carry, Nil) {
+  let onto = fn(pad, reach, carry) {
+    use <- bool.guard(!stepped_onto(pad:, reach:, from:, to:), Error(Nil))
+    Ok(carry)
+  }
   dict.to_list(entered.shown)
   |> list.find_map(fn(entry) {
     case entry {
@@ -476,19 +490,13 @@ fn shown_step(
           dict.get(pads.by_creature, creature_id)
         {
           Ok(other_end), _ ->
-            case
-              stepped_onto(pad: place, reach: Cylinder(cave_reach), from:, to:)
-            {
-              True -> Ok(carried(place: other_end, to:))
-              False -> Error(Nil)
-            }
-          Error(Nil), Ok(throw) -> {
-            let cap = Sphere(radius: throw.radius, height: throw.height)
-            case stepped_onto(pad: place, reach: cap, from:, to:) {
-              True -> Ok(Thrown(unit_id:, place:, throw:))
-              False -> Error(Nil)
-            }
-          }
+            onto(place, Cylinder(cave_reach), carried(place: other_end, to:))
+          Error(Nil), Ok(throw) ->
+            onto(
+              place,
+              Sphere(radius: throw.radius, height: throw.height),
+              Thrown(unit_id:, place:, throw:),
+            )
           Error(Nil), Error(Nil) -> Error(Nil)
         }
       _ -> Error(Nil)
