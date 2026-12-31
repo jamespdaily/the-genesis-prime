@@ -10055,6 +10055,101 @@ pub fn a_quest_whose_receiver_stands_is_handed_in_at_the_receiver_test() -> Nil 
   assert talked_to(sent: run.sent, unit: 0x2600)
 }
 
+/// What an accepted quest 5881 holds with only its slot 2 open (QuestObjective 8966, a press
+/// of Spell4 31721 at a unit of TargetGroup 3958, Creature2 26100, out of combat), and one
+/// unit of it beside the player, in a fight.
+fn a_fighting_unit_of_5881() -> List(Frame) {
+  list.flatten([
+    quest_plan_support.holding(quest: 5881, credits: [
+      #(0, quest_plan_support.done_progress(quest: 5881, slot: 0)),
+      #(1, quest_plan_support.done_progress(quest: 5881, slot: 1)),
+    ]),
+    tutorial_bot_support.standing_beside_the_player(
+      unit_id: 0x2001,
+      creature_id: 26_100,
+    ),
+    [combat(unit_id: 0x2001, in_combat: 1)],
+  ])
+}
+
+pub fn a_tool_goal_whose_every_unit_stays_in_a_fight_is_set_aside_naming_the_fight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The bot waits three times 10 000 ms for the fight to end, which is its own guess.
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry(a_fighting_unit_of_5881()),
+      sources: wilds_sources([26_100]),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(_) { [] },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  let assert [aside] = played.aside as string.inspect(played.aside)
+  assert aside.quest_id == 5881 && string.contains(aside.reason, "in a fight")
+    as string.inspect(aside)
+  assert list.filter(run.advances, fn(ms) { ms == 10_000 })
+    == [10_000, 10_000, 10_000]
+    as "three waits, then the quest is set aside"
+  assert tool_presses_in(sent: run.sent) == [] as "no fighting unit is pressed"
+}
+
+pub fn a_unit_in_a_fight_is_waited_for_and_pressed_once_the_fight_ends_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Before the landing, where the bot's search for a unit it cannot see waits for one to be
+  // made: with the only unit fighting, the bot waits for the fight instead.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let waited = process.new_subject()
+  let over = process.new_subject()
+  let run =
+    held_quest_run(
+      peer:,
+      quest: 5881,
+      entry: list.append(
+        tutorial_bot_support.entry_with(
+          quest_id: 5881,
+          bag: tutorial_bot_support.medic_bag,
+        ),
+        a_fighting_unit_of_5881(),
+      ),
+      watching: Watching(
+        ..unwatched(),
+        until: fn(log) {
+          quest_plan.progress_of(log:, quest_id: 5881, slot: 2) >= 1
+        },
+        passing: fn(ms) {
+          case ms == 10_000 {
+            True -> process.send(waited, Nil)
+            False -> Nil
+          }
+        },
+      ),
+      answer: fn(sent) {
+        let ended = case count(of: waited) > 0 && count(of: over) == 0 {
+          True -> {
+            process.send(over, Nil)
+            [combat(unit_id: 0x2001, in_combat: 0)]
+          }
+          False -> []
+        }
+        let pressed = case tool_presses_in(sent:) {
+          [client_cast_id, ..] -> {
+            tutorial_bot_support.write_frames(peer:, frames: [
+              quest_plan_support.credited(quest: 5881, slot: 2, progress: 1),
+            ])
+            [confirmed_press(client_cast_id:, spell4_id: 31_721)]
+          }
+          [] -> []
+        }
+        list.append(ended, pressed)
+      },
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert list.length(tool_presses_in(sent: run.sent)) == 1
+  assert list.filter(run.advances, fn(ms) { ms == 10_000 }) == [10_000]
+    as "one wait, in which the fight ended"
+}
+
 pub fn a_tool_that_needs_a_calm_target_is_not_used_on_a_fighting_unit_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest 5881 slot 2 (QuestObjective 8966, pane TargetGroup 3958: Creature2 26100) is a
