@@ -25,6 +25,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/table/target_group as target_group_row
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/target_group
 import genesis_prime/map/objective_spawn.{type Placed}
@@ -534,27 +535,37 @@ pub fn a_place_counted_objective_counts_its_placed_units_at_its_places_test() ->
       group_of(real:, objective_id: row.id) == objective_spawn.StepPlaced
     })
   // Quests 6279 and 6512 (QuestObjective 9730 and 10099, count 5, QuestDirection 2489), and
-  // 18202, which has 4 of its 6 units stored and misses 2.
-  assert list.map(placed_counted, fn(row) { row.id }) == [9730, 10_099, 18_202]
-  list.each(list.filter(placed_counted, fn(row) { row.id != 18_202 }), fn(row) {
+  // 9537 (18202, count 6).
+  let assert [first, second, short] = placed_counted
+    as "three place-counted objectives are placed"
+  assert #(first.id, second.id, short.id) == #(9730, 10_099, 18_202)
+  let counted_at = fn(objective_id, location: world_location2.WorldLocation2) {
+    place_objective.indexes_counted(
+      tables: real.tables,
+      objective_id:,
+      place: place_support.at(
+        world_id: location.world_id,
+        world_zone_id: location.world_zone_id,
+        x: location.position0,
+        y: location.position1,
+        z: location.position2,
+      ),
+      standing: fn() { standing },
+    )
+  }
+  // 18202 stays short of its 6: the world database stores 4 of its units, 3 of them 1 to 4 m
+  // outside their places (46061, 46058 and 46062), circles of 1 m. So only the stored one in
+  // 46057 and the 2 the placement stands, at 46059 and 46060, count.
+  assert place_count.places(tables: real.tables, objective: short)
+    |> list.filter(fn(location) { counted_at(short.id, location) != [] })
+    |> list.map(fn(location) { location.id })
+    == [46_059, 46_060, 46_057]
+    as "18202 counts a unit at three of its places"
+  list.each([first, second], fn(row) {
     let places = place_count.places(tables: real.tables, objective: row)
     assert list.map(places, fn(location) { location.id })
       == [52_820, 52_821, 52_822, 52_823, 52_824, 52_825, 52_826]
-    let counted =
-      list.map(places, fn(location) {
-        place_objective.indexes_counted(
-          tables: real.tables,
-          objective_id: row.id,
-          place: place_support.at(
-            world_id: location.world_id,
-            world_zone_id: location.world_zone_id,
-            x: location.position0,
-            y: location.position1,
-            z: location.position2,
-          ),
-          standing: fn() { standing },
-        )
-      })
+    let counted = list.map(places, counted_at(row.id, _))
     assert list.all(counted, fn(indexes) { list.length(indexes) == 1 })
       as {
         "each of the seven places of objective "

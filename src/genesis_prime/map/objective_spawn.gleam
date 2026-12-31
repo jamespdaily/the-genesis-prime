@@ -70,8 +70,8 @@
 ////   standing in a place the player reached (record QuestObjective.21294.places). It stands a
 ////   unit at each place, past its count when it names more places than that.
 //// - A checklist with some stored units and fewer than its count stands the ones it misses at
-////   the places of its QuestDirection that hold none, else on its circles' rings
-////   (`missing_circle_ids`); their rank block is the last.
+////   the places of its QuestDirection that no stored unit is in or nearest to, else on its
+////   circles' rings (`missing_circle_ids`); their rank block is the last.
 //// - Receiver stands, in every world that holds a stored spawn but the Skyplot
 ////   (`served_worlds`): the creature that receives a
 ////   quest (Creature2 `questIdReceive`) stands once at the centre of the quest's Quest2
@@ -1468,8 +1468,9 @@ fn checklist_plan(
 
 /// The WorldLocation2 ids the missing units of a short checklist are dealt to: the places of
 /// its QuestDirection, in entry order, that are in a world of one of its circles (of its stored
-/// `units`, when it has no circle) and hold no stored unit of the group within their radius.
-/// With no such place, its circles, whose ring is the server's marked guess.
+/// `units`, when it has no circle) and hold no stored unit of the group: a place holds one
+/// within its radius, and one it is the nearest place to, so that a unit stored a little off
+/// its place keeps it. With no such place, its circles, whose ring is the server's marked guess.
 fn missing_circle_ids(
   tables tables: table_store.Tables,
   objective objective: QuestObjective,
@@ -1481,10 +1482,20 @@ fn missing_circle_ids(
     [] -> list.map(units, fn(row) { row.world_id })
     _ -> list.map(circles, fn(circle) { circle.world_id })
   }
-  let free =
+  let places =
     place_count.places(tables:, objective:)
+    |> list.filter(fn(place) { list.contains(worlds, place.world_id) })
+  let nearest_to_one =
+    list.filter_map(
+      units,
+      nearest(row: _, candidates: places, circle: fn(place) { place }),
+    )
+    |> list.map(fn(place) { place.id })
+    |> set.from_list
+  let free =
+    places
     |> list.filter(fn(place) {
-      list.contains(worlds, place.world_id)
+      !set.contains(nearest_to_one, place.id)
       && !list.any(units, fn(row) {
         let dx = row.x -. place.position0
         let dz = row.z -. place.position2
@@ -2753,31 +2764,37 @@ fn served_by(
   let by_creature = list.group(wants, fn(want) { want.creature.id })
   list.filter_map(stored, fn(row) {
     use held <- result.try(dict.get(by_creature, row.creature_id))
-    use want <- result.map(nearest(row:, wants: held))
+    use want <- result.map(
+      nearest(row:, candidates: held, circle: fn(want) { want.marker.row }),
+    )
     #(row.creature_id, want.marker_id)
   })
   |> set.from_list
 }
 
-/// The want whose marker is in the row's world and nearest it in (x, z), the lowest
-/// marker id first so that a tie keeps it.
-fn nearest(row row: Row, wants wants: List(Want)) -> Result(Want, Nil) {
-  let distance = fn(want: Want) {
-    let dx = row.x -. start_place.x(want.marker.place)
-    let dz = row.z -. start_place.z(want.marker.place)
+/// Of `candidates`, the one whose `circle` is in the row's world and nearest it in (x, z), the
+/// lowest WorldLocation2 id first so that a tie keeps it.
+fn nearest(
+  row row: Row,
+  candidates candidates: List(a),
+  circle circle: fn(a) -> WorldLocation2,
+) -> Result(a, Nil) {
+  let distance = fn(candidate) {
+    let dx = row.x -. circle(candidate).position0
+    let dz = row.z -. circle(candidate).position2
     dx *. dx +. dz *. dz
   }
-  wants
-  |> list.filter(fn(want) { want.marker.row.world_id == row.world_id })
-  |> list.sort(fn(a, b) { int.compare(a.marker_id, b.marker_id) })
-  |> list.fold(Error(Nil), fn(best, want) {
+  candidates
+  |> list.filter(fn(candidate) { circle(candidate).world_id == row.world_id })
+  |> list.sort(fn(a, b) { int.compare(circle(a).id, circle(b).id) })
+  |> list.fold(Error(Nil), fn(best, candidate) {
     case best {
       Ok(held) ->
-        case distance(want) <. distance(held) {
-          True -> Ok(want)
+        case distance(candidate) <. distance(held) {
+          True -> Ok(candidate)
           False -> best
         }
-      Error(Nil) -> Ok(want)
+      Error(Nil) -> Ok(candidate)
     }
   })
 }
@@ -3445,7 +3462,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "where the units a checklist short of stored units misses stand (21 units of 8 objectives): at the places of its QuestDirection with no stored unit within their radius, or on its circle's ring where it has none, outside what stands there already, taken first from the creatures of its group with no stored unit (guesses); objective 18202 counts a unit only at its places (record QuestObjective.21294.places) and 3 of its 4 stored units stand 1 to 4 m outside their 1 m places, so with its 2 missing units stood it still falls short",
+      missing: "where the units a checklist short of stored units misses stand (21 units of 8 objectives): at the places of its QuestDirection that no stored unit is within the radius of or nearest to, or on its circle's ring where it has none, outside what stands there already, taken first from the creatures of its group with no stored unit (guesses); objective 18202 counts a unit only at its places (record QuestObjective.21294.places) and 3 of its 4 stored units stand 1 to 4 m outside their 1 m places, so with its 2 missing units stood it still falls short",
     ),
     gap.Entry(
       area: "Objective creature placement",
