@@ -39,7 +39,7 @@ fn cast_rows(tables tables: Tables) -> List(quest_objective.QuestObjective) {
   })
 }
 
-pub fn the_cast_objectives_without_a_spell_are_the_known_rows_test() -> Nil {
+pub fn the_cast_objectives_without_a_spell_are_the_known_six_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use <- unitest.guard(client_tables.present())
