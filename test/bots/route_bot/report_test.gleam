@@ -371,3 +371,30 @@ pub fn a_needed_ride_is_tagged_server_and_a_wait_on_a_quest_not_settled_test() -
   assert report.tag(ending: plan(quest_plan.WaitsOnQuest(1, 0, 2)))
     == Some(NotSettled)
 }
+
+pub fn a_quest_whose_call_has_not_rung_is_listed_as_never_offered_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Code 11 of `CanAcceptQuest`: a quest of flag 0x400 whose call never rang.
+  let tables = fixture_tables.shared()
+  let refusals =
+    Refusals(outside: [], held: [], refused: [Declined(3487, 11)], offered: [])
+  assert report.never_offered(tables:, refusals:, aside: [], moved_on: False)
+    == [
+      NeverOffered(
+        reason: "its call has not rung",
+        quests: [3487],
+        experience: total([3487]),
+      ),
+    ]
+}
+
+pub fn each_wait_for_a_respawn_is_listed_with_its_creatures_and_length_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let text =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: gathered([heard(entry()), report.Waited([17_215], 60_000)]),
+      ending: report.Overdue(1000),
+    )
+  assert string.contains(text, "60000 ms for Creature2 17215") as text
+}

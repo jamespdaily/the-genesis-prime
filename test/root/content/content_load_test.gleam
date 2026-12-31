@@ -179,8 +179,8 @@ pub fn the_load_puts_the_migrated_databases_spawns_in_the_worlds_term_test() -> 
     as "objective 21286 (quest 10518) counts 5 of Creature2 73464, which stands 5 times"
   assert dict.size(content_spawn.world(key:, world_id: 870).by_id) == 0
     as "a World row with no spawn that starts has an empty term"
-  assert dict.size(content_spawn.world(key:, world_id: 22).by_id) == 59
-    as "in World 22 one checklist unit the fixture's rows lack a stored row for (Creature2 26910), the Canimid of migration 0191, and the 57 units the server places there because that migration gives the world stored rows"
+  assert dict.size(content_spawn.world(key:, world_id: 22).by_id) == 64
+    as "in World 22 one checklist unit the fixture's rows lack a stored row for (Creature2 26910), the Canimid of migration 0191, and the 62 units the server places there because that migration gives the world stored rows, five of them for objective 17984 (quest 9426, group 8855)"
   assert list.sort(
       dict.keys(content_terrain.world(key:, world_id: 3460).areas),
       int.compare,
