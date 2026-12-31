@@ -462,11 +462,7 @@ fn press_of(
   rows rows: Rows,
 ) -> Result(Press, Nil) {
   let cast_ms = first_go_ms(spell:)
-  let alive_ms =
-    int.max(
-      spell.cast_time_ms,
-      option.unwrap(spell_plan.duration_ms(spell:), 0),
-    )
+  let alive_ms = alive_ms(spell:)
   let global_ms = option.unwrap(spell.global_cooldown.starts_for_ms, 0)
   let states_ms =
     spell_plan.tree(spell:, started: fn(_) { True })
@@ -785,15 +781,16 @@ pub fn slotted(
   )
 }
 
+/// The life of a cast: its cast time or its duration, whichever is longer.
+fn alive_ms(spell spell: Spell) -> Int {
+  int.max(spell.cast_time_ms, option.unwrap(spell_plan.duration_ms(spell:), 0))
+}
+
 /// How long after a press the server takes the next one: its global cooldown, the life of its
 /// cast and the last of its gos.
 fn free_ms(spell spell: Spell) -> Int {
   list.fold(
-    [
-      spell.cast_time_ms,
-      option.unwrap(spell_plan.duration_ms(spell:), 0),
-      last_go_ms(spell:),
-    ],
+    [alive_ms(spell:), last_go_ms(spell:)],
     option.unwrap(spell.global_cooldown.starts_for_ms, 0),
     int.max,
   )
@@ -913,19 +910,26 @@ fn weakness(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Option(#(Int, Int)) {
-  {
-    use row <- result.try(
-      creature2.get(tables:, id: Creature2Id(creature))
-      |> result.replace_error(Nil),
-    )
-    creature2_difficulty.get(
-      tables:,
-      id: creature2.creature2_difficulty_id(row),
-    )
-    |> result.map(fn(difficulty) { #(difficulty.rank_value, row.min_level) })
-    |> result.replace_error(Nil)
-  }
+  creature_rows(tables:, creature:)
+  |> result.map(fn(rows) { #({ rows.1 }.rank_value, { rows.0 }.min_level) })
   |> option.from_result
+}
+
+/// The rows of a creature and of its difficulty, `Error(Nil)` without both.
+pub fn creature_rows(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Result(
+  #(creature2.Creature2, creature2_difficulty.Creature2Difficulty),
+  Nil,
+) {
+  use row <- result.try(
+    creature2.get(tables:, id: Creature2Id(creature))
+    |> result.replace_error(Nil),
+  )
+  creature2_difficulty.get(tables:, id: creature2.creature2_difficulty_id(row))
+  |> result.map(fn(difficulty) { #(row, difficulty) })
+  |> result.replace_error(Nil)
 }
 
 fn compare_weakness(

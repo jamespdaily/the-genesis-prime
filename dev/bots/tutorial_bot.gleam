@@ -87,9 +87,7 @@ import genesis_prime/data/message/unit_float_stat_changed
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_stat_value
 import genesis_prime/data/table/class
-import genesis_prime/data/table/creature2
-import genesis_prime/data/table/creature2_difficulty
-import genesis_prime/data/table/id.{Creature2Id, Quest2Id, Spell4Id, Spline2Id}
+import genesis_prime/data/table/id.{Quest2Id, Spell4Id, Spline2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4
@@ -323,19 +321,13 @@ pub fn group_stop(
 /// The stop the unit is to the bot alone, by the client's Creature2 row of what it was
 /// created as and that row's difficulty; none for a unit with no such rows.
 fn group_stop_of(bot bot: Bot, unit_id unit_id: Int) -> Option(Stop) {
-  let tables = bot.env.sources.tables
   let difficulty = {
     use creature_id <- result.try(dict.get(bot.units.creatures, unit_id))
-    use creature <- result.try(
-      creature2.get(tables:, id: Creature2Id(creature_id))
-      |> result.replace_error(Nil),
+    fight_plan.creature_rows(
+      tables: bot.env.sources.tables,
+      creature: creature_id,
     )
-    creature2_difficulty.get(
-      tables:,
-      id: creature2.creature2_difficulty_id(creature),
-    )
-    |> result.map(fn(row) { #(creature_id, row) })
-    |> result.replace_error(Nil)
+    |> result.map(fn(rows) { #(creature_id, rows.1) })
   }
   case difficulty {
     Ok(#(creature_id, row)) ->
@@ -468,6 +460,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Row bot",
       missing: "the turret flow is not played over a real socket: a bot that treats a quiet window as pending ends at its first turret step with a stop and sends no press",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "an ability of the cast method ChargeRelease or PressHold is never pressed on a route, since each needs a second press the bot does not send",
     ),
   ]
 }
