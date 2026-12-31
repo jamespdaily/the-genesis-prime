@@ -115,7 +115,7 @@ fn node(
       cast: cast_state.new(),
       caster:,
     )(the_node, row, -1)
-  activate.Usable(..usable, alive:, barred:)
+  activate.Usable(..usable, faction_id: row.faction_id, alive:, barred:)
 }
 
 fn used(
@@ -162,7 +162,6 @@ fn used(
       },
       activations: activate.activations(tables:),
       shortcuts: shortcut_spell.shortcuts(tables:),
-      tables:,
       item_cast_of: fn(item) {
         cast_state.Item(
           item_level: passed_in_value.level_of_item(tables:, item2_id: item),

@@ -938,6 +938,7 @@ pub fn pressed_creature(
     caster: origin,
     quests: quest_support.view_of(rows: []),
     creature_id:,
+    factions: prerequisite.Factions(current: 0, base: 0),
     dead: False,
     cc_states: [],
     checker: checker(items: [], book:, world_difficulty: 0),

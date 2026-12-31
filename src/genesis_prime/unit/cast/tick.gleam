@@ -73,13 +73,16 @@ import gleam/set.{type Set}
 /// The subject of the unit a press named, for the spell's TargetCast: what the caster's
 /// live casts hold on it (a live cast whose primary target it is, and the nodes it holds
 /// there), and the caster second. The unit is the creature of Creature2 row `creature_id`,
-/// the first unit a type 38 condition of the TargetCast compares, and `checklist_index` the one
-/// its 0x262 carried, which types 94 and 119 read.
+/// the first unit a type 38 condition of the TargetCast compares, `faction_id` the Faction2
+/// id and `checklist_index` the index its 0x262 carried, which types 94 and 119 read. The
+/// caster's picture holds that one faction, so it is both the current faction (type 4) and the
+/// base faction (type 250).
 pub fn target_subject_of(
   cast cast: State,
   caster caster: Caster,
   unit_id unit_id: Int,
   creature_id creature_id: Int,
+  faction_id faction_id: Int,
   checklist_index checklist_index: Int,
   in_combat in_combat: Bool,
   dead dead: Bool,
@@ -94,6 +97,7 @@ pub fn target_subject_of(
     caster: area.pose_of(place: caster.place),
     quests: caster.quests,
     creature_id:,
+    factions: prerequisite.Factions(current: faction_id, base: faction_id),
     dead:,
     cc_states:,
     checker: caster.checker,

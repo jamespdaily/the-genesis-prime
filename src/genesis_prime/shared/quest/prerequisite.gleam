@@ -728,12 +728,10 @@ pub type Subject {
     rolls: List(Int),
     /// Where the check's two units stand, for type 108.
     positions: Positions,
-    /// The subject's factions, which only a player's cast rule holds: `None` for a
-    /// creature's side, so types 4 and 250 are not read for it
-    /// (`Prerequisite.prerequisiteTypeId.4`, `.250`). A player's cast at a creature holds
-    /// none either, so there a TargetCast by faction (those types, or a type 44 TargetGroup
-    /// by faction) is not read and refuses the cast; only a gathering tool's press sets the
-    /// creature's (genesis_prime/unit/cast/tool_press).
+    /// The subject's factions: `None` where the side that makes the subject holds none,
+    /// so types 4 and 250, and a type 44 TargetGroup by faction, are not read for it
+    /// (`Prerequisite.prerequisiteTypeId.4`, `.250`). A creature a player's press named
+    /// holds its own (`of_target`).
     factions: Option(Factions),
     /// The player the check runs for, which only a player's side holds: `None` for
     /// a creature's side, so the types on the player (1, 2, 3, 10, 26, 39, 52 and
@@ -904,8 +902,8 @@ pub fn of_struck(
 /// spell's TargetCast: the creature first, with what the player's own casts hold on it
 /// (`under`), whether the caster's picture shows it in combat, and the pose its place and
 /// facing give, and the caster second, with its quest log. The connection holds the dead flag
-/// of the creature (`dead`, from the caster's picture) but no life, vital or faction of it, so
-/// the subject holds none of those: a condition that reads what else it holds is `NotRead`.
+/// and the factions of the creature (`dead` and `factions`, from the caster's picture) but no
+/// life or vital of it, so the subject holds neither: a condition that reads one is `NotRead`.
 /// Another player's casts on the creature are not in `under`. `creature_id` is the Creature2
 /// row of the pressed creature, which type 38 reads, and `checker` and `goals` are what the caster
 /// holds of its own: the client asks its one event manager, whatever unit is checked (`0x1404a0590`).
@@ -917,6 +915,7 @@ pub fn of_target(
   caster caster: Pose,
   quests quests: QuestView,
   creature_id creature_id: Int,
+  factions factions: Factions,
   dead dead: Bool,
   cc_states cc_states: List(Int),
   checker checker: Checker,
@@ -936,7 +935,7 @@ pub fn of_target(
     resource_slots: None,
     rolls: [],
     positions: Placed(first: target, second: caster),
-    factions: None,
+    factions: Some(factions),
     player: None,
     quests: Some(quests),
     creature_index: None,
@@ -4274,7 +4273,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a creature's factions (types 4 and 250, and a type 44 TargetGroup by faction) in a player's cast at it: only a gathering tool's press holds them, so any other such cast is refused; of the class ability and item spells that is one, Spell4 26688, an item's",
+      missing: "a creature's factions (types 4 and 250, and a type 44 TargetGroup by faction) in an item's cast at it: a quest button's and a gathering tool's press hold them and an item's cast does not, so it is refused; of the item spells that is one, Spell4 26688",
     ),
     gap.Entry(
       area: "Prerequisites",
