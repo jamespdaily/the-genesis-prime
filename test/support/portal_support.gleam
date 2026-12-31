@@ -105,14 +105,24 @@ pub fn walked_under(
   to to: Place,
   unit_settings unit_settings: UnitSettings,
 ) -> #(unit_state.State, List(Out)) {
+  walked_at(unit:, to:, unit_settings:, at_ms: 0)
+}
+
+/// The same when the unit's monotonic clock reads `at_ms`, the client's that much on.
+pub fn walked_at(
+  unit unit: unit_state.State,
+  to to: Place,
+  unit_settings unit_settings: UnitSettings,
+  at_ms at_ms: Int,
+) -> #(unit_state.State, List(Out)) {
   unit_take_support.take_under(
     state: unit,
-    monotonic_ms: 0,
+    monotonic_ms: at_ms,
     unit_settings:,
     input: unit_input.Intended(
       intent: intent_unit.Moving(
         movement: intent_unit.PlayerMoved(
-          moves: PlayerMovement(client_clock: 2000, commands: [
+          moves: PlayerMovement(client_clock: 2000 + at_ms, commands: [
             game_client.position_command(
               x: start_place.x(to),
               y: start_place.y(to),

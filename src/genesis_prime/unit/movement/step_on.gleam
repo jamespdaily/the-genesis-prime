@@ -30,7 +30,6 @@
 //// | The player dies in the air | The throw ends at its time all the same | `due` |
 
 import genesis_prime/data/gap
-import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/cave_pads.{type StepOn}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{type Now, type TimerId, TimerId}
@@ -39,7 +38,6 @@ import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state as cast_state
-import genesis_prime/unit/movement/pad
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/sight/properties as connection_properties
 import genesis_prime/unit/state as unit_state
@@ -47,6 +45,7 @@ import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/pair
 
 /// The least time between the starts of two throws, in milliseconds: bezgelor's choice, a
 /// guess.
@@ -116,30 +115,34 @@ pub fn begin(
         )
       }),
     )
-  let #(changed, changes) =
-    list.map_fold(throw.changes, entered, fn(entered, effect_id) {
-      let assert Ok(effect) =
-        spell4_effects.get(tables: unit_settings.tables, id: effect_id)
-        as "the load took the throw's rows"
-      let assert Ok(modifier) =
-        pad.change_of(
-          tables: unit_settings.tables,
-          spell4_id: throw.spell4_id.value,
-          effect:,
-        )
-        as "the load took the throw's changes"
+  let changes =
+    list.map(throw.changes, fn(change) {
+      #(
+        unit_properties.Source(cast_id:, effect_id: change.effect_id),
+        unit_properties.Change(
+          property: change.property,
+          mode: change.mode,
+          multiplier: change.multiplier,
+          flat: change.flat,
+          per_level: change.per_level,
+        ),
+      )
+    })
+  let #(changed, told) =
+    list.map_fold(changes, entered, fn(entered, change) {
+      let #(source, modifier) = change
       connection_properties.started(
         entered:,
         unit_settings:,
         now:,
-        source: unit_properties.Source(cast_id:, effect_id:),
+        source:,
         modifier:,
       )
     })
   let running =
     unit_state.Throw(
       cast_id:,
-      sources: list.map(throw.changes, unit_properties.Source(cast_id, _)),
+      sources: list.map(changes, pair.first),
       began_ms: now.monotonic_ms,
       timer:,
     )
@@ -151,7 +154,7 @@ pub fn begin(
         out.Write(cast_frame.started_frame(start:)),
         out.Write(cast_frame.went_frame(go:)),
       ],
-      list.flatten(changes),
+      list.flatten(told),
       [out.StartTimer(timer:, after_ms: throw.lasts_ms)],
     ]),
   )

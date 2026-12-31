@@ -64,7 +64,8 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/cave_pads.{
-  type Pads, type PlacePad, type StepOn, Pads, PlacePad, StepOn,
+  type Pads, type PlacePad, type StepOn, type ThrowChange, Pads, PlacePad,
+  StepOn, ThrowChange,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -201,7 +202,7 @@ fn step_on_of(
       <> " has no ForcedMove row that throws (kinds 11 to 15)",
     )),
   )
-  use _ <- result.try(
+  use read <- result.try(
     list.try_map(changes, fn(effect) {
       change_of(tables:, spell4_id: row.spell4_id, effect:)
     })
@@ -228,41 +229,51 @@ fn step_on_of(
         throws(effect) || of_kind(effect, effect_kind.PropertyModifier)
       })
         |> list.map(id_of),
-      changes: list.map(changes, id_of),
+      changes: read,
       lasts_ms:,
     ),
   ))
 }
 
 /// What a UnitPropertyModifier row of a throw's spell changes on the thrown player, or why
-/// the server cannot apply it: the load asks it of every such row, and a throw asks it
-/// again of the rows the load took.
-pub fn change_of(
+/// the server cannot apply it: a row the plans refuse, one with a factor, or one that
+/// changes anything but a property's numbers.
+fn change_of(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
-) -> Result(unit_properties.Modifier, String) {
-  case
+) -> Result(ThrowChange, String) {
+  let not_applied =
+    "Spell4Effects "
+    <> int.to_string(effect.id)
+    <> " holds a change a throw cannot apply"
+  use read <- result.try(
     spell_plan.modifier_of(
       tables:,
       spell4_id:,
       effect:,
       condition: spell_plan.Always,
     )
-  {
-    Error(error) -> Error(spell_plan.describe(error:))
-    Ok(modifier) ->
-      case modifier.factor, modifier.change {
-        None, spell_plan.PropertyChange(modifier:)
-        | None, spell_plan.StruckChange(modifier:, ..)
-        -> Ok(modifier)
-        _, _ ->
-          Error(
-            "Spell4Effects "
-            <> int.to_string(effect.id)
-            <> " holds a change a throw cannot apply",
-          )
+    |> result.map_error(spell_plan.describe),
+  )
+  use <- bool.guard(read.factor != None, Error(not_applied))
+  case read.change {
+    spell_plan.PropertyChange(modifier:)
+    | spell_plan.StruckChange(modifier:, ..) ->
+      case modifier {
+        unit_properties.Change(property:, mode:, multiplier:, flat:, per_level:) ->
+          Ok(ThrowChange(
+            effect_id: Spell4EffectsId(effect.id),
+            property:,
+            mode:,
+            multiplier:,
+            flat:,
+            per_level:,
+          ))
+        unit_properties.Conversion(..) -> Error(not_applied)
       }
+    spell_plan.LookChange(..) | spell_plan.AbsorbChange(..) ->
+      Error(not_applied)
   }
 }
 

@@ -12,9 +12,8 @@
 ////   recordings of the live game.
 //// - `WorldLocation2` 33429: a spot of World 1061 the tests stand a mushroom on.
 
-import bots/game_client
+import bots/bot_frames
 import genesis_prime/data/content/refusal.{RowId}
-import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/spell_finished.{type SpellFinished}
 import genesis_prime/data/message/spell_go.{type SpellGo}
 import genesis_prime/data/message/spell_started.{type SpellStarted}
@@ -28,7 +27,6 @@ import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/input as unit_input
-import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/out.{type Out}
@@ -114,23 +112,7 @@ fn walk(
   to to: Place,
   at_ms at_ms: Int,
 ) -> #(unit_state.State, List(Out)) {
-  take(
-    unit:,
-    at_ms:,
-    input: unit_input.Intended(
-      intent: intent_unit.Moving(
-        movement: intent_unit.PlayerMoved(
-          moves: PlayerMovement(client_clock: 2000 + at_ms, commands: [
-            game_client.position_command(
-              x: start_place.x(to),
-              y: start_place.y(to),
-              z: start_place.z(to),
-            ),
-          ]),
-        ),
-      ),
-    ),
-  )
+  portal_support.walked_at(unit:, to:, unit_settings: settings(), at_ms:)
 }
 
 /// A player of the Jumpshroom of Grimvault thrown at 0 ms, and what the throw did.
@@ -138,46 +120,32 @@ fn thrown() -> #(unit_state.State, List(Out)) {
   walk(unit: player_beside(jumpshroom), to: middle(), at_ms: 0)
 }
 
-/// The messages among `outs` with the message id `message_id`, decoded.
-fn messages(
-  outs outs: List(Out),
-  message_id message_id: Int,
-  decode decode: fn(BitArray) -> Result(message, error),
-) -> List(message) {
-  list.filter_map(out.frames(outs:), fn(frame) {
-    case decode(frame.body) {
-      Ok(message) if frame.message_id == message_id -> Ok(message)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 fn starts(outs: List(Out)) -> List(SpellStarted) {
-  messages(
-    outs:,
-    message_id: spell_started.message_id,
-    decode: spell_started.decode,
+  bot_frames.decoded(
+    out.frames(outs:),
+    spell_started.message_id,
+    spell_started.decode,
   )
 }
 
 fn goes(outs: List(Out)) -> List(SpellGo) {
-  messages(outs:, message_id: spell_go.message_id, decode: spell_go.decode)
+  bot_frames.decoded(out.frames(outs:), spell_go.message_id, spell_go.decode)
 }
 
 fn finishes(outs: List(Out)) -> List(SpellFinished) {
-  messages(
-    outs:,
-    message_id: spell_finished.message_id,
-    decode: spell_finished.decode,
+  bot_frames.decoded(
+    out.frames(outs:),
+    spell_finished.message_id,
+    spell_finished.decode,
   )
 }
 
 /// The property ids of the 0x93a entries among `outs`, in order.
 fn told_properties(outs: List(Out)) -> List(Int) {
-  messages(
-    outs:,
-    message_id: unit_properties_changed.message_id,
-    decode: unit_properties_changed.decode,
+  bot_frames.decoded(
+    out.frames(outs:),
+    unit_properties_changed.message_id,
+    unit_properties_changed.decode,
   )
   |> list.flat_map(fn(changed) {
     list.map(changed.properties, fn(entry) { entry.property_id })
