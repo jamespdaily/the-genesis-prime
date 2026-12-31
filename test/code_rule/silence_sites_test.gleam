@@ -66,8 +66,8 @@ const no_counts = [0, 0, 0, 0, 0, 0]
 
 /// Every function of `tutorial_bot` that reads the socket or decides from a quiet read.
 /// The two calls of `quest_bot.went` are one, in `went`, and `press`, `interacted` and
-/// `use_tool` call it; the class B rows are decisions 1 to 7, and the shared waits they
-/// stand on. The shared wait's `settle_answering_controls` is handed to
+/// `played_press` call it; the class B rows are decisions 1 to 7, a route's two (the answer
+/// to a turn's press and to a save of the bar) and the shared waits they stand on. The shared wait's `settle_answering_controls` is handed to
 /// `fight_bot.waited_out` as its `read`, which calls it: `waited_out_since` holds no call
 /// of its own.
 fn tutorial_rows() -> List(Row) {
@@ -95,28 +95,44 @@ fn tutorial_rows() -> List(Row) {
     Row("gone", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("went", ClassB(["quest_bot.went"]), [0, 0, 0, 1, 1, 0]),
     Row("interacted", ClassB(["went"]), [0, 0, 0, 1, 0, 0]),
-    Row("use_tool", ClassB(["press_answered"]), [1, 0, 0, 1, 0, 0]),
+    Row("cooled", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("press_button", ClassA, [0, 0, 0, 1, 0, 0]),
+    Row("played_press", ClassB(["press_answered"]), no_counts),
+    Row("visit_zone", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("pressed", ClassB(["press_answered"]), [0, 0, 0, 1, 0, 0]),
     Row("press_answered", ClassB(["waited_for"]), no_counts),
     Row("project", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("echoed_and_settled", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("play_quest", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("depart", ClassA, [1, 0, 0, 1, 0, 0]),
+    Row("yes_to_exit", ClassB(["waited_out_since"]), [0, 0, 0, 1, 0, 0]),
+    Row("timers_fired", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("rested", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("slay_since", ClassA, [2, 0, 0, 0, 0, 1]),
+    Row("slay_since", ClassA, [2, 0, 0, 0, 0, 0]),
+    Row("killed_by_the_killer", ClassA, [0, 0, 0, 0, 0, 1]),
+    Row("fight_by_turns", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("pressed_in_turn", ClassB(["fight_bot.press_once"]), [1, 0, 0, 0, 0, 1]),
+    Row("with_bar", ClassB(["waited_out_since"]), [1, 0, 0, 0, 0, 0]),
     Row("stand", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("ready_to_strike", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("heard_all", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("hunt", ClassA, [2, 0, 0, 0, 0, 0]),
+    Row("cast_ride", ClassA, [2, 0, 0, 0, 0, 0]),
+    Row("ride", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("destroy_a_turret", Turret, [1, 0, 0, 0, 0, 0]),
     Row("open_and_press", Turret, [6, 0, 7, 0, 0, 1]),
+    Row("waited", Turret, [1, 0, 1, 0, 0, 0]),
   ]
 }
 
-/// The fight bot's two decisions after a press (8 and 9), the wait over the frames they read
-/// and the waits that `tutorial_bot` shares with them: `waited_out` asks the silence, and
+/// The fight bot's two decisions after a press (8 and 9), the one press a route's turn shares
+/// with them, the wait over the frames they read and the waits that `tutorial_bot` shares
+/// with them: `waited_out` asks the silence, and
 /// `waited` is the one that raises where the wait ran out.
 fn fight_rows() -> List(Row) {
   [
     Row("presses_at_most", ClassB(["waited_for_frames"]), no_counts),
+    Row("press_once", ClassB(["waited_for_frames"]), no_counts),
     Row("waited_for_frames", ClassB(["waited"]), no_counts),
     Row("waited", ClassB(["waited_out"]), no_counts),
     Row("waited_out", ClassB(["silence.next"]), no_counts),

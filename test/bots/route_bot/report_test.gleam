@@ -1,0 +1,373 @@
+//// The route report on planted frames and rows: the headline against the first stand-in,
+//// experience by source and level, what set-aside and never offered quests are worth, whose
+//// fault each stop is, the quests a prepared leg marks done, and a report from a bot that
+//// crashed or ran past its limit.
+
+import bots/aside_kind
+import bots/fight_plan
+import bots/quest_plan.{Aside, Declined, GiverHidden, GiverNotSpawned, Refusals}
+import bots/route_bot
+import bots/route_bot/report.{
+  Bot, Heard, MarkedDone, NeverOffered, NotSettled, Server, SetAside, Stood,
+  TypedLevel, Walked,
+}
+import bots/tutorial_bot
+import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/data/message/experience_gained.{ExperienceGained}
+import genesis_prime/data/table/id.{Quest2Id}
+import genesis_prime/data/table/quest2
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/shared/player/top_zone
+import gleam/erlang/process
+import gleam/int
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/result
+import gleam/string
+import support/already_there
+import support/fixture_tables
+import support/message_support
+import support/quest_plan_support
+import support/tutorial_bot_support
+import tools/owned_test
+
+/// The unit id of the player the entry creates.
+const player = 1
+
+/// The entry's frames, which create the player.
+fn entry() -> List(Frame) {
+  tutorial_bot_support.entry_with(quest_id: 3480, bag: [])
+  |> list.filter(fn(frame) { frame.message_id == 0x0262 })
+}
+
+fn heard(frames: List(Frame)) -> report.Note {
+  Heard(frames:, aside: [])
+}
+
+fn level(level: Int) -> Frame {
+  quest_plan_support.level_told(unit: player, level:)
+}
+
+/// A 0x1ac of this much experience from a source of this kind.
+fn gained(experience: Int, kind: Int) -> Frame {
+  message_support.encoded_frame(
+    experience_gained.message_id,
+    experience_gained.encode(ExperienceGained(
+      experience:,
+      rest_experience_used: 0,
+      bonus_experience: 0,
+      source_kind: kind,
+      source_unit_id: 0,
+    )),
+  )
+}
+
+fn gathered(notes: List(report.Note)) -> report.Gathered {
+  list.fold(notes, report.new(), report.noted)
+}
+
+pub fn the_headline_is_the_level_held_when_the_first_stand_in_was_used_test() -> Nil {
+  use <- owned_test.run(5000)
+  let free = gathered([heard(entry()), heard([level(5)])])
+  assert report.headline(free) == Some(5) as "no stand-in: the level reached"
+  assert report.reached(free) == 5
+  let walked =
+    gathered([
+      heard(entry()),
+      heard([level(5)]),
+      Stood(Walked(from_zone: 13, to_zone: 29, metres: 100.0)),
+      heard([level(9)]),
+      Stood(Walked(from_zone: 29, to_zone: 137, metres: 50.0)),
+      heard([level(11)]),
+    ])
+  assert report.headline(walked) == Some(5)
+    as "the level when the first stand-in was used"
+  assert report.reached(walked) == 11 as "the level reached with stand-ins"
+  let prepared =
+    gathered([Stood(TypedLevel(14)), heard(entry()), heard([level(16)])])
+  assert report.headline(prepared) == None
+    as "a prepared leg has no level without stand-ins"
+  assert report.reached(prepared) == 16
+}
+
+pub fn experience_is_summed_by_source_kind_with_the_kill_share_of_each_level_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Source kinds of 0x1ac: 2 a kill, 3 a quest, 17 an event.
+  let summed =
+    gathered([
+      heard(entry()),
+      heard([gained(100, 2), gained(200, 3)]),
+      heard([gained(100, 3), level(2), gained(50, 2), gained(150, 17)]),
+    ])
+  assert report.experience(summed)
+    == [
+      report.Earned(level: 1, kind: 2, experience: 100),
+      report.Earned(level: 1, kind: 3, experience: 300),
+      report.Earned(level: 2, kind: 2, experience: 50),
+      report.Earned(level: 2, kind: 17, experience: 150),
+    ]
+  assert report.kill_share(summed, level: 1) == 25
+  assert report.kill_share(summed, level: 2) == 25
+  assert report.kill_share(summed, level: 3) == 0
+    as "a level with no experience"
+}
+
+/// The experience a quest's row pays at the quest's own level, as the server works it out.
+fn worth(quest_id: Int) -> Int {
+  let tables = fixture_tables.shared()
+  let assert Ok(row) = quest2.get(tables:, id: Quest2Id(quest_id))
+    as { "the fixture holds quest " <> int.to_string(quest_id) }
+  assert row.reward_xp_override == 0 as "the case's rows pay by level"
+  let assert Ok(experience) =
+    quest_turn_in.experience_of(
+      con_level: row.con_level,
+      difficulty_id: quest2.quest2_difficulty_id(row),
+      level: row.con_level,
+      tables:,
+    )
+    as "the fixture holds the level and difficulty rows"
+  experience
+}
+
+fn total(quests: List(Int)) -> Int {
+  list.fold(quests, 0, fn(sum, quest) { sum + worth(quest) })
+}
+
+pub fn each_quest_set_aside_is_listed_with_its_own_and_its_followers_experience_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 3671 and 3797 name 3486 as their prerequisite, 3668 names 3671, and 3963 names
+  // 3487 (`table_rows -- Quest2 3668 3671 3797 3963`).
+  let aside = [
+    Aside(3486, None, aside_kind.NoUnitStands, "no unit stands"),
+    Aside(3487, Some(0), aside_kind.NoSpawnRow, "no spawn row"),
+  ]
+  assert report.set_aside(tables: fixture_tables.shared(), aside:)
+    == [
+      SetAside(
+        quest_id: 3486,
+        tag: NotSettled,
+        words: "no unit stands",
+        own: worth(3486),
+        behind: total([3668, 3671, 3797]),
+      ),
+      SetAside(
+        quest_id: 3487,
+        tag: Server,
+        words: "no spawn row",
+        own: worth(3487),
+        behind: worth(3963),
+      ),
+    ]
+}
+
+pub fn each_quest_never_offered_is_counted_under_its_reason_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The client's codes of `CanAcceptQuest`: 3 the level, 8 a prerequisite quest, 12 a
+  // Prerequisite row, 7 an item. 3671 and 3668 are behind 3486, 3963 is behind 3487.
+  let refusals =
+    Refusals(
+      outside: [10_528],
+      held: [3089],
+      refused: [
+        Declined(3487, 3),
+        Declined(3671, 8),
+        Declined(3668, 8),
+        Declined(3963, 8),
+        Declined(3479, 12),
+        GiverNotSpawned(3741, []),
+        GiverHidden(4826, [#(18_029, 7759)]),
+        Declined(3783, 7),
+      ],
+      offered: [3480],
+    )
+  let aside = [Aside(3486, None, aside_kind.NoUnitStands, "no unit stands")]
+  let tables = fixture_tables.shared()
+  let of = fn(reason, quests) {
+    NeverOffered(reason:, quests:, experience: total(quests))
+  }
+  let refused = [
+    of("level too low", [3487]),
+    of("prerequisite quest missing", [3963]),
+    of("behind set-aside quest 3486", [3671, 3668]),
+    of("Prerequisite row", [3479]),
+    of("giver not spawned", [3741]),
+    of("giver Creature2 18029 hidden by Prerequisite 7759", [4826]),
+    of("refused with client code 7", [3783]),
+  ]
+  let at_the_end =
+    report.never_offered(tables:, refusals:, aside:, moved_on: False)
+  list.each(refused, fn(group) {
+    assert list.contains(at_the_end, group)
+      as { group.reason <> " in " <> string.inspect(at_the_end) }
+  })
+  assert list.length(at_the_end) == list.length(refused)
+    as { "no group beside these: " <> string.inspect(at_the_end) }
+  let moved = report.never_offered(tables:, refusals:, aside:, moved_on: True)
+  assert list.contains(moved, of("not needed", [3480]))
+    as { "an offered quest left behind: " <> string.inspect(moved) }
+  assert list.length(moved) == list.length(refused) + 1
+}
+
+pub fn each_stop_is_tagged_bot_server_or_not_settled_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rule = fn(reason) { report.RuleStopped(reason) }
+  let bot = fn(stop) { report.BotStopped(stop) }
+  let plan = fn(reason) { bot(tutorial_bot.Unplayable(reason)) }
+  let cases = [
+    #(rule(route_bot.Reached), None),
+    #(rule(route_bot.LegDone(14)), None),
+    #(rule(route_bot.QuestBound(3)), Some(Bot)),
+    #(rule(route_bot.MinuteBound(30)), Some(Bot)),
+    #(rule(route_bot.FareShort(7810, 100, 12)), Some(Bot)),
+    #(rule(route_bot.LevelShort(route_bot.NoPrey)), Some(NotSettled)),
+    #(
+      rule(route_bot.LevelShort(route_bot.HuntOver(tutorial_bot.NoPreyStands))),
+      Some(NotSettled),
+    ),
+    #(
+      rule(route_bot.LevelShort(route_bot.HuntOver(tutorial_bot.DiedTooOften))),
+      Some(Bot),
+    ),
+    #(
+      rule(
+        route_bot.LevelShort(
+          route_bot.HuntOver(tutorial_bot.CouldNotFight("no reach")),
+        ),
+      ),
+      Some(Bot),
+    ),
+    #(
+      rule(route_bot.LevelShort(route_bot.KillBound(bound: 200, kills: 205))),
+      Some(Bot),
+    ),
+    #(bot(tutorial_bot.NoFightingAbility(fight_plan.NoKiller([]))), Some(Bot)),
+    #(bot(tutorial_bot.PressRefused(1, [5])), Some(Bot)),
+    #(bot(tutorial_bot.PressRefusedDead(1, [5], None)), Some(Bot)),
+    #(bot(tutorial_bot.NoChoiceOffered(0)), Some(Bot)),
+    #(bot(tutorial_bot.ChoiceRefused(1, 1, 0)), Some(Bot)),
+    #(bot(tutorial_bot.RepeatedDeath(Some(1), 3, None)), Some(Bot)),
+    #(bot(tutorial_bot.GroupCreature(1, 5)), Some(Bot)),
+    #(bot(tutorial_bot.TurretFlowNotOnARealClock(1)), Some(Bot)),
+    #(plan(quest_plan.UnhandledObjective(1, 0, 11)), Some(Bot)),
+    #(plan(quest_plan.NoToolUnit(1, 0)), Some(Bot)),
+    #(plan(quest_plan.NoGiver(1)), Some(Server)),
+    #(plan(quest_plan.NoReceiver(1)), Some(Server)),
+    #(plan(quest_plan.NoTerminal(1)), Some(Server)),
+    #(plan(quest_plan.UnknownQuest(1)), Some(Server)),
+    #(bot(tutorial_bot.MissingSpawn(1)), Some(Server)),
+    #(bot(tutorial_bot.QuestGranted(1)), Some(Server)),
+    #(plan(quest_plan.HeldObjective(1, 0)), Some(NotSettled)),
+    #(plan(quest_plan.NoNextQuest), Some(NotSettled)),
+    #(bot(tutorial_bot.NoUnitStands([1])), Some(NotSettled)),
+    #(bot(tutorial_bot.StuckAfterTheLanding("a", "b")), Some(NotSettled)),
+    #(bot(tutorial_bot.RideRefused(38, "no entry")), Some(NotSettled)),
+    #(report.Stuck("enter the simulation: no 0x636"), Some(NotSettled)),
+    #(report.Overdue(1000), Some(Bot)),
+    #(report.BotCrashed("badmatch"), Some(Bot)),
+    #(report.ServerFailed("the socket closed"), Some(Server)),
+  ]
+  list.each(cases, fn(row) {
+    let #(ending, wanted) = row
+    assert report.tag(ending:) == wanted as string.inspect(ending)
+  })
+}
+
+pub fn a_kill_bound_stop_names_the_bound_and_the_kills_and_no_quest_marked_is_none_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let text =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: gathered([Stood(MarkedDone([])), heard(entry())]),
+      ending: report.RuleStopped(
+        route_bot.LevelShort(route_bot.KillBound(bound: 200, kills: 205)),
+      ),
+    )
+  assert string.contains(text, "the bound of 200 kills, with 205 made") as text
+  assert string.contains(text, "quests marked done: none") as text
+  assert string.contains(text, "Inside a zone the bot moves in one frame")
+    as text
+}
+
+pub fn a_prepared_leg_marks_done_only_the_prerequisites_outside_its_zones_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The leg's zones are those under WorldZone 35. Quest2 9112 of zone 35 asks 10528 or 6760,
+  // of other zones, and theirs go back through 10518 to 10540; 3667 asks 3479 and 3480,
+  // of zone 35 itself (`table_rows -- Quest2 9112 3667 10528`).
+  let tables = fixture_tables.shared()
+  let zones = top_zone.zones_under(tables:, world_zone_id: 35)
+  let marked = route_bot.marked_done(tables:, zones:, side: route_bot.Exile)
+  assert list.sort(marked, int.compare)
+    == [6760, 8913, 10_518, 10_519, 10_520, 10_525, 10_528, 10_540]
+}
+
+/// A clock that stands still and a wait that takes `told` events and then says the limit has
+/// passed.
+fn limit_after(told told: Int) -> report.Hooks {
+  let quota = process.new_subject()
+  list.each(list.repeat(Nil, told), fn(_) { process.send(quota, Nil) })
+  report.Hooks(now_ms: fn() { 0 }, receive: fn(selector, wait) {
+    let left = case wait {
+      None -> Ok(Nil)
+      Some(_) ->
+        already_there.look(
+          from: quota,
+          because: "this process sent the quota to itself",
+        )
+    }
+    result.map(left, fn(_) { process.selector_receive_forever(selector) })
+  })
+}
+
+pub fn a_crashed_or_overdue_bot_still_gives_a_report_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let told = [heard(entry()), heard([level(3)])]
+  let tell_all = fn(tell: fn(report.Note) -> Nil) { list.each(told, tell) }
+  let #(kept, ending) =
+    report.collected(
+      hooks: report.real_hooks(),
+      limit_ms: 10_000,
+      work: fn(tell) {
+        tell_all(tell)
+        report.RuleStopped(route_bot.Reached)
+      },
+    )
+  assert ending == report.RuleStopped(route_bot.Reached)
+  assert report.reached(kept) == 3
+  let #(kept, ending) =
+    report.collected(
+      hooks: report.real_hooks(),
+      limit_ms: 10_000,
+      work: fn(tell) {
+        tell_all(tell)
+        panic as "the bot's own bug"
+      },
+    )
+  let assert report.BotCrashed(words:) = ending as string.inspect(ending)
+  assert string.contains(words, "the bot's own bug")
+  assert report.reached(kept) == 3 as "what was heard before the crash"
+  let #(kept, ending) =
+    report.collected(
+      hooks: limit_after(told: 2),
+      limit_ms: 600_000,
+      work: fn(tell) {
+        tell_all(tell)
+        process.sleep_forever()
+        report.RuleStopped(route_bot.Reached)
+      },
+    )
+  assert ending == report.Overdue(600_000) as string.inspect(ending)
+  assert report.reached(kept) == 3 as "what was heard before the limit"
+}
+
+pub fn a_needed_ride_is_tagged_server_and_a_wait_on_a_quest_not_settled_test() -> Nil {
+  use <- owned_test.run(5000)
+  let plan = fn(reason) { report.BotStopped(tutorial_bot.Unplayable(reason)) }
+  // A ride is a server step of its own; why a named quest is not offered is not settled.
+  assert report.tag(ending: plan(quest_plan.NeedsRide(1, 0, False)))
+    == Some(Server)
+  // A goal with no marker: nothing says what would reach it.
+  assert report.tag(ending: plan(quest_plan.NoZoneMarker(1, 0)))
+    == Some(NotSettled)
+  assert report.tag(ending: plan(quest_plan.WaitsOnQuest(1, 0, 2)))
+    == Some(NotSettled)
+}

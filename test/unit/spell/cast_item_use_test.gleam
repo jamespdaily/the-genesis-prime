@@ -22,7 +22,6 @@
 //// - `opcode.0x7fc`: the refusal carries the client's cast id, the spell and the result.
 
 import connection/intent_support
-import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse} as use_message
@@ -42,6 +41,7 @@ import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate.{type Target, Usable}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
@@ -189,7 +189,6 @@ fn used_with(
     },
     activations: activate.activations(tables:),
     shortcuts: shortcut_spell.shortcuts(tables:),
-    tables:,
     item_cast_of: fn(item) {
       cast_state.Item(
         item_level: passed_in_value.level_of_item(tables:, item2_id: item),
@@ -2407,9 +2406,18 @@ fn mount_item_used(
   item2 item2: Int,
   collected collected: List(ability_book.Collected),
 ) -> Result(cast_state.Used, cast_state.Refusal) {
+  mount_item_used_by(state: cast_state.new(), item2:, collected:)
+}
+
+/// `mount_item_used` with the casts of `state` on the caster.
+fn mount_item_used_by(
+  state state: State,
+  item2 item2: Int,
+  collected collected: List(ability_book.Collected),
+) -> Result(cast_state.Used, cast_state.Refusal) {
   used_with(
     tables: tables(),
-    state: cast_state.new(),
+    state:,
     caster: cast_state.Caster(..throwing(), collected:),
     held: Some(item2),
     charges: 1,
@@ -2437,6 +2445,7 @@ pub fn a_known_mount_is_not_learned_twice_test() -> Nil {
         position: 0,
         base: Spell4BaseId(8740),
         kind: ability_book.Mount,
+        ends_at_unix_ms: None,
       ),
     ])
     as "a known mount's item is not: no spend follows, so it stays"
@@ -2456,6 +2465,7 @@ pub fn a_held_pets_item_is_not_used_up_test() -> Nil {
         position: 0,
         base: Spell4BaseId(54_313),
         kind: ability_book.Pet,
+        ends_at_unix_ms: None,
       ),
     ])
     as "a held pet's item is not"
@@ -2498,15 +2508,51 @@ pub fn a_mount_item_with_the_mounts_gate_is_used_where_a_mount_may_be_called_tes
   Nil
 }
 
-/// Item2 49854 casts Spell4 77357, whose UnlockMount row has a duration of 7,200,000 ms: a
-/// rental, which the server does not give.
-pub fn a_rented_mount_item_is_refused_with_its_reason_test() -> Nil {
+/// Item2 49854 casts Spell4 77357, whose UnlockMount row rents the mount of Spell4 77358 for
+/// 7,200,000 ms. A licence whose rental still runs is refused as a known mount's item is
+/// (`0x1403b1f40`), so it stays.
+pub fn a_rental_licence_is_used_unless_its_rental_runs_test() -> Nil {
   use <- owned_test.run(60_000)
-  let assert Ok(cast_state.Frames(effects:, ..)) = mount_item_used(49_854, [])
-    as "no cast starts, so the item stays"
-  assert support.refusals(effects:) == [cast_result.IllegalSpellCast]
-  assert list.any(support.logs(effects:), fn(line) {
-    string.contains(line.1, "rents the mount for 7200000 ms")
+  let assert Ok(cast_state.Started(press:, ..)) = mount_item_used(49_854, [])
+    as "the licence is used"
+  assert press.gives.collected == [77_358]
+  let assert Ok(cast_state.Frames(effects:, ..)) =
+    mount_item_used(49_854, [
+      ability_book.Collected(
+        spell4_id: 77_358,
+        position: 0,
+        base: Spell4BaseId(53_339),
+        kind: ability_book.Mount,
+        ends_at_unix_ms: Some(1),
+      ),
+    ])
+    as "its rental runs"
+  assert support.refusal_results(effects:) == [320]
+}
+
+/// The ItemSpecial rows of the three licences (8741, 8751, 9136) name Prerequisite 36102: under
+/// no spell of group 576, which the licences and their buffs are of. The client tests that at
+/// no use (`ItemSpecial.prerequisiteIdGeneric00`), so the server refuses it. 17 is a guess: the
+/// result of an item's other condition that fails.
+pub fn a_licence_is_refused_while_any_licence_runs_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(buff) = spell_plan.rental_buff(tables: tables(), mount: 77_504)
+    as "the Equivar's buff is planned"
+  let #(renting, _) =
+    cast.lent_started(
+      cast: cast_state.new(),
+      caster: throwing(),
+      spell: buff,
+      left_ms: 3_600_000,
+      now: support.at(ms: 0),
+    )
+  list.each([49_854, 49_979, 74_276], fn(item2) {
+    let licence = int.to_string(item2)
+    let assert Ok(cast_state.Started(..)) = mount_item_used(item2, [])
+      as { licence <> " is used with no licence running" }
+    let assert Ok(cast_state.Frames(effects:, ..)) =
+      mount_item_used_by(state: renting, item2:, collected: [])
+      as { licence <> " is not used under the Equivar's" }
+    assert support.refusal_results(effects:) == [17]
   })
-    as "the log names what is missing"
 }

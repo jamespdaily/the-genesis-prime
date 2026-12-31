@@ -25,9 +25,12 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/table/target_group as target_group_row
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/target_group
 import genesis_prime/map/objective_spawn.{type Placed}
+import genesis_prime/map/objective_spawn_report
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/place_count
@@ -44,6 +47,7 @@ import gleam/string
 import support/character_tables
 import support/client_tables
 import support/collect_placement_support as collect
+import support/creature_set_support
 import support/fixture_tables
 import support/place_support
 import support/planted_table.{type Cell, Float, Integer}
@@ -121,7 +125,11 @@ pub fn placed_checklist_units_have_distinct_indexes_under_32_test() -> Nil {
   let given =
     checklist_index.assign(
       tables:,
-      candidates: collect.candidates_of(tables:, rows: units),
+      candidates: collect.candidates_of(
+        tables:,
+        rows: units,
+        sets: creature_set.none(),
+      ),
     )
     |> dict.values
   assert list.length(given) == 10
@@ -208,15 +216,18 @@ pub fn an_objective_with_stored_spawns_is_not_placed_again_test() -> Nil {
     marked(objective: 21_294, circles: [circle], count: 5),
   ])
   let tables = character_tables.content_over(tables: changed)
-  let stored_elsewhere = [
-    collect.stored(tables:, id: 1, creature_id: creature, world_id: 426),
-  ]
+  // Stored units count wherever they are: the objective's count of them serves it (with
+  // fewer, the ones it misses are stood: objective_spawn_test).
+  let stored_elsewhere =
+    list.map([1, 2, 3, 4, 5], fn(id) {
+      collect.stored(tables:, id:, creature_id: creature, world_id: 426)
+    })
   assert collect.checklist_units(
       placed: collect.placed_over(tables:, stored: stored_elsewhere),
       creature:,
     )
     == []
-    as "a stored spawn of the group's creature in any world serves the objective"
+    as "the count of stored spawns of the group's creature, in any world, serves the objective"
   assert list.length(collect.checklist_units(
       placed: collect.placed_in(tables:, worlds: [3460]),
       creature:,
@@ -266,7 +277,7 @@ fn group_of(
 
 /// Whether one gap of the placement holds every one of the words.
 fn a_gap_names(words: List(String)) -> Bool {
-  list.any(objective_spawn.gaps(), fn(entry) {
+  list.any(objective_spawn_report.gaps(), fn(entry) {
     list.all(words, string.contains(entry.missing, _))
   })
 }
@@ -415,13 +426,13 @@ pub fn type_14_objectives_with_no_circle_are_counted_gaps_test() -> Nil {
     list.partition(uncircled, fn(pair) {
       place_count.places(tables: real.tables, objective: pair.0) != []
     })
-  assert list.length(bare) == 47 && list.length(directed) == 10
+  assert list.length(bare) == 47 && list.length(directed) == 9
   list.each(uncircled, fn(pair) {
     assert group_of(real:, objective_id: { pair.0 }.id)
       == objective_spawn.StepWithoutCircle
   })
   assert a_gap_names(["47", "no circle"])
-  assert a_gap_names(["10", "QuestDirection"])
+  assert a_gap_names(["9", "QuestDirection"])
 }
 
 pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil {
@@ -435,6 +446,10 @@ pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil 
       rows: list.append(
         real.stored,
         objective_spawn.rows_of(placement_of(real)),
+      ),
+      sets: creature_set.taken_of(
+        rows: creature_set_support.migrated_rows(),
+        tables: real.tables,
       ),
     )
   let types = set.from_list([10, 14, 18])
@@ -456,6 +471,10 @@ pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil 
     |> list.map(fn(found) { found.1 })
     |> list.unique
     |> list.sort(int.compare)
+  // Objectives 8895, 11515 and 11516 talk by creature set: the units of the creature_set
+  // table's creatures are their targets.
+  assert list.filter([8895, 11_515, 11_516], list.contains(short, _)) == []
+    as "a talk goal by creature set has as many units as its count"
   assert short
     == list.sort(
       list.append(
@@ -499,7 +518,8 @@ fn standings_of(
   tables tables: store.Tables,
   rows rows: List(Row),
 ) -> List(unit_standing.Standing) {
-  let candidates = collect.candidates_of(tables:, rows:)
+  let candidates =
+    collect.candidates_of(tables:, rows:, sets: creature_set.none())
   let given = checklist_index.assign(tables:, candidates:)
   list.map2(rows, candidates, fn(row: Row, candidate) {
     unit_standing.Standing(
@@ -530,27 +550,38 @@ pub fn a_place_counted_objective_counts_its_placed_units_at_its_places_test() ->
     |> list.filter(fn(row) {
       group_of(real:, objective_id: row.id) == objective_spawn.StepPlaced
     })
-  // Quests 6279 and 6512 (QuestObjective 9730 and 10099, count 5, QuestDirection 2489).
-  assert list.map(placed_counted, fn(row) { row.id }) == [9730, 10_099]
-  list.each(placed_counted, fn(row) {
+  // Quests 6279 and 6512 (QuestObjective 9730 and 10099, count 5, QuestDirection 2489), and
+  // 9537 (18202, count 6).
+  let assert [first, second, short] = placed_counted
+    as "three place-counted objectives are placed"
+  assert #(first.id, second.id, short.id) == #(9730, 10_099, 18_202)
+  let counted_at = fn(objective_id, location: world_location2.WorldLocation2) {
+    place_objective.indexes_counted(
+      tables: real.tables,
+      objective_id:,
+      place: place_support.at(
+        world_id: location.world_id,
+        world_zone_id: location.world_zone_id,
+        x: location.position0,
+        y: location.position1,
+        z: location.position2,
+      ),
+      standing: fn() { standing },
+    )
+  }
+  // 18202 stays short of its 6: the world database stores 4 of its units, 3 of them 1 to 4 m
+  // outside their places (46061, 46058 and 46062), circles of 1 m. So only the stored one in
+  // 46057 and the 2 the placement stands, at 46059 and 46060, count.
+  assert place_count.places(tables: real.tables, objective: short)
+    |> list.filter(fn(location) { counted_at(short.id, location) != [] })
+    |> list.map(fn(location) { location.id })
+    == [46_059, 46_060, 46_057]
+    as "18202 counts a unit at three of its places"
+  list.each([first, second], fn(row) {
     let places = place_count.places(tables: real.tables, objective: row)
     assert list.map(places, fn(location) { location.id })
       == [52_820, 52_821, 52_822, 52_823, 52_824, 52_825, 52_826]
-    let counted =
-      list.map(places, fn(location) {
-        place_objective.indexes_counted(
-          tables: real.tables,
-          objective_id: row.id,
-          place: place_support.at(
-            world_id: location.world_id,
-            world_zone_id: location.world_zone_id,
-            x: location.position0,
-            y: location.position1,
-            z: location.position2,
-          ),
-          standing: fn() { standing },
-        )
-      })
+    let counted = list.map(places, counted_at(row.id, _))
     assert list.all(counted, fn(indexes) { list.length(indexes) == 1 })
       as {
         "each of the seven places of objective "
@@ -591,13 +622,15 @@ pub fn the_checklist_placement_counts_are_pinned_test() -> Nil {
       list.length(placed.checklist_rows),
       by_world,
     )
-    == #([5, 147, 5], 703, [
-      #(22, 40),
-      #(51, 119),
+    // 21 of the units, of 8 objectives, are the ones a checklist short of stored units
+    // misses: 4847, 5361, 6170, 7793, 9195, 15356, 16300 and 18202.
+    == #([6, 154, 5], 724, [
+      #(22, 48),
+      #(51, 126),
       #(426, 6),
       #(790, 15),
       #(990, 3),
-      #(1061, 164),
+      #(1061, 170),
       #(1064, 3),
       #(1068, 87),
       #(1387, 5),
@@ -687,7 +720,7 @@ pub fn the_coverage_lists_the_checklist_placement_numbers_test() -> Nil {
     step_class.render_placement(placement: measured),
     "a checklist that counts more units than the 32 checklist indexes of a mask: ",
   )
-  assert list.any(objective_spawn.report(placed:), fn(line) {
+  assert list.any(objective_spawn_report.report(placed:), fn(line) {
     string.starts_with(
       line,
       "checklist objectives: placed "

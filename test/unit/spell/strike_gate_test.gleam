@@ -168,6 +168,7 @@ fn selection(
     leaves_out_primary: False,
     heals: [],
     stacks: [],
+    foe: None,
   )
 }
 

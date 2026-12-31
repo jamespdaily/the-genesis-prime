@@ -33,6 +33,7 @@ import support/event_wait
 import support/language_file_support
 import support/owned_key
 import tools/dev_database
+import tools/import_world_data
 import tools/open_wait
 
 /// The folder that holds the planted file of the world database
@@ -118,6 +119,13 @@ pub fn psql(database database: String, sql sql: String) -> String {
     )
     as "the query ran"
   string.trim(output)
+}
+
+/// The number a column of `psql` holds, as Postgres writes it.
+pub fn number(text: String) -> Float {
+  let assert Ok(value) = import_world_data.number(text)
+    as { "a number as Postgres writes it: " <> text }
+  value
 }
 
 /// The count a `select count(*)` gives.
@@ -388,6 +396,25 @@ pub fn list_of(creature creature: Int) -> String {
   <> ")"
 }
 
+/// The creatures whose drop lists `priv/migrations/0183_quest_start_drops.sql` and
+/// `0188_skeech_hag_drops.sql` write by hand, as the items of an SQL list.
+pub const start_drop_creatures =
+  "21534, 24878, 30321, 35991, 39644, 25989, 27358, 26620"
+
+/// Removes the drop lists of `start_drop_creatures`, which a migrated database holds, so that
+/// the lists a test reads or counts are its own.
+pub fn without_the_start_drop_lists(database database: String) -> Nil {
+  change(
+    database:,
+    sql: "delete from creature_drop where list_id in (select id from creature_drop_list where creature_id in ("
+      <> start_drop_creatures
+      <> "));
+delete from creature_drop_list where creature_id in ("
+      <> start_drop_creatures
+      <> ");",
+  )
+}
+
 /// The text Postgres refused the statement with, or fails the test when it ran.
 pub fn refused(
   database database: String,
@@ -407,6 +434,14 @@ pub fn refused(
 /// read from a database of the test's own.
 pub fn objective_ids(table table: String) -> Set(Int) {
   let database = database_support.new_database(on: database_support.shared())
+  objective_ids_in(database:, table:)
+}
+
+/// The QuestObjective ids the database holds in the table, as `objective_ids` reads them.
+pub fn objective_ids_in(
+  database database: String,
+  table table: String,
+) -> Set(Int) {
   let assert Ok(rows) = objective_set.rows(db: connect(database:))
     as "the query ran"
   set.from_list(objective_set.ids(rows:, table:))

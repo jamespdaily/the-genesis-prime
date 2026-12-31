@@ -7,6 +7,7 @@
 //// counts one and a move inside the bank counts none are a server choice, as is what a drop on
 //// a taken slot does.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/guilds/guild_bank_change.{
@@ -182,6 +183,8 @@ fn facts(world: World, member: Int) -> guild_change.Facts {
       permissions: 0,
     )
   Facts(
+    kind: Some(guild_kind.guild),
+    memberships: 1,
     actor: case world.standing && list.contains(world.members, member) {
       True -> Some(membership)
       False -> None
@@ -579,6 +582,8 @@ pub fn guild_bank_limit_counts_one_for_each_withdrawal_and_each_tab_test() -> Ni
   let withdraws = fn(guid: Int, tab: Int, slot: Int, count: Int, day, taken) {
     let facts =
       Facts(
+        kind: Some(guild_kind.guild),
+        memberships: 1,
         actor: Some(Membership(
           guild: ours,
           character: store.character_id(3),

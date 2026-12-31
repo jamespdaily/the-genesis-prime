@@ -133,7 +133,7 @@
 ////   window itself (`0x1403a71f0`). The client marks a unit so when its Creature2
 ////   activationFlags hold bit 0x8000 (`0x140479560`). A money move (0x04A8) carries no unit,
 ////   so it is made only while this window is held and its unit passes the check again
-////   (`guild_banker_held`).
+////   (`unit_window_held`).
 //// - **A converter's click** (kind 40 for items into items, 41 for the kinds that give
 ////   reputation) is answered with nothing: the client opens its own window
 ////   (`Creature2.resourceConversionGroupId`). A conversion (0x00D7) carries no unit, so it is
@@ -142,12 +142,16 @@
 //// - **A commodity broker's click** (kind 75) is answered with nothing: the client opens its own
 ////   window inside the click (`0x1403a71f0`), and marks a unit so when its Creature2
 ////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.market`). A post is taken
-////   only while the window is held and its unit passes the same check (`broker_held`); a
+////   only while the window is held and its unit passes the same check (`unit_window_held`); a
 ////   cancel, the prices and the player's own orders need no window.
 //// - **An auctioneer's click** (kind 76) is as the broker's: the client opens its own window and
 ////   marks a unit so when its Creature2 activationFlags hold bit 0x40000
 ////   (`Creature2.activationFlags.market`). A post and a bid are taken only while the window is
-////   held (`auctioneer_held`); a cancel, a search and the player's own auctions need no window.
+////   held (`unit_window_held`); a cancel, a search and the player's own auctions need no window.
+//// - **A stylist's click** (kind 69) is as the broker's: the client opens its own window and
+////   marks a unit so when its Creature2 activationFlags hold bit 0x1000
+////   (`Creature2.activationFlags.stylist`). A new look is taken only while the window is held
+////   (`unit_window_held`).
 //// - **A flight path creature's click** (kinds 45 to 48) is answered with no window of the
 ////   server's: the client opens its taxi map or the shuttle's prompt inside the click
 ////   (`0x140c48150.taxi_and_chair`), and the window is held on the unit. The client sends the one
@@ -162,7 +166,7 @@
 ////   client sends no click of the quest, trainer and station kinds that fails a check, so the
 ////   order of theirs is the server's own choice; each kind keeps its own refusals.
 //// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31, 40, 41, 43 to 48, 66 to
-////   68, 70, 75 and 76 waits for a step of its own.
+////   70, 75 and 76 waits for a step of its own.
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
 
@@ -189,6 +193,8 @@ import genesis_prime/platform/store/store.{type HeldTradeskill}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/creature/creature_set.{type Sets}
+import genesis_prime/shared/creature/killed_unit
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/unit/interaction_player
@@ -262,6 +268,8 @@ pub type OpenWindow {
   Auctioneer(unit_id: Int)
   /// The converter's window is open on this creature, opened by a click of `kind`.
   Converter(unit_id: Int, kind: Int)
+  /// The stylist's window is open on this unit.
+  Stylist(unit_id: Int)
   /// The taxi map or the shuttle's prompt is open on this flight path creature.
   FlightPath(unit_id: Int)
 }
@@ -442,6 +450,12 @@ pub const guild_bank_kind = 72
 /// The Creature2 activationFlags bit of a guild banker (`0x140479560`).
 const guild_bank_flag = 0x8000
 
+/// The kind of a request to open a stylist's window (`Creature2.activationFlags.stylist`).
+pub const stylist_kind = 69
+
+/// The Creature2 activationFlags bit of a stylist (`Creature2.activationFlags.stylist`).
+const stylist_flag = 0x1000
+
 /// The kind of a request to open the commodity exchange's window (`0x1403a71f0`).
 pub const commodity_kind = 75
 
@@ -507,6 +521,7 @@ pub fn take(
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
+  sets sets: Sets,
   vendors vendors: Vendors,
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
@@ -525,6 +540,7 @@ pub fn take(
               player:,
               facts:,
               tables:,
+              sets:,
               offers:,
               talk_targets:,
             )
@@ -708,6 +724,8 @@ fn flagged_window(
         "an auctioneer",
         Auctioneer(unit_id:),
       )
+    _ if kind == stylist_kind ->
+      window(StylistClick, Flag(stylist_flag), "a stylist", Stylist(unit_id:))
     _ if kind == engraving_kind ->
       window(
         StationClick,
@@ -782,17 +800,6 @@ pub fn registrar_held(
   )
 }
 
-/// Whether a registrar's window is held and its unit still passes the click's check, for the
-/// change of a guild's standard, which names no unit.
-pub fn any_registrar_held(
-  window window: Option(OpenWindow),
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Bool {
-  unit_window_held(window:, kind: registrar_kind, player:, facts:, tables:)
-}
-
 /// Whether the window held is the one a click of `kind` opens on the unit, and the unit still
 /// passes that click's check.
 fn flagged_held(
@@ -811,40 +818,10 @@ fn flagged_held(
   }
 }
 
-/// Whether the broker's window is held and its unit still passes the click's check.
-pub fn broker_held(
-  window window: Option(OpenWindow),
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Bool {
-  unit_window_held(window:, kind: commodity_kind, player:, facts:, tables:)
-}
-
-/// Whether the auctioneer's window is held and its unit still passes the click's check.
-pub fn auctioneer_held(
-  window window: Option(OpenWindow),
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Bool {
-  unit_window_held(window:, kind: auction_kind, player:, facts:, tables:)
-}
-
-/// Whether a guild bank's window is held and its unit still passes the click's check.
-pub fn guild_banker_held(
-  window window: Option(OpenWindow),
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Bool {
-  unit_window_held(window:, kind: guild_bank_kind, player:, facts:, tables:)
-}
-
-/// Whether the window held is the one a click of `kind` opens on the unit it holds, for a
-/// request that names no unit (a market's, a guild's), and that unit still passes the
-/// click's check.
-fn unit_window_held(
+/// Whether the window held is the one a click of `kind` opens on the unit it holds, and that
+/// unit still passes the click's check: for a request that names no unit (a market's, a
+/// guild's, a stylist's).
+pub fn unit_window_held(
   window window: Option(OpenWindow),
   kind kind: Int,
   player player: interaction_player.Player,
@@ -855,7 +832,8 @@ fn unit_window_held(
     Some(Broker(unit_id:))
     | Some(Auctioneer(unit_id:))
     | Some(GuildBanker(unit_id:))
-    | Some(Registrar(unit_id:)) ->
+    | Some(Registrar(unit_id:))
+    | Some(Stylist(unit_id:)) ->
       flagged_held(window:, kind:, unit_id:, player:, facts:, tables:)
     None
     | Some(Vendor(..))
@@ -971,7 +949,8 @@ fn dialog_effects(unit_id unit_id: Int, talked talked: Talked) -> List(Effect) {
   list.flatten([[OpenDialog(unit_id:)], counted, told])
 }
 
-/// The unit whose dialog the player may open: the unit is a shown creature or static
+/// The unit whose dialog the player may open, which a talk goal reads with its creature's
+/// set of `sets` (`killed_unit.of`): the unit is a shown creature or static
 /// object that is alive, not Hostile to the player and within reach, and either one an
 /// open objective names (`talk_targets`, whatever its row gives), or one whose row gives
 /// or receives a quest that `offers` says the player's log shows. The client's check
@@ -983,6 +962,7 @@ fn talked_to(
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
+  sets sets: Sets,
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
 ) -> Result(Talked, Declined) {
@@ -999,7 +979,12 @@ fn talked_to(
           talkable
         let row = spawn.row_of_spawned(tables:, creature_id:)
         let unit =
-          spawn.shown_unit(creature: row, faction_id: talkable.faction_id)
+          killed_unit.of(
+            sets:,
+            creature_id:,
+            faction_id: id.Faction2Id(talkable.faction_id),
+            row:,
+          )
         let target = talk_targets(unit, checklist_index)
         use <- bool.guard(
           when: !target
@@ -1040,6 +1025,7 @@ pub type Click {
   BankClick
   RegistrarClick
   MarketClick
+  StylistClick
   /// A creature whose window converts resources.
   ConverterClick
 }
@@ -1086,6 +1072,7 @@ pub fn click_check(
     | unit_facts.Object(talkable:), BankClick
     | unit_facts.Object(talkable:), RegistrarClick
     | unit_facts.Object(talkable:), MarketClick
+    | unit_facts.Object(talkable:), StylistClick
     | unit_facts.Object(talkable:), ConverterClick
     -> Ok(talkable)
     unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer(..), _ ->
@@ -1135,6 +1122,7 @@ pub fn click_check(
     | BankClick
     | RegistrarClick
     | MarketClick
+    | StylistClick
     | ConverterClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())
@@ -1338,6 +1326,7 @@ pub fn bank_held(
     | Some(Broker(..))
     | Some(Auctioneer(..))
     | Some(Converter(..))
+    | Some(Stylist(..))
     | Some(FlightPath(..))
     | None -> None
   }

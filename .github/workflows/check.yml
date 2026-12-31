@@ -130,8 +130,9 @@ jobs:
   # work, which costs no wall time. A change in the light set runs the `fast` legs only, and a
   # change no bot reads skips the legs marked `bots` (the two bot-measure parts, which the
   # nightly runs in full): the steps of the others are skipped, so their jobs end `success`
-  # and the gate never accepts a skipped job. The leg marked `spawns` (spawn-counts, the two whole-data
-  # tests that count the stored creatures) is skipped the same way by a change that cannot move them. A network step is run again once
+  # and the gate never accepts a skipped job. The leg marked `spawns` (spawn-counts, the whole-data tests
+  # that count the stored creatures and that check the place files) is skipped the same way by a change that
+  # can move neither. A network step is run again once
   # when it fails, and a second failure fails the leg. The build is saved by the gleam-build
   # leg only. A run of a push to main whose tree a passed pull request tested runs none.
   part:

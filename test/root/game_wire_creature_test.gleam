@@ -626,6 +626,93 @@ pub fn a_quest_object_with_a_fluff_row_is_used_and_a_second_player_sees_it_end_t
   login_support.stop(started)
 }
 
+// Whole server: the press at the tank, the cast's go, the map's relay, the creature's own timer, the kill the map shares and the quest's progress need the connection, the unit, the map and the creature under a listener and the driven clock
+pub fn a_pressed_tank_counts_for_its_quest_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 24255, the Hellfire Tank, one of the two of TargetGroup 3737, which objective
+  // 8231 of quest 5583 asks to kill two of. Its activate cast takes 1000 ms (Creature2
+  // activateSpellCastTime) and Spell4Effects 104399 takes all its health 3,000 ms after it.
+  let tank =
+    creature_spawn.Spawn(
+      ..spawn_support.loaded(creature_id: 24_255, level: 6),
+      id: spawn_id.SpawnId(1),
+      place: beast_place(x: -44.5, z: -96.5),
+    )
+  let time = driven_time.new()
+  let started =
+    world_with_spawns_respawning(
+      spawns: [tank],
+      respawn_ms: 60_000,
+      tables: fixture_tables.shared(),
+      time:,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(player, shown, have) =
+    player_beside_the_spawn(
+      started:,
+      time:,
+      number: 1,
+      character_name: "Zed Qu",
+      holding: fn(character) {
+        let assert Ok(_) =
+          pog.query(
+            "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, 5583, 1, 0, true, 0, '{0,0}', 0, '{0,0}', '{0,0,0,0,0,0}', '{}', '{}')",
+          )
+          |> pog.parameter(pog.int(character))
+          |> pog.execute(pool)
+          as "the character holds quest 5583"
+        Nil
+      },
+    )
+  let assert [seen] =
+    list.filter(game_client.creatures_created_in(frames: shown), fn(creature) {
+      creature.creature_id == 24_255
+    })
+    as "the player's client is shown the tank once"
+  let assert Ok(press) =
+    cast_activate.encode(CastActivate(
+      client_cast_id: 1,
+      target_unit_id: seen.unit_id,
+    ))
+  game_client.send_world(
+    game: player,
+    message_id: cast_activate.message_id,
+    body: press,
+  )
+  let #(pressed, have) = read_settled(time:, game: player, have:)
+  driven_time.advance(time:, ms: 1000)
+  let #(went, have) = read_settled(time:, game: player, have:)
+  driven_time.advance(time:, ms: 2999)
+  let #(before, have) = read_settled(time:, game: player, have:)
+  let early = list.flatten([pressed, went, before])
+  assert game_client.deaths_in(frames: early) == []
+    as "no 0x88c before 3,000 ms after the go"
+  assert quest_progress(early) == []
+    as "quest 5583 counts nothing at the press or the go"
+
+  driven_time.advance(time:, ms: 1)
+  let #(fell, _have) = read_settled(time:, game: player, have:)
+  assert game_client.deaths_in(frames: fell) == [#(seen.unit_id, True)]
+    as "0x88c for the tank at 3,000 ms"
+  assert removed_units(fell) == [] as "no 0x355 beside it: the corpse lies"
+  assert quest_progress(fell)
+    == [QuestObjectiveProgress(quest_id: 5583, objective_index: 0, progress: 1)]
+    as "objective 8231 of quest 5583 goes from 0 to 1 at the death"
+  game_client.close(game: player)
+  login_support.stop(started)
+}
+
+/// The quest objectives the frames advance.
+fn quest_progress(
+  frames: List(Frame),
+) -> List(quest_objective_progress.QuestObjectiveProgress) {
+  game_connection_support.decoded(
+    frames,
+    quest_objective_progress.message_id,
+    quest_objective_progress.decode,
+  )
+}
+
 /// The units the frames' 0x355s remove.
 fn removed_units(frames: List(Frame)) -> List(Int) {
   game_connection_support.decoded(

@@ -39,8 +39,8 @@
 ////   at its own last news or the last move of the unit it faces (`with_resolved_ids`,
 ////   `ShownCreature.faced_yaw`).
 //// - **An ally** is another player of the picture who shares the caster's group or whose
-////   disposition toward the caster is Friendly (`GetUnitDispositionTo` 0x14045a950), alive and
-////   placed (`ally_candidates`): the
+////   disposition toward the caster is Friendly (`GetUnitDispositionTo` 0x14045a950), and is not
+////   the caster's duel opponent, alive and placed (`ally_candidates`): the
 ////   units an area that finds the caster's allies selects from. It carries the health it
 ////   misses, its copy's maximum less its health (genesis_prime/unit/sight/player_state).
 //// - **Another player's unit** keeps what a press at it judges (genesis_prime/unit/sight/player_state):
@@ -555,6 +555,20 @@ pub fn pose_of(
   }
 }
 
+/// What the picture holds of the unit `unit_id` when it shows a player.
+pub fn player_of(
+  picture picture: Picture,
+  unit_id unit_id: Int,
+) -> Result(PlayerState, Nil) {
+  case dict.get(picture, unit_id) {
+    Ok(ShownPlayer(state:)) -> Ok(state)
+    Ok(ShownCreature(..))
+    | Ok(ShownObject(..))
+    | Ok(ShownPet(..))
+    | Error(Nil) -> Error(Nil)
+  }
+}
+
 /// Where a strike centres an area on another unit: a creature at its pose (`pose_of`), a
 /// player at the place its last position command gave with no facing (yaw 0.0), and no
 /// centre for an object, a player with no place yet or a unit the picture does not show. A
@@ -812,6 +826,28 @@ pub fn with_player_group(
 ) -> Picture {
   with_player_state(picture:, unit_id:, change: fn(state) {
     PlayerState(..state, group_id:)
+  })
+}
+
+/// The picture with the shown player's PvP flags changed.
+pub fn with_player_pvp_flags(
+  picture picture: Picture,
+  unit_id unit_id: Int,
+  pvp_flags pvp_flags: Int,
+) -> Picture {
+  with_player_state(picture:, unit_id:, change: fn(state) {
+    PlayerState(..state, pvp_flagged: player_state.flagged(pvp_flags:))
+  })
+}
+
+/// The picture with the viewer's duel with the player `unit_id` started or ended.
+pub fn with_player_dueling(
+  picture picture: Picture,
+  unit_id unit_id: Int,
+  dueling dueling: Bool,
+) -> Picture {
+  with_player_state(picture:, unit_id:, change: fn(state) {
+    PlayerState(..state, dueling:)
   })
 }
 

@@ -124,6 +124,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/world/grid_point
 import genesis_prime/data/world/start_place.{type Place, Facing}
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/migration.{
   type Recorded, Migration, NoRecord, NotOnSearchPath, Recorded, Unreadable,
@@ -137,6 +138,7 @@ import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/item_gives.{type ItemGives}
 import genesis_prime/platform/store/item_rows
 import genesis_prime/platform/store/item_store_requests
+import genesis_prime/platform/store/look_requests
 import genesis_prime/platform/store/market_requests
 import genesis_prime/platform/store/service_writer
 import genesis_prime/platform/store/sql
@@ -156,7 +158,7 @@ import genesis_prime/platform/store/store.{
   AchievementsNotHeld, AchievementsRefused, AchievementsSaved, ActionSetRefused,
   ActionSlotRow, ActiveQuest, AddFriendship, AmpRow, Bind, BindNotHeld,
   BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath, Character,
-  CharacterCreated, CharacterDeleted, CharacterDeletedFromGuild, CharacterFound,
+  CharacterCreated, CharacterDeleted, CharacterDeletedFromGuilds, CharacterFound,
   CharacterLoaded, CharacterNotFound, CharacterRenamed, ChargesFilled,
   CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
   DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount,
@@ -679,6 +681,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Costumes(request:) ->
       costume_requests.run(pool:, request:)
       |> result.map(store.ForCostumes)
+    store.Stylist(request:) ->
+      look_requests.run(pool:, request:)
+      |> result.map(store.ForStylist)
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
@@ -764,6 +769,37 @@ fn schematics(
       }
     },
     refused: SchematicRefused,
+  )
+}
+
+/// Runs `EndRentals`: one transaction, the character's row lock and then
+/// end_character_rentals.sql, which names the account, the character and the epoch.
+fn end_rentals(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  ended_by_unix_ms ended_by_unix_ms: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.end_character_rentals(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      ended_by_unix_ms,
+    )
+  })
+  |> one_row_answer(
+    answer: fn(row) {
+      case row {
+        sql.EndCharacterRentalsRow(held: 0) -> ItemsNotSaved
+        sql.EndCharacterRentalsRow(..) -> ItemsSaved
+      }
+    },
+    refused: SaveRefused,
   )
 }
 
@@ -3010,6 +3046,7 @@ fn own_status_of(row row: sql.LoadOwnStatusRow) -> store.OwnStatus {
     ),
     friend_requests_blocked: row.friend_requests_blocked,
     holomark: store.holomark_of(row.holomark),
+    nameplate_guild: option.map(row.nameplate_guild_id, store.GuildId),
   )
 }
 
@@ -3050,21 +3087,31 @@ fn own_status_saved(
       session_epoch:,
       blocked:,
     ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.save_friend_requests_blocked(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          blocked,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) { own_status_held(held: row.held) },
-        refused: store.OwnStatusRefused,
+      use connection, account, character, epoch <- own_value_saved(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        held: fn(row: sql.SaveFriendRequestsBlockedRow) { row.held },
       )
+      sql.save_friend_requests_blocked(
+        connection,
+        character,
+        account,
+        epoch,
+        blocked,
+      )
+    }
+    store.SaveNameplateGuild(account_id:, character_id:, session_epoch:, guild:) -> {
+      let store.GuildId(guild) = guild
+      use connection, account, character, epoch <- own_value_saved(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        held: fn(row: sql.SaveNameplateGuildRow) { row.held },
+      )
+      sql.save_nameplate_guild(connection, character, account, epoch, guild)
     }
     store.SaveHolomarkChoice(
       account_id:,
@@ -3072,23 +3119,50 @@ fn own_status_saved(
       session_epoch:,
       choice:,
     ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.save_holomark_choice(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          store.holomark_number(choice),
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) { own_status_held(held: row.held) },
-        refused: store.OwnStatusRefused,
+      use connection, account, character, epoch <- own_value_saved(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        held: fn(row: sql.SaveHolomarkChoiceRow) { row.held },
+      )
+      sql.save_holomark_choice(
+        connection,
+        character,
+        account,
+        epoch,
+        store.holomark_number(choice),
       )
     }
   }
+}
+
+/// The save of one value of the character's own status: `statement` runs under the character's
+/// lock with the numbers of the account, the character and the login, and `held` reads from its
+/// one row whether that login still holds the character.
+fn own_value_saved(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  held held: fn(row) -> Int,
+  statement statement: fn(pog.Connection, Int, Int, Int) ->
+    Result(pog.Returned(row), pog.QueryError),
+) -> Result(store.OwnStatusAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    statement(
+      connection,
+      account_id,
+      character_id,
+      store.session_epoch_number(session_epoch),
+    )
+  })
+  |> one_row_answer(
+    answer: fn(row) { own_status_held(held: held(row)) },
+    refused: store.OwnStatusRefused,
+  )
 }
 
 fn own_status_held(held held: Int) -> store.OwnStatusAnswer {
@@ -4326,6 +4400,19 @@ fn info(
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
     store.SwapTrade(swap:) -> swap_trade(pool:, swap:)
+    store.EndRentals(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      ended_by_unix_ms:,
+    ) ->
+      end_rentals(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        ended_by_unix_ms:,
+      )
     store.ChangeItemRunes(
       account_id:,
       character_id:,
@@ -6751,7 +6838,8 @@ fn use_stored(
       )
       use _ <- result.try(
         stored_unless_empty(gives.collected, fn(spells) {
-          sql.collect_character_spells(connection, character_id, spells)
+          let ends = option.unwrap(item_gives.ends_at_unix_ms(gives:), -1)
+          sql.collect_character_spells(connection, character_id, spells, ends)
         }),
       )
       stored_unless_empty(gives.account_unlocks, fn(entries) {
@@ -7340,8 +7428,11 @@ fn of_the_loaded(
 /// character without the items it had. `NotTheAccounts` when the account has no
 /// such character, and `Error(Nil)` when the database is away. Between the raise and the read
 /// of the items it deletes the items that ran out at `now_unix_ms` or earlier
-/// (delete_expired_character_items.sql). The items are the character's and the account's realm
-/// bank's (`with_realm_bank`).
+/// (delete_expired_character_items.sql), and between the raise and the read of the collected
+/// spells it moves each rented mount's end on by the time the player was away
+/// (move_character_rentals.sql) and deletes those whose time is over
+/// (end_character_rentals.sql). The items are the character's and the account's realm bank's
+/// (`with_realm_bank`).
 fn load_character(
   pool pool: Pool,
   account_id account_id: AccountId,
@@ -7407,6 +7498,23 @@ fn load_character(
       use schematic_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_schematics(connection, character_id)
+        }),
+      )
+      use _ <- result.try(
+        list.try_map(loaded.rows, fn(row) {
+          use _ <- result.try(sql.move_character_rentals(
+            connection,
+            character_id,
+            row.saved_at_unix_ms,
+            now_unix_ms,
+          ))
+          sql.end_character_rentals(
+            connection,
+            character_id,
+            account_id,
+            row.session_epoch,
+            now_unix_ms,
+          )
         }),
       )
       use collected_rows <- result.try(
@@ -7647,9 +7755,14 @@ fn load_character(
           naming: naming(row.needs_rename),
           shown_title_id: row.shown_title_id,
           input_key_set: row.input_key_set,
+          pvp_flags: 0,
         ),
         collected: list.map(collected_rows, fn(row) {
-          store.CollectedSpell(spell4_id: row.spell4_id, position: row.position)
+          store.CollectedSpell(
+            spell4_id: row.spell4_id,
+            position: row.position,
+            ends_at_unix_ms: row.ends_at_unix_ms,
+          )
         }),
         return_place: returned_place(row:),
         copy: row.copy_instance,
@@ -8279,6 +8392,7 @@ fn character(row: sql.ListCharactersRow) -> Character {
     naming: naming(row.needs_rename),
     shown_title_id: row.shown_title_id,
     input_key_set: row.input_key_set,
+    pvp_flags: 0,
   )
 }
 
@@ -8429,9 +8543,9 @@ type CreateRow {
 /// the row locks of its custom chat channels
 /// (lock_character_chat_channels.sql): the delete removes member rows, and the table's trigger
 /// that keeps a channel whole must decide on rows no leave, kick, pass or join is changing,
-/// and the row lock of its guild (lock_guild_of_character.sql). The guild and the rank are
-/// read after that lock (find_guild_of_character.sql): the leader of a guild is not deleted,
-/// another member's row goes with the character. Then the auctions it sells or leads
+/// and the row locks of its guild and circles (lock_guild_of_character.sql). Each and its rank
+/// are read after those locks (find_guild_of_character.sql): one who leads any of them is not
+/// deleted, another member's rows go with the character. Then the auctions it sells or leads
 /// (`delete_auctions`), then the row locks of the mail to and from it
 /// (lock_character_mail.sql), and the mail that ends with it (delete_character_mail.sql): mail that
 /// holds the goods of a sender who exists stays, unless it never runs out, and the sender's next
@@ -8471,10 +8585,12 @@ fn delete_character(
           character_id,
           account_id,
         ))
-        case guild.rows {
-          [sql.FindGuildOfCharacterRow(rank_index: 0, ..)] ->
-            Ok(unit_of_work.one(GuildLeaderRefused))
-          rows -> {
+        let led =
+          list.count(guild.rows, fn(row) {
+            row.rank_index == guild_change.leader_rank
+          })
+        case led {
+          0 -> {
             use _ <- result.try(delete_auctions(connection, character_id))
             use _ <- result.try(sql.lock_character_mail(
               connection,
@@ -8489,19 +8605,23 @@ fn delete_character(
               character_id,
               account_id,
             ))
-            case deleted.rows, rows {
+            case deleted.rows, guild.rows {
               [], _ -> Ok(unit_of_work.one(NoSuchCharacter))
               [_], [] -> Ok(unit_of_work.one(CharacterDeleted))
-              [_], [sql.FindGuildOfCharacterRow(guild_id:, ..)] ->
+              [_], rows ->
                 Ok(
                   unit_of_work.one(
-                    CharacterDeletedFromGuild(guild_id: store.GuildId(guild_id)),
+                    CharacterDeletedFromGuilds(
+                      guild_ids: list.map(rows, fn(row) {
+                        store.GuildId(row.guild_id)
+                      }),
+                    ),
                   ),
                 )
-              _, _ ->
-                panic as "a character id is unique, and it is in one guild at most"
+              _, _ -> panic as "a character id is unique"
             }
           }
+          _ -> Ok(unit_of_work.one(GuildLeaderRefused(led:)))
         }
       })
     }),

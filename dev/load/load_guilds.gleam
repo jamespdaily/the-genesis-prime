@@ -1,5 +1,5 @@
-//// The guilds service under 500 members in 10 guilds (the numbers are this project's guess):
-//// its restart, a steady rate of changes and roster requests, and the same rate while its
+//// The guilds service under 500 members, each in one of 10 guilds of 50 and in five of 50
+//// circles of 50 (the numbers are this project's guess): its restart, a steady rate of changes and roster requests, and the same rate while its
 //// store asks are held.
 ////
 //// ```
@@ -19,15 +19,17 @@
 ////   one driver: what to ask next                     a sampler counts its mailbox every 10 ms
 //// ```
 ////
-//// Every run first enters the players, writes the guilds to the database and kills the service,
-//// so each connection enters again and is sent its guild.
+//// Every run first enters the players, writes the guilds and circles to the database, times the
+//// store's settle of them all and kills the service, so each connection enters again and is
+//// sent its whole list. The requests asked after that are of the guilds.
 ////
 //// While the rate is asked, the server's node tells the service each second a kill paid to each
 //// guild's leader with a mover in its group, on the leader's own connection, so the batches of
 //// influence run beside the requests. No creature is fought: the message is the one a
 //// connection sends after such a kill.
 ////
-//// - `restart`: every player is sent its guild within `restart_limit_ms` of the kill.
+//// - `restart`: every player is sent its guild and circles within `restart_limit_ms` of the
+////   kill.
 //// - `rate`: `requests_per_second` for `window_ms`, half roster requests and half changes (a
 ////   member leaves, its leader invites it again, it accepts), a quarter of the changes made
 ////   money moves with the guild bank instead and a quarter item moves, each a withdrawal of the
@@ -49,6 +51,7 @@ import bots/login_client.{type Ports}
 import genesis_prime
 import genesis_prime/character/guild/founding
 import genesis_prime/character/interaction
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_bank_bag_move.{GuildBankBagMove}
 import genesis_prime/data/message/guild_bank_item_added
 import genesis_prime/data/message/guild_bank_item_move.{GuildBankItemMove}
@@ -72,6 +75,7 @@ import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store
+import genesis_prime/platform/store/unit_of_work
 import genesis_prime/root/server.{type Settings}
 import genesis_prime/shared/item/item_frame
 import gleam/bool
@@ -94,6 +98,10 @@ import pog
 const guilds = 10
 
 const members_per_guild = 50
+
+/// How many places the circles of one round are shifted from those of the round before, so
+/// that no two groups hold the same members.
+const circle_shift = 10
 
 /// The places in each guild, from 1, of the members who move money with the bank; they neither
 /// leave nor ask a roster.
@@ -195,7 +203,7 @@ type Event {
 
 /// A frame of the guild feature the driver acts on.
 type Heard {
-  Joined(realm_id: Int, guild_id: Int)
+  Joined(realm_id: Int, guild_id: Int, guild_type: Int)
   Told(result: GuildResult)
   Invited
   RosterEnded
@@ -369,15 +377,23 @@ pub fn main() -> Nil {
   let entered = entries(events:, left: list.length(accounts), taken: dict.new())
   write_guilds(pool: started.data, entered:, first:)
   let #(item_movers, unsorted) = write_banks(pool: started.data, entered:)
+  time_the_settle(pool: started.data, entered:)
   let killed_ms = runtime.monotonic_ms()
   load_run.in_peer(peer, fn() { kill_service(settings) })
   let #(members, standings_ms) =
-    standings(events:, entered:, killed_ms:, members: dict.new(), taken: [])
+    standings(
+      events:,
+      entered:,
+      killed_ms:,
+      members: dict.new(),
+      listed: dict.new(),
+      taken: [],
+    )
   let held_in_time = list.count(standings_ms, fn(ms) { ms <= restart_limit_ms })
   io.println(
     "restart: the last of "
     <> int.to_string(list.length(standings_ms))
-    <> " players was sent its guild after "
+    <> " players was sent its whole list after "
     <> int.to_string(list.fold(standings_ms, 0, int.max))
     <> " ms",
   )
@@ -432,7 +448,7 @@ pub fn main() -> Nil {
       let earned =
         guilds_with_influence(
           pool: started.data,
-          leaders: list.filter_map(groups, list.first),
+          leaders: list.filter_map(groups, fn(kills) { list.first(kills.1) }),
         )
       fn() {
         judged_requests(
@@ -488,7 +504,8 @@ fn write_banks(
   let _tabs =
     run(
       "insert into \"character\".guild_bank_tab (guild_id, tab)
-       select guild_id, tab from \"character\".guild, generate_series(0, 1) tab",
+       select guild_id, tab from \"character\".guild, generate_series(0, 1) tab
+       where guild_type = 1",
       [],
     )
   // A guid far above any the server's sequence has given.
@@ -498,7 +515,7 @@ fn write_banks(
         "insert into \"character\".guild_bank_item (item_guid, guild_id, tab, slot, item2_id,
            stack_count, random_stats, charges, item_flags, durability_lost)
          select $1, guild_id, $3, $4, $5, 1, 0, 0, 0, 0
-         from \"character\".guild_member where character_id = $2",
+         from \"character\".guild_member where character_id = $2 and guild_type = 1",
         list.map([guid, character_id, tab, slot, bank_item], pog.int),
       )
     guid
@@ -523,13 +540,19 @@ fn write_banks(
   #(movers, stacks)
 }
 
-/// Each guild's leader and its first mover, neither of which leaves.
-fn leaders_with_a_mover(members: Dict(Int, Member)) -> List(List(Int)) {
+/// Each guild, with its leader and its first mover, neither of which leaves.
+fn leaders_with_a_mover(
+  members: Dict(Int, Member),
+) -> List(#(store.GuildId, List(Int))) {
   list.map(indices(guilds), fn(guild) {
     let leader = guild * members_per_guild
-    list.map([leader, leader + 1], fn(player) {
-      load_wait_lock.expect(dict.get(members, player), "a member").character_id
-    })
+    let member = fn(player) {
+      load_wait_lock.expect(dict.get(members, player), "a member")
+    }
+    #(
+      store.GuildId(member(leader).guild_id),
+      list.map([leader, leader + 1], fn(player) { member(player).character_id }),
+    )
   })
 }
 
@@ -537,7 +560,7 @@ fn leaders_with_a_mover(members: Dict(Int, Member)) -> List(List(Int)) {
 /// first of each of the `groups`, on the connection the service holds it under.
 fn start_kills(
   settings settings: Settings,
-  groups groups: List(List(Int)),
+  groups groups: List(#(store.GuildId, List(Int))),
   seconds seconds: Int,
 ) -> Nil {
   let service =
@@ -549,7 +572,8 @@ fn start_kills(
   let _pid =
     process.spawn_unlinked(fn() {
       list.each(indices(seconds), fn(_) {
-        list.each(groups, fn(group) {
+        list.each(groups, fn(kills) {
+          let #(guild, group) = kills
           let character =
             load_wait_lock.expect(list.first(group), "a group has members")
           let connection =
@@ -557,7 +581,7 @@ fn start_kills(
               dict.get(held, character),
               "the service holds the leader",
             )
-          tell_kill(settings:, connection:, character:, group:)
+          tell_kill(settings:, connection:, character:, group:, guild:)
         })
         process.sleep(1000)
       })
@@ -571,13 +595,14 @@ pub fn tell_kill(
   connection connection: Int,
   character character: Int,
   group group: List(Int),
+  guild guild: store.GuildId,
 ) -> Nil {
   let group = list.map(group, store.character_id)
   tell(
     settings:,
     connection:,
     character:,
-    command: guilds_rule.Earned(experience: kill_experience, group:),
+    command: guilds_rule.Earned(experience: kill_experience, group:, guild:),
   )
 }
 
@@ -765,6 +790,7 @@ fn heard(frame: Frame) -> Result(Heard, Nil) {
       Ok(Joined(
         realm_id: joined.member.realm_id,
         guild_id: joined.guild.guild_id,
+        guild_type: joined.guild.guild_type,
       ))
     }
     id if id == guild_result_notice.message_id -> {
@@ -837,7 +863,7 @@ fn entries(
 }
 
 /// Writes the guilds, players `0` to `members_per_guild - 1` in the first, the first of each
-/// its leader.
+/// its leader, then five circles for each player.
 fn write_guilds(
   pool pool: pog.Connection,
   entered entered: Dict(Int, Entry),
@@ -850,24 +876,100 @@ fn write_guilds(
       })
     write_guild(
       pool:,
+      kind: guild_kind.guild,
       name: "Load " <> int.to_string(first) <> " " <> int.to_string(guild),
       members:,
     )
   })
+  write_circles(
+    pool:,
+    name: "Ring " <> int.to_string(first),
+    characters: character_ids(entered),
+  )
 }
 
-/// Writes a guild of this name with its ranks and these members, the first its leader, as a
-/// founding and its joins would leave it. Every rank may take from the bank, for the movers,
-/// who take what they put in.
+/// The character ids of the players entered, in the players' order.
+fn character_ids(entered: Dict(Int, Entry)) -> List(Int) {
+  list.map(indices(dict.size(entered)), fn(player) {
+    ready(entered, player).character_id
+  })
+}
+
+/// Writes circles of `members_per_guild` that put each of these characters in five.
+pub fn write_circles(
+  pool pool: pog.Connection,
+  name name: String,
+  characters characters: List(Int),
+) -> Nil {
+  list.each(indices(guild_kind.circle.memberships), fn(round) {
+    let #(head, tail) = list.split(characters, { round + 1 } * circle_shift)
+    list.append(tail, head)
+    |> list.sized_chunk(members_per_guild)
+    |> list.index_map(fn(members, index) {
+      write_guild(
+        pool:,
+        kind: guild_kind.circle,
+        name: name <> " " <> int.to_string(round) <> " " <> int.to_string(index),
+        members:,
+      )
+    })
+  })
+}
+
+/// Prints how long the store's settle of every player takes, and the query of it that reads
+/// their memberships. The settle takes the service's writer epoch, which the service takes
+/// anew after the kill that follows.
+fn time_the_settle(
+  pool pool: pog.Connection,
+  entered entered: Dict(Int, Entry),
+) -> Nil {
+  let ids = character_ids(entered)
+  let begin_ms = runtime.monotonic_ms()
+  let read =
+    load_wait_lock.expect(
+      sql.load_guild_standings(pool, ids),
+      "the standings were read",
+    )
+  let read_ms = runtime.monotonic_ms()
+  let _settled =
+    load_wait_lock.expect(
+      guild_requests.run(
+        unit_of_work.Pool(connection: pool, ends_at_ms: read_ms + drain_ms),
+        store.SettleGuilds(list.map(ids, store.character_id)),
+      ),
+      "the players were settled",
+    )
+  io.println(
+    "settle: the store's settle of "
+    <> int.to_string(list.length(ids))
+    <> " players took "
+    <> int.to_string(runtime.monotonic_ms() - read_ms)
+    <> " ms, and its query of "
+    <> int.to_string(list.length(read.rows))
+    <> " memberships "
+    <> int.to_string(read_ms - begin_ms)
+    <> " ms",
+  )
+}
+
+/// Writes a guild or circle of this name with its ranks and these members, the first its
+/// leader, as a founding and its joins would leave it. Every rank of a guild may take from the
+/// bank, for the movers, who take what they put in.
 pub fn write_guild(
   pool pool: pog.Connection,
+  kind kind: guild_kind.Kind,
   name name: String,
   members members: List(Int),
 ) -> Nil {
   let ranks =
-    founding.ranks(leader: "Leader", council: "Council", member: "Member")
+    founding.ranks(
+      kind:,
+      leader: "Leader",
+      council: "Council",
+      member: "Member",
+    )
     |> list.map(fn(rank) {
-      case rank.rank_index == guild_change.joining_rank {
+      case kind.holds_things && rank.rank_index == guild_change.joining_rank {
         True -> store.GuildRank(..rank, bank: guild_change.full_bank)
         False -> rank
       }
@@ -877,6 +979,7 @@ pub fn write_guild(
     pog.transaction(pool, fn(connection) {
       use inserted <- result.try(sql.insert_guild(
         connection,
+        kind.guild_type,
         name,
         store.banner_numbers(store.no_banner),
       ))
@@ -912,41 +1015,55 @@ pub fn indices(count: Int) -> List(Int) {
   int.range(from: count - 1, to: -1, with: [], run: list.prepend)
 }
 
-/// Waits for every player to be sent its guild, and gives the members and how long after the
-/// kill each was sent its.
+/// Waits for every player to be sent its guild and circles, and gives the members and how long
+/// after the kill each had its whole list. `listed` counts what each was sent of its list.
 fn standings(
   events events: Subject(Event),
   entered entered: Dict(Int, Entry),
   killed_ms killed_ms: Int,
   members members: Dict(Int, Member),
+  listed listed: Dict(Int, Int),
   taken taken: List(Int),
 ) -> #(Dict(Int, Member), List(Int)) {
-  use <- bool.guard(when: dict.size(members) == dict.size(entered), return: #(
+  use <- bool.guard(when: list.length(taken) == dict.size(entered), return: #(
     members,
     taken,
   ))
   case
     load_wait_lock.expect(
       process.receive(events, within: enter_ms),
-      "every player was sent its guild",
+      "every player was sent its whole list",
     )
   {
-    Read(player:, at_ms:, heard: Joined(realm_id:, guild_id:)) -> {
-      let Ready(commands:, character_id:, name:, ..) = ready(entered, player)
+    Read(player:, at_ms:, heard: Joined(realm_id:, guild_id:, guild_type:)) -> {
+      let count = { dict.get(listed, player) |> result.unwrap(0) } + 1
+      let members = case guild_type == guild_kind.guild.guild_type {
+        True -> {
+          let Ready(commands:, character_id:, name:, ..) =
+            ready(entered, player)
+          dict.insert(
+            members,
+            player,
+            Member(commands:, character_id:, name:, realm_id:, guild_id:),
+          )
+        }
+        False -> members
+      }
+      let taken = case count == guild_kind.most_memberships() {
+        True -> [at_ms - killed_ms, ..taken]
+        False -> taken
+      }
       standings(
         events:,
         entered:,
         killed_ms:,
-        members: dict.insert(
-          members,
-          player,
-          Member(commands:, character_id:, name:, realm_id:, guild_id:),
-        ),
-        taken: [at_ms - killed_ms, ..taken],
+        members:,
+        listed: dict.insert(listed, player, count),
+        taken:,
       )
     }
     Read(..) | Entered(..) ->
-      standings(events:, entered:, killed_ms:, members:, taken:)
+      standings(events:, entered:, killed_ms:, members:, listed:, taken:)
   }
 }
 

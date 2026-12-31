@@ -44,6 +44,16 @@ pub type Kind {
   StuckAfterTheLanding
   /// A creature the quest needs is made for a group, and the bot plays alone.
   GroupCreature
+  /// The bot's unit died too often on the quest.
+  RepeatedDeath
+  /// A zone goal that only a ride reaches.
+  NeedsRide
+  /// A zone goal that names no marker.
+  NoZoneMarker
+  /// A slot waits on a quest the bot neither holds nor is offered.
+  WaitsOnQuest
+  /// A cast goal with no unit to aim at and no marker to press it at.
+  NoCastPlace
 }
 
 /// Every kind, once.
@@ -63,6 +73,11 @@ pub fn all() -> List(Kind) {
     NoUnitStands,
     StuckAfterTheLanding,
     GroupCreature,
+    RepeatedDeath,
+    NeedsRide,
+    NoZoneMarker,
+    WaitsOnQuest,
+    NoCastPlace,
   ]
 }
 
@@ -83,6 +98,11 @@ pub fn name(kind kind: Kind) -> String {
     NoUnitStands -> "no_unit_stands"
     StuckAfterTheLanding -> "stuck_after_the_landing"
     GroupCreature -> "group_creature"
+    RepeatedDeath -> "repeated_death"
+    NeedsRide -> "needs_ride"
+    NoZoneMarker -> "no_zone_marker"
+    WaitsOnQuest -> "waits_on_quest"
+    NoCastPlace -> "no_cast_place"
   }
 }
 

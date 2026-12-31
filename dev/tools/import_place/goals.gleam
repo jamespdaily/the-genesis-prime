@@ -259,6 +259,11 @@ fn home(objective: Objective, event: Event, place: Place) -> Result(Goal, Nil) {
       walk_mark: None,
       opens_with_id: None,
       opens_after_id: None,
+      spell_ids: [],
+      opens_near_radius: None,
+      opens_near_location_id: None,
+      opens_near_x: None,
+      opens_near_z: None,
     )
   let made = fn(kind, creature_ids, source) {
     Goal(
@@ -367,7 +372,7 @@ pub fn creatures(goal goal: Goal) -> List(Int) {
     dungeon_rows.DeathsOfNamed
     | dungeon_rows.UsesOfNamed
     | dungeon_rows.WalkToMark -> goal.row.creature_ids
-    dungeon_rows.Arrival -> []
+    dungeon_rows.Arrival | dungeon_rows.NoHitBySpells -> []
   }
 }
 
@@ -378,7 +383,8 @@ pub fn kills(goal goal: Goal) -> Bool {
     dungeon_rows.UsesOfItsGroup
     | dungeon_rows.UsesOfNamed
     | dungeon_rows.WalkToMark
-    | dungeon_rows.Arrival -> False
+    | dungeon_rows.Arrival
+    | dungeon_rows.NoHitBySpells -> False
   }
 }
 
@@ -399,7 +405,8 @@ pub fn needed(goal goal: Goal, stands stands: Int) -> Int {
       }
     dungeon_rows.UsesOfItsGroup
     | dungeon_rows.UsesOfNamed
-    | dungeon_rows.WalkToMark -> int.max(count, 1)
+    | dungeon_rows.WalkToMark
+    | dungeon_rows.NoHitBySpells -> int.max(count, 1)
     dungeon_rows.Arrival ->
       case list.contains(one_participant_types, type_number) {
         True -> int.max(count, 1)

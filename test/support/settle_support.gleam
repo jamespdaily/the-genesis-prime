@@ -2,7 +2,7 @@
 //// `objective.settle` over the tables and the server's sets of scripts.
 
 import genesis_prime/character/quest/objective.{type Advanced}
-import genesis_prime/character/quest/quest_log
+import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/store/store.{type HeldItem}
@@ -18,11 +18,26 @@ import support/quest_support
 /// time of the connection tests (`world_entry_support.filetime`).
 pub const settled_at_ms = 1_745_526_400_000
 
-/// The settle of the log with the player at `place` and these sets of scripts: the place
-/// scripts (`arrivals`), the kill and click scripts (`rows`) and the objectives the server
-/// holds open (`held`).
+/// The settle of the log with the player at `place`, in no zone, and these sets of scripts:
+/// the place scripts (`arrivals`), the kill and click scripts (`rows`) and the objectives the
+/// server holds open (`held`).
 pub fn settled(
-  log log: quest_log.QuestLog,
+  log log: QuestLog,
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+  place place: Place,
+  arrivals arrivals: Set(Int),
+  rows rows: objective.ScriptRows,
+  held held: Set(Int),
+) -> Advanced {
+  settled_in(zones: [], log:, tables:, items:, place:, arrivals:, rows:, held:)
+}
+
+/// `settled` with the player in these zones, the zone they are in and its parents, which a
+/// visit names one of.
+pub fn settled_in(
+  zones zones: List(Int),
+  log log: QuestLog,
   tables tables: table_store.Tables,
   items items: List(HeldItem),
   place place: Place,
@@ -34,7 +49,7 @@ pub fn settled(
     log:,
     tables:,
     items:,
-    zones: [],
+    zones:,
     place:,
     standing: fn() { [] },
     now_ms: 0,

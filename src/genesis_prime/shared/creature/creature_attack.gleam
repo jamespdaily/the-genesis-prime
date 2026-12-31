@@ -29,14 +29,16 @@
 ////   it is read in both, on damage rows and on state rows, also beside other conditions and in a
 ////   nested row (`Spell4Effects.178565`, `.158937`): one Veteran condition of a gate that needs
 ////   all of its own fails it. What the world does not decide of a target prerequisite on a
-////   damage row is not read, bar a boss's facing gate (`facing_gate`): the row strikes every
-////   target.
+////   damage row is not read, bar a boss's facing gate (`facing_gate`) and a gate on the target's
+////   own movement (`movement_gates`): the row strikes every target.
 //// - **A boss's kit** (`BossKit`) casts its spell without the rows the server has no meaning
 ////   for (`left_out`): RavelSignal, FacilityModification (71) and SpellForceRemove rows,
 ////   a state row with a durationTime of 0 and a forced move on a struck player. Its Fluff rows
 ////   are kept as a time alone (`holds_ms`), and its Proxy rows start its child casts
-////   (`proxies`), bar the children left out by name. An ordinary creature's special is refused
-////   for all of these.
+////   (`proxies`): on the caster (targetFlags 1), on each struck unit (4) or at the cast's
+////   target (2), where alone a tickTime starts one at every tick
+////   (`Spell4Effects.effectType.26.periodic`), bar the children left out by name. An
+////   ordinary creature's special is refused for all of these.
 //// - **A boss's gate on a spell it never casts** is decided at load: "under a cast" (type 15)
 ////   and "holds an effect" (type 102) of a spell that neither its kit nor a child its kit casts
 ////   in a Normal world puts on anyone.
@@ -168,6 +170,10 @@ pub type Unevaluated {
   )
   /// The special is a field (ChanneledField) with no area row, so it has no ground to lie on.
   FieldWithNoArea(spell4_id: Int)
+  /// The special is a field (ChanneledField) whose Proxy row starts Spell4 `child_id` at the
+  /// cast's target (targetFlags 2): the field's target is the unit it lies on, which ends with
+  /// the field, and no rule is read for a child cast there.
+  FieldStartsAtTarget(spell4_id: Int, child_id: Int)
   /// The special's Spell4 names a target conditions row (`spell4CCConditionsIdTarget`) whose
   /// ccStateMask names states: a target that holds one refuses the cast
   /// (`CheckSpellCCConditions`, `0x1403b2c40`), and no creature special learns the states its
@@ -221,9 +227,11 @@ pub type Unevaluated {
 
 /// Why a boss's Proxy row is refused.
 pub type ProxyRefusal {
-  /// The row holds a tickTime, so it starts its child every tick.
+  /// The row holds a tickTime, so it starts its child every tick, which is read only for a
+  /// child at the cast's target (targetFlags 2) whose durationTime holds a tick.
   ProxyRepeats(tick_ms: Int)
-  /// The row's targetFlags is neither 1 (the caster) nor 4 (each struck unit).
+  /// The row's targetFlags is none of 1 (the caster), 2 (the cast's target) and 4 (each
+  /// struck unit).
   ProxyTargetsNotRead(target_flags: Int)
   /// The child holds a Proxy row of its own, row `spell4_effects_id`.
   ChildStartsChild(spell4_effects_id: Int)
@@ -480,12 +488,20 @@ fn checked(
     has_area: row.spell4_aoe_target_constraints_id != 0,
   ))
   let go_count = list.length(times_ms)
-  use #(_, left_out) <- result.try(proxies(
+  use #(started, left_out) <- result.try(proxies(
     tables:,
     sources:,
     spell4_id:,
     reading:,
   ))
+  let at_target =
+    list.find(started, fn(child) { child.on == creature_combat.OnTarget })
+  let is_field = spell.method == spell_plan.ChanneledField
+  use Nil <- result.try(case is_field, at_target {
+    True, Ok(child) ->
+      Error(FieldStartsAtTarget(spell4_id:, child_id: child.spell4_id))
+    True, Error(Nil) | False, _ -> Ok(Nil)
+  })
   // A Proxy row that starts no child (`proxies`) is nothing the cast does.
   let effects =
     cast_rows(
@@ -693,12 +709,11 @@ pub fn planned_sources(
 pub type Proxy {
   Proxy(
     spell4_id: Int,
-    /// How long after the go the child is cast (the row's delayTime).
-    after_ms: Int,
-    /// One child for each unit the go strikes (targetFlags 4), else one on the boss (1).
-    on_struck: Bool,
-    /// The facing gate each struck unit must pass, if the row has one.
-    faced: Option(game_prerequisite.Prerequisite),
+    /// How long after the go each cast of the child is made, rising: the row's delayTime, or,
+    /// for a row with a tickTime, one cast a tick for its durationTime.
+    delays_ms: List(Int),
+    /// On whom: the boss (targetFlags 1), each unit the go strikes (4) or the cast's target (2).
+    on: creature_combat.ChildOn,
     /// The gos that name the row.
     phase_flags: Int,
   )
@@ -768,26 +783,29 @@ fn proxy_read(
   child_rows child_rows: List(Spell4Effects),
   reading reading: Reading,
 ) -> Result(Proxy, Unevaluated) {
-  use <- bool.lazy_guard(when: effect.tick_time != 0, return: fn() {
-    not_cast(effect, ProxyRepeats(tick_ms: effect.tick_time))
-  })
-  use on_struck <- result.try(case effect.target_flags {
-    1 -> Ok(False)
-    4 -> Ok(True)
+  use on <- result.try(case effect.target_flags {
+    1 -> Ok(creature_combat.OnBoss)
+    2 -> Ok(creature_combat.OnTarget)
+    4 -> Ok(creature_combat.OnEachStruck(faced: None))
     target_flags -> not_cast(effect, ProxyTargetsNotRead(target_flags:))
   })
+  use delays_ms <- result.try(delays_of(effect:, on:))
   // A column a Normal world decides is 0 by now (`cast_rows`): what is left is a gate on the
   // struck unit, read only when it is a facing gate.
-  use faced <- result.try(
+  use on <- result.try(
     case
       effect.prerequisite_id_caster_apply,
       effect.prerequisite_id_target_apply
     {
-      0, 0 -> Ok(None)
+      0, 0 -> Ok(on)
       0, prerequisite_id ->
-        case facing_gate(tables:, prerequisite_id:), on_struck {
-          Ok(gate), True -> Ok(Some(gate))
-          _, _ -> not_cast(effect, ProxyGateNotRead(prerequisite_id:))
+        case on, facing_gate(tables:, prerequisite_id:) {
+          creature_combat.OnEachStruck(..), Ok(gate) ->
+            Ok(creature_combat.OnEachStruck(faced: Some(gate)))
+          creature_combat.OnEachStruck(..), Error(Nil)
+          | creature_combat.OnBoss, _
+          | creature_combat.OnTarget, _
+          -> not_cast(effect, ProxyGateNotRead(prerequisite_id:))
         }
       prerequisite_id, _ -> not_cast(effect, ProxyGateNotRead(prerequisite_id:))
     },
@@ -804,13 +822,39 @@ fn proxy_read(
         Ok(Nil) ->
           Ok(Proxy(
             spell4_id: child_id,
-            after_ms: effect.delay_time,
-            on_struck:,
-            faced:,
+            delays_ms:,
+            on:,
             phase_flags: effect.phase_flags,
           ))
       }
   }
+}
+
+/// The delays after a go at which a Proxy row casts its child (`Proxy.delays_ms`): a row
+/// with a tickTime casts it at delayTime plus each tick its durationTime holds
+/// (`Spell4Effects.effectType.26.periodic`), which is read for a child at the cast's target
+/// alone.
+fn delays_of(
+  effect effect: Spell4Effects,
+  on on: creature_combat.ChildOn,
+) -> Result(List(Int), Unevaluated) {
+  let tick_ms = effect.tick_time
+  use <- bool.guard(when: tick_ms == 0, return: Ok([effect.delay_time]))
+  let repeats =
+    on == creature_combat.OnTarget
+    && tick_ms > 0
+    && effect.duration_time >= tick_ms
+  use <- bool.lazy_guard(when: !repeats, return: fn() {
+    not_cast(effect, ProxyRepeats(tick_ms:))
+  })
+  Ok(
+    int.range(
+      from: effect.duration_time / tick_ms,
+      to: 0,
+      with: [],
+      run: fn(delays, tick) { [effect.delay_time + tick * tick_ms, ..delays] },
+    ),
+  )
 }
 
 /// The prerequisite when it is a facing gate: a PositionalRequirement (type 108) alone or
@@ -827,6 +871,30 @@ pub fn facing_gate(
     })
   })
   |> result.map(fn(found) { found.1 })
+}
+
+/// The gates of these damage rows that a struck player checks against its own movement state as
+/// the strike lands: each row's target apply prerequisite that asks for that state and nothing
+/// else of the player (`prerequisite.asks_movement_alone`), as Seismic Tremor's row 75900 asks
+/// that the player is not in a jump (Prerequisite 12848). By the row's Spell4Effects id.
+pub fn movement_gates(
+  tables tables: table_store.Tables,
+  effects effects: List(Spell4Effects),
+) -> Dict(Int, game_prerequisite.Prerequisite) {
+  list.filter_map(effects, fn(effect) {
+    use #(_, gate) <- result.try(
+      gate_where(
+        tables:,
+        prerequisite_id: effect.prerequisite_id_target_apply,
+        asks: fn(_) { True },
+      ),
+    )
+    case game_prerequisite.asks_movement_alone(prerequisite: gate) {
+      True -> Ok(#(effect.id, gate))
+      False -> Error(Nil)
+    }
+  })
+  |> dict.from_list
 }
 
 /// The prerequisite's row and the gate loaded from it, when the row is one `asks` takes.
@@ -1984,6 +2052,12 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       "Spell4 "
       <> int.to_string(spell4_id)
       <> " is a field (ChanneledField) with no area row (spell4AoeTargetConstraintsId 0), so it has no ground to lie on"
+    FieldStartsAtTarget(spell4_id:, child_id:) ->
+      "Spell4 "
+      <> int.to_string(spell4_id)
+      <> " is a field (ChanneledField) that starts Spell4 "
+      <> int.to_string(child_id)
+      <> " at its target (targetFlags 2), which is the field's own unit"
     TargetStatesNotRead(spell4_id:, conditions_id:, mask:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
@@ -2108,11 +2182,13 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
 fn proxy_refusal_sentence(why why: ProxyRefusal) -> String {
   case why {
     ProxyRepeats(tick_ms:) ->
-      "its tickTime, " <> int.to_string(tick_ms) <> " ms, repeats the child"
+      "its tickTime, "
+      <> int.to_string(tick_ms)
+      <> " ms, repeats the child, which is read at the cast's target alone, for a time"
     ProxyTargetsNotRead(target_flags:) ->
       "its targetFlags, "
       <> int.to_string(target_flags)
-      <> ", is neither the caster nor each struck unit"
+      <> ", is none of the caster, the cast's target and each struck unit"
     ChildStartsChild(spell4_effects_id:) ->
       "its child starts a child of its own, by row "
       <> int.to_string(spell4_effects_id)

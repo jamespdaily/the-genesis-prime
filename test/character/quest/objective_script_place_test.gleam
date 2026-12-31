@@ -682,6 +682,17 @@ pub fn a_held_marked_script_stays_open_at_its_marker_and_at_accept_test() -> Nil
     )
     == Advanced(log: place, effects: [])
     as "a held place script stays open at its marker, and so does its held neighbour"
+  // Infestation's goal (quest 10127, objective 19346, marker 16586, outside its dungeon).
+  let outside = accepted(tables:, quest_id: 10_127)
+  assert settle(
+      log: outside,
+      tables:,
+      at: centre_of(tables:, marker: 16_586),
+      arrivals: [19_346],
+      held: [19_346],
+    )
+    == Advanced(log: outside, effects: [])
+    as "a held place script whose marker is outside its run stays open there"
   let asteroid = logged(tables:, quest_id: 6433, done: [0])
   assert settle(log: asteroid, tables:, at: away(), arrivals: [], held: [9884])
     == Advanced(log: asteroid, effects: [])
@@ -946,6 +957,7 @@ fn script_rows() -> objective.ScriptRows {
     clicks: content_support.objective_ids(table: click_objective.table),
     tools: content_support.objective_ids(table: tool_objective.table),
     virtual_panes: set.new(),
+    uncountable_hidden: set.new(),
   )
 }
 
@@ -1246,13 +1258,13 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
       #(objective.Optional, 59),
       #(objective.NamedAction, 70),
       #(objective.PlaceScript, 72),
-      #(objective.KillScript, 9),
-      #(objective.ClickScript, 4),
+      #(objective.KillScript, 10),
+      #(objective.ClickScript, 6),
       #(objective.ToolScript, 14),
-      #(objective.StandInOnAccept, 397),
+      #(objective.StandInOnAccept, 394),
       #(objective.StandInWithQuest, 606),
     ]
-    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 70 a spell or an item names, 72 places, 9 kills, 4 clicks, 14 tools, 397 stand-ins on accept (496 less the 72 places, the 9 kills, the 4 clicks and the 14 tools moved; objective 9002 is one of the 397, a marked temporary guess, since its pane creature links another slot of its quest), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
+    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 70 a spell or an item names, 72 places, 10 kills, 6 clicks, 14 tools, 394 stand-ins on accept (496 less the 72 places, the 10 kills, the 6 clicks and the 14 tools moved; objective 9002 is one of the 394, a marked temporary guess, since its pane creature links another slot of its quest), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
   assert set.size(arrivals) == 72
     as "the arrival table's rows: the 42 of migration 0038, the 8 of 0043 and the 22 of 0064"
   assert set.size(held) == 146

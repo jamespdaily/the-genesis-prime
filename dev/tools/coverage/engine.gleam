@@ -319,7 +319,7 @@ fn quest_objectives() -> EngineDeclaration {
 /// table of sets, so the creature_set table is the server's own choice of a value for each
 /// creature it names.
 const kill_set_gap =
-  "a kill counts for an objective whose TargetGroup reaches a group of type 9 only when the creature's creature_set row gives it a set value that group holds, and every set value is a server guess; an objective no creature of the table serves is not finished by a kill, and the creature set section of the measure names each, with the set values it waits on; a non-kill objective whose reward pane reaches a type 9 group is not served, and a unit a use, a talk, a standing, a departure or a checklist target is built for carries no set value"
+  "a kill counts for an objective whose TargetGroup reaches a group of type 9 only when the creature's creature_set row gives it a set value that group holds, and every set value is a server guess; an objective no creature of the table serves is not finished by a kill, and the creature set section of the measure names each, with the set values it waits on; a quest's talk objective, its checklist and a virtual-item objective whose group or reward pane is of type 9 count by the same rows, and any other non-kill objective whose reward pane reaches one is not served, and a unit a use, a standing, a departure or a public event's talk goal is built for carries no set value"
 
 /// The quest reward engine: the `quest2RewardTypeId` column of Quest2Reward, the client's
 /// own column name (`game_table.schema`). The client reads the type when it splits a quest's
@@ -642,7 +642,7 @@ fn spell_effects() -> EngineDeclaration {
       ),
       Missing(
         type_number: 125,
-        reason: "rows with a durationTime (the rented mounts), which give no mount and refuse the item's use; a row whose mount spell has no Spell4 row; rows of an item spell with a further row or a condition no rule reads, whose whole use is refused",
+        reason: "a row whose mount spell has no Spell4 row; rows of an item spell with a further row or a condition no rule reads, whose whole use is refused",
         fact_key: "Spell4Effects.effectType.125",
       ),
       Missing(

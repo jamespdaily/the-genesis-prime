@@ -26,6 +26,7 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/target_group
 import genesis_prime/map/objective_spawn.{type Placed}
+import genesis_prime/map/objective_spawn_report
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/quest_row
@@ -613,7 +614,7 @@ pub fn checklist_circles_get_no_talk_use_or_receiver_stand_and_the_gaps_name_wha
         "nothing stands at the checklist circle " <> int.to_string(circle.id)
       }
   })
-  assert list.any(objective_spawn.gaps(), fn(entry) {
+  assert list.any(objective_spawn_report.gaps(), fn(entry) {
     string.contains(entry.missing, "types 14, 18 and 10")
   })
     as "the gaps name the checklist types with no unit; their units are the placement's checklist rows, not stands"
@@ -687,7 +688,7 @@ pub fn the_fixtures_talk_and_use_steps_beyond_the_training_world_each_stand_or_n
         <> " nor a skip"
       }
   })
-  assert !list.any(objective_spawn.gaps(), fn(entry) {
+  assert !list.any(objective_spawn_report.gaps(), fn(entry) {
     string.contains(
       entry.missing,
       "they stand only where a stored row puts them",

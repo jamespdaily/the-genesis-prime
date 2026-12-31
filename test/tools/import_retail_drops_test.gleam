@@ -8,17 +8,21 @@
 ////   row of unit type 0 or 13 refuses the run (`creature_unit_type`).
 //// - A list is the same when its creature, page address, capture stamp, version, kills and
 ////   its set of (item, drops) are the same; lists of another source are never counted or
-////   touched, and the table's unique index on an unretired creature refuses a second list.
+////   touched, and a creature that holds an active one gets no list of the run, which names it
+////   and writes the rest (the table holds one active list for each creature).
 //// - A refused file or a failed write leaves the tables as they were: one transaction.
-//// - The migrated database holds the Xenobreeder's list, of source `server_choice` and no run
-////   (`priv/migrations/0072_coldburrow_xenobreeder.sql`): the importer's queries
+//// - The migrated database holds hand-written lists, of source `server_choice` and no run
+////   (`priv/migrations/0072_coldburrow_xenobreeder.sql`, `0183_quest_start_drops.sql`,
+////   `0188_skeech_hag_drops.sql`): the importer's queries
 ////   (`retire_lists.sql`, `active_lists.sql`) own only `retail_record` lists, and the table's
 ////   check `creature_drop_list_only_a_retail_record_has_a_run` keeps a list of another source
 ////   free of a run.
 
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import support/content_support
 import support/database_support
 import support/retail_drops_support as support
@@ -36,6 +40,9 @@ const cat = 103
 
 /// A creature with a list of another source, which has no spawn and no page.
 const dog = 104
+
+/// The Skeech Hag (Creature2 26620), whose list a migration writes by hand.
+const skeech_hag = 26_620
 
 fn context() -> retail_creature_drops.Inputs {
   support.context(creatures: [#(ant, "Ant"), #(bee, "Bee"), #(cat, "Cat")])
@@ -69,8 +76,7 @@ fn number(database database: String, sql sql: String) -> Int {
 }
 
 /// The lists the importer owns: those of source `retail_record`. A migrated database also holds
-/// the hand-written list of the Coldburrow Xenobreeder (source `server_choice`), which no run
-/// counts or touches.
+/// hand-written lists (source `server_choice`), which no run counts or touches.
 fn lists(database database: String) -> Int {
   number(
     database:,
@@ -85,12 +91,14 @@ fn active(database database: String) -> Int {
   )
 }
 
-/// How many lists of the Xenobreeder (Creature2 36884) the migration wrote that no run has
-/// retired and no run wrote.
-fn xenobreeder_lists(database database: String) -> Int {
+/// How many lists written by hand (the Xenobreeder's and the eight of the quest start items) no
+/// run has retired and no run wrote.
+fn hand_written_lists(database database: String) -> Int {
   number(
     database:,
-    sql: "select count(*) from creature_drop_list where creature_id = 36884 and source = 'server_choice' and import_id is null and retired_by_import is null",
+    sql: "select count(*) from creature_drop_list where creature_id in (36884, "
+      <> content_support.start_drop_creatures
+      <> ") and source = 'server_choice' and import_id is null and retired_by_import is null",
   )
 }
 
@@ -228,7 +236,7 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
         <> " and source = 'server_choice' and retired_by_import is null",
     )
     == 1
-    as "the dog's list of another source is still active (the migrated Xenobreeder list is another creature's)"
+    as "the dog's list of another source is still active (the migrated hand-written lists are other creatures')"
   // --dry-run writes nothing
   let lists_before = lists(database:)
   let runs_before = runs(database:)
@@ -252,8 +260,8 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
 pub fn a_drop_import_run_leaves_the_xenobreeders_hand_written_list_active_and_uncounted_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = planted()
-  assert xenobreeder_lists(database:) == 1
-    as "the migrated database holds the Xenobreeder's list before any run"
+  assert hand_written_lists(database:) == 9
+    as "the migrated database holds the nine hand-written lists before any run"
   let write = Write(accept_smaller: False)
   let both = [
     support.listed_page(name: "Ant", url: "page/ant", drops: 4),
@@ -264,26 +272,122 @@ pub fn a_drop_import_run_leaves_the_xenobreeders_hand_written_list_active_and_un
     as "the first run finishes"
   assert counts_of(first)
     == Counts(inserted: 3, changed: 0, retired: 0, unchanged: 0)
-    as "the run writes its three lists and counts the Xenobreeder's among none of them"
-  assert xenobreeder_lists(database:) == 1
-    as "the Xenobreeder's list is still active after the run"
-  // a read of one list against three active ones is refused: the Xenobreeder's list is not
-  // one of the active lists the refusal compares with
+    as "the run writes its three lists and counts no hand-written list among them"
+  assert hand_written_lists(database:) == 9
+    as "the hand-written lists are still active after the run"
+  // a read of one list against three active ones is refused: the hand-written lists are not
+  // among the active lists the refusal compares with
   let only_bee = [support.listed_page(name: "Bee", url: "page/bee", drops: 3)]
   let assert Error(retail_drop_import.ReadTooSmall(writing: 1, active: 3)) =
     run(database:, pages: only_bee, mode: write)
-    as "writing 1 against 3 active retail_record lists, with the Xenobreeder's list not counted"
-  assert xenobreeder_lists(database:) == 1
-    as "the refused read left the Xenobreeder's list active"
-  // an accepted smaller read retires the Ant and Cat lists and not the Xenobreeder's
+    as "writing 1 against 3 active retail_record lists, with no hand-written list counted"
+  assert hand_written_lists(database:) == 9
+    as "the refused read left the hand-written lists active"
+  // an accepted smaller read retires the Ant and Cat lists and no hand-written one
   let assert Ok(smaller) =
     run(database:, pages: only_bee, mode: Write(accept_smaller: True))
     as "the smaller read is accepted"
   assert counts_of(smaller)
     == Counts(inserted: 0, changed: 0, retired: 2, unchanged: 1)
     as "the run retires the two lists it no longer produces and keeps Bee's"
-  assert active(database:) == 1 && xenobreeder_lists(database:) == 1
-    as "one retail_record list is active, and the Xenobreeder's is still active"
+  assert active(database:) == 1 && hand_written_lists(database:) == 9
+    as "one retail_record list is active, and the hand-written lists are still active"
+}
+
+pub fn a_drop_import_leaves_the_skeech_hags_list_active_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  // a planted stand and a page, so the run would write the Hag a list if it held none
+  support.plant_spawns(database:, spawns: [
+    #(ant, 0, 100),
+    #(skeech_hag, 0, 100),
+  ])
+  let assert Ok(done) =
+    retail_drop_import.run(
+      db: content_support.connect(database:),
+      text: support.file(pages: [
+        support.listed_page(name: "Ant", url: "page/ant", drops: 4),
+        support.listed_page(name: "Skeech Hag", url: "page/hag", drops: 3),
+      ]),
+      context: support.context(creatures: [
+        #(ant, "Ant"),
+        #(skeech_hag, "Skeech Hag"),
+      ]),
+      mode: Write(accept_smaller: False),
+    )
+    as "the run finishes"
+  assert counts_of(done)
+    == Counts(inserted: 1, changed: 0, retired: 0, unchanged: 0)
+    as "only the Ant's list is written"
+  assert content_support.psql(
+      database:,
+      sql: "select string_agg(source || ' ' || page_url || ' ' || coalesce(retired_by_import::text, 'active'), ', ') from creature_drop_list where creature_id = 26620",
+    )
+    == "server_choice http://www.jabbithole.com/npcs/skeech-hag-59 active"
+    as "the Hag holds the one hand-written list, still active"
+  assert number(
+      database:,
+      sql: "select drops from creature_drop where item2_id = 15028 and list_id = "
+        <> content_support.list_of(creature: skeech_hag),
+    )
+    == 659
+    as "and the list still holds the head"
+}
+
+pub fn a_creature_with_a_list_of_another_source_is_left_out_and_the_rest_is_written_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = planted()
+  content_support.change(
+    database:,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (102, 10, 'u', '20170902095552', 'server_choice')",
+  )
+  let pages = [
+    support.listed_page(name: "Ant", url: "page/ant", drops: 4),
+    support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+    support.listed_page(name: "Cat", url: "page/cat", drops: 2),
+  ]
+  let printed = fn(done, dry_run) {
+    retail_drop_import.report(
+      done:,
+      names: dict.from_list([#(bee, "Bee")]),
+      list_all: False,
+      dry_run:,
+    )
+  }
+  let left_out =
+    "\nheld by a list of another source, not written: 1\n  102 Bee\n"
+  let assert Ok(done) =
+    run(database:, pages:, mode: Write(accept_smaller: False))
+    as "the run is not refused"
+  assert counts_of(done)
+    == Counts(inserted: 2, changed: 0, retired: 0, unchanged: 0)
+    as "the Ant and Cat lists are written"
+  assert string.contains(printed(done, False), left_out)
+    as "the run names Bee as left out"
+  assert active(database:) == 2
+    && number(
+      database:,
+      sql: "select count(*) from creature_drop_list where creature_id = 102",
+    )
+    == 1
+    && number(
+      database:,
+      sql: "select count(*) from creature_drop_list where creature_id = 102 and source = 'server_choice' and retired_by_import is null",
+    )
+    == 1
+    as "Bee keeps its one list, of the other source"
+  let assert Ok(dry) = run(database:, pages:, mode: DryRun)
+    as "a dry run finishes"
+  assert dry.counts == Counts(inserted: 0, changed: 0, retired: 0, unchanged: 2)
+    as "a dry run counts the two written lists, without Bee's"
+  assert string.contains(printed(dry, True), left_out)
+    as "and names Bee as left out, with the reason"
+  // a second run keeps the two and leaves Bee out again
+  let assert Ok(again) =
+    run(database:, pages:, mode: Write(accept_smaller: False))
+  assert counts_of(again)
+    == Counts(inserted: 0, changed: 0, retired: 0, unchanged: 2)
+    as "the second run keeps the two lists"
 }
 
 pub fn the_import_marks_exactly_the_rank_guess_lists_test() -> Nil {
@@ -360,11 +464,11 @@ pub fn a_refused_read_or_a_failed_write_leaves_the_previous_import_whole_test() 
     as "the malformed Drops line refuses the file, naming its line"
   assert lists(database:) == lists_before && runs(database:) == runs_before
     as "the refused file wrote no run and no list"
-  // a failure after the retire step: a list of another source holds Bee, so the insert of
-  // Bee's list is refused after the Ant list was retired
+  // a failure after the retire step: a check the test plants refuses Bee's list, so its
+  // insert is refused after the Ant list was retired
   content_support.change(
     database:,
-    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (102, 10, 'u', '20170902095552', 'server_choice')",
+    sql: "alter table content.creature_drop_list add constraint the_test_refuses_bee check (creature_id <> 102)",
   )
   let active_before = active(database:)
   let runs_before = runs(database:)
@@ -372,8 +476,7 @@ pub fn a_refused_read_or_a_failed_write_leaves_the_previous_import_whole_test() 
   let assert Error(retail_drop_import.Database(dev_database.Refused(constraint:))) =
     run(database:, pages: only_bee, mode: Write(accept_smaller: True))
     as "the insert of Bee's list is refused by the table"
-  assert constraint == "creature_drop_list_creature_id_is_unique"
-    as "the unique index on an unretired creature names it"
+  assert constraint == "the_test_refuses_bee" as "the planted check names it"
   assert active(database:) == active_before
     as "the Ant list the run retired before the insert is not retired"
   assert runs(database:) == runs_before as "no run is recorded"

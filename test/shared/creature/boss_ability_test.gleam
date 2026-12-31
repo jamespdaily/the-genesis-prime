@@ -12,6 +12,9 @@
 //// - The kits of migration 0142, which replaces those of 0130 for Skullcano (its header names
 ////   each time's source): Thunderfoot (24475), Octog (24486), Mordechai (24489), Gruh'ar
 ////   (24490) and Tugga (24493).
+//// - The kit rows of migration 0171: Ondu casts 42424 and Stormtalon 39825, which start the
+////   fields, at the times of those, and Octog casts his Ink Bomb 36613 every 12,000 ms (Spell4
+////   52790 throws it at that pace) from 14,000 ms, both guesses.
 //// - A creature_special row's refusals (`creature_special`), which a boss's special takes too.
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
@@ -230,7 +233,7 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
       #(77_340, 14_000, 35_000, 0, 100),
       #(77_339, 14_000, 35_000, 0, 100),
       #(39_796, 19_000, 35_000, 0, 50),
-      #(39_826, 58_000, 60_000, 0, 100),
+      #(39_825, 58_000, 60_000, 0, 100),
     ]),
     #(17_166, [70_404, 70_405, 35_474, 35_475], [
       #(34_969, 5000, 30_000, 0, 100),
@@ -249,6 +252,7 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
       #(31_283, 12_000, 32_000, 0, 100),
       #(41_443, 20_000, 26_000, 0, 100),
       #(41_850, 10_000, 20_000, 0, 100),
+      #(36_613, 14_000, 12_000, 0, 100),
     ]),
     #(24_489, [38_458, 38_459], [
       #(39_481, 16_000, 30_000, 0, 100),
@@ -274,7 +278,7 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
     ]),
     #(28_721, [34_235, 34_236], [
       #(42_420, 9000, 24_000, 0, 100),
-      #(43_316, 15_000, 30_000, 0, 100),
+      #(42_424, 15_000, 30_000, 0, 100),
     ]),
     #(28_727, [42_063, 42_064], [
       #(42_056, 10_000, 20_000, 0, 100),

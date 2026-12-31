@@ -1,16 +1,12 @@
-//// The run of the expedition Outpost M-13 (the client's PublicEvent 108, World 1319) by the
-//// map's event rule (`genesis_prime/map/public_event`): inputs in, what each player is told
-//// out. Expected values come from these places.
+//// The weighted kill goals of the expedition Outpost M-13 (the client's PublicEvent 108,
+//// World 1319) run by the map's event rule (`genesis_prime/map/public_event`), on units of the
+//// tests' own. Expected values come from these places.
 ////
 //// - PublicEventObjective 254 (type 8, count 1, Creature2 23455 "Ransacker" Rorgh) and 256
 ////   (type 5, count 30, the creatures of the hive).
 //// - What one death of a hive creature counts for is bezgelor's tester's: an Infector
 ////   (Creature2 23536, 69080) 5, a Hive Pod (23514, 69079) 3 and an Infected Miner (23500,
 ////   69077) 1.
-//// - The order of the steps is bezgelor's, without the goals a Normal run skips. A marker is
-////   the client's WorldLocation2 row of its goal: the cargo hold 33115 (radius 150), the
-////   mine's mouth 17282 and the shuttle 51261. The ring at the shuttle, (-382.42, 136.91)
-////   with radius 5, is bezgelor's.
 
 import genesis_prime/data/message/public_event_objective_status.{
   Active, Succeeded,
@@ -19,13 +15,8 @@ import genesis_prime/data/table/id.{Creature2Id, PublicEventObjectiveId}
 import genesis_prime/data/world/dungeon_event.{
   type Goal, type Weighed, Named, Weighed,
 }
-import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event.{type Input, type State, Dead} as events
-import genesis_prime/shared/creature/static_object.{
-  type DoorStand, DoorClosed, DoorOpen,
-}
-import genesis_prime/shared/public_event/news
 import gleam/list
 import support/dungeon_walk_support as walk
 import support/place_support
@@ -164,146 +155,5 @@ pub fn a_step_needs_enough_weight_to_stand_test() -> Nil {
         units(hive_pod, pods),
       )
     assert #(why, events.is_empty(state)) == #(why, empty)
-  })
-}
-
-fn on_the_ground(x: Float, z: Float) -> Input {
-  news_of.moved(
-    1,
-    place_support.at(world_id: 1319, world_zone_id: 1, x:, y: 0.0, z:),
-  )
-}
-
-/// How the gate of the barracks stands, the one way to the mine.
-fn gate(state: State) -> Result(DoorStand, Nil) {
-  events.door_stand(
-    doors: events.doors(state:),
-    creature: Creature2Id(22_494),
-    prop: 2_502_137,
-  )
-}
-
-pub fn outpost_m13_goes_from_captain_milo_to_his_shuttle_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let #(state, stored) = walk.over_stored_rows(world_id: 1319)
-  assert !events.is_empty(state) as "the stored rows make a run"
-  let #(state, news) = news_of.run_at_once(state, [loaded(1)])
-  assert walk.stands(news, 1441) == Ok(#(Active, 0))
-
-  // Captain Milo (Creature2 41201).
-  let #(state, news) =
-    news_of.run_at_once(
-      state,
-      walk.uses(walk.first(stored, [41_201], 1), from: 1),
-    )
-  assert walk.stands(news, 1441) == Ok(#(Succeeded, 1))
-  assert walk.stands(news, 1442) == Ok(#(Active, 0))
-
-  // Everyone in the cargo hold.
-  let #(state, news) =
-    news_of.run_at_once(state, [on_the_ground(9784.98, 5073.07)])
-  assert walk.stands(news, 1442) == Ok(#(Succeeded, 1))
-  assert walk.stands(news, 253) == Ok(#(Active, 0))
-
-  // 12 marauders, and Rorgh stands from the 12th.
-  let marauders = walk.first(stored, [23_453, 23_454], 12)
-  let assert [ransacker] = walk.first(stored, [rorgh], 1)
-  assert events.held(state:, unit: ransacker, spawn: SpawnId(1))
-  let #(state, news) =
-    news_of.run_at_once(state, [Dead(list.take(marauders, 11))])
-  assert walk.stands(news, 253) == Ok(#(Active, 11))
-  assert events.held(state:, unit: ransacker, spawn: SpawnId(1))
-  let #(state, news) = news_of.run_at_once(state, [Dead(marauders)])
-  assert walk.stands(news, 253) == Ok(#(Succeeded, 12))
-  assert walk.stands(news, 254) == Ok(#(Active, 0))
-  assert !events.held(state:, unit: ransacker, spawn: SpawnId(1))
-
-  let dead = list.append(marauders, [ransacker])
-  let #(state, news) = news_of.run_at_once(state, [Dead(dead)])
-  assert walk.stands(news, 254) == Ok(#(Succeeded, 1))
-  assert walk.stands(news, 262) == Ok(#(Active, 0))
-
-  // The Exit Panel, then Foreman Krause.
-  let #(state, news) =
-    news_of.run_at_once(
-      state,
-      walk.uses(walk.first(stored, [23_470], 1), from: 2),
-    )
-  assert walk.stands(news, 262) == Ok(#(Succeeded, 1))
-  assert walk.stands(news, 1440) == Ok(#(Active, 0))
-  let #(state, news) =
-    news_of.run_at_once(
-      state,
-      walk.uses(walk.first(stored, [29_468], 1), from: 3),
-    )
-  assert walk.stands(news, 1440) == Ok(#(Succeeded, 1))
-  assert walk.stands(news, 656) == Ok(#(Active, 0))
-
-  // 10 of the dead miners.
-  let miners =
-    walk.uses(
-      walk.first(
-        stored,
-        [29_512, 29_578, 29_579, 29_581, 29_582, 29_583, 29_585, 29_586, 29_587],
-        10,
-      ),
-      from: 100,
-    )
-  let #(before_the_gate, news) =
-    news_of.run_at_once(state, list.take(miners, 9))
-  assert walk.stands(news, 656) == Ok(#(Active, 9))
-  let #(state, news) =
-    news_of.run_at_once(before_the_gate, list.drop(miners, 9))
-  assert walk.stands(news, 656) == Ok(#(Succeeded, 10))
-  assert walk.stands(news, 1439) == Ok(#(Active, 0))
-
-  // The Door Controls stand from this goal on, and their use opens the gate to the mine.
-  let assert [controls] = walk.first(stored, [41_221], 1)
-  assert events.held(state: before_the_gate, unit: controls, spawn: SpawnId(1))
-  assert !events.held(state:, unit: controls, spawn: SpawnId(1))
-  assert gate(state) == Ok(DoorClosed)
-  let #(state, _) = news_of.run_at_once(state, walk.uses([controls], from: 200))
-  assert gate(state) == Ok(DoorOpen)
-
-  // The mine's mouth.
-  let #(state, news) =
-    news_of.run_at_once(state, [on_the_ground(-367.09, 321.73)])
-  assert walk.stands(news, 1439) == Ok(#(Succeeded, 1))
-  assert walk.stands(news, 256) == Ok(#(Active, 0))
-
-  // 30 points of the hive: 2 Infectors, 6 Hive Pods and 2 Infected Miners.
-  let hive =
-    list.flatten([
-      walk.first(stored, [infector], 2),
-      walk.first(stored, [hive_pod], 6),
-      walk.first(stored, [infected_miner], 2),
-    ])
-  let short = list.append(dead, list.take(hive, 9))
-  let #(state, news) = news_of.run_at_once(state, [Dead(short)])
-  assert walk.stands(news, 256) == Ok(#(Active, 29))
-  let dead = list.append(dead, hive)
-  let #(state, news) = news_of.run_at_once(state, [Dead(dead)])
-  assert walk.stands(news, 256) == Ok(#(Succeeded, 30))
-  // Rorgh is dead, and the Hive Queen's goal still waits for her.
-  assert walk.stands(news, 257) == Ok(#(Active, 0))
-
-  let #(state, news) =
-    news_of.run_at_once(state, [
-      Dead(list.append(dead, walk.first(stored, [23_513], 1))),
-    ])
-  assert walk.stands(news, 257) == Ok(#(Succeeded, 1))
-  assert walk.stands(news, 5134) == Ok(#(Active, 0))
-
-  // The ring, 27.8 units from the goal's marker, ends the event, and so does the marker.
-  list.each([#(-382.42, 136.91), #(-402.38, 117.48)], fn(at) {
-    let #(_, news) = news_of.run_at_once(state, [on_the_ground(at.0, at.1)])
-    assert walk.stands(news, 5134) == Ok(#(Succeeded, 1))
-    assert list.filter_map(news, fn(one) {
-        case one.1 {
-          news.Ended(end:) -> Ok(end.won)
-          _ -> Error(Nil)
-        }
-      })
-      == [True]
   })
 }

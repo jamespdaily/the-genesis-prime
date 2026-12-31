@@ -2,6 +2,7 @@
 //// ask in a worker of its own (genesis_prime/platform/store/worker); these types are
 //// the ask's contract, so a rule can hold them.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/friendship_presence.{
   type FriendshipPresence, Available,
 }
@@ -157,6 +158,8 @@ pub type Character {
     naming: Naming,
     shown_title_id: Int,
     input_key_set: Int,
+    /// The character's PvP flags (`opcode.0x8bd`), 0 as the store reads it.
+    pvp_flags: Int,
   )
 }
 
@@ -245,7 +248,12 @@ pub const plain_words =
 /// A spell the character has collected, a mount's: its Spell4 id and its place in the
 /// collection, which gives the bag index a press of it names and never changes.
 pub type CollectedSpell {
-  CollectedSpell(spell4_id: Int, position: Int)
+  CollectedSpell(
+    spell4_id: Int,
+    position: Int,
+    /// The Unix millisecond a rented mount's time ends; none for a spell owned for good.
+    ends_at_unix_ms: Option(Int),
+  )
 }
 
 /// An item a character holds in its equipped slots, inventory or bank, as the
@@ -872,7 +880,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the account's items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's path missions', the player's owned titles', the player's costumes', the player's bind point's, the player's ignore and rival entries', the player's neighbour links', the account friends', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's path missions', the player's owned titles', the player's costumes', a new look bought at a stylist's, the player's bind point's, the player's ignore and rival entries', the player's neighbour links', the account friends', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -889,6 +897,7 @@ pub type Request {
   PathMissions(request: PathMissionsRequest)
   Titles(request: TitlesRequest)
   Costumes(request: CostumeRequest)
+  Stylist(request: StylistRequest)
   Bind(request: BindRequest)
   Friendships(request: FriendshipsRequest)
   Neighbours(request: NeighbourRequest)
@@ -1228,12 +1237,14 @@ pub type GuildsRequest {
   ReadGuildBankTab(guild_id: GuildId, tab: Int)
   /// The newest lines of the guild's news list. Answered by `ForGuilds` with `GuildNewsRead`.
   ReadGuildNews(guild_id: GuildId)
-  /// Founds a guild with its ranks and its founder as the member of rank 0, and takes `cost` of
-  /// the currency from the founder, all or none, while the login is the character's current
-  /// one, the character holds `held` and is in no guild, and no guild has the name. Answered by
-  /// `ForGuilds` with `GuildFounded`, `FounderInGuild`, `GuildNameHeld`, `RankNamesAlike`,
-  /// `FounderNotHeld` or `GuildRefused`.
+  /// Founds a guild of `kind` with its ranks and its founder as the member of rank 0, all or
+  /// none, while the login is the character's current one, the character is in fewer of the
+  /// kind than it may be, and no guild of the kind has the name. A kind with a price takes
+  /// `cost` of the currency from a founder that holds `held`. Answered by `ForGuilds` with
+  /// `GuildFounded`, `FounderInGuild`, `GuildNameHeld`, `RankNamesAlike`, `FounderNotHeld` or
+  /// `GuildRefused`.
   FoundGuild(
+    kind: guild_kind.Kind,
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
@@ -1639,11 +1650,12 @@ pub type GuildMemberRow {
   )
 }
 
-/// A character's guild as the store holds it: the guild, its ranks and the character's own
-/// member record.
+/// One guild of a character as the store holds it: the guild, its ranks and the character's
+/// own member record.
 pub type GuildStanding {
   GuildStanding(
     guild_id: GuildId,
+    kind: guild_kind.Kind,
     name: String,
     message_of_the_day: String,
     info_message: String,
@@ -1670,9 +1682,10 @@ pub type GuildStanding {
   )
 }
 
-/// What a settle read of one character: its guild, or `None` for a character in none.
+/// What a settle read of one character: its guilds, in the order it joined them, and by
+/// their ids for one time.
 pub type CharacterStanding {
-  CharacterStanding(character_id: CharacterId, standing: Option(GuildStanding))
+  CharacterStanding(character_id: CharacterId, guilds: List(GuildStanding))
 }
 
 /// What the store answers a `GuildsRequest`.
@@ -1694,7 +1707,7 @@ pub type GuildsAnswer {
     banks: List(#(GuildId, Int)),
   )
   GuildFounded(guild_id: GuildId)
-  /// The founder is in a guild already: nothing was changed.
+  /// The founder is in as many of the kind as it may be: nothing was changed.
   FounderInGuild
   /// Another guild has the name: nothing was changed.
   GuildNameHeld
@@ -1817,6 +1830,8 @@ pub type OwnStatus {
     social: AccountSocial,
     friend_requests_blocked: Bool,
     holomark: HolomarkChoice,
+    /// The guild or circle the character picked for its nameplate.
+    nameplate_guild: Option(GuildId),
   )
 }
 
@@ -1890,6 +1905,7 @@ pub const no_own_status =
     ),
     friend_requests_blocked: False,
     holomark: no_holomark_choice,
+    nameplate_guild: None,
   )
 
 /// What the player's own status asks the store to save. Each takes the character's row lock and
@@ -1916,6 +1932,13 @@ pub type OwnStatusRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     choice: HolomarkChoice,
+  )
+  /// The guild or circle the character picked for its nameplate.
+  SaveNameplateGuild(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    guild: GuildId,
   )
 }
 
@@ -2972,11 +2995,22 @@ pub type HeldCostume {
   HeldCostume(index: Int, shown_slots: Int, pieces: List(Int), dyes: List(Int))
 }
 
-/// What a save of a costume pays for its dyes: a change of the character's credits, or of the
-/// account's total of an account currency (the Service Token), each fenced by the amount held.
-pub type CostumePayment {
+/// What a save of a costume pays for its dyes, or a new look bought at a stylist: a change of the
+/// character's credits, or of the account's total of an account currency (the Service Token),
+/// each fenced by the amount held.
+pub type Payment {
   PaidInCredits(change: CurrencyChange)
   PaidInTokens(change: CurrencyChange)
+}
+
+/// What pays, as save_costume.sql and save_look.sql read it: 0 nothing, 1 the character's
+/// currency, 2 the account's, with the change of the amount.
+pub fn payment_columns(paid paid: Option(Payment)) -> #(Int, CurrencyChange) {
+  case paid {
+    None -> #(0, CurrencyChange(0, 0, 0))
+    Some(PaidInCredits(change:)) -> #(1, change)
+    Some(PaidInTokens(change:)) -> #(2, change)
+  }
 }
 
 /// What the store keeps of a character's costumes: the Item2 ids of the looks its account has
@@ -3017,7 +3051,7 @@ pub type CostumeRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     costume: HeldCostume,
-    paid: Option(CostumePayment),
+    paid: Option(Payment),
   )
   /// Stores the index of the costume the character wears, `None` for none.
   WearCostume(
@@ -3038,6 +3072,40 @@ pub type CostumesAnswer {
   /// The database refused the change for the check constraint or unique key of this name, so
   /// nothing was stored.
   CostumeRefused(constraint: String)
+}
+
+/// The other race or sex a character takes at a stylist.
+pub type NewBody {
+  NewBody(race_id: RaceId, sex: Int)
+}
+
+/// What a look bought at a stylist asks the store. It is written by one statement in a
+/// transaction that holds the character's row lock, and is answered by `ForStylist`.
+pub type StylistRequest {
+  /// Stores `look` and `bones` as the character's, with the race and sex of `new_body` when
+  /// there is one, and takes `paid`: only while the character's `session_epoch` is still
+  /// `session_epoch` and it holds exactly the amount `paid` names.
+  SaveNewLook(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    new_body: Option(NewBody),
+    look: List(LookEntry),
+    bones: List(Int),
+    paid: Option(Payment),
+  )
+}
+
+/// What the store answers a `StylistRequest`.
+pub type StylistAnswer {
+  /// The look and the bones are stored and the price is paid.
+  NewLookSaved
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, or what pays is not held as the request says.
+  NewLookNotSaved
+  /// The database refused the change for the check constraint or unique key of this name, so
+  /// nothing was stored.
+  NewLookRefused(constraint: String)
 }
 
 /// What the player's bind point asks the store.
@@ -3334,6 +3402,15 @@ pub type ItemsRequest {
   /// `ItemsSaved` or `ItemsNotSaved`. An asker that gets neither must not ask again: credits may
   /// have come back to the same amounts, and the same swap would pass a second time.
   SwapTrade(swap: TradeSwap)
+  /// Deletes the character's rented mounts whose time ended at `ended_by_unix_ms` or earlier
+  /// (end_character_rentals.sql), only while the login that asks holds the character:
+  /// `ItemsSaved` or `ItemsNotSaved`. Asked again it deletes nothing more.
+  EndRentals(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    ended_by_unix_ms: Int,
+  )
   /// Moves the character's items, all or none, only when each item is at the
   /// place its move leaves, and sets each move's `flags_set` bits in its item's flags byte in
   /// the same statement. The statement is one UPDATE under the character_item table's
@@ -3855,6 +3932,7 @@ pub type Answer {
   ForPathMissions(answer: PathMissionsAnswer)
   ForTitles(answer: TitlesAnswer)
   ForCostumes(answer: CostumesAnswer)
+  ForStylist(answer: StylistAnswer)
   ForBind(answer: BindAnswer)
   ForFriendships(answer: FriendshipsAnswer)
   ForNeighbours(answer: NeighbourAnswer)
@@ -4514,10 +4592,10 @@ pub type CreateAnswer {
 pub type DeleteAnswer {
   /// The character was deleted.
   CharacterDeleted
-  /// The character was deleted and with it its membership of `guild_id`.
-  CharacterDeletedFromGuild(guild_id: GuildId)
-  /// The character leads a guild, so nothing was deleted.
-  GuildLeaderRefused
+  /// The character was deleted and with it its membership of each of `guild_ids`.
+  CharacterDeletedFromGuilds(guild_ids: List(GuildId))
+  /// The character leads `led` guilds, so nothing was deleted.
+  GuildLeaderRefused(led: Int)
   /// The account has no such character; nothing was deleted.
   NoSuchCharacter
 }

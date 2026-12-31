@@ -903,3 +903,48 @@ pub fn a_member_report_reaches_the_group_only_from_the_attached_unit_test() -> N
     as "another address: one log line and no tell"
   assert after == state as "and nothing changes"
 }
+
+pub fn a_group_crosses_factions_while_it_holds_members_of_both_test() -> Nil {
+  use <- owned_test.run(5000)
+  let after = fn(state, delivery) {
+    let #(state, _) = feature_support.delivered(state, delivery)
+    state
+  }
+  // The support's cards are Dominion (faction 166); this one is an Exile's (167).
+  let exile =
+    groups_rule.Member(
+      card: groups_rule.Card(
+        identity: groups.id(3),
+        details: groups.details(name: "Exile", faction_id: 167),
+      ),
+      flags: 0,
+    )
+  let group = groups_rule.GroupId(3)
+  let alone = feature_support.up(1)
+  assert !group.crosses_factions(group: alone) as "a player in no group"
+  let of_one =
+    after(alone, groups_rule.Joined(roster: groups.roster_of_group_3()))
+  assert !group.crosses_factions(group: of_one) as "a group of one faction"
+  let mixed = after(of_one, groups_rule.Added(group:, member: exile, order: 2))
+  assert group.crosses_factions(group: mixed) as "an Exile was added"
+  let again =
+    after(
+      mixed,
+      groups_rule.Removed(
+        group:,
+        member: groups.id(3),
+        reason: group_remove_reason.Left,
+      ),
+    )
+  assert !group.crosses_factions(group: again) as "the Exile left"
+  let joined_mixed =
+    after(
+      alone,
+      groups.joined(number: 3, leader: groups.id(1), members: [
+        groups.leader(1),
+        exile,
+      ]),
+    )
+  assert group.crosses_factions(group: joined_mixed)
+    as "the group held both when the player joined"
+}

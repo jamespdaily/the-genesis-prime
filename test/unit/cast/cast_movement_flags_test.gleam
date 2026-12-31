@@ -9,12 +9,12 @@ import character/world_entry_support
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
-import genesis_prime/unit/movement/movement
 import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 import gleam/option.{Some}
 import shared/quest/prerequisite_support
 import support/character_tables
+import support/state_flags_support
 import tools/owned_test
 
 /// The caster of a character that has entered, whose client last sent this state flags word.
@@ -27,14 +27,7 @@ fn caster_with_word(flags flags: Int) -> cast_state.Caster {
       character:,
       items: world_entry_support.novice_items(character:),
     )
-  let assert Ok(moved) =
-    movement.moved(
-      state: entered.movement,
-      moves: movement.Moves(client_clock: 0x1234, commands: [
-        movement.StateFlags(flags:),
-      ]),
-    )
-    as "the word is within the client's 18 bits"
+  let moved = state_flags_support.sent(state: entered.movement, flags:)
   casting.caster_of(
     tables: character_tables.shared(),
     entered: unit_state.State(..entered, movement: moved),

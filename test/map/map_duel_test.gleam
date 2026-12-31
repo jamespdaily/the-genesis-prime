@@ -19,6 +19,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type QuietServiceStep, OwnEvent, Told}
+import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/static_object
 import gleam/int
 import gleam/list
@@ -30,6 +31,7 @@ import support/connection_rule_support as support
 import support/map_spawn_support as spawns
 import support/place_support
 import tools/owned_test
+import unit/life/player_life_support
 
 /// The Virtual Defense Dagun.
 const dagun = 73_465
@@ -503,4 +505,110 @@ pub fn the_flag_stands_from_the_accept_to_the_end_test() -> Nil {
     let #(alone, _) = spawns.leave(state: alone, at_ms: 14_000, connection: 2)
     no_flag_left(alone, "both left and nobody else saw it")
   })
+}
+
+/// The connections whose units the step relays a blow or an answer of the duel to.
+fn relayed_to(taken: Taken) -> List(Int) {
+  list.filter_map(support.sends(taken), fn(sent) {
+    case sent.1 {
+      map_message.Relayed(delivered: map_message.Landed(
+        landing: map_message.FoeStrike(..),
+      ))
+      | map_message.Relayed(delivered: map_message.Landed(
+          landing: map_message.FoeAnswer(..),
+        )) -> Ok(sent.0)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Who is told that its blow was refused, when that is all the step relays.
+fn refused_to(taken: Taken) -> List(Int) {
+  let refused =
+    list.filter_map(support.sends(taken), fn(sent) {
+      case sent.1 {
+        map_message.Relayed(delivered: map_message.Landed(landing: map_message.FoeAnswer(answered: strike_tell.Answered(
+          outcome: strike_tell.Refused(why: strike_tell.NotDueling),
+          ..,
+        )))) -> Ok(sent.0)
+        _ -> Error(Nil)
+      }
+    })
+  assert relayed_to(taken) == refused as "nothing else is relayed"
+  refused
+}
+
+/// Only an active duel of the two admits a blow, a server rule; an answer changes no health
+/// and passes as a heal's does, since a duel may end while it is under way.
+pub fn a_blow_passes_only_between_two_duellists_and_an_answer_always_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(countdown, _, _, timer) = accepted(167)
+  let #(countdown, _, _) =
+    entered_of(
+      state: countdown,
+      at_ms: 9000,
+      connection: 3,
+      x: 20.0,
+      faction_id: 167,
+    )
+  let unit = fn(state, connection) { map_support.unit(state:, connection:) }
+  let strike = fn(state, from, to) {
+    let tell =
+      player_life_support.foe_strike(
+        from: unit(state, from),
+        striker: from,
+        rolls: player_life_support.rolls,
+        offence: player_life_support.offence_of(
+          damage: 10,
+          damage_type: 3,
+          crit_chance: 0.0,
+        ),
+        cast_id: 1,
+      )
+    tell_at(
+      state,
+      map_message.TellLanding(
+        from: unit(state, from),
+        to: unit(state, to),
+        landing: map_message.FoeStrike(tell:),
+      ),
+    )
+  }
+  let answer = fn(state, from, to) {
+    tell_at(
+      state,
+      map_message.TellLanding(
+        from: unit(state, from),
+        to: unit(state, to),
+        landing: map_message.FoeAnswer(answered: strike_tell.Answered(
+          key: strike_tell.Key(
+            cast_id: 1,
+            occasion: strike_tell.AtGo(phase: 0),
+            unit_id: 1,
+          ),
+          outcome: strike_tell.Deflected(gates_passed: []),
+        )),
+      ),
+    )
+  }
+  // A blow that does not pass is refused to its striker, so its go does not wait.
+  assert refused_to(strike(countdown, 1, 2)) == [1] as "in the countdown"
+  assert relayed_to(answer(countdown, 2, 1)) == [1] as "an answer passes"
+
+  let #(running, _) =
+    spawns.start_settled(state: countdown, at_ms: 13_000, spawn: timer)
+  assert relayed_to(strike(running, 1, 2)) == [2] as "1 strikes 2"
+  assert relayed_to(strike(running, 2, 1)) == [1] as "2 strikes 1"
+  assert refused_to(strike(running, 3, 2)) == [3] as "a third player strikes"
+  assert refused_to(strike(running, 1, 3)) == [1] as "a third player is struck"
+
+  let #(over, _) =
+    tell(running, 14_000, map_message.DuelForfeited(from: unit(running, 1)))
+  assert refused_to(strike(over, 1, 2)) == [1] as "after the duel"
+  assert relayed_to(answer(over, 2, 1)) == [1] as "a late answer passes"
+}
+
+/// What the step of `told` makes of the state at 13 500 ms.
+fn tell_at(state: State, told: map_message.Told) -> Taken {
+  tell(state, 13_500, told).1
 }

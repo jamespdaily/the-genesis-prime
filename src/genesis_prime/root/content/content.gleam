@@ -117,9 +117,18 @@
 ////   that does not cast the projector spell, a landing outside World 3460, an objective that
 ////   is not the creature's use or a zone the landing lies in, or one of the other faction's
 ////   quests is refused.
+//// - **The zone exits** are checked against the client's Creature2, Spell4,
+////   ClientSideInteraction, WorldLocation2, Quest2 and TargetGroup rows
+////   (genesis_prime/shared/player/zone_exit): an exit whose creature asks no yes or no, whose
+////   landing has no row, or whose objective no quest lists or does not list the creature is
+////   refused.
 //// - **The cave entrances** are checked against the client's PublicEvent and WorldLocation2
 ////   rows (genesis_prime/unit/movement/pad): a cave whose event or arrival marker the tables
-////   lack, or whose pads and marker are not in the event's world, is refused.
+////   lack, or whose pads and marker are not in the event's world, is refused. A teleporter
+////   pad whose two WorldLocation2 rows are missing or of different worlds is refused too.
+////   So is a creature a player steps on whose Creature2 or Spell4 row is missing, whose
+////   spell throws nobody or changes no property for a time, or whose change the server
+////   cannot read.
 //// - **The vendors** are checked against the client's Creature2 and Item2 rows
 ////   (genesis_prime/character/vendor/vendor): a vendor naming a creature, an item naming an Item2 row
 ////   the tables lack, or an item of a creature with no vendor row is refused.
@@ -151,6 +160,7 @@
 import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_units
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/tutorial
@@ -168,6 +178,7 @@ import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn
+import genesis_prime/map/objective_spawn_report
 import genesis_prime/platform/migration.{type Migration}
 import genesis_prime/platform/readiness
 import genesis_prime/platform/step/runtime
@@ -198,6 +209,7 @@ import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
+import genesis_prime/root/content/zone_exit as content_zone_exit
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/rating
@@ -211,6 +223,7 @@ import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/item/loot_bag_content
+import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/player/zone_welcome
 import genesis_prime/shared/public_event/records as event_records
 import genesis_prime/shared/quest/prerequisite
@@ -474,6 +487,10 @@ fn read(
       )
     }),
   )
+  use exit_rows <- result.try(
+    content_zone_exit.rows(db)
+    |> result.map_error(query_failed(zone_exit.table)),
+  )
   use cave_rows <- result.try(
     content_cave_entrance.rows(db)
     |> result.map_error(fn(error) {
@@ -482,6 +499,14 @@ fn read(
         reason: worker.describe_query_error(error),
       )
     }),
+  )
+  use teleporter_rows <- result.try(
+    content_cave_entrance.teleporter_rows(db)
+    |> result.map_error(query_failed(pad.teleporter_table)),
+  )
+  use step_on_rows <- result.try(
+    content_cave_entrance.step_on_rows(db)
+    |> result.map_error(query_failed(pad.step_on_table)),
   )
   use vendor_rows <- result.try(
     content_vendor.vendor_rows(db)
@@ -568,7 +593,16 @@ fn read(
     objective_set.accepted(checked: objectives, table: kill_objective.table)
   let projectors = projector.select(rows: projector_rows, tables:)
   let projector_refusals = result.unwrap_error(projectors, or: [])
-  let cave_pads = pad.select(rows: cave_rows, tables:)
+  let exits = zone_exit.select(rows: exit_rows, tables:)
+  let exit_refusals = result.unwrap_error(exits, or: [])
+  let cave_pads =
+    pad.with_step_ons(
+      pads: pad.with_teleporters(
+        caves: pad.select(rows: cave_rows, tables:),
+        teleporters: pad.select_teleporters(rows: teleporter_rows, tables:),
+      ),
+      step_ons: pad.select_step_ons(rows: step_on_rows, tables:),
+    )
   let cave_refusals = result.unwrap_error(cave_pads, or: [])
   let drops = creature_drop.select(rows: drop_rows, tables:)
   let drop_refusals = result.unwrap_error(drops, or: [])
@@ -753,6 +787,7 @@ fn read(
       tutorial_refusals,
       objective_set.refusals(checked: objectives),
       projector_refusals,
+      exit_refusals,
       cave_refusals,
       vendor_refusals,
       drop_refusals,
@@ -785,7 +820,7 @@ fn read(
   case
     list.flatten([
       refusals_before,
-      objective_spawn.labelled(refusals: judged.refusals, placed:),
+      objective_spawn_report.labelled(refusals: judged.refusals, placed:),
       refusals_after,
     ])
   {
@@ -797,7 +832,7 @@ fn read(
           step.no_one,
         )
       })
-      list.each(objective_spawn.report(placed:), fn(line) {
+      list.each(objective_spawn_report.report(placed:), fn(line) {
         runtime.log(step.LogInfo, line, step.no_one)
       })
       list.each(
@@ -868,7 +903,16 @@ fn read(
         objectives: virtual_pane.objectives(slots: virtual_pane.counted(
           tables:,
           standing: content_spawn.standing(rows),
+          sets: sets_for_spawns,
         )),
+      )
+      objective_set.put(
+        key:,
+        table: objective.uncountable_hidden_table,
+        objectives: objective.uncountable_hidden(
+          tables:,
+          standing: content_spawn.standing(spawn_rows),
+        ),
       )
       let assert Ok(kinds_of_summons) = kinds_for_spawns
         as "no kinds were taken, which refuses the kind rows, so the load has refusals and does not reach here"
@@ -911,6 +955,10 @@ fn read(
       objective_set.put_accepted(key:, checked: objectives)
       case projectors {
         Ok(landings) -> content_projector_landing.put(key:, landings:)
+        Error(..) -> Nil
+      }
+      case exits {
+        Ok(exits) -> zone_exit.put(key:, exits:)
         Error(..) -> Nil
       }
       case cave_pads {

@@ -22,7 +22,7 @@ import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_result.{type CreateResult}
 import genesis_prime/data/table/character_creation.{type CharacterCreation}
 import genesis_prime/data/table/id.{
-  type ClassId, type Item2Id, CharacterCreationId,
+  type ClassId, type Item2Id, type RaceId, CharacterCreationId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
@@ -53,7 +53,7 @@ pub type Refusal {
   RowDisabled(creation_id: Int)
   /// The row is for the create screen's model and makes no character.
   CostumeOnlyRow(creation_id: Int)
-  /// The row needs an entitlement, which no account holds yet.
+  /// The row needs an entitlement; the account's are not looked up here.
   NeedsEntitlement(creation_id: Int)
   /// The row costs account currency, which no account holds yet.
   CostsCurrency(creation_id: Int)
@@ -111,16 +111,7 @@ pub fn check_row(
 ) -> Result(NewCharacter, Refusal) {
   let creation_id = row.id
   let labels = list.length(request.customisation_labels)
-  use <- bool.guard(!row.enabled, Error(RowDisabled(creation_id:)))
-  use <- bool.guard(row.costume_only, Error(CostumeOnlyRow(creation_id:)))
-  use <- bool.guard(
-    row.entitlement_id_required != 0,
-    Error(NeedsEntitlement(creation_id:)),
-  )
-  use <- bool.guard(
-    row.account_currency_amount_cost != 0,
-    Error(CostsCurrency(creation_id:)),
-  )
+  use Nil <- result.try(open_to_all(row))
   use <- bool.guard(
     request.path > highest_path,
     Error(PathAbove3(creation_id:, path: request.path)),
@@ -129,22 +120,22 @@ pub fn check_row(
     labels > most_labels,
     Error(TooManyLabels(creation_id:, count: labels)),
   )
-  let expected =
-    appearance.bone_count(
-      tables:,
-      race_id: character_creation.race_id(row),
-      sex: row.sex,
-    )
-  let got = list.length(request.bone_values)
-  use <- bool.guard(
-    got != expected,
-    Error(WrongBoneCount(creation_id:, expected:, got:)),
-  )
-  use <- bool.guard(
-    list.any(request.bone_values, is_not_finite),
-    Error(BoneNotFinite(creation_id:)),
-  )
   let race_id = character_creation.race_id(row)
+  use Nil <- result.try(
+    appearance.check_bones(
+      tables:,
+      race_id:,
+      sex: row.sex,
+      bones: request.bone_values,
+    )
+    |> result.map_error(fn(fault) {
+      case fault {
+        appearance.WrongBoneCount(expected:, got:) ->
+          WrongBoneCount(creation_id:, expected:, got:)
+        appearance.BoneNotFinite -> BoneNotFinite(creation_id:)
+      }
+    }),
+  )
   let look =
     store.look(
       labels: request.customisation_labels,
@@ -192,6 +183,45 @@ pub fn check_row(
           ))
       }
   }
+}
+
+/// The rows that make a character for any account: of the rows a player can pick
+/// (`loadout.playable_rows`), those with no entitlement and no cost.
+pub fn open_rows(tables tables: table_store.Tables) -> List(CharacterCreation) {
+  loadout.playable_rows(tables:)
+  |> list.filter(fn(row) { result.is_ok(open_to_all(row)) })
+}
+
+/// Whether creation offers the faction this race, sex and class to any account.
+pub fn offers(
+  tables tables: table_store.Tables,
+  faction_id faction_id: Int,
+  race_id race_id: RaceId,
+  sex sex: Int,
+  class_id class_id: ClassId,
+) -> Bool {
+  list.any(open_rows(tables:), fn(row) {
+    row.faction_id == faction_id
+    && character_creation.race_id(row) == race_id
+    && row.sex == sex
+    && character_creation.class_id(row) == class_id
+  })
+}
+
+/// Why no account can make a character of the row, if none can.
+fn open_to_all(row: CharacterCreation) -> Result(Nil, Refusal) {
+  let creation_id = row.id
+  use <- bool.guard(!row.enabled, Error(RowDisabled(creation_id:)))
+  use <- bool.guard(row.costume_only, Error(CostumeOnlyRow(creation_id:)))
+  use <- bool.guard(
+    row.entitlement_id_required != 0,
+    Error(NeedsEntitlement(creation_id:)),
+  )
+  use <- bool.guard(
+    row.account_currency_amount_cost != 0,
+    Error(CostsCurrency(creation_id:)),
+  )
+  Ok(Nil)
 }
 
 /// The items a new character of the class and faction holds: its Novice set's
@@ -274,15 +304,6 @@ fn check_look(
       }
   }
 }
-
-/// Whether the 32 bits are a NaN or an infinity: an exponent of all ones
-/// (IEEE 754 single precision, which ReadFloat 0x14006c1c0 keeps as it is).
-fn is_not_finite(bits: Int) -> Bool {
-  int.bitwise_and(bits, exponent_mask) == exponent_mask
-}
-
-/// The exponent bits of a 32-bit float.
-const exponent_mask = 0x7F800000
 
 /// The result the client shows for a refusal.
 pub fn result_of(refusal: Refusal) -> CreateResult {

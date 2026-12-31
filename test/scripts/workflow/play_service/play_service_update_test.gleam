@@ -293,6 +293,44 @@ pub fn a_deploy_that_fails_to_come_up_puts_back_the_last_good_revision_with_the_
     as "the installed updater is the commit's"
 }
 
+/// A commit's places are in the database once it has migrated, so the server of the revision
+/// put back would start on them: that revision's image applies its own places first.
+pub fn a_revision_put_back_has_its_places_applied_first_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let rows = [
+    #("its image applies them", [0]),
+    #("its image cannot, and it is put back all the same", [0, 1]),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, migrate_exits) = row
+    use scene <- support.with_scene
+    update.prepare(scene:, installed_edits: [], server: update.DoesNotComeUp)
+    support.plant(
+      scene:,
+      key: "migrate",
+      answer: support.Answer(..support.quiet, exits: migrate_exits),
+    )
+    update.push_commit(
+      scene:,
+      files: update.commit_files(folder: scripts, edits: []),
+    )
+    let ran = update.run_update(scene)
+    let story = update.story(scene, ran)
+    let image = "genesis-play:" <> update.old_revision
+    let after_apply =
+      list.drop_while(support.calls(scene), fn(call) {
+        !string.contains(call, "apply_migrations.sh " <> image <> " ")
+      })
+    assert after_apply != [] as { name <> ": its image applies: " <> story }
+    assert list.any(after_apply, fn(call) {
+      string.contains(call, "run -d --replace --name genesis-play")
+      && string.contains(call, image)
+    })
+      as { name <> ": and it is run after: " <> story }
+  })
+}
+
 pub fn a_commit_that_merged_during_the_re_exec_is_asked_at_the_next_run_with_its_own_scripts_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")

@@ -45,7 +45,7 @@
 ////   (opcode.0x262.player_fields). The client draws armor and a weapon only from item
 ////   visuals, on the player's own client and every other's, which are sent the same
 ////   0x262 (`opcode.0x262.worn_visuals`).
-//// - **PvP flags** 0: the 3 bits are the unit's PvP flags, not the path
+//// - **PvP flags** are the character's: the 3 bits are the unit's PvP flags, not the path
 ////   (0x1403b48b0).
 //// - Every other field 0 or empty, each by its record
 ////   (opcode.0x262.player_fields, opcode.0x262.unit_fields).
@@ -193,7 +193,7 @@ pub fn create(
     guild_type: 0,
     guild_ids: [],
     bone_values: character.bones,
-    pvp_flags: 0,
+    pvp_flags: character.pvp_flags,
     premium_tier: reward_property.signature_tier,
     title_id: character.shown_title_id,
     tail: unit_fields.tail(
@@ -237,6 +237,21 @@ pub fn with_integer_stat(
       tail: record.tail,
       stat: unit_fields.integer_stat(stat_id:, value:),
     ),
+  )
+}
+
+/// The player's 0x262 record with another body: its visuals before `worn`, the worn items'
+/// visuals the record holds, and its bone values.
+pub fn with_body(
+  record record: UnitCreatePlayer,
+  body body: List(ItemVisual),
+  worn worn: List(ItemVisual),
+  bones bones: List(Int),
+) -> UnitCreatePlayer {
+  UnitCreatePlayer(
+    ..record,
+    bone_values: bones,
+    tail: UnitCreateTail(..record.tail, item_visuals: list.append(body, worn)),
   )
 }
 

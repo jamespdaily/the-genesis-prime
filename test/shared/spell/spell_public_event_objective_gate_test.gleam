@@ -97,6 +97,7 @@ pub fn type_123_effect_rows_load_by_the_comparison_test() -> Nil {
     #(155_044, 26_196, Fails),
     #(157_951, 26_239, Fails),
   ]
+  let sources = spell_plan.sources_of(tables:)
   list.each(rows, fn(row) {
     let #(effect_id, gate_id, expected) = row
     let label = "Spell4Effects " <> int.to_string(effect_id)
@@ -107,7 +108,7 @@ pub fn type_123_effect_rows_load_by_the_comparison_test() -> Nil {
     let assert Ok(_) =
       spell_plan.read_row(
         tables:,
-        sources: spell_plan.sources_of(tables:),
+        sources:,
         place: spell_tables.pressed,
         effect:,
       )

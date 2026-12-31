@@ -41,6 +41,18 @@ pub type Unlisted {
 pub fn all() -> List(ColumnSign) {
   [
     ColumnSign(
+      table: "ClientSideInteraction",
+      column: "threshold",
+      sign: Unread,
+      evidence: "no server rule reads the column: the server loads the table for interactionType alone (genesis_prime/shared/player/zone_exit)",
+    ),
+    ColumnSign(
+      table: "ClientSideInteraction",
+      column: "duration",
+      sign: Unread,
+      evidence: "no server rule reads the column: the server loads the table for interactionType alone (genesis_prime/shared/player/zone_exit)",
+    ),
+    ColumnSign(
       table: "CharacterCustomizationSelection",
       column: "characterCustomizationLabelId",
       sign: Unsigned,

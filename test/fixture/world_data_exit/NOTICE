@@ -1,0 +1,12 @@
+test/fixture/world_data_exit/spawn.tsv holds the header and rows 70863, 71536 and 69895 of spawn.tsv of
+the wildstar-knowledge world-data (https://github.com/jamespdaily/wildstar-knowledge, path
+world-data/spawn.tsv), under that repository's licence, the GNU Affero General Public License,
+version 3 (the same as this project's): the Levian Bay boss (Creature2 25992) and the Navigation
+Controls (Creature2 46980) in World 1387, zone 1307. Row 70863 is copied as it is. Row 71536 has
+its position changed to 15 m from the boss along +x (the world database holds it 123 m away), so
+a player 12 m from the boss stands in its reach. Row 69895, copied as it is, is the ship of Illium
+to Wilderrun (Creature2 47505) in World 22, zone 2193.
+
+test/fixture/world_data_exit/spawn_spline.tsv holds the header of spawn_spline.tsv of the same
+world-data (path world-data/spawn_spline.tsv) and no row: neither walks a route. The importer
+reads it beside spawn.tsv, so the folder is a whole importer input.

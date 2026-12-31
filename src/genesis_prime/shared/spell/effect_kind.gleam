@@ -330,15 +330,16 @@ pub fn is_played_by_press(effect_type effect_type: Int) -> Bool {
   && kind_of(effect_type:) != RewardPropertyModifier
 }
 
-/// Whether a row gives a mount or a vanity pet the player keeps: an UnlockMount or
-/// UnlockVanityPet row with no duration. One with a duration rents its mount
-/// (`Spell4Effects.effectType.125`), which the server does not give.
+/// Whether a row puts a mount or a vanity pet in the player's collection: an UnlockMount row,
+/// which with a durationTime rents its mount for that time
+/// (`Spell4Effects.effectType.125`, genesis_prime/shared/spell/mount_rental), or an
+/// UnlockVanityPet row with no duration.
 pub fn keeps_collected(
   effect_type effect_type: Int,
   duration_time duration_time: Int,
 ) -> Bool {
   let kind = kind_of(effect_type:)
-  { kind == UnlockMount || kind == UnlockVanityPet } && duration_time == 0
+  kind == UnlockMount || { kind == UnlockVanityPet && duration_time == 0 }
 }
 
 /// Whether an UnlockActionBar row with this `dataBits00` names one of the four action sets

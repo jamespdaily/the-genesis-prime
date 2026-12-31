@@ -16,7 +16,9 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/map/marker_ring
 import genesis_prime/map/objective_spawn
+import genesis_prime/map/objective_spawn_report
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/objective_link
@@ -94,8 +96,8 @@ pub fn the_real_ground_answers_the_retail_spawns_of_every_served_world_test() ->
   }
   landing_area_of_world_426(ground_of(426), creatures)
   assert no_layer_by_world(ground_of:, creatures:)
-    == [#(382, 31), #(1232, 20), #(3460, 17)]
-    as "the creatures in a chunk with no layer 0 are the 31 of Stormtalon's Lair (World 382), the 20 of Infestation (World 1232) and 17 in World 3460 (the worlds with none are left out)"
+    == [#(382, 51), #(1232, 20), #(3460, 17)]
+    as "the creatures in a chunk with no layer 0 are the 51 of Stormtalon's Lair (World 382, 20 of them the Pell of its optional goal, migration 0169), the 20 of Infestation (World 1232) and 17 in World 3460 (the worlds with none are left out)"
   list.each([22, 51], fn(world_id) {
     chunk_borders_agree(ground_of(world_id), samples: 100)
   })
@@ -374,7 +376,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
   // Two of the rows stand in the Ruins of Kel Voreth (World 1336), which holds stored spawns, so
   // the markers there are served: the quest receiver 47082 and 59545, whom objective 18148 has
   // killed.
-  // The stands of a world no stored spawn is in: 256 receiver stands and 618 talk, use and
+  // The stands of a world no stored spawn is in: 259 receiver stands and 618 talk, use and
   // choice stands stand outside World 3460; 323 of them are in worlds with no stored spawn.
   let in_no_stored_world =
     list.filter(receivers, fn(row: Row) {
@@ -416,12 +418,12 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.count(checklist, has_no_read),
       list.count(checklist, has_no_file),
     ]
-    == [3675, 297, 874, 106, 2, 4, 0, 0, 323, 38, 98, 27, 703, 122, 93]
+    == [3699, 298, 877, 106, 2, 4, 0, 0, 323, 38, 98, 27, 724, 123, 93]
     as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, the squares the ones with no file stand in, and the checklist units, those with no read and those with no file"
-  assert list.any(objective_spawn.gaps(), fn(entry) {
+  assert list.any(objective_spawn_report.gaps(), fn(entry) {
     string.contains(
       entry.missing,
-      "297 of the 3,675 placed rows have no read at their place, 122 of them checklist units; of the 874 receiver and step stands outside World 3460, 106 have no read",
+      "298 of the 3,699 placed rows have no read at their place, 123 of them checklist units; of the 877 receiver and step stands outside World 3460, 106 have no read",
     )
   })
     as "a gap states the counts"
@@ -670,7 +672,9 @@ pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground
   let chosen =
     content_support.psql(
       database:,
-      sql: "select world_id, x, y, z, creature_id from spawn where source = 'server_choice' order by id",
+      // A platform with a path stands on the path, not on the ground: the lifts of Core
+      // Floor 2 stand hundreds of metres under the terrain. The load refuses one off its path.
+      sql: "select world_id, x, y, z, creature_id from spawn where source = 'server_choice' and not (entity_type = 11 and exists (select 1 from spawn_route where spawn_id = spawn.id)) order by id",
     )
     |> string.split("\n")
     |> list.filter(fn(line) { line != "" })
@@ -825,8 +829,7 @@ fn on_a_ring_of(
 ) -> Bool {
   list.any(terrain_support.span(from: 1, to: 40), fn(units) {
     float.absolute_value(
-      across
-      -. objective_spawn.ring_radius(marker_radius: marker.radius, units:),
+      across -. marker_ring.ring_radius(marker_radius: marker.radius, units:),
     )
     <. 0.001
   })

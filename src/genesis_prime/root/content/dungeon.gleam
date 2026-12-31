@@ -64,8 +64,12 @@ pub fn rows(
     sql.load_dungeon_walk_ambushes(db)
     |> result.map_error(failed("dungeon_walk_ambush")),
   )
-  use windows <- result.map(
+  use windows <- result.try(
     sql.load_dungeon_windows(db) |> result.map_error(failed("dungeon_window")),
+  )
+  use quest_goals <- result.map(
+    sql.load_dungeon_quest_goals(db)
+    |> result.map_error(failed("dungeon_quest_goal")),
   )
   Rows(
     dungeons: list.map(dungeons.rows, fn(row) {
@@ -122,6 +126,11 @@ pub fn rows(
         walk_mark: option.map(row.walk_mark, mark_of),
         opens_with_id: row.opens_with_id,
         opens_after_id: row.opens_after_id,
+        spell_ids: row.spell_ids,
+        opens_near_radius: row.opens_near_radius,
+        opens_near_location_id: row.opens_near_location_id,
+        opens_near_x: row.opens_near_x,
+        opens_near_z: row.opens_near_z,
       )
     }),
     pads: list.map(pads.rows, fn(row) {
@@ -184,6 +193,14 @@ pub fn rows(
         until_goal_id: row.until_goal_id,
       )
     }),
+    quest_goals: list.map(quest_goals.rows, fn(row) {
+      dungeon_rows.QuestGoalRow(
+        quest_id: row.quest2_id,
+        objective_id: row.objective_id,
+        event_id: row.event_id,
+        opens_goal_id: row.opens_goal_id,
+      )
+    }),
   )
 }
 
@@ -195,6 +212,7 @@ fn kind_of(kind: String) -> dungeon_rows.Kind {
     "used_of" -> dungeon_rows.UsesOfNamed
     "arrived" -> dungeon_rows.Arrival
     "walked" -> dungeon_rows.WalkToMark
+    "unhit" -> dungeon_rows.NoHitBySpells
     other -> panic as { "dungeon_goal_kind_is_known holds, not " <> other }
   }
 }

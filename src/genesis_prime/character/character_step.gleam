@@ -20,6 +20,7 @@ import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/wearer
 import genesis_prime/character/message as character_message
+import genesis_prime/character/payment
 import genesis_prime/character/quest/quest
 import genesis_prime/character/trade/trade
 import genesis_prime/character/vendor/vendor_trade
@@ -292,8 +293,9 @@ pub fn guild_shown(state state: State) -> #(State, Out) {
   #(state, out)
 }
 
-/// The unit of a character in a guild is copied it again: a new unit shows none, and a changed
-/// choice of the holomark's marks changes what the unit draws. Nothing for no guild.
+/// The unit of a character in a guild or circle is copied it again: a new unit shows none, and
+/// a changed choice of the holomark's marks changes what the unit draws. Nothing for one in
+/// none.
 pub fn guild_reshown(state state: State) -> #(State, List(Out)) {
   case guild.nameplate(state: state.guild) {
     Some(_) -> {
@@ -632,7 +634,32 @@ pub fn asks_store(
   request request: store.Request,
   kind kind: character_ask.Kind,
 ) -> #(State, List(Out)) {
-  #(State(..state, asking: Some(kind)), [Ask(request:, kind:)])
+  let #(state, ask) = store_ask(state:, request:, kind:)
+  #(state, [ask])
+}
+
+/// `asks_store` for a step that sorts its outs one at a time: the ask alone.
+pub fn store_ask(
+  state state: State,
+  request request: store.Request,
+  kind kind: character_ask.Kind,
+) -> #(State, Out) {
+  #(State(..state, asking: Some(kind)), Ask(request:, kind:))
+}
+
+/// The character once the store has kept the price of a change of its look, and the frame that
+/// tells the client the total left.
+pub fn paid_for(
+  state state: State,
+  paid paid: Option(store.Payment),
+) -> #(State, List(Frame)) {
+  let #(currencies, account_currencies, frames) =
+    payment.paid_for(
+      currencies: state.currencies,
+      account_currencies: state.account_currencies,
+      paid:,
+    )
+  #(State(..state, currencies:, account_currencies:), frames)
 }
 
 /// A request the client never sends, or the server does not answer: the intent settles at once
@@ -673,6 +700,11 @@ pub fn stay_held(state state: State) -> Bool {
     | None -> False
   }
   state.paused || pulls_to_leave || save_held(state:)
+}
+
+/// Whether the player is on its way out: between two maps, paused, or held by a camp or an end.
+pub fn on_its_way_out(state state: State) -> Bool {
+  between_maps(state) || stay_held(state:)
 }
 
 /// A trigger of the character's own that reads the unit's facts fired: the unit is asked for

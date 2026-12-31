@@ -37,11 +37,11 @@ import genesis_prime/data/message/guild_list
 import genesis_prime/data/message/guild_perk.{GuildPerk}
 import genesis_prime/data/message/guild_perk_activated.{GuildPerkActivated}
 import genesis_prime/data/message/guild_perk_ended.{GuildPerkEnded}
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/event_medal
 import genesis_prime/platform/guilds/guild_influence
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Delivery, PerkActive, PerkEnded, Standing,
+  type Delivery, PerkActive, PerkEnded,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step
@@ -57,7 +57,6 @@ import support/facts_support
 import support/guilds_rule_support as guilds
 import support/kill_credit_support
 import support/path_unlock_support
-import support/place_support
 import tools/owned_test
 
 const day_ms = 86_400_000
@@ -118,11 +117,7 @@ fn entered() -> Feature {
 /// The standing of a member of the guild 7 with these perks.
 fn member_of(perks: List(GuildPerkHeld)) -> Delivery {
   let standing = guilds.standing(1, guild: 7, rank: 0, members: 2)
-  Standing(
-    guild: Some(GuildStanding(..standing, perks:)),
-    online_count: 1,
-    enter_number: 1,
-  )
+  guilds.standing_of([GuildStanding(..standing, perks:)])
 }
 
 /// The experience perk, with `left_ms` of its time left.
@@ -290,16 +285,13 @@ fn killed(perks perks: List(Int), rested rested: Int) {
       message: character_message.Event(
         from: player.unit.address,
         facts: facts_support.none(),
-        event: character_message.Killed(credit: Credit(
-          unit_id: driver.killed_unit_id,
-          creature_id: Creature2Id(73_464),
-          faction_id: Faction2Id(0),
-          level: 48,
-          place: place_support.live_character_place(),
-          corpse_for_ms: driver.corpse_for_ms,
-          share: kill_credit_support.paid_in_full(),
-          checklist_index: 0,
-        )),
+        event: character_message.Killed(
+          credit: Credit(
+            ..kill_credit_support.credit(),
+            creature_id: Creature2Id(73_464),
+            level: 48,
+          ),
+        ),
       ),
     )
   gained(from: before, to: after, frames:)

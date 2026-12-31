@@ -161,14 +161,47 @@ pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {
       addressed: guilds_rule.Addressed(
         to: held.character_id,
         delivery: guilds_rule.Standing(
-          guild: Some(guilds.standing(1, guild: 7, rank: 9, members: 2)),
-          online_count: 1,
+          guilds: [
+            guilds_rule.Counted(
+              guild: guilds.standing(1, guild: 7, rank: 9, members: 2),
+              online_count: 1,
+            ),
+          ],
           enter_number: entered.enter_number,
         ),
       ),
       now_unix_ms: 0,
     )
   assert entry(State(..held, guild: member)) == Some("Guild7")
+
+  // A circle on the nameplate: the row holds the guild's name, never the circle's.
+  let in_these = fn(all) {
+    guild.delivered(
+      state: entered,
+      player:,
+      addressed: guilds_rule.Addressed(
+        to: held.character_id,
+        delivery: guilds_rule.Standing(
+          guilds: list.map(all, guilds_rule.Counted(guild: _, online_count: 1)),
+          enter_number: entered.enter_number,
+        ),
+      ),
+      now_unix_ms: 0,
+    ).0
+  }
+  let circle = guilds.circle(1, guild: 8, rank: 9, members: 2)
+  let #(circled, _) =
+    guild.picked(
+      in_these([circle, guilds.standing(1, guild: 7, rank: 9, members: 2)]),
+      store.GuildId(8),
+    )
+  assert option.map(guild.nameplate(circled), fn(shown) { shown.name })
+    == Some("Circle8")
+  assert entry(State(..held, guild: circled)) == Some("Guild7")
+  let circles = in_these([circle])
+  assert option.map(guild.nameplate(circles), fn(shown) { shown.name })
+    == Some("Circle8")
+  assert entry(State(..held, guild: circles)) == None
 }
 
 /// The whole rows the outs tell the index of, in order.
@@ -276,6 +309,7 @@ pub fn the_index_is_told_again_when_whom_the_player_hides_from_changes_test() ->
         ),
         friend_requests_blocked: False,
         holomark: store.no_holomark_choice,
+        nameplate_guild: None,
       ),
     )
   let #(_, outs) =

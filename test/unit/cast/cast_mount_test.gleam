@@ -13,6 +13,7 @@ import genesis_prime/shared/spell/ability_book.{Collected, Mount}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/unit_settings
 import gleam/list
+import gleam/option.{None}
 import support/character_tables
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -28,8 +29,8 @@ pub fn a_press_of_a_mount_index_casts_that_mount_test() -> Nil {
         level: 12,
       ),
       collected: [
-        CollectedSpell(spell4_id: 18_990, position: 0),
-        CollectedSpell(spell4_id: 66_663, position: 2),
+        CollectedSpell(spell4_id: 18_990, position: 0, ends_at_unix_ms: None),
+        CollectedSpell(spell4_id: 66_663, position: 2, ends_at_unix_ms: None),
       ],
     )
   let plans =
@@ -44,12 +45,14 @@ pub fn a_press_of_a_mount_index_casts_that_mount_test() -> Nil {
         position: 0,
         base: Spell4BaseId(8740),
         kind: Mount,
+        ends_at_unix_ms: None,
       ),
       Collected(
         spell4_id: 66_663,
         position: 2,
         base: Spell4BaseId(44_433),
         kind: Mount,
+        ends_at_unix_ms: None,
       ),
     ])
   let press = fn(bag) {

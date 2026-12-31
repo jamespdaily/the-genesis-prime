@@ -108,6 +108,12 @@ pub fn at(x x: Float, z z: Float) -> Place {
   )
 }
 
+/// `k` times `step` for each `k` from `from` to `to`.
+pub fn steps(from from: Int, to to: Int, step step: Int) -> List(Int) {
+  int.range(from:, to: to + 1, with: [], run: fn(all, k) { [k * step, ..all] })
+  |> list.reverse
+}
+
 pub fn unit_of(player: Int) -> Int {
   player * 10
 }
@@ -230,9 +236,7 @@ pub fn told(fight fight: Fight, input input: creature_fight.Input) -> Fight {
 pub fn answered(fight: Fight, effect: creature_fight.Effect) -> Fight {
   case effect {
     creature_fight.ToPlayer(told: strike_tell.Attacks(tell: strike), ..) -> {
-      let assert strike_tell.CreatureStriker(spell4_id:, ..) = strike.striker
-        as "a creature strikes"
-      let named = #(strike.key.unit_id, spell4_id.value)
+      let named = #(strike.key.unit_id, spell_of(tell: strike))
       let answer = fn(outcome) {
         told(
           fight:,
@@ -350,29 +354,40 @@ pub fn interrupted(fight: Fight, cast_id: Int) -> List(Int) {
   })
 }
 
+/// Each strike the boss told a player, with its time.
+pub fn tells(fight: Fight) -> List(#(Int, strike_tell.Tell)) {
+  list.filter_map(fight.log, fn(logged) {
+    case logged.1 {
+      creature_fight.ToPlayer(told: strike_tell.Attacks(tell:), ..) ->
+        Ok(#(logged.0, tell))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The Spell4 of the attack a creature's strike is of.
+pub fn spell_of(tell tell: strike_tell.Tell) -> Int {
+  let assert strike_tell.CreatureStriker(spell4_id:, ..) = tell.striker
+    as "a creature strikes"
+  spell4_id.value
+}
+
 /// Each strike of `spell4_id`: its time, the unit struck, the rows of its blows and the rows of
 /// its states.
 pub fn strikes(
   fight: Fight,
   spell4_id: Int,
 ) -> List(#(Int, Int, List(Int), List(Int))) {
-  list.filter_map(fight.log, fn(logged) {
-    case logged.1 {
-      creature_fight.ToPlayer(told: strike_tell.Attacks(tell: strike), ..) ->
-        case strike.striker {
-          strike_tell.CreatureStriker(spell4_id: of, ..)
-            if of.value == spell4_id
-          ->
-            Ok(#(
-              logged.0,
-              strike.key.unit_id,
-              list.map(strike.offence.blows, fn(blow) { blow.spell4_effects_id }),
-              list.map(strike.controls, fn(control) { control.effect_id }),
-            ))
-          _ -> Error(Nil)
-        }
-      _ -> Error(Nil)
-    }
+  tells(fight)
+  |> list.filter(fn(told) { spell_of(tell: told.1) == spell4_id })
+  |> list.map(fn(told) {
+    let #(at_ms, strike) = told
+    #(
+      at_ms,
+      strike.key.unit_id,
+      list.map(strike.offence.blows, fn(blow) { blow.spell4_effects_id }),
+      list.map(strike.controls, fn(control) { control.effect_id }),
+    )
   })
 }
 

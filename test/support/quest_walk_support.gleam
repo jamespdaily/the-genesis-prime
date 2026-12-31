@@ -17,13 +17,17 @@ import bots/silence
 import bots/spell_sweep
 import bots/tutorial_bot
 import data/world/terrain_support
+import genesis_prime
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
 import genesis_prime/data/table/world
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/game_settings.{type GameSettings, GameSettings}
+import genesis_prime/platform/migration
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/root/server
 import gleam/dict.{type Dict}
 import gleam/function
 import gleam/int
@@ -42,6 +46,7 @@ import support/fixture_tables
 import support/game_wire_support
 import support/login_support
 import support/planted_table
+import tools/import_world_data
 
 /// The planted world the committed baseline is walked on: the tutorial path's spawn rows and
 /// every spawn row of the two landing worlds, 426 and 1387, the world database's own.
@@ -61,18 +66,31 @@ pub type World {
 /// accepting the development chat commands, with the tutorial's content load (the scripts the
 /// quests' objectives are played by).
 pub fn start(folder folder: String) -> World {
+  start_adding(folder:, add: fn(_) { Nil })
+}
+
+/// As `start`, with `add` run on the database after the planted spawn rows are imported and
+/// before the content load reads them.
+pub fn start_adding(
+  folder folder: String,
+  add add: fn(pog.Connection) -> Nil,
+) -> World {
   let time = driven_time.new()
   let tables = client_tables.shared()
   let content = character_tables.content_tables()
   let started =
-    game_wire_support.world_over_content_with(
-      folder:,
-      content:,
-      tables:,
+    login_support.start_with(
       time:,
-      tutorial: True,
-      numbers: function.identity,
-      game: with_dev_commands,
+      change: game_wire_support.with_world_data_added(
+        folder:,
+        content:,
+        terrain: terrain_support.flat_reader(),
+        add: fn(db) {
+          leave_the_open_worlds_to_the_folder(db)
+          add(db)
+        },
+        adjusted: adjusted_for_bots(tables:),
+      ),
     )
   World(
     started:,
@@ -80,6 +98,20 @@ pub fn start(folder folder: String) -> World {
     tables: with_splines(tables:),
     spawned: spawned_in(started:, content:),
   )
+}
+
+/// Takes the stands the migrations put in Worlds 22, 51 and 1061 out of the database, so a planted
+/// world holds of it what its folder names: with one stand there the server also stands the givers
+/// and the units of that world's quests, and the walk would be of another world with each such
+/// migration.
+fn leave_the_open_worlds_to_the_folder(db: pog.Connection) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "delete from content.spawn where world_id in (22, 51, 1061) and source_row is null",
+    )
+    |> pog.execute(db)
+    as "the migrations' stands of the three worlds go"
+  Nil
 }
 
 /// `tables` with the committed spline rows the server's content was loaded from, which the
@@ -110,23 +142,37 @@ pub fn start_whole_with(
   folder folder: String,
   add add: fn(pog.Connection) -> Nil,
 ) -> World {
+  start_whole_filled(
+    recorded: genesis_prime.load_migrations(),
+    fill: fn(db, _database) {
+      let assert Ok(_) = import_world_data.import_spawns(db:, folder:)
+        as "the world database imports"
+      add(db)
+    },
+  )
+}
+
+/// As `start_whole`, over a database `fill` puts all its rows into beside the migrations': it
+/// is given the database and its name, and the content load reads what it leaves. `recorded` is
+/// what the database must have recorded then: the migrations, and the places where `fill`
+/// applies them.
+pub fn start_whole_filled(
+  recorded recorded: List(migration.Migration),
+  fill fill: fn(pog.Connection, String) -> Nil,
+) -> World {
   let time = driven_time.new()
   let tables = client_tables.shared()
   let content = client_tables.every_table()
   let started =
-    login_support.start_with(
+    login_support.start_holding(
       time:,
-      change: game_wire_support.with_world_data_added(
-        folder:,
+      recorded:,
+      change: game_wire_support.with_database_filled(
+        fill:,
+        recorded:,
         content:,
         terrain: content_terrain.folder_reader(terrain_support.real_folder()),
-        add:,
-        adjusted: game_wire_support.game_adjusted(
-          tables:,
-          tutorial: True,
-          numbers: function.identity,
-          game: with_dev_commands,
-        ),
+        adjusted: adjusted_for_bots(tables:),
       ),
     )
   World(
@@ -136,6 +182,19 @@ pub fn start_whole_with(
     // content rows, and `every_table` holds the client's whole tables.
     tables: table_store.merge(tables:, more: content),
     spawned: spawned_in(started:, content:),
+  )
+}
+
+/// The settings a bot's server adds to the load's: the dev commands, and the client's whole
+/// tables with the zone exits of the migration's rows, which `tables` holds none of.
+fn adjusted_for_bots(
+  tables tables: table_store.Tables,
+) -> fn(server.Settings) -> server.Settings {
+  game_wire_support.game_adjusted(
+    tables:,
+    tutorial: True,
+    numbers: function.identity,
+    game: with_dev_commands,
   )
 }
 
@@ -238,66 +297,44 @@ fn play(
   plan plan: Plan,
   prepare prepare: fn(game_client.Game) -> Nil,
 ) -> Result(tutorial_bot.Played, tutorial_bot.Stuck) {
-  let started = world.started
-  let settings = started.settings
-  let pool = pog.named_connection(settings.pool.pool_name)
+  let settings = world.started.settings
   let assert Ok(row) =
     expect.row_of(tables: world.tables, quest_id: plan.quest_id)
     as "the plan's quest has a Quest2 row"
-  let #(game, character_id) =
-    game_wire_support.new_player_of_path(
-      started:,
-      number: plan.quest_id + 1,
-      character_name: "Walker " <> string.capitalise(letters(of: plan.quest_id)),
-      class_id: plan.class_id,
-      path: option.unwrap(plan.path, 2),
-      level: int.max(plan.level, 1),
-      guid_of: connection_rule_support.wide_guid,
-    )
-  let assert Ok(_) =
-    pog.query(
-      "update character set faction_id = $2, race_id = $3 where character_id = $1",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.parameter(pog.int(plan.faction_id))
-    |> pog.parameter(pog.int(race_of(plan:)))
-    |> pog.execute(pool)
-    as "the character is of the faction and race the quest asks"
   let places = row_data.places_in(settings:, world_id: plan.world_id)
   let assert Ok(spawns) = dict.get(world.spawned, plan.world_id)
     as "the plan's world is one the world stands creatures in"
   let #(x, y, z) = beside(places:, plan:)
-  character_support.move_to(
-    pool:,
-    character_id:,
-    world_id: plan.world_id,
-    world_zone_id: row.world_zone_id,
-    position: #(x +. 3.0, y, z),
-  )
-  wear(
-    pool:,
-    character_id:,
-    worn: gear.chosen(
-      tables: world.tables,
-      class_id: plan.class_id,
-      race_id: race_of(plan:),
-      faction_id: plan.faction_id,
-      level: int.max(plan.level, 1),
-    ),
-  )
+  let #(game, character_id, _) =
+    made_ready(
+      world:,
+      character: Character(
+        number: plan.quest_id + 1,
+        name: "Walker " <> string.capitalise(letters(of: plan.quest_id)),
+        class_id: plan.class_id,
+        path: option.unwrap(plan.path, 2),
+        level: int.max(plan.level, 1),
+        faction_id: plan.faction_id,
+        race_id: race_of(plan:),
+        world_id: plan.world_id,
+        world_zone_id: row.world_zone_id,
+        position: #(x +. 3.0, y, z),
+      ),
+    )
   game_wire_support.send_play(game:, character_id:)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
-  let time = world.time
   let played =
     tutorial_bot.play_quest(
       game:,
       have:,
       entry:,
-      env: tutorial_bot.Env(
-        advance: fn(ms) { driven_time.advance(time:, ms:) },
-        now: fn() { driven_time.now(time:).monotonic_ms },
+      env: env(
+        world:,
         rows:,
+        sources:,
+        spawns:,
+        places:,
         settled: fn(unit_id) {
           character_support.creature_settled(
             settings:,
@@ -305,13 +342,6 @@ fn play(
             unit_id:,
           )
         },
-        reading: fn(game, have) {
-          game_wire_support.read_settled(time:, game:, have:)
-        },
-        spawns: option.Some(spawns),
-        places:,
-        sources:,
-        silence: silence.Final,
         heard: fn(_, _) { Nil },
       ),
       start_zone: row.world_zone_id,
@@ -324,6 +354,96 @@ fn play(
     )
   game_client.close(game:)
   played
+}
+
+/// A character to be made ready: what it is, and where in which world it stands.
+pub type Character {
+  Character(
+    number: Int,
+    name: String,
+    class_id: Int,
+    path: Int,
+    level: Int,
+    faction_id: Int,
+    race_id: Int,
+    world_id: Int,
+    world_zone_id: Int,
+    position: #(Float, Float, Float),
+  )
+}
+
+/// A new character as described, with the gear of its level on: its connection, not yet in the
+/// world, its character id and the gear.
+pub fn made_ready(
+  world world: World,
+  character character: Character,
+) -> #(game_client.Game, Int, List(gear.Worn)) {
+  let started = world.started
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character_id) =
+    game_wire_support.new_player_of_path(
+      started:,
+      number: character.number,
+      character_name: character.name,
+      class_id: character.class_id,
+      path: character.path,
+      level: character.level,
+      guid_of: connection_rule_support.wide_guid,
+    )
+  let assert Ok(_) =
+    pog.query(
+      "update character set faction_id = $2, race_id = $3 where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(character.faction_id))
+    |> pog.parameter(pog.int(character.race_id))
+    |> pog.execute(pool)
+    as "the character is of the faction and race asked"
+  character_support.move_to(
+    pool:,
+    character_id:,
+    world_id: character.world_id,
+    world_zone_id: character.world_zone_id,
+    position: character.position,
+  )
+  let worn =
+    gear.chosen(
+      tables: world.tables,
+      class_id: character.class_id,
+      race_id: character.race_id,
+      faction_id: character.faction_id,
+      level: character.level,
+    )
+  wear(pool:, character_id:, worn:)
+  #(game, character_id, worn)
+}
+
+/// How a bot plays on this server: on its driven clock, deciding from what the server has
+/// written once its processes took all they were sent.
+pub fn env(
+  world world: World,
+  rows rows: fight_plan.Rows,
+  sources sources: quest_plan.Sources,
+  spawns spawns: Set(Int),
+  places places: Dict(Int, List(#(Float, Float, Float))),
+  settled settled: fn(Int) -> Nil,
+  heard heard: fn(List(Frame), List(quest_plan.Aside)) -> Nil,
+) -> tutorial_bot.Env {
+  let time = world.time
+  tutorial_bot.Env(
+    advance: fn(ms) { driven_time.advance(time:, ms:) },
+    now: fn() { driven_time.now(time:).monotonic_ms },
+    rows:,
+    settled:,
+    reading: fn(game, have) {
+      game_wire_support.read_settled(time:, game:, have:)
+    },
+    spawns: option.Some(spawns),
+    places:,
+    sources:,
+    silence: silence.Final,
+    heard:,
+  )
 }
 
 /// The number as the letters a character name allows (the name rule refuses a digit): base 26,
@@ -392,4 +512,14 @@ pub fn fixture_run() -> #(List(Line), Int) {
       lines_of(folder: fixture_folder, chosen: function.identity)
     })
   })
+}
+
+/// Stands Northern Wilds' exit (Creature2 27196) at the marker of quest 3963's objective 5201
+/// (WorldLocation2 45401), as a stored row, for a world whose planted spawn files do not hold
+/// it.
+pub fn stand_the_northern_wilds_exit(db: pog.Connection) -> Nil {
+  let sql =
+    "insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('server_choice', 10, 27196, 426, 0, 4518.0458984375, -694.8516845703125, -5164.07421875, 0, 0, 0, 26276, 0, 219, 219, 0, 0)"
+  let assert Ok(_) = pog.query(sql) |> pog.execute(db) as sql
+  Nil
 }

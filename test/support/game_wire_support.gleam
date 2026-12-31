@@ -41,18 +41,24 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/game_settings.{type GameSettings}
 import genesis_prime/platform/hand_off.{Holder, Put, SessionKey}
 import genesis_prime/platform/login/guid
+import genesis_prime/platform/migration
 import genesis_prime/platform/readiness
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
 import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/content
+import genesis_prime/root/content/creature_drop as content_creature_drop
+import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
+import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
+import genesis_prime/root/content/vendor as content_vendor
+import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_spawn
@@ -1011,6 +1017,29 @@ pub fn with_world_data_added(
   add add: fn(pog.Connection) -> Nil,
   adjusted adjusted: fn(server.Settings) -> server.Settings,
 ) -> fn(server.Settings) -> server.Settings {
+  with_database_filled(
+    fill: fn(db, _database) {
+      let assert Ok(_) = import_world_data.import_spawns(db:, folder:)
+        as "the planted world-database file imports"
+      add(db)
+    },
+    recorded: genesis_prime.load_migrations(),
+    content:,
+    terrain:,
+    adjusted:,
+  )
+}
+
+/// As `with_world_data_added`, with `fill` run on the server's database, given with its name,
+/// in place of the import of a folder: all the content load finds beside the migrations is what
+/// it writes. `recorded` is what the database must have recorded once filled.
+pub fn with_database_filled(
+  fill fill: fn(pog.Connection, String) -> Nil,
+  recorded recorded: List(migration.Migration),
+  content content: table_store.Tables,
+  terrain terrain: content_terrain.Reader,
+  adjusted adjusted: fn(server.Settings) -> server.Settings,
+) -> fn(server.Settings) -> server.Settings {
   fn(settings: server.Settings) {
     let pool =
       pog.Config(
@@ -1019,15 +1048,13 @@ pub fn with_world_data_added(
         pool_size: 1,
       )
     let db = content_support.connect_with(config: pool)
-    let assert Ok(_) = import_world_data.import_spawns(db:, folder:)
-      as "the planted world-database file imports"
-    add(db)
+    fill(db, settings.pool.database)
     let key = owned_key.new_fixture_key()
     let assert Ok(Nil) =
       language_file_support.with_no_texts(fn(file) {
         content.load(
           tables: content,
-          migrations: genesis_prime.load_migrations(),
+          migrations: recorded,
           pool: pog.Config(..pool, pool_name: process.new_name("load_pool")),
           ask: readiness.Settings(
             within_ms: ask_support.beyond_the_test_ms,
@@ -1051,6 +1078,11 @@ pub fn with_world_data_added(
             tables: settings.game.settings().tables,
             key:,
           ),
+          server_proxies: content_server_proxy.proxies(key:),
+          zone_welcomes: content_zone_welcome.zone_welcomes(key:),
+          vendors: content_vendor.vendors(key:),
+          drops: content_creature_drop.lists(key:),
+          creature_sets: content_creature_set.sets(key:),
           visibility: content_spawn.visibility(key:),
           reused_unit_objectives: content_spawn.reused_unit_objectives(key:),
           loaded_spawns: content_spawn.loaded_spawns(key:),
@@ -1285,8 +1317,9 @@ pub fn world_over_content_with(
 
 /// The change of the server's settings `world_over_content_with` passes through: the game
 /// connections take the game numbers `numbers` and the game settings `game` makes of the
-/// tests' own, the tables `tables` and the load's gathering content; with `tutorial`, also the content the load put under
-/// the settings' spawn key (the tutorial's chain, its landings and the objectives' scripts).
+/// tests' own, the tables `tables` and the load's gathering content; with `tutorial`, the tables name the load's
+/// content, and the connections take what the load put under the settings' spawn key (the tutorial's chain, its
+/// landings and the objectives' scripts).
 pub fn game_adjusted(
   tables tables: table_store.Tables,
   tutorial tutorial: Bool,
@@ -1309,7 +1342,8 @@ pub fn game_adjusted(
           True ->
             connection_state.Settings(
               ..held,
-              tables:,
+              // The content of this load, not of a key the tables were made over.
+              tables: table_store.with_content(tables:, key:),
               tutorial_chain: content_tutorial_quest.chain(key:),
               projector_landings: content_projector_landing.landings(key:),
               arrival_objectives: objective_set.read(
@@ -1320,18 +1354,38 @@ pub fn game_adjusted(
                 key:,
                 table: held_objective.table,
               ),
-              script_rows: objective.ScriptRows(
-                kills: objective_set.read(key:, table: kill_objective.table),
-                clicks: objective_set.read(key:, table: click_objective.table),
-                tools: objective_set.read(key:, table: tool_objective.table),
-                virtual_panes: content_spawn.virtual_pane_objectives(key:),
-              ),
+              script_rows: script_rows(key:),
             )
           False -> connection_state.Settings(..held, tables:)
         }
       }),
     )
   }
+}
+
+/// The settings with the kill, click and tool objectives the load put under their spawn key,
+/// as the server reads them: with none, a use or a kill counts no scripted objective (type 5).
+pub fn with_script_rows(settings settings: server.Settings) -> server.Settings {
+  let rows = script_rows(key: settings.world.spawns)
+  server.Settings(
+    ..settings,
+    game: server.Served(..settings.game, settings: fn() {
+      connection_state.Settings(..settings.game.settings(), script_rows: rows)
+    }),
+  )
+}
+
+fn script_rows(key key: table_store.Key) -> objective.ScriptRows {
+  objective.ScriptRows(
+    kills: objective_set.read(key:, table: kill_objective.table),
+    clicks: objective_set.read(key:, table: click_objective.table),
+    tools: objective_set.read(key:, table: tool_objective.table),
+    virtual_panes: content_spawn.virtual_pane_objectives(key:),
+    uncountable_hidden: objective_set.read(
+      key:,
+      table: objective.uncountable_hidden_table,
+    ),
+  )
 }
 
 /// The same Medic of the level given, holding the experience its last save kept (`None`

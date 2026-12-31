@@ -157,3 +157,91 @@ grade = "sure"
 statement = "Reads the display's own colour set for a model piece with no colour of its own (record ItemDisplay.itemColorSetId)."
 proof = "0x1401e4bad mov ecx, dword ptr [rax + 0xf4]."
 grade = "sure"
+
+# Stylist
+
+["Creature2.activationFlags.stylist"]
+statement = "Bit 0x1000 of a creature's activationFlags marks a stylist: the client offers interaction kind 69 on it, which opens the character customisation window, within 6.0 of the unit."
+proof = "0x140479560: 0x140479eaa test with 0x1000 and 0x140479eb3 the kind's entry. SetInteraction 0x1403a71f0 raises ShowDye for kind 0x45, which CharacterCustomization.lua line 146 opens on. Range: bytes at 0x140c494c8 (llvm-objdump -s) 0000c040 = 6.0, in the entry whose kind word at 0x140c494b8 is 0x45. Ten Creature2 rows hold exactly 0x1000: 32177, 51913, 51914, 65347, 65351, 65394, 65408, 65465, 71501 and 71502."
+grade = "sure"
+
+["opcode.0x144"]
+statement = "Message 0x144 (324), client to world server: a new look bought at a stylist. Body in wire order: the race (5 bits), the sex (2 bits), a label count (32 bits), that many labels and then as many values (32 bits each), a bone count (32 bits) and that many bone values (floats), and whether to pay in service tokens (1 bit). It carries the whole look, not the changes, and names no unit. The client closes its window after sending it."
+proof = "Sender 0x1404fd1c0 (saved C 8eb22adb6de47956): the labels in the order of the look's map. Writer 0x14008b9d0 (saved C 8eb22adb6de47956): WriteBitsSlow widths 5, 2 and 0x20, the two arrays of the label count's size, a 0x20-bit bone count with that many words and one bit. The commit 0x140520280 sends and then raises CommitCustomizationChangesResult."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; no purchase has been seen live."
+
+["opcode.0x145"]
+statement = "Message 0x145 (325), world server to client: the result of a new look, one 3-bit value. The client raises the interface event CharacterRecustomizationResult with it. The documented results are Success, UnknownError, NoChanges, InsufficientFunds and OutOfRange. No stock add-on registers the event."
+proof = "Reader 0x14007fdc0 (three bits); the dispatcher's case at 0x1403f10d3 raises the event whose name is at 0x140afb620. UI/LuaDocData/data.xml names the results with no numbers; the 203 .lua files of the client's UI folder hold no CharacterRecustomizationResult."
+grade = "fairly sure"
+gap = "The number of each result was not read."
+
+["0x1404ff150"]
+statement = "Whether a face label changed in the stylist's window: labels 1, 21 and 22. When one did, the bone sliders cost nothing extra."
+proof = "Saved C 0x1404ff150 (8eb22adb6de47956): each changed label against the list at 0x140b0fb48, bytes 01000000 15000000 16000000 (llvm-objdump -s). Its result 0 is what lets 0x1404fd530 price the bones."
+grade = "sure"
+name = "FaceLabelChanged"
+
+["opcode.0x931"]
+statement = "Message 0x931 (2353), world server to client: a unit's bone values. Body: the unit id (32 bits), a count (32 bits) and that many values (32 bits each). The client ignores an unknown unit, else it puts the values in place of the unit's own and gives them to the unit's model at its next update."
+proof = "Registered in 0x14006c290 line 708 with reader 0x14007a550. Dispatched in 0x1403ec6a0 at 0x1403ed674 to 0x1403da5c0 (saved C 8eb22adb6de47956): FindUnit, the copy of the values to unit 0xd28, a flag set at unit 0xf4. The unit's update 0x140467990 reads the flag (record 0x140467990)."
+grade = "fairly sure"
+gap = "No live bone change has been seen by a second player."
+
+["0x140467990"]
+statement = "In a unit's update, new bone values go to its model when message 0x931 flagged them, there is at least one value and the unit is not shown as another body."
+proof = "Saved C 0x140467990: the flag at unit 0xf4, the bone list at 0xd28 not empty, 0xf0 zero and the model's words 0xec and 0xe8 at 0x34 and 0xd8; then the model's vtable slot 0x138 with the bones."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the model's slot is read by use only."
+name = "UpdateUnit"
+
+["0x1404f69b0"]
+statement = "Shows a unit in a costume or stylist window and takes the opening state the price is compared with. It makes a model of the unit's race and sex, gives it the unit's displays slot by slot and, when the unit has any, the bone values the server sent. It then reads the look's labels back from the displays and the bone sliders back from the model (InitActorCustomization), makes bones from those sliders, and keeps four things as the opening state: the look, the slider values, the bones made from the sliders, and the race and sex. It fails, and keeps no new opening state, when the sliders cannot be read because the head model is not ready."
+proof = "Saved C 0x1404f69b0 (8eb22adb6de47956). 0x1404f6bac lea rdx, [r15+0xd28] (the unit's bones) / 0x1404f6bb6 call qword ptr [rax+0x138] (0x1401e2b30); 0x1404f6f66 call 0x14002e510, whose end calls 0x14002fe90; 0x1404f6f7d lea rcx, [r14+0x1c28] (the opening sliders); 0x1404f6fa3 lea rdx, [r14+0x1c68] / 0x1404f6fb1 call 0x140030010 (the opening bones); race and sex to 0x1c88 and 0x1c8c. 0x1401e3710 returns 0x200a0001 when the head model's slot 0x10 (0x1402f5550) says not ready; 0x14002e510 turns any nonzero into 0x80004005."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile and the call sites named; how often the head model is not ready when the window opens was not seen."
+name = "ShowUnitInCostumeWindow"
+
+["0x1401e3710"]
+statement = "Reads the bone sliders back from a character model: for each slider it takes the first of the slider's entries whose bone the head model has with limits, and only that one; the slider's other entries are not looked at. The slider is the part's value over the entry's limit: over the lower limit, with the sign turned, when the value and the lower limit lie on the same side of the resting value (1 for a scale, 0 for a rotation or position), else over the upper limit. A limit equal to the resting value gives slider 0. 'Same side' is a test of below or not below, so where the lower limit is the resting value itself every value above rest reads back as slider 0, though the slider's upper half does move the bone. No value is clamped or rounded."
+proof = "Listing: 0x1401e3800 cmp dword ptr [rdi+0x1c], 0x0 (any mode counts, 2 too), 0x1401e3811 call qword ptr [rax+0x1d0] (has the bone), 0x1401e3823 call qword ptr [rax+0x208] (has limits), 0x1401e3843 call qword ptr [rax+0x210] (the limits); scale X: 0x1401e388a movss xmm0, dword ptr [r15+0x34], 0x1401e3897 comiss xmm0, xmm8, 0x1401e38a0 comiss xmm6, xmm8, 0x1401e38a7 cmp ecx, eax, 0x1401e38ab ucomiss xmm0, xmm8, 0x1401e38be subss, 0x1401e38c3 subss, 0x1401e38c8 divss, 0x1401e38cc mulss xmm6, xmm9 (-1.0, bytes at 0x140b7a23c: 000080bf), else 0x1401e38d6 movss xmm0, dword ptr [r15+0x40]. Rotations come from the bone's quaternion by QuaternionToEulerAngles 0x1401b2fe0. After one entry the loop breaks to the next slider (saved C 13906f95d07bb7f9). Run under unicorn on the client's bytes for 121 head models by 201 slider values, as stylist.unmoved_bones says."
+grade = "sure"
+name = "ReadBoneSliders"
+
+["0x1401e3130"]
+statement = "Sets one bone slider: gives each of the slider's mode 1 entries whose bone the head model has with limits its part's value in 32-bit floats. A slider of 0 or more uses the entry's own upper limit, a negative one its lower limit. A scale is kept as its difference from 1, ((limit - 1) x slider + 1) - 1, or (1 - (limit - 1) x slider) - 1 for a negative slider, so it is a multiple of 2^-24 or 2^-23 however small it is; a rotation (radians) or position is limit x slider, its sign turned for a negative slider. A mode 2 entry is never set and exports 0."
+proof = "Listing: 0x1401e3157 comiss xmm6, xmm0 / 0x1401e315a setc sil (slider below 0); 0x1401e31d4 cmp dword ptr [rbx+0x1c], 0x1; scale X: 0x1401e325c movss xmm0, dword ptr [rsi+0x34], 0x1401e3264 subss, 0x1401e3268 mulss, 0x1401e326c subss, 0x1401e3270 subss for a negative slider, 0x1401e327e movss xmm1, dword ptr [rsi+0x40], 0x1401e3283 subss, 0x1401e3287 mulss, 0x1401e328b addss, 0x1401e328f subss otherwise. The nine parts' limit words: scale 0x34 and 0x40, rotation 0x1c and 0x28, position 0x4 and 0x10, each three floats, lower then upper (saved C 8eb22adb6de47956). Model slot 0x148; called per slider by 0x14002fe90 and 0x14002fa90."
+grade = "sure"
+name = "ApplyBoneSlider"
+
+["0x14002fe90"]
+statement = "Makes an actor's bones anew from its slider values: clears the bones and applies each slider (ApplyBoneSlider). Nothing of the bones the server sent stays. It runs at the end of the window's set-up and after every look change, so the bones a 0x144 carries always come from the sliders. It does nothing when the model's race or sex is not the actor's."
+proof = "Saved C 0x14002fe90 (8eb22adb6de47956): 0x140008410 clears the map at 0x12b0, then per slider (id and float, list at 0x12d8) the bone table's entry list for the id and the model's slot 0x148. Callers by grep: 0x14002e510, 0x14002fa90, 0x1400493b0, 0x14004aad0, 0x14004b1d0, 0x14004b450, 0x1404f9970, 0x1404fad60, 0x1404faf40, 0x1404fb070, 0x1404fb3d0, 0x1404fd050. Run under unicorn (stylist.unmoved_bones)."
+grade = "fairly sure"
+gap = "The listing was not read; the saved C was, and the function was run."
+name = "RebuildBonesFromSliders"
+
+["0x1401e2b30"]
+statement = "Gives a character model the bone values the server sent: when the list has exactly one float per entry of the race and sex's bone list, each float becomes its entry's part (scale as a difference from 1, rotation, position) and all are put on the head model; a list of another length is ignored whole. Mode 2 entries are taken too, though the client itself exports 0 for them."
+proof = "Saved C 0x1401e2b30 (8eb22adb6de47956): the count compare, the switch on the part, then model slot 0x130, 0x1401e2ee0 (49fd5a78aaad3411), which puts scale + 1 (0x1402f7b20; bytes at 0x140b7b240: 0000803f four times), a quaternion made from the half angles and normalised with rsqrtss (0x1402f7c80) and the position (0x1402f7e20) on the head model. Run under unicorn (stylist.unmoved_bones)."
+grade = "fairly sure"
+gap = "The listing was not read; the saved C was, and the function was run."
+name = "ImportBoneValues"
+
+["0x140174900"]
+statement = "Sets a slider control's value: clamps it to the control's range and, when the control snaps, takes the nearer of the two whole multiples of its tick amount, as a 32-bit float product. The stylist's and the creation screen's bone sliders both run from -1 to 1 with tick 0.01, so a snapped one gives 201 values."
+proof = "Saved C 0x140174900 (8eb22adb6de47956): range at 0x400 and 0x404, value 0x408, tick 0x40c, snap flag bit 0 of byte 0x298. UI/CharacterCustomization/CharacterCustomization.xml line 49 (Min -1, Max 1, TickAmount 0.01) and UI/PreGame/Character/Character.xml line 7 (the same)."
+grade = "fairly sure"
+gap = "Whether the snap flag is set on these two controls was not read; without it the value is any float in the range. A pasted slider code gives k/32767 instead (0x140030420)."
+name = "SetSliderValue"
+
+["model.m3.bone_limits"]
+statement = "The limits of a character's bone sliders are in the head model file, the .m3 the BodyFace display (item slot 25) names, so they depend on the face, not only on race and sex. The table's name lacks the race and sex: Face_01.M3 is the file Face_01_Human_M.m3. In the file: at byte 0x190 a count and offset of 16-bit bone numbers by ModelBone id; at 0x5a8 a count and offset of 16-bit row numbers by bone number (0xffff: no limits); at 0x598 a count and offset of rows of 76 bytes, offsets counted from byte 0x630. A row's floats from byte 4 are the lower then upper position, the lower then upper rotation (radians) and the lower then upper scale, three each (x, y, z). The 121 head models of the 13 playable race and sex pairs hold 11 rows each. A left and right pair, or a slider's several axes, have their own limits: of 1,484 cases of a slider with two or more entries in one head model, 103 have entries with limits of different size: Eyebrow Thickness (15) 94 of them, in every pair but human male and mordesh male; the other nine are in mechari male face 9 (13, 14, 16) and face 2 (7), mechari female face 3 (6, 11, 13, 14) and aurin male face 1 (14). In two head models a slider's lower limit is the resting value and its upper is not: mechari male face 9's Eye Height (6) and aurin female face 3's Chin Angle (1)."
+proof = "Client readers: 0x1402f7a70 (0x190, 0x198, 0x5a8, 0x5b0) and 0x1402f7ad0 (0x5a0, stride 0x4c), slots 0x208 and 0x210 of the model component's class table 0x140b63970; the row's words as 0x1401e3130 reads them; the file name 0x1401dd6d0 (base_race_sex, base_race, base_sex, base, the first that exists), called by 0x1401e6bf0 on ItemDisplay.skinnedModel. Files read from ClientData build 16042 with scripts/setup/extract_tables.py's reader, each checked against the index's SHA-1. Displays: `gleam run -m tools/table_rows -- CharacterCustomization itemSlotId=25` and ItemDisplay for their 1,638 ids; no face label's value names two head models in one race and sex. Scratch scripts models.py, limits.py and classify.py; the bone lists equal those the client's own 0x14043f8c0 builds from the rows."
+grade = "sure"
+
+["stylist.unmoved_bones"]
+statement = "A player who opens the stylist's window and moves no bone slider can still send bones in 0x144 more than 84 float steps from the bones the server gave the unit, though the client itself exported those. Two causes. Rounding: the window reads a slider back from its first entry only, and a small scale is kept in steps of 2^-23 or 2^-24, so an entry with other limits can come back one such step off, which is 128 or more float steps for a small value (the largest is 1,024 over the slider's 201 ticks, 0.001000047 sent back as 0.000999928). Loss: a slider whose lower limit is the resting value reads back as 0 for every positive value, so its bones are sent as 0: aurin female face 3's Chin Angle and mechari male face 9's Eye Height. The window shows such a slider at 0, prices nothing for it, and buying only new hair resets it. Over 121 head models and each slider's 201 ticks, 663 slider cases have a bone past 84 steps (463 rounding, 200 loss), 1,218 of 1,123,590 bones; every other bone is within 64 steps. Human male and mordesh male have none. Once sent, such bones come back the same: opening the window again moves none past 3 steps."
+proof = "The client's own functions run under unicorn on WildStar64.exe's bytes with the real limits: 0x14002fe90 and 0x140030010 (the saved bones), 0x1401e2b30, 0x1401e3710, 0x14002fe90 and 0x140030010 (the opening bones), compared as 0x1404fd530 does; scratch emu.py, analyse.py and second.py (three openings in a row). A C version in 32-bit floats (sweep.c) gives the same scale and position bits everywhere and rotations within 2 steps; with the processor's rsqrtss error at its bound of 1.5 x 2^-12 either way the counts are the same. With pasted slider codes (65,535 values) the same sliders and mechari male's Eye Size on face 2 pass 84, 188,825 slider cases, the rounding up to 524,288 steps. By race, sex and slider the report of step 2956 has the counts."
+grade = "sure"

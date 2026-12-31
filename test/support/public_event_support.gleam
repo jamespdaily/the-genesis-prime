@@ -35,7 +35,6 @@ import map/map_support
 import support/fixture_tables
 import support/kill_credit_support
 import support/map_spawn_support as spawns
-import support/place_support
 
 /// The kill objective as it stands, with `needed` kills to make.
 pub fn kill_news(
@@ -211,14 +210,10 @@ pub fn credit(
   faction_id faction_id: Int,
 ) -> Credit {
   Credit(
+    ..kill_credit_support.credit(),
     unit_id:,
     creature_id: Creature2Id(creature_id),
     faction_id: Faction2Id(faction_id),
-    level: 1,
-    place: place_support.live_character_place(),
-    corpse_for_ms: 60_000,
-    share: kill_credit_support.paid_in_full(),
-    checklist_index: 0,
   )
 }
 

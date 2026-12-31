@@ -45,7 +45,7 @@
 //// | `ModifierStarts` | a property modifier of a player's spell starts on the creature | the running creature | the sender is a unit of this run |
 //// | `ModifierEnds` | the modifier of a source ends | the running creature | none |
 //// | `Thrown` | a ForcedMove effect of a player's cast throws the creature | the running creature | none |
-//// | `Despawn` | a DespawnUnit effect of a player's cast removes the creature | the running creature | none |
+//// | `Despawn` | an effect of a player's cast ends the creature: it is removed, or it dies | the running creature | none |
 //// | `UnitStates` | the UnitStateSet rows of a player's cast hold on the creature | the running creature | none |
 //// | `CastViewSet` | what a player's cast holds on the creature | the running creature | the sender is a unit of this run |
 //// | `CastViewEnds` | a cast holds nothing on the creature any more | the running creature | none |
@@ -56,12 +56,15 @@
 //// | `ChangeEnd` | the end of a change the caster's cast put on the told player | a unit of this run | none |
 //// | `CastWent` | the caster's go has told the told player each of its changes | a unit of this run | none |
 //// | `AllyEvent` | the events of a blow on the told player that the caster's Proc rows on it wait for | a unit of this run | none |
+//// | `FoeStrike` | a player's blows on its duel opponent | a unit of this run | the sender and the told unit are the two of a duel that has started (`duel.fighting`), else the sender is answered `NotDueling` |
+//// | `FoeAnswer` | the struck opponent's answer to them, for the striker's round, after the duel's end too | a unit of this run | none |
 
 import genesis_prime/map/message.{
   type Inbound, type Landing, type Payload, AllyEvent, CastViewEnds, CastViewSet,
-  CastWent, ChangeEnd, ChangeStart, ControlsEnd, Despawn, Fight, Gathered,
-  HealAnswer, HealStrike, KillCredit, ModifierEnds, ModifierStarts, PushedOff,
-  Strike, StrikeAnswered, Struck, TargetMoved, Thrown, UnitStates,
+  CastWent, ChangeEnd, ChangeStart, ControlsEnd, Despawn, Fight, FoeAnswer,
+  FoeStrike, Gathered, HealAnswer, HealStrike, KillCredit, ModifierEnds,
+  ModifierStarts, PushedOff, Strike, StrikeAnswered, Struck, TargetMoved, Thrown,
+  UnitStates,
 }
 
 /// The check on where a relayed payload goes.
@@ -77,6 +80,8 @@ pub type Source {
   NoSourceCheck
   /// The sender is a unit of this run.
   SenderUnitOfRun
+  /// The sender and the told unit are the two of a duel that has started.
+  SenderOpponent
 }
 
 /// The destination and source checks of a payload's kind.
@@ -144,5 +149,7 @@ pub fn landing_kind_of(landing landing: Landing) -> Kind {
     ChangeEnd(..) -> Kind(destination: UnitOfRun, source: NoSourceCheck)
     CastWent(..) -> Kind(destination: UnitOfRun, source: NoSourceCheck)
     AllyEvent(..) -> Kind(destination: UnitOfRun, source: NoSourceCheck)
+    FoeStrike(..) -> Kind(destination: UnitOfRun, source: SenderOpponent)
+    FoeAnswer(..) -> Kind(destination: UnitOfRun, source: NoSourceCheck)
   }
 }

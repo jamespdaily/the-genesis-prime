@@ -19,7 +19,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
 import genesis_prime/data/message/vendor_sale as vendor_sale_message
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id}
+import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/step/step
@@ -33,6 +33,7 @@ import support/character_tables
 import support/facts_support
 import support/guilds_rule_support as guilds
 import support/item_builder
+import support/kill_credit_support
 import support/mail_support
 import support/path_unlock_support
 import support/vendor_support
@@ -210,16 +211,16 @@ pub fn a_shared_kills_money_is_split_then_raised_and_taxed_once_for_its_taker_te
     character_message.Event(
       from: player.unit.address,
       facts: facts_support.none(),
-      event: character_message.Killed(credit: Credit(
-        unit_id: take_support.first_corpse,
-        creature_id: Creature2Id(4148),
-        faction_id: Faction2Id(0),
-        level: 20,
-        place: take_support.east_of_the_player(distance: 1.0),
-        corpse_for_ms: take_support.corpse_ends_ms,
-        share: Full(sharers: 2),
-        checklist_index: 0,
-      )),
+      event: character_message.Killed(
+        credit: Credit(
+          ..kill_credit_support.credit(),
+          creature_id: Creature2Id(4148),
+          level: 20,
+          place: take_support.east_of_the_player(distance: 1.0),
+          corpse_for_ms: take_support.corpse_ends_ms,
+          share: Full(sharers: 2),
+        ),
+      ),
     )
   let #(held, _) =
     take_support.inputs(state: member, rules:, messages: [

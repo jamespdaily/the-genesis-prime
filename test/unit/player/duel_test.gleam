@@ -10,12 +10,19 @@
 //// - `opcode.0xe8` and `opcode.0xea`: the yes and the give-up have no body. A yes less than
 ////   1,000 ms after another player's question is dropped, this server's marked guess.
 
+import genesis_prime/data/message/client_request
+import genesis_prime/data/message/duel_accept.{DuelAccept}
+import genesis_prime/data/message/duel_asked
 import genesis_prime/data/message/duel_end_reason
+import genesis_prime/data/message/duel_forfeit.{DuelForfeit}
+import genesis_prime/data/message/duel_request.{DuelRequest}
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/quest/prerequisite.{Subject}
+import genesis_prime/shared/unit/unit_news.{PeerNews}
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
@@ -28,6 +35,9 @@ import gleam/list
 import gleam/option.{None, Some}
 import root/unit_take_support
 import shared/quest/prerequisite_support
+import support/game_connection_support
+import support/message_support
+import support/path_change_support
 import support/player_state_support
 import tools/owned_test
 
@@ -82,7 +92,9 @@ pub fn a_challenge_tells_the_map_who_is_in_combat_test() -> Nil {
       let #(_, outs) =
         unit_take_support.take(
           state:,
-          input: unit_input.Intended(intent: intent_unit.DuelRequested),
+          input: unit_input.Intended(
+            intent: of_duel(duel_asked.DuelRequest(message: DuelRequest)),
+          ),
         )
       assert outs
         == told_to_the_map(map_message.DuelAsked(
@@ -110,6 +122,11 @@ fn heard(
     ),
     monotonic_ms: at_ms,
   ).0
+}
+
+/// The unit's intent for what the client asks of a duel.
+fn of_duel(asked: duel_asked.DuelAsked) -> intent_unit.Intent {
+  intent_unit.Asked(request: client_request.Duel(asked:))
 }
 
 /// What the unit does with the client's intent at `at_ms`.
@@ -173,11 +190,19 @@ pub fn a_player_in_a_duel_passes_a_type_204_condition_test() -> Nil {
       -4000,
     )
   assert asked.duel_opponent == Some(them) as "asked by this player"
-  assert intends(started, intent_unit.DuelForfeited, -3000)
+  assert intends(
+      started,
+      of_duel(duel_asked.DuelForfeit(message: DuelForfeit)),
+      -3000,
+    )
     == told_to_the_map(map_message.DuelForfeited(from: started.address))
 
   let assert [out.Log(level: LogDebug, ..)] =
-    intends(entered, intent_unit.DuelForfeited, -9000)
+    intends(
+      entered,
+      of_duel(duel_asked.DuelForfeit(message: DuelForfeit)),
+      -9000,
+    )
     as "a give-up with no duel"
 
   // An onlooker's result names two others.
@@ -207,7 +232,7 @@ pub fn a_player_in_a_duel_passes_a_type_204_condition_test() -> Nil {
       )
     assert verdict(over) == prerequisite.Fails
     let assert [out.Log(level: LogDebug, ..)] =
-      intends(over, intent_unit.DuelForfeited, -900)
+      intends(over, of_duel(duel_asked.DuelForfeit(message: DuelForfeit)), -900)
   })
 }
 
@@ -219,7 +244,7 @@ pub fn a_yes_right_after_another_players_question_starts_no_duel_test() -> Nil {
     map_message.DuelChallenged(challenger_unit_id:, opponent_unit_id: own)
   }
   let yes = fn(state: unit_state.State, at_ms) {
-    intends(state, intent_unit.DuelAccepted, at_ms)
+    intends(state, of_duel(duel_asked.DuelAccept(message: DuelAccept)), at_ms)
   }
   let told = fn(challenger_unit_id) {
     told_to_the_map(map_message.DuelAccepted(
@@ -257,4 +282,114 @@ pub fn a_yes_right_after_another_players_question_starts_no_duel_test() -> Nil {
 
   let again = heard(over, question(5001), -4900)
   assert yes(again, -4900) == told(5001) as "the same player asked again"
+}
+
+/// The message ids and bodies the unit writes.
+fn written(outs: List(out.Out)) -> List(#(Int, BitArray)) {
+  list.map(path_change_support.written(outs:), fn(frame) {
+    #(frame.message_id, frame.body)
+  })
+}
+
+fn flags(unit_id: Int, flagged: Int) -> #(Int, BitArray) {
+  #(0x08BD, message_support.packed([#(32, unit_id), #(3, flagged)]))
+}
+
+/// The unit's writes of the map's news, and the unit after it.
+fn told(
+  state: unit_state.State,
+  news: map_message.DuelNews,
+) -> #(unit_state.State, List(Int), List(#(Int, BitArray))) {
+  let #(after, outs) =
+    unit_take_support.take(
+      state:,
+      input: unit_input.Sent(
+        address: state.address,
+        sent: exchange.SentByMap(map_message.Duel(news:)),
+      ),
+    )
+  let writes = written(outs)
+  #(after, list.map(writes, fn(write) { write.0 }), writes)
+}
+
+/// The client refuses an attack on its opponent until it holds both as PvP flagged
+/// (`0x1403b4560.in_duel`), so both flags go before the start (0x895) and the true ones, 0
+/// here, after the end (0x894), to the two alone. The opponent's 0x262 carries its true
+/// flags, so it is flagged again when it comes back into sight.
+pub fn the_flags_come_before_the_start_and_go_after_the_end_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let entered = unit_take_support.entered()
+  let own = entered.unit_id
+  let other = game_connection_support.another_unit()
+  let them = other.unit_id
+  let appears = fn(state, generation) {
+    let #(after, outs) =
+      unit_take_support.take(
+        state:,
+        input: unit_input.Sent(
+          address: entered.address,
+          sent: exchange.SentByPeer(news: PeerNews(
+            unit_id: them,
+            news: game_connection_support.appeared(unit: other, generation:),
+          )),
+        ),
+      )
+    #(after, written(outs))
+  }
+  let #(seeing, shown) = appears(entered, generation.first())
+  assert list.map(shown, fn(write) { write.0 }) == [0x0262]
+    as "no flag before a duel"
+
+  let #(started, ids, writes) =
+    told(
+      seeing,
+      map_message.DuelStarted(challenger_unit_id: them, opponent_unit_id: own),
+    )
+  assert list.take(writes, 2) == [flags(own, 1), flags(them, 1)]
+  assert ids == [0x08BD, 0x08BD, 0x0895, 0x089A] as "then the start and combat"
+
+  // Out of sight and back.
+  let #(gone, _) =
+    unit_take_support.take(
+      state: started,
+      input: unit_input.Sent(
+        address: entered.address,
+        sent: exchange.SentByMap(map_message.PlayerUnseen(
+          unit_id: them,
+          generation: generation.first(),
+        )),
+      ),
+    )
+  let #(_, shown) =
+    appears(gone, generation.after(generation: generation.first()))
+  assert list.map(shown, fn(write) { write.0 }) == [0x0262, 0x08BD]
+  assert list.last(shown) == Ok(flags(them, 1))
+
+  let over = fn(winner_unit_id, loser_unit_id) {
+    map_message.DuelEnded(
+      winner_unit_id:,
+      loser_unit_id:,
+      reason: duel_end_reason.Defeated,
+    )
+  }
+  let #(_, ids, _) = told(started, over(8001, 8002))
+  assert ids == [0x0894] as "another pair's result changes no flag"
+  let #(ended, ids, writes) = told(started, over(them, own))
+  assert ids == [0x0894, 0x08BD, 0x08BD, 0x089A]
+  assert list.take(list.drop(writes, 1), 2) == [flags(own, 0), flags(them, 0)]
+  let #(gone, _) =
+    unit_take_support.take(
+      state: ended,
+      input: unit_input.Sent(
+        address: entered.address,
+        sent: exchange.SentByMap(map_message.PlayerUnseen(
+          unit_id: them,
+          generation: generation.first(),
+        )),
+      ),
+    )
+  let #(_, shown) =
+    appears(gone, generation.after(generation: generation.first()))
+  assert list.map(shown, fn(write) { write.0 }) == [0x0262]
+    as "no flag after the duel"
 }

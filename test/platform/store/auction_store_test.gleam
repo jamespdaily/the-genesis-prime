@@ -504,7 +504,7 @@ pub fn deleting_a_seller_or_bidder_loses_only_their_own_side_test() -> Nil {
       ),
     )
   assert delete(cast, db.mine(cast))
-    == store.ForSelect(store.Deleted(store.GuildLeaderRefused))
+    == store.ForSelect(store.Deleted(store.GuildLeaderRefused(led: 1)))
   assert auctions(cast) == [#(id, cast.theirs, cast.mine, 100)]
   account_store_support.stop(cast.store)
 

@@ -117,8 +117,9 @@ pub type Settings {
     /// (genesis_prime/root/content/harvest).
     harvest: Harvest,
     /// The creature-set value of each creature that has one, from the content load
-    /// (genesis_prime/root/content/creature_set), which a kill's credit is tested against
-    /// the objectives' type 9 groups with (genesis_prime/character/event_step).
+    /// (genesis_prime/root/content/creature_set), which a kill, a quest's talk and a
+    /// checklist's unit are tested against the objectives' type 9 groups with
+    /// (genesis_prime/character/event_step).
     creature_sets: Sets,
     /// The numbers the server chose, from the content load
     /// (genesis_prime/root/content/game_number), of which a player entering the world
@@ -138,7 +139,7 @@ pub type Settings {
     /// content load (genesis_prime/root/content/projector_landing): the cast's go reads it
     /// (genesis_prime/unit/movement/projector).
     projector_landings: projector.Landings,
-    /// Where each pad of a hidden cave leads, from the content load
+    /// Where each pad of a hidden cave and each teleporter pad leads, from the content load
     /// (genesis_prime/root/content/cave_entrance).
     cave_pads: cave_pads.Pads,
     /// The objectives whose unit counts again when it is used again, from the content
@@ -456,6 +457,15 @@ pub const neighbour_invite_timer = TimerId(31)
 /// one after `neighbour_invite_timer`.
 pub const account_round_timer = TimerId(32)
 
+/// The timer that fires when the time until the player's PvP flag goes off runs out, while the
+/// player is in the world (genesis_prime/character/pvp_flag). Its number is the next free one
+/// after `account_round_timer`.
+pub const pvp_flag_timer = TimerId(33)
+
+/// The timer that fires when the earliest running rental's time is over, while the player is in
+/// the world (genesis_prime/shared/spell/ability_book `next_rental_end`).
+pub const rental_timer = TimerId(34)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -554,6 +564,7 @@ const stay_timers = [
   quest_reset_timer,
   quest_deadline_timer,
   item_expiry_timer,
+  rental_timer,
   loot_holder_timer,
   challenge_timer,
   daily_login_timer,
@@ -564,6 +575,7 @@ const stay_timers = [
   auction_timer,
   visit_timer,
   account_round_timer,
+  pvp_flag_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -571,6 +583,7 @@ pub fn timer_of(deadline deadline: character_out.Deadline) -> TimerId {
   case deadline {
     character_out.OfQuests -> quest_deadline_timer
     character_out.OfItems -> item_expiry_timer
+    character_out.OfRentals -> rental_timer
     character_out.OfLoot -> loot_holder_timer
     character_out.OfChallenge -> challenge_timer
     character_out.OfMail -> mail_timer
@@ -578,6 +591,7 @@ pub fn timer_of(deadline deadline: character_out.Deadline) -> TimerId {
     character_out.OfAuction -> auction_timer
     character_out.OfVisit -> visit_timer
     character_out.OfNeighbourInvite -> neighbour_invite_timer
+    character_out.OfPvpFlag -> pvp_flag_timer
   }
 }
 
@@ -588,6 +602,7 @@ pub fn deadline_of(
   case timer {
     _ if timer == quest_deadline_timer -> Ok(character_out.OfQuests)
     _ if timer == item_expiry_timer -> Ok(character_out.OfItems)
+    _ if timer == rental_timer -> Ok(character_out.OfRentals)
     _ if timer == loot_holder_timer -> Ok(character_out.OfLoot)
     _ if timer == challenge_timer -> Ok(character_out.OfChallenge)
     _ if timer == mail_timer -> Ok(character_out.OfMail)
@@ -595,6 +610,7 @@ pub fn deadline_of(
     _ if timer == auction_timer -> Ok(character_out.OfAuction)
     _ if timer == visit_timer -> Ok(character_out.OfVisit)
     _ if timer == neighbour_invite_timer -> Ok(character_out.OfNeighbourInvite)
+    _ if timer == pvp_flag_timer -> Ok(character_out.OfPvpFlag)
     _ -> Error(Nil)
   }
 }
@@ -625,6 +641,24 @@ pub fn deadline_timer_move(
     deadline_timer.StartDeadlineTimer(after_ms:) ->
       OwnEffect(StartTimer(timer:, after_ms:))
     deadline_timer.CancelDeadlineTimer -> OwnEffect(CancelTimer(timer:))
+  }
+}
+
+/// The effects of a move of a deadline timer the character decided: none for a start of one of
+/// the stay's timers while the character is paused. The resume starts each from its deadline,
+/// and a start of a timer that already runs ends the connection (`platform/socket/shell`).
+pub fn deadline_timer_moved(
+  session session: Session,
+  timer timer: TimerId,
+  move move: deadline_timer.DeadlineTimer,
+) -> List(Effect(ConnectionEffect(Request))) {
+  case move {
+    deadline_timer.StartDeadlineTimer(..) ->
+      case session.paused && list.contains(stay_timers, timer) {
+        True -> []
+        False -> [deadline_timer_move(timer:, move:)]
+      }
+    deadline_timer.CancelDeadlineTimer -> [deadline_timer_move(timer:, move:)]
   }
 }
 

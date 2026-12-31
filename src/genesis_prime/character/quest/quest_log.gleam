@@ -877,14 +877,7 @@ pub fn quests(tables tables: table_store.Tables) -> List(Quest) {
 pub fn listed_objectives(
   tables tables: table_store.Tables,
 ) -> Dict(Int, List(#(Quest, Int, Objective))) {
-  quests(tables)
-  |> list.fold(dict.new(), fn(listed, quest) {
-    list.index_fold(quest.objectives, listed, fn(listed, objective, index) {
-      dict.upsert(listed, objective.objective_id, fn(places) {
-        [#(quest, index, objective), ..option.unwrap(places, [])]
-      })
-    })
-  })
+  quest_row.listed_objectives(quests: quests(tables))
 }
 
 /// Whether every objective of the quest without flag 0x20 is done in the log

@@ -4,6 +4,7 @@
 //// character that holds it.
 
 import bots/bot_frames
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/platform/guilds/guilds_rule
@@ -16,7 +17,6 @@ import genesis_prime/platform/store/store.{GuildId}
 import genesis_prime/shared/guild/guild_tell.{type Tell}
 import genesis_prime/unit/exchange
 import gleam/list
-import gleam/option.{None}
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
 import tools/owned_test
@@ -30,6 +30,7 @@ fn invite(invitee: String) -> Tell {
       inviter: store.character_id(1),
       inviter_name: "Zed Qu",
       guild: GuildId(7),
+      kind: guild_kind.guild,
       guild_name: "Guild7",
     )
   guild_tell.Invite(invitation:, invitee:)
@@ -60,11 +61,7 @@ pub fn guild_invite_timer_reaches_the_character_that_holds_it_test() -> Nil {
         Woken(
           exchange.SentByGuilds(guilds_rule.Addressed(
             to: player.character_id,
-            delivery: guilds_rule.Standing(
-              guild: None,
-              online_count: 0,
-              enter_number: 1,
-            ),
+            delivery: guilds_rule.Standing(guilds: [], enter_number: 1),
           )),
         ),
       ),

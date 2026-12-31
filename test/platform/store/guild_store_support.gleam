@@ -4,6 +4,7 @@
 //// The ranks 0, 1 and 9 are the server's guess; `permission.bits` gives the leader's mask and
 //// GameFormula row 764 the cost.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/store/store.{
@@ -17,6 +18,7 @@ import gleam/int
 import gleam/list
 import platform/store/account_store_support.{type Store}
 import pog
+import support/character_support
 import support/event_wait
 import tools/open_wait
 
@@ -119,6 +121,7 @@ pub fn found(
   held held: Int,
 ) -> store.Request {
   store.Guilds(store.FoundGuild(
+    kind: guild_kind.guild,
     account_id: founder.account,
     character_id: founder.character,
     session_epoch: founder.epoch,
@@ -147,18 +150,64 @@ pub fn founded_with(
   name name: String,
   banner banner: GuildStandard,
 ) -> GuildId {
+  founded_as(store:, founder:, name:, kind: guild_kind.guild, banner:)
+}
+
+/// The circle the founder founds: no cost, no standard (`0x140584490`).
+pub fn founded_circle(
+  store store: Store,
+  founder founder: Founder,
+  name name: String,
+) -> GuildId {
+  founded_as(
+    store:,
+    founder:,
+    name:,
+    kind: guild_kind.circle,
+    banner: store.no_banner,
+  )
+}
+
+fn founded_as(
+  store store: Store,
+  founder founder: Founder,
+  name name: String,
+  kind kind: guild_kind.Kind,
+  banner banner: GuildStandard,
+) -> GuildId {
   let assert store.Guilds(store.FoundGuild(..) as founding) =
     found(founder:, name:, held: credits)
+  let cost = case kind.holds_things {
+    True -> founding.cost
+    False -> 0
+  }
   let assert ForGuilds(store.GuildFounded(guild_id:)) =
     account_store_support.ask(
       store:,
-      request: store.Guilds(store.FoundGuild(..founding, banner:)),
+      request: store.Guilds(store.FoundGuild(..founding, kind:, cost:, banner:)),
     )
-    as "the guild is founded"
+    as "it is founded"
   guild_id
 }
 
-/// The character `number` joins the guild at rank 9.
+/// Another character of the account, logged in and able to pay.
+pub fn another(
+  store store: Store,
+  account account: store.AccountId,
+  name name: String,
+) -> Founder {
+  let number =
+    character_support.insert(
+      pool: store.pool,
+      account:,
+      name:,
+      class_id: 4,
+      path: 2,
+    )
+  founder(store:, account:, number:)
+}
+
+/// The character `number` joins the guild at rank 9, as a member of its type.
 pub fn joins(
   store store: Store,
   number number: Int,
@@ -167,11 +216,10 @@ pub fn joins(
   let GuildId(guild) = guild
   let assert Ok(_) =
     pog.query(
-      "insert into guild_member (character_id, guild_type, guild_id, rank_index) values ("
+      "insert into guild_member (character_id, guild_type, guild_id, rank_index) select "
       <> int.to_string(number)
-      <> ", 1, "
-      <> int.to_string(guild)
-      <> ", 9)",
+      <> ", guild_type, guild_id, 9 from guild where guild_id = "
+      <> int.to_string(guild),
     )
     |> pog.execute(store.pool)
     as "the member joins"
@@ -186,6 +234,24 @@ pub fn two_founders(store store: Store) -> #(Founder, Founder) {
     founder(store:, account:, number: first),
     founder(store:, account:, number: second),
   )
+}
+
+/// How many guilds and circles the character is a member of.
+pub fn members_of(store store: Store, founder founder: Founder) -> Int {
+  count(
+    store:,
+    query: "select count(*) from guild_member where character_id = "
+      <> int.to_string(founder.number),
+  )
+}
+
+/// The deletion of the character at character select.
+pub fn deletion(founder: Founder) -> store.Request {
+  store.Select(store.DeleteCharacter(founder.account, founder.character))
+}
+
+pub fn delete(store store: Store, founder founder: Founder) -> store.Answer {
+  account_store_support.ask(store:, request: deletion(founder))
 }
 
 /// Raises the guilds service's writer epoch, and gives it with the standings of `characters`.

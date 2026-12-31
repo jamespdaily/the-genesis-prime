@@ -29,6 +29,10 @@
 ////                                                its recipes together, so the next entry reads both;
 ////                                                no copy and no 0x085F is sent; a repair: its items
 ////                                                are left out of the save)
+////                                     ─▶ RentalsUnanswered  instead, for EndingRentals (the
+////                                                delete of rented mounts that are over, answered
+////                                                with ReadEndingRentals): a warning, the timer
+////                                                asks again
 ////                                     ─▶ ExpiryUnanswered   instead, for the delete of an item
 ////                                                that ran out: a warning, the item stays and its
 ////                                                timer asks again, as the player asked for nothing
@@ -314,6 +318,7 @@ import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/neighbours.{type Neighbour}
+import genesis_prime/character/stylist/stylist
 import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
@@ -506,6 +511,9 @@ pub type Kind {
   /// `seq`: the frames and the character's mask and snapshot wait for the store's answer, and so
   /// does the intent, so a second request is judged against what this answer leaves.
   Unlocking(unlock: path_window.Unlock, seq: Int)
+  /// The delete of the rented mounts `spell4_ids`, whose time is over, that the store is asked to
+  /// make when their timer fires: they stay until it answers.
+  EndingRentals(spell4_ids: List(Int))
   /// The claim of the waiting daily login days the store is asked to save: `placed` are the
   /// stacks of the plain days the bags take. The frames, the bags and the account's row wait for
   /// the store's answer.
@@ -602,6 +610,8 @@ pub type Kind {
   /// A change of the player's costumes or unlocked looks, which the store is asked to keep, for
   /// the client's intent `seq`.
   Costuming(change: costume.Change, facts: unit_facts.Facts, seq: Int)
+  /// The new look `change` the store is asked to keep, for the client's intent `seq`.
+  Styling(change: stylist.Change, seq: Int)
   /// The founding of a guild, for the client's intent `seq`: what it founds and the credits
   /// the character held when it asked.
   FoundingGuild(founding: founding.Founding, held: Int, seq: Int)
@@ -813,6 +823,8 @@ pub type Reading {
     seq: Int,
     answer: store.CostumesAnswer,
   )
+  /// The answer of a new look, with what was asked.
+  ForStylist(change: stylist.Change, seq: Int, answer: store.StylistAnswer)
   /// What an ask of the guild's is answered with, by the store or the guilds service.
   ForGuild(reading: GuildReading)
   /// What the store answers a character info lookup with.
@@ -995,6 +1007,10 @@ pub type AbilityReading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to the delete of rented mounts whose time is over.
+  ReadEndingRentals(spell4_ids: List(Int), answer: store.ItemsAnswer)
+  /// That delete got no answer: the player plays on and the timer asks again.
+  RentalsUnanswered(text: String)
 }
 
 /// What the store answers an ask of the quests with.
@@ -1439,6 +1455,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Tradeskilling(..)
     | ChangingTalents(..)
     | Unlocking(..)
+    | EndingRentals(..)
     | ClaimingDailyLogin(..)
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
@@ -1460,6 +1477,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | RevokingTitle(..)
     | SavingShownTitle(..)
     | Costuming(..)
+    | Styling(..)
     | FoundingGuild(..)
     | Binding(..)
     | Informing(..)
@@ -1558,6 +1576,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Tradeskilling(..)
     | ChangingTalents(..)
     | Unlocking(..)
+    | EndingRentals(..)
     | ClaimingDailyLogin(..)
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
@@ -1579,6 +1598,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | RevokingTitle(..)
     | SavingShownTitle(..)
     | Costuming(..)
+    | Styling(..)
     | FoundingGuild(..)
     | Binding(..)
     | Informing(..)
@@ -1717,7 +1737,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             outcome: save_retry.Unavailable,
           )
         store.ForItems(answer:), ExpectsItems(read:)
-        | store.ForItems(answer:), ExpectsExpiry(read:)
+        | store.ForItems(answer:), ExpectsExpiry(read:, ..)
         -> ReadStore(reading: read(answer))
         store.ForMove(answer:), ExpectsMove(read:) ->
           ReadStore(reading: read(answer))
@@ -1744,6 +1764,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         store.ForPathMissions(answer:), ExpectsPathMissions(read:) ->
           ReadStore(reading: read(answer))
         store.ForCostumes(answer:), ExpectsCostumes(read:) ->
+          ReadStore(reading: read(answer))
+        store.ForStylist(answer:), ExpectsStylist(read:) ->
           ReadStore(reading: read(answer))
         store.ForTitles(answer:), ExpectsTitles(read:) ->
           ReadStore(reading: read(answer))
@@ -1801,6 +1823,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForPathMissions(..), _
         | store.ForTitles(..), _
         | store.ForCostumes(..), _
+        | store.ForStylist(..), _
         | store.ForLogin(..), _
         | store.ForSelect(..), _
         | store.ForWorld(..), _
@@ -1835,9 +1858,12 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
 /// that group: an answer of any other group is none the kind asked for.
 type Expects {
   ExpectsItems(read: fn(store.ItemsAnswer) -> Reading)
-  /// The items' answer to the delete of an item that ran out, which is no action of the
-  /// player's (`inventory.removes_expired`).
-  ExpectsExpiry(read: fn(store.ItemsAnswer) -> Reading)
+  /// The items' answer to the delete of what ran out, an item (`inventory.removes_expired`) or
+  /// a rented mount, which is no action of the player's, and what no answer reads as.
+  ExpectsExpiry(
+    read: fn(store.ItemsAnswer) -> Reading,
+    unanswered: fn(String) -> Reading,
+  )
   /// The items' answer to a swap, or none: the trades service is told of either.
   ExpectsSwap(read: fn(Result(store.ItemsAnswer, Nil)) -> Reading)
   ExpectsMove(read: fn(store.MoveAnswer) -> Reading)
@@ -1854,6 +1880,7 @@ type Expects {
   ExpectsPathMissions(read: fn(store.PathMissionsAnswer) -> Reading)
   ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
   ExpectsCostumes(read: fn(store.CostumesAnswer) -> Reading)
+  ExpectsStylist(read: fn(store.StylistAnswer) -> Reading)
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   ExpectsMail(read: fn(store.MailAnswer) -> Reading)
   ExpectsMarket(
@@ -1904,7 +1931,10 @@ fn expects(kind kind: Kind) -> Expects {
         ForItem(ReadMovingItem(moving:, facts:, seq:, answer:))
       }
       case inventory.removes_expired(moving.change) {
-        True -> ExpectsExpiry(read:)
+        True ->
+          ExpectsExpiry(read:, unanswered: fn(text) {
+            ForItem(ExpiryUnanswered(text:))
+          })
         False -> ExpectsItems(read:)
       }
     }
@@ -1973,6 +2003,11 @@ fn expects(kind kind: Kind) -> Expects {
       })
     Unlocking(unlock:, seq:) ->
       ExpectsItems(fn(answer) { ForPath(ReadUnlocking(unlock:, seq:, answer:)) })
+    EndingRentals(spell4_ids:) ->
+      ExpectsExpiry(
+        read: fn(answer) { ForAbility(ReadEndingRentals(spell4_ids:, answer:)) },
+        unanswered: fn(text) { ForAbility(RentalsUnanswered(text:)) },
+      )
     ClaimingDailyLogin(placed:) ->
       ExpectsItems(fn(answer) {
         ForReward(ReadClaimingDailyLogin(placed:, answer:))
@@ -2171,6 +2206,8 @@ fn expects(kind kind: Kind) -> Expects {
       })
     Costuming(change:, facts:, seq:) ->
       ExpectsCostumes(fn(answer) { ForCostume(change:, facts:, seq:, answer:) })
+    Styling(change:, seq:) ->
+      ExpectsStylist(fn(answer) { ForStylist(change:, seq:, answer:) })
     FoundingGuild(founding:, held:, seq:) ->
       ExpectsGuilds(fn(answer) {
         ForGuild(ReadFoundingGuild(founding:, held:, seq:, answer:))
@@ -2307,9 +2344,11 @@ fn what(kind kind: Kind) -> String {
     SavingShownTitle(title_id:) ->
       "the save of the shown title " <> int.to_string(title_id)
     Costuming(..) -> "a change of the costumes"
+    Styling(..) -> "a change of the look"
     FoundingGuild(founding:, ..) ->
       "the founding of the guild " <> founding.name
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
+    EndingRentals(..) -> "the end of a rented mount"
     ClaimingDailyLogin(..) -> "the claim of the daily login days"
     ClaimingRewardTrack(..) -> "the claim of a reward track milestone"
     TakingAccountItem(..) -> "the take of an account inventory entry"
@@ -2427,6 +2466,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Tradeskilling(..)
     | ChangingTalents(..)
     | Unlocking(..)
+    | EndingRentals(..)
     | ClaimingDailyLogin(..)
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
@@ -2447,6 +2487,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | RevokingTitle(..)
     | SavingShownTitle(..)
     | Costuming(..)
+    | Styling(..)
     | FoundingGuild(..)
     | Binding(..)
     | Summoning(..)
@@ -2491,7 +2532,8 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
 }
 
 /// An ask that ended with no answer: a save is decided by `save_retry.decide` from `outcome`,
-/// the delete of an item that ran out is left to the item timer, the listing of the mail after
+/// the delete of an item that ran out is left to the item timer and that of a rented mount to
+/// the rental timer, the listing of the mail after
 /// the entry's to the mail timer, and a save the next play owes again to that play
 /// (`owed_at_a_play`). Any other is lost, with the player's place saved by the connection's end
 /// unless the ask's own request saved it (a turn-in's, an AMP reset's), for the store may be
@@ -2507,10 +2549,8 @@ fn without_answer(
     ExpectsSwap(read:) -> ReadStore(reading: read(Error(Nil)))
     // A read of a home changes nothing, and the visit says what a missing answer leaves.
     ExpectsHome(read:) -> ReadStore(reading: read(None))
-    ExpectsExpiry(..) ->
-      ReadStore(
-        reading: ForItem(ExpiryUnanswered(text: what(kind:) <> ": " <> why)),
-      )
+    ExpectsExpiry(unanswered:, ..) ->
+      ReadStore(reading: unanswered(what(kind:) <> ": " <> why))
     // A settlement and a read of prices change nothing the player waits for, so they can be
     // asked again. A post and a cancel may have committed.
     ExpectsMarket(asking:, intent:, ..) -> {
@@ -2535,6 +2575,7 @@ fn without_answer(
       }
     }
     ExpectsCostumes(..)
+    | ExpectsStylist(..)
     | ExpectsItems(..)
     | ExpectsGridCraft(..)
     | ExpectsMove(..)
@@ -2610,6 +2651,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
     ChangingTalents(..) -> asked_for(kind:, asked: "a talent change")
     Unlocking(..) -> asked_for(kind:, asked: "a path unlock")
+    EndingRentals(..) -> asked_for(kind:, asked: "a rented mount's end")
     ClaimingDailyLogin(..) -> asked_for(kind:, asked: "a daily login claim")
     ClaimingRewardTrack(..) -> asked_for(kind:, asked: "a reward track claim")
     TakingAccountItem(..) ->
@@ -2633,6 +2675,7 @@ fn not_asked(kind kind: Kind) -> Next {
     RevokingTitle(..) -> asked_for(kind:, asked: "a title revoke")
     SavingShownTitle(..) -> asked_for(kind:, asked: "a shown title save")
     Costuming(..) -> asked_for(kind:, asked: "a costume change")
+    Styling(..) -> asked_for(kind:, asked: "a new look")
     FoundingGuild(..) -> asked_for(kind:, asked: "the founding of a guild")
     Binding(..) -> asked_for(kind:, asked: "a bind")
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")

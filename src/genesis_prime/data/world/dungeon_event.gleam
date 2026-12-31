@@ -1,16 +1,19 @@
 //// What no client row gives of the public event of a dungeon or a built expedition: the
 //// order of its steps, when each goal beside them opens, which creature completes a script
-//// goal, the time of its timer bonus, the points of its medals and what opens each door. The
+//// goal, the time of its timer bonus, the points of its medals, what opens each door and
+//// which quest goals a moment of it does. The
 //// map's event rule (genesis_prime/map/public_event) runs a record with the event's own rows.
 ////
-//// The records are the rows of the dungeon tables (migrations 0158 and 0161), which hold each value's
-//// evidence; the content load puts them (genesis_prime/root/content/dungeon).
+//// The records are the rows of the dungeon tables, which migrations and the place files of
+//// `priv/places` hold with each value's evidence; the content load puts them
+//// (genesis_prime/root/content/dungeon).
 ////
 //// ```
 //// DungeonEvent ─▶ steps: [goals open at once] ─▶ next step when all are done
 ////             ├─▶ bonus: goals beside the steps, each with what opens it; no step waits
 ////             ├─▶ held: goals whose stored units appear only when the goal opens
-////             └─▶ doors: creature (and prop) ─▶ the goals, or the use, that open it
+////             ├─▶ doors: creature (and prop) ─▶ the goals, or the use, that open it
+////             └─▶ quest goals: the win, or a goal's opening ─▶ a held quest objective
 //// ```
 ////
 //// - **A row with a count of -1** never completes, so it is in no record.
@@ -21,7 +24,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
-  type WorldLocation2Id, WorldLocation2Id,
+  type Quest2Id, type Spell4Id, type WorldLocation2Id, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
@@ -74,6 +77,13 @@ pub type Goal {
   )
   /// It is done when the walk of `creature` has reached `mark`.
   Walked(objective: PublicEventObjectiveId, creature: Creature2Id, mark: Mark)
+  /// A challenge: a blow of one of `spells` on a player in the run loses it, and it is won
+  /// when the goal `boss`, which it opens with or after, has succeeded with none.
+  Unhit(
+    objective: PublicEventObjectiveId,
+    spells: List(Spell4Id),
+    boss: PublicEventObjectiveId,
+  )
 }
 
 /// Where an arrival goal counts a player. A record names a zone by its WorldZone id; the
@@ -154,6 +164,16 @@ pub type BonusOpening {
   WithGoal(PublicEventObjectiveId)
   /// When this goal has succeeded.
   AfterGoal(PublicEventObjectiveId)
+  /// When a player stands within `radius` of the spot, on the ground.
+  AtPlace(spot: Spot, radius: Float)
+}
+
+/// The middle of the circle that opens a goal.
+pub type Spot {
+  /// The place of a WorldLocation2 row.
+  AtLocation(place: WorldLocation2Id)
+  /// A place no row holds.
+  AtGround(x: Float, z: Float)
 }
 
 /// An objective that succeeds when the event ends in less than `within_ms`.
@@ -188,6 +208,26 @@ pub type Opening {
   AfterUse(used: Creature2Id)
 }
 
+/// A quest goal that a moment of the event does, one that is held open until then
+/// (`held_objective`): the objective at `objective_index` of the quest `quest_id` takes
+/// `amount`, its QuestObjective row's count.
+pub type QuestGoal {
+  QuestGoal(
+    quest_id: Quest2Id,
+    objective_index: Int,
+    amount: Int,
+    moment: Moment,
+  )
+}
+
+/// The moment of an event that a quest goal counts at.
+pub type Moment {
+  /// The event is won.
+  AtWin
+  /// The event's goal `goal` has opened.
+  AtOpening(goal: PublicEventObjectiveId)
+}
+
 /// One dungeon's event.
 pub type DungeonEvent {
   DungeonEvent(
@@ -208,6 +248,8 @@ pub type DungeonEvent {
     walks: List(Walk),
     windows: List(Window),
     waits: List(Wait),
+    /// In the order of their quest and of the objective's place in it.
+    quest_goals: List(QuestGoal),
   )
 }
 
@@ -324,7 +366,7 @@ pub fn goal_creatures(
   #(event.world_id, case goal {
     Named(creatures:, ..) -> list.map(creatures, fn(one) { one.creature.value })
     Counted(..) -> target_group.listed_creatures(tables:, group: row.object_id)
-    UsedOf(..) | Used(..) | Arrived(..) | Walked(..) -> []
+    UsedOf(..) | Used(..) | Arrived(..) | Walked(..) | Unhit(..) -> []
   })
 }
 
@@ -343,7 +385,7 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
             })
             |> result.unwrap([])
           UsedOf(creatures:, ..) -> list.map(creatures, fn(id) { id.value })
-          Counted(..) | Named(..) | Arrived(..) | Walked(..) -> []
+          Counted(..) | Named(..) | Arrived(..) | Walked(..) | Unhit(..) -> []
         }
       })
     list.append(used, list.map(walk_creatures(record), fn(id) { id.value }))
@@ -356,8 +398,18 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
 pub fn gaps() -> List(gap.Entry) {
   [
     "the limits of the medals of the dungeons' events are the server's choice, worked out from the goals that run",
-    "that goal 556 of Stormtalon's Lair opens with its event is this project's guess",
-    "no challenge goal of a dungeon's event runs, so its Gold medal is reached without one",
+    "that goals 554, 555 and 556 of Stormtalon's Lair open with their event, and Skullcano's 338 once Thunderfoot is dead, are this project's guesses",
+    "goals 461, 464, 496, 499, 504, 629, 639, 333 and 365 of the open dungeons have no unit to spare, so a group that misses one of those units cannot get Gold in that run",
+    "Stormtalon's Lair's goal of the Storm Totems (562) is not run: it needs eight, and two of the eight that retail players saw stand where only the Launch Pads lead",
+    "that a player can reach each of Kel Voreth's six Forges, which their goal needs all of, and ten of its 12 Data Storages is checked by this project's own walk over the client's triangles only, and two Data Storages, at (463, 859) and (490, 940), are not shown to be reachable",
+    "that all the units of an optional goal stand at once is a guess, as is where two of the Sanctuary's Totems of Flame and its Guardian stand",
+    "the prisoners freed from a cage of Stormtalon's Lair and the Lopp freed from a sack in Skullcano do not run away, and a burnt War Supply looks the same afterwards",
+    "the Totems of Flame of the Sanctuary burn nobody, so goal 1503 is not run",
+    "19 challenge goals of the four open dungeons are not run, since a part of a fight they need is not built (blasters, cages, fire spheres, tornadoes, Channelers, Gusts, totem fire, relics, the ritual, Effigies, Laveka, the heat, the overload, three boss attacks that no stored kit holds and counted stacks), nor are the 4 \"Guide the rookie\" goals, whose rule is not known",
+    "that a wipe leaves a challenge's time running, and that a failed challenge stays failed until the dungeon is made new, are this project's guesses",
+    "the circles that open the challenge goals 846 and 1504, when goals 841, 942, 2382 and 2385 open, and that a hit is a strike that landed with a blow, are guesses",
+    "the circle that opens a challenge goal ignores height",
+    "no challenge goal's time or count rises or falls with the group's size",
     "no dungeon's \"Kill Enemies\" goal is run, since which creatures count for it is not known",
     "a player above or below a dungeon's level range earns none of its medal achievements, since the other way to them is a prerequisite (type 193) that always fails",
     "no guild achievement is earned for a dungeon's medal by a group of one guild",
@@ -377,7 +429,7 @@ pub fn gaps() -> List(gap.Entry) {
     "4 of the 31 places of Stormtalon's Lair where retail players saw creatures hold none, since the walk that placed them, on a grid of 2 m, found no floor there",
     "a quest of Stormtalon's Lair, Quest2 9362, cannot be finished, since it counts the level 50 Veteran Aethros and only the Normal one stands",
     "which stone wall of Stormtalon's Lair stands at which place is read from the client's names of their rows, and no row says it",
-    "the Torine Spirit-Relics and Selene's ritual are not built in the Sanctuary of the Swordmaiden, so she stands ready from the start behind the temple's shut door",
+    "the Torine Spirit-Relics and Selene's ritual are not built in the Sanctuary of the Swordmaiden, so she stands ready from the start behind the temple's shut door, and a death of hers before goal 492 opens counts for neither \"Scour the Sanctuary\" quest",
     "the client's files give no walk from the Sanctuary's wings to its temple, so three teleport pads, this project's guess, carry a player there, and there is no pad back: a player who left a wing unfinished has to jump into the pit, which leads to the start",
     "23 of the 139 places of the Sanctuary where retail players saw creatures are on a hub platform or on no floor that a walk reaches, so no creature stands there",
     "four quests of the Sanctuary cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9346, 9849 and 9850 count Selene's, and 9366 counts Skash's",
@@ -385,7 +437,6 @@ pub fn gaps() -> List(gap.Entry) {
     "where a player starts in the Sanctuary of the Swordmaiden is this project's guess",
     "five optional goals of the Sanctuary (501, 502, 503, 630 and 641) count each creature killed, though their type counts groups of them, so they are probably easier than retail's",
     "that the exit portals of Stormtalon's Lair and the Sanctuary stand at the client's places WorldLocation2 51099 and 51100 is this project's guess: a retail record puts the Sanctuary's exit 48 units away",
-    "Elder Moldwood Ravager, Flame-Crazed Demon and Lifeweaver Guardian are not placed in the Sanctuary of the Swordmaiden",
     "which creature the Sanctuary's vine doors, boss walls and temple door are, and that the vine doors and boss walls stand open from the start and in the boss fights, are this project's guesses",
     "the ride of Skullcano's lift (Creature2 25365) is not shown, and there is no way down from the upper part",
     "where the console of Skullcano's lift stands is this project's guess, as is that it moves its user only after Octog's death",
@@ -419,7 +470,12 @@ pub fn gaps() -> List(gap.Entry) {
     "Fragment Zero has no low gravity, space helmet, bone trap, security beam, hologram or objective ring",
     "Fragment Zero's five bosses strike with the creatures' guessed attack, and nothing scales with the group's size",
     "the ambushers of Fragment Zero are not marked as targets",
-    "Quest2 10126, the expedition's quest, does not complete at the event's success",
+    "when the goal of each built expedition's quest, and of the Sanctuary's \"Scour the Sanctuary\" quests (Quest2 9742 and 9743), counts is this project's guess or another server's",
+    "a player who first enters a dungeon's run after it is won is given the quest goals of its event goals, a guess, and not one a kill counts: a late arrival at the Sanctuary does not get Selene's death",
+    "a quest taken after the moment of its goal counts it at the next news of that event goal, at the next entry or at the end of the run",
+    "the ritual with Selene's Echo (PublicEvent 202) is not run, so the Echo is helped without a fight",
+    "the calls of Quest2 9742 and 9743 ring only from level 47 (CommunicatorMessages 7393 and 7394), though the quests are level 40",
+    "no hologram of the quest givers who call stands at the start of Skullcano or Stormtalon's Lair, where players of the original game saw one of each",
     "a player above level 9 enters Fragment Zero at its own level, where the client's documentation says retail scaled it down",
     "no Ambusher or Trapper of Fragment Zero stands anywhere but at the ambush",
     "the arrival circles of Fragment Zero ignore height, so a player on a floor above or below a circle counts",
@@ -430,26 +486,6 @@ pub fn gaps() -> List(gap.Entry) {
     "the creatures of Fragment Zero's wings chase in straight lines",
     "that a player can walk Fragment Zero from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
     "a player of Fragment Zero whose kept return place a house recall replaced is returned to its faction's first transport",
-    "Outpost M-13's marauders steal nothing, and its goal to stop the theft (252) is not run",
-    "no asteroid falls in Outpost M-13, no embryo wakes at a dead miner or stands in the hall, and a broken Hive Pod frees nobody",
-    "Outpost M-13 has no space helmet, low gravity or cinematic, and its two parked ships are claimed by no unit",
-    "Outpost M-13's Exit Panel moves the player who uses it and not the group",
-    "Outpost M-13's Exit Panel is closed once its event is over, so a player still on the ship then leaves by a recall",
-    "a player of level 50 is not scaled down in Outpost M-13",
-    "the Hive Queen of Outpost M-13 has the creature formula's health, where a retail record gives 10,489",
-    "3 of the 7 special abilities of Outpost M-13's two bosses are left out: Spell4 49350, 53868 and 53424",
-    "one player who stands still elsewhere holds up Outpost M-13's goal of the cargo hold for the whole group",
-    "that 12 marauders stand in Outpost M-13's cargo hold, and where, is read from retail sightings, a guess",
-    "The Gauntlet runs the same fights every time: the Bash Brothers, The Handler, the Charnel Chamber with its three bosses, Pyro and Maniac, and Showtime never come",
-    "The Gauntlet has no Golden Skulls, tokens, score, Splorg or dance-off, and saving a contestant counts nothing",
-    "The Gauntlet has no electric beams, announcer, cameras, penalty boxes or flight cinematic",
-    "The Gauntlet's Swarm Pit has no waves: its 15 creatures stand at once, and its goal ends with three named ones",
-    "all gates of The Gauntlet are open from the start, as which step opened which is in neither the client nor the retail record",
-    "both teams of The Gauntlet are seen, where retail showed only the opposing one",
-    "there is no way out of The Gauntlet before its end, and a second exit that retail players saw in the shuttle is not placed",
-    "one player who stands still holds up The Gauntlet's goals 1818, 1842, 1977, 1857 and 1858 for the whole group",
-    "10 of the 35 specials of The Gauntlet's creatures are left out, so Jakra, Zynri and the Darkspur Bandits have only the guessed attack, and Shock King has the creature formula's health where retail pages give 82,094",
-    "The Gauntlet is not in the group finder, has no Veteran version or medals and does not scale a level 50 player down, its timer runs from the event's start, and where its teams, most of its arena creatures and the heights of its products stand are guesses",
   ]
   |> list.map(fn(missing) { gap.Entry(area: "Dungeons", missing:) })
 }

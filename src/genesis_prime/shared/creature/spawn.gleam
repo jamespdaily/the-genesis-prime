@@ -162,6 +162,7 @@ import genesis_prime/shared/creature/creature_unit_type.{
 }
 import genesis_prime/shared/creature/field_unit
 import genesis_prime/shared/creature/harvest_node
+import genesis_prime/shared/creature/killed_unit
 import genesis_prime/shared/creature/spawn_cell.{type Cells}
 import genesis_prime/shared/creature/spawn_ground
 import genesis_prime/shared/creature/static_object.{type StaticObject}
@@ -599,7 +600,8 @@ pub type Selection {
 /// Why a NonPlayer row does not start.
 pub type LeftOut {
   /// Friendly to both player factions, and the creature gives and receives no quest,
-  /// has no link to an objective, no taxi node, no ResourceConversionGroup and sells nothing.
+  /// has no link to an objective, no creature set, no taxi node, no ResourceConversionGroup
+  /// and sells nothing.
   FriendlyToBoth
   /// The creature's row has an instance portal link and no quest.
   ServiceLink
@@ -733,8 +735,10 @@ type Catalog {
     run_stopped_by: Int,
     special_plans: Dict(SpecialKey, Result(SpecialPlan, PlanError)),
     kill_named: Set(Int),
-    /// The Creature2 rows the dungeons' events need to stand (`dungeon_event.standing_creatures`).
-    event_named: Set(Int),
+    /// The Creature2 rows an objective needs to stand, whatever their faction: those the
+    /// dungeons' events name (`dungeon_event.standing_creatures`) and those the creature_set
+    /// table gives a set, which a goal tests.
+    objective_named: Set(Int),
     /// The captured healths of the rows the load was given (`captures_of`).
     captures: Dict(#(Int, Int), #(Int, Int)),
     /// The formula's health of each creature and level of those rows (`healths_of`).
@@ -786,7 +790,7 @@ pub fn select_routed(
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
   grounds grounds: Dict(Int, Ground),
 ) -> Selection {
-  let catalog = catalog(tables:, kinds:, kills:, rows:)
+  let catalog = catalog(tables:, kinds:, kills:, rows:, sets:)
   let #(_shared, judged_by_checks) =
     list.map_fold(rows, nothing_shared(), fn(shared, row) {
       judge_row(
@@ -800,7 +804,7 @@ pub fn select_routed(
       )
     })
   let #(judged, loaded) = visibility_judged(tables:, judged: judged_by_checks)
-  let indexes = checklist_indexes(tables:, judged:)
+  let indexes = checklist_indexes(tables:, judged:, sets:)
   let started = started_in(judged:, indexes:, sets:)
   let objects = sent_in(judged:, indexes:)
   Selection(
@@ -1034,7 +1038,7 @@ pub fn plan_routed(
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
   grounds grounds: Dict(Int, Ground),
 ) -> Plan {
-  let catalog = catalog(tables:, kinds:, kills:, rows:)
+  let catalog = catalog(tables:, kinds:, kills:, rows:, sets:)
   let #(cache, candidates, refusals, unseen) =
     list.fold(rows, #(dict.new(), [], [], dict.new()), fn(so_far, row) {
       let #(cache, candidates, refusals, unseen) = so_far
@@ -1064,6 +1068,7 @@ pub fn plan_routed(
                   world_id: row.world_id,
                   creature:,
                   faction_id:,
+                  sets:,
                 ),
                 ..candidates
               ],
@@ -1164,7 +1169,7 @@ fn light_row(
                   vendor_creatures,
                   Creature2Id(row.creature_id),
                 ),
-                named: set.contains(catalog.event_named, row.creature_id),
+                named: set.contains(catalog.objective_named, row.creature_id),
                 health:,
               )
           }
@@ -1298,6 +1303,7 @@ pub fn judge_world(plan plan: Plan, world_id world_id: Int) -> WorldJudged {
 fn checklist_indexes(
   tables tables: table_store.Tables,
   judged judged: List(Judged),
+  sets sets: Sets,
 ) -> Dict(SpawnId, Int) {
   let candidate = fn(spawn_id, place, creature_id: Creature2Id, faction_id) {
     creature2.get(tables, creature_id)
@@ -1307,6 +1313,7 @@ fn checklist_indexes(
         world_id: start_place.world_id(place),
         creature:,
         faction_id:,
+        sets:,
       )
     })
   }
@@ -1338,14 +1345,18 @@ pub fn checklist_candidate(
   world_id world_id: Int,
   creature creature: Creature2,
   faction_id faction_id: Int,
+  sets sets: Sets,
 ) -> checklist_index.Candidate {
   checklist_index.Candidate(
     spawn: spawn_id,
     world_id:,
-    // The candidate is made before the sets reach the spawns, so it carries no set and no
-    // TargetGroup of type 9 holds it: a checklist objective of type 14 or 18 that reaches a
-    // type 9 group gives its creatures no index (genesis_prime/shared/creature/creature_set).
-    unit: shown_unit(creature:, faction_id:),
+    // With the creature's set, so a checklist over a type 9 group gives its members indexes.
+    unit: killed_unit.of(
+      sets:,
+      creature_id: Creature2Id(creature.id),
+      faction_id: Faction2Id(faction_id),
+      row: creature,
+    ),
   )
 }
 
@@ -1431,7 +1442,13 @@ pub fn summon_checks(
 ) -> SummonChecks {
   SummonChecks(
     // A summon records no health, so it needs no captures.
-    catalog: catalog(tables:, kinds:, kills:, rows: []),
+    catalog: catalog(
+      tables:,
+      kinds:,
+      kills:,
+      rows: [],
+      sets: creature_set.none(),
+    ),
     formulas:,
     kinds:,
     factions:,
@@ -1797,11 +1814,14 @@ fn catalog(
   kinds kinds: Kinds,
   kills kills: Set(Int),
   rows rows: List(Row),
+  sets sets: Sets,
 ) -> Catalog {
   let lookups =
     Catalog(
       healths: dict.new(),
-      event_named: dungeon_event.standing_creatures(tables:),
+      objective_named: dict.keys(sets.by_creature)
+        |> set.from_list
+        |> set.union(dungeon_event.standing_creatures(tables:)),
       tables:,
       captures: captures_of(tables:, rows:),
       overrides: overrides(rows: creature2_override_properties.all(tables)),
@@ -2546,6 +2566,10 @@ fn attack_of(
         tables: catalog.tables,
         spell4_id: spell4_id.value,
       ),
+      gates: creature_attack.movement_gates(
+        tables: catalog.tables,
+        effects: list.map(effects, fn(applied) { applied.0 }),
+      ),
     )
   Ok(Built(
     attack:,
@@ -2730,7 +2754,12 @@ fn timeline_of(
             list.partition(states, fn(state) { state.row.delay_ms > 0 })
           let selects =
             delayed != []
-            || list.any(starts, fn(child) { child.on != creature_combat.OnBoss })
+            || list.any(starts, fn(child) {
+              case child.on {
+                creature_combat.OnEachStruck(..) -> True
+                creature_combat.OnBoss | creature_combat.OnTarget -> False
+              }
+            })
           let strike =
             strike_of_go(
               tables: catalog.tables,
@@ -2763,25 +2792,20 @@ fn timeline_of(
   }
 }
 
-/// The children go `go` starts, in their Proxy rows' order.
+/// The children go `go` starts, in their Proxy rows' order, each row's by rising delay.
 fn starts_of(
   children children: List(#(creature_attack.Proxy, Built)),
   go go: Int,
 ) -> List(creature_combat.Child) {
-  list.filter_map(children, fn(child) {
+  list.flat_map(children, fn(child) {
     let #(proxy, built) = child
     use <- bool.guard(
       when: !spell_effect.names_phase(phase_flags: proxy.phase_flags, phase: go),
-      return: Error(Nil),
+      return: [],
     )
-    Ok(creature_combat.Child(
-      after_ms: proxy.after_ms,
-      on: case proxy.on_struck {
-        True -> creature_combat.OnEachStruck(faced: proxy.faced)
-        False -> creature_combat.OnBoss
-      },
-      attack: built.attack,
-    ))
+    list.map(proxy.delays_ms, fn(after_ms) {
+      creature_combat.Child(after_ms:, on: proxy.on, attack: built.attack)
+    })
   })
 }
 
@@ -3171,10 +3195,10 @@ pub fn reach_of(
 /// The reason a row that passed the load checks does not start, or `Error(Nil)`
 /// for a row that does, in the order of the decode: Friendly to both
 /// player factions (no player may attack it, which a creature that fights on sight is not,
-/// `combatant.fights_on_sight`) and no quest, no objective link, no taxi node, no
-/// ResourceConversionGroup, no stored vendor row and no dungeon's event that needs it (a server
-/// choice, as for a flight master: a player clicks one that sells or converts and never fights
-/// it), a portal link and no quest,
+/// `combatant.fights_on_sight`) and no quest, no objective link, no creature set, no taxi
+/// node, no ResourceConversionGroup, no stored vendor row and no dungeon's event that needs
+/// it (a server choice, as for a flight master: a player clicks one that sells or converts
+/// and never fights it), a portal link and no quest,
 /// health 0. A creature that gives or receives a quest passes the first and second, and
 /// one with an objective link passes the first: the client marks
 /// its quest kinds from its own Creature2 row (`0x1405a8d40`), and a Friendly
@@ -3198,7 +3222,7 @@ fn left_out_of(
         attackable: checked.spawn.combat.attackable,
         creature: checked.creature,
         vendor: checked.spawn.vendor,
-        named: set.contains(catalog.event_named, checked.creature.id),
+        named: set.contains(catalog.objective_named, checked.creature.id),
         health: checked.spawn.health,
       )
   }
@@ -3224,8 +3248,8 @@ fn node_left_out(
 }
 
 /// `left_out_of` for the values it reads: whom the creature may be attacked by, its row, whether it
-/// sells (a stored vendor row names it), whether a dungeon's event needs it to stand and its
-/// health.
+/// sells (a stored vendor row names it), whether an objective needs it to stand
+/// (`Catalog.objective_named`) and its health.
 fn left_out_for(
   attackable attackable: Attackable,
   creature creature: Creature2,
@@ -3983,9 +4007,10 @@ pub fn row_of_spawned(
   row
 }
 
-/// The unit a shown creature or object is to a TargetGroup. A shown unit keeps no creature set,
-/// so it carries 0 and no TargetGroup of type 9 holds it: a use or talk that waits on a type 9
-/// group is not served (genesis_prime/shared/creature/creature_set).
+/// The unit a shown creature or object is to a TargetGroup, without its creature's set: it
+/// carries 0 and no TargetGroup of type 9 holds it, so a use or a public event's talk goal
+/// that waits on a type 9 group is not served. A quest's talk and the checklist index read
+/// the unit with its set (genesis_prime/shared/creature/killed_unit).
 pub fn shown_unit(
   creature creature: Creature2,
   faction_id faction_id: Int,

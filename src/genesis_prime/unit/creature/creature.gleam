@@ -140,6 +140,12 @@
 ////                                    the fight and the guard end as at a kill, the controls are dropped,
 ////                                    Broadcast(Removed); StartServiceTimer(corpse, respawn_ms)
 ////
+//// caster's connection c0, a press whose damage destroys the creature
+//// PressedDeath(delay_ms, went_at_ms, presser)
+////                         dead, gone: dropped
+////                         else ─▶ at went_at_ms + delay_ms it dies as of a killing blow, with every
+////                                    presser since the first press among its hits (`PressedDeath`'s doc)
+////
 //// caster's connection c0, what its cast holds on the creature
 //// CastViewSet(c0, view)
 ////                         views[cast id] = (c0, view), in place of that cast's earlier view
@@ -320,7 +326,6 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/forced_move
-import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
 import genesis_prime/shared/combat/kill_share.{type Hit}
 import genesis_prime/shared/combat/strike_tell.{
@@ -389,7 +394,7 @@ const corpse_timer = TimerId(1)
 /// start at 7), no control's (they start at 11) and no guard's (they start at 12).
 const refill_timer = TimerId(2)
 
-/// The timer of a pending despawn: 3, which no fight timer is. A fight timer is 7 times its
+/// The timer of a pending end, a removal or a death by a press: 3, which no fight timer is. A fight timer is 7 times its
 /// generation plus a slot of 0 to 3 or 6, and generations start at 1 (`creature_fight`), so
 /// 3 is the id a generation 0 would give the cast end, which is never issued; no control's
 /// (they start at 11) and no guard's (they start at 12) is 3 either.
@@ -487,7 +492,8 @@ pub type Message {
   /// ```
   /// Despawn(delay_ms, went_at_ms)
   ///     dead, despawned: dropped
-  ///     due = went_at_ms + delay_ms; despawn_due_ms holds the due time of the pending one
+  ///     due = went_at_ms + delay_ms; a pending removal holds its due time, and a pending
+  ///                                         pressed death stands unless this is due before it
   ///     due <= now:                         CancelServiceTimer(despawn_timer) if one is
   ///                                         pending, then leave the field now
   ///     none pending:                       StartServiceTimer(despawn_timer, due - now)
@@ -528,6 +534,33 @@ pub type Message {
   /// | the corpse timer fires for a run-only creature | `Stop` only: the viewers were sent `Removed` at the removal |
   /// | the creature crashes pending or despawned | the map sends `Gone` and starts the spawn again after the respawn time as a new unit |
   Despawn(delay_ms: Int, went_at_ms: Int)
+  /// A caster's connection: the press of the player `presser` destroys the creature
+  /// `delay_ms` after `went_at_ms`, the monotonic time of the go. The creature owns the delay,
+  /// so a presser who dies or leaves changes nothing: the map pays those the kill is still owed
+  /// to.
+  ///
+  /// ```
+  /// PressedDeath(delay_ms, went_at_ms, presser)
+  ///     dead, despawned: dropped
+  ///     due = went_at_ms + delay_ms; one pending end, one timer (despawn_timer), shared with
+  ///                                  `Despawn`
+  ///     none pending: die now, or keep the presser and start the timer
+  ///     a death pending: the presser joins; the earlier due time wins
+  ///     the timer fires ─▶ the pressers join the hits, then the death of a killing blow:
+  ///         Slain, KillShared, 0x937(0), 0x88c, the corpse timer
+  /// ```
+  ///
+  /// | If | Then |
+  /// |---|---|
+  /// | a removal is due before the death | the creature leaves the field and nobody is paid |
+  /// | a removal is due later than the death, or with it | the death stands |
+  /// | a blow kills first | the timer is cancelled and the kill is its hitters' |
+  /// | a blow does not kill, a leash or a refill comes | the death stands |
+  /// | a state blocks hostile effects, or it is guarded | the death still falls (a server guess) |
+  /// | it is told `Retire`: a use released the unit | the process stops and the death is lost |
+  /// | the map closes or the creature crashes | the death is lost; the next life stands fresh |
+  /// | it reaches a corpse | dropped |
+  PressedDeath(delay_ms: Int, went_at_ms: Int, presser: Hit)
   /// A caster's connection: the UnitStateSet rows of its go hold their states on the creature,
   /// each from `went_at_ms`, the monotonic time of the go, plus its delay for its duration (the
   /// delay delays the hold, a server guess: the client reads no row of the type). The
@@ -649,7 +682,7 @@ pub type Outgoing {
 /// sight it began under, which the map's `Unseen` must name to end it, its health, its fight, the crowd-control states it holds, whether
 /// it was told to retire while it lay dead, its properties with the modifiers of
 /// players' spells on them, the caster's connection of each modifier's source in the order
-/// the modifiers started, and the monotonic time its pending despawn is due (none when
+/// the modifiers started, and the end a caster's spell holds for it (`Ending`; none when
 /// none is pending). `views` holds what players' casts hold on it, by cast id with the
 /// caster's connection that told it; `CasterGone` drops them with the modifiers' sources.
 /// `ledger` holds the lasting casts of every caster on it for the stack groups' verdicts
@@ -669,9 +702,29 @@ pub opaque type State {
     held: held_changes.Held,
     views: Dict(Int, #(UnitAddress, unit_casts.CastView)),
     ledger: stack_ledger.Ledger,
-    despawn_due_ms: Option(Int),
+    ending: Option(Ending),
     unit_state: creature_unit_state.State,
     notice_armed: Option(Int),
+  )
+}
+
+/// The end a caster's spell holds for the creature until its due time on the monotonic clock:
+/// its removal (`Despawn`), or its death by the presses of these players (`PressedDeath`).
+type Ending {
+  PendingRemoval(due_ms: Int)
+  PendingDeath(due_ms: Int, pressers: List(Hit))
+}
+
+/// What a death asks of the creature, in parts, since a killing blow puts its answer and its
+/// states between them.
+type Death {
+  Death(
+    slain: List(Effect(ServiceEffect(Outgoing))),
+    shared: List(Effect(ServiceEffect(Outgoing))),
+    /// The pending end's timer cancelled and the corpse timer started.
+    corpse: List(Effect(ServiceEffect(Outgoing))),
+    fight: List(Effect(ServiceEffect(Outgoing))),
+    unit_states: List(Effect(ServiceEffect(Outgoing))),
   )
 }
 
@@ -715,7 +768,7 @@ pub fn new(settings: Settings) -> State {
     held: held_changes.new(),
     views: dict.new(),
     ledger: stack_ledger.new(),
-    despawn_due_ms: None,
+    ending: None,
     unit_state: creature_unit_state.new(),
     notice_armed: None,
   )
@@ -1011,7 +1064,17 @@ pub fn step(
       modifier_ended(state:, source:, now_ms:)
     OwnEvent(Told(message: Thrown(throw:))) -> thrown(state:, throw:, now_ms:)
     OwnEvent(Told(message: Despawn(delay_ms:, went_at_ms:))) ->
-      despawn_told(state:, delay_ms:, went_at_ms:, now_ms:)
+      ending_told(
+        state:,
+        told: PendingRemoval(due_ms: went_at_ms + delay_ms),
+        now_ms:,
+      )
+    OwnEvent(Told(message: PressedDeath(delay_ms:, went_at_ms:, presser:))) ->
+      ending_told(
+        state:,
+        told: PendingDeath(due_ms: went_at_ms + delay_ms, pressers: [presser]),
+        now_ms:,
+      )
     OwnEvent(Told(message: UnitStates(rows:, went_at_ms:))) ->
       unit_states_told(state:, rows:, went_at_ms:, now_ms:)
     OwnEvent(Told(message: CastViewSet(by:, view:))) ->
@@ -1097,61 +1160,197 @@ fn thrown(
   fought_alone(state:, input: creature_fight.Thrown(throw:), now_ms:)
 }
 
-/// A DespawnUnit effect reaches the creature (`Despawn`): dropped when the creature lies dead
-/// or gone, else removed now or at the go's time
-/// plus the delay, whichever due time is earlier. Server guesses: a despawn that meets a
-/// corpse is dropped, and of two pending despawns the earlier due time wins; the client's
-/// tables rule neither. The despawn timer is started only when none
-/// runs and cancelled before it is started again, since the shell ends the process when a
-/// timer id already running is started.
-fn despawn_told(
+/// An end of the creature is told (`Despawn`, `PressedDeath`): dropped when the creature lies
+/// dead or gone. One whose due time has come is carried out now, together with a pending one
+/// (`merged`); else the timer runs for the earlier due time, started only when none runs and
+/// cancelled before it is started again, since the shell ends the process when a timer id
+/// already running is started. Server guesses: an end that meets a corpse is dropped, and of
+/// two pending removals the earlier due time wins; the client's tables rule neither.
+fn ending_told(
   state state: State,
-  delay_ms delay_ms: Int,
-  went_at_ms went_at_ms: Int,
+  told told: Ending,
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  let due_ms = went_at_ms + delay_ms
-  case
-    creature_life.despawned(life: state.life, body: state.body),
-    state.despawn_due_ms,
-    due_ms <= now_ms
-  {
-    None, _, _ -> #(state, Effects([]))
-    Some(#(life, corpse_for_ms)), pending, True -> {
-      let #(state, left) =
-        left_the_field(
-          state:,
-          life:,
-          corpse_for_ms:,
-          timer_running: option.is_some(pending),
-          now_ms:,
-        )
-      #(state, Effects(left))
+  use <- bool.guard(when: creature_life.is_dead(life: state.life), return: #(
+    state,
+    Effects([]),
+  ))
+  let ending = case state.ending {
+    Some(held) -> merged(held:, told:)
+    None -> told
+  }
+  let start =
+    OwnEffect(step.StartServiceTimer(
+      timer: despawn_timer,
+      after_ms: ending.due_ms - now_ms,
+    ))
+  case told.due_ms <= now_ms, state.ending {
+    True, held -> {
+      let #(state, effects) =
+        ended(state:, ending:, timer_running: option.is_some(held), now_ms:)
+      #(state, Effects(effects))
     }
-    Some(_), None, False -> #(
-      State(..state, despawn_due_ms: Some(due_ms)),
-      Effects([
-        OwnEffect(step.StartServiceTimer(
-          timer: despawn_timer,
-          after_ms: due_ms - now_ms,
-        )),
-      ]),
-    )
-    Some(_), Some(pending_ms), False if due_ms >= pending_ms -> #(
-      state,
-      Effects([]),
-    )
-    Some(_), Some(_), False -> #(
-      State(..state, despawn_due_ms: Some(due_ms)),
+    False, None -> #(State(..state, ending: Some(ending)), Effects([start]))
+    False, Some(held) if ending.due_ms < held.due_ms -> #(
+      State(..state, ending: Some(ending)),
       Effects([
         OwnEffect(step.CancelServiceTimer(timer: despawn_timer)),
-        OwnEffect(step.StartServiceTimer(
-          timer: despawn_timer,
-          after_ms: due_ms - now_ms,
-        )),
+        start,
       ]),
     )
+    False, Some(_) -> #(State(..state, ending: Some(ending)), Effects([]))
   }
+}
+
+/// The one end that a pending one and a told one make, at the earlier due time. Of a removal
+/// and a death, the death stands unless the removal is due before it. Two deaths keep the
+/// pressers of both.
+fn merged(held held: Ending, told told: Ending) -> Ending {
+  case held, told {
+    PendingRemoval(..), PendingRemoval(..) ->
+      PendingRemoval(due_ms: int.min(held.due_ms, told.due_ms))
+    PendingDeath(pressers: before, ..), PendingDeath(pressers: after, ..) ->
+      PendingDeath(
+        due_ms: int.min(held.due_ms, told.due_ms),
+        pressers: list.append(before, after),
+      )
+    PendingRemoval(..), PendingDeath(..) ->
+      case held.due_ms < told.due_ms {
+        True -> held
+        False -> told
+      }
+    PendingDeath(..), PendingRemoval(..) ->
+      case told.due_ms < held.due_ms {
+        True -> told
+        False -> held
+      }
+  }
+}
+
+/// The pending end falls due: the creature leaves the field, or dies by the press.
+fn ended(
+  state state: State,
+  ending ending: Ending,
+  timer_running timer_running: Bool,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  case ending {
+    PendingRemoval(..) ->
+      case creature_life.despawned(life: state.life, body: state.body) {
+        Some(#(life, corpse_for_ms)) ->
+          left_the_field(state:, life:, corpse_for_ms:, timer_running:, now_ms:)
+        None -> #(state, [])
+      }
+    PendingDeath(pressers:, ..) ->
+      pressed_to_death(state:, pressers:, timer_running:, now_ms:)
+  }
+}
+
+/// The pressed creature dies as of a killing blow: the players whose press went off join its
+/// hits, whether it still sees them or not, so the kill is shared as any kill is. No held
+/// state and no guard stops it, as none stops a removal (a server guess).
+fn pressed_to_death(
+  state state: State,
+  pressers pressers: List(Hit),
+  timer_running timer_running: Bool,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  case creature_life.killed(life: state.life, body: state.body) {
+    None -> #(state, [])
+    Some(#(fall, corpse_for_ms)) -> {
+      let #(state, controlled) = controls_dropped(state:)
+      let #(state, death) =
+        died(
+          state:,
+          life: fall.life,
+          corpse_for_ms:,
+          last_hits: pressers,
+          timer_running:,
+          now_ms:,
+        )
+      #(
+        state,
+        list.flatten([
+          death.slain,
+          death.shared,
+          shield_effects(state:, news: fall.news, timers: []),
+          death.corpse,
+          shield_effects(state:, news: [], timers: fall.shield_timer),
+          death.fight,
+          controlled,
+          death.unit_states,
+        ]),
+      )
+    }
+  }
+}
+
+/// The creature's life ends by death, a blow's or a press's: the corpse timer starts for
+/// `corpse_for_ms`, a pending end and its running timer are dropped, the players of
+/// `last_hits` join the hits before the kill is shared with all of them, the map is told of the
+/// death, and the fight, the guard and the held unit states end.
+fn died(
+  state state: State,
+  life life: creature_life.Life,
+  corpse_for_ms corpse_for_ms: Int,
+  last_hits last_hits: List(Hit),
+  timer_running timer_running: Bool,
+  now_ms now_ms: Int,
+) -> #(State, Death) {
+  // The corpse lies where the creature stood as it died.
+  let credit = credit_for(state:, corpse_for_ms:, now_ms:)
+  let state = State(..state, life:, ending: None)
+  let #(state, last) =
+    list.fold(last_hits, #(state, []), fn(so_far, hit) {
+      let #(state, effects) = so_far
+      let #(state, more) =
+        fought(state:, input: creature_fight.LastBlow(hit:), now_ms:)
+      #(state, list.append(effects, more))
+    })
+  let shared = kill_shared(state:, credit:)
+  // The map is told of the death first, so it holds it before anything else the kill does.
+  let creature = state.settings.creature
+  let slain =
+    to_the_map(
+      state:,
+      message: Slain(
+        unit_id: creature.unit_id,
+        life: creature.life,
+        shared: !list.is_empty(shared),
+      ),
+    )
+  let #(state, fought) = fought(state:, input: creature_fight.Killed, now_ms:)
+  let #(state, guarded) =
+    guard_stepped(state:, input: creature_guard.Killed, now_ms:)
+  let #(state, unit_states) = unit_states_cleared(state:)
+  let cancelled = case timer_running {
+    True -> [OwnEffect(step.CancelServiceTimer(timer: despawn_timer))]
+    False -> []
+  }
+  #(
+    state,
+    Death(
+      slain: [slain],
+      shared:,
+      corpse: list.append(cancelled, [
+        OwnEffect(step.StartServiceTimer(
+          timer: corpse_timer,
+          after_ms: corpse_for_ms,
+        )),
+      ]),
+      fight: list.flatten([last, fought, guarded]),
+      unit_states:,
+    ),
+  )
+}
+
+/// The creature's life ends: its controls and worn armor are dropped with no 0x880.
+fn controls_dropped(
+  state state: State,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let #(control, dropped) = creature_control.died(state: state.control)
+  let controlled = carried(state:, effects: dropped)
+  #(State(..state, control:), controlled)
 }
 
 /// A go's UnitStateSet rows reach the creature (`UnitStates`): dropped when the creature lies
@@ -1229,28 +1428,19 @@ fn unit_states_shown(state state: State, now_ms now_ms: Int) -> List(PeerNews) {
   )
 }
 
-/// The despawn timer fired: the creature leaves the field, as `Despawn` says. A fire the
-/// creature holds no despawn for removes nothing.
+/// The despawn timer fired: the pending end is carried out, as `Despawn` and `PressedDeath`
+/// say. A fire the creature holds no end for does nothing.
 fn despawn_timer_fired(
   state state: State,
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  case
-    state.despawn_due_ms,
-    creature_life.despawned(life: state.life, body: state.body)
-  {
-    Some(_), Some(#(life, corpse_for_ms)) -> {
-      let #(state, left) =
-        left_the_field(
-          state:,
-          life:,
-          corpse_for_ms:,
-          timer_running: False,
-          now_ms:,
-        )
-      #(state, Effects(left))
+  case state.ending {
+    Some(ending) -> {
+      let #(state, effects) =
+        ended(state:, ending:, timer_running: False, now_ms:)
+      #(state, Effects(effects))
     }
-    None, _ | _, None -> #(state, Effects([]))
+    None -> #(state, Effects([]))
   }
 }
 
@@ -1268,14 +1458,12 @@ fn left_the_field(
   now_ms now_ms: Int,
 ) -> #(State, List(step.Effect(ServiceEffect(Outgoing)))) {
   let #(state, unit_states) =
-    unit_states_cleared(state: State(..state, life:, despawn_due_ms: None))
+    unit_states_cleared(state: State(..state, life:, ending: None))
   let #(state, fought) =
     fought(state:, input: creature_fight.Despawned, now_ms:)
   let #(state, guarded) =
     guard_stepped(state:, input: creature_guard.Despawned, now_ms:)
-  let #(control, dropped) = creature_control.died(state: state.control)
-  let controlled = carried(state:, effects: dropped)
-  let state = State(..state, control:)
+  let #(state, controlled) = controls_dropped(state:)
   #(
     state,
     list.flatten([
@@ -1621,7 +1809,7 @@ fn node_struck(
               state:,
               life: hit.life,
               corpse_for_ms:,
-              timer_running: option.is_some(state.despawn_due_ms),
+              timer_running: option.is_some(state.ending),
               now_ms:,
             )
           #(state, Effects(list.flatten([shown, [breaking], left])))
@@ -1866,29 +2054,6 @@ fn hit_by(
   let news = shield_effects(state:, news: reaction.news, timers: [])
   let shield_asked =
     shield_effects(state:, news: [], timers: reaction.shield_timer)
-  let corpse = case reaction.corpse_for_ms {
-    Some(after_ms) -> [
-      OwnEffect(step.StartServiceTimer(timer: corpse_timer, after_ms:)),
-    ]
-    None -> []
-  }
-  let despawn_cancelled = case reaction.corpse_for_ms, state.despawn_due_ms {
-    Some(..), Some(..) -> [
-      OwnEffect(step.CancelServiceTimer(timer: despawn_timer)),
-    ]
-    Some(..), None | None, _ -> []
-  }
-  // The corpse lies where the creature stood as the blow reached it.
-  let credit = credit_for(state:, reaction:, now_ms:)
-  let state =
-    State(
-      ..state,
-      life: reaction.life,
-      despawn_due_ms: case reaction.corpse_for_ms {
-        Some(..) -> None
-        None -> state.despawn_due_ms
-      },
-    )
   // A strike that landed, or that the guard took no damage from, threatens the
   // creature by the descriptions it left (none for a guarded one). A strike a held
   // state blocked threatens it the same way: a server guess, since the client reads no
@@ -1899,105 +2064,91 @@ fn hit_by(
     False, strike_tell.Immune(..) -> Some([])
     False, strike_tell.Deflected(..) | False, strike_tell.Refused(..) -> None
   }
-  // The striker of the blow that kills is a hit before the kill is shared.
-  let #(state, last) = case reaction.corpse_for_ms, tell.striker, tell.from {
-    Some(..), PlayerStriker(unit_id:, group_id:, ..), step.Unit(by) ->
-      fought(
+  let #(state, death) = case reaction.corpse_for_ms {
+    Some(corpse_for_ms) -> {
+      // The striker of the blow that kills is a hit before the kill is shared.
+      let striker = case tell.striker, tell.from {
+        PlayerStriker(unit_id:, group_id:, ..), step.Unit(by) -> [
+          kill_share.Hit(address: by, unit_id:, group_id:, away: False),
+        ]
+        PlayerStriker(..), _ | CreatureStriker(..), _ -> []
+      }
+      died(
         state:,
-        input: creature_fight.LastBlow(hit: kill_share.Hit(
-          address: by,
-          unit_id:,
-          group_id:,
-          away: False,
-        )),
+        life: reaction.life,
+        corpse_for_ms:,
+        last_hits: striker,
+        timer_running: option.is_some(state.ending),
         now_ms:,
       )
-    Some(..), PlayerStriker(..), _
-    | Some(..), CreatureStriker(..), _
-    | None, _, _
-    -> #(state, [])
-  }
-  let shared = kill_shared(state:, credit:)
-  // The map is told of the death first, so it holds it before anything else the kill does.
-  let slain = case reaction.corpse_for_ms {
-    Some(..) -> {
-      let creature = state.settings.creature
-      [
-        to_the_map(
-          state:,
-          message: Slain(
-            unit_id: creature.unit_id,
-            life: creature.life,
-            shared: !list.is_empty(shared),
-          ),
-        ),
-      ]
     }
-    None -> []
-  }
-  let input = case landed, tell.striker, tell.from, reaction.corpse_for_ms {
-    _, _, _, Some(..) -> Some(creature_fight.Killed)
-    Some(descriptions),
-      PlayerStriker(unit_id:, group_id:, place:, seq:, hit_radius:, dead:, ..),
-      step.Unit(by),
-      None
-    ->
-      Some(creature_fight.StruckBy(
-        by:,
-        unit_id:,
-        group_id:,
-        place:,
-        seq:,
-        hit_radius:,
-        striker_dead: dead,
-        threat: creature_fight.threat_of(offence: tell.offence, descriptions:),
-      ))
-    _, _, _, None -> None
-  }
-  let #(state, fought) = case input {
-    Some(input) -> fought(state:, input:, now_ms:)
-    None -> #(state, [])
-  }
-  let #(state, guarded) = case reaction.corpse_for_ms {
-    Some(..) -> guard_stepped(state:, input: creature_guard.Killed, now_ms:)
-    None -> #(state, [])
-  }
-  let #(state, unit_states) = case reaction.corpse_for_ms {
-    Some(..) -> unit_states_cleared(state:)
-    None -> #(state, [])
+    None -> {
+      let state = State(..state, life: reaction.life)
+      let input = case landed, tell.striker, tell.from {
+        Some(descriptions),
+          PlayerStriker(
+            unit_id:,
+            group_id:,
+            place:,
+            seq:,
+            hit_radius:,
+            dead:,
+            ..,
+          ),
+          step.Unit(by)
+        ->
+          Some(creature_fight.StruckBy(
+            by:,
+            unit_id:,
+            group_id:,
+            place:,
+            seq:,
+            hit_radius:,
+            striker_dead: dead,
+            threat: creature_fight.threat_of(
+              offence: tell.offence,
+              descriptions:,
+            ),
+          ))
+        _, _, _ -> None
+      }
+      let #(state, fought) = case input {
+        Some(input) -> fought(state:, input:, now_ms:)
+        None -> #(state, [])
+      }
+      #(
+        state,
+        Death(slain: [], shared: [], corpse: [], fight: fought, unit_states: []),
+      )
+    }
   }
   #(
     state,
     Effects(
       list.flatten([
-        slain,
+        death.slain,
         answer,
-        shared,
+        death.shared,
         news,
-        despawn_cancelled,
-        corpse,
+        death.corpse,
         shield_asked,
-        last,
-        fought,
-        guarded,
+        death.fight,
         lodging.ended,
         controlled,
-        unit_states,
+        death.unit_states,
         lodging.pushes,
       ]),
     ),
   )
 }
 
-/// The kill's credit, when the strike left a corpse: the creature's row and level, the place
-/// the corpse lies at and how long the corpse lasts. A creature dies once per stay, so no
-/// other strike reaches a corpse.
+/// The kill's credit: the creature's row and level, the place the corpse lies at and how long
+/// the corpse lasts. A creature dies once per stay, so no other strike reaches a corpse.
 fn credit_for(
   state state: State,
-  reaction reaction: creature_life.Reaction,
+  corpse_for_ms corpse_for_ms: Int,
   now_ms now_ms: Int,
-) -> Option(Credit) {
-  use corpse_for_ms <- option.map(reaction.corpse_for_ms)
+) -> Credit {
   Credit(
     unit_id: state.settings.creature.unit_id,
     creature_id: state.settings.spawn.creature_id,
@@ -2014,10 +2165,10 @@ fn credit_for(
 /// who it is owed to: nothing when no player hit it.
 fn kill_shared(
   state state: State,
-  credit credit: Option(Credit),
+  credit credit: Credit,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
-  case credit, creature_fight.hits_of(state: state.fight) {
-    Some(credit), [_, ..] as hits -> [
+  case creature_fight.hits_of(state: state.fight) {
+    [_, ..] as hits -> [
       to_the_map(
         state:,
         message: KillShared(
@@ -2028,7 +2179,7 @@ fn kill_shared(
         ),
       ),
     ]
-    Some(..), [] | None, _ -> []
+    [] -> []
   }
 }
 
@@ -2052,12 +2203,8 @@ fn controls_after(
   {
     [], None, _ | [], Some(..), False -> #(state, reaction.answer, [])
     _, Some(..), _ -> {
-      let #(control, dropped) = creature_control.died(state: state.control)
-      #(
-        State(..state, control:),
-        reaction.answer,
-        carried(state:, effects: dropped),
-      )
+      let #(state, dropped) = controls_dropped(state:)
+      #(state, reaction.answer, dropped)
     }
     [_, ..], None, _ ->
       case reaction.answer.outcome {
@@ -2209,7 +2356,9 @@ fn with_stack(
 }
 
 /// The strike with the blows and states of its failed gates dropped, and the effect ids
-/// of those passed. A corpse reads no gate: the hit rule answers it `Refused(Dead)`.
+/// of those passed, checked against the creature's own subject (`prerequisite.of_creature`: its
+/// level, factions, combat state, vitals, difficulty and Creature2 row, and the caster as the
+/// second unit). A corpse reads no gate: the hit rule answers it `Refused(Dead)`.
 fn gated(
   state state: State,
   tell tell: StrikeTell,
@@ -2217,45 +2366,16 @@ fn gated(
 ) -> #(StrikeTell, List(Int)) {
   case tell.gates, creature_life.is_dead(life: state.life) {
     [], _ | _, True -> #(tell, [])
-    [_, ..], False -> gates_checked(state:, tell:, now_ms:)
+    [_, ..], False ->
+      strike_tell.gated(
+        tell:,
+        subject: prerequisite.of_creature(facts: creature_facts(
+          state:,
+          tell:,
+          now_ms:,
+        )),
+      )
   }
-}
-
-/// The strike's gates checked against the creature's own subject
-/// (`prerequisite.of_creature`: its level, factions, combat state, vitals, difficulty and
-/// Creature2 row, and the caster as the second unit), in the strike's order: the strike
-/// without the blows (`hit.Blow.spell4_effects_id`) and states (`ControlTell.effect_id`) of
-/// the rows that did not pass, which the hit rule then sees, and the effect ids that passed.
-/// A gate that reads something the subject does not hold (`prerequisite.NotRead`) does not
-/// pass.
-fn gates_checked(
-  state state: State,
-  tell tell: StrikeTell,
-  now_ms now_ms: Int,
-) -> #(StrikeTell, List(Int)) {
-  let subject =
-    prerequisite.of_creature(facts: creature_facts(state:, tell:, now_ms:))
-  let #(passing, failing) =
-    list.partition(tell.gates, fn(gate) {
-      case prerequisite.check(prerequisite: gate.prerequisite, subject:) {
-        prerequisite.Passes -> True
-        prerequisite.Fails | prerequisite.NotRead(..) -> False
-      }
-    })
-  let passed = list.map(passing, fn(gate) { gate.effect_id })
-  let failed = list.map(failing, fn(gate) { gate.effect_id })
-  let offence =
-    hit.Offence(
-      ..tell.offence,
-      blows: list.filter(tell.offence.blows, fn(blow) {
-        !list.contains(failed, blow.spell4_effects_id)
-      }),
-    )
-  let controls =
-    list.filter(tell.controls, fn(control) {
-      !list.contains(failed, control.effect_id)
-    })
-  #(strike_tell.Strike(..tell, offence:, controls:), passed)
 }
 
 /// What the creature holds that its gates read, for `prerequisite.of_creature`: its level and
@@ -3006,13 +3126,23 @@ fn told_by_a_player(
     map_message.Strike(tell:) -> Strike(tell:)
     map_message.TargetMoved(place:, seq:, hit_radius:) ->
       TargetMoved(by:, place:, seq:, hit_radius:)
-    map_message.StrikeAnswered(answered:) -> StrikeAnswered(answered:)
+    map_message.StrikeAnswered(answered:, ..) -> StrikeAnswered(answered:)
     map_message.ModifierStarts(source:, modifier:) ->
       ModifierStarts(by:, source:, modifier:)
     map_message.ModifierEnds(source:) -> ModifierEnds(source:)
     map_message.Thrown(throw:) -> Thrown(throw:)
-    map_message.Despawn(delay_ms:, went_at_ms:) ->
+    map_message.Despawn(delay_ms:, went_at_ms:, end: map_message.Leaves) ->
       Despawn(delay_ms:, went_at_ms:)
+    map_message.Despawn(
+      delay_ms:,
+      went_at_ms:,
+      end: map_message.Dies(unit_id:, group_id:),
+    ) ->
+      PressedDeath(
+        delay_ms:,
+        went_at_ms:,
+        presser: kill_share.Hit(address: by, unit_id:, group_id:, away: False),
+      )
     map_message.UnitStates(rows:, went_at_ms:) -> UnitStates(rows:, went_at_ms:)
     map_message.CastViewSet(view:) -> CastViewSet(by:, view:)
     map_message.CastViewEnds(cast_id:) -> CastViewEnds(by:, cast_id:)

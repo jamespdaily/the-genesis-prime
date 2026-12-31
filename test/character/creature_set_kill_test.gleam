@@ -11,10 +11,19 @@
 ////   16041 and 16042. Creature2 16632 is the Yeti Frostclaw of the quest's text (client
 ////   text 151559, Jabbithole quest 4536, retail record); the set the table gives it is the
 ////   server's pick among the group's words, a guess. Creature2 16631 has no row.
+//// - Quest2 5348 holds QuestObjective 7911 alone (type 32, a virtual item, count 10), whose
+////   reward pane TargetGroup 6209 is type 9 with the words 22680 and 22681; Creature2 23301
+////   and 23302 carry 22680. The client counts no virtual item, so the server's 0x361 carries
+////   the count (`QuestObjective.type.32.count_source`), and 0x35c state 2 is Achieved.
 
 import character/character_loot_support as loot
 import genesis_prime/character/character_settings.{QuestRules, Rules}
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/virtual_pane
 import genesis_prime/shared/creature/creature_set
+import gleam/int
+import gleam/list
+import gleam/set
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/creature_set_support
@@ -58,4 +67,57 @@ pub fn a_kill_of_a_creature_with_a_set_row_advances_its_type_9_objective_test() 
     ])
   assert loot.quest_frames(outs:) == []
     as "with no set rows the same kill counts nothing: the set is what the rule reads"
+}
+
+const counts_to_ten = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+pub fn ten_kills_of_a_pane_sets_members_achieve_the_quest_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let sets =
+    creature_set.taken_of(rows: creature_set_support.migrated_rows(), tables:)
+  let panes =
+    virtual_pane.objectives(slots: virtual_pane.counted(
+      tables:,
+      standing: set.from_list([23_301, 23_302]),
+      sets:,
+    ))
+  let #(entered, rules) =
+    driver.a_player_in(tables:, level: 23, quests: [
+      quest_support.accepted(quest_id: 5348, progress: [0]),
+    ])
+  let rules =
+    Rules(
+      ..rules,
+      quests: QuestRules(
+        ..rules.quests,
+        creature_sets: sets,
+        script_rows: objective.ScriptRows(
+          ..objective.no_rows(),
+          virtual_panes: panes,
+        ),
+      ),
+    )
+  let #(_, outs) =
+    list.fold(counts_to_ten, #(entered.character, []), fn(so_far, number) {
+      let creature = case int.is_even(number) {
+        True -> 23_302
+        False -> 23_301
+      }
+      let #(state, told) =
+        driver.steps(state: so_far.0, rules:, messages: [
+          driver.a_kill_of(creature:, from: entered.unit.address),
+        ])
+      #(state, list.append(so_far.1, told))
+    })
+  assert loot.quest_frames(outs:)
+    == list.map(counts_to_ten, fn(progress) {
+      message_support.quest_progress_frame(quest: 5348, index: 0, progress:)
+    })
+    as "each kill of a member of the pane's set counts one of ten"
+  assert list.contains(
+    list.map(loot.written(outs:), fn(frame) { #(frame.message_id, frame.body) }),
+    message_support.quest_state_frame(quest: 5348, state: 2),
+  )
+    as "the tenth kill achieves the quest"
 }

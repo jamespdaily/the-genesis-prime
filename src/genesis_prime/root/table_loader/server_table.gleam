@@ -21,9 +21,11 @@ import genesis_prime/data/table/challenge_tier
 import genesis_prime/data/table/character_creation
 import genesis_prime/data/table/character_customization
 import genesis_prime/data/table/character_customization_label
+import genesis_prime/data/table/character_customization_selection
 import genesis_prime/data/table/character_title
 import genesis_prime/data/table/chat_channel
 import genesis_prime/data/table/class
+import genesis_prime/data/table/client_side_interaction
 import genesis_prime/data/table/color_shift
 import genesis_prime/data/table/communicator_messages
 import genesis_prime/data/table/creature2
@@ -178,6 +180,8 @@ import genesis_prime/root/table_loader/requirement
 /// - ChatChannel: the flags of each chat channel (genesis_prime/character/chat/chat).
 /// - CharacterCustomization and CharacterCustomizationLabel: the rows and
 ///   labels of a character's look (genesis_prime/shared/item/appearance).
+/// - CharacterCustomizationSelection: the price of each label's value at a stylist
+///   (genesis_prime/character/stylist/stylist).
 /// - CharacterTitle: which titles exist and which have a lifetime, for a grant and for the owned
 ///   titles a play sends (genesis_prime/character/title_grant).
 /// - Creature2 with its ArcheType, Difficulty, DisplayGroupEntry, DisplayInfo,
@@ -362,8 +366,10 @@ pub fn entries() -> List(store.Entry) {
     character_creation.entry(),
     chat_channel.entry(),
     class.entry(),
+    client_side_interaction.entry(),
     character_customization.entry(),
     character_customization_label.entry(),
+    character_customization_selection.entry(),
     character_title.entry(),
     communicator_messages.entry(),
     creature2.entry(),

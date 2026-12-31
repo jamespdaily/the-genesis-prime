@@ -3,21 +3,23 @@
 //// (`the_stored_dungeons_are_the_records_the_rule_tests_walk_test`).
 
 import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId,
-  WorldLocation2Id,
+  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, Quest2Id,
+  Spell4Id, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
-  AfterGoal, AfterGoals, AfterUse, Alone, Ambush, Arrived, AtEnd, AtPause, Bonus,
-  Counted, Door, DungeonEvent, InCircle, InZone, Medals, Named, Pause, PropDoor,
-  Spline, Straight, TimerBonus, Used, UsedOf, Wait, Walk, Walked, Weighed,
+  AfterGoal, AfterGoals, AfterUse, Alone, Ambush, Arrived, AtEnd, AtGround,
+  AtLocation, AtOpening, AtPause, AtPlace, AtWin, Bonus, Counted, Door,
+  DungeonEvent, InCircle, InZone, Medals, Named, Pause, PropDoor, QuestGoal,
+  Spline, Straight, TimerBonus, Unhit, Used, UsedOf, Wait, Walk, Walked, Weighed,
   Window, WithEvent, WithGoal, WithTheGroup,
 }
 import genesis_prime/data/world/dungeon_rows.{type Selected, Selected}
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place
 import genesis_prime/root/content/dungeon as content_dungeon
+import genesis_prime/shared/player/zone_exit
 import gleam/option.{None, Some}
 import support/database_support
 import support/owned_key
@@ -35,9 +37,10 @@ pub fn records() -> Selected {
 }
 
 /// Puts the records' dungeons and events under the key, once, as the content load puts the
-/// rows'.
+/// rows', with no zone exit.
 pub fn put(key key: store.Key) -> Nil {
   content_dungeon.put(key:, selected: records())
+  zone_exit.put(key:, exits: zone_exit.none())
 }
 
 /// `tables` naming a key that holds the built dungeons and their events, as a load's tables name
@@ -202,9 +205,37 @@ const kel_voreth =
         Counted(PublicEventObjectiveId(453)),
         AfterGoal(PublicEventObjectiveId(444)),
       ),
+      Bonus(
+        Counted(PublicEventObjectiveId(450)),
+        AfterGoal(PublicEventObjectiveId(444)),
+      ),
+      Bonus(
+        Used(PublicEventObjectiveId(451)),
+        AfterGoal(PublicEventObjectiveId(446)),
+      ),
+      Bonus(
+        Used(PublicEventObjectiveId(456)),
+        AfterGoal(PublicEventObjectiveId(444)),
+      ),
+      Bonus(
+        Used(PublicEventObjectiveId(461)),
+        AfterGoal(PublicEventObjectiveId(446)),
+      ),
+      Bonus(
+        Counted(PublicEventObjectiveId(846)),
+        AtPlace(AtGround(457.15, 815.21), radius: 20.0),
+      ),
+      Bonus(
+        Unhit(
+          PublicEventObjectiveId(976),
+          spells: [Spell4Id(39_342)],
+          boss: PublicEventObjectiveId(446),
+        ),
+        AfterGoal(PublicEventObjectiveId(446)),
+      ),
     ],
     timer: Some(TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000)),
-    medals: Some(Medals(bronze: 2000, silver: 4000, gold: 4500)),
+    medals: Some(Medals(bronze: 3500, silver: 6000, gold: 6800)),
     held: [],
     doors: [
       Door(Creature2Id(32_778), opened_by: [PublicEventObjectiveId(445)]),
@@ -215,6 +246,7 @@ const kel_voreth =
     walks: [],
     windows: [],
     waits: [],
+    quest_goals: [],
   )
 
 const stormtalons_lair =
@@ -232,9 +264,22 @@ const stormtalons_lair =
     ],
     bonus: [
       Bonus(Counted(PublicEventObjectiveId(556)), WithEvent),
+      Bonus(Used(PublicEventObjectiveId(464)), WithEvent),
+      Bonus(Used(PublicEventObjectiveId(554)), WithEvent),
+      Bonus(Used(PublicEventObjectiveId(555)), WithEvent),
+      Bonus(Counted(PublicEventObjectiveId(557)), WithEvent),
+      Bonus(Counted(PublicEventObjectiveId(843)), WithEvent),
+      Bonus(
+        Unhit(
+          PublicEventObjectiveId(2382),
+          spells: [Spell4Id(39_596)],
+          boss: PublicEventObjectiveId(314),
+        ),
+        WithGoal(PublicEventObjectiveId(314)),
+      ),
     ],
     timer: Some(TimerBonus(PublicEventObjectiveId(3201), within_ms: 2_400_000)),
-    medals: Some(Medals(bronze: 2000, silver: 4000, gold: 4500)),
+    medals: Some(Medals(bronze: 3125, silver: 5625, gold: 6425)),
     held: [],
     doors: [
       Door(Creature2Id(35_180), opened_by: [PublicEventObjectiveId(312)]),
@@ -245,6 +290,7 @@ const stormtalons_lair =
     walks: [],
     windows: [],
     waits: [],
+    quest_goals: [],
   )
 
 const swordmaiden =
@@ -311,9 +357,45 @@ const swordmaiden =
         ),
         WithEvent,
       ),
+      Bonus(Used(PublicEventObjectiveId(496)), WithEvent),
+      Bonus(Used(PublicEventObjectiveId(499)), WithEvent),
+      Bonus(
+        Named(
+          PublicEventObjectiveId(504),
+          creatures: [Weighed(Creature2Id(29_254), 1)],
+        ),
+        WithEvent,
+      ),
+      Bonus(Counted(PublicEventObjectiveId(505)), WithEvent),
+      Bonus(
+        Named(
+          PublicEventObjectiveId(629),
+          creatures: [Weighed(Creature2Id(28_774), 1)],
+        ),
+        WithEvent,
+      ),
+      Bonus(
+        Named(
+          PublicEventObjectiveId(639),
+          creatures: [Weighed(Creature2Id(29_198), 1)],
+        ),
+        WithEvent,
+      ),
+      Bonus(
+        Counted(PublicEventObjectiveId(1504)),
+        AtPlace(AtLocation(WorldLocation2Id(32_477)), radius: 125.0),
+      ),
+      Bonus(
+        Unhit(
+          PublicEventObjectiveId(2385),
+          spells: [Spell4Id(43_316)],
+          boss: PublicEventObjectiveId(480),
+        ),
+        WithGoal(PublicEventObjectiveId(480)),
+      ),
     ],
     timer: Some(TimerBonus(PublicEventObjectiveId(3204), within_ms: 3_600_000)),
-    medals: Some(Medals(bronze: 5000, silver: 6900, gold: 7200)),
+    medals: Some(Medals(bronze: 6800, silver: 9000, gold: 9600)),
     held: [],
     doors: [
       // A guess that this is the temple's door: its name, "Sanctum Door", and the map's one
@@ -334,6 +416,20 @@ const swordmaiden =
     walks: [],
     windows: [],
     waits: [],
+    quest_goals: [
+      QuestGoal(
+        Quest2Id(9742),
+        objective_index: 0,
+        amount: 1,
+        moment: AtOpening(PublicEventObjectiveId(492)),
+      ),
+      QuestGoal(
+        Quest2Id(9743),
+        objective_index: 0,
+        amount: 1,
+        moment: AtOpening(PublicEventObjectiveId(492)),
+      ),
+    ],
   )
 
 const skullcano =
@@ -356,9 +452,34 @@ const skullcano =
       Bonus(Counted(PublicEventObjectiveId(321)), WithEvent),
       Bonus(Counted(PublicEventObjectiveId(440)), WithEvent),
       Bonus(Counted(PublicEventObjectiveId(334)), WithEvent),
+      Bonus(Used(PublicEventObjectiveId(333)), WithEvent),
+      Bonus(Used(PublicEventObjectiveId(335)), WithEvent),
+      Bonus(
+        Counted(PublicEventObjectiveId(338)),
+        AfterGoal(PublicEventObjectiveId(322)),
+      ),
+      Bonus(Used(PublicEventObjectiveId(365)), WithEvent),
+      Bonus(
+        Named(
+          PublicEventObjectiveId(841),
+          creatures: [
+            Weighed(Creature2Id(24_489), 1),
+            Weighed(Creature2Id(24_895), 1),
+          ],
+        ),
+        AfterGoal(PublicEventObjectiveId(323)),
+      ),
+      Bonus(
+        Unhit(
+          PublicEventObjectiveId(942),
+          spells: [Spell4Id(36_437)],
+          boss: PublicEventObjectiveId(322),
+        ),
+        WithGoal(PublicEventObjectiveId(322)),
+      ),
     ],
     timer: Some(TimerBonus(PublicEventObjectiveId(3203), within_ms: 2_700_000)),
-    medals: Some(Medals(bronze: 2800, silver: 5000, gold: 5300)),
+    medals: Some(Medals(bronze: 4000, silver: 6500, gold: 7100)),
     held: [],
     doors: [
       Door(Creature2Id(32_942), opened_by: [PublicEventObjectiveId(322)]),
@@ -369,6 +490,7 @@ const skullcano =
     walks: [],
     windows: [],
     waits: [],
+    quest_goals: [],
   )
 
 const infestation =
@@ -431,6 +553,9 @@ const infestation =
     walks: [],
     windows: [],
     waits: [],
+    quest_goals: [
+      QuestGoal(Quest2Id(10_127), objective_index: 0, amount: 1, moment: AtWin),
+    ],
   )
 
 const fragment_zero =
@@ -688,5 +813,8 @@ const fragment_zero =
         creature: Creature2Id(68_886),
         mark: AtEnd,
       ),
+    ],
+    quest_goals: [
+      QuestGoal(Quest2Id(10_126), objective_index: 0, amount: 1, moment: AtWin),
     ],
   )

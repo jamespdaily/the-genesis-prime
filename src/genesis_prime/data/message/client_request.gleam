@@ -2,9 +2,11 @@
 //// never edited by hand.
 ////
 //// A message of the client as the server takes it: `AfterUnit` for one whose
-//// entry in `schema.toml` names its feature, given as its feature's, and a
-//// variant of its own for each other. `after_unit` lists, for each message
-//// that names its feature, the feature's module and the unit facts it reads.
+//// entry in `schema.toml` names a feature of the character and `ForUnit` for
+//// one of a feature of the unit, each given as its feature's, and a variant of
+//// its own for each other. `routes` lists, for each message that names its
+//// feature, the process that takes it, the feature's module and the unit facts
+//// it reads.
 
 import genesis_prime/data/message/ability_hold.{type AbilityHold}
 import genesis_prime/data/message/account_item_take_request.{
@@ -96,10 +98,7 @@ import genesis_prime/data/message/delete_character.{type DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
 }
-import genesis_prime/data/message/duel_accept.{type DuelAccept}
-import genesis_prime/data/message/duel_decline.{type DuelDecline}
-import genesis_prime/data/message/duel_forfeit.{type DuelForfeit}
-import genesis_prime/data/message/duel_request.{type DuelRequest}
+import genesis_prime/data/message/duel_asked.{type DuelAsked}
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
@@ -196,9 +195,7 @@ import genesis_prime/data/message/network_report.{type NetworkReport}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
-import genesis_prime/data/message/pet_button_pressed.{type PetButtonPressed}
-import genesis_prime/data/message/pet_command_pressed.{type PetCommandPressed}
-import genesis_prime/data/message/pet_stance_chosen.{type PetStanceChosen}
+import genesis_prime/data/message/pet_bar_asked.{type PetBarAsked}
 import genesis_prime/data/message/ping.{type Ping}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
@@ -208,6 +205,7 @@ import genesis_prime/data/message/pre_game_activity.{type PreGameActivity}
 import genesis_prime/data/message/premium_lockbox_key_request.{
   type PremiumLockboxKeyRequest,
 }
+import genesis_prime/data/message/pvp_flag_asked.{type PvpFlagAsked}
 import genesis_prime/data/message/quest_abandon.{type QuestAbandon}
 import genesis_prime/data/message/quest_accept.{type QuestAccept}
 import genesis_prime/data/message/quest_ignore.{type QuestIgnore}
@@ -236,6 +234,7 @@ import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
+import genesis_prime/data/message/stylist_asked.{type StylistAsked}
 import genesis_prime/data/message/suggestion.{type Suggestion}
 import genesis_prime/data/message/supply_satchel_move_in.{
   type SupplySatchelMoveIn,
@@ -285,6 +284,7 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 /// A message of the client, as the server takes it.
 pub type ClientRequest {
   AfterUnit(request: AfterUnit)
+  ForUnit(request: ForUnit)
   Ping(message: Ping)
   Pong(message: Pong)
   CloseNotice(message: CloseNotice)
@@ -337,9 +337,6 @@ pub type ClientRequest {
   ChatChannelPasswordRequest(message: ChatChannelPasswordRequest)
   ChatChannelListRequest(message: ChatChannelListRequest)
   WhoRequest(message: WhoRequest)
-  PetStanceChosen(message: PetStanceChosen)
-  PetCommandPressed(message: PetCommandPressed)
-  PetButtonPressed(message: PetButtonPressed)
   CastBarShortcut(message: CastBarShortcut)
   CastAbility(message: CastAbility)
   CastAbilityAtPoint(message: CastAbilityAtPoint)
@@ -444,14 +441,11 @@ pub type ClientRequest {
   InstanceSettingsChosen(message: InstanceSettingsChosen)
   InstanceSettingsClosed(message: InstanceSettingsClosed)
   InstanceResetRequest(message: InstanceResetRequest)
-  DuelRequest(message: DuelRequest)
-  DuelDecline(message: DuelDecline)
-  DuelAccept(message: DuelAccept)
-  DuelForfeit(message: DuelForfeit)
 }
 
 /// A message the character takes after its unit, as its feature's.
 pub type AfterUnit {
+  Stylist(asked: StylistAsked)
   Costume(asked: CostumeAsked)
   Auction(asked: AuctionAsked)
   Market(asked: MarketAsked)
@@ -468,6 +462,7 @@ pub type AfterUnit {
   ItemStore(asked: ItemStoreAsked)
   RuneSlots(asked: RuneSlotsAsked)
   GuildBank(asked: GuildBankAsked)
+  PvpFlag(asked: PvpFlagAsked)
   GuildStandard(asked: GuildStandardAsked)
 }
 
@@ -475,6 +470,7 @@ pub type AfterUnit {
 /// with no unit of its picture: its entry says `own_facts_alone`.
 pub fn own_facts_alone(request: AfterUnit) -> Bool {
   case request {
+    Stylist(stylist_asked.NewLookRequest(..)) -> False
     Costume(costume_asked.CostumeSaveRequest(..)) -> False
     Costume(costume_asked.CostumeWearRequest(..)) -> False
     Costume(costume_asked.CostumeLookUnlockRequest(..)) -> False
@@ -517,6 +513,7 @@ pub fn own_facts_alone(request: AfterUnit) -> Bool {
     FriendWindow(friend_window_asked.NeighbourInviteAnswer(..)) -> False
     FriendWindow(friend_window_asked.NeighbourEvictRequest(..)) -> False
     FriendWindow(friend_window_asked.NeighbourLevelRequest(..)) -> False
+    FriendWindow(friend_window_asked.DuelIgnoreRequests(..)) -> False
     FriendWindow(friend_window_asked.HolomarkVisibility(..)) -> False
     HousingPlug(housing_plug_asked.HousingVendorListRequest(..)) -> False
     HousingPlug(housing_plug_asked.HousingDoorUse(..)) -> False
@@ -562,8 +559,15 @@ pub fn own_facts_alone(request: AfterUnit) -> Bool {
     GuildBank(guild_bank_asked.GuildBankTabOpen(..)) -> False
     GuildBank(guild_bank_asked.GuildBankItemMove(..)) -> False
     GuildBank(guild_bank_asked.GuildBankBagMove(..)) -> False
+    PvpFlag(pvp_flag_asked.PvpFlagSet(..)) -> False
     GuildStandard(guild_standard_asked.GuildStandardChange(..)) -> False
   }
+}
+
+/// A message the player's unit takes, as its feature's.
+pub type ForUnit {
+  PetBar(asked: PetBarAsked)
+  Duel(asked: DuelAsked)
 }
 
 /// A fact about the unit that a rule of the character reads.
@@ -579,136 +583,278 @@ pub type Fact {
   ControlFact
 }
 
-/// One message, the path of its feature's module under `src/genesis_prime/` and
-/// the unit facts it reads.
-pub type Route {
-  Route(message_id: Int, module: String, reads: List(Fact))
+/// The process whose feature takes a message.
+pub type Process {
+  /// The player's unit takes it.
+  UnitProcess
+  /// The character takes it, after its unit.
+  CharacterProcess
 }
 
-/// The messages the character takes after its unit, which arrive inside 0x038C
-/// with the player in the world, in the schema's order.
-pub const after_unit = [
-  Route(0x0255, "character/costume/costume", [PlaceFact]),
-  Route(0x0256, "character/costume/costume", [LifeFact]),
+/// One message, the process that takes it, the path of its feature's module
+/// under `src/genesis_prime/` and the unit facts it reads.
+pub type Route {
+  Route(message_id: Int, process: Process, module: String, reads: List(Fact))
+}
+
+/// The messages that name their feature, which arrive inside 0x038C with the
+/// player in the world, in the schema's order.
+pub const routes = [
+  Route(
+    0x0144,
+    CharacterProcess,
+    "character/stylist/stylist",
+    [PictureFact, PlaceFact],
+  ),
+  Route(0x0255, CharacterProcess, "character/costume/costume", [PlaceFact]),
+  Route(0x0256, CharacterProcess, "character/costume/costume", [LifeFact]),
   Route(
     0x090F,
+    CharacterProcess,
     "character/costume/costume",
     [PictureFact, LifeFact, PlaceFact],
   ),
-  Route(0x038B, "character/costume/costume", []),
-  Route(0x03ED, "character/market/auction", []),
-  Route(0x03EC, "character/market/commodity", []),
-  Route(0x0269, "character/market/auction", []),
-  Route(0x0093, "character/market/commodity", [PictureFact, PlaceFact]),
-  Route(0x03E6, "character/market/commodity", []),
-  Route(0x06DA, "character/market/commodity", [PictureFact, PlaceFact]),
-  Route(0x0094, "character/market/auction", [PictureFact, PlaceFact]),
-  Route(0x055E, "character/market/auction", [PictureFact, PlaceFact]),
-  Route(0x06DC, "character/market/auction", [PictureFact, PlaceFact]),
-  Route(0x07DC, "character/market/auction", []),
-  Route(0x018D, "character/trade/trade", [PictureFact, PlaceFact, LifeFact]),
-  Route(0x0190, "character/trade/trade", [PictureFact, PlaceFact, LifeFact]),
-  Route(0x0194, "character/trade/trade", []),
-  Route(0x0197, "character/trade/trade", [PictureFact, PlaceFact, LifeFact]),
-  Route(0x018F, "character/trade/trade", []),
-  Route(0x018C, "character/trade/trade", []),
-  Route(0x0191, "character/trade/trade", []),
-  Route(0x0192, "character/trade/trade", [PictureFact, PlaceFact, LifeFact]),
+  Route(0x038B, CharacterProcess, "character/costume/costume", []),
+  Route(0x068E, UnitProcess, "unit/summon/drive", []),
+  Route(0x0073, UnitProcess, "unit/summon/drive", []),
+  Route(0x068A, UnitProcess, "unit/summon/drive", []),
+  Route(0x03ED, CharacterProcess, "character/market/auction", []),
+  Route(0x03EC, CharacterProcess, "character/market/commodity", []),
+  Route(0x0269, CharacterProcess, "character/market/auction", []),
+  Route(
+    0x0093,
+    CharacterProcess,
+    "character/market/commodity",
+    [PictureFact, PlaceFact],
+  ),
+  Route(0x03E6, CharacterProcess, "character/market/commodity", []),
+  Route(
+    0x06DA,
+    CharacterProcess,
+    "character/market/commodity",
+    [PictureFact, PlaceFact],
+  ),
+  Route(
+    0x0094,
+    CharacterProcess,
+    "character/market/auction",
+    [PictureFact, PlaceFact],
+  ),
+  Route(
+    0x055E,
+    CharacterProcess,
+    "character/market/auction",
+    [PictureFact, PlaceFact],
+  ),
+  Route(
+    0x06DC,
+    CharacterProcess,
+    "character/market/auction",
+    [PictureFact, PlaceFact],
+  ),
+  Route(0x07DC, CharacterProcess, "character/market/auction", []),
+  Route(
+    0x018D,
+    CharacterProcess,
+    "character/trade/trade",
+    [PictureFact, PlaceFact, LifeFact],
+  ),
+  Route(
+    0x0190,
+    CharacterProcess,
+    "character/trade/trade",
+    [PictureFact, PlaceFact, LifeFact],
+  ),
+  Route(0x0194, CharacterProcess, "character/trade/trade", []),
+  Route(
+    0x0197,
+    CharacterProcess,
+    "character/trade/trade",
+    [PictureFact, PlaceFact, LifeFact],
+  ),
+  Route(0x018F, CharacterProcess, "character/trade/trade", []),
+  Route(0x018C, CharacterProcess, "character/trade/trade", []),
+  Route(0x0191, CharacterProcess, "character/trade/trade", []),
+  Route(
+    0x0192,
+    CharacterProcess,
+    "character/trade/trade",
+    [PictureFact, PlaceFact, LifeFact],
+  ),
   Route(
     0x014C,
+    CharacterProcess,
     "character/vendor/vendor_repair",
     [PictureFact, LifeFact, PlaceFact],
   ),
-  Route(0x00D7, "character/item/conversion", [PictureFact, PlaceFact]),
-  Route(0x03BF, "character/friendship/friend_status", []),
-  Route(0x03C8, "character/friendship/friend_status", []),
-  Route(0x00B8, "character/friendship/friend_status", []),
-  Route(0x039B, "character/friendship/friend_status", []),
-  Route(0x039E, "character/friendship/friend_status", []),
-  Route(0x03A7, "character/friendship/friend_status", []),
-  Route(0x03AC, "character/friendship/friend_status", []),
-  Route(0x03B7, "character/friendship/friend_status", []),
-  Route(0x0525, "character/residence/house", []),
-  Route(0x052F, "character/residence/house", [LifeFact, PlaceFact]),
-  Route(0x0510, "character/residence/house", [PictureFact, PlaceFact]),
+  Route(
+    0x00D7,
+    CharacterProcess,
+    "character/item/conversion",
+    [PictureFact, PlaceFact],
+  ),
+  Route(0x03BF, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x03C8, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x00B8, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x039B, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x039E, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x03A7, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x03AC, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x03B7, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x0525, CharacterProcess, "character/residence/house", []),
+  Route(
+    0x052F,
+    CharacterProcess,
+    "character/residence/house",
+    [LifeFact, PlaceFact],
+  ),
+  Route(
+    0x0510,
+    CharacterProcess,
+    "character/residence/house",
+    [PictureFact, PlaceFact],
+  ),
   Route(
     0x050B,
+    CharacterProcess,
     "character/residence/decor",
     [PictureFact, LifeFact, PlaceFact],
   ),
   Route(
     0x04E7,
+    CharacterProcess,
     "character/residence/decor",
     [PictureFact, LifeFact, PlaceFact],
   ),
   Route(
     0x053C,
+    CharacterProcess,
     "character/residence/decor",
     [PictureFact, LifeFact, PlaceFact],
   ),
   Route(
     0x04EC,
+    CharacterProcess,
     "character/residence/decor",
     [PictureFact, LifeFact, PlaceFact],
   ),
-  Route(0x04E6, "character/residence/decor", []),
-  Route(0x0531, "character/residence/visit", [LifeFact, PlaceFact]),
-  Route(0x0397, "character/friendship/friend_status", []),
-  Route(0x0398, "character/friendship/friend_status", []),
-  Route(0x03A1, "character/friendship/friend_status", []),
-  Route(0x03A2, "character/friendship/friend_status", []),
-  Route(0x03AF, "character/friendship/friend_status", []),
-  Route(0x039D, "character/friendship/friend_status", []),
-  Route(0x0512, "character/friendship/friend_status", []),
-  Route(0x0513, "character/friendship/friend_status", []),
-  Route(0x0515, "character/friendship/friend_status", []),
-  Route(0x0518, "character/friendship/friend_status", []),
-  Route(0x00C9, "character/residence/visit", []),
-  Route(0x052D, "character/residence/visit", []),
-  Route(0x052E, "character/residence/visit", [LifeFact, PlaceFact]),
+  Route(0x04E6, CharacterProcess, "character/residence/decor", []),
+  Route(
+    0x0531,
+    CharacterProcess,
+    "character/residence/visit",
+    [LifeFact, PlaceFact],
+  ),
+  Route(0x0397, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x0398, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x03A1, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x03A2, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x03AF, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x039D, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x0512, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x0513, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x0515, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x0518, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x00C9, CharacterProcess, "character/residence/visit", []),
+  Route(0x052D, CharacterProcess, "character/residence/visit", []),
+  Route(
+    0x052E,
+    CharacterProcess,
+    "character/residence/visit",
+    [LifeFact, PlaceFact],
+  ),
   Route(
     0x00FF,
+    CharacterProcess,
     "character/flight_purchase",
     [PictureFact, LifeFact, PlaceFact],
   ),
-  Route(0x0411, "character/instance", [LifeFact]),
-  Route(0x057C, "character/instance", [LifeFact]),
-  Route(0x0719, "character/instance", [LifeFact]),
-  Route(0x07B4, "character/instance", [LifeFact]),
-  Route(0x05EF, "character/group/finder", [LifeFact]),
-  Route(0x05F3, "character/group/finder", [LifeFact]),
-  Route(0x05F8, "character/group/finder", [LifeFact]),
-  Route(0x05F9, "character/group/finder", [LifeFact]),
-  Route(0x05B6, "character/group/finder", [LifeFact]),
-  Route(0x05B2, "character/group/finder", [LifeFact]),
-  Route(0x05B4, "character/group/finder", [LifeFact]),
-  Route(0x05B5, "character/group/finder", [LifeFact]),
-  Route(0x05C8, "character/group/finder", [LifeFact]),
-  Route(0x05DA, "character/group/finder", [LifeFact]),
-  Route(0x0606, "character/group/finder", [LifeFact]),
-  Route(0x05D1, "character/group/finder", [LifeFact]),
-  Route(0x0617, "character/group/finder", [LifeFact]),
-  Route(0x05D3, "character/group/finder", [LifeFact]),
-  Route(0x0624, "character/group/finder", [LifeFact]),
-  Route(0x082D, "character/item_store/item_store", []),
-  Route(0x082A, "character/item_store/item_store", []),
-  Route(0x0828, "character/item_store/item_store", []),
-  Route(0x082E, "character/item_store/item_store", []),
-  Route(0x085B, "character/item/rune_edit", [PictureFact, LifeFact, PlaceFact]),
-  Route(0x0859, "character/item/rune_edit", [PictureFact, LifeFact, PlaceFact]),
-  Route(0x085A, "character/item/rune_edit", [PictureFact, LifeFact, PlaceFact]),
-  Route(0x085C, "character/item/rune_edit", [PictureFact, LifeFact, PlaceFact]),
-  Route(0x04A8, "character/guild/guild", [PictureFact, PlaceFact]),
-  Route(0x0477, "character/guild/guild", [PictureFact, PlaceFact]),
-  Route(0x0471, "character/guild/guild", [PictureFact, PlaceFact]),
-  Route(0x0473, "character/guild/guild", [PictureFact, PlaceFact]),
-  Route(0x04A6, "character/guild/guild", []),
-  Route(0x010C, "character/friendship/friend_status", []),
+  Route(0x0411, CharacterProcess, "character/instance", [LifeFact]),
+  Route(0x057C, CharacterProcess, "character/instance", [LifeFact]),
+  Route(0x0719, CharacterProcess, "character/instance", [LifeFact]),
+  Route(0x07B4, CharacterProcess, "character/instance", [LifeFact]),
+  Route(0x05EF, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x05F3, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x05F8, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x05F9, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x05B6, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x05B2, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x05B4, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x05B5, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x05C8, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x05DA, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x0606, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x05D1, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x0617, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x05D3, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x0624, CharacterProcess, "character/group/finder", [LifeFact]),
+  Route(0x082D, CharacterProcess, "character/item_store/item_store", []),
+  Route(0x082A, CharacterProcess, "character/item_store/item_store", []),
+  Route(0x0828, CharacterProcess, "character/item_store/item_store", []),
+  Route(0x082E, CharacterProcess, "character/item_store/item_store", []),
+  Route(
+    0x085B,
+    CharacterProcess,
+    "character/item/rune_edit",
+    [PictureFact, LifeFact, PlaceFact],
+  ),
+  Route(
+    0x0859,
+    CharacterProcess,
+    "character/item/rune_edit",
+    [PictureFact, LifeFact, PlaceFact],
+  ),
+  Route(
+    0x085A,
+    CharacterProcess,
+    "character/item/rune_edit",
+    [PictureFact, LifeFact, PlaceFact],
+  ),
+  Route(
+    0x085C,
+    CharacterProcess,
+    "character/item/rune_edit",
+    [PictureFact, LifeFact, PlaceFact],
+  ),
+  Route(
+    0x04A8,
+    CharacterProcess,
+    "character/guild/guild",
+    [PictureFact, PlaceFact],
+  ),
+  Route(
+    0x0477,
+    CharacterProcess,
+    "character/guild/guild",
+    [PictureFact, PlaceFact],
+  ),
+  Route(
+    0x0471,
+    CharacterProcess,
+    "character/guild/guild",
+    [PictureFact, PlaceFact],
+  ),
+  Route(
+    0x0473,
+    CharacterProcess,
+    "character/guild/guild",
+    [PictureFact, PlaceFact],
+  ),
+  Route(0x00EC, UnitProcess, "unit/player/duel", []),
+  Route(0x00E9, UnitProcess, "unit/player/duel", []),
+  Route(0x00E8, UnitProcess, "unit/player/duel", []),
+  Route(0x00EA, UnitProcess, "unit/player/duel", []),
+  Route(0x0170, CharacterProcess, "character/friendship/friend_status", []),
+  Route(0x0173, CharacterProcess, "character/pvp_flag", [LifeFact]),
+  Route(0x04A6, CharacterProcess, "character/guild/guild", []),
+  Route(0x010C, CharacterProcess, "character/friendship/friend_status", []),
 ]
 
 /// The message as the server takes it.
 pub fn of(message: ClientMessage) -> ClientRequest {
   case message {
+    client_message.NewLookRequest(message:) ->
+      AfterUnit(Stylist(stylist_asked.NewLookRequest(message:)))
     client_message.CostumeSaveRequest(message:) ->
       AfterUnit(Costume(costume_asked.CostumeSaveRequest(message:)))
     client_message.CostumeWearRequest(message:) ->
@@ -823,6 +969,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       AfterUnit(
         FriendWindow(friend_window_asked.NeighbourLevelRequest(message:)),
       )
+    client_message.DuelIgnoreRequests(message:) ->
+      AfterUnit(FriendWindow(friend_window_asked.DuelIgnoreRequests(message:)))
     client_message.HolomarkVisibility(message:) ->
       AfterUnit(FriendWindow(friend_window_asked.HolomarkVisibility(message:)))
     client_message.HousingVendorListRequest(message:) ->
@@ -923,10 +1071,26 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       AfterUnit(GuildBank(guild_bank_asked.GuildBankItemMove(message:)))
     client_message.GuildBankBagMove(message:) ->
       AfterUnit(GuildBank(guild_bank_asked.GuildBankBagMove(message:)))
+    client_message.PvpFlagSet(message:) ->
+      AfterUnit(PvpFlag(pvp_flag_asked.PvpFlagSet(message:)))
     client_message.GuildStandardChange(message:) ->
       AfterUnit(
         GuildStandard(guild_standard_asked.GuildStandardChange(message:)),
       )
+    client_message.PetStanceChosen(message:) ->
+      ForUnit(PetBar(pet_bar_asked.PetStanceChosen(message:)))
+    client_message.PetCommandPressed(message:) ->
+      ForUnit(PetBar(pet_bar_asked.PetCommandPressed(message:)))
+    client_message.PetButtonPressed(message:) ->
+      ForUnit(PetBar(pet_bar_asked.PetButtonPressed(message:)))
+    client_message.DuelRequest(message:) ->
+      ForUnit(Duel(duel_asked.DuelRequest(message:)))
+    client_message.DuelDecline(message:) ->
+      ForUnit(Duel(duel_asked.DuelDecline(message:)))
+    client_message.DuelAccept(message:) ->
+      ForUnit(Duel(duel_asked.DuelAccept(message:)))
+    client_message.DuelForfeit(message:) ->
+      ForUnit(Duel(duel_asked.DuelForfeit(message:)))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)
@@ -990,9 +1154,6 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.ChatChannelListRequest(message:) ->
       ChatChannelListRequest(message:)
     client_message.WhoRequest(message:) -> WhoRequest(message:)
-    client_message.PetStanceChosen(message:) -> PetStanceChosen(message:)
-    client_message.PetCommandPressed(message:) -> PetCommandPressed(message:)
-    client_message.PetButtonPressed(message:) -> PetButtonPressed(message:)
     client_message.CastBarShortcut(message:) -> CastBarShortcut(message:)
     client_message.CastAbility(message:) -> CastAbility(message:)
     client_message.CastAbilityAtPoint(message:) -> CastAbilityAtPoint(message:)
@@ -1132,9 +1293,5 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       InstanceSettingsClosed(message:)
     client_message.InstanceResetRequest(message:) ->
       InstanceResetRequest(message:)
-    client_message.DuelRequest(message:) -> DuelRequest(message:)
-    client_message.DuelDecline(message:) -> DuelDecline(message:)
-    client_message.DuelAccept(message:) -> DuelAccept(message:)
-    client_message.DuelForfeit(message:) -> DuelForfeit(message:)
   }
 }

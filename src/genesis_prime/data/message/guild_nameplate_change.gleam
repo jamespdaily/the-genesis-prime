@@ -2,10 +2,10 @@
 //// never edited by hand.
 ////
 //// Message 0x04AC (guild_nameplate_change), server to client: the guild's
-//// nameplate flag: when the identity is the player's guild the client sets the
-//// flag it keeps and raises GuildNameplateChange. Its fields are listed in
-//// `schema.toml` with the client's evidence, and the fact file's
-//// `opcode.0x4ac` names the message.
+//// nameplate flag: when the identity is one of the player's guilds the client
+//// sets its flag, clears every other's and raises GuildNameplateChange. Its
+//// fields are listed in `schema.toml` with the client's evidence, and the fact
+//// file's `opcode.0x4ac` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import gleam/result

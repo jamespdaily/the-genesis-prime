@@ -31,6 +31,7 @@ import genesis_prime/shared/creature/creature_combat.{
   type Hostile, Attackable, Hostile,
 }
 import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
@@ -265,6 +266,7 @@ pub fn taken_over(
     player:,
     facts: facts_support.at(picture:, now_ms: 0),
     tables:,
+    sets: creature_set.none(),
     vendors: vendor_support.stocking(creature_ids: [74_812]),
     offers: fn(_) { interaction.NothingToOffer },
     talk_targets: fn(_, _) { False },

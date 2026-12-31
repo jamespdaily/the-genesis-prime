@@ -793,6 +793,11 @@ pub type LoadDungeonGoalsRow {
     walk_mark: Option(String),
     opens_with_id: Option(Int),
     opens_after_id: Option(Int),
+    spell_ids: List(Int),
+    opens_near_radius: Option(Float),
+    opens_near_location_id: Option(Int),
+    opens_near_x: Option(Float),
+    opens_near_z: Option(Float),
   )
 }
 
@@ -828,6 +833,11 @@ pub fn load_dungeon_goals(
     use walk_mark <- decode.field(16, decode.optional(decode.string))
     use opens_with_id <- decode.field(17, decode.optional(decode.int))
     use opens_after_id <- decode.field(18, decode.optional(decode.int))
+    use spell_ids <- decode.field(19, decode.list(decode.int))
+    use opens_near_radius <- decode.field(20, decode.optional(decode.float))
+    use opens_near_location_id <- decode.field(21, decode.optional(decode.int))
+    use opens_near_x <- decode.field(22, decode.optional(decode.float))
+    use opens_near_z <- decode.field(23, decode.optional(decode.float))
     decode.success(LoadDungeonGoalsRow(
       objective_id:,
       event_id:,
@@ -848,6 +858,11 @@ pub fn load_dungeon_goals(
       walk_mark:,
       opens_with_id:,
       opens_after_id:,
+      spell_ids:,
+      opens_near_radius:,
+      opens_near_location_id:,
+      opens_near_x:,
+      opens_near_z:,
     ))
   }
 
@@ -856,7 +871,8 @@ pub fn load_dungeon_goals(
 select
   objective_id, event_id, step, position, kind, creature_ids, creature_weights, location_id,
   landing_location_id, area_zone_id, area_x, area_z, area_radius, spent, held, walker_id,
-  walk_mark, opens_with_id, opens_after_id
+  walk_mark, opens_with_id, opens_after_id, spell_ids, opens_near_radius,
+  opens_near_location_id, opens_near_x, opens_near_z
 from content.dungeon_goal
 order by event_id, step, position;
 "
@@ -905,6 +921,52 @@ pub fn load_dungeon_pads(
 select creature_id, world_id, landing_location_id, after_goal_id
 from content.dungeon_pad
 order by world_id, creature_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_dungeon_quest_goals` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeon_quest_goals.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonQuestGoalsRow {
+  LoadDungeonQuestGoalsRow(
+    quest2_id: Int,
+    objective_id: Int,
+    event_id: Int,
+    opens_goal_id: Option(Int),
+  )
+}
+
+/// The quest goals the moments of the dungeons' events do.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeon_quest_goals(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonQuestGoalsRow), pog.QueryError) {
+  let decoder = {
+    use quest2_id <- decode.field(0, decode.int)
+    use objective_id <- decode.field(1, decode.int)
+    use event_id <- decode.field(2, decode.int)
+    use opens_goal_id <- decode.field(3, decode.optional(decode.int))
+    decode.success(LoadDungeonQuestGoalsRow(
+      quest2_id:,
+      objective_id:,
+      event_id:,
+      opens_goal_id:,
+    ))
+  }
+
+  "-- The quest goals the moments of the dungeons' events do.
+select quest2_id, objective_id, event_id, opens_goal_id
+from content.dungeon_quest_goal
+order by quest2_id, objective_id;
 "
   |> pog.query
   |> pog.returning(decoder)
@@ -1770,6 +1832,9 @@ pub type LoadSpawnPageRow {
 /// A row a run of the quest giver import retired is not read.
 /// The load reads the table page by page (genesis_prime/root/content/spawn), so no query's
 /// time grows with the table. The selection of which rows start runs on the rows, not in SQL.
+/// A row's stats are read by their key, once for each row, so the plan does not depend on the
+/// table statistics: right after an import they still describe the tables as they were.
+/// A row without the stat has no value; squirrel cannot see that, so the column names say it (?).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -1829,6 +1894,9 @@ pub fn load_spawn_page(
 -- A row a run of the quest giver import retired is not read.
 -- The load reads the table page by page (genesis_prime/root/content/spawn), so no query's
 -- time grows with the table. The selection of which rows start runs on the rows, not in SQL.
+-- A row's stats are read by their key, once for each row, so the plan does not depend on the
+-- table statistics: right after an import they still describe the tables as they were.
+-- A row without the stat has no value; squirrel cannot see that, so the column names say it (?).
 select
   spawn.id,
   spawn.entity_type,
@@ -1847,13 +1915,16 @@ select
   spawn.base_faction_id,
   spawn.active_prop_id,
   spawn.world_socket_id,
-  health.value as health,
-  level.value as level
+  stats.health as \"health?\",
+  stats.level as \"level?\"
 from spawn
-left join spawn_stat as health
-  on health.spawn_id = spawn.id and health.stat = 0
-left join spawn_stat as level
-  on level.spawn_id = spawn.id and level.stat = 10
+left join lateral (
+  select
+    max(value) filter (where stat = 0) as health,
+    max(value) filter (where stat = 10) as level
+  from spawn_stat
+  where spawn_id = spawn.id
+) as stats on true
 where (spawn.world_id, spawn.id) > ($1::int, $2::int)
   and spawn.retired_by_import is null
 order by spawn.world_id, spawn.id
@@ -1931,6 +2002,58 @@ from spawn_route
 join spawn on spawn.id = spawn_route.spawn_id
 where spawn.retired_by_import is null
 order by spawn_route.spawn_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_step_on_spells` query
+/// defined in `./src/genesis_prime/root/content/sql/load_step_on_spells.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadStepOnSpellsRow {
+  LoadStepOnSpellsRow(
+    creature_id: Int,
+    spell4_id: Int,
+    height: Float,
+    radius: Float,
+  )
+}
+
+/// Every row of the step_on_spell table, in the order of the creature: the one query the load
+/// makes of the table at start (genesis_prime/root/content/cave_entrance).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_step_on_spells(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadStepOnSpellsRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    use spell4_id <- decode.field(1, decode.int)
+    use height <- decode.field(2, decode.float)
+    use radius <- decode.field(3, decode.float)
+    decode.success(LoadStepOnSpellsRow(
+      creature_id:,
+      spell4_id:,
+      height:,
+      radius:,
+    ))
+  }
+
+  "-- Every row of the step_on_spell table, in the order of the creature: the one query the load
+-- makes of the table at start (genesis_prime/root/content/cave_entrance).
+select
+  step_on_spell.creature_id,
+  step_on_spell.spell4_id,
+  step_on_spell.height,
+  step_on_spell.radius
+from step_on_spell
+order by step_on_spell.creature_id;
 "
   |> pog.query
   |> pog.returning(decoder)
@@ -2120,6 +2243,50 @@ order by offer_id
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_teleporter_pads` query
+/// defined in `./src/genesis_prime/root/content/sql/load_teleporter_pads.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadTeleporterPadsRow {
+  LoadTeleporterPadsRow(
+    from_world_location2_id: Int,
+    to_world_location2_id: Int,
+  )
+}
+
+/// Every row of the teleporter_pad table, in the order of the pad's marker: the one query the
+/// load makes of the table at start (genesis_prime/root/content/cave_entrance).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_teleporter_pads(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadTeleporterPadsRow), pog.QueryError) {
+  let decoder = {
+    use from_world_location2_id <- decode.field(0, decode.int)
+    use to_world_location2_id <- decode.field(1, decode.int)
+    decode.success(LoadTeleporterPadsRow(
+      from_world_location2_id:,
+      to_world_location2_id:,
+    ))
+  }
+
+  "-- Every row of the teleporter_pad table, in the order of the pad's marker: the one query the
+-- load makes of the table at start (genesis_prime/root/content/cave_entrance).
+select
+  teleporter_pad.from_world_location2_id,
+  teleporter_pad.to_world_location2_id
+from teleporter_pad
+order by teleporter_pad.from_world_location2_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_tutorial_quests` query
 /// defined in `./src/genesis_prime/root/content/sql/load_tutorial_quests.sql`.
 ///
@@ -2245,6 +2412,54 @@ select
   buy_multiplier,
   sell_multiplier
 from vendor
+order by creature_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_zone_exits` query
+/// defined in `./src/genesis_prime/root/content/sql/load_zone_exits.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadZoneExitsRow {
+  LoadZoneExitsRow(
+    creature_id: Int,
+    world_location2_id: Int,
+    objective_id: Option(Int),
+  )
+}
+
+/// Every row of the zone_exit table in key order: the one query the load makes of the table at
+/// start (genesis_prime/root/content/zone_exit). The checks run on these rows, not in SQL.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_zone_exits(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadZoneExitsRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    use world_location2_id <- decode.field(1, decode.int)
+    use objective_id <- decode.field(2, decode.optional(decode.int))
+    decode.success(LoadZoneExitsRow(
+      creature_id:,
+      world_location2_id:,
+      objective_id:,
+    ))
+  }
+
+  "-- Every row of the zone_exit table in key order: the one query the load makes of the table at
+-- start (genesis_prime/root/content/zone_exit). The checks run on these rows, not in SQL.
+select
+  creature_id,
+  world_location2_id,
+  objective_id
+from zone_exit
 order by creature_id;
 "
   |> pog.query

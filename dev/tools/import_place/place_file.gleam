@@ -222,7 +222,8 @@ pub fn event(
   }
 }
 
-fn parse(
+/// The file's text decoded, or the refusal that names the file and the field.
+pub fn parse(
   file file: String,
   text text: String,
   decoder decoder: Decoder(a),
@@ -283,7 +284,7 @@ fn object(
 
 /// What `next` decodes, refused for an object with a key that is neither one of
 /// `keys` nor silent: for an object whose reader has no missing line to give.
-fn only(keys: List(String), next: fn() -> Decoder(a)) -> Decoder(a) {
+pub fn only(keys: List(String), next: fn() -> Decoder(a)) -> Decoder(a) {
   use found <- decode.then(
     decode.dict(decode.string, decode.dynamic) |> decode.map(dict.keys),
   )
@@ -307,7 +308,8 @@ fn each(value: Decoder(Read(a))) -> Decoder(Read(List(a))) {
   #(values, list.flatten(missing))
 }
 
-fn point() -> Decoder(Point) {
+/// A place written as `[x, y, z]`.
+pub fn point() -> Decoder(Point) {
   use numbers <- decode.then(decode.list(jabbithole_location.number()))
   case numbers {
     [x, y, z] -> decode.success(Point(x, y, z))
@@ -315,7 +317,8 @@ fn point() -> Decoder(Point) {
   }
 }
 
-fn mark() -> Decoder(Mark) {
+/// The word of a `provenance` value.
+pub fn mark() -> Decoder(Mark) {
   use word <- decode.then(decode.string)
   case word {
     "derived" -> decode.success(Derived)

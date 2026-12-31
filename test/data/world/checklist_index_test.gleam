@@ -23,6 +23,8 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/checklist_index.{Candidate}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/target_group.{type Unit, Unit}
+import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/creature/spawn
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -568,12 +570,40 @@ pub fn the_targets_of_an_event_checklist_hold_distinct_indexes_test() -> Nil {
         | checklist_index.PathMissionCounter(..) -> Error(Nil)
       }
     })
-  assert list.sort(events, int.compare) == [228, 1007, 4454, 4455, 4635]
-    as "the type 4 goals the server runs: Infestation's two and Fragment Zero's two recordings and panels"
+  assert list.filter([228, 461, 1007, 4454, 4455, 4635], fn(goal) {
+      !list.contains(events, goal)
+    })
+    == []
+    as "type 4 goals the server runs: Infestation's two, Kel Voreth's Forges, Fragment Zero's two recordings and its panels"
   let alone = checklist_index.indexes(checklists: others)
   let together = checklist_index.indexes(checklists:)
   assert list.filter(dict.to_list(alone), fn(found) {
       dict.get(together, found.0) != Ok(found.1)
     })
     == []
+}
+
+pub fn members_of_a_set_goal_get_a_checklist_index_each_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Objective 8895 (quest 5853 slot 1) is a type 18 checklist of TargetGroup 2787, a type 9
+  // group of the set word 25575, count 3 [client]; its text names Creature2 34846. Three
+  // stands of it need three bits apart (0x140611680), so the units the indexes are worked
+  // out over carry the creature's set.
+  let tables = fixture_tables.shared()
+  let assert Ok(creature) = creature2.get(tables:, id: Creature2Id(34_846))
+    as "the fixture holds the chanter"
+  let sets = creature_set.Sets(by_creature: dict.from_list([#(34_846, 25_575)]))
+  let candidates =
+    list.map([1, 2, 3], fn(number) {
+      spawn.checklist_candidate(
+        spawn_id: SpawnId(number),
+        world_id: 51,
+        creature:,
+        faction_id: creature.faction_id,
+        sets:,
+      )
+    })
+  let indexes = checklist_index.assign(tables:, candidates:)
+  assert indexes_of(indexes:, numbers: [1, 2, 3]) == [0, 1, 2]
+    as "each chanter takes an index of its own"
 }

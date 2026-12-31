@@ -453,6 +453,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + 7
         + 12
         + 214
+        // the Canimid of migration 0191, whose other stands of this world are
+        // static objects
+        + 1
         + placed_started_in(22)
         + stands_started_in(22)
         + 40
@@ -463,6 +466,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         // the rows captured at a health of 0
         + 41,
       13_757
+        // the Calmwater chanters of migration 0184, which start because their creature has a
+        // creature set
+        + 3
         + 8
         + 13
         + 180
@@ -513,6 +519,17 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       #(one.creature_id.value, one.faction_id)
     })
   }
+  // A use needs no fight, so a static object can take a click: the exit objects of the
+  // start zones stand as static objects.
+  let stood_by_world = fn(world_id) {
+    list.append(
+      started_by_world(world_id),
+      list.map(
+        dict.values(content_spawn.world(key:, world_id:).objects),
+        fn(one) { #(one.creature_id.value, one.faction_id) },
+      ),
+    )
+  }
   let player_factions = fn(quest_id) {
     let assert Ok(quest) = quest2.get(tables:, id: Quest2Id(quest_id))
       as "the listing quest is in the client's table"
@@ -525,19 +542,26 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     })
   }
   // A click row leaves the stand-in only when its rule can fire: for each player faction its
-  // quest allows, a creature of its reward pane starts in the world of each of its markers and
-  // the client offers that player a click on it (`activate.offers_click`; a Hostile unit is
+  // quest allows, a creature or static object of its reward pane stands in the world of each
+  // of its markers and the client offers that player a click on it (`activate.offers_click`, or for a
+  // path-locked creature `activate.offers_click_through_own_gate`; a Hostile unit is
   // offered no use, `activate.Withheld`).
   let clicked_by = fn(player: Int, started: List(#(Int, Int)), pane: List(Int)) {
     list.any(started, fn(one) {
       let assert Ok(row) = creature2.get(tables, Creature2Id(one.0))
         as "a started creature is in the client's table"
       list.contains(pane, one.0)
-      && activate.offers_click(row:)
+      && {
+        activate.offers_click(row:)
+        || activate.offers_click_through_own_gate(
+          activations: activate.activations(tables:),
+          row:,
+        )
+      }
       && !faction_level.hostile(levels:, from: player, to: one.1)
     })
   }
-  let unreached = fn(objective_ids, reached_by) {
+  let unreached = fn(objective_ids, standing_in, reached_by) {
     list.filter(objective_ids, fn(objective_id) {
       let assert Ok(row) =
         quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
@@ -552,27 +576,29 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       let factions =
         list.flat_map(places, fn(place) { player_factions({ place.0 }.id) })
       list.any(place_objective.markers(tables:, objective: row), fn(marker) {
-        let started = started_by_world(marker.world_id)
+        let started = standing_in(marker.world_id)
         list.any(factions, fn(player) { !reached_by(player, started, pane) })
       })
     })
   }
   assert unreached(
       set.to_list(content_support.objective_ids(table: kill_objective.table)),
+      started_by_world,
       fought_by,
     )
     == []
     as "every kill row has, for each faction its quest allows, a creature of its pane that starts in each world its markers are in and that faction can fight"
-  assert unreached([4282, 7272, 7491, 7492], fought_by)
+  assert unreached([4282, 7272, 7491, 7492], started_by_world, fought_by)
     == [4282, 7272, 7491, 7492]
     as "the four kill rows left on the stand-in have no such creature (the CI test of the table shows their creatures are Friendly to both factions)"
   assert unreached(
       set.to_list(content_support.objective_ids(table: click_objective.table)),
+      stood_by_world,
       clicked_by,
     )
     == []
     as "every click row has, for each faction its quest allows, a creature of its pane that starts in each world its markers are in and that the client offers that faction a click on"
-  assert unreached([13_760], clicked_by) == [13_760]
+  assert unreached([13_760], stood_by_world, clicked_by) == [13_760]
     as "objective 13760 (quest 6959), left on the stand-in, has no such creature: Creature2 36601 of faction 219 is Friendly to both player factions and the selection leaves it out"
   // A NonPlayer row placed as part of a map object (`active_prop_id` not 0) never
   // moves: `spawn.tsv` holds 630 such rows of 164 creatures, and each one that
@@ -627,8 +653,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5456, 0, 0]
-    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows, and 1 for Fragment Zero's Life-Overseer, whose own row is Friendly to both: this selection reads no creature_faction row of the database, and the load gives it one), no service link, and no row dead"
+    == [5459, 0, 0]
+    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows, and 1 for Fragment Zero's Life-Overseer, whose own row is Friendly to both: this selection reads no creature_faction row of the database, and the load gives it one; and 3 for the Calmwater chanters of migration 0184, which the load starts for their creature set and this selection, which reads no sets, leaves out), no service link, and no row dead"
   // The world database's spawn rows (`spawn.tsv`, counted by entity type): 171
   // type 4, 4,380 type 8, 17,904 type 10, 491 type 11, 101 type 12, 241 type 13,
   // 79 type 14 and 1,178 type 32 spawns, every one passing the client's checks,
@@ -646,16 +672,16 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   assert list.map(spawn.object_types, of_type(objects, _))
     == [
       171 + 11 + 31 + 4 + 3 + 6,
-      4380 + 135 + 9 + 13 + 33 + 1 + 59,
-      17_904 + 71 + 1 + 6 + 14 + 312 + 1 + 514 + 3 + 2 + 10 + 1 + 5,
-      491 + 4,
+      4380 + 135 + 9 + 13 + 33 + 1 + 59 + 13,
+      17_904 + 71 + 1 + 6 + 15 + 312 + 1 + 530 + 3 + 2 + 10 + 1 + 5 + 82 + 19,
+      491 + 4 + 20,
       101,
       239 + 1,
       79 + 2 + 1 + 1 + 2 + 1 + 1 + 1,
       44,
-      1178 + 23 + 2 + 8 + 37 + 44,
+      1178 + 23 + 2 + 8 + 37 + 44 + 17,
     ]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 514 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32) and the doors, exit and lift console of Skullcano (4 of type 4, 1 of type 14 and 1 of type 10, migration 0129) and the receiver placed at the start of that dungeon (1 of type 10) and the doors, use objects and exit of Infestation (3 of type 4, 10 of type 10 and 1 of type 14, migrations 0138 and 0139), by type, and Fragment Zero's 6 doors, Crewmate Syrus and exit (migrations 0147 and 0148), and the 59 cargo crates of type 8 and the 2 recordings and 3 panels of type 10 of Fragment Zero's bonus goals (migration 0152)"
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (15 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 530 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32) and the doors, exit and lift console of Skullcano (4 of type 4, 1 of type 14 and 1 of type 10, migration 0129) and the receiver placed at the start of that dungeon (1 of type 10) and the doors, use objects and exit of Infestation (3 of type 4, 10 of type 10 and 1 of type 14, migrations 0138 and 0139), by type, and Fragment Zero's 6 doors, Crewmate Syrus and exit (migrations 0147 and 0148), and the 59 cargo crates of type 8 and the 2 recordings and 3 panels of type 10 of Fragment Zero's bonus goals (migration 0152), and the use objects of the optional goals of the four open dungeons (82 of type 10 and 19 of type 32, migration 0169), and the 20 lifts of Grimvault (type 11, migration 0186), and the 13 quest objects of type 8 and 19 of type 10 (migration 0191)"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
     == [0, 0, 302 + 1, 0, 0, 0, 0, 0, 15 + 3 + 2]
@@ -715,8 +741,8 @@ pub fn the_trainers_and_the_taxi_creatures_start_and_no_row_is_a_service_link_te
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5456, 0, 0]
-    as "the rows left out in all worlds: Fragment Zero's Life-Overseer, whose own row is Friendly to both and whose creature_faction row this selection does not read, no service link, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
+    == [5459, 0, 0]
+    as "the rows left out in all worlds: Fragment Zero's Life-Overseer, whose own row is Friendly to both and whose creature_faction row this selection does not read, and the 3 Calmwater chanters, whose creature set it does not read, no service link, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
   let started_all = started_in_all(selection:)
   let started =
     list.map(started_all, fn(one) { #(one.0, { one.2.creature_id }.value) })

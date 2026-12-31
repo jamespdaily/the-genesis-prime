@@ -19,6 +19,7 @@
 ////
 //// The bot's `Wait` sets its own timer anew, whose firing is an input like any other.
 
+import genesis_prime/data/message/pet_bar_asked.{type PetBarAsked}
 import genesis_prime/data/message/pet_button_pressed.{type PetButtonPressed}
 import genesis_prime/data/message/pet_command_pressed.{type PetCommandPressed}
 import genesis_prime/data/message/pet_stance_chosen.{type PetStanceChosen}
@@ -180,9 +181,26 @@ fn turned(
   })
 }
 
+/// What the owner's client asks of its pet bar.
+pub fn asked(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  asked asked: PetBarAsked,
+) -> #(unit_state.State, List(Out)) {
+  case asked {
+    pet_bar_asked.PetStanceChosen(message: choice) ->
+      stance_chosen(entered:, now:, choice:)
+    pet_bar_asked.PetCommandPressed(message: press) ->
+      commanded(entered:, unit_settings:, now:, press:)
+    pet_bar_asked.PetButtonPressed(message: press) ->
+      button_used(entered:, unit_settings:, now:, press:)
+  }
+}
+
 /// The owner's 0x68E, a stance picked for one pet or for all: each pet it names is
 /// answered with its stance, and a pick that changes nothing is logged.
-pub fn stance_chosen(
+fn stance_chosen(
   entered entered: unit_state.State,
   now now: Now,
   choice choice: PetStanceChosen,
@@ -215,7 +233,7 @@ pub fn stance_chosen(
 }
 
 /// The owner's 0x73, a press of a command button of its pet bar.
-pub fn commanded(
+fn commanded(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
@@ -262,7 +280,7 @@ pub fn commanded(
 }
 
 /// The owner's 0x68A, a press of one pet's own dismiss.
-pub fn button_used(
+fn button_used(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,

@@ -414,7 +414,15 @@ pub fn a_creature_despawns_effect_becomes_a_tell_to_that_creature_test() -> Nil 
     ])
   assert list.flat_map(steps, despawns_told)
     == [
-      #(40, 4, map_message.Despawn(delay_ms: 3000, went_at_ms: 1100)),
+      #(
+        40,
+        4,
+        map_message.Despawn(
+          delay_ms: 3000,
+          went_at_ms: 1100,
+          end: map_message.Leaves,
+        ),
+      ),
     ]
     as "the connection tells the creature of that life, with the row's delay and the go's time, and tells no other"
 }
@@ -825,10 +833,13 @@ pub fn a_creatures_strike_writes_the_shield_and_the_health_and_is_answered_to_th
   let assert [
     #(
       7,
-      map_message.StrikeAnswered(answered: strike_tell.Answered(
-        key: answered,
-        outcome: strike_tell.Landed(descriptions: [_], ..),
-      )),
+      map_message.StrikeAnswered(
+        answered: strike_tell.Answered(
+          key: answered,
+          outcome: strike_tell.Landed(descriptions: [_], ..),
+        ),
+        ..,
+      ),
     ),
   ] = game_connection_support.told_creatures(struck)
     as "the strike landed: the seed's deflect roll is 0.05 or more, so the health below is the mitigated blow's"
@@ -2818,7 +2829,8 @@ pub fn the_creature_tell_names_the_map_run_of_the_players_stay_with_its_sender_a
   // of the map the player entered, its own stay and the creature by unit and life, and tells
   // the map, never the creature.
   let entered = world_entry_support.entered_after(clock_origin_ms: 600)
-  let payload = map_message.Despawn(delay_ms: 0, went_at_ms: 6000)
+  let payload =
+    map_message.Despawn(delay_ms: 0, went_at_ms: 6000, end: map_message.Leaves)
   assert unit_tell.creature(entered:, unit_id: 7, life: 3, payload:)
     == unit_out.TellMap(
       request: connection_exchange.AskGame(

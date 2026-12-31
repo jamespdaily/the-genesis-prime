@@ -7,7 +7,7 @@ import genesis_prime/data/message/client_message.{type ClientMessage}
 import genesis_prime/data/message/client_request
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import support/committed_schema
 import support/message_support
 import tools/message_schema.{type Field, type Message, type Schema}
@@ -20,8 +20,7 @@ pub fn needing_an_entry(
   written written: List(entry),
   message_id message_id: fn(entry) -> Int,
 ) -> List(entry) {
-  let routed =
-    list.map(client_request.after_unit, fn(route) { route.message_id })
+  let routed = list.map(client_request.routes, fn(route) { route.message_id })
   list.filter(required, fn(entry) {
     list.contains(written, entry) || !list.contains(routed, message_id(entry))
   })
@@ -35,6 +34,16 @@ pub fn samples() -> List(#(Int, ClientMessage)) {
       client_message.decode(message_id: message.id, body:)
       as { message.name <> ": the body its fields make decodes" }
     #(message.id, decoded)
+  })
+}
+
+/// The messages of `bodies` whose feature this process takes.
+pub fn taken_by(
+  process process: message_schema.Process,
+) -> List(#(Message, BitArray)) {
+  list.filter(bodies(), fn(sample) {
+    let #(message, _) = sample
+    option.map(message.route, fn(route) { route.process }) == Some(process)
   })
 }
 
@@ -84,6 +93,10 @@ fn bits_of(
       message_schema.ArrayOfUnsigned(count_bits:, bits:) -> [
         #(count_bits, 1),
         #(bits, pattern(index, bits)),
+      ]
+      message_schema.ArrayOfFloat32(count_bits:) -> [
+        #(count_bits, 1),
+        #(32, pattern(index, 32)),
       ]
       // The count, 1, stands in the field the array names.
       message_schema.ArrayOfRecordCountedByField(record:, ..) ->

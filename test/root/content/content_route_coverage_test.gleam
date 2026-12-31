@@ -1,7 +1,8 @@
 //// The coverage measure's row for routes, on a database of the test's own. Expected values come
 //// from these places.
 //// - The measure's population (`creature_unit_type`): a spawn of entity type 0 or 13 is a creature the
-////   server starts, so its route is walked; a route on any other type is counted apart, by type.
+////   server starts, so its route is walked; a route of a platform (type 11) is counted as a platform's, and one on
+////   any other type is counted apart, by type.
 //// - The importer's table: `spawn_route` holds at most one route for a spawn.
 
 import genesis_prime/shared/creature/creature_route
@@ -48,9 +49,9 @@ pub fn creature_route_coverage_counts_routes_and_walkers_test() -> Nil {
     as "the row is measured"
   assert string.contains(
     text,
-    "Routes: 5 of 6 spawns have a route, 2 of them walk, 3 are left out (entity type 5: 1, entity type 11: 2)",
+    "Routes: 5 of 6 spawns have a route, 2 of them walk, 2 are platforms, 1 are left out (entity type 5: 1)",
   )
-    as "5 routes over 6 spawns; the walkers are the routes of types 0 and 13; the rest are counted by their entity type"
+    as "5 routes over 6 spawns; the walkers are the routes of types 0 and 13; those of type 11 are platforms; the rest are counted by their entity type"
   assert string.contains(text, "walks to its spawn point")
     as "the row states the gaps the walking leaves"
   assert !string.contains(text, "sends no movement")
@@ -62,7 +63,7 @@ pub fn creature_route_coverage_counts_routes_and_walkers_test() -> Nil {
     as "the row is measured over no spawn"
   assert string.contains(
     empty,
-    "Routes: 0 of 0 spawns have a route, 0 of them walk, 0 are left out\n",
+    "Routes: 0 of 0 spawns have a route, 0 of them walk, 0 are platforms, 0 are left out\n",
   )
     as "no spawn and no route are counted as none and no type is named"
 }

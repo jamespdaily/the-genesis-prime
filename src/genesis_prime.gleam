@@ -358,7 +358,7 @@ pub fn load_content(tables tables: store.Tables) -> store.Key {
   let loaded =
     content.load(
       tables: more,
-      migrations: load_migrations(),
+      migrations: list.append(load_migrations(), load_places()),
       pool: pool(),
       ask: ready_ask(),
       probe: content.pool_probe,
@@ -447,19 +447,37 @@ fn folder_named(variable variable: String, holds holds: String) -> String {
 /// which the readiness ask compares with what the database recorded. A folder
 /// or a file that cannot be read stops the program with the reason.
 pub fn load_migrations() -> List(migration.Migration) {
+  files_of(folder: "migrations", recorded_under: "")
+}
+
+/// Reads the place files of the application's priv/places as `load_migrations`
+/// reads the migrations, each recorded as `place/<name>`
+/// (scripts/data/apply_migrations.sh). The server's start and the load run ask
+/// for them beside the migrations, so a database that holds a place as its file
+/// no longer says does not serve. A test's database holds none unless it asks.
+pub fn load_places() -> List(migration.Migration) {
+  files_of(folder: "places", recorded_under: "place/")
+}
+
+/// The `.sql` files directly in the folder of the application's priv, each as
+/// the database records it: its name without `.sql` after `recorded_under`.
+fn files_of(
+  folder folder: String,
+  recorded_under recorded_under: String,
+) -> List(migration.Migration) {
   let assert Ok(priv) = erlang_application.priv_directory("genesis_prime")
     as "the application's priv folder was not found"
-  let folder = priv <> "/migrations"
+  let folder = priv <> "/" <> folder
   let assert Ok(names) = simplifile.read_directory(folder)
-    as { "the migration folder " <> folder <> " could not be read" }
+    as { "the folder " <> folder <> " could not be read" }
   names
   |> list.filter(string.ends_with(_, ".sql"))
   |> list.sort(string.compare)
   |> list.map(fn(file) {
     let assert Ok(bytes) = simplifile.read_bits(folder <> "/" <> file)
-      as { "the migration file " <> file <> " could not be read" }
+      as { "the file " <> folder <> "/" <> file <> " could not be read" }
     migration.Migration(
-      name: string.remove_suffix(file, ".sql"),
+      name: recorded_under <> string.remove_suffix(file, ".sql"),
       sha256: digest.sha256(bytes),
     )
   })
@@ -477,7 +495,7 @@ fn start(
   runtime.show_info_lines()
   runtime.keep_mailboxes_out_of_crash_reports()
   option.map(settings.health, health.install)
-  let migrations = load_migrations()
+  let migrations = list.append(load_migrations(), load_places())
   case application.start_server_unless_stopping(settings:) {
     Some(tree) ->
       serve(
@@ -994,6 +1012,10 @@ fn game_connection_settings(
       clicks: objective_set.read(key: spawns, table: click_objective.table),
       tools: objective_set.read(key: spawns, table: tool_objective.table),
       virtual_panes: content_spawn.virtual_pane_objectives(key: spawns),
+      uncountable_hidden: objective_set.read(
+        key: spawns,
+        table: objective.uncountable_hidden_table,
+      ),
     ),
   )
 }

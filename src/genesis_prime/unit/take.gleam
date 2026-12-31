@@ -32,6 +32,7 @@
 ////   before its revision is read.
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -60,6 +61,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/portal
+import genesis_prime/unit/movement/step_on
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/camp
 import genesis_prime/unit/player/copy as connection_copy
@@ -410,10 +412,12 @@ fn begun(
     Entering(..), Entered -> {
       let #(unit, standing) =
         connection_casting.standing_changed(entered: unit, unit_settings:, now:)
+      let #(unit, rentals) =
+        connection_casting.rentals_lent(entered: unit, unit_settings:, now:)
       let #(unit, sprinting) = arrived(entered: unit, unit_settings:, now:)
       let #(unit, charges) =
         connection_casting.charges_told(entered: unit, unit_settings:, now:)
-      #(unit, list.flatten([burst, standing, sprinting, charges]))
+      #(unit, list.flatten([burst, standing, rentals, sprinting, charges]))
     }
     Entering(..), Entering(..)
     | Entering(..), Ended
@@ -524,7 +528,19 @@ fn intended(
           to: movement.place(state: moved.movement),
         )
       {
-        Some(place) -> placed(state: sprinting, unit_settings:, now:, place:)
+        Some(pad.WithinTheMap(place:)) ->
+          placed(state: sprinting, unit_settings:, now:, place:)
+        Some(pad.ToAnotherMap(place:)) ->
+          connection_departures.begin(entered: sprinting, to: place)
+        Some(pad.Thrown(unit_id:, place:, throw:)) ->
+          step_on.begin(
+            entered: sprinting,
+            unit_settings:,
+            now:,
+            unit_id:,
+            place:,
+            throw:,
+          )
         None -> #(sprinting, [])
       }
       #(stepped, list.flatten([outs, procs, sprint_outs, pad_outs]))
@@ -600,17 +616,8 @@ fn intended(
         now:,
         input: ride.LeaveAsked,
       )
-    intent_unit.DuelRequested -> duel.requested(entered: state)
-    intent_unit.DuelDeclined -> duel.declined(entered: state)
-    intent_unit.DuelAccepted ->
-      duel.accepted(entered: state, now_ms: now.monotonic_ms)
-    intent_unit.DuelForfeited -> duel.forfeited(entered: state)
-    intent_unit.PetStancePicked(choice:) ->
-      drive.stance_chosen(entered: state, now:, choice:)
-    intent_unit.PetCommanded(press:) ->
-      drive.commanded(entered: state, unit_settings:, now:, press:)
-    intent_unit.PetButtonUsed(press:) ->
-      drive.button_used(entered: state, unit_settings:, now:, press:)
+    intent_unit.Asked(request:) ->
+      asked(entered: state, unit_settings:, now:, request:)
     intent_unit.UnitActivated(activation:) ->
       connection_casting.activate_unit_message(
         entered: state,
@@ -698,6 +705,20 @@ fn intended(
         now:,
         press:,
       )
+  }
+}
+
+/// A message of a feature of the unit, handed to its feature.
+fn asked(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  request request: client_request.ForUnit,
+) -> #(unit_state.State, List(Out)) {
+  case request {
+    client_request.Duel(asked:) -> duel.asked(entered:, now:, asked:)
+    client_request.PetBar(asked:) ->
+      drive.asked(entered:, unit_settings:, now:, asked:)
   }
 }
 

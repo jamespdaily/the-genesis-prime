@@ -538,7 +538,7 @@ pub fn guild_store_kick_and_item_withdrawal_hold_in_both_orders_test() -> Nil {
       _ -> False
     }
   }
-  let gone = refused(guild_result.NotInAGuild)
+  let gone = refused(guild_result.NotInThatGuild)
 
   // The withdrawal first: both stand.
   let #(bank, kick) = setup(2)
@@ -579,7 +579,7 @@ pub fn guild_store_disband_and_item_withdrawal_hold_in_both_orders_test() -> Nil
   let disbanded = fn(mailed) {
     ForGuilds(store.GuildChanged(store.Disbanded(mailed:)))
   }
-  let gone = refused(guild_result.NotInAGuild)
+  let gone = refused(guild_result.NotInThatGuild)
   // Each mailed item with its letter's reader and its count.
   let mailed = fn(bank: Bank) {
     guild_store_support.texts(

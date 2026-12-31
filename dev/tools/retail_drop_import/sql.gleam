@@ -84,6 +84,44 @@ order by l.creature_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `held_by_another_source` query
+/// defined in `./dev/tools/retail_drop_import/sql/held_by_another_source.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type HeldByAnotherSourceRow {
+  HeldByAnotherSourceRow(creature_id: Int)
+}
+
+/// The creatures that hold an active list of a source other than `retail_record`. The import
+/// neither writes nor retires such a list, and the table holds one active list for each
+/// creature, so it writes none of its own for them.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn held_by_another_source(
+  db: pog.Connection,
+) -> Result(pog.Returned(HeldByAnotherSourceRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    decode.success(HeldByAnotherSourceRow(creature_id:))
+  }
+
+  "-- The creatures that hold an active list of a source other than `retail_record`. The import
+-- neither writes nor retires such a list, and the table holds one active list for each
+-- creature, so it writes none of its own for them.
+select creature_id
+from creature_drop_list
+where source <> 'retail_record' and retired_by_import is null
+order by creature_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// Writes the rows of the lists the run `$1` wrote (`$2` to `$4` are the columns of the
 /// rows: the creature, the item and its drops), each with its list's kills and source.
 ///

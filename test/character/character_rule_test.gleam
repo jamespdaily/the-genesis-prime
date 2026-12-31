@@ -49,9 +49,7 @@ import genesis_prime/data/message/disconnect_reason
 import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_place
 import genesis_prime/data/message/reward_rotation as reward_rotation_message
-import genesis_prime/data/table/id.{
-  Creature2Id, EldanAugmentationId, Faction2Id, Item2Id,
-}
+import genesis_prime/data/table/id.{Creature2Id, EldanAugmentationId, Item2Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
@@ -65,7 +63,6 @@ import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{type Line, Line, Said, Speaker}
-import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/gear
@@ -101,7 +98,6 @@ import support/character_tables
 import support/facts_support
 import support/game_connection_support
 import support/kill_credit_support
-import support/place_support
 import support/quest_support
 import support/vendor_support
 import support/worn_item_support
@@ -165,9 +161,12 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       gear:,
       path: 0,
       title: 0,
+      body: 0,
       guild: 0,
       tradeskills: 0,
+      achievements: 0,
       group: 0,
+      pvp_flag: 0,
     )
   }
   let path_at = fn(path) { Revisions(..held_at(0, 0, 0, 0, 0), path:) }
@@ -337,9 +336,12 @@ pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test
         gear: 0,
         path: 0,
         title: 0,
+        body: 0,
         guild: 0,
         tradeskills: 0,
+        achievements: 0,
         group: 0,
+        pvp_flag: 0,
       )),
       unconfirmed: [spend],
     )
@@ -396,6 +398,7 @@ fn a_unit_holding(revisions revisions: Revisions) -> Copies {
     answered: 0,
     schematics: set.new(),
     tradeskill_tiers: dict.new(),
+    achievements: dict.new(),
     generic_unlocks: set.new(),
     looks: set.new(),
     collected: [],
@@ -434,9 +437,12 @@ fn fresh() -> Barrier {
     gear: 0,
     path: 0,
     title: 0,
+    body: 0,
     guild: 0,
     tradeskills: 0,
+    achievements: 0,
     group: 0,
+    pvp_flag: 0,
   ))
 }
 
@@ -531,9 +537,12 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           gear: 0,
           path: 0,
           title: 0,
+          body: 0,
           guild: 0,
           tradeskills: 0,
+          achievements: 0,
           group: 0,
+          pvp_flag: 0,
         )),
       ],
       [
@@ -552,9 +561,12 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           gear: 0,
           path: 0,
           title: 0,
+          body: 0,
           guild: 0,
           tradeskills: 0,
+          achievements: 0,
           group: 0,
+          pvp_flag: 0,
         )),
         Apply(BarsKind, 1),
       ],
@@ -592,9 +604,12 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           gear: 0,
           path: 1,
           title: 0,
+          body: 0,
           guild: 0,
           tradeskills: 0,
+          achievements: 0,
           group: 0,
+          pvp_flag: 0,
         )),
       ],
       [nothing, settled(1, [frame(0x1)])],
@@ -636,9 +651,12 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           gear: 1,
           path: 0,
           title: 0,
+          body: 0,
           guild: 0,
           tradeskills: 0,
+          achievements: 0,
           group: 0,
+          pvp_flag: 0,
         )),
       ],
       [
@@ -668,9 +686,12 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       gear: 1,
       path: 0,
       title: 0,
+      body: 0,
       guild: 0,
       tradeskills: 0,
+      achievements: 0,
       group: 0,
+      pvp_flag: 0,
     )
     as "the other kinds' revisions do not move"
   assert sent.level_wait == None
@@ -690,9 +711,12 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       gear: 0,
       path: 1,
       title: 0,
+      body: 0,
       guild: 0,
       tradeskills: 0,
+      achievements: 0,
       group: 0,
+      pvp_flag: 0,
     )
     as "the other kinds' revisions do not move"
   assert sent.level_wait == None
@@ -1016,17 +1040,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
   assert level_copy(command).2 == [0x01AC]
     as "a command's gain: 0x1ac with kind of the command"
   // A kill's credit from the attached unit is a gain; from another unit it is dropped.
-  let credit =
-    Credit(
-      unit_id: 7,
-      creature_id: Creature2Id(73_464),
-      faction_id: Faction2Id(0),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )
+  let credit = kill_credit_support.credit()
   let #(_, outs) =
     character_rule.step(
       state: entered.character,
@@ -2434,17 +2448,7 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
   let #(entered, rules) = driver.a_player_with(quests: [])
   let old = entered.unit.address
   let new = map_support.address(number: 100)
-  let credit =
-    Credit(
-      unit_id: 7,
-      creature_id: Creature2Id(73_464),
-      faction_id: Faction2Id(0),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )
+  let credit = kill_credit_support.credit()
   let report =
     the_unit_reports(revision: 1, at: entered.unit.entered_at, health: 90)
   // Each kind of message of a unit, from `from`.
@@ -3900,17 +3904,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
   assert leave_words(outs) == ["other"]
     as "no answer in time ends the connection"
   // A message of the leaving unit but its end is dropped with a debug line (M3).
-  let credit =
-    Credit(
-      unit_id: 7,
-      creature_id: Creature2Id(73_464),
-      faction_id: Faction2Id(0),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )
+  let credit = kill_credit_support.credit()
   let kinds = [
     #("Camped", character_message.Camped(from: unit, report:)),
     #("MapEnded", character_message.MapEnded(from: unit, report:)),

@@ -16,6 +16,7 @@ import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/registry.{type MapProcess}
 import genesis_prime/platform/step/step.{RingMember}
+import genesis_prime/shared/combat/kill_share
 import genesis_prime/shared/combat/strike_tell.{Answered, Landed}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/spell/unit_state
@@ -115,6 +116,20 @@ fn walk() -> creature.Message {
 fn despawn(scene scene: Scene) -> creature.Message {
   let now_ms = world_watch_support.clock_ms(time: scene.time)
   creature.Despawn(delay_ms: 0, went_at_ms: now_ms)
+}
+
+fn pressed_death(scene scene: Scene) -> creature.Message {
+  let now_ms = world_watch_support.clock_ms(time: scene.time)
+  creature.PressedDeath(
+    delay_ms: 0,
+    went_at_ms: now_ms,
+    presser: kill_share.Hit(
+      address: world_watch_support.address_of(run: scene.run, connection: 1),
+      unit_id: 1,
+      group_id: 0,
+      away: False,
+    ),
+  )
 }
 
 fn unit_states(scene scene: Scene) -> creature.Message {
@@ -518,6 +533,13 @@ fn rows() -> List(Row) {
       prepare: fn(scene, _life) { despawn(scene:) },
       settle: nothing_to_settle,
       changes: "connection 1: Removed",
+    ),
+    Row(
+      name: "PressedDeath",
+      kind: Beast,
+      prepare: fn(scene, _life) { pressed_death(scene:) },
+      settle: nothing_to_settle,
+      changes: "connection 1: Died",
     ),
     Row(
       name: "UnitStates",

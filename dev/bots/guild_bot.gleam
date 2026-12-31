@@ -3,6 +3,7 @@
 //// the codec and sends it as a world message.
 
 import bots/game_client.{type Game}
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_bank_bag_move.{type GuildBankBagMove}
 import genesis_prime/data/message/guild_bank_item_move.{type GuildBankItemMove}
 import genesis_prime/data/message/guild_bank_money_request.{
@@ -21,13 +22,27 @@ import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 /// Asks the registrar `unit_id`, whose window the client has opened, to found the guild `name`
 /// with three ranks and no holomark.
 pub fn found(game game: Game, unit_id unit_id: Int, name name: String) -> Nil {
+  register(game:, guild_type: guild_kind.guild.guild_type, unit_id:, name:)
+}
+
+/// Founds the circle `name`, which takes no registrar (`0x140584490.circle`).
+pub fn found_circle(game game: Game, name name: String) -> Nil {
+  register(game:, guild_type: guild_kind.circle.guild_type, unit_id: 0, name:)
+}
+
+fn register(
+  game game: Game,
+  guild_type guild_type: Int,
+  unit_id unit_id: Int,
+  name name: String,
+) -> Nil {
   let none = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
   game_client.send_encoded(
     game:,
     message_id: guild_register.message_id,
     encoded: guild_register.encode(GuildRegister(
       unit_id:,
-      guild_type: 1,
+      guild_type:,
       name:,
       master_rank_name: "Leader",
       council_rank_name: "Council",

@@ -27,7 +27,6 @@ import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{TimerId}
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/cooldown
-import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/creature_path
@@ -143,6 +142,7 @@ fn start(
     stay: 1,
     schematics: set.new(),
     tradeskill_tiers: dict.new(),
+    achievements: dict.new(),
     generic_unlocks: set.new(),
     looks: set.new(),
     group_id: 0,
@@ -184,9 +184,12 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
           gear: 0,
           path: 0,
           title: 0,
+          body: 0,
           guild: 0,
           tradeskills: 0,
+          achievements: 0,
           group: 0,
+          pvp_flag: 0,
         ),
         move_seq: 0,
       ),
@@ -208,9 +211,12 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
           gear: 3,
           path: 5,
           title: 0,
+          body: 0,
           guild: 0,
           tradeskills: 0,
+          achievements: 0,
           group: 0,
+          pvp_flag: 0,
         ),
         move_seq: 41,
       ),
@@ -232,9 +238,12 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
           gear: 1,
           path: 1,
           title: 0,
+          body: 0,
           guild: 0,
           tradeskills: 0,
+          achievements: 0,
           group: 0,
+          pvp_flag: 0,
         ),
         move_seq: 3,
       ),
@@ -256,9 +265,12 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
           gear: 0,
           path: 0,
           title: 0,
+          body: 0,
           guild: 0,
           tradeskills: 0,
+          achievements: 0,
           group: 0,
+          pvp_flag: 0,
         ),
         move_seq: 5,
       ),
@@ -325,9 +337,12 @@ pub fn a_unit_starts_with_an_empty_cooldown_book_test() -> Nil {
           gear: 0,
           path: 0,
           title: 0,
+          body: 0,
           guild: 0,
           tradeskills: 0,
+          achievements: 0,
           group: 0,
+          pvp_flag: 0,
         ),
         move_seq: 0,
       ),
@@ -566,17 +581,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
   assert facts.units == dict.new() as "no quest of the player counts units"
   // The other events, each the one `ToCharacter` with the facts read at the moment it comes,
   // and the unit as it was.
-  let credit =
-    Credit(
-      unit_id: 77,
-      creature_id: Creature2Id(52_900),
-      faction_id: Faction2Id(171),
-      level: 3,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )
+  let credit = kill_credit_support.credit()
   let target =
     target_group.Unit(
       creature_id: Creature2Id(52_900),
@@ -1054,17 +1059,7 @@ pub fn a_send_to_an_earlier_units_address_is_dropped_and_one_to_its_own_is_taken
       number: unit_address.number(address: entered.address) + 1,
       rank: unit_address.rank(address: entered.address),
     )
-  let credit =
-    Credit(
-      unit_id: 77,
-      creature_id: Creature2Id(52_900),
-      faction_id: Faction2Id(171),
-      level: 3,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )
+  let credit = kill_credit_support.credit()
   let sends = [
     // #(send, taken for its own: is anything changed or done, reason)
     #(

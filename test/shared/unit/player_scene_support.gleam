@@ -738,6 +738,7 @@ fn told_name(told told: map_message.Told) -> String {
         map_message.StandPlugs(..) -> "TellStandPlugs"
         map_message.PlotChanged(..) -> "TellPlotChanged"
         map_message.CallCreature(..) -> "TellCallCreature"
+        map_message.DuelTermsSet(..) -> "TellDuelTermsSet"
       }
     map_message.Ready(..) -> "TellReady"
     map_message.StealthChanged(..) -> "TellStealthChanged"
@@ -755,7 +756,8 @@ fn told_name(told told: map_message.Told) -> String {
     | map_message.Relay(..)
     | map_message.Expired(..)
     | map_message.Slain(..)
-    | map_message.KillShared(..) -> "TellMap"
+    | map_message.KillShared(..)
+    | map_message.DuelYielded(..) -> "TellMap"
   }
 }
 
@@ -813,6 +815,8 @@ fn landing_name(landing landing: map_message.Landing) -> String {
     map_message.ChangeEnd(..) -> "change end"
     map_message.CastWent(..) -> "cast went"
     map_message.AllyEvent(..) -> "ally event"
+    map_message.FoeStrike(..) -> "foe strike"
+    map_message.FoeAnswer(..) -> "foe answer"
   }
 }
 

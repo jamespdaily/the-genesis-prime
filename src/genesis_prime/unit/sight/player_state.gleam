@@ -20,11 +20,11 @@
 //// - **The hit radius** is the Race row's: a player's 0x262 has display id 0 and a
 ////   disguise changes item visuals, not the display (`hit_radius.of_playing`).
 //// - **The disposition** is the viewer's faction's toward the player's (`GetUnitDispositionTo`
-////   `0x14045a950`, with no threat entry between players); that a
-////   duel makes the opponent Hostile is a stated gap (`press.gaps`).
+////   `0x14045a950`, with no threat entry between players); the opponent of a started duel is
+////   Hostile and no ally, whatever its group (`disposition_toward`, `is_friendly`).
 //// - **The PvP flag** is bit 0 of the 0x262's flags (`IsUnitPvpFlagged`, `0x1403b48b0`) and the
-////   group id the 0x262's, then each `GroupChanged` news. A change of the PvP flag while the
-////   player is in sight reaches no viewer.
+////   group id the 0x262's, then each `GroupChanged` news. The PvP flag is the 0x262's, then each
+////   `PvpFlags` news.
 
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/unit_property.{type UnitProperty}
@@ -37,7 +37,7 @@ import genesis_prime/unit/sight/held_state.{type HeldState}
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, Some}
 import gleam/result
 
 /// A player in sight, as its viewer's client holds it.
@@ -55,6 +55,8 @@ pub type PlayerState {
     disposition: Disposition,
     pvp_flagged: Bool,
     group_id: Int,
+    /// The viewer's player is in a duel with this one.
+    dueling: Bool,
     /// The Faction2 id of its character.
     faction_id: Int,
   )
@@ -79,6 +81,11 @@ pub fn base_health_of(
   float32.of_column(number: property.value) |> result.map(float.round)
 }
 
+/// Whether a unit with these PvP flags is flagged: bit 0 (`IsUnitPvpFlagged`, `0x1403b48b0`).
+pub fn flagged(pvp_flags pvp_flags: Int) -> Bool {
+  int.bitwise_and(pvp_flags, 1) == 1
+}
+
 /// Whether the player is in the group `group_id`, 0 for no group: both ids are non-zero and
 /// equal (`UnitsShareGroup` `0x140561e60`).
 pub fn shares_group(group_id group_id: Int, state state: PlayerState) -> Bool {
@@ -88,9 +95,39 @@ pub fn shares_group(group_id group_id: Int, state state: PlayerState) -> Bool {
 /// Whether the player is Friendly to a caster in the group `group_id` (0 for none): a member of
 /// that group, whatever its faction, or a player of a Friendly faction. The client asks for the
 /// group after a duel, a threat and the caster's PvP flag, and before the faction's level
-/// (`GetUnitDispositionTo` `0x14045a950`).
+/// (`GetUnitDispositionTo` `0x14045a950`). The viewer's duel opponent is never Friendly,
+/// whatever its group and faction: the client asks for the duel first.
 pub fn is_friendly(group_id group_id: Int, state state: PlayerState) -> Bool {
-  shares_group(group_id:, state:) || state.disposition == faction_level.Friendly
+  !state.dueling
+  && {
+    shares_group(group_id:, state:)
+    || state.disposition == faction_level.Friendly
+  }
+}
+
+/// The player's disposition toward the viewer beyond its group: Hostile for the viewer's duel
+/// opponent (`0x14045a950`), else its faction's.
+pub fn disposition_toward(state state: PlayerState) -> Disposition {
+  case state.dueling {
+    True -> faction_level.Hostile
+    False -> state.disposition
+  }
+}
+
+/// Whether a cast may put no row on the unit `unit_id`, for a caster in the group `group_id`
+/// (0 for none): its duel opponent, on which only the blows land, and every player who is not
+/// its ally (`is_friendly`), whom an attack may not strike outside a duel. `player` is what the
+/// caster's picture holds of the unit, `Error(Nil)` for a unit that is no player in its sight.
+/// A server rule: the client takes a press at a flagged player and leaves its rows to the
+/// server.
+pub fn takes_no_row(
+  unit_id unit_id: Int,
+  player player: Result(PlayerState, Nil),
+  group_id group_id: Int,
+  duel_opponent duel_opponent: Option(Int),
+) -> Bool {
+  duel_opponent == Some(unit_id)
+  || result.map(player, is_friendly(group_id:, state: _)) == Ok(False)
 }
 
 /// Whether a spell with these valid targets takes the player by its group, for a caster in the

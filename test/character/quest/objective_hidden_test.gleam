@@ -22,6 +22,24 @@
 ////   data 0).
 //// - quest 1859: objective 0 is 1962 (type 5, flags 0, data 0), objective 1 is 1963 (type
 ////   2).
+////
+//// "Breaching the Core" (Quest2 8356), played through:
+//// - `QuestObjective` 14871 (type 17): a visit of WorldZone 2306, The Core, which the pad at
+////   WorldLocation2 33436 leads into.
+//// - `QuestObjective` 15195 (type 14, count 6, TargetGroup 5578): a checklist of the
+////   Defiled Consoles (Creature2 42552), which the place file `the_core` stands.
+//// - `QuestObjective` 16146 (type 5): the Entity is driven out, which the server takes as
+////   done once the goal opens. 16069 and 16070 (type 5, flags 0x28) are hidden.
+//// - Drusera (Creature2 41756) receives it.
+////
+//// Hidden goals no creature can count (`objective.uncountable_hidden`), a server guess:
+//// - quest 5633 (Into the Wild): objective 0 is 8329 (type 22), 1 is 8565 (type 5, flags 8,
+////   count 3, no marker), 2 is 8566 (type 5, flags 8, count 2, nothing links it). Creature2
+////   24399 alone links 8565, and the world database holds no spawn of it.
+//// - quest 4761 slot 1 (7821) and quest 5374 slot 2 (14716): hidden, no marker, linked by
+////   Creature2 21444 and 23694, which the world database stands.
+//// - quest 4829 slot 0 (13809) and quest 5360 slots 1 to 4 (7876 to 7879): hidden and linked,
+////   each with a marker.
 
 import character/world_entry_support
 import genesis_prime/character/quest/communicator
@@ -33,14 +51,22 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/quest_log as quest_message
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Item2Id, PrerequisiteId, Quest2Id}
+import genesis_prime/data/table/id.{
+  Item2Id, PrerequisiteId, Quest2Id, QuestObjectiveId, WorldLocation2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/checklist_index
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/platform/store/store.{
   type HeldItem, type QuestRow, HeldItem,
 }
+import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
@@ -53,17 +79,24 @@ import gleam/string
 import support/character_tables
 import support/client_tables
 import support/content_support
+import support/database_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/item_builder
 import support/place_support
 import support/planted_table.{Integer}
+import support/quest_plan_support
 import support/quest_support
 import support/settle_support
 import tools/owned_test
+import unit/movement/pad_support
 import unitest
 
 const nature = 6296
+
+const breaching = 8356
+
+const console = 42_552
 
 fn settled(
   log log: quest_log.QuestLog,
@@ -1375,4 +1408,257 @@ pub fn a_script_with_a_count_above_one_is_set_to_its_count_test() -> Nil {
       SendState(quest_id: nature, state: 2),
     ]
     as "opcode.0x361 sets the script to its count in one message"
+}
+
+const into_the_wild = 5633
+
+/// The rows of no table and the hidden goals no creature can count where these Creature2
+/// ids stand.
+fn rows_standing(
+  tables tables: table_store.Tables,
+  standing standing: List(Int),
+) -> objective.ScriptRows {
+  objective.ScriptRows(
+    ..objective.no_rows(),
+    uncountable_hidden: objective.uncountable_hidden(
+      tables:,
+      standing: set.from_list(standing),
+    ),
+  )
+}
+
+/// The `Script` of the objective at `index` of the quest under these rows.
+fn script(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+  rows rows: objective.ScriptRows,
+) -> objective.Script {
+  objective.script_of(
+    tables:,
+    quest_id:,
+    index:,
+    objective: quest_support.objective_at(tables:, quest_id:, index:),
+    arrival_objectives: set.new(),
+    scripts: rows,
+  )
+}
+
+pub fn a_hidden_goal_whose_linked_creature_stands_nowhere_is_done_with_the_quest_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let rows = rows_standing(tables:, standing: [])
+  assert script(tables:, quest_id: into_the_wild, index: 1, rows:)
+    == objective.StandInWithQuest
+    as "nothing that links 8565 stands, so it is done with the quest"
+  let stood = rows_standing(tables:, standing: [24_399])
+  assert script(tables:, quest_id: into_the_wild, index: 1, rows: stood)
+    == objective.UsedByCreature
+    as "with its creature standing a use counts it"
+}
+
+pub fn a_hidden_goal_whose_linked_creature_stands_still_waits_for_its_use_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let places = [#(4761, 1), #(5374, 2)]
+  let stood = rows_standing(tables:, standing: [21_444, 23_694])
+  let gone = rows_standing(tables:, standing: [])
+  list.each(places, fn(place) {
+    let #(quest_id, index) = place
+    assert script(tables:, quest_id:, index:, rows: stood)
+      == objective.UsedByCreature
+      as {
+        "a standing creature counts the goal of " <> int.to_string(quest_id)
+      }
+    assert script(tables:, quest_id:, index:, rows: gone)
+      == objective.StandInWithQuest
+      as {
+        "only its creature keeps the goal of "
+        <> int.to_string(quest_id)
+        <> " a use's"
+      }
+  })
+}
+
+pub fn a_hidden_goal_with_a_marker_still_waits_for_its_use_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // No creature stands, so only the marker keeps these out of the set 8565 is in.
+  let tables = character_tables.shared()
+  let rows = rows_standing(tables:, standing: [])
+  assert script(tables:, quest_id: into_the_wild, index: 1, rows:)
+    == objective.StandInWithQuest
+    as "with no creature standing the unmarked 8565 is done with the quest"
+  list.each(
+    [#(4829, 0), #(5360, 1), #(5360, 2), #(5360, 3), #(5360, 4)],
+    fn(place) {
+      let #(quest_id, index) = place
+      assert script(tables:, quest_id:, index:, rows:)
+        == objective.UsedByCreature
+        as {
+          "the marked goal of "
+          <> int.to_string(quest_id)
+          <> " at slot "
+          <> int.to_string(index)
+          <> " waits for its use"
+        }
+    },
+  )
+}
+
+pub fn the_scouting_of_quest_5633_achieves_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  // The player stands at the marker of the scouting, QuestObjective 8329.
+  let scouting =
+    quest_support.objective_at(tables:, quest_id: into_the_wild, index: 0)
+  let assert Ok(row) =
+    quest_objective.get(tables:, id: QuestObjectiveId(scouting.objective_id))
+    as "the fixture holds QuestObjective 8329"
+  let assert Ok(marker) =
+    world_location2.get(
+      tables:,
+      id: WorldLocation2Id(row.world_locations_id_indicator00),
+    )
+    as "the fixture holds the scouting's marker"
+  let done =
+    settle_support.settled(
+      log: quest_support.fresh(quest_id: into_the_wild),
+      tables:,
+      items: [],
+      place: place_support.at(
+        world_id: marker.world_id,
+        world_zone_id: marker.world_zone_id,
+        x: marker.position0,
+        y: marker.position1,
+        z: marker.position2,
+      ),
+      arrivals: set.new(),
+      rows: rows_standing(tables:, standing: []),
+      held: set.new(),
+    )
+  assert quest_log.stored_state(log: done.log, quest_id: into_the_wild) == 2
+    as "the scouting and the two hidden goals are done, so the quest is Achieved"
+  assert list.filter(done.effects, fn(effect) {
+      case effect {
+        SendProgress(..) -> True
+        SendState(..) | CompleteByServer(..) | objective.ReleaseUnit(..) ->
+          False
+      }
+    })
+    == [
+      SendProgress(quest_id: into_the_wild, objective_index: 0, progress: 1),
+      SendProgress(quest_id: into_the_wild, objective_index: 1, progress: 3),
+      SendProgress(quest_id: into_the_wild, objective_index: 2, progress: 2),
+    ]
+    as "each goal is sent at its count"
+}
+
+/// The six consoles of The Core as the place file stands them, each as the event a use of
+/// it gives the quest, with the checklist index the load gives its spawn.
+fn console_uses(
+  tables tables: table_store.Tables,
+) -> List(objective_event.Event) {
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let consoles =
+    list.filter(content_support.stored_spawns(database:), fn(row) {
+      row.creature_id == console
+    })
+  let indexes =
+    list.map(consoles, fn(row) {
+      checklist_index.Candidate(
+        spawn: row.id,
+        world_id: row.world_id,
+        unit: quest_support.unit_of(creature: console),
+      )
+    })
+    |> checklist_index.checklists(tables:, candidates: _)
+    |> checklist_index.indexes
+  list.map(consoles, fn(row) {
+    let SpawnId(spawn) = row.id
+    let assert Ok(index) = dict.get(indexes, row.id)
+      as "a checklist counts the console"
+    let assert objective_event.Used(..) as used =
+      quest_support.a_use_event(creature: console, spawn:, by_item: False)
+    objective_event.Used(..used, checklist_index: index)
+  })
+}
+
+/// The settle of the log with the player at The Core's end of the pad into it.
+fn settled_in_the_core(
+  log log: quest_log.QuestLog,
+  tables tables: table_store.Tables,
+) -> Advanced {
+  let landing =
+    list.find(pad_support.stored_teleporters().by_place, fn(teleporter) {
+      teleporter.pad == quest_plan_support.place_of(33_436)
+    })
+  let assert Ok(teleporter) = landing as "a pad at WorldLocation2 33436"
+  settle_support.settled_in(
+    zones: top_zone.chain(
+      tables:,
+      world_zone_id: start_place.world_zone_id(teleporter.landing),
+    ),
+    log:,
+    tables:,
+    items: [],
+    place: teleporter.landing,
+    arrivals: set.new(),
+    rows: objective.no_rows(),
+    held: set.new(),
+  )
+}
+
+pub fn breaching_the_core_is_done_by_the_way_in_and_six_consoles_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let tables = character_tables.shared()
+  let accepted = quest_support.fresh(quest_id: breaching)
+  let arrived = settled_in_the_core(log: accepted, tables:)
+  assert arrived.effects
+    == [
+      SendProgress(quest_id: breaching, objective_index: 0, progress: 1),
+    ]
+    as "14871: the way in is the visit, and the consoles are still to do"
+  let uses = console_uses(tables:)
+  assert list.length(uses) == 6 as "the setup: six consoles stand"
+  let cleansed =
+    list.fold(uses, arrived.log, fn(log, event) {
+      quest_support.advanced(tables:, log:, event:).log
+    })
+  assert quest_log.stored_state(log: cleansed, quest_id: breaching) == 1
+    as "16146 is open and the quest still Accepted before the settle"
+  let done = settled_in_the_core(log: cleansed, tables:)
+  assert list.take(done.effects, 3)
+    == [
+      SendProgress(quest_id: breaching, objective_index: 2, progress: 1),
+      SendProgress(quest_id: breaching, objective_index: 3, progress: 1),
+      SendProgress(quest_id: breaching, objective_index: 4, progress: 1),
+    ]
+    as "16146 as soon as it opens, and the two hidden goals with it"
+  assert quest_log.stored_state(log: done.log, quest_id: breaching) == 2
+    as "Achieved"
+  assert list.map(
+      communicator.receivers_of(tables:, quest_id: breaching),
+      fn(receiver) { receiver.0 },
+    )
+    == [41_756]
+    as "Drusera takes it"
+}
+
+pub fn a_console_counts_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let tables = character_tables.shared()
+  let arrived =
+    settled_in_the_core(log: quest_support.fresh(quest_id: breaching), tables:)
+  let assert [first, second, ..] = console_uses(tables:)
+    as "the setup: the consoles stand"
+  let once = quest_support.advanced(tables:, log: arrived.log, event: first)
+  assert once.effects != [] as "the first use counts"
+  let again = quest_support.advanced(tables:, log: once.log, event: first)
+  assert again == Advanced(log: once.log, effects: [])
+    as "the same console adds nothing and sends nothing"
+  let other = quest_support.advanced(tables:, log: once.log, event: second)
+  assert other.effects != [] as "another console counts"
 }

@@ -7,6 +7,7 @@
 
 import character/quest/tutorial_support
 import genesis_prime/character/item_store/store_catalog
+import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/manifest
 import genesis_prime/data/table/creature2
@@ -107,6 +108,7 @@ pub const numbers: GameNumbers =
     kill_money_factor: 1.25,
     kill_money_spread: 0.25,
     refund_window_ms: 7_200_000,
+    pvp_flag_off_ms: 300_000,
     craft_hot_distance: 1.0,
     craft_warm_distance: 2.5,
     gear_death_loss_percent: 5,
@@ -865,6 +867,7 @@ pub fn beast_attack() -> Attack {
     leaves_out: [],
     holds_ms: 0,
     area_effects: set.new(),
+    gates: dict.new(),
   )
 }
 
@@ -1037,21 +1040,42 @@ pub fn started_with_sets(
   kinds kinds: Kinds,
   sets sets: creature_set.Sets,
 ) -> List(Spawn) {
-  let selection =
-    spawn.select_routed(
-      kills: set.new(),
-      rows:,
-      tables:,
-      formulas: rating_support.formulas(),
-      kinds:,
-      vendor_creatures: set.new(),
-      factions: creature_faction.none(),
-      sets:,
-      bound_of: spawn.no_bound,
-      grounds: dict.new(),
-    )
-  let assert Ok(world) = dict.get(selection.worlds, 3460)
-    as "the rows are in World 3460"
+  started_in_world(world_id: 3460, tables:, rows:, kinds:, sets:)
+}
+
+/// The content load's selection over these rows with the client's tables, these kinds and
+/// creature sets, and no kill objective, vendor, chosen faction, route or ground.
+pub fn selection_of(
+  tables tables: table_store.Tables,
+  rows rows: List(Row),
+  kinds kinds: Kinds,
+  sets sets: creature_set.Sets,
+) -> spawn.Selection {
+  spawn.select_routed(
+    kills: set.new(),
+    rows:,
+    tables:,
+    formulas: rating_support.formulas(),
+    kinds:,
+    vendor_creatures: set.new(),
+    factions: creature_faction.none(),
+    sets:,
+    bound_of: spawn.no_bound,
+    grounds: dict.new(),
+  )
+}
+
+/// The same for rows of the world `world_id`.
+pub fn started_in_world(
+  world_id world_id: Int,
+  tables tables: table_store.Tables,
+  rows rows: List(Row),
+  kinds kinds: Kinds,
+  sets sets: creature_set.Sets,
+) -> List(Spawn) {
+  let selection = selection_of(tables:, rows:, kinds:, sets:)
+  let assert Ok(world) = dict.get(selection.worlds, world_id)
+    as "the rows are in the world"
   dict.values(world.by_id)
   |> list.sort(fn(first, second) {
     let SpawnId(first_number) = first.id
@@ -1236,6 +1260,11 @@ fn put_worlds(
   creature_route_book.put(key:, book:)
   content_spawn.put_reused_unit_objectives(key:, objectives: set.new())
   content_spawn.put_virtual_pane_objectives(key:, objectives: set.new())
+  objective_set.put(
+    key:,
+    table: objective.uncountable_hidden_table,
+    objectives: set.new(),
+  )
   content_spawn.put_bind_places(key:, places: dict.new())
   content_spawn.put_loaded_spawns(
     key:,
@@ -1405,6 +1434,7 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
       leaves_out: [],
       holds_ms: 0,
       area_effects: set.from_list([131_967]),
+      gates: dict.new(),
     ),
     cooldown_ms: 10_000,
     first_ms: 0,
@@ -1535,6 +1565,7 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
       leaves_out: [],
       holds_ms: 0,
       area_effects: set.from_list([132_757]),
+      gates: dict.new(),
     ),
     cooldown_ms: 10_000,
     first_ms: 0,

@@ -70,7 +70,6 @@ import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{
   type Item2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id, Spell4Id,
 }
-import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{
@@ -149,6 +148,7 @@ import genesis_prime/unit/cast/state.{
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/cast/tool_press
 import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/sight/player_state
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/item_use
 import genesis_prime/unit/spell/proc
@@ -1015,7 +1015,6 @@ pub fn use_item(
     Result(Nil, cast_result.CastResult),
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
-  tables tables: table_store.Tables,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   target_of target_of: fn(Int) -> activate.Target,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
@@ -1032,7 +1031,6 @@ pub fn use_item(
     late_check:,
     activations:,
     shortcuts:,
-    tables:,
     item_cast_of:,
     target_of:,
     in_cast_group:,
@@ -1104,7 +1102,6 @@ fn item_used(
     Result(Nil, cast_result.CastResult),
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
-  tables tables: table_store.Tables,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   target_of target_of: fn(Int) -> activate.Target,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
@@ -1166,7 +1163,6 @@ fn item_used(
             target:,
             activations:,
             shortcuts:,
-            tables:,
             item:,
             place: press.item,
             item_cast_of:,
@@ -1263,7 +1259,6 @@ fn item_spell_cast(
   target target: activate.Target,
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
-  tables tables: table_store.Tables,
   item item: Item2Id,
   place place: ItemPlace,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
@@ -1333,15 +1328,7 @@ fn item_spell_cast(
       |> result.map(fn(checked) { #(checked, gives) })
     shortcut_spell.PlayedAtAUnit(spell:) ->
       case
-        tool_press.judged(
-          cast:,
-          caster:,
-          spell:,
-          place:,
-          unit_id:,
-          target:,
-          tables:,
-        )
+        tool_press.judged(cast:, caster:, spell:, place:, unit_id:, target:)
       {
         Error(tool_press.NotInToolSlot) ->
           Ok(
@@ -1812,6 +1799,7 @@ fn aimed_shortcut(
     False,
       activate.Usable(
         creature_id:,
+        faction_id:,
         creature:,
         checklist_index:,
         body:,
@@ -1826,6 +1814,7 @@ fn aimed_shortcut(
       aimed_at_a_creature(
         press: AimedPress(..press, held:, unit_states:),
         creature_id:,
+        faction_id:,
         creature:,
         checklist_index:,
         target_body: body,
@@ -1844,6 +1833,7 @@ fn aimed_shortcut(
 fn aimed_at_a_creature(
   press press: AimedPress,
   creature_id creature_id: Int,
+  faction_id faction_id: Int,
   creature creature: activate.Creature,
   checklist_index checklist_index: Int,
   target_body target_body: activate.Body,
@@ -1862,6 +1852,7 @@ fn aimed_at_a_creature(
       aimed_in_group(
         press:,
         creature_id:,
+        faction_id:,
         creature:,
         checklist_index:,
         target_body:,
@@ -1875,6 +1866,7 @@ fn aimed_at_a_creature(
 fn aimed_in_group(
   press press: AimedPress,
   creature_id creature_id: Int,
+  faction_id faction_id: Int,
   creature creature: activate.Creature,
   checklist_index checklist_index: Int,
   target_body target_body: activate.Body,
@@ -1898,6 +1890,7 @@ fn aimed_in_group(
       aimed_in_range(
         press:,
         creature_id:,
+        faction_id:,
         checklist_index:,
         target_body:,
         alive:,
@@ -1953,6 +1946,7 @@ fn cast_group_of(
 fn aimed_in_range(
   press press: AimedPress,
   creature_id creature_id: Int,
+  faction_id faction_id: Int,
   checklist_index checklist_index: Int,
   target_body target_body: activate.Body,
   alive alive: Bool,
@@ -1992,6 +1986,7 @@ fn aimed_in_range(
           caster: press.caster,
           unit_id: press.unit_id,
           creature_id:,
+          faction_id:,
           checklist_index:,
           in_combat:,
           dead: !alive,
@@ -5287,9 +5282,9 @@ fn round_closed_for(
 /// `0x14045e740`), so the server's 0x7fe is the end its viewers see. Every stealth
 /// source drops, and a stealthed caster's `StealthChanged` comes after the casts'
 /// 0x7fe, followed by the casts of the procs the death fires: the `Died` procs first,
-/// then those for the stealth it ended. The casts it leaves are the standing spells' and,
-/// of their trees, the children that no time ends: each stays live or lingering with its
-/// nodes, its modifiers, its pending timers, its stealth sources, its procs and its field,
+/// then those for the stealth it ended. The casts it leaves are the standing spells',
+/// of their trees the children that no time ends, and the licences and buffs of rented mounts:
+/// each stays live or lingering with its nodes, its modifiers, its pending timers, its stealth sources, its procs and its field,
 /// and nothing is written for it (`cast_proc.standing_set_aside`); the delayed fires of its
 /// procs are the exception, dropped with their timers cancelled, since the holder they wait
 /// for is gone (`cast_proc.proc_fires_dropped`).
@@ -6121,6 +6116,24 @@ pub fn level_up_started(
   now now: Now,
 ) -> #(State, List(Effect)) {
   own_cast_started(cast:, caster:, spell:, now:, reserved: [])
+}
+
+/// The buff of a rented mount: a cast of the player's own, as the server's other starts, whose
+/// node lasts `left_ms` in place of the row's durationTime. The player pressed nothing, so the
+/// server's global cooldown is as it was (the server's choice). The client starts its own at
+/// the 0x7ff of its player's spell (`0x14046afc0`).
+pub fn lent_started(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  left_ms left_ms: Int,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  let spell = spell_plan.lasting_for(spell:, duration_ms: left_ms)
+  let global_ends = cast.global_cooldown_ends_ms
+  let #(cast, effects) =
+    own_cast_started(cast:, caster:, spell:, now:, reserved: [])
+  #(State(..cast, global_cooldown_ends_ms: global_ends), effects)
 }
 
 /// The press of a message that names no client cast id: the combat sprint's, which the client's
@@ -7170,6 +7183,7 @@ fn go(
           listed: aimed.units,
         )
         |> cast_frame.drains_listed_plain(drains: spell.drains)
+        |> cast_frame.rental_lives_told(spell:)
       let missed = cast_frame.missed_message(cast_id:, struck:)
       let going =
         list.flatten([
@@ -7430,7 +7444,7 @@ fn go(
                 by_item:,
                 cast_id: Some(cast_id),
               ),
-              ..used_unit_removals(activating:, now_ms:)
+              ..used_unit_ends(activating:, now_ms:)
             ]
             False -> []
           }
@@ -8117,6 +8131,12 @@ fn unit_refusals(
 /// The walk after one row: an entry for the row on each unit its aim names that `stands`,
 /// passes the struck gates and passes the row's target apply prerequisite, a debug line for
 /// each the server cannot tell, and the rolls left (`cast_gate.reaching`).
+///
+/// No row reaches a player the cast may put none on (`player_state.takes_no_row`): the
+/// caster's duel opponent, so that nothing of a duel outlasts it, and any player who is no
+/// ally, whom an attack may not strike. A debug line says so for each row that names one. A row
+/// that takes the caster's own changes off (`RemoveEffect`) still does, since those are from
+/// before.
 fn reach_units(
   walk walk: Walk,
   planned planned: spell_effect.PlannedEffect(spell_plan.Kind),
@@ -8131,7 +8151,8 @@ fn reach_units(
   gates_passed gates_passed: Dict(Int, List(Int)),
   target_verdict target_verdict: TargetVerdict,
 ) -> Walk {
-  let standing =
+  let leaves_nothing = result.is_ok(spell_plan.as_remove(planned.kind))
+  let #(withheld, named) =
     cast_gate.rows_with_units(
       rows: [row],
       aim: fn(_) { aim },
@@ -8139,7 +8160,26 @@ fn reach_units(
       primary_target: live.primary_target,
       struck:,
     )
-    |> list.filter(stands)
+    |> list.partition(fn(entry) {
+      !leaves_nothing
+      && player_state.takes_no_row(
+        unit_id: entry.1,
+        player: dict.get(caster.other_players, entry.1),
+        group_id: caster.group_id,
+        duel_opponent: caster.duel_opponent,
+      )
+    })
+  let left_out =
+    list.map(withheld, fn(entry) {
+      Log(
+        level: LogDebug,
+        text: what
+          <> " on unit "
+          <> int.to_string(entry.1)
+          <> " is not applied: the player is the caster's duel opponent, on which nothing lasts, or no ally, on which an attack puts nothing",
+      )
+    })
+  let standing = list.filter(named, stands)
   let answered = fn(entry: #(row, Int)) {
     cast_gate.heal_answered(kind: planned.kind, struck:, unit_id: entry.1)
   }
@@ -8169,7 +8209,7 @@ fn reach_units(
         Reached(effect: planned, unit_id: entry.1, product: Plain)
       }),
     ),
-    logs: list.append(walk.logs, logs),
+    logs: list.flatten([walk.logs, left_out, logs]),
     rolls:,
   )
 }
@@ -8513,9 +8553,9 @@ fn removed_by_go(
   )
 }
 
-/// The removal of the used unit that each DespawnUnit row of the activation tells the map at
-/// the cast's last go, each after the row's delay (`activate.despawn_reading`).
-fn used_unit_removals(
+/// The end of the used unit that each row of the activation that ends it tells the map at the
+/// cast's last go, each after the row's delay (`activate.UsedUnitDespawn`).
+fn used_unit_ends(
   activating activating: Activating,
   now_ms now_ms: Int,
 ) -> List(Effect) {
@@ -8524,6 +8564,7 @@ fn used_unit_removals(
       unit_id: activating.unit_id,
       went_at_ms: now_ms,
       delay_ms: row.delay_ms,
+      end: row.end,
     )
   })
 }

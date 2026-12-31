@@ -40,6 +40,9 @@
 ////   (`despawn_reading`) or is left out with its reason (`activate_rows_of`). A use that
 ////   releases the unit (objective `ReleaseUnit`) ends a listed row's node with it, so that
 ////   row shows for no time.
+//// - **Damage that destroys the used unit** is the one damage the cast applies: rows on that
+////   unit alone whose shares of its maximum health add up to all of it end it by death
+////   (`destroyed_by`, Spell4Effects 104399).
 //// - **The target's life** is judged before the range: the spell's target row says a dead
 ////   creature is refused 106 or a living one 107 (`CheckCastUnitTargetRange`,
 ////   `0x1403b2240`). A unit hostile to the player or in combat is offered no use at all
@@ -67,10 +70,12 @@ import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/data/table/tradeskill_harvesting_info
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/combat/damage
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/mount_rental
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/recall_spells.{type Recalls}
 import genesis_prime/shared/spell/spell_plan.{type Limits, type Spell, Limits}
@@ -150,17 +155,41 @@ const path_lock_flag = 0x80
 /// for a player, and the client words 0x6c and 0x148 that make the pick 0, are not read
 /// (`pick`).
 pub fn offers_click(row row: creature2.Creature2) -> Bool {
+  offers_its_spell(row:) && !path_locked(row)
+}
+
+/// Whether the client offers the creature's own activate spell once no path lock holds it: a
+/// column names a spell, activationFlags bit 0x800 is clear and the datacube and the datacube
+/// volume are 0.
+fn offers_its_spell(row row: creature2.Creature2) -> Bool {
   list.any(creature_of(row:).columns, fn(column) { column.spell4_id != 0 })
   && int.bitwise_and(row.activation_flags, no_spell_offer_flag) == 0
   && row.datacube_id == 0
   && row.datacube_volume_id == 0
-  && !path_locked(row)
 }
 
 /// Whether the creature's clicks are locked to the path kinds unless its quest link is open:
 /// uiFlags bit 0x80 (`0x14046c6a0`).
 pub fn path_locked(row row: creature2.Creature2) -> Bool {
   int.bitwise_and(row.ui_flags, path_lock_flag) != 0
+}
+
+/// Whether the client offers a click on a path-locked creature once a gate of its own opens:
+/// an open link lifts the path lock (`Creature2.objective_link`). The gate is its
+/// `prerequisiteIdAnimState`, with conditions on achievements and open questions alone, and
+/// `questAnimStateId` names no quest, so no quest's state holds it closed.
+pub fn offers_click_through_own_gate(
+  activations activations: Activations,
+  row row: creature2.Creature2,
+) -> Bool {
+  offers_its_spell(row:)
+  && path_locked(row)
+  && row.quest_anim_state_id == 0
+  && case dict.get(activations.prerequisites, row.prerequisite_id_anim_state) {
+    Ok(gate) ->
+      prerequisite.reads_achievements_and_questions_alone(prerequisite: gate)
+    Error(Nil) -> False
+  }
 }
 
 /// Which spell a creature casts for a player.
@@ -261,16 +290,24 @@ pub type ActivateEffect {
   ActivateEffect(effect_id: Spell4EffectsId, delay_ms: Int, phase_flags: Int)
 }
 
-/// A DespawnUnit row of an activate spell that removes the unit the player used: its row and
-/// the delay, in milliseconds from the go, after which the unit leaves.
+/// How the unit the player used ends.
+pub type UsedUnitEnd {
+  /// A DespawnUnit row removes it: it leaves the field with no death.
+  Leaves
+  /// A damage row takes all of its health: it dies as of a killing blow.
+  Dies
+}
+
+/// A row of an activate spell that ends the unit the player used: its row, the delay, in
+/// milliseconds from the go, after which the unit ends, and how it ends.
 pub type UsedUnitDespawn {
-  UsedUnitDespawn(effect_id: Spell4EffectsId, delay_ms: Int)
+  UsedUnitDespawn(effect_id: Spell4EffectsId, delay_ms: Int, end: UsedUnitEnd)
 }
 
 /// What the plans hold of an activate spell.
 pub type Planned {
-  /// The spell's plan, its Activate effects in row order, the DespawnUnit rows that remove the
-  /// used unit (`despawn_reading`), the rows aimed at the target that the activate cast drops
+  /// The spell's plan, its Activate effects in row order, the rows that end the used unit
+  /// (`despawn_reading`, `destroyed_by`), the rows aimed at the target that the activate cast drops
   /// (`Dropped`), its Spell4 limits and its cast group
   /// (Spell4Base.targetGroupIdCastGroup, 0 for none; `passes_cast_group` tests it). A
   /// spell of a method the cast rule does not
@@ -601,10 +638,12 @@ fn harvest_prerequisite_ids(tables tables: table_store.Tables) -> List(Int) {
 }
 
 /// The ids of the Prerequisite rows the items name (`Item2.prerequisiteId`), which UseItem
-/// evaluates before it starts the item's cast (`0x1403998e0`).
+/// evaluates before it starts the item's cast (`0x1403998e0`), and the one the server evaluates
+/// for the licence of a rented mount (`mount_rental.no_licence_runs`).
 fn item_prerequisite_ids(tables tables: table_store.Tables) -> List(Int) {
   item2.all(tables)
   |> list.map(fn(row) { row.prerequisite_id })
+  |> list.prepend(mount_rental.no_licence_runs)
   |> list.filter(fn(prerequisite_id) { prerequisite_id != 0 })
   |> list.unique
 }
@@ -657,7 +696,8 @@ fn planned(
 pub fn gaps() -> List(gap.Entry) {
   [
     "An activate cast does not test the target's crowd-control state, fight state or creature word 0x1e4 against the Spell4Conditions mask of its spell, and passes bit 5 of the mask without testing it, because the meaning of the unit word 0xc4 that bit reads is not decoded.",
-    "An activate cast strikes no unit: of the effects the strike would apply to the target or an area it puts only a Fluff or Scale row aimed at the primary target, behind no target apply prerequisite, on the unit it uses. It leaves out, with one log line for the spell, every other such row aimed at the used unit alone behind no target apply prerequisite (a Proxy, Damage, ForcedMove, CrowdControlState, SpellForceRemove or property row), so the unit is used and that effect does not happen; a spell with such a row that also reaches the area or the caster, or holds a target apply prerequisite, is refused, except the kinds the entries on dropped, despawn and quest-advance effects name. A left-out Proxy row is judged by its own aim, so what its spell does to the area or the caster is lost with it: the explosion of the spells 33213, 34728 and 35706, and the teleport of 71989, whose panel (Creature2 62252) counts a use and moves nobody.",
+    "An activate cast strikes no unit: of the effects the strike would apply to the target or an area it puts only a Fluff or Scale row aimed at the primary target, behind no target apply prerequisite, on the unit it uses. It leaves out, with one log line for the spell, every other such row aimed at the used unit alone behind no target apply prerequisite (a Proxy, ForcedMove, CrowdControlState, SpellForceRemove or property row, or a Damage row that does not destroy the unit), so the unit is used and that effect does not happen; a spell with such a row that also reaches the area or the caster, or holds a target apply prerequisite, is refused, except the kinds the entries on dropped, despawn and quest-advance effects name. A left-out Proxy row is judged by its own aim, so what its spell does to the area or the caster is lost with it: the explosion of the spells 33213, 34728 and 35706, and the teleport of 71989, whose panel (Creature2 62252) counts a use and moves nobody.",
+    "An activate cast reads damage on the used unit alone, behind no apply prerequisite, with no tick, whose shares of the target's maximum health add up to all of it, as the death of that creature after the row's delay counted from the go. It pays as any kill does (experience, money, listed loot, guild influence and challenge counts) every player whose press went off before the death, and no record shows that. It applies no mitigation or deflection, and neither a guard nor a state that blocks hostile effects stops the death: a guess. The explosion on screen is not proven, since no row of the spell shows one: the client plays the model's death animation, if it has one. A use that releases the creature at the go (creatures 24444 and 55048) takes it off the field before its death. An item's cast of a spell with an Activate row does the same to the creature it names, and one with none leaves the death out with a log line. It destroys no static object.",
     "A use of a quest object that counts for the player's objective releases the object at the go, so the Fluff or Scale row its spell puts on it shows for no time: spell 31873 on creature 26259 of quest 5891 has a Fluff row of 5,000 ms, and its 0x7f4, 0x7fe and 0x355 go out together.",
     "The node an activate cast puts on the unit it uses carries no life of the creature, so the creature is not told of it: a player who comes into sight of the unit while the caster is out of that player's sight is not shown its Fluff or Scale row (spell 56996 puts one of 300,000 ms on creature 37515), and a stack group that holds one set for all casters counts only the presser's own casts there.",
     "An activate cast drops a Heal, RavelSignal or UnitStateSet effect aimed at the target or an area, the last two with one log line for the spell, so a spell with such an effect stays usable without it.",
@@ -716,32 +756,19 @@ fn planned_rows(
         <> int.to_string(spell4_id)
         <> " aims at the target or an area, and the activate cast strikes no one",
       )
-    Ok(ActivateRows(effects:, despawns:, dropped:)) -> {
+    Ok(ActivateRows(effects:, despawns:, destroying:, dropped:)) -> {
       // A spell only an item casts is no use of a creature without an Activate row
-      // (`cast.makes_a_use`), so the cast tells no removal of the unit it names.
+      // (`cast.makes_a_use`), so the cast tells no end of the unit it names.
       let #(despawns, dropped) = case item_only && effects == [] {
-        True -> #(
-          [],
-          Dropped(
-            ..dropped,
-            despawns: list.append(
-              dropped.despawns,
-              list.map(despawns, fn(read) {
-                LeftOut(
-                  effect_id: read.effect_id,
-                  why: "an item's cast of a spell with no Activate row is no use of a creature, so the unit it names is not removed",
-                )
-              }),
-            ),
-          ),
-        )
+        True -> #([], without_a_use(dropped:, despawns:))
         False -> #(despawns, dropped)
       }
       Planned(
         spell: spell_plan.Spell(
           ..spell,
           effects: list.filter(spell.effects, fn(effect) {
-            !list.any(dropped.left_out, fn(row) {
+            !list.contains(destroying, effect.effect_id)
+            && !list.any(dropped.left_out, fn(row) {
               row.effect_id == effect.effect_id
             })
           }),
@@ -761,6 +788,30 @@ fn planned_rows(
   }
 }
 
+/// What an item's cast that is no use of a creature drops of the rows that end the unit it
+/// names: its removals among the DespawnUnit rows, its death among the rows left out.
+fn without_a_use(
+  dropped dropped: Dropped,
+  despawns despawns: List(UsedUnitDespawn),
+) -> Dropped {
+  let #(removals, deaths) =
+    list.partition(despawns, fn(read) { read.end == Leaves })
+  let not_ended = fn(reads: List(UsedUnitDespawn), ended: String) {
+    list.map(reads, fn(read) {
+      LeftOut(
+        effect_id: read.effect_id,
+        why: "an item's cast of a spell with no Activate row is no use of a creature, so the unit it names is not "
+          <> ended,
+      )
+    })
+  }
+  Dropped(
+    ..dropped,
+    despawns: list.append(dropped.despawns, not_ended(removals, "removed")),
+    left_out: list.append(dropped.left_out, not_ended(deaths, "destroyed")),
+  )
+}
+
 /// An effect of an activate spell that the strike would apply and that the cast may not
 /// leave out: it reaches an area or the caster too, or holds a target apply prerequisite.
 type AimedAtTarget {
@@ -772,6 +823,9 @@ type ActivateRows {
   ActivateRows(
     effects: List(ActivateEffect),
     despawns: List(UsedUnitDespawn),
+    /// The damage rows that destroy the used unit, which the go does not apply as a
+    /// strike's damage.
+    destroying: List(Spell4EffectsId),
     dropped: Dropped,
   )
 }
@@ -828,9 +882,10 @@ fn reaches_past_caster(effect effect: Spell4Effects) -> Bool {
 /// The Activate rows of the spell and the rows it drops, or the first effect that reaches an
 /// area, or the used unit behind a target apply prerequisite, and that the strike would apply.
 ///
-/// The activate cast carries out the caster's effects, the Activate rows and the looks it
-/// puts on the used unit (`shows_on_the_used_unit`), and strikes no unit, so it cannot apply
-/// any other effect past the caster (`lost_by_the_cast`). An effect is one the strike
+/// The activate cast carries out the caster's effects, the Activate rows, the looks it
+/// puts on the used unit (`shows_on_the_used_unit`) and the damage that destroys that unit
+/// (`destroyed_by`), and strikes no unit, so it cannot apply any other effect past the caster
+/// (`lost_by_the_cast`). An effect is one the strike
 /// applies when `effect_kind.is_row_read` holds for its type and aim: the strike starts a
 /// Proxy's spell at each struck unit, for one. A row of a type no rule reads is dropped by
 /// every cast. Such a row on the used unit alone is left out with its reason, a choice of
@@ -900,6 +955,11 @@ fn activate_rows_of(
   let #(read_despawns, despawns_left_out) =
     list.map(despawns, fn(effect) { despawn_reading(effect:) })
     |> result.partition
+  let #(death, destroying) = destroyed_by(effects: others)
+  let others =
+    list.filter(others, fn(effect) {
+      !list.contains(destroying, Spell4EffectsId(effect.id))
+    })
   let #(unapplied, refusing) =
     list.filter(others, fn(effect) { lost_by_the_cast(effect:) })
     |> list.partition(fn(effect) { is_only_on_the_used_unit(effect:) })
@@ -914,7 +974,8 @@ fn activate_rows_of(
             phase_flags: effect.phase_flags,
           )
         }),
-        despawns: read_despawns,
+        despawns: list.append(read_despawns, option.values([death])),
+        destroying:,
         dropped: Dropped(
           signals: list.map(signals, fn(effect) { Spell4EffectsId(effect.id) }),
           despawns: despawns_left_out,
@@ -974,6 +1035,66 @@ fn unapplied_row(effect effect: Spell4Effects) -> LeftOut {
   )
 }
 
+/// The death of the used unit that these rows make, and the rows that make it: the damage
+/// rows that take a share of its maximum health (`share_taken`), when their shares add up to
+/// all of it. The unit dies by the row whose share completes it, in the order of their delays.
+fn destroyed_by(
+  effects effects: List(Spell4Effects),
+) -> #(Option(UsedUnitDespawn), List(Spell4EffectsId)) {
+  let shares =
+    list.sort(effects, fn(a, b) { int.compare(a.delay_time, b.delay_time) })
+    |> list.filter_map(fn(effect) {
+      share_taken(effect:)
+      |> result.map(fn(share) { #(effect, share) })
+    })
+  let completed =
+    list.try_fold(shares, 0.0, fn(taken, one) {
+      let taken = taken +. one.1
+      case taken >=. 1.0 {
+        True -> Error(one.0)
+        False -> Ok(taken)
+      }
+    })
+  case completed {
+    Ok(_) -> #(None, [])
+    Error(last) -> #(
+      Some(UsedUnitDespawn(
+        effect_id: Spell4EffectsId(last.id),
+        delay_ms: last.delay_time,
+        end: Dies,
+      )),
+      list.map(shares, fn(one) { Spell4EffectsId(one.0.id) }),
+    )
+  }
+}
+
+/// The share of its target's maximum health a damage row takes from the used unit: the row's
+/// multiplier times each parameter that names that health (`damage.formula_of`). A flat base
+/// only adds to it. An error for a row with no such share, or one that is not damage on the
+/// used unit alone, behind no apply prerequisite, at once. Mitigation and deflection are not
+/// applied.
+fn share_taken(effect effect: Spell4Effects) -> Result(Float, Nil) {
+  let damages_it_once =
+    effect_kind.kind_of(effect_type: effect.effect_type) == effect_kind.Damage
+    && is_only_on_the_used_unit(effect:)
+    && effect.prerequisite_id_caster_apply == 0
+    && effect.tick_time == 0
+  use <- bool.guard(when: !damages_it_once, return: Error(Nil))
+  use formula <- result.try(damage.formula_of(effect:))
+  let share =
+    list.filter(formula.parameters, fn(parameter) {
+      damage.parameter_kind(parameter.kind)
+      == damage.Vital(unit: damage.TheTarget, vital: damage.MaximumHealth)
+    })
+    |> list.fold(0.0, fn(sum, parameter) {
+      sum +. parameter.value *. formula.multiplier
+    })
+  case share >. 0.0 {
+    True -> Ok(share)
+    False -> Error(Nil)
+  }
+}
+
 /// Whether the row is a look the go puts on the unit the player used: a Fluff
 /// (`Spell4Effects.effectType.17`) or Scale (`Spell4Effects.effectType.18`) row aimed at
 /// the primary target, with or without the caster, behind no target apply prerequisite.
@@ -1021,7 +1142,12 @@ pub fn despawn_reading(
             effect.prerequisite_id_caster_apply,
             effect.prerequisite_id_target_apply
           {
-            0, 0 -> Ok(UsedUnitDespawn(effect_id:, delay_ms: effect.delay_time))
+            0, 0 ->
+              Ok(UsedUnitDespawn(
+                effect_id:,
+                delay_ms: effect.delay_time,
+                end: Leaves,
+              ))
             _, _ ->
               Error(LeftOut(
                 effect_id:,
@@ -1135,6 +1261,9 @@ pub type Target {
     /// The spawn the unit stands at, which a use of it is remembered by
     /// (genesis_prime/character/quest/quest_log `used`).
     spawn_id: SpawnId,
+    /// The Faction2 id the unit's 0x262 gave it, which a faction condition of a cast's
+    /// TargetCast reads.
+    faction_id: Int,
     creature: Creature,
     checklist_index: Int,
     link: Link,

@@ -113,6 +113,7 @@ pub fn sources_over(tables tables: table_store.Tables) -> Sources {
     veteran_landing:,
     zone_family: None,
     scripts: scripts(),
+    reused: set.new(),
   )
 }
 
@@ -129,6 +130,7 @@ pub fn scripts() -> Scripts {
         clicks: content_support.objective_ids(table: click_objective.table),
         tools: content_support.objective_ids(table: tool_objective.table),
         virtual_panes: set.new(),
+        uncountable_hidden: set.new(),
       ),
     )
   })
@@ -173,6 +175,56 @@ pub fn dominion_sources_over(tables tables: table_store.Tables) -> Sources {
     )
     as "the tables hold the Dominion Cassian's Veteran start"
   Sources(..sources_over(tables:), veteran_landing:)
+}
+
+/// The sources with these units in the landing world: the zone family is the Exile's when
+/// the sources have none.
+pub fn with_units(
+  sources sources: Sources,
+  units units: List(target_group.Unit),
+) -> Sources {
+  let family = family_in(sources:)
+  Sources(..sources, zone_family: Some(Family(..family, units:)))
+}
+
+/// The sources with the zone family in this world, where the bot stands: the Exile's family
+/// when the sources have none.
+pub fn in_world(sources sources: Sources, world_id world_id: Int) -> Sources {
+  let family = family_in(sources:)
+  Sources(..sources, zone_family: Some(Family(..family, world_id:)))
+}
+
+/// The sources' zone family, or the Exile's at its Veteran landing when they have none.
+fn family_in(sources sources: Sources) -> Family {
+  case sources.zone_family {
+    Some(family) -> family
+    None ->
+      family_over(
+        tables: sources.tables,
+        spawned: set.new(),
+        faction: exile,
+        world_id: 426,
+        zone: 648,
+      )
+  }
+}
+
+/// The sources with the zone family of this WorldZone and its parents.
+pub fn in_zone(sources sources: Sources, zone zone: Int) -> Sources {
+  let assert Some(family) = sources.zone_family as "the sources have a family"
+  Sources(
+    ..sources,
+    zone_family: Some(
+      Family(
+        ..family,
+        zones: top_zone.chain_or_zone(
+          tables: sources.tables,
+          world_zone_id: zone,
+        ),
+        zone:,
+      ),
+    ),
+  )
 }
 
 /// The planner's sources over the client's fixture tables.
@@ -291,6 +343,7 @@ fn family_over(
   Family(
     zones: top_zone.chain_or_zone(tables:, world_zone_id: zone),
     spawned:,
+    units: [],
     race_id: RaceId(1),
     class_id: ClassId(4),
     path: 1,

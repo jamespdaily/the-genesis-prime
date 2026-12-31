@@ -701,16 +701,12 @@ pub fn a_row_on_the_used_unit_the_cast_cannot_apply_is_left_out_and_named_test()
   use <- owned_test.run(10_000)
   let activations = activate.activations(tables: fixture_tables.shared())
   // Each row is aimed at the used unit (targetFlags 2): a SpellForceRemove (effectType 80) of
-  // Spell4 63250 (quest 4515), a Proxy (26) of 31891 (quest 5897), a Damage (8) of 31153
-  // (quest 5641) and a CrowdControlState (4) of 87571 (quest 10592). The activate cast
-  // strikes no unit, so none of them can be applied, and the use of the object stands.
+  // Spell4 63250 (quest 4515), a Proxy (26) of 31891 (quest 5897) and a CrowdControlState (4)
+  // of 87571 (quest 10592). The activate cast strikes no unit, so none of them can be applied,
+  // and the use of the object stands. A Damage row that destroys the used unit is read as its
+  // death (`pressed_death_test`).
   list.each(
-    [
-      #(63_250, 159_028),
-      #(31_891, 59_805),
-      #(31_153, 57_530),
-      #(87_571, 229_281),
-    ],
+    [#(63_250, 159_028), #(31_891, 59_805), #(87_571, 229_281)],
     fn(row) {
       let #(spell4_id, effect_id) = row
       let planned = activate.planned_of(activations:, spell4_id:)

@@ -71,6 +71,9 @@
 ////   `ObjectsUnseen` with their ids. The viewer writes a 0x262 for each object
 ////   not shown and not gone, shown then as `ShownObject`, and a 0x355 for each
 ////   shown one, by the rules below. One sender, the map, speaks of these units.
+////   A platform that rides a path (`creature_route_book.platform`) is told the path by a 0x638 after its 0x262
+////   and again at the first terrain-ready report (`frames.platform_frame`), and is kept in `State.platforms`
+////   until it is removed. Only such a unit's model carries the player on it (`opcode.0x637.kind_1`).
 //// - **A creature's unit** reaches a viewer the same way, as news from the
 ////   creature's own process (`CreatureAppeared`, then `Removed`), and is shown,
 ////   removed and marked gone by the same rules: the viewer neither knows nor asks
@@ -123,6 +126,9 @@
 ////   - A `LookChanged` for a unit the viewer does not show, or no longer shows, is dropped
 ////     and writes nothing; a viewer that shows the owner again gets a new `Appeared`
 ////     with the overlay.
+////   - A look bought at a stylist can change the unit's bones: the owner's connection writes
+////     0x931 to its own client and tells each viewer `BonesChanged`, which the viewer writes
+////     for a unit it shows; a viewer that shows the owner later reads them from its 0x262.
 ////   - The owner dying ends its disguise in the death's step (the 0x933 restore); a camp
 ////     or the Holocrypt sends the viewers `Removed` and no 0x933.
 //// - **A rider** is told by its moves and its 0x262, not by the map: each says the ride its
@@ -217,13 +223,15 @@ import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/unit_threat.{UnitThreat}
 import genesis_prime/data/table/creature2_display_info
 import genesis_prime/data/table/id.{
-  Creature2DisplayInfoId, Creature2Id, RaceId, Spell4Id,
+  type PublicEventId, type PublicEventObjectiveId, Creature2DisplayInfoId,
+  Creature2Id, RaceId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/event_medal
-import genesis_prime/data/world/spawn_id.{type SpawnId}
+import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation.{type Generation}
@@ -232,6 +240,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/field_unit
 import genesis_prime/shared/creature/static_object
@@ -239,6 +248,7 @@ import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/public_event/frame as public_event_frame
 import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/public_event/news as public_event_news
+import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/ride
@@ -400,11 +410,91 @@ fn goals_told(
 ) -> unit_state.State {
   unit_state.State(
     ..entered,
-    goals: goals.told(goals: entered.goals, news:, event_of: fn(objective) {
-      public_event_objective.get(tables: unit_settings.tables, id: objective)
-      |> result.map(public_event_objective.public_event_id)
-    }),
+    goals: goals.told(goals: entered.goals, news:, event_of: event_of_objective(
+      unit_settings.tables,
+      _,
+    )),
   )
+}
+
+/// The event of the objective, the one its PublicEventObjective row names.
+fn event_of_objective(
+  tables: table_store.Tables,
+  objective: PublicEventObjectiveId,
+) -> Result(PublicEventId, Nil) {
+  public_event_objective.get(tables:, id: objective)
+  |> result.map(public_event_objective.public_event_id)
+}
+
+/// The unit's tell of the quest goals the news does (`dungeon_event.QuestGoal`): those of its
+/// event whose moment the news tells (`moment_told`). News that does no quest goal tells the
+/// character nothing.
+fn quest_goals_told(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  news news: public_event_news.News,
+) -> List(Out) {
+  let tables = unit_settings.tables
+  let event_id = case news {
+    public_event_news.Left(event_id:, ..)
+    | public_event_news.PointsChanged(event_id:, ..)
+    | public_event_news.Marked(event_id:, ..) -> Ok(event_id)
+    public_event_news.Joined(snapshot:) -> Ok(snapshot.event_id)
+    public_event_news.Ended(end:) -> Ok(end.event_id)
+    public_event_news.ObjectiveChanged(objective:) ->
+      event_of_objective(tables, objective.id)
+  }
+  let advances =
+    event_id
+    |> result.try(dungeon_event.of_event(tables:, event_id: _))
+    |> result.map(fn(record) {
+      list.filter(record.quest_goals, fn(goal) {
+        moment_told(goal.moment, news)
+      })
+      |> list.map(fn(goal) {
+        objective_advance.Advance(
+          quest_id: goal.quest_id.value,
+          objective_index: goal.objective_index,
+          amount: goal.amount,
+        )
+      })
+    })
+    |> result.unwrap([])
+  case advances {
+    [] -> []
+    [_, ..] ->
+      objective.advanced(
+        entered:,
+        unit_settings:,
+        now:,
+        advances:,
+        with: option.None,
+      ).1
+  }
+}
+
+/// Whether the news tells the moment: the event's win, or the opening of a goal it names as
+/// opened. An end that is not won tells neither. A player who arrives in a finished run is told
+/// `Left` with the goals done and no end, which stands for the win: a guess.
+fn moment_told(
+  moment: dungeon_event.Moment,
+  news: public_event_news.News,
+) -> Bool {
+  let #(won, lost) = case news {
+    public_event_news.Ended(end:) -> #(end.won, !end.won)
+    public_event_news.Left(done: [_, ..], ..) -> #(True, False)
+    public_event_news.Left(done: [], ..)
+    | public_event_news.Joined(..)
+    | public_event_news.ObjectiveChanged(..)
+    | public_event_news.PointsChanged(..)
+    | public_event_news.Marked(..) -> #(False, False)
+  }
+  case moment {
+    dungeon_event.AtWin -> won
+    dungeon_event.AtOpening(goal:) ->
+      !lost && list.contains(public_event_news.opened(news:), goal)
+  }
 }
 
 /// The player with the goals the news tells are done that a lift of its world waits for.
@@ -619,6 +709,12 @@ pub fn map_sent(
           !dict.has_key(entered.shown, unit.0)
           && !set.contains(entered.gone, unit.0)
         })
+      let platforms = platforms_of(tables: unit_settings.tables, units: fresh)
+      let entered =
+        unit_state.State(
+          ..entered,
+          platforms: dict.merge(entered.platforms, platforms),
+        )
       #(
         objects_shown(entered:, change: fn(picture) {
           list.fold(fresh, picture, fn(picture, unit) {
@@ -637,9 +733,12 @@ pub fn map_sent(
         }),
         list.append(
           list.map(refused, fn(unit) { refusal_logged(unit_id: unit.0) }),
-          list.map(fresh, fn(unit) {
-            let #(_, #(_, created)) = unit
-            out.Write(connection_frames.object_created_frame(unit: created))
+          list.flat_map(fresh, fn(unit) {
+            let #(unit_id, #(_, created)) = unit
+            [
+              out.Write(connection_frames.object_created_frame(unit: created)),
+              ..path_told(entered:, unit_id:, now:)
+            ]
           }),
         ),
       )
@@ -665,14 +764,17 @@ pub fn map_sent(
         )
       #(followed, [
         out.Write(public_event_frame.of(tables: unit_settings.tables, news:)),
-        ..list.append(end_told(entered:, unit_settings:, now:, news:), leaving)
+        ..list.flatten([
+          end_told(entered:, unit_settings:, now:, news:),
+          quest_goals_told(entered:, unit_settings:, now:, news:),
+          leaving,
+        ])
       ])
     }
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),
     ])
-    map_message.Duel(news:) ->
-      duel.told(entered:, now_ms: now.monotonic_ms, news:)
+    map_message.Duel(news:) -> duel.told(entered:, unit_settings:, now:, news:)
     // The client does nothing for a unit it does not hold (opcode.0x755).
     map_message.ChairInUse(chair_unit_id:, in_use:) ->
       shown_frame(
@@ -799,8 +901,9 @@ pub fn player_appeared(
       from: entered.unit.tail.faction_id,
       to: unit.tail.faction_id,
     ),
-    pvp_flagged: int.bitwise_and(unit.pvp_flags, 1) == 1,
+    pvp_flagged: player_state.flagged(pvp_flags: unit.pvp_flags),
     group_id: unit.group_id,
+    dueling: entered.duel_opponent == Some(unit.unit_id),
     faction_id: unit.tail.faction_id,
   )
 }
@@ -863,6 +966,8 @@ pub fn viewer_takes(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.PvpFlags(..)
+    | unit_news.BonesChanged(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
@@ -951,8 +1056,14 @@ pub fn viewer_takes(
             )),
           ),
         )
+      // The 0x262 carries the player's true PvP flags, so the duel opponent is flagged
+      // again for this client (`duel.flagged`).
       let created = [
         out.Write(unit_frame.unit_created_frame(unit:)),
+        ..case entered.duel_opponent == Some(unit_id) {
+          True -> [duel.flagged(unit_id:)]
+          False -> []
+        }
       ]
       let #(entered, written) = ridden_and_moved(entered)
       #(entered, list.append(created, written))
@@ -1383,6 +1494,31 @@ pub fn viewer_takes(
         out.Write(connection_frames.unit_title_frame(unit_id:, title_id:)),
       ])
     }
+    unit_news.PvpFlags(pvp_flags:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      let entered =
+        unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id:,
+          change: fn(picture) {
+            shown.with_player_pvp_flags(picture:, unit_id:, pvp_flags:)
+          },
+        )
+      // This client holds its duel opponent as flagged until the duel ends.
+      use <- bool.guard(
+        when: entered.duel_opponent == Some(unit_id),
+        return: #(entered, []),
+      )
+      #(entered, [
+        out.Write(connection_frames.unit_pvp_flags_frame(unit_id:, pvp_flags:)),
+      ])
+    }
+    unit_news.BonesChanged(bones:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(entered, [
+        out.Write(connection_frames.unit_bones_frame(unit_id:, bones:)),
+      ])
+    }
     unit_news.GroupChanged(group_id:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       let entered =
@@ -1397,17 +1533,12 @@ pub fn viewer_takes(
         out.Write(connection_frames.unit_group_frame(unit_id:, group_id:)),
       ])
     }
-    unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:) -> {
+    unit_news.GuildChanged(named:, guild_ids:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(
         entered,
         list.map(
-          connection_frames.unit_guild_frames(
-            unit_id:,
-            guild_name:,
-            guild_type:,
-            guild_ids:,
-          ),
+          connection_frames.unit_guild_frames(unit_id:, named:, guild_ids:),
           out.Write,
         ),
       )
@@ -1539,6 +1670,44 @@ fn names_own_unit(
   unit_id unit_id: Int,
 ) -> Bool {
   unit_id == 0 || unit_id == entered.unit_id
+}
+
+/// The platforms among these objects that ride a path (`creature_route_book.platform`), by unit id. The book is
+/// read for a platform alone, so tables with no content key serve every other object.
+fn platforms_of(
+  tables tables: table_store.Tables,
+  units units: List(#(Int, #(SpawnId, static_object.Created))),
+) -> Dict(Int, creature_route_book.Platform) {
+  list.filter_map(units, fn(unit) {
+    let #(unit_id, #(SpawnId(spawn_id), created)) = unit
+    use <- bool.guard(
+      when: !static_object.is_platform(created:),
+      return: Error(Nil),
+    )
+    creature_route_book.platform(tables:, spawn_id:)
+    |> option.map(fn(platform) { #(unit_id, platform) })
+    |> option.to_result(Nil)
+  })
+  |> dict.from_list
+}
+
+/// The path of a platform that rides, written after its 0x262; nothing for another object.
+fn path_told(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+  now now: Now,
+) -> List(Out) {
+  case dict.get(entered.platforms, unit_id) {
+    Ok(platform) -> [
+      out.Write(connection_frames.platform_frame(
+        entered:,
+        unit_id:,
+        platform:,
+        now_ms: now.monotonic_ms,
+      )),
+    ]
+    Error(Nil) -> []
+  }
 }
 
 /// What the picture holds of a static object its 0x262 creates: its spawn, the 0x262's creature,
@@ -1955,6 +2124,8 @@ fn creature_news(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.PvpFlags(..)
+    | unit_news.BonesChanged(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
@@ -2054,6 +2225,8 @@ fn life_news(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.PvpFlags(..)
+    | unit_news.BonesChanged(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
@@ -2510,6 +2683,7 @@ fn unit_forgotten(
     ),
     buildings: set.delete(entered.buildings, unit_id),
     rides_shown: dict.delete(entered.rides_shown, unit_id),
+    platforms: dict.delete(entered.platforms, unit_id),
     field_units: dict.filter(entered.field_units, fn(_, creature) {
       creature != unit_id
     }),

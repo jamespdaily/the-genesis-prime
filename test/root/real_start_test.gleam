@@ -98,7 +98,10 @@ fn with_node(
   environment environment: List(#(String, String)),
   body body: fn(Node) -> a,
 ) -> a {
-  let database = database_support.new_database(on: database_support.shared())
+  // With the places, as the server's own database holds them: a start that does not
+  // compare them with their files is refused.
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
   let pool = content_support.connect(database:)
   load_player.seed(pool:, accounts: [
     Account(

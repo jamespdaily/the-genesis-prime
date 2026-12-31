@@ -14,7 +14,8 @@
 //// - A test module or helper (`.erl`, `.sh`) sits in a folder that names a folder of
 ////   `src/genesis_prime` (a level, then a topic) or of `dev` (`tools`, `bots`, `load`, then a
 ////   topic) or of `scripts`, each holding a file of code (a folder of only `.sql` does not count),
-////   or directly in a group that mirrors no code: `code_rule`, `support`, `priv/migrations`.
+////   or directly in a group that mirrors no code: `code_rule`, `support`, `priv`,
+////   `priv/migrations`.
 //// - `fixture/` and `wire_recording/` hold data read by path and no module, so a module there
 ////   is a breach.
 //// - A string literal of a code rule (a module of `test/code_rule` that is no test) that names a
@@ -31,7 +32,7 @@ import gleam/string
 const runner = "test/genesis_prime_test.gleam"
 
 /// The folders of `test/` that mirror no code; a module sits in one of them directly.
-const groups = ["code_rule", "support", "priv/migrations", "scripts"]
+const groups = ["code_rule", "support", "priv", "priv/migrations", "scripts"]
 
 /// A tree whose folders a test may mirror: its tracked directory, the path a test folder starts
 /// with for it, and the file endings that count as code there (any file when empty). A folder of

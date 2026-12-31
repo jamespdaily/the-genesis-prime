@@ -79,8 +79,8 @@ pub type Tell {
   /// `RealmChannel` group, in any map or run. The speaker's own connection drops
   /// it.
   RealmLine(speaker: Speaker, line: Line)
-  /// A guild or officer line, to every member of the guild's `GuildChannel` group, whose
-  /// id is the line's channel id. The speaker's own connection drops it.
+  /// A guild, officer or circle line, to every member of the `GuildChannel` group of the guild or
+  /// circle, whose id is the line's channel id. The speaker's own connection drops it.
   GuildLine(speaker: Speaker, line: Line)
   /// A whisper, to the connection whose player is named: `whisper` is the
   /// speaker's own number of it, which the replies carry, and `from` the

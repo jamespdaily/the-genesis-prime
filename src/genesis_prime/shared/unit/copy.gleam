@@ -18,6 +18,10 @@
 //// - **`TitleKind` carries the title the player shows** (the character window's pick, 0x78E):
 ////   the unit holds it as `state.unit.title_id`, writes 0x189 for its own unit and tells its
 ////   viewers, and a viewer that comes later is created with it in the 0x262.
+//// - **`BodyKind` carries the body a stylist changed**, its visuals and its bone values: the unit
+////   lays the gear it holds over the body, writes what changed of both to its own client and
+////   tells its viewers, and a viewer that comes later is created with it. A unit made later is
+////   built from the character's row, which holds it.
 //// - **`GuildKind` carries the guild the nameplate shows**, which the unit holds, writes and
 ////   relays as it does the title. A new unit starts with none, so the character copies it again.
 //// - **`GroupKind` carries the group the player is in**, which the unit holds in
@@ -31,12 +35,18 @@
 ////   check a prerequisite, the recipes to refuse a recipe item that teaches nothing new, and the gear
 ////   for the weapon, the properties, the look and the standing spells. A level that changes
 ////   what the worn items give is a `GearKind` copy after the `LevelKind` copy.
+//// - **`AchievementsKind` carries the achievement entries the client holds** that a step changed:
+////   the unit reads them (`state.copies.achievements`) for a prerequisite of type 7 or 201, on a
+////   creature's gates and visibility and on a cast's gates. A new unit starts with them all
+////   (`UnitStart.achievements`).
 //// - **An items copy names the last `Spend` the character answered** (`answered`, the `ref` the
 ////   unit numbered it by, applied or refused): the unit applies the spends it holds above that
 ////   `ref` on top of the copy's items, so a copy that crosses a press never gives the charge
 ////   back (genesis_prime/unit/player/copies).
 
+import genesis_prime/data/message/achievement_entry.{type AchievementEntry}
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
+import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type HeldItem}
@@ -56,9 +66,12 @@ pub type Kind {
   GearKind
   PathKind
   TitleKind
+  BodyKind
   GuildKind
   TradeskillsKind
   GroupKind
+  AchievementsKind
+  PvpFlagKind
 }
 
 /// What one copy holds.
@@ -96,16 +109,28 @@ pub type Change {
   /// holds the title as `state.unit.title_id`, which its 0x262 for a later viewer carries, and
   /// tells its viewers `unit_news.TitleChanged`.
   TitleChanged(title_id: Int)
-  /// The guild the player's nameplate shows, `None` for none: the unit writes 0x4ae and 0x4d4
+  /// The player's body after a new look bought at a stylist, whole: the body visuals of the look
+  /// (no worn item's) and the bone values.
+  BodyChanged(visuals: List(ItemVisual), bones: List(Int))
+  /// The guild or circle the player's nameplate shows and the ids of all it is in, `None` for
+  /// none: the unit writes 0x4ae and 0x4d4
   /// for its own unit to the player's client, holds both on the record its 0x262 for a later
   /// viewer carries, and tells its viewers `unit_news.GuildChanged`.
   GuildChanged(nameplate: Option(Nameplate), holomark: Option(Holomark))
   /// The group the player is in (0 for none) after the groups service says so.
   GroupChanged(group_id: Int)
+  /// The player's PvP flags (`opcode.0x8bd`) after they change: the unit holds them as
+  /// `state.unit.pvp_flags`, writes 0x8bd for its own unit and tells its viewers
+  /// `unit_news.PvpFlags`.
+  PvpFlagChanged(pvp_flags: Int)
   /// The tier the client measures for each active tradeskill of the player, by tradeskill id,
   /// whole: what a prerequisite of type 19 reads and what a gather needs. The unit writes
   /// nothing.
   TradeskillsChanged(tiers: Dict(Int, Int))
+  /// The achievement entries of the client's manager that changed, each with its whole new
+  /// words: what a prerequisite of type 7 or 201 reads. The unit starts with them all
+  /// (`UnitStart.achievements`), and writes nothing.
+  AchievementsChanged(entries: List(AchievementEntry))
   /// The player reached `level`: the unit sets stat 10 and its properties, writes 0x938, then
   /// `after_stat` (the points 0x169, the abilities 0x111 and 0x1a0, and the frames the kill that
   /// rose the level made for its objectives, which must follow 0x938: part 0 row C), tells its
@@ -126,9 +151,10 @@ pub type Holomark {
   Holomark(banner: GuildStandard, choice: store.HolomarkChoice)
 }
 
-/// The guild a player's nameplate shows.
+/// What a player's unit shows of its guild and circles: the name and type of the one its
+/// nameplate shows, and the ids of all of them.
 pub type Nameplate {
-  Nameplate(guild_id: Int, name: String)
+  Nameplate(name: String, guild_type: Int, guild_ids: List(Int))
 }
 
 /// The tiers above 1, the AMPs and the bar the player holds in the active set: what a press reads
@@ -166,9 +192,12 @@ pub type Revisions {
     gear: Int,
     path: Int,
     title: Int,
+    body: Int,
     guild: Int,
     tradeskills: Int,
     group: Int,
+    achievements: Int,
+    pvp_flag: Int,
   )
 }
 
@@ -182,9 +211,12 @@ pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
     GearKind -> revisions.gear
     PathKind -> revisions.path
     TitleKind -> revisions.title
+    BodyKind -> revisions.body
     GuildKind -> revisions.guild
     TradeskillsKind -> revisions.tradeskills
     GroupKind -> revisions.group
+    AchievementsKind -> revisions.achievements
+    PvpFlagKind -> revisions.pvp_flag
   }
 }
 
@@ -202,9 +234,12 @@ pub fn with_revision(
     GearKind -> Revisions(..revisions, gear: revision)
     PathKind -> Revisions(..revisions, path: revision)
     TitleKind -> Revisions(..revisions, title: revision)
+    BodyKind -> Revisions(..revisions, body: revision)
     GuildKind -> Revisions(..revisions, guild: revision)
     TradeskillsKind -> Revisions(..revisions, tradeskills: revision)
     GroupKind -> Revisions(..revisions, group: revision)
+    AchievementsKind -> Revisions(..revisions, achievements: revision)
+    PvpFlagKind -> Revisions(..revisions, pvp_flag: revision)
   }
 }
 
@@ -218,8 +253,11 @@ pub fn kind_of(change change: Change) -> Kind {
     GearChanged(..) -> GearKind
     PathChanged(..) -> PathKind
     TitleChanged(..) -> TitleKind
+    BodyChanged(..) -> BodyKind
     GuildChanged(..) -> GuildKind
     TradeskillsChanged(..) -> TradeskillsKind
     GroupChanged(..) -> GroupKind
+    AchievementsChanged(..) -> AchievementsKind
+    PvpFlagChanged(..) -> PvpFlagKind
   }
 }

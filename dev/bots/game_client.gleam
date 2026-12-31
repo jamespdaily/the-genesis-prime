@@ -111,6 +111,7 @@ import genesis_prime/data/message/unit_health
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_property
+import genesis_prime/data/message/unit_pvp_flags
 import genesis_prime/data/message/unit_stat_absorption.{UnitStatAbsorption}
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed
@@ -1051,6 +1052,19 @@ pub fn health_in(frames frames: List(Frame)) -> List(#(Int, Int, Bool)) {
       name: "0x937",
     ),
     fn(health) { #(health.unit_id, health.health, health.dead == 1) },
+  )
+}
+
+/// The unit and the PvP flags of each 0x8bd among the frames, in order (opcode.0x8bd).
+pub fn pvp_flags_in(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  list.map(
+    decoded_in(
+      frames:,
+      message_id: 0x08BD,
+      decode: unit_pvp_flags.decode,
+      name: "0x8bd",
+    ),
+    fn(flags) { #(flags.unit_id, flags.pvp_flags) },
   )
 }
 

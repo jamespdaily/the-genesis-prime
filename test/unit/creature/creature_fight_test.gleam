@@ -435,6 +435,7 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
           strike_tell.Dead -> "Refused(Dead)" <> to
           strike_tell.Returning -> "Refused(Returning)" <> to
           strike_tell.Despawned -> "Refused(Despawned)" <> to
+          strike_tell.NotDueling -> "Refused(NotDueling)" <> to
         }
       creature.Relay(payload: map_message.Struck(..), ..) -> "Deflected" <> to
       creature.Relay(payload: map_message.KillCredit(..), ..) ->
@@ -9138,12 +9139,13 @@ pub fn a_furthest_special_strikes_the_far_fighter_and_a_random_one_by_its_cast_i
   use <- owned_test.run(5000)
   // Nearest strikes player 5, 2 ahead; Furthest strikes player 2, 4 ahead, the farthest in the
   // cone (the order is the rule's, `area` tests 1 and 2). Random strikes by the round's cast id
-  // as its seed (the guess marked in `area`: the MurmurHash3 finalizer of
-  // `seed * 0x9E3779B1 + unit_id`, masked to 32 bits; a unit's id is 10 times its number).
-  // Worked outside the code for cast id 2147497985: units 20, 50, 40 and 70 give 1852897559,
-  // 3119742477, 3645587042 and 2859683438, so unit 20, player 2, is first. With the seed 0 a
-  // plain `select` would pass, they give 3528132897, 4276596341, 1732903491 and 3699139156,
-  // so unit 40, player 4, is first: a strike that ignored the round would fail here.
+  // times 65536 plus the go's index, 1, as its seed (the guess marked in `area`: the MurmurHash3
+  // finalizer of `seed * 0x9E3779B1 + unit_id`, masked to 32 bits; a unit's id is 10 times its
+  // number). Worked outside the code for cast id 2147497985: units 20, 50, 40 and 70 give
+  // 2591889631, 2939064941, 4255736720 and 3633594425, so unit 20, player 2, is first.
+  // With the seed 0 a plain `select` would pass, they give 3528132897, 4276596341, 1732903491
+  // and 3699139156, so unit 40, player 4, is first: a strike that ignored the round would fail
+  // here.
   assert struck_in_order(order: area.Nearest).0 == [5]
     as "the nearest fighter in the cone"
   assert struck_in_order(order: area.Furthest).0 == [2]

@@ -9,7 +9,12 @@
 //// - `map_file_naming` is a CustomizationParameterMap file of one map.
 
 import genesis_prime/data/message/float32
-import genesis_prime/data/table/character_customization
+import genesis_prime/data/table/character_customization.{
+  type CharacterCustomization, CharacterCustomization,
+}
+import genesis_prime/data/table/character_customization_label.{
+  type CharacterCustomizationLabel, CharacterCustomizationLabel,
+}
 import genesis_prime/data/table/customization_parameter_map
 import genesis_prime/data/table/id.{
   CharacterCustomizationId, CharacterCustomizationLabelId, WorldLocation2Id,
@@ -27,6 +32,56 @@ import support/fixture_tables
 import support/place_support
 import support/planted_table.{type Cell, Integer}
 
+/// A look of each label with its value, in the order given.
+pub fn look(pairs: List(#(Int, Int))) -> List(LookEntry) {
+  list.map(pairs, fn(pair) {
+    LookEntry(label: CharacterCustomizationLabelId(pair.0), value: pair.1)
+  })
+}
+
+/// A CharacterCustomization row of race 1, sex 0 that the index holds (flags 2), with its labels
+/// and values (0 for none).
+pub fn look_row(
+  id id: Int,
+  slot slot: Int,
+  display display: Int,
+  labels labels: List(#(Int, Int)),
+) -> CharacterCustomization {
+  let #(first, first_value) = case labels {
+    [pair, ..] -> pair
+    [] -> #(0, 0)
+  }
+  let #(second, second_value) = case labels {
+    [_, pair, ..] -> pair
+    _ -> #(0, 0)
+  }
+  CharacterCustomization(
+    id:,
+    race_id: 1,
+    gender: 0,
+    item_slot_id: slot,
+    item_display_id: display,
+    flags: 2,
+    character_customization_label_id00: first,
+    character_customization_label_id01: second,
+    value00: first_value,
+    value01: second_value,
+  )
+}
+
+/// A CharacterCustomizationLabel row a faction may set, any for 0.
+pub fn look_label(
+  id id: Int,
+  faction faction: Int,
+) -> CharacterCustomizationLabel {
+  CharacterCustomizationLabel(
+    id:,
+    localized_text_id: 0,
+    faction2_id: faction,
+    display_index: 0,
+  )
+}
+
 /// The look of the client's CharacterCustomization row 10: its two labels with
 /// their values, by label.
 pub fn row_10_look() -> List(LookEntry) {
@@ -41,9 +96,7 @@ pub fn row_10_look() -> List(LookEntry) {
     #(row.character_customization_label_id01, row.value01),
   ]
   |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
-  |> list.map(fn(entry) {
-    LookEntry(label: CharacterCustomizationLabelId(entry.0), value: entry.1)
-  })
+  |> look
 }
 
 /// The position of the client's WorldLocation2 row 51739, the Exile objective

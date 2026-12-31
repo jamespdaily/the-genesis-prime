@@ -9,14 +9,19 @@
 ////   node; modes 1 and 4 turn at both ends, 2 and 5 wrap. Which mode the server walks and sends for a row's mode is
 ////   the server's own choice [guess] (Jim, 2026-12-05: an open one-way route walks back instead of jumping).
 //// Each row names the spawn and the spline it refuses.
+////
+//// - Which platforms move: the client's Spline2Node facings, within 1 degree of the first node's, and a row's
+////   own mode that comes back (not 0 or 3, the client's modes that walk once). The mode of each row here is the
+////   one the world database stores for the platform of that path.
 
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spline2.{Spline2}
 import genesis_prime/data/table/spline2_node.{type Spline2Node, Spline2Node}
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book.{
-  type SpawnRoute, ModeNotWalked, NoSpline, OffRoute, OtherWorld, RouteKey,
-  SpawnRoute, Unusable,
+  type PlatformTravel, type SpawnRoute, ModeNotWalked, NoSpline, OffRoute,
+  OtherWorld, Rides, RouteKey, RunsOneWay, SpawnRoute, TurnsAlongItsPath,
+  Unusable,
 }
 import gleam/dict
 import gleam/float
@@ -24,6 +29,9 @@ import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
+import gleam/string
+import gleam_community/maths
+import support/character_tables
 import support/owned_key
 import support/planted_table.{Integer}
 import tools/owned_test
@@ -537,4 +545,66 @@ pub fn nodes_of_one_ordinal_keep_the_files_order_test() -> Nil {
   assert list.filter(walked, fn(place) { place == first || place == second })
     == [first, second]
     as "the node the file holds first is walked first"
+}
+
+/// What a platform does, with the yaw of one that rides in whole degrees.
+fn travel_of(travel: Result(PlatformTravel, Nil)) -> String {
+  case travel {
+    Ok(Rides(facing:)) -> {
+      let assert True =
+        float.absolute_value(facing.pitch) <. 0.01
+        && float.absolute_value(facing.roll) <. 0.01
+        as "a path that turns about the upright alone tips no platform"
+      "rides at "
+      <> int.to_string(float.round(facing.yaw *. 180.0 /. maths.pi()))
+    }
+    Ok(TurnsAlongItsPath) -> "turns"
+    Ok(RunsOneWay) -> "runs one way"
+    Error(Nil) -> "no route"
+  }
+}
+
+/// A platform rides a path that comes back and keeps one facing, turned the way the path faces.
+pub fn a_path_rides_when_it_comes_back_and_keeps_one_facing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let splines = spline2.all(tables)
+  let nodes = spline2_node.all(tables)
+  list.each(
+    [
+      #("the Eldan Elevator of Whitevale", 7368, 51, 6, "rides at -31"),
+      #("a path whose facing turns 0.72 degrees", 16_866, 51, 6, "rides at 69"),
+      #("the Protostar Tram", 7451, 51, 6, "turns"),
+      #("an Exanite Door", 17_189, 1061, 0, "runs one way"),
+      #("the Deadrock Ferry, which turns too", 6571, 51, 3, "turns"),
+    ],
+    fn(row) {
+      let #(what, spline_id, world_id, mode, expected) = row
+      let assert [_, first, ..] =
+        creature_route_book.ordered_nodes(
+          rows: list.filter(nodes, fn(node) { node.spline_id == spline_id }),
+        )
+        as { what <> ": the path's nodes are in the fixture" }
+      let assert Ok(book) =
+        creature_route_book.build(
+          routes: [
+            SpawnRoute(
+              spawn_id: 1,
+              world_id:,
+              spline_id:,
+              mode:,
+              speed: -1.0,
+              offset: #(0.0, 0.0, 0.0),
+            ),
+          ],
+          places: dict.from_list([#(1, first.position)]),
+          splines:,
+          nodes:,
+        )
+        as { what <> ": the path is a route" }
+      let found =
+        travel_of(creature_route_book.platform_travel(book:, spawn_id: 1))
+      assert found == expected as { what <> ": " <> string.inspect(found) }
+    },
+  )
 }

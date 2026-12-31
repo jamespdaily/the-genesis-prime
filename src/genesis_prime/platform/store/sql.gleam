@@ -3288,6 +3288,7 @@ returning auction_id;
 /// caller runs it only then, so the item's change and the spells are saved together or not at
 /// all. A spell the character holds already raises
 /// (character_collected_spell_pkey), which rolls the whole transaction back, the spend with it.
+/// `$3` is the Unix millisecond a rented mount's time ends, or -1 for spells owned for good.
 ///
 /// The statement runs after lock_character_for_save.sql in one transaction, so two writes for one
 /// character cannot take one position.
@@ -3299,6 +3300,7 @@ pub fn collect_character_spells(
   db: pog.Connection,
   character_id: Int,
   arg_2: List(Int),
+  arg_3: Int,
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
@@ -3308,10 +3310,12 @@ pub fn collect_character_spells(
 -- caller runs it only then, so the item's change and the spells are saved together or not at
 -- all. A spell the character holds already raises
 -- (character_collected_spell_pkey), which rolls the whole transaction back, the spend with it.
+-- `$3` is the Unix millisecond a rented mount's time ends, or -1 for spells owned for good.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so two writes for one
 -- character cannot take one position.
-insert into character_collected_spell (character_id, spell4_id, position)
+insert into character_collected_spell
+  (character_id, spell4_id, position, ends_at_unix_ms)
 select
   $1,
   given.spell4_id,
@@ -3319,12 +3323,14 @@ select
     select coalesce(max(position), -1)
     from character_collected_spell
     where character_id = $1
-  ) + given.place::int
+  ) + given.place::int,
+  nullif($3::bigint, -1)
 from unnest($2::int[]) with ordinality as given(spell4_id, place);
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.parameter(pog.int(arg_3))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -3727,6 +3733,43 @@ where guild_id = $1;
 "
   |> pog.query
   |> pog.parameter(pog.int(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `count_guilds_of_character` query
+/// defined in `./src/genesis_prime/platform/store/sql/count_guilds_of_character.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type CountGuildsOfCharacterRow {
+  CountGuildsOfCharacterRow(memberships: Int)
+}
+
+/// How many guilds of the guild type `$2` the character `$1` is in.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn count_guilds_of_character(
+  db: pog.Connection,
+  character_id: Int,
+  arg_2: Int,
+) -> Result(pog.Returned(CountGuildsOfCharacterRow), pog.QueryError) {
+  let decoder = {
+    use memberships <- decode.field(0, decode.int)
+    decode.success(CountGuildsOfCharacterRow(memberships:))
+  }
+
+  "-- How many guilds of the guild type `$2` the character `$1` is in.
+select count(*) as memberships
+from \"character\".guild_member
+where character_id = $1 and guild_type = $2;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -5201,6 +5244,73 @@ returning mail_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `end_character_rentals` query
+/// defined in `./src/genesis_prime/platform/store/sql/end_character_rentals.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type EndCharacterRentalsRow {
+  EndCharacterRentalsRow(held: Int)
+}
+
+/// Deletes the rented mounts of the character `$1` of the account `$2` whose time ended at the
+/// Unix millisecond `$4` or earlier: at a load, before the collected spells are read, and when
+/// a rental's timer asks. It changes only while the character is still held by the login that
+/// asks, that is while its `session_epoch` ($3) is still the one that login was told
+/// (load_character.sql). The row it returns says how many characters the statement found
+/// (`held`, 0 or 1): held 0 is a character another login holds.
+///
+/// The statement runs on the transaction of a load, after load_character.sql took the
+/// character's row, or after lock_character_for_save.sql.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn end_character_rentals(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: Int,
+) -> Result(pog.Returned(EndCharacterRentalsRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(EndCharacterRentalsRow(held:))
+  }
+
+  "-- Deletes the rented mounts of the character `$1` of the account `$2` whose time ended at the
+-- Unix millisecond `$4` or earlier: at a load, before the collected spells are read, and when
+-- a rental's timer asks. It changes only while the character is still held by the login that
+-- asks, that is while its `session_epoch` ($3) is still the one that login was told
+-- (load_character.sql). The row it returns says how many characters the statement found
+-- (`held`, 0 or 1): held 0 is a character another login holds.
+--
+-- The statement runs on the transaction of a load, after load_character.sql took the
+-- character's row, or after lock_character_for_save.sql.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+ended as (
+  delete from character_collected_spell
+  where character_id in (select character_id from allowed)
+    and ends_at_unix_ms <= $4
+)
+select (select count(*) from allowed)::int as held;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `end_market_orders` query
 /// defined in `./src/genesis_prime/platform/store/sql/end_market_orders.sql`.
 ///
@@ -5748,7 +5858,8 @@ pub type FindGuildOfCharacterRow {
   FindGuildOfCharacterRow(guild_id: Int, rank_index: Int)
 }
 
-/// The guild the character `$1` of the account `$2` is in and its rank there.
+/// The guilds and circles the character `$1` of the account `$2` is in, in the order it joined
+/// them, with its rank in each.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -5756,7 +5867,7 @@ pub type FindGuildOfCharacterRow {
 pub fn find_guild_of_character(
   db: pog.Connection,
   member_character_id: Int,
-  arg_2: Int,
+  character_account_id: Int,
 ) -> Result(pog.Returned(FindGuildOfCharacterRow), pog.QueryError) {
   let decoder = {
     use guild_id <- decode.field(0, decode.int)
@@ -5764,50 +5875,17 @@ pub fn find_guild_of_character(
     decode.success(FindGuildOfCharacterRow(guild_id:, rank_index:))
   }
 
-  "-- The guild the character `$1` of the account `$2` is in and its rank there.
+  "-- The guilds and circles the character `$1` of the account `$2` is in, in the order it joined
+-- them, with its rank in each.
 select member.guild_id, member.rank_index
 from \"character\".guild_member as member
 join character on character.character_id = member.character_id
-where member.character_id = $1 and character.account_id = $2;
+where member.character_id = $1 and character.account_id = $2
+order by member.joined_at, member.guild_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(member_character_id))
-  |> pog.parameter(pog.int(arg_2))
-  |> pog.returning(decoder)
-  |> pog.execute(db)
-}
-
-/// A row you get from running the `find_guild_of_founder` query
-/// defined in `./src/genesis_prime/platform/store/sql/find_guild_of_founder.sql`.
-///
-/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
-/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub type FindGuildOfFounderRow {
-  FindGuildOfFounderRow(guild_id: Int)
-}
-
-/// The guild of the guild type the character `$1` is in, if any.
-///
-/// > 🐿️ This function was generated automatically using v4.7.0 of
-/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub fn find_guild_of_founder(
-  db: pog.Connection,
-  character_id: Int,
-) -> Result(pog.Returned(FindGuildOfFounderRow), pog.QueryError) {
-  let decoder = {
-    use guild_id <- decode.field(0, decode.int)
-    decode.success(FindGuildOfFounderRow(guild_id:))
-  }
-
-  "-- The guild of the guild type the character `$1` is in, if any.
-select guild_id
-from \"character\".guild_member
-where character_id = $1 and guild_type = 1;
-"
-  |> pog.query
-  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -6210,34 +6288,36 @@ pub type InsertGuildRow {
   InsertGuildRow(guild_id: Int)
 }
 
-/// A guild of the guild type with the name `$1` and the banner `$2`.
+/// A guild of the guild type `$1` with the name `$2` and the banner `$3`.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub fn insert_guild(
   db: pog.Connection,
-  arg_1: String,
-  arg_2: List(Int),
+  arg_1: Int,
+  arg_2: String,
+  arg_3: List(Int),
 ) -> Result(pog.Returned(InsertGuildRow), pog.QueryError) {
   let decoder = {
     use guild_id <- decode.field(0, decode.int)
     decode.success(InsertGuildRow(guild_id:))
   }
 
-  "-- A guild of the guild type with the name `$1` and the banner `$2`.
+  "-- A guild of the guild type `$1` with the name `$2` and the banner `$3`.
 insert into \"character\".guild (guild_type, name, banner)
-values (1, $1, $2)
+values ($1, $2, $3)
 returning guild_id;
 "
   |> pog.query
-  |> pog.parameter(pog.text(arg_1))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.text(arg_2))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
 
-/// The character `$2` as a member of rank `$3` of the guild `$1`.
+/// The character `$2` as a member of rank `$3` of the guild `$1`, under the guild's type.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -6250,9 +6330,11 @@ pub fn insert_guild_member(
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
-  "-- The character `$2` as a member of rank `$3` of the guild `$1`.
+  "-- The character `$2` as a member of rank `$3` of the guild `$1`, under the guild's type.
 insert into \"character\".guild_member (character_id, guild_type, guild_id, rank_index)
-values ($2, 1, $1, $3);
+select $2, guild_type, guild_id, $3
+from \"character\".guild
+where guild_id = $1;
 "
   |> pog.query
   |> pog.parameter(pog.int(arg_1))
@@ -8856,7 +8938,11 @@ order by action_set, slot;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type LoadCharacterCollectedSpellsRow {
-  LoadCharacterCollectedSpellsRow(spell4_id: Int, position: Int)
+  LoadCharacterCollectedSpellsRow(
+    spell4_id: Int,
+    position: Int,
+    ends_at_unix_ms: Option(Int),
+  )
 }
 
 /// The spells a character has collected, in position order, as the load hands them to world entry
@@ -8872,12 +8958,17 @@ pub fn load_character_collected_spells(
   let decoder = {
     use spell4_id <- decode.field(0, decode.int)
     use position <- decode.field(1, decode.int)
-    decode.success(LoadCharacterCollectedSpellsRow(spell4_id:, position:))
+    use ends_at_unix_ms <- decode.field(2, decode.optional(decode.int))
+    decode.success(LoadCharacterCollectedSpellsRow(
+      spell4_id:,
+      position:,
+      ends_at_unix_ms:,
+    ))
   }
 
   "-- The spells a character has collected, in position order, as the load hands them to world entry
 -- (genesis_prime/shared/spell/ability_book).
-select spell4_id, position
+select spell4_id, position, ends_at_unix_ms
 from character_collected_spell
 where character_id = $1
 order by position;
@@ -10400,14 +10491,16 @@ pub type LoadGuildMembershipRow {
   LoadGuildMembershipRow(guild_id: Int, rank_index: Int, permissions: Int)
 }
 
-/// The guild the character `$1` is in, with its rank there and the rank's permission word.
+/// The character `$1`'s rank in the guild `$2` and the rank's permission word; no row when it
+/// is no member of it.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub fn load_guild_membership(
   db: pog.Connection,
-  arg_1: Int,
+  member_character_id: Int,
+  arg_2: Int,
 ) -> Result(pog.Returned(LoadGuildMembershipRow), pog.QueryError) {
   let decoder = {
     use guild_id <- decode.field(0, decode.int)
@@ -10416,15 +10509,17 @@ pub fn load_guild_membership(
     decode.success(LoadGuildMembershipRow(guild_id:, rank_index:, permissions:))
   }
 
-  "-- The guild the character `$1` is in, with its rank there and the rank's permission word.
+  "-- The character `$1`'s rank in the guild `$2` and the rank's permission word; no row when it
+-- is no member of it.
 select member.guild_id, member.rank_index, rank.permissions
 from \"character\".guild_member as member
 join \"character\".guild_rank as rank
   on rank.guild_id = member.guild_id and rank.rank_index = member.rank_index
-where member.character_id = $1;
+where member.character_id = $1 and member.guild_id = $2;
 "
   |> pog.query
-  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.int(member_character_id))
+  |> pog.parameter(pog.int(arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -10688,6 +10783,7 @@ pub type LoadGuildStandingsRow {
   LoadGuildStandingsRow(
     character_id: Int,
     guild_id: Int,
+    guild_type: Int,
     guild_name: String,
     message_of_the_day: String,
     info_message: String,
@@ -10713,8 +10809,9 @@ pub type LoadGuildStandingsRow {
   )
 }
 
-/// The guild of each of the characters `$1` that is in one, with the character's own member
-/// record and what its row says of it, the guild's member count, the money in its bank, its
+/// Each guild and circle of each of the characters `$1`, by character and then in the order it
+/// joined them, with the character's own member record and what its row says of it, the guild's
+/// type and member count, the money in its bank, its
 /// influence, what it has had of today's (UTC) bonus pool and the names of its bank tabs in
 /// their order, its flags word, its banner, and what the character took from the bank today (UTC).
 ///
@@ -10728,31 +10825,33 @@ pub fn load_guild_standings(
   let decoder = {
     use character_id <- decode.field(0, decode.int)
     use guild_id <- decode.field(1, decode.int)
-    use guild_name <- decode.field(2, decode.string)
-    use message_of_the_day <- decode.field(3, decode.string)
-    use info_message <- decode.field(4, decode.string)
-    use created_ms <- decode.field(5, decode.int)
-    use member_count <- decode.field(6, decode.int)
-    use rank_index <- decode.field(7, decode.int)
-    use name <- decode.field(8, decode.string)
-    use gender <- decode.field(9, decode.int)
-    use class_id <- decode.field(10, decode.int)
-    use path <- decode.field(11, decode.int)
-    use level <- decode.field(12, decode.int)
-    use last_saved_ms <- decode.field(13, decode.int)
-    use note <- decode.field(14, decode.string)
-    use bank_money <- decode.field(15, decode.int)
-    use flags <- decode.field(16, decode.int)
-    use banner <- decode.field(17, decode.list(decode.int))
-    use influence <- decode.field(18, decode.int)
-    use bonus_used <- decode.field(19, decode.int)
-    use bank_tabs <- decode.field(20, decode.list(decode.string))
-    use money_taken <- decode.field(21, decode.int)
-    use repair_spent <- decode.field(22, decode.int)
-    use items_taken <- decode.field(23, decode.list(decode.int))
+    use guild_type <- decode.field(2, decode.int)
+    use guild_name <- decode.field(3, decode.string)
+    use message_of_the_day <- decode.field(4, decode.string)
+    use info_message <- decode.field(5, decode.string)
+    use created_ms <- decode.field(6, decode.int)
+    use member_count <- decode.field(7, decode.int)
+    use rank_index <- decode.field(8, decode.int)
+    use name <- decode.field(9, decode.string)
+    use gender <- decode.field(10, decode.int)
+    use class_id <- decode.field(11, decode.int)
+    use path <- decode.field(12, decode.int)
+    use level <- decode.field(13, decode.int)
+    use last_saved_ms <- decode.field(14, decode.int)
+    use note <- decode.field(15, decode.string)
+    use bank_money <- decode.field(16, decode.int)
+    use flags <- decode.field(17, decode.int)
+    use banner <- decode.field(18, decode.list(decode.int))
+    use influence <- decode.field(19, decode.int)
+    use bonus_used <- decode.field(20, decode.int)
+    use bank_tabs <- decode.field(21, decode.list(decode.string))
+    use money_taken <- decode.field(22, decode.int)
+    use repair_spent <- decode.field(23, decode.int)
+    use items_taken <- decode.field(24, decode.list(decode.int))
     decode.success(LoadGuildStandingsRow(
       character_id:,
       guild_id:,
+      guild_type:,
       guild_name:,
       message_of_the_day:,
       info_message:,
@@ -10778,22 +10877,32 @@ pub fn load_guild_standings(
     ))
   }
 
-  "-- The guild of each of the characters `$1` that is in one, with the character's own member
--- record and what its row says of it, the guild's member count, the money in its bank, its
+  "-- Each guild and circle of each of the characters `$1`, by character and then in the order it
+-- joined them, with the character's own member record and what its row says of it, the guild's
+-- type and member count, the money in its bank, its
 -- influence, what it has had of today's (UTC) bonus pool and the names of its bank tabs in
 -- their order, its flags word, its banner, and what the character took from the bank today (UTC).
+with held as (
+  select character_id, guild_id, rank_index, note, joined_at
+  from \"character\".guild_member
+  where character_id = any($1::bigint[])
+),
+-- Once for each guild, however many of the characters are in it.
+counted as (
+  select other.guild_id, count(*) as member_count
+  from \"character\".guild_member as other
+  where other.guild_id in (select guild_id from held)
+  group by other.guild_id
+)
 select
   member.character_id,
   guild.guild_id,
+  guild.guild_type,
   guild.name as guild_name,
   guild.message_of_the_day,
   guild.info_message,
   (extract(epoch from guild.created_at) * 1000)::bigint as created_ms,
-  (
-    select count(*)
-    from \"character\".guild_member as other
-    where other.guild_id = guild.guild_id
-  ) as member_count,
+  counted.member_count,
   member.rank_index,
   character.name,
   character.gender,
@@ -10816,14 +10925,15 @@ select
   coalesce(used.money_taken, 0) as money_taken,
   coalesce(used.repair_spent, 0) as repair_spent,
   coalesce(used.items_taken, '{0,0,0,0,0}') as items_taken
-from \"character\".guild_member as member
+from held as member
+join counted on counted.guild_id = member.guild_id
 join \"character\".guild as guild on guild.guild_id = member.guild_id
 join character on character.character_id = member.character_id
 left join \"character\".guild_bank_use as used
   on used.guild_id = member.guild_id
   and used.character_id = member.character_id
   and used.day = (now() at time zone 'utc')::date
-where member.character_id = any($1::bigint[]);
+order by member.character_id, member.joined_at, member.guild_id;
 "
   |> pog.query
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
@@ -11256,6 +11366,7 @@ pub type LoadOwnStatusRow {
   LoadOwnStatusRow(
     friend_requests_blocked: Bool,
     holomark: Int,
+    nameplate_guild_id: Option(Int),
     display_name: Option(String),
     public_note: String,
     presence: Int,
@@ -11265,7 +11376,8 @@ pub type LoadOwnStatusRow {
 }
 
 /// The player's own status at a load: the character's block of friend requests, its choice of the
-/// guild holomark and the row of its account, the defaults where the account has none.
+/// guild holomark, its pick for the nameplate and the row of its account, the defaults where the
+/// account has none.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -11277,14 +11389,16 @@ pub fn load_own_status(
   let decoder = {
     use friend_requests_blocked <- decode.field(0, decode.bool)
     use holomark <- decode.field(1, decode.int)
-    use display_name <- decode.field(2, decode.optional(decode.string))
-    use public_note <- decode.field(3, decode.string)
-    use presence <- decode.field(4, decode.int)
-    use ignores_strangers <- decode.field(5, decode.bool)
-    use busy_reply <- decode.field(6, decode.optional(decode.string))
+    use nameplate_guild_id <- decode.field(2, decode.optional(decode.int))
+    use display_name <- decode.field(3, decode.optional(decode.string))
+    use public_note <- decode.field(4, decode.string)
+    use presence <- decode.field(5, decode.int)
+    use ignores_strangers <- decode.field(6, decode.bool)
+    use busy_reply <- decode.field(7, decode.optional(decode.string))
     decode.success(LoadOwnStatusRow(
       friend_requests_blocked:,
       holomark:,
+      nameplate_guild_id:,
       display_name:,
       public_note:,
       presence:,
@@ -11294,10 +11408,12 @@ pub fn load_own_status(
   }
 
   "-- The player's own status at a load: the character's block of friend requests, its choice of the
--- guild holomark and the row of its account, the defaults where the account has none.
+-- guild holomark, its pick for the nameplate and the row of its account, the defaults where the
+-- account has none.
 select
   character.friend_requests_blocked,
   character.holomark,
+  character.nameplate_guild_id,
   account_social.display_name,
   coalesce(account_social.public_note, '') as public_note,
   coalesce(account_social.presence, 0) as presence,
@@ -12045,12 +12161,18 @@ for update;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type LockGuildRow {
-  LockGuildRow(guild_id: Int, bank_money: Int, influence: Int, flags: Int)
+  LockGuildRow(
+    guild_id: Int,
+    guild_type: Int,
+    bank_money: Int,
+    influence: Int,
+    flags: Int,
+  )
 }
 
 /// Takes the row lock of the guild `$1` until the transaction ends, so the changes of one guild
-/// run one after another, and reads the money in its bank, its influence and its flags word. No row means there
-/// is no such guild.
+/// run one after another, and reads its type, the money in its bank, its influence and its flags
+/// word. No row means there is no such guild.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -12061,16 +12183,23 @@ pub fn lock_guild(
 ) -> Result(pog.Returned(LockGuildRow), pog.QueryError) {
   let decoder = {
     use guild_id <- decode.field(0, decode.int)
-    use bank_money <- decode.field(1, decode.int)
-    use influence <- decode.field(2, decode.int)
-    use flags <- decode.field(3, decode.int)
-    decode.success(LockGuildRow(guild_id:, bank_money:, influence:, flags:))
+    use guild_type <- decode.field(1, decode.int)
+    use bank_money <- decode.field(2, decode.int)
+    use influence <- decode.field(3, decode.int)
+    use flags <- decode.field(4, decode.int)
+    decode.success(LockGuildRow(
+      guild_id:,
+      guild_type:,
+      bank_money:,
+      influence:,
+      flags:,
+    ))
   }
 
   "-- Takes the row lock of the guild `$1` until the transaction ends, so the changes of one guild
--- run one after another, and reads the money in its bank, its influence and its flags word. No row means there
--- is no such guild.
-select guild_id, bank_money, influence, flags
+-- run one after another, and reads its type, the money in its bank, its influence and its flags
+-- word. No row means there is no such guild.
+select guild_id, guild_type, bank_money, influence, flags
 from \"character\".guild
 where guild_id = $1
 for update;
@@ -12091,8 +12220,10 @@ pub type LockGuildOfCharacterRow {
   LockGuildOfCharacterRow(guild_id: Int)
 }
 
-/// Takes the row lock of the guild the character `$1` of the account `$2` is in, until the
-/// transaction ends, so no change of the guild's members runs beside its delete.
+/// Takes the row locks of the guilds and circles the character `$1` of the account `$2` is in,
+/// until the transaction ends, so no change of their members runs beside its delete. In the
+/// order of their ids, so that two deletions of characters who share two cannot wait for each
+/// other.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -12107,13 +12238,16 @@ pub fn lock_guild_of_character(
     decode.success(LockGuildOfCharacterRow(guild_id:))
   }
 
-  "-- Takes the row lock of the guild the character `$1` of the account `$2` is in, until the
--- transaction ends, so no change of the guild's members runs beside its delete.
+  "-- Takes the row locks of the guilds and circles the character `$1` of the account `$2` is in,
+-- until the transaction ends, so no change of their members runs beside its delete. In the
+-- order of their ids, so that two deletions of characters who share two cannot wait for each
+-- other.
 select guild.guild_id
 from \"character\".guild_member as member
 join \"character\".guild as guild on guild.guild_id = member.guild_id
 join character on character.character_id = member.character_id
 where member.character_id = $1 and character.account_id = $2
+order by guild.guild_id
 for update of guild;
 "
   |> pog.query
@@ -12984,6 +13118,48 @@ returning held.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_8))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_10))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// Moves the end of each rented mount of the character `$1` on by the time the player was away:
+/// from the last save, the Unix millisecond `$2`, or from the last load that moved it when no
+/// save came after that one, to the load's, `$3`. A mount rented after the last save gets the
+/// time since that save as well, which only a stay that ended without a save leaves.
+///
+/// The statement runs on the transaction of a load, after load_character.sql took the
+/// character's row and before end_character_rentals.sql.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn move_character_rentals(
+  db: pog.Connection,
+  character_id: Int,
+  arg_2: Int,
+  arg_3: Int,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- Moves the end of each rented mount of the character `$1` on by the time the player was away:
+-- from the last save, the Unix millisecond `$2`, or from the last load that moved it when no
+-- save came after that one, to the load's, `$3`. A mount rented after the last save gets the
+-- time since that save as well, which only a stay that ended without a save leaves.
+--
+-- The statement runs on the transaction of a load, after load_character.sql took the
+-- character's row and before end_character_rentals.sql.
+update character_collected_spell
+set
+  ends_at_unix_ms = ends_at_unix_ms
+    + greatest(0, $3::bigint - greatest($2::bigint, coalesce(end_moved_at_unix_ms, 0))),
+  end_moved_at_unix_ms = $3::bigint
+where character_id = $1
+  and ends_at_unix_ms is not null;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -16376,6 +16552,171 @@ from written;
   |> pog.parameter(pog.int(character_account_id))
   |> pog.parameter(pog.int(character_session_epoch))
   |> pog.parameter(pog.int(arg_4))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_look` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_look.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveLookRow {
+  SaveLookRow(character_id: Int)
+}
+
+/// Stores the labels `$4`, their values `$5` and the bone values `$6` as the look of the character
+/// `$1` of the account `$2`, with the race `$12` and the sex `$13` when `$11` says it takes another
+/// body, and pays for it, all or none, in one statement. `$7` says what pays: 0 nothing, 1 the
+/// character's currency type `$8`, 2 the account's account currency type `$8`; the payment lowers
+/// the amount from `$9` to `$10`.
+///
+/// It changes only while the character is still held by the login that asks (`session_epoch` $3)
+/// and, when something pays, only while the amount held is exactly `$9`; otherwise it changes
+/// nothing and returns no row. The statement runs after lock_character_for_save.sql in one
+/// transaction, and the account's tokens are debited on their own amount, as save_costume.sql's.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_look(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: List(Int),
+  arg_5: List(Int),
+  arg_6: List(Int),
+  arg_7: Int,
+  held_currency_type_id: Int,
+  arg_9: Int,
+  arg_10: Int,
+  arg_11: Bool,
+  arg_12: Int,
+  arg_13: Int,
+) -> Result(pog.Returned(SaveLookRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    decode.success(SaveLookRow(character_id:))
+  }
+
+  "-- Stores the labels `$4`, their values `$5` and the bone values `$6` as the look of the character
+-- `$1` of the account `$2`, with the race `$12` and the sex `$13` when `$11` says it takes another
+-- body, and pays for it, all or none, in one statement. `$7` says what pays: 0 nothing, 1 the
+-- character's currency type `$8`, 2 the account's account currency type `$8`; the payment lowers
+-- the amount from `$9` to `$10`.
+--
+-- It changes only while the character is still held by the login that asks (`session_epoch` $3)
+-- and, when something pays, only while the amount held is exactly `$9`; otherwise it changes
+-- nothing and returns no row. The statement runs after lock_character_for_save.sql in one
+-- transaction, and the account's tokens are debited on their own amount, as save_costume.sql's.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+spent as (
+  update character_currency as held
+  set amount = $10::bigint
+  from allowed
+  where $7::int = 1
+    and held.character_id = allowed.character_id
+    and held.currency_type_id = $8
+    and held.amount = $9::bigint
+  returning held.amount
+),
+tokens as (
+  update account_currency as held
+  set amount = $10::bigint
+  from allowed
+  where $7::int = 2
+    and held.account_id = $2
+    and held.account_currency_type_id = $8
+    and held.amount = $9::bigint
+  returning held.amount
+)
+update character
+set look_labels = $4::bigint[], look_values = $5::bigint[], bones = $6::bigint[],
+  race_id = case when $11::boolean then $12::int::smallint else race_id end,
+  gender = case when $11::boolean then $13::int::smallint else gender end
+from allowed
+where character.character_id = allowed.character_id
+  and (
+    $7::int = 0
+    or exists (select 1 from spent)
+    or exists (select 1 from tokens)
+  )
+returning character.character_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.int(held_currency_type_id))
+  |> pog.parameter(pog.int(arg_9))
+  |> pog.parameter(pog.int(arg_10))
+  |> pog.parameter(pog.bool(arg_11))
+  |> pog.parameter(pog.int(arg_12))
+  |> pog.parameter(pog.int(arg_13))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_nameplate_guild` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_nameplate_guild.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveNameplateGuildRow {
+  SaveNameplateGuildRow(held: Int)
+}
+
+/// The guild or circle the character picked for its nameplate, set only while the character `$1`
+/// is the account `$2`'s and at the login `$3` (its `session_epoch`). The row it returns says how
+/// many characters the statement changed (`held`, 0 or 1).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_nameplate_guild(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  nameplate_guild_id: Int,
+) -> Result(pog.Returned(SaveNameplateGuildRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(SaveNameplateGuildRow(held:))
+  }
+
+  "-- The guild or circle the character picked for its nameplate, set only while the character `$1`
+-- is the account `$2`'s and at the login `$3` (its `session_epoch`). The row it returns says how
+-- many characters the statement changed (`held`, 0 or 1).
+with stored as (
+  update character
+  set nameplate_guild_id = $4
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+  returning 1
+)
+select count(*)::int as held
+from stored;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(nameplate_guild_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

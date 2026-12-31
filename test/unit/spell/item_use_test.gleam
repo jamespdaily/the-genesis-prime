@@ -9,7 +9,8 @@
 ////   state is 1; a named objective gives 29 when done and 28 when not open; a
 ////   checklist objective tested at a unit that is not the player gives 28 when the
 ////   unit's checklist index is -1 or its bit is counted (`0x140551730`).
-//// - `ItemSpecial.prerequisiteIdGeneric00`: only the equip check reads it; use does not.
+//// - `ItemSpecial.prerequisiteIdGeneric00`: only the client's equip check reads it. The server
+////   reads a mount licence's at a use (`cast_item_use_test`).
 ////
 //// The client's rows in the fixture:
 //// - Item2 12444 -> ItemSpecial 4363 -> Spell4 26663 (Spell4Base 13157, target

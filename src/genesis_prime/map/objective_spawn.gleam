@@ -8,6 +8,8 @@
 ////     -> `place` -> rows (kill), click_rows (click), skipped, click_skipped, unread_links
 ////
 //// - Kill objectives: QuestObjective types 2, 8 and 16, and the kill table's type 5 rows.
+//// - A kill table row's pane creature that is no NonPlayer and that a stored spawn stands, as
+////   an object too, is not stood again (`stored_objects`).
 //// - Type 2's data is a Creature2 id; types 8 and 16's a TargetGroup (`target_group`).
 //// - An objective's markers are its worldLocationsIdIndicator00 to 03, WorldLocation2 circles.
 //// - A circle: `WorldLocation2.position0` to 2, `radius`, facing0 to 3 as `start_place` reads.
@@ -16,9 +18,10 @@
 //// - A ring slot's height: `terrain.height_at` there when it can be, else the marker's own.
 //// - Place in the circle is the server's choice: the count dealt to the markers one at a time.
 //// - One at the centre; else a ring at half the marker's radius, facing the centre, widened
-////   so that the units of one creature stand a metre apart, a marked guess (`ring_radius`:
-////   k = the most units of one creature there). Its units are dealt into one lane of
-////   k steps (`ring_points`); other creatures may stand as near as they fall.
+////   so that the units of one creature stand a metre apart, a marked guess
+////   (`marker_ring.ring_radius`: k = the most units of one creature there). Its units are dealt
+////   into one lane of k steps (`marker_ring.ring_points`); other creatures may stand as near as
+////   they fall.
 //// - A shared marker stands one set: each creature as many as the largest count asked of it.
 //// - One quest's kill and click objectives that name one creature at one marker stand it
 ////   once, for the larger count: a click want a kill stand of its quest serves is dropped.
@@ -67,11 +70,18 @@
 ////   QuestDirection's places, not its indicator circles: the server counts only a unit
 ////   standing in a place the player reached (record QuestObjective.21294.places). It stands a
 ////   unit at each place, past its count when it names more places than that.
+//// - A checklist with some stored units and fewer than its count stands the ones it misses at
+////   the places of its QuestDirection that no stored unit is in or nearest to, else on its
+////   circles' rings (`missing_circle_ids`); their rank block follows the checklist units'.
 //// - Receiver stands, in every world that holds a stored spawn but the Skyplot
 ////   (`served_worlds`): the creature that receives a
 ////   quest (Creature2 `questIdReceive`) stands once at the centre of the quest's Quest2
 ////   `WorldLocation2IdReceiver` circle, unless a stored row of any creature that receives the
 ////   quest, of any unit type, is in the circle's world. Its rank block follows the collects'.
+//// - A receiver whose visibility prerequisite fails knowing only that the quest is achieved
+////   counts as none, stored or not (`quest_receiver.hidden_receivers`); one that takes its place beyond the
+////   training world moves no other stand (`beside_none`). A quest whose every receiver hides
+////   is reported.
 //// - A creature stands once for the circles of one world that lie within one circle's radius
 ////   of each other, at the smaller circle's centre, the lowest marker id on a tie
 ////   (`without_near_copies`).
@@ -81,7 +91,7 @@
 ////   1 quest where 73491 receives 3). The Exile's stored rows win, so its side is unchanged.
 
 import genesis_prime/data/content/refusal.{type Refusal}
-import genesis_prime/data/gap
+import genesis_prime/data/kind/creation_type
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/kind/target_group_kind
 import genesis_prime/data/message/float32
@@ -101,9 +111,10 @@ import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/map/marker_ring
+import genesis_prime/map/quest_receiver
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kinds}
-import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_unit_type.{
   Destructible, Harvest, NonPlayer, Turret,
 }
@@ -236,7 +247,8 @@ pub type ReceiverGroup {
   ReceiverWithoutCircle
   /// The quest names a circle that has no WorldLocation2 row.
   ReceiverCircleWithoutRow
-  /// A stored row of a creature that receives the quest is in the circle's world.
+  /// A stored row of a creature that receives the quest, one the player sees at the turn-in
+  /// or, when every receiver hides then, any, is in the circle's world.
   ReceiverServed
   /// The circle's world holds no stored spawn: listed, not placed (`NoSpawnsInWorld`).
   ReceiverInEmptyWorld
@@ -254,8 +266,8 @@ pub type ReceiverOutcome {
     group: ReceiverGroup,
     /// Whether the quest also names an alternate receiver circle, which gets no stand.
     has_alternate_circle: Bool,
-    /// Whether several creatures receive the quest, so the one that stands is the server's
-    /// guess (`receiving_fewest`).
+    /// Whether several creatures that show at the turn-in receive the quest
+    /// (`quest_receiver.shown_receivers`), so the one that stands is the server's guess (`quest_receiver.receiving_fewest`).
     guessed: Bool,
   )
 }
@@ -270,8 +282,15 @@ pub fn receiver_outcomes(
 ) -> List(ReceiverOutcome) {
   let worlds = served_worlds(stored:)
   let held = stored_creatures(stored:)
-  let receivers = receivers_by_quest(tables:)
-  let pairs = receiver_pairs(tables:, stored: held, circle_in: fn(_) { True })
+  let receivers = quest_receiver.receivers_by_quest(tables:)
+  let receiving = quest_receiver.quests_with_receivers(tables:, receivers:)
+  let hides =
+    quest_receiver.hides_in(hidden: quest_receiver.hidden_receivers(
+      tables:,
+      receiving:,
+    ))
+  let pairs =
+    receiver_pairs(receiving:, stored: held, hides:, circle_in: fn(_) { True })
   let chosen = list.map(pairs, fn(pair) { pair.source_id }) |> set.from_list
   let skips =
     pair_stands(tables:, worlds:, stored: held, pairs:).1
@@ -312,7 +331,12 @@ pub fn receiver_outcomes(
         fn(circle_id) { circle_id != 0 },
       ),
       guessed: choosing
-        && list.length(result.unwrap(dict.get(receivers, quest.id), [])) > 1,
+        && list.length(quest_receiver.shown_receivers(
+        quest_id: quest.id,
+        candidates: result.unwrap(dict.get(receivers, quest.id), []),
+        hides:,
+      ))
+        > 1,
     )
   })
   |> list.sort(fn(a, b) { int.compare(a.quest_id, b.quest_id) })
@@ -341,7 +365,7 @@ pub type StepGroup {
   /// one of a creature of its group is in any world: no stand is made.
   StepServed
   /// A creature stands at its circle, or another circle of the creature that lies within one
-  /// circle's radius of it.
+  /// circle's radius of it; for a checklist, a unit stands at one of its places.
   StepPlaced
   /// A choice no terminal names whose circles are all in the training world, or a checklist
   /// objective of no quest that no group above fits: the placement stands nothing for it.
@@ -367,8 +391,8 @@ pub fn step_outcomes(
 ) -> List(StepOutcome) {
   let worlds = served_worlds(stored:)
   let held = stored_creatures(stored:)
-  let held_ids = creature_ids(held:)
   let quests = quests_of_objectives(tables:)
+  let units = units_by_creature(stored:)
   let any_world = beyond_worlds(tables:)
   let #(training, training_no_rows) = objective_pairs(tables:)
   let #(beyond, beyond_no_rows) = beyond_pairs(tables:)
@@ -400,7 +424,7 @@ pub fn step_outcomes(
           plan: checklist_plan(
             tables:,
             worlds: any_world,
-            held: held_ids,
+            units_of: units,
             objective:,
             group: found,
           ),
@@ -451,16 +475,23 @@ fn pairs_outcome(
 /// The group of a checklist objective by what `checklist_plan` makes of it: served, placed
 /// when a quest holds it, else the reason of the first thing it left out, else no circle.
 fn checklist_outcome(
-  plan plan: Result(#(List(Stand), List(Why)), Nil),
+  plan plan: Result(Checklist, Nil),
   objective objective: QuestObjective,
   in_quest in_quest: Bool,
 ) -> StepGroup {
-  case plan, quest_row.marker_ids(objective:) {
-    Error(Nil), _ -> StepServed
-    Ok(#([_, ..], _)), _ if in_quest -> StepPlaced
-    Ok(#([], [why, ..])), _ -> step_group_of(why:)
-    _, [] -> StepWithoutCircle
-    _, _ -> StepNoRule
+  case plan {
+    Error(Nil) -> StepServed
+    Ok(Checklist(whole:, missing:, left_out:)) ->
+      case
+        list.append(whole, missing),
+        left_out,
+        quest_row.marker_ids(objective:)
+      {
+        [_, ..], _, _ if in_quest -> StepPlaced
+        [], [why, ..], _ -> step_group_of(why:)
+        _, _, [] -> StepWithoutCircle
+        _, _, _ -> StepNoRule
+      }
   }
 }
 
@@ -478,6 +509,8 @@ fn step_group_of(why why: Why) -> StepGroup {
       panic as "a talk, use or choice pair is never left out as a turret"
     GoalCreatureStored(..) ->
       panic as "a talk, use or choice pair is never left out for a dungeon's goal"
+    EveryReceiverHides(..) ->
+      panic as "a talk, use or choice pair is never left out for a quest's receivers"
   }
 }
 
@@ -492,19 +525,39 @@ pub fn stand_circles(
 ) -> List(#(Int, Float, Float)) {
   let worlds = served_worlds(stored:)
   let held = stored_creatures(stored:)
-  let receivers = receiver_stands(tables:, worlds:, stored: held)
+  let receiving =
+    quest_receiver.quests_with_receivers(
+      tables:,
+      receivers: quest_receiver.receivers_by_quest(tables:),
+    )
+  let hides =
+    quest_receiver.hides_in(hidden: quest_receiver.hidden_receivers(
+      tables:,
+      receiving:,
+    ))
+  let receivers =
+    receiver_stands(tables:, receiving:, worlds:, stored: held, hides:)
   let beyond =
     beyond_stands(
       tables:,
       worlds: beyond_worlds(tables:),
       stored: held,
-      after: standing_at(stands: receivers.0),
+      after: standing_at(stands: receivers.held),
     ).0
-  let checklists = checklist_stands(tables:, stored: held).0
+  let checklists = checklist_stands(tables:, stored:)
   list.flatten([
-    list.map(receivers.0, fn(stand) { stand.marker }),
+    list.map(receivers.held, fn(stand) { stand.marker }),
+    list.map(
+      beside_none(
+        added: receivers.added,
+        standing: list.append(receivers.held, beyond),
+      ),
+      fn(stand) { stand.marker },
+    ),
     list.map(beyond, fn(stand) { stand.marker }),
-    list.map(checklists, fn(stand) { stand.marker }),
+    list.map(list.append(checklists.whole, checklists.missing), fn(stand) {
+      stand.marker
+    }),
   ])
   |> list.map(fn(marker) {
     #(
@@ -561,6 +614,9 @@ pub type Why {
   GroupNotCreatureList(group_id: Int)
   /// A checklist objective's TargetGroup is the client's test group.
   TestGroup(group_id: Int)
+  /// Every creature that receives a quest is hidden once the quest is achieved, so the player
+  /// sees none to hand it in to. The pair's `objective_id` is the Quest2 id.
+  EveryReceiverHides(creature_ids: List(Int))
 }
 
 /// A marker of an objective: its row and the place its centre is.
@@ -621,8 +677,15 @@ pub fn place(
     |> list.unique
   let served = set.union(held, set.from_list(dict.keys(doubles)))
   let looks = spawn.looks(tables:)
+  let held_anywhere = stored_creatures(stored:)
   let job_stands =
-    list.map(jobs, fn(job) { #(job, stands_of(job:, held: served)) })
+    list.map(jobs, fn(job) {
+      let held = case set.contains(kills, job.objective_id) {
+        True -> set.union(served, stored_objects(job:, stored: held_anywhere))
+        False -> served
+      }
+      #(job, stands_of(job:, held:))
+    })
   let stands =
     job_stands
     |> list.flat_map(fn(pair) { pair.1 })
@@ -631,11 +694,17 @@ pub fn place(
   let kill_units = kill_units(quests:, job_stands:)
   let #(click_stands, click_skipped, unread_links) =
     click_stands(tables:, clicks:, worlds:, stored:, quests:, kill_units:)
-  let held_anywhere = stored_creatures(stored:)
+  let receiving =
+    quest_receiver.quests_with_receivers(
+      tables:,
+      receivers: quest_receiver.receivers_by_quest(tables:),
+    )
+  let hidden = quest_receiver.hidden_receivers(tables:, receiving:)
+  let hides = quest_receiver.hides_in(hidden:)
   let #(talk_stands, talk_skipped) =
-    talk_stands(tables:, worlds:, stored: held_anywhere)
-  let #(receiver_stands, receiver_skipped) =
-    receiver_stands(tables:, worlds:, stored: held_anywhere)
+    talk_stands(tables:, receiving:, worlds:, stored: held_anywhere, hides:)
+  let receivers =
+    receiver_stands(tables:, receiving:, worlds:, stored: held_anywhere, hides:)
   let collect = collect_stands(tables:, worlds:, stored:)
   let #(beyond_stands, beyond_skipped) =
     beyond_stands(
@@ -645,12 +714,16 @@ pub fn place(
       after: list.flatten([
         standing_at(stands: click_stands),
         standing_at(stands: collect.stands),
-        standing_at(stands: receiver_stands),
+        standing_at(stands: receivers.held),
         units_at(stands:),
       ]),
     )
-  let #(checklist_stands, checklist_skipped) =
-    checklist_stands(tables:, stored: held_anywhere)
+  let added_receivers =
+    beside_none(
+      added: receivers.added,
+      standing: list.append(receivers.held, beyond_stands),
+    )
+  let checklists = checklist_stands(tables:, stored:)
   let rings =
     ring_occupants(
       occupants: list.flatten([
@@ -658,14 +731,24 @@ pub fn place(
         standing_at(stands: click_stands),
         standing_at(stands: talk_stands),
         standing_at(stands: collect.stands),
-        standing_at(stands: receiver_stands),
+        standing_at(stands: receivers.held),
         standing_at(stands: beyond_stands),
-        units_at(stands: checklist_stands),
+        units_at(stands: checklists.whole),
       ]),
-      checklist: list.map(checklist_stands, fn(stand) { stand.marker.row.id })
-        |> set.from_list,
+      checklist: markers_of(stands: checklists.whole),
     )
-  let ranks = rank_space(tables:)
+  // What takes a hidden receiver's place or a short checklist's is laid out apart, so that no
+  // unit above moves.
+  let added_rings =
+    ring_occupants(
+      occupants: list.append(
+        standing_at(stands: added_receivers),
+        units_at(stands: checklists.missing),
+      ),
+      checklist: markers_of(stands: checklists.missing),
+    )
+    |> outside(rings:)
+  let ranks = rank_space(tables:, receiving:)
   let rows =
     crowd_rows(
       stands:,
@@ -692,15 +775,25 @@ pub fn place(
   let after_talks = slots_taken(taken: after_clicks, stands: talk_stands)
   let collect_rows = rows_for(collect.stands, ranks.collects, after_talks)
   let after_collects = slots_taken(taken: after_talks, stands: collect.stands)
-  let receiver_rows = rows_for(receiver_stands, ranks.receivers, after_collects)
+  let receiver_rows = rows_for(receivers.held, ranks.receivers, after_collects)
   let after_receivers =
-    slots_taken(taken: after_collects, stands: receiver_stands)
+    slots_taken(taken: after_collects, stands: receivers.held)
   let beyond_rows = rows_for(beyond_stands, ranks.beyond, after_receivers)
-  let checklist_rows =
+  let added_receiver_rows =
+    want_rows(
+      stands: added_receivers,
+      blocks: ranks.receivers,
+      taken: dict.new(),
+      looks:,
+      factions:,
+      rings: added_rings,
+      grounds:,
+    )
+  let checklist_crowd = fn(stands, blocks, taken, rings) {
     crowd_rows(
-      stands: checklist_stands,
-      blocks: ranks.checklists,
-      taken: slots_taken(taken: after_receivers, stands: beyond_stands),
+      stands:,
+      blocks:,
+      taken:,
       looks:,
       factions:,
       rings:,
@@ -709,16 +802,42 @@ pub fn place(
         spawn.Row(..row, entity_type: spawn.paired_unit_type(creature:))
       },
     )
+  }
+  let checklist_rows =
+    list.append(
+      checklist_crowd(
+        checklists.whole,
+        ranks.checklists,
+        slots_taken(taken: after_receivers, stands: beyond_stands),
+        rings,
+      ),
+      checklist_crowd(
+        checklists.missing,
+        ranks.missing,
+        slots_taken(taken: dict.new(), stands: added_receivers),
+        added_rings,
+      ),
+    )
   Placed(
     rows:,
     skipped:,
     click_rows: list.append(click_rows, collect_rows),
     click_skipped: list.unique(list.append(click_skipped, collect.skipped)),
     unread_links:,
-    stand_rows: list.flatten([stand_rows, receiver_rows, beyond_rows]),
-    stand_skipped: list.flatten([talk_skipped, receiver_skipped, beyond_skipped]),
+    stand_rows: list.flatten([
+      stand_rows,
+      receiver_rows,
+      added_receiver_rows,
+      beyond_rows,
+    ]),
+    stand_skipped: list.flatten([
+      talk_skipped,
+      receivers.skipped,
+      beyond_skipped,
+      hidden_receiver_skips(receiving:, hidden:),
+    ]),
     checklist_rows:,
-    checklist_skipped:,
+    checklist_skipped: checklists.skipped,
   )
 }
 
@@ -771,145 +890,6 @@ fn served_by_kill(
   |> list.any(fn(quest_id) {
     set.contains(kill_units, #(quest_id, want.marker_id, want.creature.id))
   })
-}
-
-/// The least distance between two units of one creature, a server's marked guess: 260 of the
-/// 15,671 stored retail rows (1.7 percent) have a sibling of the same creature within 1 m,
-/// and the 5th percentile of the gap is 1.7 m.
-const least_gap = 1.0
-
-/// The radius of a marker's ring when its most-held creature has `units` units on it: the
-/// larger of half the marker's radius and the radius at which `units` units of that creature,
-/// evenly dealt round the ring, stand at least `least_gap` apart (the chord of 2 pi / units of
-/// that radius). Creatures of other kinds may stand as near as they fall, so only the most
-/// units of one creature widens it.
-pub fn ring_radius(
-  marker_radius marker_radius: Float,
-  units units: Int,
-) -> Float {
-  case units {
-    n if n <= 1 -> marker_radius /. 2.0
-    _ ->
-      float.max(
-        marker_radius /. 2.0,
-        least_gap /. { 2.0 *. maths.sin(maths.pi() /. int.to_float(units)) },
-      )
-  }
-}
-
-/// One ring slot: the angle of its point on the ring and the ring's radius.
-pub type RingSlot {
-  RingSlot(angle: Float, reach: Float)
-}
-
-/// The slots of the ring of the creatures a marker stands, `occupants` their Creature2 ids in
-/// slot order: one slot at the centre for one occupant, else the ring of `ring_radius` for the
-/// most units `k` any creature has, cut into `k` * `w` equal steps, each slot a step of its
-/// own. The steps are `w` lanes of `k`, a lane's steps `w` apart, and a creature's units
-/// are dealt into one lane (`deal_lanes`), so two of its units are at least 1 / `k` of the
-/// circle apart and stand `least_gap` apart on that radius. Units of different creatures
-/// stand on different steps, and with one unit each they are 2 pi / (number of creatures)
-/// apart in the order of the slots.
-pub fn ring_points(
-  marker_radius marker_radius: Float,
-  occupants occupants: List(Int),
-) -> List(RingSlot) {
-  case occupants {
-    [] -> []
-    [_] -> [RingSlot(angle: 0.0, reach: 0.0)]
-    _ -> {
-      let by_size =
-        list.index_map(occupants, fn(creature, slot) { #(creature, slot) })
-        |> list.group(fn(entry) { entry.0 })
-        |> dict.values
-        |> list.map(fn(held) {
-          list.map(held, fn(entry) { entry.1 }) |> list.sort(int.compare)
-        })
-        |> list.sort(fn(one, other) {
-          int.compare(list.length(other), list.length(one))
-          |> order.break_tie(int.compare(
-            result.unwrap(list.first(one), 0),
-            result.unwrap(list.first(other), 0),
-          ))
-        })
-      let most =
-        list.fold(by_size, 0, fn(most, slots) {
-          int.max(most, list.length(slots))
-        })
-      let #(lanes, dealt) =
-        lanes_for(sizes: by_size, most:, total: list.length(occupants))
-      let reach = ring_radius(marker_radius:, units: most)
-      list.flat_map(dealt, fn(entry) {
-        let #(lane, before, slots) = entry
-        list.index_map(slots, fn(slot, nth) {
-          #(slot, lane + { before + nth } * lanes)
-        })
-      })
-      |> list.sort(fn(one, other) { int.compare(one.0, other.0) })
-      |> list.map(fn(entry) {
-        RingSlot(
-          angle: 2.0
-            *. maths.pi()
-            *. int.to_float(entry.1)
-            /. int.to_float(most * lanes),
-          reach:,
-        )
-      })
-    }
-  }
-}
-
-/// The fewest lanes of `most` steps, from as many as the `total` units fill, that hold every
-/// creature of `sizes` (the slots of its units, the most units first) each wholly in one
-/// lane, with each creature's lane, the steps taken before it in that lane and its slots. A
-/// lane for each creature always holds them, so the search ends there.
-fn lanes_for(
-  sizes sizes: List(List(Int)),
-  most most: Int,
-  total total: Int,
-) -> #(Int, List(#(Int, Int, List(Int)))) {
-  search_lanes(sizes:, most:, lanes: { total + most - 1 } / most)
-}
-
-fn search_lanes(
-  sizes sizes: List(List(Int)),
-  most most: Int,
-  lanes lanes: Int,
-) -> #(Int, List(#(Int, Int, List(Int)))) {
-  case deal_lanes(sizes:, lanes:, most:) {
-    Ok(dealt) -> #(lanes, dealt)
-    Error(Nil) -> search_lanes(sizes:, most:, lanes: lanes + 1)
-  }
-}
-
-/// Each creature of `sizes` in the first of `lanes` lanes of `most` steps with room for all
-/// its units: the lane, the steps taken in it before the creature, and its slots; none when a
-/// creature fits no lane.
-fn deal_lanes(
-  sizes sizes: List(List(Int)),
-  lanes lanes: Int,
-  most most: Int,
-) -> Result(List(#(Int, Int, List(Int))), Nil) {
-  list.try_fold(sizes, #(list.repeat(0, lanes), []), fn(state, slots) {
-    let #(taken, dealt) = state
-    let units = list.length(slots)
-    use lane <- result.try(
-      list.index_map(taken, fn(held, lane) { #(lane, held) })
-      |> list.find(fn(lane) { lane.1 + units <= most }),
-    )
-    Ok(
-      #(
-        list.index_map(taken, fn(held, other) {
-          case other == lane.0 {
-            True -> held + units
-            False -> held
-          }
-        }),
-        [#(lane.0, lane.1, slots), ..dealt],
-      ),
-    )
-  })
-  |> result.map(fn(state) { state.1 })
 }
 
 /// The rows of these stands, each want a row of its creature at the slot after those `taken`
@@ -982,17 +962,29 @@ pub fn named_creatures(
   let collected =
     marked_pairs(linked: linked_objectives(tables:, reading: Collecting).0)
     |> list.map(fn(pair) { { pair.1 }.id })
+  let receiving =
+    quest_receiver.quests_with_receivers(
+      tables:,
+      receivers: quest_receiver.receivers_by_quest(tables:),
+    )
   let talked =
     list.flatten([
       objective_pairs(tables:).0,
       beyond_pairs(tables:).0,
-      receiver_pairs(tables:, stored: set.new(), circle_in: fn(world_id) {
-        set.contains(worlds, world_id)
-      }),
+      receiver_pairs(
+        receiving:,
+        stored: set.new(),
+        hides: quest_receiver.hides_in(hidden: quest_receiver.hidden_receivers(
+          tables:,
+          receiving:,
+        )),
+        circle_in: fn(world_id) { set.contains(worlds, world_id) },
+      ),
     ])
     |> list.map(fn(pair) { pair.creature.id })
+  let checklists = checklist_stands(tables:, stored:)
   let checklisted =
-    checklist_stands(tables:, stored: stored_creatures(stored:)).0
+    list.append(checklists.whole, checklists.missing)
     |> list.flat_map(fn(stand) {
       list.map(stand.creatures, fn(creature) { creature.id })
     })
@@ -1051,6 +1043,7 @@ type RankSpace {
     receivers: Dict(#(Int, Int), Block),
     beyond: Dict(#(Int, Int), Block),
     checklists: Dict(#(Int, Int), Block),
+    missing: Dict(#(Int, Int), Block),
   )
 }
 
@@ -1071,8 +1064,14 @@ type RankSpace {
 /// training world) follows the collect block, and the beyond block (the talk, use and choice
 /// creatures at circles beyond the training world) follows the receiver block, and the
 /// checklist block (`checklist_sizes`) follows the beyond block, so no id of an earlier block
-/// moves.
-fn rank_space(tables tables: table_store.Tables) -> RankSpace {
+/// moves. Two blocks follow every other: the units a short checklist misses (`missing_sizes`),
+/// then every receiver of a quest at its circle that has no rank yet, since any of them can
+/// stand in place of one that hides (they join `stands` and `receivers`, whose own blocks are
+/// dealt as if none hid). What the server reads of a visibility prerequisite decides no rank.
+fn rank_space(
+  tables tables: table_store.Tables,
+  receiving receiving: List(quest_receiver.Receiving),
+) -> RankSpace {
   let every_type_5 =
     quest_objective.all(tables)
     |> list.filter(fn(objective) {
@@ -1098,7 +1097,12 @@ fn rank_space(tables tables: table_store.Tables) -> RankSpace {
   // The talk, use, choice and receiver stands of the training world, as every pair the tables
   // name there with no stored row to hold its creature: a block of one each, after the clicks'.
   let stand_sizes =
-    talk_pairs(tables:, stored: set.new()).0
+    talk_pairs(
+      tables:,
+      receiving:,
+      stored: set.new(),
+      hides: quest_receiver.hides_none,
+    ).0
     |> list.map(fn(pair) { #(#(pair.marker_id, pair.creature.id), 1) })
     |> dict.from_list
   let #(kills, kill_ranks) = blocks_from(sizes: kill_sizes, start: 0)
@@ -1118,7 +1122,13 @@ fn rank_space(tables tables: table_store.Tables) -> RankSpace {
   // out (a stored row may serve that one's quest instead): a block of one each, after the
   // collects', so that no id of an earlier kind moves.
   let receiver_sizes =
-    receiver_circle_stands(tables:, worlds:, stored: set.new()).0
+    receiver_circle_stands(
+      tables:,
+      receiving:,
+      worlds:,
+      stored: set.new(),
+      hides: quest_receiver.hides_none,
+    ).0
     |> sizes_of
   let #(receivers, receiver_ranks) =
     blocks_from(sizes: receiver_sizes, start: collect_ranks)
@@ -1130,16 +1140,29 @@ fn rank_space(tables tables: table_store.Tables) -> RankSpace {
     |> sizes_of
   let #(beyond, beyond_ranks) =
     blocks_from(sizes: beyond_sizes, start: receiver_ranks)
-  let #(checklists, _) =
+  let #(checklists, checklist_ranks) =
     blocks_from(sizes: checklist_sizes(tables:), start: beyond_ranks)
+  let #(missing, missing_ranks) =
+    blocks_from(sizes: missing_sizes(tables:), start: checklist_ranks)
+  let any_receiver =
+    list.flat_map(receiving, fn(entry) {
+      let #(quest, _, candidates) = entry
+      list.map(candidates, fn(creature) {
+        #(#(quest.world_location2_id_receiver, creature.id), 1)
+      })
+    })
+    |> dict.from_list
+    |> dict.drop(dict.keys(dict.merge(stand_sizes, receiver_sizes)))
+  let #(shown, _) = blocks_from(sizes: any_receiver, start: missing_ranks)
   RankSpace(
     kills:,
     clicks:,
-    stands:,
+    stands: dict.merge(stands, shown),
     collects:,
-    receivers:,
+    receivers: dict.merge(receivers, shown),
     beyond:,
     checklists:,
+    missing:,
   )
 }
 
@@ -1158,12 +1181,41 @@ fn at_least(
 fn checklist_sizes(
   tables tables: table_store.Tables,
 ) -> Dict(#(Int, Int), Int) {
-  checklist_objectives(tables:)
-  |> list.fold(dict.new(), fn(sizes, pair) {
+  unit_sizes(
+    tables:,
+    objectives: checklist_objectives(tables:),
+    places: checklist_circle_ids(tables:, objective: _),
+  )
+}
+
+/// The block sizes of the units a short checklist can miss, as `checklist_sizes` for each
+/// objective of at most `quest_row.mask_bits` units, at each place its missing units can stand
+/// at: its circles and its QuestDirection's places.
+fn missing_sizes(tables tables: table_store.Tables) -> Dict(#(Int, Int), Int) {
+  unit_sizes(
+    tables:,
+    objectives: list.filter(checklist_objectives(tables:), fn(pair) {
+      { pair.0 }.count <= quest_row.mask_bits
+    }),
+    places: fn(objective) {
+      place_count.places(tables:, objective:)
+      |> list.map(fn(place) { place.id })
+      |> list.append(checklist_circle_ids(tables:, objective:), _)
+    },
+  )
+}
+
+/// For each objective, place of `places` and creature the objective's group lists, a block as
+/// large as the largest count asked of it there.
+fn unit_sizes(
+  tables tables: table_store.Tables,
+  objectives objectives: List(#(QuestObjective, Int)),
+  places places: fn(QuestObjective) -> List(Int),
+) -> Dict(#(Int, Int), Int) {
+  list.fold(objectives, dict.new(), fn(sizes, pair) {
     let #(objective, group) = pair
     let creatures = target_group.creatures_of(tables:, group:)
-    let circle_ids = checklist_circle_ids(tables:, objective:)
-    list.fold(circle_ids, sizes, fn(sizes, marker_id) {
+    list.fold(places(objective), sizes, fn(sizes, marker_id) {
       list.fold(creatures, sizes, fn(sizes, creature) {
         at_least(
           sizes,
@@ -1197,11 +1249,6 @@ fn checklist_objectives(
   })
 }
 
-/// The Creature2 ids of the (world, creature) pairs of the stored rows.
-fn creature_ids(held held: Set(#(Int, Int))) -> Set(Int) {
-  set.map(held, fn(pair) { pair.1 })
-}
-
 /// TargetGroup 1 holds Creature2 1 ("Generic Creature - Test Unit"), 1972 and 1974 ("[PH]"
 /// placeholders) and 1955, which has no row: the client's test group, so no unit of it is
 /// placed (QuestObjective 16257 names it).
@@ -1225,37 +1272,65 @@ fn checklist_circle_ids(
   }
 }
 
-/// What a checklist objective stands, in the worlds `worlds`, when no creature its group lists
-/// is in `held` (the creatures a stored row holds, in any world): the units of each circle and
-/// the things left out, or `Error(Nil)` when a stored row serves it. A count over the mask's
-/// bits, the test group, a group that is no list of creatures (a union or a creature set), a
-/// group with no creature, a creature with no row or whose unit type the server does not
-/// start, and a circle that cannot hold a creature are left out; an objective with no circle
-/// stands nothing.
+/// What a checklist objective stands: the units of one no stored row serves (`whole`), the
+/// ones a short one misses (`missing`), and what was left out.
+type Checklist {
+  Checklist(whole: List(Stand), missing: List(Stand), left_out: List(Why))
+}
+
+/// The stored rows the selection starts, by their Creature2 id.
+fn units_by_creature(stored stored: List(Row)) -> Dict(Int, List(Row)) {
+  list.filter(stored, fn(row) {
+    spawn.starts_entity_type(entity_type: row.entity_type)
+  })
+  |> list.group(fn(row) { row.creature_id })
+}
+
+/// What a checklist objective stands, in the worlds `worlds`, given the stored rows by creature
+/// (`units_by_creature`). Its stored units are the rows, in any world, of a creature its group
+/// lists. With none it stands its
+/// count at its circles (`whole`). With fewer than its count it stands the ones it misses
+/// (`missing`) at the places of `missing_circle_ids`, the creatures with no stored unit first.
+/// With its count stored it stands nothing: `Error(Nil)`, or an empty plan for an objective
+/// with no circle. A count over the mask's bits, the test group, a group that is no list of
+/// creatures (a union or a creature set), a group with no creature, a creature with no row or
+/// whose unit type the server does not start, and a circle that cannot hold a creature are
+/// left out.
 fn checklist_plan(
   tables tables: table_store.Tables,
   worlds worlds: Set(Int),
-  held held: Set(Int),
+  units_of units_of: Dict(Int, List(Row)),
   objective objective: QuestObjective,
   group group: Int,
-) -> Result(#(List(Stand), List(Why)), Nil) {
-  let left_out = fn(why) { Ok(#([], [why])) }
+) -> Result(Checklist, Nil) {
+  let nothing = Checklist(whole: [], missing: [], left_out: [])
+  let left_out = fn(why) { Ok(Checklist(..nothing, left_out: [why])) }
   use <- bool.lazy_guard(objective.count > quest_row.mask_bits, fn() {
     left_out(CountOverIndexes(count: objective.count))
   })
   let circle_ids = checklist_circle_ids(tables:, objective:)
-  use <- bool.guard(circle_ids == [], Ok(#([], [])))
-  use <- bool.lazy_guard(group == test_creature_group, fn() {
-    left_out(TestGroup(group_id: group))
-  })
   let listed =
     target_group.creatures_of(tables:, group:)
     |> list.map(fn(creature) { creature.value })
     |> list.unique
+  let units =
+    list.flat_map(listed, fn(creature_id) {
+      result.unwrap(dict.get(units_of, creature_id), [])
+    })
+  use <- bool.guard(circle_ids == [] && units == [], Ok(nothing))
+  use <- bool.lazy_guard(group == test_creature_group, fn() {
+    left_out(TestGroup(group_id: group))
+  })
   use <- bool.lazy_guard(listed == [], fn() {
     left_out(unlisted(tables:, group:))
   })
-  use <- bool.guard(list.any(listed, set.contains(held, _)), Error(Nil))
+  let short_by = objective.count - list.length(units)
+  use <- bool.lazy_guard(short_by <= 0, fn() {
+    case circle_ids {
+      [] -> Ok(nothing)
+      _ -> Error(Nil)
+    }
+  })
   let #(found, rowless) =
     list.map(listed, fn(creature_id) {
       creature2.get(tables, Creature2Id(creature_id))
@@ -1263,23 +1338,85 @@ fn checklist_plan(
     })
     |> partitioned
   let #(started, unstarted) = list.partition(found, is_started)
+  let #(held, unheld) =
+    list.partition(started, fn(creature) { dict.has_key(units_of, creature.id) })
+  let marker_ids = case units {
+    [] -> circle_ids
+    _ -> missing_circle_ids(tables:, objective:, units:)
+  }
   let #(markers, marker_skips) =
-    list.map(circle_ids, fn(marker_id) {
+    list.map(marker_ids, fn(marker_id) {
       marker_of(tables:, worlds:, marker_id:)
     })
     |> partitioned
-  Ok(#(
-    stands_in_world(
-      creatures: started,
-      markers:,
-      count: checklist_units(tables:, objective:, markers:),
-    ),
-    list.flatten([
-      rowless,
-      list.map(unstarted, not_started),
-      marker_skips,
-    ]),
-  ))
+  let whys =
+    list.flatten([rowless, list.map(unstarted, not_started), marker_skips])
+  Ok(case units {
+    [] ->
+      Checklist(
+        ..nothing,
+        whole: stands_in_world(
+          creatures: started,
+          markers:,
+          count: checklist_units(tables:, objective:, markers:),
+        ),
+        left_out: whys,
+      )
+    _ ->
+      Checklist(
+        ..nothing,
+        missing: stands_in_world(
+          creatures: list.append(unheld, held),
+          markers:,
+          count: short_by,
+        ),
+        left_out: whys,
+      )
+  })
+}
+
+/// The WorldLocation2 ids the missing units of a short checklist are dealt to: the places of
+/// its QuestDirection, in entry order, that are in a world of one of its circles (of its stored
+/// `units`, when it has no circle) and hold no stored unit of the group: a place holds one
+/// within its radius, and one it is the nearest place to, so that a unit stored a little off
+/// its place keeps it. With no such place, its circles, whose ring is the server's marked guess.
+fn missing_circle_ids(
+  tables tables: table_store.Tables,
+  objective objective: QuestObjective,
+  units units: List(Row),
+) -> List(Int) {
+  let circles =
+    place_count.locations(ids: quest_row.marker_ids(objective:), tables:)
+  let worlds = case circles {
+    [] -> list.map(units, fn(row) { row.world_id })
+    _ -> list.map(circles, fn(circle) { circle.world_id })
+  }
+  let places =
+    place_count.places(tables:, objective:)
+    |> list.filter(fn(place) { list.contains(worlds, place.world_id) })
+  let nearest_to_one =
+    list.filter_map(
+      units,
+      nearest(row: _, candidates: places, circle: fn(place) { place }),
+    )
+    |> list.map(fn(place) { place.id })
+    |> set.from_list
+  let free =
+    places
+    |> list.filter(fn(place) {
+      !set.contains(nearest_to_one, place.id)
+      && !list.any(units, fn(row) {
+        row.world_id == place.world_id
+        && squared_gap(#(row.x, row.z), centre(circle: place))
+        <=. place.radius *. place.radius
+      })
+    })
+    |> list.map(fn(place) { place.id })
+    |> list.unique
+  case free {
+    [] -> checklist_circle_ids(tables:, objective:)
+    _ -> free
+  }
 }
 
 /// Why a group with no creature listed stands nothing: a row of a type that lists none (a
@@ -1309,36 +1446,52 @@ fn checklist_units(
   }
 }
 
-/// The units of the checklist objectives of the quests, a circle two ask units of standing one
-/// set of them (`combined`), and the things left out. An objective with no circle is in
-/// neither.
+/// The units of the checklist objectives of the quests (`checklist_plan`), and the things
+/// left out: a circle two objectives ask units of stands one set of each kind (`combined`).
+type ChecklistStands {
+  ChecklistStands(
+    whole: List(Stand),
+    missing: List(Stand),
+    skipped: List(Skipped),
+  )
+}
+
+/// The stands of the checklist objectives of the quests, given the stored rows.
 fn checklist_stands(
   tables tables: table_store.Tables,
-  stored stored: Set(#(Int, Int)),
-) -> #(List(Stand), List(Skipped)) {
+  stored stored: List(Row),
+) -> ChecklistStands {
   let worlds = beyond_worlds(tables:)
-  let held = creature_ids(held: stored)
   let quests = quests_of_objectives(tables:)
-  let #(stands, skipped) =
+  let units = units_by_creature(stored:)
+  let plans =
     checklist_objectives(tables:)
     |> list.filter_map(fn(pair) {
       let #(objective, group) = pair
+      // One with no circle and too high a count is nothing to stand, and no skip.
       use <- bool.guard(
         !dict.has_key(quests, objective.id)
-          || checklist_circle_ids(tables:, objective:) == [],
+          || objective.count > quest_row.mask_bits
+          && checklist_circle_ids(tables:, objective:) == [],
         Error(Nil),
       )
-      use #(stands, whys) <- result.map(checklist_plan(
+      use plan <- result.map(checklist_plan(
         tables:,
         worlds:,
-        held:,
+        units_of: units,
         objective:,
         group:,
       ))
-      #(stands, list.map(whys, fn(why) { Skipped(objective.id, why) }))
+      #(objective.id, plan)
     })
-    |> list.unzip
-  #(combined(list.flatten(stands)), list.unique(list.flatten(skipped)))
+  ChecklistStands(
+    whole: combined(list.flat_map(plans, fn(plan) { { plan.1 }.whole })),
+    missing: combined(list.flat_map(plans, fn(plan) { { plan.1 }.missing })),
+    skipped: list.flat_map(plans, fn(plan) {
+      list.map({ plan.1 }.left_out, fn(why) { Skipped(plan.0, why) })
+    })
+      |> list.unique,
+  )
 }
 
 /// The creatures each of these stands puts at its marker, as `ring_occupants` takes them.
@@ -1482,14 +1635,20 @@ fn slot_counts(stands stands: List(#(Marker, Int))) -> Dict(Int, Int) {
 /// The ring of a marker: the Creature2 ids it stands in all, in slot order, and the radius of
 /// the circle the ring is laid out in.
 type Ring {
-  Ring(occupants: List(Int), radius: Float)
+  Ring(
+    occupants: List(Int),
+    radius: Float,
+    /// How many units the marker stands already, which these are laid out outside of; 0 for
+    /// the marker's own ring.
+    standing: Int,
+  )
 }
 
 /// The farthest the ring of a marker that stands checklist units reaches from its centre,
-/// unless the units need more to keep `least_gap` apart: a marked guess, since the client
-/// reads an objective's circle for display only and the circles run to 1,000 m. Such a marker's
-/// ring is laid out in a circle of at most twice this radius (`ring_radius` puts it at half),
-/// whatever else stands on it.
+/// unless the units need more to keep `marker_ring.least_gap` apart: a marked guess, since the
+/// client reads an objective's circle for display only and the circles run to 1,000 m. Such a
+/// marker's ring is laid out in a circle of at most twice this radius (`marker_ring.ring_radius`
+/// puts it at half), whatever else stands on it.
 const widest_checklist_ring = 50.0
 
 /// The ring of each marker, by the marker's id, from the creatures each stand puts there in the
@@ -1497,7 +1656,7 @@ const widest_checklist_ring = 50.0
 /// the markers that stand checklist units (`widest_checklist_ring`). Only placed creatures
 /// count: a stored row at the marker takes no slot, so a stand at the centre can overlap it
 /// (Artemis Zin 74861 and the stored Dorian Walker 73491 at receiver row 51743, a stated gap in
-/// `gaps`).
+/// `objective_spawn_report.gaps`).
 fn ring_occupants(
   occupants occupants: List(#(Marker, List(Int))),
   checklist checklist: Set(Int),
@@ -1513,8 +1672,28 @@ fn ring_occupants(
         Some(Ring(occupants:, ..)) -> occupants
         None -> []
       }
-      Ring(occupants: list.append(before, more), radius:)
+      Ring(occupants: list.append(before, more), radius:, standing: 0)
     })
+  })
+}
+
+/// The markers of these stands, by id.
+fn markers_of(stands stands: List(Stand)) -> Set(Int) {
+  list.map(stands, fn(stand) { stand.marker.row.id }) |> set.from_list
+}
+
+/// The rings of units added to markers: one that `rings` has already is laid out outside what
+/// stands on it, at the radius it has (`marker_ring.outer_points`).
+fn outside(
+  added added: Dict(Int, Ring),
+  rings rings: Dict(Int, Ring),
+) -> Dict(Int, Ring) {
+  dict.map_values(added, fn(marker_id, ring) {
+    case dict.get(rings, marker_id) {
+      Ok(Ring(occupants:, radius:, ..)) ->
+        Ring(..ring, radius:, standing: list.length(occupants))
+      Error(Nil) -> ring
+    }
   })
 }
 
@@ -1721,24 +1900,102 @@ type TalkPair {
 /// objective's creature has no Creature2 row).
 fn talk_stands(
   tables tables: table_store.Tables,
+  receiving receiving: List(quest_receiver.Receiving),
   worlds worlds: Set(Int),
   stored stored: Set(#(Int, Int)),
+  hides hides: quest_receiver.Hides,
 ) -> #(List(ClickStand), List(Skipped)) {
-  pairs_stands(tables:, worlds:, stored:, found: talk_pairs(tables:, stored:))
+  pairs_stands(
+    tables:,
+    worlds:,
+    stored:,
+    found: talk_pairs(tables:, receiving:, stored:, hides:),
+  )
 }
 
-/// The receiver stands of every world but the training world: each creature of
-/// `receiver_pairs` whose circle is there stands once at the circle, except at a circle that
-/// lies within one circle's radius of another the creature stands at in the world
-/// (`without_near_copies`), and the quests whose circle's world holds no stored spawn, or whose
-/// creature is of a unit type the server does not start, are skipped.
+/// The receiver stands of every world but the training world, and the quests left out: `held`
+/// are the ones the choice with no receiver hidden makes too (`quest_receiver.hides_none`), `added` the ones
+/// that take a hidden receiver's place, which are stood so that no other stand moves
+/// (`beside_none`).
+type Receivers {
+  Receivers(
+    held: List(ClickStand),
+    added: List(ClickStand),
+    skipped: List(Skipped),
+  )
+}
+
+/// Each creature of `receiver_pairs` whose circle is beyond the training world stands once at
+/// the circle, except at a circle that lies within one circle's radius of another the creature
+/// stands at in the world (`without_near_copies`), and the quests whose circle's world holds no
+/// stored spawn, or whose creature is of a unit type the server does not start, are skipped.
 fn receiver_stands(
   tables tables: table_store.Tables,
+  receiving receiving: List(quest_receiver.Receiving),
   worlds worlds: Set(Int),
   stored stored: Set(#(Int, Int)),
-) -> #(List(ClickStand), List(Skipped)) {
-  let #(stands, skipped) = receiver_circle_stands(tables:, worlds:, stored:)
-  #(without_near_copies(stands:, after: []), skipped)
+  hides hides: quest_receiver.Hides,
+) -> Receivers {
+  let circles = fn(hides) {
+    receiver_circle_stands(tables:, receiving:, worlds:, stored:, hides:)
+  }
+  let #(stands, skipped) = circles(hides)
+  let unhidden = circles(quest_receiver.hides_none).0 |> sizes_of
+  let wants_where = fn(keep: fn(Bool) -> Bool) {
+    list.filter_map(stands, fn(stand) {
+      let wants =
+        list.filter(stand.wants, fn(want) {
+          keep(dict.has_key(unhidden, #(stand.marker.row.id, want.creature.id)))
+        })
+      case wants {
+        [] -> Error(Nil)
+        _ -> Ok(ClickStand(..stand, wants:))
+      }
+    })
+  }
+  let held = without_near_copies(stands: wants_where(fn(is) { is }), after: [])
+  let added =
+    without_near_copies(
+      stands: wants_where(fn(is) { !is }),
+      after: standing_at(stands: held),
+    )
+  Receivers(held:, added:, skipped:)
+}
+
+/// The farthest apart two circles' centres are for one creature's stands to count as copies:
+/// the server's guess, which holds Quest2 4696's two stands (9.4 m apart) as one.
+const widest_copy_reach = 15.0
+
+/// `added` without each creature that a stand of `standing` has in the same world within the
+/// radius of either stand's circle, and at most `widest_copy_reach`: it is there to be handed
+/// to, and a second one beside it would be a copy (the stand it has keeps its place and id).
+fn beside_none(
+  added added: List(ClickStand),
+  standing standing: List(ClickStand),
+) -> List(ClickStand) {
+  list.filter_map(added, fn(stand) {
+    let wants =
+      list.filter(stand.wants, fn(want) {
+        !list.any(standing, fn(other) {
+          let reach =
+            float.max(other.marker.row.radius, stand.marker.row.radius)
+            |> float.min(widest_copy_reach)
+          other.marker.row.world_id == stand.marker.row.world_id
+          && start_place.squared_ground_distance(
+            first: other.marker.place,
+            second: stand.marker.place,
+          )
+          <=. reach *. reach
+          && list.any(other.wants, fn(held) {
+            held.creature.id == want.creature.id
+          })
+        })
+      })
+    case wants {
+      [] -> Error(Nil)
+      _ -> Ok(ClickStand(..stand, wants:))
+    }
+  })
 }
 
 /// The creatures each of these stands stands at its marker, as `without_near_copies` takes
@@ -1795,11 +2052,13 @@ fn beyond_circle_stands(
 /// for another's nearness: every circle a receiver can stand at, which is the rank space's.
 fn receiver_circle_stands(
   tables tables: table_store.Tables,
+  receiving receiving: List(quest_receiver.Receiving),
   worlds worlds: Set(Int),
   stored stored: Set(#(Int, Int)),
+  hides hides: quest_receiver.Hides,
 ) -> #(List(ClickStand), List(Skipped)) {
   let pairs =
-    receiver_pairs(tables:, stored:, circle_in: fn(world_id) {
+    receiver_pairs(receiving:, stored:, hides:, circle_in: fn(world_id) {
       world_id != start_place.training_world
     })
   let #(stands, skipped) = pair_stands(tables:, worlds:, stored:, pairs:)
@@ -1849,14 +2108,9 @@ fn without_near_copies(
       let wants =
         list.filter(stand.wants, fn(want) {
           let key = #(stand.marker.row.world_id, want.creature.id)
-          !list.any(
-            result.unwrap(dict.get(centres, key), []),
-            fn(centre: #(Float, Float)) {
-              let dx = centre.0 -. here.0
-              let dz = centre.1 -. here.1
-              dx *. dx +. dz *. dz <=. radius *. radius
-            },
-          )
+          !list.any(result.unwrap(dict.get(centres, key), []), fn(centre) {
+            squared_gap(centre, here) <=. radius *. radius
+          })
         })
       let centres =
         list.fold(wants, centres, fn(centres, want) {
@@ -2035,36 +2289,61 @@ fn step_pairs(
   #(pairs, list.unique(no_rows))
 }
 
+/// The quests with a receiver circle whose every receiver hides at the turn-in, in quest id
+/// order.
+fn hidden_receiver_skips(
+  receiving receiving: List(quest_receiver.Receiving),
+  hidden hidden: Set(#(Int, Int)),
+) -> List(Skipped) {
+  receiving
+  |> list.filter_map(fn(entry) {
+    let #(quest, _, candidates) = entry
+    use <- bool.guard(
+      when: !list.all(candidates, fn(candidate) {
+        set.contains(hidden, #(quest.id, candidate.id))
+      }),
+      return: Error(Nil),
+    )
+    Ok(Skipped(
+      quest.id,
+      EveryReceiverHides(creature_ids: list.sort(
+        list.map(candidates, fn(candidate) { candidate.id }),
+        int.compare,
+      )),
+    ))
+  })
+  |> list.sort(fn(a, b) { int.compare(a.objective_id, b.objective_id) })
+}
+
 /// The creature that stands at the circle each quest's Quest2 `WorldLocation2IdReceiver` names,
 /// for each quest a creature receives (Creature2 `questIdReceive`) whose circle has a
 /// WorldLocation2 row in a world `circle_in` accepts, with the circle (its marker). A quest has
-/// one receiver stand, the one of the creatures that receive it that receives the fewest quests
-/// (`receiving_fewest`, the lowest id on a tie), and none when a stored row of any of them is
-/// in the circle's world (`stored`): the client names every receiver and has no rule for which
+/// one receiver stand, the one of the creatures that receive it and that `hides` does not hide
+/// (all of them when it hides every one) that receives the fewest quests (`quest_receiver.receiving_fewest`,
+/// the lowest id on a tie), and none when a stored row of any of those is in the circle's world
+/// (`stored`): the client names every receiver and has no rule for which
 /// stands, so the choice is the server's marked guess. A quest's alternate receiver circles
 /// (worldLocation2IdAltReceiver00 to 02) are not read.
 fn receiver_pairs(
-  tables tables: table_store.Tables,
+  receiving receiving: List(quest_receiver.Receiving),
   stored stored: Set(#(Int, Int)),
+  hides hides: quest_receiver.Hides,
   circle_in circle_in: fn(Int) -> Bool,
 ) -> List(TalkPair) {
-  let receivers = receivers_by_quest(tables:)
-  quest2.all(tables)
-  |> list.filter_map(fn(quest) {
+  receiving
+  |> list.filter_map(fn(entry) {
+    let #(quest, circle, candidates) = entry
     let marker_id = quest.world_location2_id_receiver
-    use circle <- result.try(world_location2.get(
-      tables:,
-      id: WorldLocation2Id(marker_id),
-    ))
     use <- bool.guard(when: !circle_in(circle.world_id), return: Error(Nil))
-    use candidates <- result.try(dict.get(receivers, quest.id))
+    let shown =
+      quest_receiver.shown_receivers(quest_id: quest.id, candidates:, hides:)
     use <- bool.guard(
-      when: list.any(candidates, fn(candidate) {
+      when: list.any(shown, fn(candidate) {
         set.contains(stored, #(circle.world_id, candidate.id))
       }),
       return: Error(Nil),
     )
-    use fewest <- result.map(receiving_fewest(candidates:))
+    use fewest <- result.map(quest_receiver.receiving_fewest(candidates: shown))
     TalkPair(source_id: quest.id, creature: fewest, marker_id:)
   })
 }
@@ -2074,11 +2353,13 @@ fn receiver_pairs(
 /// (`receiver_pairs`), and the objectives whose creature has no Creature2 row.
 fn talk_pairs(
   tables tables: table_store.Tables,
+  receiving receiving: List(quest_receiver.Receiving),
   stored stored: Set(#(Int, Int)),
+  hides hides: quest_receiver.Hides,
 ) -> #(List(TalkPair), List(Skipped)) {
   let #(objectives, no_rows) = objective_pairs(tables:)
   let receivers =
-    receiver_pairs(tables:, stored:, circle_in: fn(world_id) {
+    receiver_pairs(receiving:, stored:, hides:, circle_in: fn(world_id) {
       world_id == start_place.training_world
     })
   #(list.append(objectives, receivers), no_rows)
@@ -2098,32 +2379,6 @@ fn stood_creature_id(objective objective: QuestObjective) -> Result(Int, Nil) {
       |> option.map(fn(terminal) { terminal.value })
       |> option.to_result(Nil)
   }
-}
-
-/// The creatures that receive each quest (Creature2 `questIdReceive00` to 24), by quest id.
-fn receivers_by_quest(
-  tables tables: table_store.Tables,
-) -> Dict(Int, List(Creature2)) {
-  creature_quest.creatures_by_quest(
-    creatures: creature2.all(tables),
-    listed: creature_quest.distinct_received_quest_ids,
-    held: fn(creature) { creature },
-  )
-}
-
-/// The candidate that receives the fewest quests, the lowest id on a tie.
-fn receiving_fewest(
-  candidates candidates: List(Creature2),
-) -> Result(Creature2, Nil) {
-  let received = fn(creature) {
-    list.length(creature_quest.distinct_received_quest_ids(creature))
-  }
-  candidates
-  |> list.sort(fn(a, b) {
-    int.compare(received(a), received(b))
-    |> order.break_tie(int.compare(a.id, b.id))
-  })
-  |> list.first
 }
 
 /// Every (objective, creature, marker) of the click table's objectives: each creature of
@@ -2292,31 +2547,49 @@ fn served_by(
   let by_creature = list.group(wants, fn(want) { want.creature.id })
   list.filter_map(stored, fn(row) {
     use held <- result.try(dict.get(by_creature, row.creature_id))
-    use want <- result.map(nearest(row:, wants: held))
+    use want <- result.map(
+      nearest(row:, candidates: held, circle: fn(want) { want.marker.row }),
+    )
     #(row.creature_id, want.marker_id)
   })
   |> set.from_list
 }
 
-/// The want whose marker is in the row's world and nearest it in (x, z), the lowest
-/// marker id first so that a tie keeps it.
-fn nearest(row row: Row, wants wants: List(Want)) -> Result(Want, Nil) {
-  let distance = fn(want: Want) {
-    let dx = row.x -. start_place.x(want.marker.place)
-    let dz = row.z -. start_place.z(want.marker.place)
-    dx *. dx +. dz *. dz
+/// The square of the distance between two points on the ground, as (x, z), height left out, for
+/// a stored row or a circle that is no `Place` (`start_place.squared_ground_distance` for two
+/// places).
+fn squared_gap(one: #(Float, Float), other: #(Float, Float)) -> Float {
+  let dx = one.0 -. other.0
+  let dz = one.1 -. other.1
+  dx *. dx +. dz *. dz
+}
+
+/// A circle's centre on the ground, as `squared_gap` takes it.
+fn centre(circle circle: WorldLocation2) -> #(Float, Float) {
+  #(circle.position0, circle.position2)
+}
+
+/// Of `candidates`, the one whose `circle` is in the row's world and nearest it in (x, z), the
+/// lowest WorldLocation2 id first so that a tie keeps it.
+fn nearest(
+  row row: Row,
+  candidates candidates: List(a),
+  circle circle: fn(a) -> WorldLocation2,
+) -> Result(a, Nil) {
+  let distance = fn(candidate) {
+    squared_gap(#(row.x, row.z), centre(circle: circle(candidate)))
   }
-  wants
-  |> list.filter(fn(want) { want.marker.row.world_id == row.world_id })
-  |> list.sort(fn(a, b) { int.compare(a.marker_id, b.marker_id) })
-  |> list.fold(Error(Nil), fn(best, want) {
+  candidates
+  |> list.filter(fn(candidate) { circle(candidate).world_id == row.world_id })
+  |> list.sort(fn(a, b) { int.compare(circle(a).id, circle(b).id) })
+  |> list.fold(Error(Nil), fn(best, candidate) {
     case best {
       Ok(held) ->
-        case distance(want) <. distance(held) {
-          True -> Ok(want)
+        case distance(candidate) <. distance(held) {
+          True -> Ok(candidate)
           False -> best
         }
-      Error(Nil) -> Ok(want)
+      Error(Nil) -> Ok(candidate)
     }
   })
 }
@@ -2562,6 +2835,25 @@ fn markers_by_world(job job: Job) -> List(#(Int, List(Marker))) {
   })
 }
 
+/// The (world, creature) pairs of the job's creatures that are no NonPlayer
+/// (`CreationTypeEnum` not 0) and that a stored spawn of the world stands, as a static object
+/// too. A kill table row counts the kill of a NonPlayer, so such a creature of its pane is the
+/// object the world database stands, not a second unit to fight.
+fn stored_objects(
+  job job: Job,
+  stored stored: Set(#(Int, Int)),
+) -> Set(#(Int, Int)) {
+  let others =
+    job.creatures
+    |> list.filter(fn(creature) {
+      creation_type.kind_of(creature.creation_type_enum)
+      != creation_type.NonPlayer
+    })
+    |> list.map(fn(creature) { creature.id })
+    |> set.from_list
+  set.filter(stored, fn(pair) { set.contains(others, pair.1) })
+}
+
 /// The stands of one job, world by world.
 fn stands_of(job job: Job, held held: Set(#(Int, Int))) -> List(Stand) {
   list.flat_map(markers_by_world(job:), fn(world) {
@@ -2622,7 +2914,7 @@ fn stands_in_world(
 /// far below the ground is lifted onto it (`unit.ground_lift`).
 const ground_lift_reach = 2.0
 
-/// The places of the slots of the marker's ring (`ring_points`), one for each occupant
+/// The places of the slots of the marker's ring (`marker_ring.ring_points`), one for each occupant
 /// in slot order: the marker's own place for one occupant, else a point of its ring, facing
 /// the centre.
 /// Positions and the facing are 32-bit floats, as a row's are. Every slot, the single
@@ -2636,10 +2928,14 @@ fn ring_places(
   grounds grounds: Dict(Int, Ground),
 ) -> List(Place) {
   let centre = marker.place
-  let Ring(occupants:, radius:) = ring
-  let alone = list.length(occupants) == 1
-  list.map(ring_points(marker_radius: radius, occupants:), fn(slot) {
-    let RingSlot(angle:, reach:) = slot
+  let Ring(occupants:, radius:, standing:) = ring
+  let slots = case standing {
+    0 -> marker_ring.ring_points(marker_radius: radius, occupants:)
+    _ -> marker_ring.outer_points(marker_radius: radius, standing:, occupants:)
+  }
+  let alone = standing == 0 && list.length(occupants) == 1
+  list.map(slots, fn(slot) {
+    let marker_ring.RingSlot(angle:, reach:) = slot
     case alone {
       True ->
         start_place.moved(
@@ -2727,283 +3023,8 @@ fn ring_height(
   }
 }
 
-/// The sentence for the log that says what a skipped pair lacked.
-fn describe(noun noun: String, skipped skipped: Skipped) -> String {
-  let objective = noun <> " " <> int.to_string(skipped.objective_id)
-  case skipped.why {
-    NoCreatureRow(creature_id:) ->
-      objective
-      <> " names Creature2 "
-      <> int.to_string(creature_id)
-      <> ", which the client's table has no row of"
-    NamesNoCreature(group_id:) ->
-      objective
-      <> "'s TargetGroup "
-      <> int.to_string(group_id)
-      <> " lists no creature"
-    NoMarkerRow(marker_id:) ->
-      objective
-      <> "'s marker "
-      <> int.to_string(marker_id)
-      <> " has no WorldLocation2 row"
-    NoSpawnsInWorld(marker_id:, world_id:) ->
-      objective
-      <> "'s marker "
-      <> int.to_string(marker_id)
-      <> " is in World "
-      <> int.to_string(world_id)
-      <> case world_id == start_place.skyplot_world {
-        True -> ", the Skyplot, where the server places no objective's creature"
-        False -> ", where the server holds no stored spawn"
-      }
-    TurretHasNoKind(creature_id:) ->
-      objective
-      <> " names Creature2 "
-      <> int.to_string(creature_id)
-      <> ", a turret the server has no creature_kind row of"
-    NotStarted(creature_id:, unit_type:) ->
-      objective
-      <> " names Creature2 "
-      <> int.to_string(creature_id)
-      <> ", which stands as unit type "
-      <> int.to_string(unit_type)
-      <> ", one the server does not start"
-    GoalCreatureStored(creature_id:, stored_id:, world_id:) ->
-      objective
-      <> " names Creature2 "
-      <> int.to_string(creature_id)
-      <> ", which counts for the dungeon goal that Creature2 "
-      <> int.to_string(stored_id)
-      <> ", stored in World "
-      <> int.to_string(world_id)
-      <> ", counts for"
-    CountOverIndexes(count:) ->
-      objective
-      <> " counts "
-      <> int.to_string(count)
-      <> " units, more than the "
-      <> int.to_string(quest_row.mask_bits)
-      <> " checklist indexes of a mask"
-    GroupNotCreatureList(group_id:) ->
-      objective
-      <> "'s TargetGroup "
-      <> int.to_string(group_id)
-      <> " is no list of creatures"
-    TestGroup(group_id:) ->
-      objective
-      <> "'s TargetGroup "
-      <> int.to_string(group_id)
-      <> " is the client's group of test and placeholder creatures"
-  }
-}
-
-/// The sentence for the log that says what a creature's link to an objective lacked.
-fn describe_link(link link: UnreadLink) -> String {
-  let from =
-    "click link of Creature2 "
-    <> int.to_string(link.creature_id)
-    <> " to Quest2 "
-    <> int.to_string(link.quest_id)
-    <> " index "
-    <> int.to_string(link.index)
-  case link.why {
-    NoQuestRow -> from <> ": the client's table has no row of the quest"
-    NoObjectiveAtIndex -> from <> ": the quest has no objective at the index"
-    NoObjectiveRow(objective_id:) ->
-      from
-      <> ": the quest names QuestObjective "
-      <> int.to_string(objective_id)
-      <> ", which the client's table has no row of"
-  }
-}
-
-/// The lines the start logs of a placement: how many creatures it placed for the
-/// kill objectives, then each kill pair it skipped, then the same for the click
-/// objectives.
-pub fn report(placed placed: Placed) -> List(String) {
-  list.flatten([
-    [
-      "kill objectives: placed "
-      <> int.to_string(list.length(placed.rows))
-      <> " creatures with no stored spawn in their marker's world, skipped "
-      <> int.to_string(list.length(placed.skipped))
-      <> " pairs",
-    ],
-    list.map(placed.skipped, fn(skipped) {
-      describe(noun: "kill objective", skipped:)
-    }),
-    [
-      "click objectives: placed "
-      <> int.to_string(list.length(placed.click_rows))
-      <> " creatures with no stored spawn at their marker, skipped "
-      <> int.to_string(list.length(placed.click_skipped))
-      <> " pairs and "
-      <> int.to_string(list.length(placed.unread_links))
-      <> " links that name no objective",
-    ],
-    list.map(placed.click_skipped, fn(skipped) {
-      describe(noun: "click objective", skipped:)
-    }),
-    list.map(placed.unread_links, fn(link) { describe_link(link:) }),
-    [
-      "talk, use, choice and receiver stands: placed "
-      <> int.to_string(list.length(placed.stand_rows))
-      <> " creatures with no stored spawn in their marker's world, skipped "
-      <> int.to_string(list.length(placed.stand_skipped))
-      <> " pairs",
-    ],
-    list.map(placed.stand_skipped, fn(skipped) {
-      describe(
-        noun: "talk, use or choice (QuestObjective) or receiver (Quest2) stand",
-        skipped:,
-      )
-    }),
-    [
-      "checklist objectives: placed "
-      <> int.to_string(list.length(placed.checklist_rows))
-      <> " creatures with no stored spawn of their group, skipped "
-      <> int.to_string(list.length(placed.checklist_skipped))
-      <> " pairs",
-    ],
-    list.map(placed.checklist_skipped, fn(skipped) {
-      describe(noun: "checklist objective", skipped:)
-    }),
-  ])
-}
-
-/// The selection's refusals with those of placed rows named as such: a refusal
-/// of a row whose id is one this placement gave names the table
-/// "kill objective placement" or "click target placement" and the creature, the
-/// world and the id, since no database holds a placed row's id. The others are
-/// kept. Pass only the selection's own refusals, whose numbered rows are the spawn
-/// rows.
-pub fn labelled(
-  refusals refusals: List(Refusal),
-  placed placed: Placed,
-) -> List(Refusal) {
-  let by_number =
-    list.append(
-      list.map(placed.rows, fn(row) {
-        #(number_of(row:), #("kill objective placement", row))
-      }),
-      list.map(placed.click_rows, fn(row) {
-        #(number_of(row:), #("click target placement", row))
-      }),
-    )
-    |> list.append(
-      list.map(placed.stand_rows, fn(row) {
-        #(number_of(row:), #("talk, use, choice and receiver placement", row))
-      }),
-    )
-    |> list.append(
-      list.map(placed.checklist_rows, fn(row) {
-        #(number_of(row:), #("checklist unit placement", row))
-      }),
-    )
-    |> dict.from_list
-  list.map(refusals, fn(refused) {
-    case refused.row {
-      refusal.RowId(id:) ->
-        case dict.get(by_number, id) {
-          Ok(#(table, row)) ->
-            refusal.Refusal(
-              ..refused,
-              table:,
-              row: refusal.RowName(
-                name: "Creature2 "
-                <> int.to_string(row.creature_id)
-                <> " placed in World "
-                <> int.to_string(row.world_id)
-                <> " as spawn id "
-                <> int.to_string(id),
-              ),
-            )
-          Error(Nil) -> refused
-        }
-      refusal.RowName(..) -> refused
-    }
-  })
-}
-
-fn number_of(row row: Row) -> Int {
+/// The number of the row's spawn id.
+pub fn number_of(row row: Row) -> Int {
   let SpawnId(number) = row.id
   number
-}
-
-/// What the placement leaves undone, for the coverage measure.
-pub fn gaps() -> List(gap.Entry) {
-  [
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "where a talk, use or choice step's creature stands outside the training world (World 3460): the client reads the step's circle as a marker only (records QuestObjective.worldLocationsIdIndicator, QuestObjective.type.3.marker, QuestObjective.type.12.marker and QuestObjective.type.23.marker), so the creature stands at the circle's centre, or on a ring at half the radius when several units stand there (a guess; 618 stands, 323 of them in worlds that hold no stored spawn), no retail record checks the places, and a choice step that no terminal names spreads the creatures of its group one to a circle in the circle's order, so a group's creatures past its last circle stand nowhere (50 objectives, 100 creatures)",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "the units of the checklist steps (types 14, 18 and 10 with a group) that name no circle: 47 type 14 objectives with a creature-list group and no stored spawn of it have no circle, and 10 more have circles only through their QuestDirection and no indicator circle of their own; nothing is placed for them",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "the units of checklist objectives 2889, 2901, 7207 and 7355, which count 40, 40, 500 and 99 units, more than the 32 checklist indexes of a mask: nothing is placed for them; only the done flag of 0x35f or a move of the quest by 0x35c would complete one, which the server does not do for them",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "the units of checklist objectives with a circle whose group or creature cannot be placed: the union groups of 8222, 10011 and 10076 and the creature-set (type 9) groups of 8895, 11515 and 11516 list no creature; the groups of 5316 and 10392 have no row; the creatures of 1915 and 3673 have no Creature2 row; TargetGroup 1 of 16257 holds the client's test and placeholder creatures, and whether its real target is TargetGroup 8312 (Creature2 52465) is unknown; and 18310 and 18329 stand on the Skyplot, a plot's world",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "the units of checklist objectives with a circle of their own that a stored spawn of their group is taken to serve, though the stored spawns cannot finish them: 4847, 5361, 6170, 9195 and 15356 have fewer stored units than their count, and the stored units of 16144 and 16152 are in another world than their circle; nothing is placed for them",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "a click on a placed checklist unit whose creature has no activate spell and no quest link, so the client offers none and sends nothing: objectives 6540 and 14176 (type 14) wait for the action bar sets 320 (spell 36177) and 365 (spell 41003), which the server does not send (record ActionBarShortcutSet.quest_sets), and which spell or item of the client credits 7038, 16337, 16476 and 19132 (type 10) is unknown",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "where a checklist step's units stand: the client reads an objective's circle for display only (record QuestObjective.worldLocationsIdIndicator), so the 703 units of 157 objectives stand on their circle's ring, at half its radius and at most 50 m from its centre, the units of a group taking its creatures in turn and the count dealt to the circles one at a time (guesses); the cap also draws in the other units at a circle that stands checklist units. Objectives 9730 and 10099, which count a unit at a place of their QuestDirection (record QuestObjective.21294.places), stand theirs at those places instead: one unit at the centre of each of the seven places (WorldLocation2 52820 to 52826) for a count of five (a guess: which places stood a unit in retail is unknown)",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "the creatures of the 3 objectives the placement would stand on a plot by their marker: QuestObjective 13100 (10 Obstructive Fyrre Trees, Creature2 34356) and 13821 (6 Rootbrute Squatters, 36245) of Quest2 7115, and 18411 (the four reset buttons of the Corrupted Laboratory, 63434, 63436, 63437 and 63443) of Quest2 9585: the server does not know which plot has the quest or the building, so it places none of them",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "the receivers of the 744 quests whose receiver circle is in one of the 30 worlds that hold no stored spawn: no creature stands there, because the placement serves only a world that holds a stored spawn, and each is listed at the start (`NoSpawnsInWorld`)",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "the receivers of the 644 quests that a creature receives and that name no receiver circle (`WorldLocation2IdReceiver` 0): the client's tables hold no place for them",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "an alternate receiver circle (Quest2 `WorldLocation2IdAltReceiver00` to 02, 22 quests): the receiver stands only at the circle `WorldLocation2IdReceiver` names, in one world; the turn-in rule checks no circle, and whether retail put the receiver at the alternate circle too is unknown",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "which of the creatures that receive one quest stands at its receiver circle when no stored row of any of them is in the circle's world (77 quests, 36 of them placed and the other 41 in a world that holds no stored spawn): the client names them all and has no rule, so the one that receives the fewest quests stands, the lowest id on a tie (a guess, Quest2 10523's 74863 over 74861)",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "the ground under a receiver, step stand or checklist unit whose square has no area file in the client's index (38 stands in 27 squares, in worlds that hold no stored spawn, and 93 checklist units, all those of Worlds 790, 1064 and 1629): the extractor (`scripts/data/terrain_extract.py`) takes the squares each circle's disc reaches, the circle's radius plus 32 m (a guess), and the client holds no ground file there, so these read no ground: each stands at the circle's own height, which may be off the ground the client draws",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "the floor under a receiver inside a building: the height read is the terrain's only, so a receiver whose circle is more than the client's 2 m lift off the terrain stands at the circle's own height",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "Artemis Zin 74861 stands at the centre of receiver row 51743 (WorldLocation2), where the client's tables put the receivers of Quest2 10540 and 10541, at the same point as the stored Dorian Walker 73491; both factions see both creatures, and whether retail put them at one point is unknown",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "the ground under the ring of a marker whose centre is not on the ground (more than the client's 2 m lift off the ground read: an interior, a cave, a prop) or has no ground read: its creatures stand at the marker's height, which may be off the ground the client draws (297 of the 3,675 placed rows have no read at their place, 122 of them checklist units; of the 874 receiver and step stands outside World 3460, 106 have no read at their place, among them 2 in World 51, 4 in World 1061, 1 in World 1232 and 98 of the 323 in worlds that hold no stored spawn)",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "the least gap of 1 m between units of one creature (`least_gap`): the client has no rule, and retail has same-creature siblings within 1 m (260 of 15,671 stored rows, 5th percentile gap 1.7 m); a creature stands once for the receiver circles of one world that lie within one circle's radius of each other, at the smaller circle's centre, so the two circles of Creature2 26071 in World 1387 that are 0.016 m apart (WorldLocation2 19369 and 19614) stand it once, and no two placed rows of one creature in one world stand within 1 m; the ring widens for the most units of one creature only, and it outgrows its circle at the five radius-1 markers that stand a crowd: WorldLocation2 18112 and 44702 (10 units of one creature, ring radius 1.62 m), 32779 and 38258 (8 checklist units of one creature, 1.31 m) and 33429 (16 checklist units of Creature2 41696, 2.56 m), so every creature on such a ring stands outside the circle",
-    ),
-    gap.Entry(
-      area: "Objective creature placement",
-      missing: "the ground at a ring slot that has no ground read (a hole cell, a chunk with no layer) or whose ground is farther from the marker's height than the ring's radius plus 2: the creature stands at the marker's height, which may be off the ground the client draws",
-    ),
-  ]
 }

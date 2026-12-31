@@ -20,6 +20,8 @@
 //// - quest 5918: objective 8903 (type 12, flags 0), 9002 (type 5, count 1, flags 3, pane 7874 =
 ////   Creature2 26436) and 9003.
 
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective.{
   Advanced, ReleaseUnit, SendProgress,
 }
@@ -29,7 +31,10 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/quest/objective_event.{Killed, TalkedTo}
 import gleam/list
 import gleam/set
+import shared/creature/spawn_support
 import support/character_tables
+import support/content_support
+import support/place_support
 import support/quest_support
 import tools/owned_test
 
@@ -344,4 +349,99 @@ pub fn an_activation_of_a_pane_creature_counts_the_click_script_and_nothing_else
     )
     == Advanced(log: closed, effects: [])
     as "0x140553790: an objective of flags 3 counts nothing while the one before it is open"
+}
+
+pub fn the_exit_steps_wait_for_their_use_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 3963's objective 5201 is the use of the Northern Wilds exit (pane 7573 =
+  // Creature2 27196). Quest 5594's are 8249, a kill (pane 7577, which lists the Warbot
+  // 31792), then 8365, a use of Creature2 24482 (type 12), then 8366, the use of the
+  // Crimson Isle exit (pane 7684 = 39962). The rows are the migrated database's.
+  let tables = character_tables.shared()
+  let scripts =
+    objective.ScriptRows(
+      ..objective.no_rows(),
+      kills: content_support.objective_ids(table: kill_objective.table),
+      clicks: content_support.objective_ids(table: click_objective.table),
+    )
+  let settled = fn(log) {
+    objective.settle(
+      log:,
+      tables:,
+      items: [],
+      zones: [],
+      place: place_support.at(
+        world_id: 51,
+        world_zone_id: 1,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+      standing: fn() { [] },
+      numbers: spawn_support.numbers,
+      arrival_objectives: set.new(),
+      held_objectives: set.new(),
+      unix_ms: 0,
+      now_ms: 0,
+      scripts:,
+      materials: [],
+      tradeskills: [],
+    )
+  }
+  let told = fn(log, event) {
+    objective.advance(
+      log:,
+      tables:,
+      event:,
+      reused: set.new(),
+      scripts:,
+      now_ms: 0,
+    )
+  }
+  let used = fn(log, creature) {
+    told(
+      log,
+      quest_support.a_use_event(creature:, spawn: creature, by_item: False),
+    )
+  }
+  let progress = fn(advanced: objective.Advanced) {
+    list.filter(advanced.effects, fn(effect) {
+      case effect {
+        SendProgress(..) -> True
+        _ -> False
+      }
+    })
+  }
+  let done_first = fn(index) {
+    [SendProgress(quest_id: 3963, objective_index: index, progress: 1)]
+  }
+
+  let wilds = quest_support.logged(tables:, quest_id: 3963, done: [])
+  assert settled(wilds) == Advanced(log: wilds, effects: [])
+    as "5201 is open after accept"
+  assert progress(used(wilds, 27_196)) == done_first(0)
+    as "the yes at 27196 does 5201"
+
+  let isle = quest_support.logged(tables:, quest_id: 5594, done: [])
+  assert settled(isle) == Advanced(log: isle, effects: [])
+    as "8249 is open after accept, and 8366 behind it"
+  let slain =
+    told(
+      isle,
+      Killed(
+        target: quest_support.unit_of(creature: 31_792),
+        checklist_index: -1,
+        difficulty: Creature2DifficultyId(0),
+        hostile: False,
+      ),
+    )
+  assert progress(slain)
+    == [SendProgress(quest_id: 5594, objective_index: 0, progress: 1)]
+    as "the kill of the Warbot does 8249"
+  let launched = used(slain.log, 24_482)
+  assert progress(launched)
+    == [SendProgress(quest_id: 5594, objective_index: 1, progress: 1)]
+  assert progress(used(launched.log, 39_962))
+    == [SendProgress(quest_id: 5594, objective_index: 2, progress: 1)]
+    as "the yes at 39962 does 8366"
 }

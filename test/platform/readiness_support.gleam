@@ -3,6 +3,7 @@
 //// that has opened its connections and not one still opening them.
 
 import genesis_prime
+import genesis_prime/platform/migration
 import genesis_prime/platform/readiness
 import genesis_prime/platform/store/worker.{type Job}
 import gleam/erlang/process.{type Name, type Pid}
@@ -22,12 +23,22 @@ pub fn await(
   tree tree: Pid,
   store store: Name(factory_supervisor.Message(Job, Nil)),
 ) -> Nil {
+  await_recorded(tree:, store:, files: genesis_prime.load_migrations())
+}
+
+/// As `await`, for a database that records `files`: the migrations, and whatever places it
+/// holds beside them.
+pub fn await_recorded(
+  tree tree: Pid,
+  store store: Name(factory_supervisor.Message(Job, Nil)),
+  files files: List(migration.Migration),
+) -> Nil {
   let outcome =
     readiness.await(
       probe: fn(reply) { worker.probe(store:, reply:) },
       tree: option.Some(process.monitor(tree)),
       settings: settings(),
-      files: genesis_prime.load_migrations(),
+      files:,
     )
   assert outcome == readiness.Ready as "the database answered one read"
 }

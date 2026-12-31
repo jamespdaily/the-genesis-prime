@@ -133,6 +133,8 @@ pub type Caster {
     pvp_flagged: Bool,
     /// The player's group id, the 0x262's, 0 for none.
     group_id: Int,
+    /// The unit id of the player's duel opponent from the start to the end of the duel.
+    duel_opponent: Option(Int),
     /// Whether the player is dead (genesis_prime/unit/life/player_life), which the
     /// client checks a press against (`cast.dead_player`).
     dead: Bool,
@@ -337,11 +339,17 @@ pub type Effect {
   /// leaving or dying changes nothing. A creature of another life drops it, and so does one
   /// that lies dead or is already gone.
   CreatureDespawns(unit_id: Int, life: Int, went_at_ms: Int, delay_ms: Int)
-  /// The DespawnUnit row of an activate spell removes the unit the cast used, `delay_ms` after
-  /// `went_at_ms`, the monotonic time of the cast's last go. The connection tells the creature
-  /// through its map when its picture shows the unit a living creature, since the activate
-  /// cast strikes no unit that names its life.
-  UsedUnitDespawns(unit_id: Int, went_at_ms: Int, delay_ms: Int)
+  /// A row of an activate spell ends the unit the cast used, `delay_ms` after `went_at_ms`,
+  /// the monotonic time of the cast's last go: a DespawnUnit row removes it, a damage row that
+  /// takes all its health kills it (`end`). The connection tells the creature through its map
+  /// when its picture shows the unit a living creature, since the activate cast strikes no unit
+  /// that names its life.
+  UsedUnitDespawns(
+    unit_id: Int,
+    went_at_ms: Int,
+    delay_ms: Int,
+    end: activate.UsedUnitEnd,
+  )
   /// The UnitStateSet rows of the caster's spell hold their states on the creature `unit_id`
   /// whose life the go struck, each from `went_at_ms`, the monotonic time of the go, plus its
   /// delay for its duration (`HitCreature`). `rows` are the go's rows for
@@ -569,7 +577,9 @@ pub type HitUnit {
   /// for that life (`TargetChangeStarts`), and its view is told to that life
   /// (`lasting.StruckCreature`).
   HitCreature(life: Int)
-  /// A player a creature's attack struck (genesis_prime/unit/creature/creature_fight).
+  /// A player a creature's attack struck (genesis_prime/unit/creature/creature_fight), or the
+  /// caster's duel opponent that its go struck (genesis_prime/unit/spell/strike
+  /// `foe_answered`): no ally, so no change of the cast, no proc and no drain reaches it.
   HitPlayer
   /// A player another player's cast healed (genesis_prime/unit/spell/strike `player_answered`):
   /// the heal rows it applied itself, each with the split of its amount (`HealLanded`).

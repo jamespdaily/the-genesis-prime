@@ -4,10 +4,13 @@
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/world/cave_pads.{type Pads}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/root/content/cave_entrance
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/out.{type Out}
 import gleam/list
 import support/character_tables
+import support/content_support
+import support/database_support
 import support/fixture_tables
 
 /// `Creature2.37865`: the pad.
@@ -78,6 +81,65 @@ pub fn none() -> Pads {
     pad.select(rows: [], tables: character_tables.content_tables())
     as "no rows select"
   none
+}
+
+/// The four rows of the step_on_spell table, as `priv/migrations/0189_step_on_spells.sql`
+/// stores them: the Jumpshrooms' spells and bezgelor's spheres.
+pub fn step_on_rows() -> List(pad.StepOnRow) {
+  [
+    pad.StepOnRow(
+      creature_id: 37_681,
+      spell4_id: 40_649,
+      height: 2.6,
+      radius: 2.1,
+    ),
+    pad.StepOnRow(
+      creature_id: 37_703,
+      spell4_id: 40_649,
+      height: 2.9,
+      radius: 2.3,
+    ),
+    pad.StepOnRow(
+      creature_id: 51_462,
+      spell4_id: 52_236,
+      height: 2.9,
+      radius: 2.3,
+    ),
+    pad.StepOnRow(
+      creature_id: 70_184,
+      spell4_id: 79_488,
+      height: 2.9,
+      radius: 2.3,
+    ),
+  ]
+}
+
+/// The Jumpshrooms over the client's fixture tables, with no pad.
+pub fn caps() -> Pads {
+  let assert Ok(by_creature) =
+    pad.select_step_ons(rows: step_on_rows(), tables: fixture_tables.shared())
+    as "the four rows select"
+  cave_pads.Pads(..none(), by_creature:)
+}
+
+/// The teleporter rows the migrations store, as the load's query reads them.
+pub fn stored_teleporter_rows() -> List(pad.TeleporterRow) {
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(rows) =
+    cave_entrance.teleporter_rows(content_support.connect(database:))
+    as "the load's query runs"
+  rows
+}
+
+/// The teleporter pads of the stored rows over the client's fixture tables, with no cave's.
+pub fn stored_teleporters() -> Pads {
+  let assert Ok(by_place) =
+    pad.select_teleporters(
+      rows: stored_teleporter_rows(),
+      tables: fixture_tables.shared(),
+    )
+    as "the load takes every row"
+  cave_pads.Pads(..none(), by_place:)
 }
 
 /// The pad above event 262's cave, as a place.

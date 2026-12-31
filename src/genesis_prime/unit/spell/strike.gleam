@@ -51,6 +51,9 @@
 ////   select_proxy_tick(asked, attacker, picture, areas) ─▶ the unit ids inside the area now
 ////   the connection answers in the same input: cast.proxy_tick_units_found(asked, units)
 ////   (no round, no creature asked, no timer: the cast rule starts a child cast on each unit)
+//// the duel opponent, when the go strikes it (`Selection.foe`):
+////     TellFoeStrike(T, Strike(key, from, offence, rolls)), via the map (only in a started duel) ─▶ T
+////   ◀── FoeAnswer(key, Landed | Deflected | Refused) ◀── T; its place is filled as a creature's
 //// ```
 ////
 //// - **Selection** reads the picture of the units the client shows
@@ -63,6 +66,14 @@
 ////   A cast that spent points above its base cost (`GoAsked.spent`) strikes with the
 ////   damage effects its points choose and selects the units those effects aim at
 ////   (genesis_prime/shared/spell/spend).
+//// - **The duel opponent** (`Attacker.duel_opponent`) is one more hostile of a go: an area
+////   that does not find allies ranks it with the creatures under the area row's own limit when
+////   its valid targets take players (`spell_area.finds_players`), at the picture's last place
+////   of it (a server choice, as for an area heal), and a row aimed at the primary target names
+////   it (`Selection.foe`). It is told the damage rows alone, as `TellFoeStrike` to its
+////   connection, on rolls after the units' own, and its answer fills its place
+////   (`foe_answered`). No heal, state, periodic row, stack or gate is told to it, and an area
+////   found again at a tick or for a field does not take it.
 //// - **The units of a periodic Proxy aimed at the area** are found at each tick, over the
 ////   picture as it is then, by the same area selection as a go's (`area_selection`): the hit
 ////   shape and the area row around the pose the cast started at, or the pose the target
@@ -172,13 +183,13 @@
 ////   that gives one, so its rating is 0 (`player.level1_gear_properties`).
 //// - **The caster's rolls** come from its seeded random, 12 bytes for each selected unit,
 ////   so a recording replays them and the creature keeps no random state.
-//// - **A creature's health news for a unit of an open round** is held until that round's
-////   go is written, so the caster's client shows the number before the death or the
-////   health bar it caused: a creature sends its answer before its news, one sender in
-////   one order. A news held for a unit the client then stops showing (its 0x355) is
-////   dropped, since the unit may stand again under the same id (`forget`). Another
-////   watcher's connection is told the news and the cast's 0x7f4 by two senders, which
-////   no order holds; the live sitting checks it.
+//// - **The health news of a unit of an open round**, a creature's or the duel opponent's, is
+////   held until that round's go is written, so the caster's client shows the number before
+////   the death or the health bar it caused, whichever of the news and the answer comes
+////   first. A news held for a unit the client then stops showing (its 0x355) is dropped,
+////   since the unit may stand again under the same id (`forget`). Another watcher's
+////   connection is told the news and the cast's 0x7f4 by two senders, which no order
+////   holds; the live sitting checks it.
 
 import genesis_prime/data/gap
 import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
@@ -262,6 +273,8 @@ pub type Attacker {
     in_group: fn(Int, Int) -> Bool,
     /// The group the unit is in, 0 for none.
     group_id: Int,
+    /// The unit id of the caster's duel opponent from the start to the end of the duel.
+    duel_opponent: Option(Int),
   )
 }
 
@@ -283,6 +296,8 @@ pub type Aimed {
 /// when `players` is not empty, else none): a player is not among the units, since the
 /// picture gives it no life a creature's strike is told for, and the allies are among
 /// `area`.
+/// `foe` is the caster's duel opponent when the go strikes it (`struck_foe`): it is told the
+/// damage as a unit is, and nothing else of the phase.
 pub type Selection {
   Selection(
     asked: GoAsked,
@@ -309,6 +324,7 @@ pub type Selection {
     /// (`spell_area.PhaseStrike.leaves_out_primary`), so a blow reaches only the units its
     /// aim names: the others are selected for a Proxy that bounces to them.
     leaves_out_primary: Bool,
+    foe: Option(PlayerAddress),
   )
 }
 
@@ -343,6 +359,9 @@ pub type Effect {
   /// (genesis_prime/shared/combat/strike_tell `PlayerStrike`); the answer comes back to this
   /// connection (`player_answered`).
   TellPlayerStrike(address: PlayerAddress, strike: strike_tell.PlayerStrike)
+  /// Tell the duel opponent's unit a blow; the answer comes back to this connection
+  /// (`foe_answered`).
+  TellFoeStrike(address: PlayerAddress, tell: Tell)
   StartTimer(timer: TimerId, after_ms: Int)
   CancelTimer(timer: TimerId)
   /// A round closed: the connection answers the cast rule with `cast.went`.
@@ -488,6 +507,7 @@ pub fn select(
       stacks: [],
       acts_on_each_unit: False,
       leaves_out_primary: False,
+      foe: None,
     )
   case
     spell_area.of_spell(areas:, spell4_id: asked.spell4_id)
@@ -526,6 +546,7 @@ pub fn select(
               True -> Some(asked.primary_target)
               False -> None
             },
+            foe_candidate: foe_candidate_of(attacker:, picture:),
             now_ms:,
           )
         _, _, _ -> []
@@ -541,6 +562,7 @@ pub fn select(
       let players =
         players_of_the_phase(
           attacker:,
+          picture:,
           asked:,
           heals: phase.heals,
           acts_on_each_unit: phase.acts_on_each_unit,
@@ -577,9 +599,60 @@ pub fn select(
         ),
         acts_on_each_unit: phase.acts_on_each_unit,
         leaves_out_primary: phase.leaves_out_primary,
+        foe: struck_foe(
+          attacker:,
+          asked:,
+          strikes_primary_target: phase.strikes_primary_target,
+          from_area:,
+        ),
       )
     }
   }
+}
+
+/// The caster's duel opponent as a candidate of an area that strikes: at the place the
+/// picture holds it, its last position command's, while it is alive there and in the
+/// caster's sight.
+fn foe_candidate_of(
+  attacker attacker: Attacker,
+  picture picture: Picture,
+) -> Option(area.Candidate) {
+  use unit_id <- option.then(attacker.duel_opponent)
+  case
+    dict.has_key(attacker.players_in_sight, unit_id),
+    dict.get(picture, unit_id)
+  {
+    True,
+      Ok(shown.ShownPlayer(
+        state: player_state.PlayerState(alive: True, place: Some(place), ..) as state,
+      ))
+    ->
+      Some(area.Candidate(
+        unit_id:,
+        at: area.point_of(place),
+        hit_radius: state.hit_radius,
+        health: 0,
+        missing_health: 0,
+      ))
+    _, _ -> None
+  }
+}
+
+/// The duel opponent the go strikes: the one its area selected, or its primary target where a
+/// row of the phase aims there.
+fn struck_foe(
+  attacker attacker: Attacker,
+  asked asked: GoAsked,
+  strikes_primary_target strikes_primary_target: Bool,
+  from_area from_area: List(Int),
+) -> Option(PlayerAddress) {
+  use unit_id <- option.then(attacker.duel_opponent)
+  use <- bool.guard(
+    when: !list.contains(from_area, unit_id)
+      && !{ strikes_primary_target && asked.primary_target == unit_id },
+    return: None,
+  )
+  dict.get(attacker.players_in_sight, unit_id) |> option.from_result
 }
 
 /// The stack each selected unit is told: the go's cast, with the end of the longest-lived
@@ -667,9 +740,12 @@ fn stacks_of(
 /// names first: the primary target when it is a player in sight and a row aims at it, and the
 /// allies the area selected (`allies`, in selection order) when a row aims at the area or the
 /// phase acts on each ally of the area (`acts_on_each_unit`), each once. A player the
-/// caster has no address for is left out; none when the phase has neither.
+/// caster has no address for is left out; none when the phase has neither. A primary target
+/// the cast may put no row on (`player_state.takes_no_row`) is told no heal; the area's allies
+/// are Friendly already (`shown.ally_candidates`).
 fn players_of_the_phase(
   attacker attacker: Attacker,
+  picture picture: Picture,
   asked asked: GoAsked,
   heals heals: List(spell_area.GoHeal),
   acts_on_each_unit acts_on_each_unit: Bool,
@@ -679,10 +755,16 @@ fn players_of_the_phase(
     list.any(heals, fn(heal) {
       spell_plan.reaches_primary_target(aim: heal.aim)
     }),
-    dict.get(attacker.players_in_sight, asked.primary_target)
+    dict.get(attacker.players_in_sight, asked.primary_target),
+    player_state.takes_no_row(
+      unit_id: asked.primary_target,
+      player: shown.player_of(picture:, unit_id: asked.primary_target),
+      group_id: attacker.group_id,
+      duel_opponent: attacker.duel_opponent,
+    )
   {
-    True, Ok(address) -> [address]
-    True, Error(Nil) | False, _ -> []
+    True, Ok(address), False -> [address]
+    True, Ok(_), True | True, Error(Nil), _ | False, _, _ -> []
   }
   let in_the_area = case
     acts_on_each_unit
@@ -840,6 +922,9 @@ fn around_a_held_cast(
       seed:,
       caster_candidate: caster_candidate_of(attacker:, area: found),
       left_out: None,
+      // An area found again while it is held, at a tick or for a field, does not take the
+      // duel opponent: only damage that lands once reaches it.
+      foe_candidate: None,
       now_ms:,
     ),
     row.target_count,
@@ -868,6 +953,7 @@ fn area_selection(
   seed seed: Int,
   caster_candidate caster_candidate: Option(area.Candidate),
   left_out left_out: Option(Int),
+  foe_candidate foe_candidate: Option(area.Candidate),
   now_ms now_ms: Int,
 ) -> List(Int) {
   let valid_targets = area.spell.targeting.valid_targets
@@ -893,8 +979,8 @@ fn area_selection(
           )
         False -> []
       }
-    False ->
-      case spell_area.strikes_creatures(valid_targets:) {
+    False -> {
+      let creatures = case spell_area.strikes_creatures(valid_targets:) {
         True ->
           shown.candidates(
             picture:,
@@ -904,6 +990,24 @@ fn area_selection(
           )
         False -> []
       }
+      // The duel opponent is one more hostile: an area finds it by its player bit.
+      case foe_candidate {
+        Some(foe) ->
+          case
+            spell_area.finds_players(valid_targets:)
+            && of_the_party(
+              attacker:,
+              picture:,
+              valid_targets:,
+              unit_id: foe.unit_id,
+            )
+          {
+            True -> list.append(creatures, [foe])
+            False -> creatures
+          }
+        None -> creatures
+      }
+    }
   }
   // A spell whose Spell4Base names an AoE TargetGroup finds only that group's units (a guess,
   // marked on `spell_area.SpellArea.aoe_group`): the caster counts like any other candidate.
@@ -1026,6 +1130,7 @@ pub fn entropy_needed(
     stacks: _,
     acts_on_each_unit: _,
     leaves_out_primary: _,
+    foe: _,
   ) = selection
   case blows, ticking, controls, gates, heals {
     [], [], [], [], [] -> 0
@@ -1173,7 +1278,7 @@ fn rolls_needed(selection selection: Selection) -> Int {
       list.map(selection.ticking, fn(row) { row.damage.condition }),
       list.map(selection.controls, fn(row) { row.condition }),
     ])
-  let units = list.length(selection.units)
+  let units = rolled_units(selection:)
   let players = list.length(selection.players)
   int.sum(list.append(
     list.map(conditions, fn(condition) {
@@ -1243,7 +1348,10 @@ pub fn begin(
       let stack = list.key_find(selection.stacks, unit_id)
       case blows, ticking, controls, unit_gates, stack {
         [], [], [], [], Error(Nil) -> #(
-          [unstruck(unit_id:, life: aimed.life), ..places],
+          [
+            unstruck(unit_id:, unit: cast_state.HitCreature(life: aimed.life)),
+            ..places
+          ],
           tells,
         )
         // A stack alone is told as a strike with neutral rolls, since a creature that lodges
@@ -1306,12 +1414,19 @@ pub fn begin(
     })
   let #(player_places, player_tells) =
     players_told(selection:, attacker:, formulas:, entropy:, reach:)
+  let #(foe_places, foe_tells) =
+    foe_told(selection:, attacker:, formulas:, entropy:, reach:)
   opened(
     strike:,
     asked: ForGo(asked: selection.asked),
     in_area: selection.area,
-    places: list.append(list.reverse(places), player_places),
-    tells: list.flatten([reach.logs, list.reverse(tells), player_tells]),
+    places: list.flatten([list.reverse(places), player_places, foe_places]),
+    tells: list.flatten([
+      reach.logs,
+      list.reverse(tells),
+      player_tells,
+      foe_tells,
+    ]),
     now:,
   )
 }
@@ -1338,24 +1453,7 @@ fn players_told(
       let selected_for_the_phase =
         selection.acts_on_each_unit && list.contains(selection.area, unit_id)
       // A place that needs no answer: the player's own connection is told nothing.
-      let answered_at_once = fn(unit) {
-        Ok(#(
-          Answered(
-            struck: cast_state.Hit(
-              unit_id:,
-              unit:,
-              descriptions: [],
-              controls: [],
-              armor_removed: 0,
-              ticking: [],
-            ),
-            gates_passed: [],
-            node_left_out: None,
-            lodged: False,
-          ),
-          None,
-        ))
-      }
+      let answered_at_once = fn(unit) { Ok(#(unstruck(unit_id:, unit:), None)) }
       case rows_reaching_unit(rows: reach.heals, unit_id:) {
         rows if unit_id == attacker.unit_id ->
           answered_at_once(
@@ -1409,6 +1507,65 @@ fn players_told(
     list.map(told, fn(entry) { entry.0 }),
     list.filter_map(told, fn(entry) { option.to_result(entry.1, Nil) }),
   )
+}
+
+/// The duel opponent the go strikes: a place that waits for its answer and the tell of the
+/// damage rows that reach it, on the rolls after the units' own. It is told no state, no
+/// periodic row, no stack and no gate, and a damage row behind a gate the struck unit checks
+/// leaves it out, since a player checks none. An opponent no damage reaches is in the go only
+/// when the phase acts on each unit its area selected (`Selection.acts_on_each_unit`), as a
+/// hit with nothing landed, so the go starts the child on it.
+fn foe_told(
+  selection selection: Selection,
+  attacker attacker: Attacker,
+  formulas formulas: Formulas,
+  entropy entropy: BitArray,
+  reach reach: Reach,
+) -> #(List(Place), List(Effect)) {
+  case selection.foe {
+    None -> #([], [])
+    Some(address) -> {
+      let unit_id = address.unit_id
+      let gated = list.map(selection.gates, fn(gate) { gate.effect_id })
+      let blows =
+        list.filter(
+          rows_reaching_unit(rows: reach.blows, unit_id:),
+          fn(row: spell_area.DamageEffect) {
+            !list.contains(gated, row.effect_id)
+          },
+        )
+      let acted_on =
+        selection.acts_on_each_unit && list.contains(selection.area, unit_id)
+      case blows {
+        [] if acted_on -> #([unstruck(unit_id:, unit: cast_state.HitPlayer)], [])
+        [] -> #([], [])
+        _ ->
+          case rolls_at(entropy:, index: list.length(selection.units)) {
+            Ok(rolls) -> #([Waiting(unit_id:, awaits: AwaitedPlayer)], [
+              TellFoeStrike(
+                address:,
+                tell: tell_of(
+                  key: strike_tell.Key(
+                    cast_id: selection.asked.cast_id,
+                    occasion: strike_tell.AtGo(phase: selection.asked.phase),
+                    unit_id:,
+                  ),
+                  attacker:,
+                  rolls:,
+                  offence: offence_of(blows:, attacker:, formulas:),
+                  controls: [],
+                  gates: [],
+                  stack: None,
+                ),
+              ),
+            ])
+            Error(Nil) -> #([LeftOut(unit_id:, lodging_life: None)], [
+              no_seed_bytes,
+            ])
+          }
+      }
+    }
+  }
 }
 
 /// The heal rows among `rows` that reach the caster by the area alone: a row that names the
@@ -1501,7 +1658,7 @@ fn reach_of(
   entropy entropy: BitArray,
   gate gate: cast_state.StrikeGate,
 ) -> Reach {
-  let own = list.length(selection.units) * bytes_per_unit
+  let own = rolled_units(selection:) * bytes_per_unit
   let rolls =
     bit_array.slice(
       entropy,
@@ -1718,13 +1875,13 @@ fn tell_of(
   )
 }
 
-/// The place of a creature the go names that no strike is told to: answered at once as a hit with
+/// The place of a unit the go names that no strike is told to: answered at once as a hit with
 /// nothing landed, so its node and the rows aimed at it apply.
-fn unstruck(unit_id unit_id: Int, life life: Int) -> Place {
+fn unstruck(unit_id unit_id: Int, unit unit: cast_state.HitUnit) -> Place {
   Answered(
     struck: cast_state.Hit(
       unit_id:,
-      unit: cast_state.HitCreature(life:),
+      unit:,
       descriptions: [],
       controls: [],
       armor_removed: 0,
@@ -1736,17 +1893,51 @@ fn unstruck(unit_id unit_id: Int, life life: Int) -> Place {
   )
 }
 
-/// The selected units a damage row aimed by `aim` strikes at the go: every one, or, where
-/// the area search left the primary target out, those its aim names.
+/// How many units of the selection a strike's rolls are drawn for: the creatures and the
+/// duel opponent.
+fn rolled_units(selection selection: Selection) -> Int {
+  list.length(selection.units) + list.length(foe_unit_ids(selection:))
+}
+
+/// The unit id of the duel opponent the selection strikes, or none.
+pub fn foe_unit_ids(selection selection: Selection) -> List(Int) {
+  option.values([option.map(selection.foe, fn(address) { address.unit_id })])
+}
+
+/// The units a damage row aimed by `aim` strikes at the go, the selected ones and the duel
+/// opponent: every one, or, where the area search left the primary target out, those its
+/// aim names.
 fn blow_units(
   selection selection: Selection,
   attacker attacker: Attacker,
   aim aim: spell_plan.Aim,
 ) -> List(Int) {
+  let struck =
+    list.append(
+      list.map(selection.units, fn(aimed) { aimed.unit_id }),
+      foe_unit_ids(selection:),
+    )
   case selection.leaves_out_primary {
-    True -> selected_aimed_at(selection:, attacker:, aim:)
-    False -> list.map(selection.units, fn(aimed) { aimed.unit_id })
+    True -> {
+      let named = named_by(selection:, attacker:, aim:)
+      list.filter(struck, list.contains(named, _))
+    }
+    False -> struck
   }
+}
+
+/// The units the aim `aim` names of a go (`spell_plan.units_aimed_at`).
+fn named_by(
+  selection selection: Selection,
+  attacker attacker: Attacker,
+  aim aim: spell_plan.Aim,
+) -> List(Int) {
+  spell_plan.units_aimed_at(
+    aim:,
+    caster: attacker.unit_id,
+    primary_target: selection.asked.primary_target,
+    area: selection.area,
+  )
 }
 
 /// The selected units an effect aimed by `aim` names, in selection order
@@ -1756,13 +1947,7 @@ fn selected_aimed_at(
   attacker attacker: Attacker,
   aim aim: spell_plan.Aim,
 ) -> List(Int) {
-  let named =
-    spell_plan.units_aimed_at(
-      aim:,
-      caster: attacker.unit_id,
-      primary_target: selection.asked.primary_target,
-      area: selection.area,
-    )
+  let named = named_by(selection:, attacker:, aim:)
   list.filter_map(selection.units, fn(aimed) {
     case list.contains(named, aimed.unit_id) {
       True -> Ok(aimed.unit_id)
@@ -2036,7 +2221,7 @@ type ThrowSlots {
 fn throw_slots_of(selection selection: Selection) -> ThrowSlots {
   let units = list.length(selection.units)
   ThrowSlots(
-    first_byte: units
+    first_byte: rolled_units(selection:)
       * bytes_per_unit
       + rolls_needed(selection:)
       * prerequisite.roll_bytes,
@@ -2161,7 +2346,35 @@ pub fn answered(
     key: answer.key,
     now:,
     answering: ByCreature(place_of: fn(unit_id, life, ticking, stack) {
-      filled(unit_id:, life:, ticking:, stack:, outcome: answer.outcome)
+      filled(
+        unit_id:,
+        unit: cast_state.HitCreature(life:),
+        ticking:,
+        stack:,
+        outcome: answer.outcome,
+      )
+    }),
+  )
+}
+
+/// The duel opponent's answer to the blow of its key.
+pub fn foe_answered(
+  strike strike: State,
+  answer answer: Answered,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  filed(
+    strike:,
+    key: answer.key,
+    now:,
+    answering: ByPlayer(place_of: fn(unit_id) {
+      filled(
+        unit_id:,
+        unit: cast_state.HitPlayer,
+        ticking: [],
+        stack: NoStack,
+        outcome: answer.outcome,
+      )
     }),
   )
 }
@@ -2322,14 +2535,15 @@ fn fill(
   }
 }
 
-/// A creature's answer as the unit's place: a landed strike is a hit on the life the
-/// strike was told to, with the periodic rows that reach it. An answer whose stack was
+/// The answer of a creature or of the duel opponent as the unit's place: a landed strike is a
+/// hit on the unit, on the life a creature's strike was told to, with the periodic rows that
+/// reach it. An answer whose stack was
 /// `Declined(result)` makes the place with `node_left_out: Some(StackRefused(result))`, and
 /// a `Refused` answer to a strike that carried only a stack (`StackAlone`) leaves the unit
 /// answered as a unit no strike is told to is.
 fn filled(
   unit_id unit_id: Int,
-  life life: Int,
+  unit unit: cast_state.HitUnit,
   ticking ticking: List(spell_area.TickingDamage),
   stack stack: Told,
   outcome outcome: strike_tell.Outcome,
@@ -2345,7 +2559,7 @@ fn filled(
       Answered(
         struck: cast_state.Hit(
           unit_id:,
-          unit: cast_state.HitCreature(life:),
+          unit:,
           descriptions:,
           controls:,
           armor_removed:,
@@ -2359,7 +2573,7 @@ fn filled(
       Answered(
         struck: cast_state.Immune(
           unit_id:,
-          unit: cast_state.HitCreature(life:),
+          unit:,
           controls:,
           armor_removed:,
           ticking:,
@@ -2377,7 +2591,7 @@ fn filled(
       )
     strike_tell.Refused(..) ->
       case stack {
-        StackAlone -> unstruck(unit_id:, life:)
+        StackAlone -> unstruck(unit_id:, unit:)
         NoStack | StackWithStrike -> LeftOut(unit_id:, lodging_life: None)
       }
   }

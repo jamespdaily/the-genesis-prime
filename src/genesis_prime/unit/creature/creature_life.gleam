@@ -261,6 +261,35 @@ pub fn despawned(life life: Life, body body: Body) -> Option(#(Life, Int)) {
   }
 }
 
+/// A creature that stands dies with no strike to answer, as of a killing blow: its life and
+/// news, what the shield timer does and the time in milliseconds the corpse timer starts for;
+/// none for one that lies dead or is gone.
+pub fn killed(life life: Life, body body: Body) -> Option(#(Moved, Int)) {
+  case life {
+    Alive(shield: held, ..) -> Some(#(death(body:, held:), body.respawn_ms))
+    Dead | Despawned -> None
+  }
+}
+
+/// The death of a creature that held the shield `held`: the shield told when it was above 0,
+/// its health of 0, its death, and the shield timer stopped.
+fn death(body body: Body, held held: Int) -> Moved {
+  Moved(
+    life: Dead,
+    news: list.flatten([
+      case held > 0 {
+        True -> [Shield(shield: 0)]
+        False -> []
+      },
+      [Health(health: 0, dead: True), Died],
+    ]),
+    shield_timer: case body.max_shield > 0 {
+      True -> [CancelShieldTimer]
+      False -> []
+    },
+  )
+}
+
 /// A strike on the creature: the hit rule on its health and defence, or a refusal
 /// for a corpse.
 pub fn struck(
@@ -304,6 +333,7 @@ pub fn struck(
           offence: strike.offence,
           defence: body.combat.defence,
           rolls: rolls_of(strike),
+          least_health: 0,
         )
       {
         hit.Deflected ->
@@ -317,9 +347,10 @@ pub fn struck(
             corpse_for_ms: None,
             shield_timer: [],
           )
-        hit.Landed(descriptions:, health: left, killed: True, ..) ->
+        hit.Landed(descriptions:, killed: True, ..) -> {
+          let fallen = death(body:, held:)
           Reaction(
-            life: Dead,
+            life: fallen.life,
             answer: Answered(
               key: strike.key,
               outcome: Landed(
@@ -330,19 +361,11 @@ pub fn struck(
                 stack: None,
               ),
             ),
-            news: list.flatten([
-              case held > 0 {
-                True -> [Shield(shield: 0)]
-                False -> []
-              },
-              [Health(health: left, dead: True), Died],
-            ]),
+            news: fallen.news,
             corpse_for_ms: Some(body.respawn_ms),
-            shield_timer: case body.max_shield > 0 {
-              True -> [CancelShieldTimer]
-              False -> []
-            },
+            shield_timer: fallen.shield_timer,
           )
+        }
         hit.Landed(descriptions:, health: left, shield: kept, killed: False, ..) ->
           Reaction(
             life: Alive(health: left, shield: kept),

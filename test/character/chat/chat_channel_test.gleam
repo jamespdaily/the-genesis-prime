@@ -830,11 +830,32 @@ pub fn chat_channel_guild_and_officer_lines_wait_for_the_guild_feature_test() ->
   })
 }
 
-pub fn chat_channel_guild_society_community_warparty_rows_are_gaps_test() -> Nil {
+pub fn chat_channel_guild_community_warparty_rows_are_gaps_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
+  // Row 17, Society, is a circle's chat (`chat.society_channel`): a line on it under a
+  // circle's id is one for the circle's members, which the guild feature judges.
+  let assert Ok(society) =
+    chat_channel_table.get(
+      tables: fixture_tables.shared(),
+      id: ChatChannelId(17),
+    )
+  assert society.enum_name == "Society"
+  assert chat_channel.outcome(17) == Ok(Guilded)
+  let #(_, effects) =
+    support.send(
+      chat: support.in_zone(),
+      type_id: 17,
+      channel_id: 100,
+      text: "Hi",
+      message_id: 9,
+    )
+  let assert [chat.SaysToGuild(line:)] = effects
+    as "the line goes to the guild feature"
+  assert #(line.line.channel_type, line.line.channel_id)
+    == #(chat_channel.Society, 100)
+
   let owned = [
-    #(17, "Society", "guild step"),
     #(47, "Community", "guild step"),
     #(29, "WarParty", "war party step"),
     #(30, "WarPartyOfficer", "war party step"),

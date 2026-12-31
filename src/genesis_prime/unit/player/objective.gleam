@@ -5,7 +5,8 @@
 //// the unit reads, the units taken out of sight).
 ////
 //// ```
-//// use        ─▶ departures.landing on the unit's copy of the quests (before the count)
+//// use        ─▶ departures.landing and zone_exit.landing on the unit's copy of the quests
+////               (before the count)
 ////               ─▶ Event(Counted(Used)) ─▶ then, with a landing: `State.departing` and the 0 ms timer
 //// cast, talk ─▶ Event(Counted) | Event(Advanced)
 //// held       ─▶ HeldChanged            (the spend of a charge, a development command's quest)
@@ -22,11 +23,12 @@ import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id.{Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon
-import genesis_prime/data/world/start_place
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/player/departures
+import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/unit/movement/departures as unit_departures
@@ -36,6 +38,7 @@ import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -46,8 +49,9 @@ import gleam/result
 /// (`objective_event.Used`). A use can also move the player
 /// (genesis_prime/unit/movement/departures `begin`): a departures terminal whose landing the
 /// player's log still opens (`departures.landing`, asked before the count, which can finish
-/// the quest), and a dungeon's exit, teleport pad or lift (genesis_prime/data/world/dungeon),
-/// unless the player is already leaving. In a dungeon or an expedition a use that is not by
+/// the quest), the exit of a start zone whose quest's earlier steps are done, or a capital
+/// ship (`zone_exit.landing`, asked before the count too), and a dungeon's exit, teleport pad
+/// or lift (genesis_prime/data/world/dungeon), unless the player is already leaving. In a dungeon or an expedition a use that is not by
 /// an item is told to the map too, for its event's goals.
 pub fn used(
   entered entered: unit_state.State,
@@ -58,6 +62,12 @@ pub fn used(
 ) -> #(unit_state.State, List(Out)) {
   let landing =
     departures.landing(
+      tables: unit_settings.tables,
+      quests: entered.copies.quests.view,
+      creature_id: target.creature_id,
+    )
+  let start_exit =
+    zone_exit.landing(
       tables: unit_settings.tables,
       quests: entered.copies.quests.view,
       creature_id: target.creature_id,
@@ -89,12 +99,14 @@ pub fn used(
     })
   let in_copy = used_in_copy(entered:, tables: unit_settings.tables, event:)
   let #(entered, counted_outs) = counted(entered:, unit_settings:, now:, event:)
-  let told = list.append(in_copy, counted_outs)
-  let to = case landing, entered.departing {
-    Ok(place), _ -> Some(place)
-    Error(departures.NotATerminal), None -> option.from_result(exit_or_pad)
-    Error(departures.NotATerminal), Some(_)
-    | Error(departures.TravelClosed), _
+  let told = list.flatten([in_copy, counted_outs, waiting(start_exit)])
+  let to = case landing, start_exit, entered.departing {
+    Ok(place), _, _ -> Some(place)
+    Error(departures.NotATerminal), Ok(place), None -> Some(place)
+    Error(departures.NotATerminal), Error(zone_exit.NotAnExit), None ->
+      option.from_result(exit_or_pad)
+    Error(departures.NotATerminal), _, _
+    | Error(departures.TravelClosed), _, _
     -> None
   }
   case to {
@@ -103,6 +115,22 @@ pub fn used(
       #(entered, list.append(told, leaving))
     }
     None -> #(entered, told)
+  }
+}
+
+/// The line of an exit that does not take the player yet (`zone_exit.StepsUndone`), since the
+/// client shows nothing after its yes.
+fn waiting(found found: Result(Place, zone_exit.Refusal)) -> List(Out) {
+  case found {
+    Error(zone_exit.StepsUndone(quest_id:)) -> [
+      out.Log(
+        level: step.LogInfo,
+        text: "the exit moves nobody: quest "
+          <> int.to_string(quest_id)
+          <> " has a step before it undone",
+      ),
+    ]
+    Ok(_) | Error(zone_exit.NotAnExit) -> []
   }
 }
 

@@ -23,6 +23,7 @@ import genesis_prime/unit/sight/player_state.{type PlayerState}
 import genesis_prime/unit/sight/shown
 import gleam/dict.{type Dict}
 import gleam/list
+import gleam/result
 
 /// A player who sees this connection's player, as the map's `SeenBy` named it: the unit id
 /// the map gave it and the generation of its sight, which stamps each move sent to it
@@ -63,10 +64,8 @@ pub fn states_in_sight(
   dict.to_list(viewers)
   |> list.filter_map(fn(entry) {
     let #(_, Viewer(unit_id:, ..)) = entry
-    case dict.get(picture, unit_id) {
-      Ok(shown.ShownPlayer(state:)) -> Ok(#(unit_id, state))
-      _ -> Error(Nil)
-    }
+    shown.player_of(picture:, unit_id:)
+    |> result.map(fn(state) { #(unit_id, state) })
   })
   |> dict.from_list
 }

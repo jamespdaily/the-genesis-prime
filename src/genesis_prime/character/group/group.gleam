@@ -250,9 +250,15 @@ pub type State {
   )
 }
 
-/// The group the player is in: its leader and its characters, this one among them.
+/// The group the player is in: its leader and its characters, this one among them, and the
+/// faction of each.
 pub type Membership {
-  Membership(group: GroupId, leader: Identity, members: List(Identity))
+  Membership(
+    group: GroupId,
+    leader: Identity,
+    members: List(Identity),
+    factions: Dict(Identity, Int),
+  )
 }
 
 /// The place a player stood at when its match moved it into the copy `copy`.
@@ -523,6 +529,15 @@ pub fn members(group group: State) -> List(Identity) {
   case group.membership {
     Some(membership) -> membership.members
     None -> []
+  }
+}
+
+/// Whether the player's group holds characters of both factions.
+pub fn crosses_factions(group group: State) -> Bool {
+  case group.membership {
+    Some(membership) ->
+      list.length(list.unique(dict.values(membership.factions))) > 1
+    None -> False
   }
 }
 
@@ -972,7 +987,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Groups",
-      missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no PvP flag exists on the server, and the server has no cross-faction rule.",
+      missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no rule of a group reads a player's flag or faction, and a group may hold both factions.",
     ),
   ]
 }
@@ -1455,6 +1470,11 @@ fn deliver(
           group: roster.group,
           leader: roster.leader,
           members: list.map(roster.members, fn(member) { member.card.identity }),
+          factions: dict.from_list(
+            list.map(roster.members, fn(member) {
+              #(member.card.identity, member.card.details.faction_id)
+            }),
+          ),
         )
       #(State(..group, membership: Some(membership), invite: None), [
         sent(
@@ -1489,7 +1509,13 @@ fn deliver(
       let group =
         with_membership(group, id, fn(held) {
           let members = list.append(held.members, [member.card.identity])
-          Membership(..held, members:)
+          let factions =
+            dict.insert(
+              held.factions,
+              member.card.identity,
+              member.card.details.faction_id,
+            )
+          Membership(..held, members:, factions:)
         })
       #(group, [
         sent(
@@ -1508,7 +1534,8 @@ fn deliver(
       let group =
         with_membership(group, id, fn(held) {
           let members = list.filter(held.members, fn(one) { one != member })
-          Membership(..held, members:)
+          let factions = dict.delete(held.factions, member)
+          Membership(..held, members:, factions:)
         })
       #(group, [
         sent(

@@ -9,7 +9,7 @@
 //// whole frame in the client's wrapper 0x0244 ─▶ route(stage, OnItsOwn, id)
 ////                                                 ─▶ the row's feature: the connection's own part, character select, world entry or the 0x038C wrapper
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
-////                                                 ─▶ the row's feature: one `Feature` variant for each group of messages, and `AfterUnit` for the schema's features
+////                                                 ─▶ the row's feature: one `Feature` variant for each group of messages, and `Named` for the schema's features
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -83,10 +83,6 @@ import genesis_prime/data/message/dash
 import genesis_prime/data/message/dash_press
 import genesis_prime/data/message/delete_character
 import genesis_prime/data/message/dialog_responses_shown
-import genesis_prime/data/message/duel_accept
-import genesis_prime/data/message/duel_decline
-import genesis_prime/data/message/duel_forfeit
-import genesis_prime/data/message/duel_request
 import genesis_prime/data/message/emote_request
 import genesis_prime/data/message/fell_below_floor
 import genesis_prime/data/message/frame_time_report
@@ -141,9 +137,6 @@ import genesis_prime/data/message/network_report
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/path_place_request
 import genesis_prime/data/message/path_unlock_request
-import genesis_prime/data/message/pet_button_pressed
-import genesis_prime/data/message/pet_command_pressed
-import genesis_prime/data/message/pet_stance_chosen
 import genesis_prime/data/message/play_character
 import genesis_prime/data/message/player_movement
 import genesis_prime/data/message/player_report
@@ -242,8 +235,6 @@ pub type Feature {
   /// The press of the button a cast-a-spell objective gave the player, the client's
   /// cast of the objective's spell (genesis_prime/unit/cast/cast `shortcut`).
   Shortcut
-  /// The pet bar's stances and commands (genesis_prime/unit/summon/drive).
-  PetBar
   /// The ask to summon or dismiss a vanity pet, 0x082F.
   VanityPet
   /// The ask to get off a mount, 0x01AF.
@@ -374,14 +365,11 @@ pub type Feature {
   Channel
   /// The /who search.
   Who
-  /// The challenge to a duel, 0xEC, the yes and the no to one, 0xE8 and 0xE9, and the
-  /// give-up, 0xEA (genesis_prime/unit/player/duel).
-  Duel
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
   /// A message whose entry in the message schema names its feature
   /// (genesis_prime/data/message/client_request), by the path of the feature's module.
-  AfterUnit(module: String)
+  Named(module: String)
 }
 
 /// Where the connection is when it takes a message.
@@ -709,40 +697,6 @@ const table = [
     leave_ride_request.message_id,
     InsideWorldMessage,
     Ride,
-    Unit,
-    [],
-    [
-      AtWorld,
-    ],
-  ),
-  Row(duel_request.message_id, InsideWorldMessage, Duel, Unit, [], [AtWorld]),
-  Row(duel_decline.message_id, InsideWorldMessage, Duel, Unit, [], [AtWorld]),
-  Row(duel_accept.message_id, InsideWorldMessage, Duel, Unit, [], [AtWorld]),
-  Row(duel_forfeit.message_id, InsideWorldMessage, Duel, Unit, [], [AtWorld]),
-  Row(
-    pet_stance_chosen.message_id,
-    InsideWorldMessage,
-    PetBar,
-    Unit,
-    [],
-    [
-      AtWorld,
-    ],
-  ),
-  Row(
-    pet_command_pressed.message_id,
-    InsideWorldMessage,
-    PetBar,
-    Unit,
-    [],
-    [
-      AtWorld,
-    ],
-  ),
-  Row(
-    pet_button_pressed.message_id,
-    InsideWorldMessage,
-    PetBar,
     Unit,
     [],
     [
@@ -1623,28 +1577,31 @@ fn find(
     row.message_id == message_id && row.arrival == arrival
   })
   |> result.lazy_or(fn() {
-    list.find(client_request.after_unit, fn(route) {
+    list.find(client_request.routes, fn(route) {
       arrival == InsideWorldMessage && route.message_id == message_id
     })
-    |> result.map(after_unit_row)
+    |> result.map(named_row)
   })
 }
 
 /// Every row: the table's, then those of the messages that name their feature.
 fn rows() -> List(Row) {
-  list.append(table, list.map(client_request.after_unit, after_unit_row))
+  list.append(table, list.map(client_request.routes, named_row))
 }
 
-/// The row of a message the schema gives to its feature after the unit: the client sends it
-/// inside 0x038C with the player in the world. The item store's two purchases (0x082A, 0x0828)
-/// also come at character select, where the link refuses them itself
-/// (genesis_prime/link/link `carried_at_select`).
-fn after_unit_row(route: client_request.Route) -> Row {
+/// The row of a message the schema gives to its feature: the client sends it inside 0x038C with
+/// the player in the world, and the process its feature's folder names takes it. The item store's
+/// two purchases (0x082A, 0x0828) also come at character select, where the link refuses them
+/// itself (genesis_prime/link/link `carried_at_select`).
+fn named_row(route: client_request.Route) -> Row {
   Row(
     message_id: route.message_id,
     arrival: InsideWorldMessage,
-    feature: AfterUnit(route.module),
-    owner: CharacterAfterUnit,
+    feature: Named(route.module),
+    owner: case route.process {
+      client_request.UnitProcess -> Unit
+      client_request.CharacterProcess -> CharacterAfterUnit
+    },
     reads: route.reads,
     taken_in: [AtWorld],
   )

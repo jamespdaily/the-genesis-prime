@@ -65,3 +65,41 @@ grade = "sure"
 statement = "Message 0xc1 (193), world server to client: the player is back in the duel's area, and the warning goes. It has no body."
 proof = "Dispatched at 0x1403ed2f3 in 0x1403ec6a0, which raises DuelCancelWarning with no argument. Registered in 0x14006c290 line 450 with ReadEmptyBody."
 grade = "sure"
+
+["opcode.0x8bd"]
+statement = "Message 0x8bd (2237), world server to client: a unit's PvP flags. Body: the unit id (32 bits) and the flags (3 bits): bit 0 flagged, bit 1 forced by the server, so that the player cannot turn it off. No reader of bit 2 was found. An unknown unit is ignored. The client works the held items' properties out again, and for its own unit a cleared bit 0 also ends the time shown until the flag goes off."
+proof = "Reader 0x140098160 (saved C): widths 0x20 and 3, registered in 0x14006c290 line 735. Handler 0x1403ddc60 (saved C cc54e920d5411539): stores the byte at unit 0x15a8, calls BuildHeldItemProperties for each held item, zeroes game 0x6de8 for the own unit when bit 0 is clear, raises UnitPvpFlagsChanged. Bit 1: GetPvpFlagInfo 0x140700cc0, bIsForced."
+grade = "fairly sure"
+gap = "Bit 2 has no known meaning: only the readers of unit 0x15a8 that the traces listed were looked at."
+
+["0x1403b4560.in_duel"]
+statement = "A duel does not free its two players from the PvP flag test: a spell aimed at the duel opponent is still refused 322 (Target_MustBe_PvpFlagged) unless the client shows the opponent as PvP flagged, and 323 (Caster_MustBe_PvpFlagged) unless it shows its own player so. The duel only frees them from the refusal for members of one group. So a server that starts a duel must first give each of the two clients message 0x8bd with bit 0 for both units."
+proof = "0x1403b4560 by llvm-objdump: the opponent reads Hostile (0x14045a950), so the function jumps to 0x1403b466c past the branch at 0x1403b45a9 that names the duel for a Friendly target; at 0x1403b46b6 it asks 0x1403b48b0 for the target and then for the caster."
+grade = "fairly sure"
+gap = "Read from the code, not seen live. In a live duel, press an attack at the opponent with and without the two 0x8bd."
+
+["opcode.0x170"]
+statement = "Message 0x170 (368), client to world server: the player's wish to ignore duel requests, 1 bit, 1 to ignore them. The client sends it only when the wish differs from bit 3 (value 8) of the flags word the server last sent (opcode.0xfe), and stores nothing itself, so the server answers with 0xfe."
+proof = "Lua sender 0x140701290 (saved C 8eb22adb6de47956): it reads the word at game 0x6328, sets or clears 8 in a copy by its argument and calls SendWorldMessage with 0x170 and that one value only when the copy differs from the word. Registered in 0x14006c290 line 366 with a record of 4 bytes and the writer 0x14007e610, which writes one bit."
+grade = "sure"
+
+["opcode.0x173"]
+statement = "Message 0x173 (371), client to world server: turn the PvP flag on (1) or off (0). Body: 1 bit. The client sends 0 only when it is flagged and no time is running until the flag goes off; while that time runs it sends 1, which keeps the flag. It sends nothing while its own unit is in combat (unit word 0x2ac, opcode.0x89a), while the server forces the flag (bit 1 of the unit's PvP flags) or while an active PvP quest is in the log."
+proof = "Lua sender 0x140701090 by llvm-objdump: 0x1407010a6 the flags word 0x15a8 and 2; 0x1407010c3 the count of active PvP quests 0x1405fd420 (Quest2 word 5 is 3 and the state is not 2); 0x1407010db IsUnitPvpFlagged; 0x1407010e7 the time left 0x1403b5ea0; 0x140701105 mov edx, 0x173. 0x1407010b1 cmp [rcx+0x2ac] against 0 and no send when it differs. The slash command's sender 0x1403b5ef0 has the same tests (0x1403b5f0a). 0x2ac is the in-combat flag, which only SetUnitInCombat 0x14045c500 writes (opcode.0x89a). Writer registered in 0x14006c290 line 362: 1 bit."
+grade = "fairly sure"
+gap = "Read from the code, not seen live. Press the button in a fight and check that no 0x173 arrives."
+
+["opcode.0x13e"]
+statement = "Message 0x13e (318), world server to client: the time until the player's PvP flag goes off, in milliseconds (32 bits). The client counts it down and does not clear the flag itself: the server sends 0x8bd at the end."
+proof = "Dispatched at 0x1403efc72 in 0x1403ec6a0: game 0x6de8 = now + the value. 0x1403b5ea0 (saved C 8eb22adb6de47956) returns the time left while the unit is flagged and clears only 0x6de8. Registered in 0x14006c290 line 502 with a 32-bit reader."
+grade = "sure"
+
+["opcode.0x13d"]
+statement = "Message 0x13d (317), world server to client: the PvP flag no longer goes off; the time shown ends. It has no body."
+proof = "Dispatched at 0x1403efcae in 0x1403ec6a0: game 0x6de8 = 0. Registered in 0x14006c290 line 503 with ReadEmptyBody."
+grade = "sure"
+
+["Prerequisite.prerequisiteTypeId.217"]
+statement = "Prerequisite type 217 asks whether the checked unit is PvP flagged: comparison 1 passes when IsUnitPvpFlagged's answer equals the value, comparison 2 when it differs, any other comparison and no unit fail. Nine Prerequisite rows name it, each as its first condition: 22264, 22277, 29135, 29136, 30617, 30618, 35459, 38125 and 38126."
+proof = "Saved C 0x1404a2100.c (hash b94a1e3e5c2b3902) case 0xd9: slot 0x1f8 of the prerequisite class 0x140b67740, with the unit, the comparison and the value; the pointer at 0x140b67938 is 0x14049db90 (saved C 8eb22adb6de47956), which calls 0x1403b48b0. The nine rows read by id with tools/table_rows; they are the rows named in the step's review, and the table was not scanned for others."
+grade = "sure"

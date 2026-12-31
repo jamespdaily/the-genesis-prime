@@ -14,7 +14,7 @@
 //// unit ─ Spend(from, ref, item_guid, facts) ─▶ character ─ Ask(SpendItem | DeleteItem) ─▶ Copy(Items, answered: ref)
 //// unit ─ MemberReport(from, values) ─▶ character ─ Report ─▶ groups service
 //// unit ─ Learn(from, schematic) ─▶ character ─ Ask(LearnSchematic) ─ Learned ─▶ 0x085F
-//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer | ChallengeTimer), Expiring(facts) ─▶ character
+//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer | ChallengeTimer | PvpFlagTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
 //// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
@@ -472,7 +472,8 @@ pub type Event {
   /// The player's use of a creature or object, or a cast at a unit, as the unit judged it from
   /// its picture (`objective_event.Event`): counted for the objectives that name it.
   Counted(event: objective_event.Event)
-  /// A cast's QuestAdvanceObjective rows, `with` the event of the cast's own use or cast.
+  /// A cast's QuestAdvanceObjective rows, `with` the event of the cast's own use or cast; or
+  /// the quest goals the news of a dungeon's run does (`dungeon_event.QuestGoal`), `with` none.
   Advanced(advances: List(Advance), with: Option(objective_event.Event))
   /// The player's position changed, or its zone or terrain was reported: what the place opens
   /// (a marker, a visit, a place-counted checklist) is counted.
@@ -508,8 +509,12 @@ pub type Timer {
   QuestResetTimer
   /// The earliest running quest's time limit.
   QuestDeadlineTimer
+  /// The earliest running rental's time is over.
+  RentalTimer
   /// The earliest moment a drop's corpse in the loot holder runs out.
   LootHolderTimer
+  /// The time until the PvP flag goes off ran out.
+  PvpFlagTimer
   /// The next moment a mail of the player is due or one to or from them runs out.
   MailTimer
   /// The next moment one of the player's commodity orders runs out.
