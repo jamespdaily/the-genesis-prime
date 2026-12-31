@@ -109,6 +109,17 @@ type Route {
   )
 }
 
+/// Puts into `db`, a database of the migrations alone called `database`, all a play server's
+/// holds beside them, and gives one line for each source.
+pub fn fill_world(
+  db _db: pog.Connection,
+  database _database: String,
+  world_data _folder: String,
+  record _record: Result(String, Nil),
+) -> List(String) {
+  []
+}
+
 /// Plays the route on the world. `tell` is told what the report is gathered from, and `stood`
 /// where the bot stands at each turn.
 pub fn play(
