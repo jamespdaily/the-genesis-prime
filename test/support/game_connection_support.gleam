@@ -3509,18 +3509,43 @@ pub fn creature_appears(
   place place: Place,
   hostile_to hostile_to: creature_combat.Hostile,
 ) -> Event(ConnectionEvent(Message, Answer)) {
+  creature_appears_as(
+    unit_id:,
+    creature_id:,
+    display_info_id:,
+    outfit_info_id:,
+    hit_radius:,
+    place:,
+    hostile_to:,
+    as_spawn: fn(spawn) { spawn },
+  )
+}
+
+/// `creature_appears` with the spawn `as_spawn` changes.
+pub fn creature_appears_as(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  display_info_id display_info_id: Int,
+  outfit_info_id outfit_info_id: Int,
+  hit_radius hit_radius: Float,
+  place place: Place,
+  hostile_to hostile_to: creature_combat.Hostile,
+  as_spawn as_spawn: fn(creature_spawn.Spawn) -> creature_spawn.Spawn,
+) -> Event(ConnectionEvent(Message, Answer)) {
   let walker = spawn_support.dorian_walker(number: unit_id, place:)
   let target =
-    creature_spawn.Spawn(
-      ..walker,
-      creature_id: id.Creature2Id(creature_id),
-      display_info_id:,
-      outfit_info_id:,
-      combat: creature_combat.Combat(
-        ..walker.combat,
-        hit_radius:,
-        attackable: creature_combat.Attackable(exile: False, dominion: False),
-        hostile_to:,
+    as_spawn(
+      creature_spawn.Spawn(
+        ..walker,
+        creature_id: id.Creature2Id(creature_id),
+        display_info_id:,
+        outfit_info_id:,
+        combat: creature_combat.Combat(
+          ..walker.combat,
+          hit_radius:,
+          attackable: creature_combat.Attackable(exile: False, dominion: False),
+          hostile_to:,
+        ),
       ),
     )
   sent_by_a_peer(news_of(

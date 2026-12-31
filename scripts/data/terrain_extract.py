@@ -348,7 +348,7 @@ def reach_squares(circle: Circle) -> set[tuple[int, int, int]]:
     """The (world id, area row, area column) of every square the circle's disc reaches, rows and columns 0 to
     AREA_LIMIT only: the squares the box of its radius plus CIRCLE_PAD around its
     centre covers. The pad is a marked guess: the creatures of a circle stand up to half its radius from the
-    centre (objective_spawn.ring_radius), and one 32-unit chunk covers the ring's widening for many units; a
+    centre (marker_ring.ring_radius), and one 32-unit chunk covers the ring's widening for many units; a
     stand outside it reads no ground and keeps the circle's own height."""
     reach = circle.radius + CIRCLE_PAD
     return squares_in(circle.world_id, cell(circle.x - reach, circle.z - reach), cell(circle.x + reach, circle.z + reach))

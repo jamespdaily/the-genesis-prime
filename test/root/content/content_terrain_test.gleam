@@ -11,7 +11,7 @@ import genesis_prime/data/table/id.{WorldId, WorldLocation2Id}
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/terrain
-import genesis_prime/map/objective_spawn
+import genesis_prime/map/objective_spawn_report
 import genesis_prime/root/content/content
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/spawn.{type Row}
@@ -314,7 +314,7 @@ pub fn every_receiver_circle_that_stands_has_its_ground_square_read_or_a_stated_
     as "a circle's missing ground file does not refuse the load"
   assert !has_square(without, 13_029) as "the circle with no file has no square"
   assert has_square(without, 19_369) as "the other circles keep theirs"
-  assert list.any(objective_spawn.gaps(), fn(entry) {
+  assert list.any(objective_spawn_report.gaps(), fn(entry) {
     string.contains(entry.missing, "no ground file")
   })
     as "the gaps name the circles with no ground file"

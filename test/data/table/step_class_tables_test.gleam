@@ -93,15 +93,25 @@ pub fn the_coverage_step_creature_line_drops_by_the_closed_quests_test() -> Nil 
       Ok(group) -> target_group.listed_creatures(tables:, group: group.value)
       Error(Nil) -> [objective.data]
     }
-    assert list.any(quest_row.marker_ids(objective:), fn(marker_id) {
-      case world_location2.get(tables:, id: WorldLocation2Id(marker_id)) {
-        Ok(circle) ->
-          list.any(creatures, fn(creature_id) {
-            set.contains(standing, #(circle.world_id, creature_id))
-            || set.contains(held, #(circle.world_id, creature_id))
-          })
-        Error(Nil) -> False
-      }
+    let worlds = case quest_row.marker_ids(objective:) {
+      // A checklist short of stored units that names no circle (7793) is filled at its
+      // QuestDirection places, in the world its stored units stand in.
+      [] ->
+        list.filter(stored, fn(row: Row) {
+          list.contains(creatures, row.creature_id)
+        })
+        |> list.map(fn(row: Row) { row.world_id })
+      markers ->
+        list.filter_map(markers, fn(marker_id) {
+          world_location2.get(tables:, id: WorldLocation2Id(marker_id))
+          |> result.map(fn(circle) { circle.world_id })
+        })
+    }
+    assert list.any(worlds, fn(world_id) {
+      list.any(creatures, fn(creature_id) {
+        set.contains(standing, #(world_id, creature_id))
+        || set.contains(held, #(world_id, creature_id))
+      })
     })
       as {
         "objective "

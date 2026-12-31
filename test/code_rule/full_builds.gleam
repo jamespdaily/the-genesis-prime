@@ -71,6 +71,11 @@ pub const listed = [
     "Player",
     "test/support/guilds_rule_support.gleam",
   ),
+  Listed(
+    "genesis_prime/shared/combat/kill_credit",
+    "Credit",
+    "test/support/kill_credit_support.gleam",
+  ),
 ]
 
 /// The line of each full build of the row's record in the file.
