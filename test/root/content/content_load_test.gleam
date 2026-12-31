@@ -494,6 +494,9 @@ pub fn the_load_puts_the_virtual_pane_objectives_the_stored_spawns_stand_for_tes
   // Creature2 11925 makes a pane creature stand (the migrated database holds rows of no quest
   // creature but the Virtual Defense Daguns of World 3460), so the load puts the objective in
   // the term; the row removed, the next load of the same database does not.
+  // Quest 5348's objective 7911 is one too, with a creature set for its pane (TargetGroup 6209,
+  // type 9, value 22680): a stored row of Creature2 23301, which migration 0063 gives that value,
+  // puts it in the term only when the load hands its creature sets on.
   let database = database_support.new_database(on: database_support.shared())
   let #(bare, bare_key) = content_support.load(database:)
   assert bare == Ok(Nil)
@@ -506,6 +509,10 @@ pub fn the_load_puts_the_virtual_pane_objectives_the_stored_spawns_stand_for_tes
     database:,
     sql: row_showing(world: 22, row: 1, creature: 11_925, display: 22_936),
   )
+  content_support.change(
+    database:,
+    sql: row_showing(world: 22, row: 2, creature: 23_301, display: 21_753),
+  )
   let #(standing, standing_key) = content_support.load(database:)
   assert standing == Ok(Nil)
   assert set.contains(
@@ -513,6 +520,15 @@ pub fn the_load_puts_the_virtual_pane_objectives_the_stored_spawns_stand_for_tes
     4485,
   )
     as "a stored row of Creature2 11925 puts objective 4485 in the term"
+  assert !set.contains(
+      content_spawn.virtual_pane_objectives(key: bare_key),
+      7911,
+    )
+    && set.contains(
+      content_spawn.virtual_pane_objectives(key: standing_key),
+      7911,
+    )
+    as "a stored row of Creature2 23301, a member of the pane's creature set, puts objective 7911 in the term"
   content_support.change(
     database:,
     sql: "delete from spawn where creature_id = 11925",

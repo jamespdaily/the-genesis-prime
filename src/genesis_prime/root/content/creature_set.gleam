@@ -5,7 +5,8 @@
 //// ```
 //// content.load ─▶ rows(db) ─▶ creature_set.select(rows, tables) ─▶ put(key, sets)
 ////                                                                   ├─▶ the spawns' start (set_id of each spawn)
-////                                                                   └─▶ the kill credit (QuestRules.creature_sets)
+////                                                                   ├─▶ the kill credit (QuestRules.creature_sets)
+////                                                                   └─▶ the counted virtual-item goals (virtual_pane)
 //// ```
 ////
 //// - **The query** is `sql/load_creature_sets.sql`, run by the load's own pool before the

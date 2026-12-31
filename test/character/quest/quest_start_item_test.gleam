@@ -14,8 +14,9 @@
 ////   prerequisiteId, of 14 an exclusion and of 9 a repeat period, and 31 carry one of the last
 ////   four; those depend on the player's state, so they are counted as not judged. So are the
 ////   items of a quest for either faction: 13 of the 49 carry one of those four.
-//// - The fixture holds all 120 locked items and one enum 2 item (4861), the rows the real
-////   tables hold for them; the real-table test holds the other 48.
+//// - The fixture holds all 120 locked items and three enum 2 items (4861, and 14251 and 40692,
+////   which the hand-written drop lists name), the rows the real tables hold for them; the
+////   real-table test holds the other 46.
 
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_start_item.{
@@ -26,10 +27,16 @@ import genesis_prime/data/table/id.{Item2Id, Quest2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2.{type Quest2, Quest2}
+import genesis_prime/root/content/creature_drop as content_creature_drop
+import genesis_prime/shared/creature/creature_drop
 import gleam/int
 import gleam/list
+import gleam/option
 import gleam/set
+import support/character_tables
 import support/client_tables
+import support/content_support
+import support/database_support
 import support/fixture_tables
 import tools/owned_test
 import unitest
@@ -158,6 +165,51 @@ pub fn a_quest_start_item_is_allowed_by_the_clients_faction_rule_test() -> Nil {
     as "and withheld from a faction that is neither 166 nor 167, as the client's check does"
 }
 
+pub fn a_player_of_the_other_side_is_not_given_the_start_item_of_a_hand_written_list_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "a migrated database loads"
+  let tables = character_tables.content_tables()
+  // creature, start item, whether the Dominion and the Exile may take its quest (the quest's
+  // `questPlayerFactionEnum`); the lists are `priv/migrations/0183_quest_start_drops.sql`.
+  list.each(
+    [
+      #(21_534, 12_523, False, True),
+      #(24_878, 14_251, True, True),
+      #(30_321, 17_621, False, True),
+      #(35_991, 40_692, True, True),
+      #(39_644, 21_417, True, False),
+      #(25_989, 15_031, True, False),
+      #(27_358, 15_521, True, False),
+    ],
+    fn(case_) {
+      let #(creature, item, to_dominion, to_exile) = case_
+      let assert Ok(drops) =
+        creature_drop.get(
+          lists: content_creature_drop.lists(key:),
+          creature_id: creature,
+        )
+        as { "creature " <> int.to_string(creature) <> " has a list" }
+      list.each([#(dominion, to_dominion), #(exile, to_exile)], fn(player) {
+        let #(faction, given) = player
+        let assert option.Some(own) =
+          creature_drop.only(list: drops, keep: fn(id) {
+            quest_start_item.allows(tables:, faction:, item: Item2Id(id))
+          })
+          as "the list keeps its other items"
+        assert list.any(own.drops, fn(drop) { drop.item2_id == item }) == given
+          as {
+            "item "
+            <> int.to_string(item)
+            <> " for faction "
+            <> int.to_string(faction)
+          }
+      })
+    },
+  )
+}
+
 pub fn a_fixture_load_with_the_quest_row_of_an_activation_item_removed_fails_test() -> Nil {
   use <- owned_test.run(60_000)
   let assert Ok(rows) =
@@ -192,9 +244,9 @@ pub fn the_withheld_set_equals_the_items_whose_quest_is_locked_to_one_faction_te
   let dominion_only = of_enum(1)
   assert set.size(exile_only) == 58
     && set.size(dominion_only) == 62
-    && set.to_list(of_enum(2)) == [either_item]
-    && list.length(held) == 121
-    as "the fixture holds 58 Exile items, 62 Dominion items and one for either, 121 in all"
+    && of_enum(2) == set.from_list([either_item, 14_251, 40_692])
+    && list.length(held) == 123
+    as "the fixture holds 58 Exile items, 62 Dominion items and three for either, 123 in all"
   assert quest_start_item.withheld_from(tables:, faction: dominion)
     == exile_only
     as "a Dominion player is not given the Exile quests' items"
@@ -326,18 +378,18 @@ pub fn every_locked_quest_start_item_is_withheld_from_the_other_faction_only_tes
   assert found.disagreements == []
     as "the server and the client's rule agree for every item and faction"
   assert #(found.activations, found.locked, found.either, found.above_two)
-    == #(121, 120, 1, 0)
-    as "the fixture holds the 120 locked items and one for either faction"
+    == #(123, 120, 3, 0)
+    as "the fixture holds the 120 locked items and three for either faction"
   // The items that need the player's state too are counted, never dropped from the count, the
   // locked ones and the one for either faction alike: each condition's count and the items with
   // any but the level. Quest 2417, of the one for either faction, needs level 9 only.
-  assert carrying(sweep: found, condition: Level) == 98
+  assert carrying(sweep: found, condition: Level) == 100
   assert carrying(sweep: found, condition: PrerequisiteQuests) == 5
   assert carrying(sweep: found, condition: PrerequisiteId) == 9
-  assert carrying(sweep: found, condition: Exclusions) == 14
+  assert carrying(sweep: found, condition: Exclusions) == 15
   assert carrying(sweep: found, condition: Periodic) == 9
-  assert list.length(beyond_level(sweep: found)) == 31
-    as "31 of the 121 carry a condition besides the faction and the level"
+  assert list.length(beyond_level(sweep: found)) == 32
+    as "32 of the 123 carry a condition besides the faction and the level"
   assert list.contains(found.not_judged, #(either_item, [Level]))
     as "the item for either faction is counted, with its level"
   assert list.sort(list.map(found.not_judged, fn(item) { item.0 }), int.compare)

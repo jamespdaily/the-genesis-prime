@@ -46,9 +46,9 @@
 ////   (`departures.landing`) is the bot's Veteran landing (`Sources.veteran_landing`): this bot's
 ////   choice, the terminal a character of its faction and race takes in retail. A type 23
 ////   group that lists anything but terminals is a press of its creatures.
-//// - **Groups with no list.** A kill or talk group that names a faction or a creature set
-////   lists no creature: the creatures are those of the landing world's units the group holds
-////   (`Family.units`). A talk by creature set is a stop, since the server counts none.
+//// - **Groups with no list.** A kill or talk group, or the reward pane of a virtual item, that
+////   names a faction or a creature set lists no creature: the creatures are those of the
+////   landing world's units the group holds (`Family.units`). A talk by creature set is a stop, since the server counts none.
 //// - **Cast goals.** A slot of type 11, 35 or 36 presses the button of its spell at a unit of
 ////   its reward pane; with no pane, the button with no target at the objective's marker, and
 ////   a stop for a goal with neither.
@@ -1099,6 +1099,17 @@ pub fn passing(
   })
 }
 
+/// The words of a virtual-item stop as the plan prints them. The plan knows the creature sets
+/// of the landing world's units alone, so a pane with no listed creature may still be one the
+/// server counts.
+fn virtual_stop_words(stop stop: virtual_pane.Stop) -> String {
+  case stop {
+    virtual_pane.PaneListsNoCreature ->
+      "its reward pane lists no creature (it tests a faction, a race or a creature set none of the bot's world's units carries)"
+    _ -> virtual_pane.label(stop:)
+  }
+}
+
 /// The words of the reason a plan ends in a stop, which a pass records for the quest it sets
 /// aside.
 pub fn describe(reason reason: Reason) -> String {
@@ -1145,7 +1156,7 @@ pub fn describe(reason reason: Reason) -> String {
       <> " slot "
       <> int.to_string(slot)
       <> " is a type 32 objective no creature links, and "
-      <> virtual_pane.label(stop: class)
+      <> virtual_stop_words(stop: class)
     UnknownQuest(quest_id:) ->
       "the tables hold no row of quest "
       <> int.to_string(quest_id)
@@ -1768,9 +1779,10 @@ fn virtual_item(
             sources:,
             quest_id:,
             slot:,
-            creatures: target_group.listed_creatures(
+            creatures: group_creatures(
               tables:,
               group: objective.reward_pane,
+              units: landing_units(sources),
             ),
             unhandled: no_way,
           )
@@ -2019,7 +2031,7 @@ fn use_group(
   }
 }
 
-/// The creatures a kill or talk group asks for: those it lists, and for a group that lists
+/// The creatures a kill or talk group or a virtual item's pane asks for: those it lists, and for a group that lists
 /// none (it names a faction or a creature set) those of `units` it holds, in id order.
 fn group_creatures(
   tables tables: table_store.Tables,
