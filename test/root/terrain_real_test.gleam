@@ -36,6 +36,7 @@ import gleam_community/maths
 import shared/creature/spawn_support
 import simplifile
 import support/client_tables
+import support/collect_placement_support
 import support/content_support
 import support/database_support
 import support/game_wire_support
@@ -137,6 +138,24 @@ fn circle_squares_with_no_area_file() -> List(#(Int, Int, Int)) {
   squares
 }
 
+/// The content load's placement over the real tables and these grounds, when `stored` are the
+/// stored rows.
+fn placed_with_grounds(
+  tables tables: table_store.Tables,
+  stored stored: List(Row),
+  grounds grounds: Dict(Int, Ground),
+) -> objective_spawn.Placed {
+  objective_spawn.place(
+    tables:,
+    stored:,
+    factions: spawn_support.the_boss_is_given_233(tables:),
+    kinds: spawn_support.turret_kinds(),
+    kills: content_support.objective_ids(table: kill_objective.table),
+    clicks: content_support.objective_ids(table: click_objective.table),
+    grounds:,
+  )
+}
+
 fn placed_over_the_real_ground() -> RealPlacement {
   let database = world_content_support.imported_database()
   let stored = content_support.stored_spawns(database:)
@@ -148,16 +167,7 @@ fn placed_over_the_real_ground() -> RealPlacement {
       read: content_terrain.folder_reader(terrain_support.real_folder()),
     )
     as "every spawn row of the world database has its ground file"
-  let placed =
-    objective_spawn.place(
-      tables:,
-      stored:,
-      factions: spawn_support.the_boss_is_given_233(tables:),
-      kinds: spawn_support.turret_kinds(),
-      kills: content_support.objective_ids(table: kill_objective.table),
-      clicks: content_support.objective_ids(table: click_objective.table),
-      grounds:,
-    )
+  let placed = placed_with_grounds(tables:, stored:, grounds:)
   let markers =
     quest_objective.all(tables)
     |> list.flat_map(fn(objective) { quest_row.marker_ids(objective:) })
@@ -225,14 +235,36 @@ pub fn a_ring_creature_of_a_surface_marker_stands_on_the_real_ground_within_the_
     })
   assert stands_wrongly == []
     as "a ring row of a surface marker stands on the ground read at its place when that read is within the ring's radius plus 2 of the marker's height, and at the marker's height when it is not"
+  // The stored rows of World 22 hold members of the groups of these two markers' objectives,
+  // so the markers stand their crowds only where no member is stored: here beside one row of
+  // Creature2 4064, which no kill objective counts.
+  let tables = client_tables.with_content_tables()
+  let bare_row =
+    collect_placement_support.stored(
+      tables:,
+      id: 1,
+      creature_id: collect_placement_support.filler,
+      world_id: 22,
+    )
+  let bare = placed_with_grounds(tables:, stored: [bare_row], grounds:)
   let at_pinned_markers =
-    list.filter(on_surface_rings, fn(ring_row) {
-      list.contains([29_628, 45_150], { ring_row.1 }.id)
+    ring_rows_in_worlds(
+      markers:,
+      rows: objective_spawn.rows_of(bare),
+      grounds:,
+      standing: OnTheGround,
+    )
+    |> list.filter(fn(ring_row) {
+      let #(row, marker) = ring_row
+      let assert Ok(ground) = dict.get(grounds, marker.world_id)
+        as "a marker with ring rows is in a world with a ground"
+      list.contains([29_628, 45_150], marker.id)
+      && result.is_ok(terrain.height_at(ground:, x: row.x, z: row.z))
     })
   assert at_pinned_markers != []
     as "World 22's markers 29628 and 45150 hold ring rows at a place with a ground read"
   assert list.all(at_pinned_markers, fn(ring_row) {
-    let #(row, marker, _ground) = ring_row
+    let #(row, marker) = ring_row
     float.absolute_value(row.y -. marker.position1)
     <=. marker.radius /. 2.0 +. 2.0
   })
@@ -418,12 +450,12 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.count(checklist, has_no_read),
       list.count(checklist, has_no_file),
     ]
-    == [3699, 298, 877, 106, 2, 4, 0, 0, 323, 38, 98, 27, 724, 123, 93]
+    == [2348, 270, 877, 106, 2, 4, 0, 0, 323, 38, 98, 27, 724, 123, 93]
     as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, the squares the ones with no file stand in, and the checklist units, those with no read and those with no file"
   assert list.any(objective_spawn_report.gaps(), fn(entry) {
     string.contains(
       entry.missing,
-      "298 of the 3,699 placed rows have no read at their place, 123 of them checklist units; of the 877 receiver and step stands outside World 3460, 106 have no read",
+      "270 of the 2,348 placed rows have no read at their place, 123 of them checklist units; of the 877 receiver and step stands outside World 3460, 106 have no read",
     )
   })
     as "a gap states the counts"
@@ -467,14 +499,14 @@ pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
 
 /// The ring of a marker widens only for the most units of one creature, not for every
 /// creature it stands: Jim approved only that units of one creature stand 1 m apart. The
-/// five radius-1 markers of today's tables that stand a crowd, each with its slots, the most
+/// three radius-1 markers of today's tables that stand a crowd, each with its slots, the most
 /// units of one creature there and the radius that creature needs (ring radius, then rows
-/// on it): 32779 76 slots, 8, 1.307; 38258 40, 8, 1.307; 33429 42, 16, 2.563; 18112 11, 10,
-/// 1.618; 44702 10, 10, 1.618. The checklist units of the first three (32 at 32779, 21 at
+/// on it): 32779 76 slots, 8, 1.307; 38258 40, 8, 1.307; 33429 42, 16, 2.563. The checklist
+/// units of the three (32 at 32779, 21 at
 /// 38258 and 20 at 33429, 16 of them Creature2 41696) are what hold the most of one creature
 /// there, so the whole ring is as wide as they need. The receivers and the talk, use and
-/// choice creatures stand one each on the ring and widen nothing (10 at 32779, 3 at 38258,
-/// 4 at 33429 and 1 at 18112: measured over the real tables).
+/// choice creatures stand one each on the ring and widen nothing (10 at 32779, 3 at 38258
+/// and 4 at 33429: measured over the real tables).
 pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -488,8 +520,6 @@ pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test(
     #(32_779, 76, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 8.0) }),
     #(38_258, 40, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 8.0) }),
     #(33_429, 42, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 16.0) }),
-    #(18_112, 11, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
-    #(44_702, 10, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
   ]
   let wrong =
     list.filter_map(cases, fn(row) {
@@ -515,7 +545,7 @@ pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test(
       }
     })
   assert wrong == []
-    as "each of the five markers stands every slot on the ring its most-held creature needs"
+    as "each of the three markers stands every slot on the ring its most-held creature needs"
 }
 
 /// One objective's ask of a creature at a marker: the quest it belongs to and the units it
