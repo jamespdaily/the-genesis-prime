@@ -98,16 +98,18 @@ pub fn ten_kills_of_a_pane_sets_members_achieve_the_quest_test() -> Nil {
         ),
       ),
     )
-  let kills =
-    list.map(counts_to_ten, fn(number) {
+  let #(_, outs) =
+    list.fold(counts_to_ten, #(entered.character, []), fn(so_far, number) {
       let creature = case int.is_even(number) {
         True -> 23_302
         False -> 23_301
       }
-      driver.a_kill_of(creature:, from: entered.unit.address)
+      let #(state, told) =
+        driver.steps(state: so_far.0, rules:, messages: [
+          driver.a_kill_of(creature:, from: entered.unit.address),
+        ])
+      #(state, list.append(so_far.1, told))
     })
-  let #(_, outs) =
-    driver.steps(state: entered.character, rules:, messages: kills)
   assert loot.quest_frames(outs:)
     == list.map(counts_to_ten, fn(progress) {
       message_support.quest_progress_frame(quest: 5348, index: 0, progress:)

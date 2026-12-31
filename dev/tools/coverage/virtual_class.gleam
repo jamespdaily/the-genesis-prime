@@ -5,11 +5,11 @@
 //// The measure prints the classes `virtual_pane.counted` gives, the rule the load puts the
 //// counted set from, so it cannot disagree with it. A slot is Counted only where a pane
 //// creature stands, so the caller gives the rule the Creature2 ids that have a stored spawn
-//// row.
+//// row, and the creature sets, whose creatures are a set pane's.
 
 import genesis_prime/character/quest/virtual_pane.{type Slot, type Stop}
 import genesis_prime/data/table/loader/store
-import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/creature/creature_set.{type Sets}
 import gleam/int
 import gleam/list
 import gleam/set.{type Set}
@@ -57,19 +57,16 @@ pub fn render_difference(
   tables tables: store.Tables,
   stored stored: Set(Int),
   started started: Set(Int),
+  sets sets: Sets,
 ) -> String {
   let by_rows =
-    counted(slots: virtual_pane.counted(
-      tables:,
-      standing: stored,
-      sets: creature_set.none(),
-    ))
+    counted(slots: virtual_pane.counted(tables:, standing: stored, sets:))
   let by_starts =
     virtual_pane.objectives(
       slots: counted(slots: virtual_pane.counted(
         tables:,
         standing: started,
-        sets: creature_set.none(),
+        sets:,
       )),
     )
   let only_stored =

@@ -5,6 +5,9 @@
 //// each Quest2 slot of type 32 no creature row links ─▶ its own stop, or Counted
 //// a quest where one such slot is stopped             ─▶ its other such slots stop too
 //// the counted slots ─▶ objectives ─▶ ScriptRows.virtual_panes ─▶ objective.counts (a kill)
+////
+//// pane ─▶ listed creatures ─────────────┐
+////      └▶ set words ─▶ creatures of Sets ┴▶ one stands? ─▶ one is fought? ─▶ Counted
 //// ```
 ////
 //// - **The client counts no virtual item.** A type 32 objective is done only by the server's
@@ -17,9 +20,11 @@
 //// - **A slot counts only where every such slot of its quest can be finished.** A quest with
 ////   one slot that counts and one that cannot be finished would count a slot and never
 ////   complete, so each such slot of a quest is Counted or none is.
-//// - **A slot is stopped** when it has no reward pane (`NoPane`), its pane lists no creature
-////   (`PaneListsNoCreature`: a test of a faction, a race or a creature set), no creature it
-////   lists stands (`NoPaneCreatureStands`: a stored `spawn` row of any world), no creature that
+//// - **A pane's creatures** are those its rows list and those whose creature_set value is one
+////   of its words (`TargetGroup.type.9`).
+//// - **A slot is stopped** when it has no reward pane (`NoPane`), its pane has no creature
+////   (`PaneListsNoCreature`: a test of a faction, a race or a creature set no creature
+////   carries), none of them stands (`NoPaneCreatureStands`: a stored `spawn` row of any world), no creature that
 ////   stands is one the server fights (`NotFought`: creation type 0), or a spell effect
 ////   advances it (`NamedByCast`, so a kill would count it twice). An item that names the
 ////   slot does not stop it: using such an item does nothing in the client
@@ -35,6 +40,7 @@ import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
+import gleam/dict
 import gleam/list
 import gleam/result
 import gleam/set.{type Set}
@@ -72,7 +78,8 @@ pub type Slot {
 }
 
 /// The class of each type 32 slot of the quests that no creature links (`objective_link`), where
-/// `standing` holds the Creature2 ids that have a stored spawn row.
+/// `standing` holds the Creature2 ids that have a stored spawn row and `sets` the creature set of
+/// each creature that has one.
 pub fn counted(
   tables tables: table_store.Tables,
   standing standing: Set(Int),
@@ -170,15 +177,19 @@ fn own_class(
   }
 }
 
+/// The Creature2 ids of a pane, each once: those its rows list, and those whose creature set
+/// is one of its words.
 fn creatures_of(
   tables tables: table_store.Tables,
   pane pane: Int,
-  sets _sets: Sets,
+  sets sets: Sets,
 ) -> List(Int) {
-  case target_group.set_words_of(tables:, group: pane) {
-    [] -> target_group.listed_creatures(tables:, group: pane)
-    _ -> todo as "stub: the creatures of a creature-set pane"
-  }
+  let words = target_group.set_words_of(tables:, group: pane)
+  let members =
+    dict.filter(sets.by_creature, fn(_, value) { list.contains(words, value) })
+  target_group.listed_creatures(tables:, group: pane)
+  |> list.append(dict.keys(members))
+  |> list.unique
 }
 
 /// The QuestObjective ids of the slots that are Counted.
@@ -193,8 +204,9 @@ pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
   )
 }
 
-/// Why the slot is stopped from the tables alone, taking every creature to stand: the stop a
-/// reader without the stored spawns (the bot's plan) can name. A slot the tables alone leave
+/// Why the slot is stopped from the tables alone, taking every creature to stand and none to
+/// have a creature set: the stop a reader without the stored spawns and set rows (the bot's
+/// plan) can name. A slot the tables alone leave
 /// counted is reported as `NoPaneCreatureStands`, the one stop only the spawns decide, and so
 /// is a slot the rule does not list (a linked one, or one that is not type 32).
 pub fn stop_of(
@@ -220,7 +232,7 @@ pub fn label(stop stop: Stop) -> String {
   case stop {
     NoPane -> "its reward pane is not set, so no creature is named"
     PaneListsNoCreature ->
-      "its reward pane lists no creature (it tests a faction, a race or a creature set)"
+      "its reward pane lists no creature (it tests a faction, a race or a creature set no creature carries)"
     NoPaneCreatureStands ->
       "no creature of its reward pane has a stored spawn row, here or in another unlinked virtual-item slot of the quest"
     NotFought ->
@@ -241,7 +253,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Virtual-item objectives",
-      missing: "a quest with a virtual-item objective that no creature links and that the server stops (no reward pane, a pane that lists no creature, no pane creature with a stored spawn, none of those that stand fought by the server, or a spell effect that advances it): its other such objectives stop with it, so the quest cannot be finished here (the coverage measure counts each stop)",
+      missing: "a quest with a virtual-item objective that no creature links and that the server stops (no reward pane, a pane that lists no creature and has no creature of a creature set, no pane creature with a stored spawn, none of those that stand fought by the server, or a spell effect that advances it): its other such objectives stop with it, so the quest cannot be finished here (the coverage measure counts each stop)",
     ),
     gap.Entry(
       area: "Virtual-item objectives",

@@ -955,6 +955,16 @@ pub fn passing(
   })
 }
 
+/// The words of a virtual-item stop as the plan prints them. The plan reads no creature_set
+/// rows, so a pane with no listed creature may still be one the server counts.
+fn virtual_stop_words(stop stop: virtual_pane.Stop) -> String {
+  case stop {
+    virtual_pane.PaneListsNoCreature ->
+      "its reward pane lists no creature (it tests a faction, a race or a creature set the bot does not know)"
+    _ -> virtual_pane.label(stop:)
+  }
+}
+
 /// The words of the reason a plan ends in a stop, which a pass records for the quest it sets
 /// aside.
 pub fn describe(reason reason: Reason) -> String {
@@ -1001,7 +1011,7 @@ pub fn describe(reason reason: Reason) -> String {
       <> " slot "
       <> int.to_string(slot)
       <> " is a type 32 objective no creature links, and "
-      <> virtual_pane.label(stop: class)
+      <> virtual_stop_words(stop: class)
     UnknownQuest(quest_id:) ->
       "the tables hold no row of quest "
       <> int.to_string(quest_id)
