@@ -188,7 +188,7 @@ class DungeonScan(unittest.TestCase):
         )
         said = io.StringIO()
         with contextlib.redirect_stderr(said):
-            scene = dungeon_scan.Scene(client_of(held), "Map\\Test")
+            scene = dungeon_scan.Scene(client_of(held), "Map\\Test", name_absent=True)
         self.assertEqual(scene.floors(10.0, 20.0), [])
         self.assertEqual(scene.floors(30.0, 20.0), [(2.0, "art/rock.m3")])
         self.assertIn("art/gone.m3", said.getvalue(), "the model the client lacks is named")
