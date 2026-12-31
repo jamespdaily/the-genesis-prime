@@ -1,6 +1,7 @@
 //// What no client row gives of the public event of a dungeon or a built expedition: the
 //// order of its steps, when each goal beside them opens, which creature completes a script
-//// goal, the time of its timer bonus, the points of its medals and what opens each door. The
+//// goal, the time of its timer bonus, the points of its medals, what opens each door and
+//// which quest goals a moment of it does. The
 //// map's event rule (genesis_prime/map/public_event) runs a record with the event's own rows.
 ////
 //// The records are the rows of the dungeon tables, which migrations and the place files of
@@ -11,7 +12,8 @@
 //// DungeonEvent ─▶ steps: [goals open at once] ─▶ next step when all are done
 ////             ├─▶ bonus: goals beside the steps, each with what opens it; no step waits
 ////             ├─▶ held: goals whose stored units appear only when the goal opens
-////             └─▶ doors: creature (and prop) ─▶ the goals, or the use, that open it
+////             ├─▶ doors: creature (and prop) ─▶ the goals, or the use, that open it
+////             └─▶ quest goals: the win, or a goal's opening ─▶ a held quest objective
 //// ```
 ////
 //// - **A row with a count of -1** never completes, so it is in no record.
@@ -427,7 +429,7 @@ pub fn gaps() -> List(gap.Entry) {
     "4 of the 31 places of Stormtalon's Lair where retail players saw creatures hold none, since the walk that placed them, on a grid of 2 m, found no floor there",
     "a quest of Stormtalon's Lair, Quest2 9362, cannot be finished, since it counts the level 50 Veteran Aethros and only the Normal one stands",
     "which stone wall of Stormtalon's Lair stands at which place is read from the client's names of their rows, and no row says it",
-    "the Torine Spirit-Relics and Selene's ritual are not built in the Sanctuary of the Swordmaiden, so she stands ready from the start behind the temple's shut door",
+    "the Torine Spirit-Relics and Selene's ritual are not built in the Sanctuary of the Swordmaiden, so she stands ready from the start behind the temple's shut door, and a death of hers before goal 492 opens counts for neither \"Scour the Sanctuary\" quest",
     "the client's files give no walk from the Sanctuary's wings to its temple, so three teleport pads, this project's guess, carry a player there, and there is no pad back: a player who left a wing unfinished has to jump into the pit, which leads to the start",
     "23 of the 139 places of the Sanctuary where retail players saw creatures are on a hub platform or on no floor that a walk reaches, so no creature stands there",
     "four quests of the Sanctuary cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9346, 9849 and 9850 count Selene's, and 9366 counts Skash's",
@@ -468,7 +470,12 @@ pub fn gaps() -> List(gap.Entry) {
     "Fragment Zero has no low gravity, space helmet, bone trap, security beam, hologram or objective ring",
     "Fragment Zero's five bosses strike with the creatures' guessed attack, and nothing scales with the group's size",
     "the ambushers of Fragment Zero are not marked as targets",
-    "Quest2 10126, the expedition's quest, does not complete at the event's success",
+    "when the goal of each built expedition's quest, and of the Sanctuary's \"Scour the Sanctuary\" quests (Quest2 9742 and 9743), counts is this project's guess or another server's",
+    "a player who first enters a dungeon's run after it is won is given its quest goals, a guess",
+    "a quest taken after the moment of its goal counts it at the next news of that event goal, at the next entry or at the end of the run",
+    "the ritual with Selene's Echo (PublicEvent 202) is not run, so the Echo is helped without a fight",
+    "the calls of Quest2 9742 and 9743 ring only from level 47 (CommunicatorMessages 7393 and 7394), though the quests are level 40",
+    "no hologram of the quest givers who call stands at the start of Skullcano or Stormtalon's Lair, where players of the original game saw one of each",
     "a player above level 9 enters Fragment Zero at its own level, where the client's documentation says retail scaled it down",
     "no Ambusher or Trapper of Fragment Zero stands anywhere but at the ambush",
     "the arrival circles of Fragment Zero ignore height, so a player on a floor above or below a circle counts",

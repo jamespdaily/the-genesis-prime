@@ -472,7 +472,8 @@ pub type Event {
   /// The player's use of a creature or object, or a cast at a unit, as the unit judged it from
   /// its picture (`objective_event.Event`): counted for the objectives that name it.
   Counted(event: objective_event.Event)
-  /// A cast's QuestAdvanceObjective rows, `with` the event of the cast's own use or cast.
+  /// A cast's QuestAdvanceObjective rows, `with` the event of the cast's own use or cast; or
+  /// the quest goals the news of a dungeon's run does (`dungeon_event.QuestGoal`), `with` none.
   Advanced(advances: List(Advance), with: Option(objective_event.Event))
   /// The player's position changed, or its zone or terrain was reported: what the place opens
   /// (a marker, a visit, a place-counted checklist) is counted.
