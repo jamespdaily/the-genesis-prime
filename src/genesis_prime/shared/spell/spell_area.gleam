@@ -785,29 +785,20 @@ fn shapes_of_any_go(area area: SpellArea) -> List(Placement) {
   })
 }
 
-/// `telegraph_links_by_spell` for a reader of one spell, which keeps that spell's rows
-/// rather than group every spell's.
+/// `telegraph_entries.links_by_spell` for a reader of one spell, which holds that spell's
+/// rows alone.
 fn telegraph_links_of(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
 ) -> Dict(Int, List(spell4_telegraph.Spell4Telegraph)) {
-  let rows =
-    list.filter(spell4_telegraph.all(tables), fn(link) {
-      link.spell4_id == spell4_id
-    })
-  dict.from_list([#(spell4_id, rows)])
+  dict.from_list([#(spell4_id, telegraph_entries.links_of(tables:, spell4_id:))])
 }
 
 /// The Spell4Telegraph rows of each spell, in table order, grouped once.
 pub fn telegraph_links_by_spell(
   tables tables: table_store.Tables,
 ) -> Dict(Int, List(spell4_telegraph.Spell4Telegraph)) {
-  list.reverse(spell4_telegraph.all(tables))
-  |> list.fold(dict.new(), fn(links, link) {
-    dict.upsert(links, link.spell4_id, fn(found) {
-      [link, ..option.unwrap(found, [])]
-    })
-  })
+  telegraph_entries.links_by_spell(tables:)
 }
 
 fn area_of(

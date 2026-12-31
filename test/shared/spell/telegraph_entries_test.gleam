@@ -25,6 +25,7 @@ import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4_telegraph
 import genesis_prime/data/world/start_place.{type Place, Facing}
+import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/telegraph_entries.{
   type Opening, type Placed, Placed,
 }
@@ -32,10 +33,14 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option
+import gleam/result
+import gleam/string
 import support/client_tables
 import support/fixture_tables
 import support/place_support
 import support/planted_table
+import support/reductions
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -440,4 +445,101 @@ pub fn every_spells_entries_fit_the_wire_counts_test() -> Nil {
   })
   assert list.any(counts, fn(found) { found.2 > 0 })
     as "some spell has telegraph positions, so the check is not empty"
+}
+
+/// Each spell of the table's links beside what `links_of` gives it, for the spells where the
+/// two differ.
+fn spells_whose_links_differ(tables tables: table_store.Tables) -> List(Int) {
+  let rows = spell4_telegraph.all(tables)
+  list.map(rows, fn(link) { link.spell4_id })
+  |> list.unique
+  |> list.filter(fn(spell4_id) {
+    telegraph_entries.links_of(tables:, spell4_id:)
+    != list.filter(rows, fn(link) { link.spell4_id == spell4_id })
+  })
+}
+
+pub fn the_links_of_every_spell_are_its_rows_in_table_order_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  assert list.any(spell4_telegraph.all(tables), fn(link) {
+    link.spell4_id == 54_838
+  })
+    as "the fixture holds a spell with telegraph rows"
+  assert spells_whose_links_differ(tables:) == []
+}
+
+pub fn the_links_of_every_client_spell_are_its_rows_in_table_order_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let tables = client_tables.shared()
+  assert list.length(spell4_telegraph.all(tables)) == 24_343
+    as "the client's Spell4Telegraph rows"
+  assert spells_whose_links_differ(tables:) == []
+}
+
+pub fn a_spell_with_no_telegraph_row_has_no_links_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Spell4Telegraph holds no row of spell 42297.
+  let tables = fixture_tables.shared()
+  assert telegraph_entries.links_of(tables:, spell4_id: 42_297) == []
+}
+
+/// The fixture's tables with `count` more Spell4Telegraph rows, all of one spell no other row
+/// names.
+fn with_links_of_another_spell(count count: Int) -> table_store.Tables {
+  let held = fixture_tables.committed_rows(spell4_telegraph.schema)
+  let assert [first, ..] = held
+  let assert Ok(next) = fixture_tables.next_id("Spell4Telegraph")
+  let planted =
+    int.range(from: next, to: next + count, with: [], run: fn(rows, id) {
+      let assert Ok(row) =
+        fixture_tables.with_cells(
+          schema: spell4_telegraph.schema,
+          row: first,
+          with: [
+            #("ID", planted_table.Integer(id)),
+            #("spell4Id", planted_table.Integer(999_999)),
+          ],
+        )
+      [row, ..rows]
+    })
+    |> list.reverse
+  let assert Ok(tables) =
+    fixture_tables.load(rows: dict.insert(
+      fixture_tables.rows(),
+      spell4_telegraph.schema.table,
+      list.append(held, planted),
+    ))
+    as "the planted rows load"
+  tables
+}
+
+pub fn reading_one_spells_telegraphs_does_not_grow_with_the_table_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 54838 is struck by its Spell4Telegraph rows 7814 and 7815.
+  let spell4_id = Spell4Id(54_838)
+  let tables = with_links_of_another_spell(count: 20_000)
+  let #(draws, draws_cost) =
+    reductions.spent(fn() { telegraph_entries.draws_of(tables:, spell4_id:) })
+  let #(area, area_cost) =
+    reductions.spent(fn() { spell_area.area_of_spell(tables:, spell4_id:) })
+  let #(shapes, shapes_cost) =
+    reductions.spent(fn() {
+      spell_area.hit_shapes_by_go(tables:, spell4_id:, go_times_ms: [0])
+    })
+  let plain = fixture_tables.shared()
+  assert draws != []
+    && draws == telegraph_entries.draws_of(tables: plain, spell4_id:)
+  assert result.is_ok(area)
+    && area == spell_area.area_of_spell(tables: plain, spell4_id:)
+  assert result.is_ok(shapes)
+    && shapes
+    == spell_area.hit_shapes_by_go(tables: plain, spell4_id:, go_times_ms: [0])
+  assert draws_cost < 5000 && area_cost < 5000 && shapes_cost < 5000
+    as {
+      "reductions of draws_of, area_of_spell and hit_shapes_by_go: "
+      <> string.inspect(#(draws_cost, area_cost, shapes_cost))
+    }
 }
