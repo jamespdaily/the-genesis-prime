@@ -8949,6 +8949,82 @@ pub fn a_unit_the_server_counts_once_is_not_pressed_twice_for_one_goal_test() ->
   assert sent_uses(sent: run.sent) == [0x2600] as "used once"
 }
 
+pub fn a_unit_the_bot_used_up_is_waited_for_one_respawn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 4784: slot 1 talks to Creature2 17215 and slot 2 uses it. Here the server removes
+  // the unit after the talk and brings it back a respawn later, as it does the Eldan Terminal
+  // (Creature2 26135) that quests 5857 and 5868 both use: the bot, which used the unit
+  // itself, waits one respawn (60 000 ms) and looks again, as it does for a hunted creature.
+  let waited = process.new_subject()
+  let gone = process.new_subject()
+  let back = process.new_subject()
+  let unit = tutorial_bot_support.standing_beside_the_player(0x2500, 17_215)
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry(
+        list.flatten([
+          [quest_plan_support.told(quest: 4784, state: 1)],
+          unit,
+          [quest_plan_support.credited(quest: 4784, slot: 0, progress: 1)],
+        ]),
+      ),
+      sources: wilds_sources([17_215]),
+      turn: quests_only,
+      watching: Watching(..unwatched(), passing: fn(ms) {
+        case ms == 60_000 {
+          True -> process.send(waited, Nil)
+          False -> Nil
+        }
+      }),
+      answer: fn(sent) {
+        let talked =
+          list.any(sent, fn(frame) {
+            frame.message_id == interaction_request.message_id
+          })
+        let removed = case talked {
+          True -> {
+            process.send(gone, Nil)
+            [
+              quest_plan_support.credited(quest: 4784, slot: 1, progress: 1),
+              message_support.encoded_frame(
+                0x0355,
+                unit_destroyed.encode(UnitDestroyed(
+                  unit_id: 0x2500,
+                  chest_world_object_delay: 0,
+                )),
+              ),
+            ]
+          }
+          False -> []
+        }
+        let returned = case count(of: waited) > 0 && count(of: back) == 0 {
+          True -> {
+            process.send(back, Nil)
+            unit
+          }
+          False -> []
+        }
+        let used = case presses_at(sent:, unit: 0x2500) {
+          [client_cast_id, ..] -> [
+            confirmed_press(client_cast_id:, spell4_id: 1817),
+            quest_plan_support.credited(quest: 4784, slot: 2, progress: 1),
+            quest_plan_support.told(quest: 4784, state: 3),
+          ]
+          [] -> []
+        }
+        list.flatten([removed, returned, used])
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.aside == [] as string.inspect(played.aside)
+  assert count(of: gone) == 1 as "the unit was talked to and removed"
+  assert list.filter(run.advances, fn(ms) { ms == 60_000 }) == [60_000]
+    as "one respawn's wait"
+  assert list.length(presses_at(sent: run.sent, unit: 0x2500)) == 1
+    as "the unit that came back is used"
+}
+
 /// The units of the client's uses (0xB3) among these messages, in order.
 fn sent_uses(sent sent: List(Frame)) -> List(Int) {
   list.map(
