@@ -8971,12 +8971,16 @@ pub fn a_unit_the_bot_used_up_is_waited_for_one_respawn_test() -> Nil {
       ),
       sources: wilds_sources([17_215]),
       turn: quests_only,
-      watching: Watching(..unwatched(), passing: fn(ms) {
-        case ms == 60_000 {
-          True -> process.send(waited, Nil)
-          False -> Nil
-        }
-      }),
+      watching: Watching(
+        ..unwatched(),
+        places: dict.from_list([#(17_215, [#(4600.65, -7.571, 494.996)])]),
+        passing: fn(ms) {
+          case ms == 60_000 {
+            True -> process.send(waited, Nil)
+            False -> Nil
+          }
+        },
+      ),
       answer: fn(sent) {
         let talked =
           list.any(sent, fn(frame) {

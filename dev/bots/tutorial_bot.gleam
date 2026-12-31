@@ -1254,8 +1254,28 @@ fn moved(
   }
 }
 
-/// The wait for a corpse to respawn, in milliseconds of the server's time.
+/// The wait for a removed unit to respawn, in milliseconds of the server's time.
 const corpse_respawn_ms = 60_000
+
+/// `first`, or, when it found no unit standing, `waits` holds and the bot's unit is alive,
+/// what `again` gives a respawn's wait later.
+fn after_a_respawn(
+  first: Result(found, Halt),
+  waits waits: fn(Bot) -> Bool,
+  again again: fn(Bot) -> Result(found, Halt),
+) -> Result(found, Halt) {
+  case first {
+    Error(Stopped(bot: empty, stop: NoUnitStands(..))) -> {
+      use <- bool.guard(
+        when: is_dead(bot: empty) || !waits(empty),
+        return: first,
+      )
+      empty.env.advance(corpse_respawn_ms)
+      again(empty)
+    }
+    _ -> first
+  }
+}
 
 /// The hunts that may fail running, for another reason than an empty place, before the bot
 /// gives up hunting at the level: a guess.
@@ -1269,24 +1289,13 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
   let before = bot.units.deaths
   let level = quest_plan.level(log: bot.log)
   let began = list.length(bot.chunks)
-  let hunted = case
+  let slain = fn(bot) {
     slay(bot:, creatures:, kills: 1, slaying: fight_plan.ForHunt)
-  {
-    Error(Stopped(bot: empty, stop: NoUnitStands(..)) as halt) ->
-      case is_dead(bot: empty) {
-        True -> Error(halt)
-        False -> {
-          empty.env.advance(corpse_respawn_ms)
-          slay(
-            bot: settle(empty),
-            creatures:,
-            kills: 1,
-            slaying: fight_plan.ForHunt,
-          )
-        }
-      }
-    other -> other
   }
+  let hunted =
+    after_a_respawn(slain(bot), waits: fn(_) { True }, again: fn(empty) {
+      slain(settle(empty))
+    })
   case hunted {
     Ok(bot) -> {
       game_client.loot_vacuum(game: bot.game)
@@ -3300,10 +3309,27 @@ fn find_by_walking(
       )
     })
     |> list.take(places_tried)
-  case nearest(units: bot.units, from: bot.at, creatures:) {
-    Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
-    Error(Nil) -> walk_to_places(bot, creatures:, places:, or_stop:)
+  let look = fn(bot: Bot) {
+    case nearest(units: bot.units, from: bot.at, creatures:) {
+      Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
+      Error(Nil) -> walk_to_places(bot, creatures:, places:, or_stop:)
+    }
   }
+  after_a_respawn(look(bot), waits: used_one_of(_, creatures), again: look)
+}
+
+/// Whether the bot used up a unit of one of these creatures, which the server may have
+/// removed for a respawn: a route keeps them by quest and slot (`working_on`).
+fn used_one_of(bot: Bot, creatures: List(Int)) -> Bool {
+  dict.values(bot.used)
+  |> list.any(fn(units) {
+    set.to_list(units)
+    |> list.any(fn(unit_id) {
+      dict.get(bot.units.creatures, unit_id)
+      |> result.map(list.contains(creatures, _))
+      |> result.unwrap(False)
+    })
+  })
 }
 
 fn walk_to_places(
