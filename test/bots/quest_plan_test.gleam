@@ -4209,3 +4209,39 @@ pub fn a_cast_goal_without_a_pane_presses_a_targeted_spell_at_its_cast_group_tes
     as string.inspect(action)
   Nil
 }
+
+pub fn a_quest_received_only_past_the_exit_is_taken_after_the_others_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 5866 (level 2, after 5864 and 5865) is given by Creature2 50949 and received by
+  // 30240 where Levian Bay's exit lands, and its goal is that exit's press. 50949 is seen
+  // once 8826 is done (its prerequisiteIdVisibility 19189). Quest2 8964 (level 2, the higher
+  // id) completes without being taken at Creature2 51018.
+  let shut = dominion_calls(spawned: [50_949, 51_018])
+  let assert Some(family) = shut.zone_family as "the sources have a family"
+  let sources =
+    quest_plan.Sources(
+      ..shut,
+      zone_family: Some(
+        quest_plan.Family(..family, past_exit: set.from_list([30_240])),
+      ),
+    )
+  let log =
+    dominion_after_the_landing(completed: [5864, 5865, 8826])
+    |> quest_plan.with_level(level: 2)
+  assert quest_plan.offered(sources:, log:, quest_id: 5866) == Ok(Nil)
+    as "5866 is offered beside 8964"
+  assert quest_plan.next(sources:, log:) == TurnIn(8964, [51_018])
+    as "the zone's other quest comes before the one that leads out"
+  let after =
+    quest_plan.hear(log:, frames: [
+      quest_plan_support.told(quest: 8964, state: 3),
+    ])
+    |> after_quiet_reads(
+      action: AwaitUpdate(Grant),
+      reads: quest_plan.awaiting_reads + 1,
+    )
+  let assert Accept(quest_id: 5866, ..) = quest_plan.next(sources:, log: after)
+    as "the quest that leads out is taken once no other is left"
+  Nil
+}
