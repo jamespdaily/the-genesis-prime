@@ -38,10 +38,6 @@ fn filled(record record: Result(String, Nil)) -> #(String, List(String)) {
   #(database, lines)
 }
 
-fn number(database database: String, sql sql: String) -> Int {
-  content_support.count(database:, sql:)
-}
-
 /// The source each line begins with, up to its colon.
 fn sources(lines: List(String)) -> List(String) {
   list.filter_map(lines, fn(line) {
@@ -56,25 +52,25 @@ pub fn the_route_world_holds_the_places_and_the_migrations_stands_test() -> Nil 
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
   let #(database, _) = filled(record: Error(Nil))
-  assert number(
+  assert content_support.count(
       database:,
       sql: "select count(*) from spawn where place = 'grimvault' and creature_id = 40831 and world_id = 1061",
     )
     > 0
     as "a stand of the Grimvault place file"
-  assert number(
+  assert content_support.count(
       database:,
       sql: "select count(*) from spawn where creature_id = 43196 and world_id = 1061 and place = ''",
     )
     == 20
     as "the 20 lifts of migration 0186"
-  assert number(
+  assert content_support.count(
       database:,
       sql: "select count(*) from spawn where creature_id = 34846 and world_id = 51 and place = ''",
     )
     == 3
     as "the three chanters of migration 0184"
-  assert number(
+  assert content_support.count(
       database:,
       sql: "select count(*) from spawn where source = 'world_database'",
     )
@@ -155,25 +151,25 @@ pub fn the_route_world_runs_the_imports_in_the_play_servers_order_test() -> Nil 
       "retail attacks", "retail drop lists", "retail vendors",
     ]
     as { "a line for each source, in order: " <> string.inspect(lines) }
-  assert number(
+  assert content_support.count(
       database:,
       sql: "select count(*) from creature_drop_list where creature_id = 41977 and source = 'retail_record'",
     )
     == 1
     as "a creature of a place file gets its drop list"
-  assert number(
+  assert content_support.count(
       database:,
       sql: "select (select count(*) from creature_auto_attack where creature_id = 41977 and import_id is not null) + (select count(*) from creature_special where creature_id = 41977 and import_id is not null)",
     )
     > 0
     as "and its attacks"
-  assert number(
+  assert content_support.count(
       database:,
       sql: "select count(*) from spawn where creature_id = 13800 and world_id = 51 and source = 'retail_record' and import_id is not null",
     )
     > 0
     as "the giver import stands Helix"
-  assert number(
+  assert content_support.count(
       database:,
       sql: "select count(*) from vendor where creature_id = 13800 and source = 'retail_record'",
     )
@@ -190,7 +186,7 @@ pub fn a_route_world_without_the_retail_record_says_so_test() -> Nil {
     as { "no line of a retail source: " <> string.inspect(lines) }
   assert list.any(lines, string.starts_with(_, "no retail record"))
     as { "a line that says so: " <> string.inspect(lines) }
-  assert number(
+  assert content_support.count(
       database:,
       sql: "select count(*) from spawn where source = 'world_database'",
     )

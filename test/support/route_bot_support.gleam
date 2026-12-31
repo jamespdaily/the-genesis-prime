@@ -41,7 +41,6 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/top_zone
 import gleam/dict.{type Dict}
-import gleam/dynamic/decode
 import gleam/erlang/process.{type Subject}
 import gleam/float
 import gleam/int
@@ -55,6 +54,7 @@ import support/already_there
 import support/character_support
 import support/client_tables
 import support/connection_rule_support
+import support/content_support
 import support/database_support
 import support/game_wire_support
 import support/login_support
@@ -169,9 +169,9 @@ pub fn fill_world(
 ) -> List(String) {
   let places =
     source_line(
-      db:,
+      database:,
       source: "place files",
-      count: "select count(*)::int from spawn where place <> ''",
+      count: "select count(*)from spawn where place <> ''",
       put: fn() {
         database_support.apply_places(
           with: database_support.settings(),
@@ -182,16 +182,16 @@ pub fn fill_world(
   // Before the world database's rows and the imports, every row of no place is a migration's.
   let migrations =
     source_line(
-      db:,
+      database:,
       source: "migrations",
-      count: "select count(*)::int from spawn where place = ''",
+      count: "select count(*)from spawn where place = ''",
       put: fn() { Nil },
     )
   let world_database =
     source_line(
-      db:,
+      database:,
       source: "world database",
-      count: "select count(*)::int from spawn where source = 'world_database'",
+      count: "select count(*)from spawn where source = 'world_database'",
       put: fn() {
         let assert Ok(_) = import_world_data.import_spawns(db:, folder:)
           as "the world database imports"
@@ -201,7 +201,7 @@ pub fn fill_world(
   let retail = case record {
     Ok(record) ->
       case simplifile.is_file(record <> "/npcs.jsonl") {
-        Ok(True) -> imported(db:, record:, arguments:)
+        Ok(True) -> imported(db:, database:, record:, arguments:)
         _ -> [no_record]
       }
     Error(Nil) -> [no_record]
@@ -215,12 +215,13 @@ const no_record =
 /// The four imports of the retail record, each over the rows of those before it.
 fn imported(
   db db: pog.Connection,
+  database database: String,
   record folder: String,
   arguments arguments: List(String),
 ) -> List(String) {
   let tables = client_tables.every_table()
   let line = fn(source, count, run: fn() -> Result(String, String)) {
-    source_line(db:, source:, count:, put: fn() {
+    source_line(database:, source:, count:, put: fn() {
       case run() {
         Ok(_report) -> Nil
         Error(words) ->
@@ -232,7 +233,7 @@ fn imported(
   let givers =
     line(
       "retail quest givers",
-      "select count(*)::int from spawn where source = 'retail_record' and import_id is not null and retired_by_import is null",
+      "select count(*)from spawn where source = 'retail_record' and import_id is not null and retired_by_import is null",
       fn() {
         import_retail_giver.import_over(db:, folder:, tables:, arguments:)
         |> result.map_error(import_retail_giver.describe)
@@ -241,7 +242,7 @@ fn imported(
   let attacks =
     line(
       "retail attacks",
-      "select ((select count(*) from creature_auto_attack where import_id is not null and retired_by_import is null) + (select count(*) from creature_special where import_id is not null and retired_by_import is null))::int",
+      "select ((select count(*) from creature_auto_attack where import_id is not null and retired_by_import is null) + (select count(*) from creature_special where import_id is not null and retired_by_import is null))",
       fn() {
         import_retail_record.import_over(db:, folder:, tables:, arguments:)
         |> result.map_error(import_retail_record.describe)
@@ -250,7 +251,7 @@ fn imported(
   let drops =
     line(
       "retail drop lists",
-      "select count(*)::int from creature_drop_list where import_id is not null and retired_by_import is null",
+      "select count(*)from creature_drop_list where import_id is not null and retired_by_import is null",
       fn() {
         import_retail_drops.import_over(db:, folder:, tables:, arguments:)
         |> result.map_error(import_retail_drops.describe)
@@ -259,7 +260,7 @@ fn imported(
   let vendors =
     line(
       "retail vendors",
-      "select count(*)::int from vendor where source = 'retail_record'",
+      "select count(*)from vendor where source = 'retail_record'",
       fn() {
         import_retail_vendors.import_over(db:, folder:, tables:, arguments:)
         |> result.map_error(import_retail_vendors.describe)
@@ -270,7 +271,7 @@ fn imported(
 
 /// Puts a source's rows in and gives its line: the rows `count` finds afterwards and the time.
 fn source_line(
-  db db: pog.Connection,
+  database database: String,
   source source: String,
   count count: String,
   put put: fn() -> Nil,
@@ -280,19 +281,10 @@ fn source_line(
   let took = runtime.monotonic_ms() - started
   source
   <> ": "
-  <> int.to_string(rows_of(db:, count:))
+  <> int.to_string(content_support.count(database:, sql: count))
   <> " rows ("
   <> int.to_string(took)
   <> " ms)"
-}
-
-fn rows_of(db db: pog.Connection, count count: String) -> Int {
-  let assert Ok(pog.Returned(rows: [rows], ..)) =
-    pog.query(count)
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(db)
-    as count
-  rows
 }
 
 /// Plays the route on the world. `tell` is told what the report is gathered from, and `stood`
