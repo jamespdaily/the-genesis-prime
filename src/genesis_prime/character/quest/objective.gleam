@@ -1192,8 +1192,9 @@ pub const uncountable_hidden_table = "uncountable_hidden_objective"
 
 /// The hidden type 5 objectives no creature can count: they have no marker to place one at,
 /// and creatures link them of which none is in `standing` (the Creature2 ids with a spawn,
-/// stored or placed, in some world). The quest would stay Accepted for ever, so the server
-/// completes such a one with the quest (`script_of`), as a temporary guess.
+/// stored or placed, in some world; a creature that only an event of the open world, a summon
+/// or a house prop brings is not in it). A quest that requires one would stay Accepted for
+/// ever, so the server completes such a one with the quest (`script_of`), as a temporary guess.
 pub fn uncountable_hidden(
   tables tables: table_store.Tables,
   standing standing: Set(Int),
@@ -2046,7 +2047,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
-      missing: "the trigger of a hidden script that no creature can count, which is one objective (QuestObjective 8565 of quest 5633, Into the Wild): the one creature that links it has no spawn and the objective has no marker, so the server completes it once the quest's other required objectives are done, as a temporary guess",
+      missing: "the trigger of a hidden script that no creature can count, which is one objective (QuestObjective 8565 of quest 5633, Into the Wild): the one creature that links it has no spawn and the objective has no marker (its data names a group of three Eldan Augmentors, TargetGroup 2815, which the server does not read), so the server completes it once the quest's other required objectives are done, as a temporary guess",
     ),
     gap.Entry(
       area: "Quest objectives",
