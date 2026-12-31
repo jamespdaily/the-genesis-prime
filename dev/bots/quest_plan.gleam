@@ -257,28 +257,37 @@ fn ring_over(
       && state_of(log:, quest_id: row.id) == None
       && !set.contains(log.rung, row.id)
     })
-  case waiting, asker_of(sources:, family:, log:) {
-    [], _ | _, Error(_) -> log
-    _, Ok(asker) -> {
-      let rung =
-        list.filter(waiting, fn(row) {
-          quest_rule.can_accept(
-            tables: sources.tables,
-            quest: row,
-            asker:,
-            mask: accept_checks,
-          )
-          == Ok(quest_rule.Acceptable)
-          && call_rings(sources:, asker:, row:) == Ok(True)
-        })
-      Log(
-        ..log,
-        rung: list.fold(rung, log.rung, fn(rung, row) {
-          set.insert(rung, row.id)
-        }),
-      )
-    }
+  case waiting {
+    [] -> log
+    _ ->
+      asker_of(sources:, family:, log:)
+      |> result.map(fn(asker) { rung_of(sources:, log:, asker:, waiting:) })
+      |> result.unwrap(log)
   }
+}
+
+/// The log with each waiting quest the asker can take and whose call rings now.
+fn rung_of(
+  sources sources: Sources,
+  log log: Log,
+  asker asker: quest_rule.Asker,
+  waiting waiting: List(quest2.Quest2),
+) -> Log {
+  let rung =
+    list.filter(waiting, fn(row) {
+      quest_rule.can_accept(
+        tables: sources.tables,
+        quest: row,
+        asker:,
+        mask: accept_checks,
+      )
+      == Ok(quest_rule.Acceptable)
+      && call_rings(sources:, asker:, row:) == Ok(True)
+    })
+  Log(
+    ..log,
+    rung: list.fold(rung, log.rung, fn(rung, row) { set.insert(rung, row.id) }),
+  )
 }
 
 fn needs_mention(row row: quest2.Quest2) -> Bool {

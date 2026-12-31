@@ -27,10 +27,18 @@ Creature2	28869	the giver of 6844	bot_calls
 Creature2	50949	the giver of 5866	bot_calls
 Creature2	26100	the creature of TargetGroup 3958	bot_calls
 CommunicatorMessages	1816	the call of 4826, rung once 4987 is completed	bot_calls
+CommunicatorMessages	1433	the call of 3671, rung once 3486 is completed, in the Exile bot measure	bot_calls
+CommunicatorMessages	1373	the call of 3886, rung while 3668 is accepted, in the Exile bot measure	bot_calls
+CommunicatorMessages	2082	the call of 4526 the server starts, in the Exile bot measure	bot_calls
+CommunicatorMessages	1282	the call of 3670, rung once 3673 is completed, in the Exile bot measure	bot_calls
 Quest2	4987	the quest the call of 4826 waits for	bot_calls
 [CommunicatorMessages]
 ID	localizedTextIdMessage	delay	flags	creatureId	worldId	worldZoneId	minLevel	maxLevel	quest00	quest01	quest02	state00	state01	state02	factionId	classId	raceId	factionIdReputation	reputationMin	reputationMax	questIdDelivered	prerequisiteId	displayDuration	communicatorMessagesIdNext	communicatorPortraitPlacementEnum	communicatorOverlayEnum	communicatorBackgroundEnum
+1282	0	1500	0	11063	426	0	0	0	3673	0	0	3	0	0	0	0	0	0	0	0	3670	0	0	0	0	0	0
+1373	123204	7000	0	11066	426	35	0	0	3668	0	0	2	0	0	0	0	0	0	0	0	3886	0	0	0	0	0	0
+1433	0	16000	0	11063	426	0	0	0	3486	3671	0	3	0	0	0	0	0	0	0	0	3671	0	0	0	0	0	0
 1816	0	1	0	18029	51	463	0	0	4987	0	0	3	0	0	0	0	0	0	0	0	4826	0	0	0	0	0	0
+2082	182307	0	1	12560	426	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4526	0	0	0	0	0	0
 2596	289122	0	1	26071	0	1310	0	0	0	0	0	0	0	0	0	0	0	0	0	0	5860	0	0	0	0	0	0
 2678	0	0	0	26025	0	1304	0	0	5857	0	0	12	0	0	0	0	0	0	0	0	5867	19054	0	0	0	1	0
 2679	0	0	0	26025	0	0	0	0	5857	5867	0	3	3	0	0	0	0	0	0	0	5868	0	0	0	0	1	0

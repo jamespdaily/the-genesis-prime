@@ -330,7 +330,9 @@ fn verdict(
 ) -> Verdict {
   case conditions(row:, asker:, tables:) {
     Holds -> creature(row:, quest: subject, asker:, tables:, receivers:)
-    failed -> failed
+    Fails(code:) -> Fails(code:)
+    NotRead(gap:) -> NotRead(gap:)
+    Unloadable(error:) -> Unloadable(error:)
   }
 }
 
