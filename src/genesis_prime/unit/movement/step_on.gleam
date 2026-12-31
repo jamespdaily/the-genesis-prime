@@ -17,23 +17,22 @@
 ////   meets no cast of the player's own and two throws have two ids.
 //// - **A throw ends the one that runs** before its own changes begin, so two never halve
 ////   gravity twice.
-//// - **Only a player on foot** is thrown, and not within 2.5 s of the last throw's start:
-////   both bezgelor's, the time a guess of its own.
+//// - **A rider is thrown too**, as bezgelor does and the client flies the unit it rides
+////   (`0x1405d6c10`). Nobody is thrown within 2.5 s of the last throw's start: bezgelor's own
+////   guess.
 ////
 //// Failure table:
 ////
 //// | What goes wrong | What happens | Where |
 //// |---|---|---|
-//// | The player rides a mount | Nobody is thrown | `begin` |
 //// | The last throw began under 2.5 s ago | Nobody is thrown, and the player steps off and back | `begin` |
-//// | The timer of a throw that another has ended fires | Nothing | `due` |
+//// | The timer fires and no throw runs | Nothing | `due` |
 //// | The player dies in the air | The throw ends at its time all the same | `due` |
 
 import genesis_prime/data/gap
 import genesis_prime/data/world/cave_pads.{type StepOn}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/platform/step/step.{type Now, type TimerId, TimerId}
-import genesis_prime/shared/spell/ride
+import genesis_prime/platform/step/step.{type Now, TimerId}
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/frame as cast_frame
@@ -51,17 +50,9 @@ import gleam/pair
 /// guess.
 const again_after_ms = 2500
 
-/// The first of this rule's timer ids, one for each of the last `timer_count` throws, so
-/// that the timer of a throw that has ended is not taken for the next one's.
-const first_timer = 60
-
-const timer_count = 8
-
-/// Whether the timer is one of this rule's.
-pub fn owns(timer timer: TimerId) -> Bool {
-  let TimerId(number) = timer
-  number >= first_timer && number < first_timer + timer_count
-}
+/// The timer that ends the throw that runs. A throw that ends the one before cancels it
+/// first, and the shell drops a cancelled timer's late firing (genesis_prime/platform/step/timer).
+pub const timer = TimerId(60)
 
 /// The player stepped onto the unit `unit_id`, which stands at `place` and throws with
 /// `throw`.
@@ -77,21 +68,17 @@ pub fn begin(
     Some(running) -> now.monotonic_ms - running.began_ms < again_after_ms
     None -> False
   }
-  use <- bool.guard(
-    ride.riding(state: entered.cast.ride) != None || too_soon,
-    #(entered, []),
-  )
+  use <- bool.guard(too_soon, #(entered, []))
   let #(entered, cancelled) = case entered.throw {
     Some(running) -> {
       let #(entered, ended) =
         ended(entered:, unit_settings:, now:, throw: running)
-      #(entered, [out.CancelTimer(timer: running.timer), ..ended])
+      #(entered, [out.CancelTimer(timer:), ..ended])
     }
     None -> #(entered, [])
   }
   let number = entered.throws + 1
   let cast_id = cast_state.cast_id(unit_id:, number:)
-  let timer = TimerId(first_timer + number % timer_count)
   let start =
     cast_frame.creature_started(
       cast_id:,
@@ -144,7 +131,6 @@ pub fn begin(
       cast_id:,
       sources: list.map(changes, pair.first),
       began_ms: now.monotonic_ms,
-      timer:,
     )
   #(
     unit_state.State(..changed, throws: number, throw: Some(running)),
@@ -160,17 +146,15 @@ pub fn begin(
   )
 }
 
-/// The timer of a throw fired: the throw it was set for ends, and no other.
+/// The timer fired: the throw that runs ends.
 pub fn due(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
-  timer timer: TimerId,
 ) -> #(unit_state.State, List(Out)) {
   case entered.throw {
-    Some(running) if running.timer == timer ->
-      ended(entered:, unit_settings:, now:, throw: running)
-    Some(_) | None -> #(entered, [])
+    Some(running) -> ended(entered:, unit_settings:, now:, throw: running)
+    None -> #(entered, [])
   }
 }
 

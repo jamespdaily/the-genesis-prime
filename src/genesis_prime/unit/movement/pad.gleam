@@ -49,7 +49,7 @@
 //// | A second move onto a pad arrives before the client took the first | The client's moves are dropped until it has, so no step is seen | `in_world_move` |
 //// | A player lands on the other end's pad | Nothing: only a step from off a pad fires | `walked` |
 //// | The player dies between a step onto a pad to another world and the move | Nobody is moved, and the landing is dropped | `departures.due` |
-//// | A Jumpshroom's row names a creature or a spell the client lacks, a spell with no throw or no change that lasts, or a change the server cannot read | The load stops, naming the row | `select_step_ons` |
+//// | A Jumpshroom's row names a creature or a spell the client lacks, a spell with no throw or whose changes do not last one time, or a change the server cannot read | The load stops, naming the row | `select_step_ons` |
 //// | The player steps onto a pad to another world while the save of their camp is retried | The move is dropped, and they step off and on again | `character/travel_step` |
 
 import genesis_prime/data/content/refusal
@@ -71,7 +71,6 @@ import genesis_prime/data/world/cave_pads.{
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/forced_move
-import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_properties
@@ -81,6 +80,7 @@ import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import gleam/bool
 import gleam/dict.{type Dict}
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None}
@@ -214,13 +214,15 @@ fn step_on_of(
       change_of(tables:, spell4_id: row.spell4_id, effect:, refused:)
     }),
   )
-  let lasts_ms =
-    list.fold(changes, 0, fn(longest, effect) {
-      int.max(longest, effect.duration_time)
-    })
-  use <- bool.guard(
-    lasts_ms <= 0,
-    Error(refused("Spell4 " <> spell <> " changes no property for a time")),
+  // One timer ends every change of a throw.
+  use lasts_ms <- result.try(
+    case list.unique(list.map(changes, fn(effect) { effect.duration_time })) {
+      [lasts_ms] if lasts_ms > 0 -> Ok(lasts_ms)
+      _ ->
+        Error(refused(
+          "Spell4 " <> spell <> " does not change properties for one time",
+        ))
+    },
   )
   let id_of = fn(effect: spell4_effects.Spell4Effects) {
     Spell4EffectsId(effect.id)
@@ -536,27 +538,50 @@ type Reach {
   Sphere(radius: Float, height: Float)
 }
 
-/// Whether the move went from off the pad to on it.
+/// Whether the move went from off the pad to on it. A move through a sphere counts wherever
+/// it ends: a rider or a thrown player crosses a cap between two of the client's moves.
 fn stepped_onto(
   pad pad: Place,
   reach reach: Reach,
   from from: Place,
   to to: Place,
 ) -> Bool {
-  !on(pad:, reach:, place: from) && on(pad:, reach:, place: to)
+  case reach {
+    Cylinder(radius:) -> {
+      let on = portal.within(centre: pad, place: _, radius:, half_height:)
+      !on(from) && on(to)
+    }
+    Sphere(radius:, height:) -> {
+      let centre =
+        start_place.moved(
+          place: pad,
+          x: start_place.x(pad),
+          y: start_place.y(pad) +. height,
+          z: start_place.z(pad),
+        )
+      let on = fn(place) {
+        start_place.squared_distance(centre, place) <=. radius *. radius
+      }
+      !on(from) && on(nearest(to: centre, start: from, end: to))
+    }
+  }
 }
 
-fn on(pad pad: Place, reach reach: Reach, place place: Place) -> Bool {
-  case reach {
-    Cylinder(radius:) ->
-      portal.within(centre: pad, place:, radius:, half_height:)
-    Sphere(radius:, height:) ->
-      creature_route.distance(
-        #(start_place.x(pad), start_place.y(pad) +. height, start_place.z(pad)),
-        #(start_place.x(place), start_place.y(place), start_place.z(place)),
-      )
-      <=. radius
-  }
+/// The point of the straight move from `start` to `end` that lies nearest to the place.
+fn nearest(to to: Place, start start: Place, end end: Place) -> Place {
+  let along = fn(axis: fn(Place) -> Float) { axis(end) -. axis(start) }
+  let toward = fn(axis) { along(axis) *. { axis(to) -. axis(start) } }
+  let share =
+    { toward(start_place.x) +. toward(start_place.y) +. toward(start_place.z) }
+    /. start_place.squared_distance(start, end)
+  let share = float.clamp(share, min: 0.0, max: 1.0)
+  let at = fn(axis) { axis(start) +. share *. along(axis) }
+  start_place.moved(
+    place: end,
+    x: at(start_place.x),
+    y: at(start_place.y),
+    z: at(start_place.z),
+  )
 }
 
 /// What the server does not know of the teleporter pads, for the coverage measure.

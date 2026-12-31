@@ -29,6 +29,7 @@ import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/pad
+import genesis_prime/unit/movement/step_on
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
@@ -162,7 +163,8 @@ fn timer_started(outs: List(Out)) -> #(unit_input.Input, Int) {
       }
     })
     as "one timer starts"
-  #(unit_input.TimerFired(timer: unit_input.ThrowTimer(timer:)), after_ms)
+  assert timer == step_on.timer
+  #(unit_input.TimerFired(timer: unit_input.ThrowTimer), after_ms)
 }
 
 /// GravityMultiplier, MoveSpeedMultiplier and SlowFallMultiplier of the unit.
@@ -214,7 +216,7 @@ pub fn a_step_onto_the_rim_throws_nobody_test() -> Nil {
   [
     #("2.6 m from the middle", jumpshroom, 2.6, 2.9, 0),
     #("2.2 m from the middle", jumpshroom, 2.2, 2.9, 1),
-    #("2.4 m above the middle", jumpshroom, 0.0, 5.3, 0),
+    #("2.6 m above the middle", jumpshroom, 0.0, 5.5, 0),
     #("at the foot of the stalk", jumpshroom, 0.0, 0.0, 0),
     #("2.2 m from the middle of the smaller one", 37_681, 2.2, 2.6, 0),
     #("2.0 m from the middle of the smaller one", 37_681, 2.0, 2.6, 1),
@@ -223,6 +225,26 @@ pub fn a_step_onto_the_rim_throws_nobody_test() -> Nil {
     let #(name, creature_id, x, y, expected) = row
     let onto = pad_support.off(place: mushroom_place(), x:, y:, z: 0.0)
     let #(_, outs) = walk(unit: player_beside(creature_id), to: onto, at_ms: 0)
+    assert list.length(starts(outs)) == expected as name
+  })
+}
+
+pub fn a_move_across_the_cap_throws_wherever_it_ends_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let past = fn(z) {
+    pad_support.off(place: mushroom_place(), x: -6.0, y: 2.9, z:)
+  }
+  // From 6 m on one side of the middle to 6 m on the other: #(case, end, throws)
+  [
+    #("through the middle", past(0.0), 1),
+    // The line passes 2.0 m from the middle, then 2.7 m.
+    #("near the rim", past(4.24), 1),
+    #("beside the rim", past(6.05), 0),
+    #("away from the cap", cap(x: 12.0, y: 0.0), 0),
+  ]
+  |> list.each(fn(row) {
+    let #(name, end, expected) = row
+    let #(_, outs) = walk(unit: player_beside(jumpshroom), to: end, at_ms: 0)
     assert list.length(starts(outs)) == expected as name
   })
 }
@@ -271,11 +293,13 @@ pub fn who_is_not_thrown_test() -> Nil {
   let player = player_beside(jumpshroom)
   let #(mounted, _) =
     ride_support.mounted(unit: player, spell4_id: ride_support.ground_spell)
+  // The client has answered the placement on the mount.
+  let mounted = unit_state.State(..mounted, readiness: player.readiness)
   // #(case, unit, throws)
   [
     #("on foot", player, 1),
     #("dead", unit_state.State(..player, life: player_life_support.dead()), 0),
-    #("mounted", mounted, 0),
+    #("mounted", mounted, 1),
     #(
       "leaving the map",
       unit_state.State(..player, departing: Some(mushroom_place())),
@@ -396,17 +420,22 @@ pub fn a_second_throw_does_not_halve_gravity_twice_test() -> Nil {
 
 pub fn the_first_throws_timer_does_not_end_the_second_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(unit, first) = thrown()
-  let #(first_timer, _) = timer_started(first)
+  let #(unit, _) = thrown()
   let #(unit, _) = walk(unit:, to: beside(), at_ms: 1000)
   let #(unit, second) = walk(unit:, to: middle(), at_ms: 5000)
-  let #(second_timer, after_ms) = timer_started(second)
-  assert after_ms == 7000
-  // The first throw's timer, fired late as a shell's message already on its way would be.
-  let #(unit, stale) = take(unit:, input: first_timer, at_ms: 8000)
-  assert stale == []
+  // The first throw's timer is cancelled before the same timer starts for the second.
+  assert list.filter(second, fn(one) {
+      case one {
+        out.StartTimer(..) | out.CancelTimer(..) -> True
+        _ -> False
+      }
+    })
+    == [
+      out.CancelTimer(timer: step_on.timer),
+      out.StartTimer(timer: step_on.timer, after_ms: 7000),
+    ]
   assert near(values(unit), #(0.5, 2.0, 0.02))
-  let #(unit, _) = take(unit:, input: second_timer, at_ms: 12_000)
+  let #(unit, _) = take(unit:, input: timer_started(second).0, at_ms: 12_000)
   assert near(values(unit), #(1.0, 1.0, 1.0))
 }
 
@@ -443,6 +472,9 @@ pub fn a_step_on_row_of_an_unknown_creature_or_spell_is_refused_test() -> Nil {
     ]),
     #("a throw of no kind the client has", [
       #("Spell4Effects", 209_254, [#("dataBits00", Integer(99))]),
+    ]),
+    #("changes that do not end together", [
+      #("Spell4Effects", 209_251, [#("durationTime", Integer(3000))]),
     ]),
     #("changes that last no time", [
       #("Spell4Effects", 209_251, no_time),

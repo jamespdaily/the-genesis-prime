@@ -33,7 +33,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/random.{type Random}
-import genesis_prime/platform/step/step.{type Now, type TimerId}
+import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/item/loadout.{type Loadout}
@@ -84,15 +84,10 @@ pub type Visit {
 }
 
 /// The throw that runs on the player (genesis_prime/unit/movement/step_on): the cast it
-/// came by, the sources of the property changes the cast holds, the monotonic time it began
-/// and the timer that ends it.
+/// came by, the sources of the property changes the cast holds and the monotonic time it
+/// began.
 pub type Throw {
-  Throw(
-    cast_id: Int,
-    sources: List(unit_properties.Source),
-    began_ms: Int,
-    timer: TimerId,
-  )
+  Throw(cast_id: Int, sources: List(unit_properties.Source), began_ms: Int)
 }
 
 /// A player's unit in the world: the one process's state, which is one stay.

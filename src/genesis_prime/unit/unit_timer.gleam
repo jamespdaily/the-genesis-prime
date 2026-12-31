@@ -13,7 +13,7 @@
 ////   (`player_life.owns`), the departures terminal's move (`departures.owns`), a state a
 ////   creature's strike holds on the player (`player_control.owns`), the values that wait for
 ////   the group (`group_report.owns`), a summoned unit of the player that moves (`summoned_unit.owns`),
-////   the throw that runs (`step_on.owns`).
+////   the throw that runs (`step_on.timer`).
 //// - **A timer no family owns is not the unit's**: it is the connection's (the link's claim).
 //// - **Each family's timer is taken where it is decided**: the cast rule's, the strike's and the
 ////   resource's in the core, the life's (genesis_prime/unit/life/life `regeneration_due`)
@@ -65,8 +65,8 @@ pub fn of(timer timer: TimerId) -> Result(Timer, Nil) {
     False, False, False, False, False, False, False, True ->
       Ok(input.SummonTimer)
     False, False, False, False, False, False, False, False ->
-      case step_on.owns(timer:) {
-        True -> Ok(input.ThrowTimer(timer:))
+      case timer == step_on.timer {
+        True -> Ok(input.ThrowTimer)
         False -> Error(Nil)
       }
   }
@@ -107,8 +107,7 @@ pub fn fired(
       ),
       [],
     )
-    input.ThrowTimer(timer:) ->
-      step_on.due(entered:, unit_settings:, now:, timer:)
+    input.ThrowTimer -> step_on.due(entered:, unit_settings:, now:)
     // The bot steps in the step that follows every input.
     input.SummonTimer -> #(entered, [])
   }
