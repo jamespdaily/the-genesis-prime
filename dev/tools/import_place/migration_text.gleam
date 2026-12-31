@@ -9,7 +9,9 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/string
+import simplifile
 import tools/import_place/goals
 import tools/import_place/grade
 import tools/import_place/plan.{type Plan}
@@ -17,6 +19,16 @@ import tools/import_place/plan.{type Plan}
 pub type Target {
   DryRun
   ToFile(path: String)
+}
+
+/// Writes a file the migrator takes. It takes every .sql file, so a run cut off must
+/// leave none.
+pub fn write(
+  path path: String,
+  text text: String,
+) -> Result(Nil, simplifile.FileError) {
+  simplifile.write(path <> ".part", text)
+  |> result.try(fn(_) { simplifile.rename(at: path <> ".part", to: path) })
 }
 
 /// What the report's `missing` lines name is written by a person, under this.
@@ -92,7 +104,18 @@ fn number(value: Float) -> String {
 }
 
 fn spawns(plan: Plan) -> String {
-  list.append(plan.spawns.placed, plan.doors.placed)
+  stands(
+    world_id: plan.world_id,
+    placed: list.append(plan.spawns.placed, plan.doors.placed),
+  )
+}
+
+/// The insert of the stands into `content.spawn`, empty for none.
+pub fn stands(
+  world_id world_id: Int,
+  placed placed: List(grade.Placed),
+) -> String {
+  placed
   |> list.map(fn(one) {
     let #(page, captured) = case one.source {
       grade.RetailRecord(sighting) -> #(
@@ -107,7 +130,7 @@ fn spawns(plan: Plan) -> String {
       quoted(grade.source_name(one.source)),
       int.to_string(creature.entity_type),
       int.to_string(creature.id),
-      int.to_string(plan.world_id),
+      int.to_string(world_id),
       int.to_string(one.area_id),
       number(one.at.x),
       number(one.at.y),
@@ -131,6 +154,54 @@ fn spawns(plan: Plan) -> String {
     "source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess",
     _,
   )
+}
+
+/// The statement that gives the stands of the place file `place` their creature's
+/// level (stat 10), empty for none.
+pub fn levels(place place: String, levels levels: List(#(Int, Int))) -> String {
+  case levels {
+    [] -> ""
+    _ ->
+      "\ninsert into content.spawn_stat (spawn_id, stat, value)\nselect stand.id, 10, its.level\nfrom content.spawn as stand\njoin (values\n"
+      <> string.join(
+        list.map(levels, fn(one) {
+          "  (" <> int.to_string(one.0) <> ", " <> int.to_string(one.1) <> ")"
+        }),
+        ",\n",
+      )
+      <> "\n) as its (creature_id, level) using (creature_id)\nwhere stand.place = "
+      <> quoted(place)
+      <> ";"
+  }
+}
+
+/// The insert of the kill table's rows, each under a comment that states its reason,
+/// empty for none. The table holds no reason. Each row is this server's choice.
+pub fn kill_objectives(rows rows: List(#(Int, String))) -> String {
+  case rows {
+    [] -> ""
+    _ -> {
+      let reasons =
+        list.map(rows, fn(row) {
+          "-- "
+          <> int.to_string(row.0)
+          <> ": "
+          <> string.replace(row.1, "\n", " ")
+          <> "\n"
+        })
+        |> string.concat
+      let statement =
+        insert(
+          "kill_objective",
+          "objective_id, source",
+          list.map(rows, fn(row) {
+            [int.to_string(row.0), quoted("server_choice")]
+          }),
+        )
+      // `insert` starts with the blank line, which goes above the reasons.
+      "\n" <> reasons <> string.drop_start(statement, 1)
+    }
+  }
 }
 
 fn abilities(plan: Plan) -> String {
